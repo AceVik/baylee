@@ -5,14 +5,14 @@
 
 use baylee_cards_dsl::prelude::*;
 
-static TARGET1: Filter = Filter::And(&[Filter::CREATURE, Filter::DealtDamageThisTurn]);
+static TARGET1: Filter = Filter::And(&[Filter::CREATURE, Filter::HasDealtDamageThisTurn]);
 
 card!(
     index = index::AVENGING_ARROW,
     oracle_id = "6c29add6-8524-4a33-9f2e-f792032dd6cd",
     scryfall_id = "696678ff-44dc-4fe4-bf17-024e86cd0220",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Avenging Arrow",
         mana_cost = mana!("{2}{W}"),

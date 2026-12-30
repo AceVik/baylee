@@ -1109,6 +1109,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::HasWatermark
         | Filter::SharesWatermarkWithSource
         | Filter::BlockedByReference
+        | Filter::HasDealtDamageThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayerThisTurn(_)
         | Filter::Goaded

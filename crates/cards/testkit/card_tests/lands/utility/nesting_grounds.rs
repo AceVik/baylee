@@ -47,3 +47,45 @@ fn nesting_grounds_counter_move_is_sorcery_timing_only() {
     );
     assert_sorcery_timing_only(&mut e, grounds, 1, &[(ManaColor::Colorless, 1)]);
 }
+
+#[test]
+fn nesting_grounds_needs_a_different_destination() {
+    use baylee_card_testkit::card_tests::legends_kit as kit;
+    use baylee_core::generated::index;
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = kit::game_at(
+            revision,
+            952,
+            &[nesting_grounds(), index::GRIZZLY_BEARS],
+            &[],
+            &[],
+            &[],
+        );
+        let bear = kit::obj(&e, kit::P0, index::GRIZZLY_BEARS);
+        let land = kit::obj(&e, kit::P0, nesting_grounds());
+        baylee_engine::replacement::put_counters(
+            e.dev_state_mut(kit::P0).unwrap(),
+            bear,
+            CounterKind::Charge,
+            1,
+        );
+        kit::float(&mut e, kit::P0, &[(ManaColor::Colorless, 1)]);
+        activate(&mut e, kit::P0, nesting_grounds(), 1);
+        kit::aim(&mut e, &[bear], &[]);
+        let Pending::ChooseTargets { options, .. } = e.pending() else {
+            panic!("expected a second target, got {:?}", e.pending());
+        };
+        assert_eq!(options.contains(&bear), revision == 8);
+        assert!(options.contains(&land));
+        kit::aim(&mut e, &[land], &[]);
+        kit::settle(&mut e);
+        assert_eq!(
+            e.state
+                .object(land)
+                .unwrap()
+                .counters
+                .get(CounterKind::Charge),
+            1
+        );
+    }
+}

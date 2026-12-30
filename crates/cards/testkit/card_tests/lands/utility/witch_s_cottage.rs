@@ -171,3 +171,37 @@ fn witch_s_cottage_enters_untapped_with_three_swamps_and_recovers_creature() {
         4
     );
 }
+
+#[test]
+fn witch_s_cottage_can_tap_before_the_trigger_resolves() {
+    let me = PlayerId::new(0);
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = Duel::new(965, llanowar_elves())
+            .at_revision(revision)
+            .battlefield(0, &[swamp(), swamp(), swamp()])
+            .hand(0, &[witch_s_cottage()])
+            .start();
+        keep_mulligans(&mut e);
+        reach_main_phase(&mut e, me);
+        seed_graveyard(&mut e, me, 1);
+        let buried = in_graveyard(&e, me, llanowar_elves()).unwrap();
+        let cottage = play_land(&mut e, me, witch_s_cottage());
+        baylee_card_testkit::card_tests::legends_kit::aim(&mut e, &[buried], &[]);
+        tap_all_mana(&mut e, me);
+        assert!(is_tapped(&e, cottage));
+        pass_until(&mut e, |e| {
+            stack_is_empty(e) || matches!(e.pending(), Pending::YesNo { .. })
+        });
+        if revision == 8 {
+            assert!(stack_is_empty(&e));
+            assert_eq!(in_graveyard(&e, me, llanowar_elves()), Some(buried));
+        } else {
+            e.apply(me, PlayerAction::YesNo(true)).unwrap();
+            pass_until(&mut e, stack_is_empty);
+            assert_eq!(
+                e.state.zones.list(ZoneLocation::Library(me)).last(),
+                Some(&buried)
+            );
+        }
+    }
+}

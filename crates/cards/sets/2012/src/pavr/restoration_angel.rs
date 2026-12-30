@@ -33,17 +33,13 @@ card!(
     coverage = Coverage::Implemented,
     abilities = &[triggered!(
         Trigger::ETB,
-        &[Effect::blink_to_you(TargetSpec::Object(
+        &[Effect::MayDo {
+            effects: &[Effect::blink_to_you(TargetSpec::Object(
+                &NON_ANGEL_CREATURE_YOU_CONTROL
+            ))]
+        }],
+        targets = Some(TargetReq::one(TargetSpec::Object(
             &NON_ANGEL_CREATURE_YOU_CONTROL
-        ))],
-        targets = Some(TargetReq {
-            spec: TargetSpec::Object(&NON_ANGEL_CREATURE_YOU_CONTROL),
-            min: 0,
-            max: 1,
-            count_is_x: false,
-            count_is_times_kicked: false,
-            distinct_mana_values: false,
-            chooser: baylee_cards_dsl::TargetChooser::Controller,
-        })
+        )))
     )],
 );

@@ -4,6 +4,7 @@
 use super::*;
 
 mod addle;
+mod adventure_awaits;
 mod altar_of_bone;
 mod balance;
 mod borrowing_the_east_wind;

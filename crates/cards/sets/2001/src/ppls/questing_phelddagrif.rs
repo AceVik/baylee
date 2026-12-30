@@ -14,7 +14,7 @@ card!(
     oracle_id = "97f3afdb-dcee-44da-b210-c8d20030baff",
     scryfall_id = "cea4cfef-6736-42a5-9f3e-10de8d0cd8d3",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Questing Phelddagrif",
         mana_cost = mana!("{1}{G}{W}{U}"),
@@ -36,7 +36,7 @@ card!(
                     duration: Duration::UntilEndOfTurn
                 },
                 Effect::CreateTokensFor {
-                    player: PlayerRel::Opponent,
+                    player: PlayerRel::Chosen,
                     token: &generated_tokens::HIPPO_1_1_GREEN,
                     amount: Amount::Fixed(1)
                 }

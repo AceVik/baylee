@@ -68,6 +68,7 @@ mod energy_arc;
 mod enervate;
 mod evasive_action;
 mod everybody_lives;
+mod executioner_s_swing;
 mod extinguish;
 mod eye_for_an_eye;
 mod false_cure;
@@ -78,6 +79,7 @@ mod fend_off;
 mod feral_instinct;
 mod fiery_conclusion;
 mod fire;
+mod fire_prophecy;
 mod first_volley;
 mod fists_of_the_anvil;
 mod flash_counter;
@@ -90,6 +92,7 @@ mod gerrard_s_command;
 mod ghoul_s_feast;
 mod go_for_the_throat;
 mod gorilla_war_cry;
+mod growth_cycle;
 mod guerrilla_tactics;
 mod guided_strike;
 mod headlong_rush;
@@ -133,6 +136,7 @@ mod magma_jet;
 mod malicious_advice;
 mod mana_drain;
 mod mana_leak;
+mod manhole_missile;
 mod mighty_leap;
 mod molten_influence;
 mod moment_s_peace;
@@ -221,6 +225,7 @@ mod vengeant_earth;
 mod vengeful_dreams;
 mod vitalizing_cascade;
 mod volcanic_geyser;
+mod volcanic_spite;
 mod whiteout;
 mod wicked_reward;
 mod wild_might;
@@ -233,3 +238,55 @@ mod word_of_command;
 mod words_of_wisdom;
 mod worldly_counsel;
 mod zealous_strike;
+
+/// Resolve a burn spell with and without putting a card under the library.
+#[track_caller]
+fn private_bottom_and_draw(spell: CardIndex, target: CardIndex) {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    use baylee_core::preset::RULES_REVISION;
+    use baylee_engine::event::GameEvent;
+
+    for (revision, take, public) in [
+        (8, true, true),
+        (RULES_REVISION, true, false),
+        (RULES_REVISION, false, false),
+    ] {
+        let mut e = lk::game_at(revision, SEED, &[], &[target], &[spell, island()], &[]);
+        let victim = lk::obj(&e, lk::P1, target);
+        let card = in_hand(&e, lk::P0, island()).unwrap();
+        let library = ZoneLocation::Library(lk::P0);
+        let top = *e.state().zones.list(library).last().unwrap();
+        lk::float(&mut e, lk::P0, &[(ManaColor::Red, 2)]);
+        lk::cast_until_asked(&mut e, lk::P0, spell);
+        lk::aim(&mut e, &[victim], &[]);
+        lk::go_on(&mut e);
+        assert!(
+            matches!(e.pending(),Pending::ChooseCards{player,options,min:0,max:1,..} if *player==lk::P0 && options.contains(&card))
+        );
+        lk::choose(
+            &mut e,
+            if take {
+                std::slice::from_ref(&card)
+            } else {
+                &[]
+            },
+        );
+        lk::settle(&mut e);
+        assert_eq!(lk::zone_of(&e, victim), Zone::Graveyard);
+        if take {
+            assert_eq!(e.state().zones.list(library).first(), Some(&card));
+            assert_eq!(lk::zone_of(&e, top), Zone::Hand);
+        } else {
+            assert_eq!(lk::zone_of(&e, card), Zone::Hand);
+            assert_eq!(e.state().zones.list(library).last(), Some(&top));
+        }
+        let revealed = e.journal().entries().iter().any(|entry| {
+            matches!(&entry.event,
+            GameEvent::Revealed { cards, .. } if cards.contains(&card))
+        });
+        assert_eq!(
+            revealed, public,
+            "revision {revision}, chose a card: {take}"
+        );
+    }
+}

@@ -12,7 +12,7 @@ card!(
     oracle_id = "159cd205-6afc-4d8c-a4b9-501911a9c345",
     scryfall_id = "67028351-3023-4433-96fe-f5c32710bdf0",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Incremental Blight",
         mana_cost = mana!("{3}{B}{B}"),
@@ -35,6 +35,9 @@ card!(
         ],
         targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
         second_targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1))),
-        third_targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1)))
+        third_targets = Some(
+            TargetReq::one(TargetSpec::Object(&TARGET1))
+                .with_constraint(TargetConstraint::DistinctFromPriorTargetGroups)
+        )
     ),],
 );

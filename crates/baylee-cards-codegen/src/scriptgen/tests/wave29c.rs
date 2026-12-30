@@ -325,12 +325,14 @@ fn wave29c_dig_remember_changed_sac_and_mill() {
     let rulik = read_w29c(
         "Name:Rulik Mons, Warren Chief\nManaCost:1 R G G\nTypes:Legendary Creature Goblin\nPT:3/3\nK:Menace\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ DBDig\n\
-         SVar:DBDig:DB$ Dig | DigNum$ 1 | ChangeNum$ 1 | ChangeValid$ Card.Land | Optional$ True | RememberChanged$ True | DestinationZone$ Battlefield | DestinationZone2$ Library | LibraryPosition2$ 0 | SubAbility$ DBToken\n\
+         SVar:DBDig:DB$ Dig | DigNum$ 1 | ChangeNum$ 1 | ChangeValid$ Card.Land | Optional$ True | Tapped$ True | ForceRevealToController$ True | RememberChanged$ True | DestinationZone$ Battlefield | DestinationZone2$ Library | LibraryPosition2$ 0 | SubAbility$ DBToken\n\
          SVar:DBToken:DB$ Token | ConditionDefined$ Remembered | ConditionPresent$ Card.inZoneBattlefield | ConditionCompare$ EQ0 | TokenScript$ r_1_1_goblin | SubAbility$ DBCleanup\n\
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
     );
     assert!(
         rulik.abilities[0].contains("zone: ZoneSel::Battlefield")
+            && rulik.abilities[0].contains("picked: PeekPickDest::Battlefield { tapped: true }")
+            && rulik.abilities[0].contains("reveal_all: false, reveal_chosen: false")
             && rulik.abilities[0].contains("GOBLIN"),
         "{}",
         rulik.abilities[0]

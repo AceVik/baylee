@@ -13,6 +13,20 @@ and transcripts) record how things were done until the owner's rule of
 over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
 cards, readers and review stays valid.
 
+## 2026-12-30 — Reading a definition against the engine
+
+- Put the dealer and recipient of damage on opposite sides in a test.
+  `DealtDamageThisTurn` checks the recipient, `HasDealtDamageThisTurn`
+  the dealer. For a targeted opponent, give the player two opponents.
+- Check what the table can see, both for a private choice from hand and
+  for a public reveal followed by a choice. Check the journal even when
+  the cards end up in the right places.
+- A capture can explicitly remember an empty selection. Read the
+  instruction that makes the choice before counting journal entries.
+- Run `cargo run -p xtask -- check-faces` against the local printings
+  before changing a printed number. A missing printing needs a separate
+  check.
+
 ## 2026-12-22 — The reader's version of 37 cards
 
 - A script read in full is not a card that plays. Two of 39 read cleanly

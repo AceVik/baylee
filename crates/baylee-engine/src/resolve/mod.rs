@@ -3536,6 +3536,14 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
         // destroyed in response to its upkeep trigger returned everything
         // exiled with it while the list was matched whole.
         [Effect::SacrificeSelf, ..] => zones::can_sacrifice_self(state, res),
+        // COMPAT(rules_revision 9): a death trigger used to offer "you
+        // may exile it" even after the card left the graveyard, granting
+        // the payoff without its cost (CR 118.12, 400.7e).
+        [Effect::ExileSource, ..]
+            if state.rules_revision >= 9 && res.event_object == Some(res.source) =>
+        {
+            subjects::moving_source(state, res).is_some()
+        }
         [Effect::SacrificeGrantor, ..] => zones::can_sacrifice_grantor(state, res),
         [
             Effect::RemoveAllCountersSelf { .. } | Effect::ExertSource,

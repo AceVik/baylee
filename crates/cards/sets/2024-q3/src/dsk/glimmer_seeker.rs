@@ -7,9 +7,7 @@ use crate::generated_tokens;
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static CHECK1: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Tapped]);
-
-static CHECK2: Filter = Filter::And(&[
+static CHECK1: Filter = Filter::And(&[
     Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::GLIMMER),
     Filter::ControlledByYou,
@@ -20,7 +18,7 @@ card!(
     oracle_id = "cbb5526b-3aa1-43d9-acdb-bd230ce3fe63",
     scryfall_id = "7f06bbb1-0c7d-4803-9b35-8a2206803eed",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glimmer Seeker",
         mana_cost = mana!("{2}{W}"),
@@ -35,12 +33,12 @@ card!(
             whose: PlayerRel::You
         },
         &[Effect::IfCondition {
-            condition: Condition::ControlCount(&CHECK2, 1),
+            condition: Condition::ControlCount(&CHECK1, 1),
             then: &[Effect::draw(1)],
             otherwise: &[Effect::CreateToken {
                 token: &generated_tokens::GLIMMER_ENCHANTMENT_1_1_WHITE
             }]
         }],
-        condition = Some(Condition::SourceMatches(&CHECK1))
+        condition = Some(Condition::SourceMatches(&Filter::Tapped))
     ),],
 );

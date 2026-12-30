@@ -21,10 +21,10 @@ card!(
         activated!(
             Cost::TAP,
             &[Effect::SwapBlockers],
-            targets = Some(TargetReq::exactly(
-                TargetSpec::Object(&OPPONENT_BLOCKING_CREATURE),
-                2
-            ))
+            targets = Some(
+                TargetReq::exactly(TargetSpec::Object(&OPPONENT_BLOCKING_CREATURE), 2)
+                    .with_constraint(TargetConstraint::SameController)
+            )
         ),
         triggered!(
             Trigger::BecomesTapped(&Filter::This),

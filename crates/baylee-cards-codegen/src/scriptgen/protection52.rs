@@ -1851,6 +1851,7 @@ impl Tx<'_> {
     ) -> Option<String> {
         let base = match valid_card.map(str::trim) {
             None | Some("Card") => None,
+            Some("Permanent") => Some("Filter::Not(&Filter::INSTANT_OR_SORCERY)".to_string()),
             // Lands cannot be cast (CR 305.9), so `Card.NamedCard` and
             // `Card.NamedCard+nonLand` restrict the exact same spell set.
             Some("Card.NamedCard" | "Card.NamedCard+nonLand" | "Card.nonLand+NamedCard") => {

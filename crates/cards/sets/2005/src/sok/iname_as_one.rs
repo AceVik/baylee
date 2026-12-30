@@ -20,7 +20,7 @@ card!(
     scryfall_id = "4e13f122-0dfe-42f3-9815-9ae1a29fca99",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Iname as One",
         mana_cost = mana!("{8}{B}{B}{G}{G}"),

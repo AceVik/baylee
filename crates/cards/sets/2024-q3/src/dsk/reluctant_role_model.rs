@@ -7,9 +7,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static CHECK1: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Tapped]);
-
-static TRIGGER2: Filter = Filter::Or(&[
+static TRIGGER1: Filter = Filter::Or(&[
     Filter::And(&[Filter::This, Filter::HasAnyCounter]),
     Filter::And(&[
         Filter::CREATURE,
@@ -24,7 +22,7 @@ card!(
     oracle_id = "8d24c12a-a300-4199-b2a9-3d5ead8df617",
     scryfall_id = "4dde86d6-34a0-4b3b-a46a-d9941501d08c",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reluctant Role Model",
         mana_cost = mana!("{1}{W}"),
@@ -48,10 +46,10 @@ card!(
                 ],
                 amount: Amount::Fixed(1)
             }],
-            condition = Some(Condition::SourceMatches(&CHECK1))
+            condition = Some(Condition::SourceMatches(&Filter::Tapped))
         ),
         triggered!(
-            Trigger::Dies(&TRIGGER2),
+            Trigger::Dies(&TRIGGER1),
             &[Effect::PutAllCountersFrom {
                 donor: CounterDonor::Event,
                 target: TargetSpec::Object(&Filter::CREATURE)

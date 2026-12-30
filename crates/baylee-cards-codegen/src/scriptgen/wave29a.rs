@@ -20,8 +20,10 @@ impl Tx<'_> {
             return None;
         }
         match atom {
-            "dealtDamageThisTurn" => Some("Filter::DealtDamageThisTurn".to_string()),
-            "!dealtDamageThisTurn" => Some("Filter::Not(&Filter::DealtDamageThisTurn)".to_string()),
+            "dealtDamageThisTurn" => Some("Filter::HasDealtDamageThisTurn".to_string()),
+            "!dealtDamageThisTurn" => {
+                Some("Filter::Not(&Filter::HasDealtDamageThisTurn)".to_string())
+            }
             "dealtDamagetoAny" => Some("Filter::HasDealtDamage".to_string()),
             "!dealtDamagetoAny" => Some("Filter::Not(&Filter::HasDealtDamage)".to_string()),
             "dealtDamageToYouThisTurn" => {

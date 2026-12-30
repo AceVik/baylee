@@ -301,17 +301,11 @@ fn a_mode_with_no_legal_target_is_not_offered() {
 /// at once and could never be pointed at the controller — both invisible in
 /// a duel, where "each of them" and "the one you chose" are the same seat.
 ///
-/// The "may" is the target count, the way Sun Titan's "you may return
-/// target …" is written here: `min` of nought is the decline.
-///
-/// Two tests and not two arms of one, because the second cast would want
-/// five untapped Swamps a second time and `walk_to_own_main` returns at once
-/// when it is already there — a whole turn of passing to prove a second
-/// thing the first game has nothing to do with.
+/// Choose the player on announcement and decide on life loss on resolution.
 #[test]
 fn hagra_diabolist_drains_the_player_it_named() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut engine = hagra_on_the_table();
+    let mut engine = hagra_on_the_table(baylee_core::preset::RULES_REVISION);
     let (life0, life1) = (
         engine.state().players[0].life,
         engine.state().players[1].life,
@@ -329,7 +323,7 @@ fn hagra_diabolist_drains_the_player_it_named() {
         player_options.contains(&p0) && player_options.contains(&p1),
         "\"target player\" is every seat, the controller included",
     );
-    assert_eq!((min, max), (0, 1), "\"you may\" is the nought in the min");
+    assert_eq!((min, max), (1, 1));
 
     // Pointed at the controller's own seat, which the card could not do at
     // all before: `PlayerRel::Opponent` is every opponent and never you.
@@ -371,10 +365,19 @@ fn hagra_diabolist_drains_the_player_it_named() {
     );
 }
 
-/// The other half of the "may": declining the target declines the effect.
+/// The controller may decline even after naming a player.
 #[test]
 fn hagra_diabolist_may_be_declined() {
-    let mut engine = hagra_on_the_table();
+    hagra_diabolist_may_be_declined_at(8);
+    hagra_diabolist_may_be_declined_at(baylee_core::preset::RULES_REVISION);
+}
+
+fn hagra_diabolist_may_be_declined_at(revision: u16) {
+    let mut engine = hagra_on_the_table(revision);
+    if revision == 8 {
+        legends_kit::decline_optional_target(&mut engine);
+        return;
+    }
     let p0 = PlayerId::new(0);
     let (life0, life1) = (
         engine.state().players[0].life,
@@ -385,18 +388,19 @@ fn hagra_diabolist_may_be_declined() {
             p0,
             PlayerAction::ChooseTargets {
                 objects: vec![],
-                players: vec![],
+                players: vec![PlayerId::new(1)],
             },
         )
         .unwrap();
-    pass_until(&mut engine, stack_is_empty);
+    legends_kit::go_on(&mut engine);
+    legends_kit::may(&mut engine, p0, false);
     assert_eq!(
         (
             engine.state().players[0].life,
             engine.state().players[1].life
         ),
         (life0, life1),
-        "nobody was named, so nobody lost anything",
+        "the named player loses nothing when the controller declines",
     );
 }
 

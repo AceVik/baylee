@@ -103,18 +103,10 @@ pub enum Filter {
     /// a filter of its own rather than a `PlayerRel` threaded through the
     /// matcher.
     ControlledByActivePlayer,
-    /// Controlled by a defending player (Blaze of Glory: "target creature
-    /// defending player controls"). There are defending players only during
-    /// the combat phase, and they are the active player's opponents: the
-    /// nonactive player of a two-player game (CR 506.2), and at a larger
-    /// table, which plays the attack multiple players option (CR 802.1),
-    /// every opponent, attacked or not: "all the attacking player's
-    /// opponents are defending players during the combat phase" (CR 802.2).
-    /// A sentence that names no attacking creature picks one of them by
-    /// picking the creature (CR 802.2a: "the controller of the spell or
-    /// ability chooses one"); one that names an attacking creature reads
-    /// that creature's defender instead, and says so where it is resolved
-    /// (False Orders' re-block). Outside combat nothing matches.
+    /// Controlled by the player defending against the attacker (CR 508.5).
+    /// The attack can belong to the source or the creature in the event,
+    /// as on Equipment. Without a specific attack, any opponent of the
+    /// active player qualifies during combat (CR 802.2).
     ControlledByDefendingPlayer,
     /// Owned by `you`.
     OwnedByYou,
@@ -302,9 +294,8 @@ pub enum Filter {
     /// Power at most N (Access Tunnel, Escape Tunnel — "target creature with
     /// power 3 or less can't be blocked this turn").
     PowerAtMost(i16),
-    /// Power less than the source's power ("target creature with power less
-    /// than this creature's power"). Both are projected; a source with no
-    /// power, or gone, bounds nothing in.
+    /// Compare projected power with the source's power, using its last
+    /// battlefield power after it leaves (CR 608.2h). Both need a power.
     PowerLessThanSourcePower,
     /// Toughness less than the source's power (Stone Giant: "target creature
     /// you control with toughness less than Stone Giant's power"), read as
@@ -909,6 +900,9 @@ pub enum Filter {
     CmcAtMostItsControllers(&'static crate::Amount),
     /// A spell or ability on the stack that targets you.
     TargetsYou,
+    /// This object dealt damage to a player or object this turn, including
+    /// itself. [`Self::DealtDamageThisTurn`] checks the recipient instead.
+    HasDealtDamageThisTurn,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

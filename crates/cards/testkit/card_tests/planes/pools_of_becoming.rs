@@ -27,7 +27,7 @@ fn the_hand_goes_below_the_library_in_order_and_is_refilled() {
 
 #[test]
 fn revealing_a_single_plane_runs_its_chaos_without_arriving() {
-    let mut e = with_deck(card_index(POOLS), "", "", "Panopticon");
+    let (mut e, _) = with_deck(card_index(POOLS), "", "", "Panopticon");
     main_phase(&mut e);
     chaos(&mut e);
     settle(&mut e);
@@ -38,7 +38,7 @@ fn revealing_a_single_plane_runs_its_chaos_without_arriving() {
 
 #[test]
 fn only_three_are_revealed_and_all_three_trigger_before_the_order_is_chosen() {
-    let mut e = with_deck(
+    let (mut e, deal) = with_deck(
         card_index(POOLS),
         "",
         "",
@@ -70,11 +70,15 @@ fn only_three_are_revealed_and_all_three_trigger_before_the_order_is_chosen() {
             piles: vec![order.to_vec()],
         },
     );
-    let deck = &e.state.planar.as_ref().unwrap().deck;
-    assert_eq!(
-        deck.iter().map(|entry| entry.card).collect::<Vec<_>>(),
-        [names[0], names[2], names[1], named("Shiv")]
-    );
+    // The top is last. Keep the deal's printing IDs and compare the
+    // complete states without exposing the face-down deck.
+    let arranged = e.state.planar.take();
+    let [shiv, krosa, panopticon, goldmeadow] = deal[..] else {
+        unreachable!()
+    };
+    e.state
+        .seed_planes_for_tests(P0, active, vec![goldmeadow, krosa, panopticon, shiv]);
+    assert_eq!(arranged, e.state.planar);
     for id in cards {
         assert!(e.state.object(id).is_none());
     }

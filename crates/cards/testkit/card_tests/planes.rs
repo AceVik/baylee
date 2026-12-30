@@ -10,10 +10,15 @@ const P0: PlayerId = PlayerId(0);
 const P1: PlayerId = PlayerId(1);
 
 fn game(plane: CardIndex, hand: &str, board: &str) -> Game {
-    with_deck(plane, hand, board, "")
+    with_deck(plane, hand, board, "").0
 }
 
-fn with_deck(plane: CardIndex, hand: &str, board: &str, deck: &str) -> Game {
+fn with_deck(
+    plane: CardIndex,
+    hand: &str,
+    board: &str,
+    deck: &str,
+) -> (Game, Vec<baylee_core::preset::DeckEntry>) {
     let mut preset = decks::probe_preset(41, forest()).unwrap();
     preset.house_rules.starting_player = Some(0);
     preset.house_rules.rules_revision = baylee_core::preset::RULES_REVISION;
@@ -46,12 +51,14 @@ fn with_deck(plane: CardIndex, hand: &str, board: &str, deck: &str) -> Game {
     preset.seats[0].starting_hand.as_mut().unwrap().push(entry);
     let mut e = Engine::new(&preset, RegistryLookup).unwrap();
     hand_to(&mut e, P0, plane, ZoneLocation::Command(P0));
+    keep_mulligans(&mut e);
+    // The opening procedure turns up a plane. Seed the remaining deck
+    // afterwards so this known face-up plane does not consume another.
     if !rest.is_empty() {
         let id = source(&e);
-        e.state.seed_planes_for_tests(P0, id, rest);
+        e.state.seed_planes_for_tests(P0, id, rest.clone());
     }
-    keep_mulligans(&mut e);
-    e
+    (e, rest)
 }
 fn main_phase(e: &mut Game) {
     pass_until(e, |e| {

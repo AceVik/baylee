@@ -31,6 +31,9 @@ card!(
             target: TargetSpec::Player(PlayerRel::You),
             amount: Amount::Fixed(4),
         }],
-        condition = Some(Condition::OpponentControlCountAtMost(&Filter::CREATURE, 0)),
+        condition = Some(Condition::Not(&Condition::OpponentControlCount(
+            &Filter::CREATURE,
+            1
+        ))),
     )],
 );

@@ -990,6 +990,11 @@ pub(crate) fn matches_projected_with_choices(
         Filter::BlockedByReference => context
             .reference
             .is_some_and(|r| state.combat.is_blocking(r, obj.id)),
+        Filter::HasDealtDamageThisTurn => state
+            .per_turn
+            .damage_log
+            .iter()
+            .any(|entry| entry.source.object == obj.id && entry.source.version == obj.version),
         Filter::DealtDamageThisTurn => state.per_turn.damage_log.iter().any(|e| {
             e.to == crate::event::DamageTarget::Object(obj.id) && e.to_version == Some(obj.version)
         }),

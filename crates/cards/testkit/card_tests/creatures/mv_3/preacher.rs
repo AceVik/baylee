@@ -122,3 +122,38 @@ fn preacher_dying_gives_the_creature_back() {
     assert!(in_graveyard(&engine, P0, preacher()).is_some());
     assert_eq!(controller(&engine, ogre), P1);
 }
+
+#[test]
+fn preacher_binds_the_creature_to_the_opponent_who_chose_it() {
+    use baylee_core::preset::HouseRules;
+
+    let p2 = PlayerId::new(2);
+    for revision in [8, 9] {
+        let mut engine = Duel::table(SEED, forest(), 3)
+            .battlefield(0, &[preacher()])
+            .battlefield(1, &[gray_ogre()])
+            .battlefield(2, &[quiet_creature()])
+            .house_rules(HouseRules {
+                rules_revision: revision,
+                ..HouseRules::default()
+            })
+            .start();
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, P0);
+        let ogre = on_battlefield(&engine, P1, gray_ogre()).unwrap();
+        let other = on_battlefield(&engine, p2, quiet_creature()).unwrap();
+        activate(&mut engine, P0, preacher(), 1);
+        engine.apply(P0, PlayerAction::ChoosePlayer(P1)).unwrap();
+        let menu = aim_at(&mut engine, P1, ogre);
+        assert!(menu.contains(&ogre));
+        assert_eq!(menu.contains(&other), revision == 8);
+
+        // A different opponent gains control before the ability resolves.
+        engine.state.object_mut(ogre).unwrap().set_controller(p2);
+        pass_until(&mut engine, stack_is_empty);
+        assert_eq!(
+            controller(&engine, ogre),
+            if revision == 8 { P0 } else { p2 }
+        );
+    }
+}

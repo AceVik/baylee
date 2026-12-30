@@ -4641,6 +4641,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(1102);
         }
+        F::HasDealtDamageThisTurn => {
+            h.u8(255);
+            h.u16(1600);
+        }
         // Lane effects2.
         F::PreparedSpell => {
             h.u8(255);

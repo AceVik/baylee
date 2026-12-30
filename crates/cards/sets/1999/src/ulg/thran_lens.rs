@@ -16,7 +16,7 @@ card!(
         types = TypeSet::ARTIFACT,
     ),],
     abilities = &[static_ability!(
-        Filter::Any,
+        Filter::InZone(ZoneRef::Battlefield),
         Modifier::SetColor(ColorSet::EMPTY),
     )],
 );
