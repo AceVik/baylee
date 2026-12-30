@@ -38,7 +38,12 @@ pub enum TrayHelp {
     /// Asks at this tier from now on.
     Tier(Tier),
     /// Goes to a marked card.
-    Show(ObjectId),
+    Show {
+        /// Which.
+        card: ObjectId,
+        /// The assistant lies over the list, and makes room for it.
+        under: bool,
+    },
 }
 
 /// The words of a ready question.
@@ -84,7 +89,10 @@ impl TrayHelp {
                     help.wishes.push(crate::zonehelp::Wish::Tier(tier));
                 }
             }
-            Self::Show(card) => {
+            Self::Show { card, under } => {
+                if under {
+                    browser.close_helper();
+                }
                 browser.stand_on(baylee_client_core::browser::spot::Spot::Row(card));
             }
         }
@@ -367,6 +375,11 @@ pub(super) fn spawn_helper(commands: &mut Commands, d: &Drawing<'_>, door: Door)
             ),
         ]));
     }
+    // What came last is read first; the next question stands under it.
+    parts.extend(match door {
+        Door::Filter => filtered(&mut pen),
+        Door::Cards => answer(&mut pen),
+    });
     if d.browser.helper_waits().is_some() {
         parts.extend(waiting(&mut pen));
     } else {
@@ -376,10 +389,6 @@ pub(super) fn spawn_helper(commands: &mut Commands, d: &Drawing<'_>, door: Door)
         });
         parts.extend(writing(&mut pen, door));
     }
-    parts.extend(match door {
-        Door::Filter => filtered(&mut pen),
-        Door::Cards => answer(&mut pen),
-    });
     pen.put(aside, &parts);
     aside
 }
@@ -642,6 +651,7 @@ fn answer(pen: &mut Pen<'_, '_, '_, '_>) -> Vec<Entity> {
     let Some((said, unseen)) = d.browser.helper_answer() else {
         return Vec::new();
     };
+    let under = d.frame().beside == Beside::Over;
     let mut out = Vec::new();
     for (at, (cards, why)) in said.marks.iter().enumerate() {
         let Some((card, name)) = cards
@@ -653,7 +663,7 @@ fn answer(pen: &mut Pen<'_, '_, '_, '_>) -> Vec<Entity> {
         let row = pen
             .commands
             .spawn((
-                TrayHelp::Show(card),
+                TrayHelp::Show { card, under },
                 UiButton,
                 Node {
                     width: percent(100),

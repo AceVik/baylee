@@ -212,6 +212,16 @@ fn a_ready_question_is_seen_before_it_goes() {
     write(&mut browser, "Explain it, and what should I take?");
     assert_eq!(browser.helper_kind(true), Kind::Advise);
     assert_eq!(browser.helper_kind(false), Kind::Explain);
+
+    browser.toggle_helper(Door::Filter);
+    assert_eq!(
+        browser.helper_field().text(),
+        "Explain it, and what should I take?",
+        "the player's own words go along"
+    );
+    browser.take_ready("Lands", Kind::Explain);
+    browser.toggle_helper(Door::Cards);
+    assert_eq!(browser.helper_field().text(), "", "a ready filter does not");
 }
 
 /// Where other people play, no ready question asks for advice; and never are

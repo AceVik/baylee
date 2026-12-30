@@ -194,6 +194,11 @@ impl Browser {
         self.figures = None;
         if self.helper.open.is_some() {
             self.drop_ask();
+            self.helper.trouble = None;
+            if self.ready_kind().is_some() {
+                // A ready question of the other kind is none here.
+                self.helper.prompt.clear();
+            }
         }
         self.helper.open = Some(door);
         self.write_to_helper();

@@ -191,6 +191,12 @@ impl Browser {
         }
     }
 
+    /// Shuts what stands beside the list.
+    pub fn close_aside(&mut self) {
+        self.figures = None;
+        self.close_helper();
+    }
+
     /// Whether something stands beside the list.
     #[must_use]
     pub const fn has_aside(&self) -> bool {

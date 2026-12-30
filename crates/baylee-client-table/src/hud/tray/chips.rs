@@ -68,7 +68,7 @@ fn taken_beside(d: &Drawing<'_>) -> f32 {
         340.0
     };
     let order = crate::hud::text_width(d.browser.sort().label().text(d.lang), 11.0, true);
-    the_box + order + if phone { 255.0 } else { 290.0 }
+    the_box + order + if phone { 280.0 } else { 290.0 }
 }
 
 /// Whether the search box is its lens alone: on a phone, beside the chips,

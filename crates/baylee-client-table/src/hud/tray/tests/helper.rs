@@ -172,7 +172,11 @@ fn an_answer_stands_on_its_card() {
     assert!(says(&mut app, Phrase::ZoneHelpErrs));
     let buttons = buttons(&mut app);
     assert!(buttons.contains(&TrayHelp::Clear));
-    assert!(buttons.iter().any(|it| matches!(it, TrayHelp::Show(_))));
+    assert!(
+        buttons
+            .iter()
+            .any(|it| matches!(it, TrayHelp::Show { under: false, .. }))
+    );
     let mut hints = app.world_mut().query::<&crate::hud::Hint>();
     assert!(
         hints

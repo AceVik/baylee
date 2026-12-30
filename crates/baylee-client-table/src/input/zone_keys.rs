@@ -189,8 +189,12 @@ pub(super) fn zone_keys(
     let letters = |event: &KeyboardInput| matches!(event.logical_key, Key::Character(_));
     if fired.has(Action::Cancel) && !(was_typing && events.iter().any(letters)) {
         duel.browser.stop_typing();
-        if !was_typing && duel.browser.helper().is_some() {
-            duel.browser.close_helper();
+        // What stands beside the list goes after the card shown large and
+        // the card taken up, and before the dialog itself.
+        let held = duel.interaction.as_ref().and_then(|it| it.arrangement());
+        let inner = duel.hovered.is_some() || held.is_some_and(|it| it.held().is_some());
+        if !was_typing && !inner && duel.browser.has_aside() {
+            duel.browser.close_aside();
             return true;
         }
         return was_typing;

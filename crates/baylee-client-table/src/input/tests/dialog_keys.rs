@@ -276,29 +276,35 @@ fn a_held_key_does_not_answer() {
     assert!(duel(&app).outbox().is_empty());
 }
 
-/// `Esc` leaves what is innermost: the box, the card shown large, the dialog.
+/// `Esc` leaves what is innermost: the box, the card shown large, what stands
+/// beside the list, the dialog.
 /// Nothing chosen and nothing written is lost on the way.
 #[test]
 fn esc_goes_outwards_one_step_at_a_time() {
     let (mut app, window) = searching(1);
     plays(&mut app, window, &["Down", "Enter", "Space", "n"]);
+    let mut own = app.world_mut().resource_mut::<crate::Duel>();
+    own.browser.toggle_figures();
     let stands = |app: &App| {
         let duel = duel(app);
         (
             duel.browser.is_typing(),
             duel.hovered.is_some(),
+            duel.browser.has_aside(),
             duel.question_is_aside(),
         )
     };
-    assert_eq!(stands(&app), (true, true, false));
+    assert_eq!(stands(&app), (true, true, true, false));
     plays(&mut app, window, &["Esc"]);
-    assert_eq!(stands(&app), (false, true, false));
+    assert_eq!(stands(&app), (false, true, true, false));
     plays(&mut app, window, &["Esc"]);
-    assert_eq!(stands(&app), (false, false, false));
+    assert_eq!(stands(&app), (false, false, true, false));
     plays(&mut app, window, &["Esc"]);
-    assert_eq!(stands(&app), (false, false, true));
+    assert_eq!(stands(&app), (false, false, false, false));
     plays(&mut app, window, &["Esc"]);
-    assert_eq!(stands(&app), (false, false, false));
+    assert_eq!(stands(&app), (false, false, false, true));
+    plays(&mut app, window, &["Esc"]);
+    assert_eq!(stands(&app), (false, false, false, false));
     assert_eq!(picked(&app), [obj(1)]);
     assert_eq!(duel(&app).browser.filter(), "n");
     assert!(duel(&app).outbox().is_empty());
