@@ -1657,9 +1657,10 @@ What it was, largest first:
   its own of 1920 × 1080, which also takes 15 MB off the package.
 - **Shadow maps** for lights that do not exist, 43 MB (`unlit.rs`).
 
-Eight tables opened and left one after another: the graphics library's books
-and the heap stay where they are, the driver's own share grows by some 5 to 10 MB
-a table. Whether that ends was not seen yet.
+Forty tables opened and left one after another: the graphics library's books
+and the heap stay where they are. The driver's own share grows over the first
+ten and then swings without a trend. From the second table on the whole is 1.19
+to 1.30 GB at the table and 1.27 to 1.39 GB in the lobby.
 
 What is left at a full table: about 100 MB of card pictures (the cache's bound),
 90 MB for the window's five images, 40 MB for the two pictures bevy draws the
