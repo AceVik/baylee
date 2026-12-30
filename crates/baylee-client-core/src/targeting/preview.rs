@@ -236,10 +236,11 @@ impl Impact {
     fn of(
         view: &PlayerView,
         keywords: u128,
-        effects: &[Effect],
+        effects: &'static [Effect],
         target: Target,
         count: Count<'_>,
     ) -> Option<Self> {
+        let effects = if_taken(effects);
         let read = match target {
             Target::Object(id) => {
                 let card = view
@@ -398,6 +399,16 @@ fn instructions(context: &TargetingContext) -> Option<&'static [Effect]> {
         );
     let first = hits.next()?;
     hits.next().is_none().then_some(first)
+}
+
+/// What an ability does if its controller takes it up on resolution. The
+/// aim is chosen first ("you may have target player lose life"), so this is
+/// what the aim is about.
+const fn if_taken(effects: &'static [Effect]) -> &'static [Effect] {
+    match effects {
+        [Effect::MayDo { effects }] => effects,
+        _ => effects,
+    }
 }
 
 /// A number read as it stands now: printed, or counted by the caller.
