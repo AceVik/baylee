@@ -1,6 +1,8 @@
 //! The rows: every card in the ticked zones as a line, a big line or a
 //! tile.
 
+use super::notes::{note_of, spawn_note};
+use super::tiles::spawn_grid;
 #[allow(clippy::wildcard_imports)] // the tray's own vocabulary
 use super::*;
 
@@ -186,81 +188,9 @@ fn spawn_row(
     slot
 }
 
-/// Every card in the ticked zones, as tiles.
-///
-/// The owner's *"einfach nur alle Karten in der Zone wie auf einer
-/// Produktseite"*. The rows are the same rows the lists draw — same filter,
-/// same sort, same order — and the only thing that changes is that they are
-/// laid across and wrapped instead of down.
-///
-/// The runs keep the sort's order rather than being regrouped by zone, which
-/// is not a choice: [`BrowseZone`]'s `Ord` **is** the tab order and
-/// `Browser::rows` already emits zone by zone in it, so walking the rows in
-/// order and starting a new run whenever the zone changes gives exactly the
-/// grouping the tabs promise. A grid that sorted itself again would be a
-/// second opinion about an order that already has one.
-#[allow(clippy::too_many_arguments)] // the rows, the measure, and the stores
-fn spawn_grid(
-    commands: &mut Commands,
-    list: Entity,
-    lang: Lang,
-    rows: &[BrowseRow],
-    ctx: GridCtx<'_>,
-    textures: &mut CardTextures,
-    assets: &AssetServer,
-    cards: &mut Option<&mut UiCards<'_>>,
-) {
-    let (_, tile, air) = tiles_across(ctx.measure);
-    let art = tile - TRAY_TILE_CHROME;
-    let mut run: Option<((bool, BrowseZone), Entity)> = None;
-    for row in rows {
-        let open = match run {
-            Some((of, node)) if of == run_of(row) => node,
-            _ => {
-                if let Some(head) = spawn_run_head(commands, lang, row, &ctx) {
-                    commands.entity(list).add_child(head);
-                }
-                let node = commands
-                    .spawn((
-                        Node {
-                            flex_direction: FlexDirection::Row,
-                            flex_wrap: FlexWrap::Wrap,
-                            column_gap: px(air),
-                            row_gap: px(super::air(super::TRAY_TILE_GAP)),
-                            padding: UiRect::axes(
-                                px(super::air(super::TRAY_SIDE)),
-                                px(super::air(super::TRAY_TILE_GAP)),
-                            ),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                commands.entity(list).add_child(node);
-                run = Some((run_of(row), node));
-                node
-            }
-        };
-        let node = spawn_tile(commands, lang, row, &ctx, textures, assets, cards, art);
-        commands.entity(open).add_child(node);
-    }
-}
-
-/// How many tiles stand in a line, how wide each is and the air between them.
-/// Packed as whole tiles and drawn as pictures: what is shared out is the
-/// node the wrap sees, and [`TRAY_TILE_CHROME`] is the difference.
-pub(super) fn tiles_across(measure: f32) -> (usize, f32, f32) {
-    grid_across(
-        measure,
-        TRAY_BIG_THUMB_W + TRAY_TILE_CHROME,
-        TRAY_TILE_MAX + TRAY_TILE_CHROME,
-        TRAY_TILE_GAP,
-    )
-}
-
 /// The run a row stands in: the cards found often before are one of their
 /// own, ahead of their pile's.
-const fn run_of(row: &BrowseRow) -> (bool, BrowseZone) {
+pub(super) const fn run_of(row: &BrowseRow) -> (bool, BrowseZone) {
     (row.often.is_some(), row.zone)
 }
 
@@ -272,7 +202,7 @@ const fn run_of(row: &BrowseRow) -> (bool, BrowseZone) {
 /// is the rule under a row. It is drawn only when more than one pile is
 /// showing: with one tab ticked the tabs above have already said which, and a
 /// heading repeating the tab would be chrome on every grid the panel draws.
-fn spawn_run_head(
+pub(super) fn spawn_run_head(
     commands: &mut Commands,
     lang: Lang,
     row: &BrowseRow,
@@ -342,159 +272,6 @@ fn spawn_run_head(
     Some(head)
 }
 
-/// One card in the grid.
-///
-/// Nothing is written on it and nothing under it. A name under a 73-pixel
-/// column clips on most of the pool, and a clipped name is worse than no name
-/// — the hover preview already says which card this is, in full, with its
-/// text. What the tile has to carry instead is the two things a picture
-/// cannot say for itself: whether it is chosen, and where the keyboard is.
-///
-/// Those two are the same colour at two geometries, which is deliberate.
-/// Chosen is the tile's **own** border going candle, tight against the art;
-/// focus is a rail standing outside it. So a tile that is both reads as two
-/// concentric rings and neither can be mistaken for the other — where a wash
-/// over the art, which is what the list uses, would dim the one thing the
-/// tile is *for*.
-///
-/// The ordering number is the list's own candle disc, moved into the tile's
-/// top-left corner over the art. Carrying the same mark between the views is
-/// what lets a player change view in the middle of an ordering without having
-/// to learn it again.
-#[allow(clippy::too_many_arguments)] // the row, the context, and the stores
-fn spawn_tile(
-    commands: &mut Commands,
-    lang: Lang,
-    row: &BrowseRow,
-    ctx: &GridCtx<'_>,
-    textures: &mut CardTextures,
-    assets: &AssetServer,
-    cards: &mut Option<&mut UiCards<'_>>,
-    width: f32,
-) -> Entity {
-    // The focus rail is a border the tile always reserves and only the
-    // focused one paints, for the reason a row reserves its own: a ring that
-    // appeared would move the tile, and a grid that stepped about as the
-    // focus crossed it is worse to read than a grid with no focus at all.
-    let tile = commands
-        .spawn((
-            TrayCard { object: row.id },
-            UiButton,
-            Node {
-                width: px(width + TRAY_TILE_CHROME),
-                padding: UiRect::all(px(2.0)),
-                border: UiRect::all(px(TRAY_FOCUS)),
-                // The card's own corner plus what stands outside it, so the
-                // focus ring is concentric with the picture rather than
-                // squarer than it — the same arithmetic the panel's head
-                // does against the sheet.
-                border_radius: BorderRadius::all(px(width * 0.0476 + TRAY_TILE_CHROME / 2.0)),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                flex_shrink: 0.0,
-                ..default()
-            },
-            // Nothing, chosen or not — and that is the one place this tile
-            // parts company with a row. A row says chosen with a wash across
-            // its whole line; a tile's whole line *is* the picture, so the
-            // wash would dim the one thing it is for. The candle edge below
-            // carries the claim instead. Written as the plain rest colour
-            // because `Feel` owns this field from its first tick: a wash set
-            // here and not named in the `Feel` is a wash nobody ever sees.
-            BackgroundColor(Color::NONE),
-            BorderColor::all(if row.standing.focused {
-                palette::CANDLE_EDGE
-            } else {
-                Color::NONE
-            }),
-            // Both ends stated, because `Feel::new` shades towards white and
-            // keeps the alpha: a tile resting at nothing would be lifted to a
-            // brighter nothing and never answer the pointer.
-            //
-            // Lifted, where a row is not. A row is a line of writing and
-            // growing it grows the sentence; a tile is a picture, and the
-            // pointer picking it up a little is what a picture answers with.
-            // The gap is what it grows into — a `UiTransform` scale moves
-            // nothing else on the row it is in.
-            Feel::rising_to(Color::NONE, palette::DIALOG_LIT),
-        ))
-        .id();
-
-    let art = spawn_thumb(
-        commands,
-        lang,
-        row,
-        ctx.statics,
-        textures,
-        assets,
-        ctx.fonts,
-        cards,
-        width,
-    );
-    light_thumb(commands, art, reach_in(ctx.lit, row.id));
-    // Chosen is the art's own edge, which is why it is inserted here rather
-    // than being a property of the tile: a second frame around the picture
-    // would read as a card in a holder.
-    if row.standing.selected {
-        commands
-            .entity(art)
-            .insert(Outline::new(px(2), px(0), palette::CANDLE));
-    }
-    commands.entity(tile).add_child(art);
-
-    // The ordering number, over the art's top-left corner. Nothing is drawn
-    // for a plain tick: the candle edge above has already said it, and a box
-    // in the corner of a picture is a box over a picture.
-    if row.place.is_some() {
-        let disc = spawn_mark(commands, ctx.fonts, row, 20.0);
-        commands.entity(disc).insert(Node {
-            position_type: PositionType::Absolute,
-            left: px(4),
-            top: px(4),
-            width: px(20),
-            height: px(20),
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(10)),
-            ..default()
-        });
-        commands.entity(tile).add_child(disc);
-    }
-    // How often it was found before, or an administrator's word on it, quiet
-    // in the lower corner: a tile has no badge to say it in.
-    let tag = row
-        .often
-        .map(often_words)
-        .or_else(|| secret_words(lang, row));
-    if let Some(words) = tag {
-        let says = dialog_text(
-            commands,
-            ctx.fonts,
-            &words,
-            super::letters(TRAY_BADGE_SIZE),
-            palette::DIALOG_SOFT,
-        );
-        let tag = commands
-            .spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    right: px(4),
-                    bottom: px(4),
-                    padding: UiRect::axes(px(5), px(2)),
-                    border_radius: btn_radius(),
-                    ..default()
-                },
-                BackgroundColor(palette::DIALOG),
-                Pickable::IGNORE,
-            ))
-            .add_child(says)
-            .id();
-        commands.entity(tile).add_child(tag);
-    }
-    tile
-}
-
 /// What is printed on the row's card: a hidden one by the card it is, and
 /// any other by what the view shows of it.
 fn facts_of(row: &BrowseRow, view: &PlayerView, faces: &FaceCtx<'_>) -> Option<CardFace> {
@@ -506,18 +283,6 @@ fn facts_of(row: &BrowseRow, view: &PlayerView, faces: &FaceCtx<'_>) -> Option<C
             .find(|h| h.id == row.id)
             .map(|h| crate::face::of_hand(h, faces.texts))
     })
-}
-
-/// What only an administrator reads on a row: a card's place in its library
-/// from the top, or that it lies face down.
-fn secret_words(lang: Lang, row: &BrowseRow) -> Option<String> {
-    let secret = row.secret?;
-    match secret.depth {
-        Some(depth) => Some(format!("#{depth}")),
-        None => secret
-            .face_down
-            .then(|| Phrase::CardFaceDown.text(lang).to_string()),
-    }
 }
 
 /// The card's price, drawn and not spelled.
@@ -560,95 +325,6 @@ fn spawn_cost(
         commands.entity(pips).add_child(pip);
     }
     pips
-}
-
-/// How often a card was found before: "3×", in every language.
-fn often_words(times: u16) -> String {
-    format!("{times}×")
-}
-
-/// What is said of a card beside its name, cost and type.
-struct Note {
-    words: String,
-    /// The symbol the words count.
-    symbol: Option<baylee_client_core::manapip::Pip>,
-}
-
-/// The one thing to be said of a card that its pile's heading, its name and
-/// its type line do not say: how often it was found before, how deep it lies,
-/// what it is worth to a price paid in symbols, how long it stays suspended.
-///
-/// A token says that it is one: a graveyard holds cards and tokens together,
-/// and a token ceases to exist the next time state-based actions are checked
-/// (CR 111.7), so a row that looked like a card would invite a player to plan
-/// around something already gone.
-///
-/// The pile is not said here. A list of several is headed pile by pile
-/// ([`spawn_run_head`]), and one alone is named in the dialog's head.
-fn note_of(lang: Lang, row: &BrowseRow) -> Option<Note> {
-    let plain = |words| Note {
-        words,
-        symbol: None,
-    };
-    if let Some(times) = row.often {
-        return Some(plain(often_words(times)));
-    }
-    if let Some(words) = secret_words(lang, row) {
-        return Some(plain(words));
-    }
-    if row.token {
-        return Some(plain(Phrase::IsToken.text(lang).to_string()));
-    }
-    if let Some((color, symbols)) = row.symbols {
-        return Some(Note {
-            words: symbols.to_string(),
-            symbol: Some(baylee_client_core::manapip::of_color(color)),
-        });
-    }
-    let time = row.time?;
-    Some(plain(
-        Phrase::TraySuspended.fill(lang, &[&time.to_string()]),
-    ))
-}
-
-/// A row's note as a bordered word, or the room it would take, so that the
-/// type lines stand in one column.
-fn spawn_note(commands: &mut Commands, fonts: &UiFonts, note: Option<Note>) -> Entity {
-    let badge = commands
-        .spawn((
-            Node {
-                width: px(TRAY_BADGE_W * super::letters(TRAY_BADGE_SIZE) / TRAY_BADGE_SIZE),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                column_gap: px(3),
-                padding: UiRect::horizontal(px(5)),
-                border: UiRect::all(px(1)),
-                border_radius: btn_radius(),
-                flex_shrink: 0.0,
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            BorderColor::all(if note.is_some() {
-                palette::DIALOG_LINE
-            } else {
-                Color::NONE
-            }),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let Some(note) = note else { return badge };
-    let (size, ink) = if note.symbol.is_some() {
-        (super::letters(TRAY_TYPE_SIZE), palette::DIALOG_INK)
-    } else {
-        (super::letters(TRAY_BADGE_SIZE), palette::DIALOG_SOFT)
-    };
-    let text = dialog_text(commands, fonts, &note.words, size, ink);
-    commands.entity(badge).add_child(text);
-    if let Some(symbol) = note.symbol {
-        let pip = crate::manaui::spawn_pip(commands, fonts, symbol, super::letters(TRAY_TYPE_SIZE));
-        commands.entity(badge).add_child(pip);
-    }
-    badge
 }
 
 /// One row of the **large** list: the box, a picture at the one size the art
@@ -877,7 +553,12 @@ pub(super) fn row_slot(commands: &mut Commands, row: &BrowseRow, height: f32, pa
 /// `size` is the one thing the three views differ about, and the glyph inside
 /// is scaled from it rather than given: a mark that kept a nine-point tick
 /// while its box grew to twenty would be a tick rattling around in a box.
-fn spawn_mark(commands: &mut Commands, fonts: &UiFonts, row: &BrowseRow, size: f32) -> Entity {
+pub(super) fn spawn_mark(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    row: &BrowseRow,
+    size: f32,
+) -> Entity {
     let (fill, edge, radius, glyph_in) = if row.place.is_some() {
         (
             palette::CANDLE,

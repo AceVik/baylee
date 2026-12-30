@@ -371,7 +371,7 @@ fn spawn_list(
     commands.insert_resource(TrayOrder {
         cards: rows.iter().map(|row| row.id).collect(),
         across: if d.look.mode == ViewMode::Grid && !d.compact() {
-            rows::tiles_across(d.measure()).0
+            tiles::tiles_across(d.measure()).0
         } else {
             1
         },

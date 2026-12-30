@@ -67,6 +67,7 @@ mod head;
 mod keys;
 mod light;
 mod measures;
+mod notes;
 mod place;
 mod rail;
 mod reveal;
@@ -79,6 +80,7 @@ mod sync;
 mod tests;
 mod text;
 mod thumb;
+mod tiles;
 pub mod triggers;
 mod veil;
 
@@ -116,6 +118,7 @@ pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray/keys.rs"),
     include_str!("tray/light.rs"),
     include_str!("tray/measures.rs"),
+    include_str!("tray/notes.rs"),
     include_str!("tray/place.rs"),
     include_str!("tray/rail.rs"),
     include_str!("tray/reveal.rs"),
@@ -126,6 +129,7 @@ pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray/sync.rs"),
     include_str!("tray/text.rs"),
     include_str!("tray/thumb.rs"),
+    include_str!("tray/tiles.rs"),
     include_str!("tray/triggers.rs"),
     include_str!("tray/veil.rs"),
 );
