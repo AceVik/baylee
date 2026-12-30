@@ -53,8 +53,10 @@ pub(crate) struct Place {
     pub heading: Quat,
 }
 
-/// A die of a flight, or its shadow.
+/// A die of a flight, or its shadow. Nobody touches anything while it rolls,
+/// and it is no change of the game either: it asks for the full rate itself.
 #[derive(Component)]
+#[require(crate::quality::OnTheMove)]
 pub(crate) struct Piece {
     flight: u64,
     die: usize,

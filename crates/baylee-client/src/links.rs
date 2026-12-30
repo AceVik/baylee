@@ -74,6 +74,9 @@ pub struct Arrived {
     /// When it was read: a pairing link waits no longer than the two
     /// minutes its pairing may be claimed in ([`PAIR_WAIT`]).
     read_at: Option<web_time::Instant>,
+    /// When it met a player without the account it takes
+    /// ([`Arrived::wants_an_account`]).
+    unmet_since: Option<web_time::Instant>,
 }
 
 /// How long a pairing link waits for the lobby: the two minutes its pairing
@@ -81,7 +84,35 @@ pub struct Arrived {
 /// it is dropped (and wiped) rather than kept through a game.
 pub const PAIR_WAIT: std::time::Duration = std::time::Duration::from_mins(2);
 
+/// How long an invite's or a challenge's link waits for a sign-in at Central,
+/// once it met a player who is past it. An invite's code is worth something to
+/// whoever holds it, and who signs in much later is somebody else, or has
+/// forgotten it.
+pub const ACCOUNT_WAIT: std::time::Duration = std::time::Duration::from_mins(10);
+
 impl Arrived {
+    /// The link takes an account the player is without: from now on it waits
+    /// for [`ACCOUNT_WAIT`]. It is no other link for that.
+    pub fn wants_an_account(this: &mut ResMut<Self>) {
+        if this.unmet_since.is_none() {
+            this.bypass_change_detection().unmet_since = Some(web_time::Instant::now());
+        }
+    }
+
+    /// The same, so long ago that it is over.
+    #[cfg(test)]
+    pub(crate) fn has_waited_enough(&mut self) {
+        self.unmet_since = web_time::Instant::now().checked_sub(ACCOUNT_WAIT);
+    }
+
+    /// Whether the link that waits has waited past [`ACCOUNT_WAIT`].
+    fn unmet(&self) -> bool {
+        self.link.is_some()
+            && self
+                .unmet_since
+                .is_some_and(|at| at.elapsed() >= ACCOUNT_WAIT)
+    }
+
     /// Whether a pairing link waits, and has waited past [`PAIR_WAIT`].
     fn stale_pairing(&self) -> bool {
         matches!(self.link, Some(Link::Pair(_)))
@@ -114,7 +145,7 @@ impl Plugin for LinksPlugin {
         app.init_resource::<Arrived>()
             .init_resource::<Reading>()
             .add_systems(Startup, say_how_links_come)
-            .add_systems(PreUpdate, (forget_a_stale_pairing, intake).chain());
+            .add_systems(PreUpdate, (forget_what_waited_too_long, intake).chain());
     }
 
     /// Before the event loop runs: macOS delivers a cold start's link while
@@ -125,15 +156,22 @@ impl Plugin for LinksPlugin {
     }
 }
 
-/// Lets a pairing link that waited past [`PAIR_WAIT`] go, in a game too,
-/// where the lobby does not follow links.
-fn forget_a_stale_pairing(mut arrived: ResMut<Arrived>) {
+/// Lets a pairing link that waited past [`PAIR_WAIT`] go, and one that waited
+/// for an account past [`ACCOUNT_WAIT`]. In a game too, where the lobby does
+/// not follow links.
+fn forget_what_waited_too_long(mut arrived: ResMut<Arrived>) {
     // Read through `Deref` first: a frame with nothing to drop writes nothing.
-    if arrived.stale_pairing() {
-        arrived.link = None;
-        arrived.read_at = None;
-        info!("links: a pairing link waited too long, dropped");
+    if arrived.stale_pairing() || arrived.unmet() {
+        *arrived = Arrived::default();
+        info!("links: a link waited too long, dropped");
     }
+}
+
+/// The same, for a test without the plugin.
+#[cfg(test)]
+pub(crate) fn forget_for_test(world: &mut World) {
+    use bevy::ecs::system::RunSystemOnce as _;
+    let _ = world.run_system_once(forget_what_waited_too_long);
 }
 
 /// Reads what came in since the last frame.
@@ -162,6 +200,7 @@ fn intake(
         info!("links: {}", link.kind());
         arrived.link = Some(link);
         arrived.read_at = Some(web_time::Instant::now());
+        arrived.unmet_since = None;
         for mut window in &mut windows {
             come_forward(&mut window);
         }
@@ -243,23 +282,29 @@ mod tests {
         assert!(INBOX.lock().unwrap().is_empty());
     }
 
-    /// A pairing link waits no longer than its two minutes, game or not;
-    /// any other link waits until the lobby can follow it.
+    /// A pairing link waits no longer than its two minutes, game or not, and
+    /// one that takes an account ten once it met nobody who has one; any other
+    /// link waits until the lobby can follow it.
     #[test]
     fn a_pairing_link_waits_no_longer_than_its_claim_window() {
         let pairing = Link::Pair(deeplink::PairLink::new([1; 32], [2; 32]));
         let waited = |link: Link, secs: u64| {
             let mut app = App::new();
+            let since = web_time::Instant::now().checked_sub(std::time::Duration::from_secs(secs));
             app.insert_resource(Arrived {
+                unmet_since: since.filter(|_| matches!(link, Link::Challenge(_))),
                 link: Some(link),
-                read_at: web_time::Instant::now().checked_sub(std::time::Duration::from_secs(secs)),
+                read_at: since,
             })
-            .add_systems(Update, forget_a_stale_pairing);
+            .add_systems(Update, forget_what_waited_too_long);
             app.update();
             app.world().resource::<Arrived>().link.clone()
         };
         assert_eq!(waited(pairing.clone(), 60), Some(pairing.clone()));
         assert_eq!(waited(pairing, PAIR_WAIT.as_secs()), None);
         assert_eq!(waited(Link::SignIn, 3600), Some(Link::SignIn));
+        let challenge = Link::Challenge([7; 16]);
+        assert_eq!(waited(challenge.clone(), 590), Some(challenge.clone()));
+        assert_eq!(waited(challenge, ACCOUNT_WAIT.as_secs()), None);
     }
 }

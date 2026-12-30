@@ -693,37 +693,7 @@ fn shell_knobs(
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(lobby) = lobby.as_mut() {
-            use crate::lobby::ranked::visual_fixture;
-            // `central_lobby` signs a made-up account in at Baylee Central,
-            // `account_page` says what its account page read.
-            let sign_in = field(body, "central_lobby") == Some("true");
-            let page = field(body, "account_page");
-            said.extend(crate::account::show_sample(lobby, sign_in, page));
-            if field(body, "ranked_lobby") == Some("true") {
-                let populated = visual_fixture::populate(lobby);
-                said.push(format!("\"ranked_lobby\":{populated}"));
-            }
-            if let Some(stage) = field(body, "card_fill")
-                && crate::lobby::card_fill::fixture::Preview::set(&mut commands, lobby, stage)
-            {
-                said.push(format!("\"card_fill\":{}", quoted(stage)));
-            }
-            if let Some(sample) = field(body, "deck_sample") {
-                let shown = visual_fixture::deck_sample(lobby, sample);
-                said.push(format!("\"deck_sample\":{shown}"));
-            }
-            if let Some(
-                scene @ ("true" | "two" | "eight" | "eight_teams" | "swap" | "incoming" | "guest"
-                | "deck_warnings"),
-            ) = field(body, "hosted_room")
-            {
-                let hosted = visual_fixture::host_room(lobby, scene);
-                said.push(format!("\"hosted_room\":{hosted}"));
-            }
-            if field(body, "ban_lists") == Some("true") {
-                let read = visual_fixture::ban_lists(lobby);
-                said.push(format!("\"ban_lists\":{read}"));
-            }
+            said.extend(lobby_fixtures(&mut commands, lobby, body));
         }
         if let (Some(stage), Some(mem)) = (field(body, "auth_demo"), auth_progress.as_mut()) {
             mem.demo = auth_stage(stage);
@@ -749,6 +719,50 @@ fn shell_knobs(
         }
         let _ = job.reply.send(format!("{{{}}}", said.join(",")));
     }
+}
+
+/// The lobby's made-up scenes for a picture: a signed-in account, the ranked
+/// page, a card fill's stage, a sample deck, a hosted room and the ban lists.
+#[cfg(not(target_arch = "wasm32"))]
+fn lobby_fixtures(
+    commands: &mut Commands,
+    lobby: &mut crate::lobby::LobbyState,
+    body: &str,
+) -> Vec<String> {
+    use crate::lobby::ranked::visual_fixture;
+
+    let mut said = Vec::new();
+    // `central_lobby` signs a made-up account in at Baylee Central,
+    // `account_page` says what its account page read.
+    let sign_in = field(body, "central_lobby") == Some("true");
+    let page = field(body, "account_page");
+    said.extend(crate::account::show_sample(lobby, sign_in, page));
+    if field(body, "ranked_lobby") == Some("true") {
+        let populated = visual_fixture::populate(lobby);
+        said.push(format!("\"ranked_lobby\":{populated}"));
+    }
+    if let Some(stage) = field(body, "card_fill")
+        && crate::lobby::card_fill::fixture::Preview::set(commands, lobby, stage)
+    {
+        said.push(format!("\"card_fill\":{}", quoted(stage)));
+    }
+    if let Some(sample) = field(body, "deck_sample") {
+        let shown = visual_fixture::deck_sample(lobby, sample);
+        said.push(format!("\"deck_sample\":{shown}"));
+    }
+    if let Some(
+        scene @ ("true" | "two" | "eight" | "eight_teams" | "swap" | "incoming" | "guest"
+        | "deck_warnings"),
+    ) = field(body, "hosted_room")
+    {
+        let hosted = visual_fixture::host_room(lobby, scene);
+        said.push(format!("\"hosted_room\":{hosted}"));
+    }
+    if field(body, "ban_lists") == Some("true") {
+        let read = visual_fixture::ban_lists(lobby);
+        said.push(format!("\"ban_lists\":{read}"));
+    }
+    said
 }
 
 /// `/window {"width":844,"height":390,"x":100,"y":100}`: sets the window's

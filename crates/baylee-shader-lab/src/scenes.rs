@@ -16,6 +16,7 @@ mod table;
 use std::path::PathBuf;
 
 use crate::bench::Corner;
+use crate::compose::Set;
 
 /// The values of one uniform, in the order its scalars lie.
 #[derive(Clone, Debug)]
@@ -94,7 +95,7 @@ pub struct Scene {
     /// The shader, as `Library` files it.
     pub shader: &'static str,
     /// The constants its pipeline is built with.
-    pub constants: Vec<(&'static str, u32)>,
+    pub constants: Vec<Set>,
     /// How large it stands on a 3840 × 2160 screen.
     pub size: [u32; 2],
     /// How many of them are on the screen in a full moment.
@@ -132,7 +133,7 @@ impl Scene {
     }
 
     fn constant(mut self, name: &'static str, value: u32) -> Self {
-        self.constants.push((name, value));
+        self.constants.push(Set::Number(name, value));
         self
     }
 

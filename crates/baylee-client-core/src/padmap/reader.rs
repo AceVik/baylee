@@ -204,6 +204,14 @@ impl Reader {
         };
     }
 
+    /// Whether a button is down or a stick held over. A worn stick's own
+    /// drift stays below that, and before a first press none counts.
+    #[must_use]
+    pub fn in_hand(&self) -> bool {
+        let stick = self.left.is_some() || self.right.is_some();
+        self.known && (stick || self.was.is_some_and(|held| !held.is_empty()))
+    }
+
     /// Lets go of the skip, which counts again once it was pressed anew: what
     /// it was held for is over.
     pub fn drop_the_skip(&mut self) {

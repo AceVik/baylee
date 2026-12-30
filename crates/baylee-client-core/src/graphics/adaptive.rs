@@ -30,12 +30,6 @@ pub struct LoadWindow {
     long: u8,
     /// Seconds of the scene's arrival still to be passed over.
     arriving: f32,
-    /// A step has to earn its place.
-    proving: bool,
-    /// Frames a second before the step just given, if it still has to.
-    before: Option<f32>,
-    /// Seconds without another step, after one that did not help.
-    deaf: f32,
 }
 
 impl Default for LoadWindow {
@@ -53,9 +47,6 @@ const STALL: f32 = 0.25;
 
 /// Longer than this and the app was suspended.
 const ASLEEP: f32 = 2.0;
-
-/// What a step has to do to the frame rate to have helped.
-const HELPED: f32 = 1.1;
 
 /// How long a scene is still loading once it is there. A long frame counts
 /// for no more than [`STALL`], or three of them would be the whole of it.
@@ -80,21 +71,6 @@ impl LoadWindow {
             tried: None,
             long: 0,
             arriving: 0.,
-            proving: false,
-            before: None,
-            deaf: 0.,
-        }
-    }
-
-    /// The same, but a step that does not make the frames faster is taken back
-    /// at once, and none given for five minutes: the graphics chip was not
-    /// what held them up. Not for a phone, which slows down while it is
-    /// relieved, because it grows warm.
-    #[must_use]
-    pub const fn proving(self) -> Self {
-        Self {
-            proving: true,
-            ..self
         }
     }
 
@@ -156,18 +132,8 @@ impl LoadWindow {
         // 2.5 s at 10 kHz is still exact in f32.
         #[allow(clippy::cast_precision_loss)]
         let fps = self.frames as f32 / self.seconds;
-        self.deaf -= self.seconds;
-        if self
-            .before
-            .take()
-            .is_some_and(|before| fps < before * HELPED)
-        {
-            self.level -= 1;
-            self.tried = None;
-            self.good_seconds = 0.;
-            self.deaf = PATIENCE_MOST;
-        } else if fps < 43. {
-            self.miss(fps);
+        if fps < 43. {
+            self.miss();
         } else {
             self.hold(fps >= 56.);
         }
@@ -176,13 +142,12 @@ impl LoadWindow {
     }
 
     /// A window below the aim: one step more.
-    fn miss(&mut self, fps: f32) {
+    fn miss(&mut self) {
         self.good_seconds = 0.;
-        if self.level == self.steps || self.deaf > 0. {
+        if self.level == self.steps {
             return;
         }
         self.level += 1;
-        self.before = self.proving.then_some(fps);
         self.patience = match self.tried.take() {
             Some(_) => (self.patience * 2.).min(PATIENCE_MOST),
             None => self.calm,
@@ -352,37 +317,6 @@ mod tests {
         }
         sample.observe(8., Pace::Fps(60), true);
         assert!(!sample.constrained());
-    }
-
-    /// A desktop whose processor is busy would get a coarser picture and not
-    /// one frame more.
-    #[test]
-    fn a_step_that_does_not_help_is_taken_back_and_not_tried_at_once() {
-        let frames = |sample: &mut LoadWindow, rate: u16, seconds: u16| {
-            for _ in 0..rate * seconds {
-                sample.observe(1. / f32::from(rate), Pace::Unlimited, true);
-            }
-        };
-        let mut sample = LoadWindow::with_steps(2, 60.).proving();
-        frames(&mut sample, 30, 3);
-        assert_eq!(sample.level(), 1, "tried once");
-        frames(&mut sample, 31, 3);
-        assert_eq!(sample.level(), 0, "no faster for it");
-        frames(&mut sample, 30, 280);
-        assert_eq!(sample.level(), 0, "and left alone");
-        let again = (0..25).any(|_| {
-            frames(&mut sample, 30, 1);
-            sample.level() == 1
-        });
-        assert!(again, "until that may have changed");
-
-        // One that helped stays, and the next has to help too.
-        let mut sample = LoadWindow::with_steps(2, 60.).proving();
-        frames(&mut sample, 20, 3);
-        frames(&mut sample, 28, 3);
-        assert_eq!(sample.level(), 2);
-        frames(&mut sample, 28, 30);
-        assert_eq!(sample.level(), 1);
     }
 
     /// A phone starts small and grows only once it had time to spare.

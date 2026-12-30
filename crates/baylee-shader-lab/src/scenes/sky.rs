@@ -3,22 +3,9 @@
 //! hand's glass.
 
 use baylee_client_core::sky::{SkyMode, palette, phase};
-use baylee_client_core::tilenoise::{LEVELS, SIDE, texel, with_levels};
 
+use super::table::noise;
 use super::{Blend, Picture, Scene};
-
-fn noise() -> Picture {
-    let texels = (0..SIDE)
-        .flat_map(|y| (0..SIDE).flat_map(move |x| texel(x, y)))
-        .collect();
-    Picture::Numbers {
-        size: [SIDE as u32; 2],
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        levels: LEVELS,
-        repeats: true,
-        bytes: with_levels(texels),
-    }
-}
 
 /// The sky at `hour`, with the uniforms `SkyParams::of` writes.
 fn at(name: &'static str, hour: f32, noise: &Picture) -> Scene {
