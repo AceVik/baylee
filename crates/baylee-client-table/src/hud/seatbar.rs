@@ -1292,7 +1292,6 @@ fn name(
     commands: &mut Commands,
     lang: Lang,
     reader: Option<PlayerId>,
-    view: &PlayerView,
     statics: Option<&GameStatic>,
     view: &PlayerView,
     seat: &SeatView,
