@@ -806,7 +806,7 @@ fn two_columns(
         });
     let mut asked: Vec<Entity> = assistant.into_iter().collect();
     asked.extend(page.questions(commands));
-    let asked = column(commands, kit.m.px(9.), &asked);
+    let asked = column(commands, kit.m.px(8.), &asked);
     commands
         .entity(asked)
         .entry::<Node>()

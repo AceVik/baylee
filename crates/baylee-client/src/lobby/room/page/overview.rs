@@ -71,7 +71,7 @@ pub(super) fn status(
     // Why it cannot start is read whole: a long reason takes a second line.
     let text = commands
         .spawn((
-            Text::new(format!("{icon} ")),
+            Text::new(icon.to_string()),
             icon_tf(kit.fonts, kit.m.small),
             TextColor(tint),
             TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary),
@@ -84,7 +84,7 @@ pub(super) fn status(
             Pickable::IGNORE,
         ))
         .with_child((
-            TextSpan::new(format!(" {label}")),
+            TextSpan::new(format!("  {label}")),
             crate::hud::tf(kit.fonts, kit.m.small),
             TextColor(tint),
         ))
