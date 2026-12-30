@@ -90,6 +90,12 @@ pub trait Mind: Send + Sync {
     /// socket reconnect does not call this. Implementations must not block.
     fn end_game(&self, _game: &str, _seat: u8) {}
 
+    /// Whether what this mind reports goes no further than its reports
+    /// file (a profile's `"send_reports": false`).
+    fn reports_stay_here(&self) -> bool {
+        false
+    }
+
     /// The rules or engine errors the mind reported at this game's seat
     /// since the bridge last asked ([`crate::reports`]): a language model's
     /// own words, which the bridge sends as the game's bug report. Asked
@@ -138,6 +144,10 @@ impl<M: Mind + ?Sized> Mind for Arc<M> {
         (**self).reports(game, seat)
     }
 
+    fn reports_stay_here(&self) -> bool {
+        (**self).reports_stay_here()
+    }
+
     fn ready(&self) -> Readiness<'_> {
         (**self).ready()
     }
@@ -162,6 +172,10 @@ impl<M: Mind + ?Sized> Mind for Box<M> {
 
     fn reports(&self, game: &str, seat: u8) -> Vec<crate::reports::Filed> {
         (**self).reports(game, seat)
+    }
+
+    fn reports_stay_here(&self) -> bool {
+        (**self).reports_stay_here()
     }
 
     fn ready(&self) -> Readiness<'_> {
