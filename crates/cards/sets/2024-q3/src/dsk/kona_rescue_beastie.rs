@@ -6,9 +6,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static CHECK1: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Tapped]);
-
-static PUT_FROM_HAND2: Filter = Filter::HasType(
+static PUT_FROM_HAND1: Filter = Filter::HasType(
     TypeSet::ARTIFACT
         .union(TypeSet::BATTLE)
         .union(TypeSet::CREATURE)
@@ -23,7 +21,7 @@ card!(
     scryfall_id = "6f035294-2787-4719-8520-227bf03e84e7",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kona, Rescue Beastie",
         mana_cost = mana!("{3}{G}"),
@@ -40,10 +38,10 @@ card!(
         },
         &[Effect::PutFromHandOntoBattlefield {
             tapped: false,
-            filter: &PUT_FROM_HAND2,
+            filter: &PUT_FROM_HAND1,
             mana_value: None,
             optional: true
         }],
-        condition = Some(Condition::SourceMatches(&CHECK1))
+        condition = Some(Condition::SourceMatches(&Filter::Tapped))
     ),],
 );

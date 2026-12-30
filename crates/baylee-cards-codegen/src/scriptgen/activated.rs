@@ -3564,24 +3564,13 @@ impl Tx<'_> {
     /// a creature" and `Condition::ControlCount` would answer a narrower
     /// question than the card asks.
     ///
-    /// **The zone is written into the filter**, and that is not a
-    /// redundancy. `IsPresent$` asks whether an object is present *in a
-    /// zone* — `PresentZone$`, defaulting to the battlefield — so the
-    /// clause about this card is "this permanent is on the battlefield and
-    /// matches", and a filter that left the zone out would be a different
-    /// sentence at CR 603.4's **second** check: the source is a battlefield
-    /// permanent when the trigger is collected, and need not still be one
-    /// when the ability resolves. This engine keeps an object's id across a
-    /// zone change, so `SourceMatches` on its own answers for a card that
-    /// has died. What is cleared on the way out (CR 400.7) is the half a
-    /// permanent has — status, damage, counters — so `Card.tapped` would
-    /// have been right by accident, and `Card.Self+YouCtrl` wrong, since a
-    /// card in a graveyard keeps the controller it had.
+    /// A presence check normally includes its zone, the battlefield by
+    /// default. A printed condition about the source's characteristics
+    /// can require its last known state instead (CR 608.2h). Survival
+    /// reads the tapped state this way if the creature leaves in response.
     ///
-    /// `NoResolvingCheck$ True` is the one that has to be named rather than
-    /// ignored: 61 scripts carry it, and it is the reference opting *out*
-    /// of CR 603.4's second check — a clause asked once instead of twice,
-    /// which this DSL cannot say at all.
+    /// The generic reader refuses `NoResolvingCheck$`. A condition tested
+    /// only when the ability triggers needs `Condition::TriggerOnly`.
     pub(super) fn condition(&mut self, p: &mut Params) -> Option<String> {
         self.condition_with_prose(p, "")
     }
@@ -3753,8 +3742,18 @@ impl Tx<'_> {
             return self.deny(format!("a clause about this card compared `{compare}`"));
         }
         let expr = self.filter_expr(valid)?;
-        let zoned = on_the_battlefield(&expr);
-        let name = self.body.filter_static("CHECK", &zoned);
+        // Survival asks how the creature last existed (CR 608.2h).
+        // Requiring it to remain in play would lose the tapped snapshot.
+        let check = if expr == "Filter::Tapped"
+            && self
+                .oracle
+                .contains("Survival — At the beginning of your second main phase, if ")
+        {
+            expr
+        } else {
+            on_the_battlefield(&expr)
+        };
+        let name = self.body.filter_static("CHECK", &check);
         Some(format!("Condition::SourceMatches(&{name})"))
     }
 

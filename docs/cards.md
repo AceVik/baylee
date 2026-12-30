@@ -142,6 +142,11 @@ without becoming the face-up plane (CR 311.7).
   with no abilities or coverage claim and records the reason. It refuses
   finished machine-owned cards, whose reader must be fixed instead. Regenerate
   compiled tables separately with `codegen --tables`.
+- `cargo run -p xtask -- check-faces` compares the printed mana cost, type
+  line, power, toughness, loyalty and defence of every registered face with
+  the cached printing by ID. It follows prepared spell links and checks
+  both faces of double-faced cards. A star needs its defining ability
+  checked separately. A missing printing fails the check without fetching.
 - `cross-read` is a report (disagreement ≠ defect), blind to costs.
 
 ## Writing a card

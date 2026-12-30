@@ -16,7 +16,7 @@ card!(
     oracle_id = "10426070-2e6f-47a5-bc8d-16dcfb058b26",
     scryfall_id = "69490262-afc2-4692-8fac-b771a972c8f8",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Volcanic Spite",
         mana_cost = mana!("{1}{R}"),

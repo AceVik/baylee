@@ -6,14 +6,12 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static CHECK1: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Tapped]);
-
 card!(
     index = index::SHREWD_STORYTELLER,
     oracle_id = "ec238819-81f6-4904-922d-298a17cbac7e",
     scryfall_id = "f9636877-8fcc-4ad5-8eb2-a5d5ba49583d",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shrewd Storyteller",
         mana_cost = mana!("{1}{G}{W}"),
@@ -32,6 +30,6 @@ card!(
             amount: Amount::Fixed(1)
         }],
         targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
-        condition = Some(Condition::SourceMatches(&CHECK1))
+        condition = Some(Condition::SourceMatches(&Filter::Tapped))
     ),],
 );

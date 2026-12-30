@@ -443,10 +443,18 @@ pub const RETURN_SECS: u32 = 300;
 ///   ended with that very departure, one shared with its soulbond partner, and
 ///   "triggers an additional time" count still. Before, these were gone when
 ///   the triggers were collected.
+/// - 9 (30.12.2026): putting a card from your hand under your library
+///   stays private unless the instruction calls for a reveal. Rebellious
+///   Captives puts its own counters on itself before earthbending. Charred
+///   Graverobber costs two black mana and three generic mana to escape.
+///   Damage checks distinguish the dealer from the recipient. Survival uses
+///   the last tapped state. Optional triggers can require a target before
+///   the decision on resolution. See the revision list in docs/protocol.md
+///   for the affected cards, choices and other corrected instructions.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
-pub const RULES_REVISION: u16 = 8;
+pub const RULES_REVISION: u16 = 9;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
 const fn is_zero(value: &u16) -> bool {

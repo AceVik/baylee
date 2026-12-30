@@ -5,14 +5,14 @@
 
 use baylee_cards_dsl::prelude::*;
 
-static BOUNCE_ALL1: Filter = Filter::And(&[Filter::CREATURE, Filter::DealtDamageThisTurn]);
+static BOUNCE_ALL1: Filter = Filter::And(&[Filter::CREATURE, Filter::HasDealtDamageThisTurn]);
 
 card!(
     index = index::RESTORE_THE_PEACE,
     oracle_id = "aeca0661-8b71-4085-81e9-bb0884fc9831",
     scryfall_id = "105902f6-99d0-4bee-9dfd-87a92ac04d91",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Restore the Peace",
         mana_cost = mana!("{1}{W}{U}"),

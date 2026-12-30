@@ -58,7 +58,9 @@ pub enum ZoneSel {
 pub enum PlayerRel {
     /// You (the controller).
     You,
-    /// An opponent (M2: choice in multiplayer; auto-resolves heads-up).
+    /// All opponents when collecting recipients, like [`Self::EachOpponent`].
+    /// `PlayerMayPayOr` takes the first of them. Use `EachOpponent` to
+    /// give each opponent a separate payment and fallback.
     Opponent,
     /// Each player.
     EachPlayer,
@@ -155,13 +157,8 @@ pub enum PlayerRel {
     /// Every player with the least life or tied for the least life, still in
     /// the game. Read as the effect resolves; nothing is targeted.
     LeastLifeOrTied,
-    /// "Defending player" as an ability of an attacking creature means it
-    /// (CR 508.5): the player that creature is attacking, the controller of
-    /// the planeswalker it is attacking, or the protector of the battle it
-    /// is attacking — at a table of several, that one player and not every
-    /// opponent (CR 508.5a). Read off the source's own attack. A source that
-    /// is not attacking names the one opponent of a two-player game during
-    /// combat (CR 506.2) and nobody at a larger table.
+    /// The player defending against the source or the event's attacker,
+    /// including a planeswalker's controller or a battle's protector (CR 508.5).
     DefendingPlayer,
     /// The player the source permanent enchants ("enchanted player" on Curses
     /// and player-attached Auras, CR 303.4b, CR 303.4m). Read off the source
@@ -380,11 +377,11 @@ pub enum TargetConstraint {
     /// battlefield/stack or reside in the same player's non-battlefield zone
     /// (e.g. *Bioshift*, *Simic Guildmage*, *Unlicensed Hearse*, *Ebony Charm*).
     SameController,
-    /// Choose one legal target controlled by (or in a zone owned by) each
-    /// player in turn order (skipping players with no legal target when
-    /// `min == 0`, or failing when mandatory and any required player has none;
-    /// e.g. *Vaevictis Asmadi, the Dire*, CR 115.1). Appended to preserve
-    /// replay identities.
+    /// Apply the target count separately to each player in scope, in turn
+    /// order. An opponent filter includes only opponents. With `min == 0`
+    /// the chooser may decline for any player even with a legal target.
+    /// Otherwise every required player must have a legal target controlled
+    /// by them or in a zone they own (CR 115.1).
     OnePerPlayer,
     /// Every target chosen for this target group must be distinct from all
     /// targets (objects and players) already chosen in earlier target groups
@@ -713,6 +710,7 @@ impl TargetReq {
     }
 
     /// Exactly `base + times_kicked` targets (Comet Storm, Strength of the Tajuru).
+    /// Paying a single optional additional cost also counts as one here.
     pub const fn times_kicked_plus(spec: TargetSpec, base: u8) -> Self {
         Self {
             spec,

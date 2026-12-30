@@ -14,7 +14,7 @@ card!(
     oracle_id = "4ba5bcee-fc95-4d05-965e-b1762529ec5f",
     scryfall_id = "9120abf5-9ad4-41bb-ba63-a593fcd208d0",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Torment of Scarabs",
         mana_cost = mana!("{3}{B}"),
@@ -38,7 +38,7 @@ card!(
                 costs: &[CostPart::Sacrifice(&COST1), CostPart::Discard(&Filter::Any)],
                 otherwise: &[Effect::LoseLife {
                     amount: Amount::Fixed(3),
-                    target: PlayerRel::ControllerOfTarget
+                    target: PlayerRel::EventPlayer
                 }]
             }]
         ),

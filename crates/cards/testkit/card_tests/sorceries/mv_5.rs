@@ -32,6 +32,8 @@ mod head_games;
 mod hellfire;
 mod hymn_of_rebirth;
 mod implode;
+mod incremental_blight;
+mod incremental_growth;
 mod jagged_lightning;
 mod lava_axe;
 mod lava_flow;
@@ -65,3 +67,29 @@ mod urborg_uprising;
 mod void;
 mod wave_of_reckoning;
 mod winds_of_rath;
+
+/// "Another" excludes the first creature and "a third" excludes both.
+#[track_caller]
+fn three_distinct_creatures(spell: CardIndex, color: ManaColor, kind: CounterKind) {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    use baylee_core::preset::RULES_REVISION;
+    for revision in [8, RULES_REVISION] {
+        let hunter = fangren_hunter();
+        let mut e = lk::game_at(revision, SEED, &[hunter; 3], &[], &[spell], &[]);
+        let ids = all_on_battlefield(&e, lk::P0, hunter);
+        lk::float(&mut e, lk::P0, &[(color, 5)]);
+        lk::cast_until_asked(&mut e, lk::P0, spell);
+        lk::aim(&mut e, &[ids[0]], &[]);
+        assert!(
+            matches!(e.pending(),Pending::ChooseTargets{options,..} if !options.contains(&ids[0]))
+        );
+        lk::aim(&mut e, &[ids[1]], &[]);
+        let Pending::ChooseTargets { options, .. } = e.pending() else {
+            panic!("{:?}", e.pending())
+        };
+        assert_eq!(options.len(), if revision == 8 { 2 } else { 1 });
+        lk::aim(&mut e, &[ids[2]], &[]);
+        lk::settle(&mut e);
+        assert_eq!([0, 1, 2].map(|i| counters_on(&e, ids[i], kind)), [1, 2, 3]);
+    }
+}

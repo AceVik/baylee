@@ -412,12 +412,15 @@ fn opponent_hand_exile_and_imprint_exile_play_chains() {
     // 1. Opponent hand exile + conditional draw on remembered card.
     let vamp = read(
         "Name:Synthetic Leech\nManaCost:2 B\nTypes:Creature\nPT:2/2\n\
+         Oracle:Look at target opponent's hand. You may exile a nonland card from it.\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ SEx\n\
          SVar:SEx:DB$ ChangeZone | ValidTgts$ Opponent | Origin$ Hand | Destination$ Exile | Chooser$ You | ChangeType$ Card.nonLand | Optional$ True | RememberChanged$ True | SubAbility$ SDraw\n\
          SVar:SDraw:DB$ Draw | Defined$ Targeted | NumCards$ 1 | ConditionDefined$ Remembered | ConditionPresent$ Card | ConditionCompare$ GE1 | SubAbility$ SClean\n\
          SVar:SClean:DB$ Cleanup | ClearRemembered$ True",
     );
     assert_eq!(vamp.abilities.len(), 1);
+    assert!(vamp.abilities[0].contains("Effect::LookAtChosenHand, Effect::ChooseCardEx"));
+    assert!(!vamp.abilities[0].contains("Effect::RevealHand"));
     assert!(
         vamp.abilities[0].contains("Effect::ChooseCardEx"),
         "{}",

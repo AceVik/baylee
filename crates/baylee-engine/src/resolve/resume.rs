@@ -1473,7 +1473,17 @@ pub(super) fn resume_inner(
             // chooser has seen the hand, the rest of the table has not, and
             // a reveal shows it to every player (CR 701.20a) while it is
             // still in the hand (701.20b), before it goes under the library.
-            if !chosen.is_empty() {
+            // COMPAT(rules_revision 9): earlier games also revealed a card
+            // its owner privately put under the library (Fire Prophecy).
+            let reveal = state.rules_revision < 9
+                || matches!(
+                    res.effects.get(res.pc),
+                    Some(Effect::BottomCardFromHand {
+                        player: PlayerRel::Chosen,
+                        ..
+                    })
+                );
+            if reveal && !chosen.is_empty() {
                 state.journal.record(GameEvent::Revealed {
                     player,
                     cards: chosen.to_vec(),

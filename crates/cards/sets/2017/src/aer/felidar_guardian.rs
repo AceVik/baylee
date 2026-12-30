@@ -13,7 +13,7 @@ card!(
     oracle_id = "33869ba6-13e5-4e48-8963-92f7965648fb",
     scryfall_id = "44bdbed8-5d21-4bf5-8a32-9623b1139c85",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Felidar Guardian",
         mana_cost = mana!("{3}{W}"),
@@ -27,7 +27,7 @@ card!(
         &[Effect::MayDo {
             effects: &[Effect::Blink {
                 target: TargetSpec::Object(&TARGET1),
-                owner_control: false
+                owner_control: true
             }]
         }],
         targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1)))

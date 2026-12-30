@@ -14,7 +14,8 @@ pub enum CostPart {
     ExertSelf,
     /// Sacrifice the source.
     SacrificeSelf,
-    /// Sacrifice a permanent matching the filter.
+    /// Sacrifice a matching permanent you control. The source may pay,
+    /// even if tapped, unless the filter excludes it.
     Sacrifice(&'static Filter),
     /// Announce X and sacrifice that many matching permanents you control.
     SacrificeX(&'static Filter),
@@ -39,27 +40,10 @@ pub enum CostPart {
     PayEnergy(u16),
     /// Announce X and pay that many energy counters.
     PayEnergyX,
-    /// Tap an untapped permanent matching the filter (choice at payment).
-    ///
-    /// The source is not it: `{T}` is [`CostPart::TapSelf`], and most of the
-    /// cards that print this print both — "{T}, Tap an untapped creature you
-    /// control: Add one mana of any color". Earthcraft is the exception that
-    /// makes it worth two variants rather than a flag on one: it taps a
-    /// creature and never itself.
-    ///
-    /// The filter carries both printed halves, what kind and whose; what the
-    /// *rule* supplies is the word "untapped", because CR 118.3 says a
-    /// permanent that is already tapped cannot be tapped to pay a cost
-    /// whether or not the card bothered to say so.
-    ///
-    /// **One permanent, named by a filter**, which is where this stops.
-    /// Counted by hand over the `//! Oracle:` headers on 2026-09-16,
-    /// thirteen cards in the pool print "tap an untapped …": nine are this
-    /// shape; Grove of the Guardian taps *two* and Secluded Starforge taps
-    /// *X*, which want a count this variant does not carry; and Command
-    /// Bridge and Public Thoroughfare print it inside "sacrifice this unless
-    /// you tap …", which is a replacement on a trigger and not an activation
-    /// cost at all.
+    /// Tap an untapped permanent you control matching the filter. The source
+    /// can pay if it qualifies. Use `Filter::Another` for “another” and
+    /// [`Self::TapSelf`] for the tap symbol. A tapped permanent cannot
+    /// pay a second tap cost (CR 118.3).
     TapOther(&'static Filter),
     /// Announce X and tap that many untapped matching permanents you control.
     TapX(&'static Filter),
@@ -90,38 +74,9 @@ pub enum CostPart {
     ExileSelf,
     /// Return the source to its owner's hand (Recurring Nightmare).
     ReturnSelfToHand,
-    /// Return a permanent matching the filter to its owner's hand (choice at
-    /// payment).
-    ///
-    /// The source is not it, for [`CostPart::TapOther`]'s reason one variant
-    /// up: Quirion Ranger bounces a Forest and never itself, and Recurring
-    /// Nightmare bounces itself and nothing else, so the two are separate
-    /// variants rather than one with a self-filter.
-    ///
-    /// **Whose** is said twice, here and in the filter the transcoder emits.
-    /// Counted over the card-script reference on 2026-09-16, and counting
-    /// `Cost$` alone — `UnlessCost$` ends in the same four characters and is
-    /// a different key, which a first measurement folded in — **69** scripts
-    /// print a return cost, 17 of them naming the source and **52** naming
-    /// something else. All 52 print "you control", three of them wording it
-    /// differently (Tameshi's oracle drops the "to", Arcanis says "a
-    /// creature you control with mana value X", Kaito says "creatures you
-    /// control"). No rule requires it the way CR 701.21a does for a
-    /// sacrifice; the cards do.
-    ///
-    /// **One permanent**, for [`CostPart::Sacrifice`]'s reason: a cost that
-    /// bounces two is two parts and two questions. Of those 52, **41** return
-    /// one, six return two (Gush's Islands), four return three (Thwart's)
-    /// and one returns X — and the transcoder refuses the last eleven by
-    /// name rather than quietly paying one of them.
-    ///
-    /// Nothing here says "untapped", and nothing in the corpus asks for it
-    /// either: **no** activation or spell cost prints the word. Tapping a
-    /// Forest for `{G}` and *then* returning it is the whole play — the mana
-    /// stays in the pool (CR 106.4) while the land goes to the hand — so a
-    /// rule borrowed from [`CostPart::TapOther`] would take the card's point
-    /// away. The six that do want an untapped one are all `UnlessCost$` on
-    /// the karoo lands, which is a replacement on a trigger and not this.
+    /// Return a matching permanent you control to its owner's hand. The
+    /// source can be chosen, even if tapped, unless the filter excludes it.
+    /// Use [`Self::ReturnSelfToHand`] when only the source can pay.
     ReturnToHand(&'static Filter),
     /// Exile a card matching the filter from **your** graveyard (Moorland
     /// Haunt's creature card, Mines of Moria's three cards).
@@ -543,7 +498,7 @@ pub enum AltCondition {
     Always,
     /// Only when it is not your turn (Force of Negation).
     NotYourTurn,
-    /// Only while you control your commander (Fierce Guardianship).
+    /// You control a commander, whoever owns it (Fierce Guardianship).
     CommanderControlled,
     /// Only while a stated condition holds for the caster ("If …, you may …",
     /// CR 118.9, 601.2b).

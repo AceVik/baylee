@@ -839,3 +839,41 @@ fn resolution(spell: ObjectId, effects: &[Effect], them: PlayerId) -> Resolution
         coin_stake: None,
     }
 }
+
+#[test]
+fn private_top_find_remembers_only_the_pick_even_on_a_miss() {
+    for (revision, take, count) in [(8, false, 3), (9, false, 0), (9, true, 1)] {
+        let (mut state, source, cards) = table(4);
+        state.rules_revision = revision;
+        let life = state.players[0].life;
+        let mut res = resolution(
+            source,
+            &[Effect::CaptureAffected {
+                first: &[Effect::LookAtTopFind {
+                    found: baylee_cards_dsl::Find::HAND,
+                    count: 3,
+                    filter: &baylee_cards_dsl::Filter::Any,
+                    random: true,
+                }],
+                then: &[Effect::GainLife {
+                    amount: Amount::RememberedCount,
+                }],
+            }],
+            PlayerId::new(0),
+        );
+        assert!(matches!(
+            run(&mut state, &mut res),
+            Flow::Wait(Pending::ChooseCards { .. })
+        ));
+        let selected = if take { &cards[3..] } else { &[] };
+        assert!(matches!(
+            resume(&mut state, &mut res, selected),
+            Flow::Complete
+        ));
+        assert_eq!(
+            state.players[0].life,
+            life + count,
+            "revision {revision}, take {take}"
+        );
+    }
+}

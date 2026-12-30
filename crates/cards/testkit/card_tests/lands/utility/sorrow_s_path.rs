@@ -187,3 +187,56 @@ fn sorrow_s_path_does_nothing_when_one_blocker_could_not_block_the_others_attack
         "the land was tapped all the same"
     );
 }
+
+#[test]
+fn sorrow_s_path_needs_two_blockers_from_one_opponent() {
+    use baylee_core::preset::HouseRules;
+
+    let p2 = PlayerId::new(2);
+    for revision in [8, 9] {
+        let mut engine = Duel::table(SEED, forest(), 3)
+            .battlefield(0, &[sorrow_s_path(), hill_giant(), hill_giant()])
+            .battlefield(1, &[grizzly_bears()])
+            .battlefield(2, &[savannah_lions()])
+            .house_rules(HouseRules {
+                rules_revision: revision,
+                ..HouseRules::default()
+            })
+            .start();
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, P0);
+        let path = lk::obj(&engine, P0, sorrow_s_path());
+        let giants = all_of(&engine, P0, hill_giant());
+        let bears = lk::obj(&engine, P1, grizzly_bears());
+        let lions = lk::obj(&engine, p2, savannah_lions());
+        let offered = lk::attackers_offered(&mut engine);
+        assert!(giants.iter().all(|id| offered.contains(id)));
+        engine
+            .apply(
+                P0,
+                PlayerAction::DeclareAttackers {
+                    attackers: vec![
+                        (giants[0], Defender::Player(P1)),
+                        (giants[1], Defender::Player(p2)),
+                    ],
+                },
+            )
+            .unwrap();
+        for _ in 0..2 {
+            pass_until(&mut engine, |e| {
+                matches!(e.pending(), Pending::ChooseBlockers { .. })
+            });
+            let Pending::ChooseBlockers { player, .. } = engine.pending() else {
+                unreachable!()
+            };
+            let pair = if *player == P1 {
+                (bears, giants[0])
+            } else {
+                (lions, giants[1])
+            };
+            lk::block(&mut engine, &[pair]);
+        }
+        lk::to_step(&mut engine, P0, Step::DeclareBlockers);
+        assert_eq!(ability_offered(&engine, path, 0), revision == 8);
+    }
+}

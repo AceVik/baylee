@@ -7,14 +7,12 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static CHECK1: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Tapped]);
-
 card!(
     index = index::VETERAN_SURVIVOR,
     oracle_id = "cc5b1276-d13e-4392-988d-1315bc90a9b1",
     scryfall_id = "39368ea2-f665-40b1-b042-c0182f7c6df0",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Veteran Survivor",
         mana_cost = mana!("{W}"),
@@ -37,7 +35,7 @@ card!(
                 &Filter::Any,
                 PlayerRel::EachPlayer
             ))),
-            condition = Some(Condition::SourceMatches(&CHECK1))
+            condition = Some(Condition::SourceMatches(&Filter::Tapped))
         ),
         static_ability!(
             Filter::This,

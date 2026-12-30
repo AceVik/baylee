@@ -6,14 +6,12 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static CHECK1: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Tapped]);
-
 card!(
     index = index::ACROBATIC_CHEERLEADER,
     oracle_id = "d8ce3f18-26fe-47e8-be8b-0d89d7de7038",
     scryfall_id = "6f1a7590-3eee-4803-b192-d4fb771e6a86",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Acrobatic Cheerleader",
         mana_cost = mana!("{1}{W}"),
@@ -31,6 +29,6 @@ card!(
             kind: CounterKind::Flying,
             amount: Amount::Fixed(1)
         }],
-        condition = Some(Condition::SourceMatches(&CHECK1))
+        condition = Some(Condition::SourceMatches(&Filter::Tapped))
     ),],
 );

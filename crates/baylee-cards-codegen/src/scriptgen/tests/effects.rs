@@ -8138,3 +8138,79 @@ fn wave28_effects_special_actions_and_combat_watches() {
         assert!(refused(bad), "must refuse:\n{bad}");
     }
 }
+
+#[test]
+fn a_later_earthbend_keeps_the_first_counter_on_the_source() {
+    let body = read(
+        "Name:Test\nManaCost:1 G\nTypes:Creature\nPT:1/1\n\
+         A:AB$ PutCounter | Cost$ 4 | CounterType$ P1P1 | CounterNum$ 1 | Defined$ Self | SubAbility$ Land\n\
+         SVar:Land:DB$ Earthbend | Num$ 3",
+    );
+    let ability = &body.abilities[0];
+    assert!(
+        ability.contains("Effect::AddCounterFilter { filter: &Filter::This"),
+        "{ability}"
+    );
+    assert!(ability.contains("Effect::Earthbend(3)"), "{ability}");
+}
+
+#[test]
+fn a_permanent_spell_ban_leaves_instants_and_sorceries_alone() {
+    let body = read(
+        "Name:Quiet Hour\nManaCost:2 U\nTypes:Enchantment\nS:Mode$ CantBeCast | Caster$ You | ValidCard$ Permanent",
+    );
+    assert!(
+        body.abilities
+            .join(" ")
+            .contains("Filter::Not(&Filter::INSTANT_OR_SORCERY)")
+            || body
+                .statics
+                .contains("Filter::Not(&Filter::INSTANT_OR_SORCERY)")
+    );
+}
+
+#[test]
+fn reveal_the_top_shows_the_unpicked_cards_too() {
+    for (verb, public) in [("Reveal", true), ("Look at", false)] {
+        let body = read(&format!(
+            "Name:Test\nManaCost:2 G\nTypes:Sorcery\n\
+            A:SP$ Dig | DigNum$ 3 | ChangeValid$ Creature | ChangeNum$ Any | DestinationZone$ Hand | RestRandomOrder$ True\n\
+            Oracle:{verb} the top three cards of your library. Put any number of creature cards from among them into your hand and the rest on the bottom of your library in a random order."
+        ));
+        assert!(
+            body.abilities[0].contains(&format!("reveal_all: {public}")),
+            "{:?}",
+            body.abilities
+        );
+    }
+}
+
+#[test]
+fn a_unique_third_target_excludes_both_prior_groups() {
+    let body = read(
+        "Name:Test\nManaCost:4 G\nTypes:Sorcery\n\
+        A:SP$ PutCounter | ValidTgts$ Creature | TargetUnique$ True | CounterType$ P1P1 | CounterNum$ 3 | SubAbility$ Two\n\
+        SVar:Two:DB$ PutCounter | ValidTgts$ Creature | TargetUnique$ True | CounterType$ P1P1 | CounterNum$ 2 | SubAbility$ Three\n\
+        SVar:Three:DB$ PutCounter | ValidTgts$ Creature | TargetUnique$ True | CounterType$ P1P1 | CounterNum$ 1",
+    );
+    assert!(
+        body.abilities[0]
+            .split_once("third_targets")
+            .unwrap()
+            .1
+            .contains("TargetConstraint::DistinctFromPriorTargetGroups")
+    );
+}
+
+#[test]
+fn a_targeted_opponent_alone_creates_the_token() {
+    let body = read_with_tokens(
+        "Name:Test\nManaCost:1 G\nTypes:Instant\n\
+        A:SP$ Token | ValidTgts$ Opponent | TokenOwner$ Opponent | TokenScript$ r_1_1_goblin",
+    );
+    assert!(
+        body.abilities[0].contains("player: PlayerRel::Chosen"),
+        "{:?}",
+        body.abilities
+    );
+}

@@ -6,14 +6,12 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static CHECK1: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Tapped]);
-
 card!(
     index = index::HOUSE_CARTOGRAPHER,
     oracle_id = "76d93d50-4fc1-4ed4-a6dc-5fb193286b54",
     scryfall_id = "2a534918-a009-4f7d-87c9-5ef600b6e7c2",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "House Cartographer",
         mana_cost = mana!("{1}{G}"),
@@ -35,6 +33,6 @@ card!(
             filter: &Filter::LAND,
             found: SearchDest::Hand
         }],
-        condition = Some(Condition::SourceMatches(&CHECK1))
+        condition = Some(Condition::SourceMatches(&Filter::Tapped))
     ),],
 );

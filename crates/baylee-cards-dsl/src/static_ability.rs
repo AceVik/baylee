@@ -919,8 +919,9 @@ pub enum Modifier {
     /// makes the search choices and the found cards go to exile playable
     /// by them (Opposition Agent).
     SearchTakeover,
-    /// The affected permanent does not untap during the untap step of the
-    /// effect's controller (Basalt Monolith, Grim Monolith).
+    /// The permanent skips untapping during its own controller's untap step.
+    /// A duration naming a particular player's next untap step fixes that
+    /// player instead, even if the permanent changes hands.
     ///
     /// **A rule, not a characteristic.** CR 502.3 is the turn-based action
     /// this changes — "the active player determines which permanents they
@@ -932,25 +933,6 @@ pub enum Modifier {
     /// would be wrong on the rules: CR 613.1f is about *abilities*, and this
     /// grants none.
     ///
-    /// **Whose untap step is the affected permanent's controller's**, and
-    /// that is not the same as the effect's controller. Basalt Monolith says
-    /// "during **your** untap step" about itself and Paralyze says "during
-    /// **its controller's** untap step" about the creature it enchants; the
-    /// card-script reference writes both as
-    /// `ValidStepTurnToController$ You`, so its "you" is the affected card's
-    /// controller and not the Aura's. The engine needs no condition for it
-    /// at all: CR 502.3 untaps the permanents the active player controls and
-    /// no others, so by the time `progress::untap_step` asks, that player is
-    /// the only answer left. Reading it the other way would have worked on
-    /// the two monoliths — an ability a permanent has about *itself* puts
-    /// all three players on one seat — and done nothing at all on the 45
-    /// Auras that are the commonest printing of this sentence.
-    ///
-    /// **Not the same as the other two sentences Magic prints here.** "You
-    /// may choose not to untap" is a question CR 502.3 lets the active
-    /// player answer, and "doesn't untap during your **next** untap step" is
-    /// a created effect with a duration. Neither is this, and neither is
-    /// spelled with this variant.
     DoesNotUntap,
     /// Remove all counters of this kind instead of an actual turn-based untap.
     RemoveCountersInsteadOfUntapping(crate::CounterKind),
@@ -1073,8 +1055,9 @@ pub enum Modifier {
         /// Toughness's characteristic-defining expression.
         toughness: PtCount,
     },
-    /// The affected object gets +P/+T for each filter-matching permanent
-    /// its controller controls (Construct tokens, "for each artifact").
+    /// Give +P/+T per matching permanent the effect's controller controls.
+    /// An attachment count instead checks all permanents attached to the
+    /// affected object, subject to any controller test in the filter.
     ModifyPTPerCount {
         /// What to count.
         filter: &'static crate::Filter,
@@ -1162,7 +1145,8 @@ pub enum Modifier {
     /// replacement, beside it, is what does. A land card is played and not
     /// cast (CR 305.9), so it gets nothing from this.
     CastSpellsFromGraveyard,
-    /// Prevent all combat and noncombat damage from the affected permanent.
+    /// Prevent all combat and noncombat damage from each matching source,
+    /// including spells.
     PreventAllDamageFromIt,
     /// Prevent all damage to the effect's controller from matching sources.
     PreventDamageToYouFrom(&'static Filter),
@@ -2368,9 +2352,8 @@ pub enum Modifier {
         /// Generic mana subtracted from the plot cost.
         amount: u8,
     },
-    /// Turning face-down creatures face up costs `{amount}` more generic mana
-    /// (`CR 702.37e`, `CR 702.168e`; *Exiled Doomsayer*). Appended to preserve
-    /// replay identities.
+    /// Morph and megamorph costs increase by `{amount}` generic mana
+    /// (CR 702.37e, Exiled Doomsayer). Disguise costs are unchanged.
     MorphTurnFaceUpCostsMore {
         /// Generic mana added to morph/disguise/manifest turn-face-up costs.
         amount: u8,

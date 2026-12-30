@@ -33,6 +33,7 @@ fn tuktuk_scrapper_destroys_an_artifact_and_burns_its_controller_for_each_ally()
         .battlefield(1, &[quiet_artifact()])
         .life(0, 20)
         .life(1, 20)
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .start();
     keep_mulligans(&mut engine);
     assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
@@ -71,12 +72,7 @@ fn tuktuk_scrapper_destroys_an_artifact_and_burns_its_controller_for_each_ally()
         player, p0,
         "the Scrapper's controller is the one that aims the trigger"
     );
-    assert_eq!(
-        (min, max),
-        (0, 1),
-        "\"you may destroy target artifact\" is an up-to-one choice, and \
-         naming nothing is how the may is declined"
-    );
+    assert_eq!((min, max), (1, 1));
     assert_eq!(
         options,
         vec![ring],
@@ -136,47 +132,20 @@ fn tuktuk_scrapper_destroys_an_artifact_and_burns_its_controller_for_each_ally()
     );
 }
 
-/// The trigger object whose source is the Scrapper, and the proof it was
-/// removed rather than resolved with an empty effect list.
-fn assert_removed_without_resolving(engine: &Engine<RegistryLookup>, source: ObjectId) {
-    let object = engine
-        .journal()
-        .entries()
-        .iter()
-        .find_map(|entry| match entry.event {
-            GameEvent::AbilityTriggered {
-                object,
-                source: from,
-                ..
-            } if from == source => Some(object),
-            _ => None,
-        })
-        .expect("the Scrapper's rally trigger");
-    assert!(
-        engine.journal().entries().iter().any(|entry| matches!(
-            entry.event,
-            GameEvent::StackObjectDidNotResolve { object: gone } if gone == object
-        )),
-        "an empty optional target removes the trigger without resolving it"
-    );
-    assert!(
-        !engine.journal().entries().iter().any(|entry| matches!(
-            entry.event,
-            GameEvent::StackObjectResolved { object: done } if done == object
-        )),
-        "and it never resolves as an empty ability"
-    );
+/// The controller sees the responses before deciding whether to destroy the artifact.
+#[test]
+fn tuktuk_scrapper_can_decline_destruction_after_targeting() {
+    tuktuk_scrapper_can_decline_at(8);
+    tuktuk_scrapper_can_decline_at(baylee_core::preset::RULES_REVISION);
 }
 
-/// Declining the up-to-one target is not a request to put an empty trigger
-/// on the stack. The artifact is present so the target question is real.
-#[test]
-fn tuktuk_scrapper_declining_its_target_removes_the_trigger() {
+fn tuktuk_scrapper_can_decline_at(revision: u16) {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, mountain())
         .battlefield(0, &[mountain(), mountain(), mountain(), mountain()])
         .hand(0, &[tuktuk_scrapper()])
         .battlefield(1, &[quiet_artifact()])
+        .at_revision(revision)
         .start();
     keep_mulligans(&mut engine);
     assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
@@ -184,34 +153,45 @@ fn tuktuk_scrapper_declining_its_target_removes_the_trigger() {
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseTargets { .. })
     });
+    if revision == 8 {
+        legends_kit::decline_optional_target(&mut engine);
+        return;
+    }
+    let ring = on_battlefield(&engine, PlayerId::new(1), quiet_artifact()).unwrap();
     engine
         .apply(
             p0,
-            PlayerAction::ChooseTargets {
-                objects: Vec::new(),
-                players: Vec::new(),
+            PlayerAction::ChooseObjects {
+                objects: vec![ring],
             },
         )
-        .expect("up to one permits the empty answer");
-    pass_until(&mut engine, stack_is_empty);
-    let source = on_battlefield(&engine, p0, tuktuk_scrapper()).expect("the Scrapper entered");
-    assert_removed_without_resolving(&engine, source);
+        .unwrap();
+    legends_kit::go_on(&mut engine);
+    legends_kit::may(&mut engine, p0, false);
+    assert_eq!(
+        on_battlefield(&engine, PlayerId::new(1), quiet_artifact()),
+        Some(ring)
+    );
 }
 
-/// With no legal object at all, the same removal happens without a question.
+/// A required target with no legal candidate prevents a trigger from stacking.
 #[test]
 fn tuktuk_scrapper_with_no_artifact_never_stacks_an_empty_trigger() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, mountain())
         .battlefield(0, &[mountain(), mountain(), mountain(), mountain()])
         .hand(0, &[tuktuk_scrapper()])
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .start();
     keep_mulligans(&mut engine);
     assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
     cast_from_hand(&mut engine, p0, tuktuk_scrapper());
     pass_until(&mut engine, stack_is_empty);
     let source = on_battlefield(&engine, p0, tuktuk_scrapper()).expect("the Scrapper entered");
-    assert_removed_without_resolving(&engine, source);
+    assert!(!engine.journal().entries().iter().any(|entry| matches!(
+        entry.event,
+        GameEvent::AbilityTriggered { source: from, .. } if from == source
+    )));
 }
 
 /// CR 111.7 / 704.5d: An artifact token destroyed by Tuktuk Scrapper is put
@@ -239,6 +219,7 @@ fn tuktuk_scrapper_destroying_an_artifact_token_deals_ally_damage() {
         .hand(1, &[thraben_inspector])
         .life(0, 20)
         .life(1, 20)
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .start();
     keep_mulligans(&mut engine);
 
@@ -303,6 +284,7 @@ fn tuktuk_scrapper_targeting_an_indestructible_artifact_deals_no_damage() {
         .battlefield(1, &[darksteel_pendant()])
         .life(0, 20)
         .life(1, 20)
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .start();
     keep_mulligans(&mut engine);
     assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
@@ -346,6 +328,7 @@ fn tuktuk_scrapper_targeting_an_artifact_exiled_by_rest_in_peace_deals_no_damage
         .battlefield(1, &[rest_in_peace, quiet_artifact()])
         .life(0, 20)
         .life(1, 20)
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .start();
     keep_mulligans(&mut engine);
     assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
@@ -394,6 +377,7 @@ fn tuktuk_scrapper_sacrificed_target_fizzles_and_deals_no_damage() {
         .battlefield(1, &[sage_of_lat_nam, quiet_artifact()])
         .life(0, 20)
         .life(1, 20)
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .start();
     keep_mulligans(&mut engine);
     // Walk past p1's turn so Sage of Lat-Nam loses summoning sickness.
@@ -486,6 +470,7 @@ fn tuktuk_scrapper_destroying_a_stolen_artifact_damages_controller_not_owner() {
         .hand(1, &[steal_artifact])
         .life(0, 20)
         .life(1, 20)
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .start();
     keep_mulligans(&mut engine);
 

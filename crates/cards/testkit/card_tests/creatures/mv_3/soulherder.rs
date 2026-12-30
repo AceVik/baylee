@@ -15,12 +15,18 @@ use super::*;
 /// across the table is the same card and not "you control".
 #[test]
 fn soulherder_blinks_a_creature_at_end_of_turn_and_grows_for_the_exile() {
+    soulherder_blinks_at(8);
+    soulherder_blinks_at(baylee_core::preset::RULES_REVISION);
+}
+
+fn soulherder_blinks_at(revision: u16) {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, forest())
         .battlefield(0, &[plains(), island(), forest(), llanowar_elves()])
         .hand(0, &[soulherder()])
         .battlefield(1, &[llanowar_elves()])
+        .at_revision(revision)
         .start();
     keep_mulligans(&mut engine);
     assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
@@ -51,6 +57,10 @@ fn soulherder_blinks_a_creature_at_end_of_turn_and_grows_for_the_exile() {
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseTargets { .. })
     });
+    if revision == 8 {
+        legends_kit::decline_optional_target(&mut engine);
+        return;
+    }
     let Pending::ChooseTargets {
         player,
         options,
@@ -62,11 +72,7 @@ fn soulherder_blinks_a_creature_at_end_of_turn_and_grows_for_the_exile() {
         unreachable!("the pass waited for exactly this")
     };
     assert_eq!(player, p0, "the seat whose end step it is names the target");
-    assert_eq!(
-        (min, max),
-        (0, 1),
-        "\"you may … another target creature\": none or one, and no more"
-    );
+    assert_eq!((min, max), (1, 1));
     assert!(
         options.contains(&elf),
         "another creature you control is exactly the menu: {options:?}"
@@ -90,7 +96,8 @@ fn soulherder_blinks_a_creature_at_end_of_turn_and_grows_for_the_exile() {
             },
         )
         .expect("the creature the question offered was chosen");
-    pass_until(&mut engine, stack_is_empty);
+    legends_kit::go_on(&mut engine);
+    legends_kit::may(&mut engine, p0, true);
 
     assert!(
         on_battlefield(&engine, p0, llanowar_elves()).is_some(),

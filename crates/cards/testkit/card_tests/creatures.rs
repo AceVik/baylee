@@ -5047,3 +5047,126 @@ pub fn master_of_the_hunt() -> CardIndex {
 pub fn shelkin_brownie() -> CardIndex {
     card_index("507ce455-bd02-49f9-bf64-4b2d21ffe0ea")
 }
+
+/// Resolve a death trigger that offers to exile its own card, both with
+/// and without moving it again before resolution (CR 400.7e, 118.12).
+#[track_caller]
+pub fn exile_after_death(card: CardIndex) {
+    use super::legends_kit as lk;
+    use baylee_core::{generated::index::KAMI_OF_FALSE_HOPE, preset::RULES_REVISION};
+    use baylee_engine::{event::Cause, zone::ZonePosition};
+    for (revision, moved, offered) in [
+        (8, true, true),
+        (RULES_REVISION, true, false),
+        (RULES_REVISION, false, true),
+    ] {
+        let mut e = lk::game_at(revision, SEED, &[card], &[], &[KAMI_OF_FALSE_HOPE], &[]);
+        let target = lk::into_graveyard(&mut e, lk::P0, KAMI_OF_FALSE_HOPE);
+        let source = lk::obj(&e, lk::P0, card);
+        baylee_engine::sba::destroy(e.dev_state_mut(lk::P0).unwrap(), source);
+        lk::pass_once(&mut e);
+        if matches!(e.pending(), Pending::ChooseTargets { .. }) {
+            lk::aim(&mut e, &[target], &[]);
+        }
+        let Pending::Priority { player, .. } = *e.pending() else {
+            panic!("{:?}", e.pending())
+        };
+        assert_eq!(lk::zone_of(&e, source), Zone::Graveyard);
+        if moved {
+            e.dev_state_mut(player)
+                .unwrap()
+                .move_object(
+                    source,
+                    ZoneLocation::Exile(lk::P0),
+                    ZonePosition::Top,
+                    Cause::Effect,
+                )
+                .unwrap();
+            e.refresh_offer();
+        }
+        lk::go_on(&mut e);
+        assert_eq!(
+            matches!(e.pending(), Pending::YesNo { .. }),
+            offered,
+            "revision {revision}, moved {moved}: {:?}",
+            e.pending()
+        );
+        if offered {
+            lk::may(&mut e, lk::P0, false);
+        }
+        assert!(stack_is_empty(&e));
+        assert_eq!(lk::zone_of(&e, target), Zone::Graveyard);
+    }
+}
+
+/// Attack into an empty board, then remove the tapped attacker with
+/// survival on the stack. The intervening condition reads the departed
+/// creature. A trigger can resolve even if its effect has nothing to do.
+#[track_caller]
+pub fn survival_after_departure(card: CardIndex) {
+    use super::legends_kit as lk;
+    use baylee_core::{generated::index::GRIZZLY_BEARS, preset::RULES_REVISION};
+    use baylee_engine::{
+        event::{Cause, GameEvent},
+        zone::ZonePosition,
+    };
+    for revision in [8, RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[card, GRIZZLY_BEARS, forest()],
+            &[],
+            &[GRIZZLY_BEARS, mountain()],
+            &[],
+        );
+        let buried = lk::into_graveyard(&mut e, lk::P0, GRIZZLY_BEARS);
+        let source = lk::obj(&e, lk::P0, card);
+        let bear = lk::obj(&e, lk::P0, GRIZZLY_BEARS);
+        let land = lk::obj(&e, lk::P0, forest());
+        assert!(lk::attackers_offered(&mut e).contains(&source));
+        e.apply(
+            lk::P0,
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(source, Defender::Player(lk::P1))],
+            },
+        )
+        .unwrap();
+        lk::through_combat(&mut e);
+        if let Pending::ChooseTargets { options, .. } = e.pending() {
+            let target = [buried, bear, land]
+                .into_iter()
+                .find(|id| options.contains(id))
+                .expect("a legal target distinct from the source");
+            lk::aim(&mut e, &[target], &[]);
+        }
+        let &[trigger] = e.state.zones.list(ZoneLocation::Stack).as_slice() else {
+            panic!("expected the survival trigger, got {:?}", e.pending())
+        };
+        assert_eq!(
+            e.state.object(trigger).unwrap().ability.unwrap().source,
+            source
+        );
+        assert!(lk::tapped(&e, source));
+        e.dev_state_mut(lk::P0)
+            .unwrap()
+            .move_object(
+                source,
+                ZoneLocation::Exile(lk::P0),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .unwrap();
+        e.refresh_offer();
+        lk::go_on(&mut e);
+        let resolved = e
+            .journal()
+            .entries()
+            .iter()
+            .find_map(|entry| match entry.event {
+                GameEvent::StackObjectResolved { object } if object == trigger => Some(true),
+                GameEvent::StackObjectDidNotResolve { object } if object == trigger => Some(false),
+                _ => None,
+            });
+        assert_eq!(resolved, Some(revision >= 9), "{:?}", e.pending());
+    }
+}

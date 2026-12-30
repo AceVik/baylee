@@ -10,7 +10,7 @@ use baylee_core::generated::subtypes;
 static TARGET1: Filter = Filter::And(&[
     Filter::CREATURE,
     Filter::ControlledByOpponent,
-    Filter::DealtDamageThisTurn,
+    Filter::HasDealtDamageThisTurn,
 ]);
 
 card!(
@@ -20,7 +20,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Red Guardian, Super-Soldier",
         mana_cost = mana!("{2}{W}"),
