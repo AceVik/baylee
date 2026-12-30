@@ -80,14 +80,6 @@ nothing else of that host. The soundtrack
 (`assets/music`) comes from the page's own address without an entry in the
 catalog: it is shipped with the page, like the WebAssembly itself.
 
-## Initial inventory
-
-Revision 1 lists [85 approved private renditions](../../media/approved.sha256).
-On 17 December 2026 the owner confirmed the originals in Central. A read-only
-check matched the size and SHA-256 of all 81 files in the Advent and Ranked
-catalogs against their stored metadata. The other four digests came from
-approved local files.
-
 Central controls access and serves the files. Only their digests belong in
 the repository and public catalog. Clients reject unlisted artwork even for
 its owner. For future releases, approve the final encodings before import.

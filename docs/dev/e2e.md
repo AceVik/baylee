@@ -21,6 +21,71 @@ run only the framework's unit tests. `cargo dev e2e` is local, like the
 development features (`docs/dev/commands.md`); CI does not run it. Run it
 after a change to anything a player sees or presses.
 
+## Safety, and what a run leaves
+
+Every client gets configuration, cache and data directories of its own
+under `target/e2e/<run>/<test>/`, a free loopback port, a passive window
+at scale 1 (`BAYLEE_DEV_PASSIVE`, `BAYLEE_DEV_SOUND` empty by default,
+`BAYLEE_DEV_SCALE=1`), a two-minute idle exit as the backstop, and
+dead loopback addresses for the gateway and the updater: without
+`BAYLEE_GATEWAY` a client takes the production gateway even when it only
+plays offline. Like every client it asks each gateway in its list once at
+startup what it is (`GET /info`, anonymous:
+`lobby::http::ask_about_saved_gateways`). The framework refuses any click on
+the card of the production gateway (`Screen::refuse_a_real_gateway`, by what
+`/state.account.gateways` says of each card: `official`, `local` or
+`other`), so no test signs in there. The card
+images come from Scryfall, as in every client.
+
+A client built with `dev-control` opens a LAN party for this computer only. A second
+client comes in at `127.0.0.1` with the code from the first one's page, and no system asks
+anybody whether the program may be reached from the network.
+
+The signed Advent scenario uses an owned PostgreSQL 18, a loopback Central and
+gateway, a synthetic account and an invented campaign. Build the client with
+`cargo build -p baylee-client -p baylee-engine-local --features dev-control`, then run
+`cargo dev central client --advent --monitor builtin` on the Mac. The
+driver visits the calendar, asks for a hint, retries a losing line, wins,
+collects and equips the reward on one of two private decks. It checks the
+live shader phase, stable button geometry, 24 door numbers and restored
+equipment on a fresh login. It also opens the calendar with Tab and Enter
+and closes it with Escape. The run captures the lobby entry, mosaic, puzzle,
+reward, equipment and gallery, plus the native ranked board for visual
+comparison. It checks each capture for contrast before leaving the screen.
+For a private visual review, `BAYLEE_CENTRAL_ADVENT_UI_HERO` can point to a
+local calendar illustration. Keep those captures outside version control.
+Run `BAYLEE_CENTRAL_ADVENT_UI=1 cargo dev central integration`
+to exercise the same synthetic campaign and signed account without a window.
+
+Set `BAYLEE_CENTRAL_RANK_COLLECTION_UI=1` on the native Advent command to
+exercise ranked cosmetics. Two synthetic players start one confirmed game
+short of Gold II. The host runs their match and reports the result to Central.
+The client opens the newly earned sleeve and playmat, equips both on the
+winning deck and verifies the saved selection and unchanged deck Elo after
+a fresh login. The rewards in these captures use synthetic artwork.
+
+A test's client is closed when the test ends, also on failure, and its port
+proven closed; `cargo dev e2e` then checks that no process of the run's
+client is left and kills and reports one that is. A test process that
+aborts (not panics) leaves its client to the idle exit.
+
+A failed test leaves `failure.state.json` (the reading, as a recording),
+a screenshot, `client.stderr.log` and the client's configuration in its
+directory; `across` leaves one of each per size that failed. A recording
+reads back with `Screen::from_recording`, which is how the unit tests run
+the layout checks on real screens (`tests/fixtures/`), each check shown to
+fire on a fault injected into a recording. When `/state` changes shape,
+`cargo run -p baylee-client-e2e --example record_fixtures` records them
+again from a dev-control build. Recordings hold no secret; keep it so (no
+signed-in client's reading goes into a fixture).
+
+One client at a time is the default (`--jobs`, `BAYLEE_E2E_JOBS`): every
+client is a window and a GPU context, and a test timed out under load
+proves nothing. The window opens on the built-in display on macOS
+(`BAYLEE_E2E_MONITOR`; the launch checks `/monitors` agrees) behind the
+owner's windows. A capture raises it temporarily without focusing it. If
+Metal withholds the first drawable behind other windows for 250 ms, the
+passive harness also raises it briefly to finish the startup handover.
 `ranked_result_separates_player_and_deck_notices` finishes a local house
 game with a synthetic settlement. It checks both Elo changes and captures
 the player's division change on the result sheet and the deck's league
@@ -289,160 +354,6 @@ of observations after warm-up. Inspect frame duration, allocation rates
 and live entity counts. A stable entity count alone cannot rule out a
 leak in a driver or native allocation.
 
-## A guest's first Adventure
-
-Finish building this stack and its test client before running the full
-desktop gate in the same checkout. Both use `target/gate`. The stack
-builds the Tower engine last, replacing the executable that the gate's
-engine tests launch. A separate `--state-dir` only isolates the running
-services. Once the stack is ready it uses staged copies of its engines.
-
-Start a private stack with the default Sonnenhain content. In the first
-terminal run
-
-```bash
-BAYLEE_TERMS_PATH=off cargo dev stack up --world --gate-profile --no-client --gateway-port 28776 --state-dir target/world-stack
-```
-
-After `STACK_READY`, run these in a second terminal at the same checkout.
-
-```bash
-BAYLEE_BUILD_STAMP=none cargo build --profile gate -p baylee-client --features dev-control
-BAYLEE_BUILD_STAMP=none cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776
-cargo dev stack down --state-dir target/world-stack
-```
-
-Stop the stack with the last command even if the driver failed. The driver
-accepts a numeric port on `127.0.0.1` and verifies that the local guest
-gateway has no terms to accept and its realm is online. It uses a fresh,
-silent German client at 1920 × 1080. `BAYLEE_E2E_MONITOR` chooses the
-display. For a smaller window, place `--laptop` (1440 × 900) or
-`--small` (1280 × 720) directly after the port and before any scenario.
-`BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
-
-For a quick solo check of the atlas and talent tree, run both sizes
-against the same guest stack before shutting it down.
-
-```bash
-BAYLEE_BUILD_STAMP=none cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776 --small --talents
-BAYLEE_BUILD_STAMP=none cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776 --talents
-```
-
-The hero stays in Sonnenhain. In the local build preview, the driver
-plans the Archmage and Immortal paths and activates Second Chance for
-the starter deck.
-It captures the town map, all six talent branches, the Foresight tooltip
-and the learned talents filter with the active talent. It discards the
-preview and verifies the starting hero is unchanged. The two runs write
-separate directories under `target/world-preview`.
-
-Append `--portraits` after the port to inspect both haircut catalogues,
-the seven playable ancestries with their homelands, apparent age, face
-sculpting and beard changes. The test enters the realm and compares the
-returned character with the final preview. It captures the Catfolk muzzle
-and ears up close and the town at normal and extended zoom.
-
-Append `--frontier` for the trade roads, for example
-`cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776 --small --frontier`.
-A fresh level-one hero takes the east road through Amberfields, turns
-north for Reedfen and visits Embercrest and both districts of Starhaven.
-The driver selects the routes by their
-visible map captions and checks each arrival at the reciprocal gate.
-It photographs the landscape, city streets and wharves. It inspects
-the level-ten shaft guard without challenging her, checks the armourer's
-stock and opens the auction house at the docks. The hero
-returns through the orchards to Sonnenhain with the same level, XP,
-life, gold, inventory, decks and quest progress.
-
-Use `--highlands` for the longer circuit from Embercrest to Starhaven's
-eastern gate. It follows the roads through Frostwood, Sunrift, Moonbloom
-and Stormcrown. It photographs the landmarks and maps,
-checks the level 30 opponent's name and defeat risk by hovering, then
-crosses High Town and returns through Amberfields. The same fresh hero
-can complete the circuit without a fight or quest.
-
-To check the eight outdoor environments without opening a desktop window,
-run `cargo test --profile gate -p baylee-client-world --lib capture_highland_landscapes -- --ignored --nocapture`.
-This GPU test writes 1280 × 720 PNGs to a fresh directory under
-`target/world-preview`. It uses local snapshots with the shipped meshes,
-weather and camera. It checks readback and rejects blank frames.
-Inspect the printed directory for framing and lighting. The interactive
-driver above covers the HUD, gateway and actual travel.
-
-The driver checks the stack's loopback shortcut, captures the gateway
-picker and enters through that shortcut. It clicks the Adventure tile, names
-the hero, previews four ancestries, turns the model with the mouse and
-checks the appearance and starter the server returns.
-It accepts Mira's quest, opens the objective map, verifies the eight-slot
-starter pouch, buys a ring and checks
-the guild and reputation panel. The buyer lists the ring at a chosen
-buyout, withdraws it and verifies the returned item and unchanged purse.
-The driver checks the bag tooltip, equips the ring with a right-click,
-checks that the higher life cap alone does not heal and opens **C**.
-The level 50 preview follows two mastery paths, takes a bridge between
-schools, sockets a resonant Heart rune and zooms in. On leaving the
-preview, the driver checks that the original hero is unchanged. It rests,
-checks the resulting life, reads the personal log, crosses the bridge, collects
-Juna's reward, accepts her follow-up in the same conversation and travels
-to the forest. Clicking the recall slot brings the hero home and opens a private portal.
-The driver photographs it, presses T and checks the exact forest
-position, quests, equipment and gold on return. Pointer targets come from the
-HUD's focus stops and the camera projections in `/state.adventure`. Server
-responses confirm movement, gold, inventory, equipment and quest changes.
-On the default route the hero returns to Sol, purchases a spare card
-and sells both the spare and the unequipped ring. The driver checks
-gold after every step and verifies starter copies remain protected.
-Append `--duel` after the port to inspect the neutral forest scout instead. The
-driver checks that hovering shows the enemy card without opening a
-conversation and starts the duel with one click. It also checks the
-ring's bonus life at a real two-seat table, keeps the opening hand and
-waits until a loss counts. It concedes through the game menu and checks
-the hero's life penalty, unchanged XP and return to the forest.
-
-Use `--roster` to follow two named heroes on the same guest account
-and check mouse rotation in the saved roster. Use `--expedition` for
-the same checks with a dungeon visit before the hero switch.
-The driver drags the height and fullness sliders in opposite directions
-for the two heroes. It checks each resulting appearance on arrival and
-the first hero's measurements again after rejoining. The first hero
-chooses a face, gender and build, walks with held movement keys
-and talks to Mira twice. The return greeting must be visible and the
-realm must remember one meeting partner. The driver opens the existing
-deck builder, checks that unowned, off-colour and banned cards are absent,
-and replaces Llanowar Elves with Fyndhorn Elves. It checks that the
-incomplete list cannot be saved and the final list has 39 cards plus
-its original commander.
-It checks the ordinary library is intact, switches decks with the bar
-and keyboard, buys Fen's mantle and equips it in the inventory.
-With `--expedition` it walks beyond the forest gate to the northern
-boundary, crosses on foot with **W** into the vault and
-photographs the forge, gallery, cantor and Bellkeeper. It inspects
-the Bellkeeper's enemy card without starting a duel.
-
-Back in the hub, the driver creates a second hero with fresh gear and
-decks, checks both names on the roster and resumes the first hero in
-town or in the vault with the saved deck, equipment and memories.
-
-Use `--party` instead for the two-player run. Leave the local stack free of
-other guests in town. Two passive windows with independent profiles warm
-up at 1280 × 720 before the characters meet at the fountain. The driver
-returns both windows to Full HD for the shared plaza, checks delivery of
-a zone message, moves and resizes chat via its grips, opens the nearby player's profile, confirms a friend
-addition, sends and accepts a party invitation, checks both party panels
-and sends a party message in the other direction. Both sides must see
-the group dissolve when the second player leaves.
-Each window's captures are in its own `leader` or `friend` directory.
-Use `--seal` to extend the party run to a portal click and atlas selection,
-a forest rally, a declined invitation,
-the visible Duel Seal and the public spectator view while the other client
-has a private opening hand.
-Each screenshot is checked for size and contrast. The example runs separately
-from `cargo dev e2e` because it needs a live Adventure stack.
-
-Each `target/world-preview/run-*` holds the PNGs and client logs. On failure
-it can also hold a state reading and a final screenshot. The driver checks
-that its client and harness closed, then removes the disposable profile.
-
 ## Writing a test
 
 ```rust
@@ -563,68 +474,3 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
 - At the table only the lobby's nodes say they are pressable; what can be
   pressed there is `buttons` and `cards`.
 
-## Safety, and what a run leaves
-
-Every client gets configuration, cache and data directories of its own
-under `target/e2e/<run>/<test>/`, a free loopback port, a passive window
-at scale 1 (`BAYLEE_DEV_PASSIVE`, `BAYLEE_DEV_SOUND` empty by default,
-`BAYLEE_DEV_SCALE=1`), a two-minute idle exit as the backstop, and
-dead loopback addresses for the gateway and the updater: without
-`BAYLEE_GATEWAY` a client takes the production gateway even when it only
-plays offline. Like every client it asks each gateway in its list once at
-startup what it is (`GET /info`, anonymous:
-`lobby::http::ask_about_saved_gateways`). The framework refuses any click on
-the card of the production gateway (`Screen::refuse_a_real_gateway`, by what
-`/state.account.gateways` says of each card: `official`, `local` or
-`other`), so no test signs in there. The card
-images come from Scryfall, as in every client.
-
-A client built with `dev-control` opens a LAN party for this computer only. A second
-client comes in at `127.0.0.1` with the code from the first one's page, and no system asks
-anybody whether the program may be reached from the network.
-
-The signed Advent scenario uses an owned PostgreSQL 18, a loopback Central and
-gateway, a synthetic account and an invented campaign. Build the client with
-`cargo build -p baylee-client -p baylee-engine-local --features dev-control`, then run
-`cargo dev central client --advent --monitor builtin` on the Mac. The
-driver visits the calendar, asks for a hint, retries a losing line, wins,
-collects and equips the reward on one of two private decks. It checks the
-live shader phase, stable button geometry, 24 door numbers and restored
-equipment on a fresh login. It also opens the calendar with Tab and Enter
-and closes it with Escape. The run captures the lobby entry, mosaic, puzzle,
-reward, equipment and gallery, plus the native ranked board for visual
-comparison. It checks each capture for contrast before leaving the screen.
-For a private visual review, `BAYLEE_CENTRAL_ADVENT_UI_HERO` can point to a
-local calendar illustration. Keep those captures outside version control.
-Run `BAYLEE_CENTRAL_ADVENT_UI=1 cargo dev central integration`
-to exercise the same synthetic campaign and signed account without a window.
-
-Set `BAYLEE_CENTRAL_RANK_COLLECTION_UI=1` on the native Advent command to
-exercise ranked cosmetics. Two synthetic players start one confirmed game
-short of Gold II. The host runs their match and reports the result to Central.
-The client opens the newly earned sleeve and playmat, equips both on the
-winning deck and verifies the saved selection and unchanged deck Elo after
-a fresh login. The rewards in these captures use synthetic artwork.
-
-A test's client is closed when the test ends, also on failure, and its port
-proven closed; `cargo dev e2e` then checks that no process of the run's
-client is left and kills and reports one that is. A test process that
-aborts (not panics) leaves its client to the idle exit.
-
-A failed test leaves `failure.state.json` (the reading, as a recording),
-a screenshot, `client.stderr.log` and the client's configuration in its
-directory; `across` leaves one of each per size that failed. A recording
-reads back with `Screen::from_recording`, which is how the unit tests run
-the layout checks on real screens (`tests/fixtures/`), each check shown to
-fire on a fault injected into a recording. When `/state` changes shape,
-`cargo run -p baylee-client-e2e --example record_fixtures` records them
-again from a dev-control build. Recordings hold no secret; keep it so (no
-signed-in client's reading goes into a fixture).
-
-One client at a time is the default (`--jobs`, `BAYLEE_E2E_JOBS`): every
-client is a window and a GPU context, and a test timed out under load
-proves nothing. The window opens on the built-in display on macOS
-(`BAYLEE_E2E_MONITOR`; the launch checks `/monitors` agrees) behind the
-owner's windows. A capture raises it temporarily without focusing it. If
-Metal withholds the first drawable behind other windows for 250 ms, the
-passive harness also raises it briefly to finish the startup handover.

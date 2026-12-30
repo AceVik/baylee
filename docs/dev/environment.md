@@ -1,31 +1,5 @@
 # Environment variables
 
-## Mobile release
-
-`cargo dev mobile-release` reads these on the signing host
-([the steps](../mobile.md#the-android-package-of-a-release)). No server has
-any of them, and a workflow only the two secrets named below the table.
-
-| Environment variables | Value |
-|---|---|
-| `BAYLEE_MOBILE_DEVICE` | The adb serial or registered hardware UDID to train on, instead of `--device` |
-| `BAYLEE_ANDROID_KEYSTORE`, `BAYLEE_ANDROID_ALIAS` | Absolute local path to the release keystore and its key alias, for `--sign` |
-| `BAYLEE_IOS_TEAM`, `BAYLEE_IOS_BUNDLE` | Team ID and base bundle ID without the training suffix |
-| `BAYLEE_IOS_TRAIN_PROFILE`, `BAYLEE_IOS_PROFILE` | Absolute paths to the Development and Ad Hoc mobileprovision files |
-| `BAYLEE_IOS_TRAIN_IDENTITY`, `BAYLEE_IOS_IDENTITY` | 40-hex public fingerprints of the Development and Distribution certificates |
-
-`--send` needs none of them. `--sign` lets the SDK's signer ask for the
-password, unless `BAYLEE_ANDROID_STORE_PASSWORD` and the optional
-`BAYLEE_ANDROID_KEY_PASSWORD` (default: the store password) hold it. Keep
-passwords out of command lines and files.
-
-GitHub's environment `mobile-release` has two secrets for `android.yml`, and
-no process here reads them
-([what protects them](../mobile.md#where-the-android-key-is)):
-`BAYLEE_ANDROID_STORE_PASSWORD`, the same password, and
-`BAYLEE_ANDROID_KEYSTORE`, which there is the keystore itself in base64 and
-not its path.
-
 ## Process configuration
 
 The optional workstation dashboard `baylee-monitor` has no service-specific
@@ -44,140 +18,6 @@ and the usage and exits 2. Either way the process reads no setting, dials
 nothing and binds nothing (`baylee-gateway`, `baylee-agent`,
 `baylee-engine-server`, `baylee-seathost`; `baylee-feedback` takes its
 `admin` and `export-reports` subcommands the same way).
-
-## Tower authority (`baylee-tower-service`)
-
-The separate Tower v2 executable reads one strict JSON configuration from stdin,
-up to 64 KiB, terminated by EOF. An owning Rust launcher supplies it through a
-private pipe from its secret source; never save it to a configuration file, pass
-it as an argument or print it. No environment fallback, URL-selected executable,
-shell expansion or authorization bypass exists. This is distinct from the older
-Central challenge service and is not an automatic production deployment.
-
-- `--check` validates configuration only: no database connection, listener or child.
-- `--migrate` explicitly migrates the configured schema and exits. Use separate
-  migration/admin database credentials; ordinary startup checks readiness and
-  never silently migrates. Migration mode may omit `service`.
-- `--check-admin` validates a bounded offline operation without connecting;
-  `--admin` executes it with schema-owner database access and then closes the pool.
-  These modes read `{configuration, operation}` instead of a bare configuration,
-  accept at most 196 KiB and forbid `service`. See [Tower operations](../tower-operations.md).
-- No argument starts the HTTP service and its configured verification queues.
-  Unknown/extra arguments and unknown configuration fields are errors. Diagnostics
-  contain no configuration values. Readiness prints only the bound public address.
-
-Top-level fields are `database_url`, `schema`, `development` (default false), and
-optional `service`. Production PostgreSQL URLs require `sslmode=verify-full` and
-an absolute `sslrootcert` path, with no other URL query options. Development
-permits only literal loopback IP addresses, no DNS aliases or query overrides.
-The pool has eight connections maximum and five-second connect/acquire bounds.
-
-`service` contains:
-
-| Field | Meaning |
-| --- | --- |
-| `listen` | Numeric loopback socket address; production requires a nonzero port. Put the service behind the operator's verified TLS proxy, which must enforce connection/header limits. |
-| `origin` | Canonical public HTTPS origin; explicit development uses numeric-loopback HTTP. This must equal Central's configured Tower audience and differ from Central itself. |
-| `central` | Omit/null for the compiled live Central; development requires an explicit numeric-loopback Central origin. |
-| `record_bytes` | Private raw-record budget, 1–536870912 bytes. Worker byte budgets must cover it. Resource exhaustion is technical recovery, never a fabricated game result. |
-| `workers` | At most eight exact cohort workers; at least one in production. Empty development workers support transport tests only and cannot adjudicate games. |
-| `awards` | Required in production; optional only for isolated development fixtures. Contains separate lowercase-hex `courier` (local Tower Courier role) and `issuer` (Central award issuer) credentials. No reuse with one another or the verifier/supervisor credentials. |
-
-The award courier sends only immutable independently verified facts, not gameplay
-state. It checks Central's exact receipt before acknowledging the durable outbox.
-Earlier undelivered ordinals fence later facts of that run; other runs continue.
-Central failures back off without stopping HTTP/game verification, and credentials
-are rechecked live on both sides. Production startup refuses a missing courier
-configuration; development omission never awards anything. Central issuer grants
-must be provisioned separately with migration/operator authority, never a normal
-gateway, player session or the challenge bridge. Its origin must equal `origin`.
-Local shutdown reports only aggregate delivery counters, without account IDs.
-
-Each worker contains a UUIDv7 `cohort`, an absolute native `artifact` path, separate
-64-character lowercase hexadecimal `verifier` and `supervisor` credentials, and
-optional `resources`. Credentials must already have their respective provisioned
-operator roles. Startup probes the artifact and compares its full identity with
-the immutable published cohort, including closed cohorts with unfinished runs.
-Duplicate cohort workers in one process are refused. Configure every cohort that
-still needs adjudication; listing one worker does not discover others automatically.
-Retain its exact executable until its outstanding runs and evidence are resolved.
-
-`resources`, when supplied, contains all five fields: `bytes`, `lines`,
-`line_bytes`, `events`, `millis`. Defaults are 64 MiB, 250000 lines, 1 MiB per line,
-2000000 journal entries and 55000 ms. Hard limits are 512 MiB, 2000000 lines,
-1 MiB per line, 8000000 events and 55000 ms respectively. These bound independent
-replay; they do not impose a fifty-five-second playing time on a human duel.
-
-The service provides `/health`, `/v2/player`, `/v2/host` and `/v2/host/record`.
-`/health` reports completed startup, not Central availability or global cohort
-coverage. SIGTERM on Unix or Ctrl-C triggers graceful shutdown: listeners close,
-queue workers stop and owned verifier children are reaped before database closure.
-Store/configuration failures stop the service; unresolved evidence stays durable.
-The gateway execution link has live native-duel and crash-recovery acceptance;
-the visible native v2 client flow remains separate work. Each configured cohort
-queue also checks expired execution leases, with at most three automatic
-restorations of the same retained prefix. Disabled/incompatible hosts or exhausted
-retries leave the run quarantined for explicit operator supervision. This is
-technical recovery, never an automatic win, loss, refund or new opponent.
-
-The real gateway integration fixture accepts `BAYLEE_TOWER_V2_ENGINE`, an absolute
-path to a separately built Tower artifact. With `cargo dev central integration`
-this selects the Tower-only scenario (real Central authentication, gateway, native
-duel and independent automatic verification), excluding legacy challenge runs.
-Copy the Tower executable before a default engine build can replace its output.
-The fixture uses synthetic accounts, owns/closes its processes/listeners and removes
-the database. This variable is not read by shipped services.
-
-## Neural player and offline evaluation (`baylee-train`)
-
-- `BAYLEE_CHALLENGE_BRIDGE_TOKEN`: the official publisher's Central bridge
-  capability, exactly 64 lowercase hexadecimal digits, for `challenge stock`.
-  Read into zeroizing memory, never an argument or a log. `--central-dev` selects
-  an explicit numeric-loopback fixture; `--live` explicitly selects production.
-  The worker keeps only private challenge packages and proof records in its
-  state directory, never this credential (`docs/challenges.md`).
-
-- `BAYLEE_EP=cuda` selects the v4 ONNX CUDA provider; unset or `cpu` uses CPU.
-  Build with `--features onnx-cuda` and provide the CUDA 13 / cuDNN 9 libraries
-  on `LD_LIBRARY_PATH`. A v4 binary without that feature refuses `cuda`, and
-  provider initialization failures are errors. TF32 is disabled to preserve
-  agreement with the FP32 rollout probability audit. This selects inference;
-  Python training chooses its PyTorch device separately.
-  With the locked trainer environment, the Linux library directories are
-  `tools/trainer/.venv/lib/python3.13/site-packages/nvidia/cu13/lib` and
-  `tools/trainer/.venv/lib/python3.13/site-packages/nvidia/cudnn/lib` (resolve
-  them to absolute paths for a launch; use the actual Python minor version).
-  PyTorch 2.15 no longer installs cuRAND itself; the trainer explicitly depends
-  on `cuda-toolkit[curand]` because the ONNX provider requires `libcurand.so.10`.
-  `seat4 ranked` (Baylee AI in Ranked) takes any provider `baylee-driver`
-  knows (`webgpu`, `migraphx`, `openvino`, … or `auto`) when the binary is
-  built with it, strictly and with one net for every match; Baylee AI runs
-  with `BAYLEE_EP=webgpu` on the laptop, built with `onnx-webgpu`, with
-  `LD_LIBRARY_PATH` naming the directory of the build's `libwebgpu_dawn.so`
-  (`docs/trained-ai.md` §"Baylee AI in Ranked").
-- `train_ops pipeline --manifest <path>` specifies every stage as a literal
-  argument array, including its evaluation binary and `eval4 --threads` limit.
-  Each ONNX session uses one CPU
-  intra-op thread. Measure whole games before increasing worker counts.
-- `BAYLEE_TRAIN_OPS` selects the native `train_ops` executable used by PyTorch
-  checkpoint I/O, receipts and policy admission. Otherwise the adapter checks
-  `PATH` and this checkout's `target/release`, then `target/debug`. It has no
-  Python fallback for hashing, orchestration or admission.
-- `BAYLEE_FEEDBACK_ADMIN_PASSWORD`: the password `llm_report_status` signs in
-  to the feedback service's UI with (`docs/llm-seat.md` §"Giving the
-  reports a status"); read from the environment only.
-- `llm_collector4 collect --admin-url http://127.0.0.1:<port>` requires
-  `BAYLEE_COLLECTOR_ADMIN_TOKEN`, read once into memory and never passed to
-  children. The URL must be a literal loopback IP and port; redirects and
-  proxies are disabled. Authentication is checked before collecting games.
-  This is the dedicated collection gateway's admin credential, used only to
-  abort the exact owned game after failed attempts. A separately verified
-  closure does not admit the failed record or manufacture a game outcome.
-  `llm_collector4 serve --admin-bind 127.0.0.1:<port>` reuses an explicitly
-  supplied `BAYLEE_COLLECTOR_ADMIN_TOKEN`, or generates a random token in memory
-  when unset, and passes it only to its gateway child. No token is
-  written to status files, logs or command arguments; the admin unset = no admin console: `GET /admin/stats` (counts only), the accounts, card blocks, hosted models, terms and who comes in; `docs/protocol.md` §"The admin console").ener is
-  off unless this bind is supplied.
 
 ## Gateway (`baylee-gateway`)
 
@@ -261,41 +101,6 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_CENTRAL_ENDPOINT` (where a gateway token pasted into the console talks to: `live` by default, or an explicit numeric-loopback development origin such as `http://127.0.0.1:28790`; anything else refuses startup; `docs/central-login.md` §"Linking a gateway with a token").
 
 
-A client built with `dev-control` reads `BAYLEE_DEV_SEED` (a number): every game it
-starts takes that seed, so a scene plays the same game again
-(`cargo tools pgo client`). A shipped build has no such switch.
-
-It also reads `BAYLEE_DEV_DECKS` (showcase deck keys, `;`-separated, such as
-`ring-lyra;ring-ryusei;ring-tatyova;ring-sheoldred`): offline, those decks
-from `data/decks/showcase/` replace the built-in ones in that order, the
-player's chair takes the first and a room's other chairs the next, and a
-starting board (dealt with `BAYLEE_DEV_SEAT_*` or laid out by the room's
-rules) may hold only cards of its seat's deck, in that deck's printings.
-An unknown key stops the client. Published pictures are dealt this way
-(`docs/dev/media.md` §"Pictures for publication").
-
-For a picture it reads three more: `BAYLEE_DEV_SEAT_LIFE` (`0:14;1:27`, each
-seat's life as the game begins; a bad one stops the client), `BAYLEE_DEV_CLOCK`
-(`42`: the seconds each of this seat's questions is given, drawn only, since a
-local table is untimed and nothing ends when they do; only the order of triggers
-is sent by the client itself just before zero) and
-`BAYLEE_DEV_LOOKS` (an absolute directory with a `looks.json`, such as
-`data/looks/examples`: the sleeves and playmats `/advent example_gallery` and
-`example_table` show).
-
-`BAYLEE_DEV_GPU=1` has a `dev-control` client time its render passes on the
-graphics card, for `/perf` (`docs/perf-client.md`).
-
-`BAYLEE_DEV_NOW` (`2026-12-31T23:59:50`, local time) is the moment at which a
-`dev-control` client's clock for the holidays starts; it runs on from there. A
-bad one is named in the log and left aside. `POST /season` of the harness sets it while the client
-runs (`{"at":"2027-01-01T00:00:20"}`), with `"watched":true` as if that second
-came while somebody looked on, and `{}` gives the real clock back.
-
-`BAYLEE_DEV_RENDER_THREADS=many` runs the render world's schedules on Bevy's
-pool from the first frame on, as the desktop's are, where a phone's run on one
-thread: for measuring what a start costs either way.
-
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 
 CORS is `Access-Control-Allow-Origin: *` without `Allow-Credentials`: keep bearer-header auth, never set cookies.
@@ -363,28 +168,6 @@ gateway and the agent say errors only.
   read only in such a build too.
 - `BAYLEE_TEST_PACKAGES` is read only in a build with the feature
   `test-packages`, which never ships.
-
-## Adventure coordinator and workers
-
-The [local stack](../adventure.md) supplies these automatically. For a
-separate development installation provision them per process.
-
-| Variable | Process | Meaning |
-| --- | --- | --- |
-| `BAYLEE_WORLD_GATEWAY` | both | Gateway origin without credentials, path or query. Use WSS or HTTPS. Plain WS or HTTP is allowed on numeric loopback. Required by the coordinator, defaults to `ws://127.0.0.1:28766` on workers. |
-| `BAYLEE_REALM_TOKEN` | coordinator | Match the gateway's coordinator credential. |
-| `BAYLEE_WORLD_TOKEN` | worker | Match the gateway's worker credential. |
-| `DATABASE_URL` | coordinator and erase utility | Dedicated realm database. See [database](database.md#adventure). |
-| `BAYLEE_WORLD_CONTENT` | both | Optional path to the same validated binary or JSON pack on all hosts. Defaults to the bundled twelve-region world. |
-| `BAYLEE_REALM_STORY_MODEL` | coordinator | Optional installed Ollama name, `lmstudio:baylee-story`, `deepseek:deepseek-flash` or `deepseek:deepseek-v4-pro` for [NPC dialogue and personal epilogues](../adventure-stories.md). Unset by default. Without it, both use authored text and send no requests. |
-| `BAYLEE_REALM_STORY_REMOTE_LIMIT` | coordinator | Maximum DeepSeek attempts per process, default 10, zero disables. A gateway reconnect retains the count. |
-| `BAYLEE_ADVENTURE_ENV_FILE` | local stack, coordinator, standalone editor | Absolute path to a private [Adventure.env on Unix](../adventure-stories.md#local-adventureenv-on-unix), for example `$HOME/.config/baylee/adventure/Adventure.env` after shell expansion. Requires an explicit DeepSeek model such as `deepseek:deepseek-v4-pro`. A regular file owned by the user, mode `0600`, no symlinks, at most 4096 bytes. Exactly one unquoted `BAYLEE_ADVENTURE_DEEPSEEK_KEY=` assignment with its value and optional `#` comment lines. An invalid file disables this source without fallback. |
-| `BAYLEE_ADVENTURE_KEYCHAIN` | coordinator, editor | Set to `1` with an explicit DeepSeek selection to read the [macOS Keychain entry](../adventure-stories.md#other-credential-sources). No fallback to a process key. Use only one credential source. |
-| `BAYLEE_ADVENTURE_DEEPSEEK_KEY` | standalone coordinator or editor only | Process-scoped credential for an explicit DeepSeek selection without Keychain or a credential file. Keep unset for `cargo dev stack` to avoid inheritance by unrelated processes. |
-| `BAYLEE_TEST_LIVE_DIALOGUE` | ignored realm test only | `1` permits the explicitly invoked `live_deepseek_greeting` test to send one paid V4 Pro request with fictional context. No effect during normal gameplay. |
-| `BAYLEE_DEV_WORLD_GATEWAY` | desktop debug client | The local `--world` launcher sets this to its own numeric loopback origin. Enables a picker shortcut only when it matches `BAYLEE_GATEWAY`. |
-| `BAYLEE_WORLD_CAPACITY` | worker | Maximum number of simultaneous zones, 1–12 (default 12). Leave unset on each host to cover the full starter pack during failover. |
-| `BAYLEE_WORLD_LOG`, `BAYLEE_REALM_LOG` | worker, coordinator respectively | A single tracing level for service diagnostics, default `info`. |
 
 ## Gateway: friends and chat
 
@@ -509,6 +292,227 @@ agent's process/RSS watchdog still applies; it is never a rules defeat.
 
 A game's end logs `house searches` (asked, searched, replaced, refused, busy, walled, the slowest in ms, the most work one search spent) at `info`; each searched answer is a `debug` line of `baylee_gamehost` (`house search`, its µs and work).
 
+## Adventure coordinator and workers
+
+The [local stack](../adventure.md) supplies these automatically. For a
+separate development installation provision them per process.
+
+| Variable | Process | Meaning |
+| --- | --- | --- |
+| `BAYLEE_WORLD_GATEWAY` | both | Gateway origin without credentials, path or query. Use WSS or HTTPS. Plain WS or HTTP is allowed on numeric loopback. Required by the coordinator, defaults to `ws://127.0.0.1:28766` on workers. |
+| `BAYLEE_REALM_TOKEN` | coordinator | Match the gateway's coordinator credential. |
+| `BAYLEE_WORLD_TOKEN` | worker | Match the gateway's worker credential. |
+| `DATABASE_URL` | coordinator and erase utility | Dedicated realm database. See [database](database.md#adventure). |
+| `BAYLEE_WORLD_CONTENT` | both | Optional path to the same validated binary or JSON pack on all hosts. Defaults to the bundled twelve-region world. |
+| `BAYLEE_REALM_STORY_MODEL` | coordinator | Optional installed Ollama name, `lmstudio:baylee-story`, `deepseek:deepseek-flash` or `deepseek:deepseek-v4-pro` for [NPC dialogue and personal epilogues](../adventure-stories.md). Unset by default. Without it, both use authored text and send no requests. |
+| `BAYLEE_REALM_STORY_REMOTE_LIMIT` | coordinator | Maximum DeepSeek attempts per process, default 10, zero disables. A gateway reconnect retains the count. |
+| `BAYLEE_ADVENTURE_ENV_FILE` | local stack, coordinator, standalone editor | Absolute path to a private [Adventure.env on Unix](../adventure-stories.md#local-adventureenv-on-unix), for example `$HOME/.config/baylee/adventure/Adventure.env` after shell expansion. Requires an explicit DeepSeek model such as `deepseek:deepseek-v4-pro`. A regular file owned by the user, mode `0600`, no symlinks, at most 4096 bytes. Exactly one unquoted `BAYLEE_ADVENTURE_DEEPSEEK_KEY=` assignment with its value and optional `#` comment lines. An invalid file disables this source without fallback. |
+| `BAYLEE_ADVENTURE_KEYCHAIN` | coordinator, editor | Set to `1` with an explicit DeepSeek selection to read the [macOS Keychain entry](../adventure-stories.md#other-credential-sources). No fallback to a process key. Use only one credential source. |
+| `BAYLEE_ADVENTURE_DEEPSEEK_KEY` | standalone coordinator or editor only | Process-scoped credential for an explicit DeepSeek selection without Keychain or a credential file. Keep unset for `cargo dev stack` to avoid inheritance by unrelated processes. |
+| `BAYLEE_TEST_LIVE_DIALOGUE` | ignored realm test only | `1` permits the explicitly invoked `live_deepseek_greeting` test to send one paid V4 Pro request with fictional context. No effect during normal gameplay. |
+| `BAYLEE_DEV_WORLD_GATEWAY` | desktop debug client | The local `--world` launcher sets this to its own numeric loopback origin. Enables a picker shortcut only when it matches `BAYLEE_GATEWAY`. |
+| `BAYLEE_WORLD_CAPACITY` | worker | Maximum number of simultaneous zones, 1–12 (default 12). Leave unset on each host to cover the full starter pack during failover. |
+| `BAYLEE_WORLD_LOG`, `BAYLEE_REALM_LOG` | worker, coordinator respectively | A single tracing level for service diagnostics, default `info`. |
+
+## Tower authority (`baylee-tower-service`)
+
+The separate Tower v2 executable reads one strict JSON configuration from stdin,
+up to 64 KiB, terminated by EOF. An owning Rust launcher supplies it through a
+private pipe from its secret source; never save it to a configuration file, pass
+it as an argument or print it. No environment fallback, URL-selected executable,
+shell expansion or authorization bypass exists. This is distinct from the older
+Central challenge service and is not an automatic production deployment.
+
+- `--check` validates configuration only: no database connection, listener or child.
+- `--migrate` explicitly migrates the configured schema and exits. Use separate
+  migration/admin database credentials; ordinary startup checks readiness and
+  never silently migrates. Migration mode may omit `service`.
+- `--check-admin` validates a bounded offline operation without connecting;
+  `--admin` executes it with schema-owner database access and then closes the pool.
+  These modes read `{configuration, operation}` instead of a bare configuration,
+  accept at most 196 KiB and forbid `service`. See [Tower operations](../tower-operations.md).
+- No argument starts the HTTP service and its configured verification queues.
+  Unknown/extra arguments and unknown configuration fields are errors. Diagnostics
+  contain no configuration values. Readiness prints only the bound public address.
+
+Top-level fields are `database_url`, `schema`, `development` (default false), and
+optional `service`. Production PostgreSQL URLs require `sslmode=verify-full` and
+an absolute `sslrootcert` path, with no other URL query options. Development
+permits only literal loopback IP addresses, no DNS aliases or query overrides.
+The pool has eight connections maximum and five-second connect/acquire bounds.
+
+`service` contains:
+
+| Field | Meaning |
+| --- | --- |
+| `listen` | Numeric loopback socket address; production requires a nonzero port. Put the service behind the operator's verified TLS proxy, which must enforce connection/header limits. |
+| `origin` | Canonical public HTTPS origin; explicit development uses numeric-loopback HTTP. This must equal Central's configured Tower audience and differ from Central itself. |
+| `central` | Omit/null for the compiled live Central; development requires an explicit numeric-loopback Central origin. |
+| `record_bytes` | Private raw-record budget, 1–536870912 bytes. Worker byte budgets must cover it. Resource exhaustion is technical recovery, never a fabricated game result. |
+| `workers` | At most eight exact cohort workers; at least one in production. Empty development workers support transport tests only and cannot adjudicate games. |
+| `awards` | Required in production; optional only for isolated development fixtures. Contains separate lowercase-hex `courier` (local Tower Courier role) and `issuer` (Central award issuer) credentials. No reuse with one another or the verifier/supervisor credentials. |
+
+The award courier sends only immutable independently verified facts, not gameplay
+state. It checks Central's exact receipt before acknowledging the durable outbox.
+Earlier undelivered ordinals fence later facts of that run; other runs continue.
+Central failures back off without stopping HTTP/game verification, and credentials
+are rechecked live on both sides. Production startup refuses a missing courier
+configuration; development omission never awards anything. Central issuer grants
+must be provisioned separately with migration/operator authority, never a normal
+gateway, player session or the challenge bridge. Its origin must equal `origin`.
+Local shutdown reports only aggregate delivery counters, without account IDs.
+
+Each worker contains a UUIDv7 `cohort`, an absolute native `artifact` path, separate
+64-character lowercase hexadecimal `verifier` and `supervisor` credentials, and
+optional `resources`. Credentials must already have their respective provisioned
+operator roles. Startup probes the artifact and compares its full identity with
+the immutable published cohort, including closed cohorts with unfinished runs.
+Duplicate cohort workers in one process are refused. Configure every cohort that
+still needs adjudication; listing one worker does not discover others automatically.
+Retain its exact executable until its outstanding runs and evidence are resolved.
+
+`resources`, when supplied, contains all five fields: `bytes`, `lines`,
+`line_bytes`, `events`, `millis`. Defaults are 64 MiB, 250000 lines, 1 MiB per line,
+2000000 journal entries and 55000 ms. Hard limits are 512 MiB, 2000000 lines,
+1 MiB per line, 8000000 events and 55000 ms respectively. These bound independent
+replay; they do not impose a fifty-five-second playing time on a human duel.
+
+The service provides `/health`, `/v2/player`, `/v2/host` and `/v2/host/record`.
+`/health` reports completed startup, not Central availability or global cohort
+coverage. SIGTERM on Unix or Ctrl-C triggers graceful shutdown: listeners close,
+queue workers stop and owned verifier children are reaped before database closure.
+Store/configuration failures stop the service; unresolved evidence stays durable.
+The gateway execution link has live native-duel and crash-recovery acceptance;
+the visible native v2 client flow remains separate work. Each configured cohort
+queue also checks expired execution leases, with at most three automatic
+restorations of the same retained prefix. Disabled/incompatible hosts or exhausted
+retries leave the run quarantined for explicit operator supervision. This is
+technical recovery, never an automatic win, loss, refund or new opponent.
+
+The real gateway integration fixture accepts `BAYLEE_TOWER_V2_ENGINE`, an absolute
+path to a separately built Tower artifact. With `cargo dev central integration`
+this selects the Tower-only scenario (real Central authentication, gateway, native
+duel and independent automatic verification), excluding legacy challenge runs.
+Copy the Tower executable before a default engine build can replace its output.
+The fixture uses synthetic accounts, owns/closes its processes/listeners and removes
+the database. This variable is not read by shipped services.
+
+## Client (`baylee-client`)
+
+- `BAYLEE_E2E_RANKED_FIXTURE=1` enables the renderer-only private ranked examples in a passive `dev-control` harness. The fixture paints a synthetic queue and promotion without installing credentials or a game host.
+- With that fixture, `BAYLEE_E2E_RANKED_RESULT=1` pairs an offline concession with synthetic player and deck Elo for the result and lobby visual tests. The client requires the loopback dummy gateway and an offline seat without an account.
+- `BAYLEE_PREVIEW_DICE=1` enables **Roll dice** at a local table in a native `dev-control` client. The preview is off by default and absent from shipped builds. It skips replays and spectators. Its fixed outcomes use no game randomness, trigger no upkeep action and leave the engine decision untouched.
+- `BAYLEE_E2E_DICE_SOUND=1` lets the [dice test](e2e.md#upkeep-dice-preview) play game effects with the music muted. Only that test sets `BAYLEE_DEV_SOUND=1` for its own client. By default the test is silent.
+- `BAYLEE_E2E_VIDEO=1` records the elimination and lobby return in the offline log assistant test and the first four throws in the dice test. The native recorder saves silent MP4 clips beside the test screenshots. The optional value `dice-study` slows these throws to one eighth speed for sampling.
+- `BAYLEE_E2E_COSMETICS` names an absolute directory outside the checkout containing `Sleeve.webp` and `Spielmatte.webp` for the [optional motion test](e2e.md#multiplayer-and-visual-checks). Only the passive, offline desktop `dev-control` fixture reads these files. The harness protocol cannot supply a path.
+- `BAYLEE_E2E_VISTA_FETCH=1` explicitly allows the passive offline desktop test client to download the public signed media inventory and vista clips into its isolated cache. By default the offline harness can read cached clips but never requests them.
+- `BAYLEE_MEDIA_SIGNING_KEY` is an Actions secret restricted to the signing step in the main-only `media` environment. No server, app build, test runner or deployment job needs it. See [publishing media](media.md).
+- `BAYLEE_E2E_SIZES=report` lets [`touch_sizes`](e2e.md) pass with controls that take less than a finger, are drawn too high, or have letters under 11 on a phone; it writes the same `too-small.txt` beside its pictures.
+  `BAYLEE_E2E_SIZES=mouse` photographs the same places at the desktop sizes
+  under a mouse and measures nothing: pictures to compare with another client.
+- `BAYLEE_E2E_UHD` adds a 3840 × 2160 screenshot to that test when set. Use only on a display that fits the full window at scale 1.
+- `BAYLEE_E2E_POSTERS_ONLY` selects layout screenshots for still artwork before animation. This run omits video capture and motion assertions.
+- `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (default `150`) is how long that fixture session takes to answer a Daily or Weekly page's request (`docs/client-lobby.md` §"Global Daily and Weekly challenges"): raise it to see what a page shows while an answer is out.
+
+- `BAYLEE_GATEWAY` + `BAYLEE_GAME`, `BAYLEE_SEAT_TOKEN`, optional `BAYLEE_SEAT`; a browser is handed none (its page may name a gateway with `?gateway=` and a website with `?website=`, only when it came off this machine).
+- `BAYLEE_CENTRAL_DEV_ENDPOINT` (local desktop debug and `dev-control` builds only; ignored in shipped release builds): numeric loopback `http://127.0.0.1:<port>` Central native endpoint (`Endpoint::development`; remote hosts or invalid URLs refuse sign-in instead of falling back to live). `BAYLEE_CENTRAL_WEB_ORIGIN` (same build scope): numeric loopback `http://127.0.0.1:<port>` origin for the front door's website and create-account links (defaults to `http://127.0.0.1:28794` when `BAYLEE_CENTRAL_DEV_ENDPOINT` is `http://127.0.0.1:28790`).
+- At build time `BAYLEE_FEEDBACK_PUBLIC_URL` (`option_env!`) names the feedback service (the offline count); `feedback_url` in the settings file overrides it (`""` = off). `BAYLEE_REPORT_PUBLIC_URL` names where a client signed in nowhere sends reports (the official gateway's `POST /client/reports`), `report_url` in the settings file overrides it (`""` = off, and `feedback_url = ""` without a `report_url` is off too, as before there was one); without either, that service; none of them = such a client sends nothing. A `LocalHost` game is recorded and the last 20 kept in `records/` beside the settings (native); a report carries one only when ticked for that report, never remembered.
+
+A client built with `dev-control` reads `BAYLEE_DEV_SEED` (a number): every game it
+starts takes that seed, so a scene plays the same game again
+(`cargo tools pgo client`). A shipped build has no such switch.
+
+It also reads `BAYLEE_DEV_DECKS` (showcase deck keys, `;`-separated, such as
+`ring-lyra;ring-ryusei;ring-tatyova;ring-sheoldred`): offline, those decks
+from `data/decks/showcase/` replace the built-in ones in that order, the
+player's chair takes the first and a room's other chairs the next, and a
+starting board (dealt with `BAYLEE_DEV_SEAT_*` or laid out by the room's
+rules) may hold only cards of its seat's deck, in that deck's printings.
+An unknown key stops the client. Published pictures are dealt this way
+(`docs/dev/media.md` §"Pictures for publication").
+
+For a picture it reads three more: `BAYLEE_DEV_SEAT_LIFE` (`0:14;1:27`, each
+seat's life as the game begins; a bad one stops the client), `BAYLEE_DEV_CLOCK`
+(`42`: the seconds each of this seat's questions is given, drawn only, since a
+local table is untimed and nothing ends when they do; only the order of triggers
+is sent by the client itself just before zero) and
+`BAYLEE_DEV_LOOKS` (an absolute directory with a `looks.json`, such as
+`data/looks/examples`: the sleeves and playmats `/advent example_gallery` and
+`example_table` show).
+
+`BAYLEE_DEV_GPU=1` has a `dev-control` client time its render passes on the
+graphics card, for `/perf` (`docs/perf-client.md`).
+
+`BAYLEE_DEV_NOW` (`2026-12-31T23:59:50`, local time) is the moment at which a
+`dev-control` client's clock for the holidays starts; it runs on from there. A
+bad one is named in the log and left aside. `POST /season` of the harness sets it while the client
+runs (`{"at":"2027-01-01T00:00:20"}`), with `"watched":true` as if that second
+came while somebody looked on, and `{}` gives the real clock back.
+
+`BAYLEE_DEV_RENDER_THREADS=many` runs the render world's schedules on Bevy's
+pool from the first frame on, as the desktop's are, where a phone's run on one
+thread: for measuring what a start costs either way.
+
+## Seat bridge (`baylee-seat`)
+
+`docs/llm-seat.md`.
+
+- `BAYLEE_SEAT_CONFIG` (the settings file: model profiles and daily/monthly caps; `--config` wins; unset = `llm-seat.json` in the client's config directory; a named file must exist, none at all = no caps, as before).
+- The ranked runner (`baylee-seat ranked`, `docs/llm-seat.md` §"The ranked runner") reads its AI runner token from no variable: `--token-file <path>` (its first line, `bat_…`; under systemd `LoadCredential=runner-token:<file>` and `--token-file ${CREDENTIALS_DIRECTORY}/runner-token`, which the unit expands) or the credential store entry `--token-key <name>` (`{name}@{central host}`, kept with `baylee-seat key set --key-env <name> --host <central>`). Its state is the directories it is given (`--state /var/lib/baylee-ai/<account>/`: `decks/`, `transcripts/`, later `llm-spend.json`). Its reports go to Central only where its unit names the official gateway, `--reports-to https://gateway.baylee.app` (a flag, no variable, no default; no credential: the gateway's direct route takes none, and `BAYLEE_DIRECT_REPORT_KEY` stays the gateway's): then `--state` also holds `report-device` (the account's random device id), `reports-outbox/` (reports waiting to be sent, kept until Central filed them) and `reports-refused/` (reports the gateway refused, each with its answer); without it they stay in the reports file (`docs/llm-seat.md` §"The ranked runner", Reports).
+
+Keys only from the variable a profile names (`key_env`) or the OS credential store (`baylee-seat key set|status|delete`, service `baylee-seat`, account `{key_env}@{host}`; `BAYLEE_KEY_STORE=off` disables), never in the file (refused); tests use `MemoryKeys` or `BAYLEE_KEY_STORE=off`, never the real store. Under a file each game reserves in `llm-spend.json` beside it (`--ledger`) before it sits down and settles after; a killed bridge's reservation counts in full. Tests pass temp paths, never the real config directory. A host's client starts it with `--tethered --chair-ticket`, the chair ticket the first stdin line (never argv, env or a log); it says ready only after `Mind::check` (the cheapest provider call). Lines on paths that can outlive their reader go through `client_core::say!`/`say_err!`, never `println!`. `--mind cli:<tool>` and `provider: cli` are refused (an agent CLI is never started; it pairs over MCP instead, `docs/llm-seat.md` §"An agent over MCP"). Tests reach no real model.
+
+## Neural player and offline evaluation (`baylee-train`)
+
+- `BAYLEE_CHALLENGE_BRIDGE_TOKEN`: the official publisher's Central bridge
+  capability, exactly 64 lowercase hexadecimal digits, for `challenge stock`.
+  Read into zeroizing memory, never an argument or a log. `--central-dev` selects
+  an explicit numeric-loopback fixture; `--live` explicitly selects production.
+  The worker keeps only private challenge packages and proof records in its
+  state directory, never this credential (`docs/challenges.md`).
+
+- `BAYLEE_EP=cuda` selects the v4 ONNX CUDA provider; unset or `cpu` uses CPU.
+  Build with `--features onnx-cuda` and provide the CUDA 13 / cuDNN 9 libraries
+  on `LD_LIBRARY_PATH`. A v4 binary without that feature refuses `cuda`, and
+  provider initialization failures are errors. TF32 is disabled to preserve
+  agreement with the FP32 rollout probability audit. This selects inference;
+  Python training chooses its PyTorch device separately.
+  With the locked trainer environment, the Linux library directories are
+  `tools/trainer/.venv/lib/python3.13/site-packages/nvidia/cu13/lib` and
+  `tools/trainer/.venv/lib/python3.13/site-packages/nvidia/cudnn/lib` (resolve
+  them to absolute paths for a launch; use the actual Python minor version).
+  PyTorch 2.15 no longer installs cuRAND itself; the trainer explicitly depends
+  on `cuda-toolkit[curand]` because the ONNX provider requires `libcurand.so.10`.
+  `seat4 ranked` (Baylee AI in Ranked) takes any provider `baylee-driver`
+  knows (`webgpu`, `migraphx`, `openvino`, … or `auto`) when the binary is
+  built with it, strictly and with one net for every match; Baylee AI runs
+  with `BAYLEE_EP=webgpu` on the laptop, built with `onnx-webgpu`, with
+  `LD_LIBRARY_PATH` naming the directory of the build's `libwebgpu_dawn.so`
+  (`docs/trained-ai.md` §"Baylee AI in Ranked").
+- `train_ops pipeline --manifest <path>` specifies every stage as a literal
+  argument array, including its evaluation binary and `eval4 --threads` limit.
+  Each ONNX session uses one CPU
+  intra-op thread. Measure whole games before increasing worker counts.
+- `BAYLEE_TRAIN_OPS` selects the native `train_ops` executable used by PyTorch
+  checkpoint I/O, receipts and policy admission. Otherwise the adapter checks
+  `PATH` and this checkout's `target/release`, then `target/debug`. It has no
+  Python fallback for hashing, orchestration or admission.
+- `BAYLEE_FEEDBACK_ADMIN_PASSWORD`: the password `llm_report_status` signs in
+  to the feedback service's UI with (`docs/llm-seat.md` §"Giving the
+  reports a status"); read from the environment only.
+- `llm_collector4 collect --admin-url http://127.0.0.1:<port>` requires
+  `BAYLEE_COLLECTOR_ADMIN_TOKEN`, read once into memory and never passed to
+  children. The URL must be a literal loopback IP and port; redirects and
+  proxies are disabled. Authentication is checked before collecting games.
+  This is the dedicated collection gateway's admin credential, used only to
+  abort the exact owned game after failed attempts. A separately verified
+  closure does not admit the failed record or manufacture a game outcome.
+  `llm_collector4 serve --admin-bind 127.0.0.1:<port>` reuses an explicitly
+  supplied `BAYLEE_COLLECTOR_ADMIN_TOKEN`, or generates a random token in memory
+  when unset, and passes it only to its gateway child. No token is
+  written to status files, logs or command arguments; the admin unset = no admin console: `GET /admin/stats` (counts only), the accounts, card blocks, hosted models, terms and who comes in; `docs/protocol.md` §"The admin console").ener is
+  off unless this bind is supplied.
+
 ## Central integration fixtures (`cargo dev central integration`)
 
 Held synthetic demos (`BAYLEE_CENTRAL_DEMO=1`) require a freshly generated,
@@ -533,79 +537,6 @@ and cleanup rules are unchanged (`../tower.md`).
 ## House AI tests (`baylee-gamehost`)
 
 - `BAYLEE_REFERENCE_RERECORD` (set: `reference_profile`'s test plays the frozen `sharp-2026-11` tables and writes their answers to its fixture instead of checking them; only in a commit of its own that says why the reference had to move, `docs/house-ai.md` §"The frozen reference").
-
-## Client (`baylee-client`)
-
-- `BAYLEE_E2E_RANKED_FIXTURE=1` enables the renderer-only private ranked examples in a passive `dev-control` harness. The fixture paints a synthetic queue and promotion without installing credentials or a game host.
-- With that fixture, `BAYLEE_E2E_RANKED_RESULT=1` pairs an offline concession with synthetic player and deck Elo for the result and lobby visual tests. The client requires the loopback dummy gateway and an offline seat without an account.
-- `BAYLEE_PREVIEW_DICE=1` enables **Roll dice** at a local table in a native `dev-control` client. The preview is off by default and absent from shipped builds. It skips replays and spectators. Its fixed outcomes use no game randomness, trigger no upkeep action and leave the engine decision untouched.
-- `BAYLEE_E2E_DICE_SOUND=1` lets the [dice test](e2e.md#upkeep-dice-preview) play game effects with the music muted. Only that test sets `BAYLEE_DEV_SOUND=1` for its own client. By default the test is silent.
-- `BAYLEE_E2E_VIDEO=1` records the elimination and lobby return in the offline log assistant test and the first four throws in the dice test. The native recorder saves silent MP4 clips beside the test screenshots. The optional value `dice-study` slows these throws to one eighth speed for sampling.
-- `BAYLEE_E2E_COSMETICS` names an absolute directory outside the checkout containing `Sleeve.webp` and `Spielmatte.webp` for the [optional motion test](e2e.md#multiplayer-and-visual-checks). Only the passive, offline desktop `dev-control` fixture reads these files. The harness protocol cannot supply a path.
-- `BAYLEE_E2E_VISTA_FETCH=1` explicitly allows the passive offline desktop test client to download the public signed media inventory and vista clips into its isolated cache. By default the offline harness can read cached clips but never requests them.
-- `BAYLEE_MEDIA_SIGNING_KEY` is an Actions secret restricted to the signing step in the main-only `media` environment. No server, app build, test runner or deployment job needs it. See [publishing media](media.md).
-- `BAYLEE_E2E_SIZES=report` lets [`touch_sizes`](e2e.md) pass with controls that take less than a finger, are drawn too high, or have letters under 11 on a phone; it writes the same `too-small.txt` beside its pictures.
-  `BAYLEE_E2E_SIZES=mouse` photographs the same places at the desktop sizes
-  under a mouse and measures nothing: pictures to compare with another client.
-- `BAYLEE_E2E_UHD` adds a 3840 × 2160 screenshot to that test when set. Use only on a display that fits the full window at scale 1.
-- `BAYLEE_E2E_POSTERS_ONLY` selects layout screenshots for still artwork before animation. This run omits video capture and motion assertions.
-- `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (default `150`) is how long that fixture session takes to answer a Daily or Weekly page's request (`docs/client-lobby.md` §"Global Daily and Weekly challenges"): raise it to see what a page shows while an answer is out.
-
-- `BAYLEE_GATEWAY` + `BAYLEE_GAME`, `BAYLEE_SEAT_TOKEN`, optional `BAYLEE_SEAT`; a browser is handed none (its page may name a gateway with `?gateway=` and a website with `?website=`, only when it came off this machine).
-- `BAYLEE_CENTRAL_DEV_ENDPOINT` (local desktop debug and `dev-control` builds only; ignored in shipped release builds): numeric loopback `http://127.0.0.1:<port>` Central native endpoint (`Endpoint::development`; remote hosts or invalid URLs refuse sign-in instead of falling back to live). `BAYLEE_CENTRAL_WEB_ORIGIN` (same build scope): numeric loopback `http://127.0.0.1:<port>` origin for the front door's website and create-account links (defaults to `http://127.0.0.1:28794` when `BAYLEE_CENTRAL_DEV_ENDPOINT` is `http://127.0.0.1:28790`).
-- At build time `BAYLEE_FEEDBACK_PUBLIC_URL` (`option_env!`) names the feedback service (the offline count); `feedback_url` in the settings file overrides it (`""` = off). `BAYLEE_REPORT_PUBLIC_URL` names where a client signed in nowhere sends reports (the official gateway's `POST /client/reports`), `report_url` in the settings file overrides it (`""` = off, and `feedback_url = ""` without a `report_url` is off too, as before there was one); without either, that service; none of them = such a client sends nothing. A `LocalHost` game is recorded and the last 20 kept in `records/` beside the settings (native); a report carries one only when ticked for that report, never remembered.
-
-## Seat bridge (`baylee-seat`)
-
-`docs/llm-seat.md`.
-
-- `BAYLEE_SEAT_CONFIG` (the settings file: model profiles and daily/monthly caps; `--config` wins; unset = `llm-seat.json` in the client's config directory; a named file must exist, none at all = no caps, as before).
-- The ranked runner (`baylee-seat ranked`, `docs/llm-seat.md` §"The ranked runner") reads its AI runner token from no variable: `--token-file <path>` (its first line, `bat_…`; under systemd `LoadCredential=runner-token:<file>` and `--token-file ${CREDENTIALS_DIRECTORY}/runner-token`, which the unit expands) or the credential store entry `--token-key <name>` (`{name}@{central host}`, kept with `baylee-seat key set --key-env <name> --host <central>`). Its state is the directories it is given (`--state /var/lib/baylee-ai/<account>/`: `decks/`, `transcripts/`, later `llm-spend.json`). Its reports go to Central only where its unit names the official gateway, `--reports-to https://gateway.baylee.app` (a flag, no variable, no default; no credential: the gateway's direct route takes none, and `BAYLEE_DIRECT_REPORT_KEY` stays the gateway's): then `--state` also holds `report-device` (the account's random device id), `reports-outbox/` (reports waiting to be sent, kept until Central filed them) and `reports-refused/` (reports the gateway refused, each with its answer); without it they stay in the reports file (`docs/llm-seat.md` §"The ranked runner", Reports).
-
-Keys only from the variable a profile names (`key_env`) or the OS credential store (`baylee-seat key set|status|delete`, service `baylee-seat`, account `{key_env}@{host}`; `BAYLEE_KEY_STORE=off` disables), never in the file (refused); tests use `MemoryKeys` or `BAYLEE_KEY_STORE=off`, never the real store. Under a file each game reserves in `llm-spend.json` beside it (`--ledger`) before it sits down and settles after; a killed bridge's reservation counts in full. Tests pass temp paths, never the real config directory. A host's client starts it with `--tethered --chair-ticket`, the chair ticket the first stdin line (never argv, env or a log); it says ready only after `Mind::check` (the cheapest provider call). Lines on paths that can outlive their reader go through `client_core::say!`/`say_err!`, never `println!`. `--mind cli:<tool>` and `provider: cli` are refused (an agent CLI is never started; it pairs over MCP instead, `docs/llm-seat.md` §"An agent over MCP"). Tests reach no real model.
-
-## macOS CI runner (`baylee-macos-runner`)
-
-`docs/releasing.md` §"The macOS runner". Read by `serve`, `batch` and
-`prepare`; all four are optional and exist for testing the runner elsewhere.
-
-- `BAYLEE_RUNNER_REPO`: the repository it serves (default `AceVik/baylee`).
-- `BAYLEE_RUNNER_IMAGE`: the local Tart image each job clones (default `baylee-runner`).
-- `BAYLEE_RUNNER_BASE`: the upstream image `prepare` clones (default: `Settings::base`, pinned by digest).
-- `BAYLEE_CARGO_LOCK`: the lock command it holds while jobs are queued (default `~/.baylee-locks/with-cargo-lock.sh`).
-
-The fine-grained token is never a variable: it is read from the login
-keychain (service `baylee-macos-runner`) and handed to each `gh` child alone.
-
-## Server deploy (`baylee-deploy`) and the server package (`baylee-server-package`)
-
-Read from the environment first, then from `/etc/baylee/deploy.env` (root's,
-readable by the deploy user, no secrets; `docs/deploy-hooks.md`):
-
-- `BAYLEE_DEPLOY_FROM`: `source` (default) builds a tag on the server;
-  `release` takes the tag's signed server package, verified against
-  `/etc/baylee/server-release-keys` (`docs/deploy-hooks.md` §"Release
-  packages"). Any other value stops every deploy.
-- `BAYLEE_DEPLOY_KEEP_GAMES=1`: keep running games across a deploy (above,
-  and `docs/deploy-hooks.md` §"Keeping games across a deploy").
-- `BAYLEE_DEPLOY_TOWER_ENGINE`: the Tower cohort's pinned engine (above).
-- `BAYLEE_DEPLOY_ROOM_GRACE` (the environment only, not `deploy.env`):
-  minutes a waiting room alone may hold a deploy (60).
-
-`BAYLEE_DEPLOY_ROOT`, `BAYLEE_DEPLOY_ETC` and, only with them,
-`BAYLEE_DEPLOY_HOOKS_BIN`, `BAYLEE_DEPLOY_TRUSTED_UID`,
-`BAYLEE_DEPLOY_INFO_TRIES` and `BAYLEE_DEPLOY_TOWER_HEALTH` move the deploy
-into a scratch tree for its tests; a server leaves them unset. `CARGO`,
-`RUSTC`, `RUSTUP`, `NPM` and `TRUNK` name the tools a build here uses.
-
-`baylee-server-package` (`docs/releasing.md` §"The server package") reads
-`BAYLEE_SERVER_SIGNING_KEY` in `sign` only: base64 of the 32-byte Ed25519
-seed, one a line where a release is signed with more than one key
-(`docs/releasing.md` §"Rotating the server key"), the secret of the
-`server-release` environment, never printed.
-`part` reads `CARGO`, `RUSTC`, `RUSTUP`, `TRUNK` and `NPM` (default: the ones
-on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
-`GITHUB_RUN_ID` for the manifest.
 
 ## Builds and the local gate (`baylee-build`, `cargo dev`)
 

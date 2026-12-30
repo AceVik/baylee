@@ -5,6 +5,155 @@ repository root. `cargo dev --help` lists every development task
 (`crates/baylee-dev`), `cargo tools --help` the release and asset tools
 (`docs/dev-tools.md`).
 
+## Running
+
+```bash
+cargo dev stack up                            # local PostgreSQL 18 + feedback + gateway + agent + interactive client (monitor 2)
+cargo dev stack up --world                    # add an Adventure realm and two zone workers
+cargo dev stack up --world --gate-profile --no-client  # backend-only Adventure with unstamped target/gate builds
+cargo dev stack up --central ../baylee-central   # the same, with Central, its website, the Tower authority and Daily/Weekly tasks (see below)
+cargo dev stack status                        # check liveness of the local stack
+cargo dev stack fail-worker --slot 1          # exercise Adventure failover once in a running --world stack
+cargo dev stack client [--monitor 2]          # open an interactive client against the running local stack
+cargo dev stack down                          # stop the local stack and verify its ports closed
+cargo build -p baylee-engine-local            # build the sibling engine before running a desktop client directly
+cargo run -p baylee-client
+BAYLEE_REPLAY=<record or tape file> cargo run -p baylee-client   # a replay, every perspective (report records: never commit them)
+BAYLEE_DEV_CONTROL=28770 cargo run -p baylee-client --features dev-control
+BAYLEE_DEV_CONTROL=28770 BEVY_ASSET_ROOT=$PWD cargo run -p baylee-client --features dev-control,dev-reload
+trunk serve index.html --release          # in crates/baylee-client/
+BAYLEE_AGENT_TOKEN=$(openssl rand -hex 32) BAYLEE_AUTH_MODE=guests ./target/debug/baylee-gateway   # 127.0.0.1:28766 (BAYLEE_BIND=0.0.0.0 for every interface); guests, no Central
+BAYLEE_AGENT_TOKEN=<same> ./target/debug/baylee-agent
+./target/debug/baylee-engine-server       # dev harness, loopback
+DATABASE_URL=… ./target/debug/baylee-gateway records export --out <new dir>   # anonymised complete game records (no game id, time or account) for training/balancing; the only input they may use (docs/privacy.md)
+BAYLEE_PUBLIC_URL=https://<host> DATABASE_URL=… ./target/debug/baylee-gateway pool-facts --out <file>   # the legality facts (the /pool/facts table and the blocked cards) an AI runner's --facts file holds, written on a host that takes no guests; reads the database as it stands, opens no port, mode 0644 (docs/llm-seat.md §"Deck building")
+trunk build index.html --release --locked --public-url /play/   # in crates/baylee-client/: the web build baylee-deploy stages and finish installs to /opt/baylee/web/play (trunk 0.22.3; Caddy: scripts/server/play.caddy; docs/client.md §"Serving it at /play/")
+cargo tools web smoke <dist>              # that build in headless Chrome, behind play.caddy's headers: it draws, finishes a sign-in, one tab plays, a phone is asked first (--software as CI)
+cargo tools web keep <dist>               # that build over three visits, everything it asks for answered here: a game is kept, listed, watched and archived, a report carries a picture, a newer signed film is taken and a forged one refused
+cargo tools web type <dist>               # that build on a phone's 844 × 390 with a finger: fields raise the keyboard on the tap and stand above it, and take composed text, accents, emoji, corrections, a paste, Enter and Escape
+cargo tools web play <dist> --gateway 127.0.0.1:PORT   # that build plays the first turns against the house on a test gateway of this machine (guests on)
+cargo dev android --run --device <serial>  # build the client as an APK, install and start it (--id for a second one, --env NAME=VALUE; docs/mobile.md)
+adb forward tcp:28773 tcp:28770           # Android dev-control
+cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATABASE_URL
+```
+
+- `--world` starts `baylee-realm` with its own disposable database in the
+  local PostgreSQL cluster. Two `baylee-world-server` processes connect
+  through the gateway. The stack opens the client and announces
+  `STACK_READY` only after the gateway reports a ready realm and both
+  workers. With `--no-client`, open the client later with `cargo dev stack
+  client`. You can combine `--world` with `--central`. For faster local
+  checks without an owned Central, `--gate-profile` reuses unstamped
+  `target/gate` builds. Central challenge certificates require the ordinary
+  stamped build. A later `stack client` uses the chosen profile.
+  - Local gateway names include their port. The debug client offers the
+    Adventure stack's address in the gateway picker after sign-in. Use
+    the [same state directory](../adventure.md#diagnose-and-exercise)
+    for an extra client. The launcher never chooses a gateway for you.
+  - [NPC dialogue and story writing](../adventure-stories.md) use authored
+    text by default. To enable DeepSeek, supply the absolute path to a
+    [private Adventure.env on Unix](../adventure-stories.md#local-adventureenv-on-unix)
+    or select Keychain on macOS, and explicitly choose the model. Launching
+    the stack or another client with a raw Adventure API key in the
+    supervisor's environment is refused.
+  - The [desktop Adventure check](e2e.md#a-guests-first-adventure) uses
+    a separate guest stack to capture an actual trip from the editor
+    through town and into the forest.
+  - Set `BAYLEE_WORLD_CONTENT` to test the same local content file on the
+    realm and workers. With it unset they use the built-in content.
+    Set `BAYLEE_REALM_LOG=debug` and `BAYLEE_WORLD_LOG=debug` for more
+    detailed logs. Look in `<state>/logs/` for `baylee-realm`, `baylee-world-server-1` and
+    `baylee-world-server-2` output. `stack down` discards the database
+    including its Adventure characters.
+  - To exercise the loss of a host, use `stack fail-worker --slot 1` or
+    `--slot 2` while players are connected. The supervisor retires that
+    worker for the rest of the run. The command waits for a ready realm
+    with one remaining worker. Check player state in the client and
+    worker assignments in the logs. The command refuses to remove the
+    last worker. A fresh `stack up --world` after `down` restores both.
+    When using a custom `--state-dir`, pass it to every stack command.
+- `cargo dev stack up` alone signs in guests only: no Central, no Tower, no
+  tasks, and "Register" in the client would open the live website.
+  `--central <checkout>` takes a sibling Baylee Central checkout and adds the
+  rest, all on numeric loopback:
+  - It builds the checkout's `central-service` with its profile-picture worker
+    (`central-picture-worker`, staged beside it; without it every picture
+    upload is refused; a moving picture also needs an ffmpeg with an AV1
+    encoder), its site server and its website (`cargo xtask site` for the
+    loopback endpoint, so the site calls no production host) and copies them
+    into the state directory: the website is the checkout's, never a stale
+    `target/site`, and a later build there does not change a running stack.
+    The website's front needs `node` on `PATH`.
+  - Central's assistant answers with its development model
+    (`assistant_fake`), which calls no provider and needs no key, until an
+    administrator saves the assistant's settings on the local website.
+  - It makes a fresh Central database in the stack's own PostgreSQL (roles,
+    migrations, runtime grants, the Tower award issuer) and one synthetic
+    administrator, `dev_admin`. Its generated password is written to
+    `<state>/central-account.json` (`0600`); the path is printed, the password
+    never. The stack proves that account with the client's own code before it
+    says ready, twice: right after Central is up it signs in and out again
+    (the keys in the database and the service's meet only there), and with
+    the gateway and its agent up it signs in, accepts Central's and the
+    gateway's terms in force, is admitted at the gateway and asks it for its
+    Tower capacity (`GET /tower`), which the gateway answers only once the
+    Tower authority accepted it as a host and an agent has a Tower engine of
+    the published cohort free. With `--central <checkout> --world`, that
+    same account also checks the gateway's Adventure version and online
+    status. It opens the authenticated world socket and waits up to 20
+    seconds for a valid character creator or roster before closing the
+    socket and signing out. This leaves the player free to create the first
+    hero. A failed check stops startup and identifies the step.
+    `dev_admin` has already accepted the terms when the client opens.
+    An account registered on the local website sees its own terms sheet.
+  - It publishes a playable Tower cohort for the staged `baylee-engine-tower`
+    (every starter, the house's stand-in build at every stage) and runs
+    `baylee-tower-service` for it.
+  - The gateway runs `mixed` with open registration, bridged to that Central
+    and hosting for that Tower authority; the client gets
+    `BAYLEE_CENTRAL_DEV_ENDPOINT` and `BAYLEE_CENTRAL_WEB_ORIGIN`, so sign-in
+    and "Register" stay local.
+  - After the ready line it publishes tasks with the `challenge` publisher
+    built from the same commit: today's Daily and this week's Weekly first
+    (minutes), then `--stock-days` ahead (7 by default; 0 for none) and the
+    Weekly Tower expedition, whose certification takes long. `status` shows
+    each pass's last line; a failed pass is reported and the stack keeps
+    running.
+
+  With `--page PORT` Central also listens for Baylee's own page
+  (`docs/central-login.md` §"Baylee's own page") on 28796 and takes it from
+  `http://127.0.0.1:PORT` alone. Build the page once for a developer's Central
+  (`BAYLEE_ACCOUNT_LOCAL=1 trunk build index.html --release --public-url /play/`
+  in `crates/baylee-client`) and serve it there with `cargo tools web drive
+  <dist> --own PORT`. Two made-up players, `page_one` and `page_two`, can sign in
+  at the website with the password in `<state>/central-account.json`; for a ranked
+  game between them build from a clean commit and with `BAYLEE_CATALOG_UPDATES=on`:
+  Central hands a match only to a gateway that names its build and has filled its
+  card table. Central's
+  website needs a Node that runs TypeScript (22.18 or later; some distributions
+  leave that part out).
+
+  Ports: Central 28790, its browser API 28791, the site server 28792, the
+  website 28794, Tower 28795, besides the gateway's 28766. They are fixed (the
+  website's crypto module is built for the endpoint), so a second Central on
+  the machine is refused before the build. `status` reports each part and the
+  checkout, commit and branch the website was built from (a sibling checkout
+  on an old branch serves an old website); `down` proves every listener
+  closed. Everything is new at every `up`: the database
+  and every secret live as long as the supervisor (two `0600` files in the
+  state directory, the gateway's bridge and the account, are removed at stop),
+  so an account registered on the website is gone after `down`. Only the
+  staged task proofs are kept, in `<state>/challenge-stock/<build>`: a task
+  names the exact engine build it was certified on, so a start on the same
+  build republishes them at once, and a start on another build (every commit
+  is one) certifies anew and removes the other build's, which the publisher
+  would otherwise refuse the whole pass over.
+
+  The database is provisioned by this workspace's `baylee-dev-provision`
+  (`crates/baylee-dev-provision`), which links Central's server crates at the
+  revision the workspace pins. The checkout must have that revision's
+  migrations and `ops/grants.sql`; another one is refused by name, before the
+  build or right after the migration.
 ## Build, test, gate
 
 ```bash
@@ -165,155 +314,6 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
   `codegen --tables` to update the compiled-pool tables.
 - Codegen (even `--check`) never runs in CI; `validate` checks committed cards.
 
-## Running
-
-```bash
-cargo dev stack up                            # local PostgreSQL 18 + feedback + gateway + agent + interactive client (monitor 2)
-cargo dev stack up --world                    # add an Adventure realm and two zone workers
-cargo dev stack up --world --gate-profile --no-client  # backend-only Adventure with unstamped target/gate builds
-cargo dev stack up --central ../baylee-central   # the same, with Central, its website, the Tower authority and Daily/Weekly tasks (see below)
-cargo dev stack status                        # check liveness of the local stack
-cargo dev stack fail-worker --slot 1          # exercise Adventure failover once in a running --world stack
-cargo dev stack client [--monitor 2]          # open an interactive client against the running local stack
-cargo dev stack down                          # stop the local stack and verify its ports closed
-cargo build -p baylee-engine-local            # build the sibling engine before running a desktop client directly
-cargo run -p baylee-client
-BAYLEE_REPLAY=<record or tape file> cargo run -p baylee-client   # a replay, every perspective (report records: never commit them)
-BAYLEE_DEV_CONTROL=28770 cargo run -p baylee-client --features dev-control
-BAYLEE_DEV_CONTROL=28770 BEVY_ASSET_ROOT=$PWD cargo run -p baylee-client --features dev-control,dev-reload
-trunk serve index.html --release          # in crates/baylee-client/
-BAYLEE_AGENT_TOKEN=$(openssl rand -hex 32) BAYLEE_AUTH_MODE=guests ./target/debug/baylee-gateway   # 127.0.0.1:28766 (BAYLEE_BIND=0.0.0.0 for every interface); guests, no Central
-BAYLEE_AGENT_TOKEN=<same> ./target/debug/baylee-agent
-./target/debug/baylee-engine-server       # dev harness, loopback
-DATABASE_URL=… ./target/debug/baylee-gateway records export --out <new dir>   # anonymised complete game records (no game id, time or account) for training/balancing; the only input they may use (docs/privacy.md)
-BAYLEE_PUBLIC_URL=https://<host> DATABASE_URL=… ./target/debug/baylee-gateway pool-facts --out <file>   # the legality facts (the /pool/facts table and the blocked cards) an AI runner's --facts file holds, written on a host that takes no guests; reads the database as it stands, opens no port, mode 0644 (docs/llm-seat.md §"Deck building")
-trunk build index.html --release --locked --public-url /play/   # in crates/baylee-client/: the web build baylee-deploy stages and finish installs to /opt/baylee/web/play (trunk 0.22.3; Caddy: scripts/server/play.caddy; docs/client.md §"Serving it at /play/")
-cargo tools web smoke <dist>              # that build in headless Chrome, behind play.caddy's headers: it draws, finishes a sign-in, one tab plays, a phone is asked first (--software as CI)
-cargo tools web keep <dist>               # that build over three visits, everything it asks for answered here: a game is kept, listed, watched and archived, a report carries a picture, a newer signed film is taken and a forged one refused
-cargo tools web type <dist>               # that build on a phone's 844 × 390 with a finger: fields raise the keyboard on the tap and stand above it, and take composed text, accents, emoji, corrections, a paste, Enter and Escape
-cargo tools web play <dist> --gateway 127.0.0.1:PORT   # that build plays the first turns against the house on a test gateway of this machine (guests on)
-cargo dev android --run --device <serial>  # build the client as an APK, install and start it (--id for a second one, --env NAME=VALUE; docs/mobile.md)
-adb forward tcp:28773 tcp:28770           # Android dev-control
-cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATABASE_URL
-```
-
-- `--world` starts `baylee-realm` with its own disposable database in the
-  local PostgreSQL cluster. Two `baylee-world-server` processes connect
-  through the gateway. The stack opens the client and announces
-  `STACK_READY` only after the gateway reports a ready realm and both
-  workers. With `--no-client`, open the client later with `cargo dev stack
-  client`. You can combine `--world` with `--central`. For faster local
-  checks without an owned Central, `--gate-profile` reuses unstamped
-  `target/gate` builds. Central challenge certificates require the ordinary
-  stamped build. A later `stack client` uses the chosen profile.
-  - Local gateway names include their port. The debug client offers the
-    Adventure stack's address in the gateway picker after sign-in. Use
-    the [same state directory](../adventure.md#diagnose-and-exercise)
-    for an extra client. The launcher never chooses a gateway for you.
-  - [NPC dialogue and story writing](../adventure-stories.md) use authored
-    text by default. To enable DeepSeek, supply the absolute path to a
-    [private Adventure.env on Unix](../adventure-stories.md#local-adventureenv-on-unix)
-    or select Keychain on macOS, and explicitly choose the model. Launching
-    the stack or another client with a raw Adventure API key in the
-    supervisor's environment is refused.
-  - The [desktop Adventure check](e2e.md#a-guests-first-adventure) uses
-    a separate guest stack to capture an actual trip from the editor
-    through town and into the forest.
-  - Set `BAYLEE_WORLD_CONTENT` to test the same local content file on the
-    realm and workers. With it unset they use the built-in content.
-    Set `BAYLEE_REALM_LOG=debug` and `BAYLEE_WORLD_LOG=debug` for more
-    detailed logs. Look in `<state>/logs/` for `baylee-realm`, `baylee-world-server-1` and
-    `baylee-world-server-2` output. `stack down` discards the database
-    including its Adventure characters.
-  - To exercise the loss of a host, use `stack fail-worker --slot 1` or
-    `--slot 2` while players are connected. The supervisor retires that
-    worker for the rest of the run. The command waits for a ready realm
-    with one remaining worker. Check player state in the client and
-    worker assignments in the logs. The command refuses to remove the
-    last worker. A fresh `stack up --world` after `down` restores both.
-    When using a custom `--state-dir`, pass it to every stack command.
-- `cargo dev stack up` alone signs in guests only: no Central, no Tower, no
-  tasks, and "Register" in the client would open the live website.
-  `--central <checkout>` takes a sibling Baylee Central checkout and adds the
-  rest, all on numeric loopback:
-  - It builds the checkout's `central-service` with its profile-picture worker
-    (`central-picture-worker`, staged beside it; without it every picture
-    upload is refused; a moving picture also needs an ffmpeg with an AV1
-    encoder), its site server and its website (`cargo xtask site` for the
-    loopback endpoint, so the site calls no production host) and copies them
-    into the state directory: the website is the checkout's, never a stale
-    `target/site`, and a later build there does not change a running stack.
-    The website's front needs `node` on `PATH`.
-  - Central's assistant answers with its development model
-    (`assistant_fake`), which calls no provider and needs no key, until an
-    administrator saves the assistant's settings on the local website.
-  - It makes a fresh Central database in the stack's own PostgreSQL (roles,
-    migrations, runtime grants, the Tower award issuer) and one synthetic
-    administrator, `dev_admin`. Its generated password is written to
-    `<state>/central-account.json` (`0600`); the path is printed, the password
-    never. The stack proves that account with the client's own code before it
-    says ready, twice: right after Central is up it signs in and out again
-    (the keys in the database and the service's meet only there), and with
-    the gateway and its agent up it signs in, accepts Central's and the
-    gateway's terms in force, is admitted at the gateway and asks it for its
-    Tower capacity (`GET /tower`), which the gateway answers only once the
-    Tower authority accepted it as a host and an agent has a Tower engine of
-    the published cohort free. With `--central <checkout> --world`, that
-    same account also checks the gateway's Adventure version and online
-    status. It opens the authenticated world socket and waits up to 20
-    seconds for a valid character creator or roster before closing the
-    socket and signing out. This leaves the player free to create the first
-    hero. A failed check stops startup and identifies the step.
-    `dev_admin` has already accepted the terms when the client opens.
-    An account registered on the local website sees its own terms sheet.
-  - It publishes a playable Tower cohort for the staged `baylee-engine-tower`
-    (every starter, the house's stand-in build at every stage) and runs
-    `baylee-tower-service` for it.
-  - The gateway runs `mixed` with open registration, bridged to that Central
-    and hosting for that Tower authority; the client gets
-    `BAYLEE_CENTRAL_DEV_ENDPOINT` and `BAYLEE_CENTRAL_WEB_ORIGIN`, so sign-in
-    and "Register" stay local.
-  - After the ready line it publishes tasks with the `challenge` publisher
-    built from the same commit: today's Daily and this week's Weekly first
-    (minutes), then `--stock-days` ahead (7 by default; 0 for none) and the
-    Weekly Tower expedition, whose certification takes long. `status` shows
-    each pass's last line; a failed pass is reported and the stack keeps
-    running.
-
-  With `--page PORT` Central also listens for Baylee's own page
-  (`docs/central-login.md` §"Baylee's own page") on 28796 and takes it from
-  `http://127.0.0.1:PORT` alone. Build the page once for a developer's Central
-  (`BAYLEE_ACCOUNT_LOCAL=1 trunk build index.html --release --public-url /play/`
-  in `crates/baylee-client`) and serve it there with `cargo tools web drive
-  <dist> --own PORT`. Two made-up players, `page_one` and `page_two`, can sign in
-  at the website with the password in `<state>/central-account.json`; for a ranked
-  game between them build from a clean commit and with `BAYLEE_CATALOG_UPDATES=on`:
-  Central hands a match only to a gateway that names its build and has filled its
-  card table. Central's
-  website needs a Node that runs TypeScript (22.18 or later; some distributions
-  leave that part out).
-
-  Ports: Central 28790, its browser API 28791, the site server 28792, the
-  website 28794, Tower 28795, besides the gateway's 28766. They are fixed (the
-  website's crypto module is built for the endpoint), so a second Central on
-  the machine is refused before the build. `status` reports each part and the
-  checkout, commit and branch the website was built from (a sibling checkout
-  on an old branch serves an old website); `down` proves every listener
-  closed. Everything is new at every `up`: the database
-  and every secret live as long as the supervisor (two `0600` files in the
-  state directory, the gateway's bridge and the account, are removed at stop),
-  so an account registered on the website is gone after `down`. Only the
-  staged task proofs are kept, in `<state>/challenge-stock/<build>`: a task
-  names the exact engine build it was certified on, so a start on the same
-  build republishes them at once, and a start on another build (every commit
-  is one) certifies anew and removes the other build's, which the publisher
-  would otherwise refuse the whole pass over.
-
-  The database is provisioned by this workspace's `baylee-dev-provision`
-  (`crates/baylee-dev-provision`), which links Central's server crates at the
-  revision the workspace pins. The checkout must have that revision's
-  migrations and `ops/grants.sql`; another one is refused by name, before the
-  build or right after the migration.
 - `dev-control` is a loopback HTTP harness (input, `/state`, `/screenshot`; `/timescale /pause /step` drive `Time<Virtual>`, zero refused). Compile-time only; never ship it. `docs/client.md` §"Driving the client without its window".
 - `dev-reload` hot-reloads embedded WGSL; needs `BEVY_ASSET_ROOT` and `BAYLEE_DEV_CONTROL`. `docs/client.md` §"Editing a shader without stopping the game".
 - A release's Android test package is built with `cargo dev mobile-release android`, sent with its `--send` and signed and added to the published release by the workflow `android.yml` (`--sign` signs it by hand instead); `--trial` builds one for an emulator. See [the steps](../mobile.md#the-android-package-of-a-release). The macOS-only feature `android-agent` adds `android-follow`, with which the release Mac can do these steps itself ([setup](../mobile.md#optional-let-the-release-mac-do-it)). iOS builds remain experimental.
