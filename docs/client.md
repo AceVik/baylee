@@ -10718,8 +10718,9 @@ d20, the highest begins, and a tie for the highest is thrown again
 (`dice::first`). The numbers are drawn from the game's public surface seed
 until a set ends as the engine decided, so every client, watcher and replay
 sees the same fair roll and nothing about the engine's seed can be read from
-it. Teams of one size roll once each. It is thrown once, while the opening
-hands are looked at, and the hand can be kept meanwhile. Nobody rolls where
+it. Teams of one size roll once each. It is thrown once, when the
+loading cover has gone and the opening hands are looked at, and the hand can
+be kept meanwhile. Nobody rolls where
 the first player was given: an Advent puzzle, a Tower duel, a Daily or Weekly
 challenge (`outside::Behind::starter_given`), and a game played back from a
 record that says so. Somebody who only watches such a duel over the network

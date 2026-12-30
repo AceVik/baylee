@@ -1689,6 +1689,12 @@ Of the felt's time 0.047 is the card's own for filling so many pixels.
 | Advent: the calendar's snow; 24 doors shut; opened | 0.232; 0.394; 0.404 | 0.156; 0.283; 0.249 | −33; −28; −38 % |
 | The lobby's Christmas tree | 0.148 | 0.130 | −12 % |
 
+Dice came later (30 December 2026) and were timed on an integrated Radeon
+780M, where the felt takes 0.45 ns a pixel: a d20 as large as on a table at
+3840 × 2160 costs 0.244 ms in crystal, 0.052 in resin or metal, and its shadow
+0.055. Crystal is nine times the felt's price for a pixel, but six dice on a
+phone cover about one pixel in a hundred, and only for two seconds.
+
 Phones are where it matters. A Pixel 6 Pro at a table with an opening hand
 spent 3.1 million cycles a frame on the felt, then 2.0 once its reads were
 three instead of nineteen (4 ms at the clock it held), before the last of the
