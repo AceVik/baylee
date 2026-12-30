@@ -1791,7 +1791,7 @@ pub(crate) fn matches_filter(
             filter,
             state,
             obj,
-            fx.controller,
+            state.static_you(fx, obj.controller),
             crate::text_changes::RuleContext {
                 source: fx.source.unwrap_or(obj.id),
                 text: state.effect_text(fx),
@@ -3052,6 +3052,7 @@ mod tests {
             Modifier::CantBlockUnlessGreaterPowerBlocks,
             Modifier::Rule(baylee_cards_dsl::StaticRule::NoLegendRule),
             Modifier::MustAttackSeats(baylee_core::ids::SeatSet::new()),
+            Modifier::GrantsUnearthManaCost,
         ]
     }
 
@@ -3090,7 +3091,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            368,
+            369,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3242,7 +3243,8 @@ mod tests {
         // LoseAllCreatureTypes takes types away (+1 locking -> 102).
         // CantPhaseIn modifies a rule, as CantPhaseOut does (+1 -> 270).
         // GainToxic gives an ability (+1 locking -> 103).
-        assert_eq!((locking, all.len() - locking), (103, 270));
+        // GrantsUnearthManaCost gives one, as GrantsUnearth does (+1 -> 104).
+        assert_eq!((locking, all.len() - locking), (104, 270));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

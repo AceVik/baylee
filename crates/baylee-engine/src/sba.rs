@@ -1482,6 +1482,9 @@ fn leave(
     reason: LossReason,
     leaving: &[PlayerId],
 ) -> Vec<baylee_core::ids::ObjectId> {
+    if state.planar.is_some() {
+        state.planar_controller_leaves(leaving);
+    }
     crate::resolve::player_loses::note_boards(state, leaving);
     // The first loss is the one that happened: a seat that has already lost
     // and then concedes has not lost a second time for a second reason.

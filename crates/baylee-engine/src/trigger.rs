@@ -411,6 +411,9 @@ pub fn collect(state: &GameState, lookup: &impl CardLookup, from_seq: u64) -> Ve
     );
     collect_emblems(state, lookup, events, &mut triggers);
     graveyard_triggers(state, lookup, events, &mut triggers);
+    if state.planar.is_some() {
+        crate::planar::collect(events, &mut triggers);
+    }
     monarch_triggers(state, events, &mut triggers);
     initiative_triggers(state, events, &mut triggers);
     watches::ring_triggers(state, events, &mut triggers);
@@ -506,9 +509,19 @@ fn graveyard_triggers(
         .any(|entry| matches!(entry.event, GameEvent::ZoneChanged { .. }));
     let first_turn = events
         .iter()
-        .position(|entry| matches!(entry.event, GameEvent::TurnStarted { number: 1, .. }));
+        .find(|entry| matches!(entry.event, GameEvent::TurnStarted { number: 1, .. }));
     for object in graveyard_observers(state, lookup, events, batch_has_zone_changes) {
         let source = object.id;
+        let events = if state.planar.is_some()
+            && object
+                .base
+                .types
+                .contains(baylee_core::types::TypeSet::PLANE)
+        {
+            crate::planar::while_face_up(events, source)
+        } else {
+            events
+        };
         let owner = object.owner;
         let current = state.object_or_departed(source).unwrap_or(object);
         let moves = object_moves(events, batch_has_zone_changes, current.id);
@@ -532,7 +545,7 @@ fn graveyard_triggers(
             }
             for (at, entry) in events.iter().enumerate() {
                 if expected_zone == Zone::Command
-                    && first_turn.is_some_and(|start| at < start)
+                    && first_turn.is_some_and(|start| entry.seq < start.seq)
                     && matches!(entry.event, GameEvent::CardsDrawn { .. })
                 {
                     continue;
@@ -761,6 +774,14 @@ fn graveyard_observers<'a>(
                 objects.push(before);
             }
         }
+    }
+    if state.planar.is_some() {
+        // A plane that turned down is still asked about the walk away.
+        objects.extend(state.ceased.iter().filter(|o| {
+            o.zone == Zone::Command
+                && o.base.types.contains(baylee_core::types::TypeSet::PLANE)
+                && has_off_battlefield_trigger(o, Zone::Command, lookup)
+        }));
     }
     if objects.len() > 1 {
         objects.sort_unstable_by_key(|object| (object.id, object.version));

@@ -514,7 +514,7 @@ fn applies(
             state,
             obj,
             projected,
-            fx.controller,
+            state.static_you(fx, obj.controller),
             crate::text_changes::RuleContext {
                 source: fx.source.unwrap_or(obj.id),
                 text: state.effect_text(fx),
