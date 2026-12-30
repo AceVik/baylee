@@ -1,8 +1,12 @@
-# Mana Notation
+# Reading a mana cost
 
-Canonical text notation (Scryfall-compatible). A `ManaCost` is a sequence of
-braced symbols; `mana!("{2}{W/U}{W/P}")` parses at compile time (typos are
-compile errors). Runtime parsing: `ManaCost::from_str`.
+[Documentation](README.md) › Rules engine
+
+**What this is.** The text form of a mana symbol. **For** people writing
+card costs or parsing them from a file.
+
+**In short.** Put each symbol in braces. The macro `mana!("{2}{W/U}{W/P}")`
+checks the cost at compile time. Use `ManaCost::from_str` at runtime.
 
 | Symbol | Meaning |
 |---|---|

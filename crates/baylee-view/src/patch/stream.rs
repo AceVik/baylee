@@ -88,6 +88,31 @@ impl<'a> Written<'a> {
 }
 
 impl ViewFrame {
+    /// Write a complete seat snapshot directly into a worker message.
+    /// A positional `PlayerView` alone omits the table and private role.
+    ///
+    /// # Errors
+    /// The enclosing message cannot be written.
+    pub fn serialize_snapshot<S: serde::Serializer>(
+        view: &PlayerView,
+        out: S,
+    ) -> Result<S::Ok, S::Error> {
+        Written::whole(view).serialize(out)
+    }
+
+    /// Read the complete view a worker routed to this seat.
+    ///
+    /// # Errors
+    /// The message is malformed or contains a patch without its base.
+    pub fn deserialize_snapshot<'de, D: serde::Deserializer<'de>>(
+        input: D,
+    ) -> Result<Box<PlayerView>, D::Error> {
+        match Self::deserialize(input)? {
+            Self::Snapshot(view) => Ok(view),
+            Self::Patch(_) => Err(serde::de::Error::custom("expected a full seat snapshot")),
+        }
+    }
+
     /// Reads a frame's view bytes.
     ///
     /// # Errors

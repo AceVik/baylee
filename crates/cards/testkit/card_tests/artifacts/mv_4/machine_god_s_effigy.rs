@@ -79,3 +79,35 @@ fn machine_gods_effigy_enters_as_noncreature_artifact_copy_and_taps_for_blue() {
     );
     assert!(is_tapped(&engine, effigy), "effigy is tapped");
 }
+
+#[test]
+fn machine_gods_effigy_revision_nine_copies_a_land_creature_as_artifact_only() {
+    use baylee_card_testkit::card_tests::legends_kit::{self as lk, P0};
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    for revision in [8, RULES_REVISION] {
+        let card = machine_god_s_effigy();
+        let mut e = lk::game_at(revision, SEED, &[index::DRYAD_ARBOR], &[], &[card], &[]);
+        let tree = lk::obj(&e, P0, index::DRYAD_ARBOR);
+        lk::float(&mut e, P0, &[(ManaColor::Blue, 4)]);
+        lk::cast_until_asked(&mut e, P0, card);
+        lk::aim(&mut e, &[tree], &[]);
+        lk::settle(&mut e);
+        let copy = lk::obj(&e, P0, card);
+        let expected = if revision < 9 {
+            TypeSet::ARTIFACT.union(TypeSet::LAND)
+        } else {
+            TypeSet::ARTIFACT
+        };
+        assert_eq!(types(&e, copy), expected);
+        if revision >= 9 {
+            assert!(
+                !e.state()
+                    .object(copy)
+                    .unwrap()
+                    .characteristics()
+                    .subtypes
+                    .contains(baylee_core::generated::subtypes::land::FOREST)
+            );
+        }
+    }
+}

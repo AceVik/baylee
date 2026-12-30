@@ -15,7 +15,7 @@ card!(
     scryfall_id = "a41ff277-d465-4e30-8291-3d5ca5763cff",
     color_identity = ColorSet::from_slice(&[Color::White]),
     partner = PartnerKind::PartnerWith(index::IMPETUOUS_PROTEGE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Proud Mentor",
         mana_cost = mana!("{2}{W}"),

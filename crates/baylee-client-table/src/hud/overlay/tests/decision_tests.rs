@@ -523,7 +523,7 @@ fn a_click_on_a_drawn_name_row_names_the_card() {
         .iter(app.world())
         .map(|t| t.0.clone())
         .collect();
-    assert_eq!(hint, ["Type a name, then click it or press Enter."]);
+    assert_eq!(hint, ["Type a name, then choose it or press Enter."]);
     let row = {
         let world = app.world_mut();
         world

@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+description = "Adventure client state shared by the connection, controls and 3D world"
 
 [lints]
 workspace = true

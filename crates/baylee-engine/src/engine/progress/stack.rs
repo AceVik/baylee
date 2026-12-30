@@ -1000,6 +1000,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 std::mem::take(&mut several.program)
             } else {
                 match abilities.get(loc.index as usize) {
+                    // COMPAT(rules_revision 9): the condition used to gate
+                    // the trigger itself. Now it gates only the draw.
+                    Some(ability @ AbilityDef::Triggered { .. })
+                        if self.state.rules_revision >= 9
+                            && crate::trigger::printed_conditions::draw_if(ability)
+                                .is_some_and(|check| {
+                                    !crate::eval::condition_holds(
+                                        &self.state,
+                                        obj.controller,
+                                        loc.source,
+                                        check,
+                                    )
+                                }) =>
+                    {
+                        Vec::new()
+                    }
                     // `ActivatedConditional` belongs here beside `Activated`:
                     // the condition is a restriction on *activating* it —
                     // CR 602.5, "a player can't begin to activate an ability

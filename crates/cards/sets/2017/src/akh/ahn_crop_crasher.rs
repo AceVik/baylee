@@ -13,7 +13,7 @@ card!(
     scryfall_id = "cdf2b221-b94c-43b6-9a26-2ad737b00263",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ahn-Crop Crasher",
         mana_cost = mana!("{2}{R}"),

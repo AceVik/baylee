@@ -82,7 +82,7 @@ pub use spectator::SpectatorView;
 mod table;
 pub use statics_stream::{MorePrints, StaticFrame, StaticLost, StaticReader, StaticSender};
 pub use status::ObjectStatus;
-pub use table::TableFacts;
+pub use table::{EmperorTable, TableFacts, TeamTable};
 pub use turn::{DayNight, Phase, Step};
 
 /// Protocol version of the view payload. Bumped on any breaking change so a
@@ -387,8 +387,17 @@ pub use turn::{DayNight, Phase, Step};
 ///
 /// 120 adds the specialized table snapshot, two patch fields, the private
 /// reveal offer and the public deal at game end (`TableFacts::final_traitor`).
-/// Ordinary frames keep their previous bytes.
-pub const VIEW_VERSION: u32 = 120;
+/// Ordinary frames keep their previous bytes. The appended prompts
+/// `YesNoPrompt::Exert` and `YesNoPrompt::SearchAndShuffle` are used from
+/// rules revision 9.
+///
+/// 121 distinguishes the expiring action after a forced reveal, carries the
+/// public division and hand sharing permissions of hidden teams, and adds the
+/// Emperor payload and loss cause. The game type selects which of them the
+/// table snapshot holds.
+/// It also adds the public face-down deck count to the binary
+/// [`LogEvent::Planeswalked`] line, which carries no card identities.
+pub const VIEW_VERSION: u32 = 121;
 
 // ------------------------------------------------------------------- targets
 

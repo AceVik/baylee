@@ -1,7 +1,6 @@
-# Planechase, lane D: translate what follows; it is still English.
-
 ModeRow = Modes
 ModePlanechase = Planechase
 ModeFiveLands = Cinq terrains
 ModePlanes2009 = Plans : 2009
-ModeUnknownHost = This gateway cannot host the chosen modes.
+ModeUnknownHost = Ce gateway ne prend pas en charge les modes choisis.
+PlaneDeck = Deck planaire · { $number }

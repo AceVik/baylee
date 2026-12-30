@@ -12,6 +12,12 @@ RolePeasant = Contadino
 
 RoleTraitor = Traditore
 
+HiddenTeams = Squadre segrete
+
+ForcedTraitor = Azione del Traditore · prima di passare
+
+ForcedTraitorHint = Il Barone è caduto. Distruggi un permanente non terra o neutralizza una magia o un’abilità. Se passi la priorità, perdi questa azione. Nessuno può rispondere.
+
 KeepRevealReady = Pausa per rivelarti
 
 KeepRevealReadyHint = Fermati ogni volta che puoi rivelarti. Gli altri vedono che aspettano te.

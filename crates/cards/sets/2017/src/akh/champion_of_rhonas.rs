@@ -11,7 +11,7 @@ card!(
     oracle_id = "517502e4-4588-4327-b2c0-451f4531fecc",
     scryfall_id = "b185b24d-ae33-48ca-966a-511627fdac6d",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Champion of Rhonas",
         mana_cost = mana!("{3}{G}"),

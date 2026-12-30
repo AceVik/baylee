@@ -1,7 +1,16 @@
 # Card-verification hooks
 
-Four test-only hooks let a checker outside the engine grade the pool's
-cards without reading engine code:
+[Documentation](README.md) › Testing
+
+**What this is.** Four test-only checks for card behaviour and the engine's
+cached rules. **Normative** for the settings, file formats, exit statuses
+and feature names below.
+**For** developers testing an ability or reading a coverage report.
+
+**In short.** A test can play a card without exercising every ability.
+Check which abilities fired, which stopped when the card left and whether
+removing one makes a test fail. The projection check tests the engine’s
+cached view of the rules.
 
 | rung | question                                                         | hook                                    |
 |------|------------------------------------------------------------------|-----------------------------------------|
@@ -10,9 +19,8 @@ cards without reading engine code:
 | L5   | does taking any one ability away make some test of the card fail? | `BAYLEE_MUTATE=<card>:<index>`          |
 | —    | is the engine's cached layer projection what the layers say now? | `Engine::projection_is_fresh` (`fuzz`)  |
 
-This document is normative for the environment variables, the file formats,
-the exit statuses and the feature names below. None of the four is in a
-build that ships (see [Not in a shipped build](#not-in-a-shipped-build)).
+None of the four is in a build that ships.
+See [Not in a shipped build](#not-in-a-shipped-build).
 
 | hook | code |
 |------|------|
@@ -480,7 +488,7 @@ stack and resolved with the kit's answers).
   triggers. For `phase_out` and `phase_host` a resolution's effect is left
   alone too: CR 702.26f ends only a "for as long as" duration that tracks
   the permanent, and the table does not tell one from an indefinite effect
-  on the permanent itself (`docs/engine-internals.md` §"Phasing").
+  on the permanent itself (`docs/engine-internals.md` §"Phasing: the battlefield the rules see (CR 702.26b)").
 - **Activation.** Seat 0 is offered none of the card's battlefield abilities
   (`compute_legal`), mana abilities included; an ability that works from
   where the card now is (cycling from a hand) is not counted.
@@ -557,7 +565,7 @@ the old engine too. A phased-out permanent's abilities were offered (1054
 cards, 26 of them only a land's intrinsic mana), its statics kept applying
 (167) and so did its replacement rules (8), and its triggered abilities
 triggered (43); two of the lines also found the projection stale. The
-fixes are in `docs/engine-internals.md` §"Phasing". The 231 skipped lines
+fixes are in `docs/engine-internals.md` §"Phasing: the battlefield the rules see (CR 702.26b)". The 231 skipped lines
 are 28 cards not on the battlefield once set up (×7: copies that copied
 nothing, Walking Ballista with no counters, Auras that kill their 1/1 host,
 upkeep costs the kit declines), one Aura with nothing to enchant (Inertia
@@ -565,7 +573,7 @@ Bubble, ×7), 18 indestructible cards (`destroy`) and 5 with persist or
 undying (`destroy`, `sacrifice`). 31 walks were thin, none stopped short.
 
 A second run the same day, with `phase_host`, the unaffected check and the
-engine's indirect phasing (`docs/engine-internals.md` §"Phasing"): 2013
+engine's indirect phasing (`docs/engine-internals.md` §"Phasing: the battlefield the rules see (CR 702.26b)"): 2013
 cards, 14158 lines, 67 of them `phase_host`; 13918 `ok`, 0 `lingers`, 0
 `stale`, 240 skipped. The 9 new skips are `phase_host` lines: 7 of the 28
 cards not on the battlefield once set up, Inertia Bubble, and Skullclamp,

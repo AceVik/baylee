@@ -9,6 +9,8 @@ impl Plugin for LobbyPlugin {
         // A press on any of these outlives a redraw of what it landed on.
         crate::ui_button::install(app);
         crate::ui_button::know::<Press>(app.world_mut());
+        crate::ui_button::know::<press::subject::Subject>(app.world_mut());
+        app.add_systems(PostUpdate, press::subject::remember);
         crate::ui_button::know::<crate::filterui::FilterAct>(app.world_mut());
         crate::ui_button::know::<crate::filterui::FilterDone>(app.world_mut());
         app.init_state::<Destination>()

@@ -192,9 +192,8 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         if state.has_left(seat) || matches!(self.engine.pending(), Pending::GameOver(_)) {
             return;
         }
-        let Some(team) = self.teams.get(at).copied().flatten() else {
-            return;
-        };
+        let team = self.teams.get(at).copied().flatten();
+        let division = view.table.and_then(|table| table.division);
         let continuous = self.hand_sharing == HandSharingRule::Allowed;
         let mut added = false;
         for (i, _) in self.seats.iter().enumerate() {
@@ -202,7 +201,11 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
                 continue;
             }
             let owner = PlayerId::new(seat_byte(i));
-            if self.teams.get(i).copied().flatten() != Some(team) || state.has_left(owner) {
+            let allowed = division.map_or_else(
+                || team.is_some() && self.teams.get(i).copied().flatten() == team,
+                |table| table.may_show(seat).contains(owner),
+            );
+            if !allowed || state.has_left(owner) {
                 continue;
             }
             if continuous

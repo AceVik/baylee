@@ -179,6 +179,7 @@ impl Skip {
             | AwaitingOp::Equalize(_)
             | AwaitingOp::KeepOneOfEach(_)
             | AwaitingOp::DiscardChain { .. }
+            | AwaitingOp::ExileHands { .. }
             | AwaitingOp::DestroyChosen { .. }
             | AwaitingOp::SacrificeFilter { .. }
             | AwaitingOp::PutCountersOnChosenControlled { .. }

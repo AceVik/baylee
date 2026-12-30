@@ -602,6 +602,10 @@ pub const GRANTED_ABILITY: u32 = granted_ability(0);
 /// Tagged identity space, with the top 256 indices reserved for special actions.
 const MAX_GRANTED_IDS: u32 = 0x7fff_ff00;
 
+/// The last granted identity belongs to CR 804.2. Unlike a special
+/// action, deployment is a targeted ability that uses the stack.
+pub const DEPLOY_CREATURE: u32 = granted_ability(MAX_GRANTED_IDS - 1);
+
 /// Encode a deterministic registry identity, never a recipient-list position.
 /// The high bit distinguishes these identities from printed ability indices.
 ///

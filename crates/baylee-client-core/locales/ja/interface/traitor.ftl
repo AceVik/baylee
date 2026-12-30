@@ -12,6 +12,12 @@ RolePeasant = 農民
 
 RoleTraitor = 裏切り者
 
+HiddenTeams = 秘密のチーム
+
+ForcedTraitor = 裏切り者の行動 · パスする前に
+
+ForcedTraitorHint = 男爵が倒れました。土地でないパーマネント１つを破壊するか、呪文か能力１つを打ち消せます。優先権をパスするとこの機会を失います。誰も対応できません。
+
 KeepRevealReady = 公開できる時に止める
 
 KeepRevealReadyHint = 正体を明かせるたびに止めます。あなたの応答待ちだと他の人にも分かります。

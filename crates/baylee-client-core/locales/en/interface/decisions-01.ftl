@@ -246,7 +246,7 @@ ChooseDungeonRoom = Choose the next room
 # have to keep in step. It also stops short of what declining costs —
 # countered, or a tax unpaid — because that is the engine's sentence and
 # this client does not know which it is.
-PayOrPass = You owe mana. Click a land to swap it in or out; nothing taps until you pay.
+PayOrPass = You owe mana. Choose a land to swap it in or out; nothing taps until you pay.
 
 # The pay row's primary: sends the draft's taps, the chosen ones and the
 # suggestion's, and pays in one action.
@@ -254,7 +254,7 @@ PayGo = Pay
 
 # The pay row's capsule, as its tooltip: what its symbols are, and how the
 # draft is corrected (the shelf shows no sentence for it beside the row).
-PayCostHint = Filled symbols are paid, rings are still open. Click a source on the table to swap it in or out; nothing taps until you pay.
+PayCostHint = Filled symbols are paid, rings are still open. Choose a source on the table to swap it in or out; nothing taps until you pay.
 
 # The pay row's way out while a deed is armed: nothing has been sent.
 PayCancelHint = Cancel

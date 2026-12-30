@@ -52,6 +52,7 @@ impl Onto {
             | TargetSpec::PlayerWhoAttackedThisTurn
             | TargetSpec::AnyOpponent
             | TargetSpec::ActiveOpponent
+            | TargetSpec::AnyTeammate
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..) => Self::Source,
             TargetSpec::AnyTarget

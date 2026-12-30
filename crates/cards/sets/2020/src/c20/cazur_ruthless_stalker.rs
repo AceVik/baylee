@@ -16,7 +16,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::UKKIMA_STALKING_SHADOW),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cazur, Ruthless Stalker",
         mana_cost = mana!("{3}{G}"),

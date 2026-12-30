@@ -218,6 +218,11 @@ pub fn new_game(seed: u64, chairs: &[Seated<'_>], setup: &RoomSetup) -> Result<G
         spec.team = chair.team;
     }
     baylee_cards::decks::apply_room_setup(&mut preset, setup)?;
+    if let Some(name) =
+        baylee_engine::emperor::unavailable_at_table(&preset, baylee_cards::by_index)
+    {
+        return Err(format!("Unavailable in Emperor: {name}"));
+    }
     preset.validate().map_err(|why| why.to_string())?;
     Ok(preset)
 }

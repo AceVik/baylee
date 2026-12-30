@@ -278,6 +278,7 @@ pub fn spawn_finish(
 
     let root = spawn_finish_root(&mut commands);
     let style = result::Style::for_game(&duel, *result);
+    let local = duel.result_for(seat, *result);
 
     let sheet = commands
         .spawn((
@@ -318,7 +319,7 @@ pub fn spawn_finish(
     commands.entity(root).add_child(sheet);
     if duel.closed.is_none()
         && !duel.watching
-        && let Some(won) = baylee_client_core::interaction::outcome(result, seat, team).won()
+        && let Some(won) = baylee_client_core::interaction::outcome(&local, seat, team).won()
         && let Some(mut lights) = lights
     {
         crate::ambience::finale::stage(&mut commands, &mut lights, root, sheet, won);
@@ -333,7 +334,7 @@ pub fn spawn_finish(
         style,
         Said {
             lang,
-            result,
+            result: &local,
             seat,
             team,
             losses: result_lines(lang, duel.view.as_ref(), statics, seat),
@@ -458,6 +459,20 @@ fn result_lines(
         return Vec::new();
     };
     let mut lines = table_losses(lang, view, statics, seat);
+    if let Some(division) = view.table.and_then(|table| table.division) {
+        for team in (1..=8_u8).rev() {
+            let names: Vec<_> = view
+                .seats
+                .iter()
+                .filter(|s| division.team(s.player) == Some(team))
+                .map(|s| baylee_client_core::i18n::seat_name(lang, statics, s.player))
+                .collect();
+            if !names.is_empty() {
+                let label = Phrase::ArrivalTeam.fill(lang, &[&team.to_string()]);
+                lines.insert(0, format!("{label} · {}", names.join(", ")));
+            }
+        }
+    }
     if let Some(traitor) = view.table.and_then(|table| table.final_traitor) {
         let name = baylee_client_core::i18n::seat_name(lang, statics, traitor);
         lines.insert(0, format!("{} · {name}", Phrase::RoleTraitor.text(lang)));

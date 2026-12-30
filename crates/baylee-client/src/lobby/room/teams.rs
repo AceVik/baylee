@@ -14,11 +14,26 @@ pub(super) fn label(game: &GameSummary, lang: Lang, team: u8) -> String {
     )
 }
 
+pub(super) fn side(game: &GameSummary, lang: Lang, team: Option<u8>) -> String {
+    if matches!(
+        game.setup.game_type,
+        Some(baylee_core::preset::SpecialGameType::HiddenTeams(_))
+    ) {
+        return Phrase::HiddenTeams.text(lang).to_owned();
+    }
+    team.map_or_else(
+        || Phrase::RoomTeamFree.text(lang).to_owned(),
+        |t| label(game, lang, t),
+    )
+}
+
 pub(in crate::lobby) struct Batch {
     game: String,
     session: u64,
     expected: Vec<u8>,
     target: Vec<u8>,
+    before: Option<Vec<u8>>,
+    awaiting_move: bool,
 }
 
 fn current(game: &GameSummary) -> Vec<u8> {
@@ -77,7 +92,7 @@ pub(crate) fn tint(side: u8) -> Color {
     }
 }
 
-pub(super) fn arrange(state: &mut LobbyState, mailbox: &Mailbox, teams: u8) {
+pub(in crate::lobby) fn arrange(state: &mut LobbyState, mailbox: &Mailbox, teams: u8) {
     if !state.teams_edit || state.team_batch.is_some() || state.lobby.busy() {
         return;
     }
@@ -94,8 +109,52 @@ pub(super) fn arrange(state: &mut LobbyState, mailbox: &Mailbox, teams: u8) {
         session: state.lobby.session_serial(),
         expected: current(game),
         target: balanced(game.seats.len(), teams),
+        before: Some(current(game)),
+        awaiting_move: false,
     });
     advance(state, mailbox);
+}
+
+pub(in crate::lobby) enum Answer {
+    Moved,
+    Failed,
+    Listed,
+}
+
+pub(in crate::lobby) fn answer(event: &LobbyEvent) -> Option<Answer> {
+    match event {
+        LobbyEvent::Moved => Some(Answer::Moved),
+        LobbyEvent::Failed(_) => Some(Answer::Failed),
+        LobbyEvent::Games(_) | LobbyEvent::HostedProfiles(_) => Some(Answer::Listed),
+        _ => None,
+    }
+}
+
+/// A pushed listing can arrive before the reply to `SetSeat`. Only a
+/// listing after that reply acknowledges it. A refusal may follow an
+/// applied change, so read back the table before undoing the split.
+pub(in crate::lobby) fn answered(state: &mut LobbyState, mailbox: &Mailbox, event: Answer) {
+    let Some(batch) = &mut state.team_batch else {
+        return;
+    };
+    match event {
+        Answer::Moved => batch.awaiting_move = false,
+        Answer::Failed => {
+            let Some(original) = batch.before.take() else {
+                state.team_batch = None;
+                state.lobby.tell(Phrase::RoomTeamInterrupted, &[]);
+                return;
+            };
+            batch.target = original;
+            batch.awaiting_move = false;
+            if let Some(request) = state.lobby.refresh() {
+                dispatch(state, mailbox, Some(request));
+            } else {
+                state.team_batch = None;
+            }
+        }
+        Answer::Listed => advance(state, mailbox),
+    }
 }
 
 pub(in crate::lobby) fn advance(state: &mut LobbyState, mailbox: &Mailbox) {
@@ -108,22 +167,37 @@ pub(in crate::lobby) fn advance(state: &mut LobbyState, mailbox: &Mailbox) {
     if game.id != batch.game || state.lobby.session_serial() != batch.session {
         return;
     }
-    if current(game) != batch.expected || state.lobby.busy() {
+    if batch.awaiting_move || state.lobby.busy() {
+        state.team_batch = Some(batch);
+        return;
+    }
+    let listed = current(game);
+    if listed.len() != batch.expected.len() {
         state.lobby.tell(Phrase::RoomTeamInterrupted, &[]);
         return;
     }
+    if listed != batch.expected
+        && let Some(original) = batch.before.take()
+    {
+        batch.target = original;
+    }
+    batch.expected = listed;
     let Some(i) = batch
         .target
         .iter()
         .zip(&batch.expected)
         .position(|(a, b)| a != b)
     else {
+        if batch.before.is_none() {
+            state.lobby.tell(Phrase::RoomTeamInterrupted, &[]);
+        }
         return;
     };
     let target = batch.target[i];
     let seat = game.seats[i].seat;
     if let Some(req) = state.lobby.seat_team(&batch.game, seat, target) {
         batch.expected[i] = target;
+        batch.awaiting_move = true;
         state.team_batch = Some(batch);
         dispatch(state, mailbox, Some(req));
     }

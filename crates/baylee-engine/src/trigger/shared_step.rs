@@ -22,6 +22,33 @@ pub(super) fn for_collection(
     ability: &'static AbilityDef,
 ) -> Option<Firing<'static>> {
     let mut firing = triggered_parts(ability)?;
+    // "When this creature enters, if [colour] was spent to cast it"
+    // cannot ask for targets when that condition is false (CR 603.4).
+    // The effect itself checks it again on resolution.
+    // COMPAT(rules_revision 9): these entries only checked on resolution.
+    if state.rules_revision >= 9
+        && let AbilityDef::Triggered {
+            trigger: Trigger::ETB,
+            condition: None,
+            targets: Some(_),
+            effects:
+                [
+                    Effect::IfCondition {
+                        condition:
+                            check @ Condition::AmountAtLeast(Amount::ManaColorSpentToCast(_), 1),
+                        otherwise: [],
+                        ..
+                    },
+                ],
+            ..
+        } = ability
+    {
+        firing.condition = Some(*check);
+    }
+    // COMPAT(rules_revision 9): "draw ... if" was checked at damage too.
+    if state.rules_revision >= 9 && super::printed_conditions::draw_if(ability).is_some() {
+        firing.condition = None;
+    }
     if state.two_headed_giant() && is_step(firing.trigger) {
         firing.condition = None;
     }

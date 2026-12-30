@@ -81,18 +81,18 @@ impl Identity {
             variant,
             build: build.into(),
             features: fingerprint,
-            rules: format!("{pack}-{}", if variant == Variant::Tower { 6 } else { 3 }),
+            rules: format!("{pack}-{}", if variant == Variant::Tower { 6 } else { 4 }),
             cards: format!("registry@{revision}"),
             ai: format!("{pack}-house-{ai_generation}"),
         }
     }
 
-    /// Standard pack 3 understands the two specialized casual tables.
+    /// Standard pack 4 understands the current set of casual tables.
     /// An older reader could silently ignore their preset field.
     #[must_use]
     pub fn supports_game_types(&self) -> bool {
         matches!(self.variant, Variant::Standard | Variant::StandardLoops)
-            && self.rules == "standard-3"
+            && self.rules == "standard-4"
     }
 
     /// Writes the identity on the control link, never a local executable path.
@@ -248,6 +248,13 @@ mod tests {
     #[test]
     fn game_types_need_a_current_standard_engine() {
         assert!(!identity().supports_game_types());
+        assert!(
+            !Identity {
+                rules: "standard-3".into(),
+                ..identity()
+            }
+            .supports_game_types()
+        );
         for variant in [Variant::Standard, Variant::StandardLoops, Variant::Tower] {
             assert_eq!(
                 Identity::native(variant, "build", "revision", 1).supports_game_types(),

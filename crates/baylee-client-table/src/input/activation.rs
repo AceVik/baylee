@@ -295,7 +295,9 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
     if answer_with(duel, object) || open_pile(duel, object) {
         Answer::Took
     } else {
-        if let Some(reason) = hand_refusal(duel, object) {
+        if let Some(reason) =
+            super::range::rejected_card(duel, object).or_else(|| hand_refusal(duel, object))
+        {
             duel.last_error = Some(baylee_client_core::i18n::Refusal::Said(reason));
         }
         Answer::Refused

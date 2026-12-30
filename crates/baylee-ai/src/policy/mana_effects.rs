@@ -783,6 +783,7 @@ impl TargetMatchCtx<'_> {
             | TargetSpec::AnyOpponent
             | TargetSpec::PlayerWhoAttackedThisTurn
             | TargetSpec::ActiveOpponent
+            | TargetSpec::AnyTeammate
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..) => false,
         }

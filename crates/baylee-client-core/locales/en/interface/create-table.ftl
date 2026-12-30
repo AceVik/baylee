@@ -40,6 +40,12 @@ KindTraitor = Traitor
 # What it is, for somebody who never played it.
 KindTraitorAbout = Everyone against the Baron, but one is secretly on his side.
 
+# What Hidden Teams are, for somebody who never played them.
+KindHiddenAbout = You learn who is with you as you play. Until then everyone fights everyone.
+
+# What Emperor is, for somebody who never played it.
+KindEmperorAbout = Three against three. Protect the emperor in your middle.
+
 # What it is, for somebody who never played it.
 KindSealedAbout = Open six packs and build a deck from them.
 
@@ -66,6 +72,17 @@ BaronLife = The Baron’s life
 
 # A Traitor table's own setting: for how many rounds nobody may attack the Baron's side.
 TruceSetting = Rounds of truce
+
+# A Hidden Teams table's own setting: among how many of the top cards of a library the card lies that carries its player's team.
+TeamCardDepth = Team card depth
+
+# What the setting before means, with its number: two or more.
+# Arguments: depth
+TeamCardHelp = Your team card is somewhere in your top { $depth } cards. Whoever draws theirs shows their team.
+
+# A type's own setting with its value, in a line of other things: "Range: Official".
+# Arguments: name, value
+OwnSaid = { $name }: { $value }
 
 # In the head of the Create-table page: brings back everything the last table had, but its name.
 CreateAgain = Same as last time
@@ -115,6 +132,10 @@ ModeSameDeckSaid = the same deck for everyone
 # Why a mode cannot be switched on: the game type does not take it.
 # Arguments: kind
 ModeNotWith = Does not go with { $kind }.
+
+# On a mode's card in place of what it does: the setting it needs, as `OwnSaid` says it ("Range: Wide").
+# Arguments: setting
+ModeOnlyWith = Only with { $setting }.
 
 # Opens the sheet where a table admits several formats.
 DecksMore = Several formats…

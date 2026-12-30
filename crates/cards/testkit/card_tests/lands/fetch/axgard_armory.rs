@@ -56,3 +56,58 @@ fn axgard_armory_enters_tapped_and_sacrifices_to_search_equipment() {
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(engine.state().object(chosen).unwrap().zone, Zone::Hand);
 }
+
+#[test]
+fn axgard_armory_never_finds_two_equipment() {
+    use baylee_card_testkit::card_tests::legends_kit::{self as lk, P0};
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = Duel::new(SEED, lightning_greaves())
+            .battlefield(0, &[axgard_armory()])
+            .house_rules(baylee_core::preset::HouseRules {
+                rules_revision: revision,
+                ..baylee_core::preset::HouseRules::default()
+            })
+            .start();
+        keep_mulligans(&mut e);
+        reach_main_phase(&mut e, P0);
+        lk::float(&mut e, P0, &[(ManaColor::Red, 3), (ManaColor::White, 1)]);
+        activate(&mut e, P0, axgard_armory(), 1);
+        lk::go_on(&mut e);
+        let Pending::ChooseCards { options, .. } = e.pending() else {
+            panic!("expected an Equipment search, got {:?}", e.pending());
+        };
+        let two = options[..2].to_vec();
+        let first = two[0];
+        let attempt = e.apply(P0, PlayerAction::ChooseObjects { objects: two });
+        assert_eq!(attempt.is_err(), revision >= 9, "{attempt:?}");
+        if revision >= 9 {
+            lk::choose(&mut e, &[first]);
+        }
+        pass_until(&mut e, stack_is_empty);
+        assert_eq!(lk::zone_of(&e, first), Zone::Hand);
+    }
+}
+
+#[test]
+fn axgard_armory_can_find_one_aura_and_one_equipment() {
+    use baylee_card_testkit::card_tests::legends_kit::{self as lk, P0};
+    use baylee_core::generated::index::PACIFISM;
+    let mut e = lk::game_now(
+        SEED,
+        &[axgard_armory()],
+        &[],
+        &[PACIFISM, lightning_greaves()],
+        &[],
+    );
+    let aura = lk::put_on_top(&mut e, P0, PACIFISM);
+    let equipment = lk::put_on_top(&mut e, P0, lightning_greaves());
+    lk::float(&mut e, P0, &[(ManaColor::Red, 3), (ManaColor::White, 1)]);
+    activate(&mut e, P0, axgard_armory(), 1);
+    lk::go_on(&mut e);
+    lk::choose(&mut e, &[aura]);
+    assert_eq!(lk::zone_of(&e, aura), Zone::Library);
+    lk::choose(&mut e, &[equipment]);
+    pass_until(&mut e, stack_is_empty);
+    assert_eq!(lk::zone_of(&e, aura), Zone::Hand);
+    assert_eq!(lk::zone_of(&e, equipment), Zone::Hand);
+}

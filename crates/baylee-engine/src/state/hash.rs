@@ -624,7 +624,14 @@ impl GameState {
                 entry.goader.hash(&mut h);
             }
         }
-        if let Some(variant) = &self.variant {
+        // A private binding must not change when the detector stops play.
+        // Only a public reveal changes the sides for this comparison.
+        if self.hidden_teams().is_some() {
+            h.u16(1404);
+            for player in &self.players {
+                h.u8(self.revealed_team(player.id).unwrap_or_default());
+            }
+        } else if let Some(variant) = &self.variant {
             variant.hash_into(&mut h);
         }
         h.finish()
@@ -1413,6 +1420,7 @@ const fn loss_byte(loss: Option<LossReason>) -> u8 {
         Some(LossReason::CommanderDamage) => 4,
         Some(LossReason::Conceded) => 5,
         Some(LossReason::Effect) => 6,
+        Some(LossReason::Emperor) => 7,
     }
 }
 
@@ -2106,6 +2114,12 @@ fn hash_granted_actions(h: &mut Hasher, state: &GameState, position: &impl Fn(Ob
             crate::choice::GrantedActionKind::RevealTraitor { choice, counter } => {
                 h.u8(255);
                 h.u16(1402);
+                choice.hash(h);
+                counter.hash(h);
+            }
+            crate::choice::GrantedActionKind::ForcedTraitor { choice, counter } => {
+                h.u8(255);
+                h.u16(1403);
                 choice.hash(h);
                 counter.hash(h);
             }

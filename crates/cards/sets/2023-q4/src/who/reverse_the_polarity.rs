@@ -13,7 +13,7 @@ card!(
     oracle_id = "4499d8cd-d090-4acc-a1d9-3d9d9b6ef768",
     scryfall_id = "76f3ea66-555c-490d-b34f-12c267bc4e9b",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reverse the Polarity",
         mana_cost = mana!("{1}{U}{U}"),

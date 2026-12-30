@@ -155,6 +155,9 @@ impl GameState {
     /// The side a seat plays for (CR 102.3).
     #[must_use]
     pub fn side_of(&self, player: PlayerId) -> Side {
+        if let Some(team) = self.revealed_team(player) {
+            return Side::Team(team);
+        }
         if let Some(table) = self.traitor_table() {
             return Side::Team(if table.barons_side(player) { 1 } else { 2 });
         }
@@ -561,6 +564,7 @@ impl GameState {
     #[must_use]
     pub fn has_left(&self, player: PlayerId) -> bool {
         self.players[usize::from(player.get())].has_lost()
+            || (self.game_end.is_some() && self.emperor_drawn().is_some_and(|s| s.contains(player)))
     }
 
     /// The game becomes day, or day becomes night's opposite (CR 732.1).

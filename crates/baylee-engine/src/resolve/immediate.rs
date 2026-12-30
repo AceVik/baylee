@@ -305,7 +305,9 @@ pub(super) fn exec_immediate(
         }
         // CR 104.4c.
         Effect::DrawGame => {
-            if state.game_end.is_none() {
+            if state.game_end.is_none() && state.limits_range() {
+                state.game_end = Some(state.emperor_draw([you].into_iter().collect()));
+            } else if state.game_end.is_none() {
                 state.game_end = Some(crate::win::GameResult {
                     winner: None,
                     reason: crate::win::EndReason::Draw,
@@ -3741,7 +3743,13 @@ pub(super) fn exec_immediate(
                 None => state.names.intern("emblem"),
             };
             let id = state.create_bare(you, ObjectKind::Emblem, name, ZoneLocation::Command(you));
+            // COMPAT(rules_revision 9): older emblems lost the type chosen
+            // by the ability creating them. The emblem owns the choice.
+            let chosen = (state.rules_revision >= 9)
+                .then_some(res.subject.chosen_subtype)
+                .flatten();
             if let Some(obj) = state.object_mut(id) {
+                obj.chosen_subtype = chosen;
                 // No card prints an emblem's list.
                 obj.take_abilities(crate::object::AbilityList {
                     acquisition: 0,
@@ -5952,6 +5960,20 @@ pub(super) fn resolution_condition(
             res.rule_context(),
             filter,
         ),
+        // COMPAT(rules_revision 9): a bestowed Aura that left in
+        // response used to forget which form its ability came from.
+        Condition::SourceMatches(filter)
+            if state.rules_revision >= 9 && eval::permanent_property(filter) =>
+        {
+            eval::condition_with_event(
+                state,
+                res.controller,
+                res.rule_context(),
+                condition,
+                source_version(state, res),
+                None,
+            )
+        }
         Condition::SourceMatches(Filter::PowerAtLeast(n)) => {
             state
                 .object(res.on_stack)

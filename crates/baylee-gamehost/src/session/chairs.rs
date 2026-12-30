@@ -619,6 +619,9 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// The other seats on `seat`'s team that are still in the game. None for
     /// a seat on no team: it has no teammates.
     fn teammates(&self, seat: PlayerId) -> SeatSet {
+        if let Some(table) = crate::view::team_table(self.state()) {
+            return table.may_show(seat);
+        }
         let Some(team) = self.teams.get(seat.get() as usize).copied().flatten() else {
             return SeatSet::new();
         };

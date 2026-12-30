@@ -1,8 +1,12 @@
-# Mechanics Roadmap — baylee
+# Mechanics still to build
 
-One upfront inventory of MTG mechanic families, mapped to the engine
-capabilities they need. Goal: **no more card-sized engine changes** —
-every future milestone is a family from this list, scheduled by value.
+[Documentation](README.md) › Rules engine
+
+**What this is.** An inventory of mechanics grouped by the engine work they
+need. **For** developers planning support for a family of cards.
+
+**In short.** Find the shared rule behind the blocked cards. Check what the
+engine can already express, then plan the missing operation for the family.
 
 How many cards wait behind each of these is measured rather than planned
 and lives in `docs/history/engine-gaps.md`, which ranks what the current pool runs
@@ -87,7 +91,7 @@ change restarts summoning sickness in both directions (CR 302.6). A change
 for the rest of the game (Gilded Drake, Wishclaw Talisman, Homeward Path,
 Aminatou −6) is a layer-2 effect too, lasting `Indefinitely`, so a player
 who leaves the game takes none of it with them (CR 800.4a; see
-`docs/engine-internals.md`, "A player leaving the game").
+`docs/engine-internals.md`, "A player leaving the game (CR 800.4)").
 
 Triggers: ETB, LTB, dies, spellcast, draws (incl. except-first), attacks,
 becomes-target, exiled-from-battlefield, combat-damage-to-player,

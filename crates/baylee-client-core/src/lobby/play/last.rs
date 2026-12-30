@@ -70,7 +70,7 @@ impl Lobby {
             }
         }
         let mut draft = TableDraft::of_room(&last.setup, last.chairs, last.teams, rules);
-        draft.players = draft.kind.nearest(last.chairs);
+        draft.seat(last.chairs);
         draft.divide(last.teams);
         draft.spectators = last.spectators;
         if let Some(clock) = last
@@ -102,6 +102,8 @@ mod tests {
             (Kind::Giant, 4, 2),
             (Kind::Star, 5, 2),
             (Kind::Traitor, 7, 2),
+            (Kind::Hidden, 7, 2),
+            (Kind::Emperor, 6, 2),
         ] {
             let mut draft = TableDraft::with_decks("modern");
             draft.play(kind);

@@ -2523,6 +2523,9 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         // (CR 734.1 undoes the cast). That is not a loop, and a watch that
         // counted it would break one or draw the game on their say-so, so
         // each starts the count again. Refused, it restores what it reset.
+        if self.state.limits_range() && !self.loop_control.confirming_actions() {
+            self.state.mark_loop_start();
+        }
         let detected = self.loop_control.observe_action(
             || matches!(action, PlayerAction::CancelCast | PlayerAction::OfferDraw),
             || {

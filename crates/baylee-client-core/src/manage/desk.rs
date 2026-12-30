@@ -888,6 +888,9 @@ impl Desk {
                 Tone::Quiet,
             ));
         }
+        if self.section == Section::Reports {
+            pages::reports::request_previews(&cx, &blocks);
+        }
         let wants = cx.wants.into_inner();
         let (mut oldest, mut trouble) = (None::<f64>, None);
         for slot in wants.iter().filter_map(|wanted| self.answers.of(wanted)) {

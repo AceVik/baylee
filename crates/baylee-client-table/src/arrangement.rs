@@ -35,6 +35,8 @@ pub struct ArrangementFrame {
     pub height: f32,
     /// Omit the label when it would push the whole ring away from the camera.
     pub compact_pill: bool,
+    /// The rules fix the seating at an Emperor table.
+    pub formation: bool,
 }
 
 impl ArrangementFrame {
@@ -52,7 +54,8 @@ impl ArrangementFrame {
         // Asked every frame at every table: a second offered one is
         // enough, and nothing is gathered to count them.
         let frame = self.class();
-        self.seats >= 2
+        !self.formation
+            && self.seats >= 2
             && Arrangement::ALL
                 .into_iter()
                 .filter(|a| a.offered(self.seats, frame).is_ok())
@@ -95,6 +98,9 @@ pub fn in_effect(
     seats: usize,
     frame: TableFrame,
 ) -> (Arrangement, Option<(Arrangement, usize, Arrangement)>) {
+    if duel.emperor().is_some() {
+        return (Arrangement::Ring, None);
+    }
     let chosen = chosen(duel, table, seats);
     if chosen.offered(seats, frame).is_err() {
         return (Arrangement::Ring, None);
@@ -131,12 +137,15 @@ pub fn choose(
     let seats = seat_count(&duel);
     let height = window.map_or(0.0, |w| w.y);
     let compact_pill = window.is_some_and(pictogram_alone);
+    let formation = duel.emperor().is_some();
     if measured.frame != frame
+        || measured.formation != formation
         || measured.seats != seats
         || (measured.height - height).abs() > 0.5
         || measured.compact_pill != compact_pill
     {
         measured.frame = frame;
+        measured.formation = formation;
         measured.seats = seats;
         measured.height = height;
         measured.compact_pill = compact_pill;

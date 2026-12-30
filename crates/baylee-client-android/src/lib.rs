@@ -15,6 +15,12 @@
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).
 use baylee_cards_pool as _;
 
+/// As in the desktop's program: a `dev-control` build counts and books what it
+/// allocates, every other keeps the system's allocator.
+#[cfg(all(target_os = "android", feature = "dev-control"))]
+#[global_allocator]
+static ALLOCATOR: baylee_client::devctl::CountingAlloc = baylee_client::devctl::CountingAlloc;
+
 #[cfg(target_os = "android")]
 use bevy::prelude::bevy_main;
 

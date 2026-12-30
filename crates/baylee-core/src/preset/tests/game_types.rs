@@ -169,29 +169,137 @@ fn a_future_type_never_becomes_an_ordinary_table() {
     let mut json = serde_json::to_value(&game).unwrap();
     json["house_rules"]["game_type"] = "Unknown".into();
     assert!(serde_json::from_value::<GamePreset>(json).is_err());
-    for special in [
-        SpecialGameType::HiddenTeams(HiddenTeamsSettings {
-            sizes: vec![2, 3],
-            top_cards: 10,
-        }),
-        SpecialGameType::Emperor,
-        SpecialGameType::Archenemy,
-    ] {
-        let room = RoomSetup {
-            game_type: Some(special.clone()),
-            ..RoomSetup::default()
-        };
-        assert!(
-            room.validate_for_host(*special.kind().seat_bounds().start())
-                .is_err()
-        );
-        assert_eq!(
-            serde_json::from_slice::<RoomSetup>(&serde_json::to_vec(&room).unwrap()).unwrap(),
-            room
-        );
-        game.house_rules.game_type = Some(special);
-        assert_eq!(game.validate(), Err(PresetError::UnsupportedGameType));
+    let special = SpecialGameType::Archenemy;
+    let room = RoomSetup {
+        game_type: Some(special.clone()),
+        ..RoomSetup::default()
+    };
+    assert!(
+        room.validate_for_host(*special.kind().seat_bounds().start())
+            .is_err()
+    );
+    assert_eq!(
+        serde_json::from_slice::<RoomSetup>(&serde_json::to_vec(&room).unwrap()).unwrap(),
+        room
+    );
+    game.house_rules.game_type = Some(special);
+    assert_eq!(game.validate(), Err(PresetError::UnsupportedGameType));
+}
+
+#[test]
+fn hidden_teams_allow_every_partition_of_the_seats_and_no_assigned_teams_or_giants() {
+    for count in 2_u8..=8 {
+        for cuts in 1_u8..(1 << (count - 1)) {
+            let mut sizes = vec![1];
+            for i in 0..count - 1 {
+                if cuts & (1 << i) == 0 {
+                    *sizes.last_mut().unwrap() += 1;
+                } else {
+                    sizes.push(1);
+                }
+            }
+            let setup = RoomSetup {
+                game_type: Some(SpecialGameType::HiddenTeams(HiddenTeamsSettings {
+                    sizes,
+                    top_cards: 10,
+                })),
+                modes: TableModes::supported(),
+                ..RoomSetup::default()
+            };
+            let n = usize::from(count);
+            setup.validate_for_host(n).unwrap();
+            assert!(GameType::validate_room(&setup, n, true).is_err());
+            let mut game = preset(n, 1, 0);
+            game.house_rules.game_type = setup.game_type;
+            game.validate().unwrap();
+            game.house_rules.two_headed_giant = true;
+            assert!(game.validate().is_err());
+        }
     }
+    for (sizes, top_cards) in [
+        (vec![2, 2], 0),
+        (vec![0, 4], 10),
+        (vec![4], 10),
+        (vec![2, 1], 10),
+    ] {
+        let mut game = preset(4, 1, 0);
+        game.house_rules.game_type = Some(SpecialGameType::HiddenTeams(HiddenTeamsSettings {
+            sizes,
+            top_cards,
+        }));
+        assert!(game.validate().is_err());
+    }
+}
+
+#[test]
+fn emperor_defaults_to_wide_and_accepts_all_modes_and_loop_policies() {
+    let mut room: RoomSetup = serde_json::from_str(r#"{"game_type":{"Emperor":{}}}"#).unwrap();
+    assert_eq!(
+        room.game_type,
+        Some(SpecialGameType::Emperor(EmperorSettings::default()))
+    );
+    assert_eq!(
+        serde_json::to_value(&room).unwrap()["game_type"]["Emperor"]["range"],
+        "wide"
+    );
+    room.modes = TableModes::supported();
+    for policy in [
+        LoopPolicy::Off,
+        LoopPolicy::RunOnceThenBreak,
+        LoopPolicy::CompRulesDraw,
+    ] {
+        room.loop_policy = Some(policy);
+        room.validate_for_host(6).unwrap();
+    }
+    let mut game = preset(6, 1, 0);
+    game.house_rules.game_type = room.game_type;
+    game.house_rules.loop_policy = LoopPolicy::Off;
+    assert!(game.validate().is_ok());
+    let official: RoomSetup =
+        serde_json::from_str(r#"{"game_type":{"Emperor":{"range":"official"}}}"#).unwrap();
+    game.house_rules.game_type = official.game_type;
+    assert_eq!(game.validate(), Err(PresetError::GameTypeConflict));
+    assert!(
+        serde_json::from_str::<RoomSetup>(r#"{"game_type":{"Emperor":{"range":"other"}}}"#)
+            .is_err()
+    );
+}
+
+#[test]
+fn emperor_chairs_determine_the_teams() {
+    let mut room = RoomSetup {
+        game_type: Some(SpecialGameType::Emperor(EmperorSettings {
+            range: EmperorRange::Official,
+        })),
+        ..RoomSetup::default()
+    };
+    room.validate_for_host(6).unwrap();
+    room.loop_policy = Some(LoopPolicy::Off);
+    assert!(room.validate_for_host(6).is_err());
+    room.loop_policy = None;
+    room.modes = TableModes::supported();
+    assert_eq!(
+        room.validate_for_host(6).unwrap_err(),
+        "Planechase needs wide range because planes ignore range limits."
+    );
+    let mut game = preset(6, 1, 0);
+    game.house_rules.game_type = room.game_type;
+    game.house_rules.loop_policy = LoopPolicy::CompRulesDraw;
+    assert!(game.validate().is_ok());
+    let teams = GameType::Emperor.initial_teams(6).unwrap();
+    assert_eq!(teams, [1, 1, 1, 2, 2, 2].map(Some));
+    for (seat, team) in game.seats.iter_mut().zip(teams) {
+        seat.team = team;
+    }
+    assert!(game.validate().is_ok());
+    game.seats[0].team = Some(2);
+    assert_eq!(game.validate(), Err(PresetError::GameTypeConflict));
+    game.seats[0].team = Some(1);
+    game.seats.pop();
+    assert_eq!(
+        game.validate(),
+        Err(PresetError::GameTypeSeats(GameType::Emperor))
+    );
 }
 
 #[test]
@@ -214,7 +322,7 @@ fn each_type_keeps_its_own_public_settings() {
     );
     assert!(room.validate(5).is_ok());
     assert!(room.validate(6).is_err());
-    assert!(room.validate_for_host(5).is_err());
+    room.validate_for_host(5).unwrap();
     for bad in [
         r#"{"game_type":{"Traitor":{"role":"Baron"}}}"#,
         r#"{"game_type":{"HiddenTeams":{"sizes":[2,2],"teams":[0,1,1,0]}}}"#,

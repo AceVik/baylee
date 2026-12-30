@@ -537,6 +537,9 @@ pub(in crate::lobby) fn receive(
         TermsReply::Accepted(version) => {
             if state.terms.accepted().is_some() {
                 let gateway = state.gateway.clone();
+                if state.lobby.library().error.is_some() {
+                    super::super::decks::retry(state, mailbox);
+                }
                 if let Some(settings) = settings.as_mut()
                     && settings.terms.get(&gateway) != Some(&version)
                 {

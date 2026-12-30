@@ -910,6 +910,8 @@ pub enum LossReason {
     /// seat that did not pay for its pact may be on twenty life, and "life"
     /// would name a loss that did not happen.
     Effect,
+    /// The team's emperor lost (CR 809.5b).
+    Emperor,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]

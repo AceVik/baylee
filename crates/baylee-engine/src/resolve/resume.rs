@@ -603,6 +603,7 @@ pub(super) fn resume_inner(
                         | Effect::SearchLibraryOrGraveyard { .. }
                 )
             );
+            state.begin_team_search(library);
             if !shuffle_after {
                 search::finish_shuffle(state, res, library);
             }
@@ -674,6 +675,7 @@ pub(super) fn resume_inner(
             if shuffle_after {
                 search::finish_shuffle(state, res, library);
             }
+            state.finish_team_search(library);
         }
         AwaitingOp::SplitToGraveyard {
             found,
@@ -1632,6 +1634,7 @@ pub(super) fn resume_inner(
             unreachable!("a change of targets resumes via resume_targets")
         }
         AwaitingOp::SearchTakeover { agent, library, .. } => {
+            state.begin_team_search(library);
             for &card in chosen {
                 let _ = state.move_object(
                     card,
@@ -1645,6 +1648,7 @@ pub(super) fn resume_inner(
                 }
             }
             search::finish_shuffle(state, res, library);
+            state.finish_team_search(library);
         }
         AwaitingOp::Equalize(selection) => {
             if let Some(pending) = equalize::resume(state, res, *selection, chosen) {
@@ -1751,6 +1755,27 @@ pub(super) fn resume_inner(
             if let Some(pending) =
                 choices::advance_eureka(state, res, remaining_in_round, any_put_this_round, filter)
             {
+                return next_choice(state, res, since, pending);
+            }
+        }
+        AwaitingOp::ExileHands {
+            player,
+            count,
+            remaining,
+            mut selected,
+        } => {
+            for &id in chosen {
+                if let Some(obj) = state.object(id) {
+                    selected.push((
+                        player,
+                        baylee_core::ids::DamageSourceRef {
+                            object: id,
+                            version: obj.version,
+                        },
+                    ));
+                }
+            }
+            if let Some(pending) = super::exile_hands::ask(state, res, count, remaining, selected) {
                 return next_choice(state, res, since, pending);
             }
         }

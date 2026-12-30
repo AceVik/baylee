@@ -1105,3 +1105,23 @@ fn tokens_that_may_be_copies_are_copies_of_the_best_creature() {
     // A clone answers as it always has.
     assert_eq!(ask(vec![legend], None), copies(vec![obj(5)]));
 }
+
+#[test]
+fn exert_attacker_prices_the_target_before_any_trigger_is_on_the_stack() {
+    let dragon = carded(creature(1, ME, 4, 4), "Glorybringer", TypeSet::CREATURE);
+    let ask = Pending::YesNo {
+        player: ME,
+        prompt: YesNoPrompt::Exert {
+            attacker: dragon.id,
+        },
+        source: None,
+    };
+    let mut v = view(0, &[20, 20], vec![dragon]);
+    assert_eq!(agent().act(&v, &ask), PlayerAction::YesNo(false));
+    v.battlefield.push(carded(
+        creature(2, THEM, 4, 4),
+        "Serra Angel",
+        TypeSet::CREATURE,
+    ));
+    assert_eq!(agent().act(&v, &ask), PlayerAction::YesNo(true));
+}

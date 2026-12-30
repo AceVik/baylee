@@ -23,7 +23,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::TRYNN_CHAMPION_OF_FREEDOM),
     keywords = KeywordSet::MENACE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Silvar, Devourer of the Free",
         mana_cost = mana!("{3}{B}{R}"),

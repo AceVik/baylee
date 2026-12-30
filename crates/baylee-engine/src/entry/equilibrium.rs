@@ -276,6 +276,9 @@ fn applicable(state: &GameState, entry: &mut Attempt) -> Vec<EntryCandidate> {
             continue;
         }
         let controller = source_projection.controller;
+        if !state.in_range(controller, projection.controller) {
+            continue;
+        }
         let matches = match rule.rule {
             ReplacementRule::LandEquilibrium => {
                 projection.characteristics.types.contains(TypeSet::LAND)

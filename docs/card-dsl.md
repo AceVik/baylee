@@ -6618,6 +6618,11 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   source left the battlefield, `CR 701.43c`) and `CostPart::ExertSelf` with
   `Trigger::Exerted(&Filter)` (`Trigger::EXERTED_THIS`) and
   `ReflexiveEvent::ExertedThis` (`CR 603.12`).
+  From rules revision 9, `trigger::attack_exertion` reads the whole
+  optional attack cost emitted by `scriptgen::optional_attack_cost`.
+  A self attack with only a `MayDo` exerting the source and an optional
+  `Reflexive` on that exertion is paid in declaration (CR 508.1g).
+  Only the reflexive clause and separate exertion listeners can trigger.
 
 - **Zone-batch triggers, sacrifice triggers, player-attached Auras (`Enchant Player`), and filter/condition/lock extensions (`CR 303.4`, `CR 508.3b`, `CR 603.2c`, `CR 603.10a`, `CR 700.6`, `CR 701.21a`):**
   - `Trigger::ChangesZoneAll { origin, destination, filter, exclude_self }` (`ZoneKind` / `ZoneRef`) fires once per simultaneous or action-batch zone change in which 1+ matching objects move (looking back in time on `Battlefield`, `Graveyard`, and public-to-hidden `Hand`/`Library` departures per `CR 603.10a`), binding `Amount::EventAmount` to the matched batch count and `EventObject` to the first matching object.

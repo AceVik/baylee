@@ -212,6 +212,9 @@ pub(crate) fn run_with_context(
             actual_losers.extend(state.heads(p).map(|head| (head, reason)));
         }
     }
+    if state.is_emperor_game() {
+        expand_emperor_loss(state, &mut actual_losers);
+    }
     let leaving: Vec<PlayerId> = actual_losers.iter().map(|&(p, _)| p).collect();
     for (p, reason) in actual_losers {
         leave(state, p, reason, &leaving);
@@ -664,6 +667,22 @@ fn attachment_sbas(
             .subtypes
             .contains(baylee_core::generated::subtypes::enchantment::AURA);
         if !obj.is_attached() && !is_aura {
+            continue;
+        }
+        // CR 801.8–9. This also covers a Fortification and an Aura on a player.
+        if state.limits_range()
+            && (obj
+                .attached_to
+                .is_some_and(|id| !state.object_in_range(obj.controller, id))
+                || obj
+                    .attached_player()
+                    .is_some_and(|p| !state.in_range(obj.controller, p)))
+        {
+            if is_aura && !obj.riders.contains(&crate::object::Rider::Bestowed) {
+                falling_off.push(id);
+            } else {
+                unattaching.push(id);
+            }
             continue;
         }
         let types = obj.characteristics().types;
@@ -1278,6 +1297,21 @@ fn world_rule(state: &GameState) -> smallvec::SmallVec<[baylee_core::ids::Object
     if worlds.len() < 2 {
         return smallvec::SmallVec::new();
     }
+    // CR 801.12. All comparisons use the same pre-SBA battlefield.
+    if state.limits_range() {
+        return worlds
+            .iter()
+            .filter_map(|&(id, stamp)| {
+                let controller = state.object(id)?.controller;
+                worlds
+                    .iter()
+                    .any(|&(other, at)| {
+                        other != id && at >= stamp && state.object_in_range(controller, other)
+                    })
+                    .then_some(id)
+            })
+            .collect();
+    }
     let newest = worlds.iter().map(|&(_, at)| at).max().unwrap_or(0);
     let tied = worlds.iter().filter(|&&(_, at)| at == newest).count() > 1;
     worlds
@@ -1462,6 +1496,9 @@ pub fn eliminate_player(
     player: PlayerId,
     reason: LossReason,
 ) -> Vec<baylee_core::ids::ObjectId> {
+    if state.is_emperor_game() {
+        return leave_together(state, vec![(player, reason)]);
+    }
     let Some(other) = state.other_head(player) else {
         let exiled = leave(state, player, reason, &[player]);
         state.after_departures();
@@ -1477,6 +1514,57 @@ pub fn eliminate_player(
         }
     }
     exiled
+}
+
+// CR 809.5b. Expand after replacements, before changing any seat. A
+// general who already lost to the same event keeps their own reason.
+fn expand_emperor_loss(state: &GameState, losers: &mut Vec<(PlayerId, LossReason)>) {
+    for seat in &state.players {
+        if !seat.has_lost()
+            && losers
+                .iter()
+                .any(|&(p, _)| p.get() % 3 == 1 && state.side_of(p) == state.side_of(seat.id))
+            && !losers.iter().any(|&(p, _)| p == seat.id)
+        {
+            losers.push((seat.id, LossReason::Emperor));
+        }
+    }
+}
+
+fn leave_together(
+    state: &mut GameState,
+    mut losers: Vec<(PlayerId, LossReason)>,
+) -> Vec<baylee_core::ids::ObjectId> {
+    expand_emperor_loss(state, &mut losers);
+    let leaving: Vec<_> = losers.iter().map(|&(p, _)| p).collect();
+    let mut exiled = Vec::new();
+    for (p, reason) in losers {
+        if !state.has_left(p) {
+            exiled.extend(leave(state, p, reason, &leaving));
+        }
+    }
+    state.after_departures();
+    exiled
+}
+
+/// CR 801.14. Replace the win before asking which opponents can lose.
+pub(crate) fn emperor_effect_win(state: &mut GameState, player: PlayerId) {
+    let Some(seats) = state.scope(player) else {
+        return;
+    };
+    let mut losers = Vec::new();
+    for p in seats.iter() {
+        if !state.has_left(p)
+            && state.is_opponent(p, player)
+            && !player_cant_lose(state, p)
+            && !try_replace_game_loss(state, p)
+        {
+            losers.push((p, LossReason::Effect));
+        }
+    }
+    if !losers.is_empty() {
+        leave_together(state, losers);
+    }
 }
 
 /// [`eliminate_player`] for one of `leaving`, the players leaving the game

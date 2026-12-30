@@ -177,16 +177,21 @@ fn choose_the_pass(
             Entity,
             &mut CameraRenderGraph,
             Option<&SceneScale>,
-            Ref<Camera3d>,
+            &mut Camera3d,
         ),
         With<crate::table::TableCamera>,
     >,
 ) {
     let ours = pass.ours(crate::quality::MOBILE);
-    for (entity, mut graph, scale, camera) in &mut cameras {
+    for (entity, mut graph, scale, mut camera) in &mut cameras {
         if !pass.is_changed() && !camera.is_added() {
             continue;
         }
+        // Bevy's own depth is written by nobody then, and takes no memory
+        // where a chip keeps such a target to itself.
+        let mut depth = TextureUsages::RENDER_ATTACHMENT;
+        depth.set(TextureUsages::TRANSIENT_ATTACHMENT, ours);
+        camera.depth_texture_usages = depth.into();
         if ours {
             graph.set(TableScene);
             let want = SceneScale(pass.scale.clamp(0.1, 1.0));

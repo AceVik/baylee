@@ -11,7 +11,7 @@ card!(
     oracle_id = "21932be9-cdfb-48d9-87c7-3d62eca98150",
     scryfall_id = "b0ae361e-20e2-4388-bd82-ce041f427495",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Watchful Naga",
         mana_cost = mana!("{2}{G}"),

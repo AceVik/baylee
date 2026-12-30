@@ -271,9 +271,19 @@ fn kind(cx: &Cx<'_>, kind: &str) -> String {
     }
 }
 
+const THREE_DAYS: u64 = 3 * 86_400;
+
 /// What is known of the program behind an AI player.
 fn runner(cx: &Cx<'_>, player: &AiPlayer) -> Cell {
-    if let Some(problem) = &player.runner.problem {
+    let runner = &player.runner;
+    let stopped = runner.setup != SetupRead::Never
+        && player.live_matches == 0
+        && player.games_today == 0
+        && runner.offers.is_empty()
+        && runner
+            .read_at
+            .is_some_and(|at| cx.clock.since(at) >= THREE_DAYS);
+    if let Some(problem) = &runner.problem {
         let words = match problem.as_str() {
             "wrong_mind" => Phrase::ManageProblemMind,
             "mind_not_ready" => Phrase::ManageProblemNotReady,
@@ -284,13 +294,25 @@ fn runner(cx: &Cx<'_>, player: &AiPlayer) -> Cell {
         };
         return Cell {
             hint: Some(problem.clone()),
-            ..Cell::text(cx.text(words)).meant(Tone::Bad)
+            ..Cell::text(cx.text(words)).meant(if stopped || problem == "stopping" {
+                Tone::Warn
+            } else {
+                Tone::Quiet
+            })
         };
     }
-    let (words, tone) = match player.runner.setup {
+    if stopped && let Some(at) = runner.read_at {
+        return Cell::text(format!(
+            "{} · {}",
+            cx.text(Phrase::ManageLastLook),
+            cx.clock.moment(cx.lang, at)
+        ))
+        .meant(Tone::Warn);
+    }
+    let (words, tone) = match runner.setup {
         SetupRead::Current => (cx.text(Phrase::ManageRunnerCurrent), Tone::Good),
-        SetupRead::Behind => (cx.text(Phrase::ManageRunnerBehind), Tone::Warn),
-        SetupRead::Never => (cx.text(Phrase::ManageRunnerNever), Tone::Warn),
+        SetupRead::Behind => (cx.text(Phrase::ManageRunnerBehind), Tone::Quiet),
+        SetupRead::Never => (cx.text(Phrase::ManageRunnerNever), Tone::Quiet),
     };
     Cell::text(words).meant(tone)
 }
@@ -331,10 +353,21 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         .iter()
         .map(|player| {
             let best = player.ratings.iter().max_by_key(|rating| rating.elo);
-            let result = results
-                .iter()
-                .find(|line| line.account == player.account)
-                .map(|line| line.now.people.decided());
+            let result = results.iter().find(|line| line.account == player.account);
+            // A sign-in is not a game. Warn on the count only when Central
+            // counted no games against either kind of opponent for the period.
+            let mut games = today(cx, player);
+            if player.enabled
+                && player.live_matches == 0
+                && player.games_today == 0
+                && result.is_some_and(|line| line.now.people.games == 0 && line.now.ais.games == 0)
+                && player
+                    .runner
+                    .last_sign_in
+                    .is_some_and(|at| cx.clock.since(at) >= THREE_DAYS)
+            {
+                games.tone = Tone::Warn;
+            }
             Row::new(
                 written(player.account),
                 vec![
@@ -355,9 +388,16 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                         },
                     ),
                     Cell::count(lang, u64::from(player.live_matches)),
-                    today(cx, player),
-                    Cell::share(lang, result.and_then(Share::share)),
+                    games,
+                    Cell::share(
+                        lang,
+                        result.and_then(|line| line.now.people.decided().share()),
+                    ),
                     runner(cx, player),
+                    player.runner.last_sign_in.map_or_else(
+                        || Cell::unknown(lang),
+                        |at| Cell::ordered(cx.clock.moment(lang, at), at as f64),
+                    ),
                 ],
             )
             .opening(Act::Open(Detail::Ai(player.account)))
@@ -371,13 +411,14 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                 .growing(0.3)
                 .spare(5),
             Column::text(cx.text(Phrase::ManageState), 4.5).growing(0.2),
-            Column::text(cx.text(Phrase::ManageBestElo), 11.5).growing(0.5),
+            Column::text(cx.text(Phrase::ManageBestElo), 11.5)
+                .growing(0.5)
+                .spare(1),
             Column::number(cx.text(Phrase::ManageRunningNow), 5.0).spare(4),
             Column::number(cx.text(Phrase::ManageGamesToday), 6.0).spare(2),
             Column::number(cx.text(Phrase::ManageWinsPeople), 8.0).spare(3),
-            Column::text(cx.text(Phrase::ManageRunner), 13.0)
-                .growing(1.2)
-                .spare(1),
+            Column::text(cx.text(Phrase::ManageRunner), 13.0).growing(2.0),
+            Column::text(cx.text(Phrase::ManageLastSignIn), 7.0).growing(0.6),
         ],
         rows,
         per_page: 15,

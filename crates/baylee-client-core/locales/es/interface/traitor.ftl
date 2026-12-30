@@ -12,6 +12,12 @@ RolePeasant = Campesino
 
 RoleTraitor = Traidor
 
+HiddenTeams = Equipos secretos
+
+ForcedTraitor = Acción del Traidor · antes de pasar
+
+ForcedTraitorHint = El Barón ha caído. Destruye un permanente que no sea tierra o contrarresta un hechizo o una habilidad. Si pasas la prioridad, pierdes esta acción. Nadie puede responder.
+
 KeepRevealReady = Parar para revelarte
 
 KeepRevealReadyHint = Para siempre que puedas revelarte. Los demás ven que te esperan.

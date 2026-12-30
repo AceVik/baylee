@@ -19,7 +19,7 @@ card!(
     scryfall_id = "06f90d62-6d21-47b1-a427-eb25a42f4dcb",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glorybringer",
         mana_cost = mana!("{3}{R}{R}"),

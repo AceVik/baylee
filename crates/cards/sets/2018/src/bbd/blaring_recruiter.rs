@@ -16,7 +16,7 @@ card!(
     scryfall_id = "959bb0f1-0af3-4070-9303-684a07edfcfa",
     color_identity = ColorSet::from_slice(&[Color::White]),
     partner = PartnerKind::PartnerWith(index::BLARING_CAPTAIN),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blaring Recruiter",
         mana_cost = mana!("{3}{W}"),

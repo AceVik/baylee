@@ -1,7 +1,6 @@
-# Planechase, lane D: translate what follows; it is still English.
-
-ModeRow = Modes
+ModeRow = 遊戲模式
 ModePlanechase = Planechase
 ModeFiveLands = 五張地
 ModePlanes2009 = 時空：2009
-ModeUnknownHost = This gateway cannot host the chosen modes.
+ModeUnknownHost = 此 Gateway 不支援所選的遊戲模式。
+PlaneDeck = 時空套牌 · { $number }

@@ -287,10 +287,10 @@ OkButton = OK
 ContactsEmpty = No contacts yet
 
 # Under it: how a contact comes in.
-ContactsEmptyHint = Type a Name#tag above to send a request, or click a name in the chat.
+ContactsEmptyHint = Type a Name#tag above to send a request, or choose a name in the chat.
 
 # The same, where friend invites can be made (the foot's button).
-ContactsEmptyHintInvite = Type a Name#tag above, click a name in the chat, or invite someone with a link below.
+ContactsEmptyHintInvite = Type a Name#tag above, choose a name in the chat, or invite someone with a link below.
 
 # Under it, for a guest.
 ContactsEmptyGuest = Sign in to a Baylee account to use contacts, groups and invitations.

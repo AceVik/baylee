@@ -134,7 +134,9 @@ impl CameraRig {
             // at three seats the left one reaches the arrangement pill's
             // corner: this arrangement's home keeps below the pill's line
             // (DESIGN-v8 §2.2's fallback — the arm pays, never the others).
-            Arrangement::UprightRing => Self::ring_home(layout, canvas.below_the_pill(), shot),
+            Arrangement::UprightRing => {
+                Self::ring_home(layout, canvas.below_the_pill(), shot, false)
+            }
             Arrangement::Pods => Self::pods_home(layout, canvas.below_the_pill()),
             // The rail's stop 0: the arc's middle (DESIGN-v8 §1 row 4).
             Arrangement::ArcRail => Self::rail_shot(
@@ -151,7 +153,7 @@ impl CameraRig {
             | Arrangement::Turntable
             | Arrangement::Spotlight
             | Arrangement::TurntableRows
-            | Arrangement::FocusRing => Self::ring_home(layout, canvas, shot),
+            | Arrangement::FocusRing => Self::ring_home(layout, canvas, shot, false),
         }
     }
 
@@ -185,7 +187,12 @@ impl CameraRig {
     }
 
     /// The ring's home shot ([`Self::home_shot`]).
-    fn ring_home(layout: &TableLayout, canvas: Canvas, shot: Shot) -> (Self, Binds) {
+    fn ring_home(
+        layout: &TableLayout,
+        canvas: Canvas,
+        shot: Shot,
+        formation: bool,
+    ) -> (Self, Binds) {
         let Some((min, max)) = layout.extent() else {
             return (Self::default(), Binds::Deep);
         };
@@ -229,6 +236,7 @@ impl CameraRig {
         };
         if class == Frame::Phone
             && ring
+            && !formation
             && let Some(local) = layout.local()
         {
             // My own pod and nothing else, in my own (unturned) frame: the
@@ -940,9 +948,7 @@ pub(super) fn ground(q: f32, lean: f32) -> f32 {
 pub struct Canvas {
     /// The window, in logical pixels.
     pub window: Vec2,
-    /// Covered at the top. Nothing any more — kept because the field is what
-    /// a future panel across the top would say so in, and because the framing
-    /// arithmetic below is written in terms of all four sides.
+    /// Height reserved for the plane and any display cutout.
     pub top: f32,
     /// Covered at the bottom: the hand zone.
     pub bottom: f32,
@@ -995,7 +1001,7 @@ impl Canvas {
             let margin = edges.margin(window, ui.map_or(1., |s| s.0));
             self.left += margin.x;
             self.right += margin.x;
-            self.top = self.top.max(margin.y);
+            self.top += margin.y;
             self.bottom = self.bottom.max(margin.y);
         }
         self
@@ -1044,7 +1050,15 @@ impl Canvas {
     /// Keep a player's hand space reserved through the last cast and the
     /// next draw. Folded phone, spectator and replay controls really do
     /// change the available viewport, for both layout and camera.
-    pub(crate) fn with_hand(self, duel: &Duel) -> Self {
+    pub(crate) fn with_hand(mut self, duel: &Duel) -> Self {
+        if duel
+            .view
+            .as_ref()
+            .and_then(baylee_client_core::planeworld::plane)
+            .is_some()
+        {
+            self.top = crate::hud::planeplate::clearance(self.window);
+        }
         self.with_drawer(duel.hand_drawn_open, duel.hand_keeps)
             .with_spectator(duel.spectator_layout() && !duel.hand_drawn_open)
             .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
@@ -1196,7 +1210,8 @@ pub fn frame_table(
     )
     .with_hand(&duel)
     .with_clearance(edges.as_deref(), window, ui.as_deref());
-    let canvas = panels.available(canvas, layout);
+    let formation = duel.emperor().is_some();
+    let canvas = panels.available(canvas, layout, formation);
     // The device's lean and visit camera, and the arrangement in effect at
     // this table — not the device's default, which this game's switch, the
     // per-count memory and the offer may all have overruled.
@@ -1222,7 +1237,11 @@ pub fn frame_table(
     let (mut next, frame, binds) = if let Some((rig, frame, binds)) = visit {
         (rig, Some(frame), binds)
     } else {
-        let (mut rig, binds) = CameraRig::home_shot(layout, canvas, shot);
+        let (mut rig, binds) = if formation {
+            CameraRig::ring_home(layout, canvas, shot, true)
+        } else {
+            CameraRig::home_shot(layout, canvas, shot)
+        };
         if let Some(change) = &duel.regroup {
             let target = duel.free.base.as_ref().unwrap_or(&change.to);
             let (to, _) = CameraRig::home_shot(target, canvas, shot);

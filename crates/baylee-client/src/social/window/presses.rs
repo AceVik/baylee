@@ -143,9 +143,16 @@ pub(super) fn presses(
                     }
                 }
             }
-            ChatPress::Suggestion(index) => {
+            ChatPress::Suggestion(label) => {
                 if let Some(machine) = host.machine.as_mut() {
-                    machine.composer_mut().choose(index);
+                    let composer = machine.composer_mut();
+                    if let Some(list) = composer.suggestions()
+                        && let Some(index) = list.items.iter().position(|item| {
+                            composer.suggestion_label(item) == Some(label.as_str())
+                        })
+                    {
+                        composer.choose(index);
+                    }
                 }
                 ui.typing = true;
             }

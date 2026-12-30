@@ -25,7 +25,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black]),
     partner = PartnerKind::PartnerWith(index::SOULBLADE_RENEWER),
     keywords = KeywordSet::DEATHTOUCH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soulblade Corrupter",
         mana_cost = mana!("{4}{B}"),

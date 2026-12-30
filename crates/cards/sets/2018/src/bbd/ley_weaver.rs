@@ -15,7 +15,7 @@ card!(
     scryfall_id = "2c7e9d68-d419-4ec5-97e9-2478ecb7007f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     partner = PartnerKind::PartnerWith(index::LORE_WEAVER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ley Weaver",
         mana_cost = mana!("{3}{G}"),

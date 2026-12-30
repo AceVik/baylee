@@ -5,6 +5,7 @@
 use super::*;
 use crate::hud::{glyph, icon_tf, tf_bold};
 use client_core::lobby::play::kinds::{KINDS, KindRow, MODES, ModeRow};
+use client_core::lobby::play::own::Asked;
 use client_core::lobby::play::{Kind, against};
 
 /// A question and what answers it, with air around it and no box.
@@ -354,25 +355,14 @@ pub(super) fn kinds(
     question(commands, kit, &head, &answers)
 }
 
-/// What a type alone asks for, under the tiles: the Baron's life and the
-/// rounds nobody attacks him in.
+/// What a type alone asks for, under the tiles: each question with its answer,
+/// and at the end of the line what the answers mean.
 fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option<Entity> {
-    if draft.kind != Kind::Traitor {
+    const STOPS: [&str; 3] = ["own", "own-2", "own-3"];
+    if draft.asks().is_empty() {
         return None;
     }
     let lang = kit.lang();
-    let life = draft.baron_life().to_string();
-    let truce = draft.truce.to_string();
-    let rows = [
-        (
-            Phrase::BaronLife,
-            life,
-            "999",
-            PlayPress::Baron as fn(bool) -> _,
-            "baron",
-        ),
-        (Phrase::TruceSetting, truce, "10", PlayPress::Truce, "truce"),
-    ];
     let line = commands
         .spawn((
             Node {
@@ -387,11 +377,30 @@ fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option
             Pickable::IGNORE,
         ))
         .id();
-    for (name, value, widest, press, stop) in rows {
-        let caption = controls::label(commands, kit, name.text(lang), kit.m.small, tokens::INK);
-        let (less, more) = (Press::Play(press(false)), Press::Play(press(true)));
-        let steps = controls::stepper_room(commands, kit, &value, widest, less, more);
-        orders::items_of(commands, steps, &orders::CREATE, stop);
+    for (&own, stop) in draft.asks().iter().zip(STOPS) {
+        let (less, more) = (
+            Press::Play(PlayPress::Turn(own, false)),
+            Press::Play(PlayPress::Turn(own, true)),
+        );
+        let answer = match draft.asked(own) {
+            Asked::Number(value, widest) => {
+                controls::stepper_room(commands, kit, &value, widest, less, more)
+            }
+            Asked::Turned(value, widest) => {
+                controls::turner(commands, kit, &value, &widest, less, more)
+            }
+            Asked::OneOf(all) => {
+                let words: Vec<&str> = all.iter().map(|(name, _)| name.text(lang)).collect();
+                let now = all.iter().position(|(_, holds)| *holds);
+                let now = now.unwrap_or(all.len());
+                controls::segmented(commands, kit, &words, now, |at| {
+                    Press::Play(PlayPress::Answer(own, at))
+                })
+            }
+        };
+        orders::items_of(commands, answer, &orders::CREATE, stop);
+        let name = own.name().text(lang);
+        let caption = controls::label(commands, kit, name, kit.m.small, tokens::INK);
         let pair = commands
             .spawn((
                 Node {
@@ -401,9 +410,20 @@ fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option
                 },
                 Pickable::IGNORE,
             ))
-            .add_children(&[caption, steps])
+            .add_children(&[caption, answer])
             .id();
         commands.entity(line).add_child(pair);
+    }
+    if let Some(help) = draft.own_help(lang) {
+        let help = explained(commands, kit, &help, Justify::Left);
+        commands
+            .entity(help)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.flex_grow = 1.;
+                n.flex_basis = px(260);
+            });
+        commands.entity(line).add_child(help);
     }
     Some(line)
 }
@@ -773,7 +793,7 @@ fn mode_card(
     wide: f32,
 ) -> Entity {
     let lang = kit.lang();
-    let goes = draft.kind.takes(row.mode);
+    let why = draft.refused(lang, row.mode);
     let on = draft.adds(row.mode);
     let card = commands
         .spawn(face(
@@ -790,11 +810,9 @@ fn mode_card(
         ))
         .id();
     let picture = mode_picture(commands, kit, row.mode, on, wide);
-    let kind = draft.kind.row().name.text(lang);
-    let why = Phrase::ModeNotWith.fill(lang, &[kind]);
-    let about = match (goes, on, row.playing) {
-        (false, ..) => &why,
-        (true, true, Some(playing)) => playing.text(lang),
+    let about = match (&why, on, row.playing) {
+        (Some(why), ..) => why,
+        (None, true, Some(playing)) => playing.text(lang),
         _ => row.about.text(lang),
     };
     let name = named(
@@ -844,7 +862,7 @@ fn mode_card(
         .add_children(&[head, about])
         .id();
     commands.entity(card).add_children(&[picture, words]);
-    let press = if goes {
+    let press = if why.is_none() {
         Press::Play(PlayPress::Mode(row.mode))
     } else {
         Press::Shared(SharedPress::PickerNothing)

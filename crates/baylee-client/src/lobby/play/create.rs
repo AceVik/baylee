@@ -344,7 +344,7 @@ impl<'a> Page<'a> {
                 answers.push(inputs::clock(commands, kit, self.metrics, state, draft));
             }
             let caption = self.marked(commands, kit, Phrase::CreateLoops, Filled::Loops);
-            answers.push(loops(commands, kit, draft.loop_policy, &caption));
+            answers.push(loops(commands, kit, draft, &caption));
             if online {
                 let watched = draft.watchable(state.lobby.field(Field::RoomPassword));
                 let caption = self.marked(commands, kit, Phrase::WatchCaption, Filled::Spectators);
@@ -607,7 +607,8 @@ fn spectator_toggle(commands: &mut Commands, kit: Kit, on: bool) -> Entity {
     hit
 }
 
-fn loops(commands: &mut Commands, kit: Kit, policy: LoopPolicy, caption: &[Entity]) -> Entity {
+fn loops(commands: &mut Commands, kit: Kit, draft: &TableDraft, caption: &[Entity]) -> Entity {
+    let policy = draft.loops();
     let policies = [
         LoopPolicy::Off,
         LoopPolicy::RunOnceThenBreak,
@@ -628,6 +629,10 @@ fn loops(commands: &mut Commands, kit: Kit, policy: LoopPolicy, caption: &[Entit
         at,
         |i| Press::Play(PlayPress::LoopPolicy(policies[i])),
     );
+    if let Some(why) = draft.loops_forced(kit.lang()) {
+        let shut = policies.map(|one| one != policy);
+        shut_segments(commands, kit, choices, &shut, &why);
+    }
     orders::items_of(commands, choices, &orders::CREATE, "loops");
     let help = [
         Phrase::TableLoopsOffHint,

@@ -21,7 +21,7 @@ CardFillSpeedChart = Download speed over the last 24 seconds
 # Arguments: value
 CardFillChartPeak = Peak { $value }
 CardFillChartNow = Now
-CardFillPanelActions = Click the download icon for controls
+CardFillPanelActions = Press the download icon for controls
 
 # The card download popover: the estimated time left.
 CardFillTileRemaining = Remaining (est.)

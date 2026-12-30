@@ -40,6 +40,11 @@ card!(
         ),
         Effect::continuous(
             &Filter::Any,
+            Modifier::PlayersCantWin(PlayerRel::EachPlayer),
+            Duration::UntilEndOfTurn
+        ),
+        Effect::continuous(
+            &Filter::Any,
             Modifier::PlayerHexproof {
                 who: PlayerRel::EachPlayer
             },

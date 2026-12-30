@@ -6,6 +6,7 @@
 mod draft;
 pub mod kinds;
 mod last;
+pub mod own;
 
 pub use draft::{Decks, TableDraft, Wished, against};
 pub use kinds::{Kind, MODES};

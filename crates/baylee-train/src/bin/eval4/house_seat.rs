@@ -116,6 +116,7 @@ mod tests {
             };
             let context = GameContext {
                 same_deck: false,
+                sides_in_play: false,
                 game_id: game.to_owned(),
                 seat: player,
                 seats: 2,

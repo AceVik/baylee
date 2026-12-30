@@ -775,6 +775,10 @@ const PACE: f64 = 0.6;
 /// moves: it is asked on every frame a seat signed in nowhere plays, and a
 /// mutable borrow alone marked the texts changed for every one of them.
 fn ask_scryfall(texts: &mut ResMut<CardTexts>, view: &PlayerView, now: f64) {
+    #[cfg(feature = "dev-control")]
+    if crate::harness::offline_pictures() {
+        return;
+    }
     if texts.scryfall.waiting.is_some() || now < texts.scryfall.next_at {
         return;
     }

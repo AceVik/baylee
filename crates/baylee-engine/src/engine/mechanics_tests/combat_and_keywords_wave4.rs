@@ -840,7 +840,9 @@ static EXERT_DORK_ABILITIES: &[AbilityDef] = &[activated!(
 #[test]
 fn exert_effect_and_cost_fire_exerted_triggers_and_skip_one_untap_step() {
     // CR 701.43a–d: Exerting skips the controller's next untap step and triggers Trigger::Exerted.
-    let mut engine = bench(
+    // COMPAT(rules_revision 9): exercise the former resolving choice.
+    let mut engine = bench_at(
+        8,
         409,
         vec![
             card(
@@ -944,7 +946,9 @@ fn exert_reflexive_when_you_do_fires_only_when_exerted_on_battlefield() {
         }],
         None,
     )];
-    let mut engine = bench(
+    // COMPAT(rules_revision 9): removal could precede this choice.
+    let mut engine = bench_at(
+        8,
         410,
         vec![
             card(
@@ -1028,4 +1032,36 @@ fn exert_reflexive_when_you_do_fires_only_when_exerted_on_battlefield() {
         13,
         "departed source cannot be exerted, so reflexive trigger never fires"
     );
+}
+
+#[test]
+fn exert_cost_precedes_the_attack_and_only_the_reflexive_takes_a_target() {
+    let mut engine = bench_now(
+        1410,
+        vec![card(
+            CARD_A,
+            creature_face("Flame Drake", "{0}", 2, 2),
+            KeywordSet::HASTE,
+            REFLEXIVE_EXERT_ABILITIES,
+        )],
+        [Seat::with(&[CARD_A]), Seat::default()],
+    );
+    let drake = the(&engine, ZoneLocation::Battlefield, CARD_A);
+    declare_attackers_step(&mut engine, me(), vec![(drake, Defender::Player(them()))]);
+    assert!(matches!(engine.pending(), Pending::YesNo { .. }));
+    assert!(engine.state().zones.list(ZoneLocation::Stack).is_empty());
+    engine.apply(me(), PlayerAction::YesNo(true)).unwrap();
+    assert!(matches!(engine.pending(), Pending::ChooseTargets { .. }));
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseTargets {
+                objects: vec![],
+                players: vec![them()],
+            },
+        )
+        .unwrap();
+    assert_eq!(engine.state().zones.list(ZoneLocation::Stack).len(), 1);
+    walk_until(&mut engine, |e| holds_priority_in(e, me(), Step::CombatEnd));
+    assert_eq!(life(&engine, them()), 15);
 }

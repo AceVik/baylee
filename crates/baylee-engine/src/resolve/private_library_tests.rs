@@ -877,3 +877,39 @@ fn private_top_find_remembers_only_the_pick_even_on_a_miss() {
         );
     }
 }
+
+#[test]
+fn partner_offers_the_search_to_the_library_owner_before_inspection() {
+    let you = PlayerId::new(0);
+    for accept in [false, true] {
+        let (mut state, source, _) = table(2);
+        state.rules_revision = baylee_core::preset::RULES_REVISION;
+        let mut res = resolution(
+            source,
+            &[Effect::SearchLibraryOf {
+                library: PlayerRel::Chosen,
+                owner_searches: true,
+                filter: &baylee_cards_dsl::Filter::Named("absent"),
+                mana_value: None,
+                finds: &[baylee_cards_dsl::Find::HAND],
+                optional: true,
+            }],
+            you,
+        );
+        res.controller = PlayerId::new(1);
+        let before = state.journal.last_seq();
+        assert!(
+            matches!(run(&mut state, &mut res), Flow::Wait(Pending::YesNo {
+                player, prompt: YesNoPrompt::SearchAndShuffle, ..
+            }) if player == you)
+        );
+        assert_eq!(state.journal.last_seq(), before);
+        let mut flow = resume_yes_no(&mut state, &mut res, accept);
+        if matches!(flow, Flow::Wait(Pending::ChooseCards { .. })) {
+            assert!(accept);
+            flow = resume(&mut state, &mut res, &[]);
+        }
+        assert!(matches!(flow, Flow::Complete));
+        assert_search_and_shuffle(&state, you, before, accept);
+    }
+}

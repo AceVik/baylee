@@ -17,7 +17,11 @@ pub(super) fn plate_placed(
     lens: &crate::table::Lens,
     player: PlayerId,
     (step, hand_top): (f32, f32),
+    formation: bool,
 ) -> Option<(Vec2, f32, f32)> {
+    use baylee_client_core::tableview::TableFrame;
+    let window = lens.window();
+    let compact_row = formation && TableFrame::of(window.x, window.y) == TableFrame::Phone;
     // A fixed array, because this runs for every plate on every frame.
     let mut placed = [[Vec2::ZERO; 4]; 8];
     let mut count = 0;
@@ -29,6 +33,7 @@ pub(super) fn plate_placed(
                 PLATE_SIZE,
                 (step, hand_top),
                 &placed[..count],
+                compact_row,
             )
         });
         if slot.player == player {
@@ -57,6 +62,7 @@ fn plate_at(
     size: Vec2,
     (step, hand_top): (f32, f32),
     placed: &[[Vec2; 4]],
+    compact_row: bool,
 ) -> Option<(Vec2, f32, f32, [Vec2; 4])> {
     let (_, _, band_scale) = pose_on(corners, Panel::Identity);
     let MatEdge {
@@ -72,6 +78,9 @@ fn plate_at(
     let bare = crate::staged::filmed();
     #[cfg(not(feature = "dev-control"))]
     let bare = false;
+    // The phone's phase bar lives below the table. Give its share of
+    // each mat to the name and role, aligned with the opposite guard.
+    let bare = bare || compact_row;
     let phase_width = if bare {
         0.0
     } else {
@@ -79,12 +88,21 @@ fn plate_at(
     };
     let plate_width = size.x + super::super::plateclock::RESERVE_W;
     let length = corner.distance(right);
-    let scale = (band_scale * step).min((length - phase_width - 1.0) / plate_width);
+    let preferred = if compact_row {
+        band_scale.max(0.5)
+    } else {
+        band_scale
+    };
+    let scale = (preferred * step).min((length - phase_width - 1.0) / plate_width);
     if scale <= 0.0 {
         return None;
     }
     let half = size * scale * 0.5;
-    let room = (length - phase_width - plate_width * scale - 1.0).max(0.0);
+    let room = if compact_row {
+        0.0
+    } else {
+        (length - phase_width - plate_width * scale - 1.0).max(0.0)
+    };
     // Every seat's steps: its own stand on the same shelf at its right end,
     // and across a narrow hearth another seat's can reach this edge.
     let mut steps = [[Vec2::ZERO; 4]; 8];
@@ -102,9 +120,14 @@ fn plate_at(
     let search = |off_other_seats: bool| {
         (0..=12u8)
             .map(|k| f32::from(k) * half.x * 0.5)
-            .take_while(|slide| *slide <= room.max(0.0))
+            .take_while(|slide| *slide <= room)
             .find_map(|slide| {
-                let middle = corner + along * (half.x + slide) + away * (half.y + BAND_AIR);
+                let offset = if compact_row {
+                    length * 0.5
+                } else {
+                    half.x + slide
+                };
+                let middle = corner + along * offset + away * (half.y + BAND_AIR);
                 let at = middle - size * 0.5;
                 let quad = drawn_quad(at, size, tilt, scale);
                 (clear_of_the_hud(&quad, window, hand_top)

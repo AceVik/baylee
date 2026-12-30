@@ -199,10 +199,11 @@ pub(crate) enum PlayPress {
     Again,
     /// Opens the table's name and password on a phone, and folds them again.
     Naming,
-    /// Five more or five fewer starting life for the Baron.
-    Baron(bool),
-    /// One round of truce more or fewer.
-    Truce(bool),
+    /// What the type alone asks: one more or the next, or one less or the
+    /// last.
+    Turn(model::own::Own, bool),
+    /// What the type alone asks: the answer at this place.
+    Answer(model::own::Own, usize),
     /// The sheet: starting life up or down.
     Life(i32),
     LifePreset(i32),
@@ -275,7 +276,7 @@ fn protected(
     };
     let listed = state.lobby.games().iter().find(|game| game.id == *id);
     let Some(name) = listed
-        .map(strips::table_name)
+        .map(|game| strips::table_name(game, state.lobby.lang()))
         .or_else(|| state.play.password_name.clone())
     else {
         return;
@@ -1127,7 +1128,7 @@ impl PlayPress {
             PlayPress::Mode(mode) => {
                 let offered = state.lobby.hosts().adds(mode);
                 if let Some((draft, _)) = state.play.sheet.as_mut()
-                    && draft.kind.takes(mode)
+                    && draft.takes(mode)
                 {
                     let on = !draft.modes.has(mode);
                     draft.modes.switch(mode, on && offered);
@@ -1158,19 +1159,14 @@ impl PlayPress {
                     state.lobby.park_caret();
                 }
             }
-            PlayPress::Baron(more) => {
+            PlayPress::Turn(own, on) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    let by = if more { 5 } else { -5 };
-                    draft.baron = Some((draft.baron_life() + by).clamp(5, 995));
+                    draft.turn(own, on);
                 }
             }
-            PlayPress::Truce(more) => {
+            PlayPress::Answer(own, at) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.truce = if more {
-                        (draft.truce + 1).min(10)
-                    } else {
-                        draft.truce.saturating_sub(1)
-                    };
+                    draft.answer(own, at);
                 }
             }
             PlayPress::Assistant => {

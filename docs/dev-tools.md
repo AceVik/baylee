@@ -1,11 +1,14 @@
 # Native development tools
 
-The independent PC/GPU dashboard is documented in
-[`workstation-monitor.md`](workstation-monitor.md). It runs alongside training
-with low scheduling priority and serves live metrics to desktop/mobile browsers.
+[Documentation](README.md) › Working here
 
-`baylee-tools` contains the repository's maintenance tools in Rust. It is a
-small workspace binary, independent of the engine, card pool and renderer.
+**What this is.** A guide to the Rust maintenance tools in `baylee-tools`.
+**For** developers working on assets, data, documentation and releases.
+
+**In short.** Start with `cargo tools --help`. For building or testing the
+game, use [development commands](dev/commands.md). For workstation metrics,
+use [Baylee Pulse](workstation-monitor.md).
+
 The `tools` profile optimises image/audio kernels and keeps panic unwinding
 for native mount cleanup. It does not change the game's build profiles.
 Python remains only for PyTorch models, tensor execution and their direct tests
@@ -235,7 +238,7 @@ corpus without compiling or running the engine. `fixtures` exports its inputs;
 hypothetical independent-win model. These commands are offline and read-only.
 They do not prove live Tower correctness or binary feature exclusion. Contracts,
 limits, exact commands and deferred integration checks are documented in
-[`proposals/tower-echoes-preparation.md`](proposals/tower-echoes-preparation.md).
+[`history/2026-12-30-proposals/tower-echoes-preparation.md`](history/2026-12-30-proposals/tower-echoes-preparation.md).
 
 ## Dev-control
 
@@ -295,6 +298,8 @@ card picture a filmed client had loaded to the same rule as `site showcase`.
 `site film` turns a take of the client's recorder into the AVIF loops and the
 WebP posters, and measures them. `site join` puts several takes one after the
 other (`docs/dev/media.md` §"Film a scene for the website").
+The [README picture index](images/readme/README.md) lists the separate
+screenshots and their credits.
 
 ```bash
 cargo run --profile tools -p baylee-tools -- site qr https://ko-fi.com/acevik /tmp/ko-fi.svg
@@ -491,8 +496,32 @@ frames in GIF/WebP and reproduced the former full-resolution RGB difference
 values within 1e-12. A fresh isolated, silent client capture completed five
 frames without drops through the native helper.
 
-Asset migration leaves shipped artwork and audio untouched. The native
-lantern generator emits a candidate GLB; rebuilding Blender authoring files
-and a matching Cycles render remains a separate Blender step, as described in
-[the asset guide](../art/baylee/README.md#editable-blender-source). Live model
-APIs and production deployments were not exercised by this migration.
+Asset migration left shipped artwork and audio untouched. The native
+[lantern generator](../crates/baylee-tools/src/art/lantern.rs) emits a
+candidate GLB. The authoring files and matching Cycles render require a
+separate Blender step. The migration did not exercise live model APIs or
+production deployments.
+
+## The crate table
+
+[Architecture](architecture.md#crates) lists the members of the root Cargo
+workspace. Change the package's `description` in its manifest to update a
+row. The separate tool workspaces have their own manifests.
+
+From the root, use Cargo metadata and ripgrep to regenerate the linked
+rows. This reads manifests without compiling the workspace. The metadata
+file contains local paths and belongs outside version control.
+
+```text
+cargo metadata --format-version 1 --offline --locked --no-deps > target/workspace.json
+rg --no-filename -N -o -r '| [`$1`](../$2/) | $3 |' '"name":"([^"]+)","version":"[^"]+","id":"path\+file://[^"]*/(crates/[^#"]+|xtask|tools/world-editor)#[^"]+","license":[^,]+,"license_file":[^,]+,"description":"((?:[^"\\]|\\.)*)"' target/workspace.json > target/rows.md
+LC_ALL=C sort -o target/rows.md target/rows.md
+rg -v '/cards/(sets|tests)/' target/rows.md
+rg '/cards/sets/' target/rows.md
+rg '/cards/tests/' target/rows.md
+```
+
+Replace the three table bodies between the `workspace crates` comments
+with those outputs, in order. Check that the number of rows equals the
+number of packages. A missing description, a changed Cargo format or a
+vertical bar in a description needs attention before publishing the table.

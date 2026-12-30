@@ -7,6 +7,71 @@ use super::*;
 /// Seats 0 and 1 on one side, seat 2 on the other.
 const SIDES: [Option<u8>; 3] = [Some(1), Some(1), Some(2)];
 
+#[test]
+fn emperor_targets_follow_the_offer_even_when_the_far_emperor_is_visible() {
+    use baylee_cards_dsl::{Amount, Effect, PlayerRel};
+    let mut v = view(0, &[20, 20, 20, 20, 2, 20], vec![]);
+    let house = HeuristicAgent::new(AIProfile::default()).with_teams(vec![
+        Some(1),
+        Some(1),
+        Some(1),
+        Some(2),
+        Some(2),
+        Some(2),
+    ]);
+    let [near, far] = [5, 4].map(PlayerId::new);
+    for limited in [false, true] {
+        let offered = if limited { vec![near] } else { vec![far, near] };
+        let mut reach = [SeatSet::new(); 6];
+        reach[0] = if limited {
+            vec![0, 1, 5]
+        } else {
+            vec![0, 1, 2, 3, 4, 5]
+        }
+        .into_iter()
+        .map(PlayerId::new)
+        .collect();
+        v.table = Some(baylee_view::TableFacts {
+            game_type: baylee_core::preset::GameType::Emperor,
+            roles: None,
+            winners: SeatSet::new(),
+            final_traitor: None,
+            division: None,
+            emperor: Some(baylee_view::EmperorTable {
+                limited,
+                choosing_defender: false,
+                reach,
+                adjacent: [SeatSet::new(); 6],
+                defender: None,
+                drawn: SeatSet::new(),
+            }),
+        });
+        let question = Pending::ChooseTargets {
+            player: v.seat,
+            options: vec![],
+            player_options: offered,
+            min: 1,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects: &[Effect::LoseLife {
+                amount: Amount::Fixed(3),
+                target: PlayerRel::Chosen,
+            }],
+            ..Default::default()
+        };
+        let answer = house.act_with_context(&v, &question, &context);
+        assert_eq!(
+            answer,
+            PlayerAction::ChooseTargets {
+                objects: vec![],
+                players: vec![if limited { near } else { far }]
+            }
+        );
+    }
+}
+
 fn on_a_team(profile: AIProfile) -> HeuristicAgent {
     HeuristicAgent::new(profile).with_teams(SIDES.to_vec())
 }

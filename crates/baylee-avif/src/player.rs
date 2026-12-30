@@ -39,6 +39,25 @@ pub struct Player {
 }
 
 impl Player {
+    /// Decode one approved, opaque still from the landscape publisher. Its
+    /// single media box holds exactly the AV1 sample. There are no auxiliary
+    /// planes, tiles, or external data references to follow. As with loops,
+    /// only a file matching a digest compiled into the client may use this
+    /// decoder in the client process.
+    ///
+    /// # Errors
+    /// Rejects sequences, invalid boxes, a missing sample or a coded size
+    /// different from the one requested. Checks the AV1 header before
+    /// opening a decoder and the decoded dimensions before copying pixels.
+    pub fn poster(bytes: &[u8], bounds: &Bounds, width: u32, height: u32) -> Result<Frame, Error> {
+        let sample = crate::poster_sample(bytes, bounds, width, height)?;
+        crate::dav1d::check_header(sample, width, height)?;
+        let mut frame = Frame::default();
+        let mut decoder = Decoder::open(1, bounds.max_pixels())?;
+        decoder.decode(sample, width, height, Some(&mut frame), false)?;
+        Ok(frame)
+    }
+
     pub(crate) fn open_carrier(webp: Vec<u8>) -> Result<Self, Error> {
         Self::open_source(Source::Carrier(webp), &Bounds::COSMETIC, 1)
     }

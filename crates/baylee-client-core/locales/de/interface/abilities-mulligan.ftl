@@ -36,8 +36,8 @@ AlreadyHarnessed = Bereits gebändigt: Das bewirkt nichts mehr
 HudDoesNotUntap = Enttappt nicht
 OpeningHandBattlefieldAsk = Starthand: das Spiel mit dieser Karte auf dem Schlachtfeld beginnen?
 OpeningHandRevealAsk = Starthand: diese Karte aus deiner Starthand offen vorzeigen?
-HintClickHand = Klicke eine Karte auf deiner Hand an
-HintClickBoard = Klicke an, was du wählst
+HintClickHand = Wähle eine Karte auf deiner Hand
+HintClickBoard = Wähle direkt auf dem Tisch
 HintTypeToFilter = Tippe, um die Liste einzugrenzen
 NoAbilities = Keine Fähigkeiten
 LevelShort = St. { $level }
@@ -157,3 +157,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = Starthand: das Spiel mit { $card } und einer Glücksmarke darauf im Spiel beginnen? Dann schickst du eine Karte aus deiner Hand ins Exil.
 LuckOfferYes = Ins Spiel, eine Karte ins Exil
 LuckOfferNo = Auf der Hand behalten
+
+ExertAttacker = Diesen Angreifer erschöpfen? Er enttappt in deinem nächsten Enttappsegment nicht.
+
+ExertNamedAttacker = { $card } erschöpfen? Die Kreatur enttappt in deinem nächsten Enttappsegment nicht.
+
+SearchAndShuffleAsk = Möchtest du deine Bibliothek durchsuchen und anschließend mischen?

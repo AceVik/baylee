@@ -1104,14 +1104,17 @@ impl HeuristicAgent {
             Some(Ok(inner)) => inner,
             _ => context.effects,
         };
-        let is_blink = context.effects.iter().any(|e| {
-            matches!(
-                e,
-                Effect::Blink { .. }
-                    | Effect::ExileAndReturnAtEndStep
-                    | Effect::MoveAndModify { blink: true, .. }
-            )
-        });
+        let blinks = |effects: &[Effect]| {
+            effects.iter().any(|e| {
+                matches!(
+                    e,
+                    Effect::Blink { .. }
+                        | Effect::ExileAndReturnAtEndStep
+                        | Effect::MoveAndModify { blink: true, .. }
+                )
+            })
+        };
+        let plain_blink = blinks(context.effects);
         let is_provoke = unwrapped_effects.iter().any(|e| {
             matches!(
                 e,
@@ -1122,13 +1125,14 @@ impl HeuristicAgent {
                     }
             )
         });
-        if !is_blink && !is_provoke {
-            return None;
-        }
-        let eval_effects = if is_provoke {
+        // The target is named before the "you may" is asked, so the flicker
+        // inside it is what tells one candidate from another.
+        let eval_effects = if is_provoke || (!plain_blink && blinks(unwrapped_effects)) {
             unwrapped_effects
-        } else {
+        } else if plain_blink {
             context.effects
+        } else {
+            return None;
         };
         let mut scored: Vec<(i64, ObjectId)> = objects
             .iter()

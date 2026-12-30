@@ -162,6 +162,16 @@ pub fn render_settings() -> (WgpuSettings, Option<AdapterProbe>) {
         disabled_features: disabled_features(),
         ..default()
     };
+    if crate::quality::MOBILE {
+        // Blocks of 4 MB instead of 64 to 128. The lobby's paintings are given back at
+        // a table, and a block goes only when nothing is left in it: what is larger
+        // than one has its own. A phone closes the largest app first when another is
+        // opened. Half of these sizes is what memory the processor can see gets, all
+        // of it on a phone, and the allocator goes no lower than 4 MB.
+        settings.memory_hints = bevy::render::settings::MemoryHints::Manual {
+            suballocated_device_memory_block_size: 4 << 20..8 << 20,
+        };
+    }
     let explicit_priority = bevy::render::settings::settings_priority_from_env().is_some();
     // PLATFORM(android): the driver's faults below are asked about in any case.
     if explicit_priority && !cfg!(target_os = "android") {

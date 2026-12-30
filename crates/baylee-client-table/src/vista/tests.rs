@@ -393,3 +393,45 @@ fn leaving_front_without_portal_cuts_to_interior_on_first_frame() {
         Visibility::Inherited
     );
 }
+
+/// What a phone does with the front door's paintings: they leave memory when a
+/// game begins, and are asked for again as it ends.
+#[test]
+fn the_paintings_rest_while_a_game_is_played() {
+    use crate::DuelPhase;
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        AssetPlugin::default(),
+        bevy::state::app::StatesPlugin,
+    ))
+    .init_asset::<Image>()
+    .init_state::<DuelPhase>();
+    let art = VistaArt::load(app.world().resource());
+    let held = art.0.len();
+    let first = art.0[0].id();
+    app.insert_resource(art);
+    rest_at_a_table(&mut app);
+    let go = |app: &mut App, phase| {
+        app.world_mut()
+            .resource_mut::<NextState<DuelPhase>>()
+            .set(phase);
+        app.update();
+        app.update();
+        app.world().resource::<VistaArt>().0.len()
+    };
+    assert_eq!(
+        go(&mut app, DuelPhase::Opening),
+        held,
+        "the cover shows them"
+    );
+    assert_eq!(go(&mut app, DuelPhase::Playing), 0);
+    let server = app.world().resource::<AssetServer>();
+    assert!(server.get_path(first).is_none(), "somebody still holds one");
+    let art = app.world().resource::<VistaArt>();
+    assert!(
+        matches!(art.ready(server), Ok(false)),
+        "the lobby would ask for the next ones"
+    );
+    assert_eq!(go(&mut app, DuelPhase::Finished), held);
+}

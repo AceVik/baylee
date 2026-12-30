@@ -265,7 +265,7 @@ mod tests {
         assert!(
             follower(None)
                 .dial_url("t1")
-                .contains("&everything=true&game_types=Star,Traitor")
+                .contains("&everything=true&game_types=Star,Traitor,HiddenTeams,Emperor")
         );
         for url in [
             follower(Some(Withheld::SwitchedOff)).dial_url("t1"),

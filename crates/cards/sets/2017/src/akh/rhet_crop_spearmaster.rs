@@ -11,7 +11,7 @@ card!(
     oracle_id = "4853bb11-2994-4caf-9981-8a480d472004",
     scryfall_id = "3fcfc2d3-8719-4ba1-b4c5-b2f8f6bab634",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rhet-Crop Spearmaster",
         mana_cost = mana!("{2}{W}"),

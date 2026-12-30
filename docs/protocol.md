@@ -338,7 +338,7 @@ leaves a returning commander in exile. The trained AI's encoder 7 parts a group
 of permanents by them from rules revision 6 on, by goaded and returning from
 revision 7, so a record from before converts as it did.
 
-## The planar die and a planeswalk (view 119)
+## The planar die and a planeswalk (views 119 and 121)
 
 A table that plays [Planechase](planechase.md) tells two lines more, both public:
 `LogEvent::PlanarDieRolled` names the player and the face (blank, chaos or
@@ -347,9 +347,10 @@ the plane that is up now, with `first` for the one a game starts on, where
 nobody planeswalked (CR 901.5). A seat that may roll finds the roll among its
 offers, `GrantedActionKind::RollPlanarDie`, with its price as that offer's cost.
 
-No field is new. The plane is an object of type Plane in the planar controller's
-`command` list, for seats and watchers alike, and no worker that sends the
-version-113 layout plays such a table.
+The plane is an object of type Plane in the planar controller's `command`
+list, for seats and watchers alike. From view 121, `Planeswalked.remaining`
+gives the public count of face-down planes. A late watcher and a replay
+seek read the last such entry. The deck's order stays with the engine.
 
 ## Colorless mana pays generic costs first (view 116)
 
@@ -798,6 +799,9 @@ under a condition its departure ended (Relic Vial and the last Cleric), or by
 soulbond (Doom Weaver). Below it these abilities did not trigger. No question and
 no view field is new.
 
+The Traitor gets one action after the Baron falls while the Traitor is
+hidden. Passing the first priority forfeits it.
+
 Revision 9 keeps the card put under the library by Fire Prophecy, Manhole
 Missile or Volcanic Spite private. A chosen player still reveals the card
 for Vendilion Clique, even when the controller targets themselves.
@@ -845,6 +849,99 @@ creatures to the chooser. Padeem checks for a leading artifact both as the
 upkeep begins and when the ability resolves. Thran Lens leaves spells on
 the stack their printed colors. The legacy table holds the 45 previous
 definitions for games below this revision.
+
+Revision 9 asks each attacker's controller whether to exert it during
+declaration (CR 508.1g, 701.43d). `YesNoPrompt::Exert { attacker }` names
+the public permanent. Declining leaves no attack trigger. Accepting pays
+only when the declaration succeeds. The reflexive ability then stacks
+with other waiting triggers and its controller chooses targets as usual.
+Below revision 9 the same definitions ask on resolution. The new prompt
+is appended in view 120. Protocol 70 and the frozen layout stay as they
+were, since a revision 0 game cannot ask it.
+
+This covers Ahn-Crop Champion, Ahn-Crop Crasher, Anep, Vizier of Hazoret,
+Battlefield Scavenger, Bitterblade Warrior, Champion of Rhonas, Clockwork
+Droid, Devoted Crop-Mate, Emberhorn Minotaur, Glory-Bound Initiate,
+Glorybringer, Gust Walker, Hooded Brawler, Khenra Scrapper, Nef-Crop
+Entangler, Oketra's Avenger, Resolute Survivors, Rhet-Crop Spearmaster,
+Rhonas's Stalwart, Rohirrim Chargers, Sandstorm Crasher, Tah-Crop Elite,
+Themberchaud, Trueheart Twins, Vizier of the True and Watchful Naga.
+
+Revision 9 also changes three readings of existing definitions.
+
+- Partner with and Turtle Tracks ask each targeted player whether to
+  search, before any inspection or shuffle. View 120 appends
+  `YesNoPrompt::SearchAndShuffle` for this choice. A player can accept
+  and fail to find a card (CR 701.23b). Below 9 the search always began.
+- A restriction on blocking for all creatures, your creatures or opposing
+  creatures includes later arrivals (CR 611.2c). This covers Concussive
+  Bolt, Cosmotronic Wave, Hazardous Blast, Jace, Arcane Strategist, Keeper
+  of Keys, Reverse the Polarity, Tezzeret's Gatebreaker and Veiling Oddity.
+  Suspend now records the last time counter removed at upkeep. Below 9
+  that removal was silent and blocking restrictions fixed their set.
+- A source that left in response still answers a question about its last
+  state on the battlefield (CR 608.2h), even after returning. That includes
+  its attachments. Below 9 the battlefield guard asked about the live card.
+  This covers Angelic Sell-Sword, Erebos's Emissary, Everflame Eidolon,
+  Genesis Chamber, Howling Mine, Krond the Dawn-Clad, Nim Abomination,
+  Reservoir Kraken, Targ Wrangler, Tetsuo, Imperial Champion and Whiplash,
+  Vengeful Engineer.
+
+Deadly Brew and Rise of the Witch-king gather sacrifices before moving
+any creature. Mind Swords, Mindleech Ghoul and Nicol Bolas, God-Pharaoh
+keep every hand choice private until the last player chooses. These use
+the same card selections in active player order (CR 101.4). Below
+revision 9 each card moved as soon as its owner chose it.
+
+Revision 9 treats each investigation as a separate token creation
+(CR 701.16a). Below 9 repeated investigations made a single batch.
+This applies to Armed with Proof, Carnage Interpreter, Confirm Suspicions,
+Constable Odo, Detective's Satchel, Disorder in the Court, Ethereal
+Investigator, Ezrim, Agency Chief, Follow Him, Lonis, Genetics Expert,
+Piper Wright, Publick Reporter, Resonance Technician, Secrets of the Key,
+Sophina, Spearsage Deserter, Tivit, Seller of Secrets and Wavesifter.
+
+Ogre Savant, Revenant Patriarch and Steamcore Weird check the mana spent
+as they enter, before asking for targets (CR 603.4). Below revision 9
+these triggers checked only as they resolved.
+
+Tracker, Karplusan Yeti and Gargantuan Gorilla use the departed source's
+last power when it deals damage (CR 608.2h). A returned card cannot take
+the damage back. Below revision 9 these effects required a live dealer.
+
+Revision 9 carries four choices across the instructions that use them.
+
+- Oko, Shadowmoor Scion's emblem keeps the creature type chosen as it
+  was created. Below 9 the emblem had no chosen type.
+- Aurora Shifter's reflexive copy retains the beginning-of-combat
+  ability that made the trigger (CR 707.9a). Below 9 the copy lost it.
+- Dan Lewis grants equip and the power bonus to the artifacts his effect
+  made Equipment in layer 4 (CR 613.6). Below 9 both grants missed them.
+- Aid from the Cowl lets its controller put a revealed nonpermanent on
+  the bottom. Below 9 that card was forgotten when nothing could enter.
+
+Revision 9 reads two counts of the source as questions about its last
+battlefield state (Archmage's Newt and Replicating Ring, CR 608.2h).
+Below 9 the count fell to zero on departure. Three event conditions are
+checked again on resolution (Obscura Ascendancy, Phyrexian Totem and
+Senu, Keen-Eyed Protector). Park Heights Pegasus checks only as it draws.
+Below 9 the first three checked only on triggering and the Pegasus checked
+at both times (CR 603.4).
+
+Thirteen definitions change in revision 9, with their former text in
+`legacy`. Everybody Lives! stops direct wins. Jasmine Dragon Tea Shop
+can pay to activate an Ally. Machine God's Effigy copies a land creature
+as an artifact alone. Scarecrow's protection lasts even if it leaves in
+response. Tireless Provisioner chooses Food or Treasure on resolution.
+Provoke and Watchdog require one block even if the blocker can take
+a second attacker. Commander's Insight counts the targeted player's
+commander casts. Svogthos, the Restless Tomb keeps counting as the
+number of creature cards in the graveyard changes. Axgard Armory finds
+at most one Aura and one Equipment. Heroism prevents combat damage
+and leaves damage that cannot be prevented intact. Inspirit, Flagship
+Vessel names a target before its controller chooses the counters on
+resolution. Whippoorwill lets the creature die and exiles its card
+from the graveyard when the delayed trigger resolves.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
@@ -4429,6 +4526,10 @@ administrator sees"). They see no chat, and nothing they send is read.
   (owner, 18.12.2026).
 
 ### What the administrator sees
+
+At a [Hidden Teams table](#game-types) no administrator frame carries
+the secret deal, a marker on a card or a count of remaining places.
+The public frame carries the same reveals as every other spectator sees.
 
 Every dealt role in Traitor, every hand, every library in its order from the top, the sideboards where a
 game has them, the face of every permanent and exiled card that lies face
@@ -8528,18 +8629,28 @@ specialized rules. Both omit the field when unset. For an ordinary game,
 `two_headed_giant` flag. `GameType::rules` in core gives the seat counts
 and compatible modes and decks. A type's public settings belong to that
 type. A secret assignment has no field in the preset. The administrator's
-separate envelope carries every role while the game is live.
+separate envelope carries the Traitor roles. It never gives an administrator
+access to an unrevealed team or a binding.
 
 The engine accepts `"game_type":"Star"` for five individual seats. Only
 the two opposite seats are opponents. Several survivors can win at once
 ([Star](engine-internals.md#star)). The game result can name an explicit
 set of seats and `GameEnded.winners` already carries that list.
 
-The other hosted value is `{"Traitor":{}}` for four to eight individual
+The value `{"Traitor":{}}` is for four to eight individual
 seats. [Traitor](engine-internals.md#traitor) deals the roles from the
 game seed. The public preset carries only the host's life and truce settings.
 
-View 120 extends the same frames and patches as Planechase. A specialized
+Use `"game_type":{"Emperor":{"range":"wide"}}` for [Emperor](emperor.md).
+It requires six seats. Omitting `range` defaults to `wide`. Only `official`
+requires the Comprehensive Rules draw policy and the card inventory.
+In view 121 the public `table.emperor` gives `limited`, each seat's reach
+and eligible neighbours, the current defender and the seats that drew.
+While `choosing_defender` is true the attacker chooses between two neighbours
+with `ChoosePlayer`. Deployment is a granted activated ability
+followed by `ChooseTargets`.
+
+View 120 introduced the same frames and patches for Star and Traitor. A specialized
 table carries `table` with its type, winners and, for Traitor, the Baron,
 rounds of truce left, the revealed Traitor (if any) and whether life is
 shared. Only the live player's projection has `my_role`. Watching,
@@ -8547,13 +8658,32 @@ administrator access and replay perspectives never grant it. Only once
 `game_end` is set does `table.final_traitor` name the dealt Traitor to
 everyone. Together with the Baron this identifies every role, including
 in the last replay frame. Ordinary frames keep their existing encoding.
+View 121 adds `ForcedTraitor` to distinguish the expiring action from
+the private reveal. Holds and yields cannot pass it for the player.
+
+For [Hidden teams](engine-internals.md#hidden-teams) send
+`{"HiddenTeams":{"sizes":[2,2,2],"top_cards":10}}` on a six-seat table.
+The two to eight positive sizes must sum to the number of chairs.
+`top_cards` defaults to 10 and accepts 1 through 65535. Seats carry no
+team assignments. Any deck format, life total, common deck and supported
+table modes can be combined with the deal.
+
+View 121 also adds `table.division`. The public settings, revealed team numbers
+(from 1 in the order of the sizes) and the pairs allowed to share hands
+are the same for every lens. The host subtracts all revealed seats from
+the sizes, including seats that have left. If only one team has places
+left, those players can also exchange hands with their plain teammates
+through `ShareHand`. This grants no other team rights. A player who leaves
+cannot exchange hands. No frame or log gives the remaining count or
+signals a new binding. Even all-hands replay shows the full deal only
+in the final position. Live AI reasoning is withheld on these tables.
 
 `GET /info` lists `game_types`. After creating a casual room, configure
-its setup. Send `X-Baylee-Game-Types: Star,Traitor` on room requests and
-`game_types=Star,Traitor` on seat and watch sockets, naming only the
+its setup. Send `X-Baylee-Game-Types: Star,Traitor,HiddenTeams,Emperor` on room requests and
+`game_types=Star,Traitor,HiddenTeams,Emperor` on seat and watch sockets, naming only the
 types the client can read. A missing list means ordinary games only.
 The gateway refuses an unsupported table before sending a frame. The
-standard engine pack must support the type even on recovery and replay.
+standard engine pack (revision 4) must support the type even on recovery and replay.
 The LAN and offline links check the view version before opening a table.
 Ranked, Tower, challenges, adventure and the older protobuf preset remain
 ordinary-only.
@@ -8561,9 +8691,10 @@ ordinary-only.
 ### Table modes
 
 `RoomSetup.modes` is what a host switched on beside the game type.
-The switches can be combined wherever the game type allows them: every
-hosted type, including Two-Headed Giant, Star and Traitor, allows all of
-them. A table without modes omits the field.
+The switches can be combined wherever the game type allows them. Every
+hosted type allows five basic lands and a common deck. Only Emperor
+with official range refuses Planechase pending verification of CR 801.18.
+A table without modes omits the field.
 
 | Field | Mode |
 | --- | --- |

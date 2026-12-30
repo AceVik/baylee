@@ -11,7 +11,7 @@ card!(
     oracle_id = "c2d258be-8634-4534-bb09-c064329f0940",
     scryfall_id = "851397ea-ca04-431b-840c-f5b624c54fcb",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Emberhorn Minotaur",
         mana_cost = mana!("{3}{R}"),

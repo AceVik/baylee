@@ -91,7 +91,13 @@ ProfileOpen = Edit
 CentralRegister = Register
 
 # Central sign-in or a restored Central session failed.
-CentralSignInFailed = Sign-in or restore failed. Please check your credentials and connection.
+CentralSignInFailed = Couldn’t verify your sign-in. Check your username and password.
+CentralStartFailed = Couldn’t start the account service on this device.
+CentralDiscoverFailed = Couldn’t reach Baylee Central to look up your account.
+CentralMoveFailed = Couldn’t transfer your gateway account. Sign in again to continue.
+CentralRestoreFailed = Couldn’t read your saved account data.
+CentralConfirmFailed = Couldn’t confirm the restore with Baylee Central.
+CentralTermsFailed = Couldn’t check whether you’ve accepted the terms of use.
 
 # A gateway, or Central for it, refused to admit the signed-in account: a ban
 # there, a gateway that takes no Central accounts, or a refused ticket. The

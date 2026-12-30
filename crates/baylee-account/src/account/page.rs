@@ -138,7 +138,8 @@ impl Account {
         }
         let http = CentralHttp::new(central.clone());
         let session = Session::take_up(&http, kept)?;
-        let account = Self::restored(http, session).map_err(|failed| failed.error)?;
+        let account = Self::restored(http, session, &mut crate::data::SignInStep::Restore)
+            .map_err(|failed| failed.error)?;
         let handle = account.session.account_summary(&account.http).ok();
         let handle = handle.map(|told| {
             let name = told.display_name.filter(|name| !name.trim().is_empty());

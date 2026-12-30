@@ -34,7 +34,7 @@ card!(
                 player: PlayerRel::EventPlayer,
                 cost: mana!("{2}{R}"),
                 effect: &Effect::ModifyEvent {
-                    modifier: Modifier::AssignsNoCombatDamage,
+                    modifier: Modifier::PreventDamageFromIt,
                     duration: Duration::UntilEndOfTurn,
                 },
             }],

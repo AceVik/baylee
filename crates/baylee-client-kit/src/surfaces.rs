@@ -1590,6 +1590,8 @@ pub fn popover(commands: &mut Commands, kit: Kit, lines: &[&str]) -> Entity {
 
 /// One item of a menu.
 pub struct MenuItem<'a, B: Bundle> {
+    /// An action's icon, independent of the language of its label.
+    pub glyph: Option<char>,
     /// What it says.
     pub text: &'a str,
     /// Its key, drawn under a pointer.
@@ -1683,7 +1685,11 @@ pub fn menu<'a, B: Bundle>(
             .id();
         let glyph = commands
             .spawn((
-                Text::new(menu_item_glyph(item.text, item.destructive).to_string()),
+                Text::new(
+                    item.glyph
+                        .unwrap_or_else(|| menu_item_glyph(item.text, item.destructive))
+                        .to_string(),
+                ),
                 icon_tf(kit.fonts, kit.m.small),
                 TextColor(if item.destructive {
                     tokens::DANGER

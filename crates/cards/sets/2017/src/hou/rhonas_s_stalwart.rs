@@ -13,7 +13,7 @@ card!(
     oracle_id = "8c95230b-7a4a-4293-ab5f-2070d951082b",
     scryfall_id = "99d4f791-9084-4644-a1f5-85adbf6dc790",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rhonas's Stalwart",
         mana_cost = mana!("{1}{G}"),

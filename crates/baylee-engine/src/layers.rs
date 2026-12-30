@@ -47,6 +47,35 @@ mod restrictions;
 pub(crate) use keyword_instances::{keyword_instances, keyword_instances_with_plan};
 pub(crate) use projection::recompute_cow;
 
+/// A type change and an ability grant with the same exclusion start
+/// applying together in layer 4 (CR 613.6). Ask the projection which
+/// objects actually received that subtype, including with two grantors.
+pub(crate) fn subtype_grant(
+    state: &GameState,
+    obj: &GameObject,
+    grant: &ContinuousEffect,
+) -> Option<bool> {
+    let EffectFilter::Dsl(filter @ Filter::And(parts)) = grant.filter else {
+        return None;
+    };
+    let subtype = parts.iter().find_map(|part| match part {
+        Filter::Not(Filter::HasSubtype(subtype)) => Some(*subtype),
+        _ => None,
+    })?;
+    let change = state.effects.iter().find(|fx| {
+        fx.source == grant.source
+            && fx.timestamp == grant.timestamp
+            && matches!(fx.modifier, Modifier::AddSubtype(id) if id == subtype)
+            && matches!(fx.filter, EffectFilter::Dsl(other) if other == filter)
+    })?;
+    let plan = LayerPlan::build(&state.effects);
+    let mut applied = false;
+    let _ = projection::recompute_observing(state, obj, &plan, |_, fx, _| {
+        applied |= fx.id == change.id;
+    });
+    Some(applied)
+}
+
 /// Number of layers (CR 613.1 sublayers included).
 const LAYER_COUNT: usize = LAYERS.len();
 
@@ -501,6 +530,9 @@ fn applies(
     obj: &GameObject,
     projected: &Characteristics,
 ) -> bool {
+    if !state.object_in_range(fx.controller, obj.id) {
+        return false;
+    }
     if matches!(fx.filter, EffectFilter::ObjectIs(..)) && !fx.filter.names(obj) {
         return false;
     }

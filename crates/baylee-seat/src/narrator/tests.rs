@@ -286,6 +286,7 @@ const DECK: [&str; 8] = [
 pub(crate) fn context() -> GameContext {
     GameContext {
         same_deck: false,
+        sides_in_play: false,
         game_id: "golden".into(),
         seat: ME,
         seats: 2,
@@ -619,6 +620,7 @@ fn precon() -> GameContext {
     };
     GameContext {
         same_deck: false,
+        sides_in_play: false,
         game_id: "precon".into(),
         seats: 4,
         teams: vec![None; 4],
@@ -630,6 +632,21 @@ fn precon() -> GameContext {
 
 /// The prefix is a function of the game: the same bytes at every
 /// conversation, which is what a provider's cache keys on.
+#[test]
+fn only_a_game_type_with_sides_of_its_own_leaves_the_opponents_open() {
+    let mut context = context();
+    context.seats = 5;
+    context.teams = vec![None; 5];
+    let says = |context: &GameContext, side: &str| {
+        prefix(context, DeckText::Names)
+            .matches(&format!("is {side}."))
+            .count()
+    };
+    assert_eq!(says(&context, "an opponent"), 4);
+    context.sides_in_play = true;
+    assert_eq!(says(&context, "another player"), 4);
+}
+
 #[test]
 fn the_prefix_is_byte_stable_and_told_as_the_style_says() {
     let context = precon();
@@ -813,6 +830,63 @@ fn what_the_view_hides_the_message_does_not_say() {
 }
 
 #[test]
+fn emperor_prompt_names_the_protected_chair_and_reachable_seats() {
+    use baylee_core::ids::SeatSet;
+    let (mut view, log) = board();
+    let mut reach = [SeatSet::new(); 6];
+    reach[usize::from(view.seat.get())].insert(view.seat);
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::Emperor,
+        roles: None,
+        winners: SeatSet::new(),
+        final_traitor: None,
+        emperor: Some(baylee_view::EmperorTable {
+            limited: true,
+            choosing_defender: false,
+            reach,
+            adjacent: [SeatSet::new(); 6],
+            defender: None,
+            drawn: SeatSet::new(),
+        }),
+        division: None,
+    });
+    let pending = priority(&view);
+    let request = request(view, pending, log);
+    let mut narrator = Narrator::new(&request.context);
+    narrator.hear(&request.log);
+    let text = narrator.wake(&request, &[], None).text;
+    assert!(text.contains("Emperor. Protect"), "{text}");
+    assert!(text.contains("Your range this turn includes"), "{text}");
+    assert!(!text.contains("neighbours are neutral"));
+    let mut wide = request;
+    let emperor = PlayerId::new(1);
+    let mut view = ViewBuilder::new(6).with_awaiting(Some(1)).build();
+    view.seat = emperor;
+    view.active = emperor;
+    view.table = wide.view.table;
+    let ring = view.table.as_mut().unwrap().emperor.as_mut().unwrap();
+    ring.limited = false;
+    ring.choosing_defender = true;
+    ring.reach = [(0..6).map(PlayerId::new).collect(); 6];
+    wide.view = view;
+    wide.log = LogTail::default();
+    let context = Arc::make_mut(&mut wide.context);
+    context.seats = 6;
+    context.teams = vec![Some(1), Some(1), Some(1), Some(2), Some(2), Some(2)];
+    wide.pending = Pending::ChoosePlayer {
+        player: emperor,
+        options: vec![PlayerId::new(3), PlayerId::new(5)],
+    };
+    let text = Narrator::new(&wide.context).wake(&wide, &[], None).text;
+    assert!(
+        text.contains("Spells and abilities reach all seats"),
+        "{text}"
+    );
+    assert!(text.contains("Choose one adjacent opponent"), "{text}");
+    assert!(!text.contains("Your range this turn includes"));
+}
+
+#[test]
 fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() {
     use baylee_cards_dsl::{SpecialActionCost, SpecialActionTiming};
     use baylee_core::preset::{GameType, Role, TraitorTable};
@@ -820,7 +894,9 @@ fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() 
     let (mut view, log) = board();
     view.my_role = Some(Role::Traitor);
     view.table = Some(baylee_view::TableFacts {
+        division: None,
         final_traitor: None,
+        emperor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
             baron: PlayerId::new(1),
@@ -863,6 +939,42 @@ fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() 
 }
 
 #[test]
+fn hidden_teams_tell_the_model_only_face_up_teams_even_when_allowed_to_share() {
+    let (mut view, log) = board();
+    let mut teams = baylee_view::TeamTable {
+        sizes: [2, 1, 0, 0, 0, 0, 0, 0],
+        top_cards: 10,
+        ..Default::default()
+    };
+    let mut third = view.seats[1].clone();
+    third.player = PlayerId::new(2);
+    view.seats.push(third);
+    teams.revealed[1] = Some(1);
+    teams.revealed[2] = Some(2);
+    teams.sharing[0].insert(PlayerId::new(1));
+    view.table = Some(baylee_view::TableFacts {
+        division: Some(teams),
+        final_traitor: None,
+        game_type: baylee_core::preset::GameType::HiddenTeams,
+        roles: None,
+        winners: baylee_core::ids::SeatSet::new(),
+        emperor: None,
+    });
+    let pending = priority(&view);
+    let ask = request(view, pending, log);
+    let text = Narrator::new(&ask.context).wake(&ask, &[], None).text;
+    for words in [
+        "Hidden teams",
+        "P2 is on team 1.",
+        "P3 is on team 2.",
+        "Your opponents: P2, P3.",
+    ] {
+        assert!(text.contains(words), "{text}");
+    }
+    assert!(!text.contains("P1 is on team"));
+}
+
+#[test]
 fn star_calls_the_neighbour_neutral_and_the_opposite_players_opponents() {
     let (mut view, log) = board();
     for seat in 2..5 {
@@ -871,7 +983,9 @@ fn star_calls_the_neighbour_neutral_and_the_opposite_players_opponents() {
         view.seats.push(other);
     }
     view.table = Some(baylee_view::TableFacts {
+        division: None,
         final_traitor: None,
+        emperor: None,
         game_type: baylee_core::preset::GameType::Star,
         roles: None,
         winners: baylee_core::ids::SeatSet::new(),
@@ -3065,4 +3179,43 @@ fn an_answers_stops_carry_hard_stops_and_the_header_says_them() {
     );
     let plain = Stops::written(&["main1".into()], &[], &[], &[]);
     assert_eq!(plain.summary(), "stops: mine [main1], theirs []");
+}
+
+#[test]
+fn exert_names_the_attacker_and_the_cost_of_saying_yes() {
+    let (mut view, log) = board();
+    let dragon = card(93, "Glorybringer");
+    let attacker = dragon.id;
+    view.battlefield.push(dragon);
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::Exert { attacker },
+        source: None,
+    };
+    let request = request(view, pending, log);
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    assert!(
+        text.contains("Exert Glorybringer #93 as it attacks?"),
+        "{text}"
+    );
+    assert!(text.contains("next untap step"));
+    assert!(text.contains("attack without exerting"));
+}
+
+#[test]
+fn optional_search_explains_both_library_outcomes() {
+    let (view, log) = board();
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::SearchAndShuffle,
+        source: None,
+    };
+    let request = request(view, pending, log);
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    assert!(text.contains("search and then shuffle"));
+    assert!(text.contains("leave the library untouched"));
 }

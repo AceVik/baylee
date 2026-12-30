@@ -196,15 +196,13 @@ pub(crate) async fn create_game(
             preset.seats[0].controller = baylee_core::preset::SeatController::Open;
             preset.seats[1].controller = baylee_core::preset::SeatController::Ai(profile);
             state.art.warm(table_prints(&preset));
-            let mut seats = vec![lobby::LobbySeat::open(0), lobby::LobbySeat::open(1)];
+            let house = super::tables::house_seat(&deck, difficulty);
+            let mut seats = vec![lobby::LobbySeat::open(0), house];
             seats[0].account_id = Some(account_id.clone());
             seats[0].seat_token_hash = Some(auth::token_hash(&seat_token));
             seats[0].central_session.clone_from(&central_session);
             seats[0].deck_name = deck_name;
             seats[0].deck = Some(deck);
-            seats[1].kind = lobby::SeatKind::Ai;
-            seats[1].ai = Some(difficulty.to_string());
-            seats[1].deck_name = "Victory".to_string();
             let mut game = LobbyGame::playing(game_id.clone(), seats, preset, auth::now_secs());
             game.house_rules = house_rules;
             game.allow_spectators = body.allow_spectators.unwrap_or(true);
@@ -449,6 +447,9 @@ pub(crate) async fn join_game(
             && let (Some(guard), Some((_, deck))) = (&guard, &chosen)
         {
             guard.admit(deck)?;
+        }
+        if let Some((_, deck)) = &chosen {
+            super::game_types::check_deck(&game.setup, deck)?;
         }
         let seq = game.claim_seq();
         let free = |s: &&mut lobby::LobbySeat| s.kind == lobby::SeatKind::Human && !s.occupied();
@@ -872,6 +873,7 @@ pub(crate) async fn set_seat(
             if let Some(guard) = &guard {
                 guard.admit(&deck)?;
             }
+            super::game_types::check_deck(&game.setup, &deck)?;
             chair.give_deck(deck_name, deck);
             if game.setup.modes.same_deck {
                 game.reset_shared_ready();
@@ -1002,6 +1004,7 @@ pub(crate) async fn set_ready(
             && body.ready
             && let Some(deck) = &chair.deck
         {
+            super::game_types::check_deck(&game.setup, deck)?;
             state
                 .blocks
                 .check_stored(deck, time::OffsetDateTime::now_utc())?;

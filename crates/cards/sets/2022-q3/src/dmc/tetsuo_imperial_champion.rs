@@ -42,7 +42,7 @@ card!(
     scryfall_id = "51c523cd-78b0-438f-bba5-19160f648d5f",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tetsuo, Imperial Champion",
         mana_cost = mana!("{U}{B}{R}"),

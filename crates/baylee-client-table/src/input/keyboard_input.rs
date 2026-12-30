@@ -125,7 +125,9 @@ pub fn keyboard(
         *had_keyboard = duel.browser.is_typing();
         return;
     }
-    if tower_keys(fired, &mut typed, &mut duel, claims.focus.as_deref()) {
+    if tower_keys(fired, &mut typed, &mut duel, claims.focus.as_deref())
+        || plane_keys(fired, &mut duel)
+    {
         return;
     }
     // The arrangement menu, while it stands, has every key too (DESIGN-v8
@@ -189,19 +191,12 @@ pub fn keyboard(
     {
         return;
     }
-    if fired.quiet() {
+    if fired.quiet() || (duel.follow_settling && fired.has(Action::Confirm)) {
         return;
     }
     // The local invitation remains safe to accept while mats move.
     if fired.has(Action::Primary) && !duel.game_menu && duel.offer_to_watch() {
         menu_click(&mut duel, MenuAction::KeepWatching, false);
-        return;
-    }
-    // A table the follow switch is still moving drops the confirm key: the
-    // card under the finger moved, and the press was meant for the one that
-    // was there (DESIGN-v8 §1.1). Only the follow's moves — a switch or a
-    // chip the player pressed is theirs and governs nothing here.
-    if duel.follow_settling && fired.has(Action::Confirm) {
         return;
     }
     // And the same for a table tearing (the owner's of 07.10.2026): the
@@ -308,6 +303,18 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
     }
 }
 
+fn plane_keys(fired: Fired, duel: &mut Duel) -> bool {
+    if !duel.planes.open {
+        return false;
+    }
+    if fired.has(Action::Cancel) {
+        duel.planes.open = false;
+    } else if fired.has(Action::RollPlanarDie) {
+        crate::planeworld::roll_key(duel);
+    }
+    true
+}
+
 fn tower_keys(
     fired: Fired,
     typed: &mut MessageReader<KeyboardInput>,
@@ -386,6 +393,9 @@ pub(super) fn look_around(
     // question stands, so the key never folds the next one in advance.
     if fired.has(Action::FoldDecision) && crate::hud::sheet_asked(duel) {
         duel.fold_decision();
+    }
+    if fired.has(Action::RollPlanarDie) {
+        crate::planeworld::roll_key(duel);
     }
     // The rail: move the highlight here, toggle it with the primary key.
     if fired.has(Action::RailUp) {

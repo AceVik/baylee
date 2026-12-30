@@ -1,9 +1,9 @@
 ActPayLife = ファイレクシア・マナ：ライフを2点支払う
-PhyrexianToLife = マナで支払います。クリックすると代わりにライフを2点支払います。
-PhyrexianToMana = ライフ2点で支払います。クリックすると代わりにマナで支払います。
+PhyrexianToLife = マナで支払います。押すと代わりにライフを2点支払います。
+PhyrexianToMana = ライフ2点で支払います。押すと代わりにマナで支払います。
 PhyrexianNoLife = そのためのライフが足りません。
-PhyrexianShort = 未払いです：シンボルをクリックでライフ2点
-PhyrexianOpen = 未払いのシンボル：マナ、またはクリックでライフ2点
+PhyrexianShort = 未払いです：シンボルを押すとライフ2点
+PhyrexianOpen = 未払いのシンボル：マナ、または押してライフ2点
 PayLifeNow = 現在のライフ：{ $before }。ファイレクシア・マナ・シンボルはマナの代わりにライフ2点でも支払えます。
 PayLifeAfter = ライフ：現在{ $before }、支払い後{ $after }
 PayLifeLast = 最後のライフを支払います：ゲームに敗北します

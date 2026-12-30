@@ -208,6 +208,8 @@ pub struct MenuButton {
 /// What a menu button does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuAction {
+    /// Share a hand or answer a request through the host.
+    ShareHand(baylee_view::SeatSetting),
     /// Open or close this duel's independent run equipment drawer.
     ToggleTowerItems,
     /// Inspect the ordinary legal ability choices for an owned run source.
@@ -224,6 +226,10 @@ pub enum MenuAction {
     ToggleGameMenu,
     /// Open or dismiss the temporary-action sheet.
     ToggleGrantedActions,
+    /// Read the face-up plane and the last three rolls.
+    TogglePlane,
+    /// Take the displayed offer only while its price and source still match.
+    RollPlanarDie(ObjectId, u32),
     /// Select an exact temporary offer, without paying.
     PickGranted(baylee_core::ids::GrantedActionId),
     /// Confirm one selected temporary action.
@@ -1649,6 +1655,7 @@ pub struct CardMotion<'w> {
 type SheetToRead = Or<(
     With<revealed::RevealSheet>,
     With<dungeonmap::sheet::DungeonSheet>,
+    With<planeplate::Plate>,
     With<administrator::HandsDock>,
 )>;
 
@@ -1863,6 +1870,7 @@ pub mod peeks;
 mod preview_keys;
 pub use preview_keys::shift_keycap;
 pub mod administrator;
+pub(crate) mod planeplate;
 pub mod rail;
 pub mod recallnote;
 pub mod revealed;

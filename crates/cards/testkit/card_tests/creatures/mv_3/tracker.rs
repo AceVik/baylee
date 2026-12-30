@@ -128,3 +128,8 @@ fn tracker_deals_damage_equal_to_its_current_power() {
         "and the Giant's 3 comes back"
     );
 }
+
+#[test]
+fn tracker_deals_after_departure() {
+    baylee_card_testkit::card_tests::departure::deal(tracker());
+}

@@ -8,11 +8,14 @@ const SEEN: &str = "draft-seen.json";
 const DECK: &str = "draft-deck.json";
 
 pub(super) fn known() -> Option<(String, usize)> {
-    serde_json::from_str(&store::read_named(SEEN)?).ok()
+    crate::settings::document(SEEN).ok().flatten()
 }
 
 pub(super) fn keep(id: &str, seen: usize) {
-    if known().is_some_and(|(kept, n)| kept == id && n == seen) {
+    let Ok(previous) = crate::settings::document::<(String, usize)>(SEEN) else {
+        return;
+    };
+    if previous.is_some_and(|(kept, n)| kept == id && n == seen) {
         return;
     }
     if let Ok(text) = serde_json::to_string(&(id, seen)) {
@@ -22,13 +25,14 @@ pub(super) fn keep(id: &str, seen: usize) {
 
 /// The deck that was being built in the draft `id`, card by card.
 pub(super) fn deck(id: &str) -> Option<Vec<CardIndex>> {
-    let (kept, main): (String, Vec<CardIndex>) =
-        serde_json::from_str(&store::read_named(DECK)?).ok()?;
+    let (kept, main): (String, Vec<CardIndex>) = crate::settings::document(DECK).ok().flatten()?;
     (kept == id).then_some(main)
 }
 
 pub(super) fn keep_deck(id: &str, main: &[CardIndex]) {
-    if let Ok(text) = serde_json::to_string(&(id, main)) {
+    if crate::settings::document::<(String, Vec<CardIndex>)>(DECK).is_ok()
+        && let Ok(text) = serde_json::to_string(&(id, main))
+    {
         store::write_named(DECK, &text);
     }
 }

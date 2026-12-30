@@ -5170,3 +5170,76 @@ pub fn survival_after_departure(card: CardIndex) {
         assert_eq!(resolved, Some(revision >= 9), "{:?}", e.pending());
     }
 }
+
+/// CR 508.1g and 701.43. Give both the graveyard and battlefield triggers
+/// a legal target. Declining must leave no ability to respond to.
+#[track_caller]
+pub fn exert_as_attacker(card: CardIndex) {
+    use super::legends_kit as lk;
+    use baylee_core::{generated::index::GRIZZLY_BEARS, preset::RULES_REVISION};
+    use baylee_engine::event::GameEvent;
+
+    for (revision, exert) in [(8, true), (RULES_REVISION, false), (RULES_REVISION, true)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[card],
+            &[GRIZZLY_BEARS],
+            &[GRIZZLY_BEARS],
+            &[],
+        );
+        let buried = lk::into_graveyard(&mut e, lk::P0, GRIZZLY_BEARS);
+        let bear = lk::obj(&e, lk::P1, GRIZZLY_BEARS);
+        let attacker = lk::obj(&e, lk::P0, card);
+        assert!(lk::attackers_offered(&mut e).contains(&attacker));
+        e.apply(
+            lk::P0,
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(attacker, Defender::Player(lk::P1))],
+            },
+        )
+        .unwrap();
+        let stack = e.state.zones.list(ZoneLocation::Stack);
+        if revision == 8 {
+            assert_eq!(stack.len(), 1);
+            assert!(matches!(e.pending(), Pending::Priority { .. }));
+            lk::go_on(&mut e);
+        } else {
+            assert!(stack.is_empty(), "exertion is an attack cost");
+            assert!(!lk::tapped(&e, attacker));
+        }
+        assert!(
+            matches!(e.pending(), Pending::YesNo { player: lk::P0, .. }),
+            "{:?}",
+            e.pending()
+        );
+        e.apply(lk::P0, PlayerAction::YesNo(exert)).unwrap();
+        assert_eq!(
+            e.journal()
+                .entries()
+                .iter()
+                .filter(|entry| matches!(entry.event,
+            GameEvent::PermanentExerted {object, player: lk::P0, ..} if object == attacker))
+                .count(),
+            usize::from(exert)
+        );
+        assert!(lk::tapped(&e, attacker));
+        if let Pending::ChooseTargets { options, .. } = e.pending() {
+            assert!(exert);
+            let target = [buried, bear, attacker]
+                .into_iter()
+                .find(|id| options.contains(id))
+                .unwrap();
+            lk::aim(&mut e, &[target], &[]);
+        }
+        let stack = e.state.zones.list(ZoneLocation::Stack);
+        assert_eq!(stack.len(), usize::from(exert), "{:?}", e.pending());
+        if let Some(&trigger) = stack.first() {
+            assert_eq!(
+                e.state.object(trigger).unwrap().ability.unwrap().source,
+                attacker
+            );
+            assert!(matches!(e.pending(), Pending::Priority { .. }));
+        }
+    }
+}

@@ -125,13 +125,14 @@ fn the_reason_never_takes_a_side() {
 /// Every way out of a game, so a new `LossCause` cannot go unsaid: the
 /// `match` below stops compiling when one is added, and the list is what
 /// the tests walk.
-const CAUSES: [LossCause; 6] = [
+const CAUSES: [LossCause; 7] = [
     LossCause::Life,
     LossCause::EmptyDraw,
     LossCause::Poison,
     LossCause::CommanderDamage,
     LossCause::Conceded,
     LossCause::Effect,
+    LossCause::Emperor,
 ];
 
 const fn listed(cause: LossCause) -> usize {
@@ -142,6 +143,7 @@ const fn listed(cause: LossCause) -> usize {
         LossCause::CommanderDamage => 3,
         LossCause::Conceded => 4,
         LossCause::Effect => 5,
+        LossCause::Emperor => 6,
     }
 }
 

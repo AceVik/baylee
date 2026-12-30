@@ -14,6 +14,10 @@ pub(super) use draw::{editor, prompt};
 pub(in crate::lobby) use host::confirm;
 
 impl State {
+    pub(in crate::lobby) fn found_name(&self, at: usize) -> Option<&str> {
+        self.found.get(at).map(|(_, name)| name.as_str())
+    }
+
     pub(super) fn host_mode(&self) -> bool {
         self.mode == Mode::Host
     }

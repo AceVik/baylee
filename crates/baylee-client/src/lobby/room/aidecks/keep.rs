@@ -34,10 +34,10 @@ impl Memory {
     /// What this device keeps. What of it does not read is put aside before
     /// the next choice writes the file again.
     pub(super) fn load() -> Self {
-        let Some(text) = store::read_named(FILE) else {
+        let Ok(Some(value)) = crate::settings::document::<serde_json::Value>(FILE) else {
             return Self::default();
         };
-        let (memory, whole) = Self::read(&text);
+        let (memory, whole) = Self::read(&value.to_string());
         if !whole {
             store::set_aside(FILE);
             memory.save();
@@ -72,7 +72,9 @@ impl Memory {
     }
 
     fn save(&self) {
-        if let Ok(text) = serde_json::to_string(self) {
+        if crate::settings::document::<Self>(FILE).is_ok()
+            && let Ok(text) = serde_json::to_string(self)
+        {
             store::write_named(FILE, &text);
         }
     }

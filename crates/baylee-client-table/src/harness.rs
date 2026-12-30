@@ -13,3 +13,13 @@
 pub fn passive() -> bool {
     std::env::var("BAYLEE_DEV_PASSIVE").is_ok_and(|v| v == "1")
 }
+
+/// Offline reviews use only local card pictures and the compiled card text.
+pub fn offline_pictures() -> bool {
+    passive() && (std::env::var_os("BAYLEE_DEV_WORLDS").is_some() || plane_port().is_some())
+}
+
+/// Only a passive harness may substitute a loopback copy of the public files.
+pub(crate) fn plane_port() -> Option<u16> {
+    passive().then(|| std::env::var("BAYLEE_DEV_PLANE_PORT").ok()?.parse().ok())?
+}

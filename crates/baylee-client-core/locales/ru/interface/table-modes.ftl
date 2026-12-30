@@ -1,7 +1,6 @@
-# Planechase, lane D: translate what follows; it is still English.
-
-ModeRow = Modes
+ModeRow = Режимы
 ModePlanechase = Planechase
 ModeFiveLands = Пять земель
 ModePlanes2009 = Миры: 2009
-ModeUnknownHost = This gateway cannot host the chosen modes.
+ModeUnknownHost = Этот шлюз не поддерживает выбранные режимы.
+PlaneDeck = Колода миров · { $number }

@@ -14,21 +14,28 @@ fn a_special_game_type_is_preserved_in_a_complete_engine_order() {
 }
 
 #[test]
-fn traitor_never_broadcasts_a_seats_private_reasoning() {
-    let mut preset = duel(60);
-    preset.seats.resize(5, preset.seats[1].clone());
-    preset.house_rules.game_type = Some(baylee_core::preset::SpecialGameType::Traitor(
-        baylee_core::preset::TraitorSettings::default(),
-    ));
-    let mut runner = EngineRunner::new();
-    setup(&mut runner, &preset);
-    assert!(runner.session().unwrap().state().traitor_table().is_some());
-    runner.attached.push(1);
-    assert!(
-        runner
-            .reasoning(baylee_core::ids::PlayerId::new(0), v1::AiLog::default())
-            .is_empty()
-    );
+fn traitor_and_hidden_teams_never_broadcast_a_seats_private_reasoning() {
+    use baylee_core::preset::{HiddenTeamsSettings, SpecialGameType, TraitorSettings};
+    for kind in [
+        SpecialGameType::Traitor(TraitorSettings::default()),
+        SpecialGameType::HiddenTeams(HiddenTeamsSettings {
+            sizes: vec![2, 3],
+            top_cards: 8,
+        }),
+    ] {
+        let mut preset = duel(60);
+        preset.seats.resize(5, preset.seats[1].clone());
+        preset.house_rules.game_type = Some(kind);
+        let mut runner = EngineRunner::new();
+        setup(&mut runner, &preset);
+        assert!(runner.session().unwrap().state().has_variant());
+        runner.attached.push(1);
+        assert!(
+            runner
+                .reasoning(baylee_core::ids::PlayerId::new(0), v1::AiLog::default())
+                .is_empty()
+        );
+    }
 }
 
 #[test]

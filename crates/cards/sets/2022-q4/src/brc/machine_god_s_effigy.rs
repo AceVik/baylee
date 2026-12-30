@@ -24,8 +24,7 @@ card!(
         AbilityDef::CopyOnEnter {
             target: TargetSpec::Object(&Filter::CREATURE),
             mods: &[
-                CopyMod::AddType(TypeSet::ARTIFACT),
-                CopyMod::RemoveType(TypeSet::CREATURE),
+                CopyMod::SetTypes(TypeSet::ARTIFACT),
                 // "…and it has '{T}: Add {U}.'" (CR 707.9a). The copy takes
                 // away the printed one below (CR 707.2); this is the one the
                 // copy keeps.

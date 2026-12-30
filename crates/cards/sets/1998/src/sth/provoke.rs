@@ -24,7 +24,7 @@ card!(
         &[
             Effect::UntapTarget,
             Effect::ModifyTargets {
-                modifier: Modifier::BlocksEachAttackerIfAble,
+                modifier: Modifier::MustBlock,
                 duration: Duration::UntilEndOfTurn,
             },
             Effect::draw(1),

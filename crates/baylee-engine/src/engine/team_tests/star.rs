@@ -54,8 +54,8 @@ pub(super) fn rule(game: &mut Game, controller: PlayerId, modifier: Modifier) {
     });
 }
 
-pub(super) fn resolve_as(game: &mut Game, controller: PlayerId, effects: Vec<Effect>) {
-    let mut resolution = Resolution {
+pub(super) fn resolution(controller: PlayerId, effects: Vec<Effect>) -> Resolution {
+    Resolution {
         source: ObjectId::NO_SOURCE,
         on_stack: ObjectId::NO_SOURCE,
         controller,
@@ -80,7 +80,11 @@ pub(super) fn resolve_as(game: &mut Game, controller: PlayerId, effects: Vec<Eff
         draw_watch: None,
         this_way_from: None,
         coin_stake: None,
-    };
+    }
+}
+
+pub(super) fn resolve_as(game: &mut Game, controller: PlayerId, effects: Vec<Effect>) {
+    let mut resolution = resolution(controller, effects);
     assert!(matches!(
         resolve::run(&mut game.state, &mut resolution),
         Flow::Complete

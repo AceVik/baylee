@@ -53,8 +53,23 @@ impl Draft {
     }
 }
 
-// Planechase, lane D: `GrantedActionKind::RollPlanarDie` has its button on the
-// plane's plate and is left out of the menu these drafts belong to.
+/// The roll has a control on the plane. Keep the menu's digits, focus and
+/// confirmation on exactly the same list, wherever the roll occurs in it.
+#[must_use]
+pub fn menu(offers: &[GrantedActionOffer]) -> std::borrow::Cow<'_, [GrantedActionOffer]> {
+    let Some(at) = offers.iter().position(crate::planeworld::is_roll) else {
+        return offers.into();
+    };
+    if at + 1 == offers.len() {
+        return (&offers[..at]).into();
+    }
+    offers
+        .iter()
+        .filter(|o| !crate::planeworld::is_roll(o))
+        .cloned()
+        .collect::<Vec<_>>()
+        .into()
+}
 
 /// Describe cancellation of one obligation, including its strict payment deadline.
 #[must_use]

@@ -272,6 +272,61 @@ fn from_deal_to_reveal_only_the_swapped_players_and_the_administrator_can_tell()
 }
 
 #[test]
+fn the_forced_action_replays_after_a_restart_at_the_first_priority() {
+    let mut setup = preset();
+    setup.house_rules.rules_revision = baylee_core::preset::RULES_REVISION;
+    for seat in &mut setup.seats {
+        let creature = seat
+            .deck
+            .iter()
+            .find(|c| c.card == baylee_core::generated::index::BALEFUL_STRIX)
+            .unwrap();
+        seat.starting_battlefield.push(*creature);
+    }
+    let mut game = Session::new_recorded(&setup, crate::record::this_build()).unwrap();
+    while let Pending::Mulligan { player, .. } = *game.pending() {
+        game.act(player, PlayerAction::MulliganKeep).unwrap();
+    }
+    let baron = game.state().traitor_table().unwrap().baron;
+    game.act(baron, PlayerAction::Concede).unwrap();
+    let traitor = game.state().traitor_table().unwrap().revealed.unwrap();
+    while game.pending().asked() != Some(traitor) {
+        let player = game.pending().asked().unwrap();
+        game.act(
+            player,
+            baylee_engine::choice::timeout_answer(game.pending()).unwrap(),
+        )
+        .unwrap();
+    }
+    let mut bytes = game.take_record();
+    let mut game = Session::resume_recorded(&bytes).unwrap();
+    let Pending::Priority { legal, .. } = game.pending() else {
+        panic!("no priority")
+    };
+    let id = legal
+        .granted_actions
+        .iter()
+        .find(|g| matches!(g.effect, GrantedActionKind::ForcedTraitor { .. }))
+        .unwrap()
+        .id;
+    game.act(traitor, PlayerAction::TakeGrantedAction { id })
+        .unwrap();
+    assert!(
+        matches!(game.pending(), Pending::Priority { legal, .. } if !legal.forced_traitor_action())
+    );
+    for seat in (0..5)
+        .map(PlayerId::new)
+        .filter(|p| ![baron, traitor].contains(p))
+    {
+        game.act(seat, PlayerAction::Concede).unwrap();
+    }
+    bytes.extend(game.take_record());
+    let replay = crate::record::replay_exact(&bytes).unwrap();
+    assert!(replay.ended);
+    assert_eq!(replay.engine.snapshot_hash(), game.snapshot_hash());
+}
+
+#[test]
 fn a_draw_shows_the_unplayed_card_only_in_the_last_frame() {
     use crate::replay::{Perspective, Verify, project};
     use baylee_protocol::v1::envelope::Msg;

@@ -75,6 +75,7 @@ mod spirit_flare;
 mod storm_seeker;
 mod sudden_impact;
 mod sudden_strength;
+mod surging_aether;
 mod temporary_insanity;
 mod thwart;
 mod turnabout;

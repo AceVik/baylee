@@ -474,6 +474,15 @@ impl Builder<'_, '_> {
                         format!("QUESTION: Choose a player for {what}: \"{sentence}\"")
                     }
                     Some((what, None)) => format!("QUESTION: Choose a player for {what}."),
+                    None if self
+                        .table
+                        .view
+                        .table
+                        .and_then(|t| t.emperor)
+                        .is_some_and(|ring| ring.choosing_defender) =>
+                    {
+                        "QUESTION: Choose one adjacent opponent to attack this combat.".into()
+                    }
                     None => "QUESTION: Choose a player.".into(),
                 };
                 self.line(question);
@@ -907,6 +916,15 @@ impl Builder<'_, '_> {
         use baylee_cards_dsl::SpecialActionCost;
         use baylee_engine::choice::GrantedActionKind;
         for offer in &legal.granted_actions {
+            if let GrantedActionKind::ForcedTraitor { choice, counter } = offer.effect {
+                let verb = if counter { "Counter" } else { "Destroy" };
+                self.offer(
+                    format!("{verb} {}. Your forced reveal grants one action. Passing priority forfeits it. Nobody can respond.", self.table.named(choice.object)),
+                    Act::Now(PlayerAction::TakeGrantedAction { id: offer.id }),
+                    None,
+                );
+                continue;
+            }
             if let GrantedActionKind::RevealTraitor { choice, counter } = offer.effect {
                 let effect = choice.map_or_else(String::new, |object| {
                     let verb = if counter { "counter" } else { "destroy" };
@@ -984,7 +1002,8 @@ impl Builder<'_, '_> {
                     self.offer(label, act, None);
                     continue;
                 }
-                GrantedActionKind::RevealTraitor { .. } => unreachable!("handled above"),
+                GrantedActionKind::RevealTraitor { .. }
+                | GrantedActionKind::ForcedTraitor { .. } => unreachable!("handled above"),
             };
             self.offer(
                 format!("{deadline} — {cost}: {effect} (one use)"),
@@ -1605,6 +1624,9 @@ impl Builder<'_, '_> {
         use baylee_engine::choice::{
             PLOT_CARD, PREPARED_CAST, TURN_FACE_UP, door_to_unlock, granted_slot,
         };
+        if index == baylee_engine::choice::DEPLOY_CREATURE {
+            return "Deploy — tap to give this creature to a target teammate".into();
+        }
         let table = self.table;
         let named = table.named(source);
         if let Some(slot) = granted_slot(index) {

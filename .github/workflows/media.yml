@@ -8,6 +8,7 @@ on:
     paths:
       - media/revision
       - media/approved.sha256
+      - media/planes.tsv
       - 'crates/baylee-client-table/src/vista/loops/*.avif'
       - 'crates/baylee-client-table/src/vista/loops/*.mp4'
   workflow_dispatch:
@@ -41,6 +42,9 @@ jobs:
       - name: Authenticate current branch and refuse rollback or revision reuse
         id: plan
         run: target/tools/media-deploy >> "$GITHUB_OUTPUT"
+      - name: Check every public plane at its serving URL before signing
+        if: steps.plan.outputs.publish == 'true'
+        run: cargo tools planes online
       - if: steps.plan.outputs.publish == 'true'
         id: hash
         shell: bash
@@ -124,7 +128,7 @@ jobs:
       - if: needs.build.outputs.parent != ''
         run: git read-tree HEAD
       - working-directory: prepared
-        run: git --git-dir=../.git --work-tree=. add -f -- *.avif *.mp4 catalog.bin
+        run: git --git-dir=../.git --work-tree=. add -f -- *.avif *.mp4 catalog.bin catalog-v2.bin
       - run: git -c 'user.name=github-actions[bot]' -c 'user.email=41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Publish public Baylee media for $GITHUB_SHA"
       # A concurrent update makes this ordinary fast-forward push fail.
       - name: Publish media-v1

@@ -29,6 +29,7 @@ fn cavalry_master_grants_second_flanking_to_other_flankers() {
     // kill the 2/2 Bear before combat damage!
     let _ = lk::attack(&mut e, &[knight, master]);
     lk::block(&mut e, &[(bear, knight)]);
+    assert_eq!(e.state().zones.list(ZoneLocation::Stack).len(), 2);
     lk::through_combat(&mut e);
 
     assert!(in_graveyard(&e, lk::P1, grizzly_bears()).is_some());

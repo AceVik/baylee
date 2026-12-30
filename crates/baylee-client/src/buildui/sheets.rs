@@ -27,6 +27,7 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
     let sell_label: String;
     let mut items: Vec<MenuItem<'_, (Press, Stop)>> = Vec::new();
     let item = |text: &'static str, press: BuildPress| MenuItem {
+        glyph: None,
         text,
         keys: None,
         destructive: false,
@@ -44,6 +45,7 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
                     && env.state.can_use_deck_history()
                 {
                     items.push(MenuItem {
+                        glyph: None,
                         text: Phrase::DeckHistory.text(lang),
                         keys: None,
                         destructive: false,
@@ -56,12 +58,14 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
             }
             if !deck.entries(Zone::Main).is_empty() || !deck.entries(Zone::Side).is_empty() {
                 items.push(MenuItem {
+                    glyph: None,
                     destructive: true,
                     ..item(Phrase::BuildEmptyDeck.text(lang), BuildPress::ClearDeck)
                 });
             }
             if deck.editing().is_some() || env.state.deck_save_out() {
                 items.push(MenuItem {
+                    glyph: None,
                     destructive: true,
                     ..item(Phrase::Delete.text(lang), BuildPress::DeleteBuildDeck)
                 });
@@ -71,6 +75,7 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
             for g in Grouping::ALL {
                 let active = env.ui().grouping == g;
                 items.push(MenuItem {
+                    glyph: None,
                     text: g.label().text(lang),
                     keys: active.then_some("\u{2713}"),
                     destructive: false,
@@ -82,6 +87,7 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
             for s in Sort::ALL {
                 let active = deck.sort() == s;
                 items.push(MenuItem {
+                    glyph: None,
                     text: s.label().text(lang),
                     keys: active.then_some("\u{2713}"),
                     destructive: false,
@@ -117,6 +123,7 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
                 let global_fav_label = Phrase::BuildCardFavGlobalItem.text(lang);
                 if deck.limited().is_none() {
                     items.push(MenuItem {
+                        glyph: None,
                         text: deck_fav_label,
                         keys: is_deck_fav.then_some("\u{2713}"),
                         destructive: false,
@@ -127,6 +134,7 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
                     });
                 }
                 items.push(MenuItem {
+                    glyph: None,
                     text: global_fav_label,
                     keys: is_global_fav.then_some("\u{2713}"),
                     destructive: false,
@@ -140,6 +148,7 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
                 {
                     sell_label = Phrase::EchoesSellCardBtn.fill(lang, &[&gold.to_string()]);
                     items.push(MenuItem {
+                        glyph: None,
                         text: &sell_label,
                         keys: None,
                         destructive: true,
@@ -185,6 +194,7 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
                     let global_fav_label = Phrase::BuildCardFavGlobalItem.text(lang);
                     if deck.limited().is_none() {
                         items.push(MenuItem {
+                            glyph: None,
                             text: deck_fav_label,
                             keys: is_deck_fav.then_some("\u{2713}"),
                             destructive: false,
@@ -195,6 +205,7 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
                         });
                     }
                     items.push(MenuItem {
+                        glyph: None,
                         text: global_fav_label,
                         keys: is_global_fav.then_some("\u{2713}"),
                         destructive: false,
@@ -206,6 +217,7 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
                 }
             }
             items.push(MenuItem {
+                glyph: None,
                 destructive: true,
                 ..item(Phrase::BuildRemoveAll.text(lang), BuildPress::RemoveAll(at))
             });

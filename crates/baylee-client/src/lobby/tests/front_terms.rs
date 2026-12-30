@@ -256,6 +256,35 @@ fn the_foot_gives_each_answer_its_own_width_and_sets_decline_apart() {
     assert_ne!(holder("accept"), holder("decline"), "Decline stands apart");
 }
 
+#[test]
+fn accepting_the_terms_retries_a_refused_house_shelf() {
+    use baylee_client_core::lobby::library;
+    let mut app = signed_in_stale(false, "Terms");
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.browse_house().unwrap();
+        state
+            .lobby
+            .apply(LobbyEvent::Library(library::Reply::Failed(
+                "terms not accepted".into(),
+            )));
+        assert!(state.lobby.library().error.is_some());
+    }
+    press_key(&mut app, KeyCode::End, Key::End, &[]);
+    press_key(&mut app, KeyCode::Enter, Key::Enter, &[]);
+    app.world_mut().resource_mut::<LobbyState>().server = Some(Box::new(|request| {
+        assert!(matches!(
+            request,
+            LobbyRequest::Library(library::Request::House)
+        ));
+        LobbyEvent::Library(library::Reply::House(Vec::new()))
+    }));
+    post(&mut app, Reply::Terms(TermsReply::Accepted("v1".into())));
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.terms.up());
+    assert!(state.lobby.library().error.is_none());
+}
+
 /// Accept waits for the end; End (with focus on the text) reaches it, and
 /// the gateway's answer closes the sheet and keeps the device's copy.
 #[test]
@@ -691,7 +720,7 @@ fn a_move_that_fails_after_central_terms_ends_the_central_sign_in() {
     assert!(!state.central_admitting() && state.lobby.token().is_none());
     assert!(jobs.try_recv().is_err(), "no gateway entered");
     let words = drawn(&mut app);
-    assert!(words.contains(Phrase::CentralSignInFailed.text(Lang::En)));
+    assert!(words.contains(Phrase::CentralMoveFailed.text(Lang::En)));
 }
 
 fn terms_layout_app() -> (App, UiFonts) {

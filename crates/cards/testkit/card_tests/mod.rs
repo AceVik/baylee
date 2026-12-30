@@ -29,13 +29,20 @@
 
 pub mod aura_kit;
 pub mod battle_damage_kit;
+pub mod blocking_rule;
 pub mod dealt_damage;
+pub mod departure;
 pub mod draw_kit;
+pub mod grants;
+pub mod investigations;
 pub mod island_cost_kit;
 pub mod legends_ids;
 pub mod legends_kit;
 pub mod licid_kit;
+pub mod search_consent;
 pub mod seer_kit;
+pub mod simultaneous;
+pub mod spent;
 pub mod zones2_kit;
 
 pub use super::testkit::*;

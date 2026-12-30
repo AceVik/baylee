@@ -373,11 +373,7 @@ pub(super) fn poll(
                     }
                     let deleted = matches!(event, LobbyEvent::AccountDeleted);
                     let guest_deleted = deleted && state.lobby.guest();
-                    let teams_refreshed =
-                        state.team_batch.is_some() && matches!(event, LobbyEvent::Games(_));
-                    if matches!(event, LobbyEvent::Failed(_)) {
-                        state.team_batch = None;
-                    }
+                    let teams = room::teams::answer(&event);
                     let said = room::assist::said(&event);
                     let next = state.lobby.apply(event);
                     room::assist::heard(&mut state, said);
@@ -427,8 +423,8 @@ pub(super) fn poll(
                     // The Create-table sheet's rules, once its room is open.
                     let setup = state.lobby.take_pending_setup();
                     dispatch(&mut state, &mailbox, setup);
-                    if teams_refreshed {
-                        super::room::teams::advance(&mut state, &mailbox);
+                    if let Some(answer) = teams {
+                        room::teams::answered(&mut state, &mailbox, answer);
                     }
                 }
                 Reply::Replays(page) => super::replays::online_page(&mut state, &page),
@@ -783,6 +779,9 @@ pub(super) fn softkeys(
     mailbox: Res<Mailbox>,
     mut epoch: Local<u64>,
     mut build_epoch: Local<u64>,
+    // The keyboard's own key sent the form, which asks for its other field now
+    // or has emptied this one: the player types on without a tap.
+    mut led_on: Local<bool>,
     #[cfg(any(target_os = "android", target_os = "ios"))] mut owner: Local<Option<Press>>,
     #[cfg(any(target_os = "android", target_os = "ios"))] touches: Res<Touches>,
     #[cfg(any(target_os = "android", target_os = "ios"))] mouse: Res<ButtonInput<MouseButton>>,
@@ -812,7 +811,7 @@ pub(super) fn softkeys(
         } else {
             Press::Shared(SharedPress::Focus(state.lobby.focus()))
         };
-        let tapped = request == Some(target);
+        let tapped = std::mem::take(&mut *led_on) || request == Some(target);
         if tapped {
             *owner = Some(target);
         } else if owner.is_some()
@@ -864,7 +863,9 @@ pub(super) fn softkeys(
             keys.open(builder.focus().kind(), builder.focused_text());
             return;
         }
-        for key in keys.drain() {
+        let came = keys.drain();
+        let typed = !came.is_empty();
+        for key in came {
             match key {
                 SoftKey::Text {
                     value,
@@ -900,10 +901,11 @@ pub(super) fn softkeys(
                 }
                 SoftKey::Dismiss => {
                     state.lobby.builder_mut().picker_close_sets();
-                    keys.close();
+                    keys.put_away();
                 }
             }
         }
+        keys.follow(state.lobby.builder().focused_text(), typed);
         return;
     }
     *build_epoch = state.lobby.builder().focus_epoch();
@@ -944,7 +946,9 @@ pub(super) fn softkeys(
         keys.drain();
         return;
     }
-    for key in keys.drain() {
+    let came = keys.drain();
+    let typed = !came.is_empty();
+    for key in came {
         match key {
             // The element's caret comes with it: the browser is the authority
             // on where the next character goes, and this client draws that
@@ -973,14 +977,17 @@ pub(super) fn softkeys(
                     keys.close();
                     continue;
                 }
+                let placed = state.lobby.focus_epoch();
                 submit(&mut state, &mut prefs, &mailbox);
+                *led_on = state.lobby.focus_epoch() != placed;
             }
             // Escape is "put the keyboard away", never "send the form": a
             // password field that signed you in on the key you pressed to
             // back out of it would be the worst possible reading.
-            SoftKey::Dismiss => keys.close(),
+            SoftKey::Dismiss => keys.put_away(),
         }
     }
+    keys.follow(state.lobby.field(state.lobby.focus()), typed);
 }
 
 /// A touch keyboard's action key in a field of the lobby: what Enter does.

@@ -267,8 +267,14 @@ fn pose_facing(
     // density probe and the tiny-overview fallback — describe one rectangle.
     if matches!(panel, Panel::Identity) {
         let top = hand_top(duel, lens);
-        return plate_on(layout, lens, player, (step, top))
-            .map(|(at, tilt, scale)| (at, tilt, scale, slot.facing.cos() < 0.0));
+        return clearance::plate_placed(
+            layout,
+            lens,
+            player,
+            (step, top),
+            duel.emperor().is_some(),
+        )
+        .map(|(at, tilt, scale)| (at, tilt, scale, slot.facing.cos() < 0.0));
     }
     if let Panel::Emblems { width, height } = panel {
         let top = hand_top(duel, lens);
@@ -392,7 +398,7 @@ pub fn plate_on(
     player: PlayerId,
     (step, hand_top): (f32, f32),
 ) -> Option<(Vec2, f32, f32)> {
-    clearance::plate_placed(layout, lens, player, (step, hand_top))
+    clearance::plate_placed(layout, lens, player, (step, hand_top), false)
 }
 
 mod clearance;
@@ -790,12 +796,13 @@ pub(super) fn spawn(
     roles: (SeatRole, Option<baylee_core::preset::Role>),
     ai: Option<crate::participant_names::AiSign<'_>>,
     compact: bool,
+    attackable: bool,
     orders: &PhaseOrders,
     fonts: &UiFonts,
     emblem_art: &mut EmblemArt<'_>,
 ) {
     spawn_identity(
-        commands, root, lang, reader, view, statics, seat, roles, ai, fonts, compact,
+        commands, root, lang, reader, view, statics, seat, roles, ai, fonts, compact, attackable,
     );
     spawn_emblems(commands, root, lang, view, statics, seat, fonts, emblem_art);
     spawn_phases(commands, root, lang, view, seat, orders, fonts);
@@ -1085,13 +1092,15 @@ fn spawn_identity(
     ai: Option<crate::participant_names::AiSign<'_>>,
     fonts: &UiFonts,
     compact: bool,
+    attackable: bool,
 ) {
     let Some(plate) = SeatPlate::of(view, seat.player) else {
         return;
     };
     let size = PLATE_SIZE;
     let called = super::called(lang, reader, statics, seat.player, role);
-    let labelled = super::with_role(lang, called.clone(), card);
+    let labelled = super::with_role(lang, called.clone(), card, view, seat.player);
+    let labelled = super::emperor_hint(view, reader, lang, seat.player, labelled);
     let identity = frame(commands, root, seat.player, Panel::Identity);
     commands.entity(identity).insert((
         PlateTab {
@@ -1132,17 +1141,21 @@ fn spawn_identity(
     } else {
         palette::LEDGE_SOFT
     };
-    let socket = crate::rank_art::table::portrait_socket(
-        commands,
-        fonts,
-        seat.player,
-        crate::hud::ledge::players::portrait_of(statics, seat.player)
-            .filter(|_| ai.is_none())
-            .as_deref(),
-        SOCKET,
-        lost || away,
-        ai.map_or(glyph::PERSON, |ai| crate::aibadge::glyph(ai.kind)),
-    );
+    let socket = if view.table.and_then(|table| table.emperor).is_some() {
+        formation_badge(commands, fonts, view.seat, seat.player, lost)
+    } else {
+        crate::rank_art::table::portrait_socket(
+            commands,
+            fonts,
+            seat.player,
+            crate::hud::ledge::players::portrait_of(statics, seat.player)
+                .filter(|_| ai.is_none())
+                .as_deref(),
+            SOCKET,
+            lost || away,
+            ai.map_or(glyph::PERSON, |ai| crate::aibadge::glyph(ai.kind)),
+        )
+    };
     let edge = commands
         .spawn((
             Node {
@@ -1210,6 +1223,86 @@ fn spawn_identity(
     commands.entity(identity).insert(pool);
     crate::rank_art::table::surface(commands, identity, seat.player, SOCKET, 0.);
     top_lines(commands, identity, seat.player);
+    if attackable {
+        attack_mark(commands, fonts, identity);
+    }
+}
+
+// Keep the role in the portrait socket, clear of the monarch's own
+// crown beside the name. The two shields match their emperor's field.
+fn formation_badge(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    viewer: PlayerId,
+    player: PlayerId,
+    lost: bool,
+) -> Entity {
+    let emperor = baylee_view::EmperorTable::emperor(player);
+    let crown = player == emperor;
+    let ally = baylee_view::EmperorTable::emperor(viewer) == emperor;
+    let (ground, rim) = if lost {
+        (PLATE_GROUND, palette::DEAD)
+    } else if ally {
+        (Color::srgb(0.04, 0.26, 0.28), Color::srgb(0.50, 0.92, 0.86))
+    } else {
+        (Color::srgb(0.37, 0.10, 0.13), Color::srgb(1.0, 0.65, 0.56))
+    };
+    let mark = if crown { glyph::CROWN } else { glyph::SHIELD };
+    let ink = if crown && !lost {
+        Color::srgb(1., 0.84, 0.38)
+    } else {
+        rim
+    };
+    let icon = plate_icon(commands, fonts, mark, 34., ink, ());
+    let disc = commands
+        .spawn((
+            Node {
+                width: px(SOCKET),
+                height: px(SOCKET),
+                flex_shrink: 0.,
+                border: UiRect::all(px(3)),
+                border_radius: BorderRadius::MAX,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BorderColor::all(ink),
+            BackgroundColor(ground),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(disc).add_child(icon);
+    disc
+}
+
+fn attack_mark(commands: &mut Commands, fonts: &UiFonts, identity: Entity) {
+    let gold = Color::srgb(1., 0.83, 0.32);
+    let target = plate_icon(commands, fonts, glyph::BULLSEYE, 38., gold, ());
+    let rim = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(-5),
+                right: px(-5),
+                top: px(-5),
+                bottom: px(-5),
+                border: UiRect::all(px(5)),
+                border_radius: BorderRadius::MAX,
+                justify_content: JustifyContent::FlexEnd,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BorderColor::all(gold),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(target).insert(Node {
+        position_type: PositionType::Absolute,
+        right: px(-54),
+        ..default()
+    });
+    commands.entity(rim).add_child(target);
+    commands.entity(identity).add_child(rim);
 }
 
 /// The turn's and the wait's lines along a plate's top edge, as on the chip.
@@ -1326,7 +1419,12 @@ fn plate_first_line(
     };
     let (display_name, _) =
         crate::rank_art::table::name_parts(profile.as_ref().map_or(called, |(_, name)| name));
-    let display_name = super::with_role(lang, display_name, card);
+    let display_name = super::with_role(lang, display_name, card, view, seat.player);
+    let display_name = if compact {
+        display_name
+    } else {
+        super::emperor_name(view, lang, seat.player, display_name)
+    };
     let name_entity = commands
         .spawn((
             baylee_client_kit::elide::ElideText::new(&display_name),
@@ -1623,6 +1721,14 @@ fn spawn_phases(
         seat.player,
         view.is_active(seat.player),
     );
+    if baylee_client_core::planeworld::plane(view).is_some() {
+        commands.entity(caption).insert(plane_ground());
+        if !view.is_active(seat.player) {
+            commands
+                .entity(caption)
+                .insert(TextColor(palette::DOCK_INK));
+        }
+    }
     let timeline = commands
         .spawn((
             Node {
@@ -1977,7 +2083,14 @@ pub(super) fn update_in_place(
             tab.player,
             role,
         );
-        let called = super::with_role(lang, called, super::shown_role(duel, tab.player));
+        let called = super::with_role(
+            lang,
+            called,
+            super::shown_role(duel, tab.player),
+            view,
+            tab.player,
+        );
+        let called = super::emperor_hint(view, duel.reader(), lang, tab.player, called);
         let want = plate_hint(&plate, lang, &called, duel.ai_sign(tab.player));
         if hint.0 != want {
             hint.0 = want;
@@ -2116,6 +2229,9 @@ pub(super) fn spawn_turn(
     fonts: &UiFonts,
 ) {
     let panel = frame(commands, root, view.seat, Panel::Turn);
+    if baylee_client_core::planeworld::plane(view).is_some() {
+        commands.entity(panel).insert(plane_ground());
+    }
     let row = commands
         .spawn((
             Node {
@@ -2152,6 +2268,21 @@ pub(super) fn spawn_turn(
         commands.entity(row).add_child(cell);
     }
     commands.entity(panel).add_child(row);
+}
+
+const PLANE_GROUND: Color = Color::srgba(0.018, 0.029, 0.047, 0.96);
+
+fn plane_ground() -> impl Bundle {
+    (
+        BackgroundColor(PLANE_GROUND),
+        BoxShadow::new(
+            Color::srgba(0.018, 0.029, 0.047, 0.76),
+            px(0),
+            px(0),
+            px(3),
+            px(5),
+        ),
+    )
 }
 
 #[cfg(test)]

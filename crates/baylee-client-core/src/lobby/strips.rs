@@ -97,9 +97,18 @@ impl Strip {
 
 /// What a table is called on the strip: its name, else its host's.
 #[must_use]
-pub fn table_name(game: &GameSummary) -> String {
+pub fn table_name(game: &GameSummary, lang: Lang) -> String {
     if !game.name.trim().is_empty() {
         return game.name.trim().to_string();
+    }
+    if game.host.is_none()
+        && game.seats.len() == 2
+        && game
+            .seats
+            .iter()
+            .any(|seat| seat.kind == super::SeatKind::Ai)
+    {
+        return Phrase::PlayVsHouse.text(lang).into();
     }
     game.host
         .clone()
@@ -127,7 +136,7 @@ pub fn strip(lobby: &Lobby) -> Option<Strip> {
         let occupied = game.seats.iter().filter(|s| !s.open());
         return Some(Strip::Seated {
             index,
-            table: table_name(game),
+            table: table_name(game, lobby.lang()),
             seated: occupied.clone().count(),
             chairs: game.seats.len(),
             ready: occupied.filter(|s| s.ready).count(),
@@ -138,7 +147,7 @@ pub fn strip(lobby: &Lobby) -> Option<Strip> {
         .find(|g| g.state == "playing" && g.mine().is_some())
         .map(|g| Strip::Playing {
             game_id: g.id.clone(),
-            table: table_name(g),
+            table: table_name(g, lobby.lang()),
         })
 }
 
@@ -457,6 +466,26 @@ mod tests {
             ..GameListing::default()
         }));
         lobby
+    }
+
+    #[test]
+    fn a_game_against_the_house_has_a_name() {
+        let mut duel = game(
+            "abcdef12",
+            "",
+            "playing",
+            vec![
+                seat(0, true, true, true),
+                GameSeat {
+                    kind: crate::lobby::SeatKind::Ai,
+                    ..seat(1, false, false, true)
+                },
+            ],
+        );
+        duel.host = None;
+        for lang in Lang::ALL {
+            assert_eq!(table_name(&duel, lang), Phrase::PlayVsHouse.text(lang));
+        }
     }
 
     #[test]

@@ -128,6 +128,9 @@ pub(super) fn install(app: &mut App) {
     embedded_asset!(app, "table.wesl");
     crate::sizes::install(app);
     app.init_resource::<Cut>();
+    if crate::quality::MOBILE {
+        super::scene::rest_at_a_table::<Cut>(app);
+    }
     if app.get_sub_app(bevy::render::RenderApp).is_none() {
         return;
     }

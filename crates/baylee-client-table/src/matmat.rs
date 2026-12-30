@@ -78,6 +78,8 @@ pub struct MatParams {
     /// Seconds added to the scaled shader clock. Changes only when the
     /// player's pace changes or Bevy wraps its time uniform.
     pub phase_offset: f32,
+    /// During a planeswalk only the print fades. The tray and its lines stay.
+    pub fade: f32,
 }
 
 /// One seat's mat.

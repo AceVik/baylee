@@ -40,3 +40,10 @@ fn confirm_suspicions_counters_a_spell_and_investigates_three_times() {
         );
     }
 }
+
+#[test]
+fn confirm_suspicions_separate_investigations() {
+    baylee_card_testkit::card_tests::investigations::counter(card_index(
+        "a30d076b-c942-45e4-b943-3749ce955291",
+    ));
+}

@@ -35,6 +35,8 @@ pub fn baseline() -> &'static Catalog {
                 .expect("media revision"),
             scenes: SCENES,
             artwork: list(include_str!("../../../media/approved.sha256")),
+            planes: super::Plane::parse(include_str!("../../../media/planes.tsv"))
+                .expect("checked plane renditions"),
         };
         catalog.validate().expect("invalid built-in media catalog");
         catalog
@@ -96,6 +98,9 @@ pub fn approved(digest: &[u8; 32]) -> bool {
 }
 
 fn newer(prior: &Catalog, candidate: &Catalog) -> Result<bool, Error> {
+    if !prior.planes.is_empty() && candidate.planes.is_empty() {
+        return Err(Error::Revision);
+    }
     match candidate.revision.cmp(&prior.revision) {
         std::cmp::Ordering::Greater => Ok(true),
         std::cmp::Ordering::Equal if candidate == prior => Ok(false),
@@ -148,6 +153,7 @@ mod tests {
         assert_eq!(newer(floor, &next), Err(Error::Revision));
         next.revision += 1;
         assert_eq!(newer(floor, &next), Ok(true));
+        assert_eq!(newer(floor, &next.legacy()), Err(Error::Revision));
         assert_eq!(newer(&next, floor), Err(Error::Revision));
         assert!(!approved(&[0; 32]));
         assert!(install_cached(&[0; 1000], None).is_err());

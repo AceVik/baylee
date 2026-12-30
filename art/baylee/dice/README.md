@@ -13,7 +13,7 @@ each in its own 512-unit tile. They were drawn for Baylee; nothing was traced.
 The two sides of the coin differ in how bright they are, so they are told
 apart before they are read. The planar die's marks do not follow the printed
 symbols, which are not ours to use ([docs/legal.md](../../../docs/legal.md)
-§"Dice, coins and the planar die"). Its other four faces are bare.
+§"Dice, coins and the planar die · 30 December 2026"). Its other four faces are bare.
 
 The generator in [`../upkeep-dice/font`](../upkeep-dice/font/README.md) bakes
 them into `crates/baylee-dice/src/BayleeDice.ttf`; the client turns that and

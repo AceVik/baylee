@@ -108,6 +108,82 @@ fn verdicts(view: &PlayerView, pending: &Pending) -> (AutoAnswer, [Verdict; 3]) 
 }
 
 #[test]
+fn hidden_teams_change_no_stop_pass_or_wake_in_any_priority_window_before_reveal() {
+    let deck = baylee_cards::decks::from_lines("sea", &["60 Island".into()], &[], &[]).unwrap();
+    let mut preset = baylee_cards::decks::preset_for_all(11, &[&deck; 6]);
+    preset.house_rules = HouseRules {
+        game_type: Some(SpecialGameType::HiddenTeams(
+            baylee_core::preset::HiddenTeamsSettings {
+                sizes: vec![2, 2, 2],
+                top_cards: 1,
+            },
+        )),
+        ..HouseRules::for_a_table()
+    };
+    let fresh = || Engine::new(&preset, RegistryLookup).unwrap();
+    let (mut a, mut b) = (fresh(), fresh());
+    let play = |pending: &Pending| match pending {
+        Pending::Priority { legal, .. } if !legal.lands.is_empty() => PlayerAction::PlayLand {
+            card: legal.lands[0],
+        },
+        _ => timeout_answer(pending).unwrap(),
+    };
+    // Choose the latest two differing seats. They cannot change any earlier
+    // priority, including windows after other players have turned face up.
+    let mut preview = fresh();
+    let mut order = Vec::new();
+    for _ in 0..800 {
+        let p = preview.pending().asked().unwrap();
+        let action = play(preview.pending());
+        preview.apply(p, action).unwrap();
+        for seat in (0..6).map(PlayerId::new) {
+            if preview.state.revealed_team(seat).is_some() && !order.contains(&seat) {
+                order.push(seat);
+            }
+        }
+        if order.len() == 6 {
+            break;
+        }
+    }
+    let last = order[5];
+    let other = order
+        .into_iter()
+        .rev()
+        .find(|&p| preview.state.revealed_team(p) != preview.state.revealed_team(last))
+        .unwrap();
+    b.state.swap_hidden_teams_for_tests(other, last);
+    let mut windows = 0;
+    for _ in 0..800 {
+        let seat = a.pending().asked().unwrap();
+        assert_eq!(
+            baylee_core::wire::encode(a.pending()),
+            baylee_core::wire::encode(b.pending())
+        );
+        if let Pending::Priority { legal, .. } = a.pending() {
+            let ctx = SeatContext {
+                awaiting: Some(seat),
+                ..SeatContext::default()
+            };
+            let [left, right] =
+                [&a, &b].map(|g| player_view(&g.state, seat, 0, Some(g.pending()), &ctx, &[]));
+            assert_eq!(left, right);
+            assert_eq!(offering(&left, legal), offering(&right, legal));
+            assert_eq!(verdicts(&left, a.pending()), verdicts(&right, b.pending()));
+            windows += 1;
+        }
+        let action = play(a.pending());
+        a.apply(seat, action.clone()).unwrap();
+        b.apply(seat, action).unwrap();
+        if a.state.revealed_team(other).is_some() {
+            assert_ne!(a.state.revealed_team(other), b.state.revealed_team(other));
+            assert!(windows > 20);
+            return;
+        }
+    }
+    panic!("no reveal");
+}
+
+#[test]
 fn a_face_down_role_changes_neither_the_client_pass_nor_the_model_wake() {
     for own in [false, true] {
         for spell in [false, true] {
@@ -148,6 +224,30 @@ fn a_face_down_role_changes_neither_the_client_pass_nor_the_model_wake() {
             }
         }
     }
+}
+
+#[test]
+fn a_forced_action_stops_the_client_and_wakes_the_model_even_with_a_plan_or_until() {
+    let [(mut view, mut pending), _] = window(false, true, false);
+    view.table
+        .as_mut()
+        .unwrap()
+        .roles
+        .as_mut()
+        .unwrap()
+        .revealed = Some(view.seat);
+    let Pending::Priority { legal, .. } = &mut pending else {
+        unreachable!()
+    };
+    let grant = &mut legal.granted_actions[0];
+    let (Some(choice), counter) = grant.effect.traitor_choice().unwrap() else {
+        unreachable!()
+    };
+    grant.effect = GrantedActionKind::ForcedTraitor { choice, counter };
+    assert!(offering(&view, legal));
+    let (answer, wakes) = verdicts(&view, &pending);
+    assert_eq!(answer, AutoAnswer::None);
+    assert!(wakes.into_iter().all(|w| matches!(w, Verdict::Wake(_))));
 }
 
 #[test]

@@ -78,7 +78,11 @@ Noto Sans JP, KR, SC and TC (https://github.com/google/fonts/tree/main/ofl),
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name
 'Source'. These are modified subsets of the variable fonts for the interface
 and language menu, distributed under the SIL Open Font License 1.1
-(assets/fonts/licenses/OFL-NotoSansCJK.txt).
+(assets/fonts/licenses/OFL-NotoSansCJK.txt);
+Noto Emoji (https://github.com/google/fonts/tree/main/ofl/notoemoji),
+Copyright 2013 Google LLC, the variable font set at weight 500 and without its
+hinting, under the SIL Open Font License 1.1
+(assets/fonts/licenses/OFL-NotoEmoji.txt), which draws the emoji players write.
 Font Awesome Free 6.7.2 by Fonticons, Inc. (https://fontawesome.com), whose
 font files are licensed under the SIL Open Font License 1.1 with Reserved
 Font Name "Font Awesome" (assets/fonts/licenses/OFL-FontAwesome.txt; CC BY
@@ -181,6 +185,14 @@ Wizards of the Coast artwork. Such output may not be protectable by copyright;
 no exclusive right in it is claimed. See docs/legal.md §"New 4K vista loops"
 and §"Vista loops from Higgsfield", and art/baylee/README.md.
 
+The forty landscapes under the Planechase table (30 December 2026) were
+generated on Higgsfield for this project. Nano Banana 3 made the paintings
+from text alone. Kling 4.0 animated each painting using it at both ends.
+The place names identify the cards. No Wizards of the Coast artwork, symbols
+or logos were used. No exclusive rights are claimed. Keep the output and
+derived data out of AI training under Higgsfield's terms, section 5.2(iv).
+See art/baylee/planes/README.md for the prompts, jobs and encoding recipe.
+
 The painted home of the lobby (23 December 2026,
 crates/baylee-client/assets/scenes/lobby/) continues that tavern still with a
 foreground table, shows the same table from close behind Play, and the guest
@@ -217,7 +229,7 @@ Dice and coins (30 December 2026)
 The marks of the coin and the planar die (art/baylee/dice/marks.svg, built
 into crates/baylee-dice/src/BayleeDice.ttf) were drawn for this project. They
 do not follow the printed planeswalker and chaos symbols. See
-docs/legal.md §"Dice, coins and the planar die".
+docs/legal.md §"Dice, coins and the planar die · 30 December 2026".
 
 Table pictures (23 December 2026)
 The Ring's emblem and the dungeon map's scenes, sheet and ornaments in

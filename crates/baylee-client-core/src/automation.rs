@@ -884,7 +884,9 @@ pub fn auto_answer(
         // lands are offered and nothing else is, so every rule here reads it
         // as a quiet window — a skipped draw step and `skip_opponent_turns` alike,
         // which is exactly where a miracle is revealed.
-        Pending::Priority { .. } if at.owing => AutoAnswer::None,
+        Pending::Priority { legal, .. } if at.owing || legal.forced_traitor_action() => {
+            AutoAnswer::None
+        }
         Pending::Priority { .. } if at.item_stack => AutoAnswer::None,
         // The shelf's stack switch (owner, 15.12.2026): whatever is on the
         // stack, whoever's it is and whatever the turn, the seat lets it
@@ -962,6 +964,7 @@ fn nothing_to_do(legal: &LegalActions) -> bool {
         && legal.abilities.is_empty()
         && legal.suspendable.is_empty()
         && legal.foretellable.is_empty()
+        // A roll or a reveal alone would stop every main phase of its table.
         && legal.granted_actions.iter().all(|offer| {
             matches!(
                 offer.effect,
@@ -1095,6 +1098,20 @@ mod tests {
                 granted_actions: vec![],
             }),
         }
+    }
+
+    #[test]
+    fn an_offered_roll_does_not_stop_an_automatic_pass() {
+        let Pending::Priority { mut legal, .. } = nothing_pending() else {
+            unreachable!()
+        };
+        let mut offer = crate::planeworld::tests::offer(0);
+        legal.granted_actions.push(offer.clone());
+        assert!(nothing_to_do(&legal));
+        offer.effect =
+            baylee_engine::choice::GrantedActionKind::CancelDelayedLifeLoss { amount: 2 };
+        legal.granted_actions.push(offer);
+        assert!(!nothing_to_do(&legal));
     }
 
     #[test]

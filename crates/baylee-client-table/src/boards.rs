@@ -54,6 +54,7 @@ impl Boards {
 #[must_use]
 pub fn one_at_a_time(duel: &Duel) -> bool {
     duel.canvas_frame == Some(TableFrame::Phone)
+        && duel.emperor().is_none()
         && matches!(duel.arrangement, Arrangement::Ring | Arrangement::Free)
         && duel.settled_layout().is_some_and(|l| l.slots.len() > 2)
 }

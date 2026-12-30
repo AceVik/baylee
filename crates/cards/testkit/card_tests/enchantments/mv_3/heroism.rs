@@ -175,3 +175,53 @@ fn heroism_cannot_be_paid_with_a_nonwhite_creature() {
         "a green creature is not a white one"
     );
 }
+
+#[test]
+fn heroism_cannot_stop_unpreventable_combat_damage() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    use baylee_core::generated::index::QUESTING_BEAST;
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[
+                orcs_card(),
+                QUESTING_BEAST,
+                mountain(),
+                mountain(),
+                mountain(),
+            ],
+            &[heroism_card(), infantry_card()],
+            &[],
+            &[],
+        );
+        let orcs = on_battlefield(&e, P0, orcs_card()).unwrap();
+        let infantry = on_battlefield(&e, P1, infantry_card()).unwrap();
+        let (power, _) = pt(&e, orcs);
+        pass_until(&mut e, |e| {
+            matches!(e.pending(), Pending::ChooseAttackers { .. })
+        });
+        e.apply(
+            P0,
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(orcs, Defender::Player(P1))],
+            },
+        )
+        .unwrap();
+        pass_until(&mut e, |e| {
+            matches!(e.pending(), Pending::Priority { player: P1, .. })
+        });
+        press_heroism(&mut e, infantry);
+        pass_until(&mut e, the_question);
+        e.apply(P0, PlayerAction::YesNo(false)).unwrap();
+        pass_until(&mut e, |e| e.state().turn.phase == Phase::SecondMain);
+        assert_eq!(
+            e.state().players[1].life,
+            if revision >= 9 {
+                20 - i32::from(power)
+            } else {
+                20
+            }
+        );
+    }
+}

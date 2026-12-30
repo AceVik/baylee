@@ -1184,6 +1184,9 @@ impl HeuristicAgent {
                     PlayerAction::YesNo(self.proliferate_player(view, recipient) > 0)
                 }
                 YesNoPrompt::Miracle { card } => PlayerAction::YesNo(Self::miracle(view, card)),
+                YesNoPrompt::Exert { attacker } => {
+                    PlayerAction::YesNo(self.exert_attacker(view, attacker))
+                }
                 YesNoPrompt::RevealForMiracle { card } => {
                     PlayerAction::YesNo(Self::reveal_for_miracle(view, card))
                 }
@@ -1238,7 +1241,8 @@ impl HeuristicAgent {
                 YesNoPrompt::OpeningHandBattlefield
                 | YesNoPrompt::OpeningHandReveal
                 | YesNoPrompt::AdditionalVote
-                | YesNoPrompt::SearchLibrary => {
+                | YesNoPrompt::SearchLibrary
+                | YesNoPrompt::SearchAndShuffle => {
                     PlayerAction::YesNo(true)
                 }
                 YesNoPrompt::Endure(_) => {

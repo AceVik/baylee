@@ -98,3 +98,11 @@ fn tezzerets_gatebreaker_digs_top_5_for_blue_or_artifact_and_makes_team_unblocka
         "Hill Giant cannot be blocked this turn"
     );
 }
+
+#[test]
+fn tezzeret_s_gatebreaker_late_blocking_rule() {
+    baylee_card_testkit::card_tests::blocking_rule::later(
+        card_index("eb35d7e5-eddd-4e02-99ac-1a42cd575041"),
+        baylee_card_testkit::card_tests::blocking_rule::Source::Activation,
+    );
+}

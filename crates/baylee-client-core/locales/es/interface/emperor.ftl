@@ -1,0 +1,16 @@
+RoleEmperor = Emperador
+EmperorRange = Alcance
+EmperorWide = Ilimitado
+EmperorOfficial = Oficial
+EmperorWideHelp = Los hechizos y habilidades llegan a todos. Solo puedes atacar a rivales adyacentes.
+EmperorOfficialHelp = Los generales llegan a un asiento por lado y los emperadores a dos. Algunas cartas no se admiten.
+EmperorUnavailable = No disponible con alcance oficial: { $card }
+RoleGeneral = General
+EmperorRules = Dos generales protegen a cada emperador. Si tu emperador pierde, tu equipo pierde.
+EmperorDeploy = Desplegar · Gira esta criatura para dársela a un compañero
+EmperorOutOfRange = Fuera de alcance este turno
+EmperorDefend = Elige un rival adyacente al que atacar
+EmperorNoPlanes = Planechase requiere alcance ilimitado porque los planos ignoran los límites de alcance.
+LostEmperorYou = Tu emperador perdió
+LostEmperorOther = El emperador de { $player } perdió
+LogLostEmperorYou = La derrota de tu emperador también te afecta a { $you_object }

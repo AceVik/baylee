@@ -11,15 +11,19 @@ pub fn server_message(lang: Lang, message: &str) -> String {
     if lang == Lang::En {
         return message.to_owned();
     }
-    let detail = message.strip_prefix("casting: ").unwrap_or(message);
-    let detail = detail.strip_prefix("illegal action: ").unwrap_or(detail);
-    known(detail).map_or_else(|| message.to_owned(), |phrase| phrase.text(lang).to_owned())
+    known_server_message(lang, message).unwrap_or_else(|| message.to_owned())
 }
 
 /// `message` in the player's language, if this client knows it: `None` for
 /// words only the server chose, which are shown as a server's.
 #[must_use]
 pub fn known_server_message(lang: Lang, message: &str) -> Option<String> {
+    if message == super::Phrase::EmperorNoPlanes.text(Lang::En) {
+        return Some(super::Phrase::EmperorNoPlanes.text(lang).to_owned());
+    }
+    if let Some(name) = message.strip_prefix("Unavailable in Emperor: ") {
+        return Some(super::Phrase::EmperorUnavailable.fill(lang, &[name]));
+    }
     let detail = message.strip_prefix("casting: ").unwrap_or(message);
     let detail = detail.strip_prefix("illegal action: ").unwrap_or(detail);
     known(detail).map(|phrase| phrase.text(lang).to_owned())
@@ -36,6 +40,23 @@ fn known(detail: &str) -> Option<ServerPhrase> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn emperor_refusals_preserve_the_card_name() {
+        assert_eq!(
+            known_server_message(
+                Lang::De,
+                "Planechase needs wide range because planes ignore range limits."
+            ),
+            Some(
+                "Welten wirken unabhängig von der Reichweite. Wähle für Planechase „Unbegrenzt“."
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            server_message(Lang::De, "Unavailable in Emperor: Karn, the Great Creator"),
+            "Mit offizieller Reichweite nicht spielbar: Karn, the Great Creator"
+        );
+    }
     /// The reason a held-back answer gives stands beside the button, so each
     /// one the engine can state has its words here. The match makes a new
     /// fault stop the build until it is in the list.

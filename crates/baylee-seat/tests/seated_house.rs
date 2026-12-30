@@ -120,6 +120,7 @@ fn compare(game: &str, preset: &GamePreset, tally: &mut BTreeMap<String, Agreeme
     let contexts: Vec<GameContext> = (0..seats)
         .map(|s| GameContext {
             same_deck: preset.house_rules.modes.same_deck,
+            sides_in_play: preset.house_rules.game_type.is_some(),
             game_id: game.into(),
             seat: PlayerId::new(u8::try_from(s).expect("a small table")),
             seats: u8::try_from(seats).expect("a small table"),

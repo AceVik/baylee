@@ -471,6 +471,11 @@ pub(super) fn keyboard(
         }
     }
     if SoftKeyboard::owns_typing() {
+        // The system types, and its keys are not for here. An Escape is: it is
+        // what Android's Back becomes, once the keyboard is away.
+        if codes.just_pressed(KeyCode::Escape) {
+            go_back(&mut state, &mut scrolled);
+        }
         keys.clear();
         return;
     }
@@ -819,6 +824,40 @@ fn cycle_form_focus(state: &mut LobbyState, direction: Tab) {
     lobby.select_all();
 }
 
+/// An Escape where the system does the typing: Android's Back. It takes the steps
+/// a keyboard's takes, but a search keeps its words and does not hold the page.
+pub(super) fn go_back(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled) {
+    if matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().picker().is_some() {
+        super::editing::escape_key(state, scrolled);
+        return;
+    }
+    let table = matches!(state.lobby.screen(), Screen::Table) || state.central_ready();
+    if table && !state.showing_gateway_hub() {
+        state.lobby.park_caret();
+        super::home::come_back(state);
+    } else if table || matches!(state.lobby.screen(), Screen::SignIn { .. }) {
+        back_at_the_door(state);
+    }
+}
+
+/// The front door's Escape: what is open over it, then a face back, then out of
+/// the gateway.
+fn back_at_the_door(state: &mut ResMut<LobbyState>) {
+    if state.front_menu {
+        state.front_menu = false;
+    } else if state.menu.is_some() {
+        state.menu = None;
+    } else if !state.back_a_face() {
+        if state.lobby.gateway_chosen() {
+            state.leave_gateway();
+        } else if !state.lobby.field(Field::GatewaySearch).is_empty() {
+            state.lobby.set_field(Field::GatewaySearch, "");
+        } else if state.picker.adding {
+            state.add_a_gateway(false);
+        }
+    }
+}
+
 /// Which form a field's keys are read for: Esc, Enter and the arrows mean
 /// something different on each.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -876,19 +915,7 @@ fn text_field_keys(
         // (`KEYBOARD.md` §7.2): the create and guest faces to sign in, sign
         // in to the gateways.
         if door && key.logical_key == Key::Escape && state.lobby.deleting_account().is_none() {
-            if state.front_menu {
-                state.front_menu = false;
-            } else if state.menu.is_some() {
-                state.menu = None;
-            } else if !state.back_a_face() {
-                if state.lobby.gateway_chosen() {
-                    state.leave_gateway();
-                } else if !state.lobby.field(Field::GatewaySearch).is_empty() {
-                    state.lobby.set_field(Field::GatewaySearch, "");
-                } else if state.picker.adding {
-                    state.add_a_gateway(false);
-                }
-            }
+            back_at_the_door(state);
             continue;
         }
         // Tab is the kit's focus walker on the front door and on the table

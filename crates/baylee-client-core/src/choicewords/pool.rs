@@ -217,6 +217,51 @@ fn piles(
     })
 }
 
+/// Every ability and spell of the pool that has its controller sacrifice a
+/// permanent of their choice, as it asks for one.
+#[must_use]
+pub fn sacrifice_questions() -> Vec<PoolQuestion> {
+    let mut questions = Vec::new();
+    for def in baylee_cards::all() {
+        for (face, name) in (0..).zip(def.faces.iter().map(|face| face.name)) {
+            for (index, ability) in (0..).zip(def.abilities_for_face(usize::from(face))) {
+                let asks = asked::each_instruction(ability).iter().any(|effect| {
+                    matches!(
+                        effect,
+                        Effect::SacrificeFilter { .. } | Effect::SacrificeOneThen { .. }
+                    )
+                });
+                if !asks {
+                    continue;
+                }
+                let printed_on = RulesFace {
+                    card: def.index,
+                    face,
+                };
+                let spell = matches!(ability, AbilityDef::Spell { .. });
+                let ability = (!spell).then_some(index);
+                let offered = token(3, 0, "Bear", 2, 2);
+                let pending = Pending::ChooseCards {
+                    player: PlayerId::new(0),
+                    options: vec![offered.id],
+                    min: 1,
+                    max: 1,
+                    prompt: ChoicePrompt::Generic,
+                    total: None,
+                };
+                let (view, object) = resolves(name, printed_on, ability, vec![offered]);
+                questions.push(PoolQuestion {
+                    name,
+                    view,
+                    pending,
+                    note: note(object, printed_on, ability),
+                });
+            }
+        }
+    }
+    questions
+}
+
 /// Both questions of every ability of the pool that sends a creature at
 /// something else (CR 508.7), as it resolves over one that attacks its
 /// controller: an attacking creature is offered, or a planeswalker of the

@@ -21,7 +21,7 @@ impl Summary {
     pub(in crate::lobby) fn new(game: &GameSummary, state: &LobbyState, compact: bool) -> Self {
         let lobby = &state.lobby;
         let lang = lobby.lang();
-        let name = strips::table_name(game);
+        let name = strips::table_name(game, lang);
         let (icon, accent, status) = if game.state == "playing" {
             (glyph::EYE, tokens::GOLD, Phrase::DiscoveryPlaying)
         } else if game.locked {
@@ -62,6 +62,7 @@ impl Summary {
         let kind = Kind::of_game(game);
         if kind != Kind::FreeForAll {
             details.push(kind.row().name.text(lang).to_owned());
+            details.extend(model::own::own_words(lang, game, false));
         }
         details.extend(client_core::lobby::tablerules::table_words(lang, game));
         details.push(model::life_label(

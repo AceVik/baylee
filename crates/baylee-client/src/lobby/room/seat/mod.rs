@@ -535,7 +535,7 @@ fn seat_card(
             commands.entity(header).add_children(&[gap, wizard]);
         }
         commands.entity(drawer).add_child(header);
-        if game.yours && !game.setup.two_headed_giant {
+        if game.yours && !game.setup.two_headed_giant && game.setup.game_type.is_none() {
             let adjust =
                 |delta| Press::Room(RoomPress::RoomAdjust(Adjustment::SeatLife(at, delta)));
             let values = parts::row(commands, kit, true);

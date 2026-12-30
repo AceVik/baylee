@@ -14,6 +14,12 @@ RolePeasant = Peasant
 
 RoleTraitor = Traitor
 
+HiddenTeams = Hidden teams
+
+ForcedTraitor = Traitor action · use before passing
+
+ForcedTraitorHint = The Baron has fallen. Destroy a nonland permanent or counter a spell or ability. Passing priority forfeits this action. Nobody can respond.
+
 KeepRevealReady = Keep the reveal ready
 
 KeepRevealReadyHint = Stop whenever you can reveal. Others can see they’re waiting for you.

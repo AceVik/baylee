@@ -585,6 +585,7 @@ impl Offline {
                 // every time it is pressed: the shell takes the handover,
                 // finds nothing to install and drops the player back.
                 if mode == GameMode::Ai {
+                    self.match_house(&deck_id);
                     match self.start(lang) {
                         LobbyEvent::Moved => seated,
                         refusal => refusal,
@@ -832,6 +833,33 @@ impl Offline {
             _ => Reply::Failed(Phrase::HistoryAccountHint.text(lang).into()),
         };
         LobbyEvent::Library(reply)
+    }
+
+    /// A one-tap duel has no setup screen. Prefer a different built-in
+    /// deck of the same format, falling back to a mirror match.
+    fn match_house(&mut self, deck_id: &str) {
+        let Some(player) = self.deck(deck_id) else {
+            return;
+        };
+        let format = player.format();
+        let house = self
+            .decks
+            .iter()
+            .find(|deck| {
+                deck.id.starts_with(BUILTIN)
+                    && deck.id != deck_id
+                    && deck.format() == format
+                    && deck.commanders.is_empty() == player.commanders.is_empty()
+            })
+            .unwrap_or(player)
+            .id
+            .clone();
+        if let Some(room) = &mut self.room {
+            room.setup.starting_life = if format == "commander" { 40 } else { 20 };
+            for chair in room.chairs.iter_mut().skip(1) {
+                chair.fix(house.clone());
+            }
+        }
     }
 
     /// Opens the offline room and sits the player in chair zero.
@@ -1093,7 +1121,19 @@ impl Offline {
                 team: chair.team,
             })
             .collect();
-        let preset = match local_table::new_game(crate::host::fresh_seed(), &chairs, &room.setup) {
+        let setup = &room.setup;
+        #[cfg(feature = "dev-control")]
+        let mut fixture;
+        #[cfg(feature = "dev-control")]
+        let setup = if let Ok(kind) = std::env::var("BAYLEE_DEV_GAME_TYPE") {
+            fixture = setup.clone();
+            fixture.game_type = Some(serde_json::from_str(&kind).expect("BAYLEE_DEV_GAME_TYPE"));
+            fixture.loop_policy = None;
+            &fixture
+        } else {
+            setup
+        };
+        let preset = match local_table::new_game(crate::host::fresh_seed(), &chairs, setup) {
             Ok(preset) => preset,
             Err(why) => return LobbyEvent::Failed(why),
         };
@@ -2058,11 +2098,15 @@ mod tests {
     }
 
     #[test]
-    fn offline_star_and_traitor_keep_individual_chairs_and_the_hosts_settings() {
+    fn offline_star_traitor_and_hidden_teams_keep_individual_chairs_and_the_hosts_settings() {
         use baylee_core::preset::{RoomSetup, RoomUpdate, SpecialGameType};
         for kind in [
             SpecialGameType::Star,
             SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+            SpecialGameType::HiddenTeams(baylee_core::preset::HiddenTeamsSettings {
+                sizes: vec![2, 3],
+                top_cards: 7,
+            }),
         ] {
             let mut offline = with_a_room(5);
             let update = RoomUpdate {
@@ -2326,6 +2370,38 @@ mod tests {
             "got {answer:?} instead of a refusal"
         );
         assert!(offline.take_started().is_none(), "and nothing to install");
+    }
+
+    #[test]
+    fn the_house_plays_the_players_format_and_life() {
+        let mut offline = offline();
+        let deck = &mut offline.decks[0];
+        deck.format = Some("standard".into());
+        deck.cards = vec!["60 Forest".into()];
+        deck.commanders.clear();
+        deck.sideboard.clear();
+        let deck_id = deck.id.clone();
+        let answer = offline.ask(LobbyRequest::CreateGame {
+            deck_id,
+            mode: GameMode::Ai,
+            chairs: 2,
+            name: String::new(),
+            password: String::new(),
+            clock: None,
+            ai: None,
+            spectators: true,
+        });
+        assert!(matches!(answer, LobbyEvent::Seated(_)), "{answer:?}");
+        let preset = offline.take_started().unwrap();
+        for seat in &preset.seats {
+            assert_eq!(
+                seat.starting_life
+                    .unwrap_or_else(|| preset.default_starting_life()),
+                20
+            );
+            assert!(seat.commanders.is_empty());
+        }
+        assert_eq!(listed(&offline).seats[1].format, "standard");
     }
 
     /// The one-tap duel hands over a seat with a game behind it.

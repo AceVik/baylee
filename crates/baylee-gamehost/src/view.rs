@@ -58,6 +58,7 @@ pub(crate) const fn loss_cause(reason: LossReason) -> LossCause {
         LossReason::CommanderDamage => LossCause::CommanderDamage,
         LossReason::Conceded => LossCause::Conceded,
         LossReason::Effect => LossCause::Effect,
+        LossReason::Emperor => LossCause::Emperor,
     }
 }
 
@@ -652,6 +653,44 @@ fn combat_view(state: &GameState) -> CombatView {
     }
 }
 
+/// Derive permission from published facts only. Seats that have left
+/// still occupy a place, even when nobody knows which one.
+pub(crate) fn team_table(state: &GameState) -> Option<baylee_view::TeamTable> {
+    let settings = state.hidden_teams()?;
+    let mut table = baylee_view::TeamTable {
+        top_cards: settings.top_cards,
+        ..Default::default()
+    };
+    table.sizes[..settings.sizes.len()].copy_from_slice(&settings.sizes);
+    let mut open = table.sizes;
+    for seat in &state.players {
+        if let Some(team) = state.revealed_team(seat.id) {
+            table.revealed[usize::from(seat.id.get())] = Some(team);
+            open[usize::from(team - 1)] -= 1;
+        }
+    }
+    if state.game_end.is_none() {
+        let mut available = (1_u8..)
+            .zip(open)
+            .filter_map(|(team, n)| (n > 0).then_some(team));
+        let only = available.next().filter(|_| available.next().is_none());
+        let sharing = |p| table.team(p).or(only);
+        let mut permissions = [baylee_core::ids::SeatSet::new(); 8];
+        for player in state.players.iter().filter(|p| !p.has_lost()) {
+            if let Some(team) = sharing(player.id) {
+                permissions[usize::from(player.id.get())] = state
+                    .players
+                    .iter()
+                    .filter(|p| !p.has_lost() && p.id != player.id && sharing(p.id) == Some(team))
+                    .map(|p| p.id)
+                    .collect();
+            }
+        }
+        table.sharing = permissions;
+    }
+    Some(table)
+}
+
 /// The same public information goes to players, spectators and records.
 pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> {
     use baylee_core::preset::GameType;
@@ -659,21 +698,47 @@ pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> 
         return None;
     }
     let roles = state.traitor_table();
+    let emperor = state
+        .emperor_drawn()
+        .map(|drawn| baylee_view::EmperorTable {
+            limited: state.limits_range(),
+            choosing_defender: state.choosing_defender(),
+            reach: [0, 1, 2, 3, 4, 5].map(|i| {
+                let seat = PlayerId::new(i);
+                state
+                    .players
+                    .iter()
+                    .filter(|s| {
+                        !state.has_left(seat) && !state.has_left(s.id) && state.in_range(seat, s.id)
+                    })
+                    .map(|s| s.id)
+                    .collect()
+            }),
+            adjacent: [0, 1, 2, 3, 4, 5].map(|i| state.defender_candidates(PlayerId::new(i))),
+            defender: state.selected_defender(),
+            drawn,
+        });
     let winner = state.game_end.and_then(|end| end.winner);
     Some(baylee_view::TableFacts {
-        game_type: if roles.is_some() {
+        division: team_table(state),
+        game_type: if emperor.is_some() {
+            GameType::Emperor
+        } else if state.hidden_teams().is_some() {
+            GameType::HiddenTeams
+        } else if roles.is_some() {
             GameType::Traitor
         } else {
             GameType::Star
         },
         roles,
-        final_traitor: state.final_traitor(),
         winners: state
             .players
             .iter()
             .filter(|s| winner.is_some_and(|v| v.includes(s.id, s.team)))
             .map(|s| s.id)
             .collect(),
+        final_traitor: state.final_traitor(),
+        emperor,
     })
 }
 

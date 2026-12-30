@@ -48,6 +48,7 @@ mod keyboard_input;
 mod mode_picks;
 mod picking;
 mod pointing;
+mod range;
 mod sheet_keys;
 mod sheets;
 mod trigger_keys;

@@ -421,6 +421,9 @@ fn collect_replacement_modifiers(
     let mut modifiers = Vec::new();
     let mut effect_doubles = 0usize;
     for entry in &state.replacement_rules {
+        if !state.object_in_range(entry.controller, object.id) {
+            continue;
+        }
         match entry.rule {
             baylee_cards_dsl::ReplacementRule::DoubleCounterPlacement { object_filter } => {
                 if crate::eval::matches(

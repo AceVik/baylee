@@ -1103,6 +1103,14 @@ pub enum YesNoPrompt {
         /// The exact card drawn into the deciding player's hand.
         card: ObjectId,
     },
+    /// Pay the optional attack cost before attack triggers stack (CR 508.1g).
+    Exert {
+        /// The public permanent being declared as an attacker.
+        attacker: ObjectId,
+    },
+    /// A targeted player may search their library and then shuffle.
+    /// Declining leaves it untouched (CR 701.23).
+    SearchAndShuffle,
 }
 
 impl YesNoPrompt {
@@ -1173,6 +1181,8 @@ impl YesNoPrompt {
             | Self::PayLife { .. }
             | Self::Miracle { .. }
             | Self::RevealForMiracle { .. }
+            | Self::Exert { .. }
+            | Self::SearchAndShuffle
             | Self::CastWithoutPaying { .. }
             | Self::CastPaying { .. }
             | Self::DrawOffer { .. }

@@ -4,13 +4,11 @@ PlaneFaceBlank = 空白
 PlaneFaceChaos = 混乱
 PlaneFaceWalk = 时空换境
 
-# Planechase, lane D: translate what follows; it is still English.
-
-PlaneRollFree = Free
-PlaneRollWhy = Only in your main phase, while the stack is empty.
-PlaneController = Controlled by { $player }
-LogPlanarRollYou = { $you_subject } rolled the planar die: { $face }
-LogPlanarRoll = { $player } rolled the planar die: { $face }
-LogPlaneswalkedYou = { $you_subject } planeswalked to { $plane }
-LogPlaneswalked = { $player } planeswalked to { $plane }
-LogPlaneStart = The game starts on { $plane }
+PlaneRollFree = 免费
+PlaneRollWhy = 只能在你的行动阶段，堆叠为空且你有优先权时掷骰。
+PlaneController = 由{ $player }操控
+LogPlanarRollYou = { $you_subject }掷出时空骰，结果为{ $face }
+LogPlanarRoll = { $player }掷出时空骰，结果为{ $face }
+LogPlaneswalkedYou = { $you_subject }时空换境至{ $plane }
+LogPlaneswalked = { $player }时空换境至{ $plane }
+LogPlaneStart = 游戏从{ $plane }开始

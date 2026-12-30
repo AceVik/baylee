@@ -1,0 +1,16 @@
+RoleEmperor = Kaiser
+EmperorRange = Reichweite
+EmperorWide = Unbegrenzt
+EmperorOfficial = Offiziell
+EmperorWideHelp = Zauber und Fähigkeiten erreichen alle. Angreifen kannst du nur direkt neben dir.
+EmperorOfficialHelp = Generäle erreichen in jede Richtung einen Platz, Kaiser zwei. Manche Karten sind gesperrt.
+EmperorUnavailable = Mit offizieller Reichweite nicht spielbar: { $card }
+RoleGeneral = General
+EmperorRules = Zwei Generäle schützen den Kaiser. Verliert euer Kaiser, verliert das ganze Team.
+EmperorDeploy = Verstärkung schicken · Tappe diese Kreatur und gib sie einem Teammitglied
+EmperorOutOfRange = In diesem Zug außer Reichweite
+EmperorDefend = Wähle einen benachbarten Gegner für den Angriff
+EmperorNoPlanes = Welten wirken unabhängig von der Reichweite. Wähle für Planechase „Unbegrenzt“.
+LostEmperorYou = Dein Kaiser hat verloren
+LostEmperorOther = Der Kaiser von { $player } hat verloren
+LogLostEmperorYou = Mit deinem Kaiser trifft die Niederlage auch { $you_object }

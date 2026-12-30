@@ -71,7 +71,7 @@ EchoesRunSortFamilyTip = アイテム系統順
 EchoesRunSortRarityTip = レアリティ順
 EchoesRunGroupsTip = アイテムをまとめる
 EchoesFreezeShelfTip = 棚を凍結 – 売れ残りを次の来店まで保持
-EchoesThawShelfTip = 棚は凍結中 – クリックして解除
+EchoesThawShelfTip = 棚は凍結中 – 押して解除
 EchoesDeckButtonTip = デッキを編集（{ $count }枚）
 EchoesRetireTip = 終了 – この遠征を放棄
 EchoesNotEnoughGold = ゴールド不足
@@ -85,7 +85,7 @@ EchoesRewardNeedMore =
     { $count ->
        *[other] 続行するにはあと{ $count }枚選んでください
     }
-EchoesRewardMaxSelected = 選択数が上限です – 選択済みのカードをクリックして解除してください
+EchoesRewardMaxSelected = 選択数が上限です – 選択済みのカードを解除してください
 EchoesRewardEarnedGold = +{ $gold }ゴールド
 EchoesRewardGoldBreakdownTip = ゴールドの内訳を表示
 EchoesRewardSourceDuel = 対戦完了

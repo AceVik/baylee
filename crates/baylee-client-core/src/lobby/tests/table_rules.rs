@@ -384,10 +384,13 @@ fn a_type_and_a_mode_are_offered_only_where_the_gateway_names_them() {
 #[test]
 fn a_traitors_settings_go_to_the_room_and_come_back() {
     let mut draft = TableDraft::of(Kind::Traitor);
-    assert_eq!((draft.life, draft.baron_life(), draft.truce), (40, 80, 3));
+    assert_eq!(
+        (draft.life, draft.baron_life(), draft.own.truce),
+        (40, 80, 3)
+    );
     for (baron, truce) in [(None, 3), (Some(75), 0)] {
-        draft.baron = baron;
-        draft.truce = truce;
+        draft.own.baron = baron;
+        draft.own.truce = truce;
         let setup = draft.setup();
         assert_eq!(setup.validate(draft.players), Ok(()));
         let back = TableDraft::of_room(&setup, draft.players, 0, draft.rules.clone());

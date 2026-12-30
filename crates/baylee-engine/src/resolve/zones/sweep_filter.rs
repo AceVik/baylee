@@ -10,7 +10,7 @@ pub(super) fn matches(
     object: &GameObject,
     res: &Resolution,
 ) -> bool {
-    if object.is_merged_component() {
+    if object.is_merged_component() || !state.object_in_range(res.controller, object.id) {
         return false;
     }
     let same_source = || {

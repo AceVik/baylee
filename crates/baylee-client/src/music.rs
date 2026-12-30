@@ -294,7 +294,12 @@ fn direction(
         let result = duel.ending()?;
         let view = duel.view.as_ref()?;
         Some(Ending::of(
-            baylee_client_core::interaction::outcome(result, view.seat, duel.my_team()).won(),
+            baylee_client_core::interaction::outcome(
+                &duel.result_for(view.seat, *result),
+                view.seat,
+                duel.my_team(),
+            )
+            .won(),
         ))
     });
     music::direct(

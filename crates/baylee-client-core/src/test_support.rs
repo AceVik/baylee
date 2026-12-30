@@ -365,7 +365,9 @@ impl ViewBuilder {
                 shared: false,
             }),
             winners: baylee_core::ids::SeatSet::new(),
+            division: None,
             final_traitor: None,
+            emperor: None,
         });
         self.view.my_role = Some(card);
         self

@@ -12,7 +12,7 @@ card!(
     oracle_id = "e4ecfccd-b8b4-4b18-b989-30de79b4971e",
     scryfall_id = "2c05bf2d-7d4f-4717-b1ea-ec4284854f4f",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Detective's Satchel",
         mana_cost = mana!("{2}{U}{R}"),

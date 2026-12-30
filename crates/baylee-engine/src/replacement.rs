@@ -379,6 +379,7 @@ pub(crate) fn graveyard_destination(
         match entry.rule {
             baylee_cards_dsl::ReplacementRule::ExileOpponentsGraveyard { counter }
                 if card.is_card()
+                    && state.in_range(entry.controller, player)
                     && state.is_opponent(player, entry.controller)
                     && !state
                         .object(entry.source)

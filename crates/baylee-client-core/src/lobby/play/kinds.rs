@@ -5,9 +5,10 @@
 //! How many seats a type takes, how it divides them and which modes go with it
 //! are core's ([`GameType`]); this asks and never says. A type the gateway in
 //! use does not open ([`Hosts::opens`]) is not shown. A type is added by one
-//! entry in [`KINDS`]' list and its phrases; a type core plays by settings of
-//! its own needs its questions as well.
+//! entry in [`KINDS`]' list and its phrases; one that asks something of its
+//! own names its questions there, and [`super::own`] answers them.
 
+use super::own::Own;
 use crate::i18n::Phrase;
 use crate::lobby::gateway_info::Hosts;
 use crate::lobby::{MAX_CHAIRS, MIN_CHAIRS};
@@ -73,6 +74,8 @@ pub struct KindRow {
     /// Each chair's side, where the type itself says it and core therefore
     /// puts no team on a chair; a smaller table takes the first ones.
     pub camps: &'static [u8],
+    /// What this type alone asks for, under the tiles.
+    pub own: &'static [Own],
 }
 
 /// What a row says that says nothing of it.
@@ -86,6 +89,7 @@ const PLAIN: KindRow = KindRow {
     foes: Foes::Sides,
     crowned: &[],
     camps: &[],
+    own: &[],
 };
 
 /// Makes [`Kind`], [`KINDS`] and [`Kind::ALL`] of one list, so that a type is
@@ -151,6 +155,25 @@ kinds! {
         shown: 5,
         foes: Foes::Crown,
         crowned: &[2],
+        own: &[Own::BaronLife, Own::Truce],
+    }
+    /// Teams nobody knows at first, his own included.
+    Hidden {
+        types: &[GameType::HiddenTeams],
+        name: Phrase::HiddenTeams,
+        about: Phrase::KindHiddenAbout,
+        shown: 6,
+        foes: Foes::Unknown,
+        own: &[Own::Sizes, Own::Depth],
+    }
+    /// Two teams of three, each with its Emperor in the middle (CR 809).
+    Emperor {
+        types: &[GameType::Emperor],
+        name: Phrase::RoleEmperor,
+        about: Phrase::KindEmperorAbout,
+        shown: 6,
+        crowned: &[1, 4],
+        own: &[Own::Range],
     }
     /// A booster draft.
     Draft {
@@ -375,7 +398,9 @@ mod tests {
                 Kind::Teams,
                 Kind::Giant,
                 Kind::Star,
-                Kind::Traitor
+                Kind::Traitor,
+                Kind::Hidden,
+                Kind::Emperor
             ]
         );
     }
@@ -404,7 +429,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen, (7 + 7 + 1 + 1 + 5) * 7 * (1 << MODES.len()));
+        assert_eq!(seen, (7 + 7 + 1 + 1 + 5 + 7 + 1) * 7 * (1 << MODES.len()));
     }
 
     #[test]
@@ -415,6 +440,8 @@ mod tests {
         assert_eq!(Kind::Giant.sides(4, 2), [1, 1, 2, 2]);
         assert_eq!(Kind::FreeForAll.sides(3, 2), [0, 0, 0]);
         assert_eq!(Kind::Draft.sides(8, 2), [0; 8]);
+        assert_eq!(Kind::Emperor.sides(6, 2), [1, 1, 1, 2, 2, 2]);
+        assert_eq!(Kind::Hidden.sides(6, 2), [0; 6], "nobody knows them");
     }
 
     #[test]

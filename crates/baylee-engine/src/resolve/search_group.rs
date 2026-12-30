@@ -152,6 +152,7 @@ fn next(state: &mut GameState, res: &mut Resolution, mut selection: Selection) -
         {
             continue;
         }
+        state.begin_team_search(player);
         if let Some(agent) = agent.filter(|&agent| !state.has_left(agent)) {
             let _ = state.move_object(
                 card,
@@ -164,6 +165,7 @@ fn next(state: &mut GameState, res: &mut Resolution, mut selection: Selection) -
                     .riders
                     .push(crate::object::Rider::PlayableFromExileFor(agent));
             }
+            state.finish_team_search(player);
             continue;
         }
         if search::reveals(selection.filter, core::slice::from_ref(selection.find)) {
@@ -177,6 +179,7 @@ fn next(state: &mut GameState, res: &mut Resolution, mut selection: Selection) -
             state.set_tapped(card, true);
         }
         search::put_found_with_link(state, res, player, card, find);
+        state.finish_team_search(player);
         if find.dest == SearchDest::Battlefield {
             if let Some((kind, count)) = find.counter {
                 crate::entry::put_counters(state, res.controller, card, kind, count);

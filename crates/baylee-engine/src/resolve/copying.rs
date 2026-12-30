@@ -396,11 +396,27 @@ pub(super) fn become_copy(state: &mut GameState, res: &Resolution, spec: BecomeC
     }
     let loc = state.object(res.on_stack).and_then(|object| object.ability);
     let resolving = loc.and_then(|loc| {
-        state
-            .printed_ability_list(res.on_stack)?
-            .entry(loc.index as usize)
+        let list = state.printed_ability_list(res.on_stack)?;
+        // COMPAT(rules_revision 9): a synthetic trigger formerly looked
+        // up the synthetic index, which could never identify its parent.
+        if state.rules_revision >= 9
+            && loc.index == baylee_core::ids::AbilityRef::SYNTHETIC
+            && spec
+                .mods
+                .contains(&baylee_cards_dsl::CopyMod::KeepResolvingAbility)
+        {
+            return list.entry(0);
+        }
+        list.entry(loc.index as usize)
     });
-    let copy_index = loc.map_or(0, |loc| loc.index);
+    let copy_index = loc.map_or(0, |loc| {
+        if loc.index == baylee_core::ids::AbilityRef::SYNTHETIC
+            && let Some(parent) = resolving
+        {
+            return parent.provenance.index;
+        }
+        loc.index
+    });
     for target_subject in subjects {
         crate::copiable_abilities::apply_copy_from_reference(
             state,

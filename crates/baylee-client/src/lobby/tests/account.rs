@@ -354,6 +354,7 @@ fn every_other_device_is_signed_out_on_its_own() {
     assert_eq!(count(Phrase::SignedInClient), 1);
     assert_eq!(count(Phrase::SignedInWebsite), 0, "that one is here");
     let found = presses(&mut app);
+    assert!(found.contains(&Press::Hub(HubPress::SignOut)));
     assert!(!found.contains(&act(AccountPress::EndWebsite)));
     for id in plays {
         assert!(found.contains(&act(AccountPress::EndBrowser(id))));
@@ -367,7 +368,47 @@ fn every_other_device_is_signed_out_on_its_own() {
         .map(|(stop, _)| stop.item)
         .collect();
     places.sort_unstable();
-    assert_eq!(places, [0, 2, 3, 4], "the client, two browsers, all others");
+    assert_eq!(places, [0, 1, 2, 3, 4], "each device and all others");
+}
+
+#[test]
+fn this_device_can_sign_out_without_a_central_session_list() {
+    let mut app = headless();
+    app.init_resource::<Assets<Image>>()
+        .init_resource::<crate::shellkit::avatar::Portraits>()
+        .init_resource::<crate::settings::ClientSettings>();
+    stocked(&mut app);
+    let mut window = Window::default();
+    window.resolution.set(844.0, 390.0);
+    app.world_mut().spawn(window);
+    app.insert_resource(crate::shellkit::InputClass::Touch);
+    settle(&mut app);
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    assert!(state.can_play_online() && !state.central_ready());
+    state.settings = SettingsPane::Open;
+    crate::settingsui::show(&mut state, Section::Account);
+    app.update();
+    app.update();
+    assert!(labels(&mut app).contains(&Phrase::SignedInHere.text(Lang::En).to_owned()));
+    let out = Press::Hub(HubPress::SignOut);
+    assert!(presses(&mut app).contains(&out));
+    press(&mut app, out);
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.can_play_online());
+    assert!(!state.settings_open());
+}
+
+#[test]
+fn this_device_ends_both_sessions() {
+    let (mut app, _jobs) = page();
+    stocked(&mut app);
+    answered(&mut app, all());
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.central_ready() && state.can_play_online());
+    press(&mut app, Press::Hub(HubPress::SignOut));
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.central_ready() && !state.can_play_online());
+    assert!(!state.settings_open());
 }
 
 /// An account without a display name chooses one, once: the box takes keys, a

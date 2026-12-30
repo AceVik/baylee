@@ -465,7 +465,7 @@ pub fn choice_options_with_context(
     context: RuleContext,
 ) -> Vec<ObjectId> {
     let this = context.source;
-    match spec {
+    let mut options = match spec {
         TargetSpec::Object(filter) => state
             .battlefield_seen()
             .filter(|&id| {
@@ -570,9 +570,14 @@ pub fn choice_options_with_context(
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
+        | TargetSpec::AnyTeammate
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => vec![],
+    };
+    if state.limits_range() {
+        options.retain(|&id| state.object_in_range(you, id));
     }
+    options
 }
 
 /// What a spell or ability on the stack may legally target under `spec` now:
@@ -654,6 +659,9 @@ fn stack_target_options_impl(
             target_options_with_x_kind(spec, state, you, context, Some(obj.x_value), Some(is_spell))
         });
     target_domain::retain(state, &mut objects, target_domain::stack_walls(obj));
+    if state.limits_range() {
+        objects.retain(|&id| state.object_in_range(you, id));
+    }
     objects.retain(|id| *id != obj.id && aura_target_permitted(state, obj, *id));
     (
         objects,
@@ -775,6 +783,9 @@ pub fn asks_player_by_player(state: &GameState, req: &baylee_cards_dsl::TargetRe
 #[must_use]
 pub fn one_per_player_seats(state: &GameState, spec: &TargetSpec, you: PlayerId) -> Vec<PlayerId> {
     let mut living = living_players_in_turn_order(state);
+    if let Some(scope) = state.scope(you) {
+        living.retain(|&p| scope.contains(p));
+    }
     match *spec {
         TargetSpec::ObjectOfEachOpponent(_) => {
             living.retain(|&p| state.is_opponent(p, you));

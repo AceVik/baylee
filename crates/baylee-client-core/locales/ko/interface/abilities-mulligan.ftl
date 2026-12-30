@@ -33,8 +33,8 @@ AlreadyHarnessed = 이미 제어됨: 아무 일도 일어나지 않습니다
 HudDoesNotUntap = 언탭되지 않음
 OpeningHandBattlefieldAsk = 시작 손: 이 카드를 전장에 놓은 채로 게임을 시작할까요?
 OpeningHandRevealAsk = 시작 손: 시작 손에서 이 카드를 공개할까요?
-HintClickHand = 손에 있는 카드를 클릭하세요
-HintClickBoard = 선택할 대상을 클릭하세요
+HintClickHand = 손에 있는 카드를 선택하세요
+HintClickBoard = 테이블에서 선택하세요
 HintTypeToFilter = 목록을 좁히려면 입력하세요
 NoAbilities = 능력 없음
 LevelShort = 레벨 { $level }
@@ -139,3 +139,9 @@ TakeMulligan = Mulligan
 LuckOfferAsk = 시작 손: { $card }에 행운 카운터를 하나 놓은 채로 전장에 놓고 게임을 시작할까요? 그렇게 하면 손에서 카드 한 장을 추방합니다.
 LuckOfferYes = 전장에 놓고 한 장 추방
 LuckOfferNo = 손에 유지
+
+ExertAttacker = 이 공격생물을 분전시키시겠습니까? 당신의 다음 언탭단에 언탭되지 않습니다.
+
+ExertNamedAttacker = { $card } 분전을 선택하시겠습니까? 당신의 다음 언탭단에 언탭되지 않습니다.
+
+SearchAndShuffleAsk = 서고를 찾아본 뒤 섞을까요?

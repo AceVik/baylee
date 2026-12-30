@@ -14,7 +14,7 @@ card!(
     oracle_id = "8e638c52-e7b9-445b-adcf-77b58e06c2ba",
     scryfall_id = "070df7db-bee4-456b-864e-69d493f09dc2",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rohirrim Chargers",
         mana_cost = mana!("{2}{R}{W}"),

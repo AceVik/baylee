@@ -418,22 +418,32 @@ fn one_judgement_at_a_time_and_only_one_that_still_holds_is_shown() {
 }
 
 #[test]
-fn star_and_traitor_keep_their_settings_at_the_lan_table() {
+fn every_special_game_type_keeps_its_settings_at_the_lan_table() {
     use baylee_core::preset::SpecialGameType;
     for kind in [
         SpecialGameType::Star,
         SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+        SpecialGameType::HiddenTeams(baylee_core::preset::HiddenTeamsSettings {
+            sizes: vec![2, 3],
+            top_cards: 7,
+        }),
+        SpecialGameType::Emperor(baylee_core::preset::EmperorSettings::default()),
     ] {
         let mut room = Room::settled();
+        let chairs = if matches!(kind, SpecialGameType::Emperor(_)) {
+            6
+        } else {
+            5
+        };
         let setup = RoomSetup {
             game_type: Some(kind),
             ..RoomSetup::default()
         };
         room.tables
-            .configure(room.table, 5, setup.clone(), HOST, &mut room.wanted)
+            .configure(room.table, chairs, setup.clone(), HOST, &mut room.wanted)
             .unwrap();
         assert_eq!(room.view().setup.game_type, setup.game_type);
-        assert_eq!(room.view().chairs.len(), 5);
+        assert_eq!(room.view().chairs.len(), usize::from(chairs));
     }
 }
 
@@ -442,7 +452,7 @@ fn an_unsupported_game_type_is_refused_before_any_chair_changes() {
     let mut room = Room::settled();
     let before = room.view();
     let setup = RoomSetup {
-        game_type: Some(baylee_core::preset::SpecialGameType::Emperor),
+        game_type: Some(baylee_core::preset::SpecialGameType::Archenemy),
         ..RoomSetup::default()
     };
     assert_eq!(
