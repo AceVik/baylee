@@ -3,14 +3,15 @@
 //!
 //! On by default and without a setting, because an operator who only starts a
 //! gateway would otherwise never learn that decks cannot be checked on it.
-//! `BAYLEE_CATALOG_UPDATES=off` stops it. A table that a timer refreshes with
+//! `BAYLEE_CATALOG_UPDATES=off` stops it, and so does an administrator's
+//! switch (`settings.rs`), which holds from the next look on. A table that a timer refreshes with
 //! `baylee-catalog` is left alone. Nothing has to be restarted afterwards,
 //! whoever filled the table: every reader follows the catalog's stamp.
 
 use crate::Shared;
+use crate::settings::Switch;
 use baylee_catalog::ingest::Source;
 use baylee_catalog::keep::{self, Kept, Stand};
-use std::sync::LazyLock;
 use std::time::Duration;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 
@@ -18,11 +19,10 @@ use tokio::time::{MissedTickBehavior, interval, sleep};
 /// asks nobody all the same: a failed attempt is noted in the database.
 const SETTLING: Duration = Duration::from_secs(5);
 
-/// Whether this gateway keeps the table: `BAYLEE_CATALOG_UPDATES`.
-static ON: LazyLock<bool> = LazyLock::new(|| {
-    !std::env::var("BAYLEE_CATALOG_UPDATES")
-        .is_ok_and(|word| word.trim().eq_ignore_ascii_case("off"))
-});
+/// Whether this gateway keeps the table.
+fn on(state: &Shared) -> bool {
+    state.settings.on(Switch::CardTable)
+}
 
 /// Says how the table stands and keeps it from then on. Returns at once.
 pub(crate) fn start(state: &Shared) {
@@ -37,28 +37,29 @@ pub(crate) fn start(state: &Shared) {
         .ok()
         .filter(|origin| !origin.trim().is_empty())
         .map_or_else(Source::default, |origin| Source::at(origin.trim()));
+    let state = state.clone();
     tokio::spawn(async move {
         match keep::stand(&catalog).await {
-            Ok(stand) => say(&stand),
+            Ok(stand) => say(&stand, on(&state)),
             Err(e) => tracing::warn!("the card table cannot be read: {e:#}"),
         }
-        if !*ON {
-            tracing::info!(
-                "the card table is not kept by this gateway (BAYLEE_CATALOG_UPDATES=off)"
-            );
-            return;
+        if !on(&state) {
+            tracing::info!("the card table is not kept by this gateway: that is switched off");
         }
         sleep(SETTLING).await;
         let mut clock = interval(keep::TICK);
         clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
             clock.tick().await;
+            if !on(&state) {
+                continue;
+            }
             match keep::keep(&catalog, &source).await {
                 Ok(Kept::Fresh | Kept::Elsewhere) => {}
                 Ok(done) => {
                     tracing::info!(?done, "the card table was read");
                     if let Ok(stand) = keep::stand(&catalog).await {
-                        say(&stand);
+                        say(&stand, true);
                     }
                 }
                 Err(e) => tracing::warn!("the card table was not read, and is tried again: {e:#}"),
@@ -67,17 +68,16 @@ pub(crate) fn start(state: &Shared) {
     });
 }
 
-fn say(stand: &Stand) {
+fn say(stand: &Stand, kept: bool) {
     let hours = stand.age.map(|age| age / 3600);
     if stand.empty() {
         tracing::warn!(
             "the card table is empty: decks cannot be checked, card texts cannot be searched and \
              no ranked game is hosted here. {}",
-            if *ON {
+            if kept {
                 "This gateway is filling it now, in the background"
             } else {
-                "Fill it with `baylee-catalog ingest --english-only`, or leave \
-                 BAYLEE_CATALOG_UPDATES unset"
+                "Fill it with `baylee-catalog ingest --english-only`, or switch its updates on"
             }
         );
     } else {
@@ -118,6 +118,11 @@ impl ConsoleCardTable {
         self.cards == 0
     }
 
+    /// How long ago a feed was last read, in seconds.
+    pub(crate) fn age(&self) -> Option<u64> {
+        u64::try_from(self.age_secs?).ok()
+    }
+
     /// The gateway keeps it by itself.
     pub(crate) const fn kept(&self) -> bool {
         self.kept
@@ -133,7 +138,7 @@ pub(crate) async fn console(state: &Shared) -> Option<ConsoleCardTable> {
     Some(ConsoleCardTable {
         cards: stand.cards,
         age_secs: stand.age,
-        kept: *ON,
+        kept: on(state),
         trouble: stand.trouble.or(stand.refused),
         retry_secs: stand.waits,
     })

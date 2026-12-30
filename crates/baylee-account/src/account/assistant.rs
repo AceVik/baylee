@@ -7,8 +7,8 @@
 //! with a key the search does not know, a table outside its bounds or a
 //! note shaped like a link never reaches a caller.
 use super::{Account, Error};
+use crate::said::{Polled, Started};
 use central_api::assistant::{Ask, Language, Offer, Tier};
-use central_client::assistant::{Polled, Started};
 
 impl Account {
     /// What the assistant offers this account now. A Central without the
@@ -33,7 +33,9 @@ impl Account {
         language: Language,
         ask: Ask,
     ) -> Result<Started, Error> {
-        self.session.assistant_ask(&self.http, tier, language, ask)
+        self.session
+            .assistant_ask(&self.http, tier, language, ask)
+            .map(Into::into)
     }
 
     /// How `job`, started for `ask`, stands; a done job's answer is held to
@@ -43,7 +45,9 @@ impl Account {
     /// An answer out of its bounds, a rejected session and transport
     /// failures.
     pub fn assistant_poll(&self, job: [u8; 16], ask: &Ask) -> Result<Polled, Error> {
-        self.session.assistant_poll(&self.http, job, ask)
+        self.session
+            .assistant_poll(&self.http, job, ask)
+            .map(Into::into)
     }
 
     /// Drop `job`; its answer, if one comes, is thrown away. `true` when it

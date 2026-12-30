@@ -358,7 +358,6 @@ pub(crate) struct BuildUi {
 /// Eligibility of a pool card for authoritative sale inside a Tower Run's
 /// scoped deck editor.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Constructed by desktop `echoes::builder`.
 pub(crate) enum TowerSellStatus {
     /// Not a Tower Run editor, or basic land, or built into the local working
     /// deck/sideboard/commander.
@@ -378,15 +377,7 @@ pub(crate) fn tower_sell_status(state: &LobbyState, slot: usize) -> TowerSellSta
     if state.lobby.builder().adventure() {
         return TowerSellStatus::Hidden;
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        crate::lobby::echoes::builder::sell_status(state, slot)
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (state, slot);
-        TowerSellStatus::Hidden
-    }
+    crate::lobby::echoes::builder::sell_status(state, slot)
 }
 
 /// Compact revision/busy signature of the Tower Run session for retained keys.
@@ -395,15 +386,7 @@ pub(crate) fn tower_sell_signature(state: &LobbyState) -> (u64, bool, u32) {
     if state.lobby.builder().adventure() {
         return (0, false, 0);
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        crate::lobby::echoes::builder::sell_signature(state)
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = state;
-        (0, false, 0)
-    }
+    crate::lobby::echoes::builder::sell_signature(state)
 }
 
 impl BuildUi {

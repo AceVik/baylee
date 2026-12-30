@@ -38,7 +38,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::oneshot;
 
-const SEATHOST_TOKEN: &str = "e2e-seathost-token-0123456789abcdef0123";
+pub(crate) const SEATHOST_TOKEN: &str = "e2e-seathost-token-0123456789abcdef0123";
 const ADMIN_TOKEN: &str = "e2e-admin-token-0123456789abcdef0123456789";
 const KEY: &str = "sk-ant-api03-hosted-e2e-never-in-a-log-0123456789";
 
@@ -50,7 +50,7 @@ const STOP_GRACE: Duration = Duration::from_secs(30);
 
 /// What the in-process launcher played, by seat agent.
 #[derive(Default)]
-struct Played {
+pub(crate) struct Played {
     started: Mutex<Vec<String>>,
     outcomes: Mutex<Vec<Option<Outcome>>>,
     /// The final deck each model was actually told it plays.
@@ -163,7 +163,7 @@ impl Mind for AsModel {
     }
 }
 
-fn definition(label: &str, max_games: u32, caps: Option<Value>) -> Definition {
+pub(crate) fn definition(label: &str, max_games: u32, caps: Option<Value>) -> Definition {
     Definition {
         label: label.into(),
         vendor: "Anthropic".into(),
@@ -177,7 +177,7 @@ fn definition(label: &str, max_games: u32, caps: Option<Value>) -> Definition {
 }
 
 /// A seat agent called `name`, its profiles written before it starts.
-fn seat_agent(
+pub(crate) fn seat_agent(
     name: &str,
     gateway: String,
     bridge_gateway: Option<String>,
@@ -261,7 +261,7 @@ fn profile(port: u16, session: &str, id: &str) -> Value {
         .unwrap_or(Value::Null)
 }
 
-async fn until(what: &str, mut done: impl FnMut() -> bool) {
+pub(crate) async fn until(what: &str, mut done: impl FnMut() -> bool) {
     for _ in 0..common::WAIT_TRIES {
         if done() {
             return;

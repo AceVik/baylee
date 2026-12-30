@@ -15,19 +15,21 @@ workspace = true
 # whole reason it can run on a machine the gateway does not.
 baylee-protocol.workspace = true
 baylee-build.workspace = true
-baylee-worker.workspace = true
+baylee-worker = { workspace = true, features = ["log"] }
 sysinfo.workspace = true
 futures-util.workspace = true
 prost.workspace = true
 tokio = { workspace = true }
 tokio-tungstenite.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
 # Its engines' search slots: a directory only this user may enter, made with a
 # random name and removed when the agent stops (`main.rs`, `own_slots`).
 tempfile.workspace = true
 
 # Ignoring a signal, which neither `std` nor tokio offers (`owner.rs`).
+[dev-dependencies]
+tracing-subscriber.workspace = true
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

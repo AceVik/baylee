@@ -470,7 +470,7 @@ pub(super) fn notices(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                         Cell::text(cx.text(Phrase::ManageOver)).meant(Tone::Quiet)
                     },
                     weight(cx, said.weight),
-                    Cell::text(said.text.clone()),
+                    Cell::text(said.said(lang)),
                     said.starts_at.as_ref().map_or_else(
                         || Cell::unknown(lang),
                         |at| {
@@ -489,7 +489,7 @@ pub(super) fn notices(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                     Phrase::ManageEndNotice,
                     Act::Ask(Intent::EndAnnouncement {
                         id: said.id.clone(),
-                        text: said.text.clone(),
+                        text: said.said(lang).to_owned(),
                     }),
                 ));
             }

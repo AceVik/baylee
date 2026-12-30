@@ -44,10 +44,10 @@ pub(crate) const HELD: &str =
 pub(crate) const UPDATING: &str = "this server installs an update soon: until then it starts \
                                    nothing that would not survive the restart";
 
-/// The refusal's code where `message` is one of the two.
+/// The refusal's code where `message` is one of these two or a maintenance's.
 pub(crate) fn code(message: &str) -> Option<&'static str> {
     match message {
-        HELD => Some("maintenance"),
+        HELD | crate::maintenance::UNDER_WAY => Some("maintenance"),
         UPDATING => Some("updating"),
         _ => None,
     }

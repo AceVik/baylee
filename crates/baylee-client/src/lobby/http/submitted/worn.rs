@@ -9,9 +9,10 @@ use bevy::prelude::*;
 use sha2::{Digest, Sha256};
 use std::{
     sync::{Arc, Mutex, mpsc},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use uuid::Uuid;
+use web_time::Instant;
 
 #[derive(Clone)]
 enum Destination {

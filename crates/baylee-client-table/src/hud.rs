@@ -1310,6 +1310,7 @@ pub fn keycap(
                 },
                 TextColor(ink),
                 TextLayout::no_wrap(),
+                crate::pad::overlay::Sign(ink),
                 Pickable::IGNORE,
             ))
             .id();

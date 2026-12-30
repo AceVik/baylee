@@ -107,6 +107,7 @@ fn the_gateways_orders_are_read_back_whole() {
             game_id: "g1".to_string(),
             engine_token: "tok".to_string(),
             gateway_url: "ws://gw/engine/ws".to_string(),
+            kind: "ranked".to_string(),
         })),
     };
     assert_eq!(
@@ -120,10 +121,12 @@ fn the_gateways_orders_are_read_back_whole() {
                     19
                 )
                 .to_metadata()
-            ),
+            )
+            .map(Box::new),
             game_id: "g1".to_string(),
             engine_token: "tok".to_string(),
             gateway_url: "ws://gw/engine/ws".to_string(),
+            kind: "ranked".to_string(),
         }
     );
     let stop = Envelope {
@@ -193,12 +196,13 @@ fn an_older_engine_build_is_installed_ordered_and_started_as_engines_always_were
             game_id: "g1".to_string(),
             engine_token: "tok".to_string(),
             gateway_url: "ws://gw/engine/ws".to_string(),
+            kind: "ranked".to_string(),
         })),
     };
     let Order::Start { execution, .. } = order(start) else {
         panic!("an order for an older build is an order");
     };
-    assert_eq!(execution, Some(older));
+    assert_eq!(execution.as_deref(), Some(&older));
     let mut newer = current;
     newer.protocol += 1;
     assert!(

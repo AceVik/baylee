@@ -28,7 +28,9 @@ use axum::routing::get;
 use serde::{Deserialize, Serialize};
 
 use crate::admin::{Actor, Admin, Refusal, iso};
+use crate::audit::{Said, written};
 use crate::err;
+use crate::moderation::By;
 
 /// Who this gateway lets in.
 ///
@@ -342,19 +344,23 @@ async fn choose(
             "the operator's BAYLEE_AUTH_MODE sets the mode",
         ));
     }
-    {
+    let by = By::console(actor);
+    let work = async {
         let _one_at_a_time = setting.changing.lock().await;
-        baylee_db::auth_mode::set_auth_mode(&console.app.db, mode.as_str(), &actor)
+        baylee_db::auth_mode::set_auth_mode(&console.app.db, mode.as_str(), &by.admin)
             .await
             .map_err(|e| db_failed(&e))?;
         *setting
             .chosen
             .write()
             .unwrap_or_else(PoisonError::into_inner) = Some(mode);
-    }
+        Ok(())
+    };
+    let said = Said::of("auth_mode.set").with(mode.as_str());
+    written(&console.app, &by, &said, work).await?;
     tracing::info!(
         target: "baylee_gateway::audit",
-        admin = %actor,
+        admin = %by.admin,
         action = "auth_mode.set",
         mode = mode.as_str(),
         "admin console: who comes in chosen"

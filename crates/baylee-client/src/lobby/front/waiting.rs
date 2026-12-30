@@ -65,6 +65,8 @@ pub(in crate::lobby) fn hear(mut state: ResMut<LobbyState>, mut arrived: ResMut<
         Some(link) if arrived.is_changed() => LinkWaits::of(link),
         Some(_) if state.link_waits.dropped => {
             arrived.link = None;
+            // A page has it in its tab too, for a sign-in on the website.
+            super::super::central::link_followed();
             LinkWaits::default()
         }
         Some(_) => return,

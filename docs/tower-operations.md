@@ -8,7 +8,8 @@ runtime grants remain separate release requirements.
 
 The expanded Commander run catalog uses generator 6 / native `tower-6` and API header
 `baylee-tower-version: 8` on the existing `/v2/player` endpoint and host routes.
-Native players may also use `/v2/player/ws/8`; reverse proxies must forward
+Native players may also use `/v2/player/ws/8`, and Baylee's own page uses
+`/v2/player/page/ws/8` (`docs/protocol.md`); reverse proxies must forward
 WebSocket upgrades and allow the 15-second ping/pong heartbeat. Migration 015 adds
 transactional invalidation triggers with invoker rights and a fixed `pg_catalog`
 search path. Each authority listens on its schema name; hints are private-data-free

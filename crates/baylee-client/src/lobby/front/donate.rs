@@ -41,7 +41,6 @@ pub(super) const ROSE: Color = Color::srgb(0.94, 0.45, 0.52);
 const WARM_GOLD: Color = Color::srgb(0.98, 0.78, 0.36);
 
 /// How often the figures are read again while the front door stands.
-#[cfg(not(target_arch = "wasm32"))]
 const READ_EVERY_SECS: f64 = 600.0;
 
 /// How long the "Copied" confirmation stays visible after copying a link.
@@ -60,7 +59,6 @@ pub(crate) struct Giving {
     /// Platform whose address was just copied, with remaining display seconds.
     pub(crate) copied: Option<(Platform, f32)>,
     /// A read in flight on its own thread.
-    #[cfg(not(target_arch = "wasm32"))]
     reading: Option<std::sync::Arc<std::sync::Mutex<Option<Funding>>>>,
     /// When the last read was asked, in the app's seconds.
     asked_at: Option<f64>,
@@ -330,51 +328,46 @@ pub(in crate::lobby) fn tick_copied(time: Res<Time>, mut state: ResMut<LobbyStat
 ///
 /// A headless test asks nothing: it has no Central to reach.
 pub(in crate::lobby) fn read(time: Res<Time>, state: ResMut<LobbyState>) {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let mut state = state;
-        let arrived = state
-            .giving
-            .reading
-            .as_ref()
-            .and_then(|inbox| inbox.try_lock().ok().and_then(|mut slot| slot.take()));
-        if let Some(funding) = arrived {
-            state.giving.reading = None;
-            if state.giving.funding.as_ref() != Some(&funding) {
-                state.giving.funding = Some(funding);
-            }
-        }
-        if cfg!(test) || state.giving.reading.is_some() || !available(&state) {
-            return;
-        }
-        let now = time.elapsed_secs_f64();
-        if state
-            .giving
-            .asked_at
-            .is_some_and(|at| now - at < READ_EVERY_SECS)
-        {
-            return;
-        }
-        let giving = &mut state.bypass_change_detection().giving;
-        giving.asked_at = Some(now);
-        let inbox: std::sync::Arc<std::sync::Mutex<Option<Funding>>> = std::sync::Arc::default();
-        let writer = std::sync::Arc::clone(&inbox);
-        let spawned = std::thread::Builder::new()
-            .name("donation-figures".into())
-            .spawn(move || {
-                let read = crate::lobby::central::endpoint()
-                    .ok()
-                    .and_then(|endpoint| baylee_account::funding_read(&endpoint).ok());
-                if let (Some(funding), Ok(mut slot)) = (read, writer.lock()) {
-                    *slot = Some(funding);
-                }
-            });
-        if spawned.is_ok() {
-            giving.reading = Some(inbox);
+    let mut state = state;
+    let arrived = state
+        .giving
+        .reading
+        .as_ref()
+        .and_then(|inbox| inbox.try_lock().ok().and_then(|mut slot| slot.take()));
+    if let Some(funding) = arrived {
+        state.giving.reading = None;
+        if state.giving.funding.as_ref() != Some(&funding) {
+            state.giving.funding = Some(funding);
         }
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = (time, state);
+    if cfg!(test) || state.giving.reading.is_some() || !available(&state) {
+        return;
+    }
+    let now = time.elapsed_secs_f64();
+    if state
+        .giving
+        .asked_at
+        .is_some_and(|at| now - at < READ_EVERY_SECS)
+    {
+        return;
+    }
+    let giving = &mut state.bypass_change_detection().giving;
+    giving.asked_at = Some(now);
+    let inbox: std::sync::Arc<std::sync::Mutex<Option<Funding>>> = std::sync::Arc::default();
+    let writer = std::sync::Arc::clone(&inbox);
+    let reads = crate::beside::run("donation-figures", async move || {
+        let Ok(errands) = crate::lobby::central::errands() else {
+            return;
+        };
+        if let Ok(funding) = errands.funding_read().await
+            && let Ok(mut slot) = writer.lock()
+        {
+            *slot = Some(funding);
+        }
+    });
+    if reads {
+        giving.reading = Some(inbox);
+    }
 }
 
 /// Whether the corner card stands: the sign-in screen or the Gateway Hub,
@@ -384,7 +377,7 @@ pub(super) fn showing(state: &LobbyState) -> bool {
 }
 
 pub(in crate::lobby) fn available(state: &LobbyState) -> bool {
-    !state.lobby.offline() && !cfg!(target_arch = "wasm32")
+    !state.lobby.offline() && crate::lobby::central::here()
 }
 
 /// Makes the three QR codes once the sheet is up, before it is drawn.
@@ -1053,18 +1046,15 @@ fn sheet_header(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let refresh = icon_action_button(
-            commands,
-            kit,
-            '\u{f021}',
-            kit.look().muted,
-            Press::Front(FrontPress::RefreshGiving),
-        );
-        controls::attach_tooltip(commands, refresh, kit, Phrase::DonateRefresh.text(lang));
-        commands.entity(actions).add_child(refresh);
-    }
+    let refresh = icon_action_button(
+        commands,
+        kit,
+        '\u{f021}',
+        kit.look().muted,
+        Press::Front(FrontPress::RefreshGiving),
+    );
+    controls::attach_tooltip(commands, refresh, kit, Phrase::DonateRefresh.text(lang));
+    commands.entity(actions).add_child(refresh);
     let close = icon_action_button(
         commands,
         kit,

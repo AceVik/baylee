@@ -1,0 +1,101 @@
+diff --git a/src/platform_impl/android/joystick.rs b/src/platform_impl/android/joystick.rs
+new file mode 100644
+index 0000000..5218b89
+--- /dev/null
++++ b/src/platform_impl/android/joystick.rs
+@@ -0,0 +1,54 @@
++// Not part of the published winit: a change of the Baylee project, 2026.
++//
++//! Which motion events are a controller's, and what is read of them.
++//!
++//! Android sends a controller's sticks, triggers and cross as motion events
++//! that have no place on the screen: x and y are how far the left stick is
++//! pushed. The numbers are Android's own (`InputDevice`, `MotionEvent`), so
++//! that this can be tested where there is no Android.
++
++/// `SOURCE_CLASS_POINTER`: a finger, a pen or a mouse, which has a place.
++const POINTER: u32 = 0x0000_0002;
++/// `SOURCE_GAMEPAD`.
++const GAMEPAD: u32 = 0x0000_0401;
++/// `SOURCE_JOYSTICK`.
++const JOYSTICK: u32 = 0x0100_0010;
++/// `ACTION_MOVE`, the one action a controller's axes come with.
++const MOVE: u32 = 2;
++
++/// The axes that are handed on, by Android's numbers.
++pub(super) const AXES: [u32; 10] = [
++    0,  // AXIS_X, the left stick
++    1,  // AXIS_Y
++    11, // AXIS_Z, the right stick
++    14, // AXIS_RZ
++    15, // AXIS_HAT_X, the cross
++    16, // AXIS_HAT_Y
++    17, // AXIS_LTRIGGER
++    18, // AXIS_RTRIGGER
++    22, // AXIS_GAS, the right trigger of some
++    23, // AXIS_BRAKE, the left trigger of some
++];
++
++/// What becomes of a motion event.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(super) enum Motion {
++    /// It has a place on the screen and goes the way it always went.
++    Pointer,
++    /// A controller's axes moved.
++    Axes,
++    /// A controller's, and nothing is read of it: Android may use it.
++    Unused,
++}
++
++/// Tells what a motion event with this source and this action is.
++pub(super) const fn motion(source: u32, action: u32) -> Motion {
++    let controller = source & GAMEPAD == GAMEPAD || source & JOYSTICK == JOYSTICK;
++    if !controller || source & POINTER != 0 {
++        Motion::Pointer
++    } else if action == MOVE {
++        Motion::Axes
++    } else {
++        Motion::Unused
++    }
++}
+diff --git a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
+index c6a7416..0ae69bb 100644
+--- a/src/platform_impl/android/mod.rs
++++ b/src/platform_impl/android/mod.rs
+@@ -25,6 +25,7 @@ use crate::window::{
+     WindowButtons, WindowLevel,
+ };
+ 
++mod joystick;
+ mod keycodes;
+ 
+ pub(crate) use crate::cursor::{
+@@ -377,6 +378,28 @@ impl<T: 'static> EventLoop<T> {
+                 let window_id = window::WindowId(WindowId);
+                 let device_id = event::DeviceId(DeviceId(motion_event.device_id()));
+ 
++                // Changed by the Baylee project: a controller's axes are no touch.
++                match joystick::motion(motion_event.source().into(), motion_event.action().into())
++                {
++                    joystick::Motion::Pointer => {},
++                    joystick::Motion::Unused => return InputStatus::Unhandled,
++                    joystick::Motion::Axes => {
++                        let pointer = motion_event.pointer_at_index(0);
++                        for axis in joystick::AXES {
++                            let event = event::Event::WindowEvent {
++                                window_id,
++                                event: event::WindowEvent::AxisMotion {
++                                    device_id,
++                                    axis,
++                                    value: pointer.axis_value(axis.into()).into(),
++                                },
++                            };
++                            callback(event, self.window_target());
++                        }
++                        return InputStatus::Handled;
++                    },
++                }
++
+                 let phase = match motion_event.action() {
+                     MotionAction::Down | MotionAction::PointerDown => {
+                         Some(event::TouchPhase::Started)

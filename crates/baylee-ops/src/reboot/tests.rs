@@ -9,10 +9,13 @@ fn dir() -> tempfile::TempDir {
 fn a_hold_is_claimed_once_and_stays_claimed_by_the_same_operation() {
     let dir = dir();
     let hold = dir.path().join("deep/er/hold");
-    assert!(claim_hold(&hold), "with its folder still missing");
+    assert!(
+        claim_hold(&hold, HOLD_OWNER),
+        "with its folder still missing"
+    );
     assert_eq!(fs::read_to_string(&hold).unwrap(), HOLD_OWNER);
     // The unit runs again every hour while a reboot is pending.
-    assert!(claim_hold(&hold));
+    assert!(claim_hold(&hold, HOLD_OWNER));
     assert_eq!(fs::read_to_string(&hold).unwrap(), HOLD_OWNER);
 }
 
@@ -28,7 +31,7 @@ fn a_hold_that_belongs_to_another_operation_is_neither_taken_nor_changed() {
         "baylee-reboot admission hold\n\n",
     ] {
         fs::write(&hold, owner).unwrap();
-        assert!(!claim_hold(&hold), "{owner:?}");
+        assert!(!claim_hold(&hold, HOLD_OWNER), "{owner:?}");
         assert_eq!(fs::read_to_string(&hold).unwrap(), owner);
     }
 }
@@ -38,15 +41,15 @@ fn a_hold_that_cannot_be_created_is_not_claimed() {
     let dir = dir();
     let file = dir.path().join("file");
     fs::write(&file, "in the way").unwrap();
-    assert!(!claim_hold(&file.join("hold")));
-    assert!(!claim_hold(dir.path()), "a folder is no hold");
+    assert!(!claim_hold(&file.join("hold"), HOLD_OWNER));
+    assert!(!claim_hold(dir.path(), HOLD_OWNER), "a folder is no hold");
 }
 
 #[test]
 fn letting_go_removes_our_hold_and_the_drain_mark() {
     let dir = dir();
     let (hold, drained) = (dir.path().join("hold"), dir.path().join("drained"));
-    assert!(claim_hold(&hold));
+    assert!(claim_hold(&hold, HOLD_OWNER));
     fs::write(&drained, "x").unwrap();
     undrain(Some(&hold), &drained);
     assert!(!hold.exists());

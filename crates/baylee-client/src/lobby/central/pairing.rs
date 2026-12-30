@@ -13,10 +13,10 @@
 //! a password session does when a client quits.
 #![forbid(unsafe_code)]
 
-use super::super::{Field, LobbyState, Mailbox, Reply};
-use super::Restored;
+use super::super::{Field, LobbyState, Mailbox, Reply, Screen, confirm, http, links};
+use super::{ACCOUNT_GATEWAYS, Restored};
 use baylee_account::{Account, Endpoint, Error, PairedSession, PairingClaim};
-use baylee_client_core::{Phrase, deeplink::PairLink, refusal};
+use baylee_client_core::{Phrase, deeplink::PairLink, lobby::gateway_list, refusal};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     mpsc,
@@ -226,7 +226,7 @@ impl Steps for Sdk {
         let profile_handle = paired.profile_handle();
         let restored = paired
             .accept()
-            .and_then(|account| super::restored(account, profile_handle))
+            .and_then(|account| super::program::restored(account, profile_handle))
             .map(Box::new);
         (restored, username)
     }
@@ -258,7 +258,7 @@ pub(crate) fn start(state: &mut LobbyState, mailbox: &Mailbox, link: PairLink) {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let (answers, heard) = mpsc::sync_channel(1);
     let steps = Sdk {
-        endpoint: central.endpoint.clone(),
+        endpoint: central.door.clone(),
         link: Some(link),
         claim: None,
         paired: None,
@@ -488,6 +488,57 @@ pub(crate) fn confirm(state: &mut LobbyState) {
     if pairing.answers.try_send(Answer::Yes).is_ok() {
         pairing.stage = Stage::Finishing;
     }
+}
+
+/// A pairing link: the sign-in from baylee.app, where nobody is signed in,
+/// over Central's sign-in. Anyone signed in (at Central, at a gateway, or
+/// playing offline) is told so, and the pairing then runs out on the page.
+pub(in crate::lobby) fn follow(state: &mut LobbyState, mailbox: &Mailbox, link: PairLink) {
+    // A link this client claimed already (a second click on the page, or
+    // the link again after the sign-in it gave): nothing to do, nothing to
+    // say.
+    if state.claimed_pairings.contains(link.handle()) {
+        return;
+    }
+    // Central's sign-in may stand already (the form a launch opens): the
+    // pairing comes over it.
+    let nobody = !state.central_ready() && links::before_a_sign_in(state);
+    if !nobody {
+        // Already signed in inside the client and the link targets a gateway:
+        // preserve a clean fallback without re-pairing or dropping the target.
+        if let Some(origin) = link.gateway() {
+            let url = gateway_list::moved(origin).to_string();
+            if state.central_ready() {
+                if state.gateway_selected && state.gateway == url && state.lobby.token().is_some() {
+                    state.lobby.tell(Phrase::LinkGatewayKnown, &[&url]);
+                    return;
+                }
+                if matches!(state.lobby.screen(), Screen::SignIn { .. }) {
+                    if let Some(index) = state.gateways.iter().position(|g| g == &url) {
+                        if state.select_gateway(index) {
+                            http::probe_registration(state, mailbox);
+                            if !super::terms_pending(state) {
+                                super::admit(state, mailbox);
+                            }
+                        }
+                        return;
+                    }
+                    if state.gateways.len() >= ACCOUNT_GATEWAYS {
+                        state.lobby.tell_refusal(Phrase::LinkGatewayListFull, &[]);
+                    } else {
+                        state.confirmation = Some(confirm::Destructive::AddGateway(url));
+                    }
+                    return;
+                }
+            }
+            links::propose(state, &url);
+            return;
+        }
+        state.lobby.tell_refusal(Phrase::PairSignedIn, &[]);
+        return;
+    }
+    links::open_central(state);
+    start(state, mailbox, link);
 }
 
 #[cfg(test)]

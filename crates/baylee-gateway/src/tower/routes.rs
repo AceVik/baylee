@@ -115,11 +115,8 @@ pub(crate) async fn play(
         let lobby = state.lobby.lock();
         crate::routes::participation::account(&lobby, &player.local, None)?;
     }
-    if state.admission.held() {
-        return Err(err(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "gateway admission held",
-        ));
+    if let Some(why) = crate::maintenance::refusal(&state) {
+        return Err(err(StatusCode::SERVICE_UNAVAILABLE, why));
     }
     if tower
         .advertise(&state)

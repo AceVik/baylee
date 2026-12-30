@@ -1971,6 +1971,17 @@ impl Lobby {
         self.busy
     }
 
+    /// A question of the sign-in's is out: the form's buttons wait for
+    /// [`Self::stop_waiting`] or the next answer.
+    pub fn wait(&mut self) {
+        self.busy = true;
+    }
+
+    /// It was answered, and nobody is signed in.
+    pub fn stop_waiting(&mut self) {
+        self.busy = false;
+    }
+
     /// Erase typed authentication secrets after transferring them to the native account worker.
     pub fn clear_credentials(&mut self) {
         self.password.clear();

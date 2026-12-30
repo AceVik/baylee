@@ -36,6 +36,7 @@ use baylee_protocol::social::{self as wire, Activity, Down, Person, SocialInfo, 
 use parking_lot::Mutex;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -120,7 +121,7 @@ const PUBLISH_AT_MOST: Duration = Duration::from_millis(200);
 /// The gateway's social side: on or off, how long messages are held, the
 /// open sockets, presence, invites and allowances. Memory only.
 pub(crate) struct Social {
-    on: bool,
+    on: AtomicBool,
     keep_days: u32,
     hub: Mutex<Hub>,
     allowances: Mutex<Allowances>,
@@ -151,22 +152,14 @@ const DAY: Duration = Duration::from_hours(24);
 const GLOBAL_HISTORY_CAP: usize = 50;
 
 impl Social {
-    /// From `BAYLEE_SOCIAL` and `BAYLEE_SOCIAL_KEEP_DAYS`.
+    /// On, or as the gateway's settings have it from their reading on
+    /// ([`Self::turn`]), and as long as `BAYLEE_SOCIAL_KEEP_DAYS` says.
     ///
     /// # Errors
     ///
-    /// A sentence for the operator when either is set to something else
-    /// than it may be; the gateway does not start.
-    pub(crate) fn from_env(social: Option<&str>, keep_days: Option<&str>) -> Result<Self, String> {
-        let on = match social.map(str::trim) {
-            None | Some("" | "on") => true,
-            Some("off") => false,
-            Some(other) => {
-                return Err(format!(
-                    "BAYLEE_SOCIAL: {other:?} is neither unset, \"on\" nor \"off\""
-                ));
-            }
-        };
+    /// A sentence for the operator when that is set to something else than it
+    /// may be; the gateway does not start.
+    pub(crate) fn from_env(keep_days: Option<&str>) -> Result<Self, String> {
         let keep_days = match keep_days.map(str::trim) {
             None | Some("") => wire::KEEP_DAYS_DEFAULT,
             Some(days) => match days.parse::<u32>() {
@@ -180,12 +173,12 @@ impl Social {
                 }
             },
         };
-        Ok(Self::new(on, keep_days))
+        Ok(Self::new(true, keep_days))
     }
 
     pub(crate) fn new(on: bool, keep_days: u32) -> Self {
         Self {
-            on,
+            on: AtomicBool::new(on),
             keep_days,
             hub: Mutex::new(Hub::default()),
             allowances: Mutex::new(Allowances::default()),
@@ -206,13 +199,30 @@ impl Social {
     }
 
     /// Whether this gateway has chat at all.
-    pub(crate) const fn on(&self) -> bool {
-        self.on
+    pub(crate) fn on(&self) -> bool {
+        self.on.load(Ordering::Relaxed)
+    }
+
+    /// Turns chat on or off while the gateway runs. Off, every open socket is
+    /// told to close and what the lobby said is forgotten: `GET /info` says
+    /// there is none, and nothing of it waits for the day it is on again.
+    /// Messages held for devices stay their days, as they do over a restart.
+    pub(crate) fn turn(&self, on: bool) {
+        self.on.store(on, Ordering::Relaxed);
+        if on {
+            return;
+        }
+        // The socket's own end takes it out of the registry, with everything
+        // that hangs on it.
+        for conn in self.hub.lock().conns.values() {
+            let _ = conn.tx.try_send(Out::Close(4004, "off"));
+        }
+        self.global_history.lock().clear();
     }
 
     /// `GET /info`'s `social`: `None` when off.
-    pub(crate) const fn info(&self) -> Option<SocialInfo> {
-        if self.on {
+    pub(crate) fn info(&self) -> Option<SocialInfo> {
+        if self.on() {
             Some(SocialInfo {
                 version: wire::SOCIAL_VERSION,
                 keep_days: self.keep_days,
@@ -978,7 +988,7 @@ mod bounds {
     #[test]
     fn the_settings_that_keep_messages_are_read_or_refused() {
         let days = |text: &str| {
-            Social::from_env(None, Some(text))
+            Social::from_env(Some(text))
                 .map(|s| s.keep_days_for(false))
                 .ok()
         };
@@ -994,13 +1004,6 @@ mod bounds {
             "x".into(),
         ] {
             assert_eq!(days(&bad), None, "{bad}");
-        }
-        let on = |text: &str| Social::from_env(Some(text), None).map(|s| s.on()).ok();
-        assert_eq!(on(""), Some(true));
-        assert_eq!(on(" on "), Some(true));
-        assert_eq!(on("off"), Some(false));
-        for bad in ["OFF", "no", "0", "false"] {
-            assert_eq!(on(bad), None, "{bad}: a typo never leaves chat on");
         }
         let long = Social::new(true, wire::KEEP_DAYS_MAX);
         assert_eq!(long.keep_days_for(true), wire::GUEST_KEEP_DAYS);

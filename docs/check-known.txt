@@ -322,6 +322,7 @@ crates/baylee-gateway/tests/central/runtime-grants.sql	page	docs/gateway-registr
 crates/baylee-gateway/tests/central/runtime-grants.sql	page	docs/operations.md §"Donations"
 crates/baylee-gateway/tests/central/runtime-grants.sql	page	docs/operations.md §"Provisioning"
 crates/baylee-gateway/tests/central/runtime-grants.sql	page	docs/operations.md §"The legacy store"
+crates/baylee-gateway/tests/central/runtime-grants.sql	page	docs/page-sign-in.md
 crates/baylee-gateway/tests/central/runtime-grants.sql	page	docs/profile-pictures.md
 crates/baylee-gateway/tests/central/runtime-grants.sql	page	docs/registration-abuse.md
 crates/baylee-gateway/tests/central/runtime-grants.sql	page	docs/reports.md

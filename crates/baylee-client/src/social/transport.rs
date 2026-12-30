@@ -175,7 +175,7 @@ pub(crate) enum LinkNews {
 #[derive(Default)]
 pub(crate) struct Socket {
     /// The live socket. Behind a `Mutex` only to be `Sync`.
-    link: Mutex<Option<(crate::net::SocketSender, crate::transport::WsReceiver)>>,
+    link: Mutex<Option<(crate::transport::WsSender, crate::transport::WsReceiver)>>,
     /// Where the dial stands.
     dial: Option<TicketDial>,
     /// Whether the machine wants the socket at all.
@@ -270,7 +270,7 @@ impl Socket {
                     match crate::transport::ws_connect(url, options) {
                         Ok((sender, receiver)) => {
                             *self.link.lock().unwrap_or_else(PoisonError::into_inner) =
-                                Some((crate::net::wrap_sender(sender), receiver));
+                                Some((sender, receiver));
                             return;
                         }
                         Err(_) => {

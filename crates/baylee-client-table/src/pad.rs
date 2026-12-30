@@ -15,6 +15,7 @@
 //!   ([`crate::shellkit::keys`]). So a text field, a sheet, an empty attack
 //!   and a held question guard themselves against a button as against a key.
 
+pub mod android;
 pub mod lead;
 pub mod letters;
 pub mod overlay;
@@ -24,12 +25,14 @@ pub mod wheel;
 
 use std::collections::BTreeMap;
 
+use baylee_client_core::interaction::Prompt;
 use baylee_client_core::padfamily::{self, PadFamily};
 use baylee_client_core::padmap::reader::{Buttons, Heard, Reader, Snapshot};
 use baylee_client_core::padmap::{
     self, Ask, AtTable, Counts, Door, InShell, PadButton, Skipped, Way,
 };
 use baylee_client_core::prefs::Action;
+use baylee_core::ids::ObjectId;
 use bevy::input::gamepad::{Gamepad, GamepadButton};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -94,6 +97,10 @@ pub struct Pads {
     broke: bool,
     /// Whether the table has the buttons, and not a page or a sheet over it.
     at_table: bool,
+    /// How long what has just come up does not hear the button that answers it.
+    guard: f64,
+    /// Whether what stands hears it by now.
+    ripe: bool,
 }
 
 impl Pads {
@@ -111,6 +118,16 @@ impl Pads {
         }
         self.heard.skipped = None;
         self.heard.filling = None;
+    }
+
+    /// How long what has just come up is not answered ([`TOO_SOON`]).
+    pub(crate) const fn guard(&self) -> f64 {
+        self.guard
+    }
+
+    /// Whether the question hears the send button by now.
+    pub(crate) const fn ripe(&self) -> bool {
+        self.ripe
     }
 
     /// Whether the buttons are the table's now.
@@ -215,10 +232,10 @@ fn snapshot(pad: &Gamepad) -> Snapshot {
     }
 }
 
-/// Reads every controller and says who is in hand: the one on which a button
-/// went down last. Only that one is heard, or the stick of one would choose in
-/// the menu that another's trigger holds open. The rest are read all the same,
-/// so that what is held on them is no press later.
+/// Reads every controller and says who is in hand: the one that was taken up
+/// last, by a button or by a stick that is held. Only that one is heard, or the
+/// stick of one would choose in the menu that another's trigger holds open. The
+/// rest are read all the same, so that what is held on them is no press later.
 ///
 /// A window behind others hears nothing: the same controller plays the game in
 /// front of it. What is still held as it comes back is no press either.
@@ -257,7 +274,7 @@ fn read_pads(
         let heard = reader.step(snapshot(pad), now);
         if led == Some(entity) {
             mine = heard;
-        } else if heard.used {
+        } else if heard.taken_up {
             other = Some((entity, heard));
         }
     }
@@ -274,7 +291,7 @@ fn read_pads(
     pads.heard = mine;
     if let Some((_, pad, name, _)) = pads
         .leads
-        .filter(|_| mine.used)
+        .filter(|_| mine.taken_up)
         .and_then(|leads| connected.get(leads).ok())
     {
         pads.family = choice.family.unwrap_or_else(|| {
@@ -288,6 +305,11 @@ fn read_pads(
 /// sheet that has just opened. The press that comes with it was meant for the
 /// one before.
 pub const TOO_SOON: f64 = 0.35;
+/// The same while the last [`LAST`] seconds of a clock run.
+const HURRIES: f64 = 0.15;
+const LAST: f32 = 3.0;
+/// The same for a pass that follows a pass, with nothing new to be seen.
+const PASSES_ON: f64 = 0.12;
 
 /// What the send button would answer.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -302,54 +324,57 @@ enum Answers {
     ),
 }
 
-/// Since when what the send button answers has stood, and how the player has
-/// been pressing Accept.
+/// Since when what the send button answers has stood.
 #[derive(Default)]
 struct Standing {
     of: Option<Answers>,
     since: f64,
-    /// When Accept was pressed last, heard or not.
-    accepted: Option<f64>,
+    /// The stack as the player passed on it last, until the next question.
+    passed: Option<Vec<ObjectId>>,
+    /// The question is the same pass again.
+    passes_on: bool,
 }
 
 impl Standing {
     /// Whether `of` is another one than in the frame before.
-    fn turn_to(&mut self, of: Answers, now: f64) -> bool {
+    fn turn_to(&mut self, of: Answers, table: Option<&crate::Duel>, now: f64) -> bool {
         let another = self.of != Some(of);
         if another {
             self.of = Some(of);
             self.since = now;
+            self.passes_on = self
+                .passed
+                .take()
+                .zip(table.and_then(passes))
+                .is_some_and(|(before, stack)| stack.iter().all(|one| before.contains(one)));
         }
         another
     }
 
-    /// Whether it has stood long enough at `now`.
-    fn ripe(&self, now: f64) -> bool {
-        now - self.since >= TOO_SOON
-    }
-
-    /// Whether Accept has been left alone for long enough at `now`, at which it
-    /// is `pressed` or not.
-    fn quiet(&mut self, pressed: bool, now: f64) -> bool {
-        let quiet = self.accepted.is_none_or(|last| now - last >= TOO_SOON);
-        if pressed {
-            self.accepted = Some(now);
+    /// How long it has to stand first.
+    fn guard(&self, table: Option<&crate::Duel>) -> f64 {
+        if self.passes_on {
+            return PASSES_ON;
         }
-        quiet
-    }
-
-    /// Whether the table hears `door` at `now`. An answer that has only just
-    /// come up is not what the button was pressed for, nor is a card if the
-    /// ring was `lost` from an answer meanwhile.
-    fn hears(&self, door: Door, ring: bool, lost: bool, quiet: bool, now: f64) -> bool {
-        let ripe = self.ripe(now);
-        match door {
-            Door::Send => ripe,
-            Door::Accept if ring => ripe,
-            Door::Accept => !lost || ripe && quiet,
-            _ => true,
+        let left = table.and_then(|duel| duel.clock.left());
+        if left.is_some_and(|left| left <= LAST) {
+            HURRIES
+        } else {
+            TOO_SOON
         }
     }
+}
+
+/// What is on the stack, if the send button passes on it: not where it carries
+/// out an armed deed or pays for one.
+fn passes(duel: &crate::Duel) -> Option<Vec<ObjectId>> {
+    let question = duel.interaction.as_ref().filter(|i| i.is_mine())?;
+    let passes = matches!(question.prompt(), Prompt::Priority);
+    if !passes || duel.armed.is_some() || duel.paying() {
+        return None;
+    }
+    let stack = &duel.view.as_ref()?.stack;
+    Some(stack.iter().map(|one| one.id).collect())
 }
 
 /// Where the player is, as far as the buttons care.
@@ -471,17 +496,20 @@ fn decide(
     }
     let table = place.table();
     let now = clock.elapsed_secs_f64();
-    if standing.turn_to(place.answers(table), now) {
+    if standing.turn_to(place.answers(table), table, now) {
         // The skip was held for a question that is over.
         pads.drop_the_skip();
     }
-    let ripe = standing.ripe(now);
+    let guard = standing.guard(table);
+    let ripe = now - standing.since >= guard;
+    if (pads.guard, pads.ripe) != (guard, ripe) {
+        (pads.guard, pads.ripe) = (guard, ripe);
+    }
     if pads.at_table != table.is_some() {
         pads.at_table = table.is_some();
     }
     let heard = pads.heard;
     let side = choice.side(pads.family);
-    let quiet = standing.quiet(heard.pressed.has(Door::Accept.button(side)), now);
     let mut turned = *wheel;
     let broke = std::mem::take(&mut pads.broke) || table.is_none();
     let deed = turned.turn(&heard, Door::Shift.button(side), broke, now);
@@ -498,26 +526,36 @@ fn decide(
     let shifted = heard.held.has(Door::Shift.button(side));
     let doors = heard.pressed.iter().filter_map(|b| Door::of(b, side));
     if let Some(duel) = table {
-        // Something else was in hand meanwhile: this press brings the ring
-        // back to where it stood and does nothing there.
-        if heard.used && went.rests.is_some() {
+        // Something else is in hand: a press, or a stick that is held, brings
+        // the ring back to where it stood and does nothing there.
+        if went.rests.is_some() {
             return;
         }
         let asked = asked(duel);
         for door in doors {
-            if !standing.hears(door, reached.0.is_some(), went.lost, quiet, now) {
+            // An answer that has only just come up is not what the button was
+            // pressed for, nor is a card if the ring has just been lost.
+            let hears = match door {
+                Door::Send => ripe,
+                Door::Accept if reached.0.is_some() => ripe,
+                Door::Accept => went.lost.is_none_or(|lost| now - lost >= guard),
+                _ => true,
+            };
+            if !hears {
                 continue;
             }
-            went.lost = false;
-            match reach::at_control(door, shifted, quiet, reached.0, duel) {
-                Some(reach) => {
-                    reaches.write(reach);
-                }
-                None => asks.table.extend(padmap::at_table(door, shifted, asked)),
+            went.lost = None;
+            if let Some(reach) = reach::at_control(door, shifted, reached.0, duel) {
+                reaches.write(reach);
+                continue;
+            }
+            asks.table.extend(padmap::at_table(door, shifted, asked));
+            if door == Door::Send {
+                standing.passed = passes(duel);
             }
         }
         if let Some(way) = heard.way.filter(|_| !turned.has_the_stick()) {
-            went.lost = false;
+            went.lost = None;
             if reached.0.is_some() && reach::holds(duel).is_none() {
                 reaches.write(reach::Reach::Step(way));
             } else {

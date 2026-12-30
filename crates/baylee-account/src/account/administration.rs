@@ -11,16 +11,21 @@ use crate::{Error, SignedToken};
 
 impl Account {
     /// Central's word of this moment that this account may give `order` at
-    /// `gateway`, good for that and nothing else, once.
+    /// `gateway`, good for that and nothing else, once. `None`: it wants the
+    /// password first and signed nothing (`GatewayOrder::fresh`).
     ///
     /// # Errors
     /// `Rejected` for an account that does not administer it, and by a Central
-    /// from before orders; `Conflict` for a ranked match the account plays in;
+    /// from before this order; `Conflict` for a ranked match the account plays in;
     /// failed network calls.
-    pub fn order_token(&self, gateway: &str, order: GatewayOrder) -> Result<SignedToken, Error> {
+    pub fn order_token(
+        &self,
+        gateway: &str,
+        order: GatewayOrder,
+    ) -> Result<Option<SignedToken>, Error> {
         self.session
             .gateway_order_token(&self.http, gateway.into(), order)
-            .map(|(token, _)| token)
+            .map(|signed| signed.map(|(token, _)| token))
     }
 
     /// What Central answers one of its administrators.

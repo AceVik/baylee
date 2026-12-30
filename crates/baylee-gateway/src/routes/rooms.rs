@@ -8,15 +8,17 @@ use crate::{
     connection::Address,
     engine, err, err_saying, listing, lobby,
     routes::{LobbyListing, SeatGrant},
+    settings::{Limit, Settings},
     table_prints, try_start,
 };
 
-/// How many waiting rooms one account may host at once.
+/// How many waiting rooms one account may host at once where no administrator
+/// set another number ([`Limit::TablesAPlayer`]).
 ///
 /// More than one stays allowed; what this bounds is a loop. A room is memory
 /// held for two hours, and every lobby change renders every room for every
 /// reader, so rooms without end cost everybody else the lobby.
-pub(crate) const MAX_WAITING_ROOMS: usize = 8;
+pub(crate) const WAITING_ROOMS: u32 = 8;
 
 /// Whether `account` may make one more game: each leaves its record for good
 /// and may start an engine process.
@@ -126,9 +128,9 @@ pub(crate) struct CreateGameBody {
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), or the deck is someone else's (`not your deck`)"
 /// @return 404: `$ErrorBody` "No such deck"
 /// @return 409: `$ErrorBody` "The deck holds a card blocked on this gateway, or the caller is still playing a running game"
-/// @return 429: `$ErrorBody` "The caller already hosts 8 waiting rooms, or made 120 this hour"
+/// @return 429: `$ErrorBody` "The caller already hosts as many waiting rooms as this gateway allows (8 where nobody set another number), or made 120 this hour"
 /// @return 500: `$ErrorBody` "The house deck is missing from this build"
-/// @return 503: `$ErrorBody` "The account store is unavailable, the gateway's database is, or no engine could be ordered for `mode: ai` (no agent, or a deploy holds new games)"
+/// @return 503: `$ErrorBody` "The account store is unavailable, the gateway's database is, there are as many tables at once as this gateway allows, or no engine could be ordered for `mode: ai` (no agent, or new games are held)"
 pub(crate) async fn create_game(
     State(state): State<Shared>,
     headers: HeaderMap,
@@ -152,7 +154,7 @@ pub(crate) async fn create_game(
         body.clock.as_deref(),
         body.decision_timeout_secs,
         body.reconnect_window_secs,
-        state.reconnect_secs,
+        state.settings.reconnect_secs(),
     )
     .map_err(|reason| err_saying(StatusCode::BAD_REQUEST, reason))?;
 
@@ -188,7 +190,7 @@ pub(crate) async fn create_game(
             game.house_rules = house_rules;
             game.allow_spectators = body.allow_spectators.unwrap_or(true);
             let mut lobby = state.lobby.lock();
-            super::participation::account(&lobby, &account_id, None)?;
+            may_open(&state, &lobby, &account_id)?;
             lobby.games.insert(game_id.clone(), game);
         }
         if let Err(reason) = engine::start_engine(&state, &game_id) {
@@ -214,8 +216,8 @@ pub(crate) async fn create_game(
     let facts = state.pool_table().await;
     {
         let mut lobby = state.lobby.lock();
-        super::participation::account(&lobby, &account_id, None)?;
-        room_for_a_room(&lobby, &account_id)?;
+        may_open(&state, &lobby, &account_id)?;
+        room_for_a_room(&state.settings, &lobby, &account_id)?;
         let mut game = LobbyGame::blank(game_id.clone(), auth::now_secs());
         game.state = LobbyState::Waiting;
         game.host = Some(account_id.clone());
@@ -241,12 +243,63 @@ pub(crate) async fn create_game(
     Ok(Json(SeatGrant::ordinary(game_id, 0, seat_token)))
 }
 
-/// `429` when `account` hosts as many waiting rooms as it may.
-fn room_for_a_room(
+/// Whether `account`, who plays nowhere else, may open one more table.
+fn may_open(
+    state: &Shared,
     lobby: &lobby::Lobby,
     account: &str,
 ) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    if lobby.waiting().filter(|g| g.hosted_by(account)).count() >= MAX_WAITING_ROOMS {
+    super::participation::account(lobby, account, None)?;
+    place_here(&state.settings, lobby)
+}
+
+/// `503` when there are as many rooms and games here at once as there may be.
+/// Asked of a table somebody opens; a game that was promised is never refused
+/// for it: a ranked match, a challenge, a draft's round or a fight.
+pub(crate) fn place_here(
+    settings: &Settings,
+    lobby: &lobby::Lobby,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    if lobby.waiting().chain(lobby.running()).count() >= settings.most(Limit::Tables) {
+        return Err(err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "this gateway has as many tables as it may, try again later",
+        ));
+    }
+    Ok(())
+}
+
+/// `429` when the tables `account` hosts would have more AI players with `more`
+/// than they may.
+pub(crate) fn ai_players(
+    settings: &Settings,
+    lobby: &lobby::Lobby,
+    account: &str,
+    more: usize,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    let ai = |game: &LobbyGame| {
+        let seats = game.seats.iter();
+        seats.filter(|s| s.kind == lobby::SeatKind::Ai).count()
+    };
+    let tables = lobby.waiting().chain(lobby.running());
+    let there: usize = tables.filter(|g| g.hosted_by(account)).map(ai).sum();
+    if there + more > settings.most(Limit::AiSeatsAPlayer) {
+        return Err(err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "your tables have as many AI players as they may",
+        ));
+    }
+    Ok(())
+}
+
+/// `429` when `account` hosts as many waiting rooms as it may.
+pub(crate) fn room_for_a_room(
+    settings: &Settings,
+    lobby: &lobby::Lobby,
+    account: &str,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    let hosted = lobby.waiting().filter(|g| g.hosted_by(account)).count();
+    if hosted >= settings.most(Limit::TablesAPlayer) {
         return Err(err(
             StatusCode::TOO_MANY_REQUESTS,
             "you already host as many waiting rooms as you may",
@@ -659,6 +712,7 @@ pub(crate) async fn set_seat(
     }
     {
         let mut lobby = state.lobby.lock();
+        let one_more = ai_players(&state.settings, &lobby, &account_id, 1);
         let game = lobby
             .games
             .get_mut(&id)
@@ -687,6 +741,9 @@ pub(crate) async fn set_seat(
             }
             match kind.as_str() {
                 "ai" => {
+                    if chair.kind != lobby::SeatKind::Ai {
+                        one_more?;
+                    }
                     if chair
                         .delegate
                         .as_ref()

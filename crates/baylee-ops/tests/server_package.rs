@@ -345,8 +345,10 @@ fn a_part_lands_where_it_was_asked_for_wherever_its_steps_run() {
         &stubs,
         "trunk",
         r#"while [ $# -gt 0 ]; do [ "$1" = --dist ] && dist=$2; shift; done
-mkdir -p "$dist" && echo js > "$dist/boot.js" && echo wasm > "$dist/a_bg.wasm"
-echo '<html data-integrity="sha384-x" data-wasm="/play/a_bg.wasm">play' > "$dist/index.html""#,
+mkdir -p "$dist" && echo js > "$dist/boot.js" && echo js > "$dist/clock-1.js" && echo wasm > "$dist/a_bg.wasm"
+echo wasm > "$dist/c_bg.wasm"
+echo 'new URL("./c.js"); integrity: "sha384-x"; new URL("./c_bg.wasm"); integrity: "sha384-x"' > "$dist/account-1.js"
+echo '<html "wgsl.js" integrity="sha384-x" "boot.js" integrity="sha384-x" data-clock="/play/clock-1.js" data-clock-integrity="sha384-x" data-integrity="sha384-x" data-account="/play/account-1.js" data-account-integrity="sha384-x" data-wasm="/play/a_bg.wasm">play' > "$dist/index.html""#,
     );
     let npm = stand_in(
         &stubs,
@@ -368,7 +370,7 @@ echo '<html data-integrity="sha384-x" data-wasm="/play/a_bg.wasm">play' > "$dist
     let part = root.join("server-part-trees");
     assert_eq!(
         std::fs::read_to_string(part.join("trees/play/index.html")).unwrap(),
-        "<html data-integrity=\"sha384-x\" data-wasm=\"/play/a_bg.wasm\">play\n"
+        "<html \"wgsl.js\" integrity=\"sha384-x\" \"boot.js\" integrity=\"sha384-x\" data-clock=\"/play/clock-1.js\" data-clock-integrity=\"sha384-x\" data-integrity=\"sha384-x\" data-account=\"/play/account-1.js\" data-account-integrity=\"sha384-x\" data-wasm=\"/play/a_bg.wasm\">play\n"
     );
     assert!(part.join("trees/play/a_bg.wasm").is_file());
     assert!(part.join("trees/feedback-web/index.html").is_file());

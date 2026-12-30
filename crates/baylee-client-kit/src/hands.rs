@@ -14,7 +14,7 @@
 use baylee_client_core::padfamily::PadFamily;
 use baylee_client_core::padmap::Side;
 use bevy::input::ButtonState;
-use bevy::input::keyboard::{KeyCode, KeyboardInput};
+use bevy::input::keyboard::{KeyCode, KeyboardInput, NativeKeyCode};
 use bevy::input::mouse::MouseMotion;
 use bevy::input::touch::TouchInput;
 use bevy::prelude::*;
@@ -284,6 +284,16 @@ const fn modifier(key: KeyCode) -> bool {
     )
 }
 
+/// Whether a key is a controller's button: Android sends these as keys, by
+/// their numbers. The cross is among them only where the reader has found that
+/// it is no keyboard's arrow, and the controller speaks for itself.
+const fn controllers(key: KeyCode) -> bool {
+    matches!(
+        key,
+        KeyCode::Unidentified(NativeKeyCode::Android(19..=22 | 96..=110))
+    )
+}
+
 /// The input as a system reads it, each device where the client has it.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Heard<'w, 's> {
@@ -325,7 +335,11 @@ impl Heard<'_, '_> {
             // Counted to the end: `any` would leave the rest for the next frame.
             key: self.keys.as_mut().is_some_and(|keys| {
                 keys.read()
-                    .filter(|key| key.state == ButtonState::Pressed && !modifier(key.key_code))
+                    .filter(|key| {
+                        key.state == ButtonState::Pressed
+                            && !modifier(key.key_code)
+                            && !controllers(key.key_code)
+                    })
                     .count()
                     > own
             }),

@@ -1,6 +1,7 @@
 use super::*;
 use baylee_account::{RankedDeck, RankedSeat, ranked::Assignment};
 use baylee_client_core::aiplayers::Opponents;
+use bevy::tasks::block_on;
 
 mod refresh;
 mod settlement;
@@ -790,13 +791,13 @@ fn resolve_highest_populated_scans_from_champion_down_to_first_nonempty_league()
     use baylee_account::ranked::{League, Track, ai::BoardPlayers};
     let mut probed = Vec::new();
     let cancel = std::sync::atomic::AtomicBool::new(false);
-    let outcome = public::resolve_highest_populated(
+    let outcome = block_on(public::resolve_highest_populated(
         None,
         Format::Standard,
         Track::Player,
         BoardPlayers::Everyone,
         &cancel,
-        |req| {
+        async |req| {
             let Request::Board { league, .. } = req else {
                 panic!("unexpected request");
             };
@@ -812,7 +813,7 @@ fn resolve_highest_populated_scans_from_champion_down_to_first_nonempty_league()
                 next: None,
             })
         },
-    )
+    ))
     .expect("resolve_highest_populated succeeds");
 
     assert_eq!(
@@ -837,20 +838,20 @@ fn resolve_highest_populated_scans_from_champion_down_to_first_nonempty_league()
 fn resolve_highest_populated_falls_back_to_champion_when_empty_and_respects_cancel() {
     use baylee_account::ranked::{League, Track, ai::BoardPlayers};
     let cancel = std::sync::atomic::AtomicBool::new(false);
-    let empty_outcome = public::resolve_highest_populated(
+    let empty_outcome = block_on(public::resolve_highest_populated(
         None,
         Format::Standard,
         Track::Player,
         BoardPlayers::Everyone,
         &cancel,
-        |_| {
+        async |_| {
             Ok(Response::Board {
                 season: sample_season(),
                 entries: Vec::new(),
                 next: None,
             })
         },
-    )
+    ))
     .expect("empty ladder resolves to Champion");
     assert_eq!(
         empty_outcome.resolved.expect("resolved").league,
@@ -858,14 +859,14 @@ fn resolve_highest_populated_falls_back_to_champion_when_empty_and_respects_canc
     );
 
     cancel.store(true, std::sync::atomic::Ordering::Release);
-    let err = public::resolve_highest_populated(
+    let err = block_on(public::resolve_highest_populated(
         None,
         Format::Standard,
         Track::Player,
         BoardPlayers::Everyone,
         &cancel,
-        |_| panic!("cancelled job must not fetch"),
-    )
+        async |_| panic!("cancelled job must not fetch"),
+    ))
     .unwrap_err();
     assert_eq!(err, Error::Busy);
 }
@@ -880,7 +881,7 @@ fn resolve_find_self_walks_pages_and_builds_cursor_trail() {
         deck: None,
     };
     let self_id = [42; 16];
-    let outcome = public::resolve_find_self(
+    let outcome = block_on(public::resolve_find_self(
         None,
         Format::Standard,
         Track::Player,
@@ -890,7 +891,7 @@ fn resolve_find_self_walks_pages_and_builds_cursor_trail() {
         self_id,
         None,
         &cancel,
-        |req| {
+        async |req| {
             let Request::Board { after, .. } = req else {
                 panic!("unexpected request");
             };
@@ -911,7 +912,7 @@ fn resolve_find_self_walks_pages_and_builds_cursor_trail() {
                 })
             }
         },
-    )
+    ))
     .expect("resolve_find_self succeeds");
     let resolved = outcome.resolved.expect("resolved metadata");
     assert!(resolved.found_self);
@@ -931,7 +932,7 @@ fn resolve_find_self_matches_deck_digest_and_falls_back_on_miss() {
     };
     let self_id = [42; 16];
     let target_deck = [88; 32];
-    let deck_outcome = public::resolve_find_self(
+    let deck_outcome = block_on(public::resolve_find_self(
         None,
         Format::Standard,
         Track::Deck,
@@ -941,7 +942,7 @@ fn resolve_find_self_matches_deck_digest_and_falls_back_on_miss() {
         self_id,
         Some(target_deck),
         &cancel,
-        |req| {
+        async |req| {
             let Request::Board { after, .. } = req else {
                 panic!("unexpected request");
             };
@@ -959,13 +960,13 @@ fn resolve_find_self_matches_deck_digest_and_falls_back_on_miss() {
                 })
             }
         },
-    )
+    ))
     .expect("deck match resolves");
     let deck_resolved = deck_outcome.resolved.expect("resolved");
     assert!(deck_resolved.found_self);
     assert_eq!(deck_resolved.pages, vec![(cursor_page2, 1)]);
 
-    let miss_outcome = public::resolve_find_self(
+    let miss_outcome = block_on(public::resolve_find_self(
         None,
         Format::Standard,
         Track::Player,
@@ -975,14 +976,14 @@ fn resolve_find_self_matches_deck_digest_and_falls_back_on_miss() {
         self_id,
         None,
         &cancel,
-        |_| {
+        async |_| {
             Ok(Response::Board {
                 season: sample_season(),
                 entries: vec![sample_row([5; 16], League::Gold, None)],
                 next: None,
             })
         },
-    )
+    ))
     .expect("miss falls back to page 1");
     let miss_resolved = miss_outcome.resolved.expect("resolved");
     assert!(!miss_resolved.found_self);
@@ -1004,7 +1005,7 @@ fn resolve_jump_to_last_continues_from_known_cursors_to_final_page() {
         deck: None,
     };
     let mut seen_after = Vec::new();
-    let outcome = public::resolve_jump_to_last(
+    let outcome = block_on(public::resolve_jump_to_last(
         None,
         Format::Standard,
         Track::Player,
@@ -1013,7 +1014,7 @@ fn resolve_jump_to_last_continues_from_known_cursors_to_final_page() {
         BoardPlayers::Everyone,
         vec![(c2, 2)],
         &cancel,
-        |req| {
+        async |req| {
             let Request::Board { after, .. } = req else {
                 panic!("unexpected request");
             };
@@ -1035,7 +1036,7 @@ fn resolve_jump_to_last_continues_from_known_cursors_to_final_page() {
                 })
             }
         },
-    )
+    ))
     .expect("resolve_jump_to_last succeeds");
     assert_eq!(seen_after, vec![Some(c2), Some(c3)]);
     let resolved = outcome.resolved.expect("resolved metadata");
@@ -1083,6 +1084,40 @@ fn a_deck_the_host_refuses_gives_the_match_back_and_says_why() {
     });
     assert_eq!(worker.deck_rejection, None);
     assert_eq!(worker.refused_match, None);
+}
+
+/// Central refuses the search of a player an administrator keeps out: until when and
+/// why stands on the desk until the next search.
+#[test]
+fn a_search_an_administrator_keeps_out_says_until_when_and_why() {
+    let mut worker = Worker::default();
+    let joins = || Request::Join {
+        key: [9; 16],
+        format: Format::Standard,
+        deck: [3; 32],
+    };
+    worker.intent = Some(joins());
+    let bar = Bar {
+        since: 1,
+        until: 2,
+        reason: "Left on purpose.".to_owned(),
+    };
+    finish(&mut worker, 0, Reply::Barred(joins(), bar.clone()));
+    assert_eq!(worker.error, Some(Error::Rejected));
+    // Central is asked on how the queue stands, and nothing asks for the seat again.
+    for _ in 0..2 {
+        finish(
+            &mut worker,
+            0,
+            Reply::Queue(Request::Status, Ok(QueueState::Idle)),
+        );
+        assert_eq!(worker.barred, Some(bar.clone()));
+        assert_eq!(worker.error, Some(Error::Rejected));
+        assert!(worker.intent.is_none() && !worker.busy);
+    }
+    // One that is refused without it is no longer said to be kept out.
+    finish(&mut worker, 0, Reply::Queue(joins(), Err(Error::Rejected)));
+    assert_eq!(worker.barred, None);
 }
 
 /// A game that exists is never given up for a word about a deck.

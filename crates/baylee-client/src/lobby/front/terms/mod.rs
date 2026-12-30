@@ -52,19 +52,17 @@ pub(crate) enum TermsReply {
     /// lobby knows the session is Central-bound.
     // The browser client signs in to no Baylee Central: on wasm nothing
     // sends this or the next two.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     CentralBound,
     /// The sign-in said Baylee Central's own terms wait for this account:
     /// the sheet shows those first.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     CentralStale,
     /// Accepted at Central: sign in to the gateway again, which then finds
     /// them accepted (and may ask for the gateway's own next).
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Readmit,
     /// Central's terms accepted, but the gateway account's move that waited
     /// for them failed: signed out of Central, as a failed sign-in is.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    // PLATFORM(browser): a page moves no gateway's account.
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
     MigrationFailed,
     /// An asynchronous answer belongs to the subject for which it was requested.
     ForSheet(Subject, Box<TermsReply>),
@@ -212,7 +210,6 @@ fn ask_for(state: &LobbyState, lang: Lang, mailbox: &Mailbox) {
 
 /// Baylee Central's terms in force, in `lang` where they have it, else in
 /// English, as the sheet reads a gateway's.
-#[cfg(not(target_arch = "wasm32"))]
 fn fetch_central(state: &LobbyState, lang: Lang, mailbox: &Mailbox) {
     let Some(handle) = state.central_handle() else {
         return;
@@ -241,7 +238,6 @@ fn fetch_central(state: &LobbyState, lang: Lang, mailbox: &Mailbox) {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(in crate::lobby) fn localized(
     document: &baylee_account::terms::TermsDocument,
     lang: Lang,
@@ -261,14 +257,7 @@ pub(in crate::lobby) fn localized(
     })
 }
 
-/// The browser client signs in to no Baylee Central.
-#[cfg(target_arch = "wasm32")]
-fn fetch_central(_state: &LobbyState, _lang: Lang, mailbox: &Mailbox) {
-    post(mailbox, TermsReply::FetchFailed);
-}
-
 /// Lowercase hex, as the gateway writes a digest.
-#[cfg(not(target_arch = "wasm32"))]
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes
@@ -280,7 +269,6 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// A digest as the gateway wrote it, back to its bytes.
-#[cfg(not(target_arch = "wasm32"))]
 fn digest_of(hex: &str) -> Option<[u8; 32]> {
     if hex.len() != 64 {
         return None;
@@ -316,7 +304,6 @@ fn send_acceptance(state: &LobbyState, version: &str, mailbox: &Mailbox) {
 
 /// The acceptance of what the sheet shows, at Baylee Central, through the
 /// account worker; accepted, the gateway is signed in to again.
-#[cfg(not(target_arch = "wasm32"))]
 fn accept_at_central(state: &LobbyState, version: &str, mailbox: &Mailbox) {
     let lang = state.lobby.lang();
     let digest = state
@@ -342,6 +329,7 @@ fn accept_at_central(state: &LobbyState, version: &str, mailbox: &Mailbox) {
         version: version.to_string(),
         digest,
     };
+    #[cfg(not(target_arch = "wasm32"))]
     let central = matches!(subject, baylee_account::terms::TermsSubject::Central);
     let sheet = state.terms_subject;
     let epoch = state.gateway_epoch;
@@ -350,7 +338,9 @@ fn accept_at_central(state: &LobbyState, version: &str, mailbox: &Mailbox) {
     let asked = handle.submit(async move |account| {
         let replies = match account.accept_terms(subject, accepted).await {
             // A gateway account's move that waited for Central's own terms
-            // goes on now (nothing when none waits).
+            // goes on now (nothing when none waits). An installed client
+            // alone moves one.
+            #[cfg(not(target_arch = "wasm32"))]
             Ok(()) if central && account.finish_migration().await.is_err() => {
                 vec![TermsReply::MigrationFailed]
             }
@@ -374,45 +364,22 @@ fn accept_at_central(state: &LobbyState, version: &str, mailbox: &Mailbox) {
     }
 }
 
-/// The browser client signs in to no Baylee Central.
-#[cfg(target_arch = "wasm32")]
-fn accept_at_central(state: &LobbyState, _version: &str, mailbox: &Mailbox) {
-    post(
-        mailbox,
-        TermsReply::SendFailed(Phrase::TermsLoadFailed.text(state.lobby.lang()).to_string()),
-    );
-}
-
 /// After accepting at Central: the gateway is signed in to again, which
 /// finds the terms accepted, and the lobby feed dials at once.
-#[cfg(not(target_arch = "wasm32"))]
 fn readmit(state: &mut LobbyState, mailbox: &Mailbox) {
     state.retry_feed = true;
     super::super::central::readmit(state, mailbox);
 }
 
-#[cfg(target_arch = "wasm32")]
-fn readmit(state: &mut LobbyState, _mailbox: &Mailbox) {
-    state.retry_feed = true;
-}
-
 /// Central's own terms accepted: nothing waits for them any more (the
 /// sheet stays down, the account's list syncs again).
-#[cfg(not(target_arch = "wasm32"))]
 fn central_accepted(state: &mut LobbyState) {
     super::super::central::terms_accepted(state);
 }
 
-#[cfg(target_arch = "wasm32")]
-fn central_accepted(_state: &mut LobbyState) {}
-
-#[cfg(not(target_arch = "wasm32"))]
 fn migration_failed(state: &mut LobbyState, prefs: &mut crate::prefs::Prefs) {
     super::super::central::migration_failed(state, prefs);
 }
-
-#[cfg(target_arch = "wasm32")]
-fn migration_failed(_state: &mut LobbyState, _prefs: &mut crate::prefs::Prefs) {}
 
 /// A gateway's sheet comes up on the gateway's word, so its *Later* leaves that
 /// gateway and no more: a session at Central is not a gateway's to end.
@@ -493,7 +460,6 @@ pub(in crate::lobby) fn perform(
     mailbox: &Mailbox,
     settings: &mut Option<ResMut<crate::settings::ClientSettings>>,
 ) {
-    #[cfg(not(target_arch = "wasm32"))]
     if state.terms_subject == Subject::Ranked {
         super::super::ranked::native::consent::perform(ask, state, scrolled);
         return;
@@ -506,7 +472,6 @@ pub(in crate::lobby) fn perform(
         Ask::Accept(version) => send_acceptance(state, &version, mailbox),
         Ask::SignOut if state.terms_subject == Subject::Central => {
             state.terms_subject = Subject::Gateway;
-            #[cfg(not(target_arch = "wasm32"))]
             super::super::central::logout(state, prefs);
         }
         Ask::SignOut if later_leaves_the_gateway(state) => {
@@ -550,7 +515,6 @@ pub(in crate::lobby) fn receive(
         TermsReply::Stale(stale) => state.terms_stale = Some(stale),
         TermsReply::CentralBound => state.lobby.set_central_bound(true),
         TermsReply::CentralStale => {
-            #[cfg(not(target_arch = "wasm32"))]
             super::super::central::require_terms(state);
         }
         TermsReply::Readmit => {
@@ -703,7 +667,6 @@ pub(in crate::lobby) fn follow_the_language(
         return;
     }
     if let Some(Ask::Fetch(lang)) = state.terms.relang(lang) {
-        #[cfg(not(target_arch = "wasm32"))]
         if state.terms_subject == Subject::Ranked {
             super::super::ranked::native::consent::perform(
                 Ask::Fetch(lang),
@@ -1029,7 +992,6 @@ pub(crate) fn sheet(
     }
     let lang = state.lobby.lang();
     let name = super::super::gateway::title_of(state, &state.gateway);
-    #[cfg(not(target_arch = "wasm32"))]
     let name = if state.terms_subject == Subject::Ranked {
         super::super::ranked::native::consent::origin(state)
             .unwrap_or_default()
@@ -1043,10 +1005,7 @@ pub(crate) fn sheet(
     let mut answers: Vec<Entity> = Vec::new();
     let central = state.terms_subject == Subject::Central;
     let ranked = state.terms_subject == Subject::Ranked;
-    #[cfg(not(target_arch = "wasm32"))]
     let host_set = ranked && super::super::ranked::native::consent::host_set(state);
-    #[cfg(target_arch = "wasm32")]
-    let host_set = false;
     let caption_text = match state.terms.sheet() {
         _ if host_set => String::new(),
         Sheet::Reading(r) => {

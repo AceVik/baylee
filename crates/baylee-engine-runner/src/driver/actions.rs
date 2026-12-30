@@ -40,12 +40,13 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             // curtain as after. A refused one is dropped without a word:
             // an `Error` on a seat's socket reads as its answer refused,
             // and the client sends only what passes the same check. Its
-            // text is never logged.
+            // text is never logged, and that it was refused is no warning:
+            // whoever sits there could have it written without end.
             Some(v1::envelope::Msg::SeatMind(said)) => {
                 if let Some(session) = self.session.as_mut()
                     && let Err(why) = session.declare_mind(player, &said)
                 {
-                    tracing::warn!(seat, why, "a declared mind was refused");
+                    tracing::debug!(seat, why, "a declared mind was refused");
                 }
                 Vec::new()
             }

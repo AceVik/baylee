@@ -19,7 +19,7 @@ const THIS: &str = "m20261225_000044_administration";
 pub(super) const ADA: &str = "019b0000-0000-7000-8000-00000000000a";
 pub(super) const BEN: &str = "019b0000-0000-7000-8000-00000000000b";
 
-pub(super) async fn run(db: &DatabaseConnection, sql: &str) {
+pub(super) async fn run(db: &impl ConnectionTrait, sql: &str) {
     db.execute_unprepared(sql)
         .await
         .unwrap_or_else(|e| panic!("{sql}: {e}"));

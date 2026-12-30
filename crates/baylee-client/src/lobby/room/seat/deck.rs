@@ -19,7 +19,6 @@ pub(super) fn local_deck(chair: Chair<'_>) -> Option<&client_core::lobby::DeckSu
     }
     // A confirmed private selection also disambiguates two saved decks
     // with the same name. The identifier never becomes a display field.
-    #[cfg(not(target_arch = "wasm32"))]
     if seat.you
         && let Some((id, revision)) =
             crate::lobby::http::submitted::worn::confirmed_deck(chair.state)
@@ -385,7 +384,6 @@ fn second_line(
     let format = client_core::lobby::shelf::format_label(kit.lang(), &chair.seat.format);
     let line = label(commands, words, kit, &format, kit.m.small, tokens::MUTED);
     // PLATFORM(browser): the ranked frame comes with the account code.
-    #[cfg(not(target_arch = "wasm32"))]
     if chair.seat.you && !chair.seat.guest && !chair.seat.deck.is_empty() {
         super::deck_frame::caption(commands, line, chair);
     }
@@ -555,7 +553,6 @@ pub(super) fn summary(
         super::reasons::make_room(commands, face, kit);
     }
     preview(commands, face, chair, mine, name, warning.as_deref(), set);
-    #[cfg(not(target_arch = "wasm32"))]
     if !seat.deck.is_empty() {
         super::deck_frame::attach(commands, face, chair);
         if seat.you && !seat.guest {

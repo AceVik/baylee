@@ -527,6 +527,7 @@ pub(crate) fn flush_on_stop(state: crate::Shared) {
         let answered = flush_all(&state, FLUSH_ON_STOP).await;
         tracing::info!(answered, "stopping: the running games' records are stored");
         state.keeper.settle().await;
+        crate::logring::settle(&state).await;
         std::process::exit(code);
     });
 }

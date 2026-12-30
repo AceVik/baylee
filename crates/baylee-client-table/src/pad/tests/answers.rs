@@ -491,9 +491,59 @@ fn a_prevented_amount_is_divided_by_its_rows() {
     );
 }
 
+/// A press that comes too soon explains itself: the ring, and where nothing has
+/// a ring the sign of the button that sends, is dim until it is heard.
+#[test]
+fn what_is_not_heard_yet_is_dim() {
+    let ring = |bench: &mut Bench| bench.drawn().0;
+    let Asked(view, first) = plain(yes_or_no());
+    let mut duel = Duel {
+        statics: Some(statics(60)),
+        ..Duel::default()
+    };
+    duel.receive_view(view);
+    let mut bench = whole(duel);
+    bench.asks(first);
+    bench.plays(&[R]);
+    assert_eq!(ring(&mut bench), [1.0]);
+    // The answer goes, and its question with it, and the next one comes.
+    let comes = |bench: &mut Bench, question| {
+        bench.press(A);
+        let mut duel = bench.app.world_mut().resource_mut::<Duel>();
+        assert_eq!(duel.take_outbox().len(), 1);
+        duel.interaction = None;
+        duel.receive_choice(question);
+        bench.wait(3);
+    };
+    comes(&mut bench, yes_no(YesNoPrompt::MayDo, None));
+    // The answers are drawn first, and then the ring comes to them.
+    let mut dim = ring(&mut bench);
+    for _ in 0..6 {
+        if dim.is_empty() {
+            bench.wait(1);
+            dim = ring(&mut bench);
+        }
+    }
+    assert!(dim[0] < 0.5, "{dim:?}");
+    bench.wait(8);
+    assert_eq!(ring(&mut bench), [1.0]);
+    comes(
+        &mut bench,
+        Pending::Priority {
+            player: ME,
+            legal: Box::default(),
+        },
+    );
+    let (ring, signs) = bench.drawn();
+    assert!(ring.is_empty() && !signs.is_empty(), "{ring:?} {signs:?}");
+    assert!(signs.iter().all(|sign| *sign < 0.5), "{signs:?}");
+    bench.wait(8);
+    assert!(bench.drawn().1.iter().all(|sign| *sign > 0.99));
+}
+
 /// The game's menu with a controller in hand, the row that says `row` pressed
-/// and the button tapped on: nothing is done yet, and the ring stands on a row
-/// that ends nothing. Then the player goes to the row again and presses it.
+/// and the button tapped on: whatever is tapped, that is not done. Then the
+/// player goes to the row, answers, goes to it again and answers again.
 fn asks_back(row: &str, armed: fn(&Duel) -> bool) -> Bench {
     let Asked(view, _) = plain(yes_or_no());
     let mut duel = Duel {
@@ -531,9 +581,21 @@ fn asks_back(row: &str, armed: fn(&Duel) -> bool) -> Bench {
         bench.press(A);
         bench.wait(2);
     }
-    let duel = bench.app.world().resource::<Duel>();
-    assert!(armed(duel) && !duel.leave_asked && !duel.departing);
+    let duel = |bench: &Bench| {
+        let duel = bench.app.world().resource::<Duel>();
+        assert!(!duel.leave_asked && !duel.departing);
+        (duel.game_menu, armed(duel))
+    };
     assert_eq!(bench.sent(), []);
+    bench.wait(9);
+    if !duel(&bench).0 {
+        bench.plays(&[Menu]);
+    }
+    if !duel(&bench).1 {
+        goes(&mut bench);
+        bench.plays(&[A]);
+    }
+    assert!(duel(&bench).1, "it asks");
     goes(&mut bench);
     bench.plays(&[A]);
     bench

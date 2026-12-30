@@ -6,6 +6,12 @@ use uuid::Uuid;
 
 /// Version is part of the route so incompatible clients fail before authentication.
 pub const PATH: &str = "/v2/player/ws/8";
+/// The same socket for Baylee's own page, which can send no header with one: a
+/// browser names the page, and the first message is a one-use ticket of Central's
+/// ([`TICKET_HEX`] digits). Everything after it is as on [`PATH`].
+pub const PAGE_PATH: &str = "/v2/player/page/ws/8";
+/// The length of that first message, a text.
+pub const TICKET_HEX: usize = 64;
 /// Envelope allowance in addition to the bounded ordinary request.
 pub const MAX_CLIENT_BYTES: usize = crate::MAX_REQUEST_BYTES + 128;
 /// Envelope allowance in addition to a bounded ordinary response.
@@ -85,6 +91,7 @@ mod tests {
     #[test]
     fn strict_socket_envelopes_keep_version_and_mutation_identity() {
         assert!(PATH.ends_with(&format!("/{}", crate::VERSION)));
+        assert!(PAGE_PATH.ends_with(&format!("/{}", crate::VERSION)));
         let frame = Client {
             serial: Uuid::now_v7(),
             request: Request::Cohorts { before: None },

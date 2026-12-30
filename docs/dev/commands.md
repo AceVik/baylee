@@ -30,6 +30,7 @@ DATABASE_URL=… cargo dev land [--check]       # full + features under the carg
 cargo dev --help                              # every development task (crates/baylee-dev); `cargo tools --help` the release/asset tools
 cargo dev e2e [filter…] [--jobs N]            # the client's end-to-end tests: a real dev-control client per test (docs/dev/e2e.md); local, not CI
 cargo dev lan-network [--sudo]                # the LAN party reached over a network of its own (Linux; docs/lan-party.md); before every release, by hand: neither gate nor CI runs it
+cargo dev account-page                        # the account's worker in a headless Chrome or Chromium (--browser, or BAYLEE_BROWSER), against a stand-in Central
 cargo dev api [check]                         # write (check) the API documents in docs/api/ from the servers' sources
 cargo dev api serve [--port 28768]            # those documents in Swagger UI, on 127.0.0.1 only
 ```
@@ -49,7 +50,7 @@ cargo dev api serve [--port 28768]            # those documents in Swagger UI, o
 - Landing (owner, 08.10.2026; desktop scope updated 24.10.2026): a change lands on main after the full, feature and wasm gates without waiting for CI; `cargo dev land` does it (fast-forward only, never rebases or forces). CI runs on the main push, and a release needs that run green with every `REQUIRED_JOBS` entry (`baylee-tools release`); a docs-only push runs only fmt and tests and is not taggable. PRs run the quick half (fmt, clippy, the debug suite as one nextest job per package group, shipped-features, validate, deny, web-feedback, each as its inputs changed; label `ci:full` for everything). `cargo dev ci-groups` lists the groups; `BAYLEE_BUILD_STAMP=none cargo dev ci-groups run <group> -- nextest run --cargo-profile gate --lib --bins --tests --examples` runs one group's tests as CI does. The browser client is compiled by the version commit's server package, with warnings denied and a size budget. Android and iOS are coming soon. Table and triggers: `docs/releasing.md` §"CI".
 - Main pushes also run the tests in `--release` (`ci-release` profile; never hide required behaviour in `debug_assert!`), `shipped-features`, `scryfall-cache` + `validate`, benches, MSRV, `cargo-deny`, `cargo-audit` and the five client packages (each row in two halves on runners of their own, `cargo build-engine` and `cargo build-client-front` in `package-check`, the renderer half packing its row once its engine half's part is there, or `package` on GitHub's image for a row built on the owner's machines; never shipped: a tag builds `dist` and PGO, `docs/releasing.md` §"Build reuse and caches"; `cargo check-client`). Only the client is built for every platform; servers and tools run on Linux x86_64 (owner, 29.10.2026). The nightly adds the five-platform `build` matrix: every binary and target on Linux x86_64, the client elsewhere, and on Linux arm64 also the gateway, agent and engine server (`cargo build-servers`). The development-feature matrix is local-only. Only main pushes write Actions caches (50 GB per repository since 16.12.2026, `docs/releasing.md` §"CI"). Every job has `timeout-minutes`.
 - macOS uses `-Csplit-debuginfo=packed`. Builds crawl? Check `stat -f %z target/debug/deps`; sweep by renaming `target/debug` away.
-- Servers are silent without `RUST_LOG=info`.
+- Without `RUST_LOG=info` a gateway writes errors alone, and an agent warnings, errors and the beginning and end of each engine.
 
 ## Single tests
 
@@ -278,6 +279,19 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
     Weekly Tower expedition, whose certification takes long. `status` shows
     each pass's last line; a failed pass is reported and the stack keeps
     running.
+
+  With `--page PORT` Central also listens for Baylee's own page
+  (`docs/central-login.md` §"Baylee's own page") on 28796 and takes it from
+  `http://127.0.0.1:PORT` alone. Build the page once for a developer's Central
+  (`BAYLEE_ACCOUNT_LOCAL=1 trunk build index.html --release --public-url /play/`
+  in `crates/baylee-client`) and serve it there with `cargo tools web drive
+  <dist> --own PORT`. Two made-up players, `page_one` and `page_two`, can sign in
+  at the website with the password in `<state>/central-account.json`; for a ranked
+  game between them build from a clean commit and with `BAYLEE_CATALOG_UPDATES=on`:
+  Central hands a match only to a gateway that names its build and has filled its
+  card table. Central's
+  website needs a Node that runs TypeScript (22.18 or later; some distributions
+  leave that part out).
 
   Ports: Central 28790, its browser API 28791, the site server 28792, the
   website 28794, Tower 28795, besides the gateway's 28766. They are fixed (the

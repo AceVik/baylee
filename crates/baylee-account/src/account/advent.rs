@@ -1,9 +1,8 @@
 //! Advent artwork is acquired with a private, account- or table-bound scope.
 //! The decoder checks its own bounds again when creating the GPU texture.
 use super::{Account, Error};
-use crate::advent::{AssetMeta, AssetScope, Mime, Request, Response};
-use image::{ImageDecoder as _, codecs::webp::WebPDecoder};
-use std::io::Cursor;
+use crate::advent::{AssetMeta, AssetScope, Request, Response};
+use crate::said::check_advent_image;
 
 impl Account {
     /// Access the current account's Advent campaign, inventory or table.
@@ -33,33 +32,11 @@ impl Account {
     }
 }
 
-/// Check a complete image from Central, the table gateway or the sealed cache.
-/// The service authorizes the viewer. A separate signing key authorizes the
-/// entire encoded file, including any chunks after the poster.
-///
-/// # Errors
-/// Refuses mismatched lengths, digests, formats or dimensions. Entitlement comes
-/// from the authenticated table, so this function alone never authorizes a read.
-pub fn check_advent_image(meta: &AssetMeta, bytes: &[u8]) -> Result<(), Error> {
-    if !baylee_media::approved(&meta.digest) {
-        return Err(Error::Rejected);
-    }
-    meta.verify(bytes)?;
-    // Nothing above inspects the image or invokes a codec.
-    let Mime::Webp = meta.mime;
-    let decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(|_| Error::Rejected)?;
-    if decoder.has_animation()
-        || decoder.dimensions() != (u32::from(meta.width), u32::from(meta.height))
-    {
-        return Err(Error::Rejected);
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::advent::Finish;
+    use crate::advent::Mime;
     use image::codecs::webp::WebPEncoder;
     use sha2::{Digest, Sha256};
 

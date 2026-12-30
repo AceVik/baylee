@@ -17,7 +17,8 @@
       "source": "registered",
       "state": "enrolled",
       "created_at": 1797877800,
-      "last_sign_in_at": 1798132080
+      "last_sign_in_at": 1798132080,
+      "barred_until": 1798569000
     },
     {
       "id": [1, 162, 173, 20, 90, 144, 112, 14, 128, 14, 0, 0, 0, 0, 0, 2],

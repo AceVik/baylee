@@ -106,6 +106,9 @@ fn supervise(file: &Path, version: &str, commit: &str, build: String, fault: &st
     setup.dirty = false;
     setup.build = build;
     setup.pace = testkit::pace();
+    if let Ok(ms) = std::env::var("BAYLEE_TEST_WAITS_MS") {
+        setup.pace.waits_most = Duration::from_millis(ms.parse().unwrap());
+    }
     let code = tokio::runtime::Runtime::new().unwrap().block_on(async {
         use tokio::signal::unix::{SignalKind, signal};
         let mut term = signal(SignalKind::terminate()).unwrap();
@@ -194,6 +197,14 @@ fn gateway(version: &str, build: &str, fault: &str) {
         },
     );
     let _ = std::fs::remove_file(connected(&run));
+    let heard = baylee_companions::lines::Heard::at(&run).unwrap();
+    std::thread::spawn(move || {
+        let mut all = String::new();
+        while let Ok((part, line)) = heard.next() {
+            all.extend([part.as_str(), ": ", line.as_str(), "\n"]);
+            let _ = std::fs::write(home().join("heard"), &all);
+        }
+    });
     let mut with_an_agent = 0;
     for beat in 1.. {
         std::thread::sleep(Duration::from_millis(20));
@@ -244,7 +255,12 @@ fn agent(version: &str) {
         .count();
     log(&format!("agent {version} starts with {engines} engines"));
     std::fs::write(home().join("agent.pid"), std::process::id().to_string()).unwrap();
-    println!("hello from the agent");
+    let mark = std::env::var(baylee_worker::log::MARK_ENV).unwrap();
+    let mut out = baylee_worker::log::Marked::new(std::io::stdout(), Some(mark.into()));
+    out.write_all(b"hello from the agent\nand words that break its line\n")
+        .unwrap();
+    println!("printed beside the log");
+    out.write_all(b"the agent goes on\n").unwrap();
     environment("agent.env");
     let socket = PathBuf::from(var("BAYLEE_GATEWAY").strip_prefix("unix:").unwrap());
     let here = connected(socket.parent().unwrap());

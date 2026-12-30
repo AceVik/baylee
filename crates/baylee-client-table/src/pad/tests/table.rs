@@ -3,6 +3,7 @@
 //! places are given, since nothing is laid out here.
 
 use baylee_client_core::Interaction;
+use baylee_client_core::test_support::{ViewBuilder, token};
 use baylee_core::ids::PlayerId;
 use baylee_engine::choice::Pending;
 use bevy::picking::events::PointerClick;
@@ -485,9 +486,9 @@ fn taps(bench: &mut Bench, times: usize) -> Vec<Action> {
     asked
 }
 
-/// A player who taps through the cards does not say yes to what comes up, how
-/// ever long they go on, and one who has said yes takes no card with the next
-/// tap.
+/// A player who taps five times in a second does not say yes to what comes up
+/// before it has stood, nor takes a card with the tap that comes after *Yes*.
+/// They need not stop for it either: the first tap after that is heard.
 #[test]
 fn tapping_answers_nothing_that_has_come_up_meanwhile() {
     let mut bench = bench(Pending::Priority {
@@ -499,11 +500,10 @@ fn tapping_answers_nothing_that_has_come_up_meanwhile() {
     ask(&mut bench, yes_or_no());
     let [yes, _] = yes_and_no(&mut bench);
     bench.wait(1);
-    assert!(taps(&mut bench, 12).is_empty());
+    assert!(taps(&mut bench, 2).is_empty());
     assert_eq!(bench.stands(), Some(yes));
     assert!(bench.heard().is_empty());
-    bench.wait(8);
-    bench.press(PadButton::South);
+    assert!(taps(&mut bench, 1).is_empty());
     assert_eq!(bench.heard(), [yes]);
     ask(
         &mut bench,
@@ -512,17 +512,140 @@ fn tapping_answers_nothing_that_has_come_up_meanwhile() {
             legal: Box::default(),
         },
     );
-    assert!(taps(&mut bench, 12).is_empty(), "no card");
+    assert!(taps(&mut bench, 2).is_empty(), "no card");
     assert_eq!(bench.stands(), None);
-    bench.wait(8);
     assert_eq!(taps(&mut bench, 2), [Action::ActivateCard; 2]);
+}
+
+/// Several passes in a row are one decision: the next one waits an eighth of a
+/// second. With a new spell on the stack it is a question like any other.
+#[test]
+fn a_pass_that_follows_a_pass_hardly_waits() {
+    let priority = || Pending::Priority {
+        player: ME,
+        legal: Box::default(),
+    };
+    let mut bench = bench(priority());
+    let shows = |bench: &mut Bench, stack: &[u32]| {
+        let spells = stack.iter().map(|id| token(*id, 1, "Spell", 0, 0));
+        let view = ViewBuilder::new(2).with_stack(spells.collect()).build();
+        bench.app.world_mut().resource_mut::<Duel>().view = Some(view);
+    };
+    shows(&mut bench, &[7, 8]);
+    bench.wait(8);
+    for (stack, hears) in [(&[7][..], true), (&[], true), (&[9], false), (&[], true)] {
+        assert_eq!(bench.press(PadButton::North), [Action::Confirm]);
+        shows(&mut bench, stack);
+        ask(&mut bench, priority());
+        bench.wait(3);
+        let heard = bench.press(PadButton::North).len();
+        assert_eq!(heard, usize::from(hears), "{stack:?}");
+        bench.wait(8);
+    }
+}
+
+/// The send button also pays, and that is no pass: the question after it is to
+/// be read, though the stack is as it was.
+#[test]
+fn a_payment_is_no_pass() {
+    use baylee_core::mana::{ManaCost, ManaPayment};
+    let priority = || Pending::Priority {
+        player: ME,
+        legal: Box::default(),
+    };
+    for pays in [false, true] {
+        let mut bench = bench(priority());
+        let mut view = ViewBuilder::new(2).build();
+        view.awaiting = Some(view.seat);
+        view.owed = pays.then(|| ManaPayment::Fixed(ManaCost::parse("{1}")));
+        bench.app.world_mut().resource_mut::<Duel>().view = Some(view);
+        bench.wait(8);
+        assert_eq!(bench.press(PadButton::North), [Action::Confirm]);
+        ask(&mut bench, priority());
+        bench.wait(3);
+        let heard = bench.press(PadButton::North).len();
+        assert_eq!(heard, usize::from(!pays));
+    }
+}
+
+/// The next question may come while the answers of the one before are still
+/// drawn. The ring that was put there goes on to the new ones.
+#[test]
+fn the_ring_comes_to_the_answers_wherever_they_are_drawn_next() {
+    let mut bench = bench(yes_or_no());
+    let old = yes_and_no(&mut bench);
+    bench.press(PadButton::TriggerLeft);
+    assert_eq!(bench.stands(), Some(old[0]));
+    ask(&mut bench, yes_or_no());
+    bench.wait(1);
+    for button in old {
+        bench.app.world_mut().despawn(button);
+    }
+    bench.wait(1);
+    assert_eq!(bench.stands(), None);
+    let shelf = drawn(&mut bench, (400.0, 500.0), (800.0, 60.0), LedgeShelf);
+    let yes = (answer(PromptAction::Yes), ChildOf(shelf));
+    let yes = drawn(&mut bench, (700.0, 500.0), (120.0, 40.0), yes);
+    bench.wait(1);
+    assert_eq!(bench.stands(), Some(yes));
+    bench.press(PadButton::South);
+    assert!(bench.heard().is_empty(), "it was put there this moment");
+}
+
+/// In the last seconds of a clock there is no time to wait for.
+#[test]
+fn a_clock_that_runs_out_shortens_the_wait() {
+    let priority = || Pending::Priority {
+        player: ME,
+        legal: Box::default(),
+    };
+    for (left, heard) in [(20_000, 0), (2_500, 1)] {
+        let mut bench = bench(priority());
+        let mut duel = bench.app.world_mut().resource_mut::<Duel>();
+        duel.clock.sync(Some(left), true);
+        ask(&mut bench, priority());
+        bench.wait(4);
+        assert_eq!(bench.press(PadButton::North).len(), heard, "{left}");
+    }
+}
+
+/// A stick that is held takes another controller in hand, and one that only
+/// twitches does not.
+#[test]
+fn a_stick_that_is_held_takes_over() {
+    use bevy::input::gamepad::{GamepadAxis, RawGamepadAxisChangedEvent};
+    let mut bench = Bench::new(DuelPhase::Playing);
+    let second = plug_in(&mut bench.app);
+    bench.wait(3);
+    bench.press(PadButton::East);
+    let first = bench.pad;
+    let leads = |bench: &Bench| bench.app.world().resource::<Pads>().leads;
+    let tilts = |bench: &mut Bench, far, frames| {
+        let stick = RawGamepadAxisChangedEvent::new(second, GamepadAxis::LeftStickX, far);
+        let world = bench.app.world_mut();
+        world.write_message(RawGamepadEvent::from(stick));
+        bench.wait(frames);
+    };
+    for _ in 0..3 {
+        tilts(&mut bench, 1.0, 3);
+        tilts(&mut bench, 0.0, 1);
+    }
+    assert_eq!(leads(&bench), Some(first));
+    tilts(&mut bench, 1.0, 6);
+    assert_eq!(leads(&bench), Some(second));
 }
 
 /// Where the ring stands was chosen for the words that stood there: with
 /// others the first press is not heard, with the same ones it is.
 #[test]
 fn words_that_change_under_the_ring_are_to_be_read_first() {
-    for (words, heard) in [("Leave", 1), ("Leave now?", 0)] {
+    // What ticks or counts on it is no other word.
+    for (before, words, heard) in [
+        ("Leave", "Leave", 1),
+        ("Leave", "Leave now?", 0),
+        ("Leave 0:09", "Leave 0:08", 1),
+        ("Leave 10", "Leave 9", 1),
+    ] {
         let mut bench = bench(Pending::Priority {
             player: ME,
             legal: Box::default(),
@@ -533,7 +656,7 @@ fn words_that_change_under_the_ring_are_to_be_read_first() {
             bench.app.world_mut().spawn((Text::new(says), ChildOf(row)));
             row
         };
-        let old = row(&mut bench, "Leave");
+        let old = row(&mut bench, before);
         bench.press(PadButton::TriggerLeft);
         bench.press(PadButton::BumperRight);
         assert_eq!(bench.stands(), Some(old));

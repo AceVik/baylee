@@ -530,10 +530,7 @@ fn gateway_head(commands: &mut Commands, state: &LobbyState, kit: Kit, _music_on
         .id();
     let busy = state.lobby.busy();
     // A page has its own gateway and no list behind it (`leave_gateway`).
-    #[cfg(target_arch = "wasm32")]
-    let leads_back = !state.web.page;
-    #[cfg(not(target_arch = "wasm32"))]
-    let leads_back = true;
+    let leads_back = !state.one_gateway();
     let back = glyph_button(
         commands,
         kit,
@@ -990,7 +987,7 @@ pub(super) fn sign_in(
         commands.entity(card).add_child(link);
     }
     let registers =
-        lobby.registration_enabled() && !lobby.guests_only() && cfg!(not(target_arch = "wasm32"));
+        lobby.registration_enabled() && !lobby.guests_only() && super::super::central::here();
     let create = registers.then(|| {
         controls::wide_button(
             commands,
@@ -1438,6 +1435,11 @@ fn gateway_add_box(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ent
         });
     commands.entity(row).add_children(&[address, save]);
     commands.entity(add_box).add_child(row);
+    // The page's policy names the approved gateways, and the browser asks no other.
+    if crate::settings::page_origin().is_some() && super::super::central::here() {
+        let reach = surfaces::prose(commands, kit, Phrase::WebApprovedGateways.text(lang), true);
+        commands.entity(add_box).add_child(reach);
+    }
     if !state.central_admitting()
         && let Some(said) = status(commands, state, kit)
     {

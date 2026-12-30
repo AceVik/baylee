@@ -1,27 +1,33 @@
 //! The contract between the page and the servers: every made-up answer is read
 //! whole, and every question and order goes where the gateway takes it.
 
-use central_api::wire::GatewayOrder;
+use central_api::wire::{GatewayOrder, OrderName};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::ai_results::{AiKind, AiResults};
-use super::answers::Kind;
+use super::answers::{Cap, Kind, Overview};
 use super::asks::{Order, Question, Sought};
 use super::balance::Balance;
 use super::card_use::{CardList, CardUse};
 use super::cards::{BlockPage, CardPage, Coverage, SetCards, Sets};
-use super::central::{self, Answer, Approval, GameResult, ReportState, SetupRead};
+use super::central::{
+    self, Answer, Approval, Barred, GameResult, ReportState, SetupRead, calendar,
+};
 use super::connections::Connections;
+use super::database::Database;
 use super::games::{End, GameDecks, GamePage, Played, Sitter};
+use super::log::{Errors, Level, Log};
+use super::machine::Machine;
 use super::modes::Modes;
 use super::notices::{Announcements, Weight};
 use super::play_times::People;
 use super::players::{Decks, Person, PlayerPage};
-use super::server::Server;
+use super::server::{Server, UpdateMode};
 use super::statistics::Statistics;
 use super::sums::change;
 use super::tables::Tables;
+use super::today::Today;
 use super::{Live, made_up};
 use crate::lobby::GameListing;
 
@@ -94,7 +100,14 @@ fn an_answer_of_another_age_is_read() {
     lenient::<Announcements>(made_up::ANNOUNCEMENTS);
     lenient::<Tables>(made_up::TABLES);
     lenient::<Server>(made_up::SERVER);
+    lenient::<super::settings::Settings>(made_up::SETTINGS);
+    lenient::<super::ordered::Orders>(made_up::ORDERS);
     lenient::<CardUse>(made_up::CARD_USE);
+    lenient::<Machine>(made_up::MACHINE);
+    lenient::<Database>(made_up::DATABASE);
+    lenient::<Today>(made_up::TODAY);
+    lenient::<Log>(made_up::LOG);
+    lenient::<Errors>(made_up::ERRORS);
     lenient::<Balance>(made_up::BALANCE);
     lenient::<People>(made_up::PEOPLE);
     lenient::<Connections>(made_up::CONNECTIONS);
@@ -413,6 +426,10 @@ fn the_servers_columns_are_as_long_as_its_time() {
         &history.errors,
         &history.db_ms,
         &history.db_ms_max,
+        &history.people,
+        &history.answer_ms,
+        &history.net_in,
+        &history.net_out,
     ] {
         assert_eq!(column.len(), points);
         assert!(column.iter().any(Option::is_none), "it was away");
@@ -421,8 +438,101 @@ fn the_servers_columns_are_as_long_as_its_time() {
     assert!(told.backup.is_some() && told.disk.is_some());
 }
 
+/// A gateway from before the operator's cap says nothing of it, and one after
+/// this client may have a word it does not know: neither offers more than the
+/// orders about play.
+#[test]
+fn a_gateway_that_does_not_say_what_may_be_ordered_offers_what_it_always_did() {
+    for (said, cap) in [
+        ("", Cap::Play),
+        (r#""orders": "all","#, Cap::All),
+        (r#""orders": "play","#, Cap::Play),
+        (r#""orders": "off","#, Cap::Off),
+        (r#""orders": "some","#, Cap::Play),
+    ] {
+        let overview: Overview = read(&format!(r#"{{"role": "gateway", {said} "stats": {{}}}}"#));
+        assert_eq!(overview.orders, cap, "{said}");
+    }
+}
+
+/// A Central from before its administrators' orders of 0.5.5 says nothing of them, and
+/// one after says that nothing holds: the page offers them there alone.
+#[test]
+fn central_says_whether_it_takes_an_administrators_orders() {
+    let account = |bar: &str| {
+        let told = format!(r#"{{"answer": "account", "account": {{}}, "gateways": []{bar}}}"#);
+        match Answer::read(read(&told)) {
+            Ok(Answer::Account { barred, .. }) => barred,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(account(""), Barred::Unsaid);
+    assert_eq!(account(r#", "bar": null"#), Barred::No);
+    let told = account(r#", "bar": {"since": 1, "until": 2, "reason": "Why"}"#);
+    assert!(matches!(told, Barred::Held(bar) if bar.reason == "Why"));
+    let ais = Answer::read(read(r#"{"answer": "ai_players", "players": []}"#));
+    let Ok(Answer::AiPlayers {
+        most_daily_games, ..
+    }) = ais
+    else {
+        panic!("AI players");
+    };
+    assert_eq!(most_daily_games, None);
+}
+
+/// What Central itself writes for its calendar is what this client reads.
+#[test]
+fn centrals_calendar_is_read_as_central_writes_it() {
+    use central_api::admin::calendar as real;
+    let day = 86_400;
+    let written = real::Calendar {
+        ladder: vec![real::LadderSeason {
+            id: [1; 16],
+            starts_at: 0,
+            ends_at: None,
+            players: 12,
+            matches: 30,
+        }],
+        stock: vec![real::stock("daily", day, 5, &[0, day])],
+        entries: [
+            real::Standing::Published,
+            real::Standing::Withdrawn,
+            real::Standing::Prepared,
+        ]
+        .map(|standing| real::Entry {
+            id: [2; 16],
+            kind: "tower".into(),
+            starts_at: 0,
+            ends_at: 7 * day,
+            standing,
+        })
+        .into(),
+    };
+    let told: calendar::Calendar =
+        serde_json::from_value(serde_json::to_value(&written).unwrap()).unwrap();
+    assert_eq!(told.ladder[0].players, 12);
+    assert_eq!(
+        (told.stock[0].days, told.stock[0].until),
+        (1, Some(2 * day))
+    );
+    let standings: Vec<_> = told.entries.iter().map(|entry| entry.standing).collect();
+    assert_eq!(
+        standings,
+        [
+            calendar::Standing::Published,
+            calendar::Standing::Withdrawn,
+            calendar::Standing::Prepared
+        ]
+    );
+    let Ok(Answer::Seasons { calendar }) = Answer::read(read(made_up::central::SEASONS)) else {
+        panic!("the seasons");
+    };
+    assert!(calendar.entries.len() > 20 && calendar.stock.len() == 2);
+}
+
 /// Every answer of Central's, and what is worth a check in each.
 #[test]
+#[expect(clippy::too_many_lines, reason = "one answer after the other")]
 fn centrals_answers_are_read() {
     use made_up::central as told;
     let answer = |text: &str| Answer::read(read(text)).unwrap();
@@ -483,11 +593,21 @@ fn centrals_answers_are_read() {
             .iter()
             .any(|account| account.display_name.is_none())
     );
-    let Answer::Account { account, gateways } = answer(told::ACCOUNT) else {
-        panic!("an account");
+    let Answer::Account {
+        account,
+        gateways,
+        barred: Barred::Held(bar),
+    } = answer(told::ACCOUNT)
+    else {
+        panic!("an account that is kept out of ranked matches");
     };
     assert!(account.tag.is_some() && gateways[0].approved);
-    let Answer::AiPlayers { players } = answer(told::AI_PLAYERS) else {
+    assert_eq!(account.barred_until, Some(bar.until));
+    let Answer::AiPlayers {
+        players,
+        most_daily_games: Some(_),
+    } = answer(told::AI_PLAYERS)
+    else {
         panic!("AI players");
     };
     assert!(players.iter().any(|player| !player.enabled));
@@ -619,6 +739,29 @@ fn the_decks_have_an_address_of_their_own() {
 }
 
 #[test]
+fn what_is_asked_of_the_machine_names_its_address() {
+    let path = |question: Question| question.path();
+    assert_eq!(
+        path(Question::Server { hours: 24 }),
+        "/manage/server?hours=24"
+    );
+    let log = |text: &str, before| {
+        path(Question::Log {
+            level: Level::Warn,
+            text: text.into(),
+            before,
+        })
+    };
+    assert_eq!(log(" ", None), "/manage/log?level=warn");
+    assert_eq!(
+        log("a&b=ü", Some(7)),
+        "/manage/log?level=warn&find=a%26b%3D%C3%BC&before=7"
+    );
+    assert_eq!(path(Question::Errors { days: 7 }), "/manage/errors?days=7");
+    assert_eq!(path(Question::Today { since: None }), "/manage/today");
+}
+
+#[test]
 fn a_question_names_its_address() {
     let path = |question: Question| question.path();
     assert_eq!(
@@ -703,9 +846,12 @@ fn a_question_names_its_address() {
         path(Question::Set { code: "arn".into() }),
         "/manage/sets/arn"
     );
+    assert_eq!(path(Question::Settings), "/manage/settings");
+    assert_eq!(path(Question::Orders { before: None }), "/manage/orders");
+    let before = Some(ID.to_owned());
     assert_eq!(
-        path(Question::Server { hours: 24 }),
-        "/manage/server?hours=24"
+        path(Question::Orders { before }),
+        format!("/manage/orders?before={ID}")
     );
     // What is no id leads nowhere else.
     for text in ["", "..", "a/b", "a?b", "a#b", "%2e%2e", &"a".repeat(65)] {
@@ -804,6 +950,34 @@ fn an_order_goes_where_its_token_says() {
         account: "guest".into(),
     };
     assert_eq!(nobody.token(), None, "there is nobody to ask Central about");
+}
+
+/// An order about the gateway itself goes to one address, and what it says there
+/// is what Central signed.
+#[test]
+fn an_order_about_the_gateway_says_what_was_signed() {
+    for (order, token, body) in [
+        (
+            Order::update_mode(UpdateMode::Tell).expect("a switch"),
+            GatewayOrder::SetSwitch {
+                switch: OrderName::new("updates").expect("a name"),
+                to: OrderName::new("tell").expect("a name"),
+            },
+            r#"{"token":"t","order":{"order":"set_switch","switch":"updates","to":"tell"}}"#,
+        ),
+        (
+            Order::update_yes("0.5.6-beta.1").expect("a version"),
+            GatewayOrder::AgreeToUpdate {
+                version: OrderName::new("0.5.6-beta.1").expect("a name"),
+            },
+            r#"{"token":"t","order":{"order":"agree_to_update","version":"0.5.6-beta.1"}}"#,
+        ),
+    ] {
+        assert_eq!(order.path(), "/manage/orders");
+        assert_eq!(order.token(), Some(token));
+        assert_eq!(order.body("t"), read::<Value>(body));
+    }
+    assert_eq!(Order::update_yes("../agent"), None, "that is no version");
 }
 
 /// `GET /manage/live` knows the kinds of the finished games too.

@@ -1,104 +1,11 @@
 //! Resumable, bounded gateway library import. The encrypted Central root is
 //! changed only once a complete source deck has been read consistently.
 use super::Account;
-use crate::clerk::wire::Crosses;
 use crate::decks::{DeckSource, ImportedDeck, ImportedVersion, gateway_export::GatewayDeckVersion};
-use crate::{Endpoint, Error, GatewayHttp};
+use crate::said::{GatewayDeckImport, Reading};
+use crate::{Error, GatewayHttp};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
-
-/// Private cursor. Drop it on logout, cancellation or change of gateway.
-/// Restarting skips already published source generations.
-#[derive(Default)]
-pub struct GatewayDeckImport {
-    binding: Option<(Endpoint, Uuid, String, u64)>,
-    connection: Option<GatewayHttp>,
-    local: Option<Uuid>,
-    after: Option<Uuid>,
-    current: Option<Reading>,
-    scanned: usize,
-    imported: usize,
-    done: bool,
-}
-
-pub(crate) struct Reading {
-    id: Uuid,
-    generation: [u8; 32],
-    head: u64,
-    marker: [u8; 32],
-    versions: Vec<ImportedVersion>,
-}
-
-crate::clerk::wire::record!(Reading {
-    id: Uuid,
-    generation: [u8; 32],
-    head: u64,
-    marker: [u8; 32],
-    versions: Vec<ImportedVersion>,
-});
-
-/// The connection is left behind: the next step makes one for the gateway the
-/// cursor is bound to.
-impl Crosses for GatewayDeckImport {
-    type Wire = ImportWire;
-    fn out(self) -> ImportWire {
-        let Self {
-            binding,
-            connection: _,
-            local,
-            after,
-            current,
-            scanned,
-            imported,
-            done,
-        } = self;
-        let binding = binding
-            .map(|(central, own, gateway, epoch)| (Crosses::out(central), own, gateway, epoch));
-        let current = current.map(Crosses::out);
-        (binding, local, after, current, scanned, imported, done)
-    }
-    fn back(wire: ImportWire) -> Result<Self, Error> {
-        let (binding, local, after, current, scanned, imported, done) = wire;
-        let binding = binding
-            .map(|(central, own, gateway, epoch)| {
-                Ok::<_, Error>((Crosses::back(central)?, own, gateway, epoch))
-            })
-            .transpose()?;
-        Ok(Self {
-            binding,
-            connection: None,
-            local,
-            after,
-            current: current.map(Crosses::back).transpose()?,
-            scanned,
-            imported,
-            done,
-        })
-    }
-}
-
-pub(crate) type ImportWire = (
-    Option<(<Endpoint as Crosses>::Wire, Uuid, String, u64)>,
-    Option<Uuid>,
-    Option<Uuid>,
-    Option<<Reading as Crosses>::Wire>,
-    usize,
-    usize,
-    bool,
-);
-
-impl GatewayDeckImport {
-    /// Complete source decks inspected, including previously migrated ones.
-    #[must_use]
-    pub const fn scanned_decks(&self) -> usize {
-        self.scanned
-    }
-    /// Decks created or advanced in the Central library.
-    #[must_use]
-    pub const fn imported_decks(&self) -> usize {
-        self.imported
-    }
-}
 
 fn marker(origin: &str, page: &GatewayDeckVersion) -> [u8; 32] {
     let mut hash = Sha256::new();

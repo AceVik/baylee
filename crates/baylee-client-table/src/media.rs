@@ -14,8 +14,6 @@ mod page;
 #[cfg(not(target_arch = "wasm32"))]
 use native as back;
 #[cfg(not(target_arch = "wasm32"))]
-pub use native::refresh;
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native::{network_allowed, publish, scene_url};
 #[cfg(target_arch = "wasm32")]
 use page as back;
@@ -46,7 +44,7 @@ pub(crate) async fn held() -> Vec<&'static baylee_media::Catalog> {
 }
 
 /// Looks for new signed approvals, once per launch.
-pub(crate) async fn refreshed() {
+pub async fn refreshed() {
     back::refreshed().await;
 }
 

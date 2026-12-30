@@ -192,7 +192,6 @@ pub struct ActiveTableTheme(pub TableTheme);
 
 /// Maps a ranked [`League`](baylee_account::ranked::League) to the `0..=11`
 /// palette index shared with `rank_art::catalog::STYLES`.
-#[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn ranked_tier_index(league: baylee_account::ranked::League) -> u8 {
     use baylee_account::ranked::League;
@@ -501,7 +500,6 @@ mod pattern_tests {
         );
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn ranked_tier_index_maps_every_league_from_paper_to_champion() {
         use baylee_account::ranked::League;

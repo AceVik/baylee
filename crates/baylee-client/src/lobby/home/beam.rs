@@ -26,12 +26,7 @@ use bevy::prelude::*;
 
 // PLATFORM-TODO(browser): the calendar comes with the account code, so a page's beam keeps no
 // place for it.
-#[cfg(not(target_arch = "wasm32"))]
 pub(in crate::lobby) mod season;
-#[cfg(target_arch = "wasm32")]
-mod season {
-    pub(super) fn keep(_: &mut super::Commands, _: super::Entity, _: super::Kit, _: super::Size) {}
-}
 
 /// The beam's picture (`art/baylee/lobby/README.md`).
 const PICTURE: &str = "scenes/lobby/beam.webp";

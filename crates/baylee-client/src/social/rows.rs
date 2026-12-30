@@ -545,7 +545,6 @@ pub(crate) fn fill_row(
         && let LineKind::Message { from, .. } = &line.kind
     {
         let avatar = crate::shellkit::avatar::disc_as(commands, fonts, &from.handle, z(29.), false);
-        #[cfg(not(target_arch = "wasm32"))]
         if from.guest {
             commands
                 .entity(avatar)

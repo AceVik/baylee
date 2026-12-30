@@ -5,7 +5,7 @@ pub(super) use crate::lobby::front::terms::localized;
 use crate::lobby::{List, Scrolled, front::terms::Subject};
 use baylee_client_core::{i18n::Lang, terms::Ask};
 use bevy::prelude::DetectChangesMut;
-use std::time::Instant;
+use web_time::Instant;
 
 pub(in crate::lobby) fn host_set(state: &LobbyState) -> bool {
     state.ranked_net.documents.is_some()

@@ -2,6 +2,11 @@
 //! only be reused for the same account, destination, assignment and queue entry.
 use super::{Account, Error};
 use crate::ranked::replica::{self, Fence, SeatRequest, SeatResponse};
+use crate::said::{Claim, same_match};
+pub use crate::said::{
+    RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedPlay,
+    RankedTableDecks, SeatRefusal,
+};
 mod documents;
 mod relay;
 mod table;
@@ -9,9 +14,6 @@ use crate::{
     CentralHttp, Endpoint, RankedDeck, RankedSeat,
     ranked::{Assignment, Id, QueueState, Request, Response, ai},
 };
-pub use documents::{RankedHostDocument, RankedHostDocuments};
-pub use relay::SeatRefusal;
-pub use table::TableDecks as RankedTableDecks;
 pub(super) use table::TakesPart;
 
 /// Read a public Ranked leaderboard, season or published profile without logging in.
@@ -47,82 +49,19 @@ pub fn player_games(
     central_client::player_games(&CentralHttp::new(endpoint.clone()), handle, after)
 }
 
-/// Pending gateway-local admission. No credential can be formatted or
-/// forwarded to a caller-supplied destination.
-pub struct RankedHost {
-    endpoint: Endpoint,
-    claim: Claim,
-    assignment: Assignment,
-    fence: Fence,
-    bearer: replica::relay::Secret,
-    consent: Option<RankedConsent>,
-    renew_at: web_time::Instant,
-}
-
-/// Whose seat a relay call is for, and so where Central's assignment for it
-/// is read: a person's queue entry (`Status`), or an AI account's match
-/// among its live ones (`Ai::Work`, baylee-central `docs/ai-players.md` §4),
-/// which no ticket holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Claim {
-    /// The account's queue entry.
-    Ticket(Id),
-    /// An AI account's match, by its id.
-    Match(Id),
-}
-
-/// A specific unclaimed ranked seat's published gateway terms. The document
-/// and destination come from Central and acceptance uses the same account.
-#[derive(Clone)]
-pub struct RankedConsent {
-    key: Id,
-    assignment: Assignment,
-    document: crate::terms::TermsDocument,
-}
-
-crate::clerk::wire::choice!(Claim as ClaimWire { Ticket(key: Id), Match(id: Id) });
-crate::clerk::wire::record!(RankedConsent {
-    key: Id,
-    assignment: Assignment,
-    document: crate::terms::TermsDocument,
-});
-crate::clerk::wire::record!(RankedHost {
-    endpoint: Endpoint,
-    claim: Claim,
-    assignment: Assignment,
-    fence: Fence,
-    bearer: replica::relay::Secret,
-    consent: Option<RankedConsent>,
-    renew_at: web_time::Instant,
-});
-
-impl RankedHost {
-    /// This host requires a decision before the frozen deck may be submitted.
-    #[must_use]
-    pub fn consent(&self) -> Option<&RankedConsent> {
-        self.consent.as_ref()
-    }
+/// A model worker's socket handoff, with the runner's renewal context.
+pub struct RankedModelPlay {
+    /// Trusted Central origin of the socket relay.
+    pub relay_origin: String,
+    /// Fresh Central assignment for the exact account and deck.
+    pub assignment: Assignment,
+    /// Central's one-use capability for this seat only.
+    pub handoff: replica::relay::ModelHandoff,
+    /// Next time to renew the host admission from the runner's session.
+    pub renew_at: web_time::Instant,
 }
 
 impl RankedConsent {
-    /// Central-verified translations and digest of the document shown.
-    #[must_use]
-    pub fn document(&self) -> &crate::terms::TermsDocument {
-        &self.document
-    }
-
-    /// The verified match host whose terms would be accepted.
-    #[must_use]
-    pub fn origin(&self) -> &str {
-        &self.assignment.origin
-    }
-
-    /// Whether the same authenticated queue entry still needs this decision.
-    #[must_use]
-    pub fn matches(&self, state: &QueueState) -> bool {
-        matches!(state, QueueState::Assigned{key, assignment} if *key == self.key && same_match(assignment, &self.assignment))
-    }
-
     /// Accept the displayed version after a deliberate player decision.
     ///
     /// # Errors
@@ -142,32 +81,6 @@ impl RankedConsent {
             &self.document.version,
         )
     }
-}
-
-/// A seated 1v1 whose gateway response was confirmed by a second Central read.
-pub struct RankedPlay {
-    /// Trusted Central origin of the socket relay.
-    pub relay_origin: String,
-    /// Leadership observed while acquiring the one-use ticket.
-    pub fence: Fence,
-    /// Fresh Central assignment for the exact account and deck.
-    pub assignment: Assignment,
-    /// Private game seat at that gateway.
-    pub seat: RankedSeat,
-    /// Monotonic instant to refresh the host's live session during a long duel.
-    pub renew_at: web_time::Instant,
-}
-
-/// A model worker's socket handoff, with the runner's renewal context.
-pub struct RankedModelPlay {
-    /// Trusted Central origin of the socket relay.
-    pub relay_origin: String,
-    /// Fresh Central assignment for the exact account and deck.
-    pub assignment: Assignment,
-    /// Central's one-use capability for this seat only.
-    pub handoff: replica::relay::ModelHandoff,
-    /// Next time to renew the host admission from the runner's session.
-    pub renew_at: web_time::Instant,
 }
 
 impl Account {
@@ -349,16 +262,6 @@ impl Account {
             _ => Err(Error::Conflict),
         }
     }
-}
-
-fn same_match(left: &Assignment, right: &Assignment) -> bool {
-    left.account == right.account
-        && left.match_id == right.match_id
-        && left.host_id == right.host_id
-        && left.origin == right.origin
-        && left.format == right.format
-        && left.seat == right.seat
-        && left.deck == right.deck
 }
 
 fn confirmed(before: &Assignment, after: &Assignment, seat: &RankedSeat) -> bool {

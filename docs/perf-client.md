@@ -1552,7 +1552,9 @@ and the automatic quality of phones and browsers has a third, smaller step for
 them (`FilmOnly`), which was not measured either. Effects `Low` and reduced motion
 leave them out.
 
-## The phone (29 December 2026)
+## The phone
+
+Measured on 29 December 2026.
 
 A Pixel 6 Pro (Mali-G78, Android 17, 3120 × 1440, 60 Hz), over wireless `adb`
 and off the charger or on a wireless one. `release` with `dev-control`, but
@@ -1614,3 +1616,129 @@ on either. A table opened in 7.8 s against 8.5 s, once each.
 
 **Open:** the rate after ten minutes of play, memory (2.2 GB in all at a table,
 1.5 GB of it the graphics chip's), the shipped profile, and any other phone.
+
+## One shader at a time
+
+Measured on 29 December 2026.
+
+`/perf` says what a frame costs, `/hide` what one kind of drawing adds to it.
+Neither resolves a shader that takes a tenth of a millisecond, a passive window
+never gets the card to its full clock, and neither says anything about a screen
+nobody opened. `crates/baylee-shader-lab` draws each shader alone:
+
+```bash
+cargo run -p baylee-shader-lab -- cost                                # counted; no graphics card needed
+cargo run -p baylee-shader-lab --features card -- time                # every scene, milliseconds
+cargo run -p baylee-shader-lab --features card -- time --tree before=../main --tree after=. --scene felt
+cargo run -p baylee-shader-lab --features card -- draw --tree before=../main --tree after=. --out /tmp/pairs
+```
+
+- **The shader is the renderer's**: composed by Bevy's own `ShaderCache` out of
+  a checkout's `.wesl` files, over stand-ins for Bevy's modules (`stubs/`).
+- **A scene** (`src/scenes/`) is a size, uniforms by name and pictures: a
+  plausible moment, set by hand from the Rust that writes the uniforms. An
+  unknown field fails.
+- **Times** are the card's own timestamps round a render pass that repeats the
+  scene until it lasts 6 ms, with a constant load drawn before each so that the
+  card holds its clock. Two trees take turns, 15 rounds, the median counts. The
+  same tree against itself stands within 0.2 %.
+- **Pairs**: `draw` prints the RMSE and the share of pixels off by more than 2
+  and more than 8 levels, and writes before, after and sixteen times their
+  difference side by side.
+- **The guard**: `tests/budget.rs` counts scalar operations and texture reads
+  along each shader's dearest path and holds them to `budget.txt`. It takes a
+  second, opens no graphics card and says what to do when it fails. A count
+  ranks and guards; it does not predict milliseconds.
+
+A desktop card hides what a phone feels: texture reads are nearly free on it,
+bandwidth is not the limit, and it draws no tiles. The order below is this
+card's.
+
+## The sky behind the table
+
+Measured on 29 December 2026.
+
+The sky was the dearest thing in a duel's picture: on a Pixel 6 Pro about 15 of
+the frame's 27 million GPU cycles, on a desktop card at noon more than
+everything else in the opaque pass together. It summed its clouds from hashed
+noise in every pixel of the window, and the table was then painted over three
+quarters of them.
+
+RTX 4070 Ti at its idle clock (210 MHz), two seats against the house, GPU
+timestamps (`BAYLEE_DEV_GPU=1`, `/perf`), the opaque pass with the sky less the
+same pass with `/hide "sky"`:
+
+| Window | Hour | Before | After |
+| --- | --- | ---: | ---: |
+| 1920 × 1080 | noon | 2.63 ms | 0.25 ms |
+| 1920 × 1080 | night | 1.56 ms | 0.29 ms |
+| 844 × 390 | noon | 0.40 ms | about 0.02 ms |
+| 844 × 390 | night | 0.215 ms | about 0.03 ms |
+| 3840 × 2160 | noon, all passes | 10.4 ms | 1.1 ms |
+| 3840 × 2160 | night, all passes | 5.5 ms | 0.9 ms |
+
+The 1080p rows are the middle of seven pairs (single pairs 0.09 to 0.27 at noon,
+0.26 to 0.63 at night), the 4K rows of three (0.4 to 1.4). At 844 × 390 noon has
+two pairs (0.019 and 0.026; the clock moved in the third) and night three. A
+small difference of two large numbers scatters; the sky alone does not. Over a
+whole window of 1920 × 1080 at full clock (`shader-lab time`):
+
+| Hour | Before | After |
+| --- | ---: | ---: |
+| noon | 0.224 ms | 0.043 ms |
+| evening | 0.299 ms | 0.043 ms |
+| blue hour | not measured | 0.066 ms |
+| night | 0.118 ms | 0.065 ms |
+
+On the Pixel 6 Pro (frame time × clock, because the chip slows down when it has
+time left; opening hand, light profile, one run of 14 s each). Where a scene
+reaches 60 frames a second some waiting is in the number, so it is an upper
+bound; the full-size row is nearly free of that. The rows after the change are
+commit `2f1f84a68c`, before the last round of the picture (alone on the desktop
+card the final sky is 5 to 8 % dearer than that one was); noon at full size was
+not measured:
+
+| Scene | Hour | Sky, Mcycles |
+| --- | --- | ---: |
+| full size, 4x, before (warmer: thermal status 3) | not noted | about 15 of 27 |
+| full size, 4x | night | 1.7 of 11.4 |
+| inner size 0.6, 4x | night | at most 0.65 of 8.65 |
+| inner size 0.6, 4x | noon | at most 0.3 of 8.2 |
+
+What did it, in the order of what it brought:
+
+1. **Drawn after the table.** Bevy keeps no order among opaque things. As
+   `AlphaMode::Mask` the sky is in the phase that follows them in the same
+   pass, its shader discards nothing, and the depth test throws a covered pixel
+   away before it is shaded: 24 % of the window's pixels instead of all of
+   them. Alone this took noon from 2.63 to 0.73 ms.
+2. **One picture instead of sums.** Clouds, hills and Milky Way read a tiling
+   512 × 512 picture of noise with mips, painted on the processor at start, four
+   rows a frame. A cloud is three to eight reads. On the Pixel the main
+   thread takes 10 to 11 ms a frame in the first seconds and 7.7 later, with
+   all other start-up work in that, so the painting is at most 3 ms a frame.
+3. **The hills first**, front to back: under the hand's glass nearly every pixel
+   is a hill, and a hill needs one to four reads.
+4. **No depth written**: nothing is drawn behind it.
+
+What was not done: a small texture of the clouds, refreshed a few times a
+second. The phone's numbers do not ask for it, and it would bring a second
+render target, a low resolution and a step at each refresh.
+
+The simple sky of effects `Low` is for software rendering, where every operation
+is the processor's; a software rasteriser starts at `Low`. On this card it costs
+what the full one does. On `llvmpipe` the sky alone was cheaper in each of seven
+pairs, by 31 to 58 % in six and 12 % in one (a shared machine, so the times
+themselves say little). In the client there, 1280 × 720 at the level it starts
+with, frames counted over 7 s, four pairs each:
+
+| Hour | Frame with the sky | without | The sky |
+| --- | ---: | ---: | ---: |
+| noon | 94.5 to 96.3 ms | 84.3 to 88.6 ms | about 7 ms |
+| night | 97.4 to 98.8 ms | 85.8 to 88.4 ms | about 11 ms |
+
+What is dear there is the rest of the table.
+
+A trap on the way: with `dev-reload` a client takes a changed `sky.wesl` at
+once. If its uniform grew, the running binary no longer matches and the client
+stops with a graphics validation failure.

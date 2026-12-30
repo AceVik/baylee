@@ -6,9 +6,10 @@ use crate::lobby::central::decks::rated::{RatedCards, rating_pool};
 use baylee_account::ranked::{DeckPreview, PoolEntry, PreviewSource, QueueState};
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use uuid::Uuid;
+use web_time::Instant;
 
 #[derive(Clone, Copy)]
 struct Query {

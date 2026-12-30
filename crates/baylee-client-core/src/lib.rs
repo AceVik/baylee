@@ -150,6 +150,7 @@ pub mod tableview;
 pub mod terms;
 pub mod textbuf;
 pub mod textface;
+pub mod tilenoise;
 pub mod timing;
 pub mod touch;
 pub mod tower;

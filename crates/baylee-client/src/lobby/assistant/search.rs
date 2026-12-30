@@ -26,7 +26,6 @@ pub(crate) struct Surface {
     /// is edited, Undo is pressed or the builder is left.
     pub(crate) landed: Option<Landed>,
     /// The app's clock when the last answer landed, for the box's wash.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) landed_at: Option<f64>,
 }
 
@@ -147,7 +146,6 @@ pub(crate) fn cancel(state: &mut LobbyState) {
 
 /// The answer came: its filter replaces the box's, or, when this client
 /// cannot read it, the box keeps its own and one sentence says so.
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn land(state: &mut LobbyState, plan: &core::SearchPlan) {
     let Some(before) = state.assist.search.asked.take() else {
         return;
@@ -212,7 +210,6 @@ pub(crate) fn undo(state: &mut LobbyState) {
 
 /// The line goes once the box holds something else than the answer, or
 /// the builder is left.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn settle(state: &mut LobbyState, in_builder: bool) {
     let typed = state.assist.search.words.as_ref().is_some_and(|words| {
         state

@@ -94,3 +94,16 @@ fn bootstrap_configuration_rejects_unbounded_and_cross_environment_authority() {
     extended["skip_auth"] = json!(true);
     assert!(!parse(&extended));
 }
+
+#[test]
+fn only_a_developers_service_names_the_page_it_serves() {
+    let mut local = development();
+    local["service"]["page"] = json!("http://127.0.0.1:29873");
+    assert!(parse(&local));
+    let mut live = production();
+    live["service"]["page"] = json!("https://page.example.invalid");
+    assert!(
+        !parse(&live),
+        "beside the live Central the page is compiled in"
+    );
+}

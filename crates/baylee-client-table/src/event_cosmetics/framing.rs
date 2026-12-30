@@ -2,13 +2,11 @@
 //! The name shelf is outside that field and the camera may tilt the plane.
 use bevy::prelude::*;
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests;
 
-#[cfg(not(target_arch = "wasm32"))]
 use baylee_account::advent::framing::{EDGE, MatFraming};
 
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Chair {
     #[default]
@@ -18,11 +16,9 @@ enum Chair {
 }
 
 /// Stable match roster, including seats parked by the current camera arrangement.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default, PartialEq, Eq)]
 pub(super) struct Roster([Chair; 8]);
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Roster {
     pub(super) fn new(
         seats: impl Iterator<Item = (baylee_core::ids::PlayerId, Option<u8>)>,

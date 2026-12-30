@@ -64,10 +64,7 @@ pub enum Reach {
     /// The control on that side.
     Step(Way),
     /// Press the one the ring stands on.
-    Press {
-        /// Whether the button had been left alone for [`super::TOO_SOON`].
-        quiet: bool,
-    },
+    Press,
     /// Back to the cards.
     Leave,
     /// The game menu, open or shut.
@@ -78,7 +75,6 @@ pub enum Reach {
 pub(super) fn at_control(
     door: Door,
     shifted: bool,
-    quiet: bool,
     reached: Option<At>,
     duel: &Duel,
 ) -> Option<Reach> {
@@ -86,7 +82,7 @@ pub(super) fn at_control(
         Door::Previous => Reach::Zone { forward: false },
         Door::Next => Reach::Zone { forward: true },
         Door::Menu => Reach::Menu,
-        Door::Accept if reached.is_some() && !shifted => Reach::Press { quiet },
+        Door::Accept if reached.is_some() && !shifted => Reach::Press,
         // What stands open is closed first, as it is by `Esc`; then the ring
         // goes back to the cards.
         Door::Back if reached.is_some_and(|at| !closes(at.zone, duel)) => Reach::Leave,
@@ -132,28 +128,18 @@ fn closes(zone: Zone, duel: &Duel) -> bool {
 enum Came {
     /// The player went there, or has pressed it before.
     Gone,
-    /// What it says changed under the ring at this time.
-    Changed(f64),
-    /// The ring was put there at this time, and nobody asked for it.
+    /// At this time the ring was put there and nobody asked for it, or what the
+    /// control says changed under it.
     Put(f64),
 }
 
-impl Came {
-    /// Whether Accept is heard at `now`. A player who was tapping when the
-    /// ring was put somewhere has to stop first.
-    fn hears(self, quiet: bool, now: f64) -> bool {
-        match self {
-            Self::Gone => true,
-            Self::Changed(since) => now - since >= super::TOO_SOON,
-            Self::Put(since) => quiet && now - since >= super::TOO_SOON,
-        }
-    }
-
-    /// The control says something else than before.
-    const fn changed(self, now: f64) -> Self {
-        match self {
-            Self::Gone | Self::Changed(_) => Self::Changed(now),
-            Self::Put(_) => Self::Put(now),
+impl At {
+    /// Whether Accept is heard at `now`, if what comes up has to stand for
+    /// `guard` first.
+    pub(super) fn hears(&self, guard: f64, now: f64) -> bool {
+        match self.came {
+            Came::Gone => true,
+            Came::Put(since) => now - since >= guard,
         }
     }
 }
@@ -209,8 +195,8 @@ pub(super) struct Went {
     /// Where it stood as something else was taken in hand, which a mouse that
     /// is only bumped does too. It comes back with the controller.
     pub(super) rests: Option<At>,
-    /// The control went, or its question did.
-    pub(super) lost: bool,
+    /// When the control went, or its question did.
+    pub(super) lost: Option<f64>,
 }
 
 impl Zone {
@@ -362,12 +348,17 @@ impl Table<'_, '_> {
         seen
     }
 
-    /// The words on a control, as a number that tells them from others.
+    /// The words on a control, as a number that tells them from others. What
+    /// counts or ticks on it is no other word, nor is a mark before it.
     fn says(&self, control: Entity) -> u64 {
         let mut words = std::hash::DefaultHasher::new();
         let all = std::iter::once(control).chain(self.within.iter_descendants(control));
-        for text in all.filter_map(|at| self.words.get(at).ok()) {
-            text.0.hash(&mut words);
+        for sign in all
+            .filter_map(|at| self.words.get(at).ok())
+            .flat_map(|text| text.0.chars())
+            .filter(|sign| sign.is_alphabetic())
+        {
+            sign.hash(&mut words);
         }
         words.finish()
     }
@@ -465,11 +456,7 @@ impl Table<'_, '_> {
         let at = self.at(again(was, seen)?, question, was.came);
         let changed = at.says != was.says;
         Some(At {
-            came: if changed {
-                was.came.changed(now)
-            } else {
-                was.came
-            },
+            came: if changed { Came::Put(now) } else { was.came },
             ..at
         })
     }
@@ -571,7 +558,7 @@ fn walk(
         let stood = reached.0.or(went.rests);
         went.set_if_neq(Went {
             rests: stood.filter(|_| open),
-            lost: went.lost || stood.is_some() && !open,
+            lost: went.lost.or((stood.is_some() && !open).then_some(time)),
         });
         reached.set_if_neq(Reached(None));
         *began = None;
@@ -596,14 +583,18 @@ fn walk(
     // A card that is taken up has the ring wherever it is put, so that Accept
     // puts it down there.
     now = table.taken_up(&seen, &duel).map(gone).or(now);
-    if fresh && now.is_some() {
+    // It also begins anew where its control went away under it: the answers of
+    // the question before may still be drawn as the next one comes.
+    if now.is_some() {
         *began = Some(entered);
-    } else if fresh {
+    } else if fresh || stood.is_some() {
         let (first, settled) = table.begins_on(&seen, &duel);
         now = first.map(put);
-        *began = settled.then_some(entered).or(*began);
+        *began = settled.then_some(entered);
     }
-    went.lost |= stood.is_some() && now.is_none();
+    if stood.is_some() && now.is_none() {
+        went.lost = Some(time);
+    }
     // The menu that a button opened has the ring as soon as it is drawn.
     if *enters
         && duel.game_menu
@@ -656,8 +647,8 @@ fn walk(
                     now = None;
                 }
             }
-            Reach::Press { quiet } => {
-                if let Some(at) = now.as_mut().filter(|at| at.came.hears(quiet, time)) {
+            Reach::Press => {
+                if let Some(at) = now.as_mut().filter(|at| at.hears(pads.guard(), time)) {
                     clicks.on(at.control, at.place.center());
                     at.came = Came::Gone;
                 }

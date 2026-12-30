@@ -56,7 +56,10 @@
 //!                {"scene":"Table","stinger":"epic"} or "call" fires a stinger)
 //! POST /season   {"at":"2026-12-31T23:59:50"} (the lobby's clock, as if started then;
 //!                "watched":true sets it in front of the player; {} gives the wall's back)
-//! POST /perf     {"reset":true}   (frame time, entities, systems, allocations; `perf`)
+//! POST /sky      {"hour":19.75}   (the table's sky at that hour, at once; "ease":true lets
+//!                it get there as a change of setting does; {} gives the player's clock back)
+//! POST /perf     {"reset":true}   (frame time, entities, systems, allocations, and with
+//!                `BAYLEE_DEV_GPU=1` each render pass's GPU time; `perf`)
 //! POST /hide     {"what":"felt","hidden":true}   (one material's entities away)
 //! POST /msaa     {"samples":1,"fxaa":false}   (every camera's multisampling, and FXAA)
 //! POST /scene    {"own":true,"scale":0.6}   (the table's scene in one pass or Bevy's two, and its
@@ -1542,6 +1545,7 @@ struct Measured<'w, 's> {
     cameras:
         Query<'w, 's, (Entity, &'static mut bevy::render::view::Msaa, Has<Camera3d>), With<Camera>>,
     commands: Commands<'w, 's>,
+    gpu: Option<Res<'w, bevy::diagnostic::DiagnosticsStore>>,
     schedules: ResMut<'w, Schedules>,
     scene: Option<ResMut<'w, baylee_client_table::scenepass::ScenePass>>,
     layers: layers::Layers<'w, 's>,
@@ -1551,7 +1555,12 @@ struct Measured<'w, 's> {
 /// path that is none of the routes.
 fn measure(path: &str, body: &str, measured: &mut Measured) -> String {
     match path {
-        "/perf" => perf::answer(&mut measured.probe, measured.entities, flag(body, "reset")),
+        "/perf" => perf::answer(
+            &mut measured.probe,
+            measured.entities,
+            measured.gpu.as_deref(),
+            flag(body, "reset"),
+        ),
         "/hide" => match field(body, "what") {
             Some(what) => perf::set_hidden(
                 &mut measured.hidden,
@@ -1588,6 +1597,26 @@ fn measure(path: &str, body: &str, measured: &mut Measured) -> String {
         ),
         other => format!("{{\"error\":\"no such endpoint: {other}\"}}"),
     }
+}
+
+/// `/sky`: the hour the table's sky stands at, for a picture of an evening
+/// nobody has to wait for. It moves the ambient hour alone: a sky the player
+/// pinned and a game's own day and night keep their say over it.
+fn pin_the_hour(body: &str, commands: &mut Commands) -> String {
+    let hour = field(body, "hour").and_then(|h| h.parse::<f32>().ok());
+    let pinned = crate::sky::PinnedHour {
+        hour: hour.filter(|h| h.is_finite()),
+        ease: flag(body, "ease"),
+        pace: field(body, "pace")
+            .and_then(|p| p.parse::<f32>().ok())
+            .filter(|p| p.is_finite())
+            .unwrap_or(0.0),
+    };
+    let said = pinned
+        .hour
+        .map_or_else(|| "null".to_string(), |h| format!("{h}"));
+    commands.insert_resource(pinned);
+    format!("{{\"ok\":true,\"hour\":{said}}}")
 }
 
 /// `/replay`: reads the ask and queues it for the replay bar, which reads
@@ -1661,6 +1690,7 @@ fn pump(
             ),
             "/music" => music::preview(&job.body, &mut commands),
             "/season" => crate::lobby::season::dev::set(&job.body, &mut commands),
+            "/sky" => pin_the_hour(&job.body, &mut commands),
             "/state" => {
                 let size = windows
                     .single()

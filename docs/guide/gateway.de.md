@@ -142,8 +142,8 @@ RUST_LOG=info BAYLEE_GATEWAY_NAME="Mein Tisch" ./target/release/baylee-gateway  
 RUST_LOG=info ./target/release/baylee-agent        # findet baylee-engine-server neben sich
 ```
 
-Ohne `RUST_LOG=info` protokollieren die Server nichts. Ohne verbundenen
-Agenten kann das Gateway Räume anzeigen, aber kein Spiel starten (`503`).
+Ohne `RUST_LOG=info` schreibt das Gateway nur Fehler, der Agent Warnungen, Fehler
+und wann jede Engine begann und endete. Ohne verbundenen Agenten kann das Gateway Räume anzeigen, aber kein Spiel starten (`503`).
 
 Das Gateway lauscht nur auf diesem Rechner (`127.0.0.1`), bis du etwas
 anderes sagst. Hinter einem HTTPS-Proxy genügt das. Sollen

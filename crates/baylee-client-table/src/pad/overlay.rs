@@ -23,7 +23,15 @@ use crate::shellkit::tokens::z;
 
 /// The ring on a control.
 #[derive(Component)]
-struct Ring;
+pub(super) struct Ring;
+
+/// The picture of a controller's button, and the colour it was drawn in.
+#[derive(Component)]
+pub struct Sign(pub Color);
+
+/// How much is left of the ring and of the sending button's sign while a press
+/// would not be heard yet, so that one that comes too soon explains itself.
+const WAITS: f32 = 0.45;
 
 /// The menu, as it was drawn.
 #[derive(Component, Clone, Copy, PartialEq)]
@@ -48,8 +56,28 @@ const DEED_H: f32 = 40.0;
 pub(super) fn install(app: &mut App) {
     app.init_resource::<wheel::Wheel>().add_systems(
         PostUpdate,
-        (ring, menu, skip).before(bevy::ui::UiSystems::Layout),
+        (ring, sends, menu, skip).before(bevy::ui::UiSystems::Layout),
     );
+}
+
+/// Dims the sign of the button that sends for as long as it is not heard.
+fn sends(
+    pads: Option<Res<Pads>>,
+    hand: super::InHand,
+    mut signs: Query<(&Text, &Sign, &mut TextColor)>,
+) {
+    let Some((pads, signs_of)) = pads.zip(hand.signs()) else {
+        return;
+    };
+    let waits = pads.at_table() && !pads.ripe();
+    let send = waits
+        .then(|| super::sign(signs_of, Action::Confirm))
+        .flatten();
+    for (text, sign, mut ink) in &mut signs {
+        let dim = send.as_ref().is_some_and(|send| *send == text.0);
+        let alpha = sign.0.alpha() * if dim { WAITS } else { 1.0 };
+        ink.set_if_neq(TextColor(sign.0.with_alpha(alpha)));
+    }
 }
 
 fn above(z: i32) -> (GlobalZIndex, Pickable) {
@@ -60,19 +88,28 @@ fn above(z: i32) -> (GlobalZIndex, Pickable) {
 /// last frame.
 fn ring(
     reached: Option<Res<Reached>>,
+    pads: Option<Res<Pads>>,
+    clock: Option<Res<Time<Real>>>,
     places: Query<(&ComputedNode, &UiGlobalTransform)>,
-    mut rings: Query<(Entity, &mut Node), With<Ring>>,
+    mut rings: Query<(Entity, &mut Node, &mut BorderColor), With<Ring>>,
     mut commands: Commands,
 ) {
+    let reached = reached.and_then(|reached| reached.0);
+    let hears = pads
+        .zip(clock)
+        .zip(reached)
+        .is_none_or(|((pads, clock), at)| {
+            pads.ripe() && at.hears(pads.guard(), clock.elapsed_secs_f64())
+        });
+    let ink = BorderColor::all(CANDLE.with_alpha(if hears { 1.0 } else { WAITS }));
     let at = reached
-        .and_then(|reached| reached.0)
         .and_then(|at| places.get(at.control).ok())
         .map(|(node, at)| {
             let (by, drawn) = (node.inverse_scale_factor(), drawn_at(node, at));
             Rect::from_corners(drawn.min * by, drawn.max * by).inflate(OFF + LINE)
         });
     let Some(place) = at else {
-        for (ring, _) in &rings {
+        for (ring, ..) in &rings {
             commands.entity(ring).despawn();
         }
         return;
@@ -87,11 +124,12 @@ fn ring(
         border_radius: BorderRadius::all(px(8.0)),
         ..default()
     };
-    if let Ok((_, mut standing)) = rings.single_mut() {
+    if let Ok((_, mut standing, mut drawn)) = rings.single_mut() {
         standing.set_if_neq(node);
+        drawn.set_if_neq(ink);
         return;
     }
-    commands.spawn((Ring, node, BorderColor::all(CANDLE), above(z::TOOLTIP - 2)));
+    commands.spawn((Ring, node, ink, above(z::TOOLTIP - 2)));
 }
 
 fn words(commands: &mut Commands, fonts: &UiFonts, text: &str, size: f32, ink: Color) -> Entity {

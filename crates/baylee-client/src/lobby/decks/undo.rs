@@ -69,7 +69,6 @@ pub(in crate::lobby) fn keep_the_edit(mut state: ResMut<LobbyState>) {
     if !editing || !deck.dirty() || state.lobby.scoped_builder() {
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
     crate::buildui::draft::Drafts::bind_private_owner(&mut state);
     let draft = state.lobby.builder().draft();
     if !draft.is_empty() {

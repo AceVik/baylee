@@ -28,6 +28,9 @@ baylee-build.workspace = true
 # Card text is filed by placing a served printing's sentences against the
 # compiled Oracle (`align`, `localized`), and the sheet sweep classifies a row
 # by where its sentence's cost colon is (`split_cost`).
+# The account's questions and their types. An installed client has the account
+# itself too, below; a page's lives in a worker.
+baylee-account = { workspace = true, features = ["asks"] }
 baylee-cardtext.workspace = true
 baylee-client-core.workspace = true
 # The interface kit below the renderer: palette, glyphs, shell sizes, the button.
@@ -178,6 +181,8 @@ bevy = { workspace = true, features = ["android-native-activity"] }
 # Identify the emulator's Vulkan bridge even when it reports the host GPU.
 android_system_properties = "0.1.7"
 jni.workspace = true
+# A controller's axes, which Bevy passes on only as winit's own events.
+winit.workspace = true
 
 # The system clipboard, for `Ctrl`/`Cmd`+`V` into the report form and the
 # lobby's fields. Without it `bevy_clipboard` keeps an in-process buffer, and
@@ -236,6 +241,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 # `--cfg getrandom_backend="wasm_js"`, which 0.4 no longer declares as a
 # value, so the flag went from load-bearing to an unexpected cfg nobody reads.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# The browser's store takes text alone (`settings::store`).
+base64.workspace = true
 # The browser fetches card art through bevy's own reader, and the browser
 # caches it. Both schemes, and `http` is not the careless half of the pair:
 # the gateway's art mirror is what a client is *told* to use, and a
