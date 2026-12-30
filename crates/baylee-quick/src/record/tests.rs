@@ -192,8 +192,25 @@ fn four_accounts_replace_and_remove_only_the_selected_device() {
     store.put(&wrap(binding())).unwrap();
     let dir = root.path().join("quick");
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 5);
-    std::fs::write(dir.join("1.quick"), vec![0; MAX_RECORD + 1]).unwrap();
-    assert!(store.records().is_err());
+
+    // A file this build cannot read shuts out nobody else, and it gives way
+    // only where no other place is free.
+    for unread in [
+        vec![0; MAX_RECORD + 1],
+        b"written by a newer build".to_vec(),
+    ] {
+        std::fs::write(dir.join("1.quick"), &unread).unwrap();
+        assert_eq!(store.records().unwrap().len(), 3);
+        let last = store.records().unwrap().pop().unwrap();
+        store.remove(&last).unwrap();
+        assert!(store.put(&last).unwrap().is_none());
+        assert_eq!(std::fs::read(dir.join("1.quick")).unwrap(), unread);
+        let mut first = binding();
+        first.account[15] = 1;
+        assert!(store.put(&wrap(first)).unwrap().is_none());
+        assert_eq!(store.records().unwrap().len(), 4);
+    }
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 5);
 }
 
 #[cfg(unix)]

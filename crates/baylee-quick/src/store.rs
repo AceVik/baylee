@@ -18,6 +18,14 @@ pub struct Store {
     _lock: File,
 }
 
+/// What one of the fixed files holds.
+enum Slot {
+    Free,
+    /// Not a record this build reads: damaged, or written by a newer one.
+    Unreadable,
+    Held(Record),
+}
+
 impl Store {
     /// Use the trusted profile root. Android uses the activity's no-backup directory.
     ///
@@ -58,12 +66,12 @@ impl Store {
         Ok(Self { dir, _lock: lock })
     }
 
-    fn slots(&self) -> Result<Vec<(PathBuf, Option<Record>)>, Error> {
+    fn slots(&self) -> Result<Vec<(PathBuf, Slot)>, Error> {
         SLOTS
             .iter()
             .map(|name| {
                 let path = self.dir.join(name);
-                let record = if exists(&path)? {
+                let slot = if exists(&path)? {
                     let mut bytes = Vec::new();
                     options()
                         .read(true)
@@ -72,57 +80,68 @@ impl Store {
                         .take(u64::try_from(MAX_RECORD + 1).map_err(|_| Error::Invalid)?)
                         .read_to_end(&mut bytes)
                         .map_err(|_| Error::Io)?;
-                    Some(Record::parse(&bytes)?)
+                    Record::parse(&bytes).map_or(Slot::Unreadable, Slot::Held)
                 } else {
-                    None
+                    Slot::Free
                 };
-                Ok((path, record))
+                Ok((path, slot))
             })
             .collect()
     }
 
-    /// List all enrolled accounts. The names have yet to be authenticated.
+    /// List all enrolled accounts. The names have yet to be authenticated. A
+    /// file this build cannot read is left out: it shuts no other account out.
     ///
     /// # Errors
-    /// Any damaged or unsafe file fails the read.
+    /// Any unsafe file fails the read.
     pub fn records(&self) -> Result<Vec<Record>, Error> {
         Ok(self
             .slots()?
             .into_iter()
-            .filter_map(|(_, record)| record)
+            .filter_map(|(_, slot)| match slot {
+                Slot::Held(record) => Some(record),
+                Slot::Free | Slot::Unreadable => None,
+            })
             .collect())
     }
 
     /// Atomically install an account's current record. Return the replaced
-    /// record so its platform key can be forgotten.
+    /// record so its platform key can be forgotten. An unreadable file gives
+    /// way once no other place is free.
     ///
     /// # Errors
-    /// Full store, damaged file, unsafe permissions or failed durable write.
+    /// Full store, unsafe permissions or failed durable write.
     pub fn put(&mut self, record: &Record) -> Result<Option<Record>, Error> {
         let binding = record.binding();
         let mut slots = self.slots()?;
         let index = slots
             .iter()
-            .position(|(_, old)| {
-                old.as_ref().is_some_and(|old| {
-                    old.binding().account == binding.account
-                        && old.binding().origin == binding.origin
-                })
+            .position(|(_, slot)| {
+                matches!(slot, Slot::Held(old) if old.binding().account == binding.account
+                    && old.binding().origin == binding.origin)
             })
-            .or_else(|| slots.iter().position(|(_, old)| old.is_none()))
+            .or_else(|| slots.iter().position(|(_, s)| matches!(s, Slot::Free)))
+            .or_else(|| {
+                slots
+                    .iter()
+                    .position(|(_, s)| matches!(s, Slot::Unreadable))
+            })
             .ok_or(Error::Full)?;
-        let (path, old) = slots.swap_remove(index);
+        let (path, slot) = slots.swap_remove(index);
         self.replace(&path, &record.encode()?)?;
-        Ok(old)
+        Ok(match slot {
+            Slot::Held(old) => Some(old),
+            Slot::Free | Slot::Unreadable => None,
+        })
     }
 
     /// Remove only the selected enrolment. A newer device in its slot survives.
     ///
     /// # Errors
-    /// Damaged or unsafe file, or failed deletion.
+    /// Unsafe file, or failed deletion.
     pub fn remove(&mut self, record: &Record) -> Result<(), Error> {
-        for (path, old) in self.slots()? {
-            if let Some(old) = old
+        for (path, slot) in self.slots()? {
+            if let Slot::Held(old) = slot
                 && old.encode()? == record.encode()?
             {
                 fs::remove_file(path).map_err(|_| Error::Io)?;
