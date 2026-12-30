@@ -154,11 +154,11 @@ fn the_systems_back_leaves_what_no_escape_leaves() {
     };
     let shell = DuelPhase::Closed;
     assert_eq!(
-        went(shell.clone(), Context::Builder, true),
+        went(shell, Context::Builder, true),
         [Ask::Act(ShellAction::Back)]
     );
-    assert_eq!(went(shell.clone(), Context::Settings, true), [Ask::Leave]);
-    assert_eq!(went(shell.clone(), Context::Builder, false), []);
+    assert_eq!(went(shell, Context::Settings, true), [Ask::Leave]);
+    assert_eq!(went(shell, Context::Builder, false), []);
     assert_eq!(went(shell, Context::Decks, false), []);
     assert_eq!(went(DuelPhase::Playing, Context::Builder, true), []);
 }
