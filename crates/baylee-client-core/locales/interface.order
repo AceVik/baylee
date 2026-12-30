@@ -3230,7 +3230,6 @@ CreateLife
 CreateMulligans
 CreateLoops
 TableLifeRange
-TableMulliganRange
 TableTimeFormat
 TablePerDecision
 TableTimeRange
@@ -7207,3 +7206,19 @@ WheelRememberDoes
 WheelChatDoes
 WheelLogDoes
 WheelZonesDoes
+KindStar
+KindStarAbout
+KindTraitor
+KindTraitorAbout
+KindHidden
+KindHiddenAbout
+KindEmperor
+KindEmperorAbout
+KindArchenemy
+KindArchenemyAbout
+KindSealed
+KindSealedAbout
+SaidStrict
+SaidLenient
+SaidOfficial
+SaidNoBans

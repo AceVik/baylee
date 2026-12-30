@@ -27,7 +27,11 @@ impl Plugin for LobbyPlugin {
         );
         app.add_systems(
             PostUpdate,
-            (play::create::seats::settle, play::create::seats::drift)
+            (
+                play::create::seats::settle,
+                play::create::seats::drift,
+                play::create::questions::tell_the_kind,
+            )
                 .before(bevy::ui::UiSystems::Prepare)
                 .run_if(in_state(LobbyShown))
                 .run_if(resource_exists::<Time>),

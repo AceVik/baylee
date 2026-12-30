@@ -68,12 +68,11 @@ pub(in crate::lobby) fn valid(state: &LobbyState, field: Field) -> bool {
                 || matches!(state.play.sheet, Some((_, true)))
                 || clock_choice(text, &state.lobby.clocks()).is_some()
         }
-        Field::TableMulligans => number(text).is_some_and(|n| n <= 7),
         _ => true,
     }
 }
 
-const FIELDS: [Field; 3] = [Field::TableLife, Field::TableTime, Field::TableMulligans];
+const FIELDS: [Field; 2] = [Field::TableLife, Field::TableTime];
 
 pub(in crate::lobby) fn write(state: &mut LobbyState, field: Field) {
     let Some((draft, _)) = &state.play.sheet else {
@@ -87,7 +86,6 @@ pub(in crate::lobby) fn write(state: &mut LobbyState, field: Field) {
             };
             duration(secs)
         }
-        Field::TableMulligans => draft.mulligans.to_string(),
         _ => return,
     };
     state.lobby.set_field(field, &value);
@@ -113,9 +111,6 @@ pub(in crate::lobby) fn read(state: &mut LobbyState) -> bool {
             .and_then(|n| i32::try_from(n).ok())
             .filter(|n| (1..=999).contains(n))
     };
-    let mulligans = number(state.lobby.field(Field::TableMulligans))
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|n| *n <= 7);
     let clock = if online && !*editing {
         clock_choice(state.lobby.field(Field::TableTime), &state.lobby.clocks())
     } else {
@@ -124,13 +119,10 @@ pub(in crate::lobby) fn read(state: &mut LobbyState) -> bool {
     if let Some(n) = life {
         draft.life = n;
     }
-    if let Some(n) = mulligans {
-        draft.mulligans = n;
-    }
     if let Some(i) = clock {
         draft.clock = i;
     }
-    life.is_some() && mulligans.is_some() && clock.is_some()
+    life.is_some() && clock.is_some()
 }
 
 pub(in crate::lobby) fn sync(mut state: ResMut<LobbyState>) {

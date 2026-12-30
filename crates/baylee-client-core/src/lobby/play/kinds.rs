@@ -21,8 +21,31 @@ pub enum Kind {
     Teams,
     /// Two pairs, each with one turn and one life total (CR 810).
     Giant,
+    /// Five in a ring, the two across from each its enemies.
+    Star,
+    /// A Baron everybody knows and a traitor nobody does.
+    Traitor,
+    /// Teams that show themselves during the game.
+    Hidden,
+    /// Two teams of three, their Emperors in the middle (CR 809).
+    Emperor,
+    /// One against all the others (CR 904).
+    Archenemy,
+    /// Decks built from opened packs.
+    Sealed,
     /// A booster draft, which has a page of its own.
     Draft,
+}
+
+/// Who fights whom in a type's picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Foes {
+    /// Everybody of another team, and without teams everybody.
+    Sides,
+    /// The two across the ring.
+    Across,
+    /// Nobody it could show: nobody plays yet, or nobody knows.
+    Unknown,
 }
 
 /// One answer's row.
@@ -38,16 +61,22 @@ pub struct KindRow {
     pub about: Phrase,
     /// How many chairs its little picture shows.
     pub shown: usize,
+    /// The lines of its picture.
+    pub foes: Foes,
+    /// The chairs that wear a crown, by their place from the player's own.
+    pub crowned: &'static [usize],
 }
 
 /// Every answer, in the order a player is offered them.
-pub const KINDS: [KindRow; 4] = [
+pub const KINDS: [KindRow; 10] = [
     KindRow {
         kind: Kind::FreeForAll,
         types: &[GameType::Duel, GameType::FreeForAll],
         name: Phrase::KindFreeForAll,
         about: Phrase::KindFreeForAllAbout,
         shown: 4,
+        foes: Foes::Sides,
+        crowned: &[],
     },
     KindRow {
         kind: Kind::Teams,
@@ -55,6 +84,8 @@ pub const KINDS: [KindRow; 4] = [
         name: Phrase::KindTeams,
         about: Phrase::KindTeamsAbout,
         shown: 6,
+        foes: Foes::Sides,
+        crowned: &[],
     },
     KindRow {
         kind: Kind::Giant,
@@ -62,6 +93,62 @@ pub const KINDS: [KindRow; 4] = [
         name: Phrase::KindGiant,
         about: Phrase::KindGiantAbout,
         shown: 4,
+        foes: Foes::Sides,
+        crowned: &[],
+    },
+    KindRow {
+        kind: Kind::Star,
+        types: &[GameType::Star],
+        name: Phrase::KindStar,
+        about: Phrase::KindStarAbout,
+        shown: 5,
+        foes: Foes::Across,
+        crowned: &[],
+    },
+    KindRow {
+        kind: Kind::Traitor,
+        types: &[GameType::Traitor],
+        name: Phrase::KindTraitor,
+        about: Phrase::KindTraitorAbout,
+        shown: 5,
+        foes: Foes::Unknown,
+        crowned: &[2],
+    },
+    KindRow {
+        kind: Kind::Hidden,
+        types: &[GameType::HiddenTeams],
+        name: Phrase::KindHidden,
+        about: Phrase::KindHiddenAbout,
+        shown: 6,
+        foes: Foes::Unknown,
+        crowned: &[],
+    },
+    KindRow {
+        kind: Kind::Emperor,
+        types: &[GameType::Emperor],
+        name: Phrase::KindEmperor,
+        about: Phrase::KindEmperorAbout,
+        shown: 6,
+        foes: Foes::Sides,
+        crowned: &[1, 4],
+    },
+    KindRow {
+        kind: Kind::Archenemy,
+        types: &[GameType::Archenemy],
+        name: Phrase::KindArchenemy,
+        about: Phrase::KindArchenemyAbout,
+        shown: 4,
+        foes: Foes::Sides,
+        crowned: &[0],
+    },
+    KindRow {
+        kind: Kind::Sealed,
+        types: &[],
+        name: Phrase::KindSealed,
+        about: Phrase::KindSealedAbout,
+        shown: 8,
+        foes: Foes::Unknown,
+        crowned: &[],
     },
     KindRow {
         kind: Kind::Draft,
@@ -69,6 +156,8 @@ pub const KINDS: [KindRow; 4] = [
         name: Phrase::KindDraft,
         about: Phrase::KindDraftAbout,
         shown: 8,
+        foes: Foes::Unknown,
+        crowned: &[],
     },
 ];
 
@@ -134,10 +223,16 @@ impl Kind {
     /// sits side by side.
     #[must_use]
     pub fn sides(self, chairs: usize, teams: usize) -> Vec<u8> {
-        if self == Self::Teams && teams > 2 {
-            let size = chairs.div_ceil(teams);
+        let blocks = |size: usize| {
             let side = |at| u8::try_from(at / size + 1).unwrap_or(0);
-            return (0..chairs).map(side).collect();
+            (0..chairs).map(side).collect()
+        };
+        match self {
+            Self::Teams if teams > 2 => return blocks(chairs.div_ceil(teams)),
+            // Core deals these two itself; here they are only drawn.
+            Self::Emperor => return blocks(3),
+            Self::Archenemy => return (0..chairs).map(|at| if at == 0 { 1 } else { 2 }).collect(),
+            _ => {}
         }
         let teams = self
             .game(chairs)
@@ -221,10 +316,16 @@ mod tests {
     fn a_row_stands_in_its_kind_s_place() {
         for (at, row) in KINDS.iter().enumerate() {
             assert_eq!(row.kind as usize, at);
-            assert!(row.kind == Kind::Draft || row.hosted());
+            assert!(row.crowned.iter().all(|at| *at < row.shown));
             assert!(row.types.is_empty() || row.kind.game(row.shown).is_some());
         }
         assert_eq!(MODES.map(|row| row.mode), TableMode::ALL);
+        let hosted: Vec<Kind> = KINDS
+            .iter()
+            .filter(|row| row.hosted())
+            .map(|row| row.kind)
+            .collect();
+        assert_eq!(hosted, [Kind::FreeForAll, Kind::Teams, Kind::Giant]);
     }
 
     /// What a page offers, a gateway takes: every type with every number of
@@ -262,6 +363,8 @@ mod tests {
         assert_eq!(Kind::Giant.sides(4, 2), [1, 1, 2, 2]);
         assert_eq!(Kind::FreeForAll.sides(3, 2), [0, 0, 0]);
         assert_eq!(Kind::Draft.sides(8, 2), [0; 8]);
+        assert_eq!(Kind::Emperor.sides(6, 2), [1, 1, 1, 2, 2, 2]);
+        assert_eq!(Kind::Archenemy.sides(4, 2), [1, 2, 2, 2]);
     }
 
     #[test]

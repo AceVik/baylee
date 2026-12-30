@@ -1,6 +1,6 @@
 //! STAND-IN for `baylee_core::preset::GameType` until the branch that has it
-//! is merged: the same names, for the types a host can open today. With the
-//! merge this file goes and `kinds.rs` imports core's.
+//! is merged: the same names and the same table, without the presets' checks.
+//! With the merge this file goes and `kinds.rs` imports core's.
 
 use baylee_core::preset::TableModes;
 use std::ops::RangeInclusive;
@@ -16,6 +16,16 @@ pub enum GameType {
     Teams,
     /// Two pairs with shared turns and totals.
     TwoHeadedGiant,
+    /// Defeat both seats across the table.
+    Star,
+    /// A Baron, a Traitor and the Peasants.
+    Traitor,
+    /// Two Emperors with two generals each.
+    Emperor,
+    /// One against the others, without schemes.
+    Archenemy,
+    /// Teams disclosed during play.
+    HiddenTeams,
 }
 
 impl GameType {
@@ -25,8 +35,12 @@ impl GameType {
         match self {
             Self::Duel => 2..=2,
             Self::FreeForAll => 3..=8,
-            Self::Teams => 2..=8,
+            Self::Teams | Self::HiddenTeams => 2..=8,
             Self::TwoHeadedGiant => 4..=4,
+            Self::Star => 5..=5,
+            Self::Traitor => 4..=8,
+            Self::Emperor => 6..=6,
+            Self::Archenemy => 3..=4,
         }
     }
 
@@ -48,12 +62,19 @@ impl GameType {
     /// Whether the selected modes are known and may be combined with this type.
     #[must_use]
     pub fn compatible_modes(self, modes: &TableModes) -> bool {
-        modes.is_valid()
+        let planes = !matches!(
+            self,
+            Self::Star | Self::Traitor | Self::Emperor | Self::Archenemy
+        );
+        (planes || modes.planechase.is_none()) && modes.is_valid()
     }
 
     /// Whether a host can admit players to this type on this build.
     #[must_use]
     pub const fn hosted(self) -> bool {
-        true
+        matches!(
+            self,
+            Self::Duel | Self::FreeForAll | Self::Teams | Self::TwoHeadedGiant
+        )
     }
 }

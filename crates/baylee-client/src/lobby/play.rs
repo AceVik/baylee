@@ -60,6 +60,9 @@ pub(crate) struct PlayUi {
     pub(crate) sheet_opener: Option<crate::shellkit::focus::Stop>,
     /// Whether that page shows its details in rows.
     pub(crate) details: bool,
+    /// Pictures only: every type stands on the page, those no host opens too.
+    #[cfg(feature = "dev-control")]
+    pub(crate) every_kind: bool,
     /// Whether that page shows the assistant's prompt.
     pub(crate) assist: bool,
     /// The deck picker sheet (Change deck) is up.
@@ -98,6 +101,8 @@ impl Default for PlayUi {
             sheet: None,
             sheet_opener: None,
             details: false,
+            #[cfg(feature = "dev-control")]
+            every_kind: false,
             assist: false,
             picker: false,
             password_for: None,
@@ -186,8 +191,6 @@ pub(crate) enum PlayPress {
     /// The sheet: starting life up or down.
     Life(i32),
     LifePreset(i32),
-    /// The sheet: free mulligans up or down.
-    Mulligans(bool),
     MulliganPreset(u8),
     /// The sheet's clock stepper: the next slower clock in the gateway's
     /// list (`true`) or the next faster one.
@@ -1123,7 +1126,6 @@ impl PlayPress {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
                     draft.mulligans = value.min(7);
                 }
-                values::write(state, Field::TableMulligans);
             }
             PlayPress::Life(delta) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut()
@@ -1140,16 +1142,6 @@ impl PlayPress {
                     draft.life = value;
                 }
                 values::write(state, Field::TableLife);
-            }
-            PlayPress::Mulligans(more) => {
-                if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.mulligans = if more {
-                        (draft.mulligans + 1).min(7)
-                    } else {
-                        draft.mulligans.saturating_sub(1)
-                    };
-                }
-                values::write(state, Field::TableMulligans);
             }
             PlayPress::ClockPreset(index) => {
                 if state.can_play_online()
@@ -1253,7 +1245,6 @@ pub(super) fn close_sheet(state: &mut LobbyState) {
             | Field::RoomPassword
             | Field::TableLife
             | Field::TableTime
-            | Field::TableMulligans
             | Field::TableAssist
     ) {
         state.lobby.park_caret();

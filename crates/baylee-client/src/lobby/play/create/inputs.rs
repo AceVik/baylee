@@ -1,4 +1,5 @@
-//! Same edit column and step buttons for all three game values.
+//! The rows of the details that hold a number: life and the clock with a field
+//! and its steps, the mulligans with every number there is.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -27,22 +28,8 @@ const CLOCK: Input = Input {
     stops: ["clock-presets", "clock-less", "clock-value", "clock-more"],
     steps: [PlayPress::StepClock(false), PlayPress::StepClock(true)],
 };
-const MULLIGANS: Input = Input {
-    field: Field::TableMulligans,
-    filled: Filled::Mulligans,
-    label: Phrase::CreateMulligans,
-    range: Phrase::TableMulliganRange,
-    stops: [
-        "mulligan-presets",
-        "mulligan-less",
-        "mulligan-value",
-        "mulligan-more",
-    ],
-    steps: [PlayPress::Mulligans(false), PlayPress::Mulligans(true)],
-};
-
 pub(super) fn invalid(state: &LobbyState) -> Option<Phrase> {
-    [LIFE, CLOCK, MULLIGANS]
+    [LIFE, CLOCK]
         .iter()
         .find(|i| !values::valid(state, i.field))
         .map(|i| i.range)
@@ -144,7 +131,6 @@ impl Input {
         let detail = match self.field {
             Field::TableTime => Some(Phrase::TablePerDecision.text(lang)),
             Field::TableLife if kit.m.touch() => Some("1–999"),
-            Field::TableMulligans if kit.m.touch() => Some("0–7"),
             _ => None,
         };
         if let Some(detail) = detail {
@@ -269,22 +255,24 @@ pub(super) fn life(
 pub(super) fn mulligans(
     commands: &mut Commands,
     kit: Kit,
-    metrics: Metrics,
     state: &LobbyState,
     draft: &TableDraft,
 ) -> Entity {
+    let caption = create_assist::caption(
+        commands,
+        kit,
+        kit.lang(),
+        Phrase::CreateMulligans.text(kit.lang()),
+        create_assist::marked(state, Filled::Mulligans),
+    );
     let labels = ["0", "1", "2", "3", "4", "5", "6", "7"];
-    let selected = if values::valid(state, MULLIGANS.field) {
-        usize::from(draft.mulligans)
-    } else {
-        labels.len()
-    };
-    let presets = controls::segmented(commands, kit, &labels, selected, |at| {
+    let counts = controls::segmented(commands, kit, &labels, usize::from(draft.mulligans), |at| {
         Press::Play(PlayPress::MulliganPreset(
             u8::try_from(at).unwrap_or_default(),
         ))
     });
-    MULLIGANS.row(commands, kit, metrics, state, Some(presets))
+    orders::items_of(commands, counts, &orders::CREATE, "mulligan-presets");
+    form::row_with(commands, kit, &caption, &[counts])
 }
 
 /// Use the gateway's actual indices, even when it omits or reorders presets.

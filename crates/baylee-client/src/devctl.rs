@@ -762,6 +762,12 @@ fn lobby_fixtures(
         lobby.lobby.set_table_modes(named);
         said.push(format!("\"table_modes\":{}", quoted(modes)));
     }
+    // Every type's tile, those no gateway hosts yet too, to see how the page
+    // carries them. No build a player has knows this switch.
+    if let Some(every) = field(body, "every_kind") {
+        lobby.play.every_kind = every == "true";
+        said.push(format!("\"every_kind\":{}", lobby.play.every_kind));
+    }
     if field(body, "ban_lists") == Some("true") {
         let read = visual_fixture::ban_lists(lobby);
         said.push(format!("\"ban_lists\":{read}"));

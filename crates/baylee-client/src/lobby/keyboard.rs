@@ -650,7 +650,7 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
     let sheet = state.play.sheet.is_some() || state.play.password_for.is_some();
     let room = state.lobby.awaiting().is_some() && !state.room_away;
     match state.lobby.focus() {
-        Field::RoomName | Field::TableLife | Field::TableMulligans => state.play.sheet.is_some(),
+        Field::RoomName | Field::TableLife => state.play.sheet.is_some(),
         Field::TableTime => state.can_play_online() && matches!(state.play.sheet, Some((_, false))),
         Field::TableAssist => matches!(state.play.sheet, Some((_, false))),
         Field::RoomAssist => super::room::presets::here(state),
@@ -1035,10 +1035,7 @@ fn text_field_keys(
             }
             Key::Enter if table && state.play.sheet.is_some() => {
                 let field = state.lobby.focus();
-                if matches!(
-                    field,
-                    Field::TableLife | Field::TableTime | Field::TableMulligans
-                ) {
+                if matches!(field, Field::TableLife | Field::TableTime) {
                     play::values::read(state);
                     if play::values::valid(state, field) {
                         play::values::write(state, field);

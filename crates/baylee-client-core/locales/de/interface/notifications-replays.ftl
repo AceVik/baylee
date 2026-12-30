@@ -71,7 +71,6 @@ CreateLife = Startleben
 CreateMulligans = Freie Mulligans
 CreateLoops = Schleifen
 TableLifeRange = Gib 1 bis 999 Lebenspunkte ein.
-TableMulliganRange = Gib 0 bis 7 freie Mulligans ein.
 TableTimeFormat = 77 s, 1:17 oder 1 min 17 s · 0 für ein Spiel ohne Uhr
 TablePerDecision = je Entscheidung
 TableTimeRange = Gib 10 Sekunden bis 60 Minuten ein, z. B. 1:17. Mit 0 spielst du ohne Uhr.

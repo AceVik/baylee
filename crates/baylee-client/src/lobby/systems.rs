@@ -936,10 +936,7 @@ pub(super) fn softkeys(
         if state.lobby.typing_here() {
             let field = state.lobby.focus();
             #[cfg(any(target_os = "android", target_os = "ios"))]
-            if matches!(
-                field,
-                Field::TableLife | Field::TableMulligans | Field::TableTime
-            ) {
+            if matches!(field, Field::TableLife | Field::TableTime) {
                 keys.open_number(state.lobby.field(field), field == Field::TableTime);
                 return;
             }

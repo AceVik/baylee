@@ -10,6 +10,7 @@ use crate::hud::{glyph, icon_tf, tf_bold};
 use crate::lobby::room::teams::tint;
 use bevy::ui::{RadialGradient, RadialGradientShape, UiPosition, UiTransform, Val2};
 use client_core::lobby::play::Kind;
+use client_core::lobby::play::kinds::Foes;
 
 /// How large a table is drawn, in the kit's units.
 #[derive(Clone, Copy, Debug)]
@@ -41,8 +42,8 @@ const LARGE: Size = Size {
     pieces: 12,
 };
 
-/// A type's tile.
-const SMALL: Size = Size {
+/// A type's tile where the types stand in one row.
+pub(super) const SMALL: Size = Size {
     room: Vec2::new(132., 50.),
     top: Vec2::new(82., 28.),
     ring: Vec2::new(50., 18.),
@@ -50,6 +51,17 @@ const SMALL: Size = Size {
     line: 1.,
     rim: 2.,
     pieces: 5,
+};
+
+/// A type's tile where they stand in two.
+pub(super) const TINY: Size = Size {
+    room: Vec2::new(108., 40.),
+    top: Vec2::new(66., 20.),
+    ring: Vec2::new(41., 14.),
+    seat: 11.,
+    line: 1.,
+    rim: 1.5,
+    pieces: 4,
 };
 
 /// Where chair `at` of `total` stands on the oval, from the middle: the
@@ -272,18 +284,35 @@ impl Table<'_> {
         place(self.kind, chair, self.sides.len()) * ring
     }
 
+    fn crowned(&self, chair: usize) -> bool {
+        self.kind.row().crowned.contains(&chair)
+    }
+
     /// A chair's colour: its team's, its own where everybody plays alone,
-    /// and none where nobody plays yet.
+    /// and none where nobody plays yet or nobody knows.
     fn tint(&self, chair: usize) -> Color {
         match self.sides[chair] {
-            _ if self.kind == Kind::Draft => tokens::SILVER,
+            _ if self.kind.row().foes == Foes::Unknown => {
+                if self.crowned(chair) {
+                    tokens::GOLD
+                } else {
+                    tokens::SILVER
+                }
+            }
             0 => tint(u8::try_from(chair + 1).unwrap_or(0)),
             side => tint(side),
         }
     }
 
     fn fights(&self, one: usize, two: usize) -> bool {
-        self.kind != Kind::Draft && (self.sides[one] == 0 || self.sides[one] != self.sides[two])
+        match self.kind.row().foes {
+            Foes::Unknown => false,
+            Foes::Across => {
+                let apart = one.abs_diff(two);
+                apart.min(self.sides.len() - apart) == 2
+            }
+            Foes::Sides => self.sides[one] == 0 || self.sides[one] != self.sides[two],
+        }
     }
 
     /// A node of this size with its middle on the table's.
@@ -419,7 +448,9 @@ impl Table<'_> {
             let to = self.at(at);
             let tint = self.tint(at);
             let own = at == 0 && you.is_some();
-            let mut node = self.middle(Vec2::splat(side));
+            // A crown needs room to be seen on a tile.
+            let king = you.is_none() && self.crowned(at);
+            let mut node = self.middle(Vec2::splat(if king { side * 1.45 } else { side }));
             node.border = UiRect::all(px_fixed(if you.is_some() { 2. } else { 0. }));
             node.border_radius = BorderRadius::all(px_fixed(tokens::RADIUS_PILL));
             let ground = if own || you.is_none() {
@@ -440,6 +471,14 @@ impl Table<'_> {
                     Pickable::IGNORE,
                 ))
                 .id();
+            if king {
+                commands.entity(chair).with_child((
+                    Text::new(glyph::CROWN.to_string()),
+                    icon_tf(self.kit.fonts, side * 0.8),
+                    TextColor(tokens::INK_ON_LIGHT),
+                    Pickable::IGNORE,
+                ));
+            }
             if let Some(you) = you {
                 commands.entity(chair).insert((
                     Chair { at, to },
@@ -464,7 +503,14 @@ impl Table<'_> {
                 } else {
                     commands
                         .spawn((
-                            Text::new(glyph::PERSON.to_string()),
+                            Text::new(
+                                if self.crowned(at) {
+                                    glyph::CROWN
+                                } else {
+                                    glyph::PERSON
+                                }
+                                .to_string(),
+                            ),
                             icon_tf(self.kit.fonts, self.kit.m.text),
                             TextColor(tint),
                             Pickable::IGNORE,
@@ -478,13 +524,23 @@ impl Table<'_> {
     }
 }
 
+/// What lies on a table that shows no lines: what the players do there.
+fn emblem(kind: Kind) -> Option<char> {
+    match kind {
+        Kind::Draft => Some(glyph::LIBRARY),
+        Kind::Sealed => Some(glyph::ZONES),
+        Kind::Hidden => Some(glyph::QUESTION_CIRCLE),
+        _ => None,
+    }
+}
+
 /// A type's table, small enough for its tile.
-pub(super) fn small(commands: &mut Commands, kit: Kit, kind: Kind) -> Entity {
+pub(super) fn small(commands: &mut Commands, kit: Kit, kind: Kind, size: &Size) -> Entity {
     let shown = kind.row().shown;
     let sides = kind.sides(shown, kind.divisions(shown).first().copied().unwrap_or(2));
     let table = Table {
         kit,
-        size: &SMALL,
+        size,
         kind,
         sides: &sides,
         walks: false,
@@ -493,19 +549,18 @@ pub(super) fn small(commands: &mut Commands, kit: Kit, kind: Kind) -> Entity {
     let top = table.top(commands);
     commands.entity(room).add_child(top);
     table.lines(commands, room);
-    if kind == Kind::Draft {
-        let mut node = table.middle(Vec2::splat(kit.m.scaled(24.)));
-        node.border_radius = BorderRadius::all(px_fixed(tokens::RADIUS_PILL));
-        let cards = commands
+    if let Some(emblem) = emblem(kind) {
+        let node = table.middle(Vec2::splat(kit.m.scaled(size.top.y)));
+        let lies = commands
             .spawn((node, Pickable::IGNORE))
             .with_child((
-                Text::new(glyph::LIBRARY.to_string()),
-                icon_tf(kit.fonts, kit.m.small),
+                Text::new(emblem.to_string()),
+                icon_tf(kit.fonts, kit.m.scaled(size.top.y * 0.52)),
                 TextColor(tokens::GOLD),
                 Pickable::IGNORE,
             ))
             .id();
-        commands.entity(room).add_child(cards);
+        commands.entity(room).add_child(lies);
     }
     table.chairs(commands, room, None);
     room
@@ -642,9 +697,9 @@ mod tests {
 
     #[test]
     fn no_two_chairs_share_a_place_and_all_stand_in_the_picture() {
-        for size in [LARGE, SMALL] {
+        for size in [LARGE, SMALL, TINY] {
             for row in &KINDS {
-                let seats: Vec<usize> = if row.kind == Kind::Draft {
+                let seats: Vec<usize> = if row.types.is_empty() {
                     vec![row.shown]
                 } else {
                     row.kind.seats().collect()

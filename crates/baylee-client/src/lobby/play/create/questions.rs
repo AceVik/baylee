@@ -6,7 +6,6 @@ use super::*;
 use crate::hud::{glyph, icon_tf, tf_bold};
 use client_core::lobby::play::kinds::{KINDS, KindRow, MODES, ModeRow};
 use client_core::lobby::play::{Kind, against};
-use client_core::lobby::tablerules::{bans_words, terms_of};
 
 /// A question and what answers it, with air around it and no box.
 pub(super) fn question(
@@ -33,7 +32,7 @@ pub(super) fn question(
             Node {
                 width: percent(100),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(8.),
+                row_gap: kit.m.px(7.),
                 flex_shrink: 0.,
                 ..default()
             },
@@ -162,13 +161,13 @@ fn corner(commands: &mut Commands, kit: Kit, mark: char, ink: Color) -> Entity {
         .id()
 }
 
-/// A name of `size` over a line about it, both as wide as their column and no
+/// A name of `size` over a line about it, where there is one, both as wide as their column and no
 /// wider.
 fn named(
     commands: &mut Commands,
     kit: Kit,
     size: f32,
-    (name, about): (&str, &str),
+    (name, about): (&str, Option<&str>),
     ink: Color,
     justify: Justify,
 ) -> Entity {
@@ -186,20 +185,22 @@ fn named(
             Pickable::IGNORE,
         ))
         .id();
-    let about = commands
-        .spawn((
-            Text::new(about),
-            crate::hud::tf(kit.fonts, kit.m.small),
-            bevy::text::LineHeight::RelativeToFont(1.15),
-            TextColor(tokens::MUTED),
-            TextLayout::new(justify, bevy::text::LineBreak::WordBoundary),
-            Node {
-                width: percent(100),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
+    let about = about.map(|about| {
+        commands
+            .spawn((
+                Text::new(about),
+                crate::hud::tf(kit.fonts, kit.m.small),
+                bevy::text::LineHeight::RelativeToFont(1.15),
+                TextColor(tokens::MUTED),
+                TextLayout::new(justify, bevy::text::LineBreak::WordBoundary),
+                Node {
+                    width: percent(100),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id()
+    });
     commands
         .spawn((
             Node {
@@ -212,18 +213,74 @@ fn named(
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[name, about])
+        .add_child(name)
+        .add_children(about.as_slice())
         .id()
 }
 
 /// Whether the page offers it: a type some host opens, and a draft where this
 /// gateway has one, which is never made of a room that is open.
 fn offered(state: &LobbyState, row: &KindRow, editing: bool) -> bool {
+    #[cfg(feature = "dev-control")]
+    if state.play.every_kind {
+        return true;
+    }
     row.hosted() || row.kind == Kind::Draft && !editing && state.draft.offered(state)
 }
 
-/// What is played: a tile for every type, one of them lit, and under them
-/// how the seats are divided where the type leaves a choice.
+/// The line under the tiles that says what a type is: the chosen one, or the
+/// one the pointer or the keys rest on. `rest` is the chosen one's words.
+#[derive(Component)]
+pub(in crate::lobby) struct KindLine {
+    rest: &'static str,
+}
+
+/// What the line says while this tile is the one looked at.
+#[derive(Component)]
+pub(in crate::lobby) struct KindWords(&'static str);
+
+/// Whether the tiles stand in more than one row; then they are low, and the
+/// line under them says what a type is.
+fn in_two_rows(count: usize) -> bool {
+    count > 4
+}
+
+/// As many columns as leave the rows equally long: 3 and 3 rather than 5 and
+/// 1.
+fn columns(count: usize) -> usize {
+    if in_two_rows(count) {
+        count.div_ceil(2).max(3)
+    } else {
+        count.max(4)
+    }
+}
+
+/// Lets the line under the tiles follow the pointer and the keys.
+pub(in crate::lobby) fn tell_the_kind(
+    focus: Option<Res<bevy::input_focus::InputFocus>>,
+    visible: Option<Res<bevy::input_focus::InputFocusVisible>>,
+    tiles: Query<(Entity, &KindWords, &bevy::picking::hover::Hovered)>,
+    mut lines: Query<(&KindLine, &mut Text)>,
+) {
+    let Ok((line, mut text)) = lines.single_mut() else {
+        return;
+    };
+    let ringed = visible
+        .is_some_and(|on| on.0)
+        .then(|| focus.and_then(|focus| focus.get()))
+        .flatten();
+    let looked_at = tiles
+        .iter()
+        .find(|(_, _, hovered)| hovered.get())
+        .or_else(|| tiles.iter().find(|(tile, ..)| Some(*tile) == ringed));
+    let said = looked_at.map_or(line.rest, |(_, words, _)| words.0);
+    if text.0 != said {
+        said.clone_into(&mut text.0);
+    }
+}
+
+/// What is played: a tile for every type, one of them lit, what the type is,
+/// and how the seats are divided where it leaves a choice.
 pub(super) fn kinds(
     commands: &mut Commands,
     kit: Kit,
@@ -236,9 +293,19 @@ pub(super) fn kinds(
         .iter()
         .filter(|row| offered(state, row, editing))
         .collect();
-    let tiles = grid(commands, kit, if stacked(kit) { 2 } else { 4 });
+    let low = in_two_rows(shown.len());
+    let tiles = grid(
+        commands,
+        kit,
+        if stacked(kit) {
+            2
+        } else {
+            columns(shown.len())
+        },
+        if low { 8. } else { 12. },
+    );
     for (at, row) in shown.into_iter().enumerate() {
-        let tile = kind_tile(commands, kit, row, draft.kind == row.kind);
+        let tile = kind_tile(commands, kit, row, draft.kind == row.kind, low);
         orders::item(commands, tile, &orders::CREATE, "kinds", at);
         commands.entity(tiles).add_child(tile);
     }
@@ -249,6 +316,12 @@ pub(super) fn kinds(
         create_assist::marked(state, Filled::Template),
     );
     let mut answers = vec![tiles];
+    if low {
+        let rest = draft.kind.row().about.text(lang);
+        let said = line(commands, kit, rest, tokens::MUTED);
+        commands.entity(said).insert(KindLine { rest });
+        answers.push(said);
+    }
     let divisions = draft.kind.divisions(draft.players);
     if divisions.len() > 1 {
         let row = chips(commands, kit);
@@ -286,15 +359,16 @@ fn at_the_end(commands: &mut Commands, kit: Kit, node: Entity) {
         });
 }
 
-fn grid(commands: &mut Commands, kit: Kit, columns: u16) -> Entity {
+fn grid(commands: &mut Commands, kit: Kit, columns: usize, gap: f32) -> Entity {
+    let columns = u16::try_from(columns).unwrap_or(1);
     commands
         .spawn((
             Node {
                 display: Display::Grid,
                 width: percent(100),
                 grid_template_columns: vec![RepeatedGridTrack::flex(columns, 1.)],
-                column_gap: kit.m.px(12.),
-                row_gap: kit.m.px(12.),
+                column_gap: kit.m.px(gap),
+                row_gap: kit.m.px(gap),
                 flex_shrink: 0.,
                 ..default()
             },
@@ -330,29 +404,42 @@ fn fills(commands: &mut Commands, hit: Entity) {
     });
 }
 
-fn kind_tile(commands: &mut Commands, kit: Kit, row: &KindRow, on: bool) -> Entity {
+/// A type's tile: its table and its name, and where there is room for it
+/// (`low` is off) what the type is.
+fn kind_tile(commands: &mut Commands, kit: Kit, row: &KindRow, on: bool, low: bool) -> Entity {
     let lang = kit.lang();
+    let (height, gap, rim, table) = if low {
+        (
+            69.,
+            2.,
+            UiRect::axes(kit.m.px(4.), kit.m.px(4.)),
+            &seats::TINY,
+        )
+    } else {
+        let rim = UiRect::new(kit.m.px(8.), kit.m.px(8.), kit.m.px(11.), kit.m.px(8.));
+        (134., 7., rim, &seats::SMALL)
+    };
     let tile = commands
         .spawn(face(
             kit,
             on,
             Node {
                 width: percent(100),
-                min_height: kit.m.px(134.),
+                min_height: kit.m.px(height),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: kit.m.px(7.),
-                padding: UiRect::new(kit.m.px(8.), kit.m.px(8.), kit.m.px(11.), kit.m.px(8.)),
+                row_gap: kit.m.px(gap),
+                padding: rim,
                 ..default()
             },
         ))
         .id();
-    let picture = seats::small(commands, kit, row.kind);
+    let picture = seats::small(commands, kit, row.kind, table);
     let words = named(
         commands,
         kit,
-        kit.m.text * 0.9,
-        (row.name.text(lang), row.about.text(lang)),
+        if low { kit.m.small } else { kit.m.text * 0.9 },
+        (row.name.text(lang), (!low).then(|| row.about.text(lang))),
         if on { tokens::GOLD } else { tokens::INK },
         Justify::Center,
     );
@@ -373,11 +460,17 @@ fn kind_tile(commands: &mut Commands, kit: Kit, row: &KindRow, on: bool) -> Enti
     }
     let hit = controls::hit(commands, kit, tile, Press::Play(PlayPress::Kind(row.kind)));
     fills(commands, hit);
+    if low {
+        commands.entity(hit).insert((
+            KindWords(row.about.text(lang)),
+            bevy::picking::hover::Hovered::default(),
+        ));
+    }
     hit
 }
 
 /// With which decks: a chip for every common format, and one line that says
-/// what such a deck is and what it brings.
+/// what such a deck is. Its life and its ban list are the details' to say.
 pub(super) fn decks(
     commands: &mut Commands,
     kit: Kit,
@@ -397,15 +490,7 @@ pub(super) fn decks(
         (Some((decks, _)), None) => decks.about(lang),
         _ => "",
     };
-    let terms = terms_of(&draft.rules, state.lobby.builder().lists(), None);
-    let bans = Phrase::RoomRulesList.fill(lang, &[&bans_words(lang, &terms)]);
-    let brings = format!("{} \u{b7} {bans}", draft.life_words(lang));
-    let said = if about.is_empty() {
-        brings
-    } else {
-        format!("{about} {brings}")
-    };
-    let said = line(commands, kit, &said, tokens::MUTED);
+    let said = line(commands, kit, about, tokens::MUTED);
     let mut head = asked(
         commands,
         kit,
@@ -479,7 +564,7 @@ fn mode_picture(commands: &mut Commands, kit: Kit, mode: TableMode, on: bool) ->
             Node {
                 width: kit.m.px(88.),
                 height: percent(100),
-                min_height: kit.m.px(81.),
+                min_height: kit.m.px(71.),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius {
@@ -558,7 +643,7 @@ pub(super) fn modes(
     if offered.is_empty() {
         return None;
     }
-    let cards = grid(commands, kit, if stacked(kit) { 1 } else { 2 });
+    let cards = grid(commands, kit, if stacked(kit) { 1 } else { 2 }, 12.);
     for (at, row) in offered.into_iter().enumerate() {
         let card = mode_card(commands, kit, row, draft);
         orders::item(commands, card, &orders::CREATE, "modes", at);
@@ -583,7 +668,7 @@ fn mode_card(commands: &mut Commands, kit: Kit, row: &ModeRow, draft: &TableDraf
             on,
             Node {
                 width: percent(100),
-                min_height: kit.m.px(84.),
+                min_height: kit.m.px(74.),
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(12.),
                 padding: UiRect::right(kit.m.px(10.)),
@@ -603,7 +688,7 @@ fn mode_card(commands: &mut Commands, kit: Kit, row: &ModeRow, draft: &TableDraf
         commands,
         kit,
         kit.m.text * 0.95,
-        (row.name.text(lang), about),
+        (row.name.text(lang), Some(about)),
         if on { tokens::GOLD } else { tokens::INK },
         Justify::Left,
     );

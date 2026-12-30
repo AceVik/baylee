@@ -123,6 +123,7 @@ pub struct SheetHeader<'a, C = ()> {
     subtitle: Option<(&'a str, Option<Color>)>,
     meta: Option<&'a str>,
     beside: Option<Entity>,
+    trailing: Option<Entity>,
     close: Option<C>,
 }
 
@@ -137,6 +138,7 @@ impl<'a> SheetHeader<'a, ()> {
             subtitle: None,
             meta: None,
             beside: None,
+            trailing: None,
             close: None,
         }
     }
@@ -193,6 +195,14 @@ impl<'a, C> SheetHeader<'a, C> {
         self
     }
 
+    /// Stands `node`, already spawned, at the head's right end, before the
+    /// close `×`: a quiet action on the whole sheet.
+    #[must_use]
+    pub const fn trailing(mut self, node: Entity) -> Self {
+        self.trailing = Some(node);
+        self
+    }
+
     /// Attaches a top-right close `×` button carrying `action`.
     #[must_use]
     pub fn close<N: Bundle>(self, action: N) -> SheetHeader<'a, N> {
@@ -203,6 +213,7 @@ impl<'a, C> SheetHeader<'a, C> {
             subtitle: self.subtitle,
             meta: self.meta,
             beside: self.beside,
+            trailing: self.trailing,
             close: Some(action),
         }
     }
@@ -643,6 +654,9 @@ fn spawn_sheet_head<C: Bundle>(
     }
     commands.entity(lead).add_child(titles);
     commands.entity(head).add_child(lead);
+    if let Some(node) = header.trailing {
+        commands.entity(head).add_child(node);
+    }
     if let Some(close_action) = header.close {
         let close = sheet_close_button(commands, kit, close_action);
         commands.entity(head).add_child(close);

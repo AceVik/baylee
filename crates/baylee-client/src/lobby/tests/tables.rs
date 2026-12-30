@@ -81,7 +81,6 @@ fn touch_create_explains_the_details_without_hover() {
     for action in [
         PlayPress::Life(-1),
         PlayPress::Life(1),
-        PlayPress::Mulligans(false),
         PlayPress::StepClock(true),
     ] {
         let hit = press_target(&mut app, Press::Play(action));
@@ -204,7 +203,7 @@ fn create_values_replace_on_focus_and_reject_invalid_submissions() {
     };
     enter(&mut app, Field::TableLife, "37");
     enter(&mut app, Field::TableTime, "90");
-    enter(&mut app, Field::TableMulligans, "6");
+    press(&mut app, Press::Play(PlayPress::MulliganPreset(6)));
     let state = app.world().resource::<LobbyState>();
     let (draft, _) = state.play.sheet.as_ref().unwrap();
     assert_eq!(draft.spectators, None);
@@ -220,8 +219,8 @@ fn create_values_replace_on_focus_and_reject_invalid_submissions() {
     for (field, invalid, reset) in [
         (Field::TableLife, "1000", PlayPress::LifePreset(40)),
         (Field::TableTime, "1:xx", PlayPress::ClockPreset(0)),
-        (Field::TableMulligans, "8", PlayPress::MulliganPreset(2)),
     ] {
+        press(&mut app, Press::Play(PlayPress::MulliganPreset(2)));
         enter(&mut app, field, invalid);
         let open = press_target(&mut app, Press::Play(PlayPress::Open));
         assert!(
@@ -1438,7 +1437,17 @@ fn a_new_table_keeps_the_rules_its_sheet_was_given() {
     press(&mut app, Press::Room(RoomPress::CloseLists));
     app.update();
     let drawn = labels(&mut app);
-    let line = "Modern \u{b7} Ban list: Official \u{b7} Must be kept";
+    let said = |l: &String| l.ends_with(" \u{b7} Ban list: must be kept");
+    assert!(drawn.iter().any(said), "{drawn:?}");
+    assert!(
+        drawn.iter().any(|l| l.starts_with("Modern for ")),
+        "{drawn:?}"
+    );
+    press(&mut app, Press::Play(PlayPress::Details));
+    app.update();
+    let drawn = labels(&mut app);
+    assert!(!drawn.iter().any(said), "said twice: {drawn:?}");
+    let line = "Modern: official, must be kept";
     assert!(drawn.iter().any(|l| l == line), "{drawn:?}");
     press(&mut app, Press::Play(PlayPress::Open));
     for _ in 0..6 {

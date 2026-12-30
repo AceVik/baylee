@@ -28,6 +28,54 @@ KindGiant = Two-Headed Giant
 # What it is, for somebody who never played it.
 KindGiantAbout = Two pairs, each with one turn and one life.
 
+# A game type.
+KindStar = Star
+
+# What it is, for somebody who never played it.
+KindStarAbout = Five in a ring. Beat the two across from you.
+
+# A game type.
+KindTraitor = Traitor
+
+# What it is, for somebody who never played it.
+KindTraitorAbout = Everyone knows the Baron. One of the others is out for themselves.
+
+# A game type: nobody knows at first who is on whose team.
+KindHidden = Hidden teams
+
+# What it is, for somebody who never played it.
+KindHiddenAbout = Find out during the game who is on your side.
+
+# A game type.
+KindEmperor = Emperor
+
+# What it is, for somebody who never played it.
+KindEmperorAbout = Three against three. Protect the Emperor in your middle.
+
+# A game type.
+KindArchenemy = Archenemy
+
+# What it is, for somebody who never played it.
+KindArchenemyAbout = One against all the others together.
+
+# A game type.
+KindSealed = Sealed
+
+# What it is, for somebody who never played it.
+KindSealedAbout = Open six boosters and build a deck from them.
+
+# The ban list must be kept, inside a line of details.
+SaidStrict = must be kept
+
+# The ban list only warns, inside a line of details.
+SaidLenient = only a warning
+
+# The format's own ban list, inside a line of details.
+SaidOfficial = official
+
+# No ban list at all, inside a line of details.
+SaidNoBans = no ban list
+
 # A game type, with a page of its own.
 KindDraft = Draft
 

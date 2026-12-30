@@ -370,7 +370,7 @@ impl TableDraft {
             Kind::FreeForAll if self.players == 2 => Phrase::SaidDuel.text(lang).to_string(),
             Kind::FreeForAll => Phrase::SaidFreeForAll.text(lang).to_string(),
             Kind::Teams => against(lang, &self.sides()),
-            Kind::Giant | Kind::Draft => self.kind.row().name.text(lang).to_string(),
+            _ => self.kind.row().name.text(lang).to_string(),
         }
     }
 

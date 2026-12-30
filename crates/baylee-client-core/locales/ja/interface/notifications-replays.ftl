@@ -70,7 +70,6 @@ CreateLife = 開始ライフ
 CreateMulligans = 無料マリガン
 CreateLoops = ループ
 TableLifeRange = ライフを1～999で入力してください。
-TableMulliganRange = 無料マリガンを0～7で入力してください。
 TableTimeFormat = 77 s、1:17、1 min 17 s · 時間制限なしは0
 TablePerDecision = 選択ごと
 TableTimeRange = 10秒～60分で入力してください（例：1:17）。時間制限なしは0。

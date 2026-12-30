@@ -9,12 +9,12 @@
 #[allow(clippy::wildcard_imports)] // the Play screen's own vocabulary
 use super::*;
 mod inputs;
-mod questions;
+pub(in crate::lobby) mod questions;
 pub(in crate::lobby) mod seats;
 use crate::lobby::form::{self, Tone};
 use baylee_client_core::assistant::Filled;
 use baylee_core::preset::{LoopPolicy, TableMode};
-use client_core::lobby::tablerules::{bans_line, strict_words, terms_of};
+use client_core::lobby::tablerules::{bans_said, terms_of};
 
 /// The page's width in two columns, in the kit's units.
 const WIDE: f32 = 1180.;
@@ -251,11 +251,7 @@ impl<'a> Page<'a> {
             );
         }
         let terms = terms_of(&draft.rules, state.lobby.builder().lists(), None);
-        // Whose list it is stands under the decks; here, what it is worth.
-        said.push(match terms.bans {
-            baylee_cardtext::BansFrom::None => bans_line(lang, &terms),
-            _ => Phrase::RoomRulesList.fill(lang, &[strict_words(lang, terms.strict)]),
-        });
+        said.push(bans_said(lang, &terms));
         said.join(" \u{b7} ")
     }
 
@@ -264,7 +260,9 @@ impl<'a> Page<'a> {
         let (kit, state, draft) = (self.kit, self.state, self.draft);
         let lang = kit.lang();
         let open = state.play.details || inputs::invalid(state).is_some();
-        let fold = details_line(commands, kit, open, &self.details_said());
+        // Unfolded, the rows say it.
+        let said = (!open).then(|| self.details_said());
+        let fold = details_line(commands, kit, said.as_deref());
         let mut answers = vec![fold];
         if let Some(wished) = draft.wished.life {
             let said = Phrase::LifeForced.fill(
@@ -279,7 +277,7 @@ impl<'a> Page<'a> {
         }
         if open {
             answers.push(inputs::life(commands, kit, self.metrics, state, draft));
-            answers.push(inputs::mulligans(commands, kit, self.metrics, state, draft));
+            answers.push(inputs::mulligans(commands, kit, state, draft));
             let online = state.can_play_online() && !self.editing;
             if online {
                 answers.push(inputs::clock(commands, kit, self.metrics, state, draft));
@@ -419,9 +417,9 @@ fn shut_segments(commands: &mut Commands, kit: Kit, control: Entity, shut: &[boo
     });
 }
 
-/// "Details", what they come to, and which way the fold stands. All of it is
-/// one press.
-fn details_line(commands: &mut Commands, kit: Kit, open: bool, said: &str) -> Entity {
+/// "Details", what they come to while they are folded (`said`), and which way
+/// the fold stands. All of it is one press.
+fn details_line(commands: &mut Commands, kit: Kit, said: Option<&str>) -> Entity {
     let title = commands
         .spawn((
             Text::new(Phrase::AskDetails.text(kit.lang())),
@@ -436,16 +434,10 @@ fn details_line(commands: &mut Commands, kit: Kit, open: bool, said: &str) -> En
             Pickable::IGNORE,
         ))
         .id();
-    let said = controls::label(commands, kit, said, kit.m.small, tokens::MUTED);
-    form::fit_label(commands, said, Justify::Left);
-    commands.entity(said).entry::<Node>().and_modify(|mut n| {
-        n.flex_grow = 1.;
-        n.flex_basis = px(0);
-    });
     let fold = commands
         .spawn((
             Text::new(
-                if open {
+                if said.is_none() {
                     crate::hud::glyph::CHEVRON_UP
                 } else {
                     crate::hud::glyph::CHEVRON_DOWN
@@ -457,6 +449,27 @@ fn details_line(commands: &mut Commands, kit: Kit, open: bool, said: &str) -> En
             Pickable::IGNORE,
         ))
         .id();
+    let said = quiet_words(commands, kit, said.unwrap_or_default(), tokens::MUTED);
+    let press = Press::Play(PlayPress::Details);
+    let hit = quiet_line(commands, kit, &[title, said, fold], press);
+    orders::stop(commands, hit, &orders::CREATE, "details");
+    hit
+}
+
+/// The words of a [`quiet_line`], which take what room its ends leave.
+fn quiet_words(commands: &mut Commands, kit: Kit, said: &str, ink: Color) -> Entity {
+    let said = controls::label(commands, kit, said, kit.m.small, ink);
+    form::fit_label(commands, said, Justify::Left);
+    commands.entity(said).entry::<Node>().and_modify(|mut n| {
+        n.flex_grow = 1.;
+        n.flex_basis = px(0);
+    });
+    said
+}
+
+/// A line that is pressed as a whole and has no face until the pointer rests
+/// on it.
+fn quiet_line(commands: &mut Commands, kit: Kit, parts: &[Entity], press: Press) -> Entity {
     let row = commands
         .spawn((
             Role::Segment,
@@ -472,19 +485,18 @@ fn details_line(commands: &mut Commands, kit: Kit, open: bool, said: &str) -> En
             BackgroundColor(Color::NONE),
             crate::ambience::Feel::rising_to(Color::NONE, tokens::HOVER),
         ))
-        .add_children(&[title, said, fold])
+        .add_children(parts)
         .id();
-    let hit = controls::hit(commands, kit, row, Press::Play(PlayPress::Details));
+    let hit = controls::hit(commands, kit, row, press);
     commands
         .entity(hit)
         .entry::<Node>()
         .and_modify(move |mut node| {
             node.align_items = AlignItems::Stretch;
-            // Its words stand where the other questions' do, and the lit ground
+            // Its words stand where its neighbours' do, and the lit ground
             // reaches past them.
             node.margin = UiRect::horizontal(kit.m.px(-10.));
         });
-    orders::stop(commands, hit, &orders::CREATE, "details");
     hit
 }
 
@@ -557,8 +569,7 @@ fn loops(commands: &mut Commands, kit: Kit, policy: LoopPolicy, caption: &[Entit
     form::row_with(commands, kit, caption, &[choices, hint])
 }
 
-/// What the table holds a deck to, in the line the room will say of it, and
-/// the way to change it.
+/// What the table holds a deck to, and the way to change it: one line.
 fn table_rules(
     commands: &mut Commands,
     kit: Kit,
@@ -566,19 +577,20 @@ fn table_rules(
     draft: &TableDraft,
 ) -> Entity {
     let caption = form::caption(commands, kit, Phrase::RulesBans.text(kit.lang()));
-    let open = controls::button(
-        commands,
-        kit,
-        Phrase::RulesOpen.text(kit.lang()),
-        Weight::Secondary,
-        Live::Yes,
-        None,
-        Press::Room(crate::lobby::room::RoomPress::OpenLists),
-    );
+    let value = state.lobby.draft_rules_value(draft);
+    let value = quiet_words(commands, kit, &value, tokens::INK);
+    let on = commands
+        .spawn((
+            Text::new("\u{203a}"),
+            crate::hud::tf_bold(kit.fonts, kit.m.text),
+            TextColor(tokens::ACCENT),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let press = Press::Room(crate::lobby::room::RoomPress::OpenLists);
+    let open = quiet_line(commands, kit, &[value, on], press);
     orders::stop(commands, open, &orders::CREATE, "rules");
-    let said = state.lobby.draft_rules_line(draft);
-    let said = form::status(commands, kit, Tone::Plain, &said);
-    form::row_with(commands, kit, &[caption], &[open, said])
+    form::row_with(commands, kit, &[caption], &[open])
 }
 
 /// The page for a new table, and the same over an open room (`editing`): the
@@ -621,9 +633,9 @@ pub(super) fn create_sheet(
         },
         tokens::GOLD,
     );
-    let assistant = if create_assist::shown(editing) {
-        let button = create_assist::button(commands, state, kit);
-        header = header.beside(button);
+    let assistant = if create_assist::shown(state, editing) {
+        let button = create_assist::button(commands, kit);
+        header = header.trailing(button);
         create_assist::open(state).then(|| create_assist::block(commands, state, metrics, kit))
     } else {
         None
@@ -703,7 +715,7 @@ fn two_columns(
         });
     let mut asked: Vec<Entity> = assistant.into_iter().collect();
     asked.extend(page.questions(commands));
-    let asked = column(commands, kit.m.px(15.), &asked);
+    let asked = column(commands, kit.m.px(11.), &asked);
     commands
         .entity(asked)
         .entry::<Node>()

@@ -9,11 +9,10 @@ use super::*;
 use crate::lobby::assistant::{Action, draw};
 use baylee_client_core::assistant::{COUNT_FROM, Filled, MAX_PROMPT_CHARS, Task};
 
-/// Whether the form shows the assistant: the form is for a new table. It
-/// is live where Central offers tables, and drawn off where it does not
-/// ([`off`]).
-pub(super) const fn shown(editing: bool) -> bool {
-    !editing
+/// Whether the form shows the assistant: it is for a new table, and Central
+/// can be asked for one. Where it cannot, nothing stands in its place.
+pub(super) fn shown(state: &LobbyState, editing: bool) -> bool {
+    !editing && state.assist.off(Task::Table).is_none()
 }
 
 /// Whether the prompt is unfolded over the questions: the player opened it,
@@ -29,48 +28,19 @@ pub(super) fn open(state: &LobbyState) -> bool {
 
 /// "Fill the table" in the page's head: it unfolds the prompt, and folds it
 /// again.
-pub(super) fn button(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
+pub(super) fn button(commands: &mut Commands, kit: Kit) -> Entity {
     use crate::shellkit::controls::{self, Live, Weight};
-    let lang = kit.lang();
-    if let Some(why) = state.assist.off(Task::Table) {
-        return off(commands, kit, lang, why);
-    }
     let button = controls::button_with_icon(
         commands,
         kit,
         crate::hud::glyph::ASSIST,
-        Phrase::AssistFillTable.text(lang),
-        Weight::Secondary,
+        Phrase::AssistFillTable.text(kit.lang()),
+        Weight::Ghost,
         Live::Yes,
         None,
         Press::Play(PlayPress::Assistant),
     );
     orders::stop(commands, button, &orders::CREATE, "assist-open");
-    button
-}
-
-/// The assistant where Central offers no tables: one button drawn off,
-/// its tooltip saying why (no Central account, or a Central that does not
-/// offer it now).
-fn off(commands: &mut Commands, kit: Kit, lang: Lang, why: Phrase) -> Entity {
-    use crate::shellkit::controls::{self, Live, Weight};
-    let button = controls::button_with_icon(
-        commands,
-        kit,
-        crate::hud::glyph::ASSIST,
-        Phrase::AssistFillTable.text(lang),
-        Weight::Secondary,
-        Live::No(why.text(lang)),
-        None,
-        Press::Assist(Action::Nothing),
-    );
-    orders::stop(commands, button, &orders::CREATE, "assist-open");
-    commands
-        .entity(button)
-        .entry::<Node>()
-        .and_modify(|mut node| {
-            node.align_self = AlignSelf::FlexStart;
-        });
     button
 }
 
