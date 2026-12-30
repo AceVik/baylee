@@ -353,7 +353,7 @@ mod tests {
         // The dial in the middle, and what the first player wants is taken.
         let dial = Rect::new(860.0, 290.0, 1060.0, 450.0);
         let plate = Rect::new(600.0, 470.0, 1330.0, 540.0);
-        let mut floor = floor(vec![dial, plate], vec![]);
+        let floor = floor(vec![dial, plate], vec![]);
         let need = Need::of(1, 0.0, WORDS);
         let wishes = [
             first(960.0, 500.0),

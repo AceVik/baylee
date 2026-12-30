@@ -26,7 +26,7 @@ use super::{
     floor::Things,
     kit::Workshop,
     ring::{self, Ring},
-    spot::{Need, Wish, spots},
+    spot::{Floor, Need, Wish, spots},
     stage::{Seen, Stage},
 };
 use crate::{
@@ -303,6 +303,11 @@ struct Throw {
 }
 
 impl Throw {
+    /// The room for whatever is written under it.
+    fn wide(&self) -> f32 {
+        self.rolling.wide().max(self.rest.wide())
+    }
+
     /// How its rows are turned against the reader.
     fn turn(&self, seen: &Seen) -> f32 {
         -self.by.facing - seen.yaw
@@ -492,45 +497,12 @@ pub(super) fn start(
     let count = first.parts.len();
     let turn = first.turn(&seen);
     let need = |wide: f32| Need::of(count, turn, Vec2::new(wide, caption::HIGH));
-    let wide = |throw: &Throw| throw.rolling.wide().max(throw.rest.wide());
-    let pixels = pixels(seen.size, count);
-    let mut floor = things.floor(&duel, &seen);
-    let seats: Option<Vec<ring::Seat>> = throws
-        .iter()
-        .map(|throw| {
-            let (way, most) = throw.ring?;
-            let needs = [throw.rolling.wide_with("20"), most].map(need);
-            Some(ring::Seat { way, needs })
-        })
-        .collect();
-    let first_roll = seats.is_some();
-    let places = seats.and_then(|seats| {
-        let ring = Ring {
-            lens: &seen.lens,
-            rim: ring::rim(&duel),
-            seats: &seats,
-        };
-        ring.places(&floor, pixels)
-    });
-    let (places, size) = places.unwrap_or_else(|| {
-        let need = need(throws.iter().map(wide).fold(0.0, f32::max));
-        let wishes: Vec<Wish> = throws.iter().map(|throw| throw.by.wish).collect();
-        let (mut places, mut size) = spots(&floor, &need, &wishes, pixels);
-        // As on the ring: over the phase tracks before too small to be read.
-        if first_roll && size < pixels * 0.5 {
-            floor.tracks.clear();
-            (places, size) = spots(&floor, &need, &wishes, pixels);
-        }
-        let under = |at| ring::Place {
-            at,
-            aside: [0.0; 2],
-        };
-        (places.into_iter().map(under).collect(), size)
-    });
+    let floor = (things.floor(&duel, &seen), ring::rim(&duel));
+    let (places, size) = lay_out(&throws, &seen, floor, pixels(seen.size, count), need);
     for (throw, place) in throws.into_iter().zip(places) {
         show.numbered += 1;
         let number = show.numbered;
-        let need = need(wide(&throw));
+        let need = need(throw.wide());
         let Some(mut cast) = cast_one(number, throw, &seen, (place, size), &need, &mut workshop)
         else {
             continue;
@@ -543,6 +515,45 @@ pub(super) fn start(
         cast.flight.spawn(&mut commands, kit, materials);
         show.scene.push(cast);
     }
+}
+
+/// Where each of `throws` lies and how large they are, `radius` in size or
+/// smaller: the roll for the first turn on its ring round the dial, which
+/// reaches as far as `rim`, everything else near its player.
+fn lay_out(
+    throws: &[Throw],
+    seen: &Seen,
+    (mut floor, rim): (Floor, f32),
+    radius: f32,
+    need: impl Fn(f32) -> Need,
+) -> (Vec<ring::Place>, f32) {
+    let seats: Option<Vec<ring::Seat>> = throws
+        .iter()
+        .map(|throw| {
+            let (way, most) = throw.ring?;
+            let needs = [throw.rolling.wide_with("20"), most].map(&need);
+            Some(ring::Seat { way, needs })
+        })
+        .collect();
+    if let Some(seats) = &seats {
+        let lens = &seen.lens;
+        if let Some(places) = (Ring { lens, rim, seats }).places(&floor, radius) {
+            return places;
+        }
+    }
+    let need = need(throws.iter().map(Throw::wide).fold(0.0, f32::max));
+    let wishes: Vec<Wish> = throws.iter().map(|throw| throw.by.wish).collect();
+    let (mut places, mut size) = spots(&floor, &need, &wishes, radius);
+    // As on the ring: over the phase tracks before too small to be read.
+    if seats.is_some() && size < radius * 0.5 {
+        floor.tracks.clear();
+        (places, size) = spots(&floor, &need, &wishes, radius);
+    }
+    let under = |at| ring::Place {
+        at,
+        aside: [0.0; 2],
+    };
+    (places.into_iter().map(under).collect(), size)
 }
 
 /// The dice of the next round, and what stands under each.
