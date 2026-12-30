@@ -455,10 +455,11 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
     reply(stream, status, &origin, &body);
 }
 
-/// The website's page for a player who says yes at once.
-const WEBSITE: &str = "<!doctype html><script>fetch('/consent', {method: 'POST', body: \
-    location.hash.slice(1)}).then(answer => answer.text()).then(back => location.replace(back))\
-    </script>";
+/// The website's page for a player who says yes at once. It has its icon in
+/// itself, or the browser would come and ask for one.
+const WEBSITE: &str = "<!doctype html><link rel=icon href=data:,><script>\
+    fetch('/consent', {method: 'POST', body: location.hash.slice(1)})\
+    .then(answer => answer.text()).then(back => location.replace(back))</script>";
 
 fn reply(mut stream: TcpStream, status: &str, origin: &str, body: &[u8]) {
     let kind = if body == WEBSITE.as_bytes() {
