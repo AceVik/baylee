@@ -236,7 +236,7 @@ impl LobbyGame {
                 .iter()
                 .map(|seat| {
                     let set = seat.pool.len();
-                    (set > 0)
+                    (set > 0 && !self.setup.modes.same_deck)
                         .then(|| seat.pool.get(pick(set)))
                         .flatten()
                         .map(|one| one.deck.id.clone())

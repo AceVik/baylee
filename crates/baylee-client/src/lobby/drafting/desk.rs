@@ -4,6 +4,7 @@ use super::http::{Fault, Raw};
 use crate::lobby::{Hub, LobbyState};
 use baylee_cards::draft::{
     DraftLobby, DraftPhase, DraftSet, DraftSource, DraftStandings, DraftTable, DraftView,
+    ProductKind,
 };
 use baylee_client_core::social::{self, Invitation, Key, Offer};
 use baylee_client_core::{
@@ -105,6 +106,8 @@ pub(crate) enum Ask {
 #[derive(Default)]
 pub(super) struct Door {
     pub tab: Tab,
+    pub product: Option<ProductKind>,
+    pub chaos: Vec<SetCode>,
     /// The decade the list is cut to.
     pub decade: Option<u16>,
     pub chosen: Option<SetCode>,
@@ -623,7 +626,12 @@ impl Desk {
     }
 
     pub(super) fn seats(&self) -> usize {
-        self.door.seats.unwrap_or(8)
+        let count = self.door.seats.unwrap_or(8);
+        if self.door.product == Some(ProductKind::Sealed) {
+            count
+        } else {
+            count.next_multiple_of(2)
+        }
     }
 
     /// What Create sends: the source, the pod's name and the deck whose
@@ -641,6 +649,37 @@ impl Desk {
             )),
             Tab::Sets | Tab::Baylee => {
                 let set = self.chosen_set()?;
+                if let Some(kind) = self.door.product {
+                    if self.door.tab != Tab::Sets || !self.shelf.offers(kind) || !set.full_size() {
+                        return None;
+                    }
+                    return match kind {
+                        ProductKind::Sealed => Some((
+                            DraftSource::Sealed {
+                                set: set.code.clone(),
+                            },
+                            format!("{} · {}", name(Phrase::DraftSealed), set.name),
+                            None,
+                        )),
+                        ProductKind::Chaos => {
+                            let sets = match self.door.chaos.as_slice() {
+                                [] => None,
+                                [a, b, c]
+                                    if self.door.chaos.iter().all(|code| {
+                                        self.shelf
+                                            .get(code.as_str())
+                                            .is_some_and(DraftSet::full_size)
+                                    }) =>
+                                {
+                                    Some([a, b, c].map(|code| code.as_str().to_owned()))
+                                }
+                                _ => return None,
+                            };
+                            Some((DraftSource::Chaos { sets }, name(Phrase::DraftChaos), None))
+                        }
+                        _ => None,
+                    };
+                }
                 Some((self.shelf.source(set)?, set.name.clone(), None))
             }
             Tab::Cube => {

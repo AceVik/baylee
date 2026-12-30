@@ -147,6 +147,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         .prints;
         Envelope {
             msg: Some(v1::envelope::Msg::GameStatic(v1::GameStaticMsg {
+                shared_list: None,
                 game_id: self.game_id.clone(),
                 view_version: baylee_view::VIEW_VERSION,
                 statics: baylee_core::wire::encode(&statics),

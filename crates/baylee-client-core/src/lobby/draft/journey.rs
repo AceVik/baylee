@@ -46,6 +46,19 @@ impl Journey {
         let Some(view) = &table.view else {
             return;
         };
+        if table
+            .room
+            .product
+            .as_ref()
+            .is_some_and(|p| p.kind == baylee_cards::draft::ProductKind::Sealed)
+        {
+            *self = Self {
+                draft: table.room.id.clone(),
+                seen: view.pool.len(),
+                ..Self::default()
+            };
+            return;
+        }
         let first = self.draft != table.room.id;
         if first {
             *self = Self {

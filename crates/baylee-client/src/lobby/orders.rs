@@ -187,6 +187,9 @@ pub(crate) const DRAFT: TabOrder = TabOrder {
         "order",
         "pool",
         "fan",
+        "product",
+        "mix",
+        "random",
         "seats",
         "password",
         "create",
@@ -205,7 +208,8 @@ pub(crate) const DRAFT: TabOrder = TabOrder {
 pub(crate) const DRAFT_SHEET: TabOrder = TabOrder {
     name: "draft-sheet",
     stops: &[
-        "fan", "seats", "password", "create", "last", "order", "pool", "cancel", "open", "close",
+        "fan", "product", "mix", "random", "seats", "password", "create", "last", "order", "pool",
+        "cancel", "open", "close",
     ],
     modal: true,
 };

@@ -68,7 +68,9 @@ impl Offline {
                     if room.playing || chair.kind != SeatKind::Human || !table.owns_setup(&request)
                     {
                         Err("The seat is no longer waiting for setup.".into())
-                    } else if chair.deck_locked && matches!(&request.edit, Edit::Deck(_)) {
+                    } else if (room.setup.modes.same_deck || chair.deck_locked)
+                        && matches!(&request.edit, Edit::Deck(_))
+                    {
                         // The host may have assigned a deck since the broker queued this edit.
                         Err("The host assigned this deck. Keep the assigned deck.".into())
                     } else {
@@ -93,63 +95,78 @@ impl Offline {
         if (changed || edited)
             && let Some(room) = self.room.as_ref()
         {
-            let seats = room
-                .chairs
-                .iter()
-                .enumerate()
-                .map(|(at, chair)| PublicChair {
-                    seat: u8::try_from(at + 1).expect("a room seat fits in a byte"),
-                    team: chair.team,
-                    starting_life: room
-                        .setup
-                        .seats
-                        .get(at)
-                        .and_then(|setup| setup.life)
-                        .unwrap_or(room.setup.starting_life),
-                    controller: match (at, chair.kind) {
-                        (i, _) if i == room.keyboard => Controller::Player,
-                        (_, SeatKind::Ai) => Controller::House,
-                        _ => Controller::Mcp,
-                    },
-                })
-                .collect::<Vec<_>>();
-            let rules = Rules {
-                online: false,
-                waiting: !room.playing,
-                preset: room.setup.clone(),
-                format_policy: room.setup.format,
-                mode: Mode::from_seats(&seats),
-                deck_format: room
-                    .chairs
-                    .get(room.keyboard)
-                    .and_then(|chair| self.chair_deck(room, room.keyboard, chair))
-                    .map(super::StoredDeck::format),
-                engine_format: room.format,
-                decision_secs: None,
-                reconnect_secs: None,
-                ban_list: None,
-                admitted_formats: admitted_keys(room),
-                deck_rules_strict: room.rules.strict,
-                seats,
-            };
-            for (at, chair) in room
-                .chairs
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| *i != room.keyboard)
-            {
-                if chair.kind == SeatKind::Human {
-                    table.publish_setup_with_lock(
-                        at as u8,
-                        rules.clone(),
-                        Some(self.deck_line(room, at, chair)).filter(|line| !line.is_empty()),
-                        false,
-                        chair.deck_locked,
-                    );
-                }
-            }
+            self.publish_mcp_setup(room, &table);
         }
         edited
+    }
+
+    fn publish_mcp_setup(&self, room: &super::Room, table: &Table) {
+        let seats = room
+            .chairs
+            .iter()
+            .enumerate()
+            .map(|(at, chair)| PublicChair {
+                seat: u8::try_from(at + 1).expect("a room seat fits in a byte"),
+                team: chair.team,
+                starting_life: room
+                    .setup
+                    .seats
+                    .get(at)
+                    .and_then(|setup| setup.life)
+                    .unwrap_or(room.setup.starting_life),
+                controller: match (at, chair.kind) {
+                    (i, _) if i == room.keyboard => Controller::Player,
+                    (_, SeatKind::Ai) => Controller::House,
+                    _ => Controller::Mcp,
+                },
+            })
+            .collect::<Vec<_>>();
+        let rules = Rules {
+            online: false,
+            waiting: !room.playing,
+            preset: room.setup.clone(),
+            format_policy: room.setup.format,
+            mode: Mode::from_seats(&seats),
+            deck_format: room
+                .chairs
+                .get(room.keyboard)
+                .and_then(|chair| self.chair_deck(room, room.keyboard, chair))
+                .map(super::StoredDeck::format),
+            engine_format: room.format,
+            decision_secs: None,
+            reconnect_secs: None,
+            ban_list: None,
+            admitted_formats: admitted_keys(room),
+            deck_rules_strict: room.rules.strict,
+            seats,
+        };
+        for (at, chair) in room
+            .chairs
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != room.keyboard)
+        {
+            if chair.kind == SeatKind::Human {
+                let shared = self
+                    .chair_deck(room, at, chair)
+                    .filter(|_| room.setup.modes.same_deck)
+                    .map(|deck| {
+                        baylee_core::deckrow::SharedDeck::from_rows(
+                            &deck.cards,
+                            &deck.sideboard,
+                            &deck.commanders,
+                        )
+                    });
+                table.publish_setup_with_lock(
+                    at as u8,
+                    rules.clone(),
+                    Some(self.deck_line(room, at, chair)).filter(|line| !line.is_empty()),
+                    false,
+                    room.setup.modes.same_deck || chair.deck_locked,
+                    shared,
+                );
+            }
+        }
     }
 
     pub(in crate::lobby) fn mcp(&self) -> Option<&Table> {

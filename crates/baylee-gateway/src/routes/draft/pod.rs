@@ -202,9 +202,12 @@ impl Pod {
     }
 
     pub fn table(&self, seat: usize, lobby: &Lobby, now: u64) -> DraftTable {
-        let done = self.round.number >= self.seats;
+        let rounds = Round::count(self.seats);
+        let done = self.round.number > rounds;
         let paired = !done && self.draft.phase() == DraftPhase::Complete;
-        let opponent = paired.then(|| self.round.opponent(seat));
+        let opponent = paired
+            .then(|| self.round.opponent(seat))
+            .filter(|&i| i < self.seats);
         let game_id = self.round.games[seat]
             .as_ref()
             .filter(|id| {
@@ -225,11 +228,13 @@ impl Pod {
             room: self.room(),
             host: seat == 0,
             view: self.started.then(|| self.draft.view(seat)).flatten(),
-            waiting: paired && game_id.is_none() && (played || wait_until.is_some()),
+            waiting: paired
+                && game_id.is_none()
+                && (opponent.is_none() || played || wait_until.is_some()),
             game_id,
             seconds_left: self.deadline.or(wait_until).map(|t| t.saturating_sub(now)),
-            round: self.round.number.min(self.seats - 1),
-            rounds: self.seats - 1,
+            round: self.round.number.min(rounds),
+            rounds,
             opponent,
             done,
         }

@@ -161,6 +161,10 @@ every own turn, because managed API conversations span turns.
 
 ## The deck
 
+On a Same deck table the prefix says everyone knows the list and each
+player shuffles a separate copy. It prints the list once, using the
+registered cards from the table even when the bridge brought another deck.
+
 The deck is told once, in the conversation's constant prefix, in one of
 two ways, chosen once a game from how the mind is reached
 (`narrator::DeckText`) so the prefix never changes bytes within a game:

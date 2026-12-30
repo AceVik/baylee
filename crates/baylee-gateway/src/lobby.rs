@@ -303,9 +303,8 @@ impl LobbySeat {
         }
     }
 
-    /// A player who sat down at a playing table without a deck of their own:
-    /// a draft match, whose decks belong to its pod. Every other table asks
-    /// a player for one before it starts.
+    /// A person with no personal deck. Outside Same deck and the dedicated
+    /// competitions this identifies a match whose decks belong to its pod.
     #[must_use]
     pub fn drafted(&self) -> bool {
         self.kind == SeatKind::Human && self.account_id.is_some() && self.deck.is_none()
@@ -711,6 +710,14 @@ impl LobbyGame {
     /// The host consents by pressing Start; other humans explicitly get ready.
     #[must_use]
     pub fn seat_ready(&self, seat: &LobbySeat) -> bool {
+        if self.setup.modes.same_deck {
+            return self.shared_seat().is_some()
+                && (seat.kind == SeatKind::Ai
+                    || (seat.occupied()
+                        && seat.seat_token_hash.is_some()
+                        && (seat.account_id == self.host
+                            || seat.delegate.as_ref().map_or(seat.said_ready, |d| d.ready))));
+        }
         seat.ready()
             || (seat.account_id.is_some()
                 && seat.account_id == self.host
@@ -721,12 +728,17 @@ impl LobbyGame {
     /// Whether every occupied chair can enter the game.
     #[must_use]
     pub fn all_ready(&self) -> bool {
-        (self.setup.game_type.is_none()
+        (!self.setup.modes.same_deck
             || (self.lab.is_none()
                 && self.ranked.is_none()
                 && self.challenge_executor.is_none()
-                && self.setup.validate_for_host(self.seats.len()).is_ok()
-                && self.seats.iter().all(|s| s.team.is_none())))
+                && self.shared_seat().is_some()))
+            && (self.setup.game_type.is_none()
+                || (self.lab.is_none()
+                    && self.ranked.is_none()
+                    && self.challenge_executor.is_none()
+                    && self.setup.validate_for_host(self.seats.len()).is_ok()
+                    && self.seats.iter().all(|s| s.team.is_none())))
             && !self.places.offers.iter().any(|o| o.setup)
             && (!self.setup.two_headed_giant
                 || baylee_core::preset::two_headed_giant_teams(self.seats.iter().map(|s| s.team)))
@@ -813,6 +825,19 @@ impl LobbyGame {
     /// under the lobby's lock but right after it, by the caller
     /// ([`warnings::catch_up`]).
     pub(crate) fn hand_to(&mut self, account_id: String) {
+        if self.setup.modes.same_deck {
+            self.reset_shared_ready();
+            if let Some(next) = self
+                .seats
+                .iter_mut()
+                .find(|s| s.account_id.as_ref() == Some(&account_id))
+            {
+                next.deck = None;
+                next.deck_name.clear();
+                next.drop_set();
+                next.review = None;
+            }
+        }
         for seat in &mut self.seats {
             seat.mcp_offer = None;
         }
@@ -1478,6 +1503,7 @@ impl Lobby {
         let seated = g.state == LobbyState::Waiting && g.resumable_seat(me).is_some();
         LobbyTable {
             id: g.id.clone(),
+            shared_deck: seated.then(|| g.shared_list()).flatten(),
             team_names: (g.host.is_some() && g.parent.is_none() && g.resumable_seat(me).is_some())
                 .then(|| g.team_names.clone()),
             places: (g.state == LobbyState::Waiting && g.host.is_some() && g.parent.is_none())
@@ -1550,7 +1576,7 @@ impl Lobby {
                     removable: g.hosted_by(me) && g.removable(s),
                     mcp_deck_locked: g.state == LobbyState::Waiting
                         && s.account_id.is_none()
-                        && s.mcp_deck_locked(),
+                        && (g.setup.modes.same_deck || s.mcp_deck_locked()),
                     mcp_offer: s
                         .mcp_offer
                         .as_ref()
@@ -1578,15 +1604,29 @@ impl Lobby {
                     // handle; `null` for every other chair.
                     delegated_by: s.delegate.as_ref().and_then(|d| names.get(&d.by)).cloned(),
                     guest: s.account_id.as_ref().is_some_and(|a| names.is_guest(a)),
-                    off_list: s.off_list,
-                    deck_warning: if seated { g.warning_for(s, me) } else { None },
+                    off_list: g.shared_seat().unwrap_or(s).off_list,
+                    deck_warning: if seated {
+                        g.warning_for(g.shared_seat().unwrap_or(s), me)
+                    } else {
+                        None
+                    },
                     // A model a seat agent runs for this chair
                     // (`seathost.rs`); `null` for every other chair.
                     hosted: crate::seathost::hosted_seat(s),
                     you: s.account_id.as_deref() == Some(me),
                     host: s.account_id.is_some() && s.account_id == g.host,
-                    deck: s.deck_name.clone(),
-                    format: s.deck_format().unwrap_or("commander").to_owned(),
+                    deck: if g.setup.modes.same_deck {
+                        g.shared_seat()
+                            .map_or_else(String::new, |host| host.deck_name.clone())
+                    } else {
+                        s.deck_name.clone()
+                    },
+                    format: g
+                        .shared_seat()
+                        .unwrap_or(s)
+                        .deck_format()
+                        .unwrap_or("commander")
+                        .to_owned(),
                     ready: g.seat_ready(s),
                     // `null` for a chair that plays for itself, which
                     // is every chair at a table with no teams on it.
@@ -1618,6 +1658,9 @@ fn as_json<T: serde::Serialize>(rows: Vec<T>) -> Vec<serde_json::Value> {
     reason = "a table's facts the listing states side by side"
 )]
 pub struct LobbyTable {
+    /// @description The list for seated players at a Same deck table.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared_deck: Option<baylee_core::deckrow::SharedDeck>,
     /// @description Team labels and revision for a participant in an ordinary room.
     #[serde(skip_serializing_if = "Option::is_none")]
     team_names: Option<baylee_protocol::seating::TeamNames>,
@@ -2258,7 +2301,31 @@ mod tests {
     }
 
     #[test]
-    fn the_listing_names_both_modes_only_for_the_table_that_plays_them() {
+    fn same_deck_only_shows_public_rows_to_claimed_chairs() {
+        let lobby = Lobby::default();
+        let names = crate::namebook::Names::default();
+        let mut game = LobbyGame::blank("shared".into(), 0);
+        game.state = LobbyState::Waiting;
+        game.host = Some("host".into());
+        game.setup.modes.same_deck = true;
+        game.seats = vec![occupied(0, "host", 1), occupied(1, "guest", 2)];
+        let host = game.seats[0].deck.as_mut().unwrap();
+        host.cards = vec!["60 Island # private".into()];
+        host.description = Some("private".into());
+        let listing =
+            |game: &LobbyGame, me: &str| serde_json::to_value(lobby.row(game, me, &names)).unwrap();
+        for me in ["host", "guest"] {
+            let row = listing(&game, me);
+            assert_eq!(row["shared_deck"]["cards"][0], "60 Island");
+            assert!(!row.to_string().contains("private"));
+        }
+        assert!(listing(&game, "observer").get("shared_deck").is_none());
+        game.seats[1].seat_token_hash = None;
+        assert!(listing(&game, "guest").get("shared_deck").is_none());
+    }
+
+    #[test]
+    fn the_listing_names_modes_only_for_the_table_that_plays_them() {
         let (mut lobby, names) = lobby();
         let modes = baylee_core::preset::TableModes::supported();
         lobby.games.get_mut("a").unwrap().setup.modes = modes.clone();

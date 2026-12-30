@@ -1450,25 +1450,7 @@ async fn ready_and_wait(
             CHECK_WAIT.as_secs()
         ),
     }
-    match by {
-        Standing::Guest(session) => {
-            if let Err(refused) = lobby.ready(session, &chair.game_id).await {
-                // The gateway counts a host's own chair ready once it holds
-                // a deck, so the host may start the room before a bridge
-                // that took that chair (`--host-chair`) and is slow to
-                // start, a CLI, says so. The mind answered its check, so a
-                // room that is playing is one the chair plays in.
-                match lobby.room(session, &chair.game_id).await? {
-                    Some(room) if room.playing() => {
-                        say!("the room started before the chair said ready; it plays");
-                    }
-                    _ => return Err(refused),
-                }
-            }
-        }
-        Standing::Delegated(chair) => lobby.chair_ready(chair).await?,
-    }
-    say!("the mind answered its check: the chair is ready");
+    say!("the mind answered its check");
     match by {
         Standing::Guest(session) => {
             lobby
@@ -1476,6 +1458,12 @@ async fn ready_and_wait(
                 .await?;
         }
         Standing::Delegated(chair) => {
+            let Some(status) = lobby.chair_status(chair).await? else {
+                anyhow::bail!("chair is gone");
+            };
+            if status.state == "waiting" && !status.mcp_deck_locked {
+                lobby.chair_ready(chair).await?;
+            }
             lobby
                 .wait_for_chair_start(chair, Duration::from_secs(1))
                 .await?;
@@ -1508,7 +1496,11 @@ async fn sit_as_guest(
         bail!("no room {} on {}", join.room, lobby.base());
     };
     room_takes_us(&room, join, password.is_some())?;
-    let deck_id = lobby.upload(&session, deck).await?;
+    let deck_id = if room.setup.modes.same_deck {
+        String::new()
+    } else {
+        lobby.upload(&session, deck).await?
+    };
     let chair = lobby
         .join(
             &session,

@@ -230,6 +230,7 @@ impl LlmChair {
             .map(|(card, count)| DeckCard { card, count })
             .collect();
         Arc::new(GameContext {
+            same_deck: false,
             game_id,
             seat: baylee_core::ids::PlayerId::new(at),
             seats: 2,

@@ -65,11 +65,16 @@ impl Lineup {
     /// The decks at `game` now. Parses none and copies none that was read.
     pub(crate) fn of(game: &LobbyGame) -> Self {
         let terms = game.terms();
-        let chairs = game.seats.iter().enumerate().map(|(at, seat)| Chair {
-            decks: seat.taken(),
-            formats: seat.formats(),
-            chosen: seat.assigned(),
-            partner: terms.giant.then(|| game.giant_partner(at)).flatten(),
+        let chairs = game.seats.iter().enumerate().map(|(at, seat)| {
+            let seat = game.shared_seat().unwrap_or(seat);
+            Chair {
+                decks: seat.taken(),
+                formats: seat.formats(),
+                chosen: seat.assigned(),
+                partner: (terms.giant && !game.setup.modes.same_deck)
+                    .then(|| game.giant_partner(at))
+                    .flatten(),
+            }
         });
         Self {
             chairs: chairs.collect(),
@@ -122,6 +127,32 @@ impl Lineup {
 }
 
 impl LobbyGame {
+    /// Follow the host across chair changes. A successor has to choose anew.
+    pub(crate) fn shared_seat(&self) -> Option<&LobbySeat> {
+        let host = self.host.as_ref().filter(|_| self.setup.modes.same_deck)?;
+        self.seats.iter().find(|seat| {
+            seat.account_id.as_ref() == Some(host) && seat.deck.is_some() && seat.pool.is_empty()
+        })
+    }
+
+    pub(crate) fn shared_list(&self) -> Option<baylee_core::deckrow::SharedDeck> {
+        let deck = self.shared_seat()?.deck.as_ref()?;
+        Some(baylee_core::deckrow::SharedDeck::from_rows(
+            &deck.cards,
+            &deck.sideboard,
+            &deck.commanders,
+        ))
+    }
+
+    pub(crate) fn reset_shared_ready(&mut self) {
+        for seat in &mut self.seats {
+            seat.said_ready = false;
+            if let Some(delegate) = &mut seat.delegate {
+                delegate.ready = false;
+            }
+        }
+    }
+
     /// Takes back the ready of the chairs at `chairs`.
     pub(crate) fn unready(&mut self, chairs: &[usize]) {
         for &at in chairs {

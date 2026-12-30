@@ -94,7 +94,8 @@ impl LobbyGame {
         // Two Commander decks may be alike. Never compare another player's
         // unclaimed rematch deck or probe their deck by moving an unready
         // chair between teams.
-        let overlaps = !sixty
+        let overlaps = !self.setup.modes.same_deck
+            && !sixty
             && self
                 .giant_partner(at)
                 .map(|i| &self.seats[i])

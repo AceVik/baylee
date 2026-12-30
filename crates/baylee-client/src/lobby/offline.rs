@@ -901,6 +901,9 @@ impl Offline {
         let Some(chair) = room.chairs.get_mut(seat as usize) else {
             return LobbyEvent::Failed("no such chair".to_string());
         };
+        if room.setup.modes.same_deck && deck_id.is_some() && seat as usize != room.keyboard {
+            return LobbyEvent::Failed("the table plays the host's deck".into());
+        }
         if room.setup.game_type.is_some() && team.is_some_and(|t| t != 0) {
             return LobbyEvent::Failed("this game type requires individual seats".into());
         }
@@ -1051,7 +1054,11 @@ impl Offline {
         }
         // Drawn here and kept only with the start itself: a start refused
         // below leaves the sets as they were.
-        let drawn: Vec<Option<String>> = room.chairs.iter().map(Chair::draw).collect();
+        let drawn: Vec<Option<String>> = if room.setup.modes.same_deck {
+            vec![None; room.chairs.len()]
+        } else {
+            room.chairs.iter().map(Chair::draw).collect()
+        };
         let mut loaded = Vec::with_capacity(room.chairs.len());
         for (at, chair) in room.chairs.iter().enumerate() {
             if at != room.keyboard && chair.kind == SeatKind::Human && !room.ready(at, chair) {
@@ -1109,6 +1116,9 @@ impl Offline {
         at: usize,
         chair: &Chair,
     ) -> Option<&'a StoredDeck> {
+        if room.setup.modes.same_deck {
+            return self.deck(room.chairs.get(room.keyboard)?.deck.as_deref()?);
+        }
         room.mcp_decks
             .get(&at)
             .or_else(|| chair.deck.as_ref().and_then(|id| self.deck(id)))
@@ -1149,6 +1159,19 @@ impl Offline {
     /// The room as the game list describes it.
     fn summary(&self, room: &Room, lang: Lang) -> GameSummary {
         GameSummary {
+            shared_deck: room
+                .setup
+                .modes
+                .same_deck
+                .then(|| {
+                    let deck = self.chair_deck(room, room.keyboard, &room.chairs[room.keyboard])?;
+                    Some(baylee_core::deckrow::SharedDeck::from_rows(
+                        &deck.cards,
+                        &deck.sideboard,
+                        &deck.commanders,
+                    ))
+                })
+                .flatten(),
             places: (!room.playing).then(|| room.places.clone()),
             team_names: Some(room.team_names.clone()),
             local_team_names: None,
@@ -1217,7 +1240,7 @@ impl Offline {
                     host: at == room.keyboard,
                     delegated_by: None,
                     mcp_offer: None,
-                    mcp_deck_locked: chair.deck_locked,
+                    mcp_deck_locked: room.setup.modes.same_deck || chair.deck_locked,
                     hosted: None,
                     deck: self.deck_line(room, at, chair),
                     format: self.deck_format(room, at, chair),
@@ -2007,6 +2030,31 @@ mod tests {
         offline.ask(side(0));
         offline.ask(side(2));
         assert_eq!(listed(&offline).team_name(2), None);
+    }
+
+    #[test]
+    fn same_deck_does_not_need_a_house_deck_or_a_draw() {
+        let mut offline = with_a_room(4);
+        let room = offline.room.as_mut().unwrap();
+        room.setup.modes.same_deck = true;
+        for chair in &mut room.chairs[1..] {
+            chair.deck = None;
+            chair.set.clear();
+        }
+        let game = listed(&offline);
+        assert!(game.shared_deck.is_some());
+        assert!(game.startable);
+        assert_eq!(offline.start(Lang::En), LobbyEvent::Moved);
+        let preset = offline.started.as_ref().unwrap();
+        assert!(preset.house_rules.modes.same_deck);
+        assert!(
+            preset
+                .seats
+                .iter()
+                .all(|seat| seat.deck == preset.seats[0].deck
+                    && seat.commanders == preset.seats[0].commanders
+                    && seat.sideboard == preset.seats[0].sideboard)
+        );
     }
 
     #[test]

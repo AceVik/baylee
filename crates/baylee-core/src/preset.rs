@@ -1377,6 +1377,21 @@ impl GamePreset {
             return Err(PresetError::Modes);
         }
         for (seat, spec) in self.seats.iter().enumerate() {
+            if self.house_rules.modes.same_deck {
+                let first = &self.seats[0];
+                if spec.deck != first.deck
+                    || spec.sideboard != first.sideboard
+                    || spec.commanders != first.commanders
+                    || self.house_rules.scenario.is_some()
+                    || self.house_rules.challenge_policy_seed.is_some()
+                    || self.house_rules.rule_pack.is_some()
+                    || !self.house_rules.supplies.is_empty()
+                    || !self.house_rules.adventure.is_empty()
+                    || !self.modifiers.is_empty()
+                {
+                    return Err(PresetError::Modes);
+                }
+            }
             if !matches!(spec.controller, SeatController::Open) && spec.deck.is_empty() {
                 return Err(PresetError::EmptyDeck(seat));
             }

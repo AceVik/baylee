@@ -115,6 +115,7 @@ mod tests {
                 commanders: Vec::new(),
             };
             let context = GameContext {
+                same_deck: false,
                 game_id: game.to_owned(),
                 seat: player,
                 seats: 2,

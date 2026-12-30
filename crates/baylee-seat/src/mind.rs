@@ -390,6 +390,8 @@ impl Disclosure {
 /// What a seat knows before the first card is drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameContext {
+    /// The registered deck is public and every chair has its own copy.
+    pub same_deck: bool,
     /// The table's id, as the host names it to every seat. The bridge's own:
     /// it keys the seat's state, and nothing a mind reads carries it (no
     /// prompt, no directory name, no session label).

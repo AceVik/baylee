@@ -32,12 +32,25 @@ pub(super) fn open(state: &mut LobbyState) {
         return;
     };
     let lang = state.lobby.lang();
-    let Some(mut editor) = DeckBuilder::for_draft(
-        Phrase::DraftBuildTitle.text(lang),
-        &view.pool,
-        view.basics,
-        state.draft.edit.main(),
-    ) else {
+    let sealed = state
+        .draft
+        .data
+        .current
+        .as_ref()
+        .and_then(|table| table.room.product.as_ref())
+        .is_some_and(|p| p.kind == baylee_cards::draft::ProductKind::Sealed);
+    let title = if sealed {
+        format!(
+            "{} · {}",
+            Phrase::DraftSealed.text(lang),
+            Phrase::DraftCards.text_count(lang, view.pool.len())
+        )
+    } else {
+        Phrase::DraftBuildTitle.text(lang).to_owned()
+    };
+    let Some(mut editor) =
+        DeckBuilder::for_draft(&title, &view.pool, view.basics, state.draft.edit.main())
+    else {
         return;
     };
     editor.localize_types(lang);

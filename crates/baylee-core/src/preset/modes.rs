@@ -1,5 +1,5 @@
 //! Table modes: switches a host sets beside the game type (Planechase, five
-//! basic lands in play).
+//! basic lands in play, the same deck for everyone).
 //!
 //! One type stands in two places: in [`RoomSetup`](super::RoomSetup) it is
 //! what the host switched, in [`HouseRules`](super::HouseRules) what the game
@@ -24,7 +24,7 @@ pub const MAX_PLANAR_DECK: usize = 512;
 /// @description Modes a table plays beside its game type. Every one may be
 /// left out, and one the gateway does not know is left out of its answer.
 /// @openapi
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TableModes {
     /// @description Planechase with one planar deck for the whole table;
@@ -39,6 +39,20 @@ pub struct TableModes {
     /// The setup deals the lands; the engine reads no flag.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub five_lands: bool,
+    /// @description Each chair plays its own copy of the host's public list.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub same_deck: bool,
+}
+
+impl std::hash::Hash for TableModes {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.planechase.hash(state);
+        self.five_lands.hash(state);
+        // COMPAT(same_deck): older presets ended after the five lands.
+        if self.same_deck {
+            self.same_deck.hash(state);
+        }
+    }
 }
 
 /// What a Planechase table plays with.
@@ -82,6 +96,7 @@ impl TableModes {
                 sets: vec![PlanarSet::First2009],
             }),
             five_lands: true,
+            same_deck: true,
         }
     }
 
@@ -90,6 +105,7 @@ impl TableModes {
     pub fn supports(&self, requested: &Self) -> bool {
         requested.is_valid()
             && (!requested.five_lands || self.five_lands)
+            && (!requested.same_deck || self.same_deck)
             && requested.planechase.as_ref().is_none_or(|wanted| {
                 self.planechase
                     .as_ref()
@@ -100,7 +116,7 @@ impl TableModes {
     /// Whether the table plays no mode, which the wire leaves unsaid.
     #[must_use]
     pub const fn is_none(&self) -> bool {
-        self.planechase.is_none() && !self.five_lands
+        self.planechase.is_none() && !self.five_lands && !self.same_deck
     }
 
     /// Whether this build can play what is switched on: the planar sets are
@@ -136,6 +152,30 @@ impl TableModes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_deck_is_opt_in_and_does_not_change_old_modes() {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+
+        let mut modes: TableModes = serde_json::from_str(r#"{"five_lands":true}"#).unwrap();
+        assert!(!modes.same_deck);
+        let mut old_hash = DefaultHasher::new();
+        modes.planechase.hash(&mut old_hash);
+        modes.five_lands.hash(&mut old_hash);
+        let mut current = DefaultHasher::new();
+        modes.hash(&mut current);
+        assert_eq!(old_hash.finish(), current.finish());
+        assert_eq!(
+            serde_json::to_string(&modes).unwrap(),
+            r#"{"five_lands":true}"#
+        );
+        let old = modes.clone();
+        modes.same_deck = true;
+        assert!(!old.supports(&modes));
+        assert!(TableModes::supported().supports(&modes));
+        modes.five_lands = false;
+        assert!(!modes.is_none());
+    }
 
     #[test]
     fn a_gateway_must_advertise_every_switch_and_set() {

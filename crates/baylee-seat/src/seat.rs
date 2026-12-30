@@ -824,7 +824,8 @@ impl SeatCore {
                 } else {
                     FormatId::Freeform
                 },
-                deck: self.deck.clone(),
+                same_deck: self.memory.shared_deck().is_some(),
+                deck: self.memory.shared_deck().unwrap_or(&self.deck).clone(),
                 decision_secs: statics.decision_secs,
             }));
         }

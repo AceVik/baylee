@@ -47,7 +47,14 @@ async fn private_agent_replaces_the_default_only_after_authority_acceptance() {
         let agent = api::ApiAgent::new(|_| Ok(r#"{"name":"Cloud"}"#.into()))
             .with_deck("About\nName Local Canopy\n\nDeck\n60 Forest".into());
         table.pair_with_agent(1, false, Some(agent)).unwrap();
-        table.publish_setup_with_lock(1, rules(true), Some("Host choice".into()), false, false);
+        table.publish_setup_with_lock(
+            1,
+            rules(true),
+            Some("Host choice".into()),
+            false,
+            false,
+            None,
+        );
         confirm_profile(&table).await;
         let request = wait(|| table.take_setup(1)).await;
         assert!(table.owns_setup(&request));

@@ -143,6 +143,8 @@ pub struct Session<
     challenge_decisions: u64,
     /// Kept for the decision clock; the engine has its own copy for rules.
     house_rules: HouseRules,
+    /// Public card indices from the registered list, before the shuffle.
+    shared_list: Option<baylee_protocol::v1::SharedList>,
     /// Per seat, the [`Session::decision_seq`] at which it was asked the
     /// question it owes now: the anchor its decision clock runs against
     /// ([`Session::asked_at`]).
