@@ -1146,6 +1146,4 @@ jobs:
           # (the client's AVIF decoder) pulls, no release without it.
           # RUSTSEC-2026-0543: the SeaORM migrator enables chrono. deny.toml
           # limits it to the four existing database adapters.
-          # RUSTSEC-2026-0620: curve25519-dalek is on the repaired 5.1.1 and
-          # 4.1.4; the advisory does not name 4.1.4 yet (advisory-db#3838).
-          ignore: RUSTSEC-2026-0192,RUSTSEC-2026-0387,RUSTSEC-2024-0436,RUSTSEC-2026-0543,RUSTSEC-2026-0620
+          ignore: RUSTSEC-2026-0192,RUSTSEC-2026-0387,RUSTSEC-2024-0436,RUSTSEC-2026-0543
