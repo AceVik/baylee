@@ -879,6 +879,7 @@ impl SheetOwner {
 }
 
 #[derive(Default, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // independent revision-gate inputs
 struct BrowserGate {
     /// Whose the sheet is, which carries whether it stands at all.
     sheet: SheetOwner,

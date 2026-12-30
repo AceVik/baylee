@@ -308,7 +308,9 @@ fn the_arrows_move_a_card_that_is_taken_up() {
     assert_eq!(picked(&app), []);
     let held = |app: &App| {
         let asked = duel(app).interaction.as_ref().expect("it stands");
-        asked.arrangement().and_then(|order| order.held())
+        asked
+            .arrangement()
+            .and_then(baylee_client_core::arrange::Arrangement::held)
     };
     plays(&mut app, window, &["Enter"]);
     assert_eq!(held(&app), Some(obj(1)), "taken up");

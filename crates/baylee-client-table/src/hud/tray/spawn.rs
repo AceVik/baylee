@@ -162,8 +162,7 @@ pub(super) fn spawn_tray(
     }
     let taken = answering
         .filter(|it| !it.is_ordering())
-        .map(|it| d.browser.taken(d.view, it, names))
-        .unwrap_or_default();
+        .map_or_default(|it| d.browser.taken(d.view, it, names));
     let large = d.look.few.is_some_and(|few| few.large.is_some());
     touch(textures, rows.iter().chain(&taken), large);
 
@@ -206,22 +205,39 @@ pub(super) fn spawn_tray(
         textures,
         cards: &mut cards,
     };
+    spawn_answers(commands, d, &taken, (panel, body, column), &mut stores);
+    if let Some(over) = spawn_builder(commands, d, names.surface()) {
+        commands.entity(frame).add_children(&over);
+    }
+    frame
+}
+
+/// What the answer is given with, under the list or, on a phone, beside it:
+/// what is chosen, the count and the buttons.
+fn spawn_answers(
+    commands: &mut Commands,
+    d: &Drawing<'_>,
+    taken: &[BrowseRow],
+    (panel, body, column): (Entity, Entity, Entity),
+    stores: &mut Stores<'_, '_, '_>,
+) {
+    let answering = d.answering();
     if FINGER.get().phone
         && let Some(it) = answering.filter(|it| it.bounds().is_some())
     {
-        let thumb = super::thumb::spawn_thumb_column(commands, d, it, &taken, &mut stores);
+        let thumb = super::thumb::spawn_thumb_column(commands, d, it, taken, stores);
         commands.entity(body).add_child(thumb);
     } else {
         let counts =
             answering.filter(|it| it.bounds().is_some() && !it.is_ordering() && !d.compact());
         let shelf = d.look.dock == Some(Dock::Bottom);
         if let Some(it) = counts.filter(|_| !shelf) {
-            let band = spawn_chosen(commands, d, it, &taken, &mut stores);
+            let band = spawn_chosen(commands, d, it, taken, stores);
             commands.entity(column).add_child(band);
         }
         let middle = counts
             .filter(|_| shelf && !d.keys.none_asked)
-            .map(|it| spawn_inline(commands, d, it, &taken, &mut stores));
+            .map(|it| spawn_inline(commands, d, it, taken, stores));
         if let Some(foot) = spawn_footer(commands, d, answering, middle) {
             commands.entity(column).add_child(foot);
         }
@@ -230,10 +246,6 @@ pub(super) fn spawn_tray(
             commands.entity(panel).add_child(corner);
         }
     }
-    if let Some(over) = spawn_builder(commands, d, names.surface()) {
-        commands.entity(frame).add_children(&over);
-    }
-    frame
 }
 
 impl<'a> Drawing<'a> {
@@ -481,6 +493,24 @@ fn spawn_list(
         cards: order,
         across,
     });
+    let bar = spawn_bar(commands, d, list);
+    commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_height: px(0),
+                width: percent(100),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[list, bar])
+        .id()
+}
+
+/// The list's scrollbar, there while it has something to scroll.
+fn spawn_bar(commands: &mut Commands, d: &Drawing<'_>, list: Entity) -> Entity {
     let bar = crate::hud::ledge::log::scrollbar(
         commands,
         list,
@@ -507,19 +537,7 @@ fn spawn_list(
         .and_modify(move |mut node| {
             node.margin = UiRect::new(px(2), px(4), px(4), px(foot));
         });
-    commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                flex_basis: px(0),
-                min_height: px(0),
-                width: percent(100),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .add_children(&[list, bar])
-        .id()
+    bar
 }
 
 /// Why the list is empty: the pile is, or what was typed asks for something

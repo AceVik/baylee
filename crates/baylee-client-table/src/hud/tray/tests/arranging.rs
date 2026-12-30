@@ -20,6 +20,11 @@ const BOTTOM: Row = Row::Pile(1);
 
 /// A scry of `count` cards in the dialog as it opens, laid out.
 fn scry(count: u32) -> (App, Few) {
+    scry_in(count, standing().place.width)
+}
+
+/// The same in a dialog `width` wide.
+fn scry_in(count: u32, width: f32) -> (App, Few) {
     let cards: Vec<_> = (1..=count).map(|n| printed(n, 0, "Forest", 1)).collect();
     let ids: Vec<ObjectId> = cards.iter().map(|card| card.id).collect();
     let view = ViewBuilder::new(2).with_looking_at(cards).build();
@@ -44,6 +49,7 @@ fn scry(count: u32) -> (App, Few) {
     duel.browser.follow(&view, Some(&asked));
     let mut look = standing();
     look.mode = ViewMode::Grid;
+    look.place.width = width;
     let shows = Shows {
         browser: &duel.browser,
         view: &view,
@@ -94,8 +100,10 @@ fn lies(app: &App, row: Row) -> Vec<u32> {
 /// the tray has the room it was measured for.
 #[test]
 fn the_cards_of_a_tray_stand_as_they_were_measured() {
-    for count in 1..=5 {
-        let (mut app, few) = scry(count);
+    let widths = [780.0, 843.0, 917.0, 960.0, 1001.0, 1020.0];
+    let seen = (1..=5).flat_map(|count| widths.map(|width| (count, width)));
+    for (count, width) in seen {
+        let (mut app, few) = scry_in(count, width);
         let laid = few.large.expect("shown as cards");
         let places: Vec<Rect> = (1..=count)
             .map(|n| place_of(&mut app, ObjectId::new(n, 0)))
@@ -103,7 +111,7 @@ fn the_cards_of_a_tray_stand_as_they_were_measured() {
         let mut lines: Vec<f32> = places.iter().map(|at| at.min.y.round()).collect();
         lines.dedup();
         let expected = (count as usize).div_ceil(laid.across);
-        assert_eq!(lines.len(), expected, "{count}: {places:?}");
+        assert_eq!(lines.len(), expected, "{count} in {width}: {places:?}");
         let mut panels = app
             .world_mut()
             .query_filtered::<(&ComputedNode, &UiGlobalTransform), With<TrayPanel>>();

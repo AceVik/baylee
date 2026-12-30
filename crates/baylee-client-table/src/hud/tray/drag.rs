@@ -67,7 +67,7 @@ type Cards<'w, 's> = Query<
 /// The trays, and the line in them.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Trays<'w, 's> {
-    trays: Query<
+    grounds: Query<
         'w,
         's,
         (
@@ -135,7 +135,7 @@ fn place_under(
         return Some((row, before, Some((line, node.size().y))));
     }
     let (tray, ..) = trays
-        .trays
+        .grounds
         .iter()
         .find(|(_, node, place)| node.contains_point(**place, at))?;
     let others = order.cards(tray.0).iter().filter(|id| **id != carried);
@@ -144,6 +144,7 @@ fn place_under(
 
 /// Carries the card. After the rebuild that follows its being taken up, and
 /// before the layout, so that it is never seen where it is not.
+#[allow(clippy::too_many_arguments)] // a pointer, what it carries, and where that lies
 pub fn carry_the_cards(
     mut commands: Commands,
     mut hand: Hand,
@@ -159,7 +160,7 @@ pub fn carry_the_cards(
     drag.spent = drag.spent.saturating_sub(1);
     let orders = duel.trigger_sheet.is_none()
         && duel.browser.answers_here(duel.interaction.as_ref())
-        && !trays.trays.is_empty();
+        && !trays.grounds.is_empty();
     if !orders {
         hand.downs.clear();
         hand.moves.clear();

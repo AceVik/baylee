@@ -91,6 +91,18 @@ fn acts_on_a_card(fired: Fired) -> bool {
     .any(|key| fired.has(key))
 }
 
+/// Keys the table drops while it moves under them.
+fn waits_for_the_table(duel: &Duel, fired: Fired) -> bool {
+    // A table the follow switch is still moving drops the confirm key: the
+    // card under the finger moved, and the press was meant for the one that
+    // was there (DESIGN-v8 §1.1). Only the follow's moves — a switch or a
+    // chip the player pressed is theirs and governs nothing here.
+    (duel.follow_settling && fired.has(Action::Confirm))
+        // And the same for a table tearing (the owner's of 07.10.2026): the
+        // keys that act on a card under the cursor wait until it has docked.
+        || ((duel.tear.is_some() || duel.regroup.is_some()) && acts_on_a_card(fired))
+}
+
 /// Keyboard handling: every key comes from the account's keymap.
 ///
 /// The handler asks *actions*, never keys. That is what makes rebinding work
@@ -158,14 +170,10 @@ pub fn keyboard(
         || damage_keys(fired, &mut duel)
         || pile_keys(fired, &mut duel)
         || super::dungeon::keys(fired, &mut duel)
+        // And once more for the ability sheet, whose rows are sent by the
+        // digit drawn on each of them.
+        || sheet_digits(&mut typed, &mut duel)
     {
-        return;
-    }
-    // And once more for the ability sheet, whose rows are sent by the digit
-    // drawn on each of them. Same place in the order and the same reason: a
-    // digit is bound to no action, so `Fired` is empty for exactly these
-    // keys.
-    if sheet_digits(&mut typed, &mut duel) {
         return;
     }
     // And the open zone dialog, for as long as it asks something or its search
@@ -206,16 +214,7 @@ pub fn keyboard(
         menu_click(&mut duel, MenuAction::KeepWatching, false);
         return;
     }
-    // A table the follow switch is still moving drops the confirm key: the
-    // card under the finger moved, and the press was meant for the one that
-    // was there (DESIGN-v8 §1.1). Only the follow's moves — a switch or a
-    // chip the player pressed is theirs and governs nothing here.
-    if duel.follow_settling && fired.has(Action::Confirm) {
-        return;
-    }
-    // And the same for a table tearing (the owner's of 07.10.2026): the
-    // keys that act on a card under the cursor wait until it has docked.
-    if (duel.tear.is_some() || duel.regroup.is_some()) && acts_on_a_card(fired) {
+    if waits_for_the_table(&duel, fired) {
         return;
     }
     // The keyboard's half of the same rule as the pointer's: any bound key
@@ -240,19 +239,14 @@ pub fn keyboard(
         pick_choice(&mut duel, baylee_client_core::interaction::UNDO);
         return;
     }
-    if too_soon_or_steering(fired, &mut duel) {
-        return;
-    }
-    // Ahead of the primary key and of the straight answers: `the_click` would
-    // otherwise spend Enter on whatever card the pointer happens to be resting
-    // on behind the sheet of the triggers.
-    if trigger_answer_keys(fired, &mut duel) {
-        return;
-    }
-    if crate::hud::stack_text_keys(fired, &duel, claims.stack_text.as_deref_mut()) {
-        return;
-    }
-    if the_click(fired, &mut duel, &mut prefs) {
+    // The triggers ahead of the primary key and of the straight answers:
+    // `the_click` would otherwise spend Enter on whatever card the pointer
+    // happens to be resting on behind their sheet.
+    if too_soon_or_steering(fired, &mut duel)
+        || trigger_answer_keys(fired, &mut duel)
+        || crate::hud::stack_text_keys(fired, &duel, claims.stack_text.as_deref_mut())
+        || the_click(fired, &mut duel, &mut prefs)
+    {
         return;
     }
     super::zone_keys::ring_is_no_preview(claims.pad.as_deref(), &mut duel);

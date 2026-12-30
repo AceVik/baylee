@@ -125,24 +125,6 @@ impl LastPress {
     }
 }
 
-#[cfg(test)]
-mod press_tests {
-    use super::*;
-
-    #[test]
-    fn two_presses_on_one_thing_soon_after_each_other_are_one_gesture() {
-        let card = |n| Pressed::Card(ObjectId::new(n, 0));
-        let mut last = LastPress::default();
-        assert!(!last.again(card(1), 1.0));
-        assert!(!last.again(card(2), 1.1), "another card");
-        assert!(last.again(card(2), 1.3));
-        assert!(!last.again(card(2), 1.4), "a third begins anew");
-        assert!(!last.again(card(2), 2.0), "too late");
-        assert!(!last.again(Pressed::Head, 2.1));
-        assert!(last.again(Pressed::Head, 2.2));
-    }
-}
-
 /// The sheet on its way between two rectangles.
 ///
 /// Maximising and restoring used to be one assignment — `settings.zone_browser
@@ -523,5 +505,23 @@ pub fn preview_resize(
             settings.preview_scale = (settings.preview_scale - 0.05).clamp(0.5, 1.75);
             settings.save();
         }
+    }
+}
+
+#[cfg(test)]
+mod press_tests {
+    use super::*;
+
+    #[test]
+    fn two_presses_on_one_thing_soon_after_each_other_are_one_gesture() {
+        let card = |n| Pressed::Card(ObjectId::new(n, 0));
+        let mut last = LastPress::default();
+        assert!(!last.again(card(1), 1.0));
+        assert!(!last.again(card(2), 1.1), "another card");
+        assert!(last.again(card(2), 1.3));
+        assert!(!last.again(card(2), 1.4), "a third begins anew");
+        assert!(!last.again(card(2), 2.0), "too late");
+        assert!(!last.again(Pressed::Head, 2.1));
+        assert!(last.again(Pressed::Head, 2.2));
     }
 }

@@ -36,9 +36,12 @@ pub struct Gauge {
     pub wants: Wants,
 }
 
+/// What a line of a card that begins with the word needs.
+type Reads = fn(&str) -> Option<Wants>;
+
 /// The ability words and keywords a gauge stands for, as an English card
 /// writes them at the start of a line.
-const WORDS: [(&str, fn(&str) -> Option<Wants>); 7] = [
+const WORDS: [(&str, Reads); 7] = [
     ("Threshold", |_| Some(Wants::Cards(7))),
     ("Delirium", |_| Some(Wants::Types(4))),
     ("Descend 4", |_| Some(Wants::Permanents(4))),

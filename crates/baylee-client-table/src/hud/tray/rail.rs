@@ -190,6 +190,36 @@ fn spawn_seat(
     head
 }
 
+/// A pile's glyph in its own colour, dimmer where the pile rests.
+fn spawn_mark(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, narrow: bool) -> Entity {
+    let tint = super::looks::accent(pile.zone);
+    let mark = commands
+        .spawn((
+            Text::new(zone_mark(pile.zone).to_string()),
+            icon_tf(d.fonts, if narrow { 13.0 } else { 11.0 }),
+            TextColor(if pile.shown {
+                tint
+            } else {
+                tint.with_alpha(if pile.rests { 0.45 } else { 0.8 })
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    // Every mark in one column, however wide its glyph.
+    commands
+        .spawn((
+            Node {
+                min_width: px(14),
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(mark)
+        .id()
+}
+
 fn spawn_pile(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, kind: Rail) -> Entity {
     let narrow = kind == Rail::Marks;
     // The box merges piles into one list, which a pinned question has not.
@@ -249,31 +279,7 @@ fn spawn_pile(commands: &mut Commands, d: &Drawing<'_>, pile: &Pile, kind: Rail)
             ),
         ))
         .id();
-    let mark = commands
-        .spawn((
-            Text::new(zone_mark(pile.zone).to_string()),
-            icon_tf(d.fonts, if narrow { 13.0 } else { 11.0 }),
-            TextColor(if pile.shown {
-                tint
-            } else {
-                tint.with_alpha(if pile.rests { 0.45 } else { 0.8 })
-            }),
-            Pickable::IGNORE,
-        ))
-        .id();
-    // Every mark in one column, however wide its glyph.
-    let mark = commands
-        .spawn((
-            Node {
-                min_width: px(14),
-                justify_content: JustifyContent::Center,
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .add_child(mark)
-        .id();
+    let mark = spawn_mark(commands, d, pile, narrow);
     commands.entity(row).add_child(mark);
     if narrow {
         commands

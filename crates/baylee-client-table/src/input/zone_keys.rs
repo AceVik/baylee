@@ -75,7 +75,8 @@ impl At {
             .view
             .as_ref()
             .is_some_and(|view| duel.browser.compact_targets(view, asked));
-        let ordering = duel.browser.answers_here(asked) && asked.is_some_and(|i| i.is_ordering());
+        let ordering =
+            duel.browser.answers_here(asked) && asked.is_some_and(Interaction::is_ordering);
         Self {
             boxed: !short && !ordering,
             typing: duel.browser.is_typing(),
@@ -268,8 +269,7 @@ fn act(what: For, duel: &mut Duel, settings: &mut ClientSettings, around: &mut A
                 .interaction
                 .as_ref()
                 .filter(|asked| duel.browser.answers_here(Some(asked)))
-                .map(|it| answers_now(it, asked))
-                .unwrap_or_default();
+                .map_or_default(|it| answers_now(it, asked));
             let boxed = At::of(duel).boxed;
             duel.browser.next_band(&order.cards, foot, boxed, back);
         }

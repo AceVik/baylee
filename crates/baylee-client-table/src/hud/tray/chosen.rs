@@ -180,7 +180,7 @@ fn players(d: &Drawing<'_>, it: &Interaction) -> Vec<String> {
         .iter()
         .filter_map(|pick| match pick {
             Pick::Seat(player) => Some(seat_name(d.lang, Some(d.statics), *player)),
-            _ => None,
+            Pick::Object(_) => None,
         })
         .collect()
 }

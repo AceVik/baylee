@@ -623,6 +623,17 @@ pub(super) fn browser_click(
         }
         return true;
     }
+    controls_of_the_list(duel, entity, tray, parents)
+}
+
+/// A click on what says how the list is shown: its order, its shape, the
+/// search box with its builder, and the head it is moved by.
+fn controls_of_the_list(
+    duel: &mut Duel,
+    entity: Entity,
+    tray: &mut TrayWidgets,
+    parents: &Query<&ChildOf>,
+) -> bool {
     if let Some(sort) = find_in_lineage(entity, &tray.sort, parents) {
         if sort.reverse {
             duel.browser.reverse();

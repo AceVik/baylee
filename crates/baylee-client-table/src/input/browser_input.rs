@@ -42,12 +42,8 @@ pub fn browser_takes_the_keyboard(mut duel: ResMut<Duel>, mut stood: Local<Optio
         if duel.browser.is_typing() {
             duel.browser.stop_typing();
         }
-        // Its first card, or the one the arrangement stands on.
-        if opening
-            && duel.browser.spot().is_none()
-            && let Some(Pick::Object(card)) = duel.interaction.as_ref().and_then(Interaction::aim)
-        {
-            duel.browser.stand_on(Spot::Row(card));
+        if opening {
+            stand_on_the_first(&mut duel);
         }
         return;
     }
@@ -59,7 +55,23 @@ pub fn browser_takes_the_keyboard(mut duel: ResMut<Duel>, mut stood: Local<Optio
     {
         return;
     }
+    // A handful stands there as cards, all in sight: there is nothing to look
+    // for, and the arrows are the shorter way.
+    if duel.browser.answering() && crate::hud::tray::stand::is_few(&duel) {
+        stand_on_the_first(&mut duel);
+        return;
+    }
     duel.browser.start_typing();
+}
+
+/// The keys start on the first card that is offered, or on the one an order
+/// stands on.
+fn stand_on_the_first(duel: &mut Duel) {
+    if duel.browser.spot().is_none()
+        && let Some(Pick::Object(card)) = duel.interaction.as_ref().and_then(Interaction::aim)
+    {
+        duel.browser.stand_on(Spot::Row(card));
+    }
 }
 
 /// The platform's own text input, pointed at the browser's filter box.

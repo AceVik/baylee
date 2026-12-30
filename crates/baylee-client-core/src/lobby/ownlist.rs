@@ -26,12 +26,11 @@ impl OwnList {
         self.gives_up();
         // A deck with a card this client does not know is not counted at all:
         // every chance would be a little wrong.
-        self.cards = crate::deckcheck::saved_deck(cards, &[], commanders)
-            .map(|deck| {
-                let all = deck.main.iter().chain(&deck.commanders);
-                all.map(|card| card.index).collect()
-            })
-            .unwrap_or_default();
+        let deck = crate::deckcheck::saved_deck(cards, &[], commanders);
+        self.cards = deck.map_or_default(|deck| {
+            let all = deck.main.iter().chain(&deck.commanders);
+            all.map(|card| card.index).collect()
+        });
         true
     }
 

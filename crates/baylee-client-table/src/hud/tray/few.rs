@@ -68,9 +68,9 @@ pub(super) fn frame_of(
     frame
 }
 
-/// The width the lines of a list share.
+/// The width the lines of a list share: the dialog's rim stands in it too.
 pub(super) fn measure_of(frame: Frame) -> f32 {
-    frame.list - 2.0 * air(TRAY_SIDE) - BAR
+    frame.list - 2.0 * air(TRAY_SIDE) - BAR - 2.0
 }
 
 /// How high the head is.

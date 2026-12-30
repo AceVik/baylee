@@ -24,12 +24,11 @@ pub(super) fn spawn_tiles(
     if lines.is_empty() {
         return;
     }
-    let (art, air) = match ctx.large {
-        Some(laid) => (laid.card, HANDFUL_GAP),
-        None => {
-            let (_, tile, air) = tiles_across(ctx.measure);
-            (tile - TRAY_TILE_CHROME, air)
-        }
+    let (art, air) = if let Some(laid) = ctx.large {
+        (laid.card, HANDFUL_GAP)
+    } else {
+        let (_, tile, air) = tiles_across(ctx.measure);
+        (tile - TRAY_TILE_CHROME, air)
     };
     let down = if ctx.large.is_some() {
         HANDFUL_GAP
