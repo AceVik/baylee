@@ -39,8 +39,10 @@ impl LobbyState {
     /// save the made-up list as its own, and their session would be sent to
     /// the made-up address. The lobby a fixture stands up is nobody's.
     pub(crate) fn stage_gateways(&mut self, staged: &[Staged], open: &str) -> bool {
-        let somebody = self.central_ready() || self.lobby.token().is_some();
-        if somebody && !crate::lobby::ranked::visual_fixture::fixture_session(self) {
+        let fixture = crate::lobby::ranked::visual_fixture::fixture_session(self);
+        // A fixture's token is empty, and stays when its account is gone.
+        let session = self.lobby.token().is_some_and(|token| !token.is_empty());
+        if session || self.central_ready() && !fixture {
             return false;
         }
         let lobby = open == "header";
@@ -152,6 +154,16 @@ mod tests {
             assert_eq!((state.gateways.len(), state.gateway.as_str()), (1, OWN));
             assert_eq!(state.gateways[0], OWN);
             assert!(state.central_ready() && state.menu.is_none());
+        }
+        // Nor over a session at a gateway without an account behind it. A
+        // fixture's has no token, and is laid out over again and again.
+        for (token, laid) in [("tok", false), ("", true)] {
+            let mut state = with_own();
+            let _ = state.lobby.apply(LobbyEvent::LoggedIn {
+                token: token.to_owned(),
+                username: None,
+            });
+            assert_eq!(state.stage_gateways(&staged(), ""), laid, "{token:?}");
         }
     }
 
