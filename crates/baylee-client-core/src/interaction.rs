@@ -69,6 +69,7 @@ mod ending;
 pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
 };
+mod given_up;
 mod headline;
 mod leftover;
 mod library_end;
@@ -1138,8 +1139,12 @@ impl Interaction {
             Prompt::ChooseCards {
                 library,
                 rest_to_graveyard: buried,
+                reason,
                 ..
             } => {
+                if given_up::sacrifices(&self.pending, view) {
+                    *reason = ChoicePrompt::CostSacrifice;
+                }
                 *library = self.library_in(view);
                 *buried = rest_to_graveyard(&self.pending, view);
             }
