@@ -269,12 +269,13 @@ fn write_data(data: &mut Writer) -> Placed {
         }
     }
 
-    data.section(0x2002, STRINGS.len());
+    // A list of types too, so it belongs before the strings' section begins.
     data.align();
     let interfaces = data.at();
     data.word(1);
     data.half(LISTENER);
 
+    data.section(0x2002, STRINGS.len());
     let mut strings = Vec::new();
     for text in STRINGS {
         strings.push(data.at());
@@ -481,6 +482,31 @@ mod tests {
         for aligned in [0x1000, 0x1001, 0x2001] {
             assert!(part(aligned).1.is_multiple_of(4));
         }
+
+        // A part begins with its first entry and ends before the next begins, or
+        // Android refuses the file: every string and every list of types lies in
+        // its own.
+        let within = |kind: u16, at: usize| {
+            let after = parts
+                .iter()
+                .map(|part| part.2)
+                .filter(|to| *to > part(kind).1);
+            (part(kind).1..after.min().unwrap()).contains(&at)
+        };
+        let strings: Vec<_> = (0..STRINGS.len())
+            .map(|at| index(&dex, index(&dex, 60) + 4 * at))
+            .collect();
+        assert_eq!(strings.first(), Some(&part(0x2002).1));
+        assert!(strings.iter().all(|at| within(0x2002, *at)), "{parts:?}");
+        let mut lists: Vec<_> = (0..PROTOS.len())
+            .map(|shape| index(&dex, index(&dex, 76) + 12 * shape + 8))
+            .chain((0..2).map(|class| index(&dex, index(&dex, 100) + 32 * class + 12)))
+            .filter(|at| *at != 0)
+            .collect();
+        lists.sort_unstable();
+        assert_eq!(lists.first(), Some(&part(0x1001).1));
+        assert_eq!(lists.len(), part(0x1001).0);
+        assert!(lists.iter().all(|at| within(0x1001, *at)), "{parts:?}");
     }
 
     /// The format wants each table sorted and without a double, and refuses
