@@ -7,6 +7,7 @@
 #[cfg(test)]
 mod page_tests;
 mod predicate;
+mod quick;
 mod scan;
 #[cfg(test)]
 mod tests;
@@ -36,7 +37,11 @@ pub(super) struct Args {
 enum Task {
     /// How many places each crate has and may have, and what is wrong with
     /// it (the default): what the test in `cargo dev gate` says.
-    Check,
+    Check {
+        /// Also inspect a non-macOS package or staging directory.
+        #[arg(long)]
+        artifact: Vec<PathBuf>,
+    },
     /// Every place, one a line and tab separated: file and line, where the
     /// code stands, what it is, whether it stands for itself (`own`) or goes
     /// with another place, its marker, its name.
@@ -102,8 +107,13 @@ impl Crate {
 
 pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
     let mut ceilings = read_ceilings(root)?;
-    match args.task.as_ref().unwrap_or(&Task::Check) {
-        Task::Check => {
+    match args.task.as_ref().unwrap_or(&Task::Check {
+        artifact: Vec::new(),
+    }) {
+        Task::Check { artifact } => {
+            for path in artifact {
+                quick::package(path)?;
+            }
             let wrong = check(root, &ceilings, |name, have, all| {
                 let may = ceilings.get(name).map_or_default(Ceiling::tally);
                 println!(
@@ -153,6 +163,7 @@ fn check(
     mut each: impl FnMut(&str, Tally, usize),
 ) -> Result<String> {
     let mut names: BTreeSet<_> = ceilings.keys().cloned().collect();
+    quick::check(root)?;
     names.extend(shipped_client(root)?);
     let old = on_main(root).unwrap_or_else(|why| {
         eprintln!("The ceilings were NOT compared with main's, so a raise passes unseen: {why}");

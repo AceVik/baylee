@@ -1,7 +1,7 @@
 //! What a click on a lobby control means: [`Press`], and the way from a
 //! clicked entity to the control it belongs to.
 
-use super::clicks::{sign_out, to_the_gateways};
+use super::clicks::{on_to, sign_out, to_the_gateways};
 use super::systems::keep_gateways;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
@@ -187,12 +187,13 @@ impl SharedPress {
                     Some(confirm::Destructive::SignOutGuest { .. })
                 ) =>
             {
-                let switching = matches!(
-                    state.confirmation.take(),
-                    Some(confirm::Destructive::SignOutGuest { to_gateways: true })
-                );
-                if switching {
+                if let Some(confirm::Destructive::SignOutGuest {
+                    to_gateways: true,
+                    then,
+                }) = state.confirmation.take()
+                {
                     to_the_gateways(state, prefs, scrolled, mailbox, settings);
+                    on_to(state, prefs, mailbox, then);
                 } else {
                     sign_out(state, prefs, scrolled, mailbox, settings);
                 }

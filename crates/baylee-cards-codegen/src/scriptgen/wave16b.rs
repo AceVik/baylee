@@ -414,6 +414,9 @@ impl Tx<'_> {
         if kw == "Encore:CardManaCost" {
             return Some(("Modifier::GrantsEncoreManaCost".to_string(), false));
         }
+        if kw == "Unearth:CardManaCost" {
+            return Some(("Modifier::GrantsUnearthManaCost".to_string(), false));
+        }
         if kw == "Embalm:CardManaCost" {
             return Some(("Modifier::GrantsEmbalmManaCost".to_string(), false));
         }

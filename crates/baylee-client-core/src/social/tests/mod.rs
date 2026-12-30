@@ -10,6 +10,7 @@ mod deletions;
 mod delivery;
 mod flows;
 mod history_disk;
+mod invitations;
 mod status;
 
 // Pure units (another writer).

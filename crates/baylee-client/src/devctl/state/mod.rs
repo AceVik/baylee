@@ -289,6 +289,7 @@ pub(super) struct Believed<'w, 's> {
         Option<Res<'w, crate::pad::Pads>>,
         Option<Res<'w, crate::pad::reach::Reached>>,
         Query<'w, 's, &'static crate::hud::PromptButton>,
+        Option<Res<'w, crate::pad::glance::Looked>>,
     ),
     /// Every way out of a finished game, and which of them the keyboard can
     /// see.
@@ -669,7 +670,8 @@ fn exits_json(believed: &Believed) -> String {
 /// `/state.hands`: what the input in use is, what the layout is made for, and
 /// which buttons a controller's prompts show.
 fn hands_json(believed: &Believed) -> String {
-    let (class, hands, pads, reached, answers) = &believed.hands;
+    let (class, hands, pads, reached, answers, looked) = &believed.hands;
+    let picture = looked.as_deref().and_then(|looked| looked.0);
     let reached = reached.as_deref().and_then(|reached| reached.0);
     let family = pads
         .as_deref()
@@ -685,6 +687,10 @@ fn hands_json(believed: &Believed) -> String {
         "answer": reached
             .and_then(|at| answers.get(at.control).ok())
             .map(|answer| format!("{:?}", answer.action)),
+        // The card whose picture stands beside the focus, and whether it is
+        // held open.
+        "picture": picture.map(|looks| looks.at.card),
+        "held": picture.is_some_and(|looks| looks.held),
     })
     .to_string()
 }
@@ -1240,6 +1246,18 @@ fn account_json(believed: &Believed) -> String {
                 "central_ready": state.central_ready(),
                 "gateway_authenticated": state.lobby.token().is_some(),
                 "saved_gateway_count": state.gateways.len(),
+                // What each card's place in the list leads to, never where:
+                // a driver tells its own gateway from production by it.
+                "gateways": state.displayed_gateways().iter().map(|url| {
+                    use baylee_client_core::lobby::gateway_list;
+                    if gateway_list::is_official(url) {
+                        "official"
+                    } else if gateway_list::is_local(url) {
+                        "local"
+                    } else {
+                        "other"
+                    }
+                }).collect::<Vec<_>>(),
                 // Which question stands over the lobby, by kind only.
                 "asking": state.asking(),
                 "front_moving": believed.front_motion.as_ref().is_some_and(|motion| motion.moving()),

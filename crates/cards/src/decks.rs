@@ -1218,7 +1218,7 @@ mod name_table_tests {
     /// says the same thing in CI; this says it to whoever is working.
     #[test]
     fn the_table_holds_the_whole_pool_and_nothing_else() {
-        assert_eq!(NAMES.len(), crate::count());
+        assert_eq!(NAMES.len(), crate::registered().count());
         // By-value iteration copies the pool-sized array onto the test
         // thread's stack, which overflowed in Linux CI.
         for &(spelling, index) in &NAMES {

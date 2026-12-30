@@ -17,10 +17,10 @@ use baylee_client_core::padfamily::PadFamily;
 use baylee_client_core::padmap::Way;
 
 /// A window's size and what its layout is made for.
-type Shape = (f32, f32, InputClass);
+pub(super) type Shape = (f32, f32, InputClass);
 
 /// The front door with the interface laid out, in a window of this shape.
-fn front_door((wide, high, class): Shape) -> App {
+pub(super) fn front_door((wide, high, class): Shape) -> App {
     let mut app = headless();
     app.insert_resource(class);
     app.add_plugins((
@@ -124,6 +124,20 @@ fn walk_the_screens(window: Shape) {
         }
     };
     note("the front door".into(), &mut front_door(window));
+    let mut app = front_door(window);
+    for many in [0, 1, 2, 9] {
+        super::gateways::choosing(&mut app, many);
+        note(format!("{many} gateways"), &mut app);
+        if many > 0 {
+            press(&mut app, Press::Front(FrontPress::AddPanel(true)));
+            note(format!("{many} gateways, one to add"), &mut app);
+            press(&mut app, Press::Front(FrontPress::AddPanel(false)));
+        }
+        let menu = super::super::menus::ShellMenu::Gateway(0);
+        app.world_mut().resource_mut::<LobbyState>().menu = (many > 0).then_some(menu);
+        note(format!("{many} gateways, a menu"), &mut app);
+        app.world_mut().resource_mut::<LobbyState>().menu = None;
+    }
     let mut app = laid_out(window);
     note("play".into(), &mut app);
     press(&mut app, Press::Play(PlayPress::CreateTable));
@@ -269,7 +283,7 @@ fn here(app: &App) -> Option<Stop> {
 }
 
 /// Types a key as the window sends it, with others held.
-fn typed(app: &mut App, code: KeyCode, logical: Key, held: &[(KeyCode, Key)]) {
+pub(super) fn typed(app: &mut App, code: KeyCode, logical: Key, held: &[(KeyCode, Key)]) {
     let state = bevy::input::ButtonState::Released;
     let all = || held.iter().cloned().chain([(code, logical.clone())]);
     for (code, key) in all() {

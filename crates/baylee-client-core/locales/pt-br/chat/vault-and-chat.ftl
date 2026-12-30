@@ -103,6 +103,9 @@ ToastWatchInvite = { $player } convida você para assistir a { $table }
 # An invite to a booster draft that waits for players.
 # Arguments: player, table
 ToastDraftInvite = { $player } convida você para um draft de boosters: { $table }
+InvitationLine = Convite para { $table }
+InvitationElsewhere = Convite para { $table } em { $gateway }
+InvitationGoThere = Mudar para esse gateway
 ToastGroupInvite = { $player } convida você para o grupo { $group }
 ToastGroupInvited = Você foi convidado para o grupo { $group }
 ToastReported = Denunciado. Obrigado.
@@ -110,6 +113,8 @@ ToastWhisper = { $player } sussurra: { $message }
 ToastWhisperQuiet = { $player } enviou um sussurro
 ToastMention = { $player } mencionou você
 ToastGroupLine = { $player } escreveu em { $group }
+ToastTableLine = { $player } escreveu na mesa
+ToastTeamLine = { $player } escreveu para sua equipe
 ToastOnline = { $player } está online
 ToastTooManyDevices = Esta conta já tem o máximo de dispositivos de chat; remova um em Configurações → Chat e privacidade
 ToastRegisterFailed = Não foi possível iniciar o chat neste dispositivo

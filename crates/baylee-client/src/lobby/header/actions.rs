@@ -64,21 +64,8 @@ impl HeaderPress {
                 cx.state.header_menu = None;
                 cx.state.shell_asks.push(ShellAsk::PlayerProfile);
             }
-            HeaderPress::SwitchGateway => {
-                cx.state.header_menu = None;
-                if cx.state.central_ready() {
-                    let Cx {
-                        state,
-                        prefs,
-                        scrolled,
-                        mailbox,
-                        settings,
-                    } = cx;
-                    super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings);
-                    return;
-                }
-                HubPress::SignOut.handle(cx);
-            }
+            HeaderPress::SwitchGateway => switch_gateway(cx),
+            HeaderPress::ToGateway(at) => to_gateway(at, cx),
             HeaderPress::SignOut => {
                 cx.state.header_menu = None;
                 HubPress::SignOut.handle(cx);
@@ -101,6 +88,40 @@ impl HeaderPress {
             }
         }
     }
+}
+
+/// Back to the account's list of gateways, or out of the one an own account
+/// belongs to.
+fn switch_gateway(cx: Cx<'_, '_, '_, '_, '_>) {
+    cx.state.header_menu = None;
+    if !cx.state.central_ready() {
+        HubPress::SignOut.handle(cx);
+        return;
+    }
+    let Cx {
+        state,
+        prefs,
+        scrolled,
+        mailbox,
+        settings,
+    } = cx;
+    super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings, None);
+}
+
+/// Straight to another of the account's gateways, `at` in the list on screen.
+fn to_gateway(at: usize, cx: Cx<'_, '_, '_, '_, '_>) {
+    let Cx {
+        state,
+        prefs,
+        scrolled,
+        mailbox,
+        settings,
+    } = cx;
+    state.header_menu = None;
+    let Some(url) = state.displayed_gateways().get(at).cloned() else {
+        return;
+    };
+    super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings, Some(url));
 }
 
 fn open_tower_badges(cx: Cx<'_, '_, '_, '_, '_>) {

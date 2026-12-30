@@ -382,6 +382,14 @@ impl Lobby {
         self.library.restored = None;
     }
 
+    /// Whether a deck's history stands over the screen and its fields. The
+    /// house's list does not: it is a tab beside the player's own decks, and
+    /// stays read when they go on to another screen.
+    #[must_use]
+    pub fn history_open(&self) -> bool {
+        matches!(self.library.page, Some(Page::History(_)))
+    }
+
     /// Close the read-only page without touching the working deck.
     pub fn close_library(&mut self) {
         // A house deck's history was opened over the House tab's list:

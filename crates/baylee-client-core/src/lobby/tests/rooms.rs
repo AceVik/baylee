@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
+use crate::social::Door;
 
 #[test]
 fn agent_offers_bind_consent_to_proposer_adapter_and_current_id() {
@@ -173,7 +174,7 @@ fn joining_brings_the_selected_deck_to_someone_elses_table() {
 fn joining_on_a_friends_invite_carries_the_invite_and_the_first_free_chair() {
     let mut lobby = seated_lobby();
     assert_eq!(
-        lobby.join_invited("g7", "inv-1"),
+        lobby.join_invited("g7", Door::Invite("inv-1".into())),
         Some(LobbyRequest::JoinGame {
             game_id: "g7".to_string(),
             deck_id: "d1".to_string(),
@@ -184,7 +185,7 @@ fn joining_on_a_friends_invite_carries_the_invite_and_the_first_free_chair() {
     );
     assert!(lobby.busy(), "it is a request in flight like any join");
     assert_eq!(
-        lobby.join_invited("g7", "inv-1"),
+        lobby.join_invited("g7", Door::Invite("inv-1".into())),
         None,
         "a second click is idle"
     );

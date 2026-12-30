@@ -55,6 +55,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             })
             .map(|g| g.offer.clone())
             .collect();
+        if self.state.planar.is_some()
+            && let Some(roll) = crate::planar::roll_action(&self.state, player)
+        {
+            legal.granted_actions.push(roll.offer);
+        }
     }
 
     /// Keeps a granted action the pool cannot pay only while the payment
@@ -78,10 +83,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let unpaid = |offer: &GrantedActionOffer| {
             self.state
-                .granted_actions
-                .iter()
-                .find(|g| g.player == player && g.offer.id == offer.id)
-                .is_some_and(|g| !self.state.granted_action_payable(g))
+                .granted_action(player, offer.id)
+                .is_none_or(|g| !self.state.granted_action_payable(&g))
         };
         if !legal.granted_actions.iter().any(unpaid) {
             return;
@@ -101,10 +104,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     ) -> Result<(), EngineError> {
         let action = self
             .state
-            .granted_actions
-            .iter()
-            .find(|g| g.player == player && g.offer.id == id)
-            .cloned()
+            .granted_action(player, id)
             .ok_or(EngineError::IllegalAction("special action expired"))?;
         if !self.state.granted_action_active(&action) {
             return Err(EngineError::IllegalAction("special action expired"));
@@ -129,7 +129,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         self.mana_window = Some(PaymentWindow {
             player,
-            suspended: PaymentContinuation::GrantedAction { id, cost },
+            suspended: PaymentContinuation::GrantedAction {
+                id,
+                cost,
+                roll_start: (id == GrantedActionId::PLANAR_ROLL)
+                    .then(|| Box::new(self.window_start(player))),
+            },
         });
         let mut legal = self.compute_legal(player);
         self.narrow_to_mana(&mut legal);

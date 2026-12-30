@@ -159,7 +159,10 @@ pub(in crate::lobby) fn leave_for_the_website(state: &mut LobbyState, mailbox: &
 }
 
 fn knock(state: &mut LobbyState, mailbox: &Mailbox, knock: Knock) {
-    state.lobby.clear_status();
+    // Who is asked after a session has ended leaves the word that it has.
+    if matches!(knock, Knock::Begin) {
+        state.lobby.clear_status();
+    }
     state.lobby.wait();
     let epoch = state.gateway_epoch;
     let target = mailbox.clone();
@@ -245,7 +248,9 @@ pub(crate) enum Outside {
 /// asked for it.
 pub(in crate::lobby) fn at_the_door(state: &mut LobbyState, mailbox: &Mailbox, why: Outside) {
     state.lobby.stop_waiting();
-    state.lobby.clear_status();
+    if !matches!(why, Outside::Nobody) {
+        state.lobby.clear_status();
+    }
     match why {
         Outside::Nobody => {}
         Outside::Failed(Error::Rejected) => state.lobby.tell_refusal(Phrase::WebSignInStale, &[]),
@@ -265,8 +270,9 @@ pub(in crate::lobby) fn at_the_door(state: &mut LobbyState, mailbox: &Mailbox, w
 const SAY_EVERY: Duration = Duration::from_mins(1);
 
 /// Tells the worker that somebody uses the page: a key, the pointer, a finger, a
-/// game that runs, or a search for one. A session nobody uses is not renewed, so a
-/// page left open ends it (`clerk::far::Served`).
+/// game that runs, a search for one, or a chair at a table that waits for others. A
+/// session nobody uses is not renewed, so a page left open ends it
+/// (`clerk::far::Served`).
 pub(in crate::lobby) fn in_use(
     mut said: Local<Option<Instant>>,
     phase: Res<State<DuelPhase>>,
@@ -283,7 +289,8 @@ pub(in crate::lobby) fn in_use(
         + wheel.read().count()
         + touches.read().count();
     let plays = matches!(phase.get(), DuelPhase::Opening | DuelPhase::Playing)
-        || state.ranked_net.searching_since().is_some();
+        || state.ranked_net.searching_since().is_some()
+        || state.lobby.awaiting().is_some();
     if (hand == 0 && !plays) || said.is_some_and(|at| at.elapsed() < SAY_EVERY) {
         return;
     }
@@ -362,5 +369,7 @@ async fn run(worker: AccountWorker, jobs: mpsc::Receiver<Job>, line: Arc<Line>) 
         baylee_client_table::beside::after(LOOK_EVERY).await;
     }
     drop(push);
+    let unused = worker.far().went_unused();
+    line.unused.store(unused, Ordering::Release);
     line.end();
 }

@@ -161,6 +161,8 @@ enum PaymentContinuation {
     GrantedAction {
         id: baylee_core::ids::GrantedActionId,
         cost: baylee_core::mana::ManaCost,
+        /// A roll can be abandoned before the die is cast (CR 734.1).
+        roll_start: Option<Box<WindowStart>>,
     },
     /// Miracle's choices are complete; mana abilities may now pay them.
     Miracle {
@@ -306,10 +308,19 @@ impl PaymentContinuation {
                 .wrapping_add(r.pc as u64)
                 .wrapping_add(u64::from(r.on_stack.slot()))
                 .wrapping_add(u64::from(r.controller.get())),
-            Self::GrantedAction { id, cost } => id
-                .get()
-                .wrapping_mul(31)
-                .wrapping_add(crate::state::mana_cost_fingerprint(cost)),
+            Self::GrantedAction {
+                id,
+                cost,
+                roll_start,
+            } => {
+                let grant = id
+                    .get()
+                    .wrapping_mul(31)
+                    .wrapping_add(crate::state::mana_cost_fingerprint(cost));
+                roll_start.as_ref().map_or(grant, |start| {
+                    grant.wrapping_mul(31).wrapping_add(start.fingerprint())
+                })
+            }
             Self::AttackTax {
                 attackers,
                 sacrifices,
@@ -2296,6 +2307,14 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         fx.sort_by_key(|(id, _)| **id);
         let mut out = Vec::with_capacity(80);
         state.fingerprint(whole, &mut out);
+        // Planar's debug output deliberately omits the order. A refused
+        // answer must leave that order alone too.
+        out.push((
+            "state.planar.deck",
+            state.planar.as_ref().map_or_else(String::new, |planar| {
+                crate::state::structural_fingerprint(&planar.deck).to_string()
+            }),
+        ));
         out.extend([
             ("pending", format!("{pending:?}")),
             ("house_rules", format!("{house_rules:?}")),
@@ -2985,6 +3004,8 @@ mod pay_window_tests;
 mod per_turn_reset_tests;
 #[cfg(test)]
 mod phasing_tests;
+#[cfg(test)]
+mod planar_tests;
 #[cfg(test)]
 mod player_damage_tests;
 #[cfg(test)]

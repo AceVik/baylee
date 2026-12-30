@@ -162,20 +162,11 @@ fn haste_ends(script: &mut CardScript) {
 /// Whether a printed line says of its target what `atom` asks for: that the
 /// player controls it, or that an opponent does. True for every other atom.
 fn says_whose(line: &str, atom: &str) -> bool {
-    match atom {
-        // Only behind the "target" of the same sentence: "whenever a creature you
-        // control attacks" says nothing about the target after it.
+    let words: &[&str] = match atom {
         // A spell is somebody's who casts it: "target spell you cast".
-        "YouCtrl" => line.split(['.', ':', ';']).any(|sentence| {
-            sentence.split_once("target ").is_some_and(|(_, of)| {
-                sentence.contains("your graveyard")
-                    || ["control", "you own", "you cast"]
-                        .iter()
-                        .any(|words| of.contains(words))
-            })
-        }),
+        "YouCtrl" => &["control", "you own", "you cast", "your graveyard"],
         // "Another player controls", "each other player's".
-        "OppCtrl" | "YouDontCtrl" => [
+        "OppCtrl" | "YouDontCtrl" => &[
             "opponent",
             "other player",
             "don't control",
@@ -183,11 +174,35 @@ fn says_whose(line: &str, atom: &str) -> bool {
             "defending player",
             "that player",
             "they control",
-        ]
-        .iter()
-        .any(|words| line.contains(words)),
-        _ => true,
-    }
+        ],
+        _ => return true,
+    };
+    line.split(['.', ':', ';']).any(|sentence| {
+        let Some((before, rest)) = sentence.split_once("target ") else {
+            return false;
+        };
+        // "Return from your graveyard ... target cards."
+        if atom == "YouCtrl" && before.contains("your graveyard") {
+            return true;
+        }
+        rest.split("target ").any(|part| {
+            // Stop where the effect begins. In "gets +1/+1 for each Forest
+            // you control" the Forest is yours, the target need not be.
+            let end = [
+                " gets ",
+                " get ",
+                " gains ",
+                " gain ",
+                " for each ",
+                " where ",
+            ]
+            .iter()
+            .filter_map(|word| part.find(word))
+            .min()
+            .unwrap_or(part.len());
+            words.iter().any(|word| part[..end].contains(word))
+        })
+    })
 }
 
 /// The lines a description is about: each line of the script that has one, and

@@ -37,18 +37,14 @@ use super::super::{LobbyState, Mailbox, Press, Scrolled};
 const GATEWAY_STOPS: &[&str] = &[
     "central",
     "stack-gateway",
+    "gateway-refresh",
     "gateway-search",
     "gateway-clear",
-    "gateway-sort",
-    "gateway-refresh",
-    "filter-all",
-    "filter-compatible",
-    "filter-incompatible",
-    "filter-offline",
-    "group-compatible",
-    "group-incompatible",
-    "group-offline",
+    "card",
+    "card-more",
+    "add-gateway",
     "address",
+    "cancel",
     "save",
     "guest",
     "lang",
@@ -170,8 +166,9 @@ const NEW_PASSWORD_STOPS: &[&str] = &[
     "notice",
 ];
 
-/// The gateway picker: the address (its list is the saved gateways, walked
-/// with the arrows), Check / Save, the text row, the colophon.
+/// The gateway picker: the search, the cards (one stop, walked with the
+/// arrows), the dots of the card the ring is on, the way to another gateway
+/// and its panel, the text row, the colophon.
 pub(crate) const GATEWAY: TabOrder = TabOrder {
     name: "front-gateway",
     stops: GATEWAY_STOPS,
@@ -289,7 +286,7 @@ fn bridged(state: &LobbyState) -> bool {
 /// drew the same stop anew and the walker followed it (the lobby may have
 /// moved its caret again since, and would be overruled).
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct MovedByTheLobby(Option<Stop>);
+pub(crate) struct MovedByTheLobby(pub(in crate::lobby) Option<Stop>);
 
 /// Focus walked onto a field takes the lobby's caret there; focus on any
 /// other front-door stop parks it.

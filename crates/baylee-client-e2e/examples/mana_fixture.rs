@@ -77,9 +77,9 @@ fn sit_down(client: &Client, gateway: &str) -> Result<()> {
     client.settled()?;
     step(client, "Front(WithoutAccount)")?;
     step(client, "Front(AddGateway)")?;
-    // The one saved row, which has a bin: never the built-in one.
+    // The one saved card: never the production gateway's.
     let rows = client.wait_for("the saved gateway", Duration::from_secs(30), |s| {
-        s.control("Front(ForgetGateway(0))").is_some() && s.shows(gateway)
+        s.own_gateway().is_some() && s.shows(gateway)
     })?;
     ensure!(
         rows.control("Front(SelectGateway(1))").is_none(),

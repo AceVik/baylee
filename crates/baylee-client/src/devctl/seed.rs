@@ -68,6 +68,11 @@ struct Seed {
     /// The profile's book, laid out by hand: `own`, `visitor`, `new`,
     /// `guest`, `offline`, or `clear`.
     profile: Option<String>,
+    /// The gateways at the front door, laid out by hand
+    /// ([`crate::lobby::StagedGateway`]), and what stands open over them:
+    /// `menu` or `add`.
+    gateways: Option<Vec<crate::lobby::StagedGateway>>,
+    gateways_open: String,
     /// Optional seat names in order and team names indexed from team 1.
     arrival_names: Vec<String>,
     arrival_teams: Vec<String>,
@@ -308,7 +313,7 @@ pub(super) fn apply_visual_overrides(
     body: &str,
     theme: Option<&mut crate::feltmat::ActiveTableTheme>,
     journey: Option<&mut crate::arrival::Journey>,
-    #[cfg(not(target_arch = "wasm32"))] dev_preview: Option<&mut crate::arrival::DevPreview>,
+    dev_preview: Option<&mut crate::arrival::DevPreview>,
 ) {
     let Ok(seed) = serde_json::from_str::<Seed>(body) else {
         return;
@@ -334,14 +339,11 @@ pub(super) fn apply_visual_overrides(
             };
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
     if let (Some(spec), Some(journey), Some(preview)) =
         (seed.arrival_preview.as_deref(), journey, dev_preview)
     {
         preview.apply(journey, spec, seed.arrival_names, seed.arrival_teams);
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = journey;
 }
 
 /// Answers one `/seed`.
@@ -360,7 +362,6 @@ pub(super) fn answer(
     let Ok(seed) = serde_json::from_str::<Seed>(body) else {
         return "{\"error\":\"not a seed\"}".to_string();
     };
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(spec) = seed.arrival_preview.as_deref()
         && !matches!(spec, "clear" | "login:reveal")
         && crate::arrival::DevPreviewMode::parse(spec).is_none()
@@ -368,6 +369,11 @@ pub(super) fn answer(
         return r#"{"error":"expected login:0..3, login:reveal, ranked_1v1, ffa_N, teams_N, seats:012.. or clear"}"#.into();
     }
     tell(lobby.as_deref_mut(), seed.maintenance);
+    if let (Some(gateways), Some(lobby)) = (&seed.gateways, lobby.as_deref_mut())
+        && !lobby.stage_gateways(gateways, &seed.gateways_open)
+    {
+        return "{\"error\":\"gateways are laid out only where nobody is signed in\"}".to_owned();
+    }
     let mut social = 0;
     if seed.chat_preview
         && !(lobby.as_deref().is_some_and(|lobby| lobby.lobby.offline())

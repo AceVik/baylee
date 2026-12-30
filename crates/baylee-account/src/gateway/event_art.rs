@@ -1,10 +1,10 @@
 //! Account and guest participants use only their current home table's seat.
 use super::GatewayHttp;
 use crate::{
-    Error,
+    ArtPages, Error, TablePage, Taken,
     advent::{self, AssetMeta, Kind, SeatLooks},
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
@@ -14,34 +14,6 @@ struct Look {
     event_sleeve: Option<AssetMeta>,
     #[serde(default)]
     event_playmat: Option<AssetMeta>,
-}
-
-// Omit the selection fields on ordinary reads. Pre-variant gateways reject
-// unknown fields with HTTP 422 before they serve a page.
-#[derive(Serialize)]
-struct Page {
-    seat: u8,
-    kind: Kind,
-    offset: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    cached: Option<advent::Digest>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    variants: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    digest: Option<advent::Digest>,
-}
-
-impl Page {
-    fn new((seat, kind): (u8, Kind)) -> Self {
-        Self {
-            seat,
-            kind,
-            offset: 0,
-            cached: None,
-            variants: None,
-            digest: None,
-        }
-    }
 }
 
 fn checked_variants(reply: &advent::Response) -> Result<(AssetMeta, Option<AssetMeta>), Error> {
@@ -180,7 +152,7 @@ impl GatewayHttp {
         cached: Option<advent::Digest>,
         active: impl Fn() -> bool,
     ) -> Result<Option<Vec<u8>>, Error> {
-        let mut query = Page::new(slot);
+        let mut query = TablePage::new(slot);
         query.cached = cached;
         self.transfer_art(game, eyes.into(), query, meta, active)
     }
@@ -202,7 +174,7 @@ impl GatewayHttp {
         if slot.0 >= 8 {
             return Err(Error::Rejected);
         }
-        let mut query = Page::new(slot);
+        let mut query = TablePage::new(slot);
         query.variants = Some(true);
         let url = eyes.at(&self.origin, game, true);
         let reply = self.art_request(&url, eyes, &query)?;
@@ -226,7 +198,7 @@ impl GatewayHttp {
         cached: Option<advent::Digest>,
         active: impl Fn() -> bool,
     ) -> Result<Option<Vec<u8>>, Error> {
-        let mut query = Page::new(slot);
+        let mut query = TablePage::new(slot);
         query.cached = cached;
         query.digest = Some(meta.digest);
         self.transfer_art(game, eyes.into(), query, meta, active)
@@ -236,7 +208,7 @@ impl GatewayHttp {
         &self,
         url: &str,
         eyes: Eyes<'_>,
-        query: &Page,
+        query: &TablePage,
     ) -> Result<ureq::http::Response<ureq::Body>, Error> {
         let body = central_api::encode(query)?;
         self.agent
@@ -248,66 +220,49 @@ impl GatewayHttp {
             .map_err(|_| Error::Unavailable)
     }
 
+    /// Ask for one page of what a seat wears, for a caller who puts the pages
+    /// together ([`ArtPages`]).
+    ///
+    /// # Errors
+    /// Refuses stale game and seat authorizations and a malformed answer.
+    pub fn advent_table_page<'a>(
+        &self,
+        game: Uuid,
+        eyes: impl Into<Eyes<'a>>,
+        page: &TablePage,
+    ) -> Result<advent::Response, Error> {
+        let eyes = eyes.into();
+        eyes.eligible(game)?;
+        if page.seat >= 8 {
+            return Err(Error::Rejected);
+        }
+        let reply = self.art_request(&eyes.at(&self.origin, game, true), eyes, page)?;
+        crate::http::decode_response(reply)
+    }
+
     fn transfer_art(
         &self,
         game: Uuid,
         eyes: Eyes<'_>,
-        mut query: Page,
+        query: TablePage,
         meta: &AssetMeta,
         active: impl Fn() -> bool,
     ) -> Result<Option<Vec<u8>>, Error> {
-        eyes.eligible(game)?;
-        meta.validate()?;
-        if query.seat >= 8 || query.cached.is_some_and(|digest| digest != meta.digest) {
-            return Err(Error::Rejected);
-        }
-        let mut bytes = Vec::new();
-        let url = eyes.at(&self.origin, game, true);
-        while bytes.len() < meta.size as usize {
+        let mut pages = ArtPages::new(meta, query.cached)?;
+        loop {
             if !active() {
                 return Err(Error::Conflict);
             }
-            if !baylee_media::approved(&meta.digest) {
-                return Err(Error::Rejected);
-            }
-            let offset = u32::try_from(bytes.len()).map_err(|_| Error::Rejected)?;
-            query.offset = offset;
-            if offset > 0 {
-                query.cached = None;
-            }
-            let reply = self.art_request(&url, eyes, &query)?;
-            let response = crate::http::decode_response(reply)?;
+            let answer = self.advent_table_page(game, eyes, &query.at(pages.next()?))?;
             if !active() {
                 return Err(Error::Conflict);
             }
-            let page = match response {
-                advent::Response::Cached { asset } if offset == 0 && query.cached.is_some() => {
-                    return if asset == *meta && baylee_media::approved(&asset.digest) {
-                        Ok(None)
-                    } else {
-                        Err(Error::Conflict)
-                    };
-                }
-                advent::Response::Asset { page } => page,
-                _ => return Err(Error::Rejected),
-            };
-            if page.asset != *meta {
-                return Err(Error::Conflict);
+            match pages.take(answer)? {
+                Taken::Part => {}
+                Taken::Unchanged => return Ok(None),
+                Taken::Whole(bytes) => return Ok(Some(bytes)),
             }
-            if page.offset != offset
-                || page.bytes.len() != (meta.size - offset).min(advent::PAGE_BYTES) as usize
-            {
-                return Err(Error::Rejected);
-            }
-            if offset == 0 {
-                bytes
-                    .try_reserve_exact(meta.size as usize)
-                    .map_err(|_| Error::Busy)?;
-            }
-            bytes.extend_from_slice(&page.bytes);
         }
-        crate::check_advent_image(meta, &bytes)?;
-        Ok(Some(bytes))
     }
 }
 
@@ -318,7 +273,7 @@ mod tests {
 
     #[test]
     fn primary_requests_remain_compatible_and_metadata_never_asks_for_a_page() {
-        let mut query = Page::new((1, Kind::Playmat));
+        let mut query = TablePage::new((1, Kind::Playmat));
         assert_eq!(json!(query), json!({"seat":1,"kind":"playmat","offset":0}));
         query.variants = Some(true);
         assert_eq!(

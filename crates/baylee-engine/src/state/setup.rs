@@ -187,7 +187,6 @@ impl GameState {
             granted_actions: Vec::new(),
             endable_effect_groups: Vec::new(),
             next_granted_action: 0,
-            // Planechase, lane A: the mode's deck, shuffled after the libraries.
             planar: None,
             next_damage_batch: 0,
             damage_sources: Vec::new(),
@@ -391,6 +390,30 @@ impl GameState {
         state.seed_adventure(&preset.house_rules.adventure, lookup)?;
         state.seed_supplies(&preset.house_rules.supplies, lookup)?;
         state.seed_extensions(preset.house_rules.rule_pack.as_ref(), lookup)?;
+        let deck = &preset.house_rules.planar_deck;
+        if !deck.is_empty() {
+            // Admit the rules in preset order. Neither the order of the
+            // interned names nor the opening hands depend on the shuffle.
+            let mut names = std::collections::BTreeSet::new();
+            for entry in deck {
+                let def = state.admit_card(entry.card, lookup)?;
+                if !def
+                    .faces
+                    .first()
+                    .is_some_and(|face| face.types.contains(baylee_core::types::TypeSet::PLANE))
+                    || !names.insert(def.name())
+                {
+                    return Err(PresetError::Modes.into());
+                }
+                state.card_base(def, entry.card);
+            }
+            state.planar = Some(Box::new(crate::planar::Planar::deal(
+                deck,
+                starting_player,
+                seats,
+                &mut state.rng,
+            )));
+        }
         Ok(state)
     }
 
@@ -553,61 +576,21 @@ impl GameState {
         lookup: &impl CardLookup,
         rules: &[Arc<baylee_core::card_metadata::RulePrint>],
     ) -> Result<ObjectId, SetupError> {
-        let def = lookup
-            .card(entry.card)
-            .ok_or(SetupError::UnknownCard(entry.card))?;
-        self.admit_linked_rules(def, lookup)?;
-        self.admit_conjured(def, lookup)?;
-        self.graveyard_order.enabled |= crate::graveyard_order::card_reads_order(def);
-        self.per_turn.crimes_committed.tracked |= super::reads::card_reads_crime(def);
-        self.per_turn.mana_expended_on_spells.tracked |= super::reads::card_reads_expend(def);
-        self.per_turn.cards_discarded.tracked |= super::reads::card_reads_discard_count(def);
-        self.per_turn.sacrificed_permanents.tracked |=
-            super::reads::card_reads_sacrificed_permanents(def);
-        self.per_turn.zone_changes.tracked |=
-            super::reads::card_reads_zone_changes(def, self.rules_revision);
-        self.per_turn.combat_phases.tracked |= super::reads::card_reads_first_combat_phase(def);
-        self.per_turn.spells_cast_log.tracked |= super::reads::card_reads_spells_cast_log(def);
-        self.per_turn.counter_placers.tracked |= super::reads::card_reads_counter_placers(def);
-        self.per_turn.cast_spells_this_turn.tracked |=
-            super::reads::card_reads_first_spell_each_turn(def);
-        self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
-        self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
-        self.per_turn.track_emerged.0 |= super::reads::card_reads_emerged(def);
-        self.per_turn.track_has_dealt_damage.0 |= super::reads::card_reads_has_dealt_damage(def);
-        self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
-        self.per_turn.track_helpers.0 |= super::reads::card_reads_spell_helpers(def);
-        self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
-        self.per_turn.surveilled_cards.tracked |=
-            super::reads::card_reads_surveilled_this_turn(def);
-        self.per_turn.surveilled_seats.tracked |=
-            super::reads::card_reads_first_surveil_each_turn(def);
-        self.per_turn.cards_foretold.tracked |= super::reads::card_reads_foretold_count(def);
-        self.per_turn.discard_history.tracked |= super::reads::card_reads_first_discard_batch(def);
-        self.per_turn.extra_draw_occurred.tracked |= super::reads::card_reads_first_extra_draw(def);
-        self.per_turn.attacked_players.tracked |= super::reads::card_reads_attacked_players(def);
-        self.per_turn.track_last_combat_attacked.0 |=
-            super::reads::card_reads_last_combat_attacked(def)
-                || super::reads::card_reads_attacked_this_combat(def);
-        self.per_turn.energy_removed.tracked |= super::reads::card_reads_energy_removed(def);
-        let reads_last_turn_attacked = super::reads::card_reads_last_turn_attacked(def);
-        self.per_turn.opponents_attacked.tracked |=
-            super::reads::card_reads_opponents_attacked(def) || reads_last_turn_attacked;
-        self.per_turn.attack_powers.tracked |= super::reads::card_reads_attack_powers(def);
-        self.per_turn.activated_abilities_this_turn.tracked |=
-            super::reads::card_reads_first_activated_each_turn(def);
-        self.per_turn.keyword_activations.tracked |=
-            super::reads::card_reads_first_keyword_activation(def);
-        self.per_turn.targeted_this_turn.tracked |=
-            super::reads::card_reads_first_targeted_each_turn(def);
-        self.per_turn.tapped_this_turn.tracked |= super::reads::card_reads_first_tap_each_turn(def);
-        self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
-        self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
-        self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
-        self.per_turn.library_exiles.0.tracked |= super::reads::card_reads_library_exiles(def);
-        self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
-        self.per_turn.noncombat_damage_last_turn.0.tracked |=
-            super::reads::card_reads_noncombat_damage_last_turn(def);
+        let def = self.admit_card(entry.card, lookup)?;
+        let id = self.create_admitted_card(owner, entry, def, rules);
+        self.track_card_statics(id, def);
+        Ok(id)
+    }
+
+    /// Print a new object for a card whose rules the game already holds.
+    /// A plane does this each time it turns face up (CR 311.6).
+    pub(crate) fn create_admitted_card(
+        &mut self,
+        owner: PlayerId,
+        entry: baylee_core::preset::DeckEntry,
+        def: &'static CardDef,
+        rules: &[Arc<baylee_core::card_metadata::RulePrint>],
+    ) -> ObjectId {
         let base = self.card_base(def, entry.card);
         let card = CardRef {
             index: entry.card,
@@ -615,7 +598,7 @@ impl GameState {
         };
         self.timestamp += 1;
         let ts = self.timestamp;
-        let id = self.arena.insert_with(|id| {
+        self.arena.insert_with(|id| {
             let mut obj = GameObject::new_card(id, owner, card, base);
             obj.physical_rules = entry
                 .rule_print
@@ -625,14 +608,18 @@ impl GameState {
             obj.timestamp = ts;
             obj.controlled_since = ts;
             obj
-        });
+        })
+    }
+
+    /// A plane revealed in the deck has a source for its chaos ability,
+    /// but its static abilities work only when it is turned face up.
+    pub(crate) fn track_card_statics(&mut self, id: ObjectId, def: &'static CardDef) {
         if has_offboard_static(def) {
             self.offboard_static_candidates.push(id);
         }
         if let Some(modifier) = printed_pt_cda(def) {
             self.printed_pt_cda.push((id, modifier));
         }
-        Ok(id)
     }
 
     /// Creates a card-less object (tokens, emblems).

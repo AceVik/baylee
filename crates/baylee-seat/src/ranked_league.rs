@@ -508,6 +508,7 @@ impl LeaguePilot {
             key_env: Some(at.key_env.to_owned()),
             base_url: Some(at.base.to_owned()),
             lookup: None,
+            send_reports: None,
             fallback: Vec::new(),
         };
         let name = profile_name(&self.who(), model);

@@ -197,6 +197,9 @@ pub struct Settings {
     pub answer: AnswerMode,
     /// Use the optional OpenAI-compatible session lifecycle extension.
     pub session_api: bool,
+    /// The profile keeps this model's reports in the reports file
+    /// (`"send_reports": false`).
+    pub keep_reports: bool,
     /// The most tokens one reply may take, thinking included.
     pub max_tokens: u32,
     /// What the model costs: this build's price for it ([`price`]) or one
@@ -260,6 +263,7 @@ impl Settings {
             effort: spec.provider.default_effort().map(str::to_string),
             answer: spec.provider.default_answer(),
             session_api: false,
+            keep_reports: false,
             max_tokens: spec.provider.default_max_tokens(),
             price,
             spend_usd: price.map(|_| DEFAULT_SPEND_USD),
@@ -1619,6 +1623,10 @@ impl Mind for ApiMind {
         {
             remote.close();
         }
+    }
+
+    fn reports_stay_here(&self) -> bool {
+        self.settings.keep_reports
     }
 
     fn reports(&self, game: &str, seat: u8) -> Vec<Filed> {

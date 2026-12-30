@@ -54,6 +54,8 @@ struct Kept {
     revision: u64,
     presence: Choice,
     revoked: bool,
+    /// Until when a renewal says that the session lives.
+    renewed_until: i64,
     down: bool,
     asked: Vec<serde_json::Value>,
     /// The next request finds Central busy; when one did, and how long it was
@@ -90,6 +92,7 @@ impl Central {
             revision: 1,
             presence: Choice::Online,
             revoked: false,
+            renewed_until: ENDS_AT,
             down: false,
             asked: Vec::new(),
             busy: false,
@@ -156,6 +159,11 @@ impl Central {
     /// Ends the session from outside, as a sign-in elsewhere does.
     pub(super) fn revoke(&self) {
         self.kept.lock().unwrap().revoked = true;
+    }
+
+    /// Renews sessions only until `until`, in Unix seconds.
+    pub(super) fn renew_until(&self, until: i64) {
+        self.kept.lock().unwrap().renewed_until = until;
     }
 
     /// Gives another half than the one the page's record was sealed under.
@@ -336,7 +344,7 @@ impl Kept {
                 migration_closed: true,
             },
             Request::RenewSession => Response::Renewed {
-                expires_at: ENDS_AT,
+                expires_at: self.renewed_until,
             },
             Request::AccountSummary => Response::AccountSummary {
                 identity: IDENTITY,
@@ -379,7 +387,8 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
         let (name, value) = line.split_once(": ")?;
         name.eq_ignore_ascii_case("referer").then_some(value)
     }) {
-        let path = head.split_whitespace().nth(1).unwrap_or_default();
+        let asked = head.split_whitespace().nth(1).unwrap_or_default();
+        let path = asked.split('?').next().unwrap_or_default();
         let named = (path.to_owned(), from.to_owned());
         // What the website's own page asks for next is not the player's page.
         if path != "/consent" {
@@ -407,7 +416,7 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
     if head.starts_with("OPTIONS ") {
         return reply(stream, "204 No Content", &origin, &[]);
     }
-    if head.starts_with("GET /authorize-page ") {
+    if head.starts_with("GET /authorize-page?request=") {
         return reply(stream, "200 OK", "", WEBSITE.as_bytes());
     }
     let length = head
@@ -436,7 +445,11 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
         kept.turned_away = Some(Instant::now());
         return reply(stream, "429 Too Many Requests", &origin, &[]);
     }
-    kept.asked.push(serde_json::from_slice(&body).unwrap());
+    let Ok(request) = serde_json::from_slice(&body) else {
+        drop(kept);
+        panic!("Central knows no such request: {head}");
+    };
+    kept.asked.push(request);
     let answer = serde_json::from_slice(&body)
         .ok()
         .and_then(|request| kept.answer(request));
@@ -447,10 +460,11 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
     reply(stream, status, &origin, &body);
 }
 
-/// The website's page for a player who says yes at once.
-const WEBSITE: &str = "<!doctype html><script>fetch('/consent', {method: 'POST', body: \
-    location.hash.slice(1)}).then(answer => answer.text()).then(back => location.replace(back))\
-    </script>";
+/// The website's page for a player who says yes at once. It has its icon in
+/// itself, or the browser would come and ask for one.
+const WEBSITE: &str = "<!doctype html><link rel=icon href=data:,><script>\
+    fetch('/consent', {method: 'POST', body: location.hash.slice(1)})\
+    .then(answer => answer.text()).then(back => location.replace(back))</script>";
 
 fn reply(mut stream: TcpStream, status: &str, origin: &str, body: &[u8]) {
     let kind = if body == WEBSITE.as_bytes() {

@@ -1,0 +1,14 @@
+GatewayDefaultBadge = 기본
+GatewayMakeDefault = 기본으로 설정
+GatewayNoDefault = 기본 설정 해제
+GatewayCopyAddress = 주소 복사
+GatewayAddressFirst = 먼저 주소를 입력하세요.
+GatewayAnswersIn = 응답 시간 { $millis }ms
+GatewayRankedHint = Baylee 계정이 있으면 여기서 랭크 게임을 할 수 있습니다.
+GatewayLocalHint = 내 네트워크 안
+GatewayTooNew = 내 Baylee보다 새 버전
+GatewayTooOld = 내 Baylee보다 이전 버전
+GatewayVeryOld = 아주 오래된 버전
+GatewayOperatorUpdates = 운영자가 업데이트해야 합니다
+GatewayDown = 지금 응답하지 않습니다.
+GatewayMenuHint = 주소와 더 보기

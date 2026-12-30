@@ -289,6 +289,26 @@ fn a_controller_plays_a_whole_duel_on_a_phone() {
     a_whole_duel(Launch::new().viewport(Viewport::PHONE), true, "311");
 }
 
+/// The large picture of a card comes when the cursor was moved and rests, goes
+/// by itself, and stays while a button holds it open.
+fn a_picture_when_it_is_wanted(client: &mut Client) -> Result<()> {
+    let none = |s: &Screen| s.at("/hands/picture").is_null();
+    ensure!(none(&client.settled()?), "a picture nobody asked for");
+    client.pad_press("right")?;
+    client.wait_until("the picture beside the card", |s| !none(s))?;
+    client.settled()?;
+    client.screenshot("picture")?;
+    client.wait_until("it goes by itself", none)?;
+    client.pad_press("stick-right")?;
+    client.wait_until("it is held open", |s| s.at("/hands/held") == true)?;
+    std::thread::sleep(Duration::from_secs(8));
+    client.screenshot("picture-held")?;
+    ensure!(!none(&client.settled()?), "held open, it went");
+    client.pad_press("east")?;
+    client.wait_until("it is put away", none)?;
+    Ok(())
+}
+
 /// The table's own menus: the parts it is divided into, the menu round the
 /// stick, the skip's ring and the game's menu.
 fn the_tables_own_menus(launch: Launch, fingers: bool) {
@@ -307,6 +327,7 @@ fn the_tables_own_menus(launch: Launch, fingers: bool) {
             question(s).is_some_and(|(kind, _)| kind == "Priority")
         })?;
         client.settled()?;
+        a_picture_when_it_is_wanted(client)?;
         let mut zones = BTreeSet::new();
         for _ in 0..6 {
             client.pad_press("bumper-right")?;
@@ -334,6 +355,9 @@ fn the_tables_own_menus(launch: Launch, fingers: bool) {
         client.pad_stick("left", 1.0, 0.0)?;
         client.settled()?;
         client.screenshot("wheel")?;
+        client.pad_stick("left", -0.7, -0.7)?;
+        client.settled()?;
+        client.screenshot("wheel-aslant")?;
         client.pad_stick("left", 0.0, 0.0)?;
         client.pad_up("trigger-left")?;
         client.pad_down("trigger-right")?;
@@ -417,5 +441,6 @@ fn a_controller_finds_everything_on_the_table_at_a_desk() {
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
 fn a_controller_finds_everything_on_the_table_on_a_phone() {
-    the_tables_own_menus(Launch::new().viewport(Viewport::PHONE), true);
+    // The longest words in the smallest room.
+    the_tables_own_menus(Launch::new().viewport(Viewport::PHONE).lang("de"), true);
 }

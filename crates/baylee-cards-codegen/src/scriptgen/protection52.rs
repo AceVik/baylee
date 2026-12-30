@@ -235,6 +235,35 @@ impl Tx<'_> {
         Some(())
     }
 
+    fn extra_land_plays(
+        &self,
+        affected: &str,
+        lands: &str,
+        zone: StaticEffectZone,
+    ) -> Option<String> {
+        if affected == "You"
+            && lands == "Unlimited"
+            && self.is_plane()
+            && matches!(zone, StaticEffectZone::Explicit("ZoneRef::Command"))
+        {
+            // This grant still works at the limit of the land counter (CR 305.2).
+            return Some("Modifier::ExtraLandDrops(u8::MAX)".into());
+        }
+        if let Ok(count @ 1..) = lands.trim().parse::<u8>() {
+            if affected == "You" {
+                return Some(format!("Modifier::ExtraLandDrops({count})"));
+            }
+            if let Some(rule) = super::lane_static_rules::rule_for_players(
+                "ExtraLandPlays",
+                affected,
+                &format!(", count: {count}"),
+            ) {
+                return Some(rule);
+            }
+        }
+        self.deny(format!("`Continuous.AdjustLandPlays` `{lands}`"))
+    }
+
     /// Player-targeted (and mixed `You,<permanent>`) `S: Mode$ Continuous` rules:
     /// `NoMaxHandSize`, `ChosenPlayerMaxHandSize`, `ExtraLandDrops`,
     /// `PlayerHexproof`, `PlayerProtectionFrom`, `PlayerProtectionFromOpponents`,
@@ -299,22 +328,10 @@ impl Tx<'_> {
             }
         }
         if let Some(lands) = p.take("AdjustLandPlays") {
-            if affected == "You"
-                && let Ok(n) = lands.trim().parse::<u8>()
-                && n > 0
-            {
-                mods.push(("Filter::Any", format!("Modifier::ExtraLandDrops({n})")));
-            } else if let Ok(count @ 1..) = lands.trim().parse::<u8>()
-                && let Some(rule) = super::lane_static_rules::rule_for_players(
-                    "ExtraLandPlays",
-                    &affected,
-                    &format!(", count: {count}"),
-                )
-            {
-                mods.push(("Filter::Any", rule));
-            } else {
-                return self.deny(format!("`Continuous.AdjustLandPlays` `{lands}`"));
-            }
+            mods.push((
+                "Filter::Any",
+                self.extra_land_plays(&affected, &lands, zone)?,
+            ));
         }
         if let Some(ctrl_search) = p.take("ControlOpponentsSearchingLibrary") {
             if matches!(affected.as_str(), "Opponent" | "Player.Opponent") && ctrl_search == "You" {
@@ -815,7 +832,11 @@ impl Tx<'_> {
             return self.deny("static ability reaching `AffectedZone$ Graveyard`".into());
         }
         let base_filter = self.filter_expr_in_zone(&affected, true)?;
-        let filter = if needs_graveyard_zone {
+        // A command-zone grant has no battlefield recipient. Keep both
+        // ends of the rule, including the zone the keyword is granted in.
+        let filter = if needs_graveyard_zone
+            || (self.is_plane() && zone_arg == ", zone = ZoneRef::Command")
+        {
             conjoin_filter_expr(&base_filter, "Filter::InZone(ZoneRef::Graveyard)")
         } else {
             base_filter

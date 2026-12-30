@@ -597,7 +597,7 @@ fn strict_refusals_for_ambiguous_atoms_and_non_paper_scripts() {
         // `lowestCMC` in a card zone (not battlefield).
         "Name:BadLowestInGrave\nManaCost:2 B\nTypes:Sorcery\n\
          A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Hand | ValidTgts$ Creature.YouOwn+lowestCMC\n",
-        // Alchemy, Un-Set/Acorn, and Planechase scripts stay strictly refused.
+        // Alchemy and silver borders.
         "Name:BadAlchemySeek\nManaCost:1 U\nTypes:Instant\n\
          A:SP$ Seek | Type$ Creature\n",
         "Name:BadAlchemyDraft\nManaCost:1 U\nTypes:Sorcery\n\
@@ -606,9 +606,6 @@ fn strict_refusals_for_ambiguous_atoms_and_non_paper_scripts() {
          K:StickerSheet\n",
         "Name:BadUnSilver\nManaCost:2 W\nTypes:Sorcery\n\
          A:SP$ Destroy | ValidTgts$ Permanent.BorderColorSilver\n",
-        "Name:BadPlanechase\nTypes:Plane\n\
-         T:Mode$ PlaneswalkedTo | Execute$ E\n\
-         SVar:E:DB$ Draw\n",
     ] {
         assert!(refused(bad), "expected refusal:\n{bad}");
     }

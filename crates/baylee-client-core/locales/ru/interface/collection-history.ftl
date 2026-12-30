@@ -37,7 +37,6 @@ AllSettings = Все настройки
 ForgetGateway = Удалить из списка
 ForgetGatewayQuestion = Удалить «{ $name }» из этого списка?
 ForgetGatewayHint = Он будет забыт только на этом устройстве. Ваш аккаунт и колоды останутся на шлюзе.
-GatewayAnswering = отвечает
 SourceCode = Исходный код (AGPL-3.0): { $url }
 ImpressumAction = Реквизиты
 ImpressumLink = Юридическая информация (Impressum) · { $host }

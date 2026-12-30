@@ -10,6 +10,7 @@ WebSignInStale = Cette connexion a déjà servi ou a pris trop de temps. Recomme
 WebSignInNotYours = Cette connexion n’a pas été commencée dans ce navigateur : elle a été rejetée. Si quelqu’un vous a envoyé le lien, ne lui faites pas confiance.
 WebApprovedGateways = Dans le navigateur, vous pouvez joindre les gateways approuvés par Baylee. L’application installée joint tous les autres.
 
+WebWentUnused = Vous avez été déconnecté, car cette page est restée inutilisée pendant une demi-heure. Reconnectez-vous.
 WebSignedOut = Vous êtes déconnecté ici. Vous êtes peut-être encore connecté sur baylee.app.
 
 WebSignOutFailed = La déconnexion n’est pas parvenue au gateway. Ce navigateur est toujours connecté : rechargez la page et déconnectez-vous de nouveau.

@@ -57,9 +57,6 @@ struct PendingSave {
 #[derive(Clone)]
 pub(crate) struct Handle {
     pub(crate) public_id: Option<baylee_account::ranked::Id>,
-    // PLATFORM-TODO(browser): goes when a page fetches the artwork
-    // (`lobby/advent_table/page.rs`).
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
     pub(super) cosmetics: Cosmetics,
     draft_store: Option<crate::buildui::draft::private::Private>,
     library: Arc<Mutex<decks::Versions>>,
@@ -122,6 +119,10 @@ impl Handle {
     }
     pub(crate) fn is_active(&self) -> bool {
         self.line.active.load(Ordering::Acquire)
+    }
+    /// Whether it ended because nobody used the page.
+    fn went_unused(&self) -> bool {
+        self.line.unused.load(Ordering::Acquire)
     }
     pub(crate) fn ws_live(&self) -> bool {
         self.line.ws_live.load(Ordering::Acquire)
@@ -357,7 +358,6 @@ pub(super) fn enable(state: &mut LobbyState) {
     });
     state.gateway_selected = false;
     state.left_central = LeftCentral::No;
-    state.gateway_cursor = None;
     state.probes.clear();
     state.lobby.set_gateway_ready(true);
     state.lobby.set_registration(Registration::Off);
@@ -485,7 +485,7 @@ pub(super) fn back_to_sign_in(state: &mut LobbyState) {
 }
 
 /// Central off, the device's own gateways back, the gateway form shown.
-fn close(state: &mut LobbyState) {
+pub(super) fn close(state: &mut LobbyState) {
     let Some(central) = state.central.take() else {
         return;
     };
@@ -498,7 +498,7 @@ fn close(state: &mut LobbyState) {
     };
     state.gateways = central.local_gateways;
     state.gateway_selected = false;
-    state.gateway_cursor = (!state.gateways.is_empty()).then_some(0);
+    state.open_the_list();
     state.lobby.set_gateway_ready(false);
 }
 
@@ -572,9 +572,6 @@ pub(super) fn receive(
             state.lobby.set_guests_enabled(false);
             state.gateway_selected = false;
             state.left_central = LeftCentral::No;
-            state.gateway_filter = baylee_client_core::lobby::gateway_list::GatewayFilter::All;
-            state.gateway_sort = baylee_client_core::lobby::gateway_list::GatewaySort::LastUsed;
-            state.gateway_collapsed = [false, true, true];
             // The document names the live gateway by its first address
             // (`gateway_list::filed`); this client shows it by today's.
             state.gateways = gateway_list::renamed(restored.gateways);
@@ -597,8 +594,7 @@ pub(super) fn receive(
                     state.lobby.tell_refusal(Phrase::LinkGatewayListFull, &[]);
                 }
             }
-            let visible = state.visible_gateway_indices();
-            state.gateway_cursor = visible.first().copied();
+            state.open_the_list();
             for url in state.unasked_gateways() {
                 http::probe_gateway(url, mailbox);
             }
@@ -842,11 +838,16 @@ pub(super) fn sync_gateways(
     mut state: bevy::prelude::ResMut<LobbyState>,
     mut prefs: bevy::prelude::ResMut<crate::prefs::Prefs>,
 ) {
-    if state
-        .central_handle()
-        .is_some_and(|handle| !handle.is_active())
-    {
+    if let Some(over) = state.central_handle().filter(|handle| !handle.is_active()) {
+        // Nobody asked for it, so the way back in stands open and says why.
+        let why = if over.went_unused() {
+            Phrase::WebWentUnused
+        } else {
+            Phrase::ShellSessionEnded
+        };
         logout(&mut state, &mut prefs);
+        back_to_sign_in(&mut state);
+        state.lobby.tell(why, &[]);
         return;
     }
     let Some(central) = &state.central else {
@@ -993,8 +994,7 @@ pub(super) fn back_from_a_session(state: &mut LobbyState) {
             guest: false,
         });
     }
-    let visible = state.visible_gateway_indices();
-    state.gateway_cursor = visible.first().copied();
+    state.open_the_list();
 }
 
 pub(super) fn logout(state: &mut LobbyState, prefs: &mut crate::prefs::Prefs) {
@@ -1314,6 +1314,30 @@ mod tests {
             jobs.try_recv().is_ok(),
             "the current Central terms are fetched"
         );
+    }
+
+    /// A session that ends unasked leaves the way in with the reason on it.
+    #[test]
+    fn a_session_that_ended_unasked_says_why() {
+        use bevy::ecs::system::RunSystemOnce as _;
+        for (unused, why) in [
+            (true, Phrase::WebWentUnused),
+            (false, Phrase::ShellSessionEnded),
+        ] {
+            let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+            restored_for_test(&mut state, Vec::new());
+            let handle = state.central_handle().unwrap();
+            let mut world = bevy::prelude::World::new();
+            world.insert_resource(state);
+            world.insert_resource(crate::prefs::Prefs::default());
+            handle.line.unused.store(unused, Ordering::Release);
+            handle.line.end();
+            world.run_system_once(sync_gateways).unwrap();
+            let state = world.resource::<LobbyState>();
+            assert!(state.central_handle().is_none());
+            assert!(state.central_pending(), "Central's sign-in is open");
+            assert_eq!(state.lobby.status(), why.text(state.lobby.lang()));
+        }
     }
 
     /// An account's list from before the live gateway's move (or sealed by

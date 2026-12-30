@@ -51,9 +51,6 @@ pub struct SwitchPair {
 /// what a switch does goes on after the press.
 const PAIR_GAP: f32 = 14.0;
 
-/// Font Awesome Free's `forward-fast`, in the shipped cmap: the turns go by.
-const FORWARD_FAST: char = '\u{f050}';
-
 /// The small one on the stack's mark.
 const CORNER_PT: f32 = 7.5;
 
@@ -223,7 +220,11 @@ fn switch(
 ) -> Entity {
     let look = Look::lit(on);
     let stack = rule == AutoRule::PassStack;
-    let mark = if stack { glyph::LIBRARY } else { FORWARD_FAST };
+    let mark = if stack {
+        glyph::LIBRARY
+    } else {
+        glyph::FORWARD_FAST
+    };
     let button = icons::icon_button(commands, fonts, controls, mark, look);
     commands.entity(button).insert(ShelfSwitch(rule));
     if stack {
@@ -234,7 +235,7 @@ fn switch(
                 node.padding.right = px(ASIDE.x);
                 node.padding.bottom = px(ASIDE.y);
             });
-        let corner = icons::icon_ink(commands, fonts, FORWARD_FAST, CORNER_PT, look);
+        let corner = icons::icon_ink(commands, fonts, glyph::FORWARD_FAST, CORNER_PT, look);
         // From the button's middle, which a ring twice as wide does not move,
         // and into the corner the stack's lowest card leaves open.
         commands.entity(corner).insert(Node {

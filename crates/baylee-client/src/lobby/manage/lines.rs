@@ -129,7 +129,12 @@ pub(super) fn happened(
 /// One thing that happened.
 fn told(commands: &mut Commands, kit: Kit, moment: &Moment, when: f32, last: bool) -> Entity {
     let size = kit.m.small * 1.04;
-    let line = ruled(commands, kit, height(kit), last);
+    let high = if kit.m.touch() && moment.opens.is_none() {
+        kit.m.scaled(28.0)
+    } else {
+        height(kit)
+    };
+    let line = ruled(commands, kit, high, last);
     let ink = match moment.tone {
         Tone::Plain => kit.look().ink,
         tone => ink(kit, tone),

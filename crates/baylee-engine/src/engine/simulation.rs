@@ -33,6 +33,8 @@ use baylee_core::ids::{CardIndex, EffectId, ObjectId, PlayerId};
 /// The `ChaCha8` stream of the policy seed a fork's hidden cards are dealt
 /// from.
 const BELIEF: u64 = u64::from_be_bytes(*b"belief\0\0");
+/// The communal deck is independent of every seat's private deal.
+const PLANES: u64 = u64::from_be_bytes(*b"planes\0\0");
 /// The `ChaCha8` stream of the policy seed a fork's future randomness —
 /// its shuffles, coin flips and dice — comes from.
 const FUTURE: u64 = u64::from_be_bytes(*b"future\0\0");
@@ -388,6 +390,9 @@ impl<L: CardLookup + Clone, D: crate::engine::LoopDetection> Engine<L, D> {
 
         let mut fork = driver::duplicate(self);
         driver::forget_settings(&mut fork, seat);
+        if let Some(planar) = &mut fork.state.planar {
+            planar.redeal(&mut GameRng::stream(policy_seed, PLANES));
+        }
         deal.apply(
             &mut fork.state,
             &mut GameRng::stream(policy_seed, BELIEF),

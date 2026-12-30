@@ -45,7 +45,7 @@ pub(crate) fn ledger_cmd(
         )
     })?;
     // The file this writes is the source of the binary writing it, which is
-    // the same shape as the orphan guard below linking `baylee_cards::all()`.
+    // the same shape as the orphan guard below linking `baylee_cards::registered()`.
     // It is safe because assignment only ever appends: a run reading a table
     // one build old re-derives exactly the rows that table already has, and
     // adds the rest. What it cannot do is move one.
@@ -82,7 +82,7 @@ pub(crate) fn ledger_cmd(
     // leave one without a row writes nothing and names it. The fix is a line
     // in data/corpus-keep.tsv, which puts the card back into the corpus and
     // lets the same query decide its set and its place in the order.
-    let orphans: Vec<&'static str> = baylee_cards::all()
+    let orphans: Vec<&'static str> = baylee_cards::registered()
         .filter(|def| ledger.index_of(def.oracle_id).is_none())
         .map(baylee_cards::dsl::CardDef::name)
         .collect();

@@ -17,9 +17,11 @@ pub(crate) enum Destructive {
     /// A guest signing out, which is the end of it (#269). Carried out by
     /// the sign-out itself, not by [`accept`]. `to_gateways` is the same end
     /// by way of Switch gateway: the list follows, and Central stays signed
-    /// in (`clicks::to_the_gateways`).
+    /// in (`clicks::to_the_gateways`). `then` is the gateway the player chose
+    /// in the header before that was asked, by address: a yes goes there.
     SignOutGuest {
         to_gateways: bool,
+        then: Option<String>,
     },
     /// The host leaving their table, which passes it on or closes it
     /// (DESIGN-v5 §5 "Leaving"), by game id.
@@ -220,12 +222,16 @@ pub(super) fn draw(
                 Phrase::ForgetGatewayHint,
             )
         }
-        Destructive::SignOutGuest { to_gateways: false } => (
+        Destructive::SignOutGuest {
+            to_gateways: false, ..
+        } => (
             Phrase::GuestSignOutQuestion,
             guest_handle(state),
             Phrase::GuestSignOutHint,
         ),
-        Destructive::SignOutGuest { to_gateways: true } => (
+        Destructive::SignOutGuest {
+            to_gateways: true, ..
+        } => (
             Phrase::GuestSwitchGatewayQuestion,
             "",
             Phrase::GuestSwitchGatewayHint,
@@ -282,7 +288,9 @@ pub(super) fn draw(
     );
     let subtitle = match action {
         Destructive::ForgetGateway(url) if chosen != *url => Some(url.as_str()),
-        Destructive::SignOutGuest { to_gateways: true } => Some(guest_handle(state)),
+        Destructive::SignOutGuest {
+            to_gateways: true, ..
+        } => Some(guest_handle(state)),
         _ => None,
     };
     let head = dialog_header(
@@ -306,7 +314,9 @@ pub(super) fn draw(
     let yes_phrase = match action {
         Destructive::ForgetGateway(_) | Destructive::RemovePlayer { .. } => Phrase::SeatRemove,
         Destructive::DeleteBuildDeck(_) => Phrase::Delete,
-        Destructive::SignOutGuest { to_gateways: true } => Phrase::ShellSwitchGateway,
+        Destructive::SignOutGuest {
+            to_gateways: true, ..
+        } => Phrase::ShellSwitchGateway,
         Destructive::RemovePicture => Phrase::PictureRemove,
         Destructive::TakeName(_) => Phrase::NameTake,
         Destructive::SignOutOthers(_) => Phrase::ShellSignOut,

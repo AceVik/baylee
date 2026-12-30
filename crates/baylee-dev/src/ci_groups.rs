@@ -120,6 +120,7 @@ pub const GROUPS: [(&str, &[&str]); 5] = [
             "baylee-account",
             "baylee-account-page",
             "baylee-account-worker",
+            "baylee-quick",
             "baylee-tower*",
             "baylee-world-engine",
             "baylee-world-model",

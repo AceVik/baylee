@@ -2835,10 +2835,10 @@ impl Builder<'_, '_> {
             self.line("QUESTION: Order this team's triggered abilities. List the first to resolve first. Each controller chooses their own modes and targets afterward.");
         } else {
             self.line(table.for_decider(
-                "QUESTION: These triggered abilities of yours go on the stack at once, in the \
-             order you choose (CR 603.3b). The ability you list FIRST goes on the stack last, \
-             so it resolves FIRST; the one you list last resolves last. Their targets and \
-             modes are chosen after this, as each goes on the stack.",
+                "QUESTION: These triggered abilities of yours go on the stack at once \
+             (CR 603.3b). List them in the order they are to RESOLVE: the first id you list \
+             resolves FIRST, the last one resolves last. Their targets and modes are chosen \
+             after this, as each goes on the stack.",
             ));
         }
         let rows = &table.view.trigger_order;

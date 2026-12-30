@@ -9,7 +9,7 @@ use super::super::contacts::Invited;
 use super::super::convs::{ConvId, ConvKind, LineState};
 use super::super::table::tag_of;
 use super::super::words::ChatPhrase;
-use super::super::{Attachment, Body, Effect, HttpTag, Intent, Method};
+use super::super::{Attachment, Body, Door, Effect, HttpTag, Intent, Method};
 use super::{InView, Social, http, segment};
 
 impl Social {
@@ -194,6 +194,10 @@ impl Social {
                 if guest_refused(self) {
                     return;
                 }
+                if self.account_transport {
+                    self.invite_by_message(&tag, now_ms, rng, out);
+                    return;
+                }
                 let (path, body) = match (&self.table, &self.draft) {
                     (Some(table), _) if !table.watching => (
                         "/social/invites",
@@ -218,18 +222,22 @@ impl Social {
             Intent::AnswerInvite { id, accept } => {
                 let held = self.contacts.invites.iter().find(|i| i.id == id).cloned();
                 self.contacts.invites.retain(|i| i.id != id);
+                self.told.retain(|(_, held)| held.id != id);
                 if accept {
                     if let Some(held) = held {
                         out.push(match held.to {
                             Invited::Join(game) => Effect::JoinTable {
                                 game,
-                                invite: Some(id),
+                                door: held.door,
                             },
                             Invited::Watch(game) => Effect::WatchTable { game },
-                            Invited::Draft(draft) => Effect::JoinDraft { draft, invite: id },
+                            Invited::Draft(draft) => Effect::JoinDraft {
+                                draft,
+                                door: held.door,
+                            },
                         });
                     }
-                } else {
+                } else if held.is_none_or(|held| held.gateways()) {
                     out.push(http(
                         HttpTag::AnswerInvite(id.clone()),
                         Method::Delete,
@@ -271,7 +279,10 @@ impl Social {
                         _ => None,
                     });
                 if let Some(game) = game {
-                    out.push(Effect::JoinTable { game, invite: None });
+                    out.push(Effect::JoinTable {
+                        game,
+                        door: Door::Open,
+                    });
                 } else {
                     self.answer(ChatPhrase::ToastRefused, Vec::new(), now_ms);
                 }
@@ -453,6 +464,32 @@ impl Social {
                 }
             }
         }
+    }
+
+    /// Invites the friend `tag` to where the player sits, by a private message: the
+    /// friendship is Baylee Central's and no game gateway knows it.
+    fn invite_by_message(
+        &mut self,
+        tag: &str,
+        now_ms: u64,
+        rng: &mut dyn Entropy,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(offer) = self.offer.clone() else {
+            self.answer(ChatPhrase::NoTable, Vec::new(), now_ms);
+            return;
+        };
+        let friend = self.contacts.is_friend(tag);
+        let Some(conv) = Conv::dm(&self.me.tag, tag).filter(|_| friend) else {
+            self.answer(ChatPhrase::SendNotAllowed, Vec::new(), now_ms);
+            return;
+        };
+        let body = Body {
+            text: offer.words(),
+            attachment: Some(Attachment::Table(offer)),
+            ..Body::default()
+        };
+        self.send(&conv, body, now_ms, rng, out);
     }
 
     /// Enter in the composer: run the command, or send the message.

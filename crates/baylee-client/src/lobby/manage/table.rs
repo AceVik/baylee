@@ -17,7 +17,7 @@ use baylee_client_kit::fonts::{UI_SCALE, icon_tf, tf_bold};
 use bevy::prelude::*;
 
 /// So many controls behind a row have places of their own for the keyboard.
-const BEHIND: usize = 6;
+pub(super) const BEHIND: usize = 6;
 
 /// A column that has room.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,9 +35,13 @@ struct Place {
 #[derive(Clone, Debug, PartialEq)]
 struct Layout {
     columns: Vec<Place>,
+    /// In a short window the subject and its companion share one column.
+    second: Option<usize>,
     gap: f32,
     /// The buttons behind every row.
     behind: f32,
+    /// No row has more than one: they are drawn as wide as each other.
+    single: bool,
     /// The sign that a row opens something.
     opens: f32,
 }
@@ -131,12 +135,16 @@ fn lay_out(room: Room, table: &Table) -> Layout {
             .fold(0.0_f32, f32::max)
     };
     // What each needs, and what it would have.
-    let needs: Vec<(f32, f32)> = table
+    let mut needs: Vec<(f32, f32)> = table
         .columns
         .iter()
         .enumerate()
         .map(|(at, column)| {
-            let head = wide(&column.name, kit.m.small) + caret;
+            let head = (wide(&column.name, kit.m.small) + caret).max(if kit.m.touch() {
+                kit.m.hit
+            } else {
+                0.0
+            });
             // Words behind a number stand off from it.
             let apart = apart(kit, table, at);
             let cells = widest(at) * 1.03;
@@ -160,7 +168,16 @@ fn lay_out(room: Room, table: &Table) -> Layout {
         })
         .collect();
     let shown = columns_shown(&columns, inner, letter, gap, kept + opens);
-    let standing: Vec<usize> = (0..columns.len()).filter(|at| shown[*at]).collect();
+    let mut standing: Vec<usize> = (0..columns.len()).filter(|at| shown[*at]).collect();
+    let second = summaries(kit, table, &mut standing);
+    if let Some(other) = second {
+        let subject = table.about;
+        // Both headings still sort. Give the pair enough room for both and
+        // let the longer of the two lines determine its share of extra space.
+        let heading = |at: usize| (wide(&columns[at].name, kit.m.small) + caret).max(kit.m.hit);
+        let least = (heading(subject) + gap + heading(other)).max(needs[subject].0);
+        needs[subject] = (least, least.max(needs[subject].1).max(needs[other].1));
+    }
     let gaps = gap * standing.len().saturating_sub(1) as f32;
     let mut left = inner - kept - opens - gaps - if kept > 0.0 { gap } else { 0.0 };
     let mut widths: Vec<f32> = standing.iter().map(|at| needs[*at].0).collect();
@@ -194,7 +211,9 @@ fn lay_out(room: Room, table: &Table) -> Layout {
             left -= more;
         }
         let grows = |at: &usize| {
-            if columns[*at].number {
+            if second.is_some() && *at == table.about {
+                columns[*at].grow.max(4.0)
+            } else if columns[*at].number {
                 0.5
             } else {
                 columns[*at].grow.max(0.1)
@@ -206,6 +225,7 @@ fn lay_out(room: Room, table: &Table) -> Layout {
         }
     }
     Layout {
+        second,
         columns: standing
             .into_iter()
             .zip(widths)
@@ -218,8 +238,37 @@ fn lay_out(room: Room, table: &Table) -> Layout {
             .collect(),
         gap,
         behind: kept,
+        single: table.rows.iter().all(|row| row.presses.len() <= 1),
         opens,
     }
+}
+
+/// Keep the row's subject and its most descriptive text together, with the
+/// most important figures alongside. Only omit cells when the row opens.
+fn summaries(kit: Kit, table: &Table, shown: &mut Vec<usize>) -> Option<usize> {
+    if !kit.m.on_a_phones_glass()
+        || table.of_chart
+        || shown.len() < 2
+        || !table
+            .rows
+            .iter()
+            .all(|row| matches!(row.opens, Some(Act::Open(_))))
+    {
+        return None;
+    }
+    let subject = table.about;
+    let other = table
+        .columns
+        .iter()
+        .enumerate()
+        .filter(|(at, column)| *at != subject && !column.number)
+        .min_by(|(_, a), (_, b)| a.spare.cmp(&b.spare).then(b.grow.total_cmp(&a.grow)))
+        .map(|(at, _)| at)?;
+    shown.retain(|at| *at != subject && *at != other);
+    shown.sort_by_key(|at| table.columns[*at].spare);
+    shown.truncate(3);
+    shown.insert(0, subject);
+    Some(other)
 }
 
 impl Drawn {
@@ -373,7 +422,6 @@ impl Drawn {
     /// What stands under the rows.
     fn under(&self, commands: &mut Commands, room: Room, table: &Table) {
         let kit = room.kit;
-        let name = stops::part(self.at).foot;
         let headed = headed(table);
         let turns = table.pages > 1 || table.more || !headed;
         let all = table.total.filter(|total| *total > table.found as u64);
@@ -410,6 +458,12 @@ impl Drawn {
                 .id();
             commands.entity(self.foot).add_child(words);
         }
+        self.page_buttons(commands, room, table);
+    }
+
+    fn page_buttons(&self, commands: &mut Commands, room: Room, table: &Table) {
+        let kit = room.kit;
+        let name = stops::part(self.at).foot;
         if table.pages > 1 {
             let turn = |to: Option<usize>| {
                 to.map(|to| Act::Page {
@@ -438,6 +492,13 @@ impl Drawn {
                     live,
                     (does, stops::nth(name, n)),
                 );
+                let tip = if n == 0 {
+                    Phrase::RankedPrevPage
+                } else {
+                    Phrase::RankedNextPage
+                };
+                controls::attach_tooltip(commands, turn, kit, tip.text(room.lang));
+                commands.entity(turn).insert(controls::FocusTooltip);
                 commands.entity(self.foot).add_child(turn);
             }
         }
@@ -453,7 +514,7 @@ impl Drawn {
             );
             commands.entity(self.foot).add_child(more);
         }
-        if headed {
+        if headed(table) {
             return;
         }
         let copy = controls::button_compact_squared(
@@ -543,13 +604,25 @@ pub(super) fn top(
             commands,
             kit,
             Some(sign),
-            phrase.text(room.lang),
+            if kit.m.on_a_phones_glass() {
+                ""
+            } else {
+                phrase.text(room.lang)
+            },
             Weight::Ghost,
             Live::Yes,
             (Action::Do(act), stops::nth(names.head, n)),
         );
         // It is as high as a line, whatever a finger needs around it.
-        let above = ((kit.m.scaled(26.0) - kit.m.hit) * 0.5).min(0.0);
+        if kit.m.on_a_phones_glass() {
+            controls::attach_tooltip(commands, turn, kit, phrase.text(room.lang));
+            commands.entity(turn).insert(controls::FocusTooltip);
+        }
+        let above = if kit.m.touch() {
+            0.0
+        } else {
+            ((kit.m.scaled(26.0) - kit.m.hit) * 0.5).min(0.0)
+        };
         commands
             .entity(turn)
             .entry::<Node>()
@@ -560,6 +633,33 @@ pub(super) fn top(
         commands.entity(row).add_child(turn);
     }
     row
+}
+
+/// The two stacked values share a width but keep separate sort buttons.
+fn headings(kit: Kit, table: &Table, layout: &Layout) -> Vec<Place> {
+    let mut heads = layout.columns.clone();
+    if let Some(other) = layout.second {
+        let first = &mut heads[0];
+        let room = first.wide - layout.gap;
+        if room >= kit.m.hit * 2.0 {
+            let width = |at: usize| {
+                (wide(&table.columns[at].name, kit.m.small) + kit.m.small * 1.3).max(kit.m.hit)
+            };
+            let share = width(first.at) / (width(first.at) + width(other));
+            first.wide = (room * share).clamp(kit.m.hit, room - kit.m.hit);
+            let wide = room - first.wide;
+            heads.insert(
+                1,
+                Place {
+                    at: other,
+                    wide,
+                    apart: 0.0,
+                    number: false,
+                },
+            );
+        }
+    }
+    heads
 }
 
 fn heads(
@@ -582,11 +682,11 @@ fn heads(
         ))
         .id();
     let height = if kit.m.touch() {
-        38.0
+        kit.m.hit
     } else {
         kit.m.scaled(28.0)
     };
-    for (n, place) in layout.columns.iter().enumerate() {
+    for (n, place) in headings(kit, table, layout).iter().enumerate() {
         let column = &table.columns[place.at];
         let by = table.sorted.filter(|(by, _)| *by == place.at);
         let words = commands
@@ -696,6 +796,27 @@ fn draw_row(
     for (n, place) in layout.columns.iter().enumerate() {
         let cell = row.cells.get(place.at).unwrap_or(&blank);
         let drawn = draw_cell(commands, kit, cell, *place, n == 0 && row.opens.is_some());
+        if n == 0
+            && let Some(under) = layout.second.and_then(|at| row.cells.get(at))
+        {
+            let mut line = under.clone();
+            if line.tone == Tone::Plain {
+                line.tone = Tone::Quiet;
+            }
+            let lower = draw_cell(
+                commands,
+                kit,
+                &line,
+                Place {
+                    apart: 0.0,
+                    number: false,
+                    wide: place.wide - place.apart,
+                    ..*place
+                },
+                false,
+            );
+            commands.entity(drawn).add_child(lower);
+        }
         commands.entity(cells).add_child(drawn);
     }
     if let Some(act) = &row.opens {
@@ -740,7 +861,7 @@ fn draw_row(
         .add_child(cells)
         .id();
     if layout.behind > 0.0 {
-        let behind = presses(commands, kit, row, layout.behind, names, n);
+        let behind = presses(commands, kit, row, layout, names, n);
         commands.entity(line).add_child(behind);
     }
     line
@@ -832,14 +953,14 @@ fn presses(
     commands: &mut Commands,
     kit: Kit,
     row: &Row,
-    width: f32,
+    layout: &Layout,
     names: stops::Names,
     n: usize,
 ) -> Entity {
     let behind = commands
         .spawn((
             Node {
-                width: px_fixed(width),
+                width: px_fixed(layout.behind),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::FlexEnd,
@@ -849,7 +970,7 @@ fn presses(
             Pickable::IGNORE,
         ))
         .id();
-    let alone = row.presses.len() == 1;
+    let alone = layout.single;
     for (at, press) in row.presses.iter().take(BEHIND - 1).enumerate() {
         let item = n * BEHIND + at + 1;
         let Control::Press {

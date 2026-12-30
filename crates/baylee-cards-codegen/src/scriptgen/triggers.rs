@@ -1210,6 +1210,21 @@ impl Tx<'_> {
             "ChangesZone" if !zone_taken && Self::names_its_own_burial(p) => self
                 .deny("a card's own way to the graveyard, seen from the battlefield".to_string()),
             "ChangesZone" => self.changes_zone_trigger(p),
+            "ChaosEnsues" if zone_taken => Some("Trigger::ChaosEnsues".into()),
+            "PlaneswalkedTo" | "PlaneswalkedFrom" if zone_taken => {
+                match p.take("ValidCard").as_deref() {
+                    None | Some("Card.Self" | "Plane.Self") => {}
+                    _ => return None,
+                }
+                Some(
+                    if mode == "PlaneswalkedTo" {
+                        "Trigger::PlaneswalkedTo"
+                    } else {
+                        "Trigger::PlaneswalkedAway"
+                    }
+                    .into(),
+                )
+            }
             "Phase" => self.phase_step_trigger(p),
             "Attacks" => self.attacks_trigger(p),
             "AttackersDeclared" => self.attackers_declared_trigger(p),
@@ -3106,7 +3121,19 @@ impl Tx<'_> {
                 Some(other) => return self.deny(format!("`NoResolvingCheck$ {other}`")),
             }
         };
-        let zone = if Self::triggers_on_its_own_burial(&mode, &p) {
+        let zone = if matches!(
+            mode.as_str(),
+            "ChaosEnsues" | "PlaneswalkedTo" | "PlaneswalkedFrom"
+        ) {
+            // The plane itself observes the walk, even when no zone was
+            // named. An observer on another card needs a different event.
+            if !self.is_plane()
+                || !matches!(p.take("TriggerZones").as_deref(), None | Some("Command"))
+            {
+                return self.deny(format!("a planar trigger outside the command zone: {mode}"));
+            }
+            ", zone = TriggerZone::Command"
+        } else if Self::triggers_on_its_own_burial(&mode, &p) {
             ", zone = TriggerZone::Graveyard"
         } else {
             Self::take_trigger_zone(&mode, &mut p)

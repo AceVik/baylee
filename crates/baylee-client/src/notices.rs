@@ -277,7 +277,7 @@ fn from_the_lobby(notices: &mut Notices, state: &LobbyState, levels: &Levels) {
     let lobby = &state.lobby;
     let on_shell = matches!(lobby.screen(), Screen::Table | Screen::Build)
         || (state.showing_gateway_hub() && lobby.tone() == Tone::Refusal);
-    let status = if on_shell && notices.place == Place::Lobby {
+    let status = if on_shell && notices.place == Place::Lobby && !state.menu_says_it() {
         lobby.status()
     } else {
         ""

@@ -13,8 +13,8 @@ use super::*;
 ///
 /// Saturating, because the sum is a `u8` and what it feeds is "may I play
 /// one more": a table holding 255 extra land drops is a player who may play
-/// lands all day either way, and wrapping to nought is the one answer that
-/// would be wrong.
+/// lands up to the counter's limit. An unlimited plane can go further
+/// (see [`has_a_land_drop_left`]).
 #[must_use]
 pub fn land_drops_allowed(state: &GameState, player: PlayerId) -> u8 {
     let by_rule = 1u8.saturating_add(crate::static_rules::extra_land_plays(state, player));
@@ -24,7 +24,7 @@ pub fn land_drops_allowed(state: &GameState, player: PlayerId) -> u8 {
     state
         .effects
         .iter()
-        .filter(|fx| fx.controller == player)
+        .filter(|fx| state.static_you(fx, player) == player)
         .fold(by_rule, |total, fx| match fx.modifier {
             baylee_cards_dsl::Modifier::ExtraLandDrops(n) => total.saturating_add(n),
             _ => total,
@@ -42,7 +42,9 @@ pub fn land_drops_allowed(state: &GameState, player: PlayerId) -> u8 {
 /// a land the engine offers and then refuses.
 #[must_use]
 pub fn has_a_land_drop_left(state: &GameState, player: PlayerId) -> bool {
-    state.players[player.get() as usize].lands_played_this_turn < land_drops_allowed(state, player)
+    let played = state.players[usize::from(player.get())].lands_played_this_turn;
+    played < land_drops_allowed(state, player)
+        || (played == u8::MAX && crate::planar::unlimited_lands(state, player))
 }
 
 /// The permanent types a spell can be cast "of" under Muldrotha's allowance:
@@ -777,7 +779,8 @@ pub(super) fn play_land_with_timing(
     {
         land_rider = super::consume_alt_cast_land_allowance(state, player, card);
     }
-    state.players[player.get() as usize].lands_played_this_turn += 1;
+    let played = &mut state.players[usize::from(player.get())].lands_played_this_turn;
+    *played = played.saturating_add(1);
     {
         let obj = state.object_mut(card).expect("validated");
         obj.kind = ObjectKind::Permanent;

@@ -79,6 +79,7 @@ impl Plugin for LobbyPlugin {
         // alone may depart; dropping the World must leave the seat resumable.
         crate::vista::install(app);
         home::install(app);
+        gateway::install(app);
         season::install(app);
         scenery::install(app);
         app.add_plugins((memorial::CloudPlugin, memorial::BookPlugin));
@@ -265,7 +266,14 @@ impl Plugin for LobbyPlugin {
                         crate::ambience::warm_the_new,
                         shell::animate_screen_transition,
                         retrace_runs,
-                        front::keys::lobby_to_kit,
+                        // The cards take the ring before it and the caret are
+                        // made one again.
+                        (
+                            gateway::begin,
+                            gateway::menu_has_the_keys,
+                            front::keys::lobby_to_kit,
+                        )
+                            .chain(),
                         front::pose_front,
                         front::glide_the_stage,
                         // After the rebuild, so a tile or emblem just stood up glows
@@ -296,7 +304,6 @@ impl Plugin for LobbyPlugin {
                             crate::face::show_scrollbars,
                         ),
                         (
-                            gateway::sync_virtual_rows,
                             crate::buildui::virtual_rows::update,
                             crate::buildui::virtual_rows::in_deck,
                             crate::buildui::focus::light_the_cursor,

@@ -410,7 +410,7 @@ impl SettingsPress {
             SettingsPress::Fill(press) if !press.on_device() => press.act(state),
             SettingsPress::SwitchGateway => {
                 state.settings = SettingsPane::Closed;
-                super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings);
+                super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings, None);
             }
             SettingsPress::RebindShell(action) => {
                 state.settings_view.refused = None;

@@ -306,8 +306,10 @@ fn lay_over(state: &mut LobbyState, page: Page) {
             state.lobby.ask_to_delete_account();
         }
         Page::Confirmation => {
-            state.confirmation =
-                Some(crate::lobby::confirm::Destructive::SignOutGuest { to_gateways: false });
+            state.confirmation = Some(crate::lobby::confirm::Destructive::SignOutGuest {
+                to_gateways: false,
+                then: None,
+            });
         }
         Page::TowerConfirmation => {
             state.hub = Hub::Challenges;

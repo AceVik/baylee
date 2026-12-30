@@ -379,18 +379,26 @@ impl GameState {
         let events_since = |seq: u64| self.journal.last_seq().saturating_sub(seq);
         if !ltb_trigger_grants.is_empty() {
             h.usize(ltb_trigger_grants.len());
-            for kept in ltb_trigger_grants {
-                hash_effect(&mut h, &kept.effect);
-                // COMPAT(rules_revision 8): below it nothing says how long one
-                // stood.
-                if self.rules_revision >= 8 {
-                    kept.until.map(events_since).hash(&mut h);
-                }
+            for effect in ltb_trigger_grants {
+                hash_effect(&mut h, effect);
             }
         }
-        // COMPAT(rules_revision 8): below it nothing reads it.
-        if self.rules_revision >= 8 && self.may_grant_or_repeat_triggers() {
+        // COMPAT(rules_revision 8): earlier scans did not keep intervals.
+        if self.rules_revision >= 8
+            && (self.may_grant_or_repeat_triggers() || !trigger_rules.departures.is_empty())
+        {
             (692_u16, events_since(*grants_held_at)).hash(&mut h);
+            h.usize(trigger_rules.departures.len());
+            for span in &trigger_rules.departures {
+                events_since(span.after).hash(&mut h);
+                span.until.map(events_since).hash(&mut h);
+                span.rules.hash(&mut h);
+                h.usize(span.grants.len());
+                for grant in &span.grants {
+                    hash_effect(&mut h, &grant.effect);
+                    (grant.grantor, grant.text, &grant.recipients).hash(&mut h);
+                }
+            }
         }
         h.usize(ltb_characteristics.len());
         for (object, was) in ltb_characteristics {

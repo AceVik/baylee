@@ -4,6 +4,7 @@
 use super::*;
 use crate::object::Status;
 
+mod revealed_draws;
 mod sacrifice;
 
 impl GameState {
@@ -442,7 +443,11 @@ impl GameState {
                     && matches!(fx.modifier, baylee_cards_dsl::Modifier::RevealLibraryTop)))
                     && fx.source.is_none_or(|source| {
                         self.object(source).is_some_and(|o| {
-                            o.zone == Zone::Battlefield && !o.status.contains(Status::PHASED_OUT)
+                            (o.zone == Zone::Battlefield && !o.status.contains(Status::PHASED_OUT))
+                                || (o.zone == Zone::Command
+                                    && o.characteristics()
+                                        .types
+                                        .contains(baylee_core::types::TypeSet::PLANE))
                         })
                     })
             })
@@ -810,6 +815,9 @@ impl GameState {
                 player: from_player,
                 cards: vec![id],
             });
+        }
+        if from_zone == Zone::Battlefield {
+            self.before_departure();
         }
         let departure = departure.or_else(|| self.departure_snapshot(id));
         if from_zone == Zone::Battlefield
@@ -1652,9 +1660,6 @@ impl GameState {
             },
             departure,
         );
-        if from_zone == Zone::Battlefield {
-            self.keep_perpetual_grants_of(id);
-        }
         if from_zone == Zone::Library
             && to.zone() == Zone::Exile
             && self.per_turn.library_exiles.0.tracked
@@ -2131,6 +2136,7 @@ impl GameState {
                 .is_ok()
             {
                 drawn.push(top);
+                revealed_draws::reveal(self, player, top);
                 if let Some(version) = self.object(top).map(|o| o.version) {
                     self.per_turn.drawn.push((top, version));
                     self.per_turn.instruction_drawn.push((top, version));

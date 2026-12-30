@@ -129,6 +129,8 @@ plain!(
     serde_json::Value,
     advent::Request,
     advent::Response,
+    [advent::SeatLooks; 8],
+    crate::TablePage,
     assistant::Answer,
     assistant::Ask,
     assistant::Cause,

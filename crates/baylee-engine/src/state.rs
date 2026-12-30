@@ -777,12 +777,9 @@ pub struct GameState {
     /// Mana values immediately before battlefield departures. Captured by
     /// triggers before this bounded look-back store is cleared.
     pub ltb_mana_values: Vec<(ObjectId, u32)>,
-    /// Trigger-granting continuous effects that ended, most with their source,
-    /// since the last trigger scan (CR 603.10a look-back). Cleared beside
-    /// [`Self::ltb_mana_values`] once `trigger::collect` advances past the batch.
-    pub(crate) ltb_trigger_grants: Vec<crate::trigger::ended_grants::EndedGrant>,
-    /// Where the journal stood when it was last asked which granted triggered
-    /// abilities are still granted: what was in force then stood until there.
+    /// `COMPAT(rules_revision 8)`: the grants of sources that left this batch.
+    pub(crate) ltb_trigger_grants: Vec<crate::effects::ContinuousEffect>,
+    /// The last journal entry before the current instruction.
     pub(crate) grants_held_at: u64,
     /// Who controlled a permanent immediately before it left the
     /// battlefield (CR 603.10a) — what `PlayerRel::ControllerOfEvent`

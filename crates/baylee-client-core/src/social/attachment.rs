@@ -1,6 +1,8 @@
 //! Optional metadata in the existing authenticated message body. Older
 //! clients still get ordinary text. No quoted text, sender, key material,
-//! account credentials, file paths or gateway addresses cross this boundary.
+//! account credentials or file paths cross this boundary. A table's invitation
+//! alone names a gateway, and may carry that table's password
+//! ([`super::invitation`]).
 
 use super::{ChatLine, ConvId, LineState, Social, sealing};
 use serde::{Deserialize, Serialize};
@@ -63,6 +65,8 @@ pub enum Attachment {
         /// The mark chosen by the author.
         mark: Reaction,
     },
+    /// A table or a draft the author invites this reader to.
+    Table(super::Invitation),
 }
 
 impl Attachment {
@@ -70,7 +74,7 @@ impl Attachment {
     /// a sender or excerpt from the referring message's untrusted body.
     pub fn original<'a>(&self, machine: &'a Social, conv: &ConvId) -> Option<&'a ChatLine> {
         let id = match self {
-            Self::Deck { .. } | Self::Replay { .. } => return None,
+            Self::Deck { .. } | Self::Replay { .. } | Self::Table(_) => return None,
             Self::Reply { id } | Self::Reaction { id, .. } => id,
         };
         machine
@@ -97,6 +101,7 @@ impl Attachment {
                         .all(|commander| main.iter().any(|(id, _)| id == commander))
             }
             Self::Reply { id } | Self::Reaction { id, .. } => sealing::uuid_ms(id).is_some(),
+            Self::Table(to) => to.valid(),
         }
     }
 }

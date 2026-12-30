@@ -763,3 +763,53 @@ fn a_loaded_deck_is_read_like_any_other() {
         Standing::Legal
     );
 }
+
+#[test]
+fn planes_belong_only_to_the_planar_deck() {
+    let krosa = card("Krosa");
+    let def = crate::by_index(krosa).unwrap();
+    assert!(crate::is_plane(def));
+    assert!(!def.faces[0].castable_from_hand);
+    assert_eq!(
+        crate::registered().filter(|d| crate::is_plane(d)).count(),
+        40
+    );
+    assert!(crate::all().all(|d| !crate::is_plane(d)));
+    assert_eq!(crate::all().count(), crate::count());
+    assert!(
+        !crate::pool::rows()
+            .iter()
+            .any(|row| row.index == krosa.get())
+    );
+    let pool: Vec<_> = crate::planes().collect();
+    assert_eq!(pool.len(), 39);
+    assert!(
+        matches!(crate::by_index(card("Glimmervoid Basin")).unwrap().coverage, crate::dsl::Coverage::Partial(reason) if !reason.is_empty())
+    );
+    assert!(
+        pool.iter()
+            .all(|d| crate::is_plane(d) && d.coverage == crate::dsl::Coverage::Implemented)
+    );
+    assert!(pool.windows(2).all(|p| p[0].index < p[1].index));
+    for cards in [
+        deck(&[krosa]),
+        DeckCards {
+            side: &[krosa],
+            ..deck(&[])
+        },
+        DeckCards {
+            leaders: &[krosa],
+            ..deck(&[])
+        },
+    ] {
+        let report = validate(
+            cards,
+            Rules {
+                format: FREEFORM,
+                facts: None,
+                list: None,
+            },
+        );
+        assert_eq!(report.problems, [Problem::NotLegal { card: krosa.get() }]);
+    }
+}

@@ -14,9 +14,12 @@
 
 use std::hash::{Hash, Hasher};
 
+use baylee_client_core::interaction::{AttackOption, BlockRow, Interaction, Prompt};
 use baylee_client_core::padmap::asks::{Begins, begins};
 use baylee_client_core::padmap::{Door, Way};
+use baylee_client_core::targeting::{self, Target};
 use baylee_core::ids::ObjectId;
+use baylee_engine::choice::Pending;
 use bevy::camera::NormalizedRenderTarget;
 use bevy::ecs::system::SystemParam;
 use bevy::picking::backend::HitData;
@@ -33,6 +36,9 @@ use crate::shellkit::focus::spatial::Room;
 use crate::shellkit::hands::Hands;
 use crate::ui_button::UiButton;
 use baylee_client_kit::scroll::ListScrolled;
+
+/// How long the ring waits for the sheet of a question to be drawn, in seconds.
+const COMES: f64 = 0.4;
 
 /// The parts of the table, in the order the buttons behind go round.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -252,6 +258,7 @@ pub(super) struct Table<'w, 's> {
     answers: Query<'w, 's, &'static hud::PromptButton>,
     menus: Query<'w, 's, &'static hud::MenuButton>,
     rows: Query<'w, 's, (), Row>,
+    choices: Query<'w, 's, &'static hud::ChoiceButton>,
     cards: Query<'w, 's, &'static hud::TrayCard>,
     within: Query<'w, 's, &'static Children>,
     words: Query<'w, 's, &'static Text>,
@@ -397,15 +404,15 @@ impl Table<'_, '_> {
             .is_some_and(|shown| shown.contains(point))
     }
 
-    /// Where the ring stands on a question that is answered by its buttons:
-    /// on what says yes, else on the first row that can be chosen. Never on a
-    /// refusal, which one press too many would give.
+    /// Where the ring stands on a question that has rows or answers: on what
+    /// says yes, else on the first row that can be chosen. Never on a refusal,
+    /// which one press too many would give.
     fn first(&self, seen: &[Seen], duel: &Duel) -> Option<Seen> {
         use hud::PromptAction as P;
-        let question = duel.interaction.as_ref().filter(|i| i.is_mine())?;
-        if begins(&question.prompt()) != Begins::Controls
-            && !duel.browser.answers_here(Some(question))
-        {
+        if Self::points(duel) {
+            return self.first_target(seen, duel);
+        }
+        if !Self::by_buttons(duel) {
             return None;
         }
         let says_yes = |seen: &&Seen| {
@@ -423,15 +430,61 @@ impl Table<'_, '_> {
             .copied()
     }
 
+    /// Whether the question is answered by what is drawn for it, and not by the
+    /// cards on the table.
+    fn by_buttons(duel: &Duel) -> bool {
+        asks(duel) == Some(Begins::Controls)
+            || duel.browser.answers_here(duel.interaction.as_ref())
+                && duel.interaction.as_ref().is_some_and(Interaction::is_mine)
+    }
+
+    /// Whether the question is about cards or players whose sheet names each of
+    /// them. The sheet lies over the table, so its rows are what is looked at.
+    fn points(duel: &Duel) -> bool {
+        asks(duel) == Some(Begins::Cards)
+            && !duel.browser.answers_here(duel.interaction.as_ref())
+            && duel.interaction.as_ref().is_some_and(|i| {
+                i.is_combat() || matches!(i.pending(), Pending::ChooseTargets { .. })
+            })
+    }
+
+    /// The first row of such a sheet that takes something: a creature to attack
+    /// or to block with, a target that is not the player's own before one that
+    /// is.
+    fn first_target(&self, seen: &[Seen], duel: &Duel) -> Option<Seen> {
+        let question = duel.interaction.as_ref()?;
+        let rank = |seen: &Seen| -> Option<u8> {
+            let at = self.choices.get(seen.control).ok()?.index;
+            if question.is_combat() {
+                let attacks = matches!(
+                    question.attack_options().get(at),
+                    Some(AttackOption::Toggle(_))
+                );
+                let blocks = matches!(question.block_rows().get(at), Some(BlockRow::Toggle(_)));
+                return (attacks || blocks).then_some(0);
+            }
+            let view = duel.view.as_ref()?;
+            let own = match *targeting::options(question.pending()).get(at)? {
+                Target::Player(player) => player == view.seat,
+                Target::Object(object) => view
+                    .object(object)
+                    .is_some_and(|object| object.controller == view.seat),
+            };
+            Some(u8::from(own))
+        };
+        seen.iter()
+            .filter_map(|seen| Some((rank(seen)?, seen)))
+            .min_by(|(a, one), (b, other)| a.cmp(b).then_with(|| reading(one, other)))
+            .map(|(_, seen)| *seen)
+    }
+
     /// Where the ring stands on a question that has just come, and whether that
-    /// is settled: the answers are drawn a frame or two after it.
-    fn begins_on(&self, seen: &[Seen], duel: &Duel) -> (Option<Seen>, bool) {
+    /// is settled: what it is put on is drawn a frame or two after it. A sheet
+    /// that is folded away never is, so nothing is waited for `long`.
+    fn begins_on(&self, seen: &[Seen], duel: &Duel, long: bool) -> (Option<Seen>, bool) {
         let first = self.first(seen, duel);
-        let question = duel.interaction.as_ref().filter(|i| i.is_mine());
-        let by_buttons = question.is_some_and(|i| {
-            begins(&i.prompt()) == Begins::Controls || duel.browser.answers_here(Some(i))
-        });
-        (first, first.is_some() || !by_buttons)
+        let comes = Self::by_buttons(duel) || Self::points(duel) && !long;
+        (first, first.is_some() || !comes)
     }
 
     /// The ring as it is in this frame, on the control it stood on or the one
@@ -518,19 +571,70 @@ impl Table<'_, '_> {
     }
 }
 
+/// What the walk remembers from frame to frame.
+#[derive(Default)]
+struct Walks {
+    /// The question the ring has begun on.
+    began: Option<u64>,
+    /// The question that stands, and since when.
+    came: Option<(u64, f64)>,
+    /// The game menu was opened by its button and is not drawn yet.
+    enters: bool,
+    /// A row of it asks back.
+    armed: bool,
+}
+
+impl Walks {
+    /// How long the question of this number has stood.
+    fn stands(&mut self, question: u64, time: f64) -> f64 {
+        let since = match self.came {
+            Some((asked, at)) if asked == question => at,
+            _ => self.came.insert((question, time)).1,
+        };
+        time - since
+    }
+
+    /// Begins on the question that stands: the ring where it belongs, or the
+    /// card cursor on the first card it takes. `long` says that nothing more
+    /// is waited for.
+    fn begin(
+        &mut self,
+        table: &Table,
+        seen: &[Seen],
+        (duel, went): (&mut ResMut<Duel>, &mut Went),
+        long: bool,
+        time: f64,
+    ) -> Option<At> {
+        let question = duel.question_number;
+        let fresh = self.began != Some(question);
+        let (first, settled) = table.begins_on(seen, duel, long);
+        self.began = settled.then_some(question);
+        if first.is_none()
+            && fresh
+            && settled
+            && let Some(card) = first_card(duel)
+        {
+            // Nobody has seen the cursor there yet.
+            (duel.hovered, duel.hovered_at) = (Some(card), None);
+            went.lost = Some(time);
+        }
+        first.map(|seen| table.at(seen, question, Came::Put(time)))
+    }
+}
+
 /// Keeps the ring on the control it stood on, which is drawn anew under it,
 /// and does what the controller asked for.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn walk(
     mut asked: MessageReader<Reach>,
-    duel: Option<Res<Duel>>,
+    duel: Option<ResMut<Duel>>,
     hands: Option<Res<Hands>>,
     pads: Res<super::Pads>,
     clock: Res<Time<Real>>,
     table: Table,
     mut room: Room,
     (mut reached, mut went): (ResMut<Reached>, ResMut<Went>),
-    (mut began, mut enters, mut armed): (Local<Option<u64>>, Local<bool>, Local<bool>),
+    mut walks: Local<Walks>,
     mut moved: MessageWriter<ListScrolled>,
     mut clicks: Click,
 ) {
@@ -538,19 +642,21 @@ fn walk(
     let open = pads.at_table();
     let pad = hands.is_some_and(|hands| hands.pad().is_some());
     let time = clock.elapsed_secs_f64();
-    let Some(duel) = duel.filter(|_| open && pad) else {
+    let Some(mut duel) = duel.filter(|_| open && pad) else {
         let stood = reached.0.or(went.rests);
         went.set_if_neq(Went {
             rests: stood.filter(|_| open),
             lost: went.lost.or((stood.is_some() && !open).then_some(time)),
         });
         reached.set_if_neq(Reached(None));
-        *began = None;
+        walks.began = None;
         return;
     };
     let question = duel.question_number;
-    let fresh = *began != Some(question);
-    if asks.is_empty() && reached.0.is_none() && went.rests.is_none() && !fresh && !*enters {
+    let fresh = walks.began != Some(question);
+    let stands = walks.stands(question, time);
+    let still = reached.0.is_none() && went.rests.is_none();
+    if asks.is_empty() && still && !fresh && !walks.enters {
         return;
     }
     let seen = table.seen();
@@ -568,34 +674,34 @@ fn walk(
     // It also begins anew where its control went away under it: the answers of
     // the question before may still be drawn as the next one comes.
     if now.is_some() {
-        *began = Some(question);
+        walks.began = Some(question);
     } else if fresh || stood.is_some() {
-        let (first, settled) = table.begins_on(&seen, &duel);
-        now = first.map(put);
-        *began = settled.then_some(question);
+        // Or the player has gone on without waiting for it.
+        let long = stands > COMES || !asks.is_empty();
+        now = walks.begin(&table, &seen, (&mut duel, &mut went), long, time);
     }
     if stood.is_some() && now.is_none() {
         went.lost = Some(time);
     }
     // The menu that a button opened has the ring as soon as it is drawn.
-    if *enters
+    if walks.enters
         && duel.game_menu
         && let Some(first) = table.menus_first(&seen)
     {
         now = Some(put(first));
-        *enters = false;
+        walks.enters = false;
     }
     // A row that asks whether it is meant has to be gone to again: the press
     // that made it ask is no answer, and neither is the next one.
     let asks_back = duel.concede_armed || duel.leave_armed;
     if asks_back
-        && !*armed
+        && !walks.armed
         && now.is_some_and(|at| table.in_the_menu(at.control))
         && let Some(first) = table.menus_first(&seen)
     {
         now = Some(put(first));
     }
-    *armed = asks_back;
+    walks.armed = asks_back;
     for ask in asks {
         match ask {
             Reach::Leave => now = None,
@@ -625,7 +731,7 @@ fn walk(
             Reach::Menu => {
                 if let Some(menu) = table.opens_the_menu(&seen) {
                     clicks.on(menu.control, menu.place.center());
-                    *enters = !duel.game_menu;
+                    walks.enters = !duel.game_menu;
                     now = None;
                 }
             }
@@ -747,6 +853,32 @@ pub(super) fn install(app: &mut App) {
             walk.after(super::PadSystems)
                 .after(bevy::picking::PickingSystems::Last),
         );
+}
+
+/// Where a controller begins on the question that stands.
+fn asks(duel: &Duel) -> Option<Begins> {
+    let question = duel.interaction.as_ref().filter(|i| i.is_mine())?;
+    Some(match duel.view.as_ref() {
+        Some(view) => begins(&question.prompt_in(view)),
+        None => begins(&question.prompt()),
+    })
+}
+
+/// The card the cursor goes to as a question about cards comes: the first that
+/// it takes, unless it stands on one already.
+fn first_card(duel: &Duel) -> Option<ObjectId> {
+    let question = duel.interaction.as_ref()?;
+    if asks(duel)? != Begins::Cards || matches!(question.prompt(), Prompt::Priority) {
+        return None;
+    }
+    let takes = |card: &ObjectId| question.is_selectable(*card);
+    if duel.hovered.as_ref().is_some_and(takes) {
+        return None;
+    }
+    crate::input::cursor_grid(duel)
+        .into_iter()
+        .flatten()
+        .find(takes)
 }
 
 /// What the ring can go to in this frame, for the tests.

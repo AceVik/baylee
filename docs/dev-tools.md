@@ -209,6 +209,13 @@ cargo tools platform lower            # after removing places: writes the lower 
 
 What counts and why: `docs/client.md` §"One client on every platform".
 
+`cargo tools platform check` also runs the device seal build script with
+an empty tool path for Linux, Windows, Android, iOS and the browser. Each
+run must leave the output directory empty and emit no link instructions.
+The check reads the non-macOS products already built in Cargo's target
+directory, including the archives in `package`. Pass `--artifact <path>`
+to check an additional non-macOS archive or staging directory.
+
 ## Tower preparation
 
 `cargo tools prints --catalog PATH --cache PATH --output PATH [--fetch]` builds

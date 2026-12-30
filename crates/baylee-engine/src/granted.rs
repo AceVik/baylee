@@ -8,6 +8,7 @@ use baylee_cards_dsl::{SpecialActionCost, SpecialActionTiming};
 use baylee_core::ids::{DamageSourceRef, EffectId, GrantedActionId, PlayerId, TargetRef};
 use baylee_core::mana::ManaColor;
 use smallvec::SmallVec;
+use std::borrow::Cow;
 
 /// One player's independent permission; its effect determines whether it is reusable.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -31,6 +32,22 @@ pub struct EndableEffectGroup {
 }
 
 impl GameState {
+    /// The roll is a rule of the game. It has no stored permission to
+    /// expire, and its cost is determined anew at every priority window.
+    pub(crate) fn granted_action(
+        &self,
+        player: PlayerId,
+        id: GrantedActionId,
+    ) -> Option<Cow<'_, GrantedAction>> {
+        if id == GrantedActionId::PLANAR_ROLL {
+            return crate::planar::roll_action(self, player).map(Cow::Owned);
+        }
+        self.granted_actions
+            .iter()
+            .find(|g| g.player == player && g.offer.id == id)
+            .map(Cow::Borrowed)
+    }
+
     /// Install one permission, giving it a never-reused identity.
     pub(crate) fn grant_action(
         &mut self,
@@ -103,17 +120,13 @@ impl GameState {
 
     /// Pay once and perform the immediate result; failure changes nothing.
     pub(crate) fn take_granted_action(&mut self, player: PlayerId, id: GrantedActionId) -> bool {
-        let Some(action) = self
-            .granted_actions
-            .iter()
-            .find(|g| g.player == player && g.offer.id == id)
-            .cloned()
-        else {
+        let Some(action) = self.granted_action(player, id) else {
             return false;
         };
         if !self.granted_action_payable(&action) {
             return false;
         }
+        let action = action.into_owned();
         match action.offer.cost {
             SpecialActionCost::Life(n) => {
                 self.change_life(
@@ -196,9 +209,7 @@ impl GameState {
             GrantedActionKind::EndContinuousEffects { target } => {
                 self.end_continuous_effect_group(id, target);
             }
-            // Planechase, lane A: `crate::planar` rolls the die. Nothing
-            // offers it yet, and no stored grant ever has this kind.
-            GrantedActionKind::RollPlanarDie => {}
+            GrantedActionKind::RollPlanarDie => crate::planar::paid_roll(self, player),
         }
         true
     }

@@ -222,7 +222,7 @@ fn unwritten(selection: &[String], files: &BTreeMap<String, PathBuf>) -> Vec<Str
 }
 
 fn registered_card_rows(ledger: &ledger::IndexLedger) -> BTreeMap<String, &ledger::LedgerEntry> {
-    baylee_cards::all()
+    baylee_cards::registered()
         .filter_map(|def| ledger.entry_of(def.oracle_id))
         .map(|row| (front_face_slug(&row.name), row))
         .collect()
@@ -353,9 +353,9 @@ impl<'a> CardRenderer<'a> {
                 "{name}: cached printing does not identify this ledger card"
             );
             anyhow::ensure!(
-                card.type_line.as_deref().is_some_and(
-                    |line| !line.is_empty() && !crate::batch::is_non_deck_card_type(line)
-                ),
+                card.type_line
+                    .as_deref()
+                    .is_some_and(|line| crate::batch::admitted_type(&row.set, line)),
                 "{name}: missing or non-deck printed type line"
             );
             crate::printings::require_printed_oracle(&card)?;
@@ -732,7 +732,9 @@ fn check_paper_admissions(
     agent: &ureq::Agent,
     cache: &Path,
 ) -> anyhow::Result<()> {
-    let existing: BTreeSet<&str> = baylee_cards::all().map(|def| def.oracle_id).collect();
+    let existing: BTreeSet<&str> = baylee_cards::registered()
+        .map(|def| def.oracle_id)
+        .collect();
     let ledger = ledger::IndexLedger::from_rows(&baylee_cards_index::ROWS)?;
     let mut paper = None;
     for name in names {

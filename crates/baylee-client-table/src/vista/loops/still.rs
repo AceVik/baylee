@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::io;
 use std::sync::Arc;
 
+use baylee_avif::browser::paint::{caught, copy, is_clean};
 use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, AssetPath, LoadContext, RenderAssetUsages};
 use bevy::prelude::*;
@@ -24,8 +25,6 @@ use web_sys::js_sys::{Array, Promise, Uint8Array};
 use web_sys::{
     Blob, BlobPropertyBag, ColorSpaceConversion, ImageBitmap, ImageBitmapOptions, PremultiplyAlpha,
 };
-
-use super::paint::{caught, copy, is_clean};
 
 /// How the name of such a painting ends. It is an ending of its own, so every
 /// other picture goes to Bevy's loader as before.
@@ -133,7 +132,7 @@ fn copied(
 ) -> Result<Promise, JsValue> {
     let device = device.wgpu_device().as_webgpu().ok_or("no WebGPU device")?;
     let texture = image.texture.as_webgpu().ok_or("no WebGPU texture")?;
-    let size = UVec2::new(picture.width(), picture.height());
+    let size = (picture.width(), picture.height());
     let ((), told) = caught(device, || copy(device, picture, texture, size))?;
     Ok(told)
 }

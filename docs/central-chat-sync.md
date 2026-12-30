@@ -279,7 +279,7 @@ archiving. Already delivered group history may be read after leaving; it creates
 no membership or send permission. Native history and age bounds still apply.
 The browser/native crypto interoperability test uses both actual implementations.
 
-The gateway still owns game chat, public chat, table invitations and
+The gateway still owns game chat, public chat and
 moderation, and its own presence of the friends it still knows. Whether a
 friend is shown at all, and as away, playing or at a table, is Central's
 since 19.11.2026 (`docs/client.md` §"The contact status"), and so is which
@@ -335,6 +335,32 @@ Central currently retains at most 5000 sent messages per account and 5000 delive
 per device, without automatic deletion; full quotas reject new sends. An owner-approved
 retention policy and operational capacity planning remain release prerequisites.
 Account deletion, recovery UI, decks and replays are outside this transport change.
+
+### Inviting a friend to a table
+
+An invitation is a private message since 0.5.5 (`social/invitation.rs`). A game
+gateway keeps no friendships, so its own `POST /social/invites` refuses
+everybody whose friends are Central's; only a client without a Central session
+still asks it. The message's sealed body carries an attachment of the kind
+`table`: the gateway's origin, the table's or draft's id and name, whether the
+friend may join, watch or draft, and whether a password is asked for. Central
+sees a private message like any other.
+
+- It counts only from a friend, in a chat of the two alone, and for ten minutes
+  from when it was written, by the service's clock. After that the line stays
+  and nothing can be pressed. A friend's next invitation replaces the one
+  before. The gateway is never told of it, and saying no tells nobody.
+- Accepting runs the lobby's own join, so the gateway decides who sits down.
+- **The password** travels in the body if the inviter's client knows it, because
+  they set or typed it in this run (`Lobby::key_of`). The friend's client keeps
+  it in memory until the invitation is answered or ten minutes are over. It is
+  taken out before the line is shown, written to the history or archived, on both
+  sides, and such a line keeps no evidence for a report, which would hold the
+  whole body. Where the inviter's client does not know it, the friend is asked.
+- **A table at another gateway** is only named. The address is compared and never
+  dialled. If that gateway is already in the reader's list, the line's menu leads
+  to the list with it marked, and the invitation waits until they are there.
+- A client from before 0.5.5 shows the text `Table invitation · <name>`.
 
 ## Verification
 

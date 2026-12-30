@@ -352,6 +352,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.state.players[first.get() as usize].has_lost() {
             self.state.turn.active = self.next_alive_after(first);
         }
+        if self.state.planar.is_some() {
+            crate::planar::set_starting_plane(&mut self.state);
+        }
         self.begin_turn(true);
         self.awaiting_answer = false;
         self.run_until_choice();

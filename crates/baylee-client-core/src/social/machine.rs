@@ -14,6 +14,7 @@ use baylee_seal::{DeviceSecrets, Entropy, RestKind, at_rest_open, at_rest_seal};
 use central_api::presence::{Activity as Doing, Choice};
 
 use crate::bugreport::refs::{Candidates, CardRef, PlayerRef};
+use crate::i18n::Lang;
 
 use super::commands::Target;
 use super::compose::{ComposeContext, Composer, ComposerKey, ComposerOutcome, LinkedCard};
@@ -21,6 +22,7 @@ use super::contacts::{Contacts, FriendsView, HeldInvite, Invited};
 use super::convs::{Body, ChatLine, ConvId, ConvKind, Conversation, LineKey, LineKind, LineState};
 use super::disk::{ChatDisk, STATE_FILE};
 use super::history::{self, Evidence, Record};
+use super::invitation::{Invitation, STANDS_MS};
 use super::keys::{CachedDevice, ContactKeys, KeyCache, KeyDiff};
 use super::notify::{self, ChatCue, NotifyContext};
 use super::sealing::{self, AHEAD_MS, Decoded, MAX_AGE_MS, OpenFault, SealFault};
@@ -275,6 +277,13 @@ pub struct Social {
     table: Option<TableContext>,
     /// The draft the player waits in, while a friend can be invited to it.
     draft: Option<String>,
+    /// The gateway the player is signed in to, by its origin, and what a friend can
+    /// be invited to there ([`Social::on_offer`]).
+    here: Option<String>,
+    offer: Option<Invitation>,
+    /// What friends' messages invited to in the last ten minutes, with the origin of
+    /// its gateway: [`Contacts::invites`] has those of them that are here.
+    told: Vec<(String, HeldInvite)>,
     /// Who sat at the kept tables, on this device only.
     notes: tables::TableNotes,
     /// Whether a game ran at `table` while this player sat at it.
@@ -429,6 +438,9 @@ impl Social {
             registering: false,
             table: None,
             draft: None,
+            here: None,
+            offer: None,
+            told: Vec::new(),
             notes: tables::TableNotes::default(),
             played_here: false,
             composer: Composer::new(),
@@ -994,7 +1006,7 @@ impl Social {
                 }
             }
             Down::Snapshot(snapshot) => {
-                self.contacts = Contacts::from_snapshot(&snapshot, now_ms);
+                self.contacts.renew(&snapshot, now_ms);
                 self.contacts_heard = true;
                 let live: BTreeSet<String> =
                     snapshot.tables.iter().map(|t| t.conv.clone()).collect();
@@ -1325,6 +1337,7 @@ impl Social {
             self.retry_register_at = None;
             self.register(&mut out);
         }
+        self.told.retain(|(_, held)| held.expires_at > now_ms);
         if !self.contacts.expire_invites(now_ms).is_empty() {
             self.bump();
         }
@@ -1456,15 +1469,15 @@ impl Social {
     }
 
     /// Who wrote the message that raised `toast` and what the toast shows
-    /// of it ([`Body::preview`]): `None` without such a line, once it is
+    /// of it ([`Self::in_short`]): `None` without such a line, once it is
     /// gone from memory, when it is hidden (an ignored sender) or mine.
     #[must_use]
-    pub fn toast_line(&self, toast: &ChatToast) -> Option<(Person, Body)> {
+    pub fn toast_line(&self, toast: &ChatToast, lang: Lang) -> Option<(Person, Body)> {
         let key = toast.line.as_ref()?;
         let line = self.conversation(&key.conv)?.line(&key.id)?;
         match &line.kind {
             LineKind::Message { from, mine, body } if !*mine && !line.hidden => {
-                Some((from.clone(), body.preview()))
+                Some((from.clone(), self.in_short(body, lang)))
             }
             _ => None,
         }
@@ -1595,6 +1608,67 @@ impl Social {
         }
     }
 
+    /// Where the player is signed in, by its origin, and what of theirs there takes a
+    /// friend now. Friends' invites to another gateway wait until the player is there.
+    pub fn on_offer(
+        &mut self,
+        here: Option<String>,
+        offer: Option<Invitation>,
+        now_ms: u64,
+    ) -> Vec<Effect> {
+        let mut out = Vec::new();
+        self.offer = offer;
+        if self.here != here {
+            self.here = here;
+            self.contacts.invites.retain(HeldInvite::gateways);
+            self.told.retain(|(_, held)| held.expires_at > now_ms);
+            for (at, held) in self.told.clone() {
+                if self.here.as_ref() == Some(&at) && self.contacts.is_friend(&held.from.tag) {
+                    self.invite(held, &mut out);
+                }
+            }
+        }
+        self.bump();
+        out
+    }
+
+    /// The gateway a friend's message `id` invites to, while the invite stands and the
+    /// player is signed in elsewhere.
+    #[must_use]
+    pub fn invited_elsewhere(&self, id: &str) -> Option<&str> {
+        let (at, _) = self.told.iter().find(|(_, held)| held.id == id)?;
+        (self.here.as_ref() != Some(at)).then_some(at)
+    }
+
+    /// Whether `to` is at the gateway the player is signed in to.
+    #[must_use]
+    pub fn is_here(&self, to: &Invitation) -> bool {
+        self.here.as_ref() == Some(&to.origin)
+    }
+
+    /// What a line says that is an invitation, in the reader's language: its text is
+    /// English, for a client that knows no invitation.
+    #[must_use]
+    pub fn invitation_line(&self, to: &Invitation, lang: Lang) -> String {
+        if self.is_here(to) {
+            ChatPhrase::InvitationLine.fill(lang, &[&to.name])
+        } else {
+            ChatPhrase::InvitationElsewhere.fill(lang, &[&to.name, to.host()])
+        }
+    }
+
+    /// One short line of `body` ([`Body::preview`]).
+    #[must_use]
+    pub fn in_short(&self, body: &Body, lang: Lang) -> Body {
+        body.invitation().map_or_else(
+            || body.preview(),
+            |to| Body {
+                text: self.invitation_line(to, lang),
+                ..Body::default()
+            },
+        )
+    }
+
     /// The draft last told by [`Self::on_draft`].
     #[must_use]
     pub fn draft(&self) -> Option<&str> {
@@ -1604,6 +1678,9 @@ impl Social {
     /// Whether a friend can be invited to where the player sits.
     #[must_use]
     pub fn has_a_chair_to_offer(&self) -> bool {
+        if self.account_transport {
+            return self.offer.is_some();
+        }
         self.draft.is_some() || self.table.as_ref().is_some_and(|table| !table.watching)
     }
 
