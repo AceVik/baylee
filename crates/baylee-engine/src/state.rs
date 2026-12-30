@@ -59,6 +59,7 @@ mod tests;
 mod turned_face_up;
 pub(crate) mod unspent_mana;
 mod upkeep_history;
+mod variant;
 mod who_says;
 
 pub(crate) use hash::{
@@ -579,6 +580,8 @@ pub struct GameState {
     pub format: FormatId,
     /// Opt-in to CR 810. Ordinary team games keep individual turns.
     two_headed_giant: bool,
+    /// A specialized game's own rules and state, never part of a view.
+    variant: Option<variant::VariantState>,
     /// All game objects.
     pub arena: Arena<GameObject>,
     /// Ordered zone contents.
@@ -777,12 +780,9 @@ pub struct GameState {
     /// Mana values immediately before battlefield departures. Captured by
     /// triggers before this bounded look-back store is cleared.
     pub ltb_mana_values: Vec<(ObjectId, u32)>,
-    /// Trigger-granting continuous effects that ended, most with their source,
-    /// since the last trigger scan (CR 603.10a look-back). Cleared beside
-    /// [`Self::ltb_mana_values`] once `trigger::collect` advances past the batch.
-    pub(crate) ltb_trigger_grants: Vec<crate::trigger::ended_grants::EndedGrant>,
-    /// Where the journal stood when it was last asked which granted triggered
-    /// abilities are still granted: what was in force then stood until there.
+    /// `COMPAT(rules_revision 8)`: the grants of sources that left this batch.
+    pub(crate) ltb_trigger_grants: Vec<crate::effects::ContinuousEffect>,
+    /// The last journal entry before the current instruction.
     pub(crate) grants_held_at: u64,
     /// Who controlled a permanent immediately before it left the
     /// battlefield (CR 603.10a) — what `PlayerRel::ControllerOfEvent`
@@ -999,9 +999,9 @@ pub struct GameState {
     /// Active goad designations on battlefield permanents until the goading
     /// player's next turn (CR 701.15a–d).
     pub goaded: per_turn::PerTurnVec<crate::combat::GoadEntry>,
-    /// The game as an effect ended it: "you win the game" (CR 104.2b) or
-    /// "the game is a draw" (CR 104.4c). The game ends at once (CR 104.1):
-    /// the engine reads this before anything else when it next looks.
+    /// An ending by effect (CR 104.2b, 104.4c) or by the table's own rules.
+    /// The engine reads it before anything else (CR 104.1). Traitor also
+    /// records the driver's final draw here for the public deal.
     pub game_end: Option<crate::win::GameResult>,
     /// The day/night designation (CR 732), if the game has one yet.
     pub day_night: Option<DayNight>,
@@ -1104,6 +1104,9 @@ pub struct GameState {
     /// Continuous-effect groups that can be ended by a linked special action (CR 116.2a).
     pub endable_effect_groups: Vec<crate::granted::EndableEffectGroup>,
     pub(crate) next_granted_action: u64,
+    /// The planes of a Planechase game (CR 901); `None` at every table
+    /// without the mode, which then hashes and plays as it did before.
+    pub planar: Option<Box<crate::planar::Planar>>,
     /// Identity for the next simultaneous damage event.
     pub(crate) next_damage_batch: u64,
     /// Source incarnations before leaving a public rules zone. Pending
@@ -1291,6 +1294,7 @@ impl GameState {
             granted_actions,
             endable_effect_groups,
             next_granted_action,
+            planar,
             next_damage_batch,
             damage_sources,
             source_memory,
@@ -1304,6 +1308,7 @@ impl GameState {
             reanimation_sources,
             colorless_pays_generic_first,
             two_headed_giant,
+            variant,
             rules_revision,
             // The snapshot hash's cache of its own bytes, not state.
             snapshot_memo: _,
@@ -1470,6 +1475,7 @@ impl GameState {
                 "state.next_granted_action",
                 format!("{next_granted_action:?}"),
             ),
+            ("state.planar", format!("{planar:?}")),
             ("state.next_damage_batch", format!("{next_damage_batch:?}")),
             ("state.damage_sources", format!("{damage_sources:?}")),
             ("state.source_memory", format!("{source_memory:?}")),
@@ -1499,6 +1505,9 @@ impl GameState {
             ("state.two_headed_giant", format!("{two_headed_giant}")),
             ("state.rules_revision", format!("{rules_revision}")),
         ]);
+        if let Some(variant) = variant {
+            out.push(("state.variant", format!("{variant:?}")));
+        }
     }
 }
 
@@ -1687,7 +1696,7 @@ impl GameState {
             return 0;
         };
         // CR 810.9: one player's event and history, one shared total.
-        for head in self.heads(player) {
+        for head in std::iter::once(player).chain(self.life_partner(player)) {
             self.players[usize::from(head.get())].life = new;
         }
         self.life_totals_changed();

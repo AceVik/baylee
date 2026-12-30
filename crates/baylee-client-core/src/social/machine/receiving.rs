@@ -335,7 +335,15 @@ impl Social {
         };
         let mentions_me = !mine && body.mentions_tag(&self.me.tag);
         let ignored = self.state.ignored.contains(&from.tag);
-        let evidence = (!mine).then(|| Evidence {
+        let invite = body
+            .invitation()
+            .filter(|_| !mine && !ignored)
+            .and_then(|to| self.told(&from, &conv, to, &header.id, header.ts.min(msg.at), now_ms));
+        // What proves a line to a reader of reports holds all of it, so also the
+        // password of the table it invites to: such a line stands without.
+        let secret = body.invitation().is_some_and(|to| to.key.is_some());
+        let body = body.kept();
+        let evidence = (!mine && !secret).then(|| Evidence {
             sealed: Delivered {
                 hdr: msg.sealed.hdr.clone(),
                 n: msg.sealed.n.clone(),
@@ -403,6 +411,19 @@ impl Social {
                 mention: mentions_me,
             };
             let notify = notify::on_line(kind, muted, ignored, &self.prefs.notices, ctx);
+            if let Some((at, invite)) = invite {
+                // A friend's next message takes the place of the one before.
+                self.told.retain(|(_, held)| held.from.tag != from.tag);
+                self.contacts
+                    .invites
+                    .retain(|held| held.gateways() || held.from.tag != from.tag);
+                self.told.push((at.clone(), invite.clone()));
+                if self.here == Some(at) {
+                    // The invitation is the notice of this line.
+                    self.invite(invite, out);
+                    return Verdict::Shown(kind);
+                }
+            }
             if notify.toast {
                 out.push(Effect::Toast(self.line_toast(
                     &conv,
@@ -419,9 +440,9 @@ impl Social {
         Verdict::Shown(kind)
     }
 
-    /// The toast a line from someone else raises: a mention, a group line,
-    /// or a whisper (with its text, or without when the player keeps it
-    /// quiet).
+    /// The toast a line from someone else raises: a mention, a line of a group,
+    /// the table or the team, or a whisper (with its text, or without when the
+    /// player keeps it quiet).
     fn line_toast(
         &self,
         conv: &ConvId,
@@ -439,6 +460,10 @@ impl Social {
             (ChatPhrase::ToastMention, vec![name])
         } else if let Some(group) = group {
             (ChatPhrase::ToastGroupLine, vec![name, group])
+        } else if let Conv::Table { .. } = conv {
+            (ChatPhrase::ToastTableLine, vec![name])
+        } else if let Conv::Team { .. } = conv {
+            (ChatPhrase::ToastTeamLine, vec![name])
         } else if self.prefs.toast_text {
             (ChatPhrase::ToastWhisper, vec![name, body.preview().text])
         } else {
@@ -539,6 +564,26 @@ impl Social {
                 live && (from == me || c.has_member(from)) && c.has_member(me)
             }),
         }
+    }
+
+    /// The invite a line of `from` stands for, written at `written` on the service's
+    /// clock, and where it leads: a friend's, said to this player alone, and not older
+    /// than an invite gets.
+    fn told(
+        &self,
+        from: &Person,
+        conv: &ConvId,
+        to: &Invitation,
+        id: &str,
+        written: u64,
+        now_ms: u64,
+    ) -> Option<(String, HeldInvite)> {
+        let age = self.service_time(now_ms).saturating_sub(written);
+        let left = STANDS_MS.checked_sub(age).filter(|left| *left > 0)?;
+        (matches!(conv, Conv::Dm { .. }) && self.contacts.is_friend(&from.tag)).then(|| {
+            let held = HeldInvite::told(id.to_owned(), from.clone(), to, now_ms + left);
+            (to.origin.clone(), held)
+        })
     }
 
     pub(super) fn invite(&mut self, invite: HeldInvite, out: &mut Vec<Effect>) {

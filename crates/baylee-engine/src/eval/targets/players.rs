@@ -153,7 +153,11 @@ pub fn target_player_options_from(
         .players
         .iter()
         .filter(|p| {
-            if p.has_lost() || protection.everything.contains(p.id) || (self_only && p.id != you) {
+            if p.has_lost()
+                || state.truce(you, p.id)
+                || protection.everything.contains(p.id)
+                || (self_only && p.id != you)
+            {
                 return false;
             }
             // Shroud stops every chooser, that player included (CR 702.18a).

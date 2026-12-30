@@ -78,6 +78,7 @@ impl Duel {
             stack_selected: None,
             stack_stop_requested: false,
             autopilot: None,
+            keep_reveal_ready: false,
             // ---- forgotten: what was read off the difference between two
             // views. Across a jump there is no difference to read: a life
             // total that moved by five turns is no flash, no cue.
@@ -100,6 +101,7 @@ impl Duel {
             // reveals held up off it (a telling from line 0 reveals nothing).
             log: Default::default(),
             reveals: Default::default(),
+            throws: Default::default(),
             reveal_fold: Default::default(),
             hovered_log: None,
             trigger_sheet: None,
@@ -199,6 +201,7 @@ impl Duel {
             leave_asked: old.leave_asked,
             // ---- kept: facts of this table, not of a moment in it.
             ability_orders_applied: old.ability_orders_applied,
+            setting_in_flight: None,
             searches: {
                 let mut searches = old.searches;
                 searches.let_go();
@@ -219,6 +222,7 @@ impl Duel {
             administrator: old.administrator,
             link_note: old.link_note,
             replay: old.replay,
+            starter_given: old.starter_given,
         };
     }
 }

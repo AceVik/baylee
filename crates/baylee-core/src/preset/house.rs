@@ -147,6 +147,20 @@ pub struct HouseRules {
     /// and all historical presets retain their exact serialization.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub adventure: Vec<super::AdventureStart>,
+    /// The modes this table plays beside its game type, so that a record, a
+    /// watcher and a seat can say them. Omitted without one: every other
+    /// preset and record keeps its bytes. Never at a ranked duel.
+    #[serde(default, skip_serializing_if = "super::TableModes::is_none")]
+    pub modes: super::TableModes,
+    /// The planar deck of a table with [`super::TableModes::planechase`],
+    /// sorted by card and not in playing order: the engine shuffles it. The
+    /// cards themselves and not only their sets, because a later build that
+    /// finished more planes still replays the deck this game was played with.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub planar_deck: Vec<super::DeckEntry>,
+    /// Public rules of a specialized table, absent on every ordinary preset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_type: Option<super::SpecialGameType>,
 }
 
 /// Seconds a seat has to answer one question unless the table says
@@ -429,10 +443,18 @@ pub const RETURN_SECS: u32 = 300;
 ///   ended with that very departure, one shared with its soulbond partner, and
 ///   "triggers an additional time" count still. Before, these were gone when
 ///   the triggers were collected.
+/// - 9 (30.12.2026): putting a card from your hand under your library
+///   stays private unless the instruction calls for a reveal. Rebellious
+///   Captives puts its own counters on itself before earthbending. Charred
+///   Graverobber costs two black mana and three generic mana to escape.
+///   Damage checks distinguish the dealer from the recipient. Survival uses
+///   the last tapped state. Optional triggers can require a target before
+///   the decision on resolution. See the revision list in docs/protocol.md
+///   for the affected cards, choices and other corrected instructions.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
-pub const RULES_REVISION: u16 = 8;
+pub const RULES_REVISION: u16 = 9;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
 const fn is_zero(value: &u16) -> bool {
@@ -473,6 +495,9 @@ impl Default for HouseRules {
             scenario: None,
             idle_guard_seats: Vec::new(),
             adventure: Vec::new(),
+            modes: super::TableModes::default(),
+            planar_deck: Vec::new(),
+            game_type: None,
         }
     }
 }
@@ -503,6 +528,9 @@ impl HouseRules {
                 || guarded.iter().any(|&seat| usize::from(seat) >= seats))
         {
             return Err(super::PresetError::IdleGuard);
+        }
+        if self.ranked_duel && !self.modes.is_none() {
+            return Err(super::PresetError::RankedWithModes);
         }
         Ok(())
     }

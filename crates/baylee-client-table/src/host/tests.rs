@@ -386,6 +386,7 @@ fn a_patch_reaches_the_table_as_the_whole_view_it_leaves() {
 fn printings_that_will_not_place_ask_for_a_whole_view() {
     let frame = Envelope {
         msg: Some(v1::envelope::Msg::GameStatic(v1::GameStaticMsg {
+            shared_list: None,
             game_id: "g".to_string(),
             view_version: baylee_view::VIEW_VERSION,
             statics: Vec::new(),
@@ -550,6 +551,7 @@ fn split_log_frames_sharing_a_seq_fold_into_one_view_message() {
 fn a_table_speaking_a_view_version_this_client_cannot_render_is_refused() {
     let envelope = Envelope {
         msg: Some(v1::envelope::Msg::GameStatic(v1::GameStaticMsg {
+            shared_list: None,
             game_id: "g".to_string(),
             view_version: baylee_view::VIEW_VERSION + 1,
             statics: b"{}".to_vec(),

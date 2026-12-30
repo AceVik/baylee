@@ -7,15 +7,13 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static CHECK1: Filter = Filter::And(&[Filter::InZone(ZoneRef::Battlefield), Filter::Tapped]);
-
 card!(
     index = index::ROOTWISE_SURVIVOR,
     oracle_id = "e42a6880-7ca6-498d-abc9-fb7ccd08b111",
     scryfall_id = "d843c242-088f-4131-9e52-7ee2d0db5e20",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rootwise Survivor",
         mana_cost = mana!("{3}{G}{G}"),
@@ -53,6 +51,6 @@ card!(
             }
         ],
         targets = Some(TargetReq::up_to_one(TargetSpec::Object(&Filter::YOUR_LAND))),
-        condition = Some(Condition::SourceMatches(&CHECK1))
+        condition = Some(Condition::SourceMatches(&Filter::Tapped))
     ),],
 );

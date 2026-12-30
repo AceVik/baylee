@@ -28,6 +28,34 @@ struct Room {
     wanted: Vec<Effect>,
 }
 
+#[test]
+fn same_deck_follows_the_host_and_a_new_list_takes_back_every_ready() {
+    let mut room = Room::new(2);
+    room.sit(HOST, 1).unwrap();
+    room.sit(MIRA, 0).unwrap();
+    let mut setup = baylee_core::preset::RoomSetup::default();
+    setup.modes.same_deck = true;
+    room.tables
+        .configure(room.table, 2, setup, HOST, &mut room.wanted)
+        .unwrap();
+    assert!(room.ready(MIRA).is_err());
+    assert!(room.deck(MIRA, "other").is_err());
+    room.deck(HOST, "first").unwrap();
+    room.read_all();
+    assert!(room.tables.view(MIRA, HOST)[0].shared_deck.is_some());
+    assert!(room.tables.view(999, HOST)[0].shared_deck.is_none());
+    room.ready(MIRA).unwrap();
+    room.ready(HOST).unwrap();
+    assert!(room.view().startable);
+    room.deck(HOST, "second").unwrap();
+    room.read_all();
+    assert!(room.view().chairs.iter().all(|c| !c.ready));
+    room.ready(MIRA).unwrap();
+    room.ready(HOST).unwrap();
+    room.start().unwrap();
+    assert!(room.wanted.iter().any(|effect| matches!(effect, Effect::Say(_, ToTable::Start(start)) if start.chairs[0].deck == start.chairs[1].deck)));
+}
+
 impl Room {
     fn new(chairs: u8) -> Self {
         let (mut tables, mut wanted) = (Tables::default(), Vec::new());
@@ -387,6 +415,42 @@ fn one_judgement_at_a_time_and_only_one_that_still_holds_is_shown() {
     room.hear(answer(second));
     assert!(warned(&room));
     assert_eq!(judge(&mut room), None);
+}
+
+#[test]
+fn star_and_traitor_keep_their_settings_at_the_lan_table() {
+    use baylee_core::preset::SpecialGameType;
+    for kind in [
+        SpecialGameType::Star,
+        SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+    ] {
+        let mut room = Room::settled();
+        let setup = RoomSetup {
+            game_type: Some(kind),
+            ..RoomSetup::default()
+        };
+        room.tables
+            .configure(room.table, 5, setup.clone(), HOST, &mut room.wanted)
+            .unwrap();
+        assert_eq!(room.view().setup.game_type, setup.game_type);
+        assert_eq!(room.view().chairs.len(), 5);
+    }
+}
+
+#[test]
+fn an_unsupported_game_type_is_refused_before_any_chair_changes() {
+    let mut room = Room::settled();
+    let before = room.view();
+    let setup = RoomSetup {
+        game_type: Some(baylee_core::preset::SpecialGameType::Emperor),
+        ..RoomSetup::default()
+    };
+    assert_eq!(
+        room.tables
+            .configure(room.table, 5, setup, HOST, &mut room.wanted),
+        Err(Refusal::GameType)
+    );
+    assert_eq!(room.view(), before);
 }
 
 #[test]

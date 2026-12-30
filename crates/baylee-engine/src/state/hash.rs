@@ -136,6 +136,7 @@ impl GameState {
             granted_actions,
             endable_effect_groups,
             next_granted_action,
+            planar,
             next_damage_batch,
             damage_sources,
             source_memory,
@@ -158,6 +159,7 @@ impl GameState {
             colorless_pays_generic_first: _,
             rules_revision: _,
             two_headed_giant: _,
+            variant,
             // Drained by every pass, before anyone can look.
             token_cleanup: _,
             // This hash's cache of its own bytes, read below.
@@ -270,7 +272,10 @@ impl GameState {
             src.hash(&mut h);
             remembered.as_ref().hash(&mut h);
         }
-        game_end.hash(&mut h);
+        // COMPAT(driver_draw): an agreement or loop left this field empty.
+        // Its copy for the last Traitor view must not change a record's
+        // final hash. Draws by effect or departure still count.
+        game_end.filter(|_| !self.driver_draw()).hash(&mut h);
         format.hash(&mut h);
         starting_player.hash(&mut h);
         per_turn.hash(&mut h);
@@ -378,18 +383,26 @@ impl GameState {
         let events_since = |seq: u64| self.journal.last_seq().saturating_sub(seq);
         if !ltb_trigger_grants.is_empty() {
             h.usize(ltb_trigger_grants.len());
-            for kept in ltb_trigger_grants {
-                hash_effect(&mut h, &kept.effect);
-                // COMPAT(rules_revision 8): below it nothing says how long one
-                // stood.
-                if self.rules_revision >= 8 {
-                    kept.until.map(events_since).hash(&mut h);
-                }
+            for effect in ltb_trigger_grants {
+                hash_effect(&mut h, effect);
             }
         }
-        // COMPAT(rules_revision 8): below it nothing reads it.
-        if self.rules_revision >= 8 && self.may_grant_or_repeat_triggers() {
+        // COMPAT(rules_revision 8): earlier scans did not keep intervals.
+        if self.rules_revision >= 8
+            && (self.may_grant_or_repeat_triggers() || !trigger_rules.departures.is_empty())
+        {
             (692_u16, events_since(*grants_held_at)).hash(&mut h);
+            h.usize(trigger_rules.departures.len());
+            for span in &trigger_rules.departures {
+                events_since(span.after).hash(&mut h);
+                span.until.map(events_since).hash(&mut h);
+                span.rules.hash(&mut h);
+                h.usize(span.grants.len());
+                for grant in &span.grants {
+                    hash_effect(&mut h, &grant.effect);
+                    (grant.grantor, grant.text, &grant.recipients).hash(&mut h);
+                }
+            }
         }
         h.usize(ltb_characteristics.len());
         for (object, was) in ltb_characteristics {
@@ -464,6 +477,15 @@ impl GameState {
         if !owed_tokens.is_empty() {
             h.u16(1383);
             owed_tokens.hash(&mut h);
+        }
+        // A game without planes writes nothing, so its hash is the one it had.
+        if let Some(planar) = planar {
+            h.u16(1384);
+            planar.hash(&mut h);
+        }
+        // COMPAT(game_type): ordinary presets contribute no tag or value.
+        if let Some(variant) = variant {
+            variant.hash_into(&mut h);
         }
         h.finish()
     }
@@ -588,6 +610,7 @@ impl GameState {
         // that differ only in what is shielded are two states.
         hash_shields(&mut h, self, &position);
         hash_granted_actions(&mut h, self, &position);
+        hash_planar(&mut h, self, &position);
         hash_waiting_turn_effects(&mut h, self, &position);
         hash_attack_tap_rules(&mut h, self, &position);
         hash_source_references(&mut h, self, &position);
@@ -600,6 +623,9 @@ impl GameState {
                 h.u32(position(entry.creature.object));
                 entry.goader.hash(&mut h);
             }
+        }
+        if let Some(variant) = &self.variant {
+            variant.hash_into(&mut h);
         }
         h.finish()
     }
@@ -2015,6 +2041,21 @@ fn hash_waiting_turn_effects(
     h.u8(255);
 }
 
+/// The planes as part of the rules-visible situation: which one is face up,
+/// under whom, what the next roll costs and what a planeswalk turns up next.
+/// Nothing without the mode.
+fn hash_planar(h: &mut Hasher, state: &GameState, position: &impl Fn(ObjectId) -> u32) {
+    let Some(planar) = &state.planar else {
+        return;
+    };
+    h.u8(255);
+    h.u16(1384);
+    planar.deck.hash(h);
+    h.u32(planar.face_up.map_or(u32::MAX, position));
+    planar.controller.hash(h);
+    planar.rolls.hash(h);
+}
+
 fn hash_granted_actions(h: &mut Hasher, state: &GameState, position: &impl Fn(ObjectId) -> u32) {
     state.granted_actions.len().hash(h);
     for grant in &state.granted_actions {
@@ -2055,6 +2096,18 @@ fn hash_granted_actions(h: &mut Hasher, state: &GameState, position: &impl Fn(Ob
                 h.u16(535);
                 h.u32(position(target.object));
                 h.u32(target.version);
+            }
+            // Never stored: the roll is offered on the spot. Its tag keeps
+            // the two apart should it ever be.
+            crate::choice::GrantedActionKind::RollPlanarDie => {
+                h.u8(255);
+                h.u16(1385);
+            }
+            crate::choice::GrantedActionKind::RevealTraitor { choice, counter } => {
+                h.u8(255);
+                h.u16(1402);
+                choice.hash(h);
+                counter.hash(h);
             }
         }
     }
@@ -4604,6 +4657,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::HasDealtDamage => {
             h.u8(255);
             h.u16(1102);
+        }
+        F::HasDealtDamageThisTurn => {
+            h.u8(255);
+            h.u16(1600);
         }
         // Lane effects2.
         F::PreparedSpell => {

@@ -8,7 +8,8 @@ use baylee_core::deckrow::PrintChoice;
 use baylee_core::generated::subtypes;
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::preset::{
-    AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatController, SeatSpec,
+    AIProfile, DeckEntry, FormatId, GamePreset, PlanarSet, Planechase, PrintInfo, SeatController,
+    SeatSpec,
 };
 use baylee_core::preset::{Finish, HouseRules};
 use baylee_core::types::{SupertypeSet, TypeSet};
@@ -269,6 +270,14 @@ pub fn from_lines(
         })
         .collect();
     let leaders: Vec<CardIndex> = commanders.iter().map(|card| card.index).collect();
+    if main
+        .iter()
+        .chain(&sideboard)
+        .chain(&commanders)
+        .any(|card| by_index(card.index).is_some_and(crate::is_plane))
+    {
+        return Err("a plane belongs in the shared planar deck".into());
+    }
     if main
         .iter()
         .chain(&sideboard)
@@ -755,6 +764,12 @@ pub enum DevZone {
     /// what a permanent *is*. It is appended rather than replacing, because
     /// CR 903.3 allows more than one and the field is already a list.
     Command,
+    /// [`HouseRules::planar_deck`](baylee_core::preset::HouseRules::planar_deck),
+    /// replaced as a whole by the planes named, and Planechase switched on
+    /// with it. The deck is the table's, so a seat before a name is refused.
+    /// It is shuffled like any planar deck: one name alone is the plane the
+    /// game starts on, and walks to itself.
+    Plane,
 }
 
 /// Deals a hand-written list of cards into one zone of a preset.
@@ -785,8 +800,14 @@ pub enum DevZone {
 /// because a typo that dealt nothing turns "this card does not work" into a
 /// conclusion about the rules.
 pub fn deal_named(preset: &mut GamePreset, spec: &str, zone: DevZone) -> Result<(), String> {
+    let mut planes = Vec::new();
     for wanted in spec.split(';').map(str::trim).filter(|s| !s.is_empty()) {
         let (seat, name) = match wanted.split_once(':') {
+            Some((before, _))
+                if zone == DevZone::Plane && before.trim().parse::<usize>().is_ok() =>
+            {
+                return Err(format!("the planar deck is no seat's: `{wanted}`"));
+            }
             Some((before, after)) if before.trim().parse::<usize>().is_ok() => (
                 before.trim().parse::<usize>().unwrap_or_default(),
                 after.trim(),
@@ -796,13 +817,19 @@ pub fn deal_named(preset: &mut GamePreset, spec: &str, zone: DevZone) -> Result<
         let card = by_name(name)
             .and_then(crate::by_index)
             .or_else(|| {
-                crate::all().find(|def| {
+                crate::registered().find(|def| {
                     def.faces
                         .first()
                         .is_some_and(|face| face.name.eq_ignore_ascii_case(name))
                 })
             })
             .ok_or_else(|| format!("no card named `{name}`"))?;
+        if zone == DevZone::Plane && !card.faces[0].types.contains(TypeSet::PLANE) {
+            return Err(format!("`{name}` is no plane"));
+        }
+        if zone != DevZone::Plane && crate::is_plane(card) {
+            return Err(format!("`{name}` belongs in the shared planar deck"));
+        }
         // The card's **own** printing, and not `PrintRef::new(0)`.
         //
         // Print 0 is whatever the first card of the first decklist happened
@@ -843,10 +870,19 @@ pub fn deal_named(preset: &mut GamePreset, spec: &str, zone: DevZone) -> Result<
             DevZone::Battlefield => chair.starting_battlefield.push(entry),
             DevZone::Hand => chair.starting_hand.get_or_insert_default().push(entry),
             DevZone::Command => chair.commanders.push(entry),
+            DevZone::Plane => planes.push(entry),
         }
+    }
+    if !planes.is_empty() {
+        preset.house_rules.modes.planechase = Some(Planechase {
+            sets: vec![PlanarSet::First2009],
+        });
+        preset.house_rules.planar_deck = planes;
     }
     crate::print_rules::hydrate_reference(preset)
 }
+
+mod modes;
 
 /// Resolves a room's custom start without granting any in-game capabilities.
 /// # Errors
@@ -855,8 +891,20 @@ pub fn apply_room_setup(
     preset: &mut GamePreset,
     setup: &baylee_core::preset::RoomSetup,
 ) -> Result<(), String> {
-    setup.validate(preset.seats.len())?;
+    setup.validate_for_host(preset.seats.len())?;
+    baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())?;
+    if preset.house_rules.game_type.is_some() && preset.house_rules.game_type != setup.game_type {
+        return Err("the game type does not match the table".into());
+    }
+    baylee_core::preset::GameType::validate_room(
+        setup,
+        preset.seats.len(),
+        preset.seats.iter().any(|s| s.team.is_some()),
+    )
+    .map_err(|why| why.to_string())?;
     let mut candidate = preset.clone();
+    candidate.house_rules.game_type.clone_from(&setup.game_type);
+    modes::deal(&mut candidate, &setup.modes)?;
     candidate.house_rules.two_headed_giant = setup.two_headed_giant;
     if setup.two_headed_giant {
         // A house deck with a commander must not silently turn a 30-life
@@ -874,8 +922,12 @@ pub fn apply_room_setup(
     candidate.house_rules.mulligan_free_first = setup.free_mulligans > 0;
     for at in 0..candidate.seats.len() {
         let settings = setup.seats.get(at);
-        candidate.seats[at].starting_life = (!setup.two_headed_giant)
-            .then(|| settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
+        candidate.seats[at].starting_life = (!setup.two_headed_giant
+            && !matches!(
+                setup.game_type,
+                Some(baylee_core::preset::SpecialGameType::Traitor(_))
+            ))
+        .then(|| settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
         if let Some(settings) = settings {
             for (position, line) in settings.permanents.iter().enumerate() {
                 let row = baylee_core::deckrow::parse(&format!("1 {line}"))
@@ -1189,7 +1241,7 @@ mod name_table_tests {
     /// says the same thing in CI; this says it to whoever is working.
     #[test]
     fn the_table_holds_the_whole_pool_and_nothing_else() {
-        assert_eq!(NAMES.len(), crate::count());
+        assert_eq!(NAMES.len(), crate::registered().count());
         // By-value iteration copies the pool-sized array onto the test
         // thread's stack, which overflowed in Linux CI.
         for &(spelling, index) in &NAMES {
@@ -1435,5 +1487,33 @@ mod partner_tests {
         assert_eq!(hand.len(), 2);
         assert_eq!(hand[0].card, fire_ice);
         assert_eq!(hand[1].card, fire_ice);
+    }
+
+    #[test]
+    fn a_special_game_type_never_becomes_an_ordinary_room() {
+        use baylee_core::preset::{RoomSetup, SpecialGameType};
+        let deck = probe_deck(index::FOREST, 1, 40).expect("a deck");
+        let mut preset = preset_for_all(1, &[&deck; 5]);
+        let setup = RoomSetup {
+            game_type: Some(SpecialGameType::Star),
+            ..RoomSetup::default()
+        };
+        apply_room_setup(&mut preset, &setup).unwrap();
+        assert_eq!(preset.house_rules.game_type, setup.game_type);
+        assert!(apply_room_setup(&mut preset, &RoomSetup::default()).is_err());
+    }
+
+    /// The planar deck takes planes alone and is no seat's, and a deal that is
+    /// refused leaves the table without the mode.
+    #[test]
+    fn the_planar_deck_is_dealt_of_planes_and_to_no_seat() {
+        let deck = probe_deck(index::FOREST, 1, 40).expect("a deck");
+        let mut preset = preset_for(1, &deck, &deck);
+        let refused = |preset: &mut GamePreset, spec: &str| {
+            deal_named(preset, spec, DevZone::Plane).expect_err(spec)
+        };
+        assert_eq!(refused(&mut preset, "Forest"), "`Forest` is no plane");
+        assert!(refused(&mut preset, "0:Forest").contains("no seat's"));
+        assert!(preset.house_rules.modes.is_none() && preset.house_rules.planar_deck.is_empty());
     }
 }

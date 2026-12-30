@@ -155,20 +155,26 @@ impl GameState {
     /// The side a seat plays for (CR 102.3).
     #[must_use]
     pub fn side_of(&self, player: PlayerId) -> Side {
+        if let Some(table) = self.traitor_table() {
+            return Side::Team(if table.barons_side(player) { 1 } else { 2 });
+        }
         self.players
             .get(player.get() as usize)
             .and_then(|p| p.team)
             .map_or(Side::Solo(player), Side::Team)
     }
 
-    /// Whether `other` is an opponent of `player` — a different side, which
-    /// in a game with no teams is simply a different seat.
+    /// Whether `other` is an opponent of `player`. In Star a neighbor
+    /// belongs to another side but is neutral.
     ///
     /// Every rule that says "opponent" goes through here. The ones that say
     /// "each other player" (a draw offer, a symmetrical effect) deliberately
     /// do not: a teammate is not an opponent, but they are another player.
     #[must_use]
     pub fn is_opponent(&self, other: PlayerId, player: PlayerId) -> bool {
+        if let Some(variant) = &self.variant {
+            return variant.is_opponent(other, player);
+        }
         other != player && self.side_of(other) != self.side_of(player)
     }
 
@@ -246,7 +252,12 @@ impl GameState {
                     return false;
                 }
                 crate::eval::players_for_source(who, self, effect.controller, effect.source)
-                    .is_some_and(|players| self.affected_head(player, &players))
+                    .is_some_and(|players| {
+                        self.affected_head(player, &players)
+                            || self
+                                .shared_baron(player)
+                                .is_some_and(|baron| players.contains(&baron))
+                    })
             })
     }
 

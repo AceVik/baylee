@@ -20,6 +20,9 @@ use serde::{Deserialize, Serialize};
 /// The public table, for a spectator.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct SpectatorView {
+    /// Public facts for a specialized table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<crate::TableFacts>,
     /// Monotonic per game, as a seat's view.
     pub seq: u64,
     /// Turn number.
@@ -99,6 +102,8 @@ impl SpectatorView {
     #[must_use]
     pub fn into_player_view(self, perspective: PlayerId) -> PlayerView {
         PlayerView {
+            table: self.table,
+            my_role: None,
             decision_player: None,
             controlled_hands: Vec::new(),
             damage_sources: Vec::new(),

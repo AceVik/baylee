@@ -61,6 +61,11 @@ pub fn from_proto(msg: &v1::GamePresetMsg) -> Result<GamePreset, String> {
         scenario: None,
         idle_guard_seats: Vec::new(),
         adventure: Vec::new(),
+        // The transport's preset names no mode: a table with modes reaches
+        // its engine as the gateway's own preset.
+        modes: baylee_core::preset::TableModes::default(),
+        planar_deck: Vec::new(),
+        game_type: None,
         mulligan_free_first: h.mulligan_free_first,
         free_mulligans: h.free_mulligans.map(|n| u8::try_from(n).unwrap_or(u8::MAX)),
         starting_counters: h

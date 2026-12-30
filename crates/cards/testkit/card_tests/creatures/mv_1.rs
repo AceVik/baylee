@@ -232,6 +232,7 @@ mod tree_monkey;
 mod tundra_wolves;
 mod urborg_skeleton;
 mod vebulid;
+mod veteran_survivor;
 mod vigilant_martyr;
 mod viridian_acolyte;
 mod wall_of_hope;

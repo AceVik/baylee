@@ -2258,6 +2258,14 @@ fn counterable_targets(state: &GameState, res: &Resolution) -> smallvec::SmallVe
 
 /// Shared countering door; the caller resolves targeting or event identity first.
 pub(super) fn counter_ability(state: &mut GameState, res: &mut Resolution, target: ObjectId) {
+    remove_countered_ability(state, target, Some(res));
+}
+
+pub(super) fn remove_countered_ability(
+    state: &mut GameState,
+    target: ObjectId,
+    resolution: Option<&mut Resolution>,
+) {
     let Some(object) = state.object(target).filter(|object| {
         object.zone == crate::zone::Zone::Stack
             && object.kind == ObjectKind::AbilityOnStack
@@ -2268,7 +2276,7 @@ pub(super) fn counter_ability(state: &mut GameState, res: &mut Resolution, targe
     };
     // What the ability recorded as it went on the stack, which a later move of
     // its source does not rewrite; the live object only where it recorded none.
-    res.countered_source = object.ability.and_then(|ability| {
+    let source = object.ability.and_then(|ability| {
         state
             .recorded_ability_source(target)
             .or_else(|| state.source_identity(ability.source))
@@ -2280,6 +2288,9 @@ pub(super) fn counter_ability(state: &mut GameState, res: &mut Resolution, targe
     state.remember_damage_source(target);
     state.zones.remove(target, ZoneLocation::Stack);
     let _ = state.arena.remove(target);
+    if let Some(res) = resolution {
+        res.countered_source = source;
+    }
 }
 
 fn begin_put_targets_in_library(

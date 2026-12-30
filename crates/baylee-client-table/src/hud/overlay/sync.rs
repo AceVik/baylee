@@ -10,6 +10,7 @@ type Lettering<'w> = (
     Option<Res<'w, UiScale>>,
     crate::pad::InHand<'w>,
     Option<Res<'w, crate::pad::reach::Reached>>,
+    Option<Res<'w, crate::pad::glance::Looked>>,
 );
 
 /// The cards of the hand and the rows of the stack the question standing in
@@ -45,7 +46,7 @@ pub fn sync_overlay(
     windows: Query<&Window>,
     // With the font's own asset, which the text faces are fitted by: in one
     // parameter, because the system is at its limit of sixteen.
-    (fonts, font_assets, ui, hand, reached): Lettering,
+    (fonts, font_assets, ui, hand, reached, looked): Lettering,
     settings: Res<crate::settings::ClientSettings>,
     prefs: Res<crate::prefs::Prefs>,
     texts: Res<crate::cardtext::CardTexts>,
@@ -119,7 +120,17 @@ pub fn sync_overlay(
     // that cannot hear you makes every other line on the bar moot.
     let link_note = duel.link_note.filter(|_| !over);
     let answering = reached.is_some_and(|reached| reached.at_the_answers());
-    let hovered = duel.hovered.filter(|_| !over && !answering);
+    // The card the cursor stands on, which is lit.
+    let lit = duel.hovered.filter(|_| !over && !answering);
+    // And the card that is held up. A controller's focus always stands
+    // somewhere, so its picture comes only when it is wanted (`pad::glance`).
+    let looks = looked.and_then(|looked| looked.0).filter(|_| !over);
+    let by_pad = hand.signs();
+    let hovered = if by_pad.is_some() {
+        looks.map(|looks| looks.at.card)
+    } else {
+        lit
+    };
     let secret = Secret::of(&duel, hovered);
     let held =
         duel.hovered_log.is_none() && hovered.is_some_and(|id| motion.touch.reading.held(id));
@@ -195,7 +206,8 @@ pub fn sync_overlay(
         && revision.prompt == prompt
         && revision.error == error
         && revision.link_note == link_note
-        && revision.hovered == hovered
+        && revision.hovered == lit
+        && revision.looks == (by_pad.is_some(), looks)
         && revision.secret == secret
         && revision.reading_by_touch == held
         && revision.mana_preview == duel.mana_preview
@@ -231,7 +243,8 @@ pub fn sync_overlay(
     revision.prompt.clone_from(&prompt);
     revision.error.clone_from(&error);
     revision.link_note = link_note;
-    revision.hovered = hovered;
+    revision.hovered = lit;
+    revision.looks = (by_pad.is_some(), looks);
     revision.secret = secret;
     revision.reading_by_touch = held;
     revision.mana_preview.clone_from(&duel.mana_preview);
@@ -479,7 +492,7 @@ pub fn sync_overlay(
                 board,
                 view,
                 statics,
-                hovered,
+                lit,
                 &selected,
                 &selectable,
                 duel.armed.as_ref(),
@@ -555,6 +568,10 @@ pub fn sync_overlay(
                     Some(crate::HoverSpot::Point(point)) => PreviewAt::Pointer(point),
                     None => at,
                 }
+            } else if by_pad.is_some()
+                && let Some(looks) = looks
+            {
+                PreviewAt::Resting(looks.at.place, looks.held)
             } else {
                 at
             };
@@ -641,9 +658,23 @@ pub fn sync_overlay(
             let has_back =
                 pictured.is_some_and(|card| baylee_cards::sides::has_back_image(card.index));
             let reverse = far_face(key, has_back);
-            // No button of a controller turns the card.
-            let turn = super::preview_keys::turn(reading, reverse.is_some() || held)
-                .filter(|_| hand.signs().is_none());
+            // No button of a controller turns the card, and one of them keeps
+            // its picture open.
+            let keeps = by_pad.zip(looks).map(|(signs, looks)| {
+                let says = if looks.held {
+                    Phrase::PicturePutsAway
+                } else {
+                    Phrase::PictureKeeps
+                };
+                (crate::pad::reads(signs), says)
+            });
+            let turn = match &keeps {
+                Some((_, says)) => Some(*says),
+                None => super::preview_keys::turn(reading, reverse.is_some() || held),
+            };
+            // As large as under a finger where the whole table is drawn small.
+            let on_a_phone = crate::hud::sheet_edges(window).1 < HAND_ZONE_H;
+            let large = held || keeps.is_some() && on_a_phone;
             let guidance = hovered
                 .and_then(|id| super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y));
             // What only an administrator's preview says: the others see a blank.
@@ -651,7 +682,7 @@ pub fn sync_overlay(
                 .filter(|secret| secret.face_down)
                 .map(|_| Phrase::CardFaceDown);
             let hint_h =
-                super::preview_keys::hint_height(turn, held) + super::preview_keys::room(note);
+                super::preview_keys::hint_height(turn, large) + super::preview_keys::room(note);
             let keys_h = hint_h + guidance.as_ref().map_or(0.0, super::mana::Guidance::height);
             let impact = hovered
                 .filter(|_| !over && duel.hovered_log.is_none() && duel.is_my_turn_to_act())
@@ -707,6 +738,8 @@ pub fn sync_overlay(
                 room.as_window()
             } else if held {
                 super::preview::rail::reading_space(window, keep_out, plate.is_some())
+            } else if let Some(looks) = by_pad.and(looks) {
+                super::hand::resting_space(window, keep_out, looks.held)
             } else {
                 window
             };
@@ -912,7 +945,12 @@ pub fn sync_overlay(
                         // middle of a sentence.
                         PreviewResize,
                         Node {
-                            display: if held { Display::None } else { Display::Flex },
+                            // Nothing but a mouse takes hold of it.
+                            display: if held || by_pad.is_some() {
+                                Display::None
+                            } else {
+                                Display::Flex
+                            },
                             position_type: PositionType::Absolute,
                             right: px(4.0 + slip_over),
                             bottom: px(4.0 + slip_h + impact_h + keys_h - hint_h),
@@ -1148,8 +1186,15 @@ pub fn sync_overlay(
                 commands.entity(tooltip).add_child(note);
             }
             if let Some(turn) = turn {
-                let hint =
-                    super::preview_keys::spawn(&mut commands, &fonts, lang, card_box.x, turn, held);
+                let hint = super::preview_keys::spawn(
+                    &mut commands,
+                    &fonts,
+                    lang,
+                    card_box.x,
+                    turn,
+                    large,
+                    keeps.as_ref().map(|(sign, _)| sign.as_str()),
+                );
                 commands.entity(tooltip).add_child(hint);
             }
             crate::hud::add_child_if_alive(&mut commands, root, tooltip);
@@ -1473,7 +1518,7 @@ pub fn sync_overlay(
             statics,
             (duel.reader(), duel.watching),
             &super::stack::Picks {
-                hovered,
+                hovered: lit,
                 selected: &selected,
                 selectable: &selectable,
             },

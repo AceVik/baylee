@@ -387,6 +387,8 @@ impl Narrator {
         let mut text = String::new();
         let headline = table.headline(request);
         let _ = writeln!(text, "{}", table.header(request, stops_summary));
+        table.game_type(&mut text);
+        board::modes(&table, &mut text);
         if request.view.two_headed_giant() {
             text.push_str("Two-Headed Giant. Teammates share life, poison, turns and priority. Each spends their own mana and plays their own cards. The lower-numbered teammate declares combat for both heads.\n");
         }
@@ -749,6 +751,7 @@ pub fn prefix(context: &GameContext, deck_text: DeckText) -> String {
             context.teams.get(seat).copied().flatten(),
         ) {
             (Some(a), Some(b)) if a == b => "your teammate",
+            _ if context.sides_in_play => "another player",
             _ => "an opponent",
         };
         seat_line(&mut out, seat, side);
@@ -757,6 +760,9 @@ pub fn prefix(context: &GameContext, deck_text: DeckText) -> String {
         let _ = writeln!(out, "The table gives each decision {secs} seconds.");
     }
     let deck = &context.deck;
+    if context.same_deck {
+        out.push_str("Everyone plays the same public list below. Each player shuffles their own copy independently.\n");
+    }
     let cards: u32 = deck
         .main
         .iter()
@@ -944,6 +950,9 @@ impl<'a> Table<'a> {
         if a == b {
             return true;
         }
+        if let Some(table) = self.view.table {
+            return table.roles.is_some() && !table.opponents(a, b);
+        }
         let side = |p: PlayerId| {
             self.context
                 .teams
@@ -952,6 +961,49 @@ impl<'a> Table<'a> {
                 .flatten()
         };
         matches!((side(a), side(b)), (Some(x), Some(y)) if x == y)
+    }
+
+    fn game_type(&self, text: &mut String) {
+        let Some(table) = self.view.table else { return };
+        let me = self.view.seat;
+        if let Some(roles) = table.roles {
+            let _ = writeln!(
+                text,
+                "Traitor. Baron {}. Truce rounds left: {}. During the truce neither side may attack or target the other side or its permanents.",
+                Self::player_id(roles.baron),
+                roles.truce
+            );
+            if let Some(role) = self.view.my_role {
+                let _ = writeln!(text, "Your private role: {role:?}.");
+            }
+            if let Some(player) = roles.revealed {
+                let _ = writeln!(
+                    text,
+                    "Revealed Traitor: {}. All other non-Barons are Peasants.",
+                    Self::player_id(player)
+                );
+                if roles.shared {
+                    text.push_str("The Baron and Traitor share life and may block for each other. They take separate turns.\n");
+                } else {
+                    text.push_str("No shared life. A Traitor forced to reveal after the Baron's death fights alone.\n");
+                }
+            } else {
+                text.push_str("The hidden Traitor plays on the Peasants' side until revealing, but wins with the Baron. At instant speed the Traitor may reveal and destroy one nonland permanent or counter one spell or ability. Choose a reveal action from the menu. Nobody can respond. The Baron's death forces a reveal without the action.\n");
+            }
+        } else {
+            text.push_str(
+                "Star. Eliminate both opposite players to win. Your neighbours are neutral.\n",
+            );
+        }
+        let enemies = self
+            .view
+            .seats
+            .iter()
+            .map(|seat| seat.player)
+            .filter(|p| table.opponents(me, *p))
+            .map(Self::player_id)
+            .collect::<Vec<_>>();
+        let _ = writeln!(text, "Your opponents: {}.", enemies.join(", "));
     }
 
     /// An object's name as the view shows it, wherever it is. An ability

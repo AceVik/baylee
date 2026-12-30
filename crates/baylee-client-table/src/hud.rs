@@ -951,6 +951,8 @@ pub struct HudRevision {
     /// Cursor position and choice selection — they change without a new
     /// snapshot (hover is per-frame, selection never leaves the client).
     hovered: Option<ObjectId>,
+    /// The card whose picture a controller has up, and whether one is in hand.
+    looks: (bool, Option<crate::pad::glance::Looks>),
     /// What the hovered card is, where only an administrator is shown it.
     secret: Option<overlay::Secret>,
     /// A touch hold can take over the same card from a keyboard or mouse.
@@ -1971,6 +1973,7 @@ pub use ledge::{
 pub(crate) use ledge::{PHONE_DOORS, PHONE_FLOOR};
 pub use ledge::{Weight as ButtonWeight, answer_sized};
 pub use lostbanner::{place_lost_banner, spawn_lost_banner, tick_lost_banner};
+pub(crate) use overlay::PreviewBounds;
 pub use overlay::answer_button;
 #[cfg(test)]
 pub(crate) use overlay::lit_by_the_question;

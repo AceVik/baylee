@@ -191,6 +191,8 @@ impl Binding {
             self.paused_at = None;
         }
         let context = Arc::new(GameContext {
+            same_deck: self.setup.same_deck(),
+            sides_in_play: view.table.is_some(),
             game_id: self.id.table.to_string(),
             seat: view.seat,
             seats: u8::try_from(statics.seats.len()).unwrap_or_default(),

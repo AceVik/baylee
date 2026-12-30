@@ -90,6 +90,12 @@ pub trait Mind: Send + Sync {
     /// socket reconnect does not call this. Implementations must not block.
     fn end_game(&self, _game: &str, _seat: u8) {}
 
+    /// Whether what this mind reports goes no further than its reports
+    /// file (a profile's `"send_reports": false`).
+    fn reports_stay_here(&self) -> bool {
+        false
+    }
+
     /// The rules or engine errors the mind reported at this game's seat
     /// since the bridge last asked ([`crate::reports`]): a language model's
     /// own words, which the bridge sends as the game's bug report. Asked
@@ -138,6 +144,10 @@ impl<M: Mind + ?Sized> Mind for Arc<M> {
         (**self).reports(game, seat)
     }
 
+    fn reports_stay_here(&self) -> bool {
+        (**self).reports_stay_here()
+    }
+
     fn ready(&self) -> Readiness<'_> {
         (**self).ready()
     }
@@ -162,6 +172,10 @@ impl<M: Mind + ?Sized> Mind for Box<M> {
 
     fn reports(&self, game: &str, seat: u8) -> Vec<crate::reports::Filed> {
         (**self).reports(game, seat)
+    }
+
+    fn reports_stay_here(&self) -> bool {
+        (**self).reports_stay_here()
     }
 
     fn ready(&self) -> Readiness<'_> {
@@ -376,6 +390,11 @@ impl Disclosure {
 /// What a seat knows before the first card is drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameContext {
+    /// The registered deck is public and every chair has its own copy.
+    pub same_deck: bool,
+    /// The game type decides who opposes whom (Star, Traitor), and that can
+    /// change: each question says it, the stable first part does not.
+    pub sides_in_play: bool,
     /// The table's id, as the host names it to every seat. The bridge's own:
     /// it keys the seat's state, and nothing a mind reads carries it (no
     /// prompt, no directory name, no session label).

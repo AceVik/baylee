@@ -1,29 +1,22 @@
 //! Move each batch to the render thread without extracting an Image clone.
 //! The GPU texture and its bindings stay in place until the handle expires.
 
-mod compute;
+// PLATFORM(browser): a page starts no process that decodes, and its browser hands
+// over pictures instead of pixels.
+#[cfg_attr(target_arch = "wasm32", path = "upload/page.rs")]
+mod way;
+pub(super) use way::{Frame, MAX_STREAMS, Stream};
 
-use super::{Clip, FRAME_PIXELS, Frame, MAX_STREAMS};
+use super::{Clip, FRAME_PIXELS};
 use bevy::{
     prelude::*,
     render::{
         ExtractSchedule, GpuResourceAppExt, MainWorld, RenderApp,
-        render_asset::RenderAssets,
-        render_resource::{
-            TexelCopyBufferLayout, TextureDescriptor, TextureDimension, TextureFormat,
-            TextureUsages,
-        },
-        renderer::{
-            RenderAdapter, RenderAdapterInfo, RenderContext, RenderDevice, RenderGraph,
-            RenderGraphSystems, RenderQueue,
-        },
-        texture::GpuImage,
+        render_resource::{TextureDescriptor, TextureDimension, TextureFormat},
+        renderer::{RenderGraph, RenderGraphSystems},
     },
 };
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::{Arc, atomic::AtomicBool};
 
 #[cfg(feature = "dev-control")]
 use super::probe::Probe;
@@ -54,7 +47,7 @@ impl Target {
             && texture.sample_count == 1
             && texture.mip_level_count == 1
             && texture.format == TextureFormat::Rgba8UnormSrgb
-            && texture.usage.contains(TextureUsages::COPY_DST)
+            && texture.usage.contains(way::USAGE)
     }
 
     pub(super) fn restore(&self, images: &mut Assets<Image>) {
@@ -96,19 +89,13 @@ impl Uploads {
         };
         // Sizes come from a verified, bounded poster, never from the child.
         let pixels = target.size.x * target.size.y;
-        let rgba_bytes = pixels as usize * 4;
-        let valid = frame
-            .packed
-            .map_or(frame.data.len() == rgba_bytes, |planes| {
-                planes.matches(target.size.x, target.size.y, frame.data.len())
-            });
         if !self.room_for(pixels)
-            || !valid
+            || !frame.is_of(target.size)
             || !target.matches(&poster.texture_descriptor)
             || poster
                 .data
                 .as_ref()
-                .is_none_or(|data| data.len() != rgba_bytes)
+                .is_none_or(|data| data.len() != pixels as usize * 4)
             || self.jobs.iter().any(|job| job.target.id == target.id)
         {
             return false;
@@ -135,106 +122,6 @@ fn extract(mut main: ResMut<MainWorld>, mut ready: ResMut<Uploads>) {
     std::mem::swap(&mut *ready, &mut *pending);
 }
 
-/// Bevy re-initialises this resource after device loss. The shared flag only
-/// selects a wire representation. No GPU objects cross the thread boundary.
-#[derive(Resource)]
-struct Accelerator(Option<compute::Kernel>);
-
-impl FromWorld for Accelerator {
-    fn from_world(world: &mut World) -> Self {
-        let available = !crate::gpu::is_software(world.resource::<RenderAdapterInfo>().device_type)
-            && world
-                .resource::<RenderAdapter>()
-                .get_downlevel_capabilities()
-                .flags
-                .contains(wgpu::DownlevelFlags::COMPUTE_SHADERS);
-        let kernel = if available {
-            compute::Kernel::new(world.resource::<RenderDevice>().wgpu_device())
-        } else {
-            None
-        };
-        world
-            .resource::<Uploads>()
-            .gpu
-            .store(kernel.is_some(), Ordering::Relaxed);
-        Self(kernel)
-    }
-}
-
-fn write(
-    mut ready: ResMut<Uploads>,
-    images: Res<RenderAssets<GpuImage>>,
-    queue: Res<RenderQueue>,
-    device: Res<RenderDevice>,
-    mut context: RenderContext,
-    mut accelerator: ResMut<Accelerator>,
-) {
-    let mut batch = compute::Batch::default();
-    for job in &ready.jobs {
-        let target = &job.target;
-        let Some(gpu) = images.get(target.id) else {
-            // The texture may still be waiting for Bevy's asset budget.
-            // The next due frame will try it again without building a queue.
-            continue;
-        };
-        if !target.matches(&gpu.texture_descriptor) {
-            continue;
-        }
-        if let Some(planes) = job.frame.packed {
-            batch.push(&gpu.texture, planes, &job.frame.data);
-            continue;
-        }
-        // Queue writes accept tight row pitches even for odd-width posters.
-        // wgpu copies the data before returning, so it is safe to recycle.
-        queue.write_texture(
-            gpu.texture.as_image_copy(),
-            &job.frame.data,
-            TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(target.size.x * 4),
-                rows_per_image: Some(target.size.y),
-            },
-            gpu.texture_descriptor.size,
-        );
-        #[cfg(feature = "dev-control")]
-        if let Some(probe) = &target.probe {
-            probe.record(&job.frame.data);
-        }
-    }
-    if let Some(kernel) = &mut accelerator.0 {
-        if batch.is_empty() {
-            kernel.idle();
-        } else if kernel
-            .convert(
-                device.wgpu_device(),
-                &queue,
-                context.command_encoder(),
-                &batch,
-            )
-            .is_none()
-        {
-            // Drop this batch and any packed frame in flight. All workers
-            // resume as RGBA on the same timeline, without blocking render.
-            ready.gpu.store(false, Ordering::Relaxed);
-            accelerator.0 = None;
-            warn!("Cosmetic compute disabled. Continuing with worker conversion.");
-        } else {
-            #[cfg(feature = "dev-control")]
-            for job in &ready.jobs {
-                if job.frame.packed.is_some()
-                    && let Some(probe) = &job.target.probe
-                    && images
-                        .get(job.target.id)
-                        .is_some_and(|gpu| job.target.matches(&gpu.texture_descriptor))
-                {
-                    probe.record(&job.frame.data);
-                }
-            }
-        }
-    }
-    ready.clear();
-}
-
 pub(super) fn install(app: &mut App) -> bool {
     let Some(render) = app.get_sub_app_mut(RenderApp) else {
         // Headless clients have no reason to open a decoder.
@@ -246,9 +133,9 @@ pub(super) fn install(app: &mut App) -> bool {
             gpu: uploads.gpu.clone(),
             ..default()
         })
-        .init_gpu_resource::<Accelerator>()
+        .init_gpu_resource::<way::Accelerator>()
         .add_systems(ExtractSchedule, extract)
-        .add_systems(RenderGraph, write.in_set(RenderGraphSystems::Begin));
+        .add_systems(RenderGraph, way::write.in_set(RenderGraphSystems::Begin));
     app.insert_resource(uploads);
     true
 }
@@ -256,7 +143,7 @@ pub(super) fn install(app: &mut App) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::ecs::system::RunSystemOnce;
+    use bevy::{ecs::system::RunSystemOnce, render::render_resource::TextureUsages};
     use std::time::Duration;
 
     fn pixel(id: AssetId<Image>) -> Target {

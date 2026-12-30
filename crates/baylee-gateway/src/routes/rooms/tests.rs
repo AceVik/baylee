@@ -2,6 +2,20 @@
 
 use super::*;
 
+#[test]
+fn create_cannot_drop_a_special_game_type_before_configuration() {
+    for body in [
+        r#"{"game_type":"Star","seats":5}"#,
+        r#"{"mode":"ai","setup":{"game_type":"Star"}}"#,
+    ] {
+        let error = serde_json::from_str::<CreateGameBody>(body).err().unwrap();
+        assert!(error.to_string().contains("game type"));
+    }
+    assert!(
+        serde_json::from_str::<CreateGameBody>(r#"{"mode":"open","seats":5,"extra":true}"#).is_ok()
+    );
+}
+
 fn waiting(lobby: &mut lobby::Lobby, id: &str, host: &str, state: LobbyState) {
     let mut game = LobbyGame::blank(id.into(), 0);
     game.host = Some(host.into());

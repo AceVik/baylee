@@ -160,3 +160,8 @@ fn rooting_kavu_declined_or_left_graveyard_before_resolution_does_not_shuffle() 
     );
     assert_eq!(library_size(&e2, P0), lib_before2);
 }
+
+#[test]
+fn rooting_kavu_must_be_available_to_exile() {
+    exile_after_death(rooting_kavu());
+}

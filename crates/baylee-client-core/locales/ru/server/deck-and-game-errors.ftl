@@ -3,6 +3,7 @@ DeckTooLarge = колода слишком велика
 EmptyCardPool = пустой набор карт
 EverySeatIsOnTheSameTeam = все места в одной команде; для игры нужны хотя бы две стороны
 GameAlreadyStarted = игра уже началась
+UnsupportedGameType = Этот хост не поддерживает такой тип игры.
 HashingFailed = ошибка хеширования
 HouseDeckMissing = встроенная колода отсутствует
 InvalidCardCount14UnlimitedFor = неверное количество карт (1–4, для базовых земель не ограничено)

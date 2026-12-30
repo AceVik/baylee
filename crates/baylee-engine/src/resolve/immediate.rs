@@ -300,17 +300,7 @@ pub(super) fn exec_immediate(
         // game ends at once (CR 104.1), which the engine reads before
         // anything else (`Engine::game_result`). The first ending stands.
         Effect::WinGame => {
-            if !state.has_left(you) && !sba::player_cant_win(state, you) && state.game_end.is_none()
-            {
-                let winner = match state.side_of(you) {
-                    crate::state::Side::Team(team) => crate::win::Victor::Team(team),
-                    crate::state::Side::Solo(player) => crate::win::Victor::Player(player),
-                };
-                state.game_end = Some(crate::win::GameResult {
-                    winner: Some(winner),
-                    reason: crate::win::EndReason::EffectWin,
-                });
-            }
+            state.win_by_effect(you);
             None
         }
         // CR 104.4c.
@@ -4898,6 +4888,7 @@ pub(super) fn exec_immediate(
         | Effect::SacrificeChosenByOpponent { .. }
         | Effect::ReorderTopLibrary { .. }
         | Effect::TopToBottomInAnyOrder { .. }
+        | Effect::ChaosOfRevealedPlanes { .. }
         | Effect::ReorderTopLibraryOf { .. }
         | Effect::AddManaUnlessAnyPlayerPays { .. }
         | Effect::AddMana { .. }
@@ -4920,6 +4911,10 @@ pub(super) fn exec_immediate(
         | Effect::AnyPlayerMayPayCost { .. }
         | Effect::PayLifeOrEnterTapped { .. } => {
             unreachable!("choice ops dispatch to exec_choice")
+        }
+        Effect::Planeswalk => {
+            crate::planar::planeswalk(state);
+            None
         }
         Effect::TargetPlayersCreaturesDontUntapNextUntap => {
             for player in players_of(PlayerRel::TargetPlayerOrController, state, you, res) {

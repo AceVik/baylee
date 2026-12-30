@@ -731,6 +731,7 @@ fn watching_uses_the_gallery_and_returns_to_the_live_adventure_visit() {
                 accept(&listener),
                 |request: &tungstenite::handshake::server::Request, reply| {
                     let path = baylee_protocol::watch_socket_path(&game, "adventure-fixture");
+                    let path = baylee_protocol::with_game_types(&path);
                     assert_eq!(request.uri(), path.as_str());
                     assert!(!request.headers().contains_key("Authorization"));
                     Ok(reply)

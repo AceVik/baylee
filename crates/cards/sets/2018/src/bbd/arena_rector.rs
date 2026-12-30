@@ -13,7 +13,7 @@ card!(
     oracle_id = "6a23963c-21dc-4d21-8d28-5abad7f859a1",
     scryfall_id = "60a24826-55fc-4b1b-98bf-3204ad852765",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arena Rector",
         mana_cost = mana!("{3}{W}"),

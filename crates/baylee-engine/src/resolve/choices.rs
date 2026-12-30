@@ -1443,6 +1443,9 @@ pub(super) fn exec_choice(
                 prompt: ArrangePrompt::Order,
             })
         }
+        Effect::ChaosOfRevealedPlanes { count } => {
+            super::planes2009::chaos_of_revealed_planes(state, res, count)
+        }
         Effect::OptionalBasicLandSearchFor { player } => {
             let player = players_of(player, state, you, res).first().copied()?;
             if !search::allowed(state, res, player, player) {

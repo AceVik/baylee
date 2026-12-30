@@ -1,17 +1,19 @@
 //! Event cosmetics are scoped to the current participant. Ranked never opens
 //! the host origin, while an ordinary guest uses only the original home seat.
-pub(super) mod cache;
+// PLATFORM(browser): a page's one thread may not wait, and has no disk.
+#[cfg_attr(target_arch = "wasm32", path = "advent_table/page.rs")]
+mod way;
+pub(super) use way::{cache, load_asset};
 
 use super::{
     LobbyState,
     advent::{DecodeCasual, ForgetMatch, LoadScoped},
     central,
-    manage::Administrators,
     ranked::native::RankedSocket,
 };
 use crate::{DuelPhase, event_cosmetics::MatchLooks, net::SeatTicket};
 use baylee_account::{
-    Error, Eyes, GatewayHttp,
+    Error,
     advent::{self, AssetMeta, AssetScope, Equipment, Id, Kind, SeatLooks},
 };
 use bevy::{ecs::system::SystemParam, prelude::*};
@@ -25,65 +27,8 @@ use std::{
     time::Duration,
 };
 use uuid::Uuid;
+use way::Pass;
 use web_time::Instant;
-use zeroize::Zeroizing;
-
-// Always run on a media worker. Probe real frames once, before requesting
-// any artwork. Only the resulting codec preference leaves this process.
-fn prefer_hevc() -> bool {
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        baylee_avif::preferred_backend() == baylee_avif::Backend::HardwareHevc
-    }
-    // Mobile inventory displays the primary poster.
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    false
-}
-
-/// Run beside the frames. Each page occupies a single account-worker job so
-/// presence, gameplay and chat can run between pages even on a slow connection.
-pub(super) async fn load_asset(
-    account: &central::Handle,
-    scope: AssetScope,
-    meta: &AssetMeta,
-    cancelled: &AtomicBool,
-) -> Result<(AssetMeta, Vec<u8>), Error> {
-    // Loading the independent media approval list may block. Do this on
-    // the image thread before scheduling anything on the account worker.
-    crate::media::refreshed().await;
-    account.cosmetics.selected(
-        scope,
-        meta,
-        !matches!(scope, AssetScope::Calendar { .. }) && prefer_hevc(),
-        || !cancelled.load(Ordering::Acquire) && account.is_active(),
-        |request| account.call(async move |a| a.advent(request).await),
-    )
-}
-
-/// What opens the table's looks at its gateway.
-#[derive(Clone)]
-enum Pass {
-    /// The seat of whoever plays there.
-    Seat(Arc<GatewayHttp>, Zeroizing<String>),
-    /// The session of an administrator who follows the game, renewed meanwhile.
-    Follows(Administrators),
-}
-
-impl Pass {
-    fn read<T>(
-        &self,
-        ask: impl FnOnce(&GatewayHttp, Eyes<'_>) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        match self {
-            Self::Seat(http, bearer) => ask(http, Eyes::Seat(bearer.as_str())),
-            Self::Follows(session) => {
-                let session = (session.0)().ok_or(Error::Unavailable)?;
-                let (http, eyes) = session.eyes();
-                ask(http, eyes)
-            }
-        }
-    }
-}
 
 #[derive(Resource)]
 pub(super) struct HomeSeat {
@@ -98,37 +43,12 @@ impl HomeSeat {
         self.origin == origin
             && self.epoch == epoch
             && self.game == game
-            && matches!(&self.pass, Pass::Seat(_, held) if held.as_str() == bearer)
+            && self.pass.is_seat(bearer)
     }
 
     /// Whether an administrator follows `game` with it.
     fn follows(&self, origin: &str, epoch: u64, game: Uuid) -> bool {
-        self.origin == origin
-            && self.epoch == epoch
-            && self.game == game
-            && matches!(&self.pass, Pass::Follows(_))
-    }
-
-    /// The looks of the table of `ticket`, which an administrator follows.
-    fn followed(ticket: &SeatTicket, epoch: u64, session: Administrators) -> Option<Self> {
-        Some(Self {
-            pass: Pass::Follows(session),
-            origin: ticket.gateway.clone(),
-            epoch,
-            game: Uuid::parse_str(&ticket.game_id).ok()?,
-        })
-    }
-
-    /// The same once the session behind the followed game is at hand: the
-    /// administration leaves it as a resource ([`Administrators`]).
-    pub(super) fn follow(commands: &mut Commands, ticket: &SeatTicket, epoch: u64) {
-        let ticket = ticket.clone();
-        commands.queue(move |world: &mut World| {
-            let session = world.get_resource::<Administrators>().cloned();
-            if let Some(home) = session.and_then(|of| Self::followed(&ticket, epoch, of)) {
-                world.insert_resource(home);
-            }
-        });
+        self.origin == origin && self.epoch == epoch && self.game == game && self.pass.follows()
     }
 
     pub(super) fn from_ticket(ticket: &SeatTicket, epoch: u64) -> Option<Self> {
@@ -144,17 +64,11 @@ impl HomeSeat {
         {
             return None;
         }
-        let http = if ticket.gateway.starts_with("https://") {
-            GatewayHttp::live(&ticket.gateway)
-        } else {
-            GatewayHttp::development(&ticket.gateway)
-        }
-        .ok()?;
         Some(Self {
+            pass: Pass::seat(ticket)?,
             origin: ticket.gateway.clone(),
             epoch,
             game,
-            pass: Pass::Seat(Arc::new(http), Zeroizing::new(ticket.seat_token.clone())),
         })
     }
 }
@@ -195,52 +109,6 @@ enum Reply {
     Unapproved(Box<Slot>),
 }
 type Answer = Result<Reply, Error>;
-
-fn home_art(
-    pass: &Pass,
-    origin: &str,
-    cache: &cache::Cache,
-    game: Uuid,
-    slot @ (seat, kind, asset): Slot,
-    active: &AtomicBool,
-) -> Answer {
-    let current = || active.load(Ordering::Acquire);
-    if !current() {
-        return Err(Error::Conflict);
-    }
-    // This worker also serves guests with no account or local media cache.
-    bevy::tasks::block_on(crate::media::refreshed());
-    if !current() {
-        return Err(Error::Conflict);
-    }
-    let rendition = if prefer_hevc()
-        && let Some((primary, variant)) =
-            pass.read(|http, eyes| http.advent_table_variants(game, eyes, (seat, kind)))?
-    {
-        cache::select(&asset, primary, variant)?
-    } else {
-        asset
-    };
-    if !crate::media::approved(&rendition.digest) {
-        // The design is unavailable. Leave the default appearance in place
-        // without resetting every other authorized seat on this table.
-        return Ok(Reply::Unapproved(Box::new(slot)));
-    }
-    let bytes = cache.home(origin, &rendition, current, |cached| {
-        pass.read(|http, eyes| {
-            let slot = (seat, kind);
-            if rendition == asset {
-                http.advent_table_asset_if_changed(game, eyes, slot, &asset, cached, current)
-            } else {
-                http.advent_table_variant_if_changed(game, eyes, slot, &rendition, cached, current)
-            }
-        })
-    })?;
-    Ok(Reply::File {
-        selection: Box::new((slot, rendition)),
-        bytes,
-    })
-}
 
 #[derive(Resource, Default)]
 struct Bridge {
@@ -447,21 +315,20 @@ impl Bridge {
                 } else {
                     self.queue.pop_front()
                 };
-                std::thread::Builder::new()
-                    .name("event-table-art".into())
-                    .spawn(move || {
-                        let result = match slot {
-                            None => pass
-                                .read(|http, eyes| http.advent_table_looks(game, eyes))
-                                .map(|seats| Reply::Looks {
-                                    seats: Box::new(seats),
-                                    presented: false,
-                                }),
-                            Some(slot) => home_art(&pass, &origin, &cache, game, slot, &active),
-                        };
-                        let _ = send.send(result);
-                    })
-                    .is_ok()
+                crate::beside::run("event-table-art", async move || {
+                    let result = match slot {
+                        None => way::looks(&pass, &origin, game)
+                            .await
+                            .map(|seats| Reply::Looks {
+                                seats: Box::new(seats),
+                                presented: false,
+                            }),
+                        Some(slot) => {
+                            way::home_art(&pass, &origin, &cache, game, slot, &active).await
+                        }
+                    };
+                    let _ = send.send(result);
+                })
             }
         };
         if sent {
@@ -530,10 +397,7 @@ fn poll(
         };
         bridge.inbox = None;
         // A seat has the socket of its ranked match, or its own secret.
-        let followed = ranked.is_none()
-            && home
-                .as_ref()
-                .is_none_or(|home| matches!(home.pass, Pass::Follows(_)));
+        let followed = ranked.is_none() && home.as_ref().is_none_or(|home| home.pass.follows());
         bridge.apply(scope, result, followed, &mut out, now);
     }
     bridge.dispatch(
@@ -553,7 +417,7 @@ pub(super) fn install(app: &mut App) {
 }
 fn clear_home(mut commands: Commands) {
     commands.remove_resource::<HomeSeat>();
-    commands.remove_resource::<Administrators>();
+    way::leave(&mut commands);
 }
 
 #[cfg(test)]
@@ -635,34 +499,5 @@ mod tests {
                 assert_eq!(asked(&mut bridge, 605), 1);
             })
             .unwrap();
-    }
-
-    /// A followed table is dressed with the administrator's session, which no
-    /// seat's secret stands in for, and only while there is one.
-    #[test]
-    fn a_followed_table_is_dressed_with_the_administrators_session() {
-        let game = Uuid::now_v7();
-        let ticket = SeatTicket {
-            gateway: "http://127.0.0.1:49134".into(),
-            game_id: game.to_string(),
-            seat: PlayerId::new(0),
-            seat_token: String::new(),
-            watch: true,
-        };
-        let mut world = World::new();
-        HomeSeat::follow(&mut world.commands(), &ticket, 4);
-        world.flush();
-        assert!(!world.contains_resource::<HomeSeat>(), "nobody administers");
-        world.insert_resource(Administrators(Arc::new(|| None)));
-        HomeSeat::follow(&mut world.commands(), &ticket, 4);
-        world.flush();
-        let home = world.resource::<HomeSeat>();
-        assert!(home.follows(&ticket.gateway, 4, game));
-        assert!(!home.follows("http://127.0.0.1:49135", 4, game));
-        assert!(!home.follows(&ticket.gateway, 5, game));
-        assert!(!home.follows(&ticket.gateway, 4, Uuid::now_v7()));
-        assert!(!home.matches(&ticket.gateway, 4, game, ""));
-        let read = home.pass.read(|_, _| Ok(()));
-        assert!(matches!(read, Err(Error::Unavailable)), "no session yet");
     }
 }

@@ -18,7 +18,8 @@ use baylee_engine::choice::{
 use baylee_view::PlayerView;
 
 use super::PadButton::{
-    BumperRight as NEXT, Down as D, Left, Menu, North as Y, Right as R, South as A, Up as U,
+    BumperRight as NEXT, Down as D, Left, Menu, North as Y, Right as R, South as A,
+    TriggerLeft as TAKEN_UP, Up as U,
 };
 use super::whole::whole;
 use super::*;
@@ -35,7 +36,7 @@ const fn obj(slot: u32) -> ObjectId {
 }
 
 /// Two creatures on either side, and three cards in hand.
-fn board() -> ViewBuilder {
+pub(super) fn board() -> ViewBuilder {
     ViewBuilder::new(2)
         .with_hand(vec![("One", 1, 1), ("Two", 2, 2), ("Three", 3, 3)])
         .with_battlefield(0, [10, 11].map(|slot| token(slot, 0, "Bear", 2, 2)))
@@ -45,6 +46,14 @@ fn board() -> ViewBuilder {
 /// Asked at a table on which nothing is special.
 fn plain(pending: Pending) -> Asked {
     Asked(board().build(), pending)
+}
+
+/// Asked while the player looks at two cards of a library.
+fn looked_at(pending: Pending) -> Asked {
+    let mut view = board().build();
+    view.looking_at = [10, 11].map(|slot| token(slot, 0, "Bear", 2, 2)).to_vec();
+    view.battlefield.retain(|card| card.controller != ME);
+    Asked(view, pending)
 }
 
 fn cards(options: Vec<ObjectId>, min: u8) -> Pending {
@@ -232,9 +241,15 @@ macro_rules! answered {
         fn $name() {
             answers(stringify!($name), &$buttons, $asked);
         })*
+        /// Every question of the list, with its name.
+        fn every_question() -> Vec<(&'static str, Asked)> {
+            vec![$((stringify!($name), $asked)),*]
+        }
     };
 }
 
+// `TAKEN_UP` takes the controller in hand and does nothing else, so what is pressed
+// next takes what the focus began on.
 answered! {
     priority: Prompt::Priority, [Y], plain(Pending::Priority {
         player: ME,
@@ -250,18 +265,18 @@ answered! {
         player: ME,
         count: 1,
     });
-    attack: Prompt::DeclareAttackers, [U, U, A, Y], plain(attackers());
-    block: Prompt::DeclareBlockers { .. }, [U, U, A, Y], plain(blockers());
+    attack: Prompt::DeclareAttackers, [TAKEN_UP, A, Y], plain(attackers());
+    block: Prompt::DeclareBlockers { .. }, [TAKEN_UP, A, Y], plain(blockers());
     discard: Prompt::Discard { .. }, [R, A, Y], plain(Pending::DiscardChoice {
         player: ME,
         count: 1,
     });
-    legend: Prompt::LegendRule, [U, U, A, Y], plain(Pending::LegendChoice {
+    legend: Prompt::LegendRule, [TAKEN_UP, A, Y], plain(Pending::LegendChoice {
         player: ME,
         options: vec![obj(10), obj(11)],
     });
-    choose_cards: Prompt::ChooseCards { .. }, [U, U, A, Y], plain(cards(vec![obj(10), obj(20)], 1));
-    targets: Prompt::ChooseTargets { .. }, [U, U, U, A, Y], plain(Pending::ChooseTargets {
+    choose_cards: Prompt::ChooseCards { .. }, [TAKEN_UP, A, Y], plain(cards(vec![obj(10), obj(20)], 1));
+    targets: Prompt::ChooseTargets { .. }, [TAKEN_UP, A, Y], plain(Pending::ChooseTargets {
         player: ME,
         options: vec![obj(20), obj(21)],
         player_options: vec![THEM],
@@ -269,7 +284,7 @@ answered! {
         max: 1,
         reason: TargetPrompt::Targets,
     });
-    reselect: Prompt::Reselect(_), [U, U, A, Y], {
+    reselect: Prompt::Reselect(_), [TAKEN_UP, A, Y], {
         let (PoolQuestion { view, pending, .. }, _) = reselect_questions().remove(0);
         Asked(view, pending)
     };
@@ -328,7 +343,7 @@ answered! {
         piles: vec![vec![obj(10)], vec![obj(11)]],
         label: None,
     });
-    arrange: Prompt::Arrange { .. }, [Y], plain(Pending::Arrange {
+    arrange: Prompt::Arrange { .. }, [Y], looked_at(Pending::Arrange {
         player: ME,
         cards: vec![obj(10), obj(11)],
         piles: vec![ArrangePile::all_of(ArrangePlace::LibraryTop, 2)],
@@ -368,7 +383,7 @@ answered! {
         |prompt| matches!(prompt, Prompt::LuckOffer { .. }),
     ));
     face_down: Prompt::FaceDownPile { .. }, [R, A, Y], pile("Fortune's Favor", true);
-    take_pile: Prompt::TakePile(_), [R, A, Y], pile("Fact or Fiction", false);
+    take_pile: Prompt::TakePile(_), [R, A], pile("Fact or Fiction", false);
     replace_destruction: Prompt::ReplaceDestruction { .. }, [R, A], plain(yes_no(
         YesNoPrompt::UseDamageClearingReplacement { permanent: obj(10) },
         Some(AbilityRef::new(CardIndex::new(1), AbilityRef::SYNTHETIC)),
@@ -386,6 +401,53 @@ answered! {
     attack_instead: Prompt::AttackInstead, [U, U, U, A, Y], what_it_attacks();
     commander: Prompt::ReturningCommander, [R, A], returning_commander();
     may_do: Prompt::YesNo { .. }, [R, A], plain(yes_no(YesNoPrompt::Generic, None));
+}
+
+/// What a player sees of a question that has just come: where the focus is, and
+/// which button takes what it stands on.
+fn at_first_sight(Asked(view, pending): Asked) -> (String, Vec<&'static str>) {
+    let mut duel = Duel {
+        statics: Some(statics(60)),
+        ..Duel::default()
+    };
+    duel.receive_view(view);
+    let mut bench = whole(duel);
+    // It is in hand before the question comes.
+    bench.plays(&[PadButton::East]);
+    bench.asks(pending);
+    let signs = bench.buttons();
+    let focus = bench.reads().map(|words| format!("ring on {words}"));
+    let duel = bench.app.world().resource::<Duel>();
+    let question = duel.interaction.as_ref().expect("asked");
+    let card = duel.hovered.map(|card| format!("cursor on {card:?}"));
+    let row = question.chosen_index().map(|row| format!("row {row}"));
+    let focus = focus.or(card).or(row);
+    (focus.unwrap_or_else(|| "nothing".to_string()), signs)
+}
+
+/// As a question comes, the player sees what the focus stands on and the button
+/// that takes it, with nothing pressed first.
+#[test]
+fn every_question_shows_its_focus_and_the_button_that_takes_it() {
+    let bare: Vec<String> = every_question()
+        .into_iter()
+        .filter_map(|(name, asked)| {
+            let (focus, signs) = at_first_sight(asked);
+            println!("AUDIT {name}: {focus} | {signs:?}");
+            let shows = match name {
+                // Passing and a number need no focus: the button is on them. A
+                // card's name can only be sent once one is chosen.
+                "priority" | "number" | "card_name" => signs.contains(&"send"),
+                // What is put in order is sent with the other button.
+                "arrange" => signs.contains(&"accept") && signs.contains(&"send"),
+                // Nothing is divided yet, so nothing can be sent.
+                "prevention" => focus != "nothing",
+                _ => focus != "nothing" && !signs.is_empty(),
+            };
+            (!shows).then(|| format!("{name}: {focus} {signs:?}"))
+        })
+        .collect();
+    assert!(bare.is_empty(), "{bare:#?}");
 }
 
 /// A dialog opened by a question, under a controller: Back puts it aside with

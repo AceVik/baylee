@@ -14,6 +14,38 @@ use std::fmt::Write as _;
 /// counted.
 const ZONE_NAMES: usize = 12;
 
+/// Keep the plane above the board even on a delta wake. The command
+/// zone supplies its printed text to the usual first-sight list.
+pub(super) fn modes(table: &Table<'_>, out: &mut String) {
+    let view = table.view;
+    if let Some(plane) = view
+        .command
+        .iter()
+        .flatten()
+        .find(|o| o.types.contains(TypeSet::PLANE))
+    {
+        let _ = writeln!(
+            out,
+            "Planechase. The plane is {}. {} controls its abilities, including chaos.",
+            plane.name,
+            Table::player_id(plane.controller)
+        );
+    }
+    if view.turn <= 1
+        && !view.seats.is_empty()
+        && view.seats.iter().all(|seat| {
+            baylee_cards::decks::basic_lands().iter().all(|land| {
+                view.battlefield_of(seat.player)
+                    .any(|o| o.card.is_some_and(|c| Some(c.index) == *land))
+            })
+        })
+    {
+        out.push_str(
+            "Each player has all five basic lands in play. They do not use up your land play.\n",
+        );
+    }
+}
+
 /// One line per seat: life, library, hand, graveyard, pool, commanders.
 pub(super) fn seats(table: &Table<'_>, out: &mut String) {
     let view = table.view;
@@ -25,6 +57,11 @@ pub(super) fn seats(table: &Table<'_>, out: &mut String) {
             format!("You ({})", Table::player_id(p))
         } else if table.ally(p) {
             format!("{} (teammate)", Table::player_id(p))
+        } else if view
+            .table
+            .is_some_and(|facts| !facts.opponents(table.me(), p))
+        {
+            format!("{} (neutral)", Table::player_id(p))
         } else {
             format!("{} (opponent)", Table::player_id(p))
         };
@@ -754,6 +791,13 @@ pub(super) fn trigger_line(
         })
         .unwrap_or_else(|| "an ability whose source is gone".to_string());
     let mut line = format!("{} {name}", tag(row.handle));
+    // The trigger id orders the ability. The source id tells two copies
+    // apart, but only while the seat can see that source by this name.
+    if let StackItem::Ability { source, .. } = row.item
+        && table.name(source).as_deref() == Some(name.as_str())
+    {
+        let _ = write!(line, " {}", tag(source));
+    }
     if let Some(sentence) = ability_sentence(row.item) {
         let _ = write!(line, ": \"{sentence}\"");
     }
@@ -781,7 +825,11 @@ pub(super) fn trigger_line(
     if let Some(first) = rows.iter().find(|other| other.twin == row.twin)
         && first.handle != row.handle
     {
-        let _ = write!(line, " · the same as {}", tag(first.handle));
+        let _ = write!(
+            line,
+            " · separate trigger with the same effect as {}",
+            tag(first.handle)
+        );
     }
     line
 }

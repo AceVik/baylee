@@ -10,6 +10,22 @@ fn answer() -> Vec<u8> {
 }
 
 #[test]
+fn limited_products_require_an_explicit_offer_from_this_gateway() {
+    let mut shelf = SetShelf::default();
+    assert!(shelf.answered(&answer()));
+    assert!(shelf.offers(ProductKind::Sealed));
+    assert!(shelf.offers(ProductKind::Chaos));
+    let mut before: serde_json::Value = serde_json::from_slice(&answer()).unwrap();
+    before.as_object_mut().unwrap().remove("products");
+    assert!(shelf.answered(&serde_json::to_vec(&before).unwrap()));
+    assert!(!shelf.offers(ProductKind::Sealed));
+    assert!(!shelf.offers(ProductKind::Chaos));
+    shelf.older_gateway();
+    assert!(!shelf.offers(ProductKind::Sealed));
+    assert!(!shelf.offers(ProductKind::Chaos));
+}
+
+#[test]
 fn a_gateway_with_a_list_opens_real_boosters_and_an_older_one_what_it_knows() {
     let mut shelf = SetShelf::default();
     assert!(shelf.is_empty());

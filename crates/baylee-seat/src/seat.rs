@@ -824,7 +824,9 @@ impl SeatCore {
                 } else {
                     FormatId::Freeform
                 },
-                deck: self.deck.clone(),
+                same_deck: self.memory.shared_deck().is_some(),
+                sides_in_play: view.table.is_some(),
+                deck: self.memory.shared_deck().unwrap_or(&self.deck).clone(),
                 decision_secs: statics.decision_secs,
             }));
         }
@@ -1401,6 +1403,7 @@ impl SeatCore {
         // time and nothing new to say: only what the model thought about
         // goes into the AI log.
         if by == By::Mind
+            && current.view.table.is_none_or(|t| t.roles.is_none())
             && let Some(answer) = answer.filter(|a| !a.model_time.is_zero())
             && let Some(said) = Self::reasoning(answer.note.as_deref(), answer.thinking.as_deref())
         {

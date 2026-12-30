@@ -1,5 +1,7 @@
 use super::*;
 
+mod game_types;
+
 #[test]
 fn adventure_openings_are_optional_and_bounded_to_their_own_freeform_seats() {
     let old = serde_json::to_value(HouseRules::default()).unwrap();
@@ -943,4 +945,131 @@ fn ranked_gives_one_free_mulligan_and_still_admits_the_rules_before_it() {
         .is_ranked()
     );
     assert!(!HouseRules::for_a_table().is_ranked());
+}
+
+/// A table without modes says nothing about them anywhere: a room, a preset
+/// and with it a record's header are the bytes they were before the field
+/// existed. Written down here, so that a field which starts to be written
+/// always is seen.
+#[test]
+fn modes_absent_write_no_byte() {
+    assert_eq!(
+        serde_json::to_string(&RoomSetup::default()).unwrap(),
+        r#"{"starting_life":40,"free_mulligans":1,"seats":[]}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&HouseRules::default()).unwrap(),
+        concat!(
+            r#"{"mulligan_free_first":true,"free_mulligans":null,"starting_counters":[],"#,
+            r#""loop_policy":"RunOnceThenBreak","decision_timeout_secs":180,"#,
+            r#""reconnect_window_secs":60,"starting_player":null,"#,
+            r#""auto_discard_empty_optional_triggers":true,"timing_normalization":true,"#,
+            r#""takebacks":false,"time_extension_votes":true}"#,
+        )
+    );
+    for rules in [HouseRules::new_table(), HouseRules::ranked()] {
+        let json = serde_json::to_value(&rules).unwrap();
+        assert!(json.get("modes").is_none() && json.get("planar_deck").is_none());
+        assert_eq!(serde_json::from_value::<HouseRules>(json).unwrap(), rules);
+    }
+}
+
+/// The modes of a table that plays all of them, and its preset with a deck
+/// of `cards` planes.
+fn with_modes(cards: u32) -> GamePreset {
+    let mut game = preset(2, 1, 0);
+    game.house_rules.modes = TableModes {
+        planechase: Some(Planechase {
+            sets: vec![PlanarSet::First2009],
+        }),
+        five_lands: true,
+        same_deck: false,
+    };
+    game.house_rules.planar_deck = (0..cards)
+        .map(|card| DeckEntry {
+            card: CardIndex::new(card),
+            print: PrintRef::new(0),
+            rule_print: None,
+            choices: crate::card_metadata::DeckChoices::default(),
+        })
+        .collect();
+    game
+}
+
+/// The rating of a ranked duel compares like with like, so it plays no mode,
+/// each of them alone included.
+#[test]
+fn a_ranked_duel_with_a_mode_is_refused() {
+    let lands = TableModes {
+        five_lands: true,
+        ..TableModes::default()
+    };
+    for (modes, planar_deck) in [
+        (lands, Vec::new()),
+        (
+            with_modes(1).house_rules.modes,
+            with_modes(1).house_rules.planar_deck,
+        ),
+    ] {
+        let mut game = preset(2, 1, 0);
+        game.house_rules = HouseRules {
+            modes,
+            planar_deck,
+            ..HouseRules::ranked()
+        };
+        assert_eq!(game.validate(), Err(PresetError::RankedWithModes));
+        assert!(!game.house_rules.is_ranked());
+        game.house_rules.ranked_duel = false;
+        game.validate().unwrap();
+    }
+}
+
+/// The planar deck and the mode come together, and the deck's print
+/// references are the game's own: a client indexes its print table with them.
+#[test]
+fn a_planar_deck_belongs_to_the_mode_and_to_the_game_s_prints() {
+    with_modes(3).validate().unwrap();
+    let mut stray = with_modes(1);
+    stray.house_rules.modes.planechase = None;
+    let mut unprinted = with_modes(1);
+    unprinted.house_rules.planar_deck[0].print = PrintRef::new(u16::MAX);
+    let mut newer = with_modes(1);
+    newer.house_rules.modes.planechase = Some(Planechase {
+        sets: vec![PlanarSet::Unknown],
+    });
+    let crowded = with_modes(u32::try_from(MAX_PLANAR_DECK).unwrap() + 1);
+    for game in [with_modes(0), stray, unprinted, newer, crowded] {
+        assert_eq!(game.validate(), Err(PresetError::Modes));
+    }
+    let said = serde_json::to_string(&with_modes(2)).unwrap();
+    assert_eq!(
+        serde_json::from_str::<GamePreset>(&said).unwrap(),
+        with_modes(2)
+    );
+}
+
+/// A room says its modes, a set of a newer build is still a row of the table
+/// list, and no room names the cards of a planar deck: there is no field for
+/// them.
+#[test]
+fn a_room_says_its_modes_and_no_planar_deck() {
+    let read = |modes: &str| {
+        serde_json::from_str::<RoomSetup>(&format!(r#"{{"starting_life":20,"modes":{modes}}}"#))
+            .unwrap()
+    };
+    let both = read(r#"{"planechase":{"sets":["First2009"]},"five_lands":true}"#);
+    assert_eq!(both.modes, with_modes(0).house_rules.modes);
+    both.validate(2).unwrap();
+    assert_eq!(read(&serde_json::to_string(&both.modes).unwrap()), both);
+    for refused in [
+        r#"{"planechase":{}}"#,
+        r#"{"planechase":{"sets":["First2009","First2009"]}}"#,
+        r#"{"planechase":{"sets":["Later2030"]}}"#,
+    ] {
+        assert!(read(refused).validate(2).is_err(), "{refused}");
+    }
+    let newer =
+        read(r#"{"archenemy":{"schemes":20},"planechase":{"sets":["First2009"],"deck":[1]}}"#);
+    let said = serde_json::to_string(&newer.modes).unwrap();
+    assert_eq!(said, r#"{"planechase":{"sets":["First2009"]}}"#);
 }

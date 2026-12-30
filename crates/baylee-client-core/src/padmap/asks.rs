@@ -38,6 +38,8 @@ pub const fn begins(prompt: &Prompt) -> Begins {
         | Prompt::LegendRule
         | Prompt::ChooseCards { .. }
         | Prompt::ChooseTargets { .. }
+        | Prompt::FaceDownPile { .. }
+        | Prompt::AttackInstead
         | Prompt::Reselect(_) => Begins::Cards,
         Prompt::ChooseManaAbility { .. }
         | Prompt::ChooseDamageSource { .. }
@@ -58,13 +60,11 @@ pub const fn begins(prompt: &Prompt) -> Begins {
         | Prompt::CastMode { .. }
         | Prompt::CostChoice
         | Prompt::LuckOffer { .. }
-        | Prompt::FaceDownPile { .. }
         | Prompt::TakePile(_)
         | Prompt::ReplaceDestruction { .. }
         | Prompt::UnspentMana { .. }
         | Prompt::MayDoWithCounters { .. }
         | Prompt::MayPay { .. }
-        | Prompt::AttackInstead
         | Prompt::ReturningCommander
         | Prompt::YesNo { .. } => Begins::Controls,
     }

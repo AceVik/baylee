@@ -293,9 +293,9 @@ pub enum ChooseMove {
     /// [`super::Effect::ReturnLinkedToHand`] finds it when the source leaves
     /// (CR 607.2a). Appended to preserve replay identities.
     ExileLinked,
-    /// Put the object(s) on the bottom of their owner's library in any order
-    /// chosen by the resolving controller (`Pending::Arrange` when two or more
-    /// cards go to one library). Appended to preserve replay identities.
+    /// Put the cards on the bottom of their owner's library in any order.
+    /// For [`super::Effect::ChooseCardEx`] the chooser orders cards still
+    /// in the library. Their owner orders cards coming from another zone.
     BottomOfLibraryChosenOrder,
     /// Put the object(s) on the bottom of their owner's library in a random
     /// order. Appended to preserve replay identities.
@@ -322,8 +322,10 @@ pub enum PeekPickDest {
     /// Exile chosen card(s).
     Exile,
     // Lane zones2 (appended to preserve replay identities).
-    /// Exile chosen card(s) face down (CR 406.3). With `min_pick: u8::MAX`
-    /// and `Filter::Any` every inspected card goes and nothing is asked.
+    /// Exile the chosen cards face down (CR 406.3). When the source can
+    /// be identified, the same source finds them through `LinkedExile`.
+    /// With `min_pick: u8::MAX` and `Filter::Any` every inspected card goes
+    /// and nothing is asked.
     ExileFaceDown {
         /// Who looks at the card(s) and may go on looking for as long as they
         /// stay exiled; `None`: nobody sees them.

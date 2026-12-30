@@ -22,7 +22,7 @@ card!(
     scryfall_id = "d96a5a00-22a7-4a7b-a7e2-5c055a8384ba",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "The Lady of Otaria",
         mana_cost = mana!("{3}{R}{G}"),
@@ -47,8 +47,8 @@ card!(
         &[Effect::PeekAndReveal {
             library: PlayerRel::You,
             count: Amount::Fixed(4),
-            reveal_all: false,
-            reveal_chosen: true,
+            reveal_all: true,
+            reveal_chosen: false,
             filter: &DIG3,
             min_pick: 0,
             max_pick: u8::MAX,

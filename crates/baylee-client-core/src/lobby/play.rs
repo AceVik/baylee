@@ -5,7 +5,7 @@
 
 use super::{GameMode, GameSummary, Lobby, LobbyRequest, SeatKind};
 use crate::i18n::{Lang, Phrase};
-use baylee_core::preset::{LoopPolicy, RoomSeatSetup, RoomSetup, TableFormat};
+use baylee_core::preset::{LoopPolicy, RoomSeatSetup, RoomSetup, TableFormat, TableModes};
 use serde::Deserialize;
 
 /// One clock a room may be opened at, as `GET /auth/config` lists them.
@@ -391,6 +391,8 @@ pub(crate) fn format_of<'a>(
     match setup.format {
         TableFormat::Mixed => Some(MIXED),
         TableFormat::Host => host.or_else(|| {
+            // Planechase, lane D: `modes.five_lands` says it, here and in
+            // `room_as_draft`.
             let lands =
                 !setup.seats.is_empty() && setup.seats.iter().all(|s| s.permanents.len() == 5);
             (setup.starting_life == 20 && chairs == 2 && !lands).then_some(DUEL)
@@ -640,6 +642,8 @@ impl Template {
 /// and [`super::Field::RoomPassword`], so they type like every field).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TableDraft {
+    /// Settings preserved when the host reopens a Star or Traitor table.
+    pub game_type: Option<baylee_core::preset::SpecialGameType>,
     /// Automatic repetition handling, disabled for a new table.
     pub loop_policy: LoopPolicy,
     /// Chairs, two to eight.
@@ -674,6 +678,7 @@ impl TableDraft {
     #[must_use]
     pub fn of(template: Template, players: usize) -> Self {
         Self {
+            game_type: None,
             players: if template == Template::TwoHeadedGiant {
                 4
             } else {
@@ -745,6 +750,10 @@ impl TableDraft {
             free_mulligans: self.mulligans.min(7),
             seats: Vec::new(),
             format: self.format(),
+            // Planechase, lane D: what the sheet's switches say. The five lands
+            // become one of them, and the permanents below go.
+            modes: TableModes::default(),
+            game_type: self.game_type.clone(),
         };
         if self.template == Template::FiveLand {
             setup.seats = (0..self.players)
@@ -906,6 +915,7 @@ impl Lobby {
         };
         let game = self.games.iter().find(|game| game.id == draft.id);
         Some(TableDraft {
+            game_type: setup.game_type.clone(),
             rules: game.map_or_default(|game| game.rules.pick()),
             mixed: None,
             loop_policy: setup.loop_policy.unwrap_or(LoopPolicy::Off),
@@ -927,6 +937,7 @@ impl Lobby {
         let update = &mut draft.update;
         update.chairs = table.players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS);
         update.setup.starting_life = table.life.clamp(1, 999);
+        update.setup.game_type.clone_from(&table.game_type);
         update.setup.two_headed_giant = table.template == Template::TwoHeadedGiant;
         if update.setup.two_headed_giant {
             for seat in &mut update.setup.seats {

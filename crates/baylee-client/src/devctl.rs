@@ -156,7 +156,6 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
 /// (`data/looks/examples`) instead: an offline deck's picker
 /// (`"deck"`, `"sleeve"`, `"playmat"`), and the seats of the running offline
 /// table (`"wear":[{"seat":0,"sleeve":"night-watch","playmat":"moonlit-falls"}]`).
-#[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::too_many_arguments)] // The fixture uses optional resources from separate plugins.
 fn stage_advent(
     mut appearance: Option<ResMut<crate::lobby::deck_appearance::Page>>,
@@ -260,7 +259,6 @@ fn stage_advent(
 }
 
 /// What one `/advent` request says.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(serde::Deserialize)]
 struct AdventAsk {
     action: String,
@@ -284,19 +282,16 @@ struct AdventAsk {
     wear: Vec<crate::lobby::advent::examples::Outfit>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 const fn first_door() -> u8 {
     1
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 const fn this_year() -> u16 {
     2026
 }
 
 /// The calendar, the lobby with the calendar's entry, or two unseen personal
 /// gifts, without an account.
-#[cfg(not(target_arch = "wasm32"))]
 fn stage_calendar(
     book: Option<&mut crate::lobby::advent::Book>,
     images: Option<&mut Assets<Image>>,
@@ -320,7 +315,6 @@ fn stage_calendar(
 }
 
 /// A separate preview inventory without an account or persistence.
-#[cfg(not(target_arch = "wasm32"))]
 fn stage_gallery(
     book: Option<&mut crate::lobby::advent::Book>,
     images: Option<&mut Assets<Image>>,
@@ -355,7 +349,7 @@ fn stage_gallery(
 }
 
 /// An offline deck's picker filled with the directory's example designs.
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn example_gallery(
     book: Option<&mut crate::lobby::advent::Book>,
     images: Option<&mut Assets<Image>>,
@@ -381,7 +375,7 @@ fn example_gallery(
 }
 
 /// The seats of the running offline table in the directory's example designs.
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn example_table(
     book: Option<&mut crate::lobby::advent::Book>,
     images: Option<&mut Assets<Image>>,
@@ -411,7 +405,7 @@ fn example_table(
     }
 }
 
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn inspect_local_gallery(
     action: &str,
     book: Option<&mut ResMut<crate::lobby::advent::Book>>,
@@ -449,7 +443,6 @@ fn inspect_local_gallery(
 
 /// `/advent {"action":"victory"}`: the running puzzle is won and the
 /// gateway's `submission` answer is drawn on the finish screen.
-#[cfg(not(target_arch = "wasm32"))]
 fn stage_advent_victory(
     submission: Option<&str>,
     book: Option<&crate::lobby::advent::Book>,
@@ -522,9 +515,8 @@ fn seed_the_scenario(
     mut pictures: Option<ResMut<seed::Pictures>>,
     mut theme: Option<ResMut<crate::feltmat::ActiveTableTheme>>,
     mut journey: Option<ResMut<crate::arrival::Journey>>,
-    // PLATFORM-TODO(browser): the page is not there yet (`lobby.rs`).
-    #[cfg(not(target_arch = "wasm32"))] mut manage: Option<ResMut<crate::lobby::manage::Page>>,
-    #[cfg(not(target_arch = "wasm32"))] mut dev_preview: Option<ResMut<crate::arrival::DevPreview>>,
+    mut manage: Option<ResMut<crate::lobby::manage::Page>>,
+    mut dev_preview: Option<ResMut<crate::arrival::DevPreview>>,
 ) {
     if control.seed_jobs.is_empty() {
         return;
@@ -554,11 +546,8 @@ fn seed_the_scenario(
                 &job.body,
                 theme.as_deref_mut(),
                 journey.as_deref_mut(),
-                #[cfg(not(target_arch = "wasm32"))]
                 dev_preview.as_deref_mut(),
             );
-            // PLATFORM-TODO(browser): the page is not there yet (`lobby.rs`).
-            #[cfg(not(target_arch = "wasm32"))]
             crate::lobby::manage::seed::administer(&job.body, manage.as_deref_mut());
             seed::answer(
                 &job.body,
@@ -994,7 +983,6 @@ impl Plugin for DevControlPlugin {
             shell_jobs: Vec::new(),
             reveal_jobs: Vec::new(),
             seed_jobs: Vec::new(),
-            #[cfg(not(target_arch = "wasm32"))]
             advent_jobs: Vec::new(),
             held_shots: Vec::new(),
             frame: 0,
@@ -1012,7 +1000,6 @@ impl Plugin for DevControlPlugin {
                 shell_knobs,
                 stage_reveals,
                 seed_the_scenario,
-                #[cfg(not(target_arch = "wasm32"))]
                 stage_advent,
             )
                 .chain()
@@ -1055,7 +1042,6 @@ struct DevControl {
     /// machine and the duel).
     seed_jobs: Vec<Job>,
     /// `/advent` requests, answered by `stage_advent` (drives local Advent table tests).
-    #[cfg(not(target_arch = "wasm32"))]
     advent_jobs: Vec<Job>,
     /// `/screenshot` requests of a passive window standing at the normal
     /// level, answered by `window::release_held_shots` once it has stood
@@ -1081,12 +1067,7 @@ impl DevControl {
         } else if job.path == "/seed" || job.path == "/images" {
             self.seed_jobs.push(job);
         } else if job.path == "/advent" {
-            #[cfg(not(target_arch = "wasm32"))]
             self.advent_jobs.push(job);
-            #[cfg(target_arch = "wasm32")]
-            let _ = job
-                .reply
-                .send("{\"error\":\"unsupported on wasm\"}".to_string());
         } else {
             self.shell_jobs.push(job);
         }

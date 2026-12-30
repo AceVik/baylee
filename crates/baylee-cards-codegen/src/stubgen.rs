@@ -915,7 +915,8 @@ fn render_face(
     // cost and is no land.
     let transforming = matches!(layout, Some("transform" | "meld" | "flip"));
     let aftermath = body.is_some_and(|b| b.aftermath);
-    if is_back
+    if types == "TypeSet::PLANE" // CR 311.2
+        || is_back
         && (transforming
             || aftermath
             || (!types.contains("TypeSet::LAND") && f.mana_cost.is_empty()))

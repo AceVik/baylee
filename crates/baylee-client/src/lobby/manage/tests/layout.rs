@@ -7,6 +7,7 @@ use super::{ask, page, typed};
 use crate::lobby::LobbyState;
 use crate::lobby::manage::{Page, Right};
 use crate::shellkit::InputClass;
+use crate::shellkit::focus::Stop;
 use crate::shellkit::header::testing::{bounds, layout_app};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::manage::made_up::stand;
@@ -15,22 +16,34 @@ use bevy::prelude::*;
 use bevy::ui::CalculatedClip;
 use bevy::window::WindowResolution;
 
-const SIZES: [(u32, u32); 4] = [(844, 390), (1280, 720), (1920, 1080), (3840, 2160)];
+const SIZES: [(u32, u32); 5] = [
+    (844, 390),
+    (915, 412),
+    (1024, 768),
+    (1440, 900),
+    (1920, 1080),
+];
 
 fn bench((width, height): (u32, u32), lang: Lang) -> App {
     let (mut app, fonts) = layout_app();
     let window = UVec2::new(width, height);
-    let ui = crate::hud::scale::fit_scale(window.as_vec2(), crate::shellkit::Platform::Desktop);
+    let input = if height < 500 {
+        InputClass::Touch
+    } else {
+        InputClass::default()
+    };
+    let ui = baylee_client_kit::scale::shell_scale(
+        window.as_vec2(),
+        window.as_vec2(),
+        crate::shellkit::Platform::Desktop,
+        input,
+    );
     let mut state = LobbyState::default();
     state.lobby.set_lang(lang);
     app.insert_resource(fonts)
         .insert_resource(state)
         .insert_resource(UiScale(ui))
-        .insert_resource(if height < 500 {
-            InputClass::Touch
-        } else {
-            InputClass::default()
-        })
+        .insert_resource(input)
         .init_resource::<Right>()
         .init_resource::<Page>();
     crate::ui_button::install(&mut app);
@@ -79,6 +92,17 @@ struct Seen {
     shown: Rect,
 }
 
+// Nothing of the page is turned, so a clip is moved and no more.
+fn visible_area(clip: &CalculatedClip) -> Rect {
+    let all = Rect::from_corners(Vec2::MIN, Vec2::MAX);
+    clip.rects().map_or(Rect::default(), |rects| {
+        rects.iter().fold(all, |all, clip| {
+            let by = clip.world_to_clip_local.translation;
+            all.intersect(Rect::from_corners(clip.rect.min - by, clip.rect.max - by))
+        })
+    })
+}
+
 fn seen(app: &mut App) -> Vec<Seen> {
     let world = app.world_mut();
     let mut query = world.query_filtered::<(
@@ -95,16 +119,7 @@ fn seen(app: &mut App) -> Vec<Seen> {
             seen.get() && !text.0.trim().is_empty() && node.size().min_element() > 0.0
         })
         .map(|(entity, text, _, clip, _, cut)| {
-            // Nothing of the page is turned, so a clip is moved and no more.
-            let clip = clip.map(|clip| {
-                let all = Rect::from_corners(Vec2::MIN, Vec2::MAX);
-                clip.rects().map_or(Rect::default(), |rects| {
-                    rects.iter().fold(all, |all, clip| {
-                        let by = clip.world_to_clip_local.translation;
-                        all.intersect(Rect::from_corners(clip.rect.min - by, clip.rect.max - by))
-                    })
-                })
-            });
+            let clip = clip.map(visible_area);
             (entity, text.0.clone(), clip, cut)
         })
         .collect();
@@ -125,6 +140,7 @@ fn seen(app: &mut App) -> Vec<Seen> {
 /// What is wrong with a page as it stands.
 fn faults(app: &mut App, window: Vec2) -> Vec<String> {
     let mut wrong = Vec::new();
+    targets(app.world_mut(), window, &mut wrong);
     let seen = seen(app);
     if seen.len() < 3 {
         wrong.push(format!("next to nothing is seen: {}", seen.len()));
@@ -135,7 +151,10 @@ fn faults(app: &mut App, window: Vec2) -> Vec<String> {
         if one.whole.width() > one.shown.width() + 1.5 {
             wrong.push(format!("{:?} is cut at its side", one.text));
         }
-        if one.shown.max.x > window.x + 1.0 || one.shown.max.y > window.y + 1.0 {
+        if one.shown.min.min_element() < -1.0
+            || one.shown.max.x > window.x + 1.0
+            || one.shown.max.y > window.y + 1.0
+        {
             wrong.push(format!("{:?} is out of the window", one.text));
         }
         for two in &seen[at + 1..] {
@@ -158,6 +177,49 @@ fn faults(app: &mut App, window: Vec2) -> Vec<String> {
         }
     }
     wrong
+}
+
+/// Check full targets even below the fold. A partial row at a scroll edge
+/// keeps its whole hit area when brought into view.
+fn targets(world: &mut World, window: Vec2, wrong: &mut Vec<String>) {
+    let touch = *world.resource::<InputClass>() == InputClass::Touch;
+    let mut controls = world.query::<(Entity, &Stop, &ComputedNode, &InheritedVisibility)>();
+    let mut found: Vec<(Stop, Rect)> = Vec::new();
+    for (entity, stop, node, shown) in controls.iter(world) {
+        if !shown.get() || node.size().min_element() <= 0.0 {
+            continue;
+        }
+        let area = bounds(world, entity);
+        if touch && area.size().min_element() < 43.99 {
+            wrong.push(format!("{stop:?} too small: {:?}", area.size()));
+        }
+        if area.min.x < -1.0 || area.max.x > window.x + 1.0 {
+            wrong.push(format!("{stop:?} outside: {area:?}"));
+        }
+        let visible = world
+            .get::<CalculatedClip>(entity)
+            .map_or(area, |clip| area.intersect(visible_area(clip)));
+        for (other, there) in &found {
+            if other == stop {
+                wrong.push(format!("two controls at {stop:?}"));
+            }
+            if touch && visible.intersect(*there).size().min_element() > 0.5 {
+                wrong.push(format!("{stop:?} overlaps {other:?}"));
+            }
+        }
+        found.push((*stop, visible));
+    }
+    if touch
+        && let Some((_, node)) = world
+            .query::<(&draw::Slot, &ComputedNode)>()
+            .iter(world)
+            .find(|(slot, _)| **slot == draw::Slot::Header)
+    {
+        let height = node.size().y;
+        if !(44.0..=48.0).contains(&height) {
+            wrong.push(format!("header height {height}"));
+        }
+    }
 }
 
 fn settle(app: &mut App) {
@@ -186,6 +248,47 @@ fn every_page(lang: Lang) {
 }
 
 #[test]
+fn an_open_page_can_switch_between_phone_and_desktop() {
+    let mut app = bench((844, 390), Lang::De);
+    seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, "tables");
+    settle(&mut app);
+    for (width, height) in [(1024, 768), (915, 412), (1440, 900)] {
+        let world = app.world_mut();
+        let window = UVec2::new(width, height);
+        let input = if height < 500 {
+            InputClass::Touch
+        } else {
+            InputClass::default()
+        };
+        world.insert_resource(input);
+        world.insert_resource(UiScale(baylee_client_kit::scale::shell_scale(
+            window.as_vec2(),
+            window.as_vec2(),
+            crate::shellkit::Platform::Desktop,
+            input,
+        )));
+        world
+            .query::<&mut Window>()
+            .single_mut(world)
+            .expect("window")
+            .resolution
+            .set_physical_resolution(width, height);
+        world
+            .query::<&mut Camera>()
+            .single_mut(world)
+            .expect("camera")
+            .computed
+            .target_info
+            .as_mut()
+            .expect("viewport")
+            .physical_size = window;
+        settle(&mut app);
+        let faults = faults(&mut app, window.as_vec2());
+        assert!(faults.is_empty(), "{window}: {faults:?}");
+    }
+}
+
+#[test]
 fn every_page_stands_in_english() {
     every_page(Lang::En);
 }
@@ -193,6 +296,30 @@ fn every_page_stands_in_english() {
 #[test]
 fn every_page_stands_in_german() {
     every_page(Lang::De);
+}
+
+#[test]
+fn every_page_stands_in_russian() {
+    every_page(Lang::Ru);
+}
+
+#[test]
+fn each_section_can_explain_why_it_has_no_readings() {
+    use baylee_client_core::manage::desk::section::Section;
+    for size in SIZES {
+        let mut app = bench(size, Lang::Ru);
+        for section in Section::ALL {
+            for state in ["empty", "loading", "refused", "unsupported"] {
+                let spec = format!("{} {state}", section.key());
+                seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, &spec);
+                settle(&mut app);
+                let sheet = page(&app).sheet().expect("a page");
+                assert_eq!(sheet.section, section, "{spec}");
+                let faults = faults(&mut app, UVec2::from(size).as_vec2());
+                assert!(faults.is_empty(), "{size:?} {spec}: {faults:?}");
+            }
+        }
+    }
 }
 
 /// What a page says while nothing came, when it is refused, and what it asks.
@@ -225,6 +352,9 @@ fn the_states_and_the_questions_stand_at_every_size() {
         ] {
             seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, spec);
             settle(&mut app);
+            if spec == "tables open ask" {
+                assert!(page(&app).asks_something());
+            }
             for fault in faults(&mut app, window) {
                 wrong.push(format!("{spec} at {}x{}: {fault}", size.0, size.1));
             }
@@ -262,6 +392,10 @@ fn the_list_folds_to_its_icons_in_a_low_window_and_the_page_says_its_name() {
         let mut app = bench(size, Lang::En);
         if !touch {
             app.insert_resource(InputClass::default());
+            app.insert_resource(UiScale(crate::hud::scale::fit_scale(
+                UVec2::from(size).as_vec2(),
+                crate::shellkit::Platform::Desktop,
+            )));
         }
         seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, "services");
         settle(&mut app);

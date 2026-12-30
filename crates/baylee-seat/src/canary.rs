@@ -44,6 +44,8 @@ pub fn question(budget: Duration) -> Request {
     let me = PlayerId::new(0);
     Request {
         context: Arc::new(GameContext {
+            same_deck: false,
+            sides_in_play: false,
             game_id: "canary".into(),
             seat: me,
             seats: 2,
@@ -81,6 +83,8 @@ fn empty_view(me: PlayerId) -> PlayerView {
         step: Step::Main,
         active: me,
         active_partner: None,
+        table: None,
+        my_role: None,
         awaiting: Some(me),
         deciding: SeatSet::new(),
         decision_remaining_ms: None,

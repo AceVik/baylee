@@ -130,6 +130,7 @@ pub fn party() -> PartyView {
             },
         ],
         tables: vec![TableView {
+            shared_deck: None,
             id: id(2),
             number: 1,
             state: TableState::Gathering,

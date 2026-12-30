@@ -15,7 +15,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::MENACE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rulik Mons, Warren Chief",
         mana_cost = mana!("{1}{R}{G}{G}"),
@@ -36,7 +36,7 @@ card!(
                 filter: &Filter::LAND,
                 min_pick: 0,
                 max_pick: 1,
-                picked: PeekPickDest::Battlefield { tapped: false },
+                picked: PeekPickDest::Battlefield { tapped: true },
                 rest: PeekRestDest::StayInOrder,
                 if_picked: &[]
             }],

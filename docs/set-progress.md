@@ -1,5 +1,15 @@
 # Set progress — 2026-10-04
 
+## Planechase (2009, ohop)
+
+The registry holds all forty planes. Each has a play test. The reader
+supplies the 39 complete planes in the [planar deck](cards.md#planes).
+
+Glimmervoid Basin is `Partial`. Chaos gives each player except the target
+creature's controller a copy of that creature. The cast trigger still needs
+to copy the spell for each other legal target and let the caster order
+those copies on the stack (CR 707.10d). The plane stays out of the deck.
+
 ## Finished cards played as printed — 2026-12-23
 
 Faults `oracle-check` found in cards that were finished. The reader has each

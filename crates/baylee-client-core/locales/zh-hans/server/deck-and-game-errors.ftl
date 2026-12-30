@@ -3,6 +3,7 @@ DeckTooLarge = Deck 过大
 EmptyCardPool = 牌池为空
 EverySeatIsOnTheSameTeam = 所有席位都在同一队伍；游戏至少需要两个对立方
 GameAlreadyStarted = 游戏已开始
+UnsupportedGameType = 此主机不支持该游戏类型。
 HashingFailed = 哈希计算失败
 HouseDeckMissing = 缺少系统 Deck
 InvalidCardCount14UnlimitedFor = 卡牌数量无效（1–4，基本地不限）

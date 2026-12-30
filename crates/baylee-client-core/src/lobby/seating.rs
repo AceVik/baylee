@@ -4,6 +4,7 @@
 use super::gateway_info::shown;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::social::{Door, Key};
 
 /// The most closed tables one list is believed. Nobody sits at more.
 pub(super) const MOST_CLOSED: usize = 16;
@@ -241,6 +242,7 @@ impl Lobby {
         }
         self.busy = true;
         self.room_password.clear();
+        self.key_asked = Key::of(&password);
         self.asked_for = Some(mode);
         self.note(Phrase::OpeningTable);
         Some(LobbyRequest::CreateGame {
@@ -263,22 +265,26 @@ impl Lobby {
     /// Sits down in a named chair, sending whatever is in the room password
     /// box — which a room that is not locked simply ignores.
     pub fn join_seat(&mut self, game_id: &str, seat: Option<u32>) -> Option<LobbyRequest> {
-        self.join_with(game_id, seat, None)
+        self.join_with(game_id, seat, Door::Open)
     }
 
     /// Sits down at a friend's table their invite named (the beta.8 social
-    /// design §11.7): the selected deck, the first free chair, and the
-    /// invite in the password's place.
-    pub fn join_invited(&mut self, game_id: &str, invite: &str) -> Option<LobbyRequest> {
-        self.join_with(game_id, None, Some(invite.to_string()))
+    /// design §11.7): the selected deck, the first free chair, and what the
+    /// invite brought in the place of a typed password.
+    pub fn join_invited(&mut self, game_id: &str, door: Door) -> Option<LobbyRequest> {
+        self.join_with(game_id, None, door)
     }
 
-    fn join_with(
-        &mut self,
-        game_id: &str,
-        seat: Option<u32>,
-        invite: Option<String>,
-    ) -> Option<LobbyRequest> {
+    /// The password of the table `game_id`, when this player set or typed it.
+    #[must_use]
+    pub fn key_of(&self, game_id: &str) -> Option<&Key> {
+        self.key
+            .as_ref()
+            .filter(|(id, _)| id == game_id)
+            .map(|(_, key)| key)
+    }
+
+    fn join_with(&mut self, game_id: &str, seat: Option<u32>, door: Door) -> Option<LobbyRequest> {
         if self.busy || !self.has_a_performer() {
             return None;
         }
@@ -286,11 +292,17 @@ impl Lobby {
             .selected()
             .and_then(|at| self.decks.get(at))
             .map_or_default(|d| d.id.clone());
-        // An invite stands in for the password: the box is not sent with it.
-        let password = if invite.is_some() {
-            String::new()
-        } else {
-            self.room_password.text().to_string()
+        // What a friend's invite brought stands in for the box, and only what was
+        // typed is known here afterwards.
+        self.key_asked = None;
+        let (password, invite) = match door {
+            Door::Invite(invite) => (String::new(), Some(invite)),
+            Door::Key(key) => (key.password().to_owned(), None),
+            Door::Open | Door::Ask(_) => {
+                let typed = self.room_password.text().to_string();
+                self.key_asked = Key::of(&typed);
+                (typed, None)
+            }
         };
         self.room_password.clear();
         self.busy = true;
@@ -467,6 +479,14 @@ impl Lobby {
 
     /// Says whether this player is ready to play.
     pub fn set_ready(&mut self, game_id: &str, ready: bool) -> Option<LobbyRequest> {
+        if ready
+            && self.games().iter().any(|game| {
+                game.id == game_id && game.setup.modes.same_deck && game.shared_deck.is_none()
+            })
+        {
+            self.note(Phrase::RoomSharedWait);
+            return None;
+        }
         if self.busy || !self.has_a_performer() {
             return None;
         }
@@ -783,6 +803,7 @@ impl Lobby {
         }
         self.busy = true;
         self.asked_for = None;
+        self.key = None;
         self.leaving = true;
         self.note(Phrase::LeavingTable);
         Some(LobbyRequest::LeaveGame {

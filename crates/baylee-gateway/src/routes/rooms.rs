@@ -33,6 +33,17 @@ pub(super) fn may_make_a_game(
     }
 }
 
+// The ordinary create route predates room configuration. Keep accepting
+// unrelated additions but never silently discard the game a caller chose.
+fn no_game_type<'de, D: serde::Deserializer<'de>>(field: D) -> Result<(), D::Error> {
+    if Option::<serde::de::IgnoredAny>::deserialize(field)?.is_some() {
+        return Err(serde::de::Error::custom(
+            "this host does not support that game type",
+        ));
+    }
+    Ok(())
+}
+
 /// What `POST /lobby/games` opens.
 ///
 /// @description A game against the house AI (`mode: ai`), or a room the
@@ -40,6 +51,14 @@ pub(super) fn may_make_a_game(
 /// @openapi
 #[derive(Deserialize)]
 pub(crate) struct CreateGameBody {
+    /// @openapi skip
+    #[serde(
+        default,
+        rename = "game_type",
+        alias = "setup",
+        deserialize_with = "no_game_type"
+    )]
+    _game_type: (),
     /// @description One of the caller's decks (`GET /decks`). Required for
     /// `mode: ai`; a room may be opened without one, and its host picks one
     /// before the game starts.
@@ -396,6 +415,7 @@ pub(crate) async fn join_game(
         if game.state != LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        super::game_types::admit(&headers, game)?;
         game.refuse_who_saw(&account_id)?;
         // Before anything else is checked: a locked room should not tell a
         // stranger how full it is.
@@ -423,7 +443,11 @@ pub(crate) async fn join_game(
         }
         // After the password, for the reason it stands first: a stranger
         // learns nothing of a locked room.
-        if let (Some(guard), Some((_, deck))) = (&guard, &chosen) {
+        // A guest's optional deck still dresses their chair. Only the
+        // host's list will play, so only that list needs admission.
+        if !game.setup.modes.same_deck
+            && let (Some(guard), Some((_, deck))) = (&guard, &chosen)
+        {
             guard.admit(deck)?;
         }
         let seq = game.claim_seq();
@@ -512,7 +536,14 @@ pub(crate) async fn take_seat(
 ) -> Result<Json<SeatGrant>, (StatusCode, Json<ErrorBody>)> {
     let account_id = authed(&state, &headers).await?;
     let central_session = crate::central::seat_binding(&state, &headers)?;
-    let grant = claim_seat(&state, &account_id, central_session, id.clone(), None)?;
+    let grant = claim_seat(
+        &state,
+        &account_id,
+        central_session,
+        id.clone(),
+        None,
+        &headers,
+    )?;
     // A running game the gateway keeps across a restart (`keep`) is written
     // with the new token before the token is handed out: a restart that
     // brought the old one back would reopen the chair to the copy this
@@ -534,6 +565,7 @@ pub(crate) fn claim_seat(
     central_session: Option<Vec<u8>>,
     id: String,
     ranked: Option<uuid::Uuid>,
+    headers: &HeaderMap,
 ) -> Result<Json<SeatGrant>, (StatusCode, Json<ErrorBody>)> {
     let seat_token = auth::new_token();
     let (seat, challenge) = {
@@ -542,6 +574,7 @@ pub(crate) fn claim_seat(
             .games
             .get_mut(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        super::game_types::admit(headers, game)?;
         if game.ranked.map(|binding| binding.id) != ranked
             || game.ranked.is_some_and(|b| b.replica.is_some())
         {
@@ -720,6 +753,7 @@ pub(crate) async fn set_seat(
         if game.state != LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        super::game_types::admit(&headers, game)?;
         let is_host = game.host.as_ref() == Some(&account_id);
         let mut chair = game
             .seats
@@ -762,7 +796,7 @@ pub(crate) async fn set_seat(
                     chair.deck = deck;
                     chair.pool = set;
                     chair.off_list = false;
-                    chair.deck_name = if chair.assigned() {
+                    chair.deck_name = if chair.assigned() || game.setup.modes.same_deck {
                         deck_name
                     } else {
                         // The house deck is not seated while it holds a
@@ -800,6 +834,12 @@ pub(crate) async fn set_seat(
             chair.ai = Some(profile.clone());
         }
         if let Some(team) = body.team {
+            if team != 0 && game.setup.game_type.is_some() {
+                return Err(err(
+                    StatusCode::BAD_REQUEST,
+                    "this game type requires individual seats",
+                ));
+            }
             if !is_host {
                 return Err(err(StatusCode::FORBIDDEN, "only the host arranges seats"));
             }
@@ -815,6 +855,12 @@ pub(crate) async fn set_seat(
             }
         }
         if let Some((deck_name, deck)) = chosen {
+            if game.setup.modes.same_deck && !(is_host && is_mine) {
+                return Err(err(
+                    StatusCode::CONFLICT,
+                    "only the host chooses the shared deck",
+                ));
+            }
             // A player sets their own deck. The host chooses for the house,
             // a delegated/hosted model, or an open chair before handover.
             // An account-backed chair (including a reservation) stays its
@@ -827,6 +873,9 @@ pub(crate) async fn set_seat(
                 guard.admit(&deck)?;
             }
             chair.give_deck(deck_name, deck);
+            if game.setup.modes.same_deck {
+                game.reset_shared_ready();
+            }
             chair.mcp_offer = None;
             chair.mcp_upload = None;
             // A deck they have not seen yet is not a deck they said yes to.
@@ -925,17 +974,32 @@ pub(crate) async fn set_ready(
         if game.state != LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        super::game_types::admit(&headers, game)?;
         let is_rematch = game.parent.is_some();
+        let shared = game.setup.modes.same_deck;
+        if shared && body.ready {
+            let deck = game
+                .shared_seat()
+                .and_then(|seat| seat.deck.as_ref())
+                .ok_or_else(|| err(StatusCode::CONFLICT, "the host must choose one deck"))?;
+            state
+                .blocks
+                .check_stored(deck, time::OffsetDateTime::now_utc())?;
+            if let Some(guard) = &guard {
+                guard.admit(deck)?;
+            }
+        }
         let chair = game
             .seats
             .iter_mut()
             .find(|s| s.account_id.as_ref() == Some(&account_id))
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "you are not at this table"))?;
-        if body.ready && chair.deck.is_none() {
+        if !shared && body.ready && chair.deck.is_none() {
             return Err(err(StatusCode::CONFLICT, "pick a deck first"));
         }
         // A card blocked since the deck was chosen (`blocks.rs`).
-        if body.ready
+        if !shared
+            && body.ready
             && let Some(deck) = &chair.deck
         {
             state
@@ -1001,6 +1065,7 @@ pub(crate) async fn start_room(
             .games
             .get(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        super::game_types::admit(&headers, game)?;
         if !game.hosted_by(&account_id) {
             return Err(err(StatusCode::FORBIDDEN, "only the host starts the game"));
         }

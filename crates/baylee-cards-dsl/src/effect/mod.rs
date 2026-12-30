@@ -931,7 +931,7 @@ pub enum Effect {
         /// Total known at announcement, before replacement effects.
         amount: DivisionAmount,
     },
-    /// Exile a target and return it to the battlefield immediately
+    /// Exile all targets and return them to the battlefield immediately
     /// (Ephemerate, Restoration Angel). Written with [`Effect::blink_to_owner`]
     /// or [`Effect::blink_to_you`], the two sentences the pool prints.
     Blink {
@@ -1383,15 +1383,10 @@ pub enum Effect {
     /// (CR 608.2h), and none of them a target (CR 115.10a): hexproof and
     /// shroud do not stop it, nothing is chosen, and it asks nobody anything.
     ///
-    /// Only a creature or a planeswalker is dealt it, whatever the filter
-    /// says, for two different reasons. A matched land or artifact is skipped
-    /// because damage can't be dealt to one (CR 120.1a). A matched battle is
-    /// skipped because of an engine gap, not a rule: CR 120.3h removes
-    /// defense counters, and `CounterKind` has none. The skip is a backstop
-    /// and not the spelling — the filter names the printed noun, so "each
-    /// creature with flying" is `And(&[CREATURE, HasKeyword(FLYING)])` and
-    /// never `HasKeyword(FLYING)` alone. A planeswalker loses loyalty instead
-    /// of being marked (CR 120.3c).
+    /// Damage goes to matching creatures, planeswalkers and battles
+    /// (CR 120.1a, 120.3c, 120.3h). Name the printed types in the filter.
+    /// For example, "each creature with flying" needs both `CREATURE`
+    /// and `HasKeyword(FLYING)`.
     ///
     /// Objects only, on purpose. "…and each player", "to you and each
     /// creature you control" and "to each opponent" are
@@ -1468,6 +1463,7 @@ pub enum Effect {
         combat_only: bool,
         /// How much of that damage is still dealt: 0 is "prevent that
         /// damage", 1 is Forcefield's "prevent all but 1 of that damage".
+        /// `u8::MAX` prevents half, rounded down (Dark Sphere).
         all_but: u8,
         /// "You gain life equal to the damage prevented this way" (Reverse
         /// Damage; CR 615.5).
@@ -1600,8 +1596,8 @@ pub enum Effect {
     /// flashback cost = its mana cost until end of turn (Snapcaster
     /// Mage).
     GrantFlashback,
-    /// The controller takes an extra turn after this one (Temporal
-    /// Mastery).
+    /// The chosen player, otherwise the targeted player, otherwise the
+    /// controller takes an extra turn after this one.
     TakeExtraTurn,
     /// The controller skips their next turn, including an extra turn.
     SkipNextTurn,
@@ -1924,7 +1920,7 @@ pub enum Effect {
     /// Counter a spell on the stack; it goes to exile instead of the
     /// graveyard (Force of Negation).
     CounterTargetSpellToExile,
-    /// Counter a spell on the stack.
+    /// Counter each targeted spell on the stack.
     CounterTargetSpell,
     /// Counter an activated or triggered ability on the stack (Tishana's
     /// Tidebinder).
@@ -1937,8 +1933,7 @@ pub enum Effect {
         /// Unblock attackers originally blocked only by this creature.
         unblock: bool,
     },
-    /// Counter the first target regardless of whether it is a spell or an
-    /// ability on the stack (Ertai Resurrected).
+    /// Counter each target in this group, spell or ability (Ertai Resurrected).
     CounterTargetSpellOrAbility,
     /// The permanent whose ability an earlier [`Effect::CounterTargetAbility`]
     /// of the same resolution countered loses its abilities, for as long as
@@ -2171,8 +2166,9 @@ pub enum Effect {
         /// Only control is chosen here. The owner never changes (CR 108.3).
         owner_control: bool,
     },
-    /// Each player in `who` sacrifices a permanent they control matching
-    /// the filter (their choice; Sheoldred's Edict).
+    /// Each player in `who` chooses a matching permanent they control to
+    /// sacrifice. With `You` and `Filter::This`, sacrifice the source even
+    /// when the ability targets a different object (Rekindling Phoenix).
     SacrificeFilter {
         /// Who sacrifices.
         who: PlayerRel,
@@ -2609,8 +2605,8 @@ pub enum Effect {
     /// the whole vocabulary here, which is why every card that fetches two
     /// lands was inexpressible.
     ///
-    /// The search begins whatever its player wants, and it is a search even
-    /// where nothing is found. "You **may** search your library" is asked
+    /// A filtered search reveals finds going to hand or library top.
+    /// The search begins even when nothing is found. "You **may** search your library" is asked
     /// before it begins: [`Self::MayDo`] around this effect
     /// ([`Self::MayDoFor`] around [`Self::SearchLibraryOf`] for another
     /// player), so whoever declines has not searched and shuffles nothing.
@@ -2692,9 +2688,10 @@ pub enum Effect {
         /// How many.
         amount: Amount,
     },
-    /// A relative player scries N (Jace's +2).
+    /// The controller looks at and arranges the top cards of the named
+    /// player's library (Jace's +2). The controller makes the choice.
     ScryFor {
-        /// Who.
+        /// Whose library.
         player: PlayerRel,
         /// How many.
         amount: Amount,
@@ -2768,7 +2765,9 @@ pub enum Effect {
         /// Subtype.
         subtype: SubtypeId,
     },
-    /// Put counters on every legal target (or the source when untargeted).
+    /// Put counters on each legal object target in the current group, or on
+    /// the source if there is no object target requirement. A player target
+    /// alone leaves the counters on the source.
     AddCounter {
         /// Counter kind.
         kind: CounterKind,
@@ -2829,8 +2828,8 @@ pub enum Effect {
         /// Counter kind.
         kind: CounterKind,
     },
-    /// Put counters on every object matching a filter (Kazandu
-    /// Blademaster's rally).
+    /// Put counters on matching permanents. `Filter::This` always names the
+    /// ability's source here, even when another instruction targets an object.
     AddCounterFilter {
         /// Which objects.
         filter: &'static Filter,
@@ -2853,7 +2852,8 @@ pub enum Effect {
         /// Which counters.
         kind: CounterKind,
     },
-    /// Return a target object (battlefield or stack) to its owner's hand.
+    /// Return the specified objects to their owners' hands. The reference
+    /// can also name a card in a graveyard, including the card that just died.
     ReturnToHand {
         /// What.
         target: TargetSpec,
@@ -2991,7 +2991,7 @@ pub enum Effect {
     /// Put the legal cards of the second target group onto the first targeted
     /// player's library in the resolving controller's chosen order.
     TargetedGraveyardToTop,
-    /// Return a graveyard card to its owner's hand (Archaeomancer).
+    /// Return each specified graveyard card to its owner's hand (Archaeomancer).
     GraveyardToHand {
         /// What (`CardInGraveyard`).
         target: TargetSpec,
@@ -3198,10 +3198,10 @@ pub enum Effect {
     /// Create a token that's a copy of the first creature token you
     /// control (populate; no-op if none).
     CreateTokenCopyOfFirstToken,
-    /// A relative player reveals a filtered card from their hand, which the
-    /// ability's controller chose, and puts it on the bottom of their
-    /// library (Vendilion Clique). The reveal shows it to every player
-    /// (CR 701.20a).
+    /// The controller chooses a card to put under its owner's library.
+    /// `PlayerRel::You` keeps the choice private. With `PlayerRel::Chosen`
+    /// the targeted player reveals the card first (CR 701.20a), even
+    /// when the controller targeted themselves.
     ///
     /// The choice is optional ("you may choose"), and `then` is what the
     /// card says happens "if you do": run after the card is bottomed, and
@@ -3215,11 +3215,8 @@ pub enum Effect {
         /// "If you do, …": only once a card has gone to the bottom.
         then: &'static [Effect],
     },
-    /// Copy a spell on the stack (Double Major, Jin-Gitaxias). The copy
-    /// goes on the stack under your control; you may choose new targets
-    /// (M3 protocol choice; currently same targets).
-    /// Copy the first target (a spell on the stack) with modifications
-    /// ("except it isn't legendary").
+    /// Copy the spell with the stated modifications. Its controller may
+    /// choose new targets for the copy (CR 707.10).
     CopyTargetSpell {
         /// Copy modifications.
         mods: &'static [crate::ability::CopyMod],
@@ -3292,14 +3289,11 @@ pub enum Effect {
         /// Life to pay.
         amount: u16,
     },
-    /// A player may pay generic mana; if they don't, run `effect` (Rhystic
-    /// Study, Esper Sentinel, Smothering Tithe, ward).
-    ///
-    /// The amount is an [`Amount`] rather than a number because one of
-    /// those cards does not print one: Esper Sentinel taxes `{X}` where X
-    /// is its own power, and writing `1` there made it a `{1}` tax that no
-    /// anthem, counter or equipment could move. It read as correct because
-    /// a 1/1 with nothing on it does cost `{1}`.
+    /// Offer a generic mana payment and run `effect` for each refusal.
+    /// `EachOpponent`, `EachPlayer` and `EachOtherPlayer` ask in turn
+    /// order from the active player. Each payer remains `EventPlayer`
+    /// throughout their fallback, even when it asks another question.
+    /// Other relations, including `Opponent`, ask only the first matching seat.
     PlayerMayPayOr {
         /// Who decides.
         player: PlayerRel,
@@ -3494,8 +3488,8 @@ pub enum Effect {
         /// How long it lasts.
         duration: crate::static_ability::Duration,
     },
-    /// Change who controls a target permanent (Gilded Drake exchange,
-    /// Homeward Path restore).
+    /// Give control of the source to the named player. If several players
+    /// qualify, its controller chooses one on resolution (Loxodon Peacekeeper).
     ChangeController {
         /// Who gains control.
         new_controller: PlayerRel,
@@ -3508,9 +3502,9 @@ pub enum Effect {
     ControlRotation,
     /// Phase all matching permanents out in one simultaneous operation.
     PhaseOutFilter(&'static Filter),
-    /// Phase a target permanent out (Clever Concealment).
+    /// Phase out all specified permanents (Clever Concealment).
     PhaseOut {
-        /// What phases out (first target when set, else the source).
+        /// All legal targets in this group when targeted, the source when absent.
         target: Option<TargetSpec>,
     },
     /// Phase a target permanent out until the source leaves the battlefield,
@@ -3715,9 +3709,10 @@ pub enum Effect {
         /// How many of those the opponent sends to the graveyard.
         chosen: u8,
     },
-    /// Apply one continuous modifier to the current set of objects matching
-    /// a filter, optionally narrowed to permanents of a player chosen by the
-    /// spell or ability. The set is bound now (CR 611.2c).
+    /// Apply a modifier to matching objects, optionally restricted to the
+    /// named controllers. Changes to characteristics or control fix the set
+    /// on resolution. Rules such as attack requirements keep matching new
+    /// objects as well (CR 611.2c).
     ModifyFilter {
         /// Which objects are affected.
         filter: &'static Filter,
@@ -3780,7 +3775,8 @@ pub enum Effect {
     ///
     /// Distinct from [`Effect::PumpFilter`] because "the target" is not a
     /// characteristic and no `Filter` can name it. It applies to *every*
-    /// target, so a spell with `TargetReq` for two creatures pumps both,
+    /// target in the current group, leaving a separate second or third
+    /// group alone. A spell with one `TargetReq` for two creatures pumps both,
     /// and it takes [`Amount`]s, so `+X/+X` is expressible where
     /// [`Effect::CreateContinuousEffect`]'s fixed [`crate::Modifier`] is
     /// not.
@@ -3809,11 +3805,8 @@ pub enum Effect {
         /// How long the changes last.
         duration: crate::static_ability::Duration,
     },
-    /// "target creature gains protection from the color of your choice
-    /// until end of turn" (Sejiri Steppe). The color is chosen as the
-    /// effect resolves (CR 608.2d asks it then, not on activation), by its
-    /// controller, among the five; the protection is a layer-6 grant
-    /// (CR 613.1f) on the first target for `duration`.
+    /// The first target gains protection from a colour the controller
+    /// chooses on resolution. An untargeted ability grants it to its source.
     ProtectionFromChosenColor {
         /// How long.
         duration: crate::static_ability::Duration,
@@ -3966,10 +3959,8 @@ pub enum Effect {
         /// The other player.
         with: PlayerRel,
     },
-    /// "… then [player] gains control of them" (Rohgahh of Kher Keep): every
-    /// permanent the filter matches, whoever controls it, comes under the
-    /// control of the player `to` names, for the rest of the game
-    /// (CR 613.1b, layer 2).
+    /// Give the matching permanents to `to` indefinitely. `Filter::This`
+    /// names the source even when the recipient is targeted.
     GainControlAll {
         /// What changes hands.
         filter: &'static Filter,
@@ -4781,8 +4772,8 @@ pub enum Effect {
         /// ("when one or more …"); when `false`, fires once per matched
         /// occurrence ("whenever a … this way", CR 603.12a).
         once: bool,
-        /// Optional intervening-`if` clause checked both when queuing and when
-        /// resolving (CR 603.4).
+        /// Both intervening-`if` checks use the count captured by the
+        /// creating resolution for `ThisWay` (CR 603.4, The Royal Scions).
         condition: Option<&'static crate::Condition>,
         /// Target requirement chosen as the reflexive trigger goes onto the
         /// stack (CR 603.12, CR 603.3d).
@@ -6044,12 +6035,12 @@ pub enum Effect {
     /// `then` with them remembered (`CR 608.2c`: later instructions refer to
     /// what earlier ones did; `CR 608.2h`: as those objects last existed).
     ///
-    /// What `first` affected is read off the game's own record of what
-    /// happened while it ran, so it is exactly the objects it moved (moved,
-    /// exiled, sacrificed, destroyed, milled, drawn, discarded, put on the
-    /// bottom), created, or revealed, and the objects its choices bound
-    /// (`ChooseCard`, `ChooseCardEx`, a search). Replacement effects are
-    /// included, since what they do is what happened (`CR 614.6`). Each is
+    /// A filtered `PeekAndReveal` binds the picked cards, even when they
+    /// stay on top. A lone `LookAtTopFind` binds only the card taken.
+    /// An explicitly empty pick remembers nothing. Otherwise the journal supplies moves and
+    /// creations, then, if empty, reveals, control changes, damage recipients,
+    /// taps or counter increases, in that order. A pure damage or destruction
+    /// instruction counts only its own result (CR 614.6). Each object is
     /// remembered as the incarnation it became (`CR 400.7`) with frozen
     /// last-known characteristics: controller, owner, mana value, power,
     /// toughness, card types and name as it last existed before it moved.
@@ -7740,6 +7731,19 @@ pub enum Effect {
         /// How many cards stay on top.
         keep: u8,
     },
+    // Planechase.
+    /// "Planeswalk" (CR 701.31): the planar controller puts the face-up
+    /// plane on the bottom of the planar deck and turns its top card face
+    /// up. Without a planar deck it does nothing.
+    Planeswalk,
+    /// "Reveal the top N cards of your planar deck. Each of the revealed
+    /// cards' chaos abilities triggers. Then put the revealed cards on the
+    /// bottom of your planar deck in any order" (*Pools of Becoming*;
+    /// CR 311.7).
+    ChaosOfRevealedPlanes {
+        /// How many cards are revealed.
+        count: u8,
+    },
 }
 
 /// What [`Effect::Conjure`] brings into the game.
@@ -8089,8 +8093,9 @@ pub enum RemoveCounterSubject {
     Source,
     /// Player(s) matching `PlayerRel`.
     Player(PlayerRel),
-    /// Choose permanent(s) on the battlefield matching `Filter` without
-    /// targeting (*Mister Hyde*, *Eventide's Shadow*).
+    /// Choose a matching permanent with a counter of the requested kind
+    /// (any counter for `None`). This does not target. Without a candidate
+    /// an optional payment cannot be made (Sanctuary Warden).
     Choice(&'static Filter),
     /// All battlefield permanents matching `Filter` (*Aether Snap*).
     Filter(&'static Filter),

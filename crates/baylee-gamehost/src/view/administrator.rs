@@ -34,6 +34,7 @@ pub(crate) fn administrator_view(
         .iter()
         .map(|player| HiddenSeat {
             player: player.id,
+            role: state.own_role(player.id),
             hand: pile(ZoneLocation::Hand(player.id)),
             library: {
                 // The engine draws from the end of its list.

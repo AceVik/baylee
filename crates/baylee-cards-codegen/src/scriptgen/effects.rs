@@ -213,6 +213,9 @@ impl Tx<'_> {
             )]);
         }
         let owner = match raw_owner.as_deref() {
+            Some("Opponent") if targets_a_player && self.current_opponent_target => {
+                "PlayerRel::Chosen"
+            }
             Some("You") => "PlayerRel::You",
             Some("TriggeredCardController") if self.trigger_is_self => "PlayerRel::You",
             Some("TriggeredTargetController")
@@ -1809,6 +1812,19 @@ impl Tx<'_> {
         if !has_pump && extra_mods.is_empty() {
             return None;
         }
+        // "You" is the controller of the chaos ability (CR 109.5, 311.7).
+        // A copy can be controlled by someone other than the active player.
+        let valid = if self.trigger_mode.as_deref() == Some("ChaosEnsues")
+            && valid == "Creature.ActivePlayerCtrl"
+            && self
+                .oracle
+                .to_ascii_lowercase()
+                .contains("creatures you control")
+        {
+            "Creature.YouCtrl".to_owned()
+        } else {
+            valid
+        };
         let mut expr = self.filter_expr(&valid)?;
         if !valid.contains(['.', ',', '+'])
             && expr.starts_with("Filter::HasSubtype(subtypes::creature::")

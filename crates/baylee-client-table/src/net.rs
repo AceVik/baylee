@@ -114,7 +114,7 @@ impl SeatTicket {
         } else {
             baylee_protocol::seat_socket_path(&self.game_id, ticket)
         };
-        format!("{base}{path}")
+        format!("{base}{}", baylee_protocol::with_game_types(&path))
     }
 
     /// The ticket this launch was handed, if it was handed one.
@@ -427,7 +427,11 @@ impl NetworkHost {
             .is_some_and(administrator::Follows::everything)
         {
             let path = baylee_protocol::administrator_socket_path(&self.ticket.game_id, ticket);
-            return format!("{}{path}", ws_base(&self.ticket.gateway));
+            return format!(
+                "{}{}",
+                ws_base(&self.ticket.gateway),
+                baylee_protocol::with_game_types(&path)
+            );
         }
         self.ticket.socket_url(ticket)
     }
@@ -1415,7 +1419,7 @@ mod tests {
         assert_eq!(
             ticket("http://127.0.0.1:28766").socket_url("t1"),
             format!(
-                "ws://127.0.0.1:28766/games/0199-abc/ws?ticket=t1&protocol={}",
+                "ws://127.0.0.1:28766/games/0199-abc/ws?ticket=t1&protocol={}&game_types=Star,Traitor",
                 baylee_protocol::PROTOCOL_VERSION
             )
         );
@@ -1429,7 +1433,7 @@ mod tests {
         assert_eq!(
             ticket("https://play.example/").socket_url("t1"),
             format!(
-                "wss://play.example/games/0199-abc/ws?ticket=t1&protocol={}",
+                "wss://play.example/games/0199-abc/ws?ticket=t1&protocol={}&game_types=Star,Traitor",
                 baylee_protocol::PROTOCOL_VERSION
             )
         );

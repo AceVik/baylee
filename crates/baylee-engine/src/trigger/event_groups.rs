@@ -303,6 +303,8 @@ pub(super) const fn breaks_zone_run(event: &GameEvent) -> bool {
             | GameEvent::Shuffled { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::DiceRolled { .. }
+            | GameEvent::PlanarDieRolled { .. }
+            | GameEvent::Planeswalked { .. }
             | GameEvent::DiceBatchRolled { .. }
             | GameEvent::ManaProduced { .. }
     )

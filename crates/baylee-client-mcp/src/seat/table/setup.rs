@@ -37,6 +37,7 @@ impl SetupRequest {
 #[derive(Default)]
 pub(super) struct Setup {
     rules: Option<Rules>,
+    shared_deck: Option<baylee_core::deckrow::SharedDeck>,
     current_deck: Option<String>,
     deck_locked: bool,
     submitted: Option<Box<Deck>>,
@@ -48,6 +49,12 @@ pub(super) struct Setup {
 }
 
 impl Setup {
+    pub(super) fn same_deck(&self) -> bool {
+        self.rules
+            .as_ref()
+            .is_some_and(|rules| rules.preset.modes.same_deck)
+    }
+
     pub(super) fn published(&self) -> bool {
         self.rules.is_some()
     }
@@ -83,7 +90,7 @@ impl Table {
     /// Publish only the public room projection and the assigned chair's deck name.
     pub fn publish_setup(&self, seat: u8, rules: Rules, deck: Option<String>, deck_blocked: bool) {
         let locked = deck.is_some();
-        self.publish_setup_with_lock(seat, rules, deck, deck_blocked, locked);
+        self.publish_setup_with_lock(seat, rules, deck, deck_blocked, locked, None);
     }
 
     /// Only the authority knows whether a visible deck is a default or an assignment.
@@ -94,16 +101,19 @@ impl Table {
         deck: Option<String>,
         deck_blocked: bool,
         deck_locked: bool,
+        shared_deck: Option<baylee_core::deckrow::SharedDeck>,
     ) {
         if let Some(binding) = self.hub.state().bindings.get_mut(&seat) {
             if rules.waiting
                 && (deck_blocked
                     || (binding.setup.rules.is_some()
-                        && (binding.setup.current_deck != deck
+                        && (binding.setup.shared_deck != shared_deck
+                            || binding.setup.current_deck != deck
                             || binding.setup.deck_locked != deck_locked)))
             {
                 binding.confirmed = false;
             }
+            binding.setup.shared_deck = shared_deck;
             binding.setup.rules = Some(rules);
             if deck_locked || binding.setup.current_deck != deck {
                 binding.setup.submitted = None;
@@ -226,6 +236,7 @@ impl Hub {
             "seat": format!("P{}", id.seat + 1),
             "table": rules,
             "deck": binding.setup.current_deck,
+            "shared_deck": binding.setup.shared_deck,
             "deck_locked": binding.setup.deck_locked,
             "allowed_coverage": ["Implemented", "Generated"],
             "own_deck": binding.setup.submitted.as_deref().map(Deck::upload),

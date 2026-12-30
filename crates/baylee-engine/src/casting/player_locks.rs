@@ -27,7 +27,12 @@ pub(crate) fn affects_player(
     if let Some(seats) = effect.filter.seats() {
         return !state.has_left(player) && seats.contains(player);
     }
-    crate::eval::players_for_source(who, state, effect.controller, effect.source)
+    let controller = if who == PlayerRel::You {
+        state.static_you(effect, player)
+    } else {
+        effect.controller
+    };
+    crate::eval::players_for_source(who, state, controller, effect.source)
         .is_some_and(|players| players.contains(&player))
 }
 

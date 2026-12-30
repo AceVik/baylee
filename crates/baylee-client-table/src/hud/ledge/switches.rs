@@ -1,5 +1,4 @@
-//! The shelf's two switches (owner, 15.12.2026): "pass the turns" and "pass
-//! the stack".
+//! The shelf's standing orders and the hidden Traitor's local switch.
 //!
 //! They stood in the answers' row until 26.12.2026, and only while this seat
 //! was not asked: the moment it was, they were gone and "Skip turn" stood
@@ -8,7 +7,7 @@
 //! doors beside them, and there as long as this player has a seat in a live
 //! game. No question moves them.
 //!
-//! Both are standing orders of the account
+//! The two pass switches are standing orders of the account
 //! (`prefs::AutoRules::skip_opponent_turns` and `pass_stack`), the same two
 //! the settings list under *Automation* and the keymap has a row for, so a
 //! press here and one there are one write. What they pass and what they never
@@ -35,24 +34,54 @@ use bevy::ui::Pressed;
 pub(in crate::hud) const SWITCHES: [AutoRule; 2] =
     [AutoRule::SkipOpponentTurns, AutoRule::PassStack];
 
-/// A switch on the shelf, and which standing order it flips.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ShelfSwitch(pub AutoRule);
+/// A standing order or a stop that belongs to this game alone.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum ShelfSwitch {
+    /// One of the account's two standing orders.
+    Order(AutoRule),
+    /// Hold priority whenever the player can turn their card up.
+    KeepRevealReady,
+}
 
-/// The two of them, and what they were last drawn for. It outlives every
+// The control names are also read by the table harness.
+impl std::fmt::Debug for ShelfSwitch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Order(rule) => write!(f, "ShelfSwitch({rule:?})"),
+            Self::KeepRevealReady => f.write_str("ShelfSwitch(KeepRevealReady)"),
+        }
+    }
+}
+
+impl Duel {
+    /// The switch is there between questions, even on another player's turn.
+    pub(crate) fn reveal_switch(&self) -> Option<bool> {
+        let view = self.view.as_ref()?;
+        (stand(self)
+            && view.my_role == Some(baylee_core::preset::Role::Traitor)
+            && view.table?.roles?.revealed.is_none())
+        .then_some(self.keep_reveal_ready)
+    }
+
+    pub(crate) fn toggle_reveal_switch(&mut self) {
+        if let Some(on) = self.reveal_switch() {
+            self.keep_reveal_ready = !on;
+        }
+    }
+}
+
+/// The switches and what they were last drawn for. The row outlives every
 /// rebuild around it, and what a press changes is written into it in place.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub struct SwitchPair {
     lang: Lang,
     controls: Controls,
+    reveal: Option<bool>,
 }
 
 /// Between the switches and the doors: wider than between two doors, because
 /// what a switch does goes on after the press.
 const PAIR_GAP: f32 = 14.0;
-
-/// Font Awesome Free's `forward-fast`, in the shipped cmap: the turns go by.
-const FORWARD_FAST: char = '\u{f050}';
 
 /// The small one on the stack's mark.
 const CORNER_PT: f32 = 7.5;
@@ -84,23 +113,26 @@ fn root_node() -> Node {
 }
 
 /// What the two take of the row, with the gap that parts them from the doors.
-pub(super) fn width(controls: Controls) -> f32 {
-    2.0 * controls.icon() + icons::ICON_GAP + PAIR_GAP
+pub(super) fn width(controls: Controls, reveal: bool) -> f32 {
+    let gaps = if reveal { 2.0 } else { 1.0 };
+    (gaps + 1.0) * controls.icon() + gaps * icons::ICON_GAP + PAIR_GAP
 }
 
 /// What each switch is called: shorter than its row in the settings.
-pub(super) const fn name(rule: AutoRule) -> Phrase {
+pub(super) const fn name(rule: ShelfSwitch) -> Phrase {
     match rule {
-        AutoRule::SkipOpponentTurns => Phrase::AutoPassTurnsSwitch,
-        _ => Phrase::AutoPassStackSwitch,
+        ShelfSwitch::KeepRevealReady => Phrase::KeepRevealReady,
+        ShelfSwitch::Order(AutoRule::SkipOpponentTurns) => Phrase::AutoPassTurnsSwitch,
+        ShelfSwitch::Order(_) => Phrase::AutoPassStackSwitch,
     }
 }
 
 /// What each does, in one sentence.
-const fn does(rule: AutoRule) -> Phrase {
+const fn does(rule: ShelfSwitch) -> Phrase {
     match rule {
-        AutoRule::SkipOpponentTurns => Phrase::AutoPassTurnsHint,
-        _ => Phrase::AutoPassStackHint,
+        ShelfSwitch::KeepRevealReady => Phrase::KeepRevealReadyHint,
+        ShelfSwitch::Order(AutoRule::SkipOpponentTurns) => Phrase::AutoPassTurnsHint,
+        ShelfSwitch::Order(_) => Phrase::AutoPassStackHint,
     }
 }
 
@@ -108,7 +140,7 @@ const fn does(rule: AutoRule) -> Phrase {
 /// press does, then what the order is.
 pub(super) fn words(
     lang: Lang,
-    rule: AutoRule,
+    rule: ShelfSwitch,
     on: bool,
     key: Option<&str>,
 ) -> (crate::hud::Hint, AccessibilityNode) {
@@ -164,21 +196,27 @@ pub fn sync_switches(
     let next = SwitchPair {
         lang: settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang)),
         controls,
+        reveal: duel.reveal_switch(),
     };
-    let said = |rule: AutoRule| {
-        let on = rule.get(prefs.auto());
-        let key = rule
-            .action()
-            .and_then(|action| icons::key(Some(&prefs), next.controls, action));
+    let said = |rule: ShelfSwitch| {
+        let (on, action) = match rule {
+            ShelfSwitch::Order(order) => (order.get(prefs.auto()), order.action()),
+            ShelfSwitch::KeepRevealReady => (
+                next.reveal.unwrap_or(false),
+                Some(baylee_client_core::prefs::Action::KeepRevealReady),
+            ),
+        };
+        let key = action.and_then(|action| icons::key(Some(&prefs), next.controls, action));
         (on, words(next.lang, rule, on, key.as_deref()))
     };
     match standing {
-        Some((_, mut pair)) if pair.controls == next.controls => {
+        Some((_, mut pair))
+            if pair.controls == next.controls && pair.reveal.is_some() == next.reveal.is_some() =>
+        {
             if !pair.set_if_neq(next) && !prefs.is_changed() {
                 return;
             }
-            for (&ShelfSwitch(rule), mut hint, mut spoken, mut node, mut edge, mut feel, marks) in
-                &mut switches
+            for (&rule, mut hint, mut spoken, mut node, mut edge, mut feel, marks) in &mut switches
             {
                 let (on, (words, name)) = said(rule);
                 if !hint.set_if_neq(words) {
@@ -201,7 +239,11 @@ pub fn sync_switches(
                 commands.entity(pair).try_despawn();
             }
             let pair = commands.spawn((next, root_node(), Pickable::IGNORE)).id();
-            for rule in SWITCHES {
+            for rule in SWITCHES
+                .into_iter()
+                .map(ShelfSwitch::Order)
+                .chain(next.reveal.map(|_| ShelfSwitch::KeepRevealReady))
+            {
                 let (on, words) = said(rule);
                 let button = switch(&mut commands, &fonts, next.controls, rule, on);
                 commands.entity(button).insert(words);
@@ -218,14 +260,18 @@ fn switch(
     commands: &mut Commands,
     fonts: &UiFonts,
     controls: Controls,
-    rule: AutoRule,
+    rule: ShelfSwitch,
     on: bool,
 ) -> Entity {
     let look = Look::lit(on);
-    let stack = rule == AutoRule::PassStack;
-    let mark = if stack { glyph::LIBRARY } else { FORWARD_FAST };
+    let stack = rule == ShelfSwitch::Order(AutoRule::PassStack);
+    let mark = match rule {
+        ShelfSwitch::KeepRevealReady => glyph::EYE,
+        ShelfSwitch::Order(AutoRule::PassStack) => glyph::LIBRARY,
+        ShelfSwitch::Order(_) => glyph::FORWARD_FAST,
+    };
     let button = icons::icon_button(commands, fonts, controls, mark, look);
-    commands.entity(button).insert(ShelfSwitch(rule));
+    commands.entity(button).insert(rule);
     if stack {
         commands
             .entity(button)
@@ -234,7 +280,7 @@ fn switch(
                 node.padding.right = px(ASIDE.x);
                 node.padding.bottom = px(ASIDE.y);
             });
-        let corner = icons::icon_ink(commands, fonts, FORWARD_FAST, CORNER_PT, look);
+        let corner = icons::icon_ink(commands, fonts, glyph::FORWARD_FAST, CORNER_PT, look);
         // From the button's middle, which a ring twice as wide does not move,
         // and into the corner the stack's lowest card leaves open.
         commands.entity(corner).insert(Node {
@@ -258,20 +304,23 @@ pub fn press_switches(
     switches: Query<&ShelfSwitch>,
     parents: Query<&ChildOf>,
     mut prefs: ResMut<crate::prefs::Prefs>,
+    mut duel: ResMut<Duel>,
 ) {
+    let mut toggle = |switch| match switch {
+        ShelfSwitch::Order(rule) => rule.toggle(&mut prefs.edit().auto),
+        ShelfSwitch::KeepRevealReady => duel.toggle_reveal_switch(),
+    };
     for press in presses.read() {
         if press.button != PointerButton::Primary || press.pointer.id.is_touch() {
             continue;
         }
-        if let Some(&ShelfSwitch(rule)) =
-            crate::input::find_in_lineage(press.entity, &switches, &parents)
-        {
-            rule.toggle(&mut prefs.edit().auto);
+        if let Some(&rule) = crate::input::find_in_lineage(press.entity, &switches, &parents) {
+            toggle(rule);
         }
     }
-    for (pointer, ShelfSwitch(rule)) in taps.read_from() {
+    for (pointer, rule) in taps.read_from() {
         if pointer.is_touch() {
-            rule.toggle(&mut prefs.edit().auto);
+            toggle(rule);
         }
     }
 }
@@ -285,13 +334,29 @@ pub struct Resting<'w, 's> {
 }
 
 impl Resting<'_, '_> {
+    /// Keep a reveal open also under a finger that may be turning the stop on.
+    pub(crate) fn holds_reveal(&self, duel: &Duel) -> bool {
+        use baylee_engine::choice::GrantedActionKind;
+        let touching = self.touch.as_ref().is_some_and(|touch| touch.active())
+            && self
+                .under
+                .iter()
+                .any(|switch| *switch == ShelfSwitch::KeepRevealReady);
+        (duel.keep_reveal_ready || touching)
+            && crate::hud::granted_offers(duel)
+                .iter()
+                .any(|g| matches!(g.effect, GrantedActionKind::RevealTraitor { .. }))
+    }
+
     /// The standing orders as they hold right now.
     #[must_use]
     pub fn hold(&self, orders: &AutoRules) -> AutoRules {
         let mut orders = *orders;
         if self.touch.as_ref().is_some_and(|touch| touch.active()) {
-            for &ShelfSwitch(rule) in &self.under {
-                if rule.get(&orders) {
+            for &switch in &self.under {
+                if let ShelfSwitch::Order(rule) = switch
+                    && rule.get(&orders)
+                {
                     rule.toggle(&mut orders);
                 }
             }

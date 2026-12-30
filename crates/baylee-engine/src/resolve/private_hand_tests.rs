@@ -219,3 +219,47 @@ fn resolution(spell: ObjectId, effects: &[Effect], them: PlayerId) -> Resolution
         coin_stake: None,
     }
 }
+
+#[test]
+fn bottoming_your_own_card_is_private_but_targeting_yourself_still_reveals() {
+    for (revision, relation, reveal) in [
+        (8, PlayerRel::You, true),
+        (baylee_core::preset::RULES_REVISION, PlayerRel::You, false),
+        (baylee_core::preset::RULES_REVISION, PlayerRel::Chosen, true),
+    ] {
+        let (mut state, source, _) = table();
+        state.rules_revision = revision;
+        let you = PlayerId::new(0);
+        let name = state.names.intern("private card");
+        let card = state.create_bare(you, ObjectKind::Card, name, ZoneLocation::Hand(you));
+        let mut res = resolution(
+            source,
+            &[Effect::BottomCardFromHand {
+                player: relation,
+                filter: &Filter::Any,
+                then: &[],
+            }],
+            you,
+        );
+        assert!(
+            matches!(run(&mut state, &mut res), Flow::Wait(Pending::ChooseCards { player, min: 0, .. }) if player == you)
+        );
+        assert!(matches!(
+            resume(&mut state, &mut res, &[card]),
+            Flow::Complete
+        ));
+        assert_eq!(
+            state.zones.list(ZoneLocation::Library(you)).first(),
+            Some(&card)
+        );
+        assert_eq!(
+            state
+                .journal
+                .entries()
+                .iter()
+                .any(|entry| matches!(&entry.event,
+            GameEvent::Revealed { cards, .. } if cards.contains(&card))),
+            reveal
+        );
+    }
+}

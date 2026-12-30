@@ -480,7 +480,7 @@ pub(crate) fn matches_projected_with_choices(
             }) || crate::effects::granted_activated(state, obj.id).any(|a| !a.mana_ability)
         }
         Filter::ControlledByYou => obj.controller == you,
-        Filter::ControlledByYourTeam => !state.is_opponent(obj.controller, you),
+        Filter::ControlledByYourTeam => state.side_of(obj.controller) == state.side_of(you),
         Filter::ControlledByOpponent => state.is_opponent(obj.controller, you),
         Filter::ControlledByActivePlayer => obj.controller == state.active_subject(),
         // CR 508.5: an attack trigger can belong to the attacker itself or
@@ -990,6 +990,11 @@ pub(crate) fn matches_projected_with_choices(
         Filter::BlockedByReference => context
             .reference
             .is_some_and(|r| state.combat.is_blocking(r, obj.id)),
+        Filter::HasDealtDamageThisTurn => state
+            .per_turn
+            .damage_log
+            .iter()
+            .any(|entry| entry.source.object == obj.id && entry.source.version == obj.version),
         Filter::DealtDamageThisTurn => state.per_turn.damage_log.iter().any(|e| {
             e.to == crate::event::DamageTarget::Object(obj.id) && e.to_version == Some(obj.version)
         }),

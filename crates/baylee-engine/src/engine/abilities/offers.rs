@@ -1182,6 +1182,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         self.offer_granted_actions(player, &mut legal);
+        self.offer_reveal(player, &mut legal);
         // After every mana offer, which `unpaid_foretell` asks after, and
         // `unpaid_suspend` too: a hint only while there is mana to make it
         // with (CR 605.3a).

@@ -199,8 +199,8 @@ impl Effect {
         Self::Exile { target }
     }
 
-    /// "Exile target …" by an ability that another ability of the same
-    /// object reads back as the card "exiled with" it (CR 607.2a), with no
+    /// Exile each target and let another ability of the same object read
+    /// the cards "exiled with" it (CR 607.2a), with no
     /// end of its own (Skyclave Apparition, Safe Haven).
     #[must_use]
     pub const fn exile_linked(target: TargetSpec) -> Self {
@@ -1543,6 +1543,8 @@ impl Effect {
             | Effect::ReorderTopLibrary { .. }
             | Effect::TopToBottomInAnyOrder { .. }
             | Effect::ShuffleBelowTop { .. }
+            | Effect::Planeswalk
+            | Effect::ChaosOfRevealedPlanes { .. }
             | Effect::ReorderTopLibraryOf { .. }
             | Effect::PayLifeOrEnterTapped { .. }
             | Effect::CreateContinuousEffect { .. }

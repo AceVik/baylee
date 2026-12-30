@@ -2,7 +2,7 @@
 use super::{
     check,
     common::{self, Report},
-    devctl::{Devctl, read_stable, sleep},
+    devctl::{Control, Devctl, read_stable, sleep},
     pixels,
     tree::Tree,
 };
@@ -165,19 +165,30 @@ fn press_visible(
     d.press_until(name, done, tries)
 }
 
+/// Whether the gateways are on show: their last card leads to the panel for
+/// an address, which stands open by itself where nothing is saved.
+fn at_the_gateways(d: &Devctl) -> Result<bool> {
+    Ok(d.has("Front(AddPanel(true))")? || d.has("Front(AddGateway)")?)
+}
+
 fn choose(d: &Devctl, gateway: &str) -> Result<()> {
     if d.has("Front(LeaveGateway)")? {
-        press_visible(d, "Front(LeaveGateway)", || d.has("Front(AddGateway)"), 3)?;
+        press_visible(d, "Front(LeaveGateway)", || at_the_gateways(d), 3)?;
         sleep(1.0);
     }
     let state = d.state()?;
     let tree = Tree::read(&state, None)?;
     let controls = d.controls()?;
     for n in tree.0.iter().filter(|n| n.text() == gateway) {
-        if let Some(row) = controls.iter().find(|c| {
-            c.press.starts_with("Front(SelectGateway") && (c.at_y - (n.y + n.h / 2.0)).abs() < 30.0
-        }) {
-            press_visible(d, &row.press, || d.has("Front(LeaveGateway)"), 3)?;
+        // Two cards stand beside each other: the nearest is the name's own.
+        let off = |c: &Control| (c.at_x - (n.x + n.w / 2.0)).hypot(c.at_y - (n.y + n.h / 2.0));
+        let card = controls
+            .iter()
+            .filter(|c| c.press.starts_with("Front(SelectGateway"))
+            .filter(|c| (c.at_y - (n.y + n.h / 2.0)).abs() < 40.0)
+            .min_by(|a, b| off(a).total_cmp(&off(b)));
+        if let Some(card) = card {
+            press_visible(d, &card.press, || d.has("Front(LeaveGateway)"), 3)?;
             sleep(1.2);
             return Ok(());
         }
@@ -195,7 +206,7 @@ fn face(d: &Devctl, face: &str, gateway: &str) -> Result<()> {
             press_visible(d, "Front(BackToSignIn)", || d.has("Front(LeaveGateway)"), 3)?;
         }
         if d.has("Front(LeaveGateway)")? {
-            press_visible(d, "Front(LeaveGateway)", || d.has("Front(AddGateway)"), 3)?;
+            press_visible(d, "Front(LeaveGateway)", || at_the_gateways(d), 3)?;
             sleep(1.0);
         }
         return Ok(());
@@ -203,7 +214,7 @@ fn face(d: &Devctl, face: &str, gateway: &str) -> Result<()> {
     if face == "about" {
         return press_visible(d, "Front(About(true))", || d.has("Front(About(false))"), 3);
     }
-    if d.has("Front(AddGateway)")? {
+    if at_the_gateways(d)? {
         choose(d, gateway)?;
     }
     if d.has("Front(BackToSignIn)")? {

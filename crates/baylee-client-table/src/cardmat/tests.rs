@@ -294,7 +294,7 @@ fn nothing_takes_a_derivative_after_an_early_return() {
     const FOR_ALL_PIXELS: [(&str, &str); 3] = [
         ("card_common.wesl", "print_finish"),
         ("vista.wesl", "moving"),
-        ("resin.wesl", "fragment"),
+        ("dice.wesl", "fragment"),
     ];
     let mut entries = Vec::new();
     for (_, src) in crate_sources() {
@@ -2079,11 +2079,12 @@ fn a_back_made_before_the_picture_arrived_is_dressed_where_it_hangs() {
 /// The two crates that embed shaders, by the name `embedded_asset!` files
 /// them under, with their `src` trees: this crate's own, and the screens'
 /// crate around it (`loading.wesl`, the Advent door and light).
-fn crate_sources() -> [(&'static str, std::path::PathBuf); 2] {
+fn crate_sources() -> [(&'static str, std::path::PathBuf); 3] {
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     [
         ("baylee_client_table", manifest.join("src")),
         ("baylee_client", manifest.join("../baylee-client/src")),
+        ("baylee_dice", manifest.join("../baylee-dice/src")),
     ]
 }
 

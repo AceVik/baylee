@@ -134,6 +134,10 @@ fn vertex_stage(module: &Module) -> Result<String> {
             "world_position" => "world".to_owned(),
             "world_normal" => "normal".to_owned(),
             "local_pos" => "world.xyz".to_owned(),
+            // A die's own (`baylee_dice/dice.wesl`).
+            "mark" => "uv".to_owned(),
+            "facing" => "normal".to_owned(),
+            "place" | "rim_cell" | "eye" | "turn_x" | "turn_y" => name.to_owned(),
             _ => zero,
         };
         let _ = writeln!(writes, "out.f{location} = {value};");
@@ -157,7 +161,9 @@ fn vertex_stage(module: &Module) -> Result<String> {
 @group(0) @binding(99) var<uniform> frame: Frame;
 struct Out {{ @builtin(position) position: vec4<f32>,\n{fields}}}
 @vertex fn vertex(@location(0) clip: vec4<f32>, @location(1) world: vec4<f32>,
-    @location(2) normal: vec3<f32>, @location(3) uv: vec2<f32>) -> Out {{
+    @location(2) normal: vec3<f32>, @location(3) uv: vec2<f32>,
+    @location(4) place: vec3<f32>, @location(5) rim_cell: vec2<f32>, @location(6) eye: vec3<f32>,
+    @location(7) turn_x: vec3<f32>, @location(8) turn_y: vec3<f32>) -> Out {{
     var out: Out;
     out.position = clip;
     let size = frame.size;
@@ -289,7 +295,9 @@ impl Card {
                         array_stride: FLOATS * 4,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &wgpu::vertex_attr_array![
-                            0 => Float32x4, 1 => Float32x4, 2 => Float32x3, 3 => Float32x2
+                            0 => Float32x4, 1 => Float32x4, 2 => Float32x3, 3 => Float32x2,
+                            4 => Float32x3, 5 => Float32x2, 6 => Float32x3, 7 => Float32x3,
+                            8 => Float32x3
                         ],
                     })],
                 },
@@ -322,7 +330,7 @@ impl Card {
                 usage: wgpu::BufferUsages::VERTEX,
             });
         let eye = match &scene.shape {
-            Shape::Panel => [0.0; 3],
+            Shape::Panel | Shape::Die(_) => [0.0; 3],
             Shape::Slab(span) => Camera::over(*span, screen).eye,
             Shape::Lying(..) => Camera::over([38.0, 24.0], screen).eye,
         };

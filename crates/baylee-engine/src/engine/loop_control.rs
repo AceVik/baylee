@@ -1,5 +1,5 @@
 //! The driver's response to a detected loop, separate from turn progression.
-use super::{CardLookup, EndReason, Engine, GameEvent, GameResult, Pending};
+use super::{CardLookup, EndReason, Engine, GameEvent, GameResult};
 mod policy;
 pub use policy::{DetectLoops, LoopDetection, LoopSegment, NoLoopDetection};
 
@@ -41,11 +41,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             winner: None,
             reason: EndReason::Draw,
         };
-        self.pending = Pending::GameOver(result);
-        self.awaiting_answer = true;
-        self.state
-            .journal
-            .record(GameEvent::GameWon { winner: None });
+        self.end_game(result);
         true
     }
 

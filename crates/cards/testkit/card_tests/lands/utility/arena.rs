@@ -143,3 +143,50 @@ fn arena_fights_the_creature_the_opponent_chose() {
         0
     );
 }
+
+#[test]
+fn arena_asks_only_opponents_with_their_own_legal_fighter() {
+    use baylee_core::preset::HouseRules;
+
+    let (p0, p1, p2) = (PlayerId::new(0), PlayerId::new(1), PlayerId::new(2));
+    for revision in [8, 9] {
+        let mut engine = Duel::table(SEED, forest(), 4)
+            .battlefield(
+                0,
+                &[
+                    arena(),
+                    mountain(),
+                    mountain(),
+                    mountain(),
+                    obsianus_golem(),
+                ],
+            )
+            .battlefield(1, &[obsianus_golem()])
+            .battlefield(2, &[grizzly_bears()])
+            .house_rules(HouseRules {
+                rules_revision: revision,
+                ..HouseRules::default()
+            })
+            .start();
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, p0);
+        let land = on_battlefield(&engine, p0, arena()).unwrap();
+        let mine = on_battlefield(&engine, p0, obsianus_golem()).unwrap();
+        let theirs = on_battlefield(&engine, p1, obsianus_golem()).unwrap();
+        let bears = on_battlefield(&engine, p2, grizzly_bears()).unwrap();
+        tap_mana_except(&mut engine, p0, land);
+        activate(&mut engine, p0, arena(), 0);
+        aim_at(&mut engine, p0, mine);
+        let Pending::ChoosePlayer { options, .. } = engine.pending() else {
+            panic!("Arena asks which opponent chooses");
+        };
+        assert_eq!(options.contains(&PlayerId::new(3)), revision == 8);
+        engine.apply(p0, PlayerAction::ChoosePlayer(p2)).unwrap();
+        let menu = aim_at(&mut engine, p2, bears);
+        assert!(menu.contains(&bears));
+        assert_eq!(menu.contains(&theirs), revision == 8);
+        pass_until(&mut engine, stack_is_empty);
+        assert!(in_graveyard(&engine, p2, grizzly_bears()).is_some());
+        assert_eq!(engine.state().object(mine).unwrap().damage, 2);
+    }
+}

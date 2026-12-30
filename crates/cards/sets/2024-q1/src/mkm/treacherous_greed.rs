@@ -8,7 +8,7 @@ use baylee_cards_dsl::prelude::*;
 
 static COST1: Filter = Filter::And(&[
     Filter::CREATURE,
-    Filter::DealtDamageThisTurn,
+    Filter::HasDealtDamageThisTurn,
     Filter::ControlledByYou,
 ]);
 
@@ -17,7 +17,7 @@ card!(
     oracle_id = "5483f787-7aca-4efe-a39a-ea29f8c07f0d",
     scryfall_id = "e4b9260b-0993-42c5-9bcf-87ab394d51db",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Treacherous Greed",
         mana_cost = mana!("{1}{W}{B}"),

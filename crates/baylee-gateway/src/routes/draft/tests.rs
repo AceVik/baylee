@@ -143,19 +143,63 @@ fn account_deletion_fills_a_started_chair_and_the_last_departure_reclaims_the_po
 }
 
 #[test]
+fn sealed_builds_in_private_and_a_lone_human_does_not_wait_on_a_bye() {
+    let set = baylee_draft::draft_sets(|_| true)
+        .sets
+        .into_iter()
+        .find(baylee_cards::draft::DraftSet::full_size)
+        .unwrap();
+    let source = DraftSource::Sealed { set: set.code };
+    let draft = Draft::new(&source, vec![false; 3], 12).unwrap();
+    let mut pod = Pod::new(
+        player("Ada"),
+        "Sealed".into(),
+        draft.product(&source),
+        3,
+        draft,
+        0,
+    );
+    let lobby = Lobby::default();
+    assert!(pod.table(0, &lobby, 0).view.is_none());
+    ok(pod.start(0, 0));
+    let table = pod.table(0, &lobby, 0);
+    assert_eq!(table.seconds_left, Some(600));
+    let view = table.view.unwrap();
+    assert_eq!(view.phase, DraftPhase::Building);
+    assert!(view.pack.is_empty());
+    assert_eq!(view.ready, [false, true, true]);
+    assert_eq!(view.pool.len(), 6 * usize::from(set.size));
+    pod.tick(600);
+    assert_eq!(pod.draft.phase(), DraftPhase::Complete);
+    for n in 1..=2 {
+        assert_eq!(pod.table(0, &lobby, 600).opponent, Some(n));
+        pod.launched(0, format!("match-{n}"), 601);
+        pod.advance(&lobby, 602);
+    }
+    assert!(pod.table(0, &lobby, 603).done);
+    assert_eq!(pod.standings().rows.len(), 3);
+}
+
+#[test]
 fn round_robin_pairs_each_chair_with_every_other_chair_exactly_once() {
-    for seats in [2, 4, 6, 8] {
+    for seats in 2..=8 {
         for seat in 0..seats {
             let mut seen = vec![false; seats];
             seen[seat] = true;
-            for number in 1..seats {
+            let mut byes = 0;
+            for number in 1..=Round::count(seats) {
                 let round = Round::new(number, seats);
                 let other = round.opponent(seat);
                 assert_eq!(round.opponent(other), seat);
+                if other == seats {
+                    byes += 1;
+                    continue;
+                }
                 assert!(!seen[other]);
                 seen[other] = true;
             }
             assert!(seen.into_iter().all(|v| v));
+            assert_eq!(byes, seats % 2);
         }
     }
 }

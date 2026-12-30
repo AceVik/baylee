@@ -23,6 +23,7 @@ TheGameIsADraw = 引き分け
 LocalGameInterruptedVerdict = ゲーム中断
 LocalGameInterrupted = ローカルゲームを続行できませんでした。勝敗は記録されていません。ロビーに戻れます。
 EndedLastPlayer = ゲームに残ったプレイヤーが1人だけになった
+EndedStar = 勝者の対戦相手はそれぞれ2人ともゲームから離れました
 EndedLastTeam = ゲームに残ったチームが1つだけになった
 EndedByEffect = 効果によって決着した
 LostLifeYou = あなたのライフが0以下になった

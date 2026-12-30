@@ -12,6 +12,7 @@ const ME: PlayerId = PlayerId::new(0);
 
 #[derive(Default)]
 struct Calls {
+    expected_seats: Option<usize>,
     initialized: usize,
     observations: Vec<i32>,
     answers: usize,
@@ -33,7 +34,10 @@ impl Brain4 for Brain {
     ) -> anyhow::Result<()> {
         assert_eq!(seat, ME);
         assert_eq!(deck.name, "Own deck only");
-        assert_eq!(teams, &[None, None]);
+        assert_eq!(
+            teams,
+            vec![None; self.0.borrow().expected_seats.unwrap_or(2)]
+        );
         self.0.borrow_mut().initialized += 1;
         Ok(())
     }
@@ -106,8 +110,12 @@ fn frame(msg: v1::envelope::Msg) -> Vec<u8> {
 }
 
 fn table() -> Vec<u8> {
+    table_of(2)
+}
+
+fn table_of(seats: u8) -> Vec<u8> {
     let mut game = statics(0);
-    game.seats = (0..2)
+    game.seats = (0..seats)
         .map(|index| SeatIdentity {
             player: PlayerId::new(index),
             display_name: if index == 0 {
@@ -122,6 +130,7 @@ fn table() -> Vec<u8> {
         })
         .collect();
     frame(v1::envelope::Msg::GameStatic(v1::GameStaticMsg {
+        shared_list: None,
         game_id: game.game_id.clone(),
         view_version: game.view_version,
         statics: baylee_core::wire::encode(&game),
@@ -255,6 +264,48 @@ fn observes_passive_changes_deduplicates_resends_and_never_resets_on_statics() {
     assert_eq!(calls.borrow().observations, vec![20, 19]);
     assert_eq!(calls.borrow().answers, 0);
     assert_eq!(seat.report().observations, 2);
+}
+
+#[test]
+fn star_and_traitor_delegate_every_live_decision_to_the_house() {
+    use baylee_core::preset::{GameType, Role, TraitorTable};
+    for kind in [GameType::Star, GameType::Traitor] {
+        let (mut seat, calls) = adapter();
+        calls.borrow_mut().expected_seats = Some(5);
+        seat.hear(&table_of(5)).unwrap();
+        let mut view = ViewBuilder::new(5).build();
+        view.table = Some(baylee_view::TableFacts {
+            final_traitor: None,
+            game_type: kind,
+            roles: (kind == GameType::Traitor).then_some(TraitorTable {
+                baron: PlayerId::new(1),
+                truce: 3,
+                revealed: None,
+                shared: false,
+            }),
+            winners: baylee_core::ids::SeatSet::new(),
+        });
+        view.my_role = (kind == GameType::Traitor).then_some(Role::Peasant);
+        view.awaiting = Some(ME);
+        view.seq = 1;
+        seat.hear(&frame(v1::envelope::Msg::StateDelta(v1::StateDelta {
+            game_id: "test-game".into(),
+            seq: 1,
+            view_frame: baylee_view::ViewFrame::snapshot_of(&view),
+            log: Vec::new(),
+        })))
+        .unwrap();
+        seat.hear(&question(1)).unwrap();
+        let outgoing = seat.hear(&curtain()).unwrap();
+        assert!(matches!(
+            outgoing[0].msg,
+            Some(v1::envelope::Msg::PlayerAction(_))
+        ));
+        assert_eq!(calls.borrow().answers, 0);
+        assert!(calls.borrow().observations.is_empty());
+        assert_eq!(seat.last_by(), By4::Runtime);
+        assert_eq!(seat.report().fallback_answers, 1);
+    }
 }
 
 #[test]

@@ -194,8 +194,12 @@ impl Lobby {
             .setup
             .seats
             .resize_with(update.chairs, RoomSeatSetup::default);
+        let password = update.password.clone();
         let request = self.configure_room(&id, update);
         self.room_saving = request.is_some();
+        if let Some(draft) = self.room_edit.as_mut().filter(|_| self.room_saving) {
+            draft.update.password = password;
+        }
         request
     }
 }

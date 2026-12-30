@@ -1105,13 +1105,8 @@ fn a_pump_naming_nobody_is_the_sources_own() {
 /// The storage lands' own clause: `PresentDefined$ Self | IsPresent$
 /// Card.tapped` as an intervening `if` about this card.
 ///
-/// `landgen` reads the same card from the printed text and writes a
-/// bare `Filter::Tapped` for the same ability, and the two are meant to
-/// differ. "If this land is tapped" is a sentence about a permanent,
-/// and a land that has left the battlefield is not tapped; `IsPresent$`
-/// is a question about a *zone*, with the predicate hung off it. Each
-/// reader translates the sentence it was handed, and the extra clause
-/// is true whenever the shorter one is.
+/// Without printed wording, the generic presence clause requires the
+/// battlefield. A bare tapped check would read the last known state.
 #[test]
 fn a_clause_about_this_card_becomes_a_condition_on_the_trigger() {
     let body = read(
@@ -2851,4 +2846,15 @@ fn wave28_token_exile_riders_and_moved_refusals() {
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }
+}
+
+#[test]
+fn survival_uses_the_last_tapped_state() {
+    let body = read(
+        "Name:Fixture\nManaCost:2 G\nTypes:Creature Bear\nPT:2/2\n\
+         T:Mode$ Phase | Phase$ Main | PhaseCount$ 2 | ValidPlayer$ You | PresentDefined$ Self | IsPresent$ Card.tapped | TriggerZones$ Battlefield | Execute$ Gain\n\
+         SVar:Gain:DB$ GainLife | LifeAmount$ 2\n\
+         Oracle:Survival — At the beginning of your second main phase, if this creature is tapped, you gain 2 life.",
+    );
+    assert!(body.abilities[0].contains("Condition::SourceMatches(&Filter::Tapped)"));
 }

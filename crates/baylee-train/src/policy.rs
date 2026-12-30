@@ -19,6 +19,15 @@ use baylee_engine::choice::{
     AttackerBound, BlockOption, CastModeKind, NumberPrompt, Pending, PlayerAction,
 };
 
+/// The separate roll policy has already declined the roll. Older encoders
+/// can still score the rest of the window, but no other grants.
+fn unmodelled_grant(legal: &baylee_engine::choice::LegalActions) -> bool {
+    legal
+        .granted_actions
+        .iter()
+        .any(|g| g.id != baylee_core::ids::GrantedActionId::PLANAR_ROLL)
+}
+
 /// Which part of the net scores an option, and what `a` and `b` mean.
 pub mod head {
     /// A fixed answer; `a` is one of [`super::fixed`].
@@ -383,7 +392,7 @@ pub fn options(
             );
         }
         Pending::Priority { legal, .. } => {
-            if !legal.granted_actions.is_empty() {
+            if unmodelled_grant(legal) {
                 return Err(Unscored::Unsupported);
             }
             if legal.can_pass {
@@ -632,7 +641,7 @@ pub fn steps(
     ) {
         return Err(Unmatched::Unscored(Unscored::Unsupported));
     }
-    if matches!(pending, Pending::Priority { legal, .. } if !legal.granted_actions.is_empty()) {
+    if matches!(pending, Pending::Priority { legal, .. } if unmodelled_grant(legal)) {
         return Err(Unmatched::Unscored(Unscored::Unsupported));
     }
     if matches!(
@@ -1330,7 +1339,7 @@ pub fn model_input<T>(pending: &Pending, build: impl FnOnce() -> T) -> Option<T>
     ) {
         return None;
     }
-    if matches!(pending, Pending::Priority { legal, .. } if !legal.granted_actions.is_empty()) {
+    if matches!(pending, Pending::Priority { legal, .. } if unmodelled_grant(legal)) {
         return None;
     }
     if matches!(

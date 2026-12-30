@@ -435,6 +435,18 @@ fn counter_destination_location(
     }
 }
 
+pub(crate) fn counter_on_reveal(state: &mut GameState, target: ObjectId, player: PlayerId) {
+    match state.object(target).map(|object| object.kind) {
+        Some(ObjectKind::Spell) => {
+            move_countered_spell(state, target, player, None);
+        }
+        Some(ObjectKind::AbilityOnStack) => {
+            super::zones::remove_countered_ability(state, target, None);
+        }
+        _ => {}
+    }
+}
+
 fn move_countered_spell(
     state: &mut GameState,
     target_id: ObjectId,

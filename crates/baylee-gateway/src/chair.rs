@@ -458,6 +458,7 @@ pub(crate) async fn redeem(
             .games
             .get_mut(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        crate::routes::game_types::admit(&headers, game)?;
         // The host's word holds while it hosts: one that left, handed the
         // room on or was deleted since vouches for nothing.
         if !game.hosted_by(&host) {
@@ -477,7 +478,8 @@ pub(crate) async fn redeem(
         let chair = &mut game.seats[seat];
         // A bridge's own deck comes through this door, and a table's list
         // stands at it as at every other.
-        if !chair.assigned()
+        if !game.setup.modes.same_deck
+            && !chair.assigned()
             && let Some(guard) = &guard
         {
             guard.admit(&deck)?;
@@ -496,7 +498,7 @@ pub(crate) async fn redeem(
         // starting. Its ticket hands over that chair, including that deck;
         // the bridge's acceptance deck is only the fallback.
         chair.brought = Some(Box::new(deck.clone()));
-        if !chair.assigned() {
+        if !game.setup.modes.same_deck && !chair.assigned() {
             chair.give_deck(deck.name.clone(), deck);
         }
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
@@ -594,11 +596,12 @@ pub(crate) async fn status(
                 .delegate
                 .as_ref()
                 .is_some_and(|delegate| delegate.mcp),
-        mcp_deck_locked: game.seats[seat].mcp_deck_locked()
-            && game.seats[seat]
-                .delegate
-                .as_ref()
-                .is_some_and(|delegate| delegate.mcp),
+        mcp_deck_locked: game.setup.modes.same_deck
+            || game.seats[seat].mcp_deck_locked()
+                && game.seats[seat]
+                    .delegate
+                    .as_ref()
+                    .is_some_and(|delegate| delegate.mcp),
         game_id: id,
         seat,
         state: match game.state {
@@ -607,7 +610,7 @@ pub(crate) async fn status(
             lobby::LobbyState::Over => "over",
         },
         decide_secs: game.house_rules.decision_timeout_secs,
-        ready: game.seats[seat].ready(),
+        ready: game.seat_ready(&game.seats[seat]),
         rules_format: game.preset.as_ref().map(|preset| match preset.format {
             baylee_core::preset::FormatId::Commander => "Commander",
             baylee_core::preset::FormatId::Highlander => "Highlander",
@@ -618,20 +621,29 @@ pub(crate) async fn status(
         // listing still contains names, never another seat's card list.
         // A set is told by its names until one of it is drawn: a companion
         // waits for a named deck before it says ready.
-        deck: match &game.seats[seat].deck {
-            Some(deck) => Some(ChairDeck {
-                name: deck.name.clone(),
-                cards: deck.cards.clone(),
-                sideboard: deck.sideboard.clone(),
-                commanders: deck.commanders.clone(),
-            }),
-            None if game.seats[seat].assigned() => Some(ChairDeck {
-                name: game.seats[seat].deck_name.clone(),
-                cards: Vec::new(),
-                sideboard: Vec::new(),
-                commanders: Vec::new(),
-            }),
-            None => None,
+        deck: if game.setup.modes.same_deck {
+            game.shared_list().map(|list| ChairDeck {
+                name: "Same deck".to_owned(),
+                cards: list.cards,
+                sideboard: list.sideboard,
+                commanders: list.commanders,
+            })
+        } else {
+            match &game.seats[seat].deck {
+                Some(deck) => Some(ChairDeck {
+                    name: deck.name.clone(),
+                    cards: deck.cards.clone(),
+                    sideboard: deck.sideboard.clone(),
+                    commanders: deck.commanders.clone(),
+                }),
+                None if game.seats[seat].assigned() => Some(ChairDeck {
+                    name: game.seats[seat].deck_name.clone(),
+                    cards: Vec::new(),
+                    sideboard: Vec::new(),
+                    commanders: Vec::new(),
+                }),
+                None => None,
+            }
         },
     }))
 }
@@ -745,15 +757,20 @@ pub(crate) async fn ready(
         if game.state != lobby::LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        let shared = game.setup.modes.same_deck;
+        let playable = if shared {
+            game.shared_seat().is_some_and(|s| !s.off_list)
+        } else {
+            game.seats[seat].assigned() && !game.seats[seat].off_list
+        };
         let chair = &mut game.seats[seat];
-        let playable = chair.assigned() && !chair.off_list;
         let Some(delegate) = chair.delegate.as_mut() else {
             return Err(err(
                 StatusCode::FORBIDDEN,
                 "a player says ready with their session, not their seat token",
             ));
         };
-        if delegate.mcp && body.ready && !playable {
+        if (delegate.mcp || shared) && body.ready && !playable {
             return Err(err(
                 StatusCode::CONFLICT,
                 "choose a legal deck for this chair",

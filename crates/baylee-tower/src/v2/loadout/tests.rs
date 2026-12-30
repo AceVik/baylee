@@ -76,6 +76,7 @@ fn exact_native_resources_and_policy_are_required() {
     assert_eq!(good.seats[0].starting_life, Some(31));
     assert_eq!(good.house_rules.opening[1].cards, 8);
     let edits: &[fn(&mut GamePreset)] = &[
+        |p| p.house_rules.game_type = Some(baylee_core::preset::SpecialGameType::Star),
         |p| p.house_rules.rule_pack = None,
         |p| p.house_rules.rule_pack.as_mut().unwrap().revision += 1,
         |p| {

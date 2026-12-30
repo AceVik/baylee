@@ -682,6 +682,14 @@ impl Answers {
         self.slot(wanted).not_before = AT_ONCE;
     }
 
+    /// A manual refresh keeps in-flight reads and the server's retry delay.
+    pub(super) fn refresh(&mut self, wanted: &Wanted) {
+        let slot = self.slot(wanted);
+        if !slot.asked {
+            slot.outdated = true;
+        }
+    }
+
     /// Nothing of `side` is known any longer, for `trouble`. All of it waits
     /// before it is asked for again: the answers that say so would otherwise
     /// end one another, and each be asked for at once.
@@ -737,6 +745,23 @@ mod tests {
         assert!(!answers.due(&long, 200.0, 10.0));
         assert!(answers.due(&long, 200.0, 199.0), "a page opened anew asks");
         assert!(!answers.due(&long, 60.0, 59.0), "but not for a young one");
+    }
+
+    #[test]
+    fn manual_refresh_respects_reads_in_progress_and_retry_delays() {
+        let mut answers = Answers::default();
+        answers.take(&Wanted::Live, 1.0, Ok(live()));
+        assert!(!answers.due(&Wanted::Live, 1.1, 0.0));
+        answers.refresh(&Wanted::Live);
+        assert!(answers.due(&Wanted::Live, 1.1, 0.0));
+        answers.sent(&Wanted::Live);
+        answers.refresh(&Wanted::Live);
+        assert!(!answers.due(&Wanted::Live, 1.2, 0.0));
+        answers.take(&Wanted::Live, 1.3, Ok(live()));
+        assert!(!answers.due(&Wanted::Live, 1.4, 0.0));
+        answers.take(&Wanted::Live, 1.5, Err(Trouble::Unreachable));
+        answers.refresh(&Wanted::Live);
+        assert!(!answers.due(&Wanted::Live, 1.6, 0.0));
     }
 
     #[test]

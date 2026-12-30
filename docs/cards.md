@@ -14,6 +14,24 @@ and `docs/card-identity.md` (indices and who may write what).
 - DSL can't say it: `Coverage::Partial("reason")` + `// NOT SUPPORTED:`; prefer extending the DSL. `docs/card-dsl.md` is the contract. Update `docs/llm-learnings.md` after every batch.
 - A card batch's author model writes the cards and their tests, and marks every such commit with the trailers `Card-Author: <model>` and `Review: pending`. A different model then reviews those commits against the oracle text and the brief, and fixes what is wrong in commits of its own that carry `Reviewed: <sha>…` for each commit it read (owner, 20.10.2026, replacing the rule of 29.09 that a card's author never writes its test). Unreviewed commits: `Review: pending` without a later `Reviewed:` naming them. The cheap-model card lanes (`scripts/llm/`, `tools/cardbatch/`) are removed. Sets go in release order by first printing, each by `docs/mechanics-roadmap.md` §E8; unplayable cards (ante, dexterity, subgame, un-set) are listed in `data/unplayable.tsv`, never built.
 
+## Planes
+
+`baylee_cards::registered()` walks every definition in index order. Use it
+for the registry, the name table and the Oracle tables. `all()` and `count()`
+describe the ordinary deck pool. Even in Freeform a plane cannot be in a
+main deck or sideboard or serve as a commander.
+
+The [shared planar deck](planechase.md) takes only `Implemented` cards from
+`baylee_cards::planes()`. The ledger's first printing determines membership
+in `ohop`, even when the pinned printing is a reprint. The words after the
+dash are one planar type (CR 311.3). No ability in this set reads it, so the
+reader keeps just the card type. A plane cannot be cast (CR 311.2).
+
+Test a plane in `card_tests/planes/<slug>.rs`. Deal it with
+`decks::deal_named` and `DevZone::Plane`, exercise its printed abilities
+and check what lasts when it leaves. A revealed plane can trigger chaos
+without becoming the face-up plane (CR 311.7).
+
 ## Layout
 
 - Codegen places files; never move one. `crates/cards/sets/<group>/src/<set>/<slug>.rs`: `<set>` is the first printing the ledger froze (`Row::set`), `<group>` its release year, from 2021 its quarter (`2021-q1`), front face slug (`layout.rs`; `docs/card-dsl.md` §"Where a card's file lives"). The rule reads no count, so adding cards never moves one. A set code or slug Windows reserves (`CON`, `AUX`, `NUL`, `COM1`, …) gains `_` (Conflux is `2009/src/con_/`): Git for Windows cannot check such a path out, and a test holds every name under `crates/cards` to it.
@@ -124,6 +142,11 @@ and `docs/card-identity.md` (indices and who may write what).
   with no abilities or coverage claim and records the reason. It refuses
   finished machine-owned cards, whose reader must be fixed instead. Regenerate
   compiled tables separately with `codegen --tables`.
+- `cargo run -p xtask -- check-faces` compares the printed mana cost, type
+  line, power, toughness, loyalty and defence of every registered face with
+  the cached printing by ID. It follows prepared spell links and checks
+  both faces of double-faced cards. A star needs its defining ability
+  checked separately. A missing printing fails the check without fetching.
 - `cross-read` is a report (disagreement ≠ defect), blind to costs.
 
 ## Writing a card

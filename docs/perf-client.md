@@ -1689,12 +1689,34 @@ Of the felt's time 0.047 is the card's own for filling so many pixels.
 | Advent: the calendar's snow; 24 doors shut; opened | 0.232; 0.394; 0.404 | 0.156; 0.283; 0.249 | −33; −28; −38 % |
 | The lobby's Christmas tree | 0.148 | 0.130 | −12 % |
 
+Dice came later (30 December 2026) and were timed on an integrated Radeon
+780M, where the felt takes 0.45 ns a pixel: a d20 as large as on a table at
+3840 × 2160 costs 0.244 ms in crystal, 0.052 in resin or metal, and its shadow
+0.055. Crystal is nine times the felt's price for a pixel, but six dice, the
+most a phone shows, cover about one pixel in a hundred there. Reckoned from
+the Pixel's felt below that is about 0.3 ms a frame while they are on the
+table, so the phone draws the same crystal as a desk, its far edges included.
+This is reckoned and not measured on a phone.
+
 Phones are where it matters. A Pixel 6 Pro at a table with an opening hand
 spent 3.1 million cycles a frame on the felt, then 2.0 once its reads were
 three instead of nineteen (4 ms at the clock it held), before the last of the
 three steps below; `/hide` says so there. A software rasteriser
 (llvmpipe, 960 × 540, with a spread of a third) went from about 40 to 25 ms for
 the felt, and to 16 at effects Low, which used to cost it as much as High.
+
+The same phone on 30 December, light profile, one run each, with all of this in:
+
+- **Loading screen to a table**: 60 frames a second, median 16.2 to 16.9 ms, at
+  33 °C; 47 in its first second, with one frame of 137 ms. Frame times wait for
+  the display, so they bound the shader from above. It was not measured before.
+- **Home page in December**, 36 °C: 59.7 frames, 9.5 and 9.8 million cycles.
+  Without the snow 8.7, without the paintings 9.5: the snow takes about one
+  million, the paintings no more than the scatter. With the date in March tree
+  and snow are not drawn, and the page takes 7.7 to 7.9.
+- **The felt at a resting table** could not be told from the scatter by hiding
+  it. Low rests at 30 frames and High at 60, so the two do not compare.
+- **The polynomial of `colour.wesl` against the power** was not measured.
 
 In the client itself, a duel at rest at 3840 × 2160 with the card at a steady
 780 to 1110 MHz, the whole opaque pass, sky and all, takes 0.58 million cycles

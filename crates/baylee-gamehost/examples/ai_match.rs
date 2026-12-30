@@ -18,7 +18,9 @@ fn outcome(halt: &Halt, a_seat: u8) -> &'static str {
             Some(Victor::Player(p)) if p == PlayerId::new(a_seat) => "a",
             Some(Victor::Player(_)) => "b",
             None => "draw",
-            Some(Victor::Team(_)) => panic!("this scoreboard runs duels without teams"),
+            Some(Victor::Team(_) | Victor::Seats(_)) => {
+                panic!("this scoreboard runs duels without teams")
+            }
         },
         Halt::Repeated { .. } => "repeated",
         Halt::CapReached => "cap",

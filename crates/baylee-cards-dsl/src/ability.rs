@@ -528,17 +528,8 @@ pub enum Condition {
     CitysBlessing,
     /// The controller has speed 4.
     MaxSpeed,
-    /// The source itself matches the filter — "if this land is tapped".
-    ///
-    /// The other four sentences here count something the source is not;
-    /// this one is a filter pointed back at the object that states it,
-    /// which is what the storage lands' upkeep trigger asks and what most
-    /// of the reference corpus's `PresentDefined$ Self` writes.
-    ///
-    /// A source that is no longer there does **not** match: the ability is
-    /// a separate object from the moment it goes on the stack (CR 113.7a),
-    /// so a land that left the battlefield between the trigger and its
-    /// resolution leaves "this land is tapped" with nothing to be true of.
+    /// Test the source as it is or, if it left, as it last existed (CR 608.2h).
+    /// An explicit zone test asks where it is now and disables that fallback.
     SourceMatches(&'static Filter),
     /// The permanent enchanted or equipped by the source matches this
     /// filter. An intervening condition reads the attachment again on
@@ -583,9 +574,8 @@ pub enum Condition {
     /// It is an opponent's turn: the active player is an opponent of
     /// "you". Not `Not(&YourTurn)`, which a teammate's turn also satisfies.
     OpponentsTurn,
-    /// The current step is this one ("activate only during the declare
-    /// blockers step"). A turn's two main phases have no step and are never
-    /// it.
+    /// Test the current step or main phase. First, second and postcombat
+    /// main phases use the number of main phases begun this turn.
     DuringStep(StepKind),
     /// This turn has not yet reached this step (CR 506.8): "cast this spell
     /// only before blockers are declared" is `BeforeStep(DeclareBlockers)`,
@@ -1205,8 +1195,8 @@ pub enum Trigger {
         /// triggers regardless of who or what removed the last counter).
         by: Option<crate::effect::PlayerRel>,
     },
-    /// The controller casts their Nth spell this turn (Storm of
-    /// Saruman's second-spell trigger).
+    /// A player casts their Nth spell this turn. Each player counts separately.
+    /// The filter restricts whose spell qualifies, for example `ControlledByYou`.
     NthSpellCast {
         /// Which spell number.
         n: u8,
@@ -2143,6 +2133,17 @@ pub enum Trigger {
     /// "Whenever a mana ability of [filter] resolves" (*Tyvar the
     /// Bellicose*): `EventAmount` is the mana it produced.
     ManaAbilityResolves(&'static Filter),
+    // Planechase (appended to preserve replay identities).
+    /// "Whenever chaos ensues" (CR 311.7): on the face-up plane, under its
+    /// planar controller whoever rolled the planar die.
+    ChaosEnsues,
+    /// "When you planeswalk to [this plane]" (CR 701.31): this plane was
+    /// turned face up by a planeswalk. The plane a game starts on was not
+    /// (CR 901.5).
+    PlaneswalkedTo,
+    /// "When you planeswalk away from [this plane]" (CR 701.31): heard by
+    /// the plane that is turned face down, as it was while it was face up.
+    PlaneswalkedAway,
 }
 
 /// What [`Trigger::AtOnce`] hears of several objects at one time.

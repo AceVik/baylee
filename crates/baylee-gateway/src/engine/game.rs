@@ -84,6 +84,8 @@ pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stra
             Err(why)
         } else if !execution::matches(game.execution.as_ref(), &hello) {
             Err("engine does not match the reserved execution identity".to_owned())
+        } else if !plays_modes(game, hello.link) {
+            Err("this engine cannot play table modes".to_owned())
         } else if resuming
             && hello.link
                 < if game.ranked.is_some() {
@@ -480,4 +482,31 @@ fn engine_ended(
     if let Some(closing) = closing {
         let _ = closing.send(ended.reason == baylee_protocol::CLOSED_BY_ADMIN);
     }
+}
+fn plays_modes(game: &crate::lobby::LobbyGame, link: u32) -> bool {
+    link >= baylee_protocol::TABLE_MODES_LINK
+        || (game.setup.modes.is_none()
+            && game
+                .preset
+                .as_ref()
+                .is_none_or(|p| p.house_rules.modes.is_none()))
+}
+
+#[test]
+fn an_engine_below_link_five_gets_no_table_with_modes() {
+    let mut game = crate::lobby::LobbyGame::blank("table".into(), 1);
+    let old = baylee_protocol::TABLE_MODES_LINK - 1;
+    assert!(plays_modes(&game, old));
+    game.setup.modes.five_lands = true;
+    assert!(!plays_modes(&game, old));
+    assert!(plays_modes(&game, baylee_protocol::ENGINE_LINK));
+    let deck = baylee_cards::decks::from_lines("woods", &["40 Forest".into()], &[], &[]).unwrap();
+    let mut preset = baylee_cards::decks::preset_for(1, &deck, &deck);
+    game.setup.modes = baylee_core::preset::TableModes::supported();
+    game.setup.modes.five_lands = false;
+    baylee_cards::decks::apply_room_setup(&mut preset, &game.setup).unwrap();
+    game.preset = Some(preset);
+    game.setup.modes = baylee_core::preset::TableModes::default();
+    assert!(!plays_modes(&game, old));
+    assert!(plays_modes(&game, baylee_protocol::ENGINE_LINK));
 }

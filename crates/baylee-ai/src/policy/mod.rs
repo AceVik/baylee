@@ -776,6 +776,19 @@ impl HeuristicAgent {
             return PlayerAction::MulliganKeep;
         }
         let lands = view.hand.iter().filter(|c| plays_as_land(c.card)).count();
+        if self.profile.plays(crate::AIProfile::TABLE_MODES) {
+            let in_play = view
+                .battlefield_of(view.seat)
+                .filter(|o| o.types.contains(baylee_core::types::TypeSet::LAND))
+                .count();
+            if in_play >= 3 {
+                return if view.hand.len() - lands >= 2 {
+                    PlayerAction::MulliganKeep
+                } else {
+                    PlayerAction::MulliganTake
+                };
+            }
+        }
         if let Some(keep) = self.keep_with_known_draws(view, lands) {
             return if keep {
                 PlayerAction::MulliganKeep

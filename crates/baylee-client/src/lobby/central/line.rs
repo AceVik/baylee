@@ -14,6 +14,8 @@ use std::{
 pub(super) struct Line {
     /// The session lives.
     pub(super) active: AtomicBool,
+    /// It ran out because nobody used the page.
+    pub(super) unused: AtomicBool,
     /// The program leaves the Central session open when it stops.
     pub(super) stays: AtomicBool,
     /// Whether the push socket is connected.
@@ -35,6 +37,7 @@ impl Default for Line {
     fn default() -> Self {
         Self {
             active: AtomicBool::new(true),
+            unused: AtomicBool::default(),
             stays: AtomicBool::default(),
             ws_live: AtomicBool::default(),
             chat_seq: AtomicU64::default(),

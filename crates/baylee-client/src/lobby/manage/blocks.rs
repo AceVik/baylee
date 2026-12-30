@@ -48,7 +48,7 @@ impl Kept {
 
 /// Whether two halves have room beside each other.
 fn beside(room: Room) -> bool {
-    room.wide >= room.kit.m.scaled(720.0)
+    !room.kit.m.on_a_phones_glass() && room.wide >= room.kit.m.scaled(720.0)
 }
 
 /// Brings the parts under `at` to what `blocks` say. What says the same stays
@@ -61,7 +61,20 @@ pub(super) fn renew(
     parts: &mut Vec<Kept>,
 ) {
     let mut name = 0;
-    for (n, block) in blocks.iter().enumerate() {
+    // On a phone the visit log alone can fill the screen. Put the current
+    // figures and their comparison directly after the warnings.
+    let mut ordered: Vec<_> = blocks.iter().collect();
+    if room.kit.m.on_a_phones_glass()
+        && let Some(at) = ordered.windows(3).position(|parts| {
+            matches!(
+                parts,
+                [Block::Timeline(_), Block::Tiles(_), Block::Note(..)]
+            )
+        })
+    {
+        ordered[at..at + 3].rotate_left(1);
+    }
+    for (n, block) in ordered.into_iter().enumerate() {
         if let Some(part) = parts.get_mut(n) {
             if !same(commands, room, block, name, part) {
                 commands.entity(part.entity()).try_despawn();
@@ -89,6 +102,7 @@ fn names_of(block: &Block) -> usize {
         | Block::Controls(_)
         | Block::Settings(_)
         | Block::Wants(_)
+        | Block::Timeline(_)
         | Block::State(_) => 1,
         _ => 0,
     }
@@ -198,7 +212,18 @@ fn draw(commands: &mut Commands, room: Room, block: &Block, at: usize) -> Kept {
         Block::Facts(facts) => all_facts(commands, room, facts),
         Block::Words { label, text } => words(commands, kit, label, text),
         Block::State(state) => state_of(commands, room, state, stops::part(at)),
-        Block::Status(status) => note(commands, kit, &status.text, status.tone),
+        Block::Status(status) => {
+            let line = note(commands, kit, &status.text, status.tone);
+            if let Some(text) = &status.note {
+                commands.entity(line).with_child((
+                    Text::new(text),
+                    figures(tf(kit.fonts, kit.m.small)),
+                    TextColor(kit.look().muted),
+                    Pickable::IGNORE,
+                ));
+            }
+            line
+        }
         Block::Wants(wants) => lines::wanting(commands, room, wants, stops::part(at)),
         Block::Timeline(timeline) => lines::happened(commands, room, timeline, stops::part(at)),
         Block::Gauges(of) => gauges::gauges(commands, kit, of),
@@ -213,13 +238,17 @@ fn draw(commands: &mut Commands, room: Room, block: &Block, at: usize) -> Kept {
 
 /// The plate every part of the page stands on.
 pub(super) fn card(commands: &mut Commands, kit: Kit) -> Entity {
+    let phone = kit.m.on_a_phones_glass();
     commands
         .spawn((
             Node {
                 width: percent(100),
                 flex_direction: FlexDirection::Column,
-                padding: UiRect::axes(kit.m.px(14.0), kit.m.px(12.0)),
-                row_gap: kit.m.px(8.0),
+                padding: UiRect::axes(
+                    px_fixed(inset(kit)),
+                    kit.m.px(if phone { 5.0 } else { 12.0 }),
+                ),
+                row_gap: kit.m.px(if phone { 4.0 } else { 8.0 }),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(10.0)),
                 ..default()
@@ -233,7 +262,12 @@ pub(super) fn card(commands: &mut Commands, kit: Kit) -> Entity {
 
 /// What of a [`card`]'s width its rim and padding take.
 pub(super) fn rim(kit: Kit) -> f32 {
-    2.0 * (kit.m.scaled(14.0) + 1.0)
+    2.0 * (inset(kit) + 1.0)
+}
+
+fn inset(kit: Kit) -> f32 {
+    kit.m
+        .scaled(if kit.m.on_a_phones_glass() { 9.0 } else { 14.0 })
 }
 
 pub(super) fn heading(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
@@ -315,7 +349,8 @@ fn all_tiles(commands: &mut Commands, room: Room, tiles: &[Tile]) -> Entity {
     let least = (least + rim(kit) + 2.0).clamp(kit.m.scaled(142.0), kit.m.scaled(300.0));
     let most = ((room.wide + gap) / (least + gap)).floor().max(1.0) as usize;
     // On a wide page a few tiles are no banners.
-    let (parts, spans) = tile_spans(tiles.len(), most.min(8));
+    let limit = if kit.m.on_a_phones_glass() { 3 } else { 8 };
+    let (parts, spans) = tile_spans(tiles.len(), most.min(limit));
     let grid = commands
         .spawn((
             Node {
@@ -353,8 +388,9 @@ pub(super) fn one_tile(commands: &mut Commands, kit: Kit, tile: &Tile) -> Entity
         .entry::<Node>()
         .and_modify(move |mut node| {
             node.row_gap = px_fixed(2.0);
-            node.padding.top = kit.m.px(9.0);
-            node.padding.bottom = kit.m.px(9.0);
+            let pad = kit.m.px(if kit.m.on_a_phones_glass() { 5.0 } else { 9.0 });
+            node.padding.top = pad;
+            node.padding.bottom = pad;
         });
     let label = commands
         .spawn((
@@ -389,7 +425,7 @@ pub(super) fn one_tile(commands: &mut Commands, kit: Kit, tile: &Tile) -> Entity
             Tone::Quiet => kit.look().muted,
             tone => ink(kit, tone),
         }),
-        TextLayout::no_wrap(),
+        TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),
         Pickable::IGNORE,
     ));
     commands.entity(plate).add_children(&[label, value]);
@@ -533,8 +569,22 @@ fn all_facts(commands: &mut Commands, room: Room, facts: &[Fact]) -> Entity {
                 ));
             })
             .id();
-        if let Some(hint) = &fact.hint {
-            hinted(commands, kit, one, hint);
+        // A table cell's short form has a tooltip. Its detail page must
+        // also give the full value to someone walking it with the keys.
+        if let Some(hint) = &fact.hint
+            && hint != &fact.value
+        {
+            commands.entity(one).with_child((
+                Text::new(hint),
+                tf(kit.fonts, kit.m.small),
+                TextColor(kit.look().muted),
+                TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
+                Node {
+                    max_width: percent(100),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
         }
         commands.entity(plate).add_child(one);
     }
@@ -903,14 +953,25 @@ pub(super) fn choice_with<B: Bundle>(
 ) -> Entity {
     let taken: f32 = options
         .iter()
-        .map(|(text, ..)| wide(text, kit.m.small) + kit.m.scaled(26.0))
+        .map(|(text, ..)| (wide(text, kit.m.small) + kit.m.scaled(26.0)).max(kit.m.hit + 2.0))
         .sum();
     let on = options.iter().position(|(.., on)| *on);
     if taken <= room
         && let Some(on) = on
     {
         let words: Vec<&str> = options.iter().map(|(text, ..)| text.as_str()).collect();
-        return controls::segmented_compact(commands, kit, &words, on, does);
+        let group = controls::segmented_compact(commands, kit, &words, on, does);
+        if kit.m.touch() {
+            // The track's hit boxes extend above and below its face.
+            let margin = (kit.m.hit - kit.m.scaled(28.0)).max(0.0) * 0.5;
+            commands
+                .entity(group)
+                .entry::<Node>()
+                .and_modify(move |mut node| {
+                    node.margin = UiRect::vertical(px_fixed(margin));
+                });
+        }
+        return group;
     }
     let row = commands
         .spawn((

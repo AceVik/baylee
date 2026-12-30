@@ -1,6 +1,6 @@
 //! Game results and win/lose evaluation.
 
-use baylee_core::ids::PlayerId;
+use baylee_core::ids::{PlayerId, SeatSet};
 use serde::{Deserialize, Serialize};
 
 /// The final result of a game.
@@ -24,6 +24,9 @@ pub enum Victor {
     Player(PlayerId),
     /// A team, by its index.
     Team(u8),
+    /// An explicit set of winners. Membership is independent of survival
+    /// and of any team a seat belonged to when play began.
+    Seats(SeatSet),
 }
 
 impl Victor {
@@ -33,6 +36,7 @@ impl Victor {
         match self {
             Self::Player(id) => id == player,
             Self::Team(t) => team == Some(t),
+            Self::Seats(seats) => seats.contains(player),
         }
     }
 }
@@ -48,11 +52,68 @@ pub enum EndReason {
     EffectWin,
     /// All remaining players drew (e.g. mandatory loop with `CompRulesDraw`).
     Draw,
+    /// Every winner has outlasted both original opponents in Star.
+    Star,
+}
+
+impl crate::state::GameState {
+    /// CR 104.2b, for both an instruction and a draw replacement.
+    pub(crate) fn win_by_effect(&mut self, player: PlayerId) {
+        if self.has_left(player)
+            || crate::sba::player_cant_win(self, player)
+            || self.game_end.is_some()
+        {
+            return;
+        }
+        let winner = self
+            .traitor_victor(player)
+            .unwrap_or_else(|| match self.side_of(player) {
+                crate::state::Side::Team(team) => Victor::Team(team),
+                crate::state::Side::Solo(seat) => Victor::Player(seat),
+            });
+        self.game_end = Some(GameResult {
+            winner: Some(winner),
+            reason: EndReason::EffectWin,
+        });
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_result_bytes_stay_put_and_winners_need_no_team() {
+        use baylee_core::wire;
+        let members = [PlayerId::new(0), PlayerId::new(4)].into_iter().collect();
+        for (winner, reason, bytes) in [
+            (
+                Some(Victor::Player(PlayerId::new(4))),
+                EndReason::LastPlayerStanding,
+                &[1, 0, 4, 0][..],
+            ),
+            (
+                Some(Victor::Team(2)),
+                EndReason::LastTeamStanding,
+                &[1, 1, 2, 1],
+            ),
+            (
+                Some(Victor::Player(PlayerId::new(1))),
+                EndReason::EffectWin,
+                &[1, 0, 1, 2],
+            ),
+            (None, EndReason::Draw, &[0, 3]),
+            (
+                Some(Victor::Seats(members)),
+                EndReason::Star,
+                &[1, 2, 17, 4],
+            ),
+        ] {
+            let result = GameResult { winner, reason };
+            assert_eq!(wire::encode(&result), bytes);
+            assert_eq!(wire::decode::<GameResult>(bytes).unwrap(), result);
+        }
+    }
 
     /// A team wins as a team, and the seat that happened to survive is not
     /// the winner — CR 104.2c keeps a player who has left the game on the

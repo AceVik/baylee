@@ -16,6 +16,9 @@ pub struct GrantedRevision {
     pad: bool,
 }
 
+// Planechase, lane D: the planar roll (`GrantedActionKind::RollPlanarDie`) has
+// its button on the plane's plate and is left out of this menu's offers.
+
 /// Current offers belong only to this seat's priority, including mana payment.
 pub fn granted_offers(duel: &Duel) -> &[GrantedActionOffer] {
     duel.interaction
@@ -120,6 +123,31 @@ fn recipient(
     lang: Lang,
     faces: &crate::cardtext::CardTexts,
 ) -> Option<String> {
+    if let GrantedActionKind::RevealTraitor { choice, counter } = offer.effect {
+        let Some(source) = choice else {
+            return Some(Phrase::RevealTraitor.text(lang).to_owned());
+        };
+        let label = duel
+            .view
+            .as_ref()
+            .and_then(|view| {
+                let object = view.object(source.object)?;
+                let name = crate::face::name_in(object, view, faces, lang);
+                let who = baylee_client_core::i18n::seat_name(
+                    lang,
+                    duel.told_statics(),
+                    object.controller,
+                );
+                Some(format!("{name} · {who} #{}", source.object.slot()))
+            })
+            .unwrap_or_else(|| Phrase::SourceUnknown.text(lang).to_owned());
+        let action = if counter {
+            Phrase::RevealCounter
+        } else {
+            Phrase::RevealDestroy
+        };
+        return Some(action.fill(lang, &[&label]));
+    }
     let GrantedActionKind::PreventNextDamage { target, .. } = offer.effect else {
         return None;
     };
@@ -238,7 +266,16 @@ pub fn sync_granted_sheet(
     commands.entity(root).add_child(sheet);
     let heading = commands
         .spawn((
-            Text::new(Phrase::GrantedActions.text(lang)),
+            Text::new(
+                if offers
+                    .iter()
+                    .any(|o| matches!(o.effect, GrantedActionKind::RevealTraitor { .. }))
+                {
+                    Phrase::RevealTraitorHint.text(lang)
+                } else {
+                    Phrase::GrantedActions.text(lang)
+                },
+            ),
             tf_bold(&fonts, 16.0),
             TextColor(palette::CANDLE),
             Node {
@@ -300,7 +337,8 @@ fn spawn_granted_rows(
             answer: index,
             blocks: Some(blocks),
             line: None,
-            cost: Some(cost(offer, lang)),
+            cost: (!matches!(offer.effect, GrantedActionKind::RevealTraitor { .. }))
+                .then(|| cost(offer, lang)),
             mark: RowMark::Key,
         };
         let selected = duel
@@ -457,6 +495,26 @@ mod tests {
         keys.press(code);
         crate::keys::Fired::of(&keys, &baylee_client_core::prefs::Keymap::default())
     }
+    #[test]
+    fn a_traitor_selects_and_confirms_a_reveal_at_priority() {
+        let mut duel = duel();
+        let mut reveal = offer(1 << 63);
+        reveal.ability = None;
+        reveal.timing = baylee_cards_dsl::SpecialActionTiming::Priority;
+        reveal.cost = SpecialActionCost::Mana(baylee_core::mana::ManaCost::ZERO);
+        reveal.effect = GrantedActionKind::RevealTraitor {
+            choice: None,
+            counter: false,
+        };
+        let id = reveal.id;
+        duel.receive_choice(pending(vec![reveal]));
+        granted_click(&mut duel, MenuAction::ToggleGrantedActions);
+        granted_click(&mut duel, MenuAction::PickGranted(id));
+        assert!(duel.outbox().is_empty());
+        granted_click(&mut duel, MenuAction::ConfirmGranted);
+        assert_eq!(duel.outbox(), &[PlayerAction::TakeGrantedAction { id }]);
+    }
+
     #[test]
     fn actual_input_requires_selection_then_confirmation_and_rejects_expired_id() {
         let mut duel = duel();

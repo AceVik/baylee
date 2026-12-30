@@ -1110,6 +1110,11 @@ impl Tx<'_> {
         {
             return self.deny("a same-name set around another target".to_string());
         }
+        if api == "Destroy" {
+            return Some(vec![
+                "Effect::DestroyTargetAndSameName { filter: &Filter::CREATURE }".to_string(),
+            ]);
+        }
         let filter = self.body.filter_static(
             "SAME_NAME",
             "Filter::And(&[Filter::CREATURE, Filter::Or(&[Filter::IsRemembered, Filter::SharesNameWithRemembered])])",
@@ -1773,6 +1778,7 @@ fn with_same_name_set(script: &CardScript) -> Option<CardScript> {
         let (all, mut second) = Params::parse(script.svars.get(sub_ability(body)?)?)?;
         let numbers: &[&str] = match (api.as_str(), all.as_str()) {
             ("Pump", "PumpAll") => &["NumAtt", "NumDef"],
+            ("Destroy", "DestroyAll") => &[],
             ("DealDamage", "DamageAll") => &["NumDmg"],
             _ => return None,
         };

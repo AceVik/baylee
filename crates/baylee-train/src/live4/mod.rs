@@ -551,7 +551,20 @@ impl<B: Brain4> LiveSeat4<B> {
                 "the seat's first question was not the game's opening; recurrent memory cannot start mid-game"
             );
             let view = policy_view(view, self.brain.retains_live_context());
-            let answer = if self.strict_raw {
+            // Neither the neural policy nor the live draw override knows
+            // Star's neutral seats or a hidden role. This includes choices
+            // the normal policy would consider forced.
+            let answer = if view.table.is_some() {
+                LiveAnswer4 {
+                    action: baylee_ai::HeuristicAgent::new(baylee_ai::AIProfile::STEADY)
+                        .act(view.as_ref(), &question.pending),
+                    provenance: crate::features4::StepProvenance4 {
+                        source: SourceKind4::House,
+                        ..Default::default()
+                    },
+                    draw: None,
+                }
+            } else if self.strict_raw {
                 if let Some(head) = &mut self.member_head {
                     head.observe_question(view.as_ref())?;
                 }
@@ -576,7 +589,17 @@ impl<B: Brain4> LiveSeat4<B> {
                 .is_none(),
                 "brain returned an invalid offered answer"
             );
-            if self.strict_raw {
+            if self.strict_raw
+                && view.table.is_none()
+                && (answer.draw.is_some()
+                    || !crate::planar::verified(
+                        view.as_ref(),
+                        &question.pending,
+                        &self.teams,
+                        &answer.action,
+                        answer.provenance.source,
+                    ))
+            {
                 validate_strict_raw(
                     &question.pending,
                     &answer,
@@ -604,7 +627,9 @@ impl<B: Brain4> LiveSeat4<B> {
                 provenance: answer.provenance,
             };
             let menu = self.brain.menu();
-            if let Some(rows) = &mut self.journal {
+            if let Some(rows) = &mut self.journal
+                && view.table.is_none_or(|t| t.roles.is_none())
+            {
                 rows.push(serde_json::json!({
                     "decision": decision.decision,
                     "source": answer.provenance.source,
@@ -666,7 +691,12 @@ impl<B: Brain4> LiveSeat4<B> {
             }
             SourceKind4::House => {
                 self.report.fallback_answers += 1;
-                match self.brain.fallback_reason() {
+                let reason = if self.memory.view().is_some_and(|view| view.table.is_some()) {
+                    Some("game_type")
+                } else {
+                    self.brain.fallback_reason()
+                };
+                match reason {
                     Some(reason) => {
                         *self
                             .report
@@ -704,6 +734,11 @@ impl<B: Brain4> LiveSeat4<B> {
             view.seat == self.seat && view.seats.len() == self.teams.len(),
             "view is not authorized for this seat/roster"
         );
+        if view.table.is_some() {
+            // These decisions belong entirely to the house. No neural
+            // observation or recurrent state is needed, even on reconnect.
+            return Ok(());
+        }
         let view = policy_view(view, self.brain.retains_live_context());
         let digest = board_observation_hash(view.as_ref());
         if self.last_observation == Some(digest) {

@@ -378,6 +378,7 @@ fn administrators_frames() -> [Vec<u8>; 2] {
     let mut view = AdministratorView {
         seq: 1,
         seats: vec![HiddenSeat {
+            role: None,
             player: PlayerId::new(0),
             hand: vec![card(1)],
             library: vec![card(2), card(3)],

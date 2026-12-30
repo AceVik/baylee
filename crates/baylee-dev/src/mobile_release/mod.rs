@@ -362,10 +362,9 @@ fn build(args: &Options, root: PathBuf, profdata: PathBuf, destination: &Path) -
 /// the library (`vista::embed_stills`; only the browser fetches them by
 /// name), the icons are other systems' or the masters others are rendered
 /// from, and the rest no code names.
-const NOT_FOR_A_PHONE: [&str; 10] = [
+const NOT_FOR_A_PHONE: [&str; 9] = [
     "brand/apple-touch-icon.png",
     "brand/baylee-icon.png",
-    "brand/baylee-window.png",
     "brand/baylee.icns",
     "brand/favicon-32.png",
     "scenes/baylee-guardian.png",

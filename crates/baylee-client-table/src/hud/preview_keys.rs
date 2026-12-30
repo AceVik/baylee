@@ -73,6 +73,8 @@ pub(super) fn spawn(
     width: f32,
     turn: Phrase,
     touch: bool,
+    // The sign of a controller's button, in place of the key.
+    sign: Option<&str>,
 ) -> Entity {
     let height = if touch { TOUCH_PILL } else { PILL };
     let row = commands
@@ -120,7 +122,11 @@ pub(super) fn spawn(
             Pickable::IGNORE,
         ))
         .id();
-    let key = if touch {
+    let key = if let Some(sign) = sign {
+        let (ground, ink) = (palette::PANEL, palette::ACTIVE);
+        let size = if touch { 16.0 } else { 11.0 };
+        keycap(commands, fonts, sign, ground, ink, ink, size)
+    } else if touch {
         swipe_hint(commands, fonts)
     } else {
         shift_keycap(commands, fonts, 10.0)

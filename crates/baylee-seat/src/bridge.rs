@@ -581,6 +581,8 @@ struct Bridge {
     /// The reports the game's minds filed, gathered as they answer and
     /// before a mind leaves the game ([`Mind::reports`]).
     reports: Vec<crate::reports::Filed>,
+    /// Reports of a mind that keeps its own ([`Mind::reports_stay_here`]).
+    kept_here: usize,
 }
 
 impl Bridge {
@@ -605,13 +607,19 @@ impl Bridge {
             on_fallback: false,
             notes: Vec::new(),
             reports: Vec::new(),
+            kept_here: 0,
         }
     }
 
     /// Gathers the reports the mind filed since it was last asked.
     fn gather(&mut self) {
         if let Some((game, seat)) = &self.game_seat {
-            let filed = self.mind.reports(game, *seat);
+            let mut filed = self.mind.reports(game, *seat);
+            // In the reports file already, and on no road out of it.
+            if self.mind.reports_stay_here() {
+                self.kept_here += filed.len();
+                filed.clear();
+            }
             if let Some(told) = &self.options.on_report {
                 for report in &filed {
                     told.0(report);
@@ -671,7 +679,13 @@ impl Bridge {
         use baylee_client_core::bugreport::{Keyring, Secret};
         self.gather();
         if self.reports.is_empty() {
-            return None;
+            if self.kept_here == 0 {
+                return None;
+            }
+            let mut filing = self.unsent("none", 0, "not sent: the profile keeps its reports here");
+            filing.count = self.kept_here;
+            transcript.write_value(&serde_json::json!({ "llm_reports": filing }));
+            return Some(filing);
         }
         if self.options.on_report.is_some() {
             let why = "handed to Central's queue as they came";

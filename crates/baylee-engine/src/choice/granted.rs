@@ -30,6 +30,16 @@ pub enum GrantedActionKind {
         /// Battlefield incarnation whose continuous effects are ended.
         target: DamageSourceRef,
     },
+    /// Roll the planar die (CR 901.9, CR 116.2i). Its cost is the generic
+    /// mana for the rolls the player already took this turn.
+    RollPlanarDie,
+    /// Turn up the card and carry out this choice without using the stack.
+    RevealTraitor {
+        /// A nonland permanent or stack item, absent only on an empty menu.
+        choice: Option<DamageSourceRef>,
+        /// Counter a stack item instead of destroying a permanent.
+        counter: bool,
+    },
 }
 
 /// One legal special action. Its ID is never reused after expiry.

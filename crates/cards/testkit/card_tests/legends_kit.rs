@@ -935,3 +935,18 @@ pub fn token_names(e: &Engine<RegistryLookup>, seat: PlayerId) -> Vec<String> {
         .map(|o| e.state().names.get(o.characteristics().name).to_string())
         .collect()
 }
+
+/// Below revision 9 these triggers could be declined on announcement.
+/// No decision remains once the controller has chosen zero targets.
+#[track_caller]
+pub fn decline_optional_target(e: &mut Engine<RegistryLookup>) {
+    assert!(
+        matches!(e.pending(), Pending::ChooseTargets { min: 0, max: 1, .. }),
+        "{:?}",
+        e.pending()
+    );
+    aim(e, &[], &[]);
+    go_on(e);
+    assert!(stack_is_empty(e));
+    assert!(matches!(e.pending(), Pending::Priority { .. }));
+}

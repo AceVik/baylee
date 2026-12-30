@@ -18,6 +18,7 @@ mod chairdecks;
 mod challenge;
 mod debug;
 pub mod draft;
+pub mod gateway_crest;
 pub mod gateway_info;
 pub mod gateway_list;
 pub mod gateway_use;
@@ -634,6 +635,9 @@ impl GameSeat {
 )]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct GameSummary {
+    /// Only the people at a Same deck table receive the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_deck: Option<baylee_core::deckrow::SharedDeck>,
     /// Present on capable servers for the room's participants, even when unnamed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub team_names: Option<baylee_protocol::seating::TeamNames>,
@@ -1474,6 +1478,10 @@ pub struct Lobby {
     password: TextBuffer,
     password_again: TextBuffer,
     room_password: TextBuffer,
+    /// The password of the player's table, while they have a chair there, for the
+    /// friends they invite; and the one a request on its way was sent with.
+    key: Option<(String, crate::social::Key)>,
+    key_asked: Option<crate::social::Key>,
     room_name: TextBuffer,
     /// The assistant's prompt over the Create-table form, at most
     /// [`crate::assistant::MAX_PROMPT_CHARS`] characters.

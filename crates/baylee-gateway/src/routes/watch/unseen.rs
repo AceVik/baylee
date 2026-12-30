@@ -265,7 +265,9 @@ pub(super) async fn open(
         .ok_or_else(|| err(StatusCode::UNAUTHORIZED, TICKET_REFUSED))?;
     let protocol = params.protocol;
     let table = table_protocol(&state, &game_id);
-    if let Some(why) = baylee_protocol::table_refusal("This client", protocol, table) {
+    if let Some(why) = baylee_protocol::table_refusal("This client", protocol, table)
+        .or_else(|| crate::routes::game_types::socket_refusal(&state, &game_id, &params.game_types))
+    {
         return Ok(ws.on_upgrade(move |socket| refuse_seat(socket, why, protocol, table)));
     }
     let place = Place::take(

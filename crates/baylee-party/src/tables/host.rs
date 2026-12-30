@@ -29,6 +29,7 @@ impl Tables {
             state: TableState::Gathering,
             chairs: vec![Chair::default(); usize::from(chairs)],
             setup: RoomSetup::default(),
+            shared_host: None,
             places: SeatLayout::default(),
             team_names: TeamNames::default(),
             last_deck: 0,
@@ -68,7 +69,12 @@ impl Tables {
         let table = self.find(table)?;
         table.gathering()?;
         let chairs = usize::from(chairs);
+        baylee_core::preset::GameType::check_hosted(setup.game_type.as_ref())
+            .map_err(|_| Refusal::GameType)?;
         setup.validate(chairs).map_err(|_| Refusal::Setup)?;
+        if setup.game_type.is_some() && table.chairs.iter().take(chairs).any(|c| c.team.is_some()) {
+            return Err(Refusal::GameType);
+        }
         if table.chairs.iter().skip(chairs).any(Chair::is_person) {
             return Err(Refusal::Taken);
         }
@@ -83,6 +89,7 @@ impl Tables {
             setup.two_headed_giant,
             table.chairs.iter_mut().map(|chair| &mut chair.team),
         );
+        table.shared_host = setup.modes.same_deck.then_some(lead);
         table.setup = setup;
         table.places.locked &= u8::MAX >> (CHAIRS - chairs);
         table.changed(lead, out);
@@ -109,6 +116,9 @@ impl Tables {
             return Err(Refusal::Taken);
         }
         if AIProfile::named(&level).is_none() {
+            return Err(Refusal::Setup);
+        }
+        if table.setup.modes.same_deck && deck.is_some() {
             return Err(Refusal::Setup);
         }
         if deck.as_ref().is_some_and(|deck| deck.measured().is_err()) {
@@ -155,6 +165,9 @@ impl Tables {
     ) -> Result<(), Refusal> {
         let table = self.find(table)?;
         table.gathering()?;
+        if team.is_some() && table.setup.game_type.is_some() {
+            return Err(Refusal::GameType);
+        }
         if team.is_some_and(|team| !(1..=CHAIRS).contains(&usize::from(team))) {
             return Err(Refusal::Setup);
         }
@@ -208,6 +221,14 @@ impl Tables {
     ) -> Result<(), Refusal> {
         let table = self.find(table)?;
         table.gathering()?;
+        baylee_core::preset::GameType::check_hosted(table.setup.game_type.as_ref())
+            .map_err(|_| Refusal::GameType)?;
+        baylee_core::preset::GameType::validate_room(
+            &table.setup,
+            table.chairs.len(),
+            table.chairs.iter().any(|c| c.team.is_some()),
+        )
+        .map_err(|_| Refusal::GameType)?;
         if !table.startable() {
             return Err(Refusal::NotReady);
         }
@@ -216,7 +237,7 @@ impl Tables {
             .iter()
             .map(|chair| {
                 Some(Seated {
-                    deck: chair.deck_number()?,
+                    deck: table.shared_chair().unwrap_or(chair).deck_number()?,
                     player: chair.player(&name)?,
                     team: chair.team,
                 })

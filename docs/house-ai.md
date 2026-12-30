@@ -1,5 +1,19 @@
 # House AI
 
+## Star and Traitor
+
+Star seats attack and aim removal at their two opposite seats. Their
+neighbours can benefit from keeping a common opponent in check. In
+Traitor each player follows the public sides. Only the player holding
+the Traitor card plans to help the Baron before the reveal. That player
+waits through the truce unless facing a threat of power or mana value
+four or more, or either future partner is low on life. The choice favours
+countering a play, then the largest opposing threat by power or mana value.
+
+The engine refuses a Traitor simulation before copying state. Sampling
+unknown libraries alone would still leave the search with the real deal.
+The house uses its ordinary view-only decision in that case.
+
 ## Original Tower supplies
 
 The runic catalog freezes Tower policy 23. A visible, typeless command-zone
@@ -85,6 +99,26 @@ to restore its internal memory; a mismatching policy cannot continue silently.
 Central admission, scores and certification are separate host responsibilities.
 
 ## Profiles
+
+### Generation 42 at tables with modes
+
+A player with three or more lands already in play keeps an opening hand
+with at least two spells, even with no land in hand. The usual floor on
+hand size and the novice's automatic keep still apply.
+
+The house considers a roll only when the engine offers one. It looks at
+the face-up plane and the public board. On Shiv a Dragon is worth a free
+roll. On the Academy at Tolaria West the house protects a full hand. On
+the Sanctum of Serra it weighs life and the creatures lost on leaving.
+It leaves mana for spells, then considers a roll for one or two mana in
+the second main phase. Levels that tap for abilities can tap for a roll
+too. A blank may change only the price in the next offer. The stall guard
+compares that price as well as the board.
+
+Earlier generations never roll. A roll by another head does not raise
+this head's price.
+
+### Levels
 
 The six names in `AIProfile::NAMED` drive both the offline picker and the
 network lobby. Existing `novice`, `steady`, and `sharp` keys still work.

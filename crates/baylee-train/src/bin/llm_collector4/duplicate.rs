@@ -522,6 +522,12 @@ fn finalize_leg(
             reason,
         }) => (false, Some(u64::from(team)), format!("{reason:?}")),
         Some(GameResult {
+            winner: Some(Victor::Seats(_)),
+            ..
+        }) => {
+            anyhow::bail!("a duplicate duel cannot have several winning seats")
+        }
+        Some(GameResult {
             winner: None,
             reason,
         }) => (true, None, format!("{reason:?}")),

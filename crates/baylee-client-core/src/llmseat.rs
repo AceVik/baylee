@@ -448,6 +448,12 @@ pub struct Profile {
     /// [default: none; the card text of this build and the gateway only].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lookup: Option<LookupSource>,
+    /// Whether this model's reports of rules or engine errors leave the
+    /// machine [default: yes]. `false` keeps them in `reports.jsonl` only,
+    /// as `join --no-send-reports` does for one game: for a model too small
+    /// to tell a fault from its own misreading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub send_reports: Option<bool>,
     /// The profiles of the same file that take a game over, first to last,
     /// when the model is rate limited, out of its quota or unavailable
     /// (`docs/llm-seat.md` §"A fallback profile"): one name, or a list of
@@ -518,6 +524,7 @@ impl Profile {
             key_env: None,
             base_url: None,
             lookup: None,
+            send_reports: None,
             fallback: Vec::new(),
         }
     }
@@ -733,13 +740,15 @@ pub enum Field {
     BaseUrl,
     /// `lookup`.
     Lookup,
+    /// `send_reports`.
+    SendReports,
     /// `fallback`.
     Fallback,
 }
 
 impl Field {
     /// Every field, in the order a profile writes them.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Provider,
         Self::Model,
         Self::Effort,
@@ -755,6 +764,7 @@ impl Field {
         Self::KeyEnv,
         Self::BaseUrl,
         Self::Lookup,
+        Self::SendReports,
         Self::Fallback,
     ];
 
@@ -778,6 +788,7 @@ impl Field {
             Self::KeyEnv => &["key_env"],
             Self::BaseUrl => &["base_url"],
             Self::Lookup => &["lookup"],
+            Self::SendReports => &["send_reports"],
             Self::Fallback => &["fallback"],
         }
     }

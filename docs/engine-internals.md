@@ -855,7 +855,7 @@ none allowed. The block is made and journalled as `BecameBlocker`, so block
 triggers fire. Blocking restrictions are not asked: they bind a declaration
 (CR 509.1b), and this is an effect.
 
-## Teams: an opponent is a side
+## Sides and opponents
 A seat carries a `team` from the preset. `GameState::side_of` answers which
 side it plays for — its team, or itself when it has none — and `Side` is an
 enum rather than an `Option<u8>` so that two teamless seats cannot compare
@@ -867,9 +867,9 @@ Opposition Agent, an opponent's graveyard. Rules that say *each other player*
 — a draw offer, a symmetrical effect — deliberately do not, because a
 teammate is not an opponent but is certainly another player.
 
-The game is decided between sides, not heads: `game_result()` counts the
+In ordinary games `game_result()` counts the
 distinct sides still standing, so one side left is a win and none is a draw.
-The winner is a `Victor` — a seat or a team — because a team wins as a team
+The winner is a `Victor`. A team wins as a team
 however many of its members died getting there (CR 104.2c);
 `Session::winning_seats` turns one back into the seat list `GameEnded`
 carries. `GamePreset::validate` refuses a table where every seat shares a
@@ -879,6 +879,76 @@ team, which would otherwise be over at the first state-based-action pass.
 it can tell no two states of one game apart. Ordinary teams keep individual
 turns and life totals. `HouseRules.two_headed_giant` selects two teams of two
 with shared turns, life and poison.
+
+### Star
+
+Star is a house rule for five seats in a circle. Seat `i` has exactly two
+opponents, `(i + 2) % 5` and `(i + 3) % 5`. Leaving the game never moves a
+seat. The two neighbours are other players with sides of their own. They
+may target through hexproof, receive no teammate privileges and cannot be
+attacked. Attack options follow the opponent, the controller of a
+planeswalker or the protector of a battle (CR 508, 802). Each seat takes
+its own turns and keeps its own life and poison totals.
+
+After loss prevention and replacements, `after_departures` checks the whole
+batch of simultaneous losses once (CR 704.3). A concession or a loss by
+effect also completes a batch. Every survivor whose two original opponents
+have left wins immediately, even under a prohibition on winning (CR 104.2a).
+One winner gives `Victor::Player`, several give `Victor::Seats`. The latter
+records membership directly, independent of teams or who is still in play.
+No survivors means a draw. An explicit win, including one replacing a draw,
+still follows CR 104.2b. A draw by agreement needs every remaining player.
+The first decision stands.
+
+Only a specialized game has `VariantState`. Star needs just a tag. Setting
+it uses no randomness. Checkpoints and forks retain it, and only its
+presence adds bytes to the state and loop hashes. The ordinary game has
+the same hashes at every rules revision as before.
+
+### Traitor
+
+Four to eight individual seats each get a card. Stream 9 of the game
+generator shuffles them, leaving play and each seat's mulligan stream
+alone. Only the Baron starts face up, at twice the format's starting
+life. The other total defaults to the format's. Both and the truce
+belong to `TraitorSettings`.
+
+The people, including the hidden Traitor, play against the Baron. For
+three rounds by default, neither side can attack or target the other or
+its permanents. This follows control and leaves untargeted effects alone.
+Crossing the original starting seat in normal turn order counts a round,
+including skipped turns and excluding extra ones.
+
+The Traitor can turn up at instant speed. One private priority offer per
+choice destroys a nonland permanent or counters a spell or ability. A
+choice is compulsory if there is one. The choice and reveal take effect
+together without targeting or going on the stack. The Traitor joins the
+Baron's side, including for the truce. They take separate turns and can
+block for each other. The Traitor adopts the Baron's life without a
+gain or loss event. A lock on the Baron's life protects both players.
+A lock on the Traitor's life leaves the Baron free to change the total.
+
+An engine hold for empty windows lets every face-down seat decide
+locally. Otherwise the stop itself could identify the Traitor. Other
+holds and per-ability yields follow the same rules for all seats. A
+reveal alone causes neither an automatic client stop nor a model wake.
+When the game ends the public table names the dealt Traitor, even on a
+draw. This final disclosure has no effect on play. On an agreed draw
+or an endless loop the driver copies its result to `game_end` for that
+view alone. The hash keeps the original empty field in those two cases.
+Draws by effect or simultaneous losses still enter the hash.
+
+If the Baron leaves first, the hidden Traitor turns up without the
+action and continues with their own board and life. Only the Traitor
+can then win for that side. Otherwise the Baron wins with the Traitor,
+even one who left early, when the last loyal Peasant leaves. The loyal
+Peasants win when the Baron leaves after a voluntary reveal or when
+neither the Baron nor the forced Traitor remains. With neither side
+left there is a draw. A batch of simultaneous losses counts once.
+
+The fork audit refuses a Traitor table before copying the state. Its
+sampler replaces hidden cards but cannot safely replace a private role
+and decisions derived from it.
 
 ### Two-Headed Giant totals
 
@@ -939,6 +1009,16 @@ under the ones noted next after it (`trigger/rules_then.rs`). What arrived or
 left in the same instruction counts as it is right after the event. The notes
 are forgotten with the scan. Rules revision 6; below it the rules that stand at
 the scan decide.
+
+From rules revision 8 a battlefield departure looks back (CR 603.10a).
+Before the first permanent moves, `GameState::before_departure` keeps the
+rules that repeat or suppress triggers and the grants in force. Each grant
+keeps its own effect id, its source and wording, and the recipients and
+their controllers. An Equipment still knows its wearer at that point.
+Every move of the instruction shares this record, even when a token enters
+between two moves. The next instruction asks afresh. A Cleric returning
+after a sacrifice cannot give Relic Vial a trigger for that sacrifice.
+The trigger scan drops these records along with the other rules it read.
 
 ### Records kept only for a card that reads them
 
@@ -2017,9 +2097,8 @@ all of Young Wolf.
 The bits are read **before** the departure, after the copy and ability layers
 (`return_keyword_counts`, kept with the journal's entry of the move): `move_object`
 clears the object's layer cache (CR 400.7), and afterwards a *granted* undying would
-be gone. What an effect granted as a triggered ability is kept in the same way until
-the triggers are collected, with the last event it stood for
-(`trigger/ended_grants.rs`, from rules revision 8 on).
+be gone. For granted abilities see
+[the rules at the event](#which-rules-about-triggering-an-event-is-asked-about).
 
 What makes them different from prowess is the intervening `if`: "if it had no
 +1/+1 counters on it" is a question about the creature **as it last existed
@@ -2960,10 +3039,68 @@ detection is journalled as `LoopDetected { period, broken }`.
 
 ## Custom modes
 
-Not built. An early plan had a sandboxed script (Rhai) describe a format's
-own rules; no script engine is linked, and none is planned. A format's rules
-are Rust in the engine, and a new mode starts as a design in
-`docs/proposals/` (#176).
+The host can switch on [table modes](protocol.md#table-modes) beside the
+game type. Their rules live in the engine. A game without
+[Planechase](planechase.md) has no planar deck, draws no random numbers for
+it and writes nothing for it to the state hash.
+
+### One planar deck for the table
+
+The preset lists the planes in card order. Setup admits their rules in
+that order and shuffles the deck with the table's stream after all the
+libraries. Only `GameState::planar` holds the shuffled order. It contributes
+to both hashes. A simulation fork sorts the remaining cards and deals
+them again from the policy seed. It keeps the face-up plane and each
+player's roll count.
+
+After the last opening-hand action the starting player turns up the first
+plane. The journal's `Planeswalked` has no `from`, so no arrival ability
+triggers (CR 901.5). The face-up plane is an object in its controller's
+command zone. At the start of a turn it passes to the active player. When
+its controller leaves, it passes to the next surviving player in turn
+order before anything leaves with the departing players. Both transfers
+keep the same object and its counters (CR 311.5, 901.15b).
+
+Star and Traitor can use that same deck, with or without the five
+starting lands. Each seat has its own turn, plane control and roll
+price. On departure the plane passes in turn order regardless of
+alliances (CR 901.6, 901.15b). In Star an opponent on a plane is one of
+the two opposite seats. In Traitor the public sides apply, including
+to chaos. The truce still bars targets across sides and leaves effects
+on each opponent alone. A roll tells the table only the roller and
+the die face. It never turns up a role.
+
+In their main phase with priority and an empty stack, a player can take
+the granted action `PLANAR_ROLL`. Its generic cost counts the rolls that
+player has paid for this turn, including the free first roll. Abandoning
+payment returns reversible mana activations. A roll an effect calls for
+does not raise the price. Each roll takes one draw from the table's
+stream. The die has four blanks, one chaos face and one planeswalk face.
+The roll has no numerical result (CR 901.9).
+
+Chaos triggers the plane's own ability under the planar controller.
+The planeswalking ability has no source and belongs to the roller. Both
+use the ordinary trigger queue and stack. When the walk resolves, the
+planar controller puts the old plane under the deck and turns up a new
+object, even with just one plane. Effects lasting until a player
+planeswalks end here. The old plane's last abilities hear its departure
+and the new plane's abilities hear its arrival in the same trigger scan.
+
+When an effect reveals planes for their chaos abilities, each gets a
+temporary source object (CR 311.7). It stays out of the command-zone
+list and contributes no static abilities. The deck stays intact during
+the choice. `planar::put_back` checks the chosen group against the top
+cards before putting them underneath in the chosen order. A simulation
+cannot fork during this choice.
+
+In Two-Headed Giant the captain holds the plane. Both heads can roll,
+each at their own price. A plane's static ability applies to both heads.
+Naya's unlimited land plays continue after the turn counter fills.
+The counter stays full, so walking away restores the ordinary limit
+without giving either head a fresh land play. A sum of finite bonuses
+never grants unlimited plays.
+For the limit on triggered abilities and the size of the shared deck see
+[where the table departs from the rules](planechase.md#where-a-table-departs-from-the-rules).
 
 ## Determinism & performance
 Seeded ChaCha8; no HashMap iteration; journal = replay/resume/crash-

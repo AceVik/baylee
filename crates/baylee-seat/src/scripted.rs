@@ -384,6 +384,8 @@ pub(crate) mod tests {
     #[test]
     fn a_question_with_nothing_to_choose_from_has_no_least_answer() {
         let context = GameContext {
+            same_deck: false,
+            sides_in_play: false,
             game_id: "test-game".into(),
             seat: ME,
             seats: 2,

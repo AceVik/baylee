@@ -22,6 +22,8 @@ mod settings;
 #[cfg(feature = "asks")]
 mod socket;
 #[cfg(feature = "asks")]
+mod table_art;
+#[cfg(feature = "asks")]
 mod tower;
 
 #[cfg(feature = "client")]
@@ -44,6 +46,7 @@ pub use {
     },
     settings::saved_over,
     socket::TicketedSocket,
+    table_art::{ArtPages, NextPage, TablePage, Taken},
     tower::{TowerHttp, TowerPlay, TowerSeat, TowerSocket},
 };
 #[cfg(feature = "client")]

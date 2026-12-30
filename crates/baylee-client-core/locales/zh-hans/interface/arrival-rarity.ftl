@@ -23,6 +23,7 @@ TheGameIsADraw = 本局平局
 LocalGameInterruptedVerdict = 游戏中断
 LocalGameInterrupted = 本地游戏无法继续。未记录胜负。你可以返回 Lobby。
 EndedLastPlayer = 游戏中只剩一名玩家
+EndedStar = 每位获胜者的两名对手均已出局
 EndedLastTeam = 游戏中只剩一支队伍
 EndedByEffect = 由一个效应决定
 LostLifeYou = 你的生命降至 0 或更少

@@ -5,6 +5,7 @@ use baylee_client_core::cue::{Beat, Cue};
 use baylee_client_core::lobby::home::step::Kind;
 use baylee_client_core::lobby::home::{Place, Thing};
 use baylee_client_core::social::ChatCue;
+use baylee_dice::throw::Contact;
 
 macro_rules! recordings {
     ($($(#[$attr:meta])* $name:ident => $file:literal),+ $(,)?) => {
@@ -61,9 +62,9 @@ recordings! {
     Turn => "turn",
     Whisper => "whisper",
     Win => "win",
-    #[cfg(feature = "dev-control")]
+    CoinRing => "coin-ring",
+    CoinTap => "coin-tap",
     DieBody => "dice-body",
-    #[cfg(feature = "dev-control")]
     DieTip => "dice-tip",
 }
 
@@ -95,6 +96,26 @@ impl Voice {
         self.stop_ms = stops.get(usize::from(count.saturating_sub(1))).copied();
         self
     }
+}
+
+/// A die or a coin on the felt. A face lands fuller than a corner, a coin
+/// rings where its rim strikes and taps while it settles; what lies there
+/// together shares its loudness.
+pub(super) fn die(contact: Contact, coin: bool, die: usize, of: usize) -> Voice {
+    let clip = match (coin, contact.flat) {
+        (true, _) if contact.force > 0.5 => Clip::CoinRing,
+        (true, _) => Clip::CoinTap,
+        (false, true) => Clip::DieBody,
+        (false, false) => Clip::DieTip,
+    };
+    // A quieter touch is a smaller one, and sounds a little higher. No two
+    // dice of a throw are quite of one size.
+    let speed = [0.96, 1.06, 1.0, 1.09, 0.93, 1.03, 0.98, 1.07, 0.95, 1.01][die % 10];
+    let together = (of.max(1) as f32).sqrt();
+    clip.at(
+        0.225 * contact.force / together,
+        speed + 0.1 * (1.0 - contact.force),
+    )
 }
 
 const CARD_STOPS: &[u64] = &[124, 247, 364, 475, 580, 680];

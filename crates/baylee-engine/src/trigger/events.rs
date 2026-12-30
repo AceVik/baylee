@@ -339,6 +339,8 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::TappedForTeamwork { player, .. }
         | GameEvent::CoinFlipped { player, .. }
         | GameEvent::DiceRolled { player, .. }
+        | GameEvent::PlanarDieRolled { player, .. }
+        | GameEvent::Planeswalked { player, .. }
         | GameEvent::DiceBatchRolled { player, .. }
         | GameEvent::PermanentExerted { player, .. }
         | GameEvent::CreatureEnlisted { player, .. }

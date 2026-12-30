@@ -53,7 +53,9 @@ components:
         id: { type: string, format: uuid, description: Identifier of the waiting or active draft. }
     DraftSeatCount:
       type: integer
-      enum: [2, 4, 6, 8]
+      minimum: 2
+      maximum: 8
+      description: Only Sealed permits an odd number of seats.
     DraftSource:
       type: object
       minProperties: 1
@@ -73,6 +75,24 @@ components:
           required: [set]
           properties:
             set: { type: string, description: DRK or FEM or a CHAOS mix of three boosters each. }
+        Sealed:
+          description: Six full-size boosters of a complete set per chair. Build immediately.
+          type: object
+          required: [set]
+          additionalProperties: false
+          properties:
+            set: { type: string, maxLength: 5 }
+        Chaos:
+          description: One pack each of three distinct complete sets in order. The server draws the sets when omitted.
+          type: object
+          additionalProperties: false
+          properties:
+            sets:
+              type: [array, 'null']
+              minItems: 3
+              maxItems: 3
+              uniqueItems: true
+              items: { type: string, maxLength: 5 }
         Booster:
           description: The boosters a complete set was sold in. DraftSets says how many each chair opens. Unknown to a gateway without /lobby/draft/sets.
           type: object
@@ -162,13 +182,17 @@ components:
       type: object
       required: [kind, set, name]
       properties:
-        kind: { type: string, enum: [Baylee, Booster, Edition, Cube], description: How the packs are made. Read an unknown value as another kind. }
+        kind: { type: string, enum: [Baylee, Booster, Edition, Cube, Sealed, Chaos], description: How the packs are made. Read an unknown value as another kind. }
         set: { type: [string, 'null'], description: Set or edition code. }
         name: { type: [string, 'null'], description: English name of the set or edition. }
     DraftSets:
       type: object
       required: [sets, pick_seconds, build_seconds]
       properties:
+        products:
+          type: array
+          description: Additional products offered. None when absent.
+          items: { type: string, enum: [Sealed, Chaos] }
         pick_seconds: { type: integer, description: The whole time of one pick. }
         build_seconds: { type: integer, description: The whole time to register a deck. }
         sets:
@@ -275,7 +299,7 @@ components:
         seats: { $ref: '#/components/schemas/DraftSeatCount' }
         round: { type: integer, minimum: 1, maximum: 6, description: Booster number. }
         rounds: { type: integer, enum: [3, 6], description: Total boosters per chair. }
-        pick: { type: integer, minimum: 1, maximum: 20 }
+        pick: { type: integer, minimum: 0, maximum: 20, description: Zero for Sealed. }
         phase: { type: string, enum: [Picking, Building, Complete] }
         ready:
           type: array
@@ -290,8 +314,8 @@ components:
           items: { $ref: '#/components/schemas/DraftCard' }
         pool:
           type: array
-          maxItems: 60
-          description: Your own picks in order.
+          maxItems: 120
+          description: Your own picks in order or the contents of your six Sealed packs.
           items: { $ref: '#/components/schemas/DraftCard' }
         main:
           type: array

@@ -74,6 +74,9 @@ LocalGameInterrupted = The local game could not continue. No win or loss was rec
 # (`EndReason::LastPlayerStanding`).
 EndedLastPlayer = Only one player left in the game
 
+# The reason for a Star victory, including a shared victory.
+EndedStar = Both opponents of each winner are out of the game
+
 # Why a game ended: one team outlived every other
 # (`EndReason::LastTeamStanding`).
 EndedLastTeam = Only one team left in the game

@@ -6,6 +6,8 @@
 
 use super::*;
 use crate::mind::{DeckCard, DeckList};
+
+mod planechase;
 use baylee_client_core::test_support::{ViewBuilder, token};
 use baylee_core::ids::PrintRef;
 use baylee_core::preset::FormatId;
@@ -283,6 +285,8 @@ const DECK: [&str; 8] = [
 
 pub(crate) fn context() -> GameContext {
     GameContext {
+        same_deck: false,
+        sides_in_play: false,
         game_id: "golden".into(),
         seat: ME,
         seats: 2,
@@ -615,6 +619,8 @@ fn precon() -> GameContext {
         commanders,
     };
     GameContext {
+        same_deck: false,
+        sides_in_play: false,
         game_id: "precon".into(),
         seats: 4,
         teams: vec![None; 4],
@@ -626,6 +632,21 @@ fn precon() -> GameContext {
 
 /// The prefix is a function of the game: the same bytes at every
 /// conversation, which is what a provider's cache keys on.
+#[test]
+fn only_a_game_type_with_sides_of_its_own_leaves_the_opponents_open() {
+    let mut context = context();
+    context.seats = 5;
+    context.teams = vec![None; 5];
+    let says = |context: &GameContext, side: &str| {
+        prefix(context, DeckText::Names)
+            .matches(&format!("is {side}."))
+            .count()
+    };
+    assert_eq!(says(&context, "an opponent"), 4);
+    context.sides_in_play = true;
+    assert_eq!(says(&context, "another player"), 4);
+}
+
 #[test]
 fn the_prefix_is_byte_stable_and_told_as_the_style_says() {
     let context = precon();
@@ -806,6 +827,78 @@ fn what_the_view_hides_the_message_does_not_say() {
         .find(|l| l.contains("P2 drew"))
         .unwrap_or_else(|| panic!("no draw line in\n{text}"));
     assert!(!drew.contains('#'), "{drew}");
+}
+
+#[test]
+fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() {
+    use baylee_cards_dsl::{SpecialActionCost, SpecialActionTiming};
+    use baylee_core::preset::{GameType, Role, TraitorTable};
+    use baylee_engine::choice::{GrantedActionKind, GrantedActionOffer};
+    let (mut view, log) = board();
+    view.my_role = Some(Role::Traitor);
+    view.table = Some(baylee_view::TableFacts {
+        final_traitor: None,
+        game_type: GameType::Traitor,
+        roles: Some(TraitorTable {
+            baron: PlayerId::new(1),
+            truce: 2,
+            revealed: None,
+            shared: false,
+        }),
+        winners: baylee_core::ids::SeatSet::new(),
+    });
+    let mut pending = priority(&view);
+    let Pending::Priority { legal, .. } = &mut pending else {
+        unreachable!()
+    };
+    legal.granted_actions.push(GrantedActionOffer {
+        id: baylee_core::ids::GrantedActionId::new(45),
+        source: baylee_core::ids::DamageSourceRef {
+            object: ObjectId::NO_SOURCE,
+            version: 0,
+        },
+        timing: SpecialActionTiming::Priority,
+        ability: None,
+        cost: SpecialActionCost::Mana(baylee_core::mana::ManaCost::ZERO),
+        effect: GrantedActionKind::RevealTraitor {
+            choice: None,
+            counter: false,
+        },
+    });
+    let ask = request(view, pending, log);
+    let mut narrator = Narrator::new(&ask.context);
+    let text = narrator.wake(&ask, &[], None).text;
+    for words in [
+        "Your private role: Traitor",
+        "Baron P2",
+        "Truce rounds left: 2",
+        "Your opponents: P2",
+        "Reveal yourself as the Traitor",
+    ] {
+        assert!(text.contains(words), "{text}");
+    }
+}
+
+#[test]
+fn star_calls_the_neighbour_neutral_and_the_opposite_players_opponents() {
+    let (mut view, log) = board();
+    for seat in 2..5 {
+        let mut other = view.seats[1].clone();
+        other.player = PlayerId::new(seat);
+        view.seats.push(other);
+    }
+    view.table = Some(baylee_view::TableFacts {
+        final_traitor: None,
+        game_type: baylee_core::preset::GameType::Star,
+        roles: None,
+        winners: baylee_core::ids::SeatSet::new(),
+    });
+    let pending = priority(&view);
+    let ask = request(view, pending, log);
+    let text = Narrator::new(&ask.context).wake(&ask, &[], None).text;
+    for words in ["P2 (neutral)", "P5 (neutral)", "Your opponents: P3, P4."] {
+        assert!(text.contains(words), "{text}");
+    }
 }
 
 /// A mana ability with a price of its own is an option like any ability, and

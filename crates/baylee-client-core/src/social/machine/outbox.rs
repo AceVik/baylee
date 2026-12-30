@@ -458,6 +458,8 @@ impl Social {
             .filter(|conv| conv.id != Conv::Global)
             .flat_map(|conv| &conv.lines)
             .filter(|line| line.state != LineState::Final)
+            // One that waited for the next start would come too late.
+            .filter(|line| line.body().is_none_or(|body| body.invitation().is_none()))
             .filter_map(|line| {
                 Some(Unsent {
                     id: line.key.id.clone(),

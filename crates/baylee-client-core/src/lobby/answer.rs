@@ -276,6 +276,7 @@ impl Lobby {
                 Some(LobbyRequest::ListDecks)
             }
             LobbyEvent::Left => {
+                self.key = None;
                 // The seat we were holding at that table is gone with it, so
                 // nothing is being waited for any more.
                 self.awaiting = None;
@@ -285,7 +286,11 @@ impl Lobby {
             }
             LobbyEvent::Moved => {
                 if self.room_saving {
-                    self.room_edit = None;
+                    if let Some(edit) = self.room_edit.take()
+                        && let Some(password) = edit.update.password
+                    {
+                        self.key = crate::social::Key::of(&password).map(|key| (edit.id, key));
+                    }
                     self.room_saving = false;
                 }
                 self.list()
@@ -404,6 +409,10 @@ impl Lobby {
             LobbyEvent::Seated(handover) => {
                 self.returning_to = None;
                 self.ended = None;
+                match self.key_asked.take() {
+                    Some(key) => self.key = Some((handover.game_id.clone(), key)),
+                    None => self.key = self.key.take().filter(|(id, _)| *id == handover.game_id),
+                }
                 // **A seat is not a game**, and this used to ask only whether
                 // the seat was one we had *opened*: `!= Some(Open)` put a
                 // table against the house and a room somebody else is

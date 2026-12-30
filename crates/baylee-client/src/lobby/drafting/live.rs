@@ -8,7 +8,7 @@ use crate::hud::palette;
 use crate::lobby::{Hub, LobbyState, Mailbox, Screen};
 use crate::shellkit::InputClass;
 use baylee_cards::draft::{DraftLobby, DraftPhase, DraftRequest, DraftStandings};
-use baylee_client_core::{i18n::Phrase, lobby::draft::SetShelf};
+use baylee_client_core::{i18n::Phrase, lobby::draft::SetShelf, social::Door};
 use bevy::prelude::*;
 use std::time::Duration;
 use web_time::Instant;
@@ -349,12 +349,17 @@ fn pause(desk: &Desk) -> f32 {
 fn poll(state: &mut ResMut<LobbyState>, delta: f32, mailbox: &Mailbox) {
     let raw = state.bypass_change_detection();
     let Some(request) = raw.draft.request.as_mut() else {
-        if let Some((id, invite)) = raw.draft.invited.take() {
+        if let Some((id, door)) = raw.draft.invited.take() {
             let what = What::Join(id.clone());
+            let (password, invite) = match door {
+                Door::Invite(invite) => (None, Some(invite)),
+                Door::Key(key) => (Some(key.password().to_owned()), None),
+                Door::Open | Door::Ask(_) => (None, None),
+            };
             let request = DraftRequest::Join {
                 id,
-                password: None,
-                invite: Some(invite),
+                password,
+                invite,
             };
             send(state, Some(request), None, what);
             return;
@@ -395,6 +400,15 @@ fn arrived(state: &mut ResMut<LobbyState>, mut data: DraftLobby, what: &What, ma
     let heard = *what != What::Read || raw.draft.unreached || raw.draft.failures > 0;
     let game = |data: &DraftLobby| data.current.as_ref().and_then(|t| t.game_id.clone());
     let room = |data: &DraftLobby| data.current.as_ref().map(|t| t.room.id.clone());
+    let at = room(&data);
+    raw.draft.key = match raw.draft.key_asked.take_if(|_| *what != What::Read) {
+        Some(key) => at.map(|id| (id, key)),
+        None => raw
+            .draft
+            .key
+            .take()
+            .filter(|(id, _)| at.as_ref() == Some(id)),
+    };
     if raw.draft.data != data {
         // A match that starts while the player looks on is taken up; one that
         // was running when they came back waits for their press.
@@ -436,6 +450,9 @@ fn arrived(state: &mut ResMut<LobbyState>, mut data: DraftLobby, what: &What, ma
 }
 
 fn failed(state: &mut ResMut<LobbyState>, fault: Fault, what: &What) {
+    if *what != What::Read {
+        state.bypass_change_detection().draft.key_asked = None;
+    }
     if fault.absent {
         state.draft.absent = true;
         state.draft.data = DraftLobby::default();

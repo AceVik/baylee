@@ -312,6 +312,7 @@ impl SeatLink {
                 DialStep::FetchTicket => dial.answered(self.lobby.seat_ticket(&self.chair).await),
                 DialStep::Dial(ticket) => {
                     let path = baylee_protocol::seat_socket_path(&self.chair.game_id, &ticket);
+                    let path = baylee_protocol::with_game_types(&path);
                     match open(&format!("{base}{path}")).await {
                         Ok(socket) => {
                             dial.opened();

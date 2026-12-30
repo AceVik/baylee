@@ -36,7 +36,7 @@ pub(crate) fn visit_next_seat(duel: &mut Duel, forward: bool) {
 /// never arrived, so a `ChooseTargets` naming only a spell was a question
 /// with no keyboard answer. The pointer's half of the same gap is the row
 /// carrying `HandCardVisual`; this is the other half.
-pub(super) fn cursor_grid(duel: &Duel) -> Vec<Vec<ObjectId>> {
+pub(crate) fn cursor_grid(duel: &Duel) -> Vec<Vec<ObjectId>> {
     let Some(board) = duel.board.as_ref() else {
         return Vec::new();
     };

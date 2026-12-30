@@ -59,6 +59,7 @@ mod wave14d;
 mod wave14f;
 mod wave18c;
 pub(crate) use wave14f::finish_variable_mana;
+pub(crate) use wave18c::counter_on_reveal;
 mod wave15b;
 mod weakest;
 use copying::{copy_spell, copy_target_ability};
@@ -203,6 +204,7 @@ mod each_search;
 mod extra_turns;
 mod graveyard_top;
 pub(crate) mod hidden_exile;
+mod planes2009;
 pub(crate) mod play_cards;
 pub(crate) mod player_loses;
 mod resume;
@@ -3024,7 +3026,7 @@ fn bring_up_to_date(state: &mut GameState) {
     // after `exec`, which may have suspended in the middle of one.
     crate::replacement::expire_departed_rules(state);
     state.note_trigger_rules();
-    state.note_ended_grants();
+    state.close_departures();
 }
 
 fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
@@ -3180,6 +3182,11 @@ fn order_before_continuing(
     res: &mut Resolution,
     next: Option<Pending>,
 ) -> Option<Flow> {
+    // COMPAT(game_type): a departure can settle the objective during an
+    // instruction. Stop before asking another question or running the next.
+    if state.game_end.is_some() && state.has_variant() {
+        return Some(Flow::Complete);
+    }
     if matches!(res.awaiting, Some(AwaitingOp::Entry { .. })) {
         return next.map(Flow::Wait);
     }
@@ -3426,6 +3433,7 @@ fn exec_once(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<
         | Effect::SacrificeChosenByOpponent { .. }
         | Effect::ReorderTopLibrary { .. }
         | Effect::TopToBottomInAnyOrder { .. }
+        | Effect::ChaosOfRevealedPlanes { .. }
         | Effect::ReorderTopLibraryOf { .. }
         | Effect::AddManaUnlessAnyPlayerPays { .. }
         | Effect::AddMana { .. }
@@ -3534,6 +3542,14 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
         // destroyed in response to its upkeep trigger returned everything
         // exiled with it while the list was matched whole.
         [Effect::SacrificeSelf, ..] => zones::can_sacrifice_self(state, res),
+        // COMPAT(rules_revision 9): a death trigger used to offer "you
+        // may exile it" even after the card left the graveyard, granting
+        // the payoff without its cost (CR 118.12, 400.7e).
+        [Effect::ExileSource, ..]
+            if state.rules_revision >= 9 && res.event_object == Some(res.source) =>
+        {
+            subjects::moving_source(state, res).is_some()
+        }
         [Effect::SacrificeGrantor, ..] => zones::can_sacrifice_grantor(state, res),
         [
             Effect::RemoveAllCountersSelf { .. } | Effect::ExertSource,

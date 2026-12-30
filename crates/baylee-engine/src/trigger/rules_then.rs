@@ -7,7 +7,8 @@
 //! So the table is noted at the end of every instruction, and an event is asked
 //! about under the one noted next after it. What came or left together with the
 //! event is therefore in the table, or out of it, as it is right after the
-//! event.
+//! event. A battlefield departure also keeps the answer from just before
+//! the event, for the abilities that look back (CR 603.10a).
 
 use baylee_cards_dsl::ReplacementRule;
 use smallvec::SmallVec;
@@ -20,6 +21,7 @@ use crate::state::{GameState, ReplacementEntry};
 #[derive(Clone, Debug, Default)]
 pub struct TriggerRules {
     spans: SmallVec<[Span; 1]>,
+    pub(crate) departures: Vec<super::ended_grants::Departure>,
 }
 
 #[derive(Clone, Debug, Hash)]
@@ -29,7 +31,7 @@ struct Span {
     rules: SmallVec<[ReplacementEntry; 1]>,
 }
 
-const fn is_about_triggering(entry: &ReplacementEntry) -> bool {
+pub(super) const fn is_about_triggering(entry: &ReplacementEntry) -> bool {
     matches!(
         entry.rule,
         ReplacementRule::EntryTriggerSuppress(_)
@@ -43,6 +45,7 @@ impl TriggerRules {
     /// The scan has passed every event the rules were noted for.
     pub(crate) fn forget(&mut self) {
         self.spans.clear();
+        self.departures.clear();
     }
 
     /// The spans of a resolution in progress, or `None` where they say nothing

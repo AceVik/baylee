@@ -1,0 +1,14 @@
+GatewayDefaultBadge = 預設
+GatewayMakeDefault = 設為預設
+GatewayNoDefault = 取消預設
+GatewayCopyAddress = 複製地址
+GatewayAddressFirst = 請先輸入地址。
+GatewayAnswersIn = 回應時間 { $millis } ms
+GatewayRankedHint = 使用 Baylee 帳號即可在此進行排名賽。
+GatewayLocalHint = 在你自己的網路中
+GatewayTooNew = 版本比你的 Baylee 新
+GatewayTooOld = 版本比你的 Baylee 舊
+GatewayVeryOld = 版本非常舊
+GatewayOperatorUpdates = 需由營運者更新
+GatewayDown = 目前沒有回應。
+GatewayMenuHint = 地址與更多

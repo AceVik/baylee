@@ -2212,3 +2212,26 @@ as plain geometry and only to a player who holds such a controller, they
 describe and do not advertise. This is our own reading and no lawyer's opinion.
 The client falls back to the neutral places with one line of code
 (`glyph::pad::button`) if somebody objects.
+
+### Dice, coins and the planar die · 30 December 2026
+
+The client throws dice and coins for cards and for the first turn
+(`crates/baylee-dice`). Shapes, materials and movement are code. The figures
+are drawn from the interface's own font. The marks of the coin and of the
+planar die are our own drawings
+([marks.svg](../art/baylee/dice/marks.svg)): a sun and a broken star, a door
+with a road through it for planeswalking and a split stone for chaos.
+
+The planar die has a planeswalker symbol and a chaos symbol on two of its
+faces (CR 901.3a). Both are Wizards' own designs, so neither is used, traced
+or imitated: a planar die in Baylee says the same with other pictures, as the
+interface does for the mana and set symbols. The rule itself, two marked
+faces of six, is play and no design. No dice maker's or publisher's figures,
+logo or pattern was a model for anything here. The upkeep dice's eight motifs
+stay what they were, a preview in development clients (see
+[their register](../art/baylee/upkeep-dice/README.md)).
+
+The coin's sound is a synthesised ring over a thud made with Mirelo on
+Higgsfield from text alone; the two dice taps are the ElevenLabs takes of 19
+December 2026, made on the paid plan and shipped from this change on. The
+[foley register](../art/baylee/foley/README.md) lists all of them.

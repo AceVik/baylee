@@ -1751,6 +1751,13 @@ impl Duel {
     /// about: which printed ability asks, where the view alone leaves it
     /// open.
     pub fn receive_question(&mut self, pending: Pending, note: Option<Box<DecisionNote>>) {
+        // The question a setting brought back, or a later one.
+        if self
+            .setting_in_flight
+            .is_some_and(|sent| self.view.as_ref().is_some_and(|v| v.seq > sent.seq))
+        {
+            self.setting_in_flight = None;
+        }
         self.clear_hover_for_source_choice(&pending);
         self.target_page = 0;
         self.target_filter = None;

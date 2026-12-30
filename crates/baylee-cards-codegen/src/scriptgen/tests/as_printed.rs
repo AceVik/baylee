@@ -198,6 +198,21 @@ fn a_target_is_somebodys_only_where_the_card_says_so() {
     }
 }
 
+#[test]
+fn a_forest_count_does_not_restrict_the_target() {
+    for (whose, selector) in [("", "Creature"), (" you control", "Creature.YouCtrl")] {
+        let printed = format!(
+            "Target creature{whose} gets +1/+1 until end of turn for each Forest you control."
+        );
+        let script = parse(&creature(&format!(
+            "A:AB$ Pump | Cost$ T | ValidTgts$ Creature.YouCtrl | NumAtt$ +X | NumDef$ +X | SpellDescription$ {printed}\n\
+             SVar:X:Count$Valid Forest.YouCtrl\nOracle:{{T}}: {printed}"
+        )));
+        let text = &script.rules[0].1;
+        assert!(text.contains(&format!("ValidTgts$ {selector} |")), "{text}");
+    }
+}
+
 /// Nobody controls a spell by a word of the card's: the player who cast it does.
 #[test]
 fn a_spell_is_whose_it_was_cast_by() {

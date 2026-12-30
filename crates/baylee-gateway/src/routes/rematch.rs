@@ -74,11 +74,15 @@ pub(crate) async fn rematch(
             .games
             .get(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        super::game_types::admit(&headers, game)?;
         may_rematch(game, &account_id)?;
         // Who sat there, not who knows the id: a game's id was in every
         // player's own listing while the table was waiting, so it is no
         // secret and cannot be what the check rests on.
         let played: Option<Vec<String>> = match game.state {
+            // A rematch consents to the shared list everyone saw. An edit
+            // in the host's collection cannot silently replace it.
+            LobbyState::Over if game.setup.modes.same_deck => Some(Vec::new()),
             LobbyState::Over => Some(
                 game.seats
                     .iter()
@@ -234,7 +238,10 @@ pub(super) fn may_rematch(
     // for: its rematch would seat both players with nothing to play. The
     // pod's next round is the way on. Behind the Tower, whose climber has no deck
     // on the chair either.
-    if game.state == LobbyState::Over && game.seats.iter().any(crate::lobby::LobbySeat::drafted) {
+    if game.state == LobbyState::Over
+        && !game.setup.modes.same_deck
+        && game.seats.iter().any(crate::lobby::LobbySeat::drafted)
+    {
         return Err(err(
             StatusCode::CONFLICT,
             "return to the draft for its next round",

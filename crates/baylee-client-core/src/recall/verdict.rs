@@ -191,6 +191,10 @@ impl<'a> Situation<'a> {
     }
 
     fn ally(&self, player: PlayerId) -> bool {
+        if let Some(table) = self.view.table {
+            return self.me() == player
+                || (table.roles.is_some() && !table.opponents(self.me(), player));
+        }
         self.table
             .players
             .iter()
@@ -202,7 +206,13 @@ impl<'a> Situation<'a> {
         self.view
             .seats
             .iter()
-            .filter(|seat| seat.loss.is_none() && !self.ally(seat.player))
+            .filter(|seat| {
+                seat.loss.is_none()
+                    && self.view.table.map_or_else(
+                        || !self.ally(seat.player),
+                        |table| table.opponents(self.me(), seat.player),
+                    )
+            })
             .map(|seat| seat.player)
             .collect()
     }

@@ -652,6 +652,31 @@ fn combat_view(state: &GameState) -> CombatView {
     }
 }
 
+/// The same public information goes to players, spectators and records.
+pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> {
+    use baylee_core::preset::GameType;
+    if !state.has_variant() {
+        return None;
+    }
+    let roles = state.traitor_table();
+    let winner = state.game_end.and_then(|end| end.winner);
+    Some(baylee_view::TableFacts {
+        game_type: if roles.is_some() {
+            GameType::Traitor
+        } else {
+            GameType::Star
+        },
+        roles,
+        final_traitor: state.final_traitor(),
+        winners: state
+            .players
+            .iter()
+            .filter(|s| winner.is_some_and(|v| v.includes(s.id, s.team)))
+            .map(|s| s.id)
+            .collect(),
+    })
+}
+
 /// Builds the hidden-information-filtered view of `state` for `seat`.
 ///
 /// `ctx` carries the facts that are on the `Engine` rather than in the
@@ -687,6 +712,8 @@ pub fn player_view(
         seat
     };
     PlayerView {
+        table: table_facts(state),
+        my_role: state.own_role(seat),
         decision_player: ctx.decision_player,
         controlled_hands: ctx
             .controlled_players
@@ -923,6 +950,7 @@ pub fn spectator_view(
     let mut references = None;
     let board = ViewBoard::new(state);
     baylee_view::SpectatorView {
+        table: table_facts(state),
         seq,
         turn: state.turn.number,
         phase: phase(state.turn.phase),

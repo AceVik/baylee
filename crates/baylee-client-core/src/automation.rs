@@ -5,7 +5,7 @@
 //! view's phase — the renderer only has to draw the answers.
 
 use crate::i18n::Phrase;
-use baylee_engine::choice::{LegalActions, Pending};
+use baylee_engine::choice::{GrantedActionKind, LegalActions, Pending};
 use baylee_view::{Phase, Step};
 
 pub mod stops;
@@ -870,11 +870,8 @@ pub fn auto_answer(
     let pilot = pilot.filter(|_| !hard);
     let quiet_turn = rules.skip_opponent_turns && !at.active_is_mine && !hard;
     match pending {
-        // Nothing to answer with is nothing to answer with, stack or no
-        // stack. This rule fires only when the seat has no land, no spell, no
-        // ability and no special action, so withholding the pass would leave
-        // a player looking at a window whose only legal action is the one
-        // being withheld.
+        // The empty-window rule applies with or without a stack. The
+        // exceptions for a reveal and the die are in `nothing_to_do`.
         //
         // `at.offering` is the half the engine's list cannot answer: what
         // this client would tap lands *for*. Without it the rule fired on a
@@ -952,10 +949,11 @@ pub fn auto_answer(
     }
 }
 
-/// Whether a priority window offers the seat nothing at all.
+/// Whether the seat has no play that should hold priority.
 ///
-/// "Nothing" is meant literally: no land to play, no spell to cast, no
-/// ability to activate, nothing to suspend. Mana abilities do not count —
+/// A reveal alone must never give away a face-down role by a pause.
+/// Neither does a roll alone stop the client in every main phase, even
+/// when the roll costs mana. Mana abilities do not count either —
 /// floating mana with nothing to spend it on is not something to do, and
 /// counting it would mean the rule never fires for anyone holding a land.
 fn nothing_to_do(legal: &LegalActions) -> bool {
@@ -964,7 +962,12 @@ fn nothing_to_do(legal: &LegalActions) -> bool {
         && legal.abilities.is_empty()
         && legal.suspendable.is_empty()
         && legal.foretellable.is_empty()
-        && legal.granted_actions.is_empty()
+        && legal.granted_actions.iter().all(|offer| {
+            matches!(
+                offer.effect,
+                GrantedActionKind::RevealTraitor { .. } | GrantedActionKind::RollPlanarDie
+            )
+        })
 }
 
 #[cfg(test)]

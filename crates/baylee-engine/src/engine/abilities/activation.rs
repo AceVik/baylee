@@ -886,7 +886,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         ability_index,
                     };
                     let Some(chooser) =
-                        self.activation_target_chooser(req, player, plan.clone())?
+                        self.activation_object_chooser(req, player, plan.clone(), &mut options)?
                     else {
                         return Ok(());
                     };
@@ -1061,7 +1061,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         target_players: chosen_players.clone(),
                     };
                     let Some(chooser) =
-                        self.activation_target_chooser(req, player, plan.clone())?
+                        self.activation_object_chooser(req, player, plan.clone(), &mut options)?
                     else {
                         return Ok(());
                     };
@@ -1234,7 +1234,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         target_players: chosen_players.clone(),
                     };
                     let Some(chooser) =
-                        self.activation_target_chooser(req, player, plan.clone())?
+                        self.activation_object_chooser(req, player, plan.clone(), &mut options)?
                     else {
                         return Ok(());
                     };

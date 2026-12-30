@@ -71,6 +71,7 @@ async fn gateway(status: u16) -> (String, Sent) {
 /// rule)`, a report that quotes Lightning Bolt's text and cites the rule.
 struct Reporting {
     filed: Mutex<Vec<Filed>>,
+    stay_here: bool,
 }
 
 impl Reporting {
@@ -86,6 +87,7 @@ impl Reporting {
             .collect();
         Arc::new(Self {
             filed: Mutex::new(filed),
+            stay_here: false,
         })
     }
 }
@@ -102,6 +104,10 @@ impl Mind for Reporting {
 
     fn disclosure(&self) -> Disclosure {
         Disclosure::Llm
+    }
+
+    fn reports_stay_here(&self) -> bool {
+        self.stay_here
     }
 }
 
@@ -544,4 +550,29 @@ async fn a_ranked_seat_queues_its_game_s_reports_for_the_direct_route() {
     );
     assert_eq!(reports.pending().len(), 1, "neither was queued");
     let _ = std::fs::remove_dir_all(state);
+}
+
+/// A profile's `send_reports = false`: the mind's reports are on no road out,
+/// though the bridge and the gateway would both take them.
+#[tokio::test]
+async fn a_mind_that_keeps_its_reports_sends_none() {
+    let (base, sent) = gateway(201).await;
+    let mind = Reporting::new(&THREE);
+    let mind = Arc::new(Reporting {
+        filed: Mutex::new(std::mem::take(&mut *crate::llm::lock(&mind.filed))),
+        stay_here: true,
+    });
+    let mut bridge = Bridge::new(mind, PlayOptions::default(), None, Vec::new());
+    bridge.game_seat = Some(("TEST-game".into(), 1));
+    let mut transcript = Transcript::memory();
+    let filing = bridge
+        .file_reports(&link(&base, true), &mut transcript, &untold())
+        .await
+        .expect("reports were filed");
+    assert_eq!(
+        (filing.count, filing.sent, filing.route),
+        (3, false, "none")
+    );
+    assert_eq!(noted(&transcript).len(), 1);
+    assert!(crate::llm::lock(&sent).is_empty(), "nothing went out");
 }

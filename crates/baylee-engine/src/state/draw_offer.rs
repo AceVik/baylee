@@ -1566,19 +1566,7 @@ impl GameState {
         let _ = source;
         #[cfg(any(test, feature = "test-support"))]
         crate::ability_log::replaced_by(source, ReplacementRule::WinOnEmptyLibraryDraw);
-        if !self.has_left(player)
-            && !crate::sba::player_cant_win(self, player)
-            && self.game_end.is_none()
-        {
-            let winner = match self.side_of(player) {
-                crate::state::Side::Team(team) => crate::win::Victor::Team(team),
-                crate::state::Side::Solo(seat) => crate::win::Victor::Player(seat),
-            };
-            self.game_end = Some(crate::win::GameResult {
-                winner: Some(winner),
-                reason: crate::win::EndReason::EffectWin,
-            });
-        }
+        self.win_by_effect(player);
         self.take_front_draw();
     }
 

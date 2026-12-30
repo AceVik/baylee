@@ -1,5 +1,62 @@
 # Native credential storage
 
+## Device sign-in
+
+`baylee-quick` owns the device seal and the local record for Central. No
+client or account code calls it yet. The account worker draws 32 random
+bytes S, seals them locally and enrols the public key. Central returns a
+device id and its own random 32 bytes H. The worker writes a record and
+tests one unlock. If that fails it must undo the enrolment. A later sign-in
+starts only with the person's request. Poll the request without waiting
+and drop it to cancel. A device sign-in gives no fresh password proof.
+
+The device signing seed is HKDF-SHA256 with S as input, no salt and
+`baylee/quick/ed25519/v1` as info. The 32-byte wrapping key uses S as input,
+H as salt and `baylee/quick/master/v1` as info. Only the device public key,
+the device id and a signature are needed for the challenge exchange. Keep
+the signing seed, S and the master key local. Wipe H and S after restoration.
+Neither the password nor a session is stored here.
+
+The Ed25519 login statement, in order, is the ASCII string
+`baylee/quick/login/v1`, one zero byte, the UTF-8 byte length of Central's
+canonical origin as a big-endian u16, those origin bytes, the 16 account
+bytes, the 16 device bytes and the 32 challenge bytes. Both UUIDs use
+network order. There is no trailing slash on the origin. Use the configured
+Central origin, never an address from a record or gateway. The two
+[vectors](../crates/baylee-quick/src/record/tests.rs) pin the message,
+public key and signature for Central's verifier. Central must issue a
+single-use nonce good for 60 seconds and return H only after verification.
+
+Each record starts with `BAYQUK01`, the origin, the account, the vault
+epoch (big-endian u64), the sign-in name, the device id and the platform
+blob. Text and blob fields each start with a big-endian u16 byte count.
+The limits are 512 bytes per UTF-8 string and 8,192 bytes for the seal.
+These header bytes are the associated data for XChaCha20-Poly1305. A
+fresh 24-byte nonce and the 48-byte wrapped master key with tag follow.
+Parsing alone authenticates nothing. Check the binding against the selected
+account and Central's epoch when opening. The locked `quick` folder holds
+four account slots. Updates sync a fresh file before atomic replacement.
+Modes are 0700 and 0600 on Unix. Windows uses the vault's user and system
+ACL policy. Android keeps the folder under `getNoBackupFilesDir()`.
+
+* macOS keeps the Secure Enclave representation in the record. Touch ID
+  authorizes one P-256 exchange under `biometryCurrentSet`. No Keychain
+  entry outlives removal of the file.
+* Android 11 or later uses a biometric-only RSA-2048 Keystore key, with
+  StrongBox where possible. The prompt must return the same decrypting
+  cipher. The system handles retries. Enrolment changes invalidate the key.
+* Windows Hello stays disabled pending a real TPM and prompt check. It
+  must attest the key and sign the same challenge identically twice.
+  Hello also accepts the PIN. Linux fingerprint verification releases no
+  key. The browser has no native seal.
+
+Keep the record on cancellation, lockout, temporary failure or sign-out.
+On invalidation, removal or a definitive Central refusal remove it and
+forget its platform key. An explicit turn-off must also revoke at Central.
+Use `dev-software` only for tests. Its handles die with the test instance.
+
+## Desktop keyring
+
 `baylee-keyring` is the shared adapter used by the temporary desktop chat cleanup and
 the language-model seat. Normal account chat storage uses Central's encrypted
 archive; this adapter does not change that design or introduce another copy of

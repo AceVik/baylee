@@ -94,7 +94,13 @@ pub(crate) fn tell_the_table(
         lobby: lobby.is_some(),
         tower_run: lobby.as_deref().is_some_and(super::echoes::current),
         entrance: entrance.is_some_and(|e| e.active()),
-        advent_puzzle: advent.is_some_and(|a| a.is_active()),
+        advent_puzzle: advent
+            .as_deref()
+            .is_some_and(crate::advent_duel::AdventDuel::is_active),
+        starter_given: advent.is_some_and(|a| a.is_active())
+            || lobby.as_deref().is_some_and(|lobby| {
+                super::echoes::current(lobby) || super::challenges::current(lobby)
+            }),
     });
 }
 
@@ -411,9 +417,37 @@ mod tests {
             Behind {
                 lobby: true,
                 tower_run: true,
+                // A Tower duel says who goes first: nobody rolls for it.
+                starter_given: true,
                 ..Default::default()
             }
         );
+    }
+
+    /// The day's and the week's challenge deal the first turn with the task,
+    /// and only at their own table.
+    #[test]
+    fn a_challenge_s_table_is_told_who_goes_first() {
+        let starter_given = |challenge: &str| {
+            let mut lobby =
+                super::super::LobbyState::from_settings(crate::settings::ClientSettings::default());
+            lobby.challenges.playing = Some(([7; 16], challenge.to_owned()));
+            lobby
+                .lobby
+                .enter_challenge(baylee_client_core::lobby::SeatHandover {
+                    game_id: "this-table".into(),
+                    seat: 0,
+                    seat_token: "st".into(),
+                    local: false,
+                });
+            told(|app| {
+                app.insert_resource(lobby);
+            })
+            .2
+            .starter_given
+        };
+        assert!(starter_given("this-table"));
+        assert!(!starter_given("another-table"));
     }
 
     fn ranked_socket() -> super::super::ranked::native::RankedSocket {

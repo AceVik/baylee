@@ -174,6 +174,9 @@ pub(crate) async fn set(
             room_list::same_rules(game, guard.as_ref())?;
         }
         holds(game, seat, &decks)?;
+        if game.setup.modes.same_deck {
+            return Err(err(StatusCode::CONFLICT, "the table plays the host's deck"));
+        }
         let chair = &mut game.seats[seat];
         if taken_back && chair.brought != brought {
             return Err(err(StatusCode::CONFLICT, "the chair changed"));

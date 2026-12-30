@@ -444,3 +444,20 @@ fn wave18b_bookkeeping_cards_read() {
         "expected 2 abilities on Eye of Singularity"
     );
 }
+
+#[test]
+fn upkeep_choice_remembers_the_player_without_a_target() {
+    let body = read_w18b(
+        "Name:Upkeep Choice\nManaCost:2 B\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Player | Execute$ Choice\n\
+         SVar:Choice:DB$ GenericChoice | Choices$ PayA,PayB | Defined$ TriggeredPlayer | FallbackAbility$ Unpaid | AILogic$ PayUnlessCost\n\
+         SVar:PayA:DB$ LoseLife | LifeAmount$ 2 | Defined$ TriggeredPlayer | UnlessCost$ Sac<1/Creature> | UnlessPayer$ TriggeredPlayer\n\
+         SVar:PayB:DB$ LoseLife | LifeAmount$ 2 | Defined$ TriggeredPlayer | UnlessCost$ Discard<1/Card> | UnlessPayer$ TriggeredPlayer\n\
+         SVar:Unpaid:DB$ LoseLife | Defined$ Player.IsRemembered | LifeAmount$ 2",
+    );
+    assert!(
+        body.abilities[0].contains("target: PlayerRel::EventPlayer"),
+        "{:?}",
+        body.abilities
+    );
+}

@@ -12,6 +12,51 @@
 
 mod giant_combat;
 mod giant_life;
+mod star;
+mod traitor;
+
+#[test]
+fn legacy_table_hashes() {
+    for (teams, expected) in [
+        (
+            &[None; 2][..],
+            (
+                16_726_700_282_592_256_356,
+                11_633_332_017_231_412_370,
+                13_809_079_818_497_422_996,
+            ),
+        ),
+        (
+            &[None; 5],
+            (
+                12_552_587_205_118_243_032,
+                7_515_444_288_551_864_222,
+                15_575_102_481_236_524_600,
+            ),
+        ),
+        (
+            &[Some(0), Some(1), Some(0), Some(1)],
+            (
+                14_507_257_994_703_395_966,
+                15_804_622_685_330_617_071,
+                3_103_049_401_597_924_545,
+            ),
+        ),
+    ] {
+        let mut preset = table_preset(teams, &[], 42);
+        preset.house_rules.rules_revision = 0;
+        let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
+        crate::engine::testkit::keep_mulligans(&mut engine);
+        assert_eq!(
+            (
+                engine.state().snapshot_hash(),
+                engine.state().loop_signature(),
+                engine.snapshot_hash()
+            ),
+            expected
+        );
+    }
+}
 
 use super::*;
 use crate::engine::testkit::RegistryLookup;
@@ -49,6 +94,13 @@ fn table_with(
     battlefields: &[&[CardIndex]],
     seed: u64,
 ) -> Engine<RegistryLookup> {
+    let preset = table_preset(teams, battlefields, seed);
+    let mut engine = Engine::new(&preset, RegistryLookup).expect("table starts");
+    crate::engine::testkit::keep_mulligans(&mut engine);
+    engine
+}
+
+fn table_preset(teams: &[Option<u8>], battlefields: &[&[CardIndex]], seed: u64) -> GamePreset {
     let deck: Vec<DeckEntry> = (0..60)
         .map(|_| DeckEntry {
             rule_print: None,
@@ -57,7 +109,7 @@ fn table_with(
             print: PrintRef::new(0),
         })
         .collect();
-    let preset = GamePreset {
+    GamePreset {
         rules: baylee_core::card_metadata::RulesMetadata::default(),
         format: FormatId::Freeform,
         seed,
@@ -97,15 +149,7 @@ fn table_with(
                 team: *team,
             })
             .collect(),
-    };
-    let mut engine = Engine::new(&preset, RegistryLookup).expect("table starts");
-    for _ in 0..teams.len() {
-        let Pending::Mulligan { player, .. } = engine.pending().clone() else {
-            panic!("expected a mulligan, got {:?}", engine.pending())
-        };
-        engine.apply(player, PlayerAction::MulliganKeep).unwrap();
     }
-    engine
 }
 
 /// Passes priority (declaring nothing in combat) until the game is over.

@@ -312,6 +312,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -1313,6 +1321,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -2321,6 +2337,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -3271,6 +3295,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -4221,6 +4253,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -5175,6 +5215,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -6129,6 +6177,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -6828,6 +6884,11 @@ channels:
               description: >-
                 A single-use ticket bought for this seat with `POST /ws-ticket` and the seat
                 token
+            game_types:
+              type: string
+              description: >-
+                Comma-separated game types this client understands. Required for Star and
+                Traitor.
             protocol:
               type: integer
               format: int64
@@ -6846,6 +6907,7 @@ channels:
               deprecated: true
           required:
           - ticket
+          - game_types
           - protocol
           - token
         bindingVersion: "0.1.0"
@@ -7138,6 +7200,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -8088,6 +8158,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -9038,6 +9116,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -9990,6 +10076,14 @@ channels:
               // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
               // the payload the reader holds.
               bytes more = 4;
+              // Only for Same deck. Registered copies, never the shuffled order.
+              SharedList shared_list = 5;
+            }
+
+            message SharedList {
+              repeated uint32 main = 1;
+              repeated uint32 sideboard = 2;
+              repeated uint32 commanders = 3;
             }
 
             // Server → client: a state view after actions (journal seq for resync).
@@ -10673,6 +10767,11 @@ channels:
               description: >-
                 A single-use ticket bought for watching this game with `POST /ws-ticket` and
                 the session
+            game_types:
+              type: string
+              description: >-
+                Comma-separated game types this client understands. Required for Star and
+                Traitor.
             protocol:
               type: integer
               format: int64
@@ -10687,6 +10786,7 @@ channels:
               description: "`true` asks for `AdministratorTable` as well. Only with an administrator's ticket; with a spectator's it changes nothing"
           required:
           - ticket
+          - game_types
           - protocol
           - everything
         bindingVersion: "0.1.0"
@@ -11753,6 +11853,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -12703,6 +12811,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -13653,6 +13769,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -14609,6 +14733,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -15559,6 +15691,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -16509,6 +16649,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -17459,6 +17607,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -18409,6 +18565,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -19359,6 +19523,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -20309,6 +20481,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -21265,6 +21445,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -22215,6 +22403,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -23165,6 +23361,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -24115,6 +24319,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -25065,6 +25277,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -26015,6 +26235,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -26965,6 +27193,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -27915,6 +28151,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -28890,6 +29134,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -29840,6 +30092,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -30790,6 +31050,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -31746,6 +32014,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -32696,6 +32972,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -33646,6 +33930,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -34596,6 +34888,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -35546,6 +35846,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -36496,6 +36804,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -37446,6 +37762,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -38416,6 +38740,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -39366,6 +39698,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -40316,6 +40656,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -41266,6 +41614,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -42216,6 +42572,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -43166,6 +43530,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -44116,6 +44488,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -45066,6 +45446,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -46016,6 +46404,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -46966,6 +47362,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -47916,6 +48320,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -48866,6 +49278,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -49816,6 +50236,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -50766,6 +51194,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -51716,6 +52152,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -52666,6 +53110,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -53616,6 +54068,14 @@ components:
             // baylee_core::wire-encoded baylee_view::MorePrints: the printings to add to
             // the payload the reader holds.
             bytes more = 4;
+            // Only for Same deck. Registered copies, never the shuffled order.
+            SharedList shared_list = 5;
+          }
+
+          message SharedList {
+            repeated uint32 main = 1;
+            repeated uint32 sideboard = 2;
+            repeated uint32 commanders = 3;
           }
 
           // Server → client: a state view after actions (journal seq for resync).
@@ -55758,6 +56218,9 @@ components:
     LobbyTable:
       type: object
       properties:
+        shared_deck:
+          $ref: "#/components/schemas/SharedDeck"
+          description: The list for seated players at a Same deck table.
         team_names:
           $ref: "#/components/schemas/TeamNames"
           description: Team labels and revision for a participant in an ordinary room.
@@ -56125,6 +56588,21 @@ components:
       - kind
       - name
       description: Watching a table.
+    PlanarSet:
+      type: string
+      enum:
+      - First2009
+      - Unknown
+      description: "A set of plane cards: `First2009` (Planechase, 2009). A word the gateway does not know reads as `Unknown`, which no table starts with."
+    Planechase:
+      type: object
+      properties:
+        sets:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanarSet"
+          description: "The sets whose planes are shuffled together: at least one, each once."
+      description: Which planes are in the planar deck.
     Presence:
       type: object
       properties:
@@ -56688,6 +57166,12 @@ components:
         format:
           $ref: "#/components/schemas/TableFormat"
           description: Which decks the room is for; left out when `host`.
+        modes:
+          $ref: "#/components/schemas/TableModes"
+          description: >-
+            The modes the table plays beside its game type; left out when there is none. A
+            gateway from before a mode leaves it out of its answer, and the table is then a
+            plain one.
       description: "A room's shared rules and each seat's own starting position. Every field may be left out of a request: starting life 40, one free mulligan, no seat of its own, the `host` format."
     Sealed:
       type: object
@@ -56810,6 +57294,29 @@ components:
       - handle
       - device
       description: Who sent a message, as the gateway attests it.
+    SharedDeck:
+      type: object
+      properties:
+        cards:
+          type: array
+          items:
+            type: string
+          description: Main deck, including the rows chosen as commanders.
+        sideboard:
+          type: array
+          items:
+            type: string
+          description: Cards outside the main deck.
+        commanders:
+          type: array
+          items:
+            type: string
+          description: Leaders by name.
+      required:
+      - cards
+      - sideboard
+      - commanders
+      description: The host's card rows without private notes or identifiers.
     Shown:
       type: string
       enum:
@@ -57133,6 +57640,27 @@ components:
         The list a table holds decks to. Anyone who can see the table sees that it has
         one, because deciding to sit down means knowing it; only those at the table see
         what an own list is called.
+    TableModes:
+      type: object
+      properties:
+        planechase:
+          anyOf:
+          - $ref: "#/components/schemas/Planechase"
+          - type: "null"
+          description: >-
+            Planechase with one planar deck for the whole table; left out when it is not
+            played.
+        five_lands:
+          type: boolean
+          description: >-
+            Every player starts with one Plains, Island, Swamp, Mountain and Forest on the
+            battlefield, apart from their deck.
+        same_deck:
+          type: boolean
+          description: Each chair plays its own copy of the host's public list.
+      description: >-
+        Modes a table plays beside its game type. Every one may be left out, and one
+        the gateway does not know is left out of its answer.
     TableRules:
       type: object
       properties:

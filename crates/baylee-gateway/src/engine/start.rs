@@ -63,6 +63,11 @@ fn start(
             return Err("game does not need an engine");
         }
         let preset = game.preset.as_ref().ok_or("no game preset")?;
+        // Even a restored or pinned engine may predate the JSON field.
+        baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())?;
+        if game.ranked.is_some() && !preset.house_rules.modes.is_none() {
+            return Err("a ranked duel plays without table modes");
+        }
         let variant = execution::standard_variant(preset.house_rules.loop_policy);
         let mut agents = state.agents.lock();
         let pinned = game.execution.as_ref().filter(|identity| {
@@ -85,6 +90,14 @@ fn start(
             agents.pick_variant(variant, game.challenge_executor.as_deref())
         }
         .ok_or("no compatible engine capacity")?;
+        if preset.house_rules.game_type.is_some()
+            && (!execution.supports_game_types()
+                || game.ranked.is_some()
+                || game.challenge_executor.is_some()
+                || game.lab.is_some())
+        {
+            return Err("this engine does not support that game type");
+        }
         let agent = agents.connected.get_mut(&id).ok_or("the agent went away")?;
         let kind = kind.unwrap_or_else(|| TableKind::of(game));
         let order = Envelope {

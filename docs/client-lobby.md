@@ -555,6 +555,13 @@ everybody is back. An update never restarts a client that is at a party.
 
 ## Booster draft
 
+On a complete set with full-size packs the host can choose Sealed or
+Chaos Draft when the gateway offers them. In Sealed each player opens six
+boosters and goes straight to the deck builder. Two to eight can play.
+With an odd number each player sits out once. In Chaos Draft, add three
+different sets in order or leave the choice to the server. Everyone opens
+one pack of the same set each round.
+
 Booster draft on the Play page opens the door: the sets on the left, the
 chosen set and the open pods on the right. On a narrow window or a phone a
 set opens in a sheet. There, and in a window under 800 pixels high, the open
@@ -581,7 +588,8 @@ The waiting pod shows its chairs; the host starts it whenever they like, and
 the house fills the open ones. While a chair is open, everybody in the pod can
 invite friends: *Invite a friend…* opens the list of friends, where *Invite to
 my table* means the draft. The invite comes as one to a table does, as a notice
-and in the list of friends, and opens a locked pod without its password. A
+and in the list of friends, and opens a locked pod without its password if the
+inviter set or typed that password in this run; otherwise it is asked for. A
 gateway that does not say `doors` in `GET /lobby/draft` has neither passwords
 nor invites, and the page shows neither.
 
@@ -684,6 +692,11 @@ that table. No rename request goes to the older gateway. The server
 contract and revision checks are in [the protocol](protocol.md).
 
 ## Several decks for an AI
+
+At a Same deck table the host chooses one list for all chairs. Everyone
+at the table can read the cards in the rules panel before getting ready.
+A changed list takes back everyone's ready. Each player keeps their own
+sleeves and playmat and shuffles a separate copy.
 
 Every chair of a room opens the same deck picker (`lobby/deck_picker`,
 filled by `lobby/room/seat/picker.rs`). For the player's own chair a click
@@ -849,10 +862,10 @@ requests and keeps decoded images in memory only.
 
 On native clients, signed-in accounts reuse the encoded artwork of earned
 sleeves and playmats and the event designs visible at their tables. The
-[cosmetics cache](../crates/baylee-client/src/lobby/advent_table/cache.rs)
+[cosmetics cache](../crates/baylee-client/src/lobby/advent_table/way/cache.rs)
 seals these bytes per account under `cosmetics/` in the user's cache. The
-files survive restarts and client upgrades without an expiry date. Guests
-and the seasonal campaign illustration use memory only.
+files survive restarts and client upgrades without an expiry date. Guests,
+a page and the seasonal campaign illustration use memory only.
 
 On a new load the image worker checks the file's authentication, length,
 SHA-256 digest and image dimensions. Central still checks the requested
@@ -977,9 +990,8 @@ menu and Ranked takes its row alone; a yes keeps its connection for the first
 visit. The lane reads the same for a guest and an account, who only has more in
 it: finding or opening a table first, then a season's plaque, Ranked (beside it
 the Tower), the Daily and the Weekly, the Adventure, and last Booster draft as
-a small entry (`play/activities/tests.rs`). The Planechase practice board has
-no way in from the lobby in 0.5.0; it returns with 0.5.1 as a kind of table
-(owner, 23.12.2026), and its code and tests stay (`lobby/planes/`). In a window too narrow for the tables beside the lane they stand over it, and the
+a small entry (`play/activities/tests.rs`). [Planechase](planechase.md) has no
+entry: it is a mode of a table (owner, 23.12.2026). In a window too narrow for the tables beside the lane they stand over it, and the
 row that finds and opens a table is the head of their list. Tab walks the page
 as it is read in either case (`orders::PLAY`, `orders::PLAY_TABLES_FIRST`,
 `lobby/tests/play_lane.rs`). Offline the start of a game takes the first
@@ -1126,9 +1138,12 @@ Before gateway selection, Connection opens the picker. Once connected, the
 header shows the gateway's name, players online, waiting tables and running
 games. Narrow screens retain the player count. The live listing and the
 signed-in stats fallback update the numbers in place. A dash means no answer
-yet. The popover separates those gateway totals from public seats, open
-tables and games the player can watch on the current list page. It also shows
-the gateway address and both builds. A disconnected gateway offers Retry.
+yet. The popover begins with the gateway's small card
+(§"The choice of the gateway") and separates those gateway totals from public
+seats, open tables and games the player can watch on the current list page. It
+also shows the gateway address and both version numbers (the whole builds are
+their tooltip), and the account's other gateways as small cards. A disconnected
+gateway offers Retry; while the open popover says so, no toast repeats it.
 The native client keeps the feed alive across lobby screens, including the
 deck editor. Without an initial snapshot it requests statistics after two
 seconds, then at ten-second intervals while the feed is unavailable. A live
@@ -1715,6 +1730,82 @@ Gateway changes discard the previous account state and art-mirror configuration.
 HTTP replies carry a session generation so responses from a departed gateway or
 account cannot populate the new screen. Addresses are device settings, never
 account preferences; tokens and passwords are not stored with them.
+
+### The choice of the gateway
+
+One card a gateway (`lobby/gateway/card.rs`), all of one size, two beside each
+other and three rows in sight before the list scrolls. A window too narrow for
+two (`Frame::Compact`) has one column, and so has a phone whose cards would be
+narrower than their words, which is a small one or the largest text
+(`gateway/grid.rs::columns`). On a phone the title and the search stay, the
+cards scroll in the room between them and the legal line, and the way to
+another gateway scrolls with them. The panel is 800 wide where a form is 720
+(`front::Widths`); the stage goes from one to the other with the panels.
+
+- **The crest** is Baylee's mark for the official gateway and drawn from the
+  address for every other one: shield, field, charge and colours are a hash of
+  it (`client_core::lobby::gateway_crest`), so the same gateway has the same
+  crest everywhere and no picture is ever fetched. `gateway/crest.wesl` draws
+  it; one that does not answer is grey.
+- **What a card says:** the name in a line of its own, with the seal of the
+  official gateway or the mark of one in the player's own network (read off
+  the address alone, `gateway_list::is_local`); under it players, tables and
+  games with their meaning in tooltips, *Ranked* where `/info` says it lets
+  Baylee Central's accounts in (a cup, in words in its tooltip and in the
+  card's menu), and four bars for the connection. Why a card stands in front
+  (*Default*, *Last used*) is a tab on its upper edge. The bars come from
+  the time the `/info` answer took anyway: nothing is asked for them. Their
+  tooltip has the milliseconds, the crest's the address.
+- **What stands in the way** takes the numbers' place in two short lines, how
+  it is and what to do about it: newer than this client (and where its update
+  is), older, silent. A phone's card has one line and says what to do. A
+  warning stands on the crest. The version, both lines and the counts in words
+  are in the card's menu, because a finger has no tooltips.
+- **The order** (`gateway_list::arrange`): the default, the one used last, the
+  official one, then by players and connection; one whose version does not fit
+  behind those, one that does not answer at the end. The list keeps its order
+  while someone points at a card, stands on one with the keyboard or has its
+  menu open (`state::settle`): no card moves away under a press.
+- **A card's menu** (three dots, right click, a resting finger, the context
+  key): copy the address, make it the default or no longer, remove it, which
+  asks once. The default is a setting of this device
+  (`ClientSettings::default_gateway`); nothing goes there by itself. The ring
+  goes back to the card, wherever that stands then. What the menu says over its
+  items can be long: where the window is too low for it, it scrolls
+  (`menus::draw_headed`).
+- **Adding** is the last card, or a button under the list where the row is
+  full. It opens a panel with the field (on a phone in the list's place),
+  which stands open by itself where nothing is saved. Its button is grey while
+  the field is empty. The search is there from `gateway_list::SEARCH_FROM`
+  gateways on. Saving one ends it, so what was just saved is seen.
+- **Keyboard and controller:** the cards are one stop of the front door's tab
+  order. Left and right go card by card, up and down row by row
+  (`gateway/keys.rs`), Enter goes in, the next Tab is the dots of that card.
+  A controller goes by what lies where. A browser's keyboard on a touch screen
+  has Enter's meaning on its action key (`keyboard::submit_gateway`); on Android
+  and iOS that key puts the keyboard away, as in every field of the client.
+- **Motion** (`gateway/motion.rs`): the cards come in one after the other in
+  under 0.3 s, a card glides to a new place, the bars grow when the answer is
+  there. Nothing repeats, and with reduced motion nothing of it runs. A list
+  at rest is not gone over until a card comes, goes or changes places.
+- **The header's menu** shows the chosen gateway and the next few of the
+  account's other ones (five, three on a phone) as small cards of the same make
+  (`card::small`); a press on one goes there, *Switch gateway* to all of them.
+  A guest is asked first, because it ends there (#269), and a yes goes on to
+  the gateway that was pressed.
+  What else it does stands side by side at its foot. It shows the two version
+  numbers, and the whole builds in their tooltip. While it says that the
+  gateway does not answer, no toast says it too (`menu_says_it`).
+
+Every state by hand, in the harness and with nothing asked of any address:
+`/seed {"gateways":[{"url":"official","players":12,"ranked":true,"millis":40},
+{"name":"Mondhain","last":true},{"says":"silent"}],"gateways_open":"menu"}`
+(`gateway/staged.rs`; `says` is `asking`, `silent`, `old`, `new` or `ancient`,
+`gateways_open` is `menu`, `add` or, in the lobby, `header`). It answers with an
+error where somebody is signed in, whose list and session are not a fixture's,
+and nothing of it is written to the settings file.
+
+### The signed-in home
 
 The signed-in home separates **Lobby**, **Multiplayer** and **Collection**.
 Multiplayer (and offline Play) presents the selected deck,

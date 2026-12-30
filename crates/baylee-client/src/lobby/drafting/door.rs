@@ -19,7 +19,7 @@ use crate::shellkit::{
     px_fixed, states,
     surfaces::{self, SheetHeader, SheetWidth},
 };
-use baylee_cards::draft::{DraftRoom, DraftSet, PackKind, PackSlot, SlotKind};
+use baylee_cards::draft::{DraftRoom, DraftSet, PackKind, PackSlot, ProductKind, SlotKind};
 use baylee_client_core::{i18n::Phrase, textbuf::TextBuffer};
 use bevy::prelude::*;
 
@@ -430,7 +430,8 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
     let kit = page.kit;
     let desk = &page.state.draft;
     let code = set.and_then(|set| SetCode::of(&set.code));
-    let chosen = desk.choice() == code && (set.is_some() || desk.door.tab == Tab::Baylee);
+    let chosen = code.is_some_and(|code| desk.door.chaos.contains(&code))
+        || desk.choice() == code && (set.is_some() || desk.door.tab == Tab::Baylee);
     let ground = if chosen {
         // Over the tile's own dark, or the pane would shine through it.
         parts::tinted(tokens::SELECTION.with_alpha(1.), tokens::SELECTION.alpha())
@@ -576,7 +577,16 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
             tokens::INK,
         );
     }
-    let packs = if real { usize::from(set.packs) } else { 3 };
+    if desk.door.tab == Tab::Sets && (set.full_size() || desk.door.product.is_some()) {
+        products(c, card, page, set);
+    }
+    let packs = if desk.door.product == Some(ProductKind::Sealed) {
+        6
+    } else if real {
+        usize::from(set.packs)
+    } else {
+        3
+    };
     words(
         c,
         card,
@@ -638,6 +648,103 @@ fn contents(page: Page, set: &DraftSet) -> String {
     Phrase::DraftHolds.fill(lang, &[&set.size.to_string(), &parts.join(comma)])
 }
 
+/// A regular draft and the other ways the gateway can deal these boosters.
+fn products(c: &mut Commands, card: Entity, page: Page, set: &DraftSet) {
+    let desk = &page.state.draft;
+    let mut choices = vec![(None, page.say(Phrase::DraftRegular))];
+    for (kind, label) in [
+        (ProductKind::Sealed, Phrase::DraftSealed),
+        (ProductKind::Chaos, Phrase::DraftChaos),
+    ] {
+        if set.full_size() && desk.shelf.offers(kind) {
+            choices.push((Some(kind), page.say(label)));
+        }
+    }
+    if choices.len() == 1 && desk.door.product.is_none() {
+        return;
+    }
+    let labels: Vec<_> = choices.iter().map(|(_, label)| *label).collect();
+    let at = choices
+        .iter()
+        .position(|(kind, _)| *kind == desk.door.product)
+        .unwrap_or(choices.len());
+    let bar = controls::segmented(c, page.kit, &labels, at, |i| {
+        (
+            Press::Draft(Action::Product(choices[i].0)),
+            Current(i == at),
+        )
+    });
+    orders::items_of(c, bar, table(page), "product");
+    c.entity(card).add_child(bar);
+    match desk.door.product {
+        Some(ProductKind::Sealed) => {
+            words(
+                c,
+                card,
+                page,
+                page.say(Phrase::DraftSealedHelp),
+                page.kit.m.small,
+                tokens::INK,
+            );
+        }
+        Some(ProductKind::Chaos) => {
+            words(
+                c,
+                card,
+                page,
+                page.say(Phrase::DraftChaosHelp),
+                page.kit.m.small,
+                tokens::INK,
+            );
+            let mix = &desk.door.chaos;
+            let line = row(c, card, page, true);
+            if let Some(code) = desk.choice().filter(|_| set.full_size())
+                && (mix.len() < 3 || mix.contains(&code))
+            {
+                let sign = if mix.contains(&code) { "−" } else { "+" };
+                let add = controls::button(
+                    c,
+                    page.kit,
+                    &format!("{sign} {}", code.as_str()),
+                    Weight::Secondary,
+                    Live::Yes,
+                    None,
+                    Press::Draft(Action::Mix(code)),
+                );
+                orders::stop(c, add, table(page), "mix");
+                c.entity(line).add_child(add);
+            }
+            let random = controls::button(
+                c,
+                page.kit,
+                page.say(Phrase::DraftRandomSets),
+                Weight::Ghost,
+                Live::Yes,
+                None,
+                Press::Draft(Action::RandomSets),
+            );
+            orders::stop(c, random, table(page), "random");
+            c.entity(line).add_child(random);
+            if !mix.is_empty() {
+                let labels = mix
+                    .iter()
+                    .map(SetCode::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" + ");
+                words(
+                    c,
+                    card,
+                    page,
+                    &format!("{labels} · {}/3", mix.len()),
+                    page.kit.m.text,
+                    palette::ACTIVE,
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
 /// How many chairs, and the page's one primary action.
 fn create(c: &mut Commands, parent: Entity, page: Page) {
     let desk = &page.state.draft;
@@ -651,12 +758,16 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
         kit.m.text,
         tokens::MUTED,
     );
-    let counts = [2, 4, 6, 8];
+    let (counts, labels): (&[usize], &[&str]) = if desk.door.product == Some(ProductKind::Sealed) {
+        (&[2, 3, 4, 5, 6, 7, 8], &["2", "3", "4", "5", "6", "7", "8"])
+    } else {
+        (&[2, 4, 6, 8], &["2", "4", "6", "8"])
+    };
     let at = counts.iter().position(|n| *n == desk.seats()).unwrap_or(3);
-    let chairs = controls::segmented(c, kit, &["2", "4", "6", "8"], at, |i| {
+    let chairs = controls::segmented(c, kit, labels, at, |i| {
         (Press::Draft(Action::Seats(counts[i])), Current(i == at))
     });
-    // Four numbers stand beside each other or not at all.
+    // Keep every available seat count on one line.
     c.entity(chairs).entry::<Node>().and_modify(|mut n| {
         n.flex_shrink = 0.;
         // Rounding on a canvas drawn smaller took the last one down a line.

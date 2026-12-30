@@ -1,0 +1,14 @@
+GatewayDefaultBadge = Standard
+GatewayMakeDefault = Als Standard
+GatewayNoDefault = Nicht mehr Standard
+GatewayCopyAddress = Adresse kopieren
+GatewayAddressFirst = Gib zuerst eine Adresse ein.
+GatewayAnswersIn = Antwortet in { $millis } ms
+GatewayRankedHint = Mit einem Baylee-Konto zählen deine Ranked-Partien hier.
+GatewayLocalHint = In deinem eigenen Netzwerk
+GatewayTooNew = Neuer als dein Baylee
+GatewayTooOld = Älter als dein Baylee
+GatewayVeryOld = Sehr alte Version
+GatewayOperatorUpdates = Der Betreiber muss updaten
+GatewayDown = Antwortet gerade nicht.
+GatewayMenuHint = Adresse und mehr

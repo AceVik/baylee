@@ -1,5 +1,15 @@
 # The language-model seat: settings and spend
 
+In Star and Traitor each prompt lists the seat's current opponents.
+Star marks neighbours as neutral. Traitor gives the model its own card,
+the Baron, the truce and any public reveal. At instant speed the menu
+offers the hidden Traitor one answer per eligible play. A reveal alone
+never wakes the model. The same stops, plans and `until` apply to every
+face-down seat. A planar roll, even one that costs mana, counts as a
+play. When the model is asked, the reveal stays on its menu. The chosen
+answer reveals the card and takes its action together. Neither the bridge nor
+the engine shares reasoning at a Traitor table, even in a debug build.
+
 The seat bridge (`baylee-seat join`, `crates/baylee-seat`) sits at a table
 as an ordinary socket player and hands its questions to a mind: the house,
 a script, or a language model behind an API. This page is about the language model: the
@@ -364,6 +374,15 @@ effort `none` (their model pages, 28.11.2026), so a GPT-6 profile on
 `api.openai.com` answers `json_schema`: with `tools` and any other effort
 its first call can be refused, and the seat then plays the house.
 
+## Tables with modes
+
+An API or MCP seat reads the same board. The narrator names the face-up
+plane and its controller, gives its full text on first sight, and names
+the die faces and the current price in the roll option. Each head pays
+for its own rolls. When the mana is still in lands, one menu answer can
+tap them and roll. The regular log tells the seat the result and any
+change of plane. Five basic lands are visible before the mulligan.
+
 ## An agent over MCP
 
 For casual games the desktop also has an in-process
@@ -602,6 +621,10 @@ Which chairs send how, and with which record (`link::Reporter`):
   else they stay in the reports file (route `"none"`).
 
 `join --no-send-reports` sends none either way and still writes the file.
+A profile with `"send_reports": false` does the same for every game it plays,
+ranked and as a fallback too: its model's reports stay in `reports.jsonl`
+(for a model too small to report real bugs; without the line a profile sends
+as above).
 The LLM collector (`llm_collector4 collect`) sends every game's reports
 by default (owner, 01.11.2026; there is no cap of 200 games any more):
 how many reach the triage is bounded by its private gateway's budget an
@@ -811,11 +834,12 @@ where more than one effect wants a resolved spell, what each answer does.
 A model orders its own triggers (CR 603.3b). In Two-Headed Giant the captain
 orders the team's triggers and declares attackers and blockers for both
 heads (CR 805). The narrator names both active players and tells the model
-when the menu covers the whole team. The question lists each ability with
-its sentence, what it is about, and whether a target or a mode follows, under a
-short id (`#T3`), and says which end goes first: the id listed first resolves
-first. The answer is one list in `piles` holding every id. Rows that need no order
-between them say so ("the same as #T2"). The question is asked at every table,
+when the menu covers the whole team. Each row gives the trigger id (`#T3`),
+the source name and its visible id (`Ajani's Pridemate #6`), the ability's
+sentence, what it is about and whether a target or a mode follows. The answer
+is one list in `piles` holding each `#T` id exactly once, even when two
+triggers have the same effect. The first listed resolves first.
+The question is asked at every table,
 the collector's included (`docs/trained-ai.md` §"The order of triggers").
 
 A host's desktop client can seat a language model in a chair of its own
@@ -1681,6 +1705,13 @@ with `--profile <name>` instead of `--mind`, from the same file and under
 the same caps (`BAYLEE_SEAT_CONFIG` passes through).
 
 ## Deck building
+
+For an already seated Sealed player, `Lobby::build_sealed` reads that
+session's deal and asks the model for its main deck. Each pool starts a
+fresh conversation. The prompt explains that all six boosters belong to
+that player, counts the copies and lists the five unlimited basic lands.
+The seat checks the answer against the pool before sending it to the same
+room. The draft's usual deadline and house suggestion still apply.
 
 For a live model's `deck build` and `deck improve`, pass `--ranked-account Name#tag`.
 The tool reads the AI's current public player league for this format from

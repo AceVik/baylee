@@ -12,9 +12,6 @@ use bevy::ui::{BorderGradient, ConicGradient, Pressed};
 /// How long it is held for the next turn, seconds.
 pub(crate) const SKIP_HOLD: f32 = 0.6;
 
-/// Font Awesome Free's `forward-step`, in the shipped cmap.
-const FORWARD_STEP: char = '\u{f051}';
-
 /// The control.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SkipControl;
@@ -90,7 +87,7 @@ pub(super) fn spawn(
     lang: Lang,
     controls: Controls,
 ) -> Entity {
-    let button = icons::icon_button(commands, fonts, controls, FORWARD_STEP, Look::Quiet);
+    let button = icons::icon_button(commands, fonts, controls, glyph::FORWARD_STEP, Look::Quiet);
     let side = controls.hit - 10.;
     let mark = commands
         .spawn((

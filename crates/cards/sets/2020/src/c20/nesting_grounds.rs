@@ -21,7 +21,11 @@ card!(
                 kind: None
             }],
             target = Some(TargetSpec::Object(&Filter::ControlledByYou)),
-            second_targets = Some(TargetReq::one(TargetSpec::Object(&Filter::Any))),
+            second_targets = Some(
+                TargetReq::one(TargetSpec::Object(&Filter::Any)).with_constraint(
+                    baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups
+                )
+            ),
             timing = ActivationTiming::SorcerySpeed
         ),
     ],

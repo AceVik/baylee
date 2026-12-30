@@ -11,6 +11,7 @@
 use super::*;
 use crate::hud::{HAND_ZONE_H, MenuAction, MenuButton, UI_SCALE, palette, tf_bold};
 use crate::ui_button::{GivesWay, UiButton};
+use baylee_client_core::i18n::ChatPhrase;
 use baylee_protocol::social::Conv;
 use bevy::picking::hover::{HoverMap, Hovered, PreviousHoverMap};
 use bevy::ui::UiGlobalTransform;
@@ -291,8 +292,25 @@ fn spawn(
                 is_hoverable: true,
             },
         ))
-        .add_child(said)
         .id();
+    // It has no title, and the table's own lines come up here too.
+    if let About::Chat(Conv::Team { .. }) = look.toast.about {
+        let team = commands
+            .spawn((
+                Text::new(ChatPhrase::TabTeam.text(kit.language)),
+                tf_bold(kit.fonts, kit.m.small),
+                TextColor(crate::social::rows::TEAM_INK),
+                TextLayout::no_wrap(),
+                Node {
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(root).add_child(team);
+    }
+    commands.entity(root).add_child(said);
     if look.count > 1 {
         let more = commands
             .spawn((

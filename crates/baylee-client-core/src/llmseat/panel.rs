@@ -128,7 +128,7 @@ impl Slot {
             Field::ThinkSecs => Self::ThinkSecs,
             Field::KeyEnv => Self::KeyEnv,
             Field::BaseUrl => Self::BaseUrl,
-            Field::Lookup | Field::Fallback => return None,
+            Field::Lookup | Field::SendReports | Field::Fallback => return None,
         })
     }
 
@@ -273,6 +273,8 @@ struct Draft {
     provider: Provider,
     answer: Option<AnswerMode>,
     session_api: Option<bool>,
+    /// Written in the file only: kept as it was read.
+    send_reports: Option<bool>,
     model: TextBuffer,
     effort: TextBuffer,
     max_tokens: TextBuffer,
@@ -308,6 +310,7 @@ impl Draft {
             provider: profile.provider,
             answer: profile.answer,
             session_api: profile.session_api,
+            send_reports: profile.send_reports,
             model: TextBuffer::new(&profile.model),
             effort: text(profile.effort.as_deref()),
             max_tokens: number(profile.max_tokens.map(u64::from)),
@@ -411,6 +414,7 @@ impl Draft {
             key_env: word(&self.key_env),
             base_url: word(&self.base_url),
             lookup: self.lookup,
+            send_reports: self.send_reports,
             fallback: self.fallback.clone(),
         };
         (profile, problems)

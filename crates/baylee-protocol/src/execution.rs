@@ -81,10 +81,18 @@ impl Identity {
             variant,
             build: build.into(),
             features: fingerprint,
-            rules: format!("{pack}-{}", if variant == Variant::Tower { 6 } else { 2 }),
+            rules: format!("{pack}-{}", if variant == Variant::Tower { 6 } else { 3 }),
             cards: format!("registry@{revision}"),
             ai: format!("{pack}-house-{ai_generation}"),
         }
+    }
+
+    /// Standard pack 3 understands the two specialized casual tables.
+    /// An older reader could silently ignore their preset field.
+    #[must_use]
+    pub fn supports_game_types(&self) -> bool {
+        matches!(self.variant, Variant::Standard | Variant::StandardLoops)
+            && self.rules == "standard-3"
     }
 
     /// Writes the identity on the control link, never a local executable path.
@@ -238,6 +246,17 @@ mod tests {
     }
 
     #[test]
+    fn game_types_need_a_current_standard_engine() {
+        assert!(!identity().supports_game_types());
+        for variant in [Variant::Standard, Variant::StandardLoops, Variant::Tower] {
+            assert_eq!(
+                Identity::native(variant, "build", "revision", 1).supports_game_types(),
+                variant != Variant::Tower
+            );
+        }
+    }
+
+    #[test]
     fn metadata_is_bounded_strict_and_has_no_remote_execution_fields() {
         let encoded = serde_json::to_vec(&identity()).unwrap();
         assert_eq!(Identity::from_metadata(&encoded), Some(identity()));
@@ -286,7 +305,7 @@ mod tests {
         assert_ne!(other.ranked_compatibility().unwrap(), key);
         for (field, changed) in [
             ("build", "different (d102ca933e)"),
-            ("rules", "standard-3"),
+            ("rules", "standard-2"),
             ("ai", "standard-house-33"),
             ("features", &"f".repeat(64)),
         ] {

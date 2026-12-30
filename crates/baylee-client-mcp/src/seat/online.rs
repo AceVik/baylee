@@ -273,12 +273,24 @@ async fn wait_for_start(
         if let Ok(ChairAnswer::Status(mut status)) = lobby.chair(chair).await {
             refused = 0;
             if let Some(rules) = status.mcp_table.take() {
+                let shared = status
+                    .deck
+                    .as_ref()
+                    .filter(|_| rules.preset.modes.same_deck)
+                    .map(|deck| {
+                        baylee_core::deckrow::SharedDeck::from_rows(
+                            &deck.cards,
+                            &deck.sideboard,
+                            &deck.commanders,
+                        )
+                    });
                 table.publish_setup_with_lock(
                     seat,
                     rules,
                     status.deck.as_ref().map(|deck| deck.name.clone()),
                     status.mcp_deck_blocked,
                     status.mcp_deck_locked,
+                    shared,
                 );
             }
             match status.state.as_str() {

@@ -244,8 +244,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 let paid = self.finish_activation_payment(window.player, *payment);
                 return Ok(WindowClose::settled(paid));
             }
-            PaymentContinuation::GrantedAction { id, .. } => {
+            PaymentContinuation::GrantedAction { id, roll_start, .. } => {
                 let paid = self.state.take_granted_action(window.player, id);
+                if !paid && let Some(opened) = roll_start {
+                    self.give_back_window(window.player, &opened);
+                }
                 self.after_action(window.player);
                 return Ok(WindowClose::settled(paid));
             }

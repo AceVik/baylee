@@ -21,6 +21,10 @@ fn frame(msg: v1::envelope::Msg) -> Vec<u8> {
 
 /// The table: two chairs, this one called `name`, `secs` a question.
 fn table(name: &str, secs: Option<u32>) -> Vec<u8> {
+    table_with_list(name, secs, None)
+}
+
+fn table_with_list(name: &str, secs: Option<u32>, shared_list: Option<v1::SharedList>) -> Vec<u8> {
     let mut game = statics(0);
     game.decision_secs = secs;
     game.seats = vec![
@@ -42,6 +46,7 @@ fn table(name: &str, secs: Option<u32>) -> Vec<u8> {
         },
     ];
     frame(v1::envelope::Msg::GameStatic(v1::GameStaticMsg {
+        shared_list,
         game_id: game.game_id.clone(),
         view_version: game.view_version,
         statics: baylee_core::wire::encode(&game),
@@ -942,6 +947,7 @@ fn named_table() -> (v1::GameStaticMsg, baylee_view::GameStatic) {
         })
         .collect();
     let msg = v1::GameStaticMsg {
+        shared_list: None,
         game_id: game.game_id.clone(),
         view_version: game.view_version,
         statics: baylee_core::wire::encode(&game),
@@ -1084,6 +1090,44 @@ fn the_mind_receives_the_deck_selected_for_its_chair() {
     core.hear(&table("LLM-seat", None));
     core.hear(&view(1));
     assert_eq!(core.context.as_ref().unwrap().deck, selected.list);
+}
+
+#[test]
+fn same_deck_tells_the_mind_the_public_list_once() {
+    use crate::narrator::{DeckText, prefix};
+    let forest = baylee_cards::decks::by_name("Forest").unwrap();
+    let shared = v1::SharedList {
+        main: vec![forest.get(); 60],
+        ..Default::default()
+    };
+    let mut core = SeatCore::new(
+        BridgeConfig::default(),
+        DeckList::default(),
+        Disclosure::Llm,
+    );
+    core.hear(&table_with_list("LLM-seat", None, Some(shared)));
+    core.hear(&view(1));
+    let context = core.context.as_ref().unwrap();
+    assert!(context.same_deck);
+    assert_eq!(context.deck.main.len(), 1);
+    assert_eq!(context.deck.main[0].count, 60);
+    for text in [DeckText::Full, DeckText::Names] {
+        let prompt = prefix(context, text);
+        assert_eq!(
+            prompt
+                .matches("Everyone plays the same public list")
+                .count(),
+            1
+        );
+        assert_eq!(
+            prompt
+                .lines()
+                .filter(|line| line.contains("Forest") && line.contains("60"))
+                .count(),
+            1,
+            "{prompt}"
+        );
+    }
 }
 
 /// Report 01a16cec: one `until` order passes every priority of a long stack,

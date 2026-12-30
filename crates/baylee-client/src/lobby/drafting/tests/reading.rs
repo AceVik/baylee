@@ -110,6 +110,99 @@ fn a_tap_reads_a_card_of_the_deck_that_stands_and_a_press_beside_puts_it_down() 
 /// The door shows what a set is about before anything was pressed, by its own
 /// cards, and an older gateway that names none leaves the place out.
 #[test]
+fn a_sealed_pool_opens_the_builder_at_phone_size_without_a_pick() {
+    let mut app = desk();
+    crate::lobby::tests::sized(&mut app, 844.);
+    let mut windows = app.world_mut().query::<&mut Window>();
+    for mut window in windows.iter_mut(app.world_mut()) {
+        window.resolution.set(844., 390.);
+    }
+    let set = baylee_draft::draft_sets(|_| true)
+        .sets
+        .into_iter()
+        .find(baylee_cards::draft::DraftSet::full_size)
+        .unwrap();
+    let source = DraftSource::Sealed { set: set.code };
+    let draft = Draft::new(&source, vec![false, true], 7).unwrap();
+    let mut data = table(&draft);
+    let current = data.current.as_mut().unwrap();
+    current.room.product = Some(draft.product(&source));
+    current.seconds_left = Some(600);
+    current.opponent = None;
+    answer(&mut app, What::Read, Ok(data));
+    app.update();
+    let state = lobby(&app);
+    assert!(super::super::builds(state));
+    let view = state.draft.view().unwrap();
+    assert!(view.pack.is_empty());
+    assert_eq!(view.pool.len(), 6 * usize::from(set.size));
+    assert_eq!(state.draft.edit.main(), view.main);
+    assert_eq!(state.draft.edit.main().len(), 40);
+}
+
+#[test]
+fn limited_products_require_the_right_number_of_sets_and_chairs() {
+    use super::super::desk::SetCode;
+    use baylee_cards::draft::ProductKind;
+
+    let pod = Pod::default();
+    let mut app = desk_at(Some(&pod));
+    crate::lobby::tests::sized(&mut app, 844.);
+    for _ in 0..4 {
+        app.update();
+    }
+    let state = lobby(&app);
+    let codes: Vec<_> = state
+        .draft
+        .sets(state)
+        .into_iter()
+        .filter(|set| set.full_size())
+        .take(3)
+        .map(|set| SetCode::of(&set.code).unwrap())
+        .collect();
+    assert_eq!(codes.len(), 3);
+    let source = |app: &App| {
+        let state = lobby(app);
+        state.draft.product(state).map(|p| p.0)
+    };
+    press(&mut app, Press::Draft(Action::Set(codes[0])));
+    press(
+        &mut app,
+        Press::Draft(Action::Product(Some(ProductKind::Sealed))),
+    );
+    press(&mut app, Press::Draft(Action::Seats(3)));
+    app.update();
+    assert_eq!(
+        source(&app),
+        Some(DraftSource::Sealed {
+            set: codes[0].as_str().into()
+        })
+    );
+    assert_eq!(lobby(&app).draft.seats(), 3);
+    press(
+        &mut app,
+        Press::Draft(Action::Product(Some(ProductKind::Chaos))),
+    );
+    assert_eq!(source(&app), Some(DraftSource::Chaos { sets: None }));
+    assert_eq!(lobby(&app).draft.seats(), 4);
+    for &code in &codes {
+        assert!(!matches!(
+            source(&app),
+            Some(DraftSource::Chaos { sets: Some(_) })
+        ));
+        press(&mut app, Press::Draft(Action::Set(code)));
+        press(&mut app, Press::Draft(Action::Mix(code)));
+        app.update();
+    }
+    assert!(matches!(
+        source(&app),
+        Some(DraftSource::Chaos { sets: Some(_) })
+    ));
+    press(&mut app, Press::Draft(Action::RandomSets));
+    assert_eq!(source(&app), Some(DraftSource::Chaos { sets: None }));
+}
+
+#[test]
 fn the_door_opens_with_the_newest_set_and_some_of_its_cards() {
     let pod = Pod::default();
     let mut app = desk_at(Some(&pod));

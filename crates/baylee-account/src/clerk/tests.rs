@@ -166,6 +166,35 @@ fn an_account_that_is_gone_drops_the_job_and_every_later_one() {
     assert!(!went_on);
 }
 
+/// The page says why its player is signed out: nobody used it for as long as a
+/// session lives, or the session was ended elsewhere.
+#[test]
+fn a_session_that_ran_out_unused_is_told_from_one_ended_elsewhere() {
+    // Long ago, so the clock has reached it.
+    let over = 1;
+    for (until, was_used, unused) in [
+        (over, false, true),
+        (over, true, false),
+        (4_000_000_000, false, false),
+    ] {
+        let central = Central::new();
+        central.renew_until(until);
+        let mut served = serving(&central);
+        let now = Instant::now();
+        assert!(at_once(served.tick(now + RENEW_EVERY / 2)).is_none());
+        if was_used {
+            used(&mut served);
+        }
+        central.revoke();
+        let gone = at_once(served.tick(now + RENEW_EVERY / 2 + CHECK_EVERY)).unwrap();
+        let far = Far::new(|_| ());
+        assert!(!far.went_unused());
+        far.hear(&gone);
+        assert!(!far.lives());
+        assert_eq!(far.went_unused(), unused, "{until} {was_used}");
+    }
+}
+
 #[test]
 fn a_page_signs_in_on_the_website_and_is_there_after_a_reload() {
     let central = Central::new();

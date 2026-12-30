@@ -505,6 +505,7 @@ mod thunder_dragon;
 mod thundercloud_elemental;
 mod thundering_spineback;
 mod tolarian_serpent;
+mod torsten_founder_of_benalia;
 mod trained_orgg;
 mod trolls_of_tel_jilad;
 mod trostani_s_summoner;

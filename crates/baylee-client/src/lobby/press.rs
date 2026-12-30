@@ -1,7 +1,7 @@
 //! What a click on a lobby control means: [`Press`], and the way from a
 //! clicked entity to the control it belongs to.
 
-use super::clicks::{sign_out, to_the_gateways};
+use super::clicks::{on_to, sign_out, to_the_gateways};
 use super::systems::keep_gateways;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
@@ -40,7 +40,6 @@ pub(crate) enum Press {
     /// The Play screen and its sheets (WP2).
     Play(super::play::PlayPress),
     Draft(super::drafting::Action),
-    Planes(super::planes::Press),
     Lan(super::lan::Act),
     /// The Replays tab.
     Replays(super::replays::ReplaysPress),
@@ -188,12 +187,13 @@ impl SharedPress {
                     Some(confirm::Destructive::SignOutGuest { .. })
                 ) =>
             {
-                let switching = matches!(
-                    state.confirmation.take(),
-                    Some(confirm::Destructive::SignOutGuest { to_gateways: true })
-                );
-                if switching {
+                if let Some(confirm::Destructive::SignOutGuest {
+                    to_gateways: true,
+                    then,
+                }) = state.confirmation.take()
+                {
                     to_the_gateways(state, prefs, scrolled, mailbox, settings);
+                    on_to(state, prefs, mailbox, then);
                 } else {
                     sign_out(state, prefs, scrolled, mailbox, settings);
                 }
@@ -278,7 +278,6 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         }
         Press::Play(press) => press.handle(cx),
         Press::Draft(action) => action.handle(cx),
-        Press::Planes(action) => action.handle(cx),
         Press::Lan(act) => super::lan::press(act, cx.state, cx.mailbox),
         Press::Replays(press) => press.handle(cx),
         Press::Challenges(action) => super::challenges::press(action, cx),

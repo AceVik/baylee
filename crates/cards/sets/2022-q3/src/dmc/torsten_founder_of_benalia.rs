@@ -16,7 +16,7 @@ card!(
     scryfall_id = "0783b426-a527-42c1-9271-be28b229e1c6",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Torsten, Founder of Benalia",
         mana_cost = mana!("{5}{G}{W}"),
@@ -32,8 +32,8 @@ card!(
             &[Effect::PeekAndReveal {
                 library: PlayerRel::You,
                 count: Amount::Fixed(7),
-                reveal_all: false,
-                reveal_chosen: true,
+                reveal_all: true,
+                reveal_chosen: false,
                 filter: &DIG1,
                 min_pick: 0,
                 max_pick: u8::MAX,

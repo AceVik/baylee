@@ -4,6 +4,7 @@ use super::{build, http};
 use crate::lobby::{Field, List, LobbyState, Mailbox, press::Cx};
 use baylee_cards::draft::DraftRequest;
 use baylee_client_core::lobby::draft::{pick, pool::Order};
+use baylee_client_core::social::{Door, Key};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +17,9 @@ pub(crate) enum Action {
     Decade(Option<u16>),
     ClearSearch,
     Set(SetCode),
+    Product(Option<baylee_cards::draft::ProductKind>),
+    Mix(SetCode),
+    RandomSets,
     AllSets,
     Deck(usize),
     Paste,
@@ -76,7 +80,7 @@ pub(super) fn enter(state: &mut LobbyState, mailbox: &Mailbox, id: &str) {
 
 /// A friend's invite was accepted: the page opens, and the chair is asked for
 /// as soon as nothing else is on its way.
-pub(in crate::lobby) fn join_invited(state: &mut LobbyState, id: String, invite: String) {
+pub(in crate::lobby) fn join_invited(state: &mut LobbyState, id: String, door: Door) {
     if !Desk::reachable(state) {
         return;
     }
@@ -85,7 +89,13 @@ pub(in crate::lobby) fn join_invited(state: &mut LobbyState, id: String, invite:
     }
     state.draft.error.clear();
     state.draft.vanished = None;
-    state.draft.invited = Some((id, invite));
+    if let Door::Ask(name) = door {
+        state.draft.door.asks = Some((id, name));
+        state.lobby.set_field(Field::RoomPassword, "");
+        state.lobby.focus_on(Field::RoomPassword);
+        return;
+    }
+    state.draft.invited = Some((id, door));
 }
 
 /// Enter in the password box: the pod it unlocks, or the new one it locks.
@@ -175,6 +185,9 @@ impl Action {
             | Self::Decade(_)
             | Self::ClearSearch
             | Self::Set(_)
+            | Self::Product(_)
+            | Self::Mix(_)
+            | Self::RandomSets
             | Self::AllSets
             | Self::Deck(_)
             | Self::Paste
@@ -239,6 +252,21 @@ impl Action {
                 door.chosen = Some(code);
                 door.sheet = true;
             }
+            Self::Product(kind) => {
+                door.product = kind;
+                door.chaos.clear();
+            }
+            Self::RandomSets => door.chaos.clear(),
+            Self::Mix(code) => {
+                if door.chaos.contains(&code) {
+                    door.chaos.retain(|chosen| *chosen != code);
+                } else if door.chaos.len() < 3 {
+                    door.chaos.push(code);
+                }
+                if door.chaos.len() < 3 {
+                    door.sheet = false;
+                }
+            }
             Self::AllSets => {
                 door.chosen = None;
                 door.sheet = true;
@@ -299,6 +327,7 @@ impl Action {
                     return;
                 };
                 cube = id;
+                state.draft.key_asked = Key::of(&password);
                 DraftRequest::Create {
                     name,
                     seats: state.draft.seats(),
@@ -341,6 +370,7 @@ impl Action {
                     return;
                 }
                 what = What::Join(id.clone());
+                desk.key_asked = Key::of(&password);
                 DraftRequest::Join {
                     id,
                     password: Some(password),

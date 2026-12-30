@@ -23,6 +23,7 @@ TheGameIsADraw = 遊戲平手
 LocalGameInterruptedVerdict = 遊戲中斷
 LocalGameInterrupted = 本機遊戲無法繼續。未記錄勝負。你可以返回 Lobby。
 EndedLastPlayer = 遊戲中只剩一名玩家
+EndedStar = 每位勝者的兩名對手都已出局
 EndedLastTeam = 遊戲中只剩一支隊伍
 EndedByEffect = 一個效應決定了結果
 LostLifeYou = 你的生命降至 0 或以下

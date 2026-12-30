@@ -84,6 +84,7 @@ pub mod console;
 pub mod deck_frame;
 pub mod depart;
 pub mod dial;
+pub mod dice;
 pub mod elimination;
 pub mod event_cosmetics;
 pub mod face;
@@ -839,6 +840,8 @@ pub struct Duel {
     pub canvas_frame: Option<baylee_client_core::tableview::TableFrame>,
     /// The engaged autopilot, if any ("next phase" / "end turn").
     pub autopilot: Option<AutoPilot>,
+    /// A private stop for this game only. Never a standing order on the host.
+    pub keep_reveal_ready: bool,
     /// Stack entry chosen as the next manual response boundary.
     pub stack_selected: Option<ObjectId>,
     /// A requested boundary must also suppress the client's phase autopilot.
@@ -852,6 +855,14 @@ pub struct Duel {
     /// time a new card came into view, and every one made the engine
     /// re-offer its question (#285).
     pub ability_orders_applied: Vec<automation::AbilityOrder>,
+    /// A setting that went out on its own and has no question back yet.
+    ///
+    /// The host answers a setting with the question still standing, sent
+    /// again. An automatic pass made before that copy arrives answers the
+    /// copy a second time, and the second pass is taken for whatever
+    /// priority comes next, even a main phase with a hard stop on it. So the
+    /// standing orders wait for it.
+    pub setting_in_flight: Option<SettingInFlight>,
     /// Per-game stops for automatic priority passes, never sent to the host.
     pub priority_stops: automation::stops::Stops,
     /// Every card this game has shown this seat, from each view's own walk
@@ -1087,6 +1098,13 @@ pub struct Duel {
     /// it lives and dies with [`Self::log`]: a new game starts with none, and
     /// a reconnect's telling of the log from its first line stands none up.
     pub reveals: baylee_client_core::reveals::Reveals,
+    /// The dice and coins of this game that wait to be thrown on the table,
+    /// read off the log as [`Self::reveals`] is. Another source hands its
+    /// own to `throws.throw`.
+    pub throws: baylee_client_core::dice::Throws,
+    /// The first player of this game was not rolled for, as far as the host
+    /// can tell: a recorded game says so itself.
+    pub starter_given: bool,
     /// The game menu's "report a problem" was pressed: `report` opens its
     /// form on the next frame (#309). A flag rather than a call, because the
     /// menu's handler holds only the duel.
@@ -1375,6 +1393,14 @@ fn receive_static(
         administrator.lend_prints(&mut statics);
     }
     duel.participant_names.refresh(&statics);
+    // A game this client hosts or plays back from its record says itself
+    // whether its first player was drawn.
+    if duel.statics.as_ref().map(|held| &held.game_id) != Some(&statics.game_id) {
+        duel.starter_given = host
+            .local_record()
+            .and_then(replay::local::preset)
+            .is_some_and(|preset| preset.house_rules.starting_player.is_some());
+    }
     duel.statics = Some(statics);
     duel.remember_the_question(host);
     // The seat's own decklist, where this host knows it.
@@ -1472,6 +1498,9 @@ fn poll_host(
                     duel.hear_who_answered(tail, view.seat);
                     let added = duel.reveals.take(&mut duel.log, tail, &view);
                     duel.cues.note_plays(tail, added, view.seq);
+                    let entries = duel.log.entries();
+                    let new = entries.get(entries.len() - added..).unwrap_or_default();
+                    duel.throws.heard(tail, &view, new);
                     duel.impacts.note(tail, added, duel.view.as_ref(), &view);
                 }
                 if let Some(journey) = journey.as_mut() {
@@ -1648,6 +1677,20 @@ fn changed_ability_orders(
     (duel.ability_orders_applied != wanted).then_some(wanted)
 }
 
+/// How long [`run_autopilot`] waits for the answer to a setting, in seconds.
+/// A setting that changes nothing is answered with nothing, so the wait has
+/// to end by itself.
+const SETTING_ANSWER_WAIT: f32 = 2.0;
+
+/// A setting on its way to the host ([`Duel::setting_in_flight`]).
+#[derive(Clone, Copy, Debug)]
+pub struct SettingInFlight {
+    /// The view it was sent under; the answer's view is later.
+    seq: u64,
+    /// Seconds of [`SETTING_ANSWER_WAIT`] left.
+    left: f32,
+}
+
 /// The standing orders of a frame: the shelf's switches first, so a press
 /// that turns one off does so for the question that came on this very frame,
 /// and then what the orders pass.
@@ -1661,9 +1704,27 @@ fn standing_orders() -> bevy::ecs::schedule::ScheduleConfigs<bevy::ecs::system::
         .chain()
 }
 
+/// Whether a setting sent to the host is still on its way, counting the
+/// wait down.
+fn setting_still_in_flight(duel: &mut ResMut<Duel>, time: Option<&Time<Real>>) -> bool {
+    let Some(mut waiting) = duel.setting_in_flight else {
+        return false;
+    };
+    waiting.left -= time.map_or(0.0, Time::delta_secs);
+    let still = (waiting.left > 0.0).then_some(waiting);
+    // Counting down is nothing anything draws from.
+    duel.bypass_change_detection().setting_in_flight = still;
+    still.is_some()
+}
+
 /// Applies the standing orders and the autopilot: hands control back at
 /// the boundary, and never makes a real decision for the player.
-fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>, switches: hud::Resting) {
+fn run_autopilot(
+    mut duel: ResMut<Duel>,
+    prefs: Res<prefs::Prefs>,
+    switches: hud::Resting,
+    time: Option<Res<Time<Real>>>,
+) {
     if duel.link_note.is_some() || !duel.outbox.is_empty() {
         return;
     }
@@ -1684,9 +1745,14 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>, switches: hud
             return;
         }
     }
+    if setting_still_in_flight(&mut duel, time.as_deref()) {
+        return;
+    }
     // Each write below is asked for first: this runs every frame, and a
     // `&mut duel` through the `ResMut` marks the whole duel changed.
-    if duel.stack_stop_requested || duel.at_marked_stack_top() {
+    // This also takes precedence over a remembered batch passing between
+    // questions. An engine hold has already acted before a window gets here.
+    if switches.holds_reveal(&duel) || duel.stack_stop_requested || duel.at_marked_stack_top() {
         if !duel.recall.mays.is_idle() {
             duel.recall.mays = baylee_client_core::recall::mays::MayRun::default();
         }
@@ -2036,6 +2102,10 @@ fn flush_outbox(
         host.0.submit(action);
     }
     if !answered {
+        duel.setting_in_flight = duel.view.as_ref().map(|view| SettingInFlight {
+            seq: view.seq,
+            left: SETTING_ANSWER_WAIT,
+        });
         return;
     }
     // The answer has been sent; the next choice replaces this one.

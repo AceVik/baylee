@@ -54,6 +54,7 @@ ranked loopback harness. It never queues a match.
 | `trigger_run` | Two Allies enter beside two Tuktuk Scrappers and a Hagra Diabolist: aim the six triggers together with a counted number of presses, remember an answer and see it given again; and the same run under a thumb on a phone. |
 | `combat_stage` | Declare a flank attack, force a block and photograph the strike in slow motion. Verify damage and the two creatures' destinations. |
 | `site_scenes` | The website's moving pictures, filmed only when `BAYLEE_SITE_FILM` names a directory ([media](media.md) §"Film a scene for the website"). |
+| `dice` | Two, four and eight players roll for the first turn at 1920 × 1080 and two at 844 × 390, then a coin, a d20 and five d6 of real cards fall at a duel in both sizes. No throw lies on a card, a control or a name plate, and the opening hand is kept while the dice lie there. Every other walk starts with throws switched off (`Launch`), so none of them waits for a roll that is not its subject. |
 | [`upkeep_dice`](#upkeep-dice-preview) | Roll every face of both dice at the same priority stop and check the results clear without advancing the game. |
 | `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
 | `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
@@ -570,12 +571,12 @@ at scale 1 (`BAYLEE_DEV_PASSIVE`, `BAYLEE_DEV_SOUND` empty by default,
 `BAYLEE_DEV_SCALE=1`), a two-minute idle exit as the backstop, and
 dead loopback addresses for the gateway and the updater: without
 `BAYLEE_GATEWAY` a client takes the production gateway even when it only
-plays offline. The front door still lists the built-in production gateway,
-and like every client asks each listed address once at startup what it is
-(`GET /info`, anonymous: `lobby::http::ask_about_saved_gateways`), so each
-test's client sends that one request to production and nothing else. The
-framework refuses any click on a gateway row that has no bin
-(`Screen::refuse_a_real_gateway`), so no test signs in there. The card
+plays offline. Like every client it asks each gateway in its list once at
+startup what it is (`GET /info`, anonymous:
+`lobby::http::ask_about_saved_gateways`). The framework refuses any click on
+the card of the production gateway (`Screen::refuse_a_real_gateway`, by what
+`/state.account.gateways` says of each card: `official`, `local` or
+`other`), so no test signs in there. The card
 images come from Scryfall, as in every client.
 
 A client built with `dev-control` opens a LAN party for this computer only. A second

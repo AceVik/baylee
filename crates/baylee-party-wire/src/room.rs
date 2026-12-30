@@ -217,6 +217,8 @@ pub enum Refusal {
     Full,
     /// The table's engine did not answer.
     Engine,
+    /// The host cannot play the requested game type.
+    GameType,
 }
 
 /// The party as one person sees it.
@@ -272,6 +274,9 @@ pub enum TableState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableView {
+    /// Only seated players receive the host's list in a Same deck room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_deck: Option<baylee_core::deckrow::SharedDeck>,
     /// Its id, and its game's: another one for each game.
     pub id: Uuid,
     /// What people call it: the lowest free number from one when it was opened, and

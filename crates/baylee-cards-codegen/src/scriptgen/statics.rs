@@ -64,18 +64,16 @@ impl Tx<'_> {
     ///
     /// A static ability and not a replacement here, for the reason
     /// [`Tx::does_not_untap`] gives: the skip is read by the untap step
-    /// itself (CR 614.10), with nothing to put in the step's place. Only the
-    /// untap step, only from the battlefield, and only with no player named:
-    /// the corpus writes this line three times, and the third is a plane's,
-    /// from the command zone, which refuses.
+    /// itself (CR 614.10), with nothing to put in the step's place.
     pub(super) fn skip_untap_steps(&mut self, p: &mut Params) -> Option<()> {
         p.drop_prose();
-        match p.take("ActiveZones").as_deref() {
-            None | Some("Battlefield") => {}
+        let zone = match p.take("ActiveZones").as_deref() {
+            None | Some("Battlefield") => StaticEffectZone::Battlefield,
+            Some("Command") if self.is_plane() => StaticEffectZone::Explicit("ZoneRef::Command"),
             Some(zone) => {
                 return self.deny(format!("a skipped step from `ActiveZones$ {zone}`"));
             }
-        }
+        };
         match (p.take("Phase").as_deref(), p.take("Skip").as_deref()) {
             (Some("Untap"), Some("True")) => {}
             (phase, skip) => {
@@ -89,10 +87,12 @@ impl Tx<'_> {
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `BeginPhase.{key}`"));
         }
-        self.body.abilities.push(
-            "static_ability!(Filter::Any, Modifier::SkipUntapStep { who: PlayerRel::EachPlayer })"
-                .to_string(),
-        );
+        self.body.abilities.push(Self::format_static_expr(
+            "Filter::Any",
+            "Modifier::SkipUntapStep { who: PlayerRel::EachPlayer }",
+            zone,
+            "",
+        ));
         Some(())
     }
 
@@ -289,6 +289,39 @@ impl Tx<'_> {
         let had_description = p.has("Description");
         let static_desc = p.peek("Description").map(str::to_string);
         p.drop_prose();
+        // Flashback's exile is already part of casting with flashback
+        // (CR 702.34a). Accept the stack reminder only after its grant.
+        if self.is_plane()
+            && p.peek("Secondary") == Some("True")
+            && p.peek("EffectZone") == Some("Command")
+            && p.peek("AffectedZone") == Some("Stack")
+            && p.peek("Affected")
+                == Some("Instant.wasCastFromGraveyard,Sorcery.wasCastFromGraveyard")
+            && p.peek("AddKeyword") == Some("Flashback")
+            && self.body.abilities.last().is_some_and(|s| {
+                let filter = super::protection52::conjoin_filter_expr(
+                    "Filter::INSTANT_OR_SORCERY",
+                    "Filter::InZone(ZoneRef::Graveyard)",
+                );
+                *s == Self::format_static_expr(
+                    &filter,
+                    "Modifier::GrantsFlashback",
+                    StaticEffectZone::Explicit("ZoneRef::Command"),
+                    "",
+                )
+            })
+        {
+            for key in [
+                "Secondary",
+                "EffectZone",
+                "AffectedZone",
+                "Affected",
+                "AddKeyword",
+            ] {
+                p.take(key);
+            }
+            return p.exhausted().then_some(());
+        }
         match p.take("Secondary").as_deref() {
             None | Some("True") => {}
             Some(other) => return self.deny(format!("`Continuous.Secondary$ {other}`")),
@@ -647,7 +680,10 @@ impl Tx<'_> {
         let Some(caster) = p.take("Caster") else {
             return CantBeCastHandling::Pass;
         };
-        let filter_ref = if caster == "You" && valid == "Creature" && zone.is_battlefield() {
+        let filter_ref = if valid == "Permanent" {
+            // The candidates here are spells, not battlefield objects (CR 110.4b).
+            "&Filter::Not(&Filter::INSTANT_OR_SORCERY)".to_string()
+        } else if caster == "You" && valid == "Creature" && zone.is_battlefield() {
             "&Filter::CREATURE".to_string()
         } else {
             let Some(expr) = self.filter_expr(&valid) else {

@@ -461,9 +461,8 @@ fn the_door_and_the_way_back_answer_the_keys() {
 }
 
 #[test]
-fn central_gateway_selection_stays_on_gateway_panel_with_note_tone_and_lazy_groups() {
+fn central_gateway_selection_stays_on_gateway_panel_with_note_tone() {
     use baylee_client_core::lobby::gateway_info::GatewayInfo;
-    use baylee_client_core::lobby::gateway_list::GatewayGroup;
     let gateway_info = |name: &str, version: &str, view: u32| {
         Probe::Known(GatewayInfo {
             name: Some(name.to_string()),
@@ -508,48 +507,30 @@ fn central_gateway_selection_stays_on_gateway_panel_with_note_tone_and_lazy_grou
     settle(&mut app);
 
     let found = presses(&mut app);
-    assert!(found.contains(&Press::Front(FrontPress::SelectGateway(0))));
-    assert!(!found.contains(&Press::Front(FrontPress::SelectGateway(1))));
-    assert!(!found.contains(&Press::Front(FrontPress::SelectGateway(2))));
-    assert!(!found.contains(&Press::Front(FrontPress::SelectGateway(18))));
+    for at in 0..19 {
+        assert!(
+            found.contains(&Press::Front(FrontPress::SelectGateway(at))),
+            "{at}: every gateway has its card, whatever it said"
+        );
+    }
+    let cards = app.world().resource::<LobbyState>().gateway_cards();
+    assert_eq!(cards.last(), Some(&2), "the silent one stands last");
+    assert_eq!(cards[17], 1, "before it the one that does not fit");
 
-    press(
-        &mut app,
-        Press::Front(FrontPress::ToggleGatewayGroup(GatewayGroup::Compatible)),
-    );
-    app.update();
-    press(
-        &mut app,
-        Press::Front(FrontPress::ToggleGatewayGroup(GatewayGroup::Offline)),
-    );
-    app.update();
-    assert!(presses(&mut app).contains(&Press::Front(FrontPress::SelectGateway(2))));
-
-    press(
-        &mut app,
-        Press::Front(FrontPress::ToggleGatewayGroup(GatewayGroup::Offline)),
-    );
-    press(
-        &mut app,
-        Press::Front(FrontPress::ToggleGatewayGroup(GatewayGroup::Compatible)),
-    );
-    app.update();
     app.world_mut()
         .resource_mut::<LobbyState>()
         .lobby
         .set_field(Field::GatewaySearch, "Alpha");
     app.update();
     assert_eq!(
-        app.world()
-            .resource::<LobbyState>()
-            .visible_gateway_indices(),
+        app.world().resource::<LobbyState>().gateway_cards(),
         vec![0]
     );
     press(&mut app, Press::Front(FrontPress::ClearGatewaySearch));
     app.update();
     assert_eq!(
-        app.world().resource::<LobbyState>().gateway_collapsed,
-        [false, true, true]
+        app.world().resource::<LobbyState>().gateway_cards().len(),
+        19
     );
 
     press(&mut app, Press::Front(FrontPress::SelectGateway(0)));
@@ -988,27 +969,33 @@ fn the_gateway_picker_answers_the_keyboard_after_a_visit_to_decks() {
     app.update();
     assert!(app.world().resource::<LobbyState>().showing_gateway_hub());
 
-    key(&mut app, typed('x'));
-    assert_eq!(
+    // The field for an address is not there, so a letter goes into none.
+    let address = |app: &App| {
         app.world()
             .resource::<LobbyState>()
             .lobby
-            .field(Field::Gateway),
-        "x"
-    );
-    key(&mut app, pressed(KeyCode::Backspace, Key::Backspace));
-    key(&mut app, pressed(KeyCode::ArrowDown, Key::ArrowDown));
-    let row = app.world().resource::<LobbyState>().gateway_cursor;
-    assert!(row.is_some(), "the arrows walk the rows");
-    key(&mut app, pressed(KeyCode::Enter, Key::Enter));
+            .field(Field::Gateway)
+            .to_owned()
+    };
+    let was = address(&app);
+    key(&mut app, typed('x'));
+    assert_eq!(address(&app), was);
+    // In the lobby an Enter without a ring opens the chat; the first arrow
+    // shows where the keyboard stands.
+    super::front_keys::press_key(&mut app, KeyCode::ArrowRight, Key::ArrowRight, &[]);
+    let row = super::front_keys::focused(&app).expect("the keyboard stands on a card");
+    assert_eq!((row.id, row.item), ("card", 1));
+    let row = app.world().resource::<LobbyState>().gateway_cards()[usize::from(row.item)];
+    super::front_keys::press_key(&mut app, KeyCode::Enter, Key::Enter, &[]);
     let state = app.world().resource::<LobbyState>();
-    assert!(state.central_admitting(), "Enter chose the row");
-    assert_eq!(state.gateway, state.displayed_gateways()[row.unwrap()]);
+    assert!(state.central_admitting(), "Enter chose the card");
+    assert_eq!(state.gateway, state.displayed_gateways()[row]);
     assert!(jobs.try_recv().is_ok());
 }
 
 /// The picker's boxes are the Play tab's: on Decks a key goes nowhere near
-/// them, and back on Play the caret leaves the box of the tab just left.
+/// them, and back on Play the caret leaves the box of the tab just left. The
+/// address is asked for when the player wants to add a gateway.
 #[test]
 fn the_picker_and_the_decks_tab_each_keep_their_own_keys() {
     let mut app = headless();
@@ -1041,6 +1028,12 @@ fn the_picker_and_the_decks_tab_each_keep_their_own_keys() {
     out_of_the_book(&mut app);
     press(&mut app, Press::Hub(HubPress::Tab(Hub::Gateways)));
     app.update();
+    app.update();
+    key(&mut app, typed('x'));
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.field(Field::DeckSearch), "d");
+    assert_eq!(state.lobby.field(Field::Gateway), "");
+    press(&mut app, Press::Front(FrontPress::AddPanel(true)));
     app.update();
     key(&mut app, typed('x'));
     let state = app.world().resource::<LobbyState>();
@@ -1152,7 +1145,10 @@ fn a_guest_is_asked_before_switching_gateway_ends_it() {
         assert!(
             matches!(
                 state.confirmation,
-                Some(super::super::confirm::Destructive::SignOutGuest { to_gateways: true })
+                Some(super::super::confirm::Destructive::SignOutGuest {
+                    to_gateways: true,
+                    then: None
+                })
             ),
             "the guest is asked"
         );
@@ -1193,6 +1189,71 @@ fn a_guest_is_asked_before_switching_gateway_ends_it() {
     assert!(state.central_ready(), "Central stays signed in");
     assert!(state.showing_gateway_hub());
     assert!(!state.gateway_selected);
+}
+
+/// One of the account's other gateways, chosen in the header, is where the
+/// guest is after saying yes: the question asks about the guest and forgets
+/// nothing. After a no the choice is forgotten.
+#[test]
+fn a_guest_who_says_yes_is_in_the_gateway_it_chose() {
+    let mut app = a_central_player_as_a_guest();
+    let other = "https://other.example".to_owned();
+    let (handle, jobs) = super::super::central::Handle::queued_for_test();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.gateways.push(other.clone());
+        state.central.as_mut().expect("Central on").handle = Some(handle);
+    }
+    let goes = |app: &mut App| {
+        press(app, Press::Header(HeaderPress::Gateway));
+        app.update();
+        press(app, Press::Header(HeaderPress::ToGateway(1)));
+        app.update();
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.lobby.token(), Some("guest-tok"), "asked first");
+    };
+    goes(&mut app);
+    press(&mut app, Press::Shared(SharedPress::CancelDestructive));
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.confirmation.is_none() && state.lobby.guest());
+
+    goes(&mut app);
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.token(), None);
+    assert!(state.guests.is_empty(), "the guest is gone");
+    assert_eq!(state.gateway, other);
+    assert!(state.central_admitting(), "and on its way into the other");
+    assert!(jobs.try_iter().count() > 0);
+}
+
+/// An account in at no gateway reads its decks: the choice of the gateway is
+/// not on the screen then, and the caret stays in the search there.
+#[test]
+fn the_choice_of_the_gateway_leaves_the_decks_their_caret() {
+    let mut app = headless();
+    let _jobs = at_the_picker(&mut app);
+    in_a_window(&mut app);
+    press(&mut app, Press::Header(HeaderPress::Nav(1)));
+    app.update();
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .focus_on(Field::DeckSearch);
+    for _ in 0..3 {
+        app.update();
+    }
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.lobby.caret_parked());
+    assert_eq!(state.lobby.focus(), Field::DeckSearch);
+    for letter in ['e', 'l', 'f'] {
+        key(&mut app, typed(letter));
+        app.update();
+    }
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.field(Field::DeckSearch), "elf");
 }
 
 /// What one account's session bought does not survive into the next

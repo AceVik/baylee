@@ -338,6 +338,19 @@ leaves a returning commander in exile. The trained AI's encoder 7 parts a group
 of permanents by them from rules revision 6 on, by goaded and returning from
 revision 7, so a record from before converts as it did.
 
+## The planar die and a planeswalk (view 119)
+
+A table that plays [Planechase](planechase.md) tells two lines more, both public:
+`LogEvent::PlanarDieRolled` names the player and the face (blank, chaos or
+planeswalk; a planar roll has no number, CR 901.9d), and `LogEvent::Planeswalked`
+the plane that is up now, with `first` for the one a game starts on, where
+nobody planeswalked (CR 901.5). A seat that may roll finds the roll among its
+offers, `GrantedActionKind::RollPlanarDie`, with its price as that offer's cost.
+
+No field is new. The plane is an object of type Plane in the planar controller's
+`command` list, for seats and watchers alike, and no worker that sends the
+version-113 layout plays such a table.
+
 ## Colorless mana pays generic costs first (view 116)
 
 Where the engine chooses which floating units pay a cost, it pays the colored
@@ -368,7 +381,7 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 `HouseRules.rules_revision` names the rules a game plays by
 (`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026,
 3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026, 6 from 20.12.2026,
-7 from 24.12.2026, 8 from 29.12.2026).
+7 from 24.12.2026, 8 from 29.12.2026, 9 from 30.12.2026).
 A rule or card fix that changes play is written for a revision, and a game
 below it plays as
 before, so a record replays exactly, every engine hash included (owner,
@@ -785,6 +798,54 @@ under a condition its departure ended (Relic Vial and the last Cleric), or by
 soulbond (Doom Weaver). Below it these abilities did not trigger. No question and
 no view field is new.
 
+Revision 9 keeps the card put under the library by Fire Prophecy, Manhole
+Missile or Volcanic Spite private. A chosen player still reveals the card
+for Vendilion Clique, even when the controller targets themselves.
+Rebellious Captives puts two counters on itself and two on the land.
+Charred Graverobber costs {3}{B}{B} to escape. Avenging Arrow, Executioner's
+Swing, Red Guardian, Super-Soldier, Restore the Peace and Treacherous Greed
+check which creature dealt damage this turn. Below revision 9 these five
+checked who received damage instead.
+
+Torment of Scarabs takes life from the player making the choice. Only the
+targeted opponent gets Questing Phelddagrif's Hippo. Incremental Blight
+and Incremental Growth need three distinct targets. Codie, Vociferous
+Codex permits instants and sorceries. Into the Fire also damages battles.
+The Lady of Otaria and Torsten, Founder of Benalia reveal the whole group.
+
+Academy Rector, Arena Rector, Cavalier of Thorns, Greenwarden of Murasa,
+Iname as One and Rooting Kavu must still be there to exile when their
+death triggers resolve.
+
+Emeria, the Sky Ruin, Hagra Diabolist, Mortuary Mire, Mystic Sanctuary,
+Restoration Angel, Soulherder and Tuktuk Scrapper require a target when
+the trigger goes on the stack. Their controller can decline the effect
+on resolution, after responses (CR 603.3d, 603.5). Earlier games keep
+the old choices and reveals. The choice uses the existing yes-or-no question.
+
+Witch's Cottage checks whether it entered untapped only at entry. Nesting
+Grounds needs two different permanents. Kezzerdrix deals damage only if
+none of its controller's opponents control a creature. Growth Cycle and
+Compound Fracture count only copies in the caster's graveyard. Felidar
+Guardian and Photon, Lady of Light return a borrowed permanent to its
+owner. Rulik Mons, Warren Chief puts the chosen land into play tapped.
+
+Survival uses the creature's last tapped state if it leaves in response
+(CR 603.4, 608.2h). Earlier games required the creature to remain on the
+battlefield. Salt Vampire lets its controller see the targeted opponent's
+whole hand in private before choosing a nonland. Adventure Awaits draws
+a card when the player takes no creature, even after putting the five
+cards on the bottom.
+
+Sorrow's Path needs two blockers controlled by the same opponent. Arena
+and Preacher ask an opponent with a legal creature to choose one of their
+own. Changing that target and checking it on resolution both respect the
+chosen opponent (CR 115.7, 608.2b). Earlier games offered every opponent's
+creatures to the chooser. Padeem checks for a leading artifact both as the
+upkeep begins and when the ability resolves. Thran Lens leaves spells on
+the stack their printed colors. The legacy table holds the 45 previous
+definitions for games below this revision.
+
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
 `stack_hold_tracks_objects`), carries a comment starting
@@ -792,7 +853,7 @@ a table with a compatibility switch off (`colorless_pays_generic_first`,
 (owner, 08.12.2026; in a doc comment the marker stands in backticks, for
 Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
 together once the records below that revision are retired. A revision that
-has not shipped yet (8 until the next release; 1 shipped with 0.4.0, 2 with
+has not shipped yet (8 and 9 until the next release, 1 shipped with 0.4.0, 2 with
 0.4.1, 3 with 0.4.2, 4 with 0.4.3, 5 and 6 with 0.5.0, 7 with 0.5.1) may still
 take further fixes; one that has shipped is closed, and a later fix is written
 for the next.
@@ -2782,7 +2843,10 @@ chose, what it said, tokens and time) and the model's reasoning. It is a
 debugging and sparring tool, and it exists **in debug builds only**
 (`cfg!(debug_assertions)`; the owner's decision of 06.10.2026):
 
-- **Debug builds: open to the table.** The engine-server forwards it to
+- **Traitor tables keep reasoning private in every build.** The bridge
+  sends no reasoning and the engine drops every incoming `AiLog`. A model
+  can name the role it alone was shown.
+- **Other tables in debug builds.** The engine-server forwards it to
   every other attached seat, the other side included. A model reasons over
   its whole view out loud, its hand and what it scried, so a debug engine
   hands every seat hidden information, on purpose: never host a game for
@@ -4366,7 +4430,7 @@ administrator sees"). They see no chat, and nothing they send is read.
 
 ### What the administrator sees
 
-Every hand, every library in its order from the top, the sideboards where a
+Every dealt role in Traitor, every hand, every library in its order from the top, the sideboards where a
 game has them, the face of every permanent and exiled card that lies face
 down, and which seat is being asked right now and for how long. It is the one
 exception to "hidden information is unrepresentable in a view", and it is an
@@ -4403,15 +4467,18 @@ any of it (`docs/architecture.md` §"The one exception").
   everybody else (`deliver`), and counts in no game's traffic. `unseen_joined`
   starts the stream again with a whole frame.
 - **Gateway to socket.** The envelope holds an `AdministratorTable { layout,
-  frame }`. The gateway keeps it on a channel only these sockets listen to, in
+  frame }`. Layout 2 carries each seat's role beside its number. A reader
+  refuses a different layout before decoding. The gateway keeps it on a channel only these sockets listen to, in
   a type only their code can open (`routes/watch/hidden.rs`), and asks before
   every frame whether the right still stands and the administrator has no chair
   in the game. A frame for a seat or for the spectators that is one of these is
   dropped and logged without a card.
 - **`frame`** is an `AdministratorFrame` of `baylee-view`
   (`administrator.rs`), postcard as every view is, in the layout `layout`
-  names (`ADMINISTRATOR_VERSION`, apart from the views' own). The first is
-  whole; those after it carry the zones that changed. A client that misses one
+  names (`ADMINISTRATOR_VERSION`, apart from the views' own). Layout 2
+  pairs each seat with its dealt role where there is one. The first frame
+  is whole. Later frames carry changed piles and any change to the roster
+  or deal. A client that misses one
   opens a new socket, and one that does not know the layout shows the
   spectator's table and says so. The frame brings the printings of the cards
   in it, since the public print table holds only what the public has seen.
@@ -6374,7 +6441,9 @@ an older gateway sends none, and that client lists it from its next
 `snapshot`. An owner who leaves or is deleted hands the group to the member who
 joined first; a group nobody is left in is deleted.
 
-**Table invites** live ten minutes in the gateway's memory.
+**Table invites** live ten minutes in the gateway's memory. They are for
+players without a Central session: a client with one invites by a private
+message (`docs/central-chat-sync.md`), and the gateway sees only the join.
 `POST /lobby/games/{id}/join` takes an additive `invite: "<id>"`: a live
 `join` invite for the caller and this room stands in for the room's password
 and is spent by the join (`invite_gone {answer:"accepted"}` to both). Any
@@ -6675,8 +6744,9 @@ Everything but `/info`, the three auth calls and `/auth/config` takes
 status, and the string is written to be shown to a player as-is — the lobby
 does.
 
-**Playmat composition.** A native client can send `baylee-mat-framing: 1`
-when reading the table's appearances or an equipped image. After checking
+**Playmat composition.** A client can send `baylee-mat-framing: 1`
+when reading the table's appearances or an equipped image. A page may too: the
+gateway names the header among those it allows. After checking
 the seat, a supporting gateway includes the playmat's optional composition
 alongside its dimensions and digest. The original wire shape remains
 available to clients that omit the header. The same negotiation applies to
@@ -7546,12 +7616,25 @@ externally tagged object, for example
 
 | Command | Accepted fields and effect |
 |---|---|
-| `Create` | `name`, `seats` (2, 4, 6 or 8), `source` and optionally `password`. The gateway validates and shuffles independently before publishing the table. |
+| `Create` | `name`, `seats` (2 through 8 for Sealed, otherwise 2, 4, 6 or 8), `source` and optionally `password`. The gateway validates and shuffles independently before publishing the table. |
 | `Join` | `id` and optionally `password` or `invite`. Take a free seat in a waiting draft. |
 | `Start` | `id`. Only the host can start. The house fills empty chairs. |
 | `Leave` | `id`. A waiting host hands the table to the next player. After dealing the house takes the chair for the remainder of the draft. Leaving a draft does not concede a running duel. |
 | `Act` | `id`, `action`. Send `{"Pick":{"round":1,"pick":1,"index":0}}` with the current one-based booster and pick and zero-based card position. During construction send `{"Submit":{"main":[…]}}` with one card index per copy, or `"AutoBuild"` to register the suggestion. |
 | `Play` | `id`, `round` from the current pairing. Both people must accept. A house opponent plays immediately. |
+
+Only offer `Sealed` and `Chaos` where `GET /lobby/draft/sets` names them
+in `products`. Neither is available if that field is absent. Both use
+complete sets with full-size boosters (at least twelve cards).
+`Sealed` takes one `set`. Each chair receives its six boosters directly
+in its private pool and starts in `Building` with an empty pack and pick
+zero. An odd pod has as many rounds as chairs. Each chair skips one round
+with no opponent and no result. In standings this is a skipped match with
+the number of chairs as its opponent index.
+`Chaos` takes `sets`, three distinct codes in opening order. Omit it or
+send null for a server draw without replacement. The room's product names
+the three codes. Each round deals the same set to every chair. This leaves
+the six small boosters of `Edition` code `CHAOS` unchanged.
 
 `Baylee` takes an optional set code and `Cube` takes `cards`, English names
 or counted rows, 45 copies per seat minimum and 1,000 copies maximum.
@@ -8437,8 +8520,92 @@ artifact does not fall back to another policy. The older numeric protobuf
 `HouseRules.loop_policy` retains 0 = break and 1 = draw, adds 2 = Off, and refuses
 unknown numbers. Missing numeric fields retain their legacy meaning.
 
-The game engine has no planar deck or planar die. A room must not advertise
-Planechase. The [local practice board](planechase.md) has no wire actions.
+### Game types
+
+`RoomSetup.game_type` and `HouseRules.game_type` carry the same optional
+specialized rules. Both omit the field when unset. For an ordinary game,
+`GameType::resolve` reads the existing chair count, team assignments and
+`two_headed_giant` flag. `GameType::rules` in core gives the seat counts
+and compatible modes and decks. A type's public settings belong to that
+type. A secret assignment has no field in the preset. The administrator's
+separate envelope carries every role while the game is live.
+
+The engine accepts `"game_type":"Star"` for five individual seats. Only
+the two opposite seats are opponents. Several survivors can win at once
+([Star](engine-internals.md#star)). The game result can name an explicit
+set of seats and `GameEnded.winners` already carries that list.
+
+The other hosted value is `{"Traitor":{}}` for four to eight individual
+seats. [Traitor](engine-internals.md#traitor) deals the roles from the
+game seed. The public preset carries only the host's life and truce settings.
+
+View 120 extends the same frames and patches as Planechase. A specialized
+table carries `table` with its type, winners and, for Traitor, the Baron,
+rounds of truce left, the revealed Traitor (if any) and whether life is
+shared. Only the live player's projection has `my_role`. Watching,
+administrator access and replay perspectives never grant it. Only once
+`game_end` is set does `table.final_traitor` name the dealt Traitor to
+everyone. Together with the Baron this identifies every role, including
+in the last replay frame. Ordinary frames keep their existing encoding.
+
+`GET /info` lists `game_types`. After creating a casual room, configure
+its setup. Send `X-Baylee-Game-Types: Star,Traitor` on room requests and
+`game_types=Star,Traitor` on seat and watch sockets, naming only the
+types the client can read. A missing list means ordinary games only.
+The gateway refuses an unsupported table before sending a frame. The
+standard engine pack must support the type even on recovery and replay.
+The LAN and offline links check the view version before opening a table.
+Ranked, Tower, challenges, adventure and the older protobuf preset remain
+ordinary-only.
+
+### Table modes
+
+`RoomSetup.modes` is what a host switched on beside the game type.
+The switches can be combined wherever the game type allows them: every
+hosted type, including Two-Headed Giant, Star and Traitor, allows all of
+them. A table without modes omits the field.
+
+| Field | Mode |
+| --- | --- |
+| `planechase.sets` | [Planechase](planechase.md) with one planar deck for the table, shuffled from the planes of these sets: at least one, each once. `First2009` is the one there is. |
+| `five_lands` | Each player starts with one of each basic land on the battlefield, apart from their deck. |
+| `same_deck` | Each player shuffles a separate copy of the host's list. |
+
+Same deck works with any supported game type and its other modes. In
+the waiting room only the host chooses a deck. Seated players receive
+`shared_deck` with the main rows, commander names and sideboard, stripped
+of notes and without collection or folder data. Changing that choice
+clears readiness. On succession the new host must choose again. A rematch
+keeps the shared list everyone saw, even if the host edited the saved deck.
+Each seat keeps its own sleeve and playmat.
+Each seat's whole `GameStaticMsg` includes `shared_list`, the registered
+card indices in the three zones before shuffling, so a bridge also knows
+the list on reconnect. Other games omit it. No shuffle seed or library
+order is sent.
+
+- **Which switches to offer.** `GET /info` gives `table_modes` in the same
+  shape as `setup.modes`, with all supported switches on and all supported
+  sets listed. An absent field means none. Check the chosen subset with
+  `TableModes::supports`. The table list and the waiting room carry
+  `setup.modes`. A change resets readiness. A rematch keeps the switches.
+- **A gateway from before a mode drops it** and sends the room back without it.
+  A client compares that answer with what it asked for. For the same reason a
+  field a build does not know is no error, and a set it does not know reads as
+  `Unknown`, which no table starts with: a client reads the whole table list at
+  once, and one newer table in it must not cost the rest.
+- **A room cannot name the cards.** The game's preset carries the modes as
+  `HouseRules.modes` and the planar deck beside them as
+  `HouseRules.planar_deck`, sorted, so a record holds the exact deck and a later
+  build that has more planes replays it. The engine shuffles it, and its order
+  is in no view, log line or fork.
+- **A ranked duel plays no mode**: the preset is refused
+  (`PresetError::RankedWithModes`), and `HouseRules::is_ranked` says no.
+- **The engine has to know them.** One whose link revision is below
+  `TABLE_MODES_LINK` (5) gets no such setup, resumed game or replay job.
+  Tower and the lab have fixed rules. Local, LAN and ordinary gateway
+  tables all resolve the switches through `decks::apply_room_setup`.
+  The five lands enter untapped before mulligans, in addition to the
+  permanents named for each seat. Each head of a Giant gets its own five.
 
 ### A mixed table
 

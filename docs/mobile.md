@@ -38,6 +38,19 @@ release commit in a clean checkout, on the Mac:
    It took 34 minutes on the M1 Max (20.12.2026: 19:30 for the instrumented
    build, 1:12 for the training, 13:34 for the profiled build) and prints
    when each phase began. The last lines are the command for step 2.
+   Before you send it, **start the built package on a real phone**: the same
+   commit under an id of its own, which leaves an installed Baylee alone, signed
+   with this Mac's development key.
+
+   ```text
+   cargo dev android --release --no-dev-control --id local.baylee.trial --run --device <serial>
+   ```
+
+   The front door has to appear, and a game against the house has to reach its
+   first turn. Tests on a computer do not show what Android itself refuses: on
+   30.12.2026 all of them were green and no phone started the client, because
+   Android would not read `classes.dex`. Afterwards take the trial away with
+   `adb -s <serial> uninstall local.baylee.trial`.
 2. **Send it**, from any directory:
 
    ```text
@@ -70,7 +83,9 @@ release commit in a clean checkout, on the Mac:
    failure it goes on where it stopped; it never replaces a file. (Signing
    the same package again on the same image makes the same bytes, so a second
    run meets its own files. If it ever does not, it stops and says that the
-   release has another file.) A package that turns out bad is followed
+   release has another file.) Then install the published file on a real phone,
+   over the version before it, and start it once: this is the first time the
+   very package runs on one. A package that turns out bad is followed
    by the next version.
 
 **The certificate** is public, and its SHA-256 is written down once, in
@@ -424,13 +439,13 @@ It can never take `app.baylee.client`.
 
 Five things about that are worth knowing before changing any of them.
 
-**The package has one class**, `app.baylee.client.BayleeActivity`, a
+**The package has two classes.** `app.baylee.client.BayleeActivity` is a
 `NativeActivity` with five methods that have no body: Android hands the
 answer of its document picker, a link, its memory warning and the activity's
 end to methods of the activity's class, and `NativeActivity` keeps them to
 itself. Nobody compiles Java for it. `mobile_release/android/dex.rs` writes
-the 1 KB of `classes.dex` for exactly this class, and a test reads it back;
-the bodies are `crates/baylee-client/src/activity.rs`, found by their names
+the tables of `classes.dex` for both classes, and a test reads them back.
+The activity bodies are in `crates/baylee-client/src/activity.rs`, found by their names
 (`Java_app_baylee_client_BayleeActivity_…`). The builder refuses a library
 that lacks one. To add a method, add it to both. Android calls them on its own
 thread, before the game is up and while it sleeps, so a body leaves what it
@@ -438,6 +453,13 @@ was told in a static and does no more. The old name,
 `android.app.NativeActivity`, is still there as an `activity-alias` with the
 icon: an icon on a home screen names what it starts, and one placed before
 0.5.5 would vanish with the name.
+
+`BayleeBiometric` extends the system prompt callback and implements the
+negative button listener. Only `baylee-quick` loads it, through the activity's
+class loader on API 30 or later. Its callbacks are dormant until the client
+links that crate. The play and development manifests declare `USE_BIOMETRIC`.
+All packages disable backup. The [device record](native-credential-store.md#device-sign-in)
+also goes in Android's no-backup directory.
 
 **An Android app never calls `main`.** It loads `libbaylee_client_android.so`
 and calls `android_main`, which is why `crates/baylee-client-android` exists at

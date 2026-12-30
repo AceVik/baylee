@@ -395,10 +395,12 @@ async fn a_giant_team_starts_only_if_no_two_decks_of_its_sets_overlap() {
     let port = gw.port;
     let _agent = attach_agent(&gw).await;
     let host = login(port, "gianthost", "Gianthost");
-    let (game, _) = room(port, &host, 4);
+    let (game, seat_token) = room(port, &host, 4);
+    let modes = json!({"planechase":{"sets":["First2009"]},"five_lands":true});
+    assert_eq!(read(port, &host, "/info")["table_modes"], modes);
     let configure = json!({
         "name": "giants", "chairs": 4,
-        "setup": { "two_headed_giant": true, "starting_life": 30 },
+        "setup": { "two_headed_giant": true, "starting_life": 30, "modes": modes },
     });
     let (status, body) = post(
         port,
@@ -445,4 +447,15 @@ async fn a_giant_team_starts_only_if_no_two_decks_of_its_sets_overlap() {
     assert_eq!(give(port, &host, &game, 3, &[&islands, &forests]).0, 200);
     let (status, body) = http(port, "POST", &start, Some(&host), "");
     assert_eq!(status, 200, "{body}");
+    let listed = read(port, &host, "/lobby/games");
+    let row = listed["games"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == game)
+        .unwrap();
+    assert_eq!(row["setup"]["modes"], modes);
+    let mut ws = common::dial_seat(port, &game, &seat_token).await;
+    assert_eq!(opening(&mut ws).await.seats.len(), 4);
+    concede(&mut ws).await;
 }

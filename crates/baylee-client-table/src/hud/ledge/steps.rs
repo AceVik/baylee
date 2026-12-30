@@ -40,6 +40,7 @@ pub struct StepSheet;
 /// What the two were last drawn from.
 #[derive(Resource, Default, Clone, PartialEq)]
 pub struct StepRevision {
+    specialized: bool,
     controls: Controls,
     /// Where a phone's bar ends, which the sheet stands on.
     floor: f32,
@@ -187,6 +188,7 @@ pub fn sync_steps(
     });
     let orders = prefs.as_ref().map(|prefs| &prefs.all().orders);
     let next = StepRevision {
+        specialized: duel.view.as_ref().is_some_and(|view| view.table.is_some()),
         controls,
         lang: Some(lang),
         now,
@@ -346,6 +348,7 @@ fn fill(
     for side in RailSide::BOTH {
         let (words, here) = match side {
             RailSide::Mine => (Phrase::YourTurns, at.mine),
+            RailSide::Theirs if at.specialized => (Phrase::OtherTurns, !at.mine),
             RailSide::Theirs => (Phrase::TheirTurns, !at.mine),
         };
         let head = commands

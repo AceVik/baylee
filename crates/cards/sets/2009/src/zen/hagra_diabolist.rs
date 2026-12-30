@@ -1,12 +1,8 @@
 //! Hagra Diabolist — {4}{B} — Creature — Ogre Shaman Ally
 //! Oracle: Whenever this creature or another Ally you control enters, you may have target player lose life equal to the number of Allies you control.
 //! Set: ZEN #95 — Zendikar | Scryfall ID: c303e7e2-cb22-4dea-889f-d03e2494ed0f | Oracle ID: 5e2c1e0e-0a10-416a-9b50-96ee0cbbc24e
-// IMPLEMENTED — rally life loss per Ally, at a player the controller names.
-// The "you may" is the target count, which is how Sun Titan's "you may
-// return target …" is written here too: declining the target declines the
-// effect. What that costs is the *moment* of the decision — CR 603.3d puts
-// choosing a target on announcement and the "may" on resolution, so a player
-// who would rather see what happens first has to commit one step early.
+// IMPLEMENTED — the trigger requires a target. Its controller decides
+// whether to act on resolution (CR 603.3d, 603.5).
 
 use crate::filters::{YOUR_ALLIES, YOUR_ALLY};
 use baylee_cards_dsl::prelude::*;
@@ -28,13 +24,15 @@ card!(
     coverage = Coverage::Implemented,
     abilities = &[triggered!(
         Trigger::EntersBattlefield(&YOUR_ALLIES),
-        &[Effect::LoseLife {
-            amount: Amount::CountOf {
-                filter: &YOUR_ALLY,
-                zone: ZoneSel::Battlefield,
-            },
-            target: PlayerRel::Chosen,
+        &[Effect::MayDo {
+            effects: &[Effect::LoseLife {
+                amount: Amount::CountOf {
+                    filter: &YOUR_ALLY,
+                    zone: ZoneSel::Battlefield,
+                },
+                target: PlayerRel::Chosen,
+            }]
         }],
-        targets = Some(TargetReq::up_to_one(TargetSpec::AnyPlayer))
+        targets = Some(TargetReq::one(TargetSpec::AnyPlayer))
     )],
 );

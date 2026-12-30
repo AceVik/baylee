@@ -6,9 +6,10 @@ use baylee_cards_dsl::{
     AbilityDef, Amount, CardDef, Cost, Effect, FaceDef, Filter, Modifier, Trigger, activated,
     static_ability, triggered,
 };
-use baylee_core::ids::{CardIndex, ObjectId, PlayerId, PrintRef};
+use baylee_core::ids::{CardIndex, EffectId, ObjectId, PlayerId, PrintRef};
 use baylee_core::preset::{DeckEntry, RULES_REVISION};
 use baylee_core::types::TypeSet;
+use baylee_engine::effects::{ContinuousEffect, EffectFilter, EffectOrigin};
 use baylee_engine::zone::ZoneLocation;
 use criterion::{BatchSize, Criterion};
 
@@ -62,7 +63,7 @@ impl CardLookup for WithLord {
 }
 
 /// Seat 0 in its main phase with sixty vanilla creatures and what uses them.
-fn board(lord: bool) -> (Engine<WithLord>, ObjectId) {
+fn board(lord: bool, individual: bool) -> (Engine<WithLord>, ObjectId) {
     let quiet = card_index("68954295-54e3-4303-a6bc-fc4547a4e3a3");
     let entry = |card| DeckEntry {
         rule_print: None,
@@ -72,6 +73,7 @@ fn board(lord: bool) -> (Engine<WithLord>, ObjectId) {
     };
     let mut preset: GamePreset = preset(42);
     preset.house_rules.rules_revision = RULES_REVISION;
+    preset.seats[0].capabilities.dev_commands = individual;
     let mut cards = vec![entry(HAND)];
     cards.extend(lord.then(|| entry(LORD)));
     cards.extend((0..60).map(|_| entry(quiet)));
@@ -87,13 +89,43 @@ fn board(lord: bool) -> (Engine<WithLord>, ObjectId) {
         object.card.is_some_and(|card| card.index == HAND)
     };
     let hand = *field.iter().find(is_hand).expect("the Hand");
+    if individual {
+        let seat = PlayerId::new(0);
+        let state = engine
+            .dev_state_mut(seat)
+            .expect("the bench may seed grants");
+        let creatures = state
+            .battlefield_seen()
+            .filter(|id| *id != hand)
+            .collect::<Vec<_>>();
+        assert_eq!(creatures.len(), 60);
+        for id in creatures {
+            let timestamp = state.next_timestamp();
+            state.effects.register(ContinuousEffect {
+                id: EffectId::new(0),
+                source: Some(hand),
+                controller: seat,
+                origin: EffectOrigin::Resolution,
+                layer: baylee_cards_dsl::Layer::Ability,
+                timestamp,
+                duration: baylee_cards_dsl::Duration::Indefinitely,
+                filter: EffectFilter::object(state, id),
+                modifier: Modifier::GrantTriggeredDefinition(&LAST_WORDS),
+            });
+        }
+        engine.refresh_offer();
+    }
     (engine, hand)
 }
 
 pub fn bench(c: &mut Criterion) {
     for (ability_index, deed) in [(0, "three_instructions"), (1, "wrath_60")] {
-        for (lord, with) in [(false, "no_lord"), (true, "a_lord")] {
-            let set_up = || board(lord);
+        for (lord, individual, with) in [
+            (false, false, "no_lord"),
+            (true, false, "a_lord"),
+            (false, true, "individual"),
+        ] {
+            let set_up = || board(lord, individual);
             c.bench_function(&format!("grants/{deed}/{with}"), |b| {
                 b.iter_batched(
                     set_up,

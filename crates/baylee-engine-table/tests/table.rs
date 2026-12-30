@@ -321,6 +321,34 @@ fn a_deck_that_breaks_the_tables_format_is_told_and_not_refused() {
 }
 
 #[test]
+fn a_lan_table_records_the_modes_it_dealt_locally() {
+    let mut party = Party::open();
+    assert!(matches!(party.read(1, forests()), FromTable::Read { .. }));
+    let mut order = start(&[person("Mira"), Player::House("novice".into())]);
+    order.setup.modes = baylee_core::preset::TableModes::supported();
+    party.say(ToTable::Start(Box::new(order)));
+    assert_eq!(party.said(), FromTable::Dealt);
+    party.sit(0);
+    party.frame(0, |msg| matches!(msg, Msg::ChoiceRequest(_)).then_some(()));
+    party.act(0, &PlayerAction::MulliganKeep);
+    party.frame(0, |msg| matches!(msg, Msg::StateDelta(_)).then_some(()));
+    party.act(0, &PlayerAction::Concede);
+    assert_eq!(party.said(), FromTable::Over);
+    let mut record = Vec::new();
+    flate2::read::MultiGzDecoder::new(&party.record[..])
+        .read_to_end(&mut record)
+        .unwrap();
+    party.close().unwrap();
+    let replayed = baylee_gamehost::record::replay_exact_with_detection::<
+        baylee_engine::engine::NoLoopDetection,
+    >(&record)
+    .unwrap();
+    assert!(replayed.engine.state().planar.is_some());
+    let text = std::str::from_utf8(&record).unwrap();
+    assert!(text.lines().next().unwrap().contains("\"five_lands\":true"));
+}
+
+#[test]
 fn a_person_and_the_house_play_to_the_end_and_the_record_is_whole() {
     let mut party = Party::open();
     party.deal(&[person("Mira"), Player::House("novice".to_owned())]);

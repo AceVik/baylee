@@ -37,7 +37,6 @@ AllSettings = 모든 설정
 ForgetGateway = 이 목록에서 제거
 ForgetGatewayQuestion = 이 목록에서 “{ $name }”을 제거할까요?
 ForgetGatewayHint = 이 기기에서만 잊습니다. Account와 Deck은 Gateway에 남습니다.
-GatewayAnswering = 응답 중
 SourceCode = 소스 코드 (AGPL-3.0): { $url }
 ImpressumAction = 법적 고지
 ImpressumLink = 법적 고지 (Impressum) · { $host }

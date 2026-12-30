@@ -193,3 +193,6 @@ ADeckIsNamedTwice
 TheTablesListChanged
 ThisTablesDecksAreFixed
 TheDecksOfThisTableAreTooLong
+UnsupportedGameType
+GameTypeUpdate
+GameTypeIndividualSeats

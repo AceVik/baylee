@@ -283,7 +283,7 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
     }
     if duel.dungeons.open.is_some() {
         super::dungeon::show(duel, None);
-    } else if duel.hovered.is_some() {
+    } else if duel.hovered.is_some() && !fired.by_pad() {
         duel.hovered = None;
         duel.hovered_at = None;
     } else if duel.reveals.current().is_some() {
@@ -403,7 +403,10 @@ pub(super) fn look_around(
             duel.skip_turn();
         }
     }
-    // The shelf's two switches. Neither has a key until the player binds one.
+    // The shelf's switches have no key until the player binds one.
+    if fired.has(Action::KeepRevealReady) {
+        duel.toggle_reveal_switch();
+    }
     for rule in baylee_client_core::prefs::AutoRule::ALL {
         if rule.action().is_some_and(|action| fired.has(action)) {
             rule.toggle(&mut prefs.edit().auto);

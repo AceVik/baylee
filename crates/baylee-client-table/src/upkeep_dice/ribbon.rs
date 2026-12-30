@@ -1,6 +1,6 @@
 //! Only the button participates in picking. The two labels are a readout of
 //! the upper faces, with the same glyphs and inks as the moving meshes.
-use super::{Face, IVORY, Kit, ONYX, Preview, Roll};
+use super::{Drawings, Face, Preview};
 use crate::{
     DuelPhase,
     hud::{self, UiFonts, tf_bold},
@@ -8,11 +8,19 @@ use crate::{
     ui_button::UiButton,
 };
 use baylee_client_core::Lang;
+use baylee_dice::look;
 use bevy::{
     picking::hover::PickingInteraction,
     prelude::*,
     text::{FontSize, FontSource},
 };
+
+const IVORY: Color = shown(look::IVORY);
+const ONYX: Color = shown(look::ONYX);
+
+const fn shown([r, g, b]: [u8; 3]) -> Color {
+    Color::srgb_u8(r, g, b)
+}
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Throw;
@@ -22,6 +30,10 @@ pub(super) struct Ribbon {
     moving: bool,
     result: Option<[Face; 2]>,
     german: bool,
+}
+
+fn glyph(face: Face) -> char {
+    char::from_u32(0xe900 + face as u32).expect("eight private use glyphs")
 }
 
 fn name(face: Face, german: bool) -> &'static str {
@@ -42,7 +54,7 @@ fn chip(
     face: Face,
     german: bool,
     fonts: &UiFonts,
-    kit: &Kit,
+    drawings: &Drawings,
     body: Color,
     ink: Color,
 ) -> impl Bundle {
@@ -63,9 +75,9 @@ fn chip(
         Pickable::IGNORE,
         children![
             (
-                Text::new(face.glyph().to_string()),
+                Text::new(glyph(face).to_string()),
                 TextFont {
-                    font: FontSource::Handle(kit.font.clone()),
+                    font: FontSource::Handle(drawings.0.clone()),
                     font_size: FontSize::Px(31.),
                     ..default()
                 },
@@ -87,14 +99,14 @@ const GOLD: Color = Color::srgb_u8(234, 194, 128);
 pub(super) fn sync(
     mut commands: Commands,
     state: Res<Preview>,
-    kit: Res<Kit>,
+    drawings: Res<Drawings>,
     fonts: Res<UiFonts>,
     settings: Res<ClientSettings>,
     rows: Query<(Entity, &Ribbon)>,
     mut buttons: Query<(Option<&PickingInteraction>, &mut BackgroundColor), With<Throw>>,
 ) {
-    let moving = state.roll.is_some_and(Roll::rolling);
-    let result = state.roll.filter(|r| !r.rolling()).map(|r| r.faces);
+    let moving = state.roll.as_ref().is_some_and(|r| r.flight.rolling());
+    let result = state.roll.as_ref().filter(|_| !moving).map(|r| r.faces);
     let german = Lang::of(&settings.lang) == Lang::De;
     let desired = Ribbon {
         moving,
@@ -139,7 +151,7 @@ pub(super) fn sync(
         ))
         .with_children(|row| {
             if let Some([left, _]) = result {
-                row.spawn(chip(left, german, &fonts, &kit, IVORY, ONYX));
+                row.spawn(chip(left, german, &fonts, &drawings, IVORY, ONYX));
             }
             let mut action = row.spawn((
                 Node {
@@ -167,7 +179,7 @@ pub(super) fn sync(
                 action.insert((UiButton, Throw));
             }
             if let Some([_, right]) = result {
-                row.spawn(chip(right, german, &fonts, &kit, ONYX, IVORY));
+                row.spawn(chip(right, german, &fonts, &drawings, ONYX, IVORY));
             }
         });
 }

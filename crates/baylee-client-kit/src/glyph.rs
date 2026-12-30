@@ -96,6 +96,10 @@ pub const HEART: char = '\u{f004}';
 pub const HAND: char = '\u{f256}';
 /// Layer group (library).
 pub const LIBRARY: char = '\u{f5fd}';
+/// On to what comes next: a phase, or what the stack holds.
+pub const FORWARD_STEP: char = '\u{f051}';
+/// On and on, without being asked.
+pub const FORWARD_FAST: char = '\u{f050}';
 /// Dice: one of several, by chance.
 pub const DICE: char = '\u{f522}';
 /// Paintbrush beside a printing's illustration credit.
@@ -330,8 +334,7 @@ pub const UNDO: char = '\u{f2ea}';
 pub const LAYERS: char = '\u{f5fd}';
 
 /// `f0ac` — fa-globe (Font Awesome 6 Free, solid; checked in
-/// `fa-solid-900.ttf` cmap): the planes, on the way to the Planechase
-/// practice.
+/// `fa-solid-900.ttf` cmap): Central among the pages an administrator runs.
 pub const GLOBE: char = '\u{f0ac}';
 
 #[cfg(test)]

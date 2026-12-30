@@ -51,6 +51,9 @@ impl Offline {
         at: usize,
         chair: &'a Chair,
     ) -> Vec<&'a StoredDeck> {
+        if room.setup.modes.same_deck {
+            return self.chair_deck(room, at, chair).into_iter().collect();
+        }
         if let Some(deck) = room.mcp_decks.get(&at) {
             return vec![deck];
         }
@@ -70,7 +73,7 @@ impl Offline {
         at: usize,
         chair: &'a Chair,
     ) -> Vec<&'a StoredDeck> {
-        if chair.set.is_empty() || room.mcp_decks.contains_key(&at) {
+        if room.setup.modes.same_deck || chair.set.is_empty() || room.mcp_decks.contains_key(&at) {
             return self.possible_decks(room, at, chair);
         }
         chair.set.iter().filter_map(|id| self.deck(id)).collect()
@@ -105,6 +108,13 @@ impl Offline {
     /// Gives a chair the decks it draws from, as the gateway's route does.
     pub(super) fn set_chair_decks(&mut self, seat: u32, decks: Vec<String>) -> LobbyEvent {
         let refused = |why: &str| LobbyEvent::Failed(why.to_string());
+        if self
+            .room
+            .as_ref()
+            .is_some_and(|room| room.setup.modes.same_deck)
+        {
+            return refused("the table plays the host's deck");
+        }
         let at = seat as usize;
         if decks.len() > decksets::MAX {
             return refused("too many decks for one chair");

@@ -238,7 +238,7 @@ fn restore_the_peace_rivers_rebuke_cerberus_hubris_and_essence_reliquary() {
          A:SP$ ChangeZoneAll | ChangeType$ Creature.dealtDamageThisTurn | Origin$ Battlefield | Destination$ Hand | SpellDescription$ Return each creature that dealt damage this turn to its owner's hand.\n\
          Oracle:Return each creature that dealt damage this turn to its owner's hand.",
     );
-    assert!(restore.statics.contains("Filter::DealtDamageThisTurn"));
+    assert!(restore.statics.contains("Filter::HasDealtDamageThisTurn"));
 
     let rebuke = read_w29a(
         "Name:River's Rebuke\n\

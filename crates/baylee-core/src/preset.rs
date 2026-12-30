@@ -142,6 +142,13 @@ pub use house::{
 };
 mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};
+mod game_type;
+pub use game_type::{
+    GameType, GameTypeRules, HiddenTeamsSettings, Role, SameDeck, SpecialGameType, TraitorSettings,
+    TraitorTable, star_enemies,
+};
+mod modes;
+pub use modes::{MAX_PLANAR_DECK, PlanarSet, Planechase, TableModes};
 mod opening;
 pub use opening::{AdventureStart, AdventureToken, SeatOpening};
 mod scenario;
@@ -269,6 +276,19 @@ pub struct RoomSetup {
     /// [`TableFormat::Host`], as every room was before.
     #[serde(skip_serializing_if = "TableFormat::is_host")]
     pub format: TableFormat,
+    /// @description The modes the table plays beside its game type; left out
+    /// when there is none. A gateway from before a mode leaves it out of its
+    /// answer, and the table is then a plain one.
+    /// @internal
+    /// What the host switched on. Absent on the wire without a mode, as in
+    /// every room before.
+    #[serde(skip_serializing_if = "TableModes::is_none")]
+    pub modes: TableModes,
+    /// Special seating and victory rules. Ordinary tables keep their
+    /// original chair, team and Giant fields.
+    /// @openapi skip
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub game_type: Option<SpecialGameType>,
 }
 
 impl Default for RoomSetup {
@@ -280,6 +300,8 @@ impl Default for RoomSetup {
             free_mulligans: 1,
             seats: Vec::new(),
             format: TableFormat::Host,
+            modes: TableModes::default(),
+            game_type: None,
         }
     }
 }
@@ -348,12 +370,20 @@ pub struct StartingCounters {
 }
 
 impl RoomSetup {
+    /// Check a room before a host accepts it or changes any chairs.
+    /// # Errors
+    /// A specialized table needs a host and seats that understand its rules.
+    pub fn validate_for_host(&self, chairs: usize) -> Result<(), String> {
+        GameType::check_hosted(self.game_type.as_ref()).map_err(str::to_owned)?;
+        self.validate(chairs)
+    }
+
     /// Checks allocation and numeric bounds before resolving any card names.
     /// # Errors
     /// A human-readable reason when a setting is outside the supported range.
     pub fn validate(&self, chairs: usize) -> Result<(), String> {
         if self.two_headed_giant
-            && (chairs != 4
+            && (!GameType::TwoHeadedGiant.seat_bounds().contains(&chairs)
                 || !matches!(self.starting_life, 30 | 60)
                 || self.seats.iter().any(|s| s.life.is_some()))
         {
@@ -362,9 +392,13 @@ impl RoomSetup {
         if !(1..=999).contains(&self.starting_life) || self.free_mulligans > 7 {
             return Err("starting life must be 1–999; free mulligans must be 0–7".into());
         }
+        if !self.modes.is_valid() {
+            return Err("Planechase needs planar sets this build knows, each named once".into());
+        }
         if self.seats.len() > chairs || !(2..=8).contains(&chairs) {
             return Err("a table seats between two and eight".into());
         }
+        GameType::validate_room(self, chairs, false).map_err(|why| why.to_string())?;
         for seat in &self.seats {
             if seat.life.is_some_and(|n| !(1..=999).contains(&n))
                 || seat.permanents.len() > 32
@@ -817,12 +851,15 @@ impl AIProfile {
     /// took "discard two cards" for a rummage and named one, and the rest was
     /// made up in the order of its hand.
     pub const FULL_DISCARDS: u16 = 41;
+    /// The house rolls the planar die and counts lands already in play
+    /// when deciding whether to keep its opening hand.
+    pub const TABLE_MODES: u16 = 42;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
     /// this was [`Self::CHOSEN_AND_LINKED_FILTERS`]; a Tower contract keeps
     /// the generation it names ([`Self::TOWER_EXPERT`]).
-    pub const GENERATION: u16 = Self::FULL_DISCARDS;
+    pub const GENERATION: u16 = Self::TABLE_MODES;
 
     /// The widest noise a level plays with from [`Self::NOISE_BAND`]: the
     /// band of every level but `novice` before it.
@@ -1170,6 +1207,22 @@ pub enum PresetError {
     /// Idle-guard seats outside a ranked duel, out of order or out of bounds.
     #[error("invalid idle-guard seats")]
     IdleGuard,
+    /// Table modes this build does not know, or a planar deck that does not
+    /// fit them.
+    #[error("invalid table modes or planar deck")]
+    Modes,
+    /// A ranked duel plays no table mode: its rating compares like with like.
+    #[error("a ranked duel plays without table modes")]
+    RankedWithModes,
+    /// The number of chairs cannot play this game type.
+    #[error("wrong number of seats for {0:?}")]
+    GameTypeSeats(GameType),
+    /// Incompatible teams, modes or other setup rules.
+    #[error("the game type cannot be combined with these table settings")]
+    GameTypeConflict,
+    /// This game type has no rules implementation in this build.
+    #[error("this build does not support that game type")]
+    UnsupportedGameType,
     /// Fewer than two seats.
     #[error("preset needs at least 2 seats")]
     TooFewSeats,
@@ -1262,15 +1315,7 @@ impl GamePreset {
     }
 
     fn validate_setup(&self) -> Result<(), PresetError> {
-        if self.house_rules.two_headed_giant
-            && (!two_headed_giant_teams(self.seats.iter().map(|s| s.team))
-                || self.seats.iter().any(|s| {
-                    s.starting_life
-                        .is_some_and(|life| life != self.default_starting_life())
-                }))
-        {
-            return Err(PresetError::GiantTeams);
-        }
+        GameType::validate_seats(self)?;
         if !self.rules.is_valid() {
             return Err(PresetError::CardMetadata);
         }
@@ -1308,12 +1353,6 @@ impl GamePreset {
         if self.house_rules.free_mulligan_count() > 7 {
             return Err(PresetError::TooManyFreeMulligans);
         }
-        if self.seats.len() < 2 {
-            return Err(PresetError::TooFewSeats);
-        }
-        if self.seats.len() > 8 {
-            return Err(PresetError::TooManySeats);
-        }
         self.house_rules
             .validate_seat_resources(self.seats.len(), self.format)?;
         if !opening::valid_adventure(self) {
@@ -1330,17 +1369,29 @@ impl GamePreset {
         if self.prints.len() > MAX_PRINTS {
             return Err(PresetError::PrintTableTooLarge(self.prints.len()));
         }
-        // A game is decided between sides, and a seat with no team is a side
-        // of one — so the only arrangement that has no second side is one
-        // team everybody is on. The engine would call that game over at the
-        // first state-based-action pass; refusing it here is what lets the
-        // lobby refuse exactly what the engine would.
-        if let Some(team) = self.seats[0].team
-            && self.seats.iter().all(|s| s.team == Some(team))
+        if !self
+            .house_rules
+            .modes
+            .admits_deck(&self.house_rules.planar_deck, self.prints.len())
         {
-            return Err(PresetError::OneSideOnly(team));
+            return Err(PresetError::Modes);
         }
         for (seat, spec) in self.seats.iter().enumerate() {
+            if self.house_rules.modes.same_deck {
+                let first = &self.seats[0];
+                if spec.deck != first.deck
+                    || spec.sideboard != first.sideboard
+                    || spec.commanders != first.commanders
+                    || self.house_rules.scenario.is_some()
+                    || self.house_rules.challenge_policy_seed.is_some()
+                    || self.house_rules.rule_pack.is_some()
+                    || !self.house_rules.supplies.is_empty()
+                    || !self.house_rules.adventure.is_empty()
+                    || !self.modifiers.is_empty()
+                {
+                    return Err(PresetError::Modes);
+                }
+            }
             if !matches!(spec.controller, SeatController::Open) && spec.deck.is_empty() {
                 return Err(PresetError::EmptyDeck(seat));
             }

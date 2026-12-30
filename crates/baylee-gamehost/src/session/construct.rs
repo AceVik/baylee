@@ -58,6 +58,11 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// get a heuristic agent.
     #[must_use]
     pub fn with_detection(preset: &GamePreset) -> Option<Self> {
+        baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref()).ok()?;
+        Self::seat_players(preset)
+    }
+
+    fn seat_players(preset: &GamePreset) -> Option<Self> {
         if !challenge::valid(preset) {
             return None;
         }
@@ -93,6 +98,17 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             decisions: 0,
             challenge_decisions: 0,
             house_rules: preset.house_rules.clone(),
+            shared_list: preset.house_rules.modes.same_deck.then(|| {
+                let seat = &preset.seats[0];
+                let cards = |zone: &[baylee_core::preset::DeckEntry]| {
+                    zone.iter().map(|entry| entry.card.get()).collect()
+                };
+                baylee_protocol::v1::SharedList {
+                    main: cards(&seat.deck),
+                    sideboard: cards(&seat.sideboard),
+                    commanders: cards(&seat.commanders),
+                }
+            }),
             asked_at: vec![0; preset.seats.len()],
             guarded_questions: false,
             clock: vec![None; preset.seats.len()],
@@ -154,3 +170,8 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         Some(session)
     }
 }
+
+#[cfg(test)]
+mod star;
+#[cfg(test)]
+mod traitor;

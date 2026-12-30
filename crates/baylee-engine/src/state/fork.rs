@@ -170,6 +170,7 @@ impl GameState {
             granted_actions: _,
             endable_effect_groups: _,
             next_granted_action: _,
+            planar,
             next_damage_batch: _,
             // Rewritten: copies taken in a hidden zone are dropped.
             damage_sources: _,
@@ -192,10 +193,18 @@ impl GameState {
             colorless_pays_generic_first: _,
             rules_revision: _,
             two_headed_giant: _,
+            variant,
             // The snapshot hash's cache of its own bytes; a clone starts
             // without it.
             snapshot_memo: _,
         } = self;
+        // The card sampler cannot replace a role deal or its pending offers.
+        match variant {
+            None | Some(super::variant::VariantState::Star) => {}
+            Some(super::variant::VariantState::Traitor(_)) => {
+                return Err(ForkRefusal::Continuation("role deal"));
+            }
+        }
         let idle = |value: &dyn Fn() -> bool, field: &'static str| {
             if value() {
                 Ok(())
@@ -255,6 +264,11 @@ impl GameState {
         idle(&|| token_offer.is_none(), "token_offer")?;
         idle(&|| owed_tokens.is_empty(), "owed_tokens")?;
         idle(&|| token_cleanup.is_empty(), "token_cleanup")?;
+        // The only object in the shared deck is public. The other cards
+        // have no object identities and are dealt from the policy seed.
+        if let Some(planar) = planar {
+            idle(&|| planar.face_up.is_some_and(|id| !hidden(id)), "planar")?;
+        }
 
         let named = |what: &'static str, ids: Vec<ObjectId>| {
             if ids.into_iter().any(hidden) {

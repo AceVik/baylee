@@ -816,7 +816,7 @@ pub(crate) async fn order(
     };
     let order = picked.order.clone();
     let host_name = picked.host.clone();
-    let ticket = seat_it(&state, &id, seat, &session.account_id, picked)?;
+    let ticket = seat_it(&state, &id, seat, &session.account_id, picked, &headers)?;
     let sent = {
         let mut registry = state.seathosts.lock();
         let sent = registry.tell(
@@ -962,6 +962,7 @@ fn seat_it(
     seat: usize,
     host: &str,
     picked: lobby::HostedChair,
+    headers: &HeaderMap,
 ) -> Result<String, (StatusCode, Json<ErrorBody>)> {
     chair::updating(state)?;
     let order = picked.order.clone();
@@ -970,6 +971,7 @@ fn seat_it(
         .games
         .get_mut(id)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+    crate::routes::game_types::admit(headers, game)?;
     if !game.hosted_by(host) {
         return Err(err(
             StatusCode::FORBIDDEN,

@@ -270,8 +270,12 @@ fn shape_problems_at_size(
     };
     let mut problems = Vec::new();
     for card in main.iter().chain(side).chain(leaders) {
-        if crate::by_index(*card).is_none() {
-            problems.push(Problem::UnknownCard { card: card.get() });
+        match crate::by_index(*card) {
+            None => problems.push(Problem::UnknownCard { card: card.get() }),
+            Some(def) if crate::is_plane(def) => {
+                problems.push(Problem::NotLegal { card: card.get() });
+            }
+            Some(_) => {}
         }
     }
     let size = main.len() + leaders.len();

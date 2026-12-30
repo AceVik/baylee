@@ -79,8 +79,10 @@ pub use seen::{Seen, SeenIn};
 pub use shared_name::SharedName;
 pub use shown_hands::{SeatSetting, SharedHand};
 pub use spectator::SpectatorView;
+mod table;
 pub use statics_stream::{MorePrints, StaticFrame, StaticLost, StaticReader, StaticSender};
 pub use status::ObjectStatus;
+pub use table::TableFacts;
 pub use turn::{DayNight, Phase, Step};
 
 /// Protocol version of the view payload. Bumped on any breaking change so a
@@ -377,7 +379,16 @@ pub use turn::{DayNight, Phase, Step};
 /// of 116, the last version released before, opens a sheet for cards revealed.
 /// No such reader takes a table of 118, and the engines of the frozen
 /// version-113 layout never fill the field then.
-pub const VIEW_VERSION: u32 = 118;
+/// Version 119 adds [`LogEvent::PlanarDieRolled`] and [`LogEvent::Planeswalked`]
+/// (CR 901), which only a table with Planechase writes, and the engine's
+/// `GrantedActionKind::RollPlanarDie` among a seat's offers. No field is new:
+/// the plane is an object in its controller's command zone. No worker that
+/// sends the frozen version-113 layout plays such a table.
+///
+/// 120 adds the specialized table snapshot, two patch fields, the private
+/// reveal offer and the public deal at game end (`TableFacts::final_traitor`).
+/// Ordinary frames keep their previous bytes.
+pub const VIEW_VERSION: u32 = 120;
 
 // ------------------------------------------------------------------- targets
 

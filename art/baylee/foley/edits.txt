@@ -126,3 +126,9 @@ dice-body      die-body   26    137    0  0.70  1.00
 dice-body      die-body   27     82    0  0.34  0.54
 dice-tip       die-tip     0     92    0  0.74  1.00
 dice-tip       die-tip     0     28    0  0.38  0.43
+
+# A coin on the felt: the rim strikes and rings, then taps as it settles.
+coin-ring      coin-ring    0    600    0  1.00  0.78
+coin-ring      coin-felt  330    450    0  1.00  0.62
+coin-tap       coin-tap     0    150    0  1.00  0.66
+coin-tap       coin-felt  330    395    0  1.55  0.58

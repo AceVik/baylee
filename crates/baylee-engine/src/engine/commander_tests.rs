@@ -18,6 +18,7 @@ mod costs;
 mod draw;
 mod hand_and_library;
 mod return_costs;
+mod same_deck;
 
 fn forest() -> CardIndex {
     card_index("b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6")

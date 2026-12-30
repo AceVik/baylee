@@ -48,6 +48,12 @@ pub(crate) enum SettingsPress {
     ToggleMotion,
     /// Set how fast cards travel without affecting the turn timer.
     MotionSpeed(baylee_client_core::prefs::MotionSpeed),
+    /// Make the player's own dice of something else.
+    Dice(baylee_client_core::prefs::DiceMaterial),
+    /// Make the player's own coin of something else.
+    Coin(baylee_client_core::prefs::CoinMaterial),
+    /// Show throws whole, in short or not at all.
+    DiceThrows(baylee_client_core::prefs::DiceThrows),
     /// Put a sky behind the table, or let the clock choose one.
     PickSky(baylee_client_core::sky::SkyMode),
     /// Turn the table up, down, or off.
@@ -410,7 +416,7 @@ impl SettingsPress {
             SettingsPress::Fill(press) if !press.on_device() => press.act(state),
             SettingsPress::SwitchGateway => {
                 state.settings = SettingsPane::Closed;
-                super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings);
+                super::clicks::switch_gateway(state, prefs, scrolled, mailbox, settings, None);
             }
             SettingsPress::RebindShell(action) => {
                 state.settings_view.refused = None;
@@ -556,6 +562,15 @@ impl SettingsPress {
             SettingsPress::MotionSpeed(speed) if prefs.all().motion_speed != speed => {
                 prefs.edit().motion_speed = speed;
             }
+            SettingsPress::Dice(material) if prefs.all().dice.material != material => {
+                prefs.edit().dice.material = material;
+            }
+            SettingsPress::Coin(coin) if prefs.all().dice.coin != coin => {
+                prefs.edit().dice.coin = coin;
+            }
+            SettingsPress::DiceThrows(throws) if prefs.all().dice.throws != throws => {
+                prefs.edit().dice.throws = throws;
+            }
             SettingsPress::PickSky(mode) if prefs.all().sky != mode => prefs.edit().sky = mode,
             SettingsPress::PickSound(level) if prefs.all().sound != level => {
                 prefs.edit().sound = level;
@@ -621,6 +636,9 @@ impl SettingsPress {
             | SettingsPress::PickSky(_)
             | SettingsPress::Notice(..)
             | SettingsPress::MotionSpeed(_)
+            | SettingsPress::Dice(_)
+            | SettingsPress::Coin(_)
+            | SettingsPress::DiceThrows(_)
             | SettingsPress::PickSound(_)
             | SettingsPress::PickAtmosphere(_) => {}
         }

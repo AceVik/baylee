@@ -6,6 +6,8 @@ use crate::blocks::{Block, Blocks};
 use crate::lobby::{LobbySeat, SeatKind};
 use baylee_core::preset::SeatController;
 
+mod modes;
+
 fn deck(cards: &[&str], commanders: &[&str]) -> Deck {
     Deck {
         id: "deck".into(),
@@ -127,6 +129,25 @@ fn a_room_with_one_side_is_no_game() {
         status(room_preset(&Blocks::default(), &seats, 1)),
         Some(StatusCode::CONFLICT)
     );
+}
+
+#[test]
+fn the_game_type_reaches_the_table_plan_and_the_rematch() {
+    use baylee_core::preset::SpecialGameType;
+    let mut game = lobby::LobbyGame::blank("table".into(), 1);
+    game.seats = (0..5).map(|at| chair(at, SeatKind::Ai, None)).collect();
+    for kind in [
+        SpecialGameType::Star,
+        SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+    ] {
+        game.setup.game_type = Some(kind);
+        let preset = table_preset(&Blocks::default(), &game, 4)
+            .map_err(|(status, _)| status)
+            .unwrap();
+        assert_eq!(preset.house_rules.game_type, game.setup.game_type);
+        let again = lobby::LobbyGame::rematch_of(&game, "again".into(), 2);
+        assert_eq!(again.setup.game_type, game.setup.game_type);
+    }
 }
 
 #[test]
