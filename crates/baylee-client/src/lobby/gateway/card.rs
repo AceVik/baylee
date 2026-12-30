@@ -138,20 +138,18 @@ impl Card {
         self
     }
 
-    /// Who is there, in words, for where there is no pointer to ask the
-    /// numbers with.
-    pub(super) fn counted(&self, lang: Lang) -> Option<String> {
-        let counted: Vec<String> = self
-            .counts?
+    /// Who is there, each count in words, for where there is no pointer to ask
+    /// the numbers with. Empty where it has not said.
+    pub(super) fn counted(&self, lang: Lang) -> Vec<String> {
+        self.counts
             .into_iter()
+            .flatten()
             .zip(COUNTED)
             .filter_map(|(count, (_, phrase))| {
-                // A line breaks between two counts, never inside one.
-                let label = phrase.text(lang).replace(' ', "\u{a0}");
-                Some(format!("{label}:\u{a0}{}", lang.grouped(count?.into())))
+                let count = lang.grouped(count?.into());
+                Some(format!("{}: {count}", phrase.text(lang)))
             })
-            .collect();
-        Some(counted.join("  ·  "))
+            .collect()
     }
 
     /// Its place in [`LobbyState::displayed_gateways`].

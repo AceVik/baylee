@@ -601,6 +601,72 @@ fn every_language_fits_the_cards() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// A card's menu says each count in one piece and inside its panel, in every
+/// language: a number never stands in a line without its word.
+#[test]
+fn a_menu_s_counts_stand_whole() {
+    use crate::shellkit::TextSize;
+    use crate::shellkit::header::testing::bounds;
+    let Probe::Known(info) = open("Sanctuary", 1234) else {
+        unreachable!()
+    };
+    let busy = Probe::Known(GatewayInfo {
+        games_running: Some(321),
+        rooms_waiting: Some(56),
+        ranked: true,
+        ..info
+    });
+    let mut wrong = Vec::new();
+    for (shape, step) in [
+        ((1920.0, 1080.0, InputClass::Pointer), TextSize::M),
+        ((844.0, 390.0, InputClass::Touch), TextSize::M),
+        ((844.0, 390.0, InputClass::Touch), TextSize::Xl),
+    ] {
+        let mut app = door(shape);
+        app.insert_resource(crate::settings::ClientSettings {
+            text_size: step,
+            ..default()
+        });
+        for lang in Lang::ALL {
+            crate::face::testing::speak(&mut app, lang);
+            chooses(&mut app, &[(PINNED, busy.clone())]);
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.lobby.set_lang(lang);
+            state.menu = Some(ShellMenu::Gateway(0));
+            for _ in 0..4 {
+                app.update();
+            }
+            let world = app.world_mut();
+            let texts: Vec<(Entity, String)> = world
+                .query::<(Entity, &Text)>()
+                .iter(world)
+                .map(|(text, words)| (text, words.0.clone()))
+                .collect();
+            for (phrase, count) in [
+                (Phrase::GatewayOnlinePlayers, 1234),
+                (Phrase::GatewayWaitingLabel, 56),
+                (Phrase::GatewayRunningLabel, 321),
+            ] {
+                let count = format!("{}: {}", phrase.text(lang), lang.grouped(count));
+                let said = texts.iter().find(|(_, words)| words.starts_with(&count));
+                let Some((said, _)) = said else {
+                    wrong.push(format!("{lang:?} {shape:?}: no {count:?}"));
+                    continue;
+                };
+                let row = world.get::<ChildOf>(*said).expect("its row").parent();
+                let head = world.get::<ChildOf>(row).expect("the menu").parent();
+                let (at, place) = (bounds(world, *said), bounds(world, head));
+                if at.width() < 1.0 || at.min.x < place.min.x || at.max.x > place.max.x {
+                    wrong.push(format!(
+                        "{lang:?} {shape:?} {step:?} {count:?}: {at:?} in {place:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// On a phone the title and the search stay, the cards scroll under them, and
 /// the panel ends over the legal line: for few and for many gateways, at
 /// every text step. The controls beside it stay in their row.

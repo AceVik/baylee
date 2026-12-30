@@ -74,8 +74,8 @@ fn head(commands: &mut Commands, kit: Kit, card: &card::Card) -> Entity {
         facts.push(Phrase::GatewayLocalHint.text(lang).to_owned());
     }
     let line = |commands: &mut Commands, text: String, font: TextFont, ink: Color| {
-        // A name or an address may be one long word; a sentence and the counts
-        // break between their words only.
+        // A name or an address may be one long word; a sentence breaks between
+        // its words only.
         let breaks = if text.contains(' ') {
             bevy::text::LineBreak::WordBoundary
         } else {
@@ -105,9 +105,8 @@ fn head(commands: &mut Commands, kit: Kit, card: &card::Card) -> Entity {
     if !facts.is_empty() {
         line(commands, facts.join("  ·  "), small.clone(), look.muted);
     }
-    if let Some(counted) = card.counted(lang) {
-        line(commands, counted, small.clone(), look.ink);
-    }
+    let counted = counts(commands, kit, &card.counted(lang));
+    commands.entity(head).add_child(counted);
     if card.ranked {
         line(
             commands,
@@ -120,6 +119,36 @@ fn head(commands: &mut Commands, kit: Kit, card: &card::Card) -> Entity {
         line(commands, said.whole(), small, look.ink);
     }
     head
+}
+
+/// The counts beside each other. Each is a text of its own, so that a line ends
+/// between two of them: inside one text not even a space that forbids it keeps
+/// a number with its word, once the space is what does not fit.
+fn counts(commands: &mut Commands, kit: Kit, counted: &[String]) -> Entity {
+    let row = commands
+        .spawn((
+            Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(6.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for (nth, count) in counted.iter().enumerate() {
+        let more = if nth + 1 < counted.len() { "  ·" } else { "" };
+        let count = commands
+            .spawn((
+                Text::new(format!("{count}{more}")),
+                TextLayout::no_wrap(),
+                tf(kit.fonts, kit.m.small),
+                TextColor(kit.look().ink),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(row).add_child(count);
+    }
+    row
 }
 
 /// What a card's menu does.
