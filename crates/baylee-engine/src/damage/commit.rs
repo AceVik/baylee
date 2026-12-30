@@ -230,6 +230,30 @@ impl DamageWork {
 }
 
 fn run_prevent_then(state: &mut GameState, rider: &super::PreventThenRider) {
+    // CR 603.12. Prevention has committed. The source can leave the
+    // stack before the follow-up resolves, so keep its incarnation.
+    if let [baylee_cards_dsl::Effect::ReflexiveTrigger { effects, .. }] = rider.then.instruction() {
+        if rider.prevented > 0 && !state.has_left(rider.controller) {
+            let mut trigger = crate::trigger::PendingTrigger::reflexive(
+                rider.source,
+                rider.controller,
+                state.timestamp,
+                rider.text,
+                effects,
+                None,
+            );
+            trigger.source_version = rider.source_version;
+            trigger.event_amount = Some(rider.prevented);
+            trigger.event_object = rider.event_object;
+            trigger.event_object_identity = rider.event_object.and_then(|id| {
+                state
+                    .damage_source(id, rider.event_source_version)
+                    .map(|obj| (obj.version, obj.characteristics().power.unwrap_or_default()))
+            });
+            state.reflexive.push(trigger);
+        }
+        return;
+    }
     let mut subject = crate::resolve::SubjectContext::default()
         .with_source_version(rider.source_version)
         .with_event_player(rider.damaged_player);

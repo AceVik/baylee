@@ -43,6 +43,36 @@ fn catastrophe_destroys_all_creatures_when_creature_mode_chosen() {
 }
 
 #[test]
+fn a_noncreature_land_can_regenerate() {
+    use baylee_core::preset::RULES_REVISION;
+    use legends_kit::{self as lk, P0, P1};
+    for revision in [8, RULES_REVISION] {
+        let mut e = lk::game_at(revision, SEED, &[], &[forest()], &[catastrophe()], &[]);
+        let land = lk::obj(&e, P1, forest());
+        e.dev_state_mut(P0)
+            .unwrap()
+            .object_mut(land)
+            .unwrap()
+            .regeneration_shields = 1;
+        lk::float(&mut e, P0, &[(ManaColor::White, 6)]);
+        lk::cast_until_asked(&mut e, P0, catastrophe());
+        e.apply(P0, PlayerAction::ChooseMode(0)).unwrap();
+        lk::settle(&mut e);
+        assert_eq!(
+            lk::zone_of(&e, land),
+            if revision >= 9 {
+                Zone::Battlefield
+            } else {
+                Zone::Graveyard
+            }
+        );
+        if revision >= 9 {
+            assert!(is_tapped(&e, land));
+        }
+    }
+}
+
+#[test]
 fn catastrophe_land_choice_stops_regeneration_of_a_land_creature() {
     use baylee_card_testkit::card_tests::legends_kit as lk;
     use baylee_core::generated::index;

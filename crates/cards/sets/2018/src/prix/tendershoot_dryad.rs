@@ -17,7 +17,7 @@ card!(
     scryfall_id = "def3571c-01dd-4eee-8f60-0ac4d1928d33",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::ASCEND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tendershoot Dryad",
         mana_cost = mana!("{4}{G}"),
@@ -38,7 +38,6 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::SAPROLING),
                 Filter::ControlledByYou
             ]),

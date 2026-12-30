@@ -11,6 +11,9 @@ use super::CardScript;
 use super::as_printed::{Line, edit, lines_of, param, sentence, text, without_reminders};
 use baylee_core::generated::subtypes;
 
+mod kindred;
+pub(crate) use kindred::as_printed;
+
 /// The parameters that select what a line is about.
 const SELECTORS: &[&str] = &[
     "Affected",

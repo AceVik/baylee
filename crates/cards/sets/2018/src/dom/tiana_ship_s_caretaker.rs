@@ -25,7 +25,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING.union(KeywordSet::FIRST_STRIKE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tiana, Ship's Caretaker",
         mana_cost = mana!("{3}{R}{W}"),
@@ -37,17 +37,17 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::Dies(&TRIGGER1),
-        &[Effect::MayDo {
-            effects: &[Effect::RegisterDelayedTrigger {
-                when: DelayedTriggerWhen::AtStep {
-                    step: DelayedStep::EndStep,
-                    whose: None,
-                    this_turn_only: false,
-                    recurring: false
-                },
-                condition: None,
-                targets: None,
-                remember: TriggerRemember::EventObject,
+        &[Effect::RegisterDelayedTrigger {
+            when: DelayedTriggerWhen::AtStep {
+                step: DelayedStep::EndStep,
+                whose: None,
+                this_turn_only: false,
+                recurring: false
+            },
+            condition: None,
+            targets: None,
+            remember: TriggerRemember::EventObject,
+            effects: &[Effect::MayDo {
                 effects: &[Effect::GraveyardToHand {
                     target: TargetSpec::EventObject
                 }]

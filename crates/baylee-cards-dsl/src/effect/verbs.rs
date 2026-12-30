@@ -1370,6 +1370,8 @@ impl Effect {
             | Effect::CounterTargetSpellOrAbility
             | Effect::TargetSourceLosesAbilities { .. }
             | Effect::DestroyCounteredAbilitySource
+            | Effect::DestroyTargetedAbilitySource
+            | Effect::DestroyLandsWithoutCreatureRegeneration
             | Effect::DelayedManaAtNextMain { .. }
             | Effect::ChangeTarget { .. }
             | Effect::ChooseNewTargets
@@ -1619,6 +1621,7 @@ impl Effect {
             | Effect::RaidingParty
             | Effect::PreventNextDamageFromTarget { .. }
             | Effect::TargetPlayersCreaturesDontUntapNextUntap
+            | Effect::CreaturesDontUntapDuringTargetPlayersNextUntap
             | Effect::AddManaAmountFor { .. }
             | Effect::ExchangeControlOfEventAndTarget
             | Effect::ExchangeControlOfSourceAndTarget

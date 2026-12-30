@@ -118,6 +118,16 @@ fn a_commander_put_back_from_the_hand_may_go_to_the_command_zone() {
                 },
             )
             .unwrap();
+        if revision >= 9 {
+            engine
+                .apply(
+                    ME,
+                    PlayerAction::Arrange {
+                        piles: vec![vec![card, land]],
+                    },
+                )
+                .unwrap();
+        }
         let on_top = |e: &Engine<RegistryLookup>| {
             e.state
                 .zones

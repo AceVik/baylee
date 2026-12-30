@@ -254,6 +254,7 @@ fn the_controller_attacks_with_the_subjects_creature_into_its_own_blocker() {
 fn the_controller_makes_the_subjects_resolution_choice() {
     let mut e = controlled_main(
         Duel::new(SEED, forest())
+            .at_revision(baylee_core::preset::RULES_REVISION)
             .battlefield(0, &slaver(&[]))
             .battlefield(1, &[island()])
             .hand(1, &[brainstorm(), lightning_bolt(), gray_ogre()]),
@@ -286,15 +287,23 @@ fn the_controller_makes_the_subjects_resolution_choice() {
         },
     )
     .expect("P0 chooses what P1 puts back");
+    assert!(matches!(e.pending(), Pending::Arrange { player, .. } if *player == P1));
+    assert_eq!(e.decision_actor(), Some(P0));
+    e.apply(
+        P0,
+        PlayerAction::Arrange {
+            piles: vec![vec![bolt, ogre]],
+        },
+    )
+    .unwrap();
     pass_until(&mut e, stack_is_empty);
     let library = e.state().zones.list(ZoneLocation::Library(P1));
     let top: Vec<ObjectId> = library.iter().rev().take(2).copied().collect();
     let cards = |id: &ObjectId| e.state().object(*id).and_then(|o| o.card).map(|c| c.index);
-    let mut on_top: Vec<_> = top.iter().filter_map(cards).collect();
-    on_top.sort_unstable();
-    let mut put_back = vec![lightning_bolt(), gray_ogre()];
-    put_back.sort_unstable();
-    assert_eq!(on_top, put_back, "the two cards P0 chose");
+    assert_eq!(
+        top.iter().filter_map(cards).collect::<Vec<_>>(),
+        [lightning_bolt(), gray_ogre()]
+    );
     assert!(in_hand(&e, P1, lightning_bolt()).is_none());
 }
 

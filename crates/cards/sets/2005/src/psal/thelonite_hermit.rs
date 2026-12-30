@@ -26,10 +26,7 @@ card!(
     ),],
     abilities = &[
         static_ability!(
-            Filter::And(&[
-                Filter::CREATURE,
-                Filter::HasSubtype(subtypes::creature::SAPROLING)
-            ]),
+            Filter::HasSubtype(subtypes::creature::SAPROLING),
             Modifier::ModifyPT(1, 1)
         ),
         triggered!(

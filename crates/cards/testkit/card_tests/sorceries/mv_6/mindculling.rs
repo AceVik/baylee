@@ -8,6 +8,34 @@ fn mindculling() -> CardIndex {
     card_index("955a7f4d-7100-4d8b-818c-be8651d0ebe6")
 }
 
+#[test]
+fn caster_draws_before_the_discard_choice() {
+    use legends_kit::{self as lk, P0, P1};
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[],
+            &[],
+            &[mindculling()],
+            &[island(), forest(), plains()],
+        );
+        lk::float(&mut e, P0, &[(ManaColor::Blue, 6)]);
+        cast_with_floating(&mut e, P0, mindculling());
+        match e.pending() {
+            Pending::ChoosePlayer { .. } => lk::aim_player(&mut e, P1),
+            Pending::ChooseTargets { .. } => lk::aim(&mut e, &[], &[P1]),
+            _ => {}
+        }
+        let (who, options) = lk::card_choice(&mut e);
+        assert_eq!(who, P1);
+        assert_eq!(lk::cards_in_hand(&e, P0), if revision < 9 { 0 } else { 2 });
+        lk::choose(&mut e, &options[..2]);
+        lk::settle(&mut e);
+        assert_eq!(lk::cards_in_hand(&e, P1), 1);
+    }
+}
+
 /// Mindculling: "You draw two cards and target opponent discards two cards."
 ///
 /// Only an opponent is on the menu; they discard two of three, the caster

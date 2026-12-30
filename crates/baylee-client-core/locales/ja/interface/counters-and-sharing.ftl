@@ -68,3 +68,6 @@ HandRequestedByTeammate = { $player }があなたの手札を見るよう依頼�
 HandSharingActiveWithTeammate = { $player }と手札を共有中
 HandShareAllContinuous = 味方全員と手札を共有（ゲーム全体）
 HandShareAllOnce = 味方全員に現在の手札を見せる（1回）
+
+LogCardsChosenControlYou = { $you_subject }は{ $cards }のコントロールを渡すことを選んだ
+LogCardsChosenControl = { $player }は{ $cards }のコントロールを渡すことを選んだ

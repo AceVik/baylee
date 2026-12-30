@@ -8,6 +8,37 @@ fn blinding_beam() -> CardIndex {
     card_index("0766cf02-ea55-4271-8c73-213c93b0baac")
 }
 
+#[test]
+fn even_a_creature_of_another_player_stays_tapped_during_that_step() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use legends_kit::{self as lk, P0, P1};
+    for revision in [8, RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[index::SEEDBORN_MUSE, grizzly_bears(), forest()],
+            &[HILL_GIANT],
+            &[blinding_beam()],
+            &[],
+        );
+        let bear = lk::obj(&e, P0, grizzly_bears());
+        let giant = lk::obj(&e, P1, HILL_GIANT);
+        let land = lk::obj(&e, P0, forest());
+        tap_all_mana(&mut e, P0);
+        lk::float(&mut e, P0, &[(ManaColor::White, 4)]);
+        cast_with_floating(&mut e, P0, blinding_beam());
+        choose_modes(&mut e, P0, 3);
+        lk::aim(&mut e, &[bear, giant], &[]);
+        lk::aim(&mut e, &[], &[P1]);
+        lk::settle(&mut e);
+        assert!(is_tapped(&e, bear) && is_tapped(&e, land));
+        partials_w1b_kit::walk_to_next_own_main(&mut e, P1);
+        assert!(is_tapped(&e, giant));
+        assert!(!is_tapped(&e, land));
+        assert_eq!(is_tapped(&e, bear), revision >= 9);
+    }
+}
+
 /// Blinding Beam — {2}{W} Instant
 /// "Choose one —
 /// • Tap two target creatures.

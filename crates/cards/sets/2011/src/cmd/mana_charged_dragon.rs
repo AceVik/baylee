@@ -13,7 +13,7 @@ card!(
     scryfall_id = "03245712-18b9-48d2-b95e-24a38367abb9",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING.union(KeywordSet::TRAMPLE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mana-Charged Dragon",
         mana_cost = mana!("{4}{R}{R}"),
@@ -40,7 +40,7 @@ card!(
                 Effect::PumpFilter {
                     filter: &Filter::This,
                     controlled_by: None,
-                    power: Amount::Fixed(0),
+                    power: Amount::ResolutionAccumulatedNumber,
                     toughness: Amount::Fixed(0),
                     keywords: KeywordSet::EMPTY,
                     duration: Duration::UntilEndOfTurn
@@ -64,7 +64,7 @@ card!(
                 Effect::PumpFilter {
                     filter: &Filter::This,
                     controlled_by: None,
-                    power: Amount::Fixed(0),
+                    power: Amount::ResolutionAccumulatedNumber,
                     toughness: Amount::Fixed(0),
                     keywords: KeywordSet::EMPTY,
                     duration: Duration::UntilEndOfTurn

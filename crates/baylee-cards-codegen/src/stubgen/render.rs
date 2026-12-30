@@ -33,6 +33,7 @@ pub fn render_stub(
     // printed text is tried first, because a land's intrinsic mana comes from
     // its type line (CR 305.6) and no reference script restates it.
     let land = crate::landgen::recognize(card, cats)
+        .or_else(|| super::as_printed::prowess_and_goad(&faces, cats))
         .or_else(|| {
             let script = scripts?.script(&card.name)?;
             transcode_faces(card, &faces, &script, cats, tokens)

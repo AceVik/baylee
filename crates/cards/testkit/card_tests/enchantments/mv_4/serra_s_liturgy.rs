@@ -10,6 +10,7 @@ fn serra_s_liturgy_adds_verse_counter_and_destroys_artifact_or_enchantment() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, plains())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[serra_s_liturgy(), plains()])
         .battlefield(1, &[sol_ring()])
         .start();
@@ -29,7 +30,7 @@ fn serra_s_liturgy_adds_verse_counter_and_destroys_artifact_or_enchantment() {
 
     let their_ring = on_battlefield(&engine, p1, sol_ring()).expect("sol ring on bf");
     tap_all_mana(&mut engine, p0);
-    activate(&mut engine, p0, serra_s_liturgy(), 1);
+    activate(&mut engine, p0, serra_s_liturgy(), 0);
     if matches!(engine.pending(), Pending::ChooseTargets { .. }) {
         engine
             .apply(

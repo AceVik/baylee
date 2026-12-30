@@ -11,7 +11,7 @@ card!(
     oracle_id = "26c22894-10e5-48f1-a32a-a7f1f3f7e12e",
     scryfall_id = "0ccffa9d-8896-4364-bc5c-37592d2714f9",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Promise of Tomorrow",
         mana_cost = mana!("{2}{W}"),
@@ -27,7 +27,25 @@ card!(
                 step: StepKind::End,
                 whose: PlayerRel::EachPlayer
             },
-            &[Effect::SacrificeSelf, Effect::ReturnLinkedToBattlefield],
+            &[
+                Effect::SacrificeSelf,
+                Effect::MoveAndModify {
+                    subject: MoveSubject::AllInZone {
+                        zone: ZoneSel::LinkedExile,
+                        filter: &Filter::Any
+                    },
+                    expected_origin: Some(ZoneRef::Exile),
+                    blink: false,
+                    owner_control: false,
+                    tapped: false,
+                    face: None,
+                    counters: None,
+                    modifiers: &[],
+                    duration: Duration::Indefinitely,
+                    attach_source: false,
+                    when_source_leaves: None
+                }
+            ],
             condition = Some(Condition::ControlCountAtMost(&Filter::YOUR_CREATURE, 0))
         ),
     ],

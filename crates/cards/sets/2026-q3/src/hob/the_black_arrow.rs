@@ -10,7 +10,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static REM_COND1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::DRAGON),
     Filter::IsRemembered,
 ]);
@@ -20,7 +19,7 @@ card!(
     oracle_id = "cb2803ee-825b-420e-b404-c7c44f15ec15",
     scryfall_id = "ab181190-d53d-4972-8cd5-8e54b45f2276",
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "The Black Arrow",
         mana_cost = mana!("{3}"),

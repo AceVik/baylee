@@ -662,6 +662,9 @@ impl Tx<'_> {
     /// would rank thirty questions as one.
     pub(super) fn pump_side(&mut self, raw: &str) -> Option<String> {
         let trimmed = raw.trim();
+        if self.join_forces_acc_var.as_deref() == Some(trimmed.trim_start_matches('+')) {
+            return Some("Amount::ResolutionAccumulatedNumber".to_string());
+        }
         if let Some(expr) = self.resolution_chosen_amount(trimmed.trim_start_matches(['+', '-'])) {
             return Some(if trimmed.starts_with('-') {
                 format!("Amount::Negated(&{expr})")
@@ -3856,7 +3859,7 @@ impl Tx<'_> {
                 self.lane_effects_loyalty_any_time(st, duration)
             }
             "CastWithFlash" if subject == EffectSubject::Unbound => {
-                Self::wave3_cast_with_flash(st, duration)
+                self.wave3_cast_with_flash(st, duration)
             }
             "ReduceCost" | "RaiseCost" if subject == EffectSubject::Unbound => {
                 self.wave9_effect_spell_cost(mode, st, duration)
@@ -4008,7 +4011,7 @@ impl Tx<'_> {
         )])
     }
 
-    fn wave3_cast_with_flash(st: &mut Params, duration: &str) -> Option<Vec<String>> {
+    fn wave3_cast_with_flash(&self, st: &mut Params, duration: &str) -> Option<Vec<String>> {
         if !matches!(st.take("ValidSA").as_deref(), None | Some("Spell"))
             || st.take("Caster").as_deref() != Some("You")
         {
@@ -4033,6 +4036,20 @@ impl Tx<'_> {
             }
         };
         st.exhausted().then_some(())?;
+        if modifier == "Modifier::SpellsHaveFlash(None)"
+            && duration == "Duration::UntilEndOfTurn"
+            && self.rule_sentence().is_some_and(|s| {
+                s.starts_with(
+                    "the next spell you cast this turn can be cast as though it had flash",
+                )
+            })
+        {
+            return Some(vec![
+                "Effect::AddGlobalTempModifier { filter: &Filter::Any, modifier: Modifier::GrantFlash { \
+                who: PlayerRel::You, filter: &Filter::Any }, duration: Duration::UntilNextMatchingSpell }"
+                    .into(),
+            ]);
+        }
         Some(vec![format!(
             "Effect::continuous(&Filter::Any, {modifier}, {duration})"
         )])
@@ -8794,7 +8811,12 @@ impl Tx<'_> {
                 None => u8::MAX,
             }
         };
-        let owner_control_bf = destination == "Battlefield" && !gain_control;
+        let owner_control_bf = destination == "Battlefield"
+            && !gain_control
+            && !self.rule_sentence().is_some_and(|text| {
+                text.contains("return a card exiled with ")
+                    && text.ends_with(" to the battlefield.")
+            });
         let is_perm_linked = Self::is_permanent_card_filter(&stripped)
             || (stripped == "Card" && self.wave29a_linked_exile_card_is_permanent());
         if destination == "Battlefield"
@@ -8822,7 +8844,10 @@ impl Tx<'_> {
             )]);
         }
         let movement = match (destination, lib_pos.as_deref()) {
-            ("Battlefield", None) if Self::is_permanent_card_filter(&stripped) => {
+            ("Battlefield", None)
+                if Self::is_permanent_card_filter(&stripped)
+                    || (!gain_control && is_perm_linked) =>
+            {
                 format!("ChooseMove::Battlefield {{ tapped: {tapped} }}")
             }
             ("Hand", None) => "ChooseMove::Hand".to_string(),
@@ -9126,6 +9151,26 @@ impl Tx<'_> {
         ) {
             (Some("True"), None | Some("False")) => Some(false),
             (None | Some("False"), Some("True")) => Some(true),
+            // "Up to" in the preceding sentence limits its targets, not
+            // the number of cards returned from the graveyard.
+            (None, None)
+                if !prompt_opt
+                    && self.rule_sentence().is_some_and(|text| {
+                        let mut returns = text
+                            .split('.')
+                            .filter(|line| line.contains("from your graveyard"));
+                        returns.next().is_some_and(|line| {
+                            returns.next().is_none()
+                                && line.contains("return ")
+                                && Self::parse_mandatory_graveyard_return_from_oracle(
+                                    line,
+                                    destination,
+                                ) == Some(false)
+                        })
+                    }) =>
+            {
+                Some(false)
+            }
             (None, None)
                 if prompt_opt || {
                     let lower = self.oracle.to_ascii_lowercase();
@@ -11165,7 +11210,10 @@ impl Tx<'_> {
         }
         if raw.trim() == "AFLifeLost"
             && self.chain_prev_lose_life
-            && self.svars.get("AFLifeLost").map(|s| s.trim()) == Some("Number$0")
+            && (self.svars.get("AFLifeLost").map(|s| s.trim()) == Some("Number$0")
+                || self
+                    .rule_sentence()
+                    .is_some_and(|s| s.contains("life lost this way")))
         {
             return Some("Amount::ThisWay(ThisWay::LifeLost)".to_string());
         }
@@ -14451,6 +14499,21 @@ impl Tx<'_> {
                 if let Some((lki_effs, _)) =
                     self.try_unconditional_sac_lki_followup(&first_sub, target, sub, chain, true)
                 {
+                    // The source's power is still known if a previous
+                    // trigger has already sacrificed it (CR 608.2h).
+                    if let [tokens] = lki_effs.as_slice()
+                        && tokens.starts_with("Effect::CreateTokenN {")
+                        && tokens.contains("Amount::SacrificedTotalPower")
+                        && self.rule_sentence().is_some_and(|text| {
+                            text.contains("sacrifice it and create ")
+                                && text.contains("equal to its power")
+                        })
+                    {
+                        return Some(vec![
+                            "Effect::SacrificeSelf".to_string(),
+                            tokens.replace("Amount::SacrificedTotalPower", "Amount::SourcePower"),
+                        ]);
+                    }
                     return Some(vec![format!(
                         "Effect::SacrificeSelfThen {{ then: &[{}] }}",
                         lki_effs.join(", ")
@@ -18795,6 +18858,17 @@ impl Tx<'_> {
             Some("True") => true,
             Some(_) => return None,
         };
+        if magnet.is_none()
+            && !change_single
+            && self
+                .rule_sentence()
+                .is_some_and(|s| s.contains("you may change the targets of target "))
+        {
+            return Some(vec![
+                "Effect::MayDo { effects: &[Effect::ChangeTarget { to: &Filter::Any }] }"
+                    .to_string(),
+            ]);
+        }
         if optional && magnet.is_none() && !change_single {
             return Some(vec![
                 "Effect::MayDo { effects: &[Effect::ChooseNewTargets] }".to_string(),
@@ -19643,8 +19717,17 @@ impl Tx<'_> {
         {
             return None;
         }
-        let chooser =
-            self.wave11_player_of_line(cp.take("Defined").as_deref(), target, targets_a_player)?;
+        // The target supplies a library. A later "Choose one of them"
+        // addresses the spell's controller unless it names someone else.
+        let choose_one = self
+            .oracle
+            .to_ascii_lowercase()
+            .contains(". choose one of them.");
+        let chooser = self.wave11_player_of_line(
+            cp.take("Defined").as_deref(),
+            target,
+            targets_a_player && !choose_one,
+        )?;
         if !Self::is_single_player_rel(chooser) {
             return None;
         }
@@ -19689,7 +19772,8 @@ impl Tx<'_> {
             self.body.filter_static("FOUND_CHOOSE", &expr)
         };
         let mandatory = match cp.take("Mandatory").as_deref() {
-            None | Some("False") => false,
+            None => choose_one,
+            Some("False") => false,
             Some("True") => true,
             Some(_) => return None,
         };

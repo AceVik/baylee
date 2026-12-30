@@ -19,7 +19,7 @@ card!(
     scryfall_id = "97f713ae-c70a-401c-ad10-323f1d7b8f47",
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Suki, Kyoshi Captain",
         mana_cost = mana!("{2}{W}"),
@@ -36,7 +36,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::WARRIOR),
                 Filter::Another,
                 Filter::ControlledByYou

@@ -291,10 +291,12 @@ impl Tx<'_> {
                 "a referenced static other than an unconditional regeneration restriction".into(),
             );
         }
-        if st.peek("AffectedDefined") == Some("Self")
+        if (st.peek("AffectedDefined") == Some("Self") || st.peek("Affected") == Some("Card.Self"))
             && (st.has("SetPower") || st.has("SetToughness"))
         {
-            st.take("AffectedDefined");
+            if st.take("AffectedDefined").is_none() {
+                st.take("Affected");
+            }
             let set_p = st.take("SetPower");
             let set_t = st.take("SetToughness");
             if !st.exhausted() {
@@ -305,6 +307,14 @@ impl Tx<'_> {
             }
             let modifier =
                 self.computed_set_pt_modifier("Filter::This", set_p.as_deref(), set_t.as_deref())?;
+            if self.oracle.is_empty() || self.oracle.contains("gains \"") {
+                return Some(vec![Self::animate_expr(
+                    &format!(
+                        "Modifier::GrantStatic {{ filter: &Filter::This, modifier: &{modifier} }}"
+                    ),
+                    duration,
+                )]);
+            }
             return Some(vec![Self::animate_expr(&modifier, duration)]);
         }
         if let Some(affected) = st.take("Affected")

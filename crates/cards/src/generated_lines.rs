@@ -6531,8 +6531,8 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     // Dwarven Armorer
     &[FaceLines {
         sentences: 1,
-        stackable: 2,
-        lines: &[Some(0), Some(0)],
+        stackable: 1,
+        lines: &[Some(0)],
         modes: &[],
         alternatives: &[],
     }],
@@ -107882,14 +107882,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         alternatives: &[],
     }],
     &[],
-    // Thief of Blood
-    &[FaceLines {
-        sentences: 2,
-        stackable: 1,
-        lines: &[Some(1)],
-        modes: &[],
-        alternatives: &[],
-    }],
+    &[],
     // Thought Vessel
     &[FaceLines {
         sentences: 2,
@@ -148472,7 +148465,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         FaceLines {
             sentences: 2,
             stackable: 1,
-            lines: &[None, Some(1)],
+            lines: &[None, None, Some(1)],
             modes: &[],
             alternatives: &[],
         },

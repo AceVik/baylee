@@ -166,3 +166,5 @@ ExertAttacker = Exaurir esta criatura atacante? Ela não será desvirada durante
 ExertNamedAttacker = Exaurir { $card }? Essa criatura não será desvirada durante sua próxima etapa de desvirar.
 
 SearchAndShuffleAsk = Procurar no grimório e depois embaralhá-lo?
+
+OrderBothEnds = Coloque cada card no topo ou no fundo de seu grimório. Ordene cada pilha de cima para baixo.

@@ -52,6 +52,8 @@ mod copying;
 mod damage_returns;
 mod damage_together;
 pub(crate) mod for_each;
+mod joint_choice;
+mod joint_payment;
 mod wave10b;
 mod wave12a;
 mod wave13a;
@@ -104,6 +106,7 @@ mod grant_about;
 mod half_damage;
 pub(in crate::resolve) mod lane_effects;
 mod lane_effects2;
+mod library_ends;
 mod library_finds;
 mod life;
 pub(crate) mod linked_counters;
@@ -130,6 +133,7 @@ mod regeneration;
 mod reselect_attacked;
 pub use reselect_attacked::resume_reselected_player;
 mod retarget;
+pub(crate) use retarget::refresh_change;
 mod reveal_put;
 mod source_color;
 pub(crate) mod subjects;
@@ -471,6 +475,8 @@ impl Resolution {
         }
         match op {
             Some(AwaitingOp::DungeonTax(tax)) => tax.held_choices(state),
+            Some(AwaitingOp::JointChoice(selection)) => selection.held_choices(state),
+            Some(AwaitingOp::JointPayment(payments)) => payments.held_choices(state),
             Some(AwaitingOp::Equalize(selection)) => selection.held_choices(state),
             Some(AwaitingOp::KeepOneOfEach(selection)) => selection.held_choices(state),
             Some(AwaitingOp::DestroyChosen { chosen, .. }) => {

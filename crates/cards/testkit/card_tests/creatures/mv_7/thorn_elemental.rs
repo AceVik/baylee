@@ -35,6 +35,7 @@ fn thorn_elemental_casts_for_seven_and_fights_as_a_seven_seven() {
     // the DSL (`Coverage::Partial`), a 2/2 blocker absorbs Thorn Elemental's
     // 7 combat damage and dies while seat 1 stays at 20 life.
     let mut blocked = Duel::new(SEED, forest())
+        .at_revision(0)
         .battlefield(0, &[thorn_elemental()])
         .battlefield(1, &[grizzly_bears()])
         .start();

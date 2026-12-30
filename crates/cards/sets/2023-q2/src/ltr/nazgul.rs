@@ -10,7 +10,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static COUNTERS1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::WRAITH),
     Filter::ControlledByYou,
 ]);
@@ -22,7 +21,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::DEATHTOUCH,
     copies = CopyLimit::UpTo(9),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nazgûl",
         mana_cost = mana!("{2}{B}"),

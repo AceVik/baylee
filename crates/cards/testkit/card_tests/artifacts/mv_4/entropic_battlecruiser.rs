@@ -220,3 +220,37 @@ fn entropic_battlecruiser_drains_empty_handed_opponent_who_cannot_discard() {
         "empty-handed opponent loses 3 life because they cannot discard"
     );
 }
+
+#[test]
+fn the_first_opponents_discard_stays_hidden_until_the_second_has_chosen() {
+    use legends_kit::{self as lk, P0, P1};
+    let last = PlayerId::new(2);
+    let mut e = Duel::table(SEED, forest(), 3)
+        .at_revision(baylee_core::preset::RULES_REVISION)
+        .battlefield(0, &[entropic_battlecruiser()])
+        .hand(1, &[island()])
+        .hand(2, &[swamp()])
+        .start();
+    keep_mulligans(&mut e);
+    reach_main_phase(&mut e, P0);
+    let cruiser = lk::obj(&e, P0, entropic_battlecruiser());
+    lk::set_counters(&mut e, cruiser, CounterKind::Charge, 8);
+    assert!(walk_to_own_main(&mut e, P1));
+    assert!(walk_to_own_main(&mut e, P0));
+    lk::team_attack(&mut e, &[cruiser]);
+    let (first, options) = lk::card_choice(&mut e);
+    assert_eq!(first, P1);
+    let card = options[0];
+    lk::choose(&mut e, &[card]);
+    let (second, options) = lk::card_choice(&mut e);
+    assert_eq!(second, last);
+    assert_eq!(lk::zone_of(&e, card), Zone::Hand);
+    let held = e.held_choices();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].player, P1);
+    assert!(held[0].object.is_none());
+    lk::choose(&mut e, &[options[0]]);
+    lk::settle(&mut e);
+    assert_eq!(lk::zone_of(&e, card), Zone::Graveyard);
+    assert_eq!((lk::life(&e, P1), lk::life(&e, last)), (17, 17));
+}

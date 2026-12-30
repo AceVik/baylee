@@ -13,7 +13,7 @@ card!(
     scryfall_id = "2ed2b1d9-3c23-4f2e-b816-6f2bea74b797",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::INTIMIDATE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sepulchral Primordial",
         mana_cost = mana!("{5}{B}{B}"),
@@ -24,11 +24,18 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::ETB,
-        &[Effect::MayDo {
-            effects: &[Effect::GraveyardToBattlefield {
-                target: TargetSpec::CardInGraveyard(&Filter::CREATURE, PlayerRel::Opponent),
-                owner_control: false,
-                counters: None
+        &[Effect::RememberTargetsThen {
+            then: &[Effect::ChooseCardEx {
+                chooser: PlayerRel::You,
+                zone: ChooseZone::Remembered,
+                filter: &Filter::InZone(ZoneRef::Graveyard),
+                min: 0,
+                max: Amount::RememberedCount,
+                reveal_chosen: false,
+                movement: ChooseMove::Battlefield { tapped: false },
+                not_chosen_movement: ChooseMove::None,
+                then: &[],
+                for_unchosen: &[]
             }]
         }],
         targets = Some(

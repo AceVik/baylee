@@ -21,6 +21,7 @@ fn soldevi_heretic() -> CardIndex {
 fn soldevi_heretic_offers_no_shield_without_its_drawback() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, plains())
+        .at_revision(0)
         .battlefield(
             0,
             &[soldevi_heretic(), grizzly_bears(), plains(), mountain()],

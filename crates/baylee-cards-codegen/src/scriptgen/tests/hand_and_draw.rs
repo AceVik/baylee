@@ -1,6 +1,29 @@
 use super::*;
 
 #[test]
+fn the_damaged_player_discards_before_the_controller_draws() {
+    let card = read(
+        "Name:Silent Courier\nTypes:Creature Spirit\nPT:1/1\n\
+        T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True | Execute$ Learn | TriggerDescription$ Whenever this creature deals combat damage to a player, that player discards a card and you draw a card.\n\
+        SVar:Learn:DB$ Draw | Defined$ You | NumCards$ 1 | SubAbility$ Forget\n\
+        SVar:Forget:DB$ Discard | Defined$ TriggeredTarget | Mode$ TgtChoose | NumCards$ 1",
+    );
+    let text = &card.abilities[0];
+    assert!(text.find("DiscardForPlayers").unwrap() < text.find("Effect::draw(1)").unwrap());
+}
+
+#[test]
+fn targeted_discard_follows_the_printed_draw() {
+    let spell = read(
+        "Name:Exchange\nManaCost:4 U\nTypes:Sorcery\n\
+        A:SP$ Discard | Mode$ TgtChoose | ValidTgts$ Opponent | NumCards$ 2 | SubAbility$ Gain | SpellDescription$ You draw two cards and target opponent discards two cards.\n\
+        SVar:Gain:DB$ Draw | Defined$ You | NumCards$ 2",
+    );
+    let text = &spell.abilities[0];
+    assert!(text.find("Effect::draw(2)").unwrap() < text.find("DiscardForPlayers").unwrap());
+}
+
+#[test]
 fn shared_draw_with_target_opponent_is_one_instruction() {
     let spell = read(
         "Name:Shared Study\nManaCost:2 U\nTypes:Sorcery\n\

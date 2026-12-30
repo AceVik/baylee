@@ -25,12 +25,9 @@
 //! "another" target, and under 115.7d staying is answered by naming nothing
 //! (`min: 0`). Nothing is written until every target has been asked about.
 //!
-//! What this does not do:
-//! - **115.7a changes a spell with one target only.** Every card that says
-//!   "change the target" prints "with a single target" (CR 115.9a), which
-//!   `Filter::WithSingleTarget` reads as the card targets. A spell that holds
-//!   two anyway (a filter written without it) is left alone and nothing is
-//!   asked: none is 115.7a's answer too.
+//! "With a single target" restricts the spell chosen
+//! (`Filter::WithSingleTarget`, CR 115.9a). Without that restriction,
+//! "change the targets" requires a new legal choice for every slot.
 //!
 //! Each target group is kept distinct, so separate instances of "target"
 //! may name the same object. Choices are staged until the complete final set
@@ -261,7 +258,10 @@ fn begin(
                 }),
         )
         .collect();
-    let several = one.is_some_and(|(_, sole)| !sole);
+    // COMPAT(rules_revision 9): changing all targets used to reject
+    // every spell that had more than one.
+    let several = one.is_some_and(|(_, sole)| !sole)
+        || (state.rules_revision >= 9 && one.is_none() && !players_only);
     if was.is_empty() || (change_to.is_some() && !several && was.len() != 1) {
         return None;
     }
@@ -281,6 +281,24 @@ fn begin(
             one: one.map(|(from, _)| from),
         },
     )
+}
+
+/// A change is staged until all choices are in. After a concession
+/// earlier choices may have gone too. Ask from the surviving spell's
+/// first slot, or leave all its targets unchanged if that is impossible.
+pub(crate) fn refresh_change(state: &mut GameState, res: &mut Resolution) -> Option<super::Flow> {
+    let Some(AwaitingOp::NewTargets(mut change)) = res.awaiting.take_if(|op| {
+        matches!(op, AwaitingOp::NewTargets(change)
+            if change.change_to.is_some() && change.one.is_none() && change.was.len()>1)
+    }) else {
+        return None;
+    };
+    change.now.clear();
+    if let Some(question) = ask(state, res, *change) {
+        return Some(super::Flow::Wait(question));
+    }
+    super::advance_program(res);
+    Some(super::run(state, res))
 }
 
 /// Records the answer about one target and asks about the next.
@@ -765,8 +783,16 @@ fn can_finish(state: &GameState, retarget: &Retarget, candidate: Aim) -> bool {
         .iter()
         .filter(|(g, _)| *g == group)
         .collect();
+    let change_all = retarget.change_to.is_some() && retarget.one.is_none();
+    if change_all && remaining.len() == 1 {
+        // Even when there is room for the last target, it must be able
+        // to move. With two or more slots the original targets are
+        // distinct and can trade places.
+        available.retain(|aim| *aim != remaining[0].1);
+    }
     for (_, original) in &remaining {
-        if !conflicts(*original, candidate)
+        if !change_all
+            && !conflicts(*original, candidate)
             && !used.iter().any(|&aim| conflicts(aim, *original))
             && !available.contains(original)
             && dependent::may_keep(state, obj, retarget, group, *original)

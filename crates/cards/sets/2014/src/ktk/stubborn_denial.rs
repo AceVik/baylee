@@ -17,7 +17,7 @@ card!(
     oracle_id = "3adc3af3-5086-4d61-b38c-c1dddeaeebe6",
     scryfall_id = "6f8626c4-306f-4e9d-8840-2bb73fe87e87",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stubborn Denial",
         mana_cost = mana!("{U}"),
@@ -25,14 +25,14 @@ card!(
     ),],
     abilities = &[spell!(
         &[
-            Effect::PlayerMayPayOr {
-                player: PlayerRel::ControllerOfTarget,
-                mana: Amount::Fixed(1),
-                effect: &Effect::IfCondition {
-                    condition: Condition::ControlCountAtMost(&CHECK1, 0),
-                    then: &[Effect::CounterTargetSpell],
-                    otherwise: &[]
-                }
+            Effect::IfCondition {
+                condition: Condition::ControlCountAtMost(&CHECK1, 0),
+                then: &[Effect::PlayerMayPayOr {
+                    player: PlayerRel::ControllerOfTarget,
+                    mana: Amount::Fixed(1),
+                    effect: &Effect::CounterTargetSpell
+                }],
+                otherwise: &[]
             },
             Effect::IfCondition {
                 condition: Condition::ControlCount(&CHECK1, 1),

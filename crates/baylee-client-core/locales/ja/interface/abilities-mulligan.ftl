@@ -145,3 +145,5 @@ ExertAttacker = この攻撃クリーチャーを督励しますか？ あなた
 ExertNamedAttacker = { $card }を督励しますか？ あなたの次のアンタップ・ステップにアンタップしません。
 
 SearchAndShuffleAsk = ライブラリーを探してから切り直しますか？
+
+OrderBothEnds = 各カードをあなたのライブラリーの一番上か一番下に置きます。それぞれの束を上から順に並べてください。

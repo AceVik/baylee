@@ -949,11 +949,14 @@ impl Tx<'_> {
         if matches!(api, "Destroy" | "DestroyAll") {
             then_chain.effects = self.wave27c_only_if_it_died(single_object, then_chain.effects)?;
         }
-        // When `first` carried a line condition (e.g. `Daredevil Dragster`:
-        // `Sacrifice | SacValid$ Self | RememberSacrificed$ True | ConditionPresent$ ...`),
-        // wrapping `CaptureAffected` in `IfCondition` is equivalent ONLY when `then`
-        // itself requires at least one remembered object (`RememberedCount >= 1`).
+        // A condition on the sacrifice also gates a follow-up that needs
+        // the sacrificed card. "Sacrifice it and draw" puts both actions
+        // under the printed condition even if the sacrifice fails.
+        let joint_draw = allow_line_cond
+            && first_effects == ["Effect::SacrificeSelf"]
+            && self.draw_with_sacrifice(&then_chain.effects);
         if allow_line_cond
+            && !joint_draw
             && !then_chain.effects.iter().all(|e| {
                 e.starts_with(
                     "Effect::IfCondition { condition: Condition::AmountCompare { \
@@ -997,6 +1000,14 @@ impl Tx<'_> {
 
         *p = probe_p;
         *sub = after_cleanup;
+        if joint_draw {
+            return Some(
+                first_effects
+                    .into_iter()
+                    .chain(then_chain.effects)
+                    .collect(),
+            );
+        }
         // If `first_effects` starts with `Effect::RevealHand { .. }` before a
         // discard (`Traumatic Revelation`), hoist `RevealHand` OUTSIDE
         // `CaptureAffected::first` so `harvest_captured` never falls back to
@@ -1026,6 +1037,22 @@ impl Tx<'_> {
             return Some(vec![format!(
                 "Effect::RememberTargetsThen {{ then: &[{}] }}",
                 then_chain.effects.join(", "),
+            )]);
+        }
+        // "Each of those creatures" includes the ones already tapped.
+        // Snapshot the set before tapping it (CR 608.2h).
+        if api == "TapAll"
+            && self
+                .rule_sentence()
+                .is_some_and(|s| s.contains("on each of those creatures"))
+            && let [tap] = first_effects.as_slice()
+            && let Some(filter) = tap
+                .strip_prefix("Effect::TapAll { filter: ")
+                .and_then(|s| s.strip_suffix(" }"))
+        {
+            return Some(vec![format!(
+                "Effect::CaptureMatching {{ filter: {filter}, then: &[{tap}, {}] }}",
+                then_chain.effects.join(", ")
             )]);
         }
         if api == "Destroy" && flag_key == "RememberTargets" {
@@ -1658,7 +1685,17 @@ impl Tx<'_> {
             } else {
                 self.amount_or_count_ext(&max_raw)?
             };
-            let min = if mandatory && !optional && !any_number {
+            // Milling is public. "Then put a ... from among them" requires
+            // a choice if the milled cards include a match (CR 608.2d).
+            let take_one = max_u8 == Some(1)
+                && dest == "Hand"
+                && origin.contains("Graveyard")
+                && self.rule_sentence().is_some_and(|text| {
+                    text.starts_with("mill ")
+                        && (text.contains(", then put a ") || text.contains(", then put an "))
+                        && text.contains(" from among them into your hand")
+                });
+            let min = if (mandatory || take_one) && !optional && !any_number {
                 max_u8?
             } else {
                 0
@@ -2077,14 +2114,14 @@ impl Tx<'_> {
         )])
     }
 
-    /// Lower `ConditionDefined$ Remembered[LKI] | ConditionPresent$ <P> | [ConditionCompare$ <C>]`
-    /// inside `Effect::CaptureAffected::then`.
-    pub(super) fn wave27c_wrap_remembered_condition(
-        &mut self,
-        p: &mut Params,
-        effects: &[String],
-    ) -> Option<Vec<String>> {
-        let scope = self.capture_scope.as_ref()?.clone();
+    fn draw_with_sacrifice(&self, effects: &[String]) -> bool {
+        matches!(effects, [draw] if draw.starts_with("Effect::draw("))
+            && self
+                .rule_sentence()
+                .is_some_and(|text| text.contains("sacrifice it and draw "))
+    }
+
+    fn remembered_condition(p: &Params) -> Option<(Params, String, String)> {
         if !matches!(
             p.peek("ConditionDefined"),
             Some("Remembered" | "RememberedLKI")
@@ -2103,15 +2140,28 @@ impl Tx<'_> {
             .take("PresentCompare")
             .or_else(|| probe.take("ConditionCompare"))
             .unwrap_or_else(|| "GE1".to_string());
-        if !probe.exhausted() {
-            return None;
-        }
+        probe.exhausted().then_some((probe, present, cmp))
+    }
+
+    /// Lower `ConditionDefined$ Remembered[LKI] | ConditionPresent$ <P> | [ConditionCompare$ <C>]`
+    /// inside `Effect::CaptureAffected::then`.
+    pub(super) fn wave27c_wrap_remembered_condition(
+        &mut self,
+        p: &mut Params,
+        effects: &[String],
+    ) -> Option<Vec<String>> {
+        let scope = self.capture_scope.as_ref()?.clone();
+        let (probe, present, cmp) = Self::remembered_condition(p)?;
 
         // Path A: every remembered object is guaranteed to satisfy `present` ->
         // compare `Amount::RememberedCount` directly!
         let names_a_card = self.this_way_names_a_card();
         if Self::scope_guarantees_present(&scope, &present, names_a_card) {
             let cmp = cmp.trim();
+            if cmp == "GE1" && present == "Card" && self.draw_with_sacrifice(effects) {
+                *p = probe;
+                return Some(effects.to_vec());
+            }
             if cmp.len() < 3 {
                 return None;
             }

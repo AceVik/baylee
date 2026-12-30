@@ -22,7 +22,7 @@ card!(
     oracle_id = "fee680c6-afe2-4321-9d8a-8f81a612a53b",
     scryfall_id = "219d3e48-e0b1-472d-ac45-11c14b292c9e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sorin, Imperious Bloodlord",
         mana_cost = mana!("{2}{B}"),
@@ -65,7 +65,7 @@ card!(
                     }]
                 },
                 Effect::ReflexiveTrigger {
-                    when: ReflexiveWhen::Event(ReflexiveEvent::Sacrificed(&Filter::CREATURE)),
+                    when: ReflexiveWhen::Event(ReflexiveEvent::Sacrificed(&Filter::Any)),
                     once: true,
                     condition: None,
                     targets: Some(TargetReq::one(TargetSpec::AnyTarget)),

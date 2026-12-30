@@ -276,7 +276,7 @@ pub(super) fn sacrifice_held(
     res: &mut super::Resolution,
     held: &[(PlayerId, DamageSourceRef)],
     cause_controller: PlayerId,
-) {
+) -> Vec<ObjectId> {
     let victims: Vec<ObjectId> = held
         .iter()
         .filter(|(player, pick)| {
@@ -290,7 +290,7 @@ pub(super) fn sacrifice_held(
         })
         .map(|(_, pick)| pick.object)
         .collect();
-    let _ = super::sacrifice_in_resolution(state, res, &victims, Some(cause_controller));
+    super::sacrifice_in_resolution(state, res, &victims, Some(cause_controller))
 }
 
 /// Destroys every held pick simultaneously (CR 101.4, CR 603.10a), retaining

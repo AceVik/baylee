@@ -21,6 +21,58 @@ fn land_animation(changes: &str) -> String {
     )
 }
 
+#[test]
+fn printed_type_change_replaces_only_the_named_set() {
+    let change = |words| {
+        read(&land_animation(&format!(
+            "Types$ Goblin,Wizard | SpellDescription$ {words}"
+        )))
+    };
+    contains(
+        &change("It becomes a Goblin Wizard."),
+        "Modifier::ReplaceCreatureTypes(subtypes::creature::GOBLIN)",
+    );
+    contains(
+        &change("It becomes a Goblin Wizard in addition to its other types."),
+        "Modifier::AddSubtype(subtypes::creature::GOBLIN)",
+    );
+    let aura = read(
+        "Name:Deep Water\nTypes:Enchantment\nS:Mode$ Continuous | Affected$ Creature | AddType$ Creature & Wizard | RemoveCreatureTypes$ True | RemoveCardTypes$ True | Description$ Each creature is a blue Wizard.",
+    );
+    contains(
+        &aura,
+        "Modifier::ReplaceCreatureTypes(subtypes::creature::WIZARD)",
+    );
+    assert!(!aura.abilities.join(" ").contains("BecomeType"));
+}
+
+#[test]
+fn a_card_type_replaces_other_types_but_retains_its_own_subtypes() {
+    let enchantment = read(
+        "Name:Still Life\nTypes:Enchantment\nS:Mode$ Continuous | Affected$ Artifact | AddType$ Enchantment | RemoveCardTypes$ True | Description$ Each artifact is an enchantment and loses all other card types.",
+    );
+    contains(
+        &enchantment,
+        "Modifier::BecomeOnly { types: TypeSet::ENCHANTMENT, subtypes: &[] }",
+    );
+    let creature = read(&land_animation(
+        "Types$ Legendary,Creature,Wizard | RemoveCreatureTypes$ True | SpellDescription$ It becomes a legendary Wizard creature.",
+    ));
+    contains(
+        &creature,
+        "Modifier::BecomeTypes { types: TypeSet::CREATURE, subtypes: &[subtypes::creature::WIZARD] }",
+    );
+}
+
+#[test]
+fn still_a_land_keeps_types_but_does_not_keep_colours() {
+    let green = read(&land_animation(
+        "Types$ Creature | Colors$ Green | SpellDescription$ It becomes a green creature that's still a land.",
+    ));
+    contains(&green, "Modifier::SetColor(");
+    contains(&green, "Modifier::AddType(");
+}
+
 fn source_grant(key: &str, cost: &str, extra: &str, rule: &str) -> String {
     format!(
         "Name:Ember Cartographer\nManaCost:2 G\nTypes:Creature Wizard\nPT:2/2\n\

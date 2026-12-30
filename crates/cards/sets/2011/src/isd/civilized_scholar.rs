@@ -20,7 +20,7 @@ card!(
     oracle_id = "8662c9be-2244-4ea3-bf80-31a117f40a59",
     scryfall_id = "7bf864db-4754-433d-9d77-6695f78f6c09",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Civilized Scholar",

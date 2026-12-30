@@ -7472,3 +7472,7 @@ BrowseGatherTwo
 BrowseCompareWith
 BrowseCompareMore
 BrowseCompareRemove
+ChoiceToGiveControl
+LogCardsChosenControlYou
+LogCardsChosenControl
+OrderBothEnds

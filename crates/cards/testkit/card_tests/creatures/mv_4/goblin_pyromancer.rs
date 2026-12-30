@@ -54,3 +54,20 @@ fn goblin_pyromancer_pumps_goblins_on_etb_and_destroys_all_goblins_at_end_step()
     assert!(in_graveyard(&engine, p1, index::MONS_S_GOBLIN_RAIDERS).is_some());
     assert!(on_battlefield(&engine, p0, index::GRIZZLY_BEARS).is_some());
 }
+
+#[test]
+fn goblin_pyromancer_includes_a_kindred_artifact() {
+    #[allow(clippy::wildcard_imports)]
+    use super::*;
+    use baylee_core::generated::index;
+    use legends_kit::{self as lk, P0};
+    let card = index::GOBLIN_PYROMANCER;
+    let core = index::FIRDOCH_CORE;
+    let mut e = lk::game_now(SEED, &[core], &[], &[card], &[]);
+
+    let goblin = lk::obj(&e, P0, core);
+    lk::float(&mut e, P0, &[(ManaColor::Red, 4)]);
+    lk::cast_at(&mut e, P0, card, &[], &[]);
+    lk::next_main(&mut e, lk::P1);
+    assert_eq!(lk::zone_of(&e, goblin), Zone::Graveyard);
+}

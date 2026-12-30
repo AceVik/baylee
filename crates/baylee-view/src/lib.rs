@@ -400,6 +400,8 @@ pub use turn::{DayNight, Phase, Step};
 ///
 /// 122 carries the Archenemy chair, members of the active team and combat
 /// declarers. Only the Archenemy payload uses the new layout.
+/// It also adds [`ChosenAction::ChangeControl`] for a permanent chosen for a
+/// simultaneous change of control from rules revision 9.
 pub const VIEW_VERSION: u32 = 122;
 
 // ------------------------------------------------------------------- targets

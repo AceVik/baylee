@@ -122,3 +122,24 @@ fn do_or_die_destroys_the_target_players_whole_chosen_pile_without_regeneration(
         "the caster's creature was never part of either pile"
     );
 }
+
+#[test]
+fn the_whole_pile_dies_in_one_event() {
+    use baylee_core::generated::index;
+    use legends_kit::{self as lk, P0, P1};
+    let mut e = lk::game_now(
+        SEED,
+        &[],
+        &[index::ZULAPORT_CUTTHROAT, index::ZULAPORT_CUTTHROAT],
+        &[do_or_die()],
+        &[],
+    );
+    lk::float(&mut e, P0, &[(ManaColor::Black, 2)]);
+    cast_with_floating(&mut e, P0, do_or_die());
+    lk::aim_player(&mut e, P1);
+    let (_, pile) = lk::card_choice(&mut e);
+    lk::choose(&mut e, &pile);
+    e.apply(P1, PlayerAction::ChooseMode(0)).unwrap();
+    lk::settle(&mut e);
+    assert_eq!((lk::life(&e, P0), lk::life(&e, P1)), (16, 24));
+}

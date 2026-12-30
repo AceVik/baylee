@@ -258,3 +258,11 @@ HandShareAllContinuous = Share hand with all teammates (whole game)
 
 # Show a one-time snapshot of this seat's current hand to every living teammate.
 HandShareAllOnce = Show current hand to all teammates (once)
+
+# The reading seat chose a permanent to change controllers.
+# Arguments: player, cards, unused_2, unused_3, unused_4, unused_5, unused_6, you_subject
+LogCardsChosenControlYou = { $you_subject } chose to give up control of { $cards }
+
+# Another seat chose a permanent to change controllers.
+# Arguments: player, cards
+LogCardsChosenControl = { $player } chose to give up control of { $cards }

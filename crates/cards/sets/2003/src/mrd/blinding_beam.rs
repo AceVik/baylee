@@ -26,7 +26,7 @@ card!(
                 targets = Some(TargetReq::exactly(TargetSpec::Object(&Filter::CREATURE), 2)),
             ),
             mode!(
-                &[Effect::TargetPlayersCreaturesDontUntapNextUntap],
+                &[Effect::CreaturesDontUntapDuringTargetPlayersNextUntap],
                 targets = Some(TargetReq::one(TargetSpec::AnyPlayer)),
             ),
         ],

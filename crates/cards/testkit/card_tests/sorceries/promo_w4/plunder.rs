@@ -18,6 +18,7 @@ fn plunder_destroys_artifact_or_land_from_hand_and_suspend() {
 
     // Case 1: cast from hand for {4}{R}; verify creatures are excluded.
     let mut cast = Duel::new(SEED, mountain())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(
             0,
             &[mountain(), mountain(), mountain(), mountain(), mountain()],
@@ -58,6 +59,7 @@ fn plunder_destroys_artifact_or_land_from_hand_and_suspend() {
 
     // Case 2: suspend for {1}{R} with 4 time counters -> destroys P1's Plains on turn 9.
     let mut susp = Duel::new(SEED, mountain())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain(), mountain()])
         .battlefield(1, &[plains()])
         .hand(0, &[plunder()])
@@ -76,6 +78,7 @@ fn plunder_destroys_artifact_or_land_from_hand_and_suspend() {
         assert!(walk_to_own_main(&mut susp, p0));
     }
 
+    accept_free_cast(&mut susp, p0);
     pass_until(&mut susp, |e| {
         matches!(e.pending(), Pending::ChooseTargets { .. })
     });

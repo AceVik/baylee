@@ -21,6 +21,7 @@ pub(super) fn needs_entry(state: &GameState, id: ObjectId) -> bool {
                     | EnterModifier::Sunburst
                     | EnterModifier::Tribute(_)
                     | EnterModifier::WithDiceRollCounters { .. }
+                    | EnterModifier::DrainAllCountersIntoSelf
             )
         })
         || state.effects.iter().any(|effect| {
@@ -107,6 +108,25 @@ pub(super) fn question(state: &mut GameState, entry: &mut Attempt) -> Option<Pen
     None
 }
 
+pub(crate) fn drain_all_counters(state: &mut GameState, controller: PlayerId) -> u16 {
+    let mut drained: u16 = 0;
+    for id in state.battlefield_view() {
+        let held: Vec<_> = state
+            .object(id)
+            .map_or_default(|o| o.counters.iter().collect());
+        for (kind, n) in held {
+            drained = drained.saturating_add(crate::replacement::remove_counters_by(
+                state,
+                id,
+                kind,
+                n,
+                Some(controller),
+            ));
+        }
+    }
+    drained
+}
+
 fn collect_modifier_counters(
     state: &mut GameState,
     entry: &mut Attempt,
@@ -116,6 +136,12 @@ fn collect_modifier_counters(
 ) {
     for modifier in entry.modifiers {
         match modifier {
+            EnterModifier::DrainAllCountersIntoSelf => {
+                let n = drain_all_counters(state, entry.controller);
+                if n > 0 {
+                    entry.counters.push((None, CounterKind::P1P1, n));
+                }
+            }
             EnterModifier::WithCounters { kind, amount } => {
                 let n = crate::eval::amount(amount, state, entry.controller, entry.object, Some(x));
                 if n > 0 {

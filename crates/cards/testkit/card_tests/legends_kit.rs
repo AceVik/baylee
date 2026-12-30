@@ -14,6 +14,118 @@ pub use super::legends_ids as ids;
 pub const P0: PlayerId = PlayerId::new(0);
 pub const P1: PlayerId = PlayerId::new(1);
 
+/// Check which permanents the static ability reaches before animation.
+/// A power bonus alone is invisible on a noncreature, so check the
+/// recipient filter on the battlefield as well (CR 208.3, 308.2).
+pub fn kindred_static(source: CardIndex) {
+    kindred_statics(source, 1);
+}
+
+/// A kindred permanent can match an attack or combat-damage filter even
+/// though it cannot attack without first becoming a creature (CR 308.2).
+/// Test the filter against the permanent in play before animation.
+#[track_caller]
+pub fn kindred_recipient(
+    source: CardIndex,
+    select: impl Fn(&baylee_cards_dsl::AbilityDef) -> Option<&baylee_cards_dsl::Filter>,
+) {
+    use baylee_core::generated::index;
+    let e = game_at_with(
+        baylee_core::preset::RULES_REVISION,
+        SEED,
+        &[source, index::FIRDOCH_CORE, index::SOL_RING],
+        &[],
+        &[],
+        &[],
+        |e| aim(e, &[], &[P1]),
+    );
+    let id = obj(&e, P0, source);
+    let state = e.state();
+    let abilities = state.object(id).unwrap().printed_abilities(&RegistryLookup);
+    let filter = abilities
+        .iter()
+        .find_map(select)
+        .expect("the printed selection");
+    let accepts = |card| {
+        baylee_engine::eval::matches(
+            filter,
+            state,
+            state.object(obj(&e, P0, card)).unwrap(),
+            P0,
+            id,
+        )
+    };
+    assert!(accepts(index::FIRDOCH_CORE));
+    assert!(!accepts(index::SOL_RING));
+}
+
+/// A kindred Wall blocks, then stops being a creature. It is still the
+/// same Wall that blocked the Bears this turn.
+pub fn wall_after_block(glyph: CardIndex) -> (Engine<RegistryLookup>, ObjectId, ObjectId) {
+    use baylee_core::generated::index;
+    let mut e = game_now(
+        SEED,
+        &[index::GRIZZLY_BEARS],
+        &[index::FIRDOCH_CORE],
+        &[index::ENSOUL_ARTIFACT, index::DISENCHANT, glyph],
+        &[],
+    );
+    let bear = obj(&e, P0, index::GRIZZLY_BEARS);
+    let wall = obj(&e, P1, index::FIRDOCH_CORE);
+    float(&mut e, P0, &[(ManaColor::Blue, 2)]);
+    cast_at(&mut e, P0, index::ENSOUL_ARTIFACT, &[wall], &[]);
+    let aura = obj(&e, P0, index::ENSOUL_ARTIFACT);
+    attack(&mut e, &[bear]);
+    block(&mut e, &[(wall, bear)]);
+    float(&mut e, P0, &[(ManaColor::White, 2)]);
+    cast_at(&mut e, P0, index::DISENCHANT, &[aura], &[]);
+    assert!(!types(&e, wall).intersects(TypeSet::CREATURE));
+    (e, bear, wall)
+}
+
+/// Check every clause of a lord granting several bonuses.
+pub fn kindred_statics(source: CardIndex, expected: usize) {
+    use baylee_cards_dsl::AbilityDef;
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    let e = game_at_with(
+        RULES_REVISION,
+        SEED,
+        &[source, index::FIRDOCH_CORE, index::SOL_RING],
+        &[],
+        &[],
+        &[],
+        |e| yes_no(e, false),
+    );
+    let id = obj(&e, P0, source);
+    let core = obj(&e, P0, index::FIRDOCH_CORE);
+    let ring = obj(&e, P0, index::SOL_RING);
+    let state = e.state();
+    assert!(!types(&e, core).intersects(TypeSet::CREATURE));
+    let abilities = state.object(id).unwrap().printed_abilities(&RegistryLookup);
+    assert!(
+        abilities
+            .iter()
+            .filter(|a| {
+                let AbilityDef::Static(rule) = a else {
+                    return false;
+                };
+                let includes = |target| {
+                    baylee_engine::eval::matches(
+                        &rule.filter,
+                        state,
+                        state.object(target).unwrap(),
+                        P0,
+                        id,
+                    )
+                };
+                includes(core) && !includes(ring)
+            })
+            .count()
+            >= expected,
+        "the kindred artifact alone has the named subtype"
+    );
+}
+
 /// A duel at player 0's first main phase: boards and hands as given, a Forest
 /// library behind each seat.
 #[track_caller]
@@ -340,6 +452,51 @@ pub fn declare(e: &mut Engine<RegistryLookup>, attackers: &[ObjectId]) -> Vec<Bl
         }
     }
     panic!("never reached the declare-blockers question")
+}
+
+/// Attack alone and stop at the choice of a target for the attack trigger.
+#[track_caller]
+pub fn attack_to_target(e: &mut Engine<RegistryLookup>, attacker: ObjectId) {
+    assert!(attackers_offered(e).contains(&attacker));
+    e.apply(
+        P0,
+        PlayerAction::DeclareAttackers {
+            attackers: vec![(attacker, Defender::Player(P1))],
+        },
+    )
+    .unwrap();
+    pass_until(e, |e| matches!(e.pending(), Pending::ChooseTargets { .. }));
+}
+
+/// Equip a lifelinker, block it, and measure life gained before combat
+/// damage. The equipment has no lifelink of its own.
+#[track_caller]
+pub fn life_from_becoming_blocked(
+    revision: u16,
+    seed: u64,
+    equipment: CardIndex,
+    ability: u32,
+) -> i32 {
+    use baylee_core::generated::index;
+    let mut e = game_at(
+        revision,
+        seed,
+        &[equipment, index::VAMPIRE_NIGHTHAWK],
+        &[index::SERRA_ANGEL],
+        &[],
+        &[],
+    );
+    let attacker = obj(&e, P0, index::VAMPIRE_NIGHTHAWK);
+    let blocker = obj(&e, P1, index::SERRA_ANGEL);
+    float(&mut e, P0, &[(ManaColor::Colorless, 2)]);
+    activate(&mut e, P0, equipment, ability);
+    aim(&mut e, &[attacker], &[]);
+    settle(&mut e);
+    attack(&mut e, &[attacker]);
+    block(&mut e, &[(blocker, attacker)]);
+    go_on(&mut e);
+    assert_eq!(life(&e, P1), 19);
+    life(&e, P0) - 20
 }
 
 /// Walks to the declare-attackers question, attacks, returns the blocks.
@@ -808,6 +965,35 @@ pub fn card_choice(e: &mut Engine<RegistryLookup>) -> (PlayerId, Vec<ObjectId>) 
         unreachable!()
     };
     (player, options)
+}
+
+/// Name a nonland card with one copy in hand and one in the graveyard.
+#[track_caller]
+pub fn name_a_card_in_two_zones(
+    revision: u16,
+    seed: u64,
+    spell: CardIndex,
+) -> (Engine<RegistryLookup>, ObjectId, ObjectId) {
+    let named = baylee_core::generated::index::GRIZZLY_BEARS;
+    let mut e = game_at(revision, seed, &[], &[], &[spell], &[named, named]);
+    let grave = into_graveyard(&mut e, P1, named);
+    let hand = in_hand(&e, P1, named).unwrap();
+    float(&mut e, P0, &[(ManaColor::Black, 4)]);
+    cast_until_asked(&mut e, P0, spell);
+    aim_player(&mut e, P1);
+    go_on(&mut e);
+    e.apply(
+        P0,
+        PlayerAction::ChooseCardName {
+            card: named,
+            face: 0,
+        },
+    )
+    .unwrap();
+    assert!(matches!(e.pending(), Pending::ChooseCards { player, max:0, .. } if *player==P0));
+    choose(&mut e, &[]);
+    go_on(&mut e);
+    (e, grave, hand)
 }
 
 /// Answers the pending question about cards with these.

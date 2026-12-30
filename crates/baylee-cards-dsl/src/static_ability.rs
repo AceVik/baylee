@@ -161,8 +161,7 @@ pub enum GraveyardExileRider {
         /// Number of counters placed.
         count: u16,
     },
-    /// Replacement controller creates `count` tokens (*Kalitas, Traitor of
-    /// Ghet*, *Nemata, Primeval Warden*, *Head of the Hunt*).
+    /// Replacement controller creates `count` tokens (*Kalitas, Traitor of Ghet*).
     CreateToken {
         /// Token blueprint created.
         token: &'static crate::effect::TokenDef,
@@ -180,6 +179,8 @@ pub enum GraveyardExileRider {
     /// Return the exiled card to the battlefield under its owner's control at
     /// the beginning of the next end step (*Cosmic Intervention*).
     ReturnAtNextEndStep,
+    /// "When you do" follows the exile as a separate trigger (CR 603.12).
+    WhenExiled(&'static [crate::Effect]),
 }
 
 /// Granularity at which [`Modifier::ReplaceOrPreventDamageScopedWithThen`]
@@ -2709,6 +2710,9 @@ pub enum Modifier {
     /// Spells sharing a card type with the top card of any library
     /// cannot be cast. A land with that type can still be played.
     CantCastSharingLibraryTop,
+    /// The controller draws during each opponent's draw step as a
+    /// turn-based action (Teferi, Who Slows the Sunset).
+    DrawDuringOpponentsDrawSteps,
 }
 
 /// What is done another way ([`Modifier::DoesInstead`]).
@@ -3778,6 +3782,7 @@ impl Modifier {
             | Self::HealOtherDamageWhenDealtDamage
             | Self::ZonePlayGrant(_)
             | Self::UntapDuringUntapStep { .. }
+            | Self::DrawDuringOpponentsDrawSteps
             | Self::AttackManaTax { .. }
             | Self::AttackPhyrexianTax { .. }
             | Self::CantAttackUnlessYouReturn { .. }

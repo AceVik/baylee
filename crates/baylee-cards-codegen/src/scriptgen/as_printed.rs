@@ -12,6 +12,8 @@ use super::printed_creature::{line_described, printed};
 use super::targets::strip_atom_from_alt;
 use super::{CardScript, Tx};
 
+mod types;
+
 /// A token script that lacks a word of the token some card prints: the
 /// script, what the sentence says, and the script that has all of it.
 const TOKENS: &[(&str, &str, &str)] = &[(
@@ -27,18 +29,146 @@ pub(super) enum Line {
     SVar(String),
 }
 
+/// The two versions of the activation name the same target and have the
+/// same costs. The kind of counter is chosen only on resolution (CR 608.2d).
+fn one_counter_choice(script: &mut CardScript) {
+    let [('A', first), ('A', second)] = script.rules.as_slice() else {
+        return;
+    };
+    if script
+        .oracle
+        .ends_with("Put a +0/+1 counter or a +1/+0 counter on target creature.")
+        && param(first, "AB") == Some("PutCounter")
+        && param(first, "ValidTgts") == Some("Creature")
+        && param(first, "CounterType") == Some("P1P0")
+        && param(second, "CounterType") == Some("P0P1")
+        && param(first, "Cost") == param(second, "Cost")
+        && param(second, "AB") == Some("PutCounter")
+        && param(second, "ValidTgts") == Some("Creature")
+    {
+        script.rules.pop();
+        let line = &mut script.rules[0].1;
+        *line = line.replace("CounterType$ P1P0", "CounterTypes$ P0P1,P1P0");
+    }
+}
+
 /// Writes the missing words into the lines of `script`.
 pub(super) fn correct(script: &mut CardScript) {
+    one_counter_choice(script);
     for at in 0..script.rules.len() {
         let Some(sentence) = sentence(&script.rules[at]) else {
             continue;
         };
         let lines = lines_of(script, at);
+        let (kind, body) = &mut script.rules[at];
+        if *kind == 'A'
+            && param(body, "AB").is_some()
+            && param(body, "SorcerySpeed").is_none()
+            && sentence.trim_end().ends_with("activate only as a sorcery.")
+        {
+            body.push_str(" | SorcerySpeed$ True");
+        }
+        if *kind == 'R'
+            && sentence.starts_with("if a red instant or sorcery spell you control ")
+            && param(body, "ValidSource") == Some("Instant.YouCtrl,Sorcery.YouCtrl")
+        {
+            set_param(
+                body,
+                "ValidSource",
+                "Instant.Red+YouCtrl,Sorcery.Red+YouCtrl",
+            );
+        }
         another_target(script, at, &sentence, &lines);
+        correct_combat_and_damage(script, at, &sentence, &lines);
+        // Eligibility for surge does not establish that it was paid.
+        if sentence.contains("surge cost was paid") {
+            for line in &lines {
+                if param(text(script, line), "Condition") == Some("Surge") {
+                    edit(script, line, "Condition", "AltCost");
+                }
+            }
+        }
+        if sentence.contains("with lesser power") {
+            for line in &lines {
+                if let Some(valid) = param(text(script, line), "ValidTgts")
+                    && valid.contains("powerLE")
+                {
+                    let strict = valid.replace("powerLE", "powerLT");
+                    edit(script, line, "ValidTgts", &strict);
+                }
+            }
+        }
         token_words(script, &sentence, &lines);
+        return_control(script, &sentence, &lines);
     }
     haste_ends(script);
+    types::correct(script);
     anybodys_target(script);
+}
+
+fn correct_combat_and_damage(script: &mut CardScript, at: usize, said: &str, lines: &[Line]) {
+    let rule = &script.rules[at].1;
+    if said.contains("you were dealt ")
+        && said.contains(" damage this turn")
+        && let Some(check) = param(rule, "CheckSVar")
+        && let Some(amount) = script.svars.get_mut(check)
+        && amount == "Count$LifeYouLostThisTurn"
+    {
+        *amount = "Count$DamageYouTookThisTurn".to_string();
+    }
+    // The granted trigger belongs to the attacker. Its damage can be
+    // increased or prevented before it causes any loss of life.
+    if said.contains("it deals 1 damage to defending player")
+        && let Some(trigger) = param(rule, "Triggers").and_then(|name| script.svars.get(name))
+        && param(trigger, "Mode") == Some("Attacks")
+        && let Some(action) = param(trigger, "Execute").map(str::to_string)
+        && let Some(effect) = script.svars.get_mut(&action)
+        && param(effect, "DB") == Some("LoseLife")
+        && param(effect, "Defined") == Some("TriggeredDefendingPlayer")
+        && param(effect, "LifeAmount") == Some("1")
+    {
+        set_param(effect, "DB", "DealDamage");
+        *effect = effect.replace("LifeAmount$", "NumDmg$");
+    }
+    for line in lines {
+        let body = text(script, line);
+        if param(body, "DB") == Some("UntapAll")
+            && param(body, "ValidCards") == Some("Creature.YouCtrl+attacking")
+            && said.contains("untap all attacking creatures")
+        {
+            edit(script, line, "ValidCards", "Creature.attacking");
+        } else if param(body, "DB") == Some("CopyPermanent")
+            && param(body, "AddTypes") == Some("Creature & Construct")
+            && said.contains("construct artifact creature")
+        {
+            edit(script, line, "AddTypes", "Artifact & Creature & Construct");
+        }
+    }
+}
+
+/// A card put onto the battlefield by an effect enters under its
+/// controller's control unless the text specifies another player (CR 110.2a).
+fn return_control(script: &mut CardScript, said: &str, lines: &[Line]) {
+    for line in lines {
+        let body = text(script, line);
+        if param(body, "Destination") != Some("Battlefield") {
+            continue;
+        }
+        if param(body, "Defined") == Some("Remembered")
+            && param(body, "GainControl") == Some("True")
+            && said.contains("return that card to the battlefield under its owner's control")
+        {
+            edit(script, line, "GainControl", "False");
+        } else if param(body, "DB") == Some("ChangeZoneAll")
+            && param(body, "ChangeType") == Some("Card.ExiledWithSource")
+            && param(body, "GainControl").is_none()
+            && said.contains("to the battlefield under your control")
+            && let Line::SVar(name) = line
+            && let Some(back) = script.svars.get_mut(name)
+        {
+            back.push_str(" | GainControl$ True");
+        }
+    }
 }
 
 pub(super) fn param<'a>(line: &'a str, key: &str) -> Option<&'a str> {
@@ -66,7 +196,7 @@ pub(super) fn sentence((kind, body): &(char, String)) -> Option<String> {
         match kind {
             'A' => "SpellDescription",
             'T' => "TriggerDescription",
-            'S' => "Description",
+            'S' | 'R' => "Description",
             _ => return None,
         },
     )?;
@@ -360,6 +490,11 @@ fn token_words(script: &mut CardScript, sentence: &str, lines: &[Line]) {
 }
 
 impl Tx<'_> {
+    /// Just the current ability's description, without reminder text.
+    pub(super) fn rule_sentence(&self) -> Option<String> {
+        sentence(self.rules.get(self.current_rule_idx?)?)
+    }
+
     /// "Each Skeleton you control gets +X/+0, where X is the number of other
     /// Skeletons you control". The count is each grown creature's own (the
     /// script's `AffectedX`), and "other" is other than that creature, not

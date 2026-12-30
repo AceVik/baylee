@@ -2528,6 +2528,12 @@ impl Tx<'_> {
     }
 
     fn continuous_become_types(&mut self, mut p: Params) -> Option<()> {
+        // Losing the other card types leaves the surviving type's own
+        // subtypes intact (CR 205.1a).
+        let keep_subtypes = p
+            .peek("Description")
+            .is_some_and(|description| description.contains("loses all other card types"))
+            && !p.has("RemoveSubTypes");
         p.drop_prose();
         if !matches!(p.take("EffectZone").as_deref(), None | Some("Battlefield"))
             || !matches!(
@@ -2541,15 +2547,19 @@ impl Tx<'_> {
         let affected = self.continuous_affected(&mut p)?;
         let filter = self.filter_expr(&affected)?;
         let cond = self.condition_any_wave21(&mut p)?;
-        if p.take("RemoveCardTypes").as_deref() != Some("True") {
+        if p.peek("RemoveCardTypes") != Some("True") {
             return self.deny("`Continuous.RemoveCardTypes` not `True`".to_string());
         }
-        let add_types = p.take("AddType").unwrap_or_default();
-        let mut out: Vec<String> = self
-            .become_types_modifiers(&mut p, &add_types, &['&', ','])?
-            .into_iter()
-            .map(|m| Self::static_expr(&filter, &m))
-            .collect();
+        let mut out = Vec::new();
+        if keep_subtypes {
+            self.lane_only_types(&mut p, &filter, &mut out)?;
+        } else {
+            p.take("RemoveCardTypes");
+            let add_types = p.take("AddType").unwrap_or_default();
+            for modifier in self.become_types_modifiers(&mut p, &add_types, &['&', ','])? {
+                out.push(Self::static_expr(&filter, &modifier));
+            }
+        }
         if !p.has("AddKeyword")
             && !p.has("AddAbility")
             && !p.has("AddTrigger")

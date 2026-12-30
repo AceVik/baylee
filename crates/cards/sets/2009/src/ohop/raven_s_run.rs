@@ -43,7 +43,10 @@ card!(
             zone = TriggerZone::Command,
             targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
             second_targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1))),
-            third_targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1)))
+            third_targets = Some(
+                TargetReq::one(TargetSpec::Object(&TARGET1))
+                    .with_constraint(TargetConstraint::DistinctFromPriorTargetGroups)
+            )
         ),
     ],
 );

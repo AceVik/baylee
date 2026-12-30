@@ -74,6 +74,14 @@ fn the_table_reads_most_of_what_the_pool_activates() {
     // Pin the new readable rows to their cards rather than only to the census.
     for (name, label) in [
         ("Withered Wretch", "graveyard exile"),
+        ("Dwarven Armorer", "both counter kinds on one activation"),
+        ("Ouphe Vandals", "destroy the targeted ability's source"),
+        ("Vessel of Nascency", "take one of the revealed cards"),
+        (
+            "Shigeki, Jukai Visionary",
+            "put one revealed land onto the battlefield",
+        ),
+        ("Goblin Tinkerer", "damage from the destroyed artifact"),
         ("Basking Rootwalla", "self-pump"),
     ] {
         let card = baylee_cards::decks::by_name(name).unwrap();
