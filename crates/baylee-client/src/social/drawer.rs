@@ -573,20 +573,29 @@ pub(super) fn asks(
                 super::window::select(&mut host, &mut ui, ChatView::of(&conv));
             }
             UiAsk::Drawer => ui.drawer = true,
-            UiAsk::Join { game, invite } => {
+            UiAsk::Join { game, door } => {
                 if let Some(joins) = joins.as_deref_mut()
                     && !at_table
                 {
-                    joins.0.push(crate::lobby::ChatJoin::Table(game, invite));
+                    joins.0.push(crate::lobby::ChatJoin::Table(game, door));
                     ui.drawer = false;
                     ui.typing = false;
                 }
             }
-            UiAsk::JoinDraft { draft, invite } => {
+            UiAsk::JoinDraft { draft, door } => {
                 if let Some(joins) = joins.as_deref_mut()
                     && !at_table
                 {
-                    joins.0.push(crate::lobby::ChatJoin::Draft(draft, invite));
+                    joins.0.push(crate::lobby::ChatJoin::Draft(draft, door));
+                    ui.drawer = false;
+                    ui.typing = false;
+                }
+            }
+            UiAsk::Gateways { origin } => {
+                if let Some(joins) = joins.as_deref_mut()
+                    && !at_table
+                {
+                    joins.0.push(crate::lobby::ChatJoin::Elsewhere(origin));
                     ui.drawer = false;
                     ui.typing = false;
                 }

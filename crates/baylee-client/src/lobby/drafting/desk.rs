@@ -5,6 +5,7 @@ use crate::lobby::{Hub, LobbyState};
 use baylee_cards::draft::{
     DraftLobby, DraftPhase, DraftSet, DraftSource, DraftStandings, DraftTable, DraftView,
 };
+use baylee_client_core::social::{self, Invitation, Key, Offer};
 use baylee_client_core::{
     i18n::Phrase,
     lobby::{
@@ -181,8 +182,12 @@ pub(in crate::lobby) struct Desk {
     pub(super) version: u64,
     pub(super) edit: DraftDesk,
     pub(super) door: Door,
-    /// The pod a friend invited to and the invite, until they are sent.
-    pub(super) invited: Option<(String, String)>,
+    /// The pod a friend invited to and what opens it, until they are sent.
+    pub(super) invited: Option<(String, social::Door)>,
+    /// The password of the pod this player waits in, where they set or typed it, for
+    /// the friends they invite; and the one a request on its way was sent with.
+    pub(super) key: Option<(String, Key)>,
+    pub(super) key_asked: Option<Key>,
     pub(super) shelf: SetShelf,
     /// The newest complete set: the one the door shows until another is chosen.
     pub(super) newest: Option<SetCode>,
@@ -258,6 +263,23 @@ impl LobbyState {
             .takes_friends()
             .filter(|_| self.draft.owned(self) && Desk::reachable(self))
             .map(str::to_owned)
+    }
+}
+
+impl LobbyState {
+    /// The same as an invitation, for a friend whom only Baylee Central knows.
+    pub(crate) fn draft_offer(&self) -> Option<Invitation> {
+        let id = self.draft_takes_friends()?;
+        let room = &self.draft.data.current.as_ref()?.room;
+        let key = self.draft.key.as_ref().filter(|(at, _)| *at == id);
+        Invitation::new(
+            &self.gateway,
+            &id,
+            &room.name,
+            Offer::Draft,
+            room.locked,
+            key.map(|(_, key)| key.clone()),
+        )
     }
 }
 

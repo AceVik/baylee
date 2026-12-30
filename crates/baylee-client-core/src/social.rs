@@ -23,6 +23,7 @@ pub mod convs;
 pub mod disk;
 pub mod doing;
 pub mod history;
+pub mod invitation;
 pub mod invites;
 pub mod keys;
 pub mod notify;
@@ -55,6 +56,7 @@ pub use convs::{
     LineKind, LineState,
 };
 pub use disk::{ChatDisk, MemoryDisk};
+pub use invitation::{Invitation, Key, Offer};
 pub use machine::{
     ARCHIVE_KEEPS, ArchiveError, Check, CheckStep, Delay, Finding, InView, KeyAsk,
     MAX_CONVERSATIONS, OlderTable, RecentPlayer, RetainedMessage, Social,
@@ -304,15 +306,15 @@ pub enum Effect {
     JoinTable {
         /// The lobby game.
         game: String,
-        /// The invite that stands in for its password.
-        invite: Option<String>,
+        /// What opens it.
+        door: Door,
     },
     /// Take a chair in a draft (the lobby takes it from here).
     JoinDraft {
         /// The draft.
         draft: String,
-        /// The invite that stands in for its password.
-        invite: String,
+        /// What opens it.
+        door: Door,
     },
     /// Watch a table.
     WatchTable {
@@ -323,6 +325,20 @@ pub enum Effect {
     OpenDrawer,
     /// Put this on the clipboard.
     Copy(String),
+}
+
+/// What opens a table or a draft to a player who was invited to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Door {
+    /// It has no password, as far as is known.
+    Open,
+    /// The gateway's own invite stands in for the password.
+    Invite(String),
+    /// The password, from the friend who invites.
+    Key(Key),
+    /// The player is asked for the password of the table with this name: the
+    /// friend's client did not know it.
+    Ask(String),
 }
 
 /// A notice of the chat's ([`crate::notices`]). It goes once what it is

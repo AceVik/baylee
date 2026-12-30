@@ -892,8 +892,10 @@ fn a_house_decks_history_is_read_only_and_closes_back_to_the_list() {
     );
     assert_eq!(lobby.library().house.len(), 1);
     assert_eq!(lobby.restore_version(), None, "read-only");
+    assert!(lobby.history_open(), "a sheet over the screen's fields");
     lobby.close_library();
     assert_eq!(lobby.library().page, Some(Page::House));
+    assert!(!lobby.history_open(), "the list leaves the fields theirs");
     assert_eq!(lobby.library().house.len(), 1, "the list stands again");
     // Nobody's deck and no house deck: no history.
     assert_eq!(lobby.browse_deck_history("elsewhere"), None);

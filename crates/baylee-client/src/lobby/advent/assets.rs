@@ -1,6 +1,6 @@
 //! Bounded, privately scoped render textures. Each cold request obtains
 //! fresh authorization before two scopes can share their displayed pixels.
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(super) mod motion;
 #[cfg(test)]
 mod tests;
@@ -8,7 +8,7 @@ use super::{
     AccountHandle, AssetMeta, AssetScope, Book, COLLECTION_PAGE_SIZE, DecodeCasual, Error,
     ForgetMatch, Item, LoadReward, LoadScoped, Screen,
 };
-use bevy::prelude::*;
+use bevy::{prelude::*, render::render_resource::TextureUsages};
 use std::{
     collections::VecDeque,
     io::Cursor,
@@ -46,7 +46,7 @@ struct Ready {
 struct Decoded {
     rendition: AssetMeta,
     poster: Image,
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     carrier: Option<Arc<[u8]>>,
 }
 
@@ -55,7 +55,7 @@ impl Decoded {
         Ok(Self {
             rendition: meta,
             poster: decode(bytes, meta)?,
-            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             carrier: motion::carrier(bytes, meta),
         })
     }
@@ -66,7 +66,7 @@ pub(super) struct Library {
     pending: Option<Pending>,
     ready: VecDeque<Ready>,
     errors: VecDeque<(AssetScope, Error)>,
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     clips: motion::Clips,
 }
 
@@ -153,11 +153,11 @@ impl Library {
             images.add(decoded.poster)
         } else {
             let shared = self.shared(&rendition);
-            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             let shared = shared.or_else(|| self.clips.pinned(images, &rendition));
             shared.unwrap_or_else(|| images.add(decoded.poster))
         };
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Some(carrier) = decoded.carrier {
             self.clips.add(
                 image.id(),
@@ -299,7 +299,10 @@ pub(super) fn decode(bytes: &[u8], meta: AssetMeta) -> Result<Image, Error> {
     limits.max_alloc = Some(128 * 1024 * 1024);
     source.limits(limits);
     let image = source.decode().map_err(|_| Error::Rejected)?;
-    Ok(Image::from_dynamic(image, true, default()))
+    let mut image = Image::from_dynamic(image, true, default());
+    // A page draws the moving form into it, where the desktop copies.
+    image.texture_descriptor.usage |= TextureUsages::RENDER_ATTACHMENT;
+    Ok(image)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -385,7 +388,7 @@ pub(super) fn poll(
         };
         book.media.collection(page);
     }
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     book.media.clips.prune(&images, &book.media.ready);
     changed |= book.media.ready.len() != ready_before;
     // A worker that cannot start has already recorded a failure. No reply

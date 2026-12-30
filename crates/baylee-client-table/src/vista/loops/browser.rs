@@ -6,7 +6,6 @@
 // pictures, so nothing of a film passes through the page's main thread but
 // the packets, about a hundred thousand bytes each.
 
-mod paint;
 mod still;
 
 use std::cell::{Cell, RefCell};
@@ -15,6 +14,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use baylee_avif::browser::paint::{Painter, caught, is_clean};
 use baylee_avif::browser::{Decoder, Picture, decodes, object};
 use baylee_avif::{Backend, Bounds};
 use baylee_client_core::graphics::{FilmSilence, FilmWindow};
@@ -30,7 +30,6 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::js_sys::{Array, Object, Promise, Reflect};
 
-use self::paint::{Painter, caught, is_clean};
 pub(super) use self::still::install as stills;
 use super::download::Rendition;
 use super::{Film, Loop, Loops, Planes, Still};

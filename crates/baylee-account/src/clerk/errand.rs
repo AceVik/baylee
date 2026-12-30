@@ -4,7 +4,14 @@
 //! the account's: that one is busy while it answers, and what strangers wrote
 //! has no business beside the key.
 use super::{far::Far, wire::Crosses};
-use crate::{Error, decks::DeckDraft, funding::Funding, ranked, social::FriendInvitePreview};
+use crate::{
+    Error, TablePage,
+    advent::{self, SeatLooks},
+    decks::DeckDraft,
+    funding::Funding,
+    ranked,
+    social::FriendInvitePreview,
+};
 use central_api::{
     awards::PlayerAwards,
     games::{GameCursor, PlayerGames},
@@ -174,4 +181,14 @@ errands! {
         -> DeckDraft
         = |central| gateway(central, &origin)
             .and_then(|gateway| gateway.published_deck(&bearer, id, version));
+    /// Reads what the seats of an ordinary table wear, with the token of one of them.
+    TableLooks: table_looks(origin: String, game: Uuid, seat: Zeroizing<String>)
+        -> [SeatLooks; 8]
+        = |central| gateway(central, &origin)
+            .and_then(|gateway| gateway.advent_table_looks(game, seat.as_str()));
+    /// Reads a page of what one of them wears, with that token.
+    TableArt: table_art(origin: String, game: Uuid, seat: Zeroizing<String>, page: TablePage)
+        -> advent::Response
+        = |central| gateway(central, &origin)
+            .and_then(|gateway| gateway.advent_table_page(game, seat.as_str(), &page));
 }

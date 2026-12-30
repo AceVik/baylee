@@ -7,7 +7,7 @@ use central_api::presence::{Activity, Choice};
 
 use super::fakegw::{Client, Gateway};
 use crate::social::machine::{AWAY_AFTER_MS, kept_choice};
-use crate::social::{ChatPhrase, Effect, Intent};
+use crate::social::{ChatPhrase, Door, Effect, Intent};
 
 fn alice() -> (Gateway, Client) {
     let mut gw = Gateway::default();
@@ -277,12 +277,12 @@ fn a_friend_s_table_here_with_a_chair_free_is_joined_through_the_lobby() {
             .social
             .act(Intent::Join { tag: "b0b0".into() }, now, &mut alice.rng);
         let join = effects.iter().find_map(|effect| match effect {
-            Effect::JoinTable { game, invite } => Some((game.clone(), invite.clone())),
+            Effect::JoinTable { game, door } => Some((game.clone(), door.clone())),
             _ => None,
         });
         assert_eq!(
             join,
-            joined.map(|game| (game.to_owned(), None)),
+            joined.map(|game| (game.to_owned(), Door::Open)),
             "{place:?}"
         );
     }

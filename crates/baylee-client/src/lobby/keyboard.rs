@@ -594,10 +594,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
         }
         return true;
     }
-    if matches!(
-        state.lobby.library().page,
-        Some(client_core::lobby::library::Page::History(_))
-    ) {
+    if state.lobby.history_open() {
         if escape && !state.lobby.library().loading {
             state.lobby.close_library();
         }
@@ -613,7 +610,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
     }
     if (state.play.sheet.is_some() || state.play.password_for.is_some()) && escape {
         state.play.sheet = None;
-        state.play.password_for = None;
+        state.play.close_password();
         state.lobby.park_caret();
         return true;
     }

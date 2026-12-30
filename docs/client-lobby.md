@@ -581,7 +581,8 @@ The waiting pod shows its chairs; the host starts it whenever they like, and
 the house fills the open ones. While a chair is open, everybody in the pod can
 invite friends: *Invite a friend…* opens the list of friends, where *Invite to
 my table* means the draft. The invite comes as one to a table does, as a notice
-and in the list of friends, and opens a locked pod without its password. A
+and in the list of friends, and opens a locked pod without its password if the
+inviter set or typed that password in this run; otherwise it is asked for. A
 gateway that does not say `doors` in `GET /lobby/draft` has neither passwords
 nor invites, and the page shows neither.
 
@@ -849,10 +850,10 @@ requests and keeps decoded images in memory only.
 
 On native clients, signed-in accounts reuse the encoded artwork of earned
 sleeves and playmats and the event designs visible at their tables. The
-[cosmetics cache](../crates/baylee-client/src/lobby/advent_table/cache.rs)
+[cosmetics cache](../crates/baylee-client/src/lobby/advent_table/way/cache.rs)
 seals these bytes per account under `cosmetics/` in the user's cache. The
-files survive restarts and client upgrades without an expiry date. Guests
-and the seasonal campaign illustration use memory only.
+files survive restarts and client upgrades without an expiry date. Guests,
+a page and the seasonal campaign illustration use memory only.
 
 On a new load the image worker checks the file's authentication, length,
 SHA-256 digest and image dimensions. Central still checks the requested

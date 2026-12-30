@@ -98,6 +98,9 @@ ToastWatchInvite = { $player } 邀请你观看 { $table }
 # An invite to a booster draft that waits for players.
 # Arguments: player, table
 ToastDraftInvite = { $player } 邀请你参加补充包轮抽：{ $table }
+InvitationLine = 邀请加入 { $table }
+InvitationElsewhere = 邀请加入 { $gateway } 上的 { $table }
+InvitationGoThere = 切换到该 Gateway
 ToastGroupInvite = { $player } 邀请你加入群组 { $group }
 ToastGroupInvited = 你受邀加入群组 { $group }
 ToastReported = 已举报。谢谢。
@@ -105,6 +108,8 @@ ToastWhisper = { $player } 私聊：{ $message }
 ToastWhisperQuiet = { $player } 私聊了你
 ToastMention = { $player } 提及了你
 ToastGroupLine = { $player } 在 { $group } 中发言
+ToastTableLine = { $player } 在牌桌上发言
+ToastTeamLine = { $player } 在队伍中发言
 ToastOnline = { $player } 已上线
 ToastTooManyDevices = 此 Account 的聊天设备已达上限；请在“设置 → Chat 与隐私”中移除一个
 ToastRegisterFailed = 无法在此设备启动 Chat

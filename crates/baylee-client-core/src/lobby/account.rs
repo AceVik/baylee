@@ -343,6 +343,8 @@ impl Lobby {
         self.refreshing = false;
         self.awaiting = None;
         self.asked_for = None;
+        self.key = None;
+        self.key_asked = None;
         self.rematch_wanted = None;
         self.password.clear();
         self.password_again.clear();

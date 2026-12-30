@@ -4,9 +4,10 @@
 //! device.
 
 use baylee_protocol::social::{Conv, Down};
+use baylee_seal::DeviceSecrets;
 
 use super::fakegw::{Client, Gateway};
-use crate::social::disk::{HISTORY_DIR, STATE_FILE, TABLES_FILE};
+use crate::social::disk::{HISTORY_DIR, STATE_FILE, TABLES_FILE, UNOPENED_FILE};
 use crate::social::{
     ChatDisk as _, ChatPrefs, ChatTab, Effect, Intent, LineState, RosterSeat, Social, TabFilter,
     TableContext, vault,
@@ -258,6 +259,22 @@ fn who_sat_there_is_read_back_from_this_devices_own_sealed_file() {
     reopen(&mut gw, &mut alice);
     let first = &alice.social.older_tables()[0];
     assert_eq!((first.at, first.people.len()), (START + 60_000, 0));
+}
+
+/// The account's archive refuses every other name, and with it the whole backup. A page
+/// has all of its files in one place.
+#[test]
+fn only_the_index_and_the_logs_go_up_to_the_account() {
+    let (mut gw, mut alice) = alice(30);
+    sit_and_say(&mut gw, &mut alice, &game(1), "hi");
+    alice.disk.write(UNOPENED_FILE, b"sealed").unwrap();
+    let device = DeviceSecrets::generate(&mut alice.rng);
+    let part = Social::archive_part(&device, alice.disk.clone()).unwrap();
+    let mut kept = alice.disk.clone();
+    kept.remove(TABLES_FILE).unwrap();
+    kept.remove(UNOPENED_FILE).unwrap();
+    assert_eq!(kept.list(HISTORY_DIR).len(), 1);
+    assert_eq!(part.files, kept.files);
 }
 
 #[test]

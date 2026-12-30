@@ -511,7 +511,7 @@ pub(super) fn install(app: &mut App) {
         .add_message::<ShowReward>()
         .add_message::<crate::advent_duel::AdventCommand>();
     seasonal::install(app);
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     assets::motion::install(app);
     app.add_systems(Update, (tick, assets::poll).chain().after(super::poll));
     app.add_systems(

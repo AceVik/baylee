@@ -64,15 +64,19 @@ pub(super) fn take_a_seat(rig: &mut Rig, game: Option<&str>, playing: bool) {
 
 /// Bob says `text` at `game`.
 pub(super) fn hear(rig: &mut Rig, game: &str, text: &str) {
+    hear_in(rig, &Conv::Table { game: game.into() }, text);
+}
+
+/// Bob says `text` in `conv`.
+pub(super) fn hear_in(rig: &mut Rig, conv: &Conv, text: &str) {
     let bob = Person {
         tag: BOB.into(),
         handle: format!("Bob#{BOB}"),
         guest: false,
     };
     let mut host = rig.app.world_mut().resource_mut::<SocialHost>();
-    let conv = Conv::Table { game: game.into() };
     let effects = host.machine.as_mut().unwrap().file_seeded_line(
-        &conv,
+        conv,
         &bob,
         text,
         false,

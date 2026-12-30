@@ -10,6 +10,7 @@ WebSignInStale = 이미 사용했거나 시간이 너무 오래 걸린 로그인
 WebSignInNotYours = 이 로그인은 이 브라우저에서 시작한 것이 아니어서 폐기했습니다. 누군가 보낸 링크라면 믿지 마세요.
 WebApprovedGateways = 브라우저에서는 Baylee가 승인한 Gateway에 연결할 수 있습니다. 다른 Gateway는 설치한 앱으로 연결하세요.
 
+WebWentUnused = 30분 동안 이 페이지를 사용하지 않아 로그아웃되었습니다. 다시 로그인하세요.
 WebSignedOut = 여기서 로그아웃했습니다. baylee.app에는 아직 로그인되어 있을 수 있습니다.
 
 WebSignOutFailed = 로그아웃 요청이 Gateway에 전달되지 않았습니다. 이 브라우저는 아직 로그인되어 있습니다. 페이지를 새로 고친 뒤 다시 로그아웃하세요.

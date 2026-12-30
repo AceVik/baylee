@@ -34,6 +34,7 @@ use baylee_client_core::lobby::{
     Field, GameMode, GameQuery, GameSummary, Lobby, LobbyEvent, LobbyRequest, MAX_CHAIRS,
     MIN_CHAIRS, Registration, Screen, SeatKind, Tab, Tone,
 };
+use baylee_client_core::social::Door;
 use baylee_client_core::textbuf::{Dir, Step as Reach, TextBuffer};
 use baylee_core::ids::PlayerId;
 use baylee_core::preset::Finish;
@@ -890,6 +891,13 @@ impl LobbyState {
         &self.gateways
     }
 
+    /// The row of the gateway whose origin this is, in the list on screen.
+    pub(crate) fn gateway_at(&self, origin: &str) -> Option<usize> {
+        let own =
+            |url: &String| client_core::social::doing::origin_of(url).as_deref() == Some(origin);
+        self.displayed_gateways().iter().position(own)
+    }
+
     /// This device's own gateways: the list on screen, or the one Central's
     /// sign-in set aside while the account's is shown.
     pub(crate) fn device_gateways(&self) -> &[String] {
@@ -1142,12 +1150,13 @@ impl Mailbox {
     }
 }
 
-/// Where the chat asked to sit down, with the invite that stands in for the
-/// password.
+/// Where the chat asked to sit down, and what opens it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ChatJoin {
-    Table(String, Option<String>),
-    Draft(String, String),
+    Table(String, Door),
+    Draft(String, Door),
+    /// The table is at the gateway of this origin, and the player is not.
+    Elsewhere(String),
 }
 
 /// Tables and drafts the chat asked to sit down at: a friend's invite's Join
@@ -1156,8 +1165,27 @@ pub(crate) enum ChatJoin {
 pub(crate) struct ChatJoins(pub(crate) Vec<ChatJoin>);
 
 /// Sits down where the chat asked, as the listing's Join does.
-fn chat_joins(mut asks: ResMut<ChatJoins>, mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
+fn chat_joins(
+    mut asks: ResMut<ChatJoins>,
+    mut state: ResMut<LobbyState>,
+    mailbox: Res<Mailbox>,
+    mut prefs: ResMut<crate::prefs::Prefs>,
+    mut scrolled: ResMut<Scrolled>,
+    mut settings: Option<ResMut<crate::settings::ClientSettings>>,
+) {
     if asks.0.is_empty() {
+        return;
+    }
+    if let Some(ChatJoin::Elsewhere(origin)) =
+        asks.0.pop_if(|a| matches!(a, ChatJoin::Elsewhere(_)))
+    {
+        asks.0.clear();
+        let (state, scrolled) = (&mut state, &mut scrolled);
+        clicks::switch_gateway(state, &mut prefs, scrolled, &mailbox, &mut settings);
+        // Marked and no more: nothing is asked of it before the player presses it.
+        if let Some(index) = state.gateway_at(&origin) {
+            state.gateway_cursor = Some(index);
+        }
         return;
     }
     state.hub = Hub::Play;
@@ -1166,10 +1194,17 @@ fn chat_joins(mut asks: ResMut<ChatJoins>, mut state: ResMut<LobbyState>, mailbo
         // A table this player waits at keeps its chair behind the draft.
         state.room_away = matches!(ask, ChatJoin::Draft(..)) && state.lobby.awaiting().is_some();
         let request = match ask {
-            ChatJoin::Table(game, Some(invite)) => state.lobby.join_invited(&game, &invite),
-            ChatJoin::Table(game, None) => state.lobby.join(&game),
-            ChatJoin::Draft(draft, invite) => {
-                drafting::join_invited(&mut state, draft, invite);
+            ChatJoin::Table(game, Door::Ask(name)) => {
+                state.play.password_for = Some(game);
+                state.play.password_name = Some(name);
+                state.lobby.set_field(Field::RoomPassword, "");
+                state.lobby.focus_on(Field::RoomPassword);
+                None
+            }
+            ChatJoin::Elsewhere(_) => None,
+            ChatJoin::Table(game, door) => state.lobby.join_invited(&game, door),
+            ChatJoin::Draft(draft, door) => {
+                drafting::join_invited(&mut state, draft, door);
                 None
             }
         };
@@ -1348,7 +1383,6 @@ pub(crate) fn stays_signed_in(world: &World) {
 }
 
 pub(crate) mod advent;
-#[cfg_attr(target_arch = "wasm32", path = "lobby/advent_table/page.rs")]
 mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]

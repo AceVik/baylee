@@ -3378,13 +3378,14 @@ either accelerator the client uses the primary file and software AV1.
 The inventory and match keep their canonical item metadata, while transfers,
 cache entries and texture reuse use the chosen file's digest. Every page
 requires authorization. A failed transfer or a later decoder failure never
-triggers a second codec download. Mobile and browser builds use the poster.
+triggers a second codec download. Mobile builds use the poster.
 
 On desktop, [the player](../crates/baylee-client/src/lobby/advent/assets/motion.rs)
 keeps the poster in the original Bevy image. It selects visible designs within a
 sixteen-stream budget and uploads at most 5.2 million pixels per render.
 The [render system](../crates/baylee-client/src/lobby/advent/assets/motion/upload.rs)
-takes ownership of the batch and writes directly into matching GPU textures
+takes ownership of the batch and [writes](../crates/baylee-client/src/lobby/advent/assets/motion/upload/way.rs)
+directly into matching GPU textures
 after asset preparation. Playback avoids per-frame asset clones and UI
 invalidation. Stopping, reduced motion and suspension restore the poster
 with one asset event. Each stream holds at most one ready frame and one
@@ -3402,6 +3403,18 @@ is unavailable. The container is
 limited to 16 MiB, each side to 2048 pixels, the area to two million pixels
 and each pass to 300 frames and ten seconds. A malformed or unavailable
 animation leaves the still usable.
+
+A page has the same artwork. It asks for the primary file alone, since one page serves
+every browser. The account's worker reads what Central holds, and the worker for
+[errands](central-login.md#the-accounts-worker-in-a-page) what an ordinary table wears,
+with the seat's own token. [A page's way](../crates/baylee-client/src/lobby/advent_table/page.rs)
+puts the pages together by the desktop's rules and checks
+the catalogue and the whole file first. It keeps up to 24 MiB of files in memory, for
+this sign-in, and asks for leave again before it shows one. The browser's `VideoDecoder`
+plays the AVIF, and [each picture is drawn](../crates/baylee-client/src/lobby/advent/assets/motion/upload/page.rs)
+into the texture that holds the poster. Up to eight play at once and more take turns.
+A film with transparency, a browser without an AV1 decoder and a graphics device that
+refuses the pictures leave the poster.
 
 For private acceptance runs, point `BAYLEE_E2E_COSMETICS` at an absolute
 directory with `Sleeve.webp` and `Spielmatte.webp` outside the checkout.
@@ -6098,7 +6111,7 @@ A browser plays the same films in the same player (22.12.2026): which film, its
 approval, clock, pause and fade are `vista::loops`, and only the reel under it
 is the page's own (`vista/loops/browser.rs`). The browser's `VideoDecoder` decodes
 outside the wasm and off the page's main thread. Each picture is drawn from
-where the decoder left it into one RGB texture (`vista/loops/paint.rs`): the
+where the decoder left it into one RGB texture (`baylee_avif::browser::paint`): the
 copy `wgpu` offers takes WebKit 15 ms of the page's one thread for a 2160p
 picture, the drawing 1.4 ms, and Firefox refuses it, over which `wgpu` ends the
 program. The page tries the drawing once, with four pixels on a device of its
@@ -13776,7 +13789,11 @@ doing (Central's `docs/push-socket.md` §"Status"; types in
 - **An invite** to a table and one to a booster draft are one
   `social::HeldInvite`, told apart by `Invited`; the notice, the drawer's row
   and the answer are the same. An accepted draft invite goes through
-  `ChatJoins` to the draft's page (`drafting::join_invited`).
+  `ChatJoins` to the draft's page (`drafting::join_invited`). With a Central
+  session it is a friend's private message
+  (`docs/central-chat-sync.md`, "Inviting a friend to a table"), and
+  `social::Door` says what opens the table: nothing, a gateway's invite, the
+  password that came with it, or the question for one.
 - **Do not disturb is no status** (owner, 19.11.2026: a mute switch). It is
   the menu's fourth row and `/dnd`, kept on this device (`Social::quiet`):
   the chat's pop-ups and sounds rest, friends see nothing of it. `/busy` is

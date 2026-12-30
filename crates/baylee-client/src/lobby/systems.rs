@@ -832,7 +832,7 @@ pub(super) fn softkeys(
     };
     if journey.as_ref().is_some_and(|j| j.active())
         || entrance.active()
-        || state.lobby.library().page.is_some()
+        || state.lobby.history_open()
         || state.confirmation.is_some()
     {
         keys.close();

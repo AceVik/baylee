@@ -113,6 +113,9 @@ ToastWatchInvite = { $player } приглашает вас смотреть ст
 # An invite to a booster draft that waits for players.
 # Arguments: player, table
 ToastDraftInvite = { $player } приглашает вас на бустер-драфт: { $table }
+InvitationLine = Приглашение: { $table }
+InvitationElsewhere = Приглашение: { $table } на { $gateway }
+InvitationGoThere = Перейти на этот шлюз
 ToastGroupInvite = { $player } приглашает вас в группу { $group }
 ToastGroupInvited = Вас приглашают в группу { $group }
 ToastReported = Жалоба отправлена. Спасибо.
@@ -120,6 +123,8 @@ ToastWhisper = { $player } пишет лично: { $message }
 ToastWhisperQuiet = { $player } написал вам лично
 ToastMention = { $player } упомянул вас
 ToastGroupLine = { $player } написал в { $group }
+ToastTableLine = { $player } написал за столом
+ToastTeamLine = { $player } написал вашей команде
 ToastOnline = { $player } в сети
 ToastTooManyDevices = Этот аккаунт уже достиг предела устройств чата; удалите одно в разделе «Настройки → Чат и конфиденциальность»
 ToastRegisterFailed = Не удалось запустить чат на этом устройстве

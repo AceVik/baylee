@@ -58,16 +58,19 @@ async fn visit(said: &mut Value) -> Result<bool, JsValue> {
     };
     match visits {
         1 => {
-            // The script that ships must start the program; no live Central is
-            // asked.
-            let shipped = AccountWorker::start("start.js")?;
+            // The script that ships must start the program, and asks the
+            // Central of the page's own address.
+            let shipped = AccountWorker::start(&beside_the_page(&window, "start.js")?)?;
             let nobody = shipped.far().knock(Knock::Who).await;
             said["listens"] = matches!(nobody, Opened::Nobody).into();
             let Opened::Website(address) = account.far().knock(Knock::Begin).await else {
                 return Err("no sign-in begins".into());
             };
             said["beside"] = opened_beside(&window)?;
+            // The website brings the page back. A reload would overtake it.
+            kept.set_item(SAID, &said.to_string())?;
             leave::for_the_website(&address)?;
+            return Ok(true);
         }
         2 => {
             // The code is out of the address before anything else runs.
@@ -121,6 +124,12 @@ fn opened_beside(window: &Window) -> Result<Value, JsValue> {
     Ok(told.take())
 }
 
+/// A worker's script, told the same Central as the page (`local.rs` of the
+/// worker): a build for the test starts with no other.
+fn beside_the_page(window: &Window, script: &str) -> Result<String, JsValue> {
+    Ok(format!("{script}{}", window.location().search()?))
+}
+
 /// Starts the account's worker as `web/boot.js` of the client does: the
 /// address's fragment goes to it, and is gone from the address.
 fn open(window: &Window) -> Result<AccountWorker, JsValue> {
@@ -132,7 +141,7 @@ fn open(window: &Window) -> Result<AccountWorker, JsValue> {
         .replace_state_with_url(&JsValue::NULL, "", Some(&bare))?;
     let options = WorkerOptions::new();
     options.set_type(WorkerType::Module);
-    let script = format!("start-trial.js{}", place.search()?);
+    let script = beside_the_page(window, "start-trial.js")?;
     let worker = Worker::new_with_options(&script, &options)?;
     worker.post_message(&fragment.into())?;
     Ok(AccountWorker::adopt(worker, &Array::new()))

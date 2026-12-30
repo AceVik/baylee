@@ -84,8 +84,9 @@ impl Social {
         Ok(())
     }
 
-    /// What of a device's complete chat folder goes up to the account: all of
-    /// it, or with more than [`ARCHIVE_KEEPS`] conversations the index and the
+    /// What of a device's complete chat folder goes up to the account: the index
+    /// and the logs and nothing the device keeps beside them
+    /// ([`ChatDisk::keep`]), or with more than [`ARCHIVE_KEEPS`] conversations the index and the
     /// logs of that many, the private ones first and then the ones with the
     /// newest line. A log left out is missing there, not deleted: an import
     /// only ever adds what the archive has.
@@ -96,6 +97,13 @@ impl Social {
         device: &DeviceSecrets,
         mut folder: MemoryDisk,
     ) -> Result<MemoryDisk, ArchiveError> {
+        let log = |name: &str| {
+            name.strip_prefix(HISTORY_DIR)
+                .is_some_and(|rest| rest.starts_with('/'))
+        };
+        folder
+            .files
+            .retain(|name, _| name == STATE_FILE || log(name));
         if folder.list(HISTORY_DIR).len() <= ARCHIVE_KEEPS {
             return Ok(folder);
         }
