@@ -3092,6 +3092,7 @@ impl HeuristicAgent {
             }
             Effect::ReturnCraftedTransformed
             | Effect::SearchLibrary { .. }
+            | Effect::SearchLibraryEach { .. }
             | Effect::SearchLibraryUpTo { .. }
             | Effect::WishToHand { .. }
             | Effect::WishFromOutside { .. }
