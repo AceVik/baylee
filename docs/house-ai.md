@@ -1923,8 +1923,8 @@ asks `profile.plays(...)`. The generations so far:
     worst. `novice` reads no cards and gives the first ones, as before. The
     sweep over every card (`every_implemented_card_survives_a_game_*`) meets
     the fault with 107 cards and did not say so, because it played revision
-    0; it plays the newest revision now. The mana net is still generation
-    36's.
+    0; it plays the newest revision and 0 now. The mana net is still
+    generation 36's.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order

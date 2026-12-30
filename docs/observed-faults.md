@@ -4486,6 +4486,10 @@ condition that changes hands ends there although the journal has no entry for it
   trigger, whether they were printed on it or given.
 - A condition stops and holds again within one resolution, and a creature dies in
   between: it counts as if the condition had held all along.
+- One instruction moves a permanent off the battlefield, what enters in its place asks
+  something or has more to do, and the same instruction then moves another: the
+  triggers are collected in between (`Engine::continue_entry_queue`), and the second
+  is not asked what the first had given it. No instruction that does so was found.
 
 ## Found while holding every target against its own words, 2026-12-29
 
