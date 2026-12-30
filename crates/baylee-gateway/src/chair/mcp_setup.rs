@@ -58,7 +58,7 @@ pub(crate) async fn set_deck(
         check(game, seat)?;
         // Check at commit, after all awaits. A simultaneous host selection
         // takes precedence even if this upload started first.
-        if game.seats[seat].mcp_deck_locked() {
+        if game.setup.modes.same_deck || game.seats[seat].mcp_deck_locked() {
             return Err(err(StatusCode::FORBIDDEN, "the host assigned this deck"));
         }
         if let Some(guard) = &guard {

@@ -80,7 +80,10 @@ fn plates_over(view: &PlayerView) -> App {
             view,
             None,
             seat,
-            SeatRole::Present,
+            (
+                SeatRole::Present,
+                super::super::role_card(view, seat.player),
+            ),
             None,
             false,
             &PhaseOrders::default(),
@@ -98,6 +101,29 @@ fn words(app: &mut App) -> Vec<String> {
         .iter(app.world())
         .map(|t| t.0.clone())
         .collect()
+}
+
+#[test]
+fn the_last_frame_labels_every_plate_even_without_a_reveal() {
+    use baylee_client_core::i18n::Phrase;
+    use baylee_core::preset::Role;
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(5)
+        .with_hidden_role(Role::Peasant)
+        .build();
+    view.my_role = None;
+    let before = words(&mut plates_over(&view));
+    view.table.as_mut().unwrap().final_traitor = Some(PlayerId::new(2));
+    let after = words(&mut plates_over(&view));
+    for (card, count) in [
+        (Phrase::RoleBaron, 1),
+        (Phrase::RoleTraitor, 1),
+        (Phrase::RolePeasant, 3),
+    ] {
+        let label = format!("{} · ", card.text(Lang::De));
+        let shown = |words: &[String]| words.iter().filter(|s| s.starts_with(&label)).count();
+        assert_eq!(shown(&before), usize::from(card == Phrase::RoleBaron));
+        assert_eq!(shown(&after), count);
+    }
 }
 
 /// Every seat's floating mana is on its own plate, plain and restricted,
@@ -856,7 +882,7 @@ fn the_lines_fit(more: u8) {
         &view,
         Some(&statics),
         &view.seats[1],
-        SeatRole::House,
+        (SeatRole::House, None),
         None,
         false,
         &PhaseOrders::default(),

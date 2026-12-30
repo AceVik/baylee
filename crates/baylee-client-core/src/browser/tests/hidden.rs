@@ -31,6 +31,7 @@ fn followed() -> (PlayerView, Arc<AdministratorView>) {
     let view = ViewBuilder::new(2).with_exile(1, vec![blank]).build();
     let hidden = AdministratorView {
         seats: vec![HiddenSeat {
+            role: None,
             player: BO,
             hand: vec![card(70, "Held Bear")],
             library: vec![card(83, "Zed"), card(81, "Bear"), card(82, "Able")],

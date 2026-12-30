@@ -18,9 +18,9 @@ use std::collections::BTreeMap;
 #[must_use]
 pub fn rounds(source: &DraftSource) -> usize {
     match source {
-        DraftSource::Edition { .. } => 6,
+        DraftSource::Edition { .. } | DraftSource::Sealed { .. } => 6,
         DraftSource::Booster { set } => sheets::product(set).map_or(3, Product::rounds),
-        DraftSource::Baylee { .. } | DraftSource::Cube { .. } => 3,
+        DraftSource::Baylee { .. } | DraftSource::Cube { .. } | DraftSource::Chaos { .. } => 3,
     }
 }
 
@@ -32,6 +32,16 @@ pub fn product(source: &DraftSource) -> DraftProduct {
         DraftSource::Booster { set } => (ProductKind::Booster, Some(&**set)),
         DraftSource::Edition { set } => (ProductKind::Edition, Some(&**set)),
         DraftSource::Cube { .. } => (ProductKind::Cube, None),
+        DraftSource::Sealed { set } => (ProductKind::Sealed, Some(&**set)),
+        DraftSource::Chaos { sets } => {
+            return DraftProduct {
+                kind: ProductKind::Chaos,
+                set: None,
+                name: sets
+                    .as_ref()
+                    .map(|sets| sets.join(" + ").to_ascii_uppercase()),
+            };
+        }
     };
     let set = set.map(str::to_ascii_uppercase);
     let name = set.as_deref().and_then(|code| {
@@ -64,7 +74,16 @@ pub fn draft_sets(allowed: impl Fn(CardIndex) -> bool) -> DraftSets {
             .cmp(&a.released)
             .then_with(|| a.name.cmp(&b.name))
     });
+    let mut products = Vec::new();
+    let count = sets.iter().filter(|set| set.full_size()).count();
+    if count > 0 {
+        products.push(ProductKind::Sealed);
+    }
+    if count >= 3 {
+        products.push(ProductKind::Chaos);
+    }
     DraftSets {
+        products,
         sets,
         ..DraftSets::default()
     }

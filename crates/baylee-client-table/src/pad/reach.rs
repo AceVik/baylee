@@ -801,6 +801,8 @@ struct Click<'w, 's> {
     commands: Commands<'w, 's>,
     windows: Query<'w, 's, (Entity, &'static Window), With<PrimaryWindow>>,
     clicks: MessageWriter<'w, PointerClick>,
+    switches: Query<'w, 's, (), With<crate::hud::ShelfSwitch>>,
+    presses: MessageWriter<'w, PointerPress>,
 }
 
 impl Click<'_, '_> {
@@ -819,16 +821,20 @@ impl Click<'_, '_> {
             },
         );
         let hit = HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
-        // The press for the buttons that note who holds them, and only for
-        // them: its message would begin a drag. Their hold is gone again with
-        // this frame, since no pointer is down.
-        self.commands.trigger(PointerPress {
+        // Most controls need only the observer. Sending a press to the
+        // board would begin a drag. Shelf switches read the press itself
+        // before any automatic pass on this frame.
+        let press = PointerPress {
             entity: control,
             pointer: pointer.clone(),
             button: PointerButton::Primary,
             hit: hit.clone(),
             count: 1,
-        });
+        };
+        if self.switches.contains(control) {
+            self.presses.write(press.clone());
+        }
+        self.commands.trigger(press);
         let click = PointerClick {
             entity: control,
             pointer,
@@ -846,6 +852,7 @@ pub(super) fn install(app: &mut App) {
     app.init_resource::<Reached>()
         .init_resource::<Went>()
         .add_message::<Reach>()
+        .add_message::<PointerPress>()
         .add_message::<PointerClick>()
         .add_message::<ListScrolled>()
         .add_systems(

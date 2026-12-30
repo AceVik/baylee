@@ -218,14 +218,14 @@ impl GameType {
     /// The seat and combination rules for this type.
     #[must_use]
     pub const fn rules(self) -> GameTypeRules {
-        use SameDeck::{Any, CommanderOnly};
+        use SameDeck::Any;
         let (seats, planechase, same_deck, commander) = match self {
             Self::Duel => (2..=2, true, Any, true),
             Self::FreeForAll => (3..=8, true, Any, true),
             Self::Teams | Self::HiddenTeams => (2..=8, true, Any, true),
-            Self::TwoHeadedGiant => (4..=4, true, CommanderOnly, true),
-            Self::Star => (5..=5, false, Any, true),
-            Self::Traitor => (4..=8, false, Any, true),
+            Self::TwoHeadedGiant => (4..=4, true, Any, true),
+            Self::Star => (5..=5, true, Any, true),
+            Self::Traitor => (4..=8, true, Any, true),
             Self::Emperor => (6..=6, false, Any, true),
             Self::Archenemy => (3..=4, false, Any, false),
         };

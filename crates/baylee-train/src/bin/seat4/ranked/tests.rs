@@ -106,6 +106,7 @@ fn table() -> Vec<u8> {
         })
         .collect();
     frame(v1::envelope::Msg::GameStatic(v1::GameStaticMsg {
+        shared_list: None,
         game_id: game.game_id.clone(),
         view_version: game.view_version,
         statics: baylee_core::wire::encode(&game),

@@ -130,6 +130,7 @@ fn table_of(seats: u8) -> Vec<u8> {
         })
         .collect();
     frame(v1::envelope::Msg::GameStatic(v1::GameStaticMsg {
+        shared_list: None,
         game_id: game.game_id.clone(),
         view_version: game.view_version,
         statics: baylee_core::wire::encode(&game),
@@ -274,6 +275,7 @@ fn star_and_traitor_delegate_every_live_decision_to_the_house() {
         seat.hear(&table_of(5)).unwrap();
         let mut view = ViewBuilder::new(5).build();
         view.table = Some(baylee_view::TableFacts {
+            final_traitor: None,
             game_type: kind,
             roles: (kind == GameType::Traitor).then_some(TraitorTable {
                 baron: PlayerId::new(1),

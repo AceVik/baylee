@@ -21,7 +21,9 @@ use crate::automation::{PhaseOrders, RAIL_ROWS, RailRow, RailSide};
 use crate::i18n::Phrase;
 use std::collections::BTreeMap;
 
+mod dice;
 mod motion;
+pub use dice::{CoinMaterial, DiceMaterial, DicePrefs, DiceThrows};
 pub use motion::MotionSpeed;
 
 /// Everything a player can ask the client to do with one keystroke.
@@ -177,11 +179,13 @@ pub enum Action {
     AutoPassStack,
     /// Take the planar die offer on the plane's plate.
     RollPlanarDie,
+    /// Stop at reveal offers in this game. Only the binding is a preference.
+    KeepRevealReady,
 }
 
 impl Action {
     /// Every action, in the order a settings screen should list them.
-    pub const ALL: [Self; 59] = [
+    pub const ALL: [Self; 60] = [
         Self::Primary,
         Self::Confirm,
         Self::ConfirmTargetBatch,
@@ -216,6 +220,7 @@ impl Action {
         Self::HoldForTurn,
         Self::AutoPassTurns,
         Self::AutoPassStack,
+        Self::KeepRevealReady,
         Self::MulliganKeep,
         Self::MulliganTake,
         Self::AnswerYes,
@@ -311,6 +316,7 @@ impl Action {
             Self::Remember => Phrase::RecallChip,
             Self::AutoPassTurns => Phrase::AutoPassTurnsSwitch,
             Self::AutoPassStack => Phrase::AutoPassStackSwitch,
+            Self::KeepRevealReady => Phrase::KeepRevealReady,
         }
     }
 
@@ -353,7 +359,8 @@ impl Action {
             | Self::HoldForStack
             | Self::HoldForTurn
             | Self::AutoPassTurns
-            | Self::AutoPassStack => Phrase::GroupPhases,
+            | Self::AutoPassStack
+            | Self::KeepRevealReady => Phrase::GroupPhases,
             Self::MulliganKeep
             | Self::MulliganTake
             | Self::AnswerYes
@@ -697,6 +704,7 @@ impl Keymap {
         bind(Action::Friends, Vec::new());
         bind(Action::AutoPassTurns, Vec::new());
         bind(Action::AutoPassStack, Vec::new());
+        bind(Action::KeepRevealReady, Vec::new());
         Self { bindings }
     }
 
@@ -753,6 +761,7 @@ impl Keymap {
         map.bindings.remove(&Action::PayLife);
         map.bindings.remove(&Action::AutoPassTurns);
         map.bindings.remove(&Action::AutoPassStack);
+        map.bindings.remove(&Action::KeepRevealReady);
         map
     }
 
@@ -1073,6 +1082,10 @@ pub struct Preferences {
     pub reduce_motion: bool,
     /// Pace of visual movement. Never changes the game clock or a player's deadlines.
     pub motion_speed: MotionSpeed,
+    /// How the player's own dice look and how throws are shown. With the
+    /// account like the pace above: they are the player's dice, wherever
+    /// they sit down.
+    pub dice: DicePrefs,
     /// What is drawn behind the table.
     ///
     /// Weather, not rules: see [`crate::sky`] for why a client may decide
@@ -1745,12 +1758,13 @@ mod tests {
     #[test]
     fn the_standard_keymap_binds_every_action_exactly_once() {
         let map = Keymap::standard();
-        // The friends drawer and the shelf's two switches are pointer-first:
+        // The friends drawer and the shelf's switches are pointer-first:
         // they ship with a row and no key (the player may bind one).
         let keyless = [
             Action::Friends,
             Action::AutoPassTurns,
             Action::AutoPassStack,
+            Action::KeepRevealReady,
         ];
         for action in keyless {
             assert!(map.bindings.contains_key(&action), "{action:?} has no row");

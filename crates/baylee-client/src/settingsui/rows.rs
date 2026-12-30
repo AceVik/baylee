@@ -63,12 +63,22 @@ pub(crate) fn item(id: &'static str, i: usize) -> Stop {
 /// Whether `row`'s controls answer here. What the account keeps waits for a
 /// sign-in, but the sorted triggers are learned offline too, and what is
 /// learned must be something a player can empty. Motion reduction is
-/// accessibility and cannot require network admission.
+/// accessibility and cannot require network admission, and the dice are
+/// thrown at an offline table too.
 #[must_use]
 pub(crate) fn row_answers(row: Row, signed_in: bool) -> bool {
     settings_map::of(row).scope != Scope::Account
         || signed_in
-        || matches!(row, Row::TriggerOrder | Row::HoldStill | Row::MotionSpeed)
+        || row == Row::TriggerOrder
+        || kept_here_too(row)
+}
+
+/// The account's rows that are kept on this device until somebody signs in.
+const fn kept_here_too(row: Row) -> bool {
+    matches!(
+        row,
+        Row::HoldStill | Row::MotionSpeed | Row::Dice | Row::Coin | Row::DiceThrows
+    )
 }
 
 impl Out<'_, '_, '_> {
@@ -103,9 +113,9 @@ impl Out<'_, '_, '_> {
             (Row::OnWebsite, _) if !crate::account::SESSIONS => Phrase::HelpOnWebsiteBrowser,
             _ => def.help,
         };
-        // Accessibility remains adjustable before admission to a gateway.
+        // These remain adjustable before admission to a gateway.
         // Until then preferences are kept by the existing local prefs store.
-        let scope = if matches!(row, Row::HoldStill | Row::MotionSpeed) && !self.signed_in {
+        let scope = if kept_here_too(row) && !self.signed_in {
             Scope::Device
         } else {
             def.scope

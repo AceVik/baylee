@@ -3,8 +3,11 @@
 In Star and Traitor each prompt lists the seat's current opponents.
 Star marks neighbours as neutral. Traitor gives the model its own card,
 the Baron, the truce and any public reveal. At instant speed the menu
-offers the hidden Traitor one answer per eligible play. The chosen answer
-reveals the card and takes its action together. Neither the bridge nor
+offers the hidden Traitor one answer per eligible play. A reveal alone
+never wakes the model. The same stops, plans and `until` apply to every
+face-down seat. A planar roll, even one that costs mana, counts as a
+play. When the model is asked, the reveal stays on its menu. The chosen
+answer reveals the card and takes its action together. Neither the bridge nor
 the engine shares reasoning at a Traitor table, even in a debug build.
 
 The seat bridge (`baylee-seat join`, `crates/baylee-seat`) sits at a table
@@ -1702,6 +1705,13 @@ with `--profile <name>` instead of `--mind`, from the same file and under
 the same caps (`BAYLEE_SEAT_CONFIG` passes through).
 
 ## Deck building
+
+For an already seated Sealed player, `Lobby::build_sealed` reads that
+session's deal and asks the model for its main deck. Each pool starts a
+fresh conversation. The prompt explains that all six boosters belong to
+that player, counts the copies and lists the five unlimited basic lands.
+The seat checks the answer against the pool before sending it to the same
+room. The draft's usual deadline and house suggestion still apply.
 
 For a live model's `deck build` and `deck improve`, pass `--ranked-account Name#tag`.
 The tool reads the AI's current public player league for this format from

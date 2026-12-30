@@ -29,6 +29,7 @@ impl Tables {
             state: TableState::Gathering,
             chairs: vec![Chair::default(); usize::from(chairs)],
             setup: RoomSetup::default(),
+            shared_host: None,
             places: SeatLayout::default(),
             team_names: TeamNames::default(),
             last_deck: 0,
@@ -88,6 +89,7 @@ impl Tables {
             setup.two_headed_giant,
             table.chairs.iter_mut().map(|chair| &mut chair.team),
         );
+        table.shared_host = setup.modes.same_deck.then_some(lead);
         table.setup = setup;
         table.places.locked &= u8::MAX >> (CHAIRS - chairs);
         table.changed(lead, out);
@@ -114,6 +116,9 @@ impl Tables {
             return Err(Refusal::Taken);
         }
         if AIProfile::named(&level).is_none() {
+            return Err(Refusal::Setup);
+        }
+        if table.setup.modes.same_deck && deck.is_some() {
             return Err(Refusal::Setup);
         }
         if deck.as_ref().is_some_and(|deck| deck.measured().is_err()) {
@@ -232,7 +237,7 @@ impl Tables {
             .iter()
             .map(|chair| {
                 Some(Seated {
-                    deck: chair.deck_number()?,
+                    deck: table.shared_chair().unwrap_or(chair).deck_number()?,
                     player: chair.player(&name)?,
                     team: chair.team,
                 })

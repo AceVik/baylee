@@ -119,6 +119,20 @@ const SORT_GAIN: f32 = 400_000.0;
 const SLAB_MARGIN: f32 = tabletop::RAIL_WIDTH + 1.0;
 const _: () = assert!(SLAB_MARGIN < AIR);
 
+/// The corners of the felt inside the rail, one after the other: where
+/// something can lie on the table.
+#[must_use]
+pub fn felt(layout: &TableLayout) -> Option<[Vec2; 4]> {
+    let (min, max) = layout.extent()?;
+    let half = min.abs().max(max.abs()) + SLAB_MARGIN - tabletop::RAIL_WIDTH;
+    Some([
+        Vec2::new(-half.x, -half.y),
+        Vec2::new(half.x, -half.y),
+        half,
+        Vec2::new(-half.x, half.y),
+    ])
+}
+
 /// How thick the slab is, in table units — near enough one card width.
 ///
 /// A card at this scale is a twentieth of this, and that ratio is roughly

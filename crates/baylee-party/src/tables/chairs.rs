@@ -88,6 +88,15 @@ impl Chair {
         self.held.is_some() && self.waits.is_none()
     }
 
+    pub fn shared_list(&self) -> Option<baylee_core::deckrow::SharedDeck> {
+        let sent = &self.held.as_ref()?.sent;
+        Some(baylee_core::deckrow::SharedDeck::from_rows(
+            &sent.cards,
+            &sent.sideboard,
+            &sent.commanders,
+        ))
+    }
+
     pub fn deck_number(&self) -> Option<u32> {
         self.held.as_ref().map(|held| held.deck)
     }

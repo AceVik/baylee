@@ -4431,7 +4431,7 @@ administrator sees"). They see no chat, and nothing they send is read.
 
 ### What the administrator sees
 
-Every hand, every library in its order from the top, the sideboards where a
+Every dealt role in Traitor, every hand, every library in its order from the top, the sideboards where a
 game has them, the face of every permanent and exiled card that lies face
 down, and which seat is being asked right now and for how long. It is the one
 exception to "hidden information is unrepresentable in a view", and it is an
@@ -4468,15 +4468,18 @@ any of it (`docs/architecture.md` §"The one exception").
   everybody else (`deliver`), and counts in no game's traffic. `unseen_joined`
   starts the stream again with a whole frame.
 - **Gateway to socket.** The envelope holds an `AdministratorTable { layout,
-  frame }`. The gateway keeps it on a channel only these sockets listen to, in
+  frame }`. Layout 2 carries each seat's role beside its number. A reader
+  refuses a different layout before decoding. The gateway keeps it on a channel only these sockets listen to, in
   a type only their code can open (`routes/watch/hidden.rs`), and asks before
   every frame whether the right still stands and the administrator has no chair
   in the game. A frame for a seat or for the spectators that is one of these is
   dropped and logged without a card.
 - **`frame`** is an `AdministratorFrame` of `baylee-view`
   (`administrator.rs`), postcard as every view is, in the layout `layout`
-  names (`ADMINISTRATOR_VERSION`, apart from the views' own). The first is
-  whole; those after it carry the zones that changed. A client that misses one
+  names (`ADMINISTRATOR_VERSION`, apart from the views' own). Layout 2
+  pairs each seat with its dealt role where there is one. The first frame
+  is whole. Later frames carry changed piles and any change to the roster
+  or deal. A client that misses one
   opens a new socket, and one that does not know the layout shows the
   spectator's table and says so. The frame brings the printings of the cards
   in it, since the public print table holds only what the public has seen.
@@ -7614,12 +7617,25 @@ externally tagged object, for example
 
 | Command | Accepted fields and effect |
 |---|---|
-| `Create` | `name`, `seats` (2, 4, 6 or 8), `source` and optionally `password`. The gateway validates and shuffles independently before publishing the table. |
+| `Create` | `name`, `seats` (2 through 8 for Sealed, otherwise 2, 4, 6 or 8), `source` and optionally `password`. The gateway validates and shuffles independently before publishing the table. |
 | `Join` | `id` and optionally `password` or `invite`. Take a free seat in a waiting draft. |
 | `Start` | `id`. Only the host can start. The house fills empty chairs. |
 | `Leave` | `id`. A waiting host hands the table to the next player. After dealing the house takes the chair for the remainder of the draft. Leaving a draft does not concede a running duel. |
 | `Act` | `id`, `action`. Send `{"Pick":{"round":1,"pick":1,"index":0}}` with the current one-based booster and pick and zero-based card position. During construction send `{"Submit":{"main":[…]}}` with one card index per copy, or `"AutoBuild"` to register the suggestion. |
 | `Play` | `id`, `round` from the current pairing. Both people must accept. A house opponent plays immediately. |
+
+Only offer `Sealed` and `Chaos` where `GET /lobby/draft/sets` names them
+in `products`. Neither is available if that field is absent. Both use
+complete sets with full-size boosters (at least twelve cards).
+`Sealed` takes one `set`. Each chair receives its six boosters directly
+in its private pool and starts in `Building` with an empty pack and pick
+zero. An odd pod has as many rounds as chairs. Each chair skips one round
+with no opponent and no result. In standings this is a skipped match with
+the number of chairs as its opponent index.
+`Chaos` takes `sets`, three distinct codes in opening order. Omit it or
+send null for a server draw without replacement. The room's product names
+the three codes. Each round deals the same set to every chair. This leaves
+the six small boosters of `Edition` code `CHAOS` unchanged.
 
 `Baylee` takes an optional set code and `Cube` takes `cards`, English names
 or counted rows, 45 copies per seat minimum and 1,000 copies maximum.
@@ -8512,8 +8528,8 @@ specialized rules. Both omit the field when unset. For an ordinary game,
 `GameType::resolve` reads the existing chair count, team assignments and
 `two_headed_giant` flag. `GameType::rules` in core gives the seat counts
 and compatible modes and decks. A type's public settings belong to that
-type. A secret assignment has no field here or in a view, including an
-administrator's view.
+type. A secret assignment has no field in the preset. The administrator's
+separate envelope carries every role while the game is live.
 
 The engine accepts `"game_type":"Star"` for five individual seats. Only
 the two opposite seats are opponents. Several survivors can win at once
@@ -8528,8 +8544,10 @@ View 120 extends the same frames and patches as Planechase. A specialized
 table carries `table` with its type, winners and, for Traitor, the Baron,
 rounds of truce left, the revealed Traitor (if any) and whether life is
 shared. Only the live player's projection has `my_role`. Watching,
-administrator access and replay perspectives never grant it. Ordinary
-frames keep their existing encoding.
+administrator access and replay perspectives never grant it. Only once
+`game_end` is set does `table.final_traitor` name the dealt Traitor to
+everyone. Together with the Baron this identifies every role, including
+in the last replay frame. Ordinary frames keep their existing encoding.
 
 `GET /info` lists `game_types`. After creating a casual room, configure
 its setup. Send `X-Baylee-Game-Types: Star,Traitor` on room requests and
@@ -8544,13 +8562,27 @@ ordinary-only.
 ### Table modes
 
 `RoomSetup.modes` is what a host switched on beside the game type.
-Ordinary games, including Two-Headed Giant, allow both modes together.
-Star allows five lands alone. A table without modes omits the field.
+The switches can be combined wherever the game type allows them: every
+hosted type, including Two-Headed Giant, Star and Traitor, allows all of
+them. A table without modes omits the field.
 
 | Field | Mode |
 | --- | --- |
 | `planechase.sets` | [Planechase](planechase.md) with one planar deck for the table, shuffled from the planes of these sets: at least one, each once. `First2009` is the one there is. |
 | `five_lands` | Each player starts with one of each basic land on the battlefield, apart from their deck. |
+| `same_deck` | Each player shuffles a separate copy of the host's list. |
+
+Same deck works with any supported game type and its other modes. In
+the waiting room only the host chooses a deck. Seated players receive
+`shared_deck` with the main rows, commander names and sideboard, stripped
+of notes and without collection or folder data. Changing that choice
+clears readiness. On succession the new host must choose again. A rematch
+keeps the shared list everyone saw, even if the host edited the saved deck.
+Each seat keeps its own sleeve and playmat.
+Each seat's whole `GameStaticMsg` includes `shared_list`, the registered
+card indices in the three zones before shuffling, so a bridge also knows
+the list on reconnect. Other games omit it. No shuffle seed or library
+order is sent.
 
 - **Which switches to offer.** `GET /info` gives `table_modes` in the same
   shape as `setup.modes`, with all supported switches on and all supported

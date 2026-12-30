@@ -2154,6 +2154,7 @@ dependencies = [
  "baylee-client-mcp",
  "baylee-client-table",
  "baylee-core",
+ "baylee-dice",
  "baylee-engine",
  "baylee-engine-local",
  "baylee-engine-table",
@@ -2355,6 +2356,15 @@ dependencies = [
  "tokio-tungstenite 0.30.0",
  "ureq",
  "uuid",
+]
+
+[[package]]
+name = "baylee-dice"
+version = "0.5.4-beta.o1"
+dependencies = [
+ "bevy",
+ "glam",
+ "swash",
 ]
 
 [[package]]
@@ -3131,8 +3141,10 @@ dependencies = [
  "ab_glyph",
  "anyhow",
  "baylee-client-core",
+ "baylee-dice",
  "bevy_asset",
  "bevy_shader",
+ "glam",
  "half",
  "image",
  "naga",

@@ -12,9 +12,20 @@ pub struct TableFacts {
     pub roles: Option<TraitorTable>,
     /// Empty until a side wins. A draw has no winners.
     pub winners: SeatSet,
+    /// The dealt Traitor, public at game end even after a draw or an early
+    /// departure. This does not turn the card up during play or change sides.
+    pub final_traitor: Option<PlayerId>,
 }
 
 impl TableFacts {
+    /// Every seat's card is public once the game ends.
+    #[must_use]
+    pub fn role(self, seat: PlayerId) -> Option<baylee_core::preset::Role> {
+        let mut roles = self.roles?;
+        roles.revealed = roles.revealed.or(self.final_traitor);
+        roles.role(seat)
+    }
+
     /// Rules opponents. A neutral seat in Star has no teammate privileges.
     #[must_use]
     pub fn opponents(self, a: PlayerId, b: PlayerId) -> bool {

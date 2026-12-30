@@ -269,6 +269,12 @@ pub enum Row {
     HoldStill,
     /// How quickly the cards and camera travel.
     MotionSpeed,
+    /// What the player's own dice are made of.
+    Dice,
+    /// What the player's own coin is made of.
+    Coin,
+    /// Whether throws are shown, and how long.
+    DiceThrows,
     /// The account's sky.
     Sky,
     // Audio
@@ -560,6 +566,15 @@ pub const ROWS: &[RowDef] = &[
         P::HelpMotionSpeed,
     ),
     def(Row::Sky, S::Graphics, A, P::Sky, P::HelpSky),
+    def(Row::Dice, S::Graphics, A, P::RowDice, P::HelpDice),
+    def(Row::Coin, S::Graphics, A, P::RowCoin, P::HelpCoin),
+    def(
+        Row::DiceThrows,
+        S::Graphics,
+        A,
+        P::RowDiceThrows,
+        P::HelpDiceThrows,
+    ),
     def(
         Row::MuteAudio,
         S::Audio,

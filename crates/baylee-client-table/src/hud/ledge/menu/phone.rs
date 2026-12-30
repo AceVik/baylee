@@ -8,7 +8,6 @@ use crate::hud::{ButtonWeight, MenuAction, MenuButton, UiFonts};
 use crate::shellkit::phone;
 use crate::ui_button::UiButton;
 use baylee_client_core::i18n::{Lang, Phrase};
-use baylee_client_core::prefs::AutoRule;
 use baylee_client_core::social::ChatPhrase;
 use bevy::prelude::*;
 
@@ -23,6 +22,7 @@ const PAGE: f32 = 520.0;
 pub struct Tools {
     /// Whether each standing order holds, in the order of [`SWITCHES`].
     orders: Option<[bool; 2]>,
+    reveal: Option<bool>,
     /// How much of the chat is unread; `None` where there is no chat.
     unread: Option<u32>,
     /// Whether the house's own log has anything in it.
@@ -40,6 +40,7 @@ impl Tools {
             .map(crate::prefs::Prefs::auto);
         Self {
             orders: orders.map(|orders| SWITCHES.map(|rule| rule.get(orders))),
+            reveal: duel.reveal_switch(),
             unread: news.filter(|news| news.door).map(|news| news.unread),
             ai_log: duel.ai_log_heard,
         }
@@ -137,12 +138,27 @@ pub(super) fn rows(
         door(&label, MenuAction::ToggleAiLog);
     }
     for (rule, on) in SWITCHES.into_iter().zip(tools.orders.into_iter().flatten()) {
-        rows.push((Place::Orders, order(commands, fonts, lang, rule, on)));
+        rows.push((
+            Place::Orders,
+            order(commands, fonts, lang, ShelfSwitch::Order(rule), on),
+        ));
+    }
+    if let Some(on) = tools.reveal {
+        rows.push((
+            Place::Orders,
+            order(commands, fonts, lang, ShelfSwitch::KeepRevealReady, on),
+        ));
     }
 }
 
 /// A standing order's row, which says whether it holds.
-fn order(commands: &mut Commands, fonts: &UiFonts, lang: Lang, rule: AutoRule, on: bool) -> Entity {
+fn order(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    rule: ShelfSwitch,
+    on: bool,
+) -> Entity {
     let state = if on {
         Phrase::SwitchOn
     } else {
@@ -151,9 +167,7 @@ fn order(commands: &mut Commands, fonts: &UiFonts, lang: Lang, rule: AutoRule, o
     let label = format!("{}: {}", switches::name(rule).text(lang), state.text(lang));
     let row = answer(commands, fonts, &label, ButtonWeight::Secondary, None);
     let words = switches::words(lang, rule, on, None);
-    commands
-        .entity(row)
-        .insert((UiButton, ShelfSwitch(rule), words));
+    commands.entity(row).insert((UiButton, rule, words));
     row
 }
 
@@ -165,7 +179,11 @@ mod tests {
     #[test]
     fn an_order_in_the_menu_says_whether_it_holds() {
         let mut world = World::new();
-        for rule in SWITCHES {
+        for rule in SWITCHES
+            .into_iter()
+            .map(ShelfSwitch::Order)
+            .chain([ShelfSwitch::KeepRevealReady])
+        {
             for on in [true, false] {
                 let fonts = UiFonts::default();
                 let row = order(&mut world.commands(), &fonts, Lang::En, rule, on);
@@ -173,7 +191,7 @@ mod tests {
                 let spoken = world.get::<AccessibilityNode>(row).expect("it speaks");
                 assert_eq!(spoken.role(), accesskit::Role::Switch);
                 assert_eq!(spoken.toggled(), Some(accesskit::Toggled::from(on)));
-                assert_eq!(world.get::<ShelfSwitch>(row), Some(&ShelfSwitch(rule)));
+                assert_eq!(world.get::<ShelfSwitch>(row), Some(&rule));
                 let hint = world.get::<crate::hud::Hint>(row).expect("a hold tells");
                 assert!(hint.0.contains(switches::name(rule).text(Lang::En)));
             }

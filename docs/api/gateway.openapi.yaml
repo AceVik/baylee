@@ -15298,6 +15298,8 @@ components:
           - Booster
           - Edition
           - Cube
+          - Sealed
+          - Chaos
           description: How the packs are made. Read an unknown value as another kind.
         set:
           type:
@@ -15442,11 +15444,9 @@ components:
           description: Identifier of the waiting or active draft.
     DraftSeatCount:
       type: integer
-      enum:
-      - 2
-      - 4
-      - 6
-      - 8
+      minimum: 2
+      maximum: 8
+      description: Only Sealed permits an odd number of seats.
     DraftSet:
       type: object
       required:
@@ -15529,6 +15529,14 @@ components:
       - pick_seconds
       - build_seconds
       properties:
+        products:
+          type: array
+          description: Additional products offered. None when absent.
+          items:
+            type: string
+            enum:
+            - Sealed
+            - Chaos
         pick_seconds:
           type: integer
           description: The whole time of one pick.
@@ -15566,6 +15574,33 @@ components:
             set:
               type: string
               description: DRK or FEM or a CHAOS mix of three boosters each.
+        Sealed:
+          description: Six full-size boosters of a complete set per chair. Build immediately.
+          type: object
+          required:
+          - set
+          additionalProperties: false
+          properties:
+            set:
+              type: string
+              maxLength: 5
+        Chaos:
+          description: >-
+            One pack each of three distinct complete sets in order. The server draws the
+            sets when omitted.
+          type: object
+          additionalProperties: false
+          properties:
+            sets:
+              type:
+              - array
+              - "null"
+              minItems: 3
+              maxItems: 3
+              uniqueItems: true
+              items:
+                type: string
+                maxLength: 5
         Booster:
           description: >-
             The boosters a complete set was sold in. DraftSets says how many each chair
@@ -15742,8 +15777,9 @@ components:
           description: Total boosters per chair.
         pick:
           type: integer
-          minimum: 1
+          minimum: 0
           maximum: 20
+          description: Zero for Sealed.
         phase:
           type: string
           enum:
@@ -15765,8 +15801,8 @@ components:
             $ref: "#/components/schemas/DraftCard"
         pool:
           type: array
-          maxItems: 60
-          description: Your own picks in order.
+          maxItems: 120
+          description: Your own picks in order or the contents of your six Sealed packs.
           items:
             $ref: "#/components/schemas/DraftCard"
         main:
@@ -18431,6 +18467,9 @@ components:
     LobbyTable:
       type: object
       properties:
+        shared_deck:
+          $ref: "#/components/schemas/SharedDeck"
+          description: The list for seated players at a Same deck table.
         team_names:
           $ref: "#/components/schemas/TeamNames"
           description: Team labels and revision for a participant in an ordinary room.
@@ -23401,6 +23440,29 @@ components:
       required:
       - stored
       description: What `PUT /settings` answers.
+    SharedDeck:
+      type: object
+      properties:
+        cards:
+          type: array
+          items:
+            type: string
+          description: Main deck, including the rows chosen as commanders.
+        sideboard:
+          type: array
+          items:
+            type: string
+          description: Cards outside the main deck.
+        commanders:
+          type: array
+          items:
+            type: string
+          description: Leaders by name.
+      required:
+      - cards
+      - sideboard
+      - commanders
+      description: The host's card rows without private notes or identifiers.
     SharedDeckRow:
       type: object
       properties:
@@ -23966,6 +24028,9 @@ components:
           description: >-
             Every player starts with one Plains, Island, Swamp, Mountain and Forest on the
             battlefield, apart from their deck.
+        same_deck:
+          type: boolean
+          description: Each chair plays its own copy of the host's public list.
       description: >-
         Modes a table plays beside its game type. Every one may be left out, and one
         the gateway does not know is left out of its answer.

@@ -667,6 +667,7 @@ pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> 
             GameType::Star
         },
         roles,
+        final_traitor: state.final_traitor(),
         winners: state
             .players
             .iter()

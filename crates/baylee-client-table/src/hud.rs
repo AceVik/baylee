@@ -1950,6 +1950,7 @@ pub use ledge::{
 pub(crate) use ledge::{PHONE_DOORS, PHONE_FLOOR};
 pub use ledge::{Weight as ButtonWeight, answer_sized};
 pub use lostbanner::{place_lost_banner, spawn_lost_banner, tick_lost_banner};
+pub(crate) use overlay::PreviewBounds;
 pub use overlay::answer_button;
 #[cfg(test)]
 pub(crate) use overlay::lit_by_the_question;

@@ -110,6 +110,7 @@ mod tests {
     fn hands(cards: u32) -> AdministratorView {
         AdministratorView {
             seats: vec![HiddenSeat {
+                role: None,
                 player: PlayerId::new(0),
                 hand: (0..cards)
                     .map(|n| HiddenCard {

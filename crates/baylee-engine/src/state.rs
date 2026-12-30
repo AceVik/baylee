@@ -999,9 +999,9 @@ pub struct GameState {
     /// Active goad designations on battlefield permanents until the goading
     /// player's next turn (CR 701.15a–d).
     pub goaded: per_turn::PerTurnVec<crate::combat::GoadEntry>,
-    /// The game as an effect ended it: "you win the game" (CR 104.2b) or
-    /// "the game is a draw" (CR 104.4c). The game ends at once (CR 104.1):
-    /// the engine reads this before anything else when it next looks.
+    /// An ending by effect (CR 104.2b, 104.4c) or by the table's own rules.
+    /// The engine reads it before anything else (CR 104.1). Traitor also
+    /// records the driver's final draw here for the public deal.
     pub game_end: Option<crate::win::GameResult>,
     /// The day/night designation (CR 732), if the game has one yet.
     pub day_night: Option<DayNight>,

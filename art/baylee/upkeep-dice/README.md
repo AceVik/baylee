@@ -16,7 +16,7 @@ so their outlines are approximations. The same marks fit both dice.
 
 The opposite triangles in this table all read point up. The client preserves
 the small offsets on each face and the order around the edges. See
-[model.rs](../../../crates/baylee-client-table/src/upkeep_dice/model.rs)
+`upkeep` in [marks.rs](../../../crates/baylee-dice/src/marks.rs)
 for the local axes and the neighbour test.
 
 ## Shape and finish
@@ -35,7 +35,7 @@ above the pole and d its distance to the pole at (−0.007531, −0.951084,
 The contact solver and rendering share this rounded profile.
 
 Follow the [font instructions](font/README.md) to regenerate the TrueType
-file from the SVG. Both the HUD and the mesh read that font. The renderer
+file from the SVG. Both the HUD and the dice read that font. The renderer
 builds a distance field from its contours, offsets the ink below the surface
 and lights the cut edges in the fragment shader. No colour, lighting or
 pattern is baked into the font. The body and ink colours can be set separately

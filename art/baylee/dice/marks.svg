@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="512" fill="currentColor"
+     stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 2048 512">
+  <!-- The marks of the coin and of the planar die, drawn for Baylee. Each
+       named group occupies a 512-unit square with a bearing of at least 20.
+       A coin shows a sun when the flip was won, mostly filled, and a broken
+       star in an open ring when it was lost, mostly bare, so the two are told
+       apart by how bright they are before they are read. The planar die has a
+       door with a road through it (walk to another plane) and a stone that
+       has split (chaos). Neither follows the printed symbols; docs/legal.md
+       says why. -->
+  <g id="won">
+    <path fill-rule="evenodd" d="M256 96A160 160 0 1 1 256 416A160 160 0 1 1 256 96ZM256 134 288 218 378 222 307 279 331 366 256 316 181 366 205 279 134 222 224 218Z"/>
+    <path d="M431 237 488 245 488 267 431 275Z M423 310 454 330 449 344 413 336Z M393 366 427 412 412 427 366 393Z M336 413 344 449 330 454 310 423Z M275 431 267 488 245 488 237 431Z M202 423 182 454 168 449 176 413Z M146 393 100 427 85 412 119 366Z M99 336 63 344 58 330 89 310Z M81 275 24 267 24 245 81 237Z M89 202 58 182 63 168 99 176Z M119 146 85 100 100 85 146 119Z M176 99 168 63 182 58 202 89Z M237 81 245 24 267 24 275 81Z M310 89 330 58 344 63 336 99Z M366 119 412 85 427 100 393 146Z M413 176 449 168 454 182 423 202Z"/>
+  </g>
+  <g id="lost" transform="translate(512 0)">
+    <path fill="none" stroke="currentColor" stroke-width="20" d="M300 52A208 208 0 0 1 340 446M212 460A208 208 0 0 1 172 66"/>
+    <path d="M198 227 94 245 183 301 168 405 226 357 212 312 269 236 209 179Z"/>
+    <path d="M264 323 343 392 330 288 420 234 317 214 293 111 266 160 309 231 234 289 236 336Z"/>
+  </g>
+  <g id="planeswalk" transform="translate(1024 0)">
+    <path fill="none" stroke="currentColor" stroke-width="44" d="M96 452V236A160 160 0 0 1 416 236V452"/>
+    <path d="M256 150A44 44 0 1 1 256 238A44 44 0 1 1 256 150Z"/>
+    <path d="M244 272H268C262 300 330 316 324 352C318 388 292 404 336 474H176C150 408 254 392 262 354C268 324 236 304 244 272Z"/>
+  </g>
+  <g id="chaos" transform="translate(1536 0)">
+    <path d="M411 149 224 29 50 227 83 293 167 253 205 293 269 185 315 228 409 175Z"/>
+    <path d="M150 448 399 428 447 239 346 274 308 225 226 320 196 273 106 299Z"/>
+    <path d="M462 226 492 262 452 290Z M44 330 76 358 34 384Z M414 74 448 66 440 110Z"/>
+  </g>
+</svg>

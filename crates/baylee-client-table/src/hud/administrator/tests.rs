@@ -53,6 +53,7 @@ pub(crate) fn told(seats: u8, hand: u32, first: u32) -> Told {
                 .collect()
         };
         HiddenSeat {
+            role: None,
             player: PlayerId::new(seat),
             hand: cards(0, count, "Held"),
             library: cards(100, 99, "Drawn"),

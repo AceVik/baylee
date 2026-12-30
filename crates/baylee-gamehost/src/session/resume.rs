@@ -293,6 +293,44 @@ mod tests {
     }
 
     #[test]
+    fn same_deck_restores_the_public_list_without_changing_the_shuffle() {
+        use baylee_protocol::v1::envelope::Msg;
+
+        let mut preset = table(11);
+        preset.house_rules.modes.same_deck = true;
+        assert!(
+            preset.validate().is_err(),
+            "these seats brought different decks"
+        );
+        let first = preset.seats[0].clone();
+        preset.seats[1] = first;
+        let mut live = Session::new_recorded(&preset, record::this_build()).unwrap();
+        live.pump();
+        let bytes = live.take_record();
+        let mut resumed = Session::resume_recorded(&bytes).unwrap();
+        for seat in [PlayerId::new(0), PlayerId::new(1)] {
+            let Some(Msg::GameStatic(frame)) = resumed.game_static_envelope(seat).msg else {
+                panic!("expected game setup")
+            };
+            let list = frame.shared_list.expect("the host's list");
+            let registered = &preset.seats[0];
+            assert!(
+                list.main
+                    .iter()
+                    .copied()
+                    .eq(registered.deck.iter().map(|e| e.card.get()))
+            );
+            assert_eq!(list.commanders.len(), registered.commanders.len());
+            assert_eq!(list.sideboard.len(), registered.sideboard.len());
+            assert_eq!(
+                resumed.observe_view(seat).hand,
+                live.observe_view(seat).hand
+            );
+        }
+        assert_eq!(resumed.snapshot_hash(), live.snapshot_hash());
+    }
+
+    #[test]
     fn a_table_with_modes_resumes_after_a_roll_and_replays_exactly() {
         use crate::replay::{Check, Perspective, Stop, Verify, project};
         use baylee_core::preset::{RoomSetup, TableModes};
@@ -302,7 +340,10 @@ mod tests {
         preset.seats[1].controller = SeatController::Open;
         preset.house_rules.starting_player = Some(0);
         let setup = RoomSetup {
-            modes: TableModes::supported(),
+            modes: TableModes {
+                same_deck: false,
+                ..TableModes::supported()
+            },
             ..RoomSetup::default()
         };
         baylee_cards::decks::apply_room_setup(&mut preset, &setup).unwrap();

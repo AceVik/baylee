@@ -132,8 +132,14 @@ fn packs(page: Page, table: &DraftTable) -> Option<String> {
         .set
         .as_deref()
         .and_then(|code| shelf.get(code))
-        .filter(|_| matches!(product.kind, ProductKind::Booster | ProductKind::Edition));
+        .filter(|_| {
+            matches!(
+                product.kind,
+                ProductKind::Booster | ProductKind::Edition | ProductKind::Sealed
+            )
+        });
     let (packs, size) = match (set, product.kind) {
+        (Some(set), ProductKind::Sealed) => (6, set.size),
         (Some(set), _) => (set.packs, set.size),
         (None, ProductKind::Edition) => (6, 8),
         (None, ProductKind::Baylee | ProductKind::Cube) => (3, 15),

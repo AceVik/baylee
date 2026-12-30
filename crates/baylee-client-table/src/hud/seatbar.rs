@@ -371,7 +371,7 @@ struct SeatStructure {
 }
 
 fn role_card(view: &PlayerView, player: PlayerId) -> Option<baylee_core::preset::Role> {
-    let public = view.table?.roles?.role(player);
+    let public = view.table?.role(player);
     if player == view.seat {
         view.my_role.or(public)
     } else {
@@ -379,8 +379,34 @@ fn role_card(view: &PlayerView, player: PlayerId) -> Option<baylee_core::preset:
     }
 }
 
+/// Read the administrator's extra card only while that view is showing.
+/// The public view remains suitable for the spectator setting.
+fn shown_role(duel: &Duel, player: PlayerId) -> Option<baylee_core::preset::Role> {
+    let view = duel.view.as_ref()?;
+    view.table?.roles?;
+    role_card(view, player).or_else(|| {
+        if duel.watching && duel.sees_as_administrator() {
+            duel.administrator.as_ref()?.shown()?.seat(player)?.role
+        } else {
+            None
+        }
+    })
+}
+
+fn with_role(lang: Lang, display: String, card: Option<baylee_core::preset::Role>) -> String {
+    use baylee_core::preset::Role;
+    let label = match card {
+        Some(Role::Baron) => Phrase::RoleBaron,
+        Some(Role::Peasant) => Phrase::RolePeasant,
+        Some(Role::Traitor) => Phrase::RoleTraitor,
+        None => return display,
+    };
+    format!("{} · {display}", label.text(lang))
+}
+
 impl SeatStructure {
-    fn of(view: &PlayerView, player: PlayerId) -> Option<Self> {
+    fn of(duel: &Duel, player: PlayerId) -> Option<Self> {
+        let view = duel.view.as_ref()?;
         let plate = baylee_client_core::seatplate::SeatPlate::of(view, player)?;
         let mut unlimited_hand = false;
         let mut extra_details = Vec::new();
@@ -406,7 +432,7 @@ impl SeatStructure {
             .collect();
         Some(Self {
             player,
-            card: role_card(view, player),
+            card: shown_role(duel, player),
             flags,
             extra_details,
             emblems,
@@ -610,7 +636,7 @@ pub fn sync_seat_bars(
     let seats: Vec<SeatStructure> = view
         .seats
         .iter()
-        .filter_map(|seat| SeatStructure::of(view, seat.player))
+        .filter_map(|seat| SeatStructure::of(&duel, seat.player))
         .collect();
     let turn_digits = paced_view.turn.to_string().len();
     let fresh = BarRevision {
@@ -727,7 +753,7 @@ pub fn sync_seat_bars(
                 view,
                 duel.display_statics(),
                 seat,
-                role_of(&duel, seat.player),
+                (role_of(&duel, seat.player), shown_role(&duel, seat.player)),
                 duel.ai_sign(seat.player),
                 shelf.presentation() == Density::Pip,
                 &orders,
@@ -746,7 +772,7 @@ pub fn sync_seat_bars(
             view,
             duel.display_statics(),
             seat,
-            role_of(&duel, seat.player),
+            (role_of(&duel, seat.player), shown_role(&duel, seat.player)),
             duel.ai_mark(seat.player),
             shelf,
             &orders,
@@ -767,7 +793,7 @@ fn spawn_bar(
     view: &PlayerView,
     statics: Option<&GameStatic>,
     seat: &SeatView,
-    role: SeatRole,
+    roles: (SeatRole, Option<baylee_core::preset::Role>),
     ai: Option<AiKind>,
     shelf: Shelf,
     orders: &PhaseOrders,
@@ -779,7 +805,6 @@ fn spawn_bar(
     let corner = shelf.corner(designated);
     let size = shelf.box_size(designated);
     let player = seat.player;
-    let roles = (role, role_card(view, player));
     let bar = commands
         .spawn((
             SeatBar {
@@ -1233,17 +1258,7 @@ fn name(
         .filter(|&kind| kind != AiKind::House || role != SeatRole::House)
         .map(crate::aibadge::glyph);
     let display = glyph::mcp_roster_profile(&display).map_or(display, |(_, name)| name);
-    let display = if let Some(card) = card {
-        use baylee_core::preset::Role;
-        let label = match card {
-            Role::Baron => Phrase::RoleBaron,
-            Role::Peasant => Phrase::RolePeasant,
-            Role::Traitor => Phrase::RoleTraitor,
-        };
-        format!("{} · {display}", label.text(lang))
-    } else {
-        display
-    };
+    let display = with_role(lang, display, card);
     let mut node = cell_node(width, height);
     node.justify_content = JustifyContent::FlexStart;
     node.overflow = Overflow::clip_x();

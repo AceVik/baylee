@@ -1231,7 +1231,8 @@ fn nothing_changes_a_life_total_except_the_one_door() {
                 }
                 let writes = [".life = ", ".life += ", ".life -= "]
                     .iter()
-                    .any(|w| line.contains(w));
+                    .any(|w| line.contains(w))
+                    || line.ends_with(".life =");
                 let records = line.contains("record(") && line.contains("LifeChanged {");
                 if writes || records {
                     writers.push(rel.clone());
@@ -1249,8 +1250,17 @@ fn nothing_changes_a_life_total_except_the_one_door() {
     writers.sort();
     assert_eq!(
         writers,
-        // The two lines of `GameState::change_life`: its write and its record.
-        ["state.rs", "state.rs"],
+        [
+            // The two lines of `GameState::change_life`: its write and its
+            // record.
+            "state.rs",
+            "state.rs",
+            // A Traitor table deals its life totals before the first turn,
+            // and a Traitor who turns up joins the Baron's total. Neither
+            // gains nor loses life.
+            "state/variant/traitor.rs",
+            "state/variant/traitor.rs",
+        ],
         "a new entry is a site that changes a life total without telling \
          `per_turn.life_lost`. Route it through `change_life` instead of \
          widening this list."

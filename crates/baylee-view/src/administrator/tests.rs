@@ -24,6 +24,7 @@ fn seat(player: u8, hand: &[u16], library: &[u16]) -> HiddenSeat {
     let pile = |cards: &[u16]| cards.iter().copied().map(hidden).collect();
     HiddenSeat {
         player: PlayerId::new(player),
+        role: None,
         hand: pile(hand),
         library: pile(library),
         sideboard: Vec::new(),
@@ -215,14 +216,41 @@ fn none_of_it_names_a_card_when_it_is_printed() {
     }
 }
 
+#[test]
+fn a_deal_stays_with_its_seat_on_patches_and_out_of_debug() {
+    use baylee_core::preset::Role;
+    let (mut sender, mut reader) = (
+        AdministratorSender::default(),
+        AdministratorReader::default(),
+    );
+    let mut view = table();
+    view.seats[0].role = Some(Role::Traitor);
+    view.seats[1].role = Some(Role::Peasant);
+    let whole = send(&mut sender, &view, 1).unwrap();
+    assert_eq!(reader.read(1, &whole), Err(AdministratorLost::Layout(1)));
+    assert_eq!(read(&mut reader, &whole), view);
+    view.seats[0].hand.clear();
+    assert_eq!(
+        read(&mut reader, &send(&mut sender, &view, 2).unwrap()),
+        view
+    );
+    view.seats.swap(0, 1);
+    assert_eq!(
+        read(&mut reader, &send(&mut sender, &view, 2).unwrap()),
+        view
+    );
+    assert!(!format!("{reader:?}").contains("Traitor"));
+    assert!(!format!("{:?}", view.seats).contains("Traitor"));
+}
+
 /// The bytes of a small frame, written down beside the layout's number. When
 /// they move, a game that runs on the engine of before speaks another layout
 /// than this build reads: raise [`ADMINISTRATOR_VERSION`] and record both.
 #[test]
 fn the_layout_is_what_its_number_says() {
     const RECORDED: (u32, &str) = (
-        1,
-        "0004020001030000010101e907010000087365637265742031030002010101010201ea07\
+        2,
+        "000402000102010100030000010101e907010000087365637265742031030002010101010201ea07\
          020000087365637265742032030002000102010301eb0703000008736563726574203303\
          00020001020901f107090000087365637265742039030002000a00010c09736563726574\
          203130030002000101fa010401077072696e742d3102454e0002077072696e742d320245\
@@ -233,6 +261,8 @@ fn the_layout_is_what_its_number_says() {
         ..table()
     };
     view.seats[0].hand[0].commander = true;
+    view.seats[0].role = Some(baylee_core::preset::Role::Traitor);
+    view.seats[1].role = Some(baylee_core::preset::Role::Baron);
     view.seats[1].sideboard = vec![hidden(3)];
     view.face_down.push(HiddenCard {
         card: None,

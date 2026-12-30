@@ -385,8 +385,10 @@ pub use turn::{DayNight, Phase, Step};
 /// the plane is an object in its controller's command zone. No worker that
 /// sends the frozen version-113 layout plays such a table.
 ///
-/// 120 adds the specialized table snapshot, two patch fields and the
-/// private reveal offer. Ordinary frames keep their previous bytes.
+/// 120 adds the specialized table snapshot, two patch fields, the private
+/// reveal offer and the public deal at game end (`TableFacts::final_traitor`).
+/// Ordinary frames keep their previous bytes.
+///
 /// Version 121 adds the public face-down deck count to the binary
 /// [`LogEvent::Planeswalked`] line. It carries no card identities.
 pub const VIEW_VERSION: u32 = 121;

@@ -549,9 +549,9 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // of a Planechase table's log (CR 901). No field.
     // The fingerprint reads `log.rs` and `lib.rs` again from here on, which it
     // had missed since `shown_hands.rs` before them has tests.
-    // 120: public table facts, the seat's own role and the reveal offer.
+    // 120: public table facts and final deal, the seat's own role and the reveal offer.
     // 121: the remaining count in a planeswalk line.
-    const RECORDED: (u32, u64) = (121, 14_993_695_080_033_776_767);
+    const RECORDED: (u32, u64) = (121, 11_053_477_619_481_361_813);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

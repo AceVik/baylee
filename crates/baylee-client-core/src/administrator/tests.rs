@@ -25,6 +25,7 @@ fn told(prints: bool) -> Told {
     let view = AdministratorView {
         seq: 4,
         seats: vec![HiddenSeat {
+            role: None,
             player: PlayerId::new(0),
             hand: vec![hidden(1, "Opt", 3)],
             library: vec![hidden(2, "Shock", 5)],
