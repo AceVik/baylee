@@ -290,3 +290,39 @@ fn an_invite_met_offline_is_told_once_and_kept() {
     assert_eq!(state(&mut app).lobby.status(), "", "once");
     assert!(waits(&app));
 }
+
+/// What nobody took up is not kept for whoever signs in next.
+#[test]
+fn a_link_without_an_account_waits_ten_minutes_and_not_past_a_sign_out() {
+    let sign_in_at_central = |app: &mut App| {
+        state(app).offline = None;
+        let jobs = central::queued_for_test(&mut state(app));
+        frames(app);
+        jobs
+    };
+    let mut app = launched(&[HERE]);
+    go(&mut app, OFFLINE);
+    arrives(&mut app, invite());
+    assert!(waits(&app));
+    app.world_mut()
+        .resource_mut::<Arrived>()
+        .bypass_change_detection()
+        .has_waited_enough();
+    crate::links::forget_for_test(app.world_mut());
+    assert!(!waits(&app), "ten minutes are over");
+    let _jobs = sign_in_at_central(&mut app);
+    assert!(!state(&mut app).invite_link.asks_central());
+
+    // At a gateway with accounts of its own.
+    let mut app = launched(&[HERE]);
+    go(&mut app, WITHOUT_ACCOUNT);
+    stocked(&mut app);
+    frames(&mut app);
+    arrives(&mut app, invite());
+    assert!(waits(&app));
+    sign_out_from_the_header(&mut app);
+    frames(&mut app);
+    assert!(!waits(&app), "it was the one's who left");
+    let _jobs = sign_in_at_central(&mut app);
+    assert!(!state(&mut app).invite_link.asks_central());
+}

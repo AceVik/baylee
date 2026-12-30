@@ -190,6 +190,9 @@ pub struct LobbyState {
     /// The `baylee:` link that waits for the player, as far as the sign-in
     /// form names it (`links`).
     pub(super) link_waits: front::waiting::LinkWaits,
+    /// Mailboxes whose one answer had not come when the client left the
+    /// screen (`decks::send_the_deletion`).
+    late_mail: Vec<Mailbox>,
     /// The pairing links this client claimed lately (`central::pairing`):
     /// the same link again is dropped without a word.
     #[cfg(not(target_arch = "wasm32"))]
@@ -769,6 +772,7 @@ impl LobbyState {
             confirm_restore: false,
             confirmation: None,
             link_waits: front::waiting::LinkWaits::default(),
+            late_mail: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             claimed_pairings: central::pairing::Claimed::default(),
             invite_link: invites::link::Flow::default(),
@@ -1124,6 +1128,21 @@ impl LobbyState {
 /// change to the lobby, or the UI would rebuild itself every frame.
 #[derive(Resource, Clone, Default)]
 pub(crate) struct Mailbox(Arc<Mutex<Vec<Reply>>>);
+
+impl Mailbox {
+    /// Moves what has come here on to `to`, and says whether anything had.
+    fn hand_on(&self, to: &Self) -> bool {
+        let come = self
+            .0
+            .lock()
+            .map_or_default(|mut own| std::mem::take(&mut *own));
+        let any = !come.is_empty();
+        if any && let Ok(mut to) = to.0.lock() {
+            to.extend(come);
+        }
+        any
+    }
+}
 
 /// Where the chat asked to sit down, with the invite that stands in for the
 /// password.
