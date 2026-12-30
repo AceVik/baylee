@@ -637,12 +637,15 @@ impl Template {
     }
 }
 
+mod hidden;
+pub use hidden::hidden_teams_label;
+
 /// The Create-table sheet's choices besides the two text fields (the
 /// name and the password are the lobby's own [`super::Field::RoomName`]
 /// and [`super::Field::RoomPassword`], so they type like every field).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TableDraft {
-    /// Settings preserved when the host reopens a Star or Traitor table.
+    /// Settings carried from the sheet to the room and back.
     pub game_type: Option<baylee_core::preset::SpecialGameType>,
     /// Automatic repetition handling, disabled for a new table.
     pub loop_policy: LoopPolicy,
@@ -713,8 +716,9 @@ impl TableDraft {
         self.mixed = None;
         if template == Template::TwoHeadedGiant {
             self.players = 4;
+            self.game_type = None;
         } else if template == Template::Duel && self.players > 2 {
-            self.players = 2;
+            self.set_players(2);
         }
     }
 
@@ -723,11 +727,11 @@ impl TableDraft {
         if self.template == Template::TwoHeadedGiant {
             return;
         }
-        self.players = if more {
+        self.set_players(if more {
             (self.players + 1).min(super::MAX_CHAIRS)
         } else {
             self.players.saturating_sub(1).max(super::MIN_CHAIRS)
-        };
+        });
     }
 
     /// How a table that names no format reads a deck's.

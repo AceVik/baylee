@@ -571,6 +571,53 @@ pub(super) fn create_sheet(
     }
     group.push(overview::row(commands, kit, columns, &caption, &choices));
 
+    if !giant && (draft.game_type.is_none() || draft.hidden_division().is_some()) {
+        let label = draft.hidden_division().map_or_else(
+            || Phrase::SwitchOff.text(lang).to_owned(),
+            |d| {
+                d.sizes
+                    .iter()
+                    .map(u8::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" + ")
+            },
+        );
+        let sizes = controls::stepper(
+            commands,
+            kit,
+            &label,
+            Press::Play(PlayPress::HiddenSizes(false)),
+            Press::Play(PlayPress::HiddenSizes(true)),
+        );
+        orders::items_of(commands, sizes, &orders::CREATE, "hidden-sizes");
+        let caption = form::caption(commands, kit, Phrase::HiddenTeams.text(lang));
+        group.push(overview::row(commands, kit, columns, &[caption], &[sizes]));
+        if let Some(settings) = draft.hidden_division() {
+            let window = controls::stepper(
+                commands,
+                kit,
+                &settings.top_cards.to_string(),
+                Press::Play(PlayPress::HiddenWindow(false)),
+                Press::Play(PlayPress::HiddenWindow(true)),
+            );
+            orders::items_of(commands, window, &orders::CREATE, "hidden-window");
+            let caption = form::caption(commands, kit, Phrase::HiddenWindow.text(lang));
+            let hint = form::status(
+                commands,
+                kit,
+                Tone::Plain,
+                Phrase::HiddenTeamsHint.text(lang),
+            );
+            group.push(overview::row(
+                commands,
+                kit,
+                columns,
+                &[caption],
+                &[window, hint],
+            ));
+        }
+    }
+
     group.push(inputs::life(commands, kit, metrics, state, draft));
     if state.can_play_online() && !editing {
         group.push(inputs::clock(commands, kit, metrics, state, draft));

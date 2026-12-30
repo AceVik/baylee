@@ -82,7 +82,7 @@ pub use spectator::SpectatorView;
 mod table;
 pub use statics_stream::{MorePrints, StaticFrame, StaticLost, StaticReader, StaticSender};
 pub use status::ObjectStatus;
-pub use table::TableFacts;
+pub use table::{TableFacts, TeamTable};
 pub use turn::{DayNight, Phase, Step};
 
 /// Protocol version of the view payload. Bumped on any breaking change so a
@@ -388,7 +388,9 @@ pub use turn::{DayNight, Phase, Step};
 /// 120 adds the specialized table snapshot, two patch fields, the private
 /// reveal offer and the public deal at game end (`TableFacts::final_traitor`).
 /// Ordinary frames keep their previous bytes.
-pub const VIEW_VERSION: u32 = 120;
+/// 121 distinguishes the expiring action after a forced reveal.
+/// 122 carries the public division and hand sharing permissions for hidden teams.
+pub const VIEW_VERSION: u32 = 122;
 
 // ------------------------------------------------------------------- targets
 

@@ -907,6 +907,15 @@ impl Builder<'_, '_> {
         use baylee_cards_dsl::SpecialActionCost;
         use baylee_engine::choice::GrantedActionKind;
         for offer in &legal.granted_actions {
+            if let GrantedActionKind::ForcedTraitor { choice, counter } = offer.effect {
+                let verb = if counter { "Counter" } else { "Destroy" };
+                self.offer(
+                    format!("{verb} {}. Your forced reveal grants one action. Passing priority forfeits it. Nobody can respond.", self.table.named(choice.object)),
+                    Act::Now(PlayerAction::TakeGrantedAction { id: offer.id }),
+                    None,
+                );
+                continue;
+            }
             if let GrantedActionKind::RevealTraitor { choice, counter } = offer.effect {
                 let effect = choice.map_or_else(String::new, |object| {
                     let verb = if counter { "counter" } else { "destroy" };
@@ -984,7 +993,8 @@ impl Builder<'_, '_> {
                     self.offer(label, act, None);
                     continue;
                 }
-                GrantedActionKind::RevealTraitor { .. } => unreachable!("handled above"),
+                GrantedActionKind::RevealTraitor { .. }
+                | GrantedActionKind::ForcedTraitor { .. } => unreachable!("handled above"),
             };
             self.offer(
                 format!("{deadline} — {cost}: {effect} (one use)"),

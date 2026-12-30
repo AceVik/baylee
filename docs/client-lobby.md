@@ -1,5 +1,15 @@
 # Account entry, collection and deck history
 
+## Hidden teams
+
+The Create table sheet offers each division of the chosen chairs into
+two or more teams, including single seats. Choose the sizes and how many
+cards at the top of each library can carry the team (X, initially 10).
+Changing the chair count keeps X and offers a fitting division. Choosing
+Two-Headed Giant clears the deal. Star and Traitor have their own rules
+for sides. The waiting room and table list show the sizes and X. No
+player chooses a team in this room.
+
 ## The home
 
 In a window from 4:3 to 21:9 and at least 1180 x 680 large, the lobby opens on

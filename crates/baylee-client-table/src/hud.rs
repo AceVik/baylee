@@ -208,6 +208,8 @@ pub struct MenuButton {
 /// What a menu button does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuAction {
+    /// Share a hand or answer a request through the host.
+    ShareHand(baylee_view::SeatSetting),
     /// Open or close this duel's independent run equipment drawer.
     ToggleTowerItems,
     /// Inspect the ordinary legal ability choices for an owned run source.

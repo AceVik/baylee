@@ -66,7 +66,8 @@ impl crate::state::GameState {
             return;
         }
         let winner = self
-            .traitor_victor(player)
+            .hidden_team_victor(player)
+            .or_else(|| self.traitor_victor(player))
             .unwrap_or_else(|| match self.side_of(player) {
                 crate::state::Side::Team(team) => Victor::Team(team),
                 crate::state::Side::Solo(seat) => Victor::Player(seat),

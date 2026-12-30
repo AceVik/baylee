@@ -948,7 +948,7 @@ impl<'a> Table<'a> {
             return true;
         }
         if let Some(table) = self.view.table {
-            return table.roles.is_some() && !table.opponents(a, b);
+            return table.allies(a, b);
         }
         let side = |p: PlayerId| {
             self.context
@@ -963,7 +963,23 @@ impl<'a> Table<'a> {
     fn game_type(&self, text: &mut String) {
         let Some(table) = self.view.table else { return };
         let me = self.view.seat;
-        if let Some(roles) = table.roles {
+        if let Some(division) = table.division {
+            let sizes = division
+                .sizes
+                .into_iter()
+                .take_while(|&n| n > 0)
+                .collect::<Vec<_>>();
+            let _ = writeln!(
+                text,
+                "Hidden teams. Team sizes in order: {sizes:?}. After everyone keeps, one of each player's top {} cards carries their team. Drawing, milling or exiling it reveals that team. Searching never reveals a team. A face-down player is everyone's opponent, even when allowed to share hands. The last surviving team wins, including members who left.",
+                division.top_cards
+            );
+            for seat in &self.view.seats {
+                if let Some(team) = division.team(seat.player) {
+                    let _ = writeln!(text, "{} is on team {team}.", Self::player_id(seat.player));
+                }
+            }
+        } else if let Some(roles) = table.roles {
             let _ = writeln!(
                 text,
                 "Traitor. Baron {}. Truce rounds left: {}. During the truce neither side may attack or target the other side or its permanents.",
@@ -985,7 +1001,7 @@ impl<'a> Table<'a> {
                     text.push_str("No shared life. A Traitor forced to reveal after the Baron's death fights alone.\n");
                 }
             } else {
-                text.push_str("The hidden Traitor plays on the Peasants' side until revealing, but wins with the Baron. At instant speed the Traitor may reveal and destroy one nonland permanent or counter one spell or ability. Choose a reveal action from the menu. Nobody can respond. The Baron's death forces a reveal without the action.\n");
+                text.push_str("The hidden Traitor plays on the Peasants' side until revealing, but wins with the Baron. At instant speed the Traitor may reveal and destroy one nonland permanent or counter one spell or ability. Nobody can respond. If the Baron dies first the Traitor must reveal and can take that action once before passing their first priority.\n");
             }
         } else {
             text.push_str(

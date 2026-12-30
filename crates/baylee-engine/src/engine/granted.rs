@@ -85,10 +85,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let unpaid = |offer: &GrantedActionOffer| {
             // Turning a role up is free. It comes from the deal, so there
             // is no stored permission to look up, even with no mana source.
-            if matches!(
-                offer.effect,
-                crate::choice::GrantedActionKind::RevealTraitor { .. }
-            ) {
+            if offer.effect.traitor_choice().is_some() {
                 return false;
             }
             self.state

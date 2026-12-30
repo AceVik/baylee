@@ -10,7 +10,7 @@ use crate::zone::ZoneLocation;
 use baylee_core::ids::{DamageSourceRef, ObjectId};
 use baylee_core::types::TypeSet;
 
-fn offer(choice: Option<DamageSourceRef>, counter: bool) -> GrantedActionOffer {
+fn offer(choice: Option<DamageSourceRef>, counter: bool, forced: bool) -> GrantedActionOffer {
     // The upper half is outside the range of ordinary counted grants.
     // Keep an object distinct from a later incarnation at the same slot.
     let key = choice.map_or(0, |r| {
@@ -28,7 +28,10 @@ fn offer(choice: Option<DamageSourceRef>, counter: bool) -> GrantedActionOffer {
         ability: None,
         timing: SpecialActionTiming::Priority,
         cost: SpecialActionCost::Mana(baylee_core::mana::ManaCost::ZERO),
-        effect: GrantedActionKind::RevealTraitor { choice, counter },
+        effect: match choice {
+            Some(choice) if forced => GrantedActionKind::ForcedTraitor { choice, counter },
+            _ => GrantedActionKind::RevealTraitor { choice, counter },
+        },
     }
 }
 
@@ -51,6 +54,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if !self.may_reveal(player) {
             return;
         }
+        let forced = self
+            .state
+            .traitor_table()
+            .is_some_and(|t| t.revealed.is_some());
         let start = legal.granted_actions.len();
         // These are choices made on reveal. No spell or ability targets
         // the permanent, so shroud and the truce do not exclude it.
@@ -60,16 +67,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             {
                 legal
                     .granted_actions
-                    .push(offer(self.state.source_identity(id), false));
+                    .push(offer(self.state.source_identity(id), false, forced));
             }
         }
         for &id in self.state.zones.list(ZoneLocation::Stack) {
             legal
                 .granted_actions
-                .push(offer(self.state.source_identity(id), true));
+                .push(offer(self.state.source_identity(id), true, forced));
         }
-        if legal.granted_actions.len() == start {
-            legal.granted_actions.push(offer(None, false));
+        if !forced && legal.granted_actions.len() == start {
+            legal.granted_actions.push(offer(None, false, false));
         }
     }
 
@@ -80,11 +87,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Pending::Priority { legal, .. } = &self.pending else {
             return false;
         };
-        let Some(GrantedActionKind::RevealTraitor { choice, counter }) = legal
+        let Some((choice, counter)) = legal
             .granted_actions
             .iter()
             .find(|offer| offer.id == id)
-            .map(|offer| offer.effect)
+            .and_then(|offer| offer.effect.traitor_choice())
         else {
             return false;
         };

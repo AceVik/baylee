@@ -390,11 +390,15 @@ fn one_judgement_at_a_time_and_only_one_that_still_holds_is_shown() {
 }
 
 #[test]
-fn star_and_traitor_keep_their_settings_at_the_lan_table() {
+fn star_traitor_and_hidden_teams_keep_their_settings_at_the_lan_table() {
     use baylee_core::preset::SpecialGameType;
     for kind in [
         SpecialGameType::Star,
         SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+        SpecialGameType::HiddenTeams(baylee_core::preset::HiddenTeamsSettings {
+            sizes: vec![2, 3],
+            top_cards: 7,
+        }),
     ] {
         let mut room = Room::settled();
         let setup = RoomSetup {

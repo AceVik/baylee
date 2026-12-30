@@ -6831,8 +6831,8 @@ channels:
             game_types:
               type: string
               description: >-
-                Comma-separated game types this client understands. Required for Star and
-                Traitor.
+                Comma-separated game types this client understands. Required for Star, Traitor
+                and Hidden Teams.
             protocol:
               type: integer
               format: int64
@@ -10682,8 +10682,8 @@ channels:
             game_types:
               type: string
               description: >-
-                Comma-separated game types this client understands. Required for Star and
-                Traitor.
+                Comma-separated game types this client understands. Required for Star, Traitor
+                and Hidden Teams.
             protocol:
               type: integer
               format: int64

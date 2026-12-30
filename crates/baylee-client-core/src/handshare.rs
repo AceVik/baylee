@@ -54,6 +54,9 @@ pub fn teammates_of(view: &PlayerView, teams: &[Option<u8>]) -> SeatSet {
 /// (excluding `actor` itself and any eliminated seats in `view`).
 #[must_use]
 pub fn teammates_of_seat(view: &PlayerView, actor: PlayerId, teams: &[Option<u8>]) -> SeatSet {
+    if let Some(division) = view.table.and_then(|table| table.division) {
+        return division.may_show(actor);
+    }
     let Some(Some(my_team)) = teams.get(usize::from(actor.get())).copied() else {
         return SeatSet::new();
     };

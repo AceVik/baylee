@@ -870,15 +870,16 @@ impl SeatCore {
             .seats
             .get(usize::from(me.get()))
             .and_then(|s| s.team);
-        let Some(team) = my_team else {
-            return Vec::new();
-        };
+        let division = view.table.and_then(|table| table.division);
         let mates: SeatSet = statics
             .seats
             .iter()
             .filter(|s| {
                 s.player != me
-                    && s.team == Some(team)
+                    && division.map_or_else(
+                        || my_team.is_some() && s.team == my_team,
+                        |table| table.may_show(me).contains(s.player),
+                    )
                     && !s.is_ai
                     && view.seat(s.player).is_some_and(|sv| sv.loss.is_none())
             })
@@ -1401,7 +1402,10 @@ impl SeatCore {
         // time and nothing new to say: only what the model thought about
         // goes into the AI log.
         if by == By::Mind
-            && current.view.table.is_none_or(|t| t.roles.is_none())
+            && current
+                .view
+                .table
+                .is_none_or(|t| t.roles.is_none() && t.division.is_none())
             && let Some(answer) = answer.filter(|a| !a.model_time.is_zero())
             && let Some(said) = Self::reasoning(answer.note.as_deref(), answer.thinking.as_deref())
         {

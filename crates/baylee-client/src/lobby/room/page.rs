@@ -62,7 +62,7 @@ fn table_name(commands: &mut Commands, kit: Kit, name: &str, size: f32, most: Va
 /// third grid row when teams are created, renamed or removed.
 fn touch_legend(commands: &mut Commands, parent: Entity, kit: Kit, game: &GameSummary) {
     let lang = kit.lang();
-    let gesture = if game.yours {
+    let gesture = if game.yours && game.setup.game_type.is_none() {
         Phrase::RoomTeamMoveHint
     } else {
         Phrase::RoomPlayerDetails
@@ -534,6 +534,9 @@ pub(in crate::lobby) fn draw(
             Phrase::RulesMulligans.fill_count(lang, usize::from(setup.free_mulligans), &[]),
         ),
     ];
+    if let Some(label) = client_core::lobby::play::hidden_teams_label(lang, setup) {
+        lines.insert(0, ('\u{f0c0}', label));
+    }
     if setup.two_headed_giant {
         lines.insert(0, ('\u{f0c0}', Phrase::TemplateGiant.text(lang).to_owned()));
     }
@@ -634,21 +637,23 @@ pub(in crate::lobby) fn draw(
                 "save-start",
             );
         }
-        action(
-            '\u{f0c0}',
-            if state.teams_edit {
-                Phrase::RoomTeamsDone
-            } else {
-                Phrase::RoomSetTeams
-            },
-            if state.teams_edit {
-                Weight::Primary
-            } else {
-                Weight::Secondary
-            },
-            RoomPress::SetTeams,
-            "set-teams",
-        );
+        if game.setup.game_type.is_none() {
+            action(
+                '\u{f0c0}',
+                if state.teams_edit {
+                    Phrase::RoomTeamsDone
+                } else {
+                    Phrase::RoomSetTeams
+                },
+                if state.teams_edit {
+                    Weight::Primary
+                } else {
+                    Weight::Secondary
+                },
+                RoomPress::SetTeams,
+                "set-teams",
+            );
+        }
     }
     places::rail(commands, rail, state, kit, game);
     if state.teams_edit || state.place_picker.is_some() {
@@ -716,7 +721,7 @@ pub(in crate::lobby) fn draw(
         kit,
         game,
     );
-    if game.yours && state.teams_edit {
+    if game.yours && state.teams_edit && game.setup.game_type.is_none() {
         teams::panel(commands, seats, state, kit, game);
     }
     if game.yours && presets::here(state) {

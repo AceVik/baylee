@@ -108,6 +108,7 @@ pub(super) fn finish(
     cards: Vec<ObjectId>,
     from_hand: bool,
 ) {
+    state.begin_team_search(player);
     let mut exiled = Vec::new();
     for card in cards {
         let was = state.object(card).map(|card| card.zone);
@@ -121,4 +122,5 @@ pub(super) fn finish(
     }
     res.subject.note_captured_ids(&exiled);
     search::finish_shuffle(state, res, player);
+    state.finish_team_search(player);
 }

@@ -14,6 +14,19 @@ pub(super) fn label(game: &GameSummary, lang: Lang, team: u8) -> String {
     )
 }
 
+pub(super) fn side(game: &GameSummary, lang: Lang, team: Option<u8>) -> String {
+    if matches!(
+        game.setup.game_type,
+        Some(baylee_core::preset::SpecialGameType::HiddenTeams(_))
+    ) {
+        return Phrase::HiddenTeams.text(lang).to_owned();
+    }
+    team.map_or_else(
+        || Phrase::RoomTeamFree.text(lang).to_owned(),
+        |t| label(game, lang, t),
+    )
+}
+
 pub(in crate::lobby) struct Batch {
     game: String,
     session: u64,

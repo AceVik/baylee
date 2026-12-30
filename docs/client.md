@@ -2,6 +2,12 @@
 
 Bevy 2.5D duel client. Three crates, split by what can be tested without a GPU.
 
+In Hidden Teams the seat bar shows a question mark until that player's
+team turns up. This applies to your own seat and to an administrator too.
+The game menu offers hand sharing, requests and answers for the pairs
+the host allows and shows cards shared with you. A sharing permission
+never changes who is an opponent. The result lists every team's members.
+
 At a Traitor table the seat bar shows your card and the face-up cards.
 An administrator watching with all hands shown sees every role. Switching
 to the spectator view hides the private roles too. When the game ends,
@@ -10,7 +16,10 @@ result names the Traitor even if the card stayed down throughout play.
 Star keeps both neighbours on the board as neutral players.
 
 The priority row opens the granted-actions sheet. Pick a permanent,
-spell or ability and confirm the reveal in one action. A reveal alone
+spell or ability and confirm the reveal in one action. When the Baron
+falls and forces your reveal, the same sheet offers one action at your
+first priority. It expires on use or on passing. The client always stops
+for this offer, including during a batch. A voluntary reveal alone
 never holds up an automatic pass. The same goes for a planar roll at
 any price. Either action stays available while you have priority.
 

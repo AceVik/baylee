@@ -139,6 +139,10 @@ fn the_game_type_reaches_the_table_plan_and_the_rematch() {
     for kind in [
         SpecialGameType::Star,
         SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+        SpecialGameType::HiddenTeams(baylee_core::preset::HiddenTeamsSettings {
+            sizes: vec![2, 3],
+            top_cards: 7,
+        }),
     ] {
         game.setup.game_type = Some(kind);
         let preset = table_preset(&Blocks::default(), &game, 4)

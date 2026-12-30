@@ -266,15 +266,16 @@ fn observes_passive_changes_deduplicates_resends_and_never_resets_on_statics() {
 }
 
 #[test]
-fn star_and_traitor_delegate_every_live_decision_to_the_house() {
+fn specialized_tables_delegate_every_live_decision_to_the_house() {
     use baylee_core::preset::{GameType, Role, TraitorTable};
-    for kind in [GameType::Star, GameType::Traitor] {
+    for kind in [GameType::Star, GameType::Traitor, GameType::HiddenTeams] {
         let (mut seat, calls) = adapter();
         calls.borrow_mut().expected_seats = Some(5);
         seat.hear(&table_of(5)).unwrap();
         let mut view = ViewBuilder::new(5).build();
         view.table = Some(baylee_view::TableFacts {
             final_traitor: None,
+            division: (kind == GameType::HiddenTeams).then(baylee_view::TeamTable::default),
             game_type: kind,
             roles: (kind == GameType::Traitor).then_some(TraitorTable {
                 baron: PlayerId::new(1),

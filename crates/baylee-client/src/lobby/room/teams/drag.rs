@@ -27,7 +27,10 @@ pub(in crate::lobby::room) fn source(
     s: &client_core::lobby::GameSeat,
     name: &str,
 ) {
-    if game.yours && state.team_batch.is_none() && (!state.lobby.busy() || state.lobby.refreshing())
+    if game.setup.game_type.is_none()
+        && game.yours
+        && state.team_batch.is_none()
+        && (!state.lobby.busy() || state.lobby.refreshing())
     {
         c.entity(e).insert((
             Pickable::default(),
@@ -100,7 +103,8 @@ fn label(game: &GameSummary, lang: Lang, team: u8, new: bool, dense: bool) -> (c
 }
 
 pub(in crate::lobby::room) fn shown(game: &GameSummary) -> bool {
-    game.yours || game.seats.iter().any(|s| matches!(s.team, Some(1..=8)))
+    game.setup.game_type.is_none()
+        && (game.yours || game.seats.iter().any(|s| matches!(s.team, Some(1..=8))))
 }
 
 fn target_hint(game: &GameSummary, lang: Lang, team: u8, new: bool) -> String {

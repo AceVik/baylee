@@ -123,7 +123,7 @@ fn recipient(
     lang: Lang,
     faces: &crate::cardtext::CardTexts,
 ) -> Option<String> {
-    if let GrantedActionKind::RevealTraitor { choice, counter } = offer.effect {
+    if let Some((choice, counter)) = offer.effect.traitor_choice() {
         let Some(source) = choice else {
             return Some(Phrase::RevealTraitor.text(lang).to_owned());
         };
@@ -269,6 +269,11 @@ pub fn sync_granted_sheet(
             Text::new(
                 if offers
                     .iter()
+                    .any(|o| matches!(o.effect, GrantedActionKind::ForcedTraitor { .. }))
+                {
+                    Phrase::ForcedTraitorHint.text(lang)
+                } else if offers
+                    .iter()
                     .any(|o| matches!(o.effect, GrantedActionKind::RevealTraitor { .. }))
                 {
                     Phrase::RevealTraitorHint.text(lang)
@@ -337,7 +342,10 @@ fn spawn_granted_rows(
             answer: index,
             blocks: Some(blocks),
             line: None,
-            cost: (!matches!(offer.effect, GrantedActionKind::RevealTraitor { .. }))
+            cost: offer
+                .effect
+                .traitor_choice()
+                .is_none()
                 .then(|| cost(offer, lang)),
             mark: RowMark::Key,
         };

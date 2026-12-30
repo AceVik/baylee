@@ -603,6 +603,7 @@ pub(super) fn resume_inner(
                         | Effect::SearchLibraryOrGraveyard { .. }
                 )
             );
+            state.begin_team_search(library);
             if !shuffle_after {
                 search::finish_shuffle(state, res, library);
             }
@@ -674,6 +675,7 @@ pub(super) fn resume_inner(
             if shuffle_after {
                 search::finish_shuffle(state, res, library);
             }
+            state.finish_team_search(library);
         }
         AwaitingOp::SplitToGraveyard {
             found,
@@ -1632,6 +1634,7 @@ pub(super) fn resume_inner(
             unreachable!("a change of targets resumes via resume_targets")
         }
         AwaitingOp::SearchTakeover { agent, library, .. } => {
+            state.begin_team_search(library);
             for &card in chosen {
                 let _ = state.move_object(
                     card,
@@ -1645,6 +1648,7 @@ pub(super) fn resume_inner(
                 }
             }
             search::finish_shuffle(state, res, library);
+            state.finish_team_search(library);
         }
         AwaitingOp::Equalize(selection) => {
             if let Some(pending) = equalize::resume(state, res, *selection, chosen) {

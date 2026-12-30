@@ -449,6 +449,17 @@ impl Seat {
         if let Some(held) = request.held {
             self.notes.push(held_line(held, request));
         }
+        if matches!(&request.pending, Pending::Priority { legal, .. } if legal.forced_traitor_action())
+        {
+            self.payment = Payment::default();
+            self.targets = NamedTargets::default();
+            if self.queue.take().is_some() {
+                self.notes.push(
+                    "Your forced reveal interrupts the plan. Passing forfeits the action.".into(),
+                );
+            }
+            return None;
+        }
         if let Some(pass) = self.position_came_back(request) {
             return Some(pass);
         }

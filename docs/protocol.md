@@ -798,6 +798,9 @@ under a condition its departure ended (Relic Vial and the last Cleric), or by
 soulbond (Doom Weaver). Below it these abilities did not trigger. No question and
 no view field is new.
 
+The Traitor gets one action after the Baron falls while the Traitor is
+hidden. Passing the first priority forfeits it.
+
 Revision 9 keeps the card put under the library by Fire Prophecy, Manhole
 Missile or Volcanic Spite private. A chosen player still reveals the card
 for Vendilion Clique, even when the controller targets themselves.
@@ -4429,6 +4432,10 @@ administrator sees"). They see no chat, and nothing they send is read.
   (owner, 18.12.2026).
 
 ### What the administrator sees
+
+At a [Hidden Teams table](#game-types) no administrator frame carries
+the secret deal, a marker on a card or a count of remaining places.
+The public frame carries the same reveals as every other spectator sees.
 
 Every dealt role in Traitor, every hand, every library in its order from the top, the sideboards where a
 game has them, the face of every permanent and exiled card that lies face
@@ -8515,14 +8522,15 @@ specialized rules. Both omit the field when unset. For an ordinary game,
 `two_headed_giant` flag. `GameType::rules` in core gives the seat counts
 and compatible modes and decks. A type's public settings belong to that
 type. A secret assignment has no field in the preset. The administrator's
-separate envelope carries every role while the game is live.
+separate envelope carries the Traitor roles. It never gives an administrator
+access to an unrevealed team or a binding.
 
 The engine accepts `"game_type":"Star"` for five individual seats. Only
 the two opposite seats are opponents. Several survivors can win at once
 ([Star](engine-internals.md#star)). The game result can name an explicit
 set of seats and `GameEnded.winners` already carries that list.
 
-The other hosted value is `{"Traitor":{}}` for four to eight individual
+The value `{"Traitor":{}}` is for four to eight individual
 seats. [Traitor](engine-internals.md#traitor) deals the roles from the
 game seed. The public preset carries only the host's life and truce settings.
 
@@ -8534,13 +8542,32 @@ administrator access and replay perspectives never grant it. Only once
 `game_end` is set does `table.final_traitor` name the dealt Traitor to
 everyone. Together with the Baron this identifies every role, including
 in the last replay frame. Ordinary frames keep their existing encoding.
+View 121 adds `ForcedTraitor` to distinguish the expiring action from
+the private reveal. Holds and yields cannot pass it for the player.
+
+For [Hidden teams](engine-internals.md#hidden-teams) send
+`{"HiddenTeams":{"sizes":[2,2,2],"top_cards":10}}` on a six-seat table.
+The two to eight positive sizes must sum to the number of chairs.
+`top_cards` defaults to 10 and accepts 1 through 65535. Seats carry no
+team assignments. Any deck format, life total, common deck and supported
+table modes can be combined with the deal.
+
+View 122 adds `table.division`. The public settings, revealed team numbers
+(from 1 in the order of the sizes) and the pairs allowed to share hands
+are the same for every lens. The host subtracts all revealed seats from
+the sizes, including seats that have left. If only one team has places
+left, those players can also exchange hands with their plain teammates
+through `ShareHand`. This grants no other team rights. A player who leaves
+cannot exchange hands. No frame or log gives the remaining count or
+signals a new binding. Even all-hands replay shows the full deal only
+in the final position. Live AI reasoning is withheld on these tables.
 
 `GET /info` lists `game_types`. After creating a casual room, configure
-its setup. Send `X-Baylee-Game-Types: Star,Traitor` on room requests and
-`game_types=Star,Traitor` on seat and watch sockets, naming only the
+its setup. Send `X-Baylee-Game-Types: Star,Traitor,HiddenTeams` on room requests and
+`game_types=Star,Traitor,HiddenTeams` on seat and watch sockets, naming only the
 types the client can read. A missing list means ordinary games only.
 The gateway refuses an unsupported table before sending a frame. The
-standard engine pack must support the type even on recovery and replay.
+standard engine pack (revision 4) must support the type even on recovery and replay.
 The LAN and offline links check the view version before opening a table.
 Ranked, Tower, challenges, adventure and the older protobuf preset remain
 ordinary-only.
@@ -8548,7 +8575,7 @@ ordinary-only.
 ### Table modes
 
 `RoomSetup.modes` is what a host switched on beside the game type.
-Every hosted type, including Two-Headed Giant, Star and Traitor, allows
+Every hosted type, including Two-Headed Giant, Star, Traitor and Hidden Teams, allows
 both modes together. A table without modes omits the field.
 
 | Field | Mode |

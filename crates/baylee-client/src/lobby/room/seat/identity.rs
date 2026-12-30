@@ -487,10 +487,7 @@ pub(super) fn draw(
     commands.entity(header).add_child(identity);
     commands.entity(card).add_child(header);
     let game = &state.lobby.games()[chair.index];
-    let side = seat.team.map_or_else(
-        || Phrase::RoomTeamFree.text(lang).to_owned(),
-        |t| teams::label(game, lang, t),
-    );
+    let side = teams::side(game, lang, seat.team);
     let setup = state
         .lobby
         .room_draft()
@@ -515,7 +512,7 @@ pub(super) fn draw(
             Phrase::RoomSeatLife
         })
         .fill(lang, &[&life.to_string()]),
-        if game.yours {
+        if game.yours && game.setup.game_type.is_none() {
             Phrase::RoomTeamMoveHint
         } else {
             Phrase::RoomPlayerDetails

@@ -422,6 +422,38 @@ fn chosen_and_linked_filters_are_read_from_generation_19_and_refused_before() {
 }
 
 #[test]
+fn hidden_teams_keep_plain_teammates_hostile_until_both_are_revealed() {
+    let [me, mate, other] = [0, 1, 2].map(PlayerId::new);
+    let mut division = baylee_view::TeamTable {
+        sizes: [2, 1, 0, 0, 0, 0, 0, 0],
+        top_cards: 10,
+        ..Default::default()
+    };
+    division.revealed[1] = Some(1);
+    division.revealed[2] = Some(2);
+    division.sharing[0].insert(mate);
+    let mut house = agent();
+    house.table = Some(baylee_view::TableFacts {
+        division: Some(division),
+        game_type: baylee_core::preset::GameType::HiddenTeams,
+        roles: None,
+        final_traitor: None,
+        winners: SeatSet::new(),
+    });
+    assert!(house.hostile(mate, me) && house.hostile(me, mate));
+    house
+        .table
+        .as_mut()
+        .unwrap()
+        .division
+        .as_mut()
+        .unwrap()
+        .revealed[0] = Some(1);
+    assert!(!house.hostile(mate, me));
+    assert!(house.hostile(other, me));
+}
+
+#[test]
 fn a_house_traitor_waits_through_the_truce_then_removes_a_peasants_threat_only() {
     use baylee_cards_dsl::{SpecialActionCost, SpecialActionTiming};
     use baylee_core::ids::{DamageSourceRef, GrantedActionId};
@@ -438,6 +470,7 @@ fn a_house_traitor_waits_through_the_truce_then_removes_a_peasants_threat_only()
     );
     v.my_role = Some(Role::Traitor);
     v.table = Some(baylee_view::TableFacts {
+        division: None,
         final_traitor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
@@ -478,6 +511,58 @@ fn a_house_traitor_waits_through_the_truce_then_removes_a_peasants_threat_only()
         PlayerAction::TakeGrantedAction {
             id: GrantedActionId::new(2)
         }
+    );
+}
+
+#[test]
+fn a_forced_house_traitor_uses_the_action_on_a_small_threat_even_during_the_truce() {
+    use baylee_cards_dsl::{SpecialActionCost, SpecialActionTiming};
+    use baylee_core::ids::{DamageSourceRef, GrantedActionId};
+    use baylee_core::preset::{GameType, Role, TraitorTable};
+    use baylee_engine::choice::{GrantedActionKind, GrantedActionOffer};
+    let mut v = view(
+        0,
+        &[20, 40, 20, 20],
+        vec![permanent(obj(2), PlayerId::new(2), 1)],
+    );
+    v.my_role = Some(Role::Traitor);
+    v.table = Some(baylee_view::TableFacts {
+        division: None,
+        final_traitor: None,
+        game_type: GameType::Traitor,
+        roles: Some(TraitorTable {
+            baron: PlayerId::new(1),
+            truce: 2,
+            revealed: Some(v.seat),
+            shared: false,
+        }),
+        winners: baylee_core::ids::SeatSet::new(),
+    });
+    let mut pending = offering(vec![]);
+    let Pending::Priority { legal, .. } = &mut pending else {
+        unreachable!()
+    };
+    let id = GrantedActionId::new(2);
+    legal.granted_actions.push(GrantedActionOffer {
+        id,
+        source: DamageSourceRef {
+            object: ObjectId::NO_SOURCE,
+            version: 0,
+        },
+        timing: SpecialActionTiming::Priority,
+        ability: None,
+        cost: SpecialActionCost::Mana(baylee_core::mana::ManaCost::ZERO),
+        effect: GrantedActionKind::ForcedTraitor {
+            choice: DamageSourceRef {
+                object: obj(2),
+                version: 0,
+            },
+            counter: false,
+        },
+    });
+    assert_eq!(
+        agent().act(&v, &pending),
+        PlayerAction::TakeGrantedAction { id }
     );
 }
 
