@@ -191,6 +191,7 @@ impl Duel {
             leave_asked: old.leave_asked,
             // ---- kept: facts of this table, not of a moment in it.
             ability_orders_applied: old.ability_orders_applied,
+            setting_in_flight: None,
             searches: {
                 let mut searches = old.searches;
                 searches.let_go();
