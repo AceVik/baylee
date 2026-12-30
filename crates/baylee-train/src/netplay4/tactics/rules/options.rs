@@ -7,7 +7,7 @@ use baylee_cards_dsl::{
 };
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::types::{SupertypeSet, TargetSide, TypeSet};
-use baylee_engine::target_side::effects_side;
+use baylee_engine::target_side::counted_side;
 use baylee_view::{CardIdentity, PlayerView, PublicObject};
 
 use super::super::number::x_price;
@@ -133,7 +133,7 @@ fn hurts_only_me(view: &PlayerView, me: PlayerId, part: &Part) -> bool {
         return false;
     };
     req.min >= 1
-        && effects_side(part.0, 1) == Some(TargetSide::Harmful)
+        && counted_side(part.0, 1) == Some(TargetSide::Harmful)
         && !view.battlefield.iter().any(|object| {
             is_opponent(me, object.controller)
                 && public_object_matches_basic_filter(me, object, filter)

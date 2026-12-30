@@ -1905,6 +1905,26 @@ asks `profile.plays(...)`. The generations so far:
     36's. `COMMANDER_COMES_BACK`: a commander in exile that returns to the
     battlefield by itself (Flickerwisp, Venser) stays there; before it the
     house always put it into the command zone.
+40. `UNCOUNTED_PUMPS`: a pump by a number that is not on the card ("double
+    target creature's power", "+X/+X, where X is the number of …") goes on
+    the side its sign says. The shared reader counted such a number as zero
+    and named no side, so the question fell to the opponents' permanents:
+    every level put Might of Alara and Unleash Fury on the opponent's
+    creature, and cast them where that was the only one. `MODE_SIDES` shares
+    the number: a mode whose every target is on the wrong side is no reason
+    to cast a modal spell and is not chosen beside a useful one, as a spell
+    without modes was judged since generation 11. The mana net is still
+    generation 36's.
+41. `FULL_DISCARDS`: an effect's discard is again the card the seat misses
+    least (`HAND_DISCARDS`, 27). That rule waited for a question without a
+    kind; from rules revision 1 on the question says "discard", the house
+    took it for a rummage and named one card, and the rest was made up in
+    the order of its hand (`held::refit`), its best card as readily as its
+    worst. `novice` reads no cards and gives the first ones, as before. The
+    sweep over every card (`every_implemented_card_survives_a_game_*`) meets
+    the fault with 107 cards and did not say so, because it played revision
+    0; it plays the newest revision and 0 now. The mana net is still
+    generation 36's.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order

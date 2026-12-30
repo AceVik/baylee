@@ -240,6 +240,8 @@ pub struct DrawerRevision {
     /// stands in its middle, and the fight is told there
     /// ([`fight_in_the_bar`]).
     bar: bool,
+    /// A controller is in hand: a finger's gestures are no help then.
+    pad: bool,
     controls: Controls,
     /// The fold control's key cap, which a player may rebind.
     fold_cap: Option<String>,
@@ -525,7 +527,8 @@ pub fn sync_drawer(
     {
         next.lines.retain(|line| line.text != said);
     }
-    if !next.controls.gestures && hand.signs().is_none() {
+    next.pad = hand.signs().is_some();
+    if !next.controls.gestures && !next.pad {
         next.fold_cap = prefs
             .keymap()
             .chords(baylee_client_core::prefs::Action::FoldDecision)
@@ -1400,6 +1403,7 @@ fn reading(
         group,
         phone: false,
         bar: false,
+        pad: false,
         controls: Controls::default(),
         naming,
     }

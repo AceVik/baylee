@@ -1117,7 +1117,7 @@ pub(crate) fn print_entry(p: &baylee_core::preset::PrintInfo) -> baylee_view::Pr
 fn target_side(
     context: &baylee_engine::engine::DecisionContext<'_>,
 ) -> Option<baylee_core::types::TargetSide> {
-    use baylee_engine::target_side::{aura_side, effects_side};
+    use baylee_engine::target_side::{aura_side, counted_side};
     if context.copying.is_some() || context.second_instance {
         return None;
     }
@@ -1133,7 +1133,9 @@ fn target_side(
             .then(|| aura_side(def.abilities_for_face(face)))
             .flatten();
     }
-    effects_side(context.effects, context.x)
+    // The nets read it, and those that play learned a pump by a number that is
+    // not on the card as a question without a side.
+    counted_side(context.effects, context.x)
 }
 
 /// What a trigger is about, if `seat` can see it now: it may have left for a

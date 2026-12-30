@@ -361,7 +361,8 @@ fn the_shelf_of_eight() {
     });
 }
 
-/// A finger on a phone: the switches a finger wide, and what a hold says.
+/// A finger on a phone: the orders stand in the menu, and a hold says what one
+/// does without giving it.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e table_shelf"]
 fn the_shelf_under_a_finger() {
@@ -371,6 +372,11 @@ fn the_shelf_under_a_finger() {
         client.wait_for("the opening hand", Duration::from_secs(120), |s| {
             s.in_duel() && s.at_rest() && s.control("Keep").is_some()
         })?;
+        client.devctl().post("shell", &json!({"input": "touch"}))?;
+        client.settled()?;
+        client.tap(press(BURGER))?;
+        client.wait_until("the orders in the menu", |s| is_on(s, TURNS).is_some())?;
+        client.settled()?;
         for want in [true, false, true] {
             client.tap(press(TURNS))?;
             client.wait_until("the switch turned", |s| is_on(s, TURNS) == Some(want))?;
@@ -390,11 +396,17 @@ fn the_shelf_under_a_finger() {
         client.touch_end(1, x, y)?;
         client.settled()?;
         ensure!(is_on(&client.screen()?, STACK) == Some(false), "it pressed");
+        client.tap(press(BURGER))?;
+        client.wait_until("the menu closed", |s| s.control(TURNS).is_none())?;
         to_my_main_phase(client)?;
-        client.tap(in_hand("Dismember"))?;
-        client.settled()?;
-        if client.screen()?.at("/armed").is_null() {
-            client.tap(in_hand("Dismember"))?;
+        // The hand peeks over the edge: a first tap on a card's head opens it.
+        for _ in 0..2 {
+            let hand = client.settled()?;
+            let mut held = hand.cards_in("hand").filter(|c| c.name == "Dismember");
+            let card = held.next().context("Dismember in the hand")?.rect;
+            if hand.at("/armed").is_null() {
+                client.tap(at(card.centre().0, card.y + 12.0))?;
+            }
         }
         client.wait_until("a spell armed", |s| !s.at("/armed").is_null())?;
         client.settled()?;

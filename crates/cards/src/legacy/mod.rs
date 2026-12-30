@@ -519,6 +519,17 @@ mod r6_planetary_annihilation;
 mod r6_razia_s_purification;
 mod r6_single_combat;
 mod r6_will_riker_first_in_the_field;
+mod r7_a_good_day_to_die;
+mod r7_clavileno_first_of_the_blessed;
+mod r7_dueling_coach;
+mod r7_epic_fight;
+mod r7_firefright_mage;
+mod r7_invasion_of_segovia;
+mod r7_kenku_artificer;
+mod r7_konstrari_charm;
+mod r7_nori_teller_of_tales;
+mod r7_spirit_bonds;
+mod r7_szarel_genesis_shepherd;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -530,6 +541,11 @@ struct Row {
 
 /// Every card a revision changed, by card; one row per change.
 static ROWS: &[Row] = &[
+    Row {
+        card: baylee_core::generated::index::A_GOOD_DAY_TO_DIE,
+        fixed_in: 8,
+        old: &r7_a_good_day_to_die::CARD,
+    },
     Row {
         card: baylee_core::generated::index::ABEYANCE,
         fixed_in: 6,
@@ -861,6 +877,11 @@ static ROWS: &[Row] = &[
         old: &r0_clamavus::CARD,
     },
     Row {
+        card: baylee_core::generated::index::CLAVILENO_FIRST_OF_THE_BLESSED,
+        fixed_in: 8,
+        old: &r7_clavileno_first_of_the_blessed::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::CLEANSING_WILDFIRE,
         fixed_in: 6,
         old: &r5_cleansing_wildfire::CARD,
@@ -1081,6 +1102,11 @@ static ROWS: &[Row] = &[
         old: &r5_drown_in_the_loch::CARD,
     },
     Row {
+        card: baylee_core::generated::index::DUELING_COACH,
+        fixed_in: 8,
+        old: &r7_dueling_coach::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::DUSK_LEGION_SERGEANT,
         fixed_in: 6,
         old: &r5_dusk_legion_sergeant::CARD,
@@ -1144,6 +1170,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ENSNARE,
         fixed_in: 6,
         old: &r5_ensnare::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::EPIC_FIGHT,
+        fixed_in: 8,
+        old: &r7_epic_fight::CARD,
     },
     Row {
         card: baylee_core::generated::index::ERADICATE,
@@ -1214,6 +1245,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::FIRECAT_BLITZ,
         fixed_in: 6,
         old: &r5_firecat_blitz::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::FIREFRIGHT_MAGE,
+        fixed_in: 8,
+        old: &r7_firefright_mage::CARD,
     },
     Row {
         card: baylee_core::generated::index::FIREWAKE_SLIVER,
@@ -1571,6 +1607,11 @@ static ROWS: &[Row] = &[
         old: &r5_intuition::CARD,
     },
     Row {
+        card: baylee_core::generated::index::INVASION_OF_SEGOVIA,
+        fixed_in: 8,
+        old: &r7_invasion_of_segovia::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::IVORY_GARGOYLE,
         fixed_in: 6,
         old: &r5_ivory_gargoyle::CARD,
@@ -1676,6 +1717,11 @@ static ROWS: &[Row] = &[
         old: &r6_keldon_firebombers::CARD,
     },
     Row {
+        card: baylee_core::generated::index::KENKU_ARTIFICER,
+        fixed_in: 8,
+        old: &r7_kenku_artificer::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::KILLER_INSTINCT,
         fixed_in: 6,
         old: &r5_killer_instinct::CARD,
@@ -1689,6 +1735,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::KISHLA_SKIMMER,
         fixed_in: 3,
         old: &r2_kishla_skimmer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::KONSTRARI_CHARM,
+        fixed_in: 8,
+        old: &r7_konstrari_charm::CARD,
     },
     Row {
         card: baylee_core::generated::index::KROVIKAN_ELEMENTALIST,
@@ -1939,6 +1990,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::NOBLE_BENEFACTOR,
         fixed_in: 6,
         old: &r5_noble_benefactor::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::NORI_TELLER_OF_TALES,
+        fixed_in: 8,
+        old: &r7_nori_teller_of_tales::CARD,
     },
     Row {
         card: baylee_core::generated::index::NOT_DEAD_AFTER_ALL,
@@ -2586,6 +2642,11 @@ static ROWS: &[Row] = &[
         old: &r5_spider_climb::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SPIRIT_BONDS,
+        fixed_in: 8,
+        old: &r7_spirit_bonds::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SPLINTER,
         fixed_in: 6,
         old: &r5_splinter::CARD,
@@ -2644,6 +2705,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SYRIX_CARRIER_OF_THE_FLAME,
         fixed_in: 3,
         old: &r2_syrix_carrier_of_the_flame::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SZAREL_GENESIS_SHEPHERD,
+        fixed_in: 8,
+        old: &r7_szarel_genesis_shepherd::CARD,
     },
     Row {
         card: baylee_core::generated::index::TAIL_SWIPE,

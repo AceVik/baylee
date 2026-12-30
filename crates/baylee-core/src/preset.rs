@@ -802,12 +802,27 @@ impl AIProfile {
     /// Before it the house always moved it (issue #559). It shares the
     /// generation of [`Self::GOADED_MARK`].
     pub const COMMANDER_COMES_BACK: u16 = Self::GOADED_MARK;
+    /// A pump by a number the house cannot count off the card ("double target
+    /// creature's power", "+X/+X, where X is the number of …") has the side its
+    /// sign says. Before it such a pump had none, and went on an opponent's
+    /// creature where there was one.
+    pub const UNCOUNTED_PUMPS: u16 = 40;
+    /// A mode whose every target is on the wrong side is no reason to cast a
+    /// modal spell and is not chosen where another one is worth having; before
+    /// it only spells without modes were asked ([`Self::TARGET_SIDES`]). It
+    /// shares the generation of [`Self::UNCOUNTED_PUMPS`].
+    pub const MODE_SIDES: u16 = Self::UNCOUNTED_PUMPS;
+    /// The discard of [`Self::HAND_DISCARDS`] also where the question says that
+    /// it is one, as it does from rules revision 1 on. Before it the house
+    /// took "discard two cards" for a rummage and named one, and the rest was
+    /// made up in the order of its hand.
+    pub const FULL_DISCARDS: u16 = 41;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
     /// this was [`Self::CHOSEN_AND_LINKED_FILTERS`]; a Tower contract keeps
     /// the generation it names ([`Self::TOWER_EXPERT`]).
-    pub const GENERATION: u16 = Self::GOADED_MARK;
+    pub const GENERATION: u16 = Self::FULL_DISCARDS;
 
     /// The widest noise a level plays with from [`Self::NOISE_BAND`]: the
     /// band of every level but `novice` before it.

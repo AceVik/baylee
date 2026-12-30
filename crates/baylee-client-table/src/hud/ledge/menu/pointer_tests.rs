@@ -179,3 +179,29 @@ fn a_press_on_a_menu_row_outlives_a_change_of_the_table() {
         "and the menu is drawn anew after it"
     );
 }
+
+#[test]
+fn the_menu_opens_at_its_head() {
+    let mut app = crate::input::tests::pointer_app(Duel::default());
+    testing::install(&mut app);
+    app.init_resource::<MenuRevision>()
+        .init_resource::<UiFonts>()
+        .add_systems(Update, sync_menu.after(crate::input::pointer));
+    let panel = spawn_menu_panel(&mut app.world_mut().commands());
+    app.world_mut().flush();
+    let open = |app: &mut App, open: bool| {
+        app.world_mut().resource_mut::<Duel>().game_menu = open;
+        app.update();
+    };
+    open(&mut app, true);
+    let left_at = ScrollPosition(Vec2::new(0.0, 80.0));
+    app.world_mut().entity_mut(panel).insert(left_at);
+    // A row that says something else does not move the page being read.
+    app.world_mut().resource_mut::<Duel>().concede_armed = true;
+    app.update();
+    let stands = |app: &App| app.world().get::<ScrollPosition>(panel).map(|at| at.0.y);
+    assert_eq!(stands(&app), Some(80.0));
+    open(&mut app, false);
+    open(&mut app, true);
+    assert_eq!(stands(&app), Some(0.0));
+}

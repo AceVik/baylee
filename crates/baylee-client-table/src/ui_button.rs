@@ -108,7 +108,7 @@ impl Plugin for UiButtonPlugin {
 /// This is not Bevy's source-less `Activate`: keyboard actions stay with
 /// the existing keymap and focus handlers.
 #[derive(Message)]
-struct ButtonClick {
+pub(crate) struct ButtonClick {
     button: Entity,
     pointer: PointerId,
 }

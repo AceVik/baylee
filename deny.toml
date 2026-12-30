@@ -40,11 +40,6 @@ ignore = [
     # even with its own defaults off. Remove this when the migrator drops
     # that feature. The ban below restricts chrono to its database adapters.
     "RUSTSEC-2026-0543",
-    # `curve25519-dalek`'s AVX-512 arithmetic, repaired in the 5.1.1 and the
-    # 4.1.4 of Cargo.lock (4.x comes with `central-crypto` -> `opaque-ke 4.0.1`
-    # / `voprf 0.5.0`). The advisory still names 5.1.0 as the only repaired
-    # line; rustsec/advisory-db#3838 adds 4.1.4. Remove this once it is merged.
-    "RUSTSEC-2026-0620",
 ]
 
 [licenses]

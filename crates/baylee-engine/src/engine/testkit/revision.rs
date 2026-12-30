@@ -20,10 +20,19 @@ const RULES_REVISION_VAR: &str = "BAYLEE_TEST_RULES_REVISION";
 /// back to 0 would pass for a run it never made.
 #[must_use]
 pub fn rules_revision() -> u16 {
-    let Some(said) = std::env::var_os(RULES_REVISION_VAR).filter(|said| !said.is_empty()) else {
-        return 0;
-    };
-    said.to_str()
+    said_rules_revision().unwrap_or(0)
+}
+
+/// What the variable says, for a test that plays something else than 0 where it
+/// says nothing.
+///
+/// # Panics
+/// As [`rules_revision`].
+#[must_use]
+pub fn said_rules_revision() -> Option<u16> {
+    let said = std::env::var_os(RULES_REVISION_VAR).filter(|said| !said.is_empty())?;
+    let revision = said
+        .to_str()
         .and_then(|said| said.parse().ok())
         .filter(|revision| *revision <= baylee_core::preset::RULES_REVISION)
         .unwrap_or_else(|| {
@@ -32,5 +41,6 @@ pub fn rules_revision() -> u16 {
                 said.display(),
                 baylee_core::preset::RULES_REVISION
             )
-        })
+        });
+    Some(revision)
 }

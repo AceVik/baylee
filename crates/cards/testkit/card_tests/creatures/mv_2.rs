@@ -265,6 +265,7 @@ mod nether_shadow;
 mod neurok_familiar;
 mod nightscape_familiar;
 mod nomadic_elf;
+mod nori_teller_of_tales;
 mod novice_occultist;
 mod nurturing_licid;
 mod oboro_breezecaller;

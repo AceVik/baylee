@@ -46,7 +46,6 @@ pub(crate) mod menu;
 pub(crate) mod rows;
 mod share;
 pub(crate) mod sheet;
-pub(crate) mod soft;
 mod standing;
 pub(crate) use sheet::check::summary as check_summary;
 mod transport;
@@ -372,10 +371,6 @@ pub struct ChatUi {
     pub last_view: Option<ChatView>,
     /// The composer has the caret: every key is the chat's (state 3).
     pub typing: bool,
-    /// A finger was put into the composer: the system's keyboard may come up.
-    pub(crate) asked: bool,
-    /// The box the system's keyboard writes into.
-    pub(crate) keyboard: Option<Field>,
     /// The frame the composer let go of the keys: they are swallowed so the
     /// `Esc` or `Enter` that closed it does not reach the table.
     pub swallow: bool,
@@ -447,8 +442,6 @@ impl Default for ChatUi {
             view: ChatView::Fixed(ChatTab::Global),
             last_view: None,
             typing: false,
-            asked: false,
-            keyboard: None,
             swallow: false,
             walking: false,
             minimised: false,

@@ -3,6 +3,7 @@ use super::*;
 mod basic_lands;
 mod card_files;
 mod kept_haste;
+mod whose_targets;
 pub(crate) use card_files::every_card_file;
 
 /// Card files inherit unstated fields from [`dsl::CardDef::DEFAULT`],

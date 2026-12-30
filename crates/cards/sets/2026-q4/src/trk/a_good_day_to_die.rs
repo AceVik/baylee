@@ -10,7 +10,7 @@ card!(
     oracle_id = "4c4559a5-a7a4-4a40-8a8f-e7375c741748",
     scryfall_id = "e2b350b2-0eda-4c2b-b9d6-b58ab4848545",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "A Good Day to Die",
         mana_cost = mana!("{B}"),
@@ -36,6 +36,6 @@ card!(
                 effects: &[Effect::draw(1)]
             }
         ],
-        targets = Some(TargetReq::one(TargetSpec::Object(&Filter::YOUR_CREATURE)))
+        targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
     ),],
 );

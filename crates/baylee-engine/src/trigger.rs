@@ -17,6 +17,7 @@ mod compound;
 mod damage_events;
 mod discarded;
 mod emblems;
+pub(crate) mod ended_grants;
 mod entry_keywords;
 mod event_groups;
 mod events;
@@ -48,6 +49,7 @@ use baylee_cards_dsl::{AbilityDef, Condition, PlayerRel, Trigger, TriggerZone};
 use baylee_core::ids::{ObjectId, PlayerId};
 
 use emblems::collect_emblems;
+use ended_grants::Granted;
 #[cfg(test)]
 use events::event_damage_of;
 use events::{
@@ -1114,31 +1116,41 @@ fn collect_for_objects(
                 | baylee_cards_dsl::Modifier::GrantTriggeredDefinition(_)
         )
     };
-    let granted: smallvec::SmallVec<[&crate::effects::ContinuousEffect; 4]> =
+    let in_force = state
+        .effects
+        .iter()
+        .filter(|fx| is_grant_triggered(fx))
+        .map(Granted::in_force);
+    let granted: smallvec::SmallVec<[Granted<'_>; 4]> =
         if !state.effects.may_grant_triggered() && state.ltb_trigger_grants.is_empty() {
             smallvec::SmallVec::new()
         } else if !all_kinds && (!newly_phased_out.is_empty() || !newly_departed.is_empty()) {
-            state
+            let phased_out = state
                 .effects
+                .parked_slice()
                 .iter()
+                .filter(|fx| fx.source.is_some_and(|s| newly_phased_out.contains(&s)))
+                .filter(|fx| is_grant_triggered(fx))
+                .map(Granted::in_force);
+            in_force
+                .chain(phased_out)
                 .chain(
                     state
-                        .effects
-                        .parked_slice()
-                        .iter()
-                        .filter(|fx| fx.source.is_some_and(|s| newly_phased_out.contains(&s))),
+                        .ended_grants(&newly_departed)
+                        .filter(|grant| is_grant_triggered(grant.effect)),
                 )
-                .chain(state.ltb_trigger_grants.iter().filter(|fx| {
-                    !state.effects.contains(fx.id)
-                        && fx.source.is_some_and(|s| newly_departed.contains(&s))
-                }))
-                .filter(|fx| is_grant_triggered(fx))
                 .collect()
+        // COMPAT(rules_revision 8): below it what stayed on the battlefield was
+        // not asked about a grant that ended.
+        } else if state.rules_revision < ended_grants::REVISION {
+            in_force.collect()
         } else {
-            state
-                .effects
-                .iter()
-                .filter(|fx| is_grant_triggered(fx))
+            in_force
+                .chain(
+                    state
+                        .ended_grants(&[])
+                        .filter(|grant| is_grant_triggered(grant.effect)),
+                )
                 .collect()
         };
     let batch_has_zone_changes = events
@@ -1382,7 +1394,7 @@ fn collect_for_objects(
         // Granted triggered abilities (class levels, Continuous.AddTrigger,
         // Animate.Triggers): continuous effects carrying GrantTriggered* that
         // apply to this permanent.
-        for &fx in &granted {
+        for grant in &granted {
             enum GrantBody {
                 Synthetic {
                     effects: &'static [baylee_cards_dsl::Effect],
@@ -1390,6 +1402,7 @@ fn collect_for_objects(
                 },
                 Definition(&'static AbilityDef),
             }
+            let fx = grant.effect;
             let (firing, body) = match &fx.modifier {
                 baylee_cards_dsl::Modifier::GrantTriggered {
                     trigger,
@@ -1465,7 +1478,13 @@ fn collect_for_objects(
             if (!all_kinds && !look_back) || (phased_out_only && !is_phase_out_trigger) {
                 continue;
             }
+            if grant.is_over() && !look_back {
+                continue;
+            }
             for entry in events {
+                if !grant.stood_at(entry.seq) {
+                    continue;
+                }
                 if observes_tap && events::tap_event_object(&entry.event).is_none() {
                     continue;
                 }
@@ -1522,6 +1541,7 @@ fn collect_for_objects(
                     crate::effects::applies_to(state, fx, &source)
                 };
                 if !applies
+                    || grant.is_said_again(state, source)
                     || !condition_matches(
                         state,
                         firing.condition,

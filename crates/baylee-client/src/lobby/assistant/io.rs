@@ -350,7 +350,9 @@ fn readable(answer: &Answer) -> bool {
     match answer {
         Answer::LogExplanation(plan) => clean(&plan.explanation),
         Answer::GameLog(plan) | Answer::BugReview(plan) => clean(&plan.explanation),
-        Answer::ZoneHelp(help) => clean(&help.say) && help.marks.iter().all(|mark| clean(&mark.why)),
+        Answer::ZoneHelp(help) => {
+            clean(&help.say) && help.marks.iter().all(|mark| clean(&mark.why))
+        }
         Answer::Room(plan) => {
             use baylee_client_core::assistant::RoomPlan;
             match plan {

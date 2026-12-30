@@ -175,25 +175,30 @@ fn a_table_of(client: &Client, players: usize) -> Result<()> {
 /// [`play`] with a finger on a phone: the hand peeks, so the first tap on the
 /// card's head opens it, the second chooses the card and the third plays it.
 fn play_by_finger(client: &Client, card: &str) -> Result<()> {
-    let head = |screen: &Screen| {
+    let drawn = |screen: &Screen| {
         let mut held = screen.cards_in("hand").filter(|c| c.name == card);
-        held.next().map(|c| (c.rect.centre().0, c.rect.y + 12.0))
+        held.next().map(|c| c.rect)
+    };
+    let tap = |what: &str, holds: &dyn Fn(&Screen) -> bool| {
+        let rect = drawn(&client.settled()?).with_context(|| format!("{card} in the hand"))?;
+        client.tap(at(rect.centre().0, rect.y + 12.0))?;
+        client.wait_until(what, holds).map(|_| ())
     };
     client.wait_for("a quiet main phase", LONG, |s| {
         s.at_rest()
+            && s.at("/view/awaiting") == s.at("/view/seat")
             && s.at("/interaction/pending")
                 .to_string()
                 .contains("Priority")
             && s.at("/view/stack").as_array().is_some_and(Vec::is_empty)
     })?;
-    for _ in 0..3 {
-        let (x, y) = head(&client.settled()?).with_context(|| format!("{card} in the hand"))?;
-        client.tap(at(x, y))?;
-    }
-    client.wait_for("it is on the stack", LONG, |s| {
-        s.at("/view/stack")
-            .as_array()
-            .is_some_and(|x| !x.is_empty())
+    tap("the hand is open", &|s| {
+        drawn(s).is_some_and(|rect| rect.y + rect.h <= s.window().h + 1.0)
+    })?;
+    tap("the card is chosen", &|s| !s.at("/armed").is_null())?;
+    tap("it is on the stack", &|s| {
+        let stack = s.at("/view/stack").as_array();
+        stack.is_some_and(|x| !x.is_empty())
     })?;
     client.press("Space")
 }

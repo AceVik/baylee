@@ -17,7 +17,6 @@ static TRIGGER1: Filter = Filter::And(&[
 static TARGET2: Filter = Filter::And(&[
     Filter::CREATURE,
     Filter::Not(&Filter::HasSubtype(subtypes::creature::SPIRIT)),
-    Filter::ControlledByYou,
 ]);
 
 static COST3: Filter = Filter::And(&[
@@ -30,7 +29,7 @@ card!(
     oracle_id = "f41ea1b5-2c31-43fa-b142-244add1efd35",
     scryfall_id = "aa2a3aaa-e78a-48cc-b7d3-7f65e467054c",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spirit Bonds",
         mana_cost = mana!("{1}{W}"),

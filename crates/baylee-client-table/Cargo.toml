@@ -220,8 +220,8 @@ objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
     "std", "objc2-core-foundation", "UIApplication", "UIControl", "UIGeometry",
-    "UIFeedbackGenerator", "UISelectionFeedbackGenerator", "UIKeyboardLayoutGuide", "UILayoutGuide", "UIResponder", "UITextField",
-    "UITextInput", "UITextInputTraits", "UITrackingLayoutGuide", "UIView", "UIViewController", "UIWindow",
+    "UIFeedbackGenerator", "UISelectionFeedbackGenerator", "UIKeyboardLayoutGuide", "UILayoutGuide", "UIResponder", "UIScrollView", "UITextField",
+    "UITextInput", "UITextInputTraits", "UITextView", "UITrackingLayoutGuide", "UIView", "UIViewController", "UIWindow",
 ] }
 
 # Dock identity for direct/cargo launches as well as packaged .app launches.

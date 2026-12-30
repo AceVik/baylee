@@ -101,6 +101,7 @@ mod smoke;
 mod song_of_serenity;
 mod soulcatchers_aerie;
 mod spatial_binding;
+mod spirit_bonds;
 mod stasis;
 mod steely_resolve;
 mod sterling_grove;
