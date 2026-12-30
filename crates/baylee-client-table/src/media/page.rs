@@ -7,7 +7,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use baylee_media::{Catalog, MAX_SIGNED_BYTES, Scene, baseline, catalog};
+use baylee_media::{Catalog, MAX_SIGNED_BYTES, PLANE_PATH, Rendition, Scene, baseline, catalog};
 
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -231,17 +231,18 @@ pub(crate) fn scene_url(scene: &Scene, name: &str) -> String {
     }
 }
 
-pub(super) async fn plane_file(pin: [u8; 32], suffix: &str, limit: usize) -> Option<Vec<u8>> {
-    let name = format!("{}.{suffix}", baylee_media::hex(&pin));
+pub(super) async fn plane_file(file: Scene, slot: Rendition, limit: usize) -> Option<Vec<u8>> {
+    let name = slot.file_name(file);
     let shelf = Shelf::beside_settings("planes");
     if let Some(shelf) = &shelf
         && let Some(bytes) = shelf.read(&name, limit).await
-        && digest(&bytes).await == Some(pin)
+        && bytes.len() == limit
+        && digest(&bytes).await == Some(file.digest)
     {
         return Some(bytes);
     }
-    let bytes = fetch(&format!("{}/{name}", super::ORIGIN), limit).await?;
-    if digest(&bytes).await != Some(pin) {
+    let bytes = fetch(&format!("{PLANE_PATH}/{name}"), limit).await?;
+    if bytes.len() != limit || digest(&bytes).await != Some(file.digest) {
         return None;
     }
     if let Some(shelf) = shelf
@@ -264,11 +265,13 @@ pub(super) async fn plane_file(pin: [u8; 32], suffix: &str, limit: usize) -> Opt
 }
 
 /// The page's AVIF decoder reads the same verified first frame as the app.
-pub(crate) async fn plane_still(bytes: Vec<u8>) -> Option<bevy::prelude::Image> {
+pub(crate) async fn plane_still(bytes: Vec<u8>, slot: Rendition) -> Option<bevy::prelude::Image> {
     use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
     use web_sys::js_sys::{Array, Uint8Array};
     use web_sys::{Blob, ImageBitmap, OffscreenCanvas, OffscreenCanvasRenderingContext2d};
+    let (width, height) = slot.dimensions();
+    baylee_avif::poster_sample(&bytes, &super::bounds(slot), width, height).ok()?;
     let blob =
         Blob::new_with_u8_array_sequence(&Array::of1(&Uint8Array::from(bytes.as_slice()))).ok()?;
     let bitmap: ImageBitmap = JsFuture::from(
@@ -280,18 +283,24 @@ pub(crate) async fn plane_still(bytes: Vec<u8>) -> Option<bevy::prelude::Image> 
     .ok()?
     .dyn_into()
     .ok()?;
-    if (bitmap.width(), bitmap.height()) != (1280, 720) {
+    if (bitmap.width(), bitmap.height()) != (width, height) {
         bitmap.close();
         return None;
     }
-    let canvas = OffscreenCanvas::new(1280, 720).ok()?;
+    let canvas = OffscreenCanvas::new(width, height).ok()?;
     let context: OffscreenCanvasRenderingContext2d =
         canvas.get_context("2d").ok()??.dyn_into().ok()?;
     context
         .draw_image_with_image_bitmap(&bitmap, 0.0, 0.0)
         .ok()?;
     bitmap.close();
-    Some(super::poster(
-        context.get_image_data(0., 0., 1280., 720.).ok()?.data().0,
-    ))
+    let pixels = context
+        .get_image_data(0., 0., width.into(), height.into())
+        .ok()?
+        .data()
+        .0;
+    pixels
+        .chunks_exact(4)
+        .all(|p| p[3] == 255)
+        .then(|| super::poster(slot, pixels))
 }

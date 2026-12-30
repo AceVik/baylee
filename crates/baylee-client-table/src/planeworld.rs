@@ -5,10 +5,7 @@ use crate::{
     feltmat::FeltMaterial,
     vista::{Loops, VistaClock, loops::plane},
 };
-use baylee_client_core::{
-    Lang, Phrase,
-    planeworld::{self, Roll},
-};
+use baylee_client_core::{Lang, Phrase, planeworld};
 use baylee_core::ids::{GrantedActionId, ObjectId};
 use baylee_engine::choice::PlayerAction;
 use bevy::prelude::*;
@@ -18,11 +15,6 @@ mod palette;
 pub(crate) mod pictures;
 #[cfg(test)]
 mod tests;
-
-/// The dice renderer takes a settled public result here, once per live
-/// throw. The plate's own history works even without a renderer.
-#[derive(Message, Clone, Copy, Debug)]
-pub struct PlanarThrow(pub Roll);
 
 pub(crate) fn offer(duel: &Duel) -> Option<(ObjectId, u32)> {
     if duel.watching
@@ -71,10 +63,11 @@ pub(crate) fn roll_label(lang: Lang, cost: u32) -> String {
 struct World {
     number: usize,
     oracle: &'static str,
+    small: bool,
 }
 
 impl World {
-    fn current(duel: &Duel) -> Option<Self> {
+    fn current(duel: &Duel, low: bool) -> Option<Self> {
         let card = planeworld::plane(duel.view.as_ref()?)?.card?;
         let def = baylee_cards::by_index(card.index)?;
         let number = palette::WORLDS
@@ -86,6 +79,7 @@ impl World {
         Some(Self {
             number,
             oracle: def.oracle_id,
+            small: low || plane::small(),
         })
     }
 }
@@ -95,7 +89,7 @@ impl World {
 #[derive(Default)]
 pub struct Glass {
     world: Option<World>,
-    posters: Option<std::sync::Arc<()>>,
+    painting: Option<&'static baylee_media::Plane>,
     still: Option<Handle<Image>>,
     old: Option<Handle<Image>>,
     delivery: Option<Mutex<mpsc::Receiver<pictures::Arrival>>>,
@@ -106,6 +100,8 @@ pub struct Glass {
     #[cfg(feature = "dev-control")]
     step: Option<u16>,
     #[cfg(feature = "dev-control")]
+    dice_step: Option<u16>,
+    #[cfg(feature = "dev-control")]
     pub(crate) mats: bool,
 }
 
@@ -114,6 +110,17 @@ impl Glass {
     #[cfg(feature = "dev-control")]
     pub fn step(&mut self, millis: u16) {
         self.step = Some(millis.min(2000));
+        self.dice_step = self.step;
+    }
+
+    #[cfg(feature = "dev-control")]
+    pub(crate) fn dice_delta(&self, dt: f32) -> f32 {
+        self.dice_step.map_or(dt, |ms| f32::from(ms) / 1000.)
+    }
+
+    #[cfg(feature = "dev-control")]
+    pub(crate) fn finish_step(mut duel: ResMut<Duel>) {
+        duel.bypass_change_detection().glass.dice_step = None;
     }
 
     /// How much of the decoded frame is currently showing.
@@ -124,7 +131,7 @@ impl Glass {
     }
 
     pub(crate) fn poster(&self, duel: &Duel) -> Option<Handle<Image>> {
-        (self.world == World::current(duel))
+        (self.world == World::current(duel, self.world?.small))
             .then(|| self.still.clone())
             .flatten()
     }
@@ -133,7 +140,11 @@ impl Glass {
     /// No seed supplies a file name or changes the engine's offer.
     #[cfg(feature = "dev-control")]
     pub fn preview(&mut self, world: Option<usize>, mats: Option<bool>) -> bool {
-        if !crate::harness::offline_pictures() || world.is_some_and(|n| n > palette::WORLDS.len()) {
+        if !crate::harness::offline_pictures()
+            || world.is_some_and(|n| {
+                n > palette::WORLDS.len() || crate::harness::plane_port().is_some()
+            })
+        {
             return false;
         }
         if let Some(n) = world {
@@ -163,12 +174,8 @@ impl Glass {
         self.world = world;
         self.opacity = 0.0;
         self.requested_movie = moving;
-        self.delivery = world.map(|w| Mutex::new(pictures::ask(w, true, moving)));
-        if let Some(first) = world {
-            self.posters.get_or_insert_with(|| pictures::warm(first));
-        } else {
-            self.posters = None;
-        }
+        self.painting = None;
+        self.delivery = world.map(|w| Mutex::new(pictures::ask(w, None, moving)));
     }
 
     fn receive(&mut self, images: &mut Assets<Image>, loops: Option<&Loops>) {
@@ -176,7 +183,10 @@ impl Glass {
         let rx = rx.get_mut().unwrap_or_else(PoisonError::into_inner);
         loop {
             match rx.try_recv() {
-                Ok(pictures::Arrival::Still(image)) => self.still = Some(images.add(*image)),
+                Ok(pictures::Arrival::Still(image, painting)) => {
+                    self.still = Some(images.add(*image));
+                    self.painting = Some(painting);
+                }
                 Ok(pictures::Arrival::Film(movie)) => {
                     if let Some(loops) = loops {
                         loops.project(Some(movie));
@@ -215,18 +225,23 @@ pub(crate) fn show(
     clock: Option<Res<VistaClock>>,
     loops: Option<Res<Loops>>,
     resting: Option<Res<crate::quality::Resting>>,
+    quality: Option<Res<crate::quality::InUse>>,
+    dice: Option<Res<crate::dice::Show>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<FeltMaterial>>,
     slabs: Query<&MeshMaterial3d<FeltMaterial>>,
 ) {
-    let world = World::current(&duel);
+    let low = crate::quality::ambient_still(false, quality.as_deref());
+    let world = World::current(&duel, low);
     if world.is_none() && duel.glass.world.is_none() {
         return;
     }
     let dt = time.delta_secs();
     let reduced = prefs.all().reduce_motion;
     let clock = clock.as_deref().copied().unwrap_or_default();
-    let moving = !reduced && clock.energy && !resting.is_some_and(|r| r.0);
+    let ended = duel.ending().is_some();
+    let moving = !low && !ended && !reduced && clock.energy && !resting.is_some_and(|r| r.0);
+    let reading = dice.is_some_and(|d| d.reading_plane(&duel)) && !ended;
     let loops = loops.as_deref();
     let duel = duel.bypass_change_detection();
     let glass = &mut duel.glass;
@@ -243,11 +258,16 @@ pub(crate) fn show(
         && let Some(w) = world
     {
         glass.requested_movie = true;
-        glass.delivery = Some(Mutex::new(pictures::ask(w, false, true)));
+        glass.delivery = Some(Mutex::new(pictures::ask(w, glass.painting, true)));
     }
     let ready = glass.still.is_some();
-    duel.planes
-        .tick(dt, reduced || (!ready && glass.delivery.is_none()), ready);
+    if !reading {
+        duel.planes.tick(
+            dt,
+            ended || reduced || (!ready && glass.delivery.is_none()),
+            ready,
+        );
+    }
     let (radius, _) = duel.planes.passage();
     if radius >= 1.0 {
         glass.old = None;

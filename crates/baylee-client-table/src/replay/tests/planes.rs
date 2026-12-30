@@ -137,11 +137,18 @@ fn planechase_spectator_reconnect_and_replay_back_two_planes() {
     }
     assert!(!reader.take_lost());
     opening.push(HostMessage::Curtain);
+    let watching = Table::with_host(Delivery {
+        watching: true,
+        messages: opening.clone(),
+    });
+    assert_eq!(watching.duel().throws.told(), 2);
+    assert!(crate::planeworld::offer(watching.duel()).is_none());
     let mut player = Table::with_host(Delivery {
         watching: false,
         messages: opening,
     });
     let before = table_name(&player);
+    assert_eq!(player.duel().throws.told(), 2);
     assert_ne!(before, last);
     player.app.insert_resource(InstalledHost(Box::new(Delivery {
         watching: false,
@@ -167,6 +174,7 @@ fn planechase_spectator_reconnect_and_replay_back_two_planes() {
     player.app.update();
     assert_eq!(table_name(&player), last);
     assert_eq!(player.duel().planes.passage(), midway);
+    assert_eq!(player.duel().throws.told(), 2);
     player.duel_mut().planes.tick(1.4, false, true);
     assert_eq!(player.duel().planes.passage(), (1., 0.));
 
@@ -179,6 +187,7 @@ fn planechase_spectator_reconnect_and_replay_back_two_planes() {
         assert_eq!(table_name(&spectator), last);
         assert_eq!(spectator.duel().planes.passage(), (1., 0.));
         assert!(spectator.duel().planes.badge().is_none());
+        assert_eq!(spectator.duel().throws.told(), 0);
     }
     host.act(me(), PlayerAction::Concede).unwrap();
     let record = host.take_record();
@@ -230,5 +239,6 @@ fn check_replay(record: Vec<u8>, last: &str) {
         assert_eq!(table_name(&replay), changes[i].1);
         assert_eq!(replay.duel().planes.passage(), (1., 0.));
         assert!(replay.duel().planes.badge().is_none());
+        assert_eq!(replay.duel().throws.told(), 0);
     }
 }

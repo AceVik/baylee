@@ -19,6 +19,11 @@ pub use show::Show;
 use crate::{DuelPhase, DuelSet, table};
 
 pub(super) fn install(app: &mut App) {
+    #[cfg(feature = "dev-control")]
+    app.add_systems(
+        Last,
+        crate::planeworld::Glass::finish_step.run_if(resource_exists::<crate::Duel>),
+    );
     app.add_plugins(baylee_dice::render::DicePlugin)
         .add_systems(Startup, kit::lay_out)
         .add_systems(

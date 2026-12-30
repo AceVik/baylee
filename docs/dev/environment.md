@@ -293,6 +293,11 @@ restore the deal), `plane_layout` (an arrangement tag), `plane_open`
 (show the sheet) and `plane_mats`
 (a boolean) change only the picture. The trial uses two landscapes as mats.
 `BAYLEE_DEV_PLANE_SEATS` (2–8) opens this table directly with local seats.
+`BAYLEE_DEV_PLANE_GAME` chooses `duel`, `free`, `teams`, `giant`, `star`
+or `traitor` with the shared deck and five lands. A passive client with
+`BAYLEE_DEV_PLANE_PORT` uses that loopback port for the signed files.
+The [review driver](e2e.md#planechase) sets it from its local server
+and reads `BAYLEE_PLANE_PACK` and the optional `BAYLEE_PLANE_ART`.
 `BAYLEE_PLANE_SHOTS` names the output directory for the ignored
 `plane_tables` test. Give it a new directory for a fresh run.
 

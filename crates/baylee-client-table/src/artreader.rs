@@ -187,10 +187,6 @@ pub struct ArtReader {
 
 impl AssetReader for ArtReader {
     async fn read<'a>(&'a self, path: &'a Path) -> Result<VecReader, AssetReaderError> {
-        #[cfg(feature = "dev-control")]
-        if crate::harness::offline_pictures() {
-            return Err(AssetReaderError::NotFound(path.to_owned()));
-        }
         let Some(url) = path
             .to_str()
             .map(|rest| format!("{}://{}", self.scheme, rest.replace(MAIN_SEPARATOR, "/")))
@@ -212,6 +208,10 @@ impl AssetReader for ArtReader {
             let held = scryfall.as_deref().and_then(cached);
             match held {
                 Some(bytes) => Ok(bytes),
+                #[cfg(feature = "dev-control")]
+                None if crate::harness::offline_pictures() => {
+                    Err(AssetReaderError::NotFound(asked))
+                }
                 None => fetch(&url, shown.as_deref(), file.as_deref(), asked, &courier),
             }
         })

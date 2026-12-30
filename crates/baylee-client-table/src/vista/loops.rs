@@ -81,6 +81,7 @@ pub type Planes = [Handle<Image>; 6];
 
 /// A film whose bytes were approved, with the track read from them.
 struct Film {
+    hardware_only: bool,
     bytes: Arc<[u8]>,
     backend: Backend,
     track: Track,
@@ -93,6 +94,7 @@ impl Film {
             _ => Sequence::read(&bytes, &Bounds::SHIPPED_LOOP).ok()?.colour,
         };
         (!track.samples.is_empty() && track.total_ticks > 0).then_some(Self {
+            hardware_only: false,
             bytes,
             backend,
             track,

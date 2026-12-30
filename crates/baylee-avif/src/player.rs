@@ -50,23 +50,7 @@ impl Player {
     /// different from the one requested. Checks the AV1 header before
     /// opening a decoder and the decoded dimensions before copying pixels.
     pub fn poster(bytes: &[u8], bounds: &Bounds, width: u32, height: u32) -> Result<Frame, Error> {
-        use crate::boxes::{children, needed, only};
-        if bytes.len() > bounds.max_bytes
-            || bounds.max_samples == 0
-            || !bounds.contains_frame(width, height)
-            || bounds
-                .exact_side
-                .is_some_and(|side| width != side || height != side)
-        {
-            return Err(Error::OutOfBounds("poster"));
-        }
-        let atoms = children(bytes)?;
-        let brand = needed(&atoms, b"ftyp", "missing poster brand")?;
-        if !brand.body.starts_with(b"avif") || only(&atoms, b"moov")?.is_some() {
-            return Err(Error::Unsupported("expected a single AVIF still"));
-        }
-        needed(&atoms, b"meta", "missing poster metadata")?;
-        let sample = needed(&atoms, b"mdat", "missing poster sample")?.body;
+        let sample = crate::poster_sample(bytes, bounds, width, height)?;
         crate::dav1d::check_header(sample, width, height)?;
         let mut frame = Frame::default();
         let mut decoder = Decoder::open(1, bounds.max_pixels())?;

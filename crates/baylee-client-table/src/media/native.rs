@@ -1,7 +1,9 @@
 //! Artwork on a computer and a phone: a cache on disk, filled over HTTPS by the
 //! workers that need it.
 use super::{CURRENT, ORIGIN, PRIOR};
-use baylee_media::{Catalog, MAX_SIGNED_BYTES, Scene, baseline, catalog};
+use baylee_media::{
+    Catalog, MAX_SIGNED_BYTES, PLANE_ORIGIN, PLANE_PATH, Rendition, Scene, baseline, catalog,
+};
 use std::{
     fs,
     io::{self, Read, Write},
@@ -173,44 +175,64 @@ pub(crate) fn publish(file: &Path, bytes: &[u8]) -> io::Result<()> {
     result
 }
 
-/// Only the digest in the shipped manifest can choose a public file. A
-/// server cannot turn a private cosmetic into a request for public art.
+fn plane_origin() -> Option<String> {
+    #[cfg(feature = "dev-control")]
+    if let Some(port) = crate::harness::plane_port() {
+        return Some(format!("http://127.0.0.1:{port}"));
+    }
+    network_allowed().then(|| PLANE_ORIGIN.to_owned())
+}
+
+/// Only a digest from a verified plane can choose a public file.
 #[allow(clippy::unused_async)] // Runs on the delivery worker. A page awaits its fetch.
-pub(super) async fn plane_file(digest: [u8; 32], suffix: &str, limit: usize) -> Option<Vec<u8>> {
-    let name = baylee_media::hex(&digest);
-    let path = crate::artreader::cache_home().map(|root| root.join("planes").join(&name));
-    if let Some(path) = path.as_deref()
+pub(super) async fn plane_file(file: Scene, slot: Rendition, limit: usize) -> Option<Vec<u8>> {
+    let path = crate::artreader::cache_home()
+        .map(|root| root.join("planes").join(baylee_media::hex(&file.digest)));
+    read_plane(
+        file,
+        slot,
+        limit,
+        path.as_deref(),
+        plane_origin().as_deref(),
+    )
+}
+
+fn read_plane(
+    scene: Scene,
+    slot: Rendition,
+    limit: usize,
+    path: Option<&Path>,
+    origin: Option<&str>,
+) -> Option<Vec<u8>> {
+    if let Some(path) = path
+        && path
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == u64::from(scene.length))
         && let Ok(file) = fs::File::open(path)
-        && file
-            .metadata()
-            .is_ok_and(|m| m.is_file() && m.len() <= u64::try_from(limit).unwrap_or_default())
     {
         let mut bytes = Vec::new();
         if file
-            .take(u64::try_from(limit + 1).ok()?)
+            .take(u64::from(scene.length))
             .read_to_end(&mut bytes)
             .is_ok()
-            && bytes.len() <= limit
-            && baylee_media::digest(&bytes) == digest
+            && scene.matches(&bytes)
         {
             return Some(bytes);
         }
     }
-    if !network_allowed() {
-        return None;
-    }
-    let mut request = ehttp::Request::get(format!("{ORIGIN}/{name}.{suffix}"));
-    request.timeout = Some(Duration::from_secs(30));
+    let mut request =
+        ehttp::Request::get(format!("{}{PLANE_PATH}/{}", origin?, slot.file_name(scene)));
+    request.timeout = Some(Duration::from_secs(60));
     let (tx, rx) = mpsc::sync_channel(1);
     crate::transport::fetch_limited(request, limit, move |result| {
         let _ = tx.send(result);
     });
     let response = rx.recv().ok()?.ok()?;
     let bytes = response.bytes;
-    if response.status != 200 || bytes.len() > limit || baylee_media::digest(&bytes) != digest {
+    if response.status != 200 || !scene.matches(&bytes) {
         return None;
     }
-    if let Some(file) = path.as_deref()
+    if let Some(file) = path
         && publish(file, &bytes).is_ok()
         && let Some(dir) = file.parent()
     {
@@ -244,21 +266,20 @@ fn trim_planes(dir: &Path) {
 
 /// The publisher supplies a single opaque AVIF still.
 #[allow(clippy::unused_async)] // A page awaits its decoder.
-pub(crate) async fn plane_still(bytes: Vec<u8>) -> Option<bevy::prelude::Image> {
-    use baylee_avif::{Bounds, Player};
-    let bounds = Bounds {
-        max_bytes: 150 * 1024,
-        max_side: 1280,
-        pixel_limit: 1280 * 720,
-        max_samples: 1,
-        max_duration_ms: 10000,
-        exact_side: None,
-    };
-    let frame = Player::poster(&bytes, &bounds, 1280, 720).ok()?;
+pub(crate) async fn plane_still(bytes: Vec<u8>, slot: Rendition) -> Option<bevy::prelude::Image> {
+    let (width, height) = slot.dimensions();
+    let frame = baylee_avif::Player::poster(&bytes, &super::bounds(slot), width, height).ok()?;
+    if frame.alpha.is_some() || frame.full_range || frame.matrix != baylee_avif::Matrix::Bt709 {
+        return None;
+    }
     let mut rgb = Vec::new();
     frame.to_rgba(&mut rgb);
-    Some(super::poster(rgb))
+    Some(super::poster(slot, rgb))
 }
+
+#[cfg(test)]
+#[path = "plane_tests.rs"]
+mod plane_tests;
 
 #[cfg(test)]
 mod tests {

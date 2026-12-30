@@ -2,54 +2,40 @@
 //! the work and keeps a late reply off the next table.
 use super::{World, plane};
 use baylee_avif::Backend;
+use baylee_media::{Plane, Rendition};
 use bevy::prelude::*;
-use std::sync::{Arc, mpsc};
-
-/// Warm the signed poster cache once per table in registry order. Only
-/// the public plane gets a decoder. Leaving the table stops the next read.
-pub(super) fn warm(first: World) -> Arc<()> {
-    let table = Arc::new(());
-    #[cfg(feature = "dev-control")]
-    if crate::harness::offline_pictures() {
-        return table;
-    }
-    let alive = Arc::downgrade(&table);
-    plane::load(move || {
-        Box::pin(async move {
-            for plane in baylee_cards::planes() {
-                if alive.strong_count() == 0 {
-                    break;
-                }
-                if plane.oracle_id != first.oracle {
-                    let _ = crate::media::plane_file(plane.oracle_id, 1).await;
-                }
-            }
-        })
-    });
-    table
-}
+use std::sync::mpsc;
 
 pub(super) enum Arrival {
-    Still(Box<Image>),
+    Still(Box<Image>, &'static Plane),
     Film(plane::Movie),
 }
 
-pub(super) fn ask(world: World, need_still: bool, moving: bool) -> mpsc::Receiver<Arrival> {
+pub(super) fn ask(
+    world: World,
+    held: Option<&'static Plane>,
+    moving: bool,
+) -> mpsc::Receiver<Arrival> {
     let (tx, rx) = mpsc::channel();
     plane::load(move || {
         Box::pin(async move {
-            if need_still {
-                let Some(image) = still(world).await else {
+            let painting = if let Some(held) = held {
+                held
+            } else {
+                let Some(painting) = crate::media::plane(world.oracle).await else {
                     return;
                 };
-                if tx.send(Arrival::Still(Box::new(image))).is_err() {
+                let Some(image) = still(world, painting).await else {
+                    return;
+                };
+                if tx.send(Arrival::Still(Box::new(image), painting)).is_err() {
                     return;
                 }
-            }
+                painting
+            };
             if moving
-                && let Some(backend) = plane::decoder().await
-                && let Some(bytes) = movie(world, backend).await
-                && let Some(film) = plane::Movie::read(bytes, backend)
+                && let Some(backend) = plane::decoder(world.small).await
+                && let Some(film) = movie(world, painting, backend).await
             {
                 let _ = tx.send(Arrival::Film(film));
             }
@@ -58,27 +44,48 @@ pub(super) fn ask(world: World, need_still: bool, moving: bool) -> mpsc::Receive
     rx
 }
 
-async fn still(world: World) -> Option<Image> {
+async fn still(world: World, painting: &Plane) -> Option<Image> {
     #[cfg(feature = "dev-control")]
-    if crate::harness::offline_pictures() {
+    if crate::harness::offline_pictures() && crate::harness::plane_port().is_none() {
         let bytes = trial(world.number, "jpg", 2 * 1024 * 1024)?;
         return jpeg(&bytes);
     }
-    let bytes = crate::media::plane_file(world.oracle, 1).await?;
-    crate::media::plane_still(bytes).await
+    let slot = if world.small {
+        Rendition::SmallPoster
+    } else {
+        Rendition::Poster
+    };
+    let bytes = crate::media::plane_file(painting, slot).await?;
+    crate::media::plane_still(bytes, slot).await
 }
 
-async fn movie(world: World, backend: Backend) -> Option<Vec<u8>> {
+async fn movie(world: World, painting: &Plane, backend: Backend) -> Option<plane::Movie> {
     let hevc = backend == Backend::HardwareHevc;
+    let slot = match (world.small, hevc) {
+        (false, false) => Rendition::Av1,
+        (false, true) => Rendition::Hevc,
+        (true, false) => Rendition::SmallAv1,
+        (true, true) => Rendition::SmallHevc,
+    };
     #[cfg(feature = "dev-control")]
-    if crate::harness::offline_pictures() {
-        return trial(
+    if crate::harness::offline_pictures() && crate::harness::plane_port().is_none() {
+        let bytes = trial(
             world.number,
             if hevc { "mp4" } else { "avif" },
             4 * 1024 * 1024,
+        )?;
+        return plane::Movie::read(
+            bytes,
+            backend,
+            if hevc {
+                Rendition::SmallHevc
+            } else {
+                Rendition::SmallAv1
+            },
         );
     }
-    crate::media::plane_file(world.oracle, if hevc { 3 } else { 2 }).await
+    let bytes = crate::media::plane_file(painting, slot).await?;
+    plane::Movie::read(bytes, backend, slot)
 }
 
 #[cfg(feature = "dev-control")]

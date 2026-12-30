@@ -1,17 +1,13 @@
 //! The shared reel, decoder policy and scene clock for the slab.
 use super::{Film, Loop, Loops, Planes, VistaClock, reel};
-use baylee_avif::{Backend, Bounds, Hevc, Sequence};
+use baylee_avif::{Backend, Hevc, Sequence};
+use baylee_media::Rendition;
 use bevy::prelude::*;
 use std::sync::{Arc, PoisonError, atomic::Ordering};
 
-const LIMITS: Bounds = Bounds {
-    max_bytes: 4 * 1024 * 1024,
-    max_side: 1280,
-    pixel_limit: 1280 * 720,
-    max_duration_ms: 10_000,
-    max_samples: 300,
-    exact_side: None,
-};
+pub(crate) fn small() -> bool {
+    reel::small()
+}
 
 pub(crate) const WHOLE: bool = reel::WHOLE;
 
@@ -25,33 +21,40 @@ pub(crate) fn load(
     }
 }
 
-pub(crate) async fn decoder() -> Option<Backend> {
-    let choice = reel::rendition().await.ok()?;
-    if (choice.small || WHOLE) && choice.backend == Backend::SoftwareAv1 {
-        return None;
-    }
-    Some(choice.backend)
+pub(crate) async fn decoder(small: bool) -> Option<Backend> {
+    let slot = if small {
+        Rendition::SmallAv1
+    } else {
+        Rendition::Av1
+    };
+    reel::plane_decoder(slot.dimensions()).await.ok()?
 }
 
 pub(crate) struct Movie(Film);
 
 impl Movie {
-    pub(crate) fn read(bytes: Vec<u8>, backend: Backend) -> Option<Self> {
+    pub(crate) fn read(bytes: Vec<u8>, backend: Backend, slot: Rendition) -> Option<Self> {
+        let limits = crate::media::bounds(slot);
         let track = match backend {
-            Backend::HardwareHevc => Hevc::read(&bytes, &LIMITS).ok()?.track,
-            _ => Sequence::read(&bytes, &LIMITS).ok()?.colour,
+            Backend::HardwareHevc => Hevc::read(&bytes, &limits).ok()?.track,
+            _ => Sequence::opaque(&bytes, &limits).ok()?,
         };
-        (track.width == 1280
-            && track.height == 720
-            && !track.samples.is_empty()
-            && track.total_ticks > 0)
-            .then(|| {
-                Self(Film {
-                    bytes: bytes.into(),
-                    backend,
-                    track,
-                })
+        let ticks = track.timescale.get();
+        ((track.width, track.height) == slot.dimensions()
+            && track.samples.len() == 144
+            && Some(track.total_ticks) == ticks.checked_mul(6)
+            && track
+                .samples
+                .iter()
+                .all(|sample| sample.duration_ticks.checked_mul(24) == Some(ticks)))
+        .then(|| {
+            Self(Film {
+                hardware_only: small() || WHOLE,
+                bytes: bytes.into(),
+                backend,
+                track,
             })
+        })
     }
 }
 

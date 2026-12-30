@@ -27,6 +27,7 @@ enum Media {
     ShippedAvif {
         bytes: Arc<[u8]>,
         threads: u32,
+        hardware_only: bool,
     },
     ShippedHevc(Arc<[u8]>),
     Private(Vec<u8>),
@@ -62,7 +63,11 @@ impl Media {
             Self::Embedded { avif, threads, .. } => {
                 Player::open_static(avif, &Bounds::SHIPPED_LOOP, threads)
             }
-            Self::ShippedAvif { bytes, threads } => {
+            Self::ShippedAvif {
+                hardware_only: true,
+                ..
+            } => Err(Error::Unsupported("hardware playback required")),
+            Self::ShippedAvif { bytes, threads, .. } => {
                 Player::open(bytes, &Bounds::SHIPPED_LOOP, threads)
             }
             Self::ShippedHevc(_) => Err(Error::Unsupported("no software fallback for HEVC")),
@@ -191,9 +196,27 @@ impl MotionPlayer {
     /// The chosen file must fit [`Bounds::SHIPPED_LOOP`], have the selected
     /// codec and a valid clock, and support at least one decoder.
     pub fn open_shipped(bytes: Arc<[u8]>, backend: Backend, threads: u32) -> Result<Self, Error> {
+        Self::open_shipped_with_policy(bytes, backend, threads, false)
+    }
+
+    /// As [`Self::open_shipped`], optionally keeping software AV1 out of
+    /// both the initial choice and recovery after a hardware failure.
+    ///
+    /// # Errors
+    /// Refuses a movie without an allowed decoder.
+    pub fn open_shipped_with_policy(
+        bytes: Arc<[u8]>,
+        backend: Backend,
+        threads: u32,
+        hardware_only: bool,
+    ) -> Result<Self, Error> {
         Self::open(match backend {
             Backend::HardwareHevc => Media::ShippedHevc(bytes),
-            Backend::HardwareAv1 | Backend::SoftwareAv1 => Media::ShippedAvif { bytes, threads },
+            Backend::HardwareAv1 | Backend::SoftwareAv1 => Media::ShippedAvif {
+                bytes,
+                threads,
+                hardware_only,
+            },
         })
     }
 

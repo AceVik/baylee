@@ -1,6 +1,7 @@
 //! One background refresh shared by public scenery and private cosmetics.
 //! All local and network reads happen on media workers.
 pub use baylee_media::approved;
+use baylee_media::{Plane, Rendition};
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) use baylee_media::baseline;
@@ -23,9 +24,9 @@ pub(crate) use page::{digest, fetch, is_published, keep_film, kept_film, scene_u
 /// Where newer artwork is published.
 const ORIGIN: &str = "https://raw.githubusercontent.com/AceVik/baylee/media-v1";
 /// The signed catalog, there and among the files kept here.
-const CURRENT: &str = "catalog.bin";
+const CURRENT: &str = baylee_media::PLANE_CATALOG;
 /// The one it replaced here.
-const PRIOR: &str = "prior.bin";
+const PRIOR: &str = "prior-v2.bin";
 
 pub(crate) use back::plane_still;
 
@@ -63,34 +64,40 @@ pub fn revision() -> u64 {
     catalog().revision
 }
 
-/// Public plane files need both the client's mapping and a signed approval.
-pub(crate) async fn plane_file(oracle: &str, column: usize) -> Option<Vec<u8>> {
-    let row = include_str!(concat!(env!("OUT_DIR"), "/planes.tsv"))
-        .lines()
-        .find(|line| line.split_once('\t').is_some_and(|(key, _)| key == oracle))?;
-    let pin = baylee_media::from_hex::<32>(row.split('\t').nth(column)?).ok()?;
-    let _ = back::kept().await;
-    if !approved(&pin) {
-        refreshed().await;
-        if !approved(&pin) {
-            return None;
-        }
-    }
-    let (suffix, limit) = match column {
-        1 => ("avif", 150 * 1024),
-        2 => ("avif", 4 * 1024 * 1024),
-        3 => ("mp4", 4 * 1024 * 1024),
-        _ => return None,
-    };
-    back::plane_file(pin, suffix, limit).await
+/// Pin both parts of a painting to one verified revision. A refresh
+/// between poster and film must not put a different world in motion.
+pub(crate) async fn plane(oracle: &str) -> Option<&'static Plane> {
+    back::kept().await;
+    catalog().plane(oracle)
 }
 
-fn poster(rgba: Vec<u8>) -> bevy::prelude::Image {
+pub(crate) async fn plane_file(plane: &Plane, slot: Rendition) -> Option<Vec<u8>> {
+    let file = plane.file(slot);
+    if !(1..=slot.limit()).contains(&file.length) {
+        return None;
+    }
+    back::plane_file(file, slot, usize::try_from(file.length).ok()?).await
+}
+
+pub(crate) fn bounds(slot: Rendition) -> baylee_avif::Bounds {
+    let (width, height) = slot.dimensions();
+    baylee_avif::Bounds {
+        max_bytes: usize::try_from(slot.limit()).unwrap_or_default(),
+        max_side: width,
+        pixel_limit: width * height,
+        max_samples: 144,
+        max_duration_ms: 6_000,
+        exact_side: None,
+    }
+}
+
+fn poster(slot: Rendition, rgba: Vec<u8>) -> bevy::prelude::Image {
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    let (width, height) = slot.dimensions();
     bevy::prelude::Image::new(
         Extent3d {
-            width: 1280,
-            height: 720,
+            width,
+            height,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,

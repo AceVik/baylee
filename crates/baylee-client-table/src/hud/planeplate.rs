@@ -273,7 +273,8 @@ impl Page<'_> {
             self.rim,
         );
         commands.entity(veil).add_child(panel);
-        let art_w = (w * 0.39).min((h - 48.0) * 680.0 / 488.0).max(100.);
+        let fraction = if self.image.is_some() { 0.48 } else { 0.39 };
+        let art_w = (w * fraction).min((h - 48.0) * 680.0 / 488.0).max(100.);
         let aspect = if self.image.is_none() && self.read.still.is_some() {
             9. / 16.
         } else {

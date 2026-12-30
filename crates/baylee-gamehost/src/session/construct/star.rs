@@ -4,7 +4,9 @@
 use super::Session;
 use crate::record::{self, Checked, Line, Recorder, Source};
 use baylee_core::ids::{PlayerId, SeatSet};
-use baylee_core::preset::{HouseRules, RoomSetup, SpecialGameType, TableModes};
+use baylee_core::preset::{
+    HouseRules, PlanarSet, Planechase, RoomSetup, SpecialGameType, TableModes,
+};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_engine::win::EndReason;
 
@@ -23,15 +25,26 @@ fn five_house_players_finish_traitor_and_every_input_replays_exactly() {
 
 #[test]
 fn five_house_players_replay_star_with_planechase_and_five_lands() {
-    play(&SpecialGameType::Star, TableModes::supported());
+    play(&SpecialGameType::Star, planechase_and_five_lands());
 }
 
 #[test]
 fn five_house_players_replay_traitor_with_planechase_and_five_lands() {
     play(
         &SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
-        TableModes::supported(),
+        planechase_and_five_lands(),
     );
+}
+
+// The seats alternate two different lists, so Same Deck stays off.
+fn planechase_and_five_lands() -> TableModes {
+    TableModes {
+        planechase: Some(Planechase {
+            sets: vec![PlanarSet::First2009],
+        }),
+        five_lands: true,
+        ..TableModes::default()
+    }
 }
 
 fn play(kind: &SpecialGameType, modes: TableModes) {

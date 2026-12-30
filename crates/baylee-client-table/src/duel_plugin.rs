@@ -574,7 +574,6 @@ pub(super) fn add_input_systems(app: &mut App) {
 impl Plugin for DuelPlugin {
     #[allow(clippy::too_many_lines)] // the client plugins are registered together
     fn build(&self, app: &mut App) {
-        app.add_message::<planeworld::PlanarThrow>();
         crate::ui_button::install(app);
         sound::install(app);
         crate::outside::install(app);

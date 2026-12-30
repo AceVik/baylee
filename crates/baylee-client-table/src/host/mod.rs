@@ -61,7 +61,8 @@ pub fn plane_table() -> Result<Option<Box<dyn DuelHost>>, String> {
         .ok_or("expected two to eight seats")?;
     let home = load_acceptance(DECKS, "Allytifact")?;
     let house = load_acceptance(DECKS, "Victory")?;
-    let mut decks = vec![&house; count];
+    let mode = std::env::var("BAYLEE_DEV_PLANE_GAME").ok();
+    let mut decks = vec![if mode.is_some() { &home } else { &house }; count];
     decks[0] = &home;
     let mut preset = preset_for_all(fresh_seed(), &decks);
     preset.seats[0].controller = SeatController::Open;
@@ -69,6 +70,41 @@ pub fn plane_table() -> Result<Option<Box<dyn DuelHost>>, String> {
         rules_revision: RULES_REVISION,
         ..HouseRules::for_a_table()
     };
+    if let Some(game) = mode {
+        use baylee_core::preset::{GameType, RoomSetup, SpecialGameType, TableModes};
+        let mut setup = RoomSetup {
+            modes: TableModes::supported(),
+            ..RoomSetup::default()
+        };
+        let kind = match game.as_str() {
+            "duel" => GameType::Duel,
+            "free" => GameType::FreeForAll,
+            "teams" => GameType::Teams,
+            "giant" => {
+                setup.two_headed_giant = true;
+                setup.starting_life = 60;
+                GameType::TwoHeadedGiant
+            }
+            "star" => {
+                setup.game_type = Some(SpecialGameType::Star);
+                GameType::Star
+            }
+            "traitor" => {
+                setup.game_type = Some(SpecialGameType::Traitor(
+                    baylee_core::preset::TraitorSettings::default(),
+                ));
+                GameType::Traitor
+            }
+            _ => return Err(format!("unknown plane table {game}")),
+        };
+        let teams = kind
+            .initial_teams(count)
+            .ok_or("wrong seat count for this game")?;
+        for (seat, team) in preset.seats.iter_mut().zip(teams) {
+            seat.team = team;
+        }
+        baylee_cards::decks::apply_room_setup(&mut preset, &setup)?;
+    }
     deal_the_dev_board(&mut preset);
     if preset.house_rules.planar_deck.is_empty() {
         return Err("BAYLEE_DEV_PLANE must name at least one plane".to_owned());

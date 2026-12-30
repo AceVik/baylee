@@ -69,7 +69,7 @@ pub struct Planes {
 
 impl Planes {
     /// Hear only the lines the log book actually appended.
-    pub fn hear(&mut self, new: &[LogEntry], live: bool, mut throw: impl FnMut(Roll)) {
+    pub fn hear(&mut self, new: &[LogEntry], live: bool) {
         for entry in new {
             match entry.event {
                 LogEvent::PlanarDieRolled { player, face } => {
@@ -80,7 +80,6 @@ impl Planes {
                     }
                     if live {
                         self.badge = 4.0;
-                        throw(roll);
                     }
                 }
                 LogEvent::Planeswalked {
@@ -202,9 +201,7 @@ pub(crate) mod tests {
             remaining: Some(39),
         }));
         let mut planes = Planes::default();
-        let mut thrown = Vec::new();
-        planes.hear(&entries, true, |roll| thrown.push(roll.face));
-        assert_eq!(thrown, PlanarFace::ALL);
+        planes.hear(&entries, true);
         assert!(planes.badge().is_some());
         planes.tick(1.0, false, true);
         let (radius, fade) = planes.passage();
@@ -214,7 +211,7 @@ pub(crate) mod tests {
         planes.tick(2.0, false, true);
         assert_eq!(planes.badge(), None);
         let mut retold = Planes::default();
-        retold.hear(&entries, false, |_| panic!("throw on a jump"));
+        retold.hear(&entries, false);
         assert_eq!(retold.rolls, planes.rolls);
         assert_eq!(retold.badge(), None);
         assert_eq!(retold.passage(), (1.0, 0.0));

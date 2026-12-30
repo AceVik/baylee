@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{env, fs};
 
+#[path = "plane_review/signed.rs"]
+mod signed;
+
 fn run(launch: &Launch, dir: &Path, check: impl FnOnce(&mut Client) -> Result<()>) -> Result<()> {
     fs::create_dir_all(dir)?;
     let binary = PathBuf::from(env::var("BAYLEE_E2E_CLIENT")?);

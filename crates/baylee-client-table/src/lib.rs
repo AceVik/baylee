@@ -1443,7 +1443,6 @@ fn poll_host(
     mut placing: Option<ResMut<table::Placing>>,
     mut sent: MessageWriter<Sent>,
     mut bursts: Option<ResMut<elimination::Bursts>>,
-    mut throws: Option<ResMut<Messages<planeworld::PlanarThrow>>>,
 ) {
     let Some(mut host) = host else {
         return;
@@ -1487,7 +1486,6 @@ fn poll_host(
                     let before = duel.log.rewrites();
                     let added = duel.reveals.take(&mut duel.log, tail, &view);
                     let replaced = before != duel.log.rewrites();
-                    let live = !jumped && !replaced && tail.from != 0 && duel.view.is_some();
                     let entries = duel.log.entries();
                     let start = if replaced {
                         duel.planes = default();
@@ -1495,15 +1493,13 @@ fn poll_host(
                     } else {
                         entries.len() - added
                     };
-                    duel.planes.hear(&entries[start..], live, |roll| {
-                        if let Some(feed) = &mut throws {
-                            feed.write(planeworld::PlanarThrow(roll));
-                        }
-                    });
+                    let new = &entries[entries.len() - added..];
+                    let live = duel.throws.heard(tail, &view, new);
+                    duel.planes.hear(
+                        &entries[start..],
+                        live && !jumped && !replaced && duel.view.is_some(),
+                    );
                     duel.cues.note_plays(tail, added, view.seq);
-                    let entries = duel.log.entries();
-                    let new = entries.get(entries.len() - added..).unwrap_or_default();
-                    duel.throws.heard(tail, &view, new);
                     duel.impacts.note(tail, added, duel.view.as_ref(), &view);
                 }
                 if let Some(journey) = journey.as_mut() {
@@ -1719,10 +1715,30 @@ fn setting_still_in_flight(duel: &mut ResMut<Duel>, time: Option<&Time<Real>>) -
     still.is_some()
 }
 
+/// Leave the face in sight before passing on its trigger. Other spells
+/// and abilities, manual answers and other seats remain live.
+fn reading_plane_trigger(duel: &Duel, dice: Option<&dice::Show>) -> bool {
+    if !dice.is_some_and(|show| show.reading_plane(duel)) {
+        return false;
+    }
+    let Some(view) = &duel.view else { return false };
+    let Some(baylee_view::StackItem::Ability { source, .. }) =
+        view.stack.last().and_then(|o| o.stack_item.as_ref())
+    else {
+        return false;
+    };
+    baylee_client_core::planeworld::plane(view).is_some_and(|p| p.id == *source)
+        && duel
+            .interaction
+            .as_ref()
+            .is_some_and(|i| matches!(i.pending(), Pending::Priority { .. }))
+}
+
 /// Applies the standing orders and the autopilot: hands control back at
 /// the boundary, and never makes a real decision for the player.
 fn run_autopilot(
     mut duel: ResMut<Duel>,
+    dice: Option<Res<dice::Show>>,
     prefs: Res<prefs::Prefs>,
     switches: hud::Resting,
     time: Option<Res<Time<Real>>>,
@@ -1748,6 +1764,9 @@ fn run_autopilot(
         }
     }
     if setting_still_in_flight(&mut duel, time.as_deref()) {
+        return;
+    }
+    if reading_plane_trigger(&duel, dice.as_deref()) {
         return;
     }
     // Each write below is asked for first: this runs every frame, and a

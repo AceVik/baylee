@@ -120,18 +120,24 @@ impl Things<'_, '_> {
             .map(|dial| round(&dial).inflate(AIR));
         for slot in layout.on_felt() {
             let (sin, cos) = slot.facing.sin_cos();
-            let half = slot.footprint();
-            let at = |x: f32, y: f32| {
-                let own = half * Vec2::new(x, y);
-                slot.footprint_center()
-                    + Vec2::new(
-                        cos.mul_add(own.x, sin * own.y),
-                        (-sin).mul_add(own.x, cos * own.y),
-                    )
+            let corners = |centre: Vec2, half: Vec2| {
+                let at = |x: f32, y: f32| {
+                    let own = half * Vec2::new(x, y);
+                    centre
+                        + Vec2::new(
+                            cos.mul_add(own.x, sin * own.y),
+                            (-sin).mul_add(own.x, cos * own.y),
+                        )
+                };
+                seen.lens
+                    .corners([at(-1.0, -1.0), at(1.0, -1.0), at(1.0, 1.0), at(-1.0, 1.0)])
             };
-            let corners = [at(-1.0, -1.0), at(1.0, -1.0), at(1.0, 1.0), at(-1.0, 1.0)];
-            if let Some(board) = seen.lens.corners(corners) {
+            if let Some(board) = corners(slot.footprint_center(), slot.footprint()) {
                 floor.boards.push((slot.player, round(&board)));
+            }
+            let margin = baylee_client_core::tabletop::MAT_MARGIN * slot.scale;
+            if let Some(mat) = corners(slot.center, slot.half_extent + Vec2::splat(margin)) {
+                floor.mats.push(mat);
             }
         }
         floor
