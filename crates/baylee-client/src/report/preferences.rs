@@ -61,6 +61,7 @@ pub(super) fn summary(
         "trigger_reach": prefs.trigger_order.reach,
         "reduce_motion": prefs.reduce_motion,
         "motion_speed": prefs.motion_speed,
+        "dice": prefs.dice,
         "sky": prefs.sky,
         "atmosphere": prefs.atmosphere,
         "sound": prefs.sound,
