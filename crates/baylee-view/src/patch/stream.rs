@@ -17,7 +17,8 @@ use baylee_core::ids::PlayerId;
 use baylee_core::wire::{self, Unreadable};
 
 /// What a frame's view bytes hold.
-#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(from = "Received")]
 pub enum ViewFrame {
     /// The whole view: on joining, on coming back, and when a reader asks.
     Snapshot(Box<PlayerView>),
@@ -26,14 +27,61 @@ pub enum ViewFrame {
 }
 
 /// [`ViewFrame`] as it is written, so that a host need not own what it sends.
-/// The variants and their order are [`ViewFrame`]'s, and a test holds them to it.
+/// The variants and their order are [`Received`]'s.
 #[derive(Serialize)]
 enum Written<'a> {
     Snapshot(&'a PlayerView),
     Patch(&'a ViewPatch),
+    Table(
+        &'a PlayerView,
+        crate::TableFacts,
+        Option<baylee_core::preset::Role>,
+    ),
 }
 
-impl Written<'_> {
+#[derive(Deserialize)]
+enum Received {
+    Snapshot(Box<PlayerView>),
+    Patch(Box<ViewPatch>),
+    Table(
+        Box<PlayerView>,
+        crate::TableFacts,
+        Option<baylee_core::preset::Role>,
+    ),
+}
+
+impl From<Received> for ViewFrame {
+    fn from(value: Received) -> Self {
+        match value {
+            Received::Snapshot(view) => Self::Snapshot(view),
+            Received::Patch(patch) => Self::Patch(patch),
+            Received::Table(mut view, table, role) => {
+                view.table = Some(table);
+                view.my_role = role;
+                Self::Snapshot(view)
+            }
+        }
+    }
+}
+
+impl Serialize for ViewFrame {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Snapshot(view) => Written::whole(view),
+            Self::Patch(patch) => Written::Patch(patch),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'a> Written<'a> {
+    fn whole(view: &'a PlayerView) -> Self {
+        match view.table {
+            Some(table) => Self::Table(view, table, view.my_role),
+            None => Self::Snapshot(view),
+        }
+    }
+
     fn encode(&self) -> Vec<u8> {
         wire::encode(self)
     }
@@ -61,7 +109,7 @@ impl ViewFrame {
     /// stream, such as a replay's moment.
     #[must_use]
     pub fn snapshot_of(view: &PlayerView) -> Vec<u8> {
-        Written::Snapshot(view).encode()
+        Written::whole(view).encode()
     }
 
     /// The whole view these bytes hold; `None` for anything else.
@@ -112,7 +160,7 @@ impl ViewSender {
             });
         let frame = match patch.filter(|_| !self.whole) {
             Some(patch) => Written::Patch(&patch).encode(),
-            None => Written::Snapshot(view).encode(),
+            None => Written::whole(view).encode(),
         };
         self.last = Some(Box::new(view.clone()));
         frame
@@ -121,7 +169,7 @@ impl ViewSender {
     /// The frame that tells the seat `view` whole, whatever it holds.
     pub fn snapshot(&mut self, view: &PlayerView) -> Vec<u8> {
         self.last = Some(Box::new(view.clone()));
-        Written::Snapshot(view).encode()
+        Written::whole(view).encode()
     }
 
     /// The view the seat was last told: what its next patch is a patch on.

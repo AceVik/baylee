@@ -901,6 +901,9 @@ impl Offline {
         let Some(chair) = room.chairs.get_mut(seat as usize) else {
             return LobbyEvent::Failed("no such chair".to_string());
         };
+        if room.setup.game_type.is_some() && team.is_some_and(|t| t != 0) {
+            return LobbyEvent::Failed("this game type requires individual seats".into());
+        }
         // The local keyboard follows its player. Only the pairing workflow can
         // assign an opponent to an external controller with its own readiness.
         if let Some(kind) = kind {
@@ -953,7 +956,7 @@ impl Offline {
     }
 
     fn configure_room(&mut self, update: baylee_core::preset::RoomUpdate) -> LobbyEvent {
-        if let Err(why) = update.setup.validate(update.chairs) {
+        if let Err(why) = update.setup.validate_for_host(update.chairs) {
             return LobbyEvent::Failed(why);
         }
         let Some(room) = self.room.as_mut() else {
@@ -961,6 +964,15 @@ impl Offline {
         };
         if room.playing {
             return LobbyEvent::Failed("game already started".into());
+        }
+        if update.setup.game_type.is_some()
+            && room
+                .chairs
+                .iter()
+                .take(update.chairs)
+                .any(|s| s.team.is_some())
+        {
+            return LobbyEvent::Failed("this game type requires individual seats".into());
         }
         if update.chairs <= room.keyboard {
             return LobbyEvent::Failed("someone is sitting there".into());
@@ -1995,6 +2007,33 @@ mod tests {
         offline.ask(side(0));
         offline.ask(side(2));
         assert_eq!(listed(&offline).team_name(2), None);
+    }
+
+    #[test]
+    fn offline_star_and_traitor_keep_individual_chairs_and_the_hosts_settings() {
+        use baylee_core::preset::{RoomSetup, RoomUpdate, SpecialGameType};
+        for kind in [
+            SpecialGameType::Star,
+            SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+        ] {
+            let mut offline = with_a_room(5);
+            let update = RoomUpdate {
+                name: "Game".into(),
+                password: None,
+                chairs: 5,
+                setup: RoomSetup {
+                    game_type: Some(kind.clone()),
+                    ..RoomSetup::default()
+                },
+            };
+            assert_eq!(offline.configure_room(update), LobbyEvent::Moved);
+            assert_eq!(listed(&offline).setup.game_type, Some(kind));
+            assert!(matches!(
+                offline.set_seat(1, None, None, None, Some(2)),
+                LobbyEvent::Failed(_)
+            ));
+            assert!(listed(&offline).seats.iter().all(|s| s.team.is_none()));
+        }
     }
 
     #[test]

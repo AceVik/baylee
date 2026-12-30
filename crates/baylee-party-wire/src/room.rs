@@ -217,6 +217,8 @@ pub enum Refusal {
     Full,
     /// The table's engine did not answer.
     Engine,
+    /// The host cannot play the requested game type.
+    GameType,
 }
 
 /// The party as one person sees it.

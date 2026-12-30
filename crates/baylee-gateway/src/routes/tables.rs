@@ -376,13 +376,34 @@ fn table_preset(
     game: &lobby::LobbyGame,
     seed: u64,
 ) -> Result<baylee_core::preset::GamePreset, (StatusCode, Json<ErrorBody>)> {
+    baylee_core::preset::GameType::check_hosted(game.setup.game_type.as_ref())
+        .map_err(|why| err(StatusCode::BAD_REQUEST, why))?;
     if let Some(lab) = &game.lab {
+        if game.setup.game_type.is_some() {
+            return Err(err(StatusCode::BAD_REQUEST, "a lab table has fixed rules"));
+        }
         return crate::lab::preset(blocks, game, lab);
     }
     let mut preset = room_preset(blocks, &game.seats, seed)?;
     preset.house_rules = game.house_rules.clone();
     baylee_cards::decks::apply_room_setup(&mut preset, &game.setup)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
+    if !game.setup.modes.is_none() {
+        let cards = preset
+            .house_rules
+            .planar_deck
+            .iter()
+            .chain(preset.seats.iter().flat_map(|s| &s.starting_battlefield));
+        if let Some(block) = blocks
+            .among(
+                cards.map(|entry| entry.card.get()),
+                time::OffsetDateTime::now_utc(),
+            )
+            .first()
+        {
+            return Err(crate::blocks::refusal(block, "table setup"));
+        }
+    }
     preset
         .validate()
         .map_err(|why| err_saying(StatusCode::CONFLICT, why.to_string()))?;

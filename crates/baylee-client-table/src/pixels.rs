@@ -9,7 +9,8 @@
 //! arrives, in a system before [`HandOver`] that reads the same event.
 //!
 //! A picture the client makes itself says at its making which side it is for. The letters start on
-//! both, because the next one is drawn beside them; [`letters`] sees to the rest.
+//! both, because the next one is drawn beside them; [`letters`] sees to the rest. One that was
+//! loaded for the client alone (`crate::sizes`) stays with it too.
 
 mod letters;
 pub use letters::ReadsLetters;
@@ -21,8 +22,9 @@ use bevy::prelude::*;
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct HandOver;
 
-/// Marks every picture that came from a file as the renderer's alone. It takes
-/// the pixels after this frame's schedules (`extract_render_asset`).
+/// Marks every picture that came from a file for the renderer as the
+/// renderer's alone. It takes the pixels after this frame's schedules
+/// (`extract_render_asset`).
 fn hand_over(
     mut events: MessageReader<AssetEvent<Image>>,
     server: Res<AssetServer>,
@@ -38,6 +40,7 @@ fn hand_over(
         // Untracked: to say it changed would send it to the renderer twice.
         if let Some(image) = images.bypass_change_detection().get_mut_untracked(*id)
             && image.data.is_some()
+            && image.asset_usage.contains(RenderAssetUsages::RENDER_WORLD)
         {
             image.asset_usage = RenderAssetUsages::RENDER_WORLD;
         }

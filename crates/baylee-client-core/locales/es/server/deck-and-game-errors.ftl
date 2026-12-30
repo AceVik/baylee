@@ -3,6 +3,7 @@ DeckTooLarge = deck demasiado grande
 EmptyCardPool = catálogo de cartas vacío
 EverySeatIsOnTheSameTeam = todos los asientos están en el mismo equipo; una partida necesita al menos dos bandos
 GameAlreadyStarted = la partida ya ha empezado
+UnsupportedGameType = El anfitrión no admite este tipo de partida.
 HashingFailed = falló el cálculo del hash
 HouseDeckMissing = falta el deck de la casa
 InvalidCardCount14UnlimitedFor = cantidad de cartas no válida (1–4, ilimitada para tierras básicas)

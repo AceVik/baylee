@@ -72,6 +72,28 @@ fn the_same_catalog_binds_under_every_policy_and_leaves_nothing_out() {
 }
 
 #[test]
+fn planar_rules_leave_other_rules_on_their_learned_nodes() {
+    let cards = three();
+    let roots = bound(
+        exported(&cards),
+        &catalog(&cards).unwrap(),
+        CatalogPolicy4::Exact,
+    )
+    .unwrap();
+    let id = baylee_cards::planes().next().unwrap().index.get();
+    let known = format!("c/{}/0", cards[0]);
+    let rows = [refs(&[
+        &format!("c/{id}/0"),
+        &format!("a/{id}/0/0"),
+        &known,
+    ])];
+    let (width, packed, omitted) = pack(&rows, 1, &roots).unwrap();
+    assert_eq!((width, omitted), (1, 2));
+    assert_eq!(packed[0], i64::from(roots.roots[&known]));
+    assert!(pack(&[refs(&[&format!("a/{id}/0/999")])], 1, &roots).is_err());
+}
+
+#[test]
 fn an_old_export_can_play_through_reserved_token_abilities() {
     use baylee_cards::tokens;
 

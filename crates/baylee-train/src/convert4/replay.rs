@@ -254,6 +254,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
         ));
     }
 
+    super::training_table(&preset)?;
     let seat_count = preset.seats.len().clamp(1, MAX_SEATS);
     let teams: Vec<Option<u8>> = preset.seats.iter().map(|s| s.team).collect();
     let cancelled_inputs = if matches!(purpose, FeaturePurpose::Ordinary)

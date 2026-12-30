@@ -1,5 +1,10 @@
 # The trained AI (`BayleeKI`)
 
+Star and Traitor use the house for every decision, including opening
+choices, passes and draws. The live adapter reports these as house
+answers under `game_type`. The policy has no representation for these
+alliances. Traitor decisions are excluded from the live diagnostic journal.
+
 **Current work (27 October 2026):** BayleeAI v5 adds an explicit relational
 architecture (`model_version = 5`); archived v4 remains a separate loadable
 model family. The matched BC pilot below is research, with no playing-strength
@@ -3246,6 +3251,22 @@ interfaces promise, and where it stands. Code: `crates/baylee-train` (Rust) and
 (`~/baylee-data/` on the training PC).
 
 ## The pipeline
+
+### Tables with modes
+
+Until a model is trained on table modes, the record converters exclude
+games with any mode before emitting examples, including games that only
+start with five lands. A live seat still uses its net. The face-up plane
+is a command-zone entity and the roll an ordinary granted action, with
+no new tensor columns. The generation 42 house policy chooses rolls and
+the taps to pay for them. If it declines, the net chooses from the other
+candidates. A strict seat checks a house answer against the same rule and
+the actual offer. A roll's new price is part of the pending question hashed
+by the repeated-view guard. Plane rules are absent from ordinary model
+catalogs. The encoder keeps the plane and its triggers on the board and
+leaves their unlearned rule references out of the model input.
+
+### Recorded games
 
 ```
 selfplay ──records──▶ convert ──columns──▶ train_value / train_policy ──▶ export_onnx ──▶ arena / client

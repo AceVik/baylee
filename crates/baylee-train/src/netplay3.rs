@@ -376,6 +376,13 @@ impl NetPlayer3 {
         pending: &Pending,
         table: &Table<'_>,
     ) -> anyhow::Result<Option<Answer>> {
+        if let Some(action) = crate::planar::roll(view, pending, &[]) {
+            return Ok(Some(Answer {
+                action,
+                picks: 1,
+                value: f32::NAN,
+            }));
+        }
         let mut picked = Picked::default();
         let mut picks: Vec<Choice> = Vec::new();
         let mut value = f32::NAN;

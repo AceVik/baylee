@@ -3,6 +3,7 @@ DeckTooLarge = Deck이 너무 큽니다
 EmptyCardPool = 카드 풀이 비어 있습니다
 EverySeatIsOnTheSameTeam = 모든 자리가 같은 팀입니다. 게임에는 최소 두 진영이 필요합니다
 GameAlreadyStarted = 게임이 이미 시작되었습니다
+UnsupportedGameType = 이 호스트는 해당 게임 유형을 지원하지 않습니다.
 HashingFailed = 해시 생성 실패
 HouseDeckMissing = 하우스 Deck이 없습니다
 InvalidCardCount14UnlimitedFor = 카드 수량이 올바르지 않습니다 (1~4장, 기본 대지는 무제한)

@@ -855,7 +855,7 @@ none allowed. The block is made and journalled as `BecameBlocker`, so block
 triggers fire. Blocking restrictions are not asked: they bind a declaration
 (CR 509.1b), and this is an effect.
 
-## Teams: an opponent is a side
+## Sides and opponents
 A seat carries a `team` from the preset. `GameState::side_of` answers which
 side it plays for — its team, or itself when it has none — and `Side` is an
 enum rather than an `Option<u8>` so that two teamless seats cannot compare
@@ -867,9 +867,9 @@ Opposition Agent, an opponent's graveyard. Rules that say *each other player*
 — a draw offer, a symmetrical effect — deliberately do not, because a
 teammate is not an opponent but is certainly another player.
 
-The game is decided between sides, not heads: `game_result()` counts the
+In ordinary games `game_result()` counts the
 distinct sides still standing, so one side left is a win and none is a draw.
-The winner is a `Victor` — a seat or a team — because a team wins as a team
+The winner is a `Victor`. A team wins as a team
 however many of its members died getting there (CR 104.2c);
 `Session::winning_seats` turns one back into the seat list `GameEnded`
 carries. `GamePreset::validate` refuses a table where every seat shares a
@@ -879,6 +879,66 @@ team, which would otherwise be over at the first state-based-action pass.
 it can tell no two states of one game apart. Ordinary teams keep individual
 turns and life totals. `HouseRules.two_headed_giant` selects two teams of two
 with shared turns, life and poison.
+
+### Star
+
+Star is a house rule for five seats in a circle. Seat `i` has exactly two
+opponents, `(i + 2) % 5` and `(i + 3) % 5`. Leaving the game never moves a
+seat. The two neighbours are other players with sides of their own. They
+may target through hexproof, receive no teammate privileges and cannot be
+attacked. Attack options follow the opponent, the controller of a
+planeswalker or the protector of a battle (CR 508, 802). Each seat takes
+its own turns and keeps its own life and poison totals.
+
+After loss prevention and replacements, `after_departures` checks the whole
+batch of simultaneous losses once (CR 704.3). A concession or a loss by
+effect also completes a batch. Every survivor whose two original opponents
+have left wins immediately, even under a prohibition on winning (CR 104.2a).
+One winner gives `Victor::Player`, several give `Victor::Seats`. The latter
+records membership directly, independent of teams or who is still in play.
+No survivors means a draw. An explicit win, including one replacing a draw,
+still follows CR 104.2b. A draw by agreement needs every remaining player.
+The first decision stands.
+
+Only a specialized game has `VariantState`. Star needs just a tag. Setting
+it uses no randomness. Checkpoints and forks retain it, and only its
+presence adds bytes to the state and loop hashes. The ordinary game has
+the same hashes at every rules revision as before.
+
+### Traitor
+
+Four to eight individual seats each get a card. Stream 9 of the game
+generator shuffles them, leaving play and each seat's mulligan stream
+alone. Only the Baron starts face up, at twice the format's starting
+life. The other total defaults to the format's. Both and the truce
+belong to `TraitorSettings`.
+
+The people, including the hidden Traitor, play against the Baron. For
+three rounds by default, neither side can attack or target the other or
+its permanents. This follows control and leaves untargeted effects alone.
+Crossing the original starting seat in normal turn order counts a round,
+including skipped turns and excluding extra ones.
+
+The Traitor can turn up at instant speed. One private priority offer per
+choice destroys a nonland permanent or counters a spell or ability. A
+choice is compulsory if there is one. The choice and reveal take effect
+together without targeting or going on the stack. The Traitor joins the
+Baron's side, including for the truce. They take separate turns and can
+block for each other. The Traitor adopts the Baron's life without a
+gain or loss event. A lock on the Baron's life protects both players.
+A lock on the Traitor's life leaves the Baron free to change the total.
+
+If the Baron leaves first, the hidden Traitor turns up without the
+action and continues with their own board and life. Only the Traitor
+can then win for that side. Otherwise the Baron wins with the Traitor,
+even one who left early, when the last loyal Peasant leaves. The loyal
+Peasants win when the Baron leaves after a voluntary reveal or when
+neither the Baron nor the forced Traitor remains. With neither side
+left there is a draw. A batch of simultaneous losses counts once.
+
+The fork audit refuses a Traitor table before copying the state. Its
+sampler replaces hidden cards but cannot safely replace a private role
+and decisions derived from it.
 
 ### Two-Headed Giant totals
 

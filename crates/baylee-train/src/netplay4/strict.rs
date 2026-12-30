@@ -94,13 +94,21 @@ impl NetPlayer4 {
                 validate_raw_representation(&candidates, pending, &answer.target)?;
             }
         }
-        validate_strict_answer(
+        if !crate::planar::verified(
+            view,
             pending,
+            teams,
             &answer.action,
             answer.provenance.source,
-            view.casting,
-            &view.trigger_order,
-        )?;
+        ) {
+            validate_strict_answer(
+                pending,
+                &answer.action,
+                answer.provenance.source,
+                view.casting,
+                &view.trigger_order,
+            )?;
+        }
         self.conclude(view, &decision, &decision.answer.action);
         Ok(decision.answer)
     }

@@ -53,16 +53,18 @@ fn a_browser_on_another_origin_may_read_what_the_gateway_answers() {
         "no allowed origin on the preflight: {head}"
     );
     // Exactly these, so that nothing is opened beside them unseen: the bearer token,
-    // what makes a body JSON, and the word that a client knows a playmat's border.
+    // what makes a body JSON, and the words that a client knows a playmat's border
+    // and the game types.
     let line = |name: &str| {
         let lines = head.lines().filter_map(|line| line.split_once(": "));
         let said = lines.filter(|(key, _)| *key == name);
         said.map(|(_, value)| value.trim()).collect::<Vec<_>>()
     };
     let border = central_api::advent::framing::CAPABILITY_HEADER;
+    let types = baylee_protocol::GAME_TYPES_HEADER;
     assert_eq!(
         line("access-control-allow-headers"),
-        [format!("authorization, content-type, {border}")]
+        [format!("authorization, content-type, {border}, {types}")]
     );
     assert_eq!(
         line("access-control-allow-methods"),

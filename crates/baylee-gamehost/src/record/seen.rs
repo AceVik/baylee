@@ -127,6 +127,8 @@ pub struct PublicSeat {
 /// was fixed (`seen/README.md`).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PublicTable {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<baylee_view::TableFacts>,
     pub turn: u32,
     pub active: u8,
     /// The step in CR 500.1's order ([`step_number`]).
@@ -179,6 +181,7 @@ impl PublicTable {
             .collect();
         battlefield.sort_unstable();
         Self {
+            table: crate::view::table_facts(state),
             turn: state.turn.number,
             active: state.turn.active.get(),
             step: step_number(&state.turn),
@@ -215,6 +218,9 @@ impl PublicTable {
             h.u8(face_down);
         }
         h.u32(self.stack);
+        if let Some(table) = self.table {
+            h.bytes(&baylee_core::wire::encode(&table));
+        }
         h.0
     }
 }

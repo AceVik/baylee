@@ -38,7 +38,7 @@ KindStarAbout = Five in a ring. Beat the two across from you.
 KindTraitor = Traitor
 
 # What it is, for somebody who never played it.
-KindTraitorAbout = Everyone knows the Baron. One of the others is out for themselves.
+KindTraitorAbout = Everyone against the Baron, but one is secretly on his side.
 
 # A game type: nobody knows at first who is on whose team.
 KindHidden = Hidden teams
@@ -81,6 +81,12 @@ KindDraft = Draft
 
 # What it is, for somebody who never played it.
 KindDraftAbout = Pick cards, then build your deck.
+
+# A Traitor table's own setting: the starting life of the player everybody knows as the Baron.
+BaronLife = The Baron’s life
+
+# A Traitor table's own setting: for how many rounds nobody may attack the Baron's side.
+TruceSetting = Rounds of truce
 
 # Why another number of seats cannot be chosen: `$seats` a number, or two with a dash.
 # Arguments: kind, seats

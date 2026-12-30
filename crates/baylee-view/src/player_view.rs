@@ -97,6 +97,22 @@ pub struct HeldChoice {
 /// whole view, so a reader never sees a patch.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct PlayerView {
+    /// What everyone sees at a specialized table.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::table::write",
+        deserialize_with = "crate::table::read"
+    )]
+    pub table: Option<crate::TableFacts>,
+    /// Only this seat's card. Hand sharing and player control never grant it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::table::write",
+        deserialize_with = "crate::table::read"
+    )]
+    pub my_role: Option<baylee_core::preset::Role>,
     /// The player whose choices and resources the actor in `awaiting` controls.
     /// This may differ from the viewing seat under CR 724.
     #[serde(default)]

@@ -198,6 +198,13 @@ impl NetPlayer {
         view: &PlayerView,
         pending: &Pending,
     ) -> anyhow::Result<Option<Answer>> {
+        if let Some(action) = crate::planar::roll(view, pending, &[]) {
+            return Ok(Some(Answer {
+                action,
+                picks: 1,
+                value: f32::NAN,
+            }));
+        }
         let hand: Vec<ObjectId> = view.hand.iter().map(|h| h.id).collect();
         let seats = view.seats.len();
         let mut picked = Picked::default();

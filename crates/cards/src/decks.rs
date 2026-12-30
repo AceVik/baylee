@@ -273,6 +273,14 @@ pub fn from_lines(
     if main
         .iter()
         .chain(&sideboard)
+        .chain(&commanders)
+        .any(|card| by_index(card.index).is_some_and(crate::is_plane))
+    {
+        return Err("a plane belongs in the shared planar deck".into());
+    }
+    if main
+        .iter()
+        .chain(&sideboard)
         .any(|card| !crate::formats::circles_fit(&leaders, card.index, card.choices.colors()))
     {
         return Err("Cryptic Spires' circled colors exceed the commander's color identity".into());
@@ -809,7 +817,7 @@ pub fn deal_named(preset: &mut GamePreset, spec: &str, zone: DevZone) -> Result<
         let card = by_name(name)
             .and_then(crate::by_index)
             .or_else(|| {
-                crate::all().find(|def| {
+                crate::registered().find(|def| {
                     def.faces
                         .first()
                         .is_some_and(|face| face.name.eq_ignore_ascii_case(name))
@@ -818,6 +826,9 @@ pub fn deal_named(preset: &mut GamePreset, spec: &str, zone: DevZone) -> Result<
             .ok_or_else(|| format!("no card named `{name}`"))?;
         if zone == DevZone::Plane && !card.faces[0].types.contains(TypeSet::PLANE) {
             return Err(format!("`{name}` is no plane"));
+        }
+        if zone != DevZone::Plane && crate::is_plane(card) {
+            return Err(format!("`{name}` belongs in the shared planar deck"));
         }
         // The card's **own** printing, and not `PrintRef::new(0)`.
         //
@@ -871,6 +882,8 @@ pub fn deal_named(preset: &mut GamePreset, spec: &str, zone: DevZone) -> Result<
     crate::print_rules::hydrate_reference(preset)
 }
 
+mod modes;
+
 /// Resolves a room's custom start without granting any in-game capabilities.
 /// # Errors
 /// Invalid bounds, unknown/unimplemented cards, or non-permanents.
@@ -878,14 +891,20 @@ pub fn apply_room_setup(
     preset: &mut GamePreset,
     setup: &baylee_core::preset::RoomSetup,
 ) -> Result<(), String> {
-    setup.validate(preset.seats.len())?;
-    // Planechase, lane C: write `setup.modes` into the house rules, with the
-    // planar deck of its sets, and deal the five lands. Until then a table
-    // with a mode is refused rather than started as a plain one.
-    if !setup.modes.is_none() {
-        return Err("this build plays no table modes yet".into());
+    setup.validate_for_host(preset.seats.len())?;
+    baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref())?;
+    if preset.house_rules.game_type.is_some() && preset.house_rules.game_type != setup.game_type {
+        return Err("the game type does not match the table".into());
     }
+    baylee_core::preset::GameType::validate_room(
+        setup,
+        preset.seats.len(),
+        preset.seats.iter().any(|s| s.team.is_some()),
+    )
+    .map_err(|why| why.to_string())?;
     let mut candidate = preset.clone();
+    candidate.house_rules.game_type.clone_from(&setup.game_type);
+    modes::deal(&mut candidate, &setup.modes)?;
     candidate.house_rules.two_headed_giant = setup.two_headed_giant;
     if setup.two_headed_giant {
         // A house deck with a commander must not silently turn a 30-life
@@ -903,8 +922,12 @@ pub fn apply_room_setup(
     candidate.house_rules.mulligan_free_first = setup.free_mulligans > 0;
     for at in 0..candidate.seats.len() {
         let settings = setup.seats.get(at);
-        candidate.seats[at].starting_life = (!setup.two_headed_giant)
-            .then(|| settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
+        candidate.seats[at].starting_life = (!setup.two_headed_giant
+            && !matches!(
+                setup.game_type,
+                Some(baylee_core::preset::SpecialGameType::Traitor(_))
+            ))
+        .then(|| settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
         if let Some(settings) = settings {
             for (position, line) in settings.permanents.iter().enumerate() {
                 let row = baylee_core::deckrow::parse(&format!("1 {line}"))
@@ -1466,25 +1489,24 @@ mod partner_tests {
         assert_eq!(hand[1].card, fire_ice);
     }
 
-    /// A room with a mode does not start as a plain table (lane C of
-    /// Planechase turns this into what the mode deals).
     #[test]
-    fn a_room_with_a_mode_does_not_start_as_a_plain_table() {
+    fn a_special_game_type_never_becomes_an_ordinary_room() {
+        use baylee_core::preset::{RoomSetup, SpecialGameType};
         let deck = probe_deck(index::FOREST, 1, 40).expect("a deck");
-        let mut preset = preset_for(1, &deck, &deck);
-        let before = preset.clone();
-        let mut setup = baylee_core::preset::RoomSetup::default();
-        setup.modes.five_lands = true;
-        assert!(apply_room_setup(&mut preset, &setup).is_err());
-        assert_eq!(preset, before);
-        setup.modes.five_lands = false;
-        apply_room_setup(&mut preset, &setup).expect("a plain room starts");
+        let mut preset = preset_for_all(1, &[&deck; 5]);
+        let setup = RoomSetup {
+            game_type: Some(SpecialGameType::Star),
+            ..RoomSetup::default()
+        };
+        apply_room_setup(&mut preset, &setup).unwrap();
+        assert_eq!(preset.house_rules.game_type, setup.game_type);
+        assert!(apply_room_setup(&mut preset, &RoomSetup::default()).is_err());
     }
 
     /// What a gateway names and what a table starts with are one list.
     #[test]
     fn the_modes_a_gateway_names_are_the_ones_a_table_starts_with() {
-        use baylee_core::preset::TableMode;
+        use baylee_core::preset::{TableMode, TableModes};
         for mode in TableMode::ALL {
             let deck = probe_deck(index::FOREST, 1, 40).expect("a deck");
             let mut preset = preset_for(1, &deck, &deck);
@@ -1492,7 +1514,7 @@ mod partner_tests {
             setup.modes.switch(mode, true);
             assert_eq!(
                 apply_room_setup(&mut preset, &setup).is_ok(),
-                TableMode::DEALT.contains(&mode),
+                TableModes::supported().has(mode),
                 "{mode:?}"
             );
         }

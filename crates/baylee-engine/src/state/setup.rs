@@ -44,6 +44,14 @@ impl GameState {
             starting_player
         };
         let mut state = Self {
+            variant: preset
+                .house_rules
+                .game_type
+                .as_ref()
+                .map(|kind| {
+                    variant::VariantState::from_type(kind, preset.seed, seats, starting_player)
+                })
+                .transpose()?,
             two_headed_giant: preset.house_rules.two_headed_giant,
             format: preset.format,
             arena: Arena::with_capacity(512),
@@ -203,6 +211,11 @@ impl GameState {
             token_cleanup: Vec::new(),
             snapshot_memo: SnapshotMemo::default(),
         };
+        if let Some(baylee_core::preset::SpecialGameType::Traitor(settings)) =
+            &preset.house_rules.game_type
+        {
+            state.set_traitor_life(settings, default_life);
+        }
         // Casting probes need the nameless face without mutating this interner.
         let nameless = state.names.intern("");
         debug_assert_eq!(nameless, NAMELESS);

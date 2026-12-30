@@ -58,6 +58,11 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// get a heuristic agent.
     #[must_use]
     pub fn with_detection(preset: &GamePreset) -> Option<Self> {
+        baylee_core::preset::GameType::check_hosted(preset.house_rules.game_type.as_ref()).ok()?;
+        Self::seat_players(preset)
+    }
+
+    fn seat_players(preset: &GamePreset) -> Option<Self> {
         if !challenge::valid(preset) {
             return None;
         }
@@ -154,3 +159,8 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         Some(session)
     }
 }
+
+#[cfg(test)]
+mod star;
+#[cfg(test)]
+mod traitor;

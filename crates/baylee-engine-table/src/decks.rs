@@ -86,6 +86,8 @@ impl Decks {
 
     /// The game these chairs begin.
     pub fn deal(&self, start: &Start, seed: u64) -> Result<GamePreset, Refusal> {
+        baylee_core::preset::GameType::check_hosted(start.setup.game_type.as_ref())
+            .map_err(|_| Refusal::GameType)?;
         start
             .setup
             .validate(start.chairs.len())

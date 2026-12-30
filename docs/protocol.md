@@ -2795,7 +2795,10 @@ chose, what it said, tokens and time) and the model's reasoning. It is a
 debugging and sparring tool, and it exists **in debug builds only**
 (`cfg!(debug_assertions)`; the owner's decision of 06.10.2026):
 
-- **Debug builds: open to the table.** The engine-server forwards it to
+- **Traitor tables keep reasoning private in every build.** The bridge
+  sends no reasoning and the engine drops every incoming `AiLog`. A model
+  can name the role it alone was shown.
+- **Other tables in debug builds.** The engine-server forwards it to
   every other attached seat, the other side included. A model reasons over
   its whole view out loud, its hand and what it scried, so a debug engine
   hands every seat hidden information, on purpose: never host a game for
@@ -8453,23 +8456,58 @@ artifact does not fall back to another policy. The older numeric protobuf
 `HouseRules.loop_policy` retains 0 = break and 1 = draw, adds 2 = Off, and refuses
 unknown numbers. Missing numeric fields retain their legacy meaning.
 
+### Game types
+
+`RoomSetup.game_type` and `HouseRules.game_type` carry the same optional
+specialized rules. Both omit the field when unset. For an ordinary game,
+`GameType::resolve` reads the existing chair count, team assignments and
+`two_headed_giant` flag. `GameType::rules` in core gives the seat counts
+and compatible modes and decks. A type's public settings belong to that
+type. A secret assignment has no field here or in a view, including an
+administrator's view.
+
+The engine accepts `"game_type":"Star"` for five individual seats. Only
+the two opposite seats are opponents. Several survivors can win at once
+([Star](engine-internals.md#star)). The game result can name an explicit
+set of seats and `GameEnded.winners` already carries that list.
+
+The other hosted value is `{"Traitor":{}}` for four to eight individual
+seats. [Traitor](engine-internals.md#traitor) deals the roles from the
+game seed. The public preset carries only the host's life and truce settings.
+
+View 120 extends the same frames and patches as Planechase. A specialized
+table carries `table` with its type, winners and, for Traitor, the Baron,
+rounds of truce left, the revealed Traitor (if any) and whether life is
+shared. Only the live player's projection has `my_role`. Watching,
+administrator access and replay perspectives never grant it. Ordinary
+frames keep their existing encoding.
+
+`GET /info` lists `game_types`. After creating a casual room, configure
+its setup. Send `X-Baylee-Game-Types: Star,Traitor` on room requests and
+`game_types=Star,Traitor` on seat and watch sockets, naming only the
+types the client can read. A missing list means ordinary games only.
+The gateway refuses an unsupported table before sending a frame. The
+standard engine pack must support the type even on recovery and replay.
+The LAN and offline links check the view version before opening a table.
+Ranked, Tower, challenges, adventure and the older protobuf preset remain
+ordinary-only.
+
 ### Table modes
 
-`RoomSetup.modes` is what a host switched on beside the game type; every mode
-goes with every type and with every other mode. It is left out when there is
-none, so a table without modes is the bytes it always was.
+`RoomSetup.modes` is what a host switched on beside the game type.
+Ordinary games, including Two-Headed Giant, allow both modes together.
+Star allows five lands alone. A table without modes omits the field.
 
 | Field | Mode |
 | --- | --- |
 | `planechase.sets` | [Planechase](planechase.md) with one planar deck for the table, shuffled from the planes of these sets: at least one, each once. `First2009` is the one there is. |
 | `five_lands` | Each player starts with one of each basic land on the battlefield, apart from their deck. |
 
-- **`table_modes` in `GET /auth/config` names the modes a gateway deals**
-  (`TableMode::DEALT`), as `["planechase", "five_lands"]`. A client offers a
-  mode where it is named and nowhere else, so a gateway from before the key
-  offers none.
-- **No table starts with a mode yet**: `table_modes` is empty, and the gateway
-  answers a `configure` that asks for one with `400`.
+- **Which switches to offer.** `GET /info` gives `table_modes` in the same
+  shape as `setup.modes`, with all supported switches on and all supported
+  sets listed. An absent field means none. Check the chosen subset with
+  `TableModes::supports`. The table list and the waiting room carry
+  `setup.modes`. A change resets readiness. A rematch keeps the switches.
 - **A gateway from before a mode drops it** and sends the room back without it.
   A client compares that answer with what it asked for. For the same reason a
   field a build does not know is no error, and a set it does not know reads as
@@ -8483,7 +8521,11 @@ none, so a table without modes is the bytes it always was.
 - **A ranked duel plays no mode**: the preset is refused
   (`PresetError::RankedWithModes`), and `HouseRules::is_ranked` says no.
 - **The engine has to know them.** One whose link revision is below
-  `TABLE_MODES_LINK` (5) would ignore the field and start a plain table.
+  `TABLE_MODES_LINK` (5) gets no such setup, resumed game or replay job.
+  Tower and the lab have fixed rules. Local, LAN and ordinary gateway
+  tables all resolve the switches through `decks::apply_room_setup`.
+  The five lands enter untapped before mulligans, in addition to the
+  permanents named for each seat. Each head of a Giant gets its own five.
 
 ### A mixed table
 

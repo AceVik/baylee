@@ -39,9 +39,10 @@ pub(crate) async fn configure(
     Json(body): Json<RoomUpdate>,
 ) -> Result<Json<LobbyListing>, (StatusCode, Json<ErrorBody>)> {
     let account = authed(&state, &headers).await?;
+    crate::routes::game_types::require(&headers, body.setup.game_type.as_ref())?;
     let facts = state.pool_table().await;
     body.setup
-        .validate(body.chairs)
+        .validate_for_host(body.chairs)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
     if body.name.chars().count() > 60
         || body
@@ -76,17 +77,8 @@ pub(crate) async fn configure(
         if game.state != lobby::LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
-        if game.lab.is_some() && body.setup.two_headed_giant {
-            return Err(err(StatusCode::BAD_REQUEST, "a lab table has fixed rules"));
-        }
-        if game
-            .seats
-            .iter()
-            .skip(body.chairs)
-            .any(|s| s.account_id.is_some())
-        {
-            return Err(err(StatusCode::CONFLICT, "someone is sitting there"));
-        }
+        crate::routes::game_types::admit(&headers, game)?;
+        may_become(game, &body)?;
         // Resolve all cards on a bounded scratch preset before mutating the room.
         let house = crate::house_deck()?;
         let decks = vec![&house; body.chairs];
@@ -124,4 +116,39 @@ pub(crate) async fn configure(
     }
     state.lobby_moved();
     Ok(Json(listing(&state, &account).await))
+}
+
+/// Whether this room, with who sits in it, can take what the host asks for.
+fn may_become(
+    game: &lobby::LobbyGame,
+    body: &RoomUpdate,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    if game.lab.is_some()
+        && (body.setup.two_headed_giant
+            || body.setup.game_type.is_some()
+            || !body.setup.modes.is_none())
+    {
+        return Err(err(StatusCode::BAD_REQUEST, "a lab table has fixed rules"));
+    }
+    if body.setup.game_type.is_some()
+        && game
+            .seats
+            .iter()
+            .take(body.chairs)
+            .any(|s| s.team.is_some())
+    {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "this game type requires individual seats",
+        ));
+    }
+    if game
+        .seats
+        .iter()
+        .skip(body.chairs)
+        .any(|s| s.account_id.is_some())
+    {
+        return Err(err(StatusCode::CONFLICT, "someone is sitting there"));
+    }
+    Ok(())
 }

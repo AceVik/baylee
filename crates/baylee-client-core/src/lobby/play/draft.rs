@@ -9,11 +9,14 @@
 use super::ClockChoice;
 use super::kinds::{COMMON_FORMATS, Kind, MODES, format_life};
 use crate::i18n::{Lang, Phrase};
+use crate::lobby::gateway_info::Hosts;
 use crate::lobby::shelf::format_label;
 use crate::lobby::tablerules::RulesPress;
 use crate::lobby::{MAX_CHAIRS, MIN_CHAIRS};
 use baylee_cards::formats::same_format;
-use baylee_core::preset::{LoopPolicy, RoomSetup, TableFormat, TableMode, TableModes};
+use baylee_core::preset::{
+    LoopPolicy, RoomSetup, SpecialGameType, TableFormat, TableMode, TableModes, TraitorSettings,
+};
 
 /// The Create-table page's answers besides the two text fields (the name and
 /// the password are the lobby's own [`super::super::Field::RoomName`] and
@@ -44,6 +47,11 @@ pub struct TableDraft {
     pub rules: baylee_cardtext::RulesPick,
     /// Whether a table that names no format reads each deck by its own.
     pub mixed: bool,
+    /// The Baron's starting life where the host set one; else
+    /// [`Self::baron_life`] says it.
+    pub baron: Option<i32>,
+    /// Rounds nobody attacks the Baron's side in, at a Traitor table.
+    pub truce: u16,
     /// What the type of now leaves no room for.
     pub wished: Wished,
 }
@@ -113,6 +121,8 @@ impl Default for TableDraft {
             spectators: None,
             rules: baylee_cardtext::RulesPick::default(),
             mixed: false,
+            baron: None,
+            truce: TraitorSettings::default().truce_rounds,
             wished: Wished::default(),
         }
     }
@@ -133,6 +143,59 @@ impl TableDraft {
         let mut draft = Self::default();
         draft.play(kind);
         draft
+    }
+
+    /// The table a room is: its rules, as many chairs, their teams, and what
+    /// it holds a deck to.
+    #[must_use]
+    pub fn of_room(
+        setup: &RoomSetup,
+        chairs: usize,
+        teams: usize,
+        rules: baylee_cardtext::RulesPick,
+    ) -> Self {
+        let traitor = match &setup.game_type {
+            Some(SpecialGameType::Traitor(traitor)) => traitor.clone(),
+            _ => TraitorSettings::default(),
+        };
+        let mut draft = Self {
+            kind: Kind::of_room(setup, teams > 1),
+            teams: teams.max(2),
+            modes: setup.modes.clone(),
+            rules,
+            mixed: setup.format == TableFormat::Mixed,
+            loop_policy: setup.loop_policy.unwrap_or(LoopPolicy::Off),
+            players: chairs,
+            life: setup.starting_life,
+            mulligans: setup.free_mulligans,
+            truce: traitor.truce_rounds,
+            ..Self::default()
+        };
+        let usual = draft.baron_life();
+        draft.baron = traitor.baron_life.filter(|life| *life != usual);
+        draft
+    }
+
+    /// The Baron's starting life: twice everybody else's until it is set.
+    #[must_use]
+    pub fn baron_life(&self) -> i32 {
+        self.baron.unwrap_or(self.life * 2).clamp(1, 999)
+    }
+
+    /// The settings of a type that has a name of its own on the wire.
+    fn special(&self) -> Option<SpecialGameType> {
+        match self.kind {
+            Kind::Star => Some(SpecialGameType::Star),
+            Kind::Traitor => Some(SpecialGameType::Traitor(TraitorSettings {
+                starting_life: Some(self.life.clamp(1, 999)),
+                baron_life: Some(self.baron_life()),
+                truce_rounds: self.truce,
+            })),
+            Kind::Emperor => Some(SpecialGameType::Emperor),
+            Kind::Archenemy => Some(SpecialGameType::Archenemy),
+            // Hidden teams bring sizes, which nothing here asks for yet.
+            _ => None,
+        }
     }
 
     /// Whether the table may be watched: what the host said, else as long as
@@ -322,11 +385,14 @@ impl TableDraft {
         self.modes.has(mode) && self.kind.takes(mode)
     }
 
-    /// Switches off what `offered` does not name: a gateway that cannot play
-    /// a mode is never asked for it.
-    pub fn only(&mut self, offered: impl Fn(TableMode) -> bool) {
+    /// Takes back what `hosts` does not open: a gateway is never asked for a
+    /// type or a mode it does not name.
+    pub fn only(&mut self, hosts: &Hosts) {
+        if !self.kind.row().offered(hosts) {
+            self.play(Kind::FreeForAll);
+        }
         for mode in TableMode::ALL {
-            if !offered(mode) {
+            if !hosts.adds(mode) {
                 self.modes.switch(mode, false);
             }
         }
@@ -348,6 +414,7 @@ impl TableDraft {
     pub fn setup(&self) -> RoomSetup {
         RoomSetup {
             two_headed_giant: self.kind == Kind::Giant,
+            game_type: self.special(),
             loop_policy: Some(self.loop_policy),
             starting_life: self.life.clamp(1, 999),
             free_mulligans: self.mulligans.min(7),

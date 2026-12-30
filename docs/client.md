@@ -2,6 +2,11 @@
 
 Bevy 2.5D duel client. Three crates, split by what can be tested without a GPU.
 
+At a Traitor table the seat bar reads a face-up role or the reader's own
+card. The priority row opens the granted-actions sheet. Pick a permanent,
+spell or ability and confirm the reveal in one action. Passing leaves the
+role hidden. Star keeps both neighbours on the board as neutral players.
+
 On desktop the lobby also opens [Adventure](adventure.md). The native
 client owns the authenticated world socket. `baylee-world-client-core`
 holds shared state, `baylee-client-world` renders the twelve regions and

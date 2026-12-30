@@ -907,6 +907,18 @@ impl Builder<'_, '_> {
         use baylee_cards_dsl::SpecialActionCost;
         use baylee_engine::choice::GrantedActionKind;
         for offer in &legal.granted_actions {
+            if let GrantedActionKind::RevealTraitor { choice, counter } = offer.effect {
+                let effect = choice.map_or_else(String::new, |object| {
+                    let verb = if counter { "counter" } else { "destroy" };
+                    format!(" and {verb} {}", self.table.named(object.object))
+                });
+                self.offer(
+                    format!("Reveal yourself as the Traitor{effect}. Nobody can respond."),
+                    Act::Now(PlayerAction::TakeGrantedAction { id: offer.id }),
+                    None,
+                );
+                continue;
+            }
             let cost = match offer.cost {
                 SpecialActionCost::Life(amount) => format!("pay {amount} life"),
                 SpecialActionCost::Mana(mana) => format!("pay {mana}"),
@@ -937,9 +949,42 @@ impl Builder<'_, '_> {
                     let subject = self.table.named_target(target);
                     format!("end effect on {subject}")
                 }
-                // Planechase, lane C: a line of its own, which says what the
-                // faces do and that each roll costs one more.
-                GrantedActionKind::RollPlanarDie => String::from("roll the planar die"),
+                GrantedActionKind::RollPlanarDie => {
+                    let SpecialActionCost::Mana(price) = offer.cost else {
+                        continue;
+                    };
+                    let view = self.table.view;
+                    let action = PlayerAction::TakeGrantedAction { id: offer.id };
+                    let mut label = if price.cmc() == 0 {
+                        "Roll the planar die for free".to_owned()
+                    } else {
+                        format!("Roll the planar die for {price}")
+                    };
+                    let plan = view
+                        .seat(baylee_client_core::decision::resource_player(view))
+                        .filter(|_| price.cmc() != 0)
+                        .and_then(|seat| {
+                            baylee_client_core::manaplan::plan_frozen(
+                                &price,
+                                &seat.mana_pool,
+                                &baylee_ai::seat_mana_sources(view, legal),
+                            )
+                        })
+                        .filter(|plan| !plan.steps.is_empty());
+                    let act = if let Some(plan) = plan {
+                        label = format!("{label} ({})", self.taps(&plan.steps));
+                        Act::Taps {
+                            steps: plan.steps,
+                            then: action,
+                        }
+                    } else {
+                        Act::Now(action)
+                    };
+                    label.push_str(". Four blanks, one chaos trigger, one planeswalk trigger. Your next roll this turn costs {1} more.");
+                    self.offer(label, act, None);
+                    continue;
+                }
+                GrantedActionKind::RevealTraitor { .. } => unreachable!("handled above"),
             };
             self.offer(
                 format!("{deadline} — {cost}: {effect} (one use)"),

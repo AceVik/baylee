@@ -753,13 +753,14 @@ fn lobby_fixtures(
         said.push(format!("\"hosted_room\":{hosted}"));
     }
     // `table_modes` ("planechase,five_lands") is what a gateway names in
-    // `GET /auth/config`, for the Create-table page before one does.
+    // `GET /info`; it opens every type this build hosts.
     if let Some(modes) = field(body, "table_modes") {
-        let named = modes
-            .split(',')
-            .filter_map(baylee_core::preset::TableMode::named)
-            .collect();
-        lobby.lobby.set_table_modes(named);
+        use baylee_core::preset::{TableMode, TableModes};
+        let mut named = TableModes::default();
+        named.switch(TableMode::Planechase, modes.contains("planechase"));
+        named.switch(TableMode::FiveLands, modes.contains("five_lands"));
+        let hosts = baylee_client_core::lobby::gateway_info::Hosts::with_modes(named);
+        lobby.lobby.set_hosts(hosts);
         said.push(format!("\"table_modes\":{}", quoted(modes)));
     }
     // Every type's tile, those no gateway hosts yet too, to see how the page

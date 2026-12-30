@@ -60,6 +60,8 @@ pub(crate) struct PlayUi {
     pub(crate) sheet_opener: Option<crate::shellkit::focus::Stop>,
     /// Whether that page shows its details in rows.
     pub(crate) details: bool,
+    /// Whether a phone shows the table's name and password as fields.
+    pub(crate) naming: bool,
     /// Pictures only: every type stands on the page, those no host opens too.
     #[cfg(feature = "dev-control")]
     pub(crate) every_kind: bool,
@@ -101,6 +103,7 @@ impl Default for PlayUi {
             sheet: None,
             sheet_opener: None,
             details: false,
+            naming: false,
             #[cfg(feature = "dev-control")]
             every_kind: false,
             assist: false,
@@ -188,6 +191,12 @@ pub(crate) enum PlayPress {
     Details,
     /// The page: the assistant's prompt, shown or not.
     Assistant,
+    /// Opens the table's name and password on a phone, and folds them again.
+    Naming,
+    /// Five more or five fewer starting life for the Baron.
+    Baron(bool),
+    /// One round of truce more or fewer.
+    Truce(bool),
     /// The sheet: starting life up or down.
     Life(i32),
     LifePreset(i32),
@@ -843,8 +852,10 @@ pub(super) fn open_sheet(
     opener: crate::shellkit::focus::Stop,
 ) {
     scrolled.set(List::TableRules, 0.0);
-    draft.only(|mode| state.lobby.offers(mode));
+    state.follow_hosts();
+    draft.only(&state.lobby.hosts());
     state.play.details = false;
+    state.play.naming = false;
     state.play.assist = false;
     if !editing {
         let lang = state.lobby.lang();
@@ -1097,7 +1108,7 @@ impl PlayPress {
                 values::write(state, Field::TableLife);
             }
             PlayPress::Mode(mode) => {
-                let offered = state.lobby.offers(mode);
+                let offered = state.lobby.hosts().adds(mode);
                 if let Some((draft, _)) = state.play.sheet.as_mut()
                     && draft.kind.takes(mode)
                 {
@@ -1110,6 +1121,30 @@ impl PlayPress {
                 if state.play.details {
                     // They unfold at the end of what scrolls.
                     scrolled.set(List::TableRules, 10_000.);
+                }
+            }
+            PlayPress::Naming => {
+                state.play.naming = !state.play.naming;
+                scrolled.set(List::TableRules, 0.);
+                if state.play.naming {
+                    state.lobby.focus_on(Field::RoomName);
+                } else {
+                    state.lobby.park_caret();
+                }
+            }
+            PlayPress::Baron(more) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    let by = if more { 5 } else { -5 };
+                    draft.baron = Some((draft.baron_life() + by).clamp(5, 995));
+                }
+            }
+            PlayPress::Truce(more) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    draft.truce = if more {
+                        (draft.truce + 1).min(10)
+                    } else {
+                        draft.truce.saturating_sub(1)
+                    };
                 }
             }
             PlayPress::Assistant => {

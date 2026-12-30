@@ -217,6 +217,9 @@ pub(crate) fn run_with_context(
         leave(state, p, reason, &leaving);
         outcome.changed = true;
     }
+    if !leaving.is_empty() {
+        state.after_departures();
+    }
 
     // Conceding while another choice is pending can remove an owner and
     // their cards. Such a group must be asked again if it still exists.
@@ -1460,7 +1463,9 @@ pub fn eliminate_player(
     reason: LossReason,
 ) -> Vec<baylee_core::ids::ObjectId> {
     let Some(other) = state.other_head(player) else {
-        return leave(state, player, reason, &[player]);
+        let exiled = leave(state, player, reason, &[player]);
+        state.after_departures();
+        return exiled;
     };
     // CR 810.8a–b: a concession or an unreplaced loss by effect
     // takes both heads out together, with neither eligible to inherit.

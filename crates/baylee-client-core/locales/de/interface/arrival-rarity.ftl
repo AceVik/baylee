@@ -23,6 +23,7 @@ TheGameIsADraw = Das Spiel endet unentschieden
 LocalGameInterruptedVerdict = Partie unterbrochen
 LocalGameInterrupted = Die lokale Partie konnte nicht fortgesetzt werden. Es wurde kein Sieg oder Verlust gewertet. Du kannst in die Lobby zurückkehren.
 EndedLastPlayer = Nur noch ein Spieler im Spiel
+EndedStar = Wer beide Gegner überdauert hat, gewinnt
 EndedLastTeam = Nur noch ein Team im Spiel
 EndedByEffect = Ein Effekt hat entschieden
 LostLifeYou = Deine Lebenspunkte fielen auf 0 oder weniger

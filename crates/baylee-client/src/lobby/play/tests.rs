@@ -2,6 +2,7 @@
 use super::*;
 use crate::shellkit::{ShellMetrics, TextSize, Viewport};
 use baylee_core::preset::TableMode;
+use client_core::lobby::gateway_info::Hosts;
 
 /// The page as it lies in a window: a signed-in player at a gateway that
 /// plays every mode, with `chosen` done to the table.
@@ -18,7 +19,7 @@ fn page(
         token: "local-test".into(),
         username: None,
     });
-    state.lobby.set_table_modes(TableMode::ALL.to_vec());
+    state.lobby.set_hosts(Hosts::here());
     let mut draft = TableDraft::with_decks("commander");
     chosen(&mut draft);
     let opener = crate::shellkit::focus::Stop::new(orders::PLAY.name, "create");

@@ -31,6 +31,8 @@ impl Plugin for LobbyPlugin {
                 play::create::seats::settle,
                 play::create::seats::drift,
                 play::create::questions::tell_the_kind,
+                play::create::strip::slide,
+                play::create::park_the_folded_name,
             )
                 .before(bevy::ui::UiSystems::Prepare)
                 .run_if(in_state(LobbyShown))
@@ -187,6 +189,7 @@ impl Plugin for LobbyPlugin {
             )
             .init_resource::<Mailbox>()
             .init_resource::<play::create::seats::Seating>()
+            .init_resource::<play::create::strip::Strips>()
             .init_resource::<feed::Feed>()
             .init_resource::<ChatJoins>()
             .init_resource::<SoftKeyboard>()

@@ -325,6 +325,8 @@ fn base_view() -> super::PlayerView {
         step: baylee_view::Step::Main,
         active: PlayerId::new(0),
         active_partner: None,
+        table: None,
+        my_role: None,
         awaiting: Some(PlayerId::new(0)),
         deciding: SeatSet::new(),
         decision_remaining_ms: None,

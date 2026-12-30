@@ -74,6 +74,7 @@ pub(crate) async fn rematch(
             .games
             .get(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        super::game_types::admit(&headers, game)?;
         may_rematch(game, &account_id)?;
         // Who sat there, not who knows the id: a game's id was in every
         // player's own listing while the table was waiting, so it is no

@@ -10,6 +10,7 @@ mod deck_lines;
 mod decks;
 pub(crate) mod draft;
 pub(crate) mod event_looks;
+pub(crate) mod game_types;
 mod info;
 mod listing;
 mod lobby_feed;

@@ -116,6 +116,28 @@ fn a_row_read_back_is_the_game_it_was() {
 }
 
 #[test]
+fn a_restart_keeps_the_room_switches_and_the_exact_planar_deck() {
+    let mut game = running();
+    game.setup.modes = baylee_core::preset::TableModes::supported();
+    let deck = baylee_cards::decks::from_lines("woods", &["60 Forest".into()], &[], &[]).unwrap();
+    let mut played = baylee_cards::decks::preset_for(7, &deck, &deck);
+    baylee_cards::decks::apply_room_setup(&mut played, &game.setup).unwrap();
+    let row = Row::of(&game).unwrap();
+    let read: Row = serde_json::from_slice(&serde_json::to_vec(&row).unwrap()).unwrap();
+    let again = read.game(
+        game.id.clone(),
+        played.clone(),
+        identity(Variant::StandardLoops),
+    );
+    assert_eq!(again.setup.modes, game.setup.modes);
+    assert_eq!(
+        again.house_rules.planar_deck,
+        played.house_rules.planar_deck
+    );
+    assert!(again.restored());
+}
+
+#[test]
 fn a_restored_mcp_chair_retires_its_old_capability_and_keeps_its_label() {
     let mut game = running();
     game.seats[1].delegate.as_mut().unwrap().name = "LLM-MCP-P2".into();

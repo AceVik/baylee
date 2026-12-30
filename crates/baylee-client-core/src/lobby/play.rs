@@ -4,16 +4,15 @@
 //! this session's recent games, and the sheet's draft.
 
 mod draft;
-mod game_type;
 pub mod kinds;
 
 pub use draft::{Decks, TableDraft, Wished, against};
-pub use game_type::GameType;
 pub use kinds::Kind;
 
+use super::gateway_info::Hosts;
 use super::{GameMode, GameSummary, Lobby, LobbyRequest, SeatKind};
 use crate::i18n::{Lang, Phrase};
-use baylee_core::preset::{LoopPolicy, RoomSeatSetup, RoomSetup, TableFormat, TableMode};
+use baylee_core::preset::{RoomSeatSetup, RoomSetup, TableFormat};
 use serde::Deserialize;
 
 /// One clock a room may be opened at, as `GET /auth/config` lists them.
@@ -607,19 +606,22 @@ impl Lobby {
         self.clocks = clocks;
     }
 
-    /// What `GET /auth/config` listed as `table_modes`.
-    pub fn set_table_modes(&mut self, modes: Vec<TableMode>) {
-        self.table_modes = modes;
+    /// What the gateway in use says it opens. `false` where it said that
+    /// before.
+    pub fn set_hosts(&mut self, hosts: Hosts) -> bool {
+        let new = self.hosts != hosts;
+        self.hosts = hosts;
+        new
     }
 
-    /// Whether a table opened now can play `mode`: the gateway named it, or
-    /// this build deals it at a table of its own.
+    /// What a table opened now can be: what the gateway names, or what this
+    /// build deals at a table of its own.
     #[must_use]
-    pub fn offers(&self, mode: TableMode) -> bool {
+    pub fn hosts(&self) -> Hosts {
         if self.offline() {
-            TableMode::DEALT.contains(&mode)
+            Hosts::here()
         } else {
-            self.table_modes.contains(&mode)
+            self.hosts.clone()
         }
     }
 
@@ -730,26 +732,12 @@ impl Lobby {
         let draft = self.room_edit.as_ref().filter(|d| d.host)?;
         let setup = &draft.update.setup;
         let game = self.games.iter().find(|game| game.id == draft.id);
-        let teams = game.map_or(0, teams_of);
-        let kind = if setup.two_headed_giant {
-            Kind::Giant
-        } else if teams > 1 {
-            Kind::Teams
-        } else {
-            Kind::FreeForAll
-        };
-        Some(TableDraft {
-            kind,
-            teams: teams.max(2),
-            modes: setup.modes.clone(),
-            rules: game.map_or_default(|game| game.rules.pick()),
-            mixed: setup.format == TableFormat::Mixed,
-            loop_policy: setup.loop_policy.unwrap_or(LoopPolicy::Off),
-            players: draft.update.chairs,
-            life: setup.starting_life,
-            mulligans: setup.free_mulligans,
-            ..TableDraft::default()
-        })
+        Some(TableDraft::of_room(
+            setup,
+            draft.update.chairs,
+            game.map_or(0, teams_of),
+            game.map_or_default(|game| game.rules.pick()),
+        ))
     }
 
     /// **Apply** from the page over a room this client hosts: the chairs, the
@@ -762,7 +750,8 @@ impl Lobby {
         let sides = match (before.kind, table.kind) {
             _ if divided(&before) == divided(table) => Vec::new(),
             (_, Kind::Teams) => table.sides(),
-            (Kind::Teams, Kind::FreeForAll) => vec![0; table.players],
+            // A type that deals its own sides, or none, has no teams.
+            (Kind::Teams, kind) if kind != Kind::Giant => vec![0; table.players],
             _ => Vec::new(),
         };
         let draft = self.room_edit.as_mut().filter(|d| d.host)?;

@@ -284,6 +284,8 @@ fn view(seat: u8, lives: &[i32], battlefield: Vec<PublicObject>) -> PlayerView {
         step: baylee_view::Step::DeclareAttackers,
         active: PlayerId::new(seat),
         active_partner: None,
+        table: None,
+        my_role: None,
         awaiting: None,
         deciding: SeatSet::new(),
         decision_remaining_ms: None,
@@ -417,6 +419,65 @@ fn chosen_and_linked_filters_are_read_from_generation_19_and_refused_before() {
             "{filter:?} before generation 19"
         );
     }
+}
+
+#[test]
+fn a_house_traitor_waits_through_the_truce_then_removes_a_peasants_threat_only() {
+    use baylee_cards_dsl::{SpecialActionCost, SpecialActionTiming};
+    use baylee_core::ids::{DamageSourceRef, GrantedActionId};
+    use baylee_core::preset::{GameType, Role, TraitorTable};
+    use baylee_engine::choice::{GrantedActionKind, GrantedActionOffer};
+    let baron = PlayerId::new(1);
+    let mut v = view(
+        0,
+        &[20, 40, 20, 20],
+        vec![
+            permanent(obj(1), baron, 8),
+            permanent(obj(2), PlayerId::new(2), 3),
+        ],
+    );
+    v.my_role = Some(Role::Traitor);
+    v.table = Some(baylee_view::TableFacts {
+        game_type: GameType::Traitor,
+        roles: Some(TraitorTable {
+            baron,
+            truce: 1,
+            revealed: None,
+            shared: false,
+        }),
+        winners: baylee_core::ids::SeatSet::new(),
+    });
+    let mut pending = offering(vec![]);
+    let Pending::Priority { legal, .. } = &mut pending else {
+        unreachable!()
+    };
+    for i in [1, 2] {
+        legal.granted_actions.push(GrantedActionOffer {
+            id: GrantedActionId::new(u64::from(i)),
+            source: DamageSourceRef {
+                object: ObjectId::NO_SOURCE,
+                version: 0,
+            },
+            timing: SpecialActionTiming::Priority,
+            ability: None,
+            cost: SpecialActionCost::Mana(baylee_core::mana::ManaCost::ZERO),
+            effect: GrantedActionKind::RevealTraitor {
+                choice: Some(DamageSourceRef {
+                    object: obj(i),
+                    version: 0,
+                }),
+                counter: false,
+            },
+        });
+    }
+    assert_eq!(agent().act(&v, &pending), PlayerAction::PassPriority);
+    v.table.as_mut().unwrap().roles.as_mut().unwrap().truce = 0;
+    assert_eq!(
+        agent().act(&v, &pending),
+        PlayerAction::TakeGrantedAction {
+            id: GrantedActionId::new(2)
+        }
+    );
 }
 
 #[test]

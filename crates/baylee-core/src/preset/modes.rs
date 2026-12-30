@@ -84,28 +84,6 @@ pub enum TableMode {
 impl TableMode {
     /// Every mode, in the order a player is offered them.
     pub const ALL: [Self; 2] = [Self::Planechase, Self::FiveLands];
-
-    /// The modes this build's engine deals a table with: what a gateway names
-    /// in `GET /auth/config` and what the client offers at a table of its own.
-    /// A room with any other is refused at its start
-    /// (`baylee_cards::decks::apply_room_setup`), and the two are held
-    /// together by a test there.
-    pub const DEALT: &'static [Self] = &[];
-
-    /// Its word on the wire: its field in [`TableModes`].
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Planechase => "planechase",
-            Self::FiveLands => "five_lands",
-        }
-    }
-
-    /// The mode a gateway names with `word`, if this build knows it.
-    #[must_use]
-    pub fn named(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|mode| mode.word() == word)
-    }
 }
 
 impl TableModes {
@@ -135,6 +113,30 @@ impl TableModes {
     /// The modes it plays, in [`TableMode::ALL`]'s order.
     pub fn each(&self) -> impl Iterator<Item = TableMode> + '_ {
         TableMode::ALL.into_iter().filter(|mode| self.has(*mode))
+    }
+
+    /// What this build can host. A missing gateway advertisement means
+    /// `TableModes::default()`, so a new client can use the same check there.
+    #[must_use]
+    pub fn supported() -> Self {
+        Self {
+            planechase: Some(Planechase {
+                sets: vec![PlanarSet::First2009],
+            }),
+            five_lands: true,
+        }
+    }
+
+    /// Can a host advertising these modes play every requested switch and set?
+    #[must_use]
+    pub fn supports(&self, requested: &Self) -> bool {
+        requested.is_valid()
+            && (!requested.five_lands || self.five_lands)
+            && requested.planechase.as_ref().is_none_or(|wanted| {
+                self.planechase
+                    .as_ref()
+                    .is_some_and(|have| wanted.sets.iter().all(|set| have.sets.contains(set)))
+            })
     }
 
     /// Whether the table plays no mode, which the wire leaves unsaid.
@@ -170,5 +172,28 @@ impl TableModes {
                     && card.rule_print.is_none()
                     && card.choices == crate::card_metadata::DeckChoices::default()
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gateway_must_advertise_every_switch_and_set() {
+        let mut requested = TableModes::supported();
+        let older = TableModes::default();
+        assert!(older.supports(&older));
+        assert!(!older.supports(&requested));
+        assert!(TableModes::supported().supports(&requested));
+        requested.five_lands = false;
+        assert!(!requested.supports(&TableModes::supported()));
+        requested
+            .planechase
+            .as_mut()
+            .unwrap()
+            .sets
+            .push(PlanarSet::Unknown);
+        assert!(!TableModes::supported().supports(&requested));
     }
 }

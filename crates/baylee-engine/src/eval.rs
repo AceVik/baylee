@@ -480,7 +480,7 @@ pub(crate) fn matches_projected_with_choices(
             }) || crate::effects::granted_activated(state, obj.id).any(|a| !a.mana_ability)
         }
         Filter::ControlledByYou => obj.controller == you,
-        Filter::ControlledByYourTeam => !state.is_opponent(obj.controller, you),
+        Filter::ControlledByYourTeam => state.side_of(obj.controller) == state.side_of(you),
         Filter::ControlledByOpponent => state.is_opponent(obj.controller, you),
         Filter::ControlledByActivePlayer => obj.controller == state.active_subject(),
         // CR 508.5: an attack trigger can belong to the attacker itself or

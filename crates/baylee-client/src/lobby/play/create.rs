@@ -11,6 +11,7 @@ use super::*;
 mod inputs;
 pub(in crate::lobby) mod questions;
 pub(in crate::lobby) mod seats;
+pub(in crate::lobby) mod strip;
 use crate::lobby::form::{self, Tone};
 use baylee_client_core::assistant::Filled;
 use baylee_core::preset::{LoopPolicy, TableMode};
@@ -28,6 +29,12 @@ const TALL: f32 = 752.;
 /// `lobby::form` stacks.
 fn stacked(kit: Kit) -> bool {
     matches!(kit.m.frame, ShellFrame::Phone | ShellFrame::Compact)
+}
+
+/// Whether the page stands on a phone held sideways: the table and the button
+/// left, the questions right.
+fn on_a_phone(kit: Kit) -> bool {
+    kit.m.frame == ShellFrame::Phone
 }
 
 /// Whether the page has its two columns.
@@ -108,6 +115,13 @@ impl<'a> Page<'a> {
 
     /// The table's name, its password and its seats.
     fn identity(&self, commands: &mut Commands) -> Vec<Entity> {
+        let mut rows = self.names(commands);
+        rows.push(self.seat_count(commands));
+        rows
+    }
+
+    /// The table's name and its password.
+    fn names(&self, commands: &mut Commands) -> Vec<Entity> {
         let (kit, lobby) = (self.kit, &self.state.lobby);
         let lang = kit.lang();
         let field = |commands: &mut Commands, field, mask, lead, hint| {
@@ -152,8 +166,46 @@ impl<'a> Page<'a> {
                 &[password],
             ));
         }
-        rows.push(self.seat_count(commands));
         rows
+    }
+
+    /// The table's name as a phone says it over the table: a line that opens
+    /// the two fields, with a lock where it has a password.
+    fn name_line(&self, commands: &mut Commands) -> Entity {
+        let (kit, lobby) = (self.kit, &self.state.lobby);
+        let name = lobby.field(Field::RoomName);
+        let name = controls::label(commands, kit, name, kit.m.text, tokens::INK);
+        commands.entity(name).insert((
+            crate::hud::tf_bold(kit.fonts, kit.m.text),
+            TextLayout::no_wrap(),
+            Node {
+                flex_shrink: 1.,
+                min_width: px(0),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+        ));
+        let locked = !lobby.field(Field::RoomPassword).is_empty();
+        let marks = [locked.then_some(crate::hud::glyph::LOCK), Some('\u{f304}')];
+        let mut parts = vec![name];
+        for mark in marks.into_iter().flatten() {
+            let mark = commands
+                .spawn((
+                    Text::new(mark.to_string()),
+                    crate::hud::icon_tf(kit.fonts, kit.m.small),
+                    TextColor(tokens::ACCENT),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            parts.push(mark);
+        }
+        let press = Press::Play(PlayPress::Naming);
+        let line = quiet_line(commands, kit, &parts, press);
+        commands
+            .entity(line)
+            .insert(NamesFolded(!self.state.play.naming));
+        orders::stop(commands, line, &orders::CREATE, "naming");
+        line
     }
 
     /// How many chairs: every number the lobby knows, and dimmed with the
@@ -168,6 +220,8 @@ impl<'a> Page<'a> {
             Filled::Players,
         );
         let row = draft.kind.row();
+        // A phone asks for them further down.
+        let stop = if on_a_phone(kit) { "chairs" } else { "players" };
         let mut content = Vec::new();
         if kit.m.frame == ShellFrame::Compact {
             // Seven counts do not fit an upright page; a phone held sideways
@@ -179,7 +233,7 @@ impl<'a> Page<'a> {
                 Press::Play(PlayPress::StepPlayers(false)),
                 Press::Play(PlayPress::StepPlayers(true)),
             );
-            orders::items_of(commands, players, &orders::CREATE, "players");
+            orders::items_of(commands, players, &orders::CREATE, stop);
             content.push(players);
         } else {
             let counts: Vec<usize> =
@@ -204,7 +258,7 @@ impl<'a> Page<'a> {
             };
             let why = Phrase::SeatsTaken.fill(lang, &[row.name.text(lang), &takes]);
             shut_segments(commands, kit, players, &shut, &why);
-            orders::items_of(commands, players, &orders::CREATE, "players");
+            orders::items_of(commands, players, &orders::CREATE, stop);
             content.push(players);
         }
         if let Some(wished) = draft.wished.players {
@@ -295,13 +349,15 @@ impl<'a> Page<'a> {
         column(commands, kit.m.px(10.), &answers)
     }
 
-    /// The four questions, in order.
+    /// The four questions, in order. A phone asks for the seats after what
+    /// is played, for its table has no room for them.
     fn questions(&self, commands: &mut Commands) -> Vec<Entity> {
         let (kit, state, draft) = (self.kit, self.state, self.draft);
-        let mut asked = vec![
-            questions::kinds(commands, kit, state, draft, self.editing),
-            questions::decks(commands, kit, state, draft),
-        ];
+        let mut asked = vec![questions::kinds(commands, kit, state, draft, self.editing)];
+        if on_a_phone(kit) {
+            asked.push(self.seat_count(commands));
+        }
+        asked.push(questions::decks(commands, kit, state, draft));
         asked.extend(questions::modes(commands, kit, state, draft));
         asked.push(self.details(commands));
         asked
@@ -608,7 +664,8 @@ pub(super) fn create_sheet(
 ) {
     let (kit, metrics) = form::table_targets(kit, metrics);
     let lang = kit.lang();
-    let columns = split(kit);
+    let phone = on_a_phone(kit);
+    let columns = split(kit) || phone;
     let page = Page {
         kit,
         metrics,
@@ -645,7 +702,9 @@ pub(super) fn create_sheet(
         Scrollable(List::TableRules),
         ScrollPosition(Vec2::new(0.0, scrolled.get(List::TableRules))),
     );
-    let surface = if columns {
+    let surface = if phone {
+        hand_held(commands, &page, header, assistant, marker)
+    } else if columns {
         two_columns(commands, &page, header, assistant, marker)
     } else {
         one_column(commands, &page, header, assistant, marker)
@@ -689,7 +748,7 @@ fn two_columns(
     let kit = page.kit;
     // The table stands in the middle of what its fields leave, and they end
     // where the questions do.
-    let table = seats::large(commands, kit, page.state, page.draft);
+    let table = seats::large(commands, kit, page.state, page.draft, &seats::LARGE);
     let table = commands
         .spawn((
             Node {
@@ -809,6 +868,158 @@ fn two_columns(
     );
     // It lies over the panel it was opened from, whose words would show in
     // the air between the questions.
+    commands
+        .entity(surface)
+        .insert(baylee_client_kit::glass::ground_of(
+            kit.look(),
+            baylee_client_kit::glass::Density::Solid,
+        ));
+    surface
+}
+
+/// The table's column on a phone held sideways: about a third of it.
+const HELD: f32 = 330.;
+
+/// Marks the line that names the table; `true` while the two fields under it
+/// are folded away.
+#[derive(Component)]
+pub(in crate::lobby) struct NamesFolded(bool);
+
+/// A field that is not drawn holds no caret, and brings no keyboard up over
+/// the page it opens with.
+pub(in crate::lobby) fn park_the_folded_name(
+    mut state: ResMut<LobbyState>,
+    lines: Query<&NamesFolded>,
+) {
+    let held = matches!(state.lobby.focus(), Field::RoomName | Field::RoomPassword);
+    if held && lines.iter().any(|line| line.0) && state.lobby.typing_here() {
+        state.lobby.park_caret();
+    }
+}
+
+/// The same parts on a phone held sideways: the table, its name, what it
+/// comes to and the button that opens it always in sight at the left, the
+/// questions scrolling at the right.
+fn hand_held(
+    commands: &mut Commands,
+    page: &Page<'_>,
+    header: surfaces::SheetHeader<'_, Press>,
+    assistant: Option<Entity>,
+    marker: impl Bundle,
+) -> Entity {
+    let kit = page.kit;
+    let name = page.name_line(commands);
+    let table = seats::large(commands, kit, page.state, page.draft, &seats::PHONE);
+    let sentence = page.sentence(commands, Justify::Center);
+    commands.entity(sentence).insert((
+        crate::hud::tf(kit.fonts, kit.m.small),
+        Node {
+            width: percent(100),
+            flex_grow: 1.,
+            ..default()
+        },
+    ));
+    let [cancel, open] = page.actions(commands);
+    commands.entity(cancel).despawn();
+    commands.entity(open).entry::<Node>().and_modify(|mut n| {
+        n.width = percent(100);
+    });
+    let left = column(commands, kit.m.px(6.), &[name, table, sentence, open]);
+    commands
+        .entity(left)
+        .entry::<Node>()
+        .and_modify(move |mut n| n.width = kit.m.px(HELD));
+    let mut asked: Vec<Entity> = Vec::new();
+    if page.state.play.naming {
+        let names = page.names(commands);
+        for name in &names {
+            commands.entity(*name).entry::<Node>().and_modify(|mut n| {
+                n.flex_grow = 1.;
+                n.flex_basis = px(0);
+            });
+        }
+        let row = commands
+            .spawn((
+                Node {
+                    width: percent(100),
+                    column_gap: px_fixed(kit.m.gap),
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .add_children(&names)
+            .id();
+        asked.push(row);
+    }
+    asked.extend(assistant);
+    asked.extend(page.questions(commands));
+    let asked = column(commands, kit.m.px(14.), &asked);
+    commands
+        .entity(asked)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.padding = UiRect {
+                left: kit.m.px(2.),
+                right: px_fixed(kit.m.pad),
+                top: kit.m.px(2.),
+                bottom: kit.m.px(8.),
+            };
+            n.overflow = Overflow::clip_y();
+        });
+    let scroller = commands
+        .spawn((
+            Role::Scroll,
+            surfaces::SheetScroller,
+            Pickable::default(),
+            Node {
+                flex_direction: FlexDirection::Column,
+                min_height: px(0),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            marker,
+        ))
+        .add_child(asked)
+        .id();
+    let band = crate::lobby::scrollbars::band_overlaid(commands, scroller, false, kit.m.pad);
+    commands
+        .entity(band)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.width = Val::Auto;
+            n.flex_grow = 1.;
+            n.flex_basis = px(0);
+            n.min_width = px(0);
+            n.margin.right = px_fixed(-kit.m.pad);
+        });
+    let body = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_grow: 1.,
+                flex_basis: px(0),
+                column_gap: kit.m.px(18.),
+                overflow: Overflow {
+                    x: bevy::ui::OverflowAxis::Visible,
+                    y: bevy::ui::OverflowAxis::Hidden,
+                },
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[left, band])
+        .id();
+    let surface = surfaces::sheet_box_filled(
+        commands,
+        form::table_sheet(kit),
+        SheetWidth::Large,
+        header,
+        &[body],
+        &[],
+        (),
+        TALL,
+    );
     commands
         .entity(surface)
         .insert(baylee_client_kit::glass::ground_of(

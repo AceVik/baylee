@@ -390,6 +390,42 @@ fn one_judgement_at_a_time_and_only_one_that_still_holds_is_shown() {
 }
 
 #[test]
+fn star_and_traitor_keep_their_settings_at_the_lan_table() {
+    use baylee_core::preset::SpecialGameType;
+    for kind in [
+        SpecialGameType::Star,
+        SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+    ] {
+        let mut room = Room::settled();
+        let setup = RoomSetup {
+            game_type: Some(kind),
+            ..RoomSetup::default()
+        };
+        room.tables
+            .configure(room.table, 5, setup.clone(), HOST, &mut room.wanted)
+            .unwrap();
+        assert_eq!(room.view().setup.game_type, setup.game_type);
+        assert_eq!(room.view().chairs.len(), 5);
+    }
+}
+
+#[test]
+fn an_unsupported_game_type_is_refused_before_any_chair_changes() {
+    let mut room = Room::settled();
+    let before = room.view();
+    let setup = RoomSetup {
+        game_type: Some(baylee_core::preset::SpecialGameType::Emperor),
+        ..RoomSetup::default()
+    };
+    assert_eq!(
+        room.tables
+            .configure(room.table, 5, setup, HOST, &mut room.wanted),
+        Err(Refusal::GameType)
+    );
+    assert_eq!(room.view(), before);
+}
+
+#[test]
 fn a_change_of_the_rules_takes_back_every_ready_and_keeps_people_in_their_chairs() {
     let mut room = Room::settled();
     let setup = RoomSetup {

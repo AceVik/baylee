@@ -3,13 +3,13 @@
 //! words and what their pictures show.
 //!
 //! How many seats a type takes, how it divides them and which modes go with it
-//! are core's ([`GameType`]); this asks and never says. A type no host opens
-//! ([`GameType::hosted`]) is not shown.
+//! are core's ([`GameType`]); this asks and never says. A type the gateway in
+//! use does not open ([`Hosts::opens`]) is not shown.
 
-use super::game_type::GameType;
 use crate::i18n::Phrase;
+use crate::lobby::gateway_info::Hosts;
 use crate::lobby::{MAX_CHAIRS, MIN_CHAIRS};
-use baylee_core::preset::{TableMode, TableModes};
+use baylee_core::preset::{GameType, RoomSetup, TableMode, TableModes};
 
 /// One answer to "What are we playing?". A table has exactly one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -23,7 +23,7 @@ pub enum Kind {
     Giant,
     /// Five in a ring, the two across from each its enemies.
     Star,
-    /// A Baron everybody knows and a traitor nobody does.
+    /// Everybody against a Baron, whom one of them secretly helps.
     Traitor,
     /// Teams that show themselves during the game.
     Hidden,
@@ -44,6 +44,8 @@ pub enum Foes {
     Sides,
     /// The two across the ring.
     Across,
+    /// Whoever wears the crown, and nobody else.
+    Crown,
     /// Nobody it could show: nobody plays yet, or nobody knows.
     Unknown,
 }
@@ -111,7 +113,7 @@ pub const KINDS: [KindRow; 10] = [
         name: Phrase::KindTraitor,
         about: Phrase::KindTraitorAbout,
         shown: 5,
-        foes: Foes::Unknown,
+        foes: Foes::Crown,
         crowned: &[2],
     },
     KindRow {
@@ -162,14 +164,30 @@ pub const KINDS: [KindRow; 10] = [
 ];
 
 impl KindRow {
-    /// Whether a host opens tables of it. A draft is started on its own page.
+    /// Whether `hosts` opens tables of it. A draft is started on its own page.
     #[must_use]
-    pub fn hosted(&self) -> bool {
-        self.types.iter().any(|kind| kind.hosted())
+    pub fn offered(&self, hosts: &Hosts) -> bool {
+        self.types.iter().any(|kind| hosts.opens(*kind))
     }
 }
 
 impl Kind {
+    /// The type a room plays: what it names, or what its old flag and its
+    /// teams (`divided`) say.
+    #[must_use]
+    pub fn of_room(setup: &RoomSetup, divided: bool) -> Self {
+        let named = |kind: GameType| {
+            let row = KINDS.iter().find(|row| row.types.contains(&kind));
+            row.map_or(Self::FreeForAll, |row| row.kind)
+        };
+        named(GameType::resolve(
+            MAX_CHAIRS,
+            divided,
+            setup.two_headed_giant,
+            setup.game_type.as_ref(),
+        ))
+    }
+
     /// Its row.
     #[must_use]
     pub const fn row(self) -> &'static KindRow {
@@ -322,10 +340,19 @@ mod tests {
         assert_eq!(MODES.map(|row| row.mode), TableMode::ALL);
         let hosted: Vec<Kind> = KINDS
             .iter()
-            .filter(|row| row.hosted())
+            .filter(|row| row.offered(&Hosts::here()))
             .map(|row| row.kind)
             .collect();
-        assert_eq!(hosted, [Kind::FreeForAll, Kind::Teams, Kind::Giant]);
+        assert_eq!(
+            hosted,
+            [
+                Kind::FreeForAll,
+                Kind::Teams,
+                Kind::Giant,
+                Kind::Star,
+                Kind::Traitor
+            ]
+        );
     }
 
     /// What a page offers, a gateway takes: every type with every number of
@@ -333,7 +360,7 @@ mod tests {
     #[test]
     fn every_table_the_rows_offer_is_one_core_accepts() {
         let mut seen = 0;
-        for row in KINDS.iter().filter(|row| row.hosted()) {
+        for row in KINDS.iter().filter(|row| row.offered(&Hosts::here())) {
             for chairs in row.kind.seats() {
                 for (format, _) in COMMON_FORMATS {
                     for modes in 0..1 << MODES.len() {
@@ -352,7 +379,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen, (7 + 7 + 1) * 7 * 4);
+        assert_eq!(seen, (7 + 7 + 1 + 1 + 5) * 7 * 4);
     }
 
     #[test]

@@ -458,6 +458,7 @@ pub(crate) async fn redeem(
             .games
             .get_mut(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        crate::routes::game_types::admit(&headers, game)?;
         // The host's word holds while it hosts: one that left, handed the
         // room on or was deleted since vouches for nothing.
         if !game.hosted_by(&host) {

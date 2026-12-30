@@ -1,0 +1,240 @@
+use super::*;
+use crate::{ids::PlayerId, wire};
+
+/// The legacy house and room JSON is pinned by `modes_absent_write_no_byte`.
+/// Pin the positional bytes too, including the fields after the house rules.
+#[test]
+fn legacy_table_bytes() {
+    assert_eq!(wire::encode(&RoomSetup::default()), [80, 1, 0]);
+    let house = [1, 0, 0, 0, 180, 1, 60, 0, 1, 1, 0, 1];
+    assert_eq!(wire::encode(&HouseRules::default()), house);
+    assert_eq!(
+        wire::encode(&HouseRules::for_a_table()),
+        [1, 0, 0, 0, 180, 1, 60, 0, 1, 1, 0, 1, 1, 1]
+    );
+    for (mut rules, bytes) in [
+        (
+            HouseRules::new_table(),
+            &[1, 0, 0, 2, 180, 1, 60, 0, 1, 1, 0, 1, 1, 1, 1, 1, 8][..],
+        ),
+        (
+            HouseRules::ranked(),
+            &[1, 1, 1, 0, 1, 172, 2, 60, 0, 1, 1, 0, 0, 1, 1, 1, 1, 8, 1],
+        ),
+    ] {
+        rules.rules_revision = 8;
+        assert_eq!(wire::encode(&rules), bytes);
+        let json = serde_json::to_string(&rules).unwrap();
+        assert!(!json.contains("game_type"));
+        assert_eq!(serde_json::from_str::<HouseRules>(&json).unwrap(), rules);
+    }
+    let mut game = preset(2, 1, 0);
+    for seat in &mut game.seats {
+        if let SeatController::Ai(profile) = &mut seat.controller {
+            profile.generation = 41;
+        }
+    }
+    let seat = [
+        1, 0, 100, 2, 1, 1, 0, 41, 3, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    let bytes = [
+        &[0, 1][..],
+        &house,
+        &[0, 1, 16],
+        &[0; 16],
+        &[2, 69, 78, 0, 0, 0, 2],
+        &seat,
+        &seat,
+    ]
+    .concat();
+    assert_eq!(wire::encode(&game), bytes);
+}
+
+#[test]
+fn types_are_resolved_without_changing_the_old_fields() {
+    for (chairs, teams, giant, expected) in [
+        (2, false, false, GameType::Duel),
+        (5, false, false, GameType::FreeForAll),
+        (2, true, false, GameType::Teams),
+        (4, true, true, GameType::TwoHeadedGiant),
+    ] {
+        let mut game = preset(chairs, 1, 0);
+        game.house_rules.two_headed_giant = giant;
+        for (seat, team) in game
+            .seats
+            .iter_mut()
+            .zip(expected.initial_teams(chairs).unwrap())
+        {
+            seat.team = team;
+        }
+        assert_eq!(GameType::resolve(chairs, teams, giant, None), expected);
+        assert_eq!(GameType::validate_seats(&game), Ok(expected));
+        assert!(expected.hosted());
+        game.validate().unwrap();
+        let json = serde_json::to_string(&game).unwrap();
+        assert!(!json.contains("game_type"));
+        assert_eq!(serde_json::from_str::<GamePreset>(&json).unwrap(), game);
+    }
+}
+
+#[test]
+fn the_create_sheet_and_presets_use_the_same_combinations() {
+    let modes = with_modes(1).house_rules.modes;
+    for kind in GameType::ALL {
+        for chairs in 0..=9 {
+            assert_eq!(
+                kind.initial_teams(chairs).is_some(),
+                kind.seat_bounds().contains(&chairs)
+            );
+        }
+        assert!(kind.compatible_modes(&TableModes {
+            five_lands: true,
+            ..TableModes::default()
+        }));
+        assert_eq!(kind.compatible_modes(&modes), kind.rules().planechase);
+        assert_eq!(kind.rules().commander, kind != GameType::Archenemy);
+    }
+    assert_eq!(
+        GameType::TwoHeadedGiant.rules().same_deck,
+        SameDeck::CommanderOnly
+    );
+    assert_eq!(GameType::Traitor.seat_bounds(), 4..=8);
+    assert_eq!(GameType::Star.initial_teams(5), Some(vec![None; 5]));
+    let mut room = RoomSetup {
+        game_type: Some(SpecialGameType::Star),
+        ..RoomSetup::default()
+    };
+    for chairs in 2..=8 {
+        let mut game = preset(chairs, 1, 0);
+        game.house_rules.game_type = room.game_type.clone();
+        assert_eq!(game.validate().is_ok(), chairs == 5);
+        assert_eq!(room.validate(chairs).is_ok(), chairs == 5);
+    }
+    assert!(GameType::validate_room(&room, 5, true).is_err());
+    room.two_headed_giant = true;
+    assert!(room.validate(5).is_err());
+    room.two_headed_giant = false;
+    room.modes = modes;
+    assert!(room.validate(5).is_err());
+}
+
+#[test]
+fn hosts_and_engine_accept_star_only_on_its_own_terms() {
+    let setup: RoomSetup = serde_json::from_str(r#"{"game_type":"Star"}"#).unwrap();
+    assert_eq!(setup.game_type, Some(SpecialGameType::Star));
+    setup.validate_for_host(5).unwrap();
+    let mut game = preset(5, 1, 0);
+    game.house_rules.game_type = setup.game_type;
+    game.house_rules.modes.five_lands = true;
+    game.validate().unwrap();
+    assert_eq!(
+        serde_json::from_slice::<GamePreset>(&serde_json::to_vec(&game).unwrap()).unwrap(),
+        game
+    );
+    let conflicts: &[fn(&mut GamePreset)] = &[
+        |p| p.seats[0].team = Some(1),
+        |p| p.house_rules.two_headed_giant = true,
+        |p| p.house_rules.starting_player = Some(0),
+        |p| p.house_rules.challenge_policy_seed = Some(0),
+        |p| p.house_rules.modes = with_modes(1).house_rules.modes,
+        |p| {
+            p.house_rules.rule_pack = Some(RulePackSetup {
+                pack: 1,
+                revision: 1,
+                seats: vec![],
+            });
+        },
+        |p| p.format = FormatId::Custom,
+    ];
+    for conflict in conflicts {
+        let mut bad = game.clone();
+        conflict(&mut bad);
+        assert_eq!(bad.validate(), Err(PresetError::GameTypeConflict));
+    }
+    game.house_rules = HouseRules {
+        game_type: Some(SpecialGameType::Star),
+        ..HouseRules::ranked()
+    };
+    assert!(!game.house_rules.is_ranked());
+    assert_eq!(game.validate(), Err(PresetError::GameTypeConflict));
+}
+
+#[test]
+fn a_future_type_never_becomes_an_ordinary_table() {
+    for bad in [
+        r#"{"game_type":"Unknown"}"#,
+        r#"{"game_type":{"Star":{"team":1}}}"#,
+    ] {
+        assert!(serde_json::from_str::<RoomSetup>(bad).is_err());
+    }
+    let mut game = preset(5, 1, 0);
+    let mut json = serde_json::to_value(&game).unwrap();
+    json["house_rules"]["game_type"] = "Unknown".into();
+    assert!(serde_json::from_value::<GamePreset>(json).is_err());
+    for special in [
+        SpecialGameType::HiddenTeams(HiddenTeamsSettings {
+            sizes: vec![2, 3],
+            top_cards: 10,
+        }),
+        SpecialGameType::Emperor,
+        SpecialGameType::Archenemy,
+    ] {
+        let room = RoomSetup {
+            game_type: Some(special.clone()),
+            ..RoomSetup::default()
+        };
+        assert!(
+            room.validate_for_host(*special.kind().seat_bounds().start())
+                .is_err()
+        );
+        assert_eq!(
+            serde_json::from_slice::<RoomSetup>(&serde_json::to_vec(&room).unwrap()).unwrap(),
+            room
+        );
+        game.house_rules.game_type = Some(special);
+        assert_eq!(game.validate(), Err(PresetError::UnsupportedGameType));
+    }
+}
+
+#[test]
+fn each_type_keeps_its_own_public_settings() {
+    let room: RoomSetup = serde_json::from_str(r#"{"game_type":{"Traitor":{}}}"#).unwrap();
+    assert_eq!(
+        room.game_type,
+        Some(SpecialGameType::Traitor(TraitorSettings::default()))
+    );
+    assert_eq!(TraitorSettings::default().truce_rounds, 3);
+    assert!(room.validate(4).is_ok());
+    let room: RoomSetup =
+        serde_json::from_str(r#"{"game_type":{"HiddenTeams":{"sizes":[1,2,2]}}}"#).unwrap();
+    assert_eq!(
+        room.game_type,
+        Some(SpecialGameType::HiddenTeams(HiddenTeamsSettings {
+            sizes: vec![1, 2, 2],
+            top_cards: 10,
+        }))
+    );
+    assert!(room.validate(5).is_ok());
+    assert!(room.validate(6).is_err());
+    assert!(room.validate_for_host(5).is_err());
+    for bad in [
+        r#"{"game_type":{"Traitor":{"role":"Baron"}}}"#,
+        r#"{"game_type":{"HiddenTeams":{"sizes":[2,2],"teams":[0,1,1,0]}}}"#,
+        r#"{"game_type":{"HiddenTeams":{"sizes":[2,2],"truce_rounds":0}}}"#,
+    ] {
+        assert!(serde_json::from_str::<RoomSetup>(bad).is_err());
+    }
+}
+
+#[test]
+fn the_star_is_symmetric_and_has_no_sixth_seat() {
+    for i in 0..5 {
+        let seat = PlayerId::new(i);
+        let enemies = star_enemies(seat);
+        assert_eq!(enemies.len(), 2);
+        for other in enemies.iter() {
+            assert!(star_enemies(other).contains(seat));
+        }
+    }
+    assert!(star_enemies(PlayerId::new(u8::MAX)).is_empty());
+}

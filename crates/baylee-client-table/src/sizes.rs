@@ -13,7 +13,7 @@
 //! beside the frames ([`crate::beside`]) by [`Halves`].
 
 use baylee_client_core::halves::Halves;
-use bevy::asset::RenderAssetUsages;
+use bevy::asset::{AssetTrackingSystems, RenderAssetUsages};
 use bevy::image::ImageLoaderSettings;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
@@ -135,7 +135,10 @@ struct Halving;
 
 impl Plugin for Halving {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Sizes>().add_systems(PreUpdate, halve);
+        // After the pictures of this frame have come in, so that none of them
+        // is passed over for a frame.
+        app.init_resource::<Sizes>()
+            .add_systems(PreUpdate, halve.after(AssetTrackingSystems));
     }
 }
 
@@ -144,15 +147,9 @@ mod tests {
     use super::*;
     use bevy::render::render_resource::{Extent3d, TextureDimension};
 
-    /// A picture asked for is not there while its sizes are made, and is once
-    /// they have been handed over under the handle it was asked by.
-    #[test]
-    fn a_picture_is_there_once_its_sizes_are() {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Image>();
-        install(&mut app);
-        let image = Image::new_fill(
+    /// A picture of 8 × 5 as a loader brings it in for the client alone.
+    fn painting() -> Image {
+        Image::new_fill(
             Extent3d {
                 width: 8,
                 height: 5,
@@ -162,8 +159,75 @@ mod tests {
             &[10, 20, 30, 255],
             TextureFormat::Rgba8UnormSrgb,
             RenderAssetUsages::MAIN_WORLD,
-        );
-        let handle = app.world_mut().resource_mut::<Assets<Image>>().add(image);
+        )
+    }
+
+    /// What is still being read, and comes in while a frame is worked out.
+    #[derive(Resource)]
+    struct Coming(Option<(Handle<Image>, Image)>);
+
+    fn comes_in(mut coming: ResMut<Coming>, mut images: ResMut<Assets<Image>>) {
+        if let Some((handle, image)) = coming.0.take() {
+            images.insert(&handle, image).expect("its place");
+        }
+    }
+
+    /// The renderer sees a picture once, with all its sizes, and nothing that
+    /// stands in its place before: what is drawn with it binds the first one
+    /// it finds and never looks again, and the lobby stayed white. That also
+    /// holds beside the hand-over of every loaded picture (`crate::pixels`),
+    /// whether the picture comes in before a frame or within one.
+    #[test]
+    fn the_renderer_sees_a_picture_once_and_with_all_its_sizes() {
+        for within in [false, true] {
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+                .init_asset::<Image>()
+                .add_systems(Update, comes_in);
+            crate::pixels::install(&mut app);
+            install(&mut app);
+            let server = app.world().resource::<AssetServer>().clone();
+            // What a loader does with a file's picture, without a disk.
+            let handle = app
+                .world_mut()
+                .resource_mut::<Sizes>()
+                .colours(&server, "pictures/one.png");
+            let mut coming = Some((handle.clone(), painting()));
+            if !within {
+                let (handle, image) = coming.take().expect("the picture");
+                let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+                images.insert(&handle, image).expect("its place");
+            }
+            app.insert_resource(Coming(coming));
+            let mut seen = None;
+            for _ in 0..5_000 {
+                app.update();
+                let images = app.world().resource::<Assets<Image>>();
+                seen = images
+                    .get(&handle)
+                    .filter(|image| image.asset_usage.contains(RenderAssetUsages::RENDER_WORLD))
+                    .map(|image| (image.width(), image.texture_descriptor.mip_level_count));
+                if seen.is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            assert_eq!(seen, Some((8, 4)), "within a frame: {within}");
+        }
+    }
+
+    /// A picture asked for is not there while its sizes are made, and is once
+    /// they have been handed over under the handle it was asked by.
+    #[test]
+    fn a_picture_is_there_once_its_sizes_are() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>();
+        install(&mut app);
+        let handle = app
+            .world_mut()
+            .resource_mut::<Assets<Image>>()
+            .add(painting());
         app.world_mut()
             .resource_mut::<Sizes>()
             .asked

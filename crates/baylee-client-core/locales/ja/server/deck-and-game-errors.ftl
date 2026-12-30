@@ -3,6 +3,7 @@ DeckTooLarge = デッキが大きすぎます
 EmptyCardPool = カードプールが空です
 EverySeatIsOnTheSameTeam = 全席が同じチームです。ゲームには少なくとも2つの陣営が必要です
 GameAlreadyStarted = ゲームはすでに開始しています
+UnsupportedGameType = このホストはこのゲーム形式に対応していません。
 HashingFailed = ハッシュ化に失敗しました
 HouseDeckMissing = ハウスデッキがありません
 InvalidCardCount14UnlimitedFor = カード枚数が無効です（1～4枚、基本土地は無制限）

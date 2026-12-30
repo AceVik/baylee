@@ -362,10 +362,20 @@ pub struct BarRevision {
 #[derive(PartialEq)]
 struct SeatStructure {
     player: PlayerId,
+    card: Option<baylee_core::preset::Role>,
     /// Packed structural bits: viewer | lost | monarch | initiative | unlimited hand.
     flags: u8,
     extra_details: Vec<baylee_client_core::seatplate::Detail>,
     emblems: Vec<(baylee_view::SharedName, Option<baylee_view::RulesFace>)>,
+}
+
+fn role_card(view: &PlayerView, player: PlayerId) -> Option<baylee_core::preset::Role> {
+    let public = view.table?.roles?.role(player);
+    if player == view.seat {
+        view.my_role.or(public)
+    } else {
+        public
+    }
 }
 
 impl SeatStructure {
@@ -395,6 +405,7 @@ impl SeatStructure {
             .collect();
         Some(Self {
             player,
+            card: role_card(view, player),
             flags,
             extra_details,
             emblems,
@@ -766,6 +777,7 @@ fn spawn_bar(
     let corner = shelf.corner(designated);
     let size = shelf.box_size(designated);
     let player = seat.player;
+    let roles = (role, role_card(view, player));
     let bar = commands
         .spawn((
             SeatBar {
@@ -860,7 +872,7 @@ fn spawn_bar(
                     node
                 }
                 Cell::Name => name(
-                    commands, lang, reader, statics, seat, role, ai, fonts, width, height,
+                    commands, lang, reader, statics, seat, roles, ai, fonts, width, height,
                 ),
                 Cell::Life => life(commands, seat, fonts, width, height, density),
                 Cell::Count(zone) => count(commands, view, seat, zone, fonts, width, height),
@@ -1206,7 +1218,7 @@ fn name(
     reader: Option<PlayerId>,
     statics: Option<&GameStatic>,
     seat: &SeatView,
-    role: SeatRole,
+    (role, card): (SeatRole, Option<baylee_core::preset::Role>),
     ai: Option<AiKind>,
     fonts: &UiFonts,
     width: f32,
@@ -1219,6 +1231,17 @@ fn name(
         .filter(|&kind| kind != AiKind::House || role != SeatRole::House)
         .map(crate::aibadge::glyph);
     let display = glyph::mcp_roster_profile(&display).map_or(display, |(_, name)| name);
+    let display = if let Some(card) = card {
+        use baylee_core::preset::Role;
+        let label = match card {
+            Role::Baron => Phrase::RoleBaron,
+            Role::Peasant => Phrase::RolePeasant,
+            Role::Traitor => Phrase::RoleTraitor,
+        };
+        format!("{} · {display}", label.text(lang))
+    } else {
+        display
+    };
     let mut node = cell_node(width, height);
     node.justify_content = JustifyContent::FlexStart;
     node.overflow = Overflow::clip_x();

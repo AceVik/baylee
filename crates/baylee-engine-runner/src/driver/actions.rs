@@ -130,7 +130,13 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
     /// another's name; nothing else in it is read. Not a move in the game:
     /// no journal, no clock, no pump.
     pub(crate) fn reasoning(&self, from: PlayerId, mut said: v1::AiLog) -> Vec<Envelope> {
-        if !cfg!(debug_assertions) || self.session.is_none() {
+        // Even a debug transcript could give away the player's role.
+        if !cfg!(debug_assertions)
+            || self
+                .session
+                .as_ref()
+                .is_none_or(|s| s.state().traitor_table().is_some())
+        {
             return Vec::new();
         }
         said.seat = u32::from(from.get());

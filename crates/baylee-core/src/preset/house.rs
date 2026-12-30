@@ -158,6 +158,9 @@ pub struct HouseRules {
     /// finished more planes still replays the deck this game was played with.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub planar_deck: Vec<super::DeckEntry>,
+    /// Public rules of a specialized table, absent on every ordinary preset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_type: Option<super::SpecialGameType>,
 }
 
 /// Seconds a seat has to answer one question unless the table says
@@ -486,6 +489,7 @@ impl Default for HouseRules {
             adventure: Vec::new(),
             modes: super::TableModes::default(),
             planar_deck: Vec::new(),
+            game_type: None,
         }
     }
 }

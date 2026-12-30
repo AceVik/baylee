@@ -17,6 +17,22 @@ fn the_seat_that_won_and_the_seat_that_did_not_read_different_lines() {
 }
 
 #[test]
+fn each_joint_winner_gets_a_win_even_without_a_team() {
+    let seats = [PlayerId::new(0), PlayerId::new(4)].into_iter().collect();
+    let result = ended(Some(Victor::Seats(seats)), EndReason::Star);
+    for seat in 0..5 {
+        assert_eq!(
+            outcome(&result, PlayerId::new(seat), None).won(),
+            Some(seat == 0 || seat == 4)
+        );
+    }
+    assert_eq!(
+        ending_reason(Lang::En, &result).unwrap(),
+        Phrase::EndedStar.text(Lang::En)
+    );
+}
+
+#[test]
 fn a_team_wins_for_everyone_sitting_on_it() {
     let result = ended(Some(Victor::Team(2)), EndReason::LastTeamStanding);
     let ours = verdict(Lang::En, &result, PlayerId::new(3), Some(2));
@@ -74,6 +90,7 @@ fn a_draw_is_the_one_ending_that_gets_no_second_line() {
             EndReason::LastPlayerStanding,
             EndReason::LastTeamStanding,
             EndReason::EffectWin,
+            EndReason::Star,
         ] {
             let line =
                 ending_reason(lang, &ended(None, reason)).expect("every other ending says how");
@@ -92,6 +109,7 @@ fn the_reason_never_takes_a_side() {
             EndReason::LastPlayerStanding,
             EndReason::LastTeamStanding,
             EndReason::EffectWin,
+            EndReason::Star,
         ] {
             let line = ending_reason(lang, &ended(Some(Victor::Player(me())), reason))
                 .expect("every other ending says how");

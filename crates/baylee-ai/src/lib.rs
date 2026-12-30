@@ -72,6 +72,8 @@ pub struct HeuristicAgent {
     /// Which side each seat plays for, in seat order. Empty means a table
     /// with no teams on it, where every seat is a side of its own.
     teams: std::sync::Arc<[Option<u8>]>,
+    /// Allegiances for this decision, from this player's projection alone.
+    table: Option<baylee_view::TableFacts>,
     seed: u64,
     strategy: intelligence::Strategy,
     /// How many of this agent's answers broke the question they answered
@@ -99,6 +101,7 @@ impl HeuristicAgent {
         Self {
             profile,
             teams: std::sync::Arc::default(),
+            table: None,
             seed: 0,
             strategy: intelligence::Strategy::default(),
             fallbacks: std::sync::Arc::default(),
@@ -214,6 +217,9 @@ impl HeuristicAgent {
         if seat == me {
             return false;
         }
+        if let Some(table) = self.table {
+            return table.opponents(me, seat);
+        }
         let side = |p: PlayerId| self.teams.get(p.get() as usize).copied().flatten();
         match (side(seat), side(me)) {
             (Some(a), Some(b)) => a != b,
@@ -282,6 +288,27 @@ impl HeuristicAgent {
         pending: &Pending,
         context: &baylee_engine::engine::DecisionContext<'_>,
     ) -> PlayerAction {
+        if let Some(mut table) = view.table {
+            // Only the Traitor can plan for a future alliance. The Baron
+            // has to treat every face-down player as a Peasant.
+            if let Some(roles) = &mut table.roles
+                && view.my_role == Some(baylee_core::preset::Role::Traitor)
+            {
+                roles.revealed = Some(view.seat);
+            }
+            let mut agent = self.clone();
+            agent.table = Some(table);
+            return agent.decide(view, pending, context);
+        }
+        self.decide(view, pending, context)
+    }
+
+    fn decide(
+        &self,
+        view: &PlayerView,
+        pending: &Pending,
+        context: &baylee_engine::engine::DecisionContext<'_>,
+    ) -> PlayerAction {
         // A decision for another player this seat controls (Mindslaver,
         // CR 724.5) is made against them (`controlled`); what that has no
         // reading for is answered below, where their permanents are the
@@ -318,6 +345,7 @@ impl HeuristicAgent {
         let opponents: Vec<PlayerId> = defenders
             .iter()
             .filter_map(|d| match d {
+                Defender::Player(p) if self.table.is_some() && !self.hostile(*p, view.seat) => None,
                 Defender::Player(p) => Some(*p),
                 Defender::Planeswalker(_) | Defender::Battle(_) => None,
             })
@@ -391,6 +419,9 @@ impl HeuristicAgent {
         if view.owed.is_some() && view.awaiting == Some(view.seat) {
             return PlayerAction::PassPriority;
         }
+        if let Some(action) = granted::reveal(view, legal) {
+            return action;
+        }
         if let Some(action) = granted::protect(view, legal, |seat| self.hostile(seat, view.seat)) {
             return action;
         }
@@ -453,6 +484,9 @@ impl HeuristicAgent {
                 source,
                 ability_index,
             };
+        }
+        if let Some(action) = self.planar_roll(view, legal) {
+            return action;
         }
         if let Some(action) = self.spell_or_mana(view, legal) {
             return action;

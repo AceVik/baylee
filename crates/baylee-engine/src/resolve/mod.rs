@@ -59,6 +59,7 @@ mod wave14d;
 mod wave14f;
 mod wave18c;
 pub(crate) use wave14f::finish_variable_mana;
+pub(crate) use wave18c::counter_on_reveal;
 mod wave15b;
 mod weakest;
 use copying::{copy_spell, copy_target_ability};
@@ -3181,6 +3182,11 @@ fn order_before_continuing(
     res: &mut Resolution,
     next: Option<Pending>,
 ) -> Option<Flow> {
+    // COMPAT(game_type): a departure can settle the objective during an
+    // instruction. Stop before asking another question or running the next.
+    if state.game_end.is_some() && state.has_variant() {
+        return Some(Flow::Complete);
+    }
     if matches!(res.awaiting, Some(AwaitingOp::Entry { .. })) {
         return next.map(Flow::Wait);
     }

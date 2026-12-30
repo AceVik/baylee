@@ -312,12 +312,67 @@ fn a_new_tables_teams_follow_its_rules() {
     ));
 }
 
-/// A mode is offered where the gateway names it and nowhere else.
+/// A type and a mode are offered where the gateway names them and nowhere
+/// else, and a draft that wished for more gives it up.
 #[test]
-fn a_mode_is_offered_only_where_the_gateway_names_it() {
+fn a_type_and_a_mode_are_offered_only_where_the_gateway_names_them() {
+    use crate::lobby::gateway_info::GatewayInfo;
+    let says = |more: &str| {
+        let body = format!(r#"{{"protocol_version":1,"view_version":1{more}}}"#);
+        GatewayInfo::read(body.as_bytes()).expect("an answer").hosts
+    };
+    let shown = |lobby: &Lobby| {
+        let hosts = lobby.hosts();
+        let kinds = crate::lobby::play::kinds::KINDS.iter();
+        let kinds: Vec<Kind> = kinds
+            .filter(|r| r.offered(&hosts))
+            .map(|r| r.kind)
+            .collect();
+        let modes = TableMode::ALL.into_iter().filter(|mode| hosts.adds(*mode));
+        (kinds, modes.collect::<Vec<_>>())
+    };
+    let ordinary = vec![Kind::FreeForAll, Kind::Teams, Kind::Giant];
     let mut lobby = seated_lobby();
-    assert!(!lobby.offers(TableMode::Planechase));
-    lobby.set_table_modes(vec![TableMode::Planechase]);
-    assert!(lobby.offers(TableMode::Planechase));
-    assert!(!lobby.offers(TableMode::FiveLands));
+    assert_eq!(shown(&lobby), (ordinary.clone(), vec![]));
+    assert!(!lobby.set_hosts(says("")), "an older one says nothing new");
+    let named = r#","game_types":["Duel","FreeForAll","Star","Later"],
+        "table_modes":{"five_lands":true}"#;
+    assert!(lobby.set_hosts(says(named)));
+    let few = vec![Kind::FreeForAll, Kind::Star];
+    assert_eq!(shown(&lobby), (few, vec![TableMode::FiveLands]));
+    // What no build could mean is nothing, and the rest of it still counts.
+    lobby.set_hosts(says(r#","game_types":7,"table_modes":"all""#));
+    assert_eq!(shown(&lobby), (vec![], vec![]));
+    let all = r#","game_types":["Duel","FreeForAll","Teams","TwoHeadedGiant","Star","Traitor"],
+        "table_modes":{"planechase":{"sets":["First2009"]},"five_lands":true}"#;
+    lobby.set_hosts(says(all));
+    let mut draft = TableDraft::of(Kind::Traitor);
+    draft.play(Kind::Teams);
+    draft.modes.switch(TableMode::Planechase, true);
+    draft.modes.switch(TableMode::FiveLands, true);
+    draft.only(&lobby.hosts());
+    assert_eq!(draft.kind, Kind::Teams);
+    assert_eq!(draft.modes.each().count(), 2);
+    draft.only(&says(named));
+    assert_eq!(draft.kind, Kind::FreeForAll);
+    assert_eq!(
+        draft.modes.each().collect::<Vec<_>>(),
+        [TableMode::FiveLands]
+    );
+}
+
+/// A Traitor table comes back from the room as it was sent: the Baron at
+/// twice the life unless the host said otherwise, and the truce.
+#[test]
+fn a_traitors_settings_go_to_the_room_and_come_back() {
+    let mut draft = TableDraft::of(Kind::Traitor);
+    assert_eq!((draft.life, draft.baron_life(), draft.truce), (20, 40, 3));
+    for (baron, truce) in [(None, 3), (Some(75), 0)] {
+        draft.baron = baron;
+        draft.truce = truce;
+        let setup = draft.setup();
+        assert_eq!(setup.validate(draft.players), Ok(()));
+        let back = TableDraft::of_room(&setup, draft.players, 0, draft.rules.clone());
+        assert_eq!(back, draft);
+    }
 }

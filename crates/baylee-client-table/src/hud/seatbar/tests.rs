@@ -3,6 +3,36 @@ use baylee_client_core::test_support::ViewBuilder;
 use baylee_view::SeatIdentity;
 
 #[test]
+fn a_role_label_comes_from_the_public_cards_or_the_readers_own_card() {
+    use baylee_core::preset::{GameType, Role, TraitorTable};
+    let mut view = ViewBuilder::new(5).build();
+    let [baron, other] = [1, 2].map(PlayerId::new);
+    view.table = Some(baylee_view::TableFacts {
+        game_type: GameType::Traitor,
+        roles: Some(TraitorTable {
+            baron,
+            truce: 3,
+            revealed: None,
+            shared: false,
+        }),
+        winners: baylee_core::ids::SeatSet::new(),
+    });
+    assert_eq!(role_card(&view, baron), Some(Role::Baron));
+    assert_eq!(role_card(&view, view.seat), None);
+    view.my_role = Some(Role::Peasant);
+    assert_eq!(role_card(&view, view.seat), Some(Role::Peasant));
+    assert_eq!(role_card(&view, other), None);
+    view.table
+        .as_mut()
+        .unwrap()
+        .roles
+        .as_mut()
+        .unwrap()
+        .revealed = Some(other);
+    assert_eq!(role_card(&view, other), Some(Role::Traitor));
+}
+
+#[test]
 fn large_life_totals_fit_beside_the_heart_without_losing_digits() {
     let font = swash::FontRef::from_index(
         include_bytes!("../../../../baylee-client/assets/fonts/AlegreyaSans-Bold.ttf"),
@@ -54,7 +84,7 @@ fn draw(mut commands: Commands, asked: Res<Asked>, fonts: Res<UiFonts>) {
         Some(asked.view.seat),
         Some(&asked.statics),
         seat,
-        asked.role,
+        (asked.role, role_card(&asked.view, seat.player)),
         None,
         &fonts,
         240.0,

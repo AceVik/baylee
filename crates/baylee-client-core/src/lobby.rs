@@ -1455,9 +1455,8 @@ pub struct Lobby {
     observations: observations::Session,
     /// The clocks the gateway offers (`GET /auth/config`'s `clocks`).
     clocks: Vec<play::ClockPreset>,
-    /// The table modes the gateway names (`GET /auth/config`'s
-    /// `table_modes`).
-    table_modes: Vec<baylee_core::preset::TableMode>,
+    /// What tables the gateway in use opens (`GET /info`).
+    hosts: gateway_info::Hosts,
     /// Rules the Create-table sheet chose, applied once the room is open.
     pending_setup: Option<baylee_core::preset::RoomSetup>,
     /// What that table holds a deck to, sent after its setup.

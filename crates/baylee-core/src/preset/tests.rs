@@ -1,5 +1,7 @@
 use super::*;
 
+mod game_types;
+
 #[test]
 fn adventure_openings_are_optional_and_bounded_to_their_own_freeform_seats() {
     let old = serde_json::to_value(HouseRules::default()).unwrap();

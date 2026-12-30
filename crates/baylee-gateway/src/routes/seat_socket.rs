@@ -77,6 +77,7 @@ use ownership::{Connection, Ownership};
 /// engine holds its place for the reconnect window (`docs/protocol.md`,
 /// Leaving, and losing the connection).
 /// @ws-query ticket: String required "A single-use ticket bought for this seat with `POST /ws-ticket` and the seat token"
+/// @ws-query `game_types`: String "Comma-separated game types this client understands. Required for Star and Traitor."
 /// @ws-query protocol: u32 required "The protocol the client speaks (`PROTOCOL_VERSION`); another than the table's, or none, is answered with a `HelloAck` that is not compatible. The table's is the gateway's (`GET /info`), or an older one for a game an older engine build began"
 /// @ws-query token: String deprecated "Instead of a ticket, the seat token itself, as clients from before tickets send it; accepted until 2026-10-31 (UTC) and then refused with `401`. A ticket wins when both are sent."
 /// parameters:
@@ -162,7 +163,7 @@ pub(crate) async fn game_ws(
             }
         }
     };
-    let authorization = SeatAuthorization::read(&state, &id, seat, &hash)
+    let mut authorization = SeatAuthorization::read(&state, &id, seat, &hash)
         .ok_or_else(|| err(StatusCode::UNAUTHORIZED, TICKET_REFUSED))?;
     // Reserve before the first asynchronous check: an older upgrade may finish
     // its Central request after a newer socket has already attached.
@@ -181,13 +182,16 @@ pub(crate) async fn game_ws(
     // all. Said on the socket rather than as an HTTP status, because a
     // browser's `WebSocket` shows a script neither (#271).
     let table = table_protocol(&state, &id);
-    if let Some(why) = baylee_protocol::table_refusal("This client", params.protocol, table) {
+    if let Some(why) = baylee_protocol::table_refusal("This client", params.protocol, table)
+        .or_else(|| super::game_types::socket_refusal(&state, &id, &params.game_types))
+    {
         tracing::warn!(game_id = id, seat, why, "seat socket refused");
         return Ok(ws.on_upgrade(move |socket| refuse_seat(socket, why, params.protocol, table)));
     }
     // By the token and not the account: a seat bridge's chair has none, and
     // a socket waiting for its engine has not replaced anything yet.
     let place = crate::presence::socket_place(&state, &hash)?;
+    authorization.game_types = params.game_types;
     Ok(ws
         .max_message_size(MAX_SEAT_FRAME)
         .max_frame_size(MAX_SEAT_FRAME)
@@ -200,6 +204,7 @@ pub(crate) async fn game_ws(
 
 /// Frozen authorization of the socket, never replaced by a later device reclaiming a seat.
 pub(crate) struct SeatAuthorization {
+    game_types: String,
     hash: String,
     account: Option<String>,
     session: Option<Vec<u8>>,
@@ -213,6 +218,7 @@ impl SeatAuthorization {
             return None;
         }
         Some(Self {
+            game_types: String::new(),
             hash: hash.into(),
             account: chair
                 .account_id
@@ -338,11 +344,11 @@ pub(crate) async fn refuse_seat(mut socket: WebSocket, why: String, theirs: u32,
         msg: Some(v1::envelope::Msg::HelloAck(v1::HelloAck {
             protocol_version: table,
             compatible: false,
-            message: why,
-            refusal: (theirs < table).then(|| v1::Refusal {
+            refusal: (theirs < table || why == super::game_types::UPGRADE).then(|| v1::Refusal {
                 code: "update_required".into(),
                 ..v1::Refusal::default()
             }),
+            message: why,
         })),
     };
     if socket
@@ -599,16 +605,38 @@ async fn run_game_socket(
     authorization: SeatAuthorization,
     live: Arc<Live>,
     ownership: Ownership,
-    mut socket: WebSocket,
+    socket: WebSocket,
 ) {
-    let Some(Attached {
-        mut rx,
-        mut changed,
-        connection,
-    }) = attach(&state, &game_id, seat, &authorization, &live, ownership).await
+    let Some(attached) = attach(&state, &game_id, seat, &authorization, &live, ownership).await
     else {
         return;
     };
+    // The host could still change the setup while we waited for the
+    // engine. Check the final table before draining even the first frame.
+    if let Some(why) =
+        super::game_types::socket_refusal(&state, &game_id, &authorization.game_types)
+    {
+        let protocol = table_protocol(&state, &game_id);
+        refuse_seat(socket, why, protocol, protocol).await;
+        return;
+    }
+    serve_chair(state, game_id, seat, authorization, live, attached, socket).await;
+}
+
+async fn serve_chair(
+    state: Shared,
+    game_id: String,
+    seat: usize,
+    authorization: SeatAuthorization,
+    live: Arc<Live>,
+    attached: Attached,
+    mut socket: WebSocket,
+) {
+    let Attached {
+        mut rx,
+        mut changed,
+        connection,
+    } = attached;
     // What this seat sends, for the line logged when it goes, and how much
     // it may (#284).
     // The player's own chair counts them as here (`presence.rs`); a seat

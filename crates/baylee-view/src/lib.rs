@@ -79,8 +79,10 @@ pub use seen::{Seen, SeenIn};
 pub use shared_name::SharedName;
 pub use shown_hands::{SeatSetting, SharedHand};
 pub use spectator::SpectatorView;
+mod table;
 pub use statics_stream::{MorePrints, StaticFrame, StaticLost, StaticReader, StaticSender};
 pub use status::ObjectStatus;
+pub use table::TableFacts;
 pub use turn::{DayNight, Phase, Step};
 
 /// Protocol version of the view payload. Bumped on any breaking change so a
@@ -382,7 +384,10 @@ pub use turn::{DayNight, Phase, Step};
 /// `GrantedActionKind::RollPlanarDie` among a seat's offers. No field is new:
 /// the plane is an object in its controller's command zone. No worker that
 /// sends the frozen version-113 layout plays such a table.
-pub const VIEW_VERSION: u32 = 119;
+///
+/// 120 adds the specialized table snapshot, two patch fields and the
+/// private reveal offer. Ordinary frames keep their previous bytes.
+pub const VIEW_VERSION: u32 = 120;
 
 // ------------------------------------------------------------------- targets
 

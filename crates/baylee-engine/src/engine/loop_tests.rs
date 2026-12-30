@@ -214,7 +214,8 @@ pub(super) fn play_passively<L: CardLookup, D: LoopDetection>(
 /// How many answers a loop needs before the watch has enough samples to
 /// confirm it: the warm-up, plus room for Brent to save a tortoise and
 /// come back to it twice.
-const ENOUGH_TO_CONFIRM: u32 = (LoopWatch::WATCH_AFTER + LoopWatch::SAMPLE_EVERY * 24) as u32;
+pub(super) const ENOUGH_TO_CONFIRM: u32 =
+    (LoopWatch::WATCH_AFTER + LoopWatch::SAMPLE_EVERY * 24) as u32;
 
 /// The house rule the user asked for: a real endless loop happens, and
 /// then stops happening. The game keeps going.

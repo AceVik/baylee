@@ -34,9 +34,9 @@ pub fn verdict(lang: Lang, result: &GameResult, seat: PlayerId, team: Option<u8>
 pub enum Outcome {
     /// Nobody won.
     Draw,
-    /// This seat won, on its own.
+    /// This seat is among the winners.
     YouWon,
-    /// Somebody else won, on their own.
+    /// Only other seats won.
     YouLost,
     /// This seat's team won, and which.
     YourTeamWon(u8),
@@ -60,8 +60,8 @@ impl Outcome {
 ///
 /// Takes the seat's own team rather than the whole roster because that is the
 /// only thing about the table it needs: a `Victor::Team` is answered by one
-/// comparison, whether the winning team is yours. A seat with no team can
-/// only be its own winner, which is every seat in a game with no teams in it.
+/// comparison, whether the winning team is yours. An explicit list of
+/// winners answers the question for each seat independently.
 ///
 /// It sits here rather than in the renderer for the reason every other line
 /// does — who won is a decision about the game, and the shell only draws it.
@@ -69,8 +69,8 @@ impl Outcome {
 pub fn outcome(result: &GameResult, seat: PlayerId, team: Option<u8>) -> Outcome {
     match result.winner {
         None => Outcome::Draw,
-        Some(Victor::Player(winner)) => {
-            if winner == seat {
+        Some(winner @ (Victor::Player(_) | Victor::Seats(_))) => {
+            if winner.includes(seat, team) {
                 Outcome::YouWon
             } else {
                 Outcome::YouLost
@@ -88,16 +88,8 @@ pub fn outcome(result: &GameResult, seat: PlayerId, team: Option<u8>) -> Outcome
 
 /// The line under the verdict: *how* the game was decided.
 ///
-/// `None` for a draw, and that refusal is the point. The four reasons are a
-/// rule apiece, and three of them say something the verdict does not — a
-/// table that emptied, a team that outlasted another, a card that declared a
-/// winner. [`EndReason::Draw`] says only "nobody won", which is the verdict's
-/// own sentence written a second time, and a screen that repeats itself
-/// teaches a player to stop reading the second line.
-///
-/// It says nothing about *this seat*, deliberately. The same words are read
-/// by the winner and by everyone who lost, so "every opponent has left" is
-/// true from exactly one chair at the table and false from the others.
+/// Everyone reads the same reason, including when several players won.
+/// A draw needs no second line because the verdict already says it.
 ///
 /// What a player actually wants after a loss — zero life, an empty library,
 /// ten poison — is not here because it is one seat's and not the table's: the
@@ -110,6 +102,7 @@ pub fn ending_reason(lang: Lang, result: &GameResult) -> Option<String> {
         EndReason::LastPlayerStanding => Phrase::EndedLastPlayer,
         EndReason::LastTeamStanding => Phrase::EndedLastTeam,
         EndReason::EffectWin => Phrase::EndedByEffect,
+        EndReason::Star => Phrase::EndedStar,
         EndReason::Draw => return None,
     };
     Some(phrase.text(lang).to_string())

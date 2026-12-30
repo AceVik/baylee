@@ -225,7 +225,8 @@ fn offered(state: &LobbyState, row: &KindRow, editing: bool) -> bool {
     if state.play.every_kind {
         return true;
     }
-    row.hosted() || row.kind == Kind::Draft && !editing && state.draft.offered(state)
+    row.offered(&state.lobby.hosts())
+        || row.kind == Kind::Draft && !editing && state.draft.offered(state)
 }
 
 /// The line under the tiles that says what a type is: the chosen one, or the
@@ -293,19 +294,23 @@ pub(super) fn kinds(
         .iter()
         .filter(|row| offered(state, row, editing))
         .collect();
-    let low = in_two_rows(shown.len());
-    let tiles = grid(
-        commands,
-        kit,
-        if stacked(kit) {
+    let phone = on_a_phone(kit);
+    let low = phone || in_two_rows(shown.len());
+    let tiles = if phone {
+        strip::strip(commands, kit, "kinds")
+    } else {
+        let columns = if stacked(kit) {
             2
         } else {
             columns(shown.len())
-        },
-        if low { 8. } else { 12. },
-    );
+        };
+        grid(commands, kit, columns, if low { 8. } else { 12. })
+    };
     for (at, row) in shown.into_iter().enumerate() {
         let tile = kind_tile(commands, kit, row, draft.kind == row.kind, low);
+        if phone {
+            in_a_strip(commands, tile, kit.m.px(150.), draft.kind == row.kind);
+        }
         orders::item(commands, tile, &orders::CREATE, "kinds", at);
         commands.entity(tiles).add_child(tile);
     }
@@ -322,6 +327,7 @@ pub(super) fn kinds(
         commands.entity(said).insert(KindLine { rest });
         answers.push(said);
     }
+    answers.extend(own_settings(commands, kit, draft));
     let divisions = draft.kind.divisions(draft.players);
     if divisions.len() > 1 {
         let row = chips(commands, kit);
@@ -341,6 +347,60 @@ pub(super) fn kinds(
         }
     }
     question(commands, kit, &head, &answers)
+}
+
+/// What a type alone asks for, under the tiles: the Baron's life and the
+/// rounds nobody attacks him in.
+fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option<Entity> {
+    if draft.kind != Kind::Traitor {
+        return None;
+    }
+    let lang = kit.lang();
+    let life = draft.baron_life().to_string();
+    let truce = draft.truce.to_string();
+    let rows = [
+        (
+            Phrase::BaronLife,
+            life,
+            "999",
+            PlayPress::Baron as fn(bool) -> _,
+            "baron",
+        ),
+        (Phrase::TruceSetting, truce, "10", PlayPress::Truce, "truce"),
+    ];
+    let line = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(28.),
+                row_gap: kit.m.px(6.),
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for (name, value, widest, press, stop) in rows {
+        let caption = controls::label(commands, kit, name.text(lang), kit.m.small, tokens::INK);
+        let (less, more) = (Press::Play(press(false)), Press::Play(press(true)));
+        let steps = controls::stepper_room(commands, kit, &value, widest, less, more);
+        orders::items_of(commands, steps, &orders::CREATE, stop);
+        let pair = commands
+            .spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(10.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .add_children(&[caption, steps])
+            .id();
+        commands.entity(line).add_child(pair);
+    }
+    Some(line)
 }
 
 /// Lays `node` at the right end of a question's line, whose height it does
@@ -404,11 +464,28 @@ fn fills(commands: &mut Commands, hit: Entity) {
     });
 }
 
+/// Gives an answer of a [`strip`] its width, and lets the row open at it
+/// where it is the one lit.
+fn in_a_strip(commands: &mut Commands, hit: Entity, width: Val, lit: bool) {
+    let mut hit = commands.entity(hit);
+    hit.entry::<Node>().and_modify(move |mut node| {
+        node.width = width;
+        node.min_width = width;
+        node.flex_shrink = 0.;
+    });
+    if lit {
+        hit.insert(strip::Lit);
+    }
+}
+
 /// A type's tile: its table and its name, and where there is room for it
 /// (`low` is off) what the type is.
 fn kind_tile(commands: &mut Commands, kit: Kit, row: &KindRow, on: bool, low: bool) -> Entity {
     let lang = kit.lang();
-    let (height, gap, rim, table) = if low {
+    let (height, gap, rim, table) = if on_a_phone(kit) {
+        let rim = UiRect::axes(kit.m.px(5.), kit.m.px(8.));
+        (92., 5., rim, &seats::SMALL)
+    } else if low {
         (
             69.,
             2.,
@@ -636,16 +713,22 @@ pub(super) fn modes(
     state: &LobbyState,
     draft: &TableDraft,
 ) -> Option<Entity> {
-    let offered: Vec<&ModeRow> = MODES
-        .iter()
-        .filter(|row| state.lobby.offers(row.mode))
-        .collect();
+    let hosts = state.lobby.hosts();
+    let offered: Vec<&ModeRow> = MODES.iter().filter(|row| hosts.adds(row.mode)).collect();
     if offered.is_empty() {
         return None;
     }
-    let cards = grid(commands, kit, if stacked(kit) { 1 } else { 2 }, 12.);
+    let phone = on_a_phone(kit);
+    let cards = if phone {
+        strip::strip(commands, kit, "modes")
+    } else {
+        grid(commands, kit, if stacked(kit) { 1 } else { 2 }, 12.)
+    };
     for (at, row) in offered.into_iter().enumerate() {
         let card = mode_card(commands, kit, row, draft);
+        if phone {
+            in_a_strip(commands, card, kit.m.px(316.), false);
+        }
         orders::item(commands, card, &orders::CREATE, "modes", at);
         commands.entity(cards).add_child(card);
     }

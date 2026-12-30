@@ -259,6 +259,7 @@ pub(crate) const CREATE: TabOrder = TabOrder {
     name: "create-table",
     stops: &[
         "assist-open",
+        "naming",
         "name",
         "password",
         "players",
@@ -268,6 +269,9 @@ pub(crate) const CREATE: TabOrder = TabOrder {
         "assist-undo",
         "kinds",
         "divisions",
+        "baron",
+        "truce",
+        "chairs",
         "decks-more",
         "decks",
         "modes",

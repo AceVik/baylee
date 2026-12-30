@@ -7,7 +7,6 @@
 use super::press::in_lineage;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
-use baylee_core::preset::TableMode;
 
 // --------------------------------------------------------------- systems
 
@@ -457,14 +456,6 @@ pub(super) fn poll(
                         state.lobby.set_clocks(clocks);
                     }
                 }
-                Reply::TableModes(modes) => {
-                    state.lobby.set_table_modes(modes);
-                    let lobby = &state.lobby;
-                    let offers = TableMode::ALL.map(|mode| (mode, lobby.offers(mode)));
-                    if let Some((draft, _)) = state.play.sheet.as_mut() {
-                        draft.only(|mode| offers.contains(&(mode, true)));
-                    }
-                }
                 Reply::Registration {
                     registration,
                     art_cache,
@@ -558,6 +549,7 @@ pub(super) fn poll(
                     {
                         keep_gateways(&state, settings);
                     }
+                    state.follow_hosts();
                 }
             }
         }

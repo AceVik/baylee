@@ -7193,6 +7193,16 @@ WatchCaption
 SeatsTaken
 DecksHighlanderName
 SaidClock
+EndedStar
+RevealTraitor
+RevealTraitorHint
+RevealDestroy
+RevealCounter
+RoleBaron
+RolePeasant
+RoleTraitor
+TruceRounds
+OtherTurns
 WebWentUnused
 PictureKeeps
 PicturePutsAway
@@ -7222,3 +7232,5 @@ SaidStrict
 SaidLenient
 SaidOfficial
 SaidNoBans
+BaronLife
+TruceSetting

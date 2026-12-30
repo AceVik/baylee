@@ -6,6 +6,41 @@ use baylee_core::mana::{ManaColor, ManaCost};
 use baylee_engine::choice::{GrantedActionKind, LegalActions, PlayerAction};
 use baylee_view::{ManaPoolView, PlayerView};
 
+/// Keep the surprise through the truce unless a major threat appears.
+/// Once fighting starts take the best opposing play on offer, preferring
+/// to stop a spell before it resolves. Never sacrifice our future ally.
+pub(crate) fn reveal(view: &PlayerView, legal: &LegalActions) -> Option<PlayerAction> {
+    let roles = view.table?.roles?;
+    if view.my_role != Some(baylee_core::preset::Role::Traitor) || roles.revealed.is_some() {
+        return None;
+    }
+    let urgent = view.seat(roles.baron)?.life <= 8 || view.seat(view.seat)?.life <= 5;
+    legal
+        .granted_actions
+        .iter()
+        .filter_map(|offer| {
+            let GrantedActionKind::RevealTraitor { choice, counter } = offer.effect else {
+                return None;
+            };
+            let value = if let Some(source) = choice {
+                let object = view.object(source.object)?;
+                if [roles.baron, view.seat].contains(&object.controller) {
+                    return None;
+                }
+                let power = u32::try_from(object.power.unwrap_or_default()).unwrap_or_default();
+                object.mana_value.max(power)
+            } else {
+                if !urgent {
+                    return None;
+                }
+                0
+            };
+            (urgent || roles.truce == 0 || value >= 4).then_some(((counter, value), offer.id))
+        })
+        .max_by_key(|(score, _)| *score)
+        .map(|(_, id)| PlayerAction::TakeGrantedAction { id })
+}
+
 /// Complete an already chosen fixed payment, leaving at least one life.
 /// Ordinary mana sources are used before making the explicit life payment.
 pub(crate) fn pay_fixed(
@@ -67,9 +102,8 @@ pub(crate) fn planned_pool(
         .max_by_key(|(_, pool)| pool.colorless)
 }
 
-// Planechase, lane C: the house's rule for `GrantedActionKind::RollPlanarDie`
-// goes here. Until then no house AI takes the offer: every reader in this file
-// names the kinds it takes.
+mod planar;
+pub(crate) use planar::price;
 
 /// With no shield inventory in the public view, use only a single spare
 /// floating unit against visible incoming damage. Do not tap out repeatedly

@@ -23,6 +23,7 @@ TheGameIsADraw = 무승부
 LocalGameInterruptedVerdict = 게임 중단됨
 LocalGameInterrupted = 로컬 게임을 계속할 수 없습니다. 승패는 기록되지 않았습니다. Lobby로 돌아갈 수 있습니다.
 EndedLastPlayer = 게임에 한 플레이어만 남았습니다
+EndedStar = 각 승자의 상대 두 명이 모두 탈락했습니다
 EndedLastTeam = 게임에 한 팀만 남았습니다
 EndedByEffect = 효과로 결정되었습니다
 LostLifeYou = 내 생명점이 0 이하가 되었습니다

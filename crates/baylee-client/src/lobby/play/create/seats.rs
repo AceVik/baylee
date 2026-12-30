@@ -32,7 +32,7 @@ pub(super) struct Size {
 }
 
 /// The table being made.
-const LARGE: Size = Size {
+pub(super) const LARGE: Size = Size {
     room: Vec2::new(360., 224.),
     top: Vec2::new(250., 136.),
     ring: Vec2::new(140., 88.),
@@ -40,6 +40,17 @@ const LARGE: Size = Size {
     line: 2.,
     rim: 6.,
     pieces: 12,
+};
+
+/// The table being made, on a phone.
+pub(super) const PHONE: Size = Size {
+    room: Vec2::new(330., 168.),
+    top: Vec2::new(216., 108.),
+    ring: Vec2::new(122., 64.),
+    seat: 38.,
+    line: 2.,
+    rim: 5.,
+    pieces: 10,
 };
 
 /// A type's tile where the types stand in one row.
@@ -292,7 +303,7 @@ impl Table<'_> {
     /// and none where nobody plays yet or nobody knows.
     fn tint(&self, chair: usize) -> Color {
         match self.sides[chair] {
-            _ if self.kind.row().foes == Foes::Unknown => {
+            _ if matches!(self.kind.row().foes, Foes::Unknown | Foes::Crown) => {
                 if self.crowned(chair) {
                     tokens::GOLD
                 } else {
@@ -307,6 +318,7 @@ impl Table<'_> {
     fn fights(&self, one: usize, two: usize) -> bool {
         match self.kind.row().foes {
             Foes::Unknown => false,
+            Foes::Crown => self.crowned(one) != self.crowned(two),
             Foes::Across => {
                 let apart = one.abs_diff(two);
                 apart.min(self.sides.len() - apart) == 2
@@ -573,11 +585,12 @@ pub(super) fn large(
     kit: Kit,
     state: &LobbyState,
     draft: &TableDraft,
+    size: &Size,
 ) -> Entity {
     let sides = draft.sides();
     let table = Table {
         kit,
-        size: &LARGE,
+        size,
         kind: draft.kind,
         sides: &sides,
         walks: true,
@@ -620,7 +633,8 @@ fn lies_on_it(
     plane: bool,
 ) -> Entity {
     let kit = table.kit;
-    let size = Vec2::new(table.px(126.), table.px(100.));
+    let top = table.size.top;
+    let size = Vec2::new(table.px(top.x * 0.504), table.px(top.y * 0.74));
     let mut node = table.middle(size);
     node.flex_direction = FlexDirection::Column;
     node.border_radius = BorderRadius::all(px_fixed(tokens::RADIUS_PILL));
@@ -697,7 +711,7 @@ mod tests {
 
     #[test]
     fn no_two_chairs_share_a_place_and_all_stand_in_the_picture() {
-        for size in [LARGE, SMALL, TINY] {
+        for size in [LARGE, PHONE, SMALL, TINY] {
             for row in &KINDS {
                 let seats: Vec<usize> = if row.types.is_empty() {
                     vec![row.shown]

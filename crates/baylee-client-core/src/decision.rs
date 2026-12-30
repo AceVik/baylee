@@ -67,14 +67,16 @@ pub fn opposes(
     me: PlayerId,
     same_side: impl Fn(PlayerId, PlayerId) -> bool,
 ) -> bool {
-    !same_side(object.controller, me)
-        || (view.foreign_targets.contains(&object.id)
-            && object.targets.iter().any(|target| match target {
-                TargetRef::Player(player) => *player == me,
-                TargetRef::Object(source) => view
-                    .object(source.object)
-                    .is_some_and(|aimed| aimed.controller == me),
-            }))
+    view.table.map_or_else(
+        || !same_side(object.controller, me),
+        |table| table.opponents(me, object.controller),
+    ) || (view.foreign_targets.contains(&object.id)
+        && object.targets.iter().any(|target| match target {
+            TargetRef::Player(player) => *player == me,
+            TargetRef::Object(source) => view
+                .object(source.object)
+                .is_some_and(|aimed| aimed.controller == me),
+        }))
 }
 
 /// All visible hands, for identification and previews; this grants no control.
@@ -197,6 +199,23 @@ mod tests {
     use super::*;
     use crate::test_support::{ViewBuilder, token};
     use baylee_core::ids::{DamageSourceRef, ObjectId};
+
+    #[test]
+    fn a_star_neighbour_is_neutral_even_if_the_roster_has_no_teams() {
+        let mut view = ViewBuilder::new(5).build();
+        view.table = Some(baylee_view::TableFacts {
+            game_type: baylee_core::preset::GameType::Star,
+            roles: None,
+            winners: baylee_core::ids::SeatSet::new(),
+        });
+        for seat in 1..5 {
+            let spell = token(1, seat, "Spell", 0, 0);
+            assert_eq!(
+                opposes(&view, &spell, view.seat, |_, _| false),
+                matches!(seat, 2 | 3)
+            );
+        }
+    }
 
     #[test]
     fn a_foreign_decision_never_borrows_the_actors_resources() {

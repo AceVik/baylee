@@ -134,6 +134,20 @@ fn every_definition_is_admitted_and_resource_forgery_fails_in_the_actual_engine(
 }
 
 #[test]
+fn tower_refuses_both_table_modes() {
+    for lands in [false, true] {
+        let mut game = preset(&[]);
+        if lands {
+            game.house_rules.modes.five_lands = true;
+        } else {
+            baylee_cards::decks::deal_named(&mut game, "Shiv", baylee_cards::decks::DevZone::Plane)
+                .unwrap();
+        }
+        assert!(Hosted::recorded_for_execution(&game, &test_identity()).is_none());
+    }
+}
+
+#[test]
 fn native_tower_expert_play_resumes_and_replays_with_the_same_pack() {
     let preset = preset(&[Definition {
         family: Family::Grove,

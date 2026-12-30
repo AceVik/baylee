@@ -1285,8 +1285,6 @@ enum Reply {
     Terms(front::terms::TermsReply),
     /// `GET /auth/config`'s `clocks`: what the Create-table sheet offers.
     Clocks(Vec<client_core::lobby::play::ClockPreset>),
-    /// `GET /auth/config`'s `table_modes`: what a table there can add.
-    TableModes(Vec<baylee_core::preset::TableMode>),
     /// A page of `GET /replays`.
     Replays(client_core::replay::library::ReplayPage),
     /// A page of the archived ones (`?archived=true`).

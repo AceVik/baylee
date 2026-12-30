@@ -721,7 +721,13 @@ impl LobbyGame {
     /// Whether every occupied chair can enter the game.
     #[must_use]
     pub fn all_ready(&self) -> bool {
-        !self.places.offers.iter().any(|o| o.setup)
+        (self.setup.game_type.is_none()
+            || (self.lab.is_none()
+                && self.ranked.is_none()
+                && self.challenge_executor.is_none()
+                && self.setup.validate_for_host(self.seats.len()).is_ok()
+                && self.seats.iter().all(|s| s.team.is_none())))
+            && !self.places.offers.iter().any(|o| o.setup)
             && (!self.setup.two_headed_giant
                 || baylee_core::preset::two_headed_giant_teams(self.seats.iter().map(|s| s.team)))
             && self.seats.iter().all(|seat| {
@@ -2249,6 +2255,17 @@ mod tests {
             LobbyState::Playing,
         );
         (lobby, names_of(&[("amy", "Amy"), ("bob", "Bob")]).into())
+    }
+
+    #[test]
+    fn the_listing_names_both_modes_only_for_the_table_that_plays_them() {
+        let (mut lobby, names) = lobby();
+        let modes = baylee_core::preset::TableModes::supported();
+        lobby.games.get_mut("a").unwrap().setup.modes = modes.clone();
+        let rows = lobby.list_for("amy", &names);
+        let row = |id: &str| rows.iter().find(|r| r["id"] == id).unwrap();
+        assert_eq!(row("a")["setup"]["modes"], serde_json::json!(modes));
+        assert!(row("b")["setup"].get("modes").is_none());
     }
 
     /// A handle does not say who is a guest, so the listing does, by the host

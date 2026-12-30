@@ -52,6 +52,10 @@ macro_rules! view_fields {
             Command(Vec<Vec<PublicObject>>),
             /// The active player's partner on a shared turn. Keep old discriminants stable.
             ActivePartner(Option<PlayerId>),
+            /// Public specialized table facts.
+            Table(Option<crate::TableFacts>),
+            /// Only the receiving seat's card.
+            MyRole(Option<baylee_core::preset::Role>),
         }
 
         /// The fields of this list and the two edited lists that differ, with
@@ -64,6 +68,12 @@ macro_rules! view_fields {
             )*
             if old.active_partner != new.active_partner {
                 out.push(ViewField::ActivePartner(new.active_partner));
+            }
+            if old.table != new.table {
+                out.push(ViewField::Table(new.table));
+            }
+            if old.my_role != new.my_role {
+                out.push(ViewField::MyRole(new.my_role));
             }
             if old.target_objects != new.target_objects {
                 let edit = ListEdit::of(&old.target_objects, &new.target_objects);
@@ -81,6 +91,8 @@ macro_rules! view_fields {
                 match self {
                     $(Self::$variant(value) => view.$field.clone_from(value),)*
                     Self::ActivePartner(player) => view.active_partner = *player,
+                    Self::Table(table) => view.table = *table,
+                    Self::MyRole(role) => view.my_role = *role,
                     Self::TargetObjects(edit) => {
                         view.target_objects = edit.applied(&view.target_objects)?;
                     }
@@ -105,6 +117,8 @@ macro_rules! view_fields {
             let PlayerView {
                 $($field: _,)*
                 active_partner: _,
+                table: _,
+                my_role: _,
                 seq: _,
                 seat: _,
                 target_objects: _,
