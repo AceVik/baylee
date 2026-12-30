@@ -148,3 +148,5 @@ ZoneHelpClear = 표시 지우기
 ZoneHelpSaw = { $all }장 중 { $seen }장을 확인했습니다.
 
 ZoneHelpMark = 도우미: { $why }
+
+GuardFull = 더 고를 수 없습니다. 먼저 한 장을 되돌리세요.

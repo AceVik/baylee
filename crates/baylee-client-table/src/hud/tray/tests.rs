@@ -5,12 +5,15 @@ use baylee_client_core::test_support::{ViewBuilder, printed};
 use baylee_core::ids::PlayerId;
 
 mod arranging;
+mod carrying;
 mod figures;
 mod foot;
 mod frame;
 mod helper;
+mod languages;
 mod presses;
 mod rows;
+mod table;
 
 fn statics() -> GameStatic {
     GameStatic {

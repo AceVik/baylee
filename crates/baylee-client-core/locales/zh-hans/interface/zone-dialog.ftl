@@ -148,3 +148,5 @@ ZoneHelpClear = 移除标记
 ZoneHelpSaw = 已查看 { $all } 张牌中的 { $seen } 张。
 
 ZoneHelpMark = 助手：{ $why }
+
+GuardFull = 不能再选了。请先放回一张。

@@ -163,6 +163,8 @@ pub mod sound;
 pub mod staged;
 pub mod table;
 pub mod targeting;
+#[cfg(test)]
+mod test_hand;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_pointer;
 pub mod textures;

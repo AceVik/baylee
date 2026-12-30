@@ -120,6 +120,7 @@ fn spawn_tile(
             Feel::rising_to(Color::NONE, palette::DIALOG_LIT),
         ))
         .id();
+    super::rows::grabbable(commands, tile, row);
     let art = spawn_picture(commands, ctx, row, width, stand, stores);
     if stand == Stands::Chosen {
         let large = ctx.large.is_some();

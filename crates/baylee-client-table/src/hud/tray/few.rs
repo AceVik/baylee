@@ -152,7 +152,8 @@ pub(super) fn few(
         let cards = order.dealt().len();
         let tray = trays(order.rows().len(), measure)?;
         let inner = tray - 2.0 * (TRAYS_PAD + 1.0);
-        let around = super::arrange::tray_head() + 2.0 * (TRAYS_PAD + 1.0) + 2.0 * air(TRAY_SIDE);
+        let around =
+            super::arrange::tray_head() + 2.0 * (TRAYS_PAD + 1.0) + 2.0 * air(TRAY_SIDE) + LIST_AIR;
         let large = (mode == ViewMode::Grid)
             .then(|| super::tiles::handful(&[cards], false, inner, room - around));
         let list = large.map_or_else(|| rows(cards), |large| large.high);
@@ -167,6 +168,11 @@ pub(super) fn few(
     let lines: Vec<usize> = blocks.iter().map(|(lines, _)| *lines).collect();
     let large = (mode == ViewMode::Grid)
         .then(|| super::tiles::handful(&lines, headed, measure, room - LIST_AIR));
+    // Smaller than the smallest tile they are better as tiles, in a list that
+    // scrolls: several blocks on a phone with the statistics beside them.
+    if large.is_some_and(|large| large.card < TRAY_BIG_THUMB_W) {
+        return None;
+    }
     let list = large.map_or_else(
         || {
             let heads = blocks.iter().filter(|(_, headed)| *headed).count();

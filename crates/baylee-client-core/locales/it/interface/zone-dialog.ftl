@@ -151,3 +151,5 @@ ZoneHelpClear = Togli i segni
 ZoneHelpSaw = Carte viste: { $seen } su { $all }.
 
 ZoneHelpMark = Assistente: { $why }
+
+GuardFull = Non se ne possono scegliere altre. Prima rimettine una.

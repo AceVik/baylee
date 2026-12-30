@@ -1,6 +1,6 @@
 //! The rows: a card, or several equal ones, on a plate of its own.
 
-use super::looks::{EDGE, PLATE_R, Stands, glow, plate_light, spawn_edge};
+use super::looks::{EDGE, Inks, PLATE_R, Stands, glow, plate_ground, plate_light, spawn_edge};
 use super::notes::{note_of, spawn_note};
 #[allow(clippy::wildcard_imports)] // the tray's own vocabulary
 use super::*;
@@ -98,7 +98,7 @@ fn spawn_row(
     let cut = Cut::of(large, ctx.measure);
     let row = &line.row;
     let stand = stands(ctx, line);
-    let slot = row_slot(commands, line, stand, (cut.high, cut.pad));
+    let slot = row_slot(commands, line, stand, &cut, ctx.asked);
     let edge = spawn_edge(commands, row.edge(), stand);
     commands.entity(slot).add_child(edge);
     if ctx.asked {
@@ -124,17 +124,15 @@ fn spawn_row(
             Pickable::IGNORE,
         ))
         .id();
-    let (loud, quiet) = if stand == Stands::Rest {
-        (palette::DIALOG_SOFT, palette::DIALOG_SOFT.with_alpha(0.75))
-    } else {
-        (palette::DIALOG_INK, palette::LEDGE_SOFT)
-    };
+    let Inks {
+        loud, kind: ink, ..
+    } = Inks::of(stand);
     let title = spawn_title(commands, ctx, line, face.as_ref(), (cut.name, loud));
     commands.entity(words).add_child(title);
     let kind = face
         .as_ref()
         .map_or_else(String::new, |face| face.type_line.clone());
-    if let Some(kind) = marks::spawn_kind(commands, ctx, row, &kind, (cut.kind, quiet)) {
+    if let Some(kind) = marks::spawn_kind(commands, ctx, row, &kind, (cut.kind, ink)) {
         commands.entity(words).add_child(kind);
     }
     if cut.text
@@ -156,7 +154,39 @@ fn spawn_row(
         let step = spawn_stepper(commands, ctx.fonts, ctx.lang, line);
         commands.entity(slot).add_child(step);
     }
+    if row.pile.is_some() && FINGER.get().side > 0.0 {
+        let grip = spawn_grip(commands, ctx.fonts);
+        commands.entity(slot).add_child(grip);
+    }
     slot
+}
+
+/// What a finger takes a row of an order along by at once: anywhere else on
+/// it, it rests first or scrolls.
+fn spawn_grip(commands: &mut Commands, fonts: &UiFonts) -> Entity {
+    let glyph = commands
+        .spawn((
+            Text::new(glyph::GRIP.to_string()),
+            icon_tf(fonts, 13.0),
+            TextColor(palette::DIALOG_SOFT),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .spawn((
+            super::drag::CardGrip,
+            Node {
+                width: px(tall(24.0)),
+                align_self: AlignSelf::Stretch,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::default(),
+        ))
+        .add_child(glyph)
+        .id()
 }
 
 /// The name, its price beside it and how many of it there are.
@@ -238,7 +268,7 @@ fn first_words(face: &CardFace) -> Option<String> {
 
 /// The first words of the card, quietly, running out at the right.
 fn spawn_says(commands: &mut Commands, fonts: &UiFonts, says: &str, stand: Stands) -> Entity {
-    let ink = palette::DIALOG_SOFT.with_alpha(if stand == Stands::Rest { 0.7 } else { 1.0 });
+    let ink = Inks::of(stand).says;
     let line = crate::manaui::spawn_rich(commands, fonts, says, TRAY_SAYS_SIZE, ink);
     commands
         .entity(line)
@@ -418,18 +448,16 @@ fn row_slot(
     commands: &mut Commands,
     line: &Line,
     stand: Stands,
-    (high, pad): (f32, f32),
+    cut: &Cut,
+    ticked: bool,
 ) -> Entity {
     let row = &line.row;
+    let (high, pad) = (cut.high, cut.pad);
     let air = if FINGER.get().phone { 1.0 } else { 2.0 };
-    let (fill, hot) = match stand {
-        Stands::Chosen => (palette::DIALOG_LIT, palette::DIALOG_LINE),
-        Stands::Plain => (palette::DIALOG_LIT.with_alpha(0.72), palette::DIALOG_LINE),
-        Stands::Rest => (
-            palette::DIALOG_LIT.with_alpha(0.30),
-            palette::DIALOG_LIT.with_alpha(0.60),
-        ),
-    };
+    let (fill, hot) = plate_ground(stand);
+    let gap = super::air(super::TRAY_GAP);
+    let tick = if ticked { cut.mark + gap } else { 0.0 };
+    let words = EDGE + super::air(8.0) + tick + cut.thumb + gap;
     let rim = if row.standing.focused {
         palette::CANDLE
     } else if stand == Stands::Chosen {
@@ -443,7 +471,7 @@ fn row_slot(
             UiButton,
             Node {
                 align_items: AlignItems::Center,
-                column_gap: px(super::air(super::TRAY_GAP)),
+                column_gap: px(gap),
                 height: px(high - 2.0 * air),
                 margin: UiRect::axes(px(super::air(TRAY_PLATE_SIDE)), px(air)),
                 padding: UiRect::new(
@@ -458,7 +486,7 @@ fn row_slot(
                 ..default()
             },
             BackgroundColor(fill),
-            plate_light(row.edge(), stand),
+            plate_light(row.edge(), stand, words),
             BorderColor::all(rim),
             Feel::tinting_to(fill, hot),
         ))
@@ -466,7 +494,18 @@ fn row_slot(
     if stand == Stands::Chosen {
         commands.entity(slot).insert(glow(9.0));
     }
+    grabbable(commands, slot, row);
     slot
+}
+
+/// A card of an order says under the pointer that it can be taken along.
+pub(super) fn grabbable(commands: &mut Commands, card: Entity, row: &BrowseRow) {
+    if row.pile.is_some() {
+        let held = row.standing.selected;
+        commands
+            .entity(card)
+            .insert(crate::shellkit::pointer::Grabbable { held });
+    }
 }
 
 /// A card's picture on a row or a tile, darker where the question does not
@@ -498,6 +537,7 @@ pub(super) fn spawn_picture(
         )
     };
     let picture = draw(commands, row);
+    commands.entity(picture).insert(super::drag::TrayPicture);
     if !small && row.art.is_some() {
         // The large picture over the small one, which is there at once.
         let large = draw(commands, &sized(ArtSize::Normal));

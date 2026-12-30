@@ -159,7 +159,14 @@ pub(super) fn activate_row(duel: &mut Duel, object: ObjectId) -> Answer {
     if !duel.standing().needs_an_answer() {
         return activate_card(duel, object);
     }
-    if press_the_line(duel, object) || answer_with(duel, object) {
+    if press_the_line(duel, object) {
+        return Answer::Took;
+    }
+    if let Takes::No(held @ baylee_client_core::guard::Held::Full) = takes(duel, object) {
+        duel.say_held(held);
+        return Answer::Refused;
+    }
+    if answer_with(duel, object) {
         return Answer::Took;
     }
     let offered = duel
@@ -188,6 +195,49 @@ pub(super) fn line_is_taken(duel: &Duel, card: ObjectId) -> bool {
             .iter()
             .any(|id| asked.is_selected(*id))
     })
+}
+
+/// What becomes of a card of the list that is carried to the chosen ones.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Takes {
+    /// It is chosen, or one more of the equal cards on its line.
+    One,
+    /// The answer holds it, and every other on its line.
+    Already,
+    /// It may not be chosen, and why.
+    No(baylee_client_core::guard::Held),
+}
+
+/// Whether the answer takes `card`, or another on its line.
+pub(crate) fn takes(duel: &Duel, card: ObjectId) -> Takes {
+    use baylee_client_core::guard::Held;
+    let Some(asked) = duel.interaction.as_ref() else {
+        return Takes::No(Held::NothingAsked);
+    };
+    let copies = copies_of(duel, card);
+    let free = |id: &ObjectId| asked.is_selectable(*id) && !asked.is_selected(*id);
+    if !copies.iter().any(free) {
+        return if copies.iter().any(|id| asked.is_selected(*id)) {
+            Takes::Already
+        } else {
+            Takes::No(Held::NotOffered)
+        };
+    }
+    // Where one is the whole answer, another takes its place.
+    let full = asked
+        .bounds()
+        .is_some_and(|(_, most)| most > 1 && asked.pick_count() >= most);
+    if full {
+        Takes::No(Held::Full)
+    } else {
+        Takes::One
+    }
+}
+
+/// Chooses `card`, or one more of the equal ones on its line, where the
+/// answer takes one ([`takes`]).
+pub(crate) fn take_one(duel: &mut Duel, card: ObjectId) {
+    step_the_line(duel, card, true);
 }
 
 /// Takes one `more` of the equal cards on a line, or gives the last one taken

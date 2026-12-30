@@ -21,9 +21,16 @@ pub struct WaitingBar;
 #[derive(Component)]
 pub struct WaitingClock;
 
-/// How wide it stands on a desk, and how high everywhere.
-const WIDE: f32 = 720.0;
+/// How wide it stands on a desk: as what it says needs, between these.
+const WIDE: (f32, f32) = (560.0, 1180.0);
+/// How high everywhere.
 const HIGH: f32 = 44.0;
+/// What stands round its words: its rim, its sides and its mark.
+const ROUND: f32 = 2.0 * (12.0 + 1.5) + 20.0;
+/// Between two things on it.
+const GAP: f32 = 10.0;
+/// The clock where it is longest.
+const LONGEST: &str = "00:00:00";
 /// How wide on a phone, beside the doors: as its question needs, between
 /// these.
 const NARROW: (f32, f32) = (200.0, phone::units(400.0));
@@ -155,6 +162,20 @@ pub fn sync_the_bar(
 }
 
 impl Said {
+    /// How wide it is on a desk: with the question whole as far as there is
+    /// room, and no other width while the question waits.
+    fn wide(&self) -> f32 {
+        let width = |words: &str, bold| crate::hud::text_width(words, self.letters, bold);
+        let beside = [self.chosen.as_deref(), Some(LONGEST), Some(self.back)];
+        let beside: f32 = beside
+            .into_iter()
+            .flatten()
+            .map(|it| width(it, true) + GAP)
+            .sum();
+        let by = self.by.as_deref().map_or(0.0, |by| width(by, false) + GAP);
+        (ROUND + GAP + width(&self.question, true) + by + beside).clamp(WIDE.0, WIDE.1)
+    }
+
     /// Where the bar stands, and how wide.
     fn node(&self) -> Node {
         let place = match self.phone {
@@ -166,10 +187,12 @@ impl Said {
                 ..default()
             },
             None => Node {
-                left: percent(50),
+                left: px(0),
+                right: px(0),
                 bottom: px(HAND_ZONE_H + self.rise + AIR),
-                margin: UiRect::left(px(-WIDE / 2.0)),
-                width: px(WIDE),
+                margin: UiRect::horizontal(Val::Auto),
+                width: px(self.wide()),
+                max_width: percent(96),
                 ..default()
             },
         };
@@ -177,7 +200,7 @@ impl Said {
             position_type: PositionType::Absolute,
             height: px(HIGH),
             align_items: AlignItems::Center,
-            column_gap: px(10),
+            column_gap: px(GAP),
             padding: UiRect::horizontal(px(12)),
             border: UiRect::all(px(1.5)),
             border_radius: BorderRadius::all(px(TRAY_RADIUS)),

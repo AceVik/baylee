@@ -166,8 +166,8 @@ fn taking_nothing_is_asked_back_beside_where_it_was_pressed() {
     let it = search(0, 1, &[]);
     let foot = |none_asked| {
         let keys = SaidKeys {
-            hint: None,
             none_asked,
+            ..default()
         };
         let mut app = asked_dialog(&it, standing(), &keys);
         let none = the_one::<TrayNone>(&mut app).expect("a search may find nothing");
@@ -213,7 +213,7 @@ fn the_answers_stand_at_the_right_and_changes_at_the_left() {
 fn the_foot_names_the_dialog_s_keys() {
     let keys = SaidKeys {
         hint: Some(keys_hint(Lang::En)),
-        none_asked: false,
+        ..default()
     };
     let hint = keys_hint(Lang::En);
     assert!(hint.contains("Enter takes") && hint.contains("Space shows it large"));

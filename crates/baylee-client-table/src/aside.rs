@@ -30,9 +30,30 @@ pub struct Aside {
     /// it, with this many cards chosen: choosing one takes the asking back
     /// ([`Duel::none_is_asked`]).
     pub none_asked: Option<usize>,
+    /// The last reason that was given for something staying as it is, with
+    /// this many cards chosen: with another number it is no reason any more
+    /// ([`let_a_reason_go`]).
+    pub said: Option<(Phrase, usize)>,
     /// How often something was refused because the question waits: the bar
     /// answers each with one flash of its rim.
     pub knocks: u32,
+}
+
+/// Takes a reason away once the choice it was given about is another: "no more
+/// than three" is not true of two.
+pub fn let_a_reason_go(mut duel: ResMut<Duel>) {
+    let Some((said, chosen)) = duel.aside.said else {
+        return;
+    };
+    let now = duel.interaction.as_ref().map(Interaction::pick_count);
+    if now == Some(chosen) {
+        return;
+    }
+    duel.aside.said = None;
+    // A question that is gone took nothing back.
+    if now.is_some() && duel.last_error == Some(Refusal::Said(said)) {
+        duel.last_error = None;
+    }
 }
 
 /// The last line of this seat's log that says the house answered for it: its
@@ -161,6 +182,8 @@ impl Duel {
     pub fn say_held(&mut self, held: Held) {
         if let Some(sentence) = held.sentence() {
             self.last_error = Some(Refusal::Said(sentence));
+            let asked = self.interaction.as_ref();
+            self.aside.said = asked.map(|asked| (sentence, asked.pick_count()));
             self.aside.knocks = self.aside.knocks.wrapping_add(1);
         }
     }

@@ -463,7 +463,12 @@ pub(super) fn add_present_systems(app: &mut App) {
                         .after(hud::sync_tray),
                     // The bar of a question put aside, and before it what
                     // opens that question again in its last seconds.
-                    crate::aside::reopen_in_time.before(hud::sync_tray),
+                    (
+                        crate::aside::reopen_in_time,
+                        crate::aside::let_a_reason_go.before(hud::sync_overlay),
+                        hud::tray::drag::press_the_cards,
+                    )
+                        .before(hud::sync_tray),
                     crate::zonehelp::carry.before(hud::sync_tray),
                     hud::tray::helper::count_the_wait.after(hud::sync_tray),
                     hud::tray::stand::lay_out_the_dialog.before(hud::sync_tray),
@@ -476,6 +481,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                         hud::tray::settle::send_the_cards,
                         hud::tray::settle::settle_the_cards,
                         hud::tray::drag::carry_the_cards,
+                        hud::tray::drag::light_the_chosen,
                     )
                         .chain()
                         .after(hud::sync_tray)
@@ -664,6 +670,19 @@ impl Plugin for DuelPlugin {
             (hud::hint::seat::place, hud::hint::place)
                 .after(bevy::ui::UiSystems::Layout)
                 .before(bevy::ui::UiSystems::PostLayout),
+        );
+        // A card of the zone dialog that glides or is carried is drawn off the
+        // place the layout has just given it.
+        app.add_systems(
+            PostUpdate,
+            (
+                hud::tray::drag::draw_the_carried,
+                hud::tray::settle::start_the_cards,
+            )
+                .chain()
+                .after(bevy::ui::UiSystems::Layout)
+                .before(bevy::ui::UiSystems::PostLayout)
+                .run_if(not(in_state(DuelPhase::Closed))),
         );
         app.add_systems(
             PostUpdate,

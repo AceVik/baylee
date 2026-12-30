@@ -56,6 +56,8 @@ pub enum Held {
     PutAside,
     /// The game offers no such thing now.
     NotOffered,
+    /// The answer holds as many as it may.
+    Full,
     /// The answer has left; the next word is the host's.
     Answered,
     /// Nobody asks this seat anything.
@@ -72,6 +74,7 @@ impl Held {
             Self::AnswerFirst => Some(Phrase::GuardAnswerFirst),
             Self::PutAside => Some(Phrase::GuardPutAside),
             Self::NotOffered => Some(Phrase::GuardNotOffered),
+            Self::Full => Some(Phrase::GuardFull),
             Self::Answered | Self::NothingAsked => None,
         }
     }

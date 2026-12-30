@@ -188,38 +188,92 @@ fn light_of(own: Color, strong: f32) -> impl Fn(f32) -> Color {
     move |part| Color::from(near.with_alpha(THICK * part))
 }
 
+/// How strong a row's light is where it is whole. The pale colours carry
+/// further.
+const fn strength(edge: Edge, stands: Stands) -> f32 {
+    let whole = match edge {
+        Edge::One(ManaColor::White) | Edge::Artifact => 0.09,
+        _ => 0.15,
+    };
+    match stands {
+        Stands::Plain => whole,
+        Stands::Rest => whole * 0.3,
+        Stands::Chosen => 0.30,
+    }
+}
+
+/// How much of it is left where the words begin, and at most under them: the
+/// quiet inks are read on this ([`Inks`]).
+const UNDER_WORDS: f32 = 0.35;
+/// And at the far end of a chosen row, which stays lit to its end.
+const FAR: f32 = 0.43;
+
 /// The light over a row's ground: its card's own colour from the left, and
-/// the candle where it is chosen.
-pub(super) fn plate_light(edge: Edge, stands: Stands) -> BackgroundGradient {
-    let stops = match stands {
-        Stands::Plain | Stands::Rest => {
-            // The pale ones carry further.
-            let whole = match edge {
-                Edge::One(ManaColor::White) | Edge::Artifact => 0.09,
-                _ => 0.15,
-            };
-            let strong = if stands == Stands::Rest {
-                whole * 0.3
-            } else {
-                whole
-            };
-            let own = light_of(edge_color(edge), strong);
-            vec![
-                ColorStop::new(own(1.0), percent(0.0)),
-                ColorStop::new(own(0.35), percent(28.0)),
-                ColorStop::new(own(0.0), percent(62.0)),
-            ]
-        }
-        Stands::Chosen => {
-            let candle = light_of(palette::CANDLE, 0.30);
-            vec![
-                ColorStop::new(candle(1.0), percent(0.0)),
-                ColorStop::new(candle(0.43), percent(45.0)),
-                ColorStop::new(candle(0.73), percent(100.0)),
-            ]
-        }
+/// the candle where it is chosen. It is whole beside the picture and falls
+/// off before the words, which begin `words` from the left.
+pub(super) fn plate_light(edge: Edge, stands: Stands, words: f32) -> BackgroundGradient {
+    let strong = strength(edge, stands);
+    let stops = if stands == Stands::Chosen {
+        let candle = light_of(palette::CANDLE, strong);
+        vec![
+            ColorStop::new(candle(1.0), percent(0.0)),
+            ColorStop::new(candle(UNDER_WORDS), px(words)),
+            ColorStop::new(candle(UNDER_WORDS), percent(70.0)),
+            ColorStop::new(candle(FAR), percent(100.0)),
+        ]
+    } else {
+        let own = light_of(edge_color(edge), strong);
+        vec![
+            ColorStop::new(own(1.0), percent(0.0)),
+            ColorStop::new(own(UNDER_WORDS), px(words)),
+            ColorStop::new(own(0.0), percent(70.0)),
+        ]
     };
     BackgroundGradient::from(blended(LinearGradient::TO_RIGHT, stops))
+}
+
+/// What a row is written in: its name, its type and what stands behind it,
+/// and the first words of the card. All of it reads at 4.5 to 1 on the
+/// strongest light a row has under its words, lit by the pointer too.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Inks {
+    pub(super) loud: Color,
+    pub(super) kind: Color,
+    pub(super) says: Color,
+}
+
+impl Inks {
+    pub(super) const fn of(stands: Stands) -> Self {
+        match stands {
+            Stands::Plain => Self {
+                loud: palette::DIALOG_INK,
+                kind: Color::srgb(0.752, 0.716, 0.640),
+                says: Color::srgb(0.715, 0.677, 0.600),
+            },
+            Stands::Chosen => Self {
+                loud: palette::DIALOG_INK,
+                kind: Color::srgb(0.804, 0.768, 0.694),
+                says: Color::srgb(0.785, 0.749, 0.672),
+            },
+            Stands::Rest => Self {
+                loud: palette::LEDGE_SOFT,
+                kind: palette::LEDGE_SOFT,
+                says: palette::LEDGE_SOFT,
+            },
+        }
+    }
+}
+
+/// A row's ground under its light, and the same under the pointer.
+pub(super) fn plate_ground(stands: Stands) -> (Color, Color) {
+    match stands {
+        Stands::Chosen => (palette::DIALOG_LIT, palette::DIALOG_LINE),
+        Stands::Plain => (palette::DIALOG_LIT.with_alpha(0.72), palette::DIALOG_LINE),
+        Stands::Rest => (
+            palette::DIALOG_LIT.with_alpha(0.30),
+            palette::DIALOG_LIT.with_alpha(0.60),
+        ),
+    }
 }
 
 /// What lets a line run out at its right end, on the plate it stands on.
@@ -227,7 +281,8 @@ pub(super) fn runs_out(stands: Stands) -> BackgroundGradient {
     let ground = if stands == Stands::Chosen {
         // As much of the candle as the plate has there.
         let ground = palette::DIALOG_LIT.to_linear();
-        Color::from(ground.mix(&palette::CANDLE.to_linear(), 0.19))
+        let strong = strength(Edge::Plain, stands) * FAR;
+        Color::from(ground.mix(&palette::CANDLE.to_linear(), strong))
     } else {
         palette::DIALOG_LIT
     };
@@ -405,6 +460,38 @@ mod tests {
         for color in edges.chain(piles) {
             let against = contrast(color, palette::DIALOG);
             assert!(against >= 3.0, "{color:?}: {against}");
+        }
+    }
+
+    /// `over` laid on `under`, as the picture does it.
+    fn laid(over: Color, under: Color) -> Color {
+        let (over, under) = (over.to_linear(), under.to_linear());
+        Color::from(under.mix(&over.with_alpha(1.0), over.alpha))
+    }
+
+    #[test]
+    fn a_row_is_read_on_every_light_it_has() {
+        let edges: Vec<Edge> = ManaColor::ALL
+            .into_iter()
+            .map(Edge::One)
+            .chain([Edge::Many, Edge::Artifact, Edge::Land, Edge::Plain])
+            .collect();
+        for stands in [Stands::Plain, Stands::Chosen, Stands::Rest] {
+            let inks = Inks::of(stands);
+            let (rest, hot) = plate_ground(stands);
+            for (edge, fill) in edges.iter().flat_map(|edge| [(*edge, rest), (*edge, hot)]) {
+                let (own, most) = if stands == Stands::Chosen {
+                    (palette::CANDLE, FAR)
+                } else {
+                    (edge_color(edge), UNDER_WORDS)
+                };
+                let light = light_of(own, strength(edge, stands));
+                let ground = laid(light(most), laid(fill, palette::DIALOG));
+                for ink in [inks.loud, inks.kind, inks.says] {
+                    let reads = contrast(ink, ground);
+                    assert!(reads >= 4.5, "{stands:?} {edge:?} {ink:?}: {reads}");
+                }
+            }
         }
     }
 

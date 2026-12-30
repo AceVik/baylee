@@ -77,3 +77,44 @@ fn a_question_has_a_phones_whole_height_and_a_look_leaves_the_bar() {
     assert!(low(&looks, None) <= window.y - bottom);
     FINGER.set(Finger::default());
 }
+
+/// Three piles of a few cards on a phone with the statistics beside them: a
+/// card is never drawn smaller than in the ordinary grid, and the list
+/// scrolls.
+#[test]
+fn a_few_cards_are_not_shrunk_past_reading() {
+    use super::table::{PHONE, table};
+    let view = ViewBuilder::new(2)
+        .with_graveyard(
+            0,
+            vec![printed(1, 0, "Forest", 1), printed(2, 0, "Island", 2)],
+        )
+        .with_graveyard(1, vec![printed(3, 1, "Swamp", 3)])
+        .with_exile(1, vec![printed(4, 1, "Plains", 4)])
+        .build();
+    let mut duel = crate::Duel {
+        statics: Some(statics()),
+        ..Default::default()
+    };
+    duel.board = Some(baylee_client_core::board::BoardModel::from_view(
+        &view,
+        baylee_client_core::board::Openings::none(),
+        &[],
+        crate::cardart::registry(),
+    ));
+    duel.receive_view(view);
+    duel.browser.open();
+    duel.browser.toggle_figures();
+    let mut table = table(duel, PHONE, crate::shellkit::InputClass::Touch);
+    table.wait(60);
+    let wide: Vec<_> = table
+        .seen::<TrayCard>(|_| true)
+        .iter()
+        .map(Rect::width)
+        .collect();
+    assert_eq!(wide.len(), 4, "{wide:?}");
+    assert!(
+        wide.iter().all(|wide| *wide >= TRAY_BIG_THUMB_W),
+        "{wide:?}"
+    );
+}

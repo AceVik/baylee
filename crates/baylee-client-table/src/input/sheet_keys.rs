@@ -307,19 +307,10 @@ pub(super) fn arrange_keys(fired: Fired, duel: &mut Duel) -> bool {
     if held.is_none() {
         return false;
     }
-    let mut consumed = false;
-    for (action, nudge) in [
-        (Action::CursorLeft, Nudge::Earlier),
-        (Action::CursorRight, Nudge::Later),
-        (Action::CursorUp, Nudge::PrevRow),
-        (Action::CursorDown, Nudge::NextRow),
-    ] {
-        if fired.has(action) {
-            i.nudge(nudge);
-            consumed = true;
-        }
-    }
-    consumed
+    let step = |on, back| isize::from(fired.has(on)) - isize::from(fired.has(back));
+    let lines = step(Action::CursorDown, Action::CursorUp);
+    let along = step(Action::CursorRight, Action::CursorLeft);
+    (lines, along) != (0, 0) && super::zone_keys::carry(duel, lines, along)
 }
 
 /// Combat: where the next declaration points, and the answer that declares

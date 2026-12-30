@@ -148,3 +148,5 @@ ZoneHelpClear = 印を消す
 ZoneHelpSaw = { $all }枚中{ $seen }枚を確認しました。
 
 ZoneHelpMark = アシスタント：{ $why }
+
+GuardFull = これ以上は選べません。先に1枚戻してください。

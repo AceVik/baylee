@@ -3,10 +3,11 @@
 //!
 //! The dialog is drawn anew with every press, so a card in motion is a new
 //! node that starts where the old one stood. Its own place is known only once
-//! it was laid out: for that one frame it is not seen. With motion turned down
-//! nothing here moves.
+//! it was laid out, so it is set on its way right after that ([`start_the_cards`])
+//! and is not seen at its end before. With motion turned down nothing here
+//! moves.
 
-use super::drag::OVER_ALL;
+use super::drag::{CardDrag, OVER_ALL, PileHead, Placed};
 #[allow(clippy::wildcard_imports)] // the dialog's own vocabulary
 use super::*;
 use crate::hud::ArrangeTray;
@@ -20,28 +21,45 @@ const LASTS: f32 = 0.22;
 /// Where a card stood, in the window's own pixels, and how wide its picture
 /// was.
 #[derive(Clone, Copy, Debug)]
-struct Spot {
-    at: Vec2,
-    wide: f32,
+pub(super) struct Spot {
+    pub(super) at: Vec2,
+    pub(super) wide: f32,
+}
+
+/// How a card of the list or of an order stood.
+#[derive(Clone, Copy, Debug)]
+struct Stood {
+    /// All of its row or tile.
+    card: Spot,
+    /// Its picture alone.
+    picture: Spot,
+    on_its_way: bool,
 }
 
 /// Where the cards stood that the last drawing took away.
 #[derive(Resource, Default)]
 pub struct CardSpots {
-    /// In the list or in a tray of an order.
-    listed: BTreeMap<ObjectId, Spot>,
+    /// In the list or in a pile of an order.
+    listed: BTreeMap<ObjectId, Stood>,
     /// Among the chosen, with how far on its way each was.
     taken: BTreeMap<ObjectId, (Spot, Option<f32>)>,
     /// The order as it was last seen.
     order: Vec<(Row, ObjectId)>,
     /// A card just let go of, which goes home from there.
     dropped: Option<ObjectId>,
+    /// A picture just let go of over the tray of what is chosen.
+    brought: Option<(ObjectId, Spot)>,
 }
 
 impl CardSpots {
     /// `card` was let go of where it is seen now.
     pub(super) const fn let_go(&mut self, card: ObjectId) {
         self.dropped = Some(card);
+    }
+
+    /// `card` was let go of there, over the tray of what is chosen.
+    pub(super) const fn let_go_at(&mut self, card: ObjectId, spot: Spot) {
+        self.brought = Some((card, spot));
     }
 }
 
@@ -55,31 +73,47 @@ pub struct Settling {
     way: (Vec2, f32),
 }
 
+impl Settling {
+    pub(super) const fn from(from: Spot) -> Self {
+        Self {
+            from,
+            gone: None,
+            way: (Vec2::ZERO, 1.0),
+        }
+    }
+}
+
 /// Notes where a card of the list stood as it is taken away.
 pub fn a_card_leaves(
     gone: On<Remove<TrayCard>>,
-    cards: Query<(&TrayCard, &ComputedNode, &UiGlobalTransform)>,
+    cards: Query<(&TrayCard, &ComputedNode, &UiGlobalTransform, Has<Settling>)>,
     mut spots: ResMut<CardSpots>,
 ) {
-    let Ok((card, node, place)) = cards.get(gone.entity) else {
+    let Ok((card, node, place, on_its_way)) = cards.get(gone.entity) else {
         return;
     };
     let size = node.size();
+    let whole = Spot {
+        at: place.translation,
+        wide: size.x * place.matrix2.x_axis.length(),
+    };
     // A row's picture stands at its left end.
-    let spot = if size.x > size.y * 1.6 {
+    let picture = if size.x > size.y * 1.6 {
         let wide = size.y * 0.6;
         Spot {
             at: place.translation + Vec2::X * (wide * 1.2 - size.x / 2.0),
             wide,
         }
     } else {
-        Spot {
-            at: place.translation,
-            wide: size.x,
-        }
+        whole
     };
     if size.x > 0.0 {
-        spots.listed.insert(card.object, spot);
+        let stood = Stood {
+            card: whole,
+            picture,
+            on_its_way,
+        };
+        spots.listed.insert(card.object, stood);
     }
 }
 
@@ -116,15 +150,23 @@ fn laid(order: Option<&Arrangement>) -> Vec<(Row, ObjectId)> {
     })
 }
 
+type Chosen = (Entity, &'static TrayTaken);
+type Listed = (Entity, &'static TrayCard);
+/// What only an order has.
+type OfAnOrder = Or<(With<ArrangeTray>, With<PileHead>)>;
+
 /// Sends the new cards on their way.
 pub fn send_the_cards(
     mut commands: Commands,
     prefs: Option<Res<crate::prefs::Prefs>>,
     duel: Res<crate::Duel>,
     mut spots: ResMut<CardSpots>,
-    chosen: Query<(Entity, &TrayTaken), Added<TrayTaken>>,
-    cards: Query<(Entity, &TrayCard), Added<TrayCard>>,
-    trays: Query<(), With<ArrangeTray>>,
+    (chosen, cards): (
+        Query<Chosen, Added<TrayTaken>>,
+        Query<Listed, Added<TrayCard>>,
+    ),
+    order: Query<(), OfAnOrder>,
+    drag: Option<Res<CardDrag>>,
 ) {
     if chosen.is_empty() && cards.is_empty() {
         if !spots.listed.is_empty() || !spots.taken.is_empty() {
@@ -135,25 +177,25 @@ pub fn send_the_cards(
     let now = laid(duel.interaction.as_ref().and_then(|it| it.arrangement()));
     let still = prefs.is_some_and(|prefs| prefs.all().reduce_motion);
     let mut send = |entity: Entity, from: Spot| {
-        commands.entity(entity).try_insert((
-            Settling {
-                from,
-                gone: None,
-                way: (Vec2::ZERO, 1.0),
-            },
-            Visibility::Hidden,
-            OverrideClip,
-            OVER_ALL,
-        ));
+        commands
+            .entity(entity)
+            .try_insert((Settling::from(from), OverrideClip, OVER_ALL));
     };
     if !still {
         for (entity, card) in &chosen {
+            let brought = spots.brought.filter(|(it, _)| *it == card.object);
+            if let Some((_, spot)) = brought {
+                send(entity, spot);
+                continue;
+            }
             match (
                 spots.taken.get(&card.object),
                 spots.listed.get(&card.object),
             ) {
                 // Drawn anew on its way: it goes on from where it was.
-                (Some((spot, Some(_))), _) | (None, Some(spot)) => send(entity, *spot),
+                (Some((spot, Some(_))), _) | (None, Some(Stood { picture: spot, .. })) => {
+                    send(entity, *spot);
+                }
                 _ => {}
             }
         }
@@ -162,13 +204,18 @@ pub fn send_the_cards(
             let row = order[at].0;
             Some((row, order[..at].iter().filter(|(r, _)| *r == row).count()))
         };
-        for (entity, card) in cards.iter().filter(|_| !trays.is_empty()) {
+        let ordered = !order.is_empty();
+        for (entity, card) in cards.iter().filter(|_| ordered) {
             let card = card.object;
+            // The one under the pointer is drawn there.
+            if drag.as_ref().is_some_and(|drag| drag.carries_card(card)) {
+                continue;
+            }
             let moved = place(&spots.order, card).is_some_and(|was| Some(was) != place(&now, card));
-            if (moved || spots.dropped == Some(card))
-                && let Some(spot) = spots.listed.get(&card)
+            if let Some(stood) = spots.listed.get(&card)
+                && (moved || stood.on_its_way || spots.dropped == Some(card))
             {
-                send(entity, *spot);
+                send(entity, stood.card);
             }
         }
     }
@@ -178,34 +225,42 @@ pub fn send_the_cards(
     };
 }
 
+/// Starts what was sent from where it was. After the layout, which alone knows
+/// where each is going, and before anything reads where it is.
+pub fn start_the_cards(
+    mut cards: Query<(Entity, &mut Settling, &ComputedNode)>,
+    mut placed: Placed,
+) {
+    for (entity, mut card, node) in &mut cards {
+        let wide = node.size().x;
+        if card.gone.is_some() || wide <= 0.0 {
+            continue;
+        }
+        let Some(place) = placed.middle(entity) else {
+            continue;
+        };
+        card.way = (
+            (card.from.at - place) * node.inverse_scale_factor(),
+            card.from.wide / wide,
+        );
+        card.gone = Some(0.0);
+        placed.draw(entity, card.from.at, card.way.1);
+    }
+}
+
 /// Moves them. After the hover, which paints the same nodes.
 pub fn settle_the_cards(
     mut commands: Commands,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
-    mut cards: Query<(
-        Entity,
-        &mut Settling,
-        &ComputedNode,
-        &UiGlobalTransform,
-        &mut UiTransform,
-        &mut Visibility,
-    )>,
+    mut cards: Query<(Entity, &mut Settling, &mut UiTransform)>,
 ) {
     let speed = prefs.map_or(1.0, |prefs| prefs.all().motion_speed.factor());
-    for (entity, mut card, node, place, mut transform, mut seen) in &mut cards {
-        let gone = match card.gone {
-            Some(gone) => gone + time.delta_secs() * speed / LASTS,
-            None if node.size().x <= 0.0 => continue,
-            None => {
-                card.way = (
-                    (card.from.at - place.translation) * node.inverse_scale_factor(),
-                    card.from.wide / node.size().x,
-                );
-                0.0
-            }
+    for (entity, mut card, mut transform) in &mut cards {
+        let Some(gone) = card.gone else {
+            continue;
         };
-        *seen = Visibility::Inherited;
+        let gone = gone + time.delta_secs() * speed / LASTS;
         if gone >= 1.0 {
             *transform = UiTransform::default();
             commands

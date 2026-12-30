@@ -1,7 +1,7 @@
 //! The dialog on a phone: what is chosen and the answers stand in a column at
 //! the right thumb, and the list has the whole height.
 
-use super::chosen::{spawn_taken, tally};
+use super::chosen::{spawn_gap, spawn_taken, takes_carried, tally};
 use super::footer::spawn_answers;
 #[allow(clippy::wildcard_imports)] // the dialog's own vocabulary
 use super::*;
@@ -32,8 +32,7 @@ pub(super) fn spawn_thumb_column(
                 min_height: px(0),
                 ..default()
             },
-            BackgroundColor(palette::DIALOG_LIT),
-            BorderColor::all(palette::DIALOG_LINE),
+            takes_carried(palette::DIALOG_LIT, palette::DIALOG_LINE),
             Pickable::IGNORE,
         ))
         .id();
@@ -81,11 +80,17 @@ pub(super) fn spawn_thumb_column(
         let node = spawn_taken(commands, d, card, CARD, stores);
         commands.entity(cards).add_child(node);
     }
+    let gap = spawn_gap(commands, CARD);
+    commands.entity(cards).add_child(gap);
     commands.entity(column).add_child(cards);
     if d.keys.none_asked {
         let words = Phrase::GuardNoneSure.text(d.lang).to_owned();
         let asked = commands.spawn(line(words, palette::DIALOG_INK)).id();
         commands.entity(column).add_child(asked);
+    }
+    if let Some(refused) = &d.keys.refused {
+        let refused = commands.spawn(line(refused.clone(), palette::DANGER)).id();
+        commands.entity(column).add_child(refused);
     }
     let answers = spawn_answers(commands, d, it, ANSWER);
     commands.entity(column).add_children(&answers);

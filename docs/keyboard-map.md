@@ -564,6 +564,7 @@ deed here, wherever the keyboard stands.
 | The assistant beside the list, where it can be asked; its field then has the keyboard, and `Enter` in it sends the question to it | `Ctrl`/`Cmd` + `J` |
 | Against the left, right or lower edge, and off it again | `Ctrl`/`Cmd` + `⇧` + `←` `→` `↓` (with words in the box, `←` `→` select there) |
 | Move a card of an order that is taken up; past the end of its pile it goes on into the next | the arrows |
+| A card that is carried back to where it was; until it lies somewhere no other key does anything | `Esc` |
 | Out of the field → the large card away → the card taken up put down → what stands beside the list away → the dialog aside | `Esc` |
 
 **`Space` answers nothing here.** At the table it passes, in a rhythm a search

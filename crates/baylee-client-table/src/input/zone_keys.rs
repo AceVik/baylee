@@ -136,6 +136,8 @@ pub(super) struct Around<'w, 's> {
     ui: Option<Res<'w, UiScale>>,
     help: Option<ResMut<'w, crate::zonehelp::ZoneHelp>>,
     pub(super) clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
+    /// The card that is carried across it.
+    drag: Option<ResMut<'w, crate::hud::tray::drag::CardDrag>>,
 }
 
 /// The keys of the open dialog. Whether they are taken: then nothing behind
@@ -155,6 +157,15 @@ pub(super) fn zone_keys(
 ) -> bool {
     if !duel.browser.is_open() || crate::triggersheet::stands(duel) {
         return false;
+    }
+    // While a card is carried the keys are its own: `Esc` puts it back, and
+    // the rest wait until it lies somewhere.
+    if let Some(drag) = around.drag.as_mut().filter(|drag| drag.carries()) {
+        typed.clear();
+        if fired.has(Action::Cancel) {
+            drag.give_up();
+        }
+        return true;
     }
     let answering = duel.browser.answers_here(duel.interaction.as_ref());
     let in_a_row = |browser: &Browser| browser.builder().is_some_and(|it| it.typing().is_some());
@@ -381,7 +392,7 @@ fn act(what: For, duel: &mut Duel, settings: &mut ClientSettings, around: &mut A
 }
 
 /// Moves the card of an arrangement that is taken up. Whether one is.
-fn carry(duel: &mut Duel, lines: isize, along: isize) -> bool {
+pub(super) fn carry(duel: &mut Duel, lines: isize, along: isize) -> bool {
     let Some(asked) = duel.building() else {
         return false;
     };

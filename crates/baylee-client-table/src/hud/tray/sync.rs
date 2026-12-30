@@ -59,6 +59,9 @@ pub struct TrayRevision {
     selected: Vec<ObjectId>,
     /// "None of them" was pressed once and is asked back.
     none_asked: bool,
+    /// Why the last press changed nothing, where the dialog may have to say
+    /// it.
+    refused: Option<baylee_client_core::i18n::Refusal>,
     /// Which question it was drawn for (`Aside::question`).
     question: u32,
     /// A clock runs, whose seconds are written in place.
@@ -231,6 +234,7 @@ pub fn sync_tray(
     let (advice, held) = helper::told(&duel, offered);
     let touch = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
     let pad = hands.is_some_and(|hands| hands.pad().is_some());
+    let refused = duel.last_error.clone().filter(|_| touch);
     let raw_syntax = syntax.is_some_and(|s| s.open);
     let syntax_open = raw_syntax && browser.sheet.open() && duel.browser.builder().is_none();
     let stack_open = super::stack::holds_its_column(&duel, settings.stack_panel_at);
@@ -287,6 +291,7 @@ pub fn sync_tray(
         && revision.hidden == hidden
         && revision.selected == selected
         && revision.none_asked == duel.none_is_asked()
+        && revision.refused == refused
         && revision.question == duel.aside.question
         && revision.clocked == clock.is_some()
         && revision.aim == aim
@@ -336,6 +341,7 @@ pub fn sync_tray(
     revision.often = duel.browser.often().to_vec();
     revision.selected.clone_from(&selected);
     revision.none_asked = duel.none_is_asked();
+    revision.refused.clone_from(&refused);
     revision.clocked = clock.is_some();
     revision.aim = aim;
     revision.arrangement = arrangement.cloned();
@@ -467,6 +473,9 @@ pub fn sync_tray(
     let keys = SaidKeys {
         hint: (!pad && !touch).then(|| keys_hint(lang)),
         none_asked: duel.none_is_asked(),
+        refused: refused
+            .filter(|_| on_a_phone)
+            .map(|refused| refused.text(lang)),
     };
     let asked = super::tray::head::Asked::of(&duel, lang, &texts);
     let pile = duel.browser.alone().or_else(|| duel.browser.locked());

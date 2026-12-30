@@ -157,6 +157,8 @@ pub const CLOSE: char = '\u{f00d}';
 /// font's own cmap rather than looked up: a codepoint a search agrees
 /// about is not the same claim as a glyph this file has.
 pub const CHECK: char = '\u{f00c}';
+/// Six dots: what a finger takes something along by (`grip`).
+pub const GRIP: char = '\u{f58e}';
 /// A list of rows, each with a block at its left: the detailed view.
 ///
 /// The three below are the zone browser's view buttons, and they are a
