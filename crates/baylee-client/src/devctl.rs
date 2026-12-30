@@ -599,6 +599,31 @@ fn auth_stage(name: &str) -> Option<crate::lobby::front::progress::AuthDemo> {
     })
 }
 
+/// Holds the layout to a finger's or a mouse's, or lets it follow the hand.
+fn input_knob(commands: &mut Commands, body: &str) -> Option<String> {
+    use crate::shellkit::{InputClass, size::PinnedInput};
+    let input = field(body, "input")?;
+    match input {
+        "touch" => commands.insert_resource(PinnedInput(InputClass::Touch)),
+        "pointer" => commands.insert_resource(PinnedInput(InputClass::Pointer)),
+        "auto" => commands.remove_resource::<PinnedInput>(),
+        _ => return None,
+    }
+    Some(format!("\"input\":{}", quoted(input)))
+}
+
+/// A phone's keyboard over the window's foot, so many points high.
+fn keyboard_knob(
+    body: &str,
+    soft: Option<&mut crate::softkeys::SoftKeyboard>,
+    window: Option<&Window>,
+) -> Option<String> {
+    let points = field(body, "keyboard")?.parse::<f32>().ok()?;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a height
+    soft?.pretend((points.max(0.0) * window?.scale_factor()) as u32);
+    Some(format!("\"keyboard\":{points}"))
+}
+
 /// `/shell {"text_size":"xl","lang":"de","input":"touch","gallery":"true","update_ready":"9.9.9"}`:
 /// the shell's knobs, for its checks (every field optional).
 ///
@@ -620,9 +645,8 @@ fn shell_knobs(
     auth_progress: Option<ResMut<crate::lobby::front::progress::AuthProgressMemory>>,
     notice: Option<ResMut<crate::update::UpdateNotice>>,
     mut filming: Option<ResMut<filming::Filming>>,
-    (mut soft, mut chat, windows): (
+    (mut soft, windows): (
         Option<ResMut<crate::softkeys::SoftKeyboard>>,
-        Option<ResMut<crate::social::ChatUi>>,
         Query<&Window>,
     ),
 ) {
@@ -653,29 +677,12 @@ fn shell_knobs(
             }
             said.push(format!("\"lang\":{}", quoted(code)));
         }
-        if let Some(input @ ("touch" | "pointer" | "auto")) = field(body, "input") {
-            use crate::shellkit::{InputClass, size::PinnedInput};
-            match input {
-                "touch" => commands.insert_resource(PinnedInput(InputClass::Touch)),
-                "pointer" => commands.insert_resource(PinnedInput(InputClass::Pointer)),
-                _ => commands.remove_resource::<PinnedInput>(),
-            }
-            said.push(format!("\"input\":{}", quoted(input)));
-        }
-        // A phone's keyboard over the window's foot, so many points high: the
-        // chat's open box or the form's has it.
-        if let (Some(points), Some(soft), Some(window)) = (
-            field(body, "keyboard").and_then(|points| points.parse::<f32>().ok()),
+        said.extend(input_knob(&mut commands, body));
+        said.extend(keyboard_knob(
+            body,
             soft.as_deref_mut(),
             windows.iter().next(),
-        ) {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a height
-            soft.pretend((points.max(0.0) * window.scale_factor()) as u32);
-            if let Some(chat) = chat.as_deref_mut() {
-                chat.keyboard = (points > 0.0 && chat.typing).then_some(chat.field);
-            }
-            said.push(format!("\"keyboard\":{points}"));
-        }
+        ));
         if let Some(filming) = filming.as_deref_mut() {
             said.extend(filming.told(field(body, "filming")));
         }
@@ -691,39 +698,8 @@ fn shell_knobs(
                 && crate::lobby::drafting::fixture::stage(lobby, scene);
             said.push(format!("\"draft\":{shown}"));
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(lobby) = lobby.as_mut() {
-            use crate::lobby::ranked::visual_fixture;
-            // `central_lobby` signs a made-up account in at Baylee Central,
-            // `account_page` says what its account page read.
-            let sign_in = field(body, "central_lobby") == Some("true");
-            let page = field(body, "account_page");
-            said.extend(crate::account::show_sample(lobby, sign_in, page));
-            if field(body, "ranked_lobby") == Some("true") {
-                let populated = visual_fixture::populate(lobby);
-                said.push(format!("\"ranked_lobby\":{populated}"));
-            }
-            if let Some(stage) = field(body, "card_fill")
-                && crate::lobby::card_fill::fixture::Preview::set(&mut commands, lobby, stage)
-            {
-                said.push(format!("\"card_fill\":{}", quoted(stage)));
-            }
-            if let Some(sample) = field(body, "deck_sample") {
-                let shown = visual_fixture::deck_sample(lobby, sample);
-                said.push(format!("\"deck_sample\":{shown}"));
-            }
-            if let Some(
-                scene @ ("true" | "two" | "eight" | "eight_teams" | "swap" | "incoming" | "guest"
-                | "deck_warnings"),
-            ) = field(body, "hosted_room")
-            {
-                let hosted = visual_fixture::host_room(lobby, scene);
-                said.push(format!("\"hosted_room\":{hosted}"));
-            }
-            if field(body, "ban_lists") == Some("true") {
-                let read = visual_fixture::ban_lists(lobby);
-                said.push(format!("\"ban_lists\":{read}"));
-            }
+            said.extend(lobby_fixtures(&mut commands, lobby, body));
         }
         if let (Some(stage), Some(mem)) = (field(body, "auth_demo"), auth_progress.as_mut()) {
             mem.demo = auth_stage(stage);
@@ -749,6 +725,49 @@ fn shell_knobs(
         }
         let _ = job.reply.send(format!("{{{}}}", said.join(",")));
     }
+}
+
+/// The lobby's made-up scenes for a picture: a signed-in account, the ranked
+/// page, a card fill's stage, a sample deck, a hosted room and the ban lists.
+fn lobby_fixtures(
+    commands: &mut Commands,
+    lobby: &mut crate::lobby::LobbyState,
+    body: &str,
+) -> Vec<String> {
+    use crate::lobby::ranked::visual_fixture;
+
+    let mut said = Vec::new();
+    // `central_lobby` signs a made-up account in at Baylee Central,
+    // `account_page` says what its account page read.
+    let sign_in = field(body, "central_lobby") == Some("true");
+    let page = field(body, "account_page");
+    said.extend(crate::account::show_sample(lobby, sign_in, page));
+    if field(body, "ranked_lobby") == Some("true") {
+        let populated = visual_fixture::populate(lobby);
+        said.push(format!("\"ranked_lobby\":{populated}"));
+    }
+    if let Some(stage) = field(body, "card_fill")
+        && crate::lobby::card_fill::fixture::Preview::set(commands, lobby, stage)
+    {
+        said.push(format!("\"card_fill\":{}", quoted(stage)));
+    }
+    if let Some(sample) = field(body, "deck_sample") {
+        let shown = visual_fixture::deck_sample(lobby, sample);
+        said.push(format!("\"deck_sample\":{shown}"));
+    }
+    if let Some(
+        scene @ ("true" | "two" | "eight" | "eight_teams" | "swap" | "incoming" | "guest"
+        | "deck_warnings"),
+    ) = field(body, "hosted_room")
+    {
+        let hosted = visual_fixture::host_room(lobby, scene);
+        said.push(format!("\"hosted_room\":{hosted}"));
+    }
+    if field(body, "ban_lists") == Some("true") {
+        let read = visual_fixture::ban_lists(lobby);
+        said.push(format!("\"ban_lists\":{read}"));
+    }
+    said
 }
 
 /// `/window {"width":844,"height":390,"x":100,"y":100}`: sets the window's

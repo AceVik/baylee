@@ -7,6 +7,7 @@
 
 use baylee_ai::AIProfile;
 use baylee_core::ids::ObjectId;
+use baylee_engine::choice::{CastModeKind, Pending, PlayerAction};
 
 use crate::house_table::{ME, Table};
 
@@ -39,7 +40,7 @@ fn settle(table: &mut Table, profile: AIProfile) {
     for _ in 0..40 {
         let pending = table.engine.pending().clone();
         if table.engine.state().zones.stack_is_empty()
-            && matches!(pending, baylee_engine::choice::Pending::Priority { player, .. } if player == ME)
+            && matches!(pending, Pending::Priority { player, .. } if player == ME)
         {
             return;
         }
@@ -155,5 +156,97 @@ fn a_burn_spell_with_nothing_of_theirs_to_burn_waits() {
         );
         let spray = table.card("Magma Spray");
         assert!(!table.house_casts(now, spray), "{name}");
+    }
+}
+
+/// The house's answers to `card` cast by this seat with `mode` until it is on
+/// the stack: whose creature it names, `true` for seat 0's own.
+fn names_own(table: &mut Table, profile: AIProfile, card: ObjectId, mode: Option<usize>) -> bool {
+    let agent = baylee_ai::HeuristicAgent::new(profile);
+    table.apply(PlayerAction::CastSpell { card });
+    for _ in 0..40 {
+        let pending = table.engine.pending().clone();
+        if matches!(pending, Pending::Priority { .. }) {
+            break;
+        }
+        let action = if let (Pending::ChooseCastMode { options, .. }, Some(mode)) = (&pending, mode)
+        {
+            let is_mode = |kind| match kind {
+                CastModeKind::Mode(one) => one == mode,
+                CastModeKind::Modes(set) => set == 1 << mode,
+                _ => false,
+            };
+            let at = options.iter().position(|option| is_mode(option.kind));
+            PlayerAction::ChooseMode(at.expect("the mode is offered"))
+        } else {
+            agent.act_with_context(&table.view(), &pending, &table.engine.decision_context())
+        };
+        table.apply(action);
+    }
+    let view = table.view();
+    let spell = view.stack.iter().find(|o| o.id == card).expect("cast");
+    let [baylee_view::TargetRef::Object(target)] = spell.targets[..] else {
+        panic!("one target, not {:?}", spell.targets);
+    };
+    view.object(target.object)
+        .expect("on the battlefield")
+        .controller
+        == ME
+}
+
+/// "Double target creature's power and toughness", "+X/+X, where X is the number
+/// of …": the size is not on the card, the side is. Epic Fight's first mode took
+/// the opponent's Hill Giant and left the house's Serra Angel (generation 39).
+#[test]
+fn a_pump_by_a_number_the_card_does_not_say_goes_on_its_own_side() {
+    for (name, now, _) in levels() {
+        for (spell, mode) in [
+            ("Epic Fight", Some(0)),
+            ("Unleash Fury", None),
+            ("Might of Alara", None),
+            ("A Good Day to Die", None),
+        ] {
+            let aims = |profile| {
+                let mine = ["Forest", "Mountain", "Swamp", "Serra Angel"];
+                let mut table = Table::open_now("Forest", &[spell], &mine, &["Hill Giant"]);
+                for land in ["Forest", "Mountain", "Swamp"] {
+                    for source in table.mine(land) {
+                        table.apply(PlayerAction::ActivateManaAbility { source });
+                    }
+                }
+                let card = table.card(spell);
+                names_own(&mut table, profile, card, mode)
+            };
+            assert!(aims(now), "{name}: {spell}");
+            // Two points of power were always read.
+            let read_before = spell == "A Good Day to Die";
+            let before = now.at_generation(AIProfile::UNCOUNTED_PUMPS - 1);
+            assert_eq!(aims(before), read_before, "{name} before: {spell}");
+        }
+    }
+}
+
+/// And none of them is cast for the opponent's only creature.
+#[test]
+fn no_mode_is_cast_for_the_other_sides_only_creature() {
+    for (name, now, _) in levels() {
+        for spell in [
+            "Epic Fight",
+            "Unleash Fury",
+            "Might of Alara",
+            "A Good Day to Die",
+        ] {
+            let casts = |profile| {
+                let mine = ["Forest", "Mountain", "Swamp"];
+                let mut table = Table::open_now("Forest", &[spell], &mine, &["Hill Giant"]);
+                let card = table.card(spell);
+                table.house_casts(profile, card)
+            };
+            assert!(!casts(now), "{name}: {spell}");
+            // The premise.
+            let before = now.at_generation(AIProfile::UNCOUNTED_PUMPS - 1);
+            let read_before = spell == "A Good Day to Die";
+            assert_eq!(casts(before), !read_before, "{name} before: {spell}");
+        }
     }
 }

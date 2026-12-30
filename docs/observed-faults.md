@@ -4304,7 +4304,7 @@ seats read it like `Choice`.
 
 ## Found while playing the cards that were held back, 2026-12-22
 
-### 88. "Whenever an equipped (enchanted) creature dies" never triggers — KNOWN
+### 88. "Whenever an equipped (enchanted) creature dies" never triggers — FIXED
 
 `Filter::Equipped` and `Filter::Enchanted` (`crates/baylee-engine/src/eval.rs`)
 read what is attached now. State-based actions unattach the Equipment and bury
@@ -4313,8 +4313,9 @@ never "equipped" (CR 603.10a). Played with *Stone Haven Outfitter*: a creature
 wearing Bonesplitter dies and no card is drawn. *Koll, the Forgemaster* and
 *Gunner Conscript* print the same question on their dies trigger, and *Rhuk,
 Hexgold Nabber* is held back for it. `Filter::AttachedToBySource` in the same
-file looks back into `ltb_attachments`; these two need the same fallback. It
-changes how recorded games play, so it belongs to a rules revision.
+file looks back into `ltb_attachments`; these two needed the same fallback. They
+have it from rules revision 6 on (`eval/last_known.rs`, tests in
+`mechanics_tests/last_known.rs`).
 
 ### 89. Sigarda, Champion of Light orders cards that go down at random — FIXED
 
@@ -4334,7 +4335,7 @@ wrong.
 
 ## Found while building "exile that card", 2026-12-22
 
-### 91. A creature that died as a copy is copied as its own card — KNOWN
+### 91. A creature that died as a copy is copied as its own card — FIXED
 
 "Create a token that's a copy of that creature" about a creature that died is a
 copy of it as it last existed (CR 603.10a, 707.2). Measured with made-up cards:
@@ -4349,10 +4350,12 @@ copies the event's object after a death (`Effect::CreateTokenCopy` of
 Vaultborn Tyrant among them) and only when the creature was a copy.
 
 Nightmare Shepherd and Brenard, Ginger Sculptor need one thing more: they exile
-the card first, and the event's object is the card in exile from there on. The
-reader refuses both for it. The fix keeps the copiable values and the ability
-list with the departed incarnation and gives the DSL a way to name it after a
-move; it changes how existing cards play, so it belongs to a rules revision.
+the card first, and the event's object is the card in exile from there on.
+
+`Effect::CreateTokenCopyOfDeparted` mended both: it copies the creature as it left,
+and the cards above are written with it. Measured on 29.12.2026 at rules revisions 7
+and 8 with a Mimic that had become a copy for good and one until end of turn: the
+token is the copy, with its abilities (`mechanics_tests/granted_last_words.rs`).
 
 ## Found while repairing the haste of token copies, 2026-12-23
 
@@ -4447,9 +4450,61 @@ legacy copy per card.
 A watcher that leaves with the others is not part of it: every departure of one
 resolution is one batch to the triggers (CR 603.10a), in both forms.
 
+## Found while playing Clavileño, First of the Blessed, 2026-12-29
+
+### 97. An ability a creature was given for good is gone before its death is seen — FIXED
+
+"It gains "When this creature dies, …"", with no end to the grant, never triggered.
+`forget_effects_on_moved_objects` (`engine/progress/lifetimes.rs`, run with the
+statics) drops an effect that lasts as long as the game (`Duration::Indefinitely`)
+as soon as the object it names has moved, and that is before `collect_triggers`
+reads the move. It was one of a kind: whatever ended a grant with the departure
+itself ended the look back at it (CR 603.10a). The same held for perpetual grants,
+for "for as long as it has a counter", for a permanent whose condition the departure
+ended (Relic Vial and the last Cleric), for a creature that outlived the permanent
+that gave the ability, for a soulbond pair and for "triggers an additional time".
+"Until end of turn", and what an Aura or Equipment gives that leaves with its
+creature, were right.
+
+From rules revision 8 on an ended grant is kept until the triggers are collected,
+with the last event it stood for (`trigger/ended_grants.rs`, tests in
+`mechanics_tests/granted_last_words.rs`). One instruction of a resolution is one
+event, and what is granted is asked again before each. So who dies after the giver, by
+the next words of the same ability, had nothing of it, and an ability that is lost or a
+condition that changes hands ends there although the journal has no entry for it. What it still cannot tell:
+
+- An ability that both of a soulbond pair have about *other* creatures is not kept for
+  the one that stays.
+- A creature dies, and by the next words of the same ability the permanent that gave
+  it the ability phases out: the creature's death is not seen, because what a
+  phased-out permanent says is set aside and not kept.
+- "For as long as this remains tapped" (or "as you control this") ends by one part of
+  a cost and the creature is the next part: it still counts as given. Whether a
+  card in the pool pays so has not been counted.
+- A permanent that stays is asked as it is when the triggers are collected. A creature
+  that saw another die and then, by the next words, lost its own abilities does not
+  trigger, whether they were printed on it or given.
+- A condition stops and holds again within one resolution, and a creature dies in
+  between: it counts as if the condition had held all along.
+- One instruction moves a permanent off the battlefield, what enters in its place asks
+  something or has more to do, and the same instruction then moves another: the
+  triggers are collected in between (`Engine::continue_entry_queue`), and the second
+  is not asked what the first had given it. No instruction that does so was found.
+
+## Found while holding every target against its own words, 2026-12-29
+
+### 98. Zoraline's attack trigger shows the sentence of her Bats — KNOWN
+
+`generated_lines` gives the third ability of *Zoraline, Cosmos Caller* ("Whenever
+Zoraline enters or attacks, you may pay …", played as one trigger for each) the line
+"Whenever a Bat you control attacks, you gain 1 life.": both are attack triggers, and
+the first line that names one is taken. The stack shows a wrong sentence, the game
+plays the right one. `whose_targets` found it and names it in `KNOWN`. Whether more
+cards print two attack triggers in that order has not been counted.
+
 ## Accepted with Planechase, 2026-12-30
 
-### 97. In Two-Headed Giant a plane's triggered ability speaks of one head — KNOWN
+### 99. In Two-Headed Giant a plane's triggered ability speaks of one head — KNOWN
 
 By design of the first set, not played yet. CR 901.12c: "any ability of that plane
 or phenomenon that refers to 'you' applies to both members of the planar

@@ -40,4 +40,4 @@ Accepted for the first release:
 - **In Two-Headed Giant "you" on a plane is one head.** CR 901.12c applies such
   an ability to both members of the planar controller's team. Who may roll and
   what a static ability says follow that; a triggered ability is controlled by
-  one head and speaks of that head ([fault 97](observed-faults.md)).
+  one head and speaks of that head ([fault 99](observed-faults.md)).

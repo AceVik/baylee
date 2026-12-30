@@ -252,3 +252,63 @@ fn a_deletion_is_sent_before_the_client_can_end() {
         assert_eq!(deletions(), 1);
     }
 }
+
+/// Off a phone's screen the wait ends with the answer about that deck and with
+/// no other, at Central's account too. One that comes after the wait is over
+/// is heard when the client is back.
+#[test]
+fn leaving_the_screen_waits_for_the_deletion_s_own_answer() {
+    let answers = |mailbox: &Mailbox| {
+        let replies = mailbox.0.lock().unwrap();
+        let about_the_library = |reply: &&Reply| matches!(reply, Reply::LibrarySession(..));
+        replies.iter().filter(about_the_library).count()
+    };
+    for (takes, in_time) in [(300, true), (1300, false)] {
+        let mut app = headless();
+        stocked(&mut app);
+        let jobs = {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            super::central::queued_for_test(&mut state)
+        };
+        stocked(&mut app);
+        to_decks(&mut app);
+        press(&mut app, Press::Decks(DecksPress::Delete(0)));
+        app.update();
+        while jobs.try_recv().is_ok() {}
+        let mailbox = app.world().resource::<Mailbox>().clone();
+        mailbox.0.lock().unwrap().clear();
+
+        let other = mailbox.clone();
+        let account = thread::spawn(move || {
+            let mut asked = jobs.recv_timeout(Duration::from_secs(5)).ok();
+            let seats = LobbyEvent::Seats(baylee_client_core::lobby::resume::Listing::default());
+            other.0.lock().unwrap().push(Reply::Event(seats));
+            thread::sleep(Duration::from_millis(takes));
+            // It knows no such deck, and says so without asking Central. What
+            // asks Central gets no answer.
+            let mut clerk = baylee_account::clerk::far::Far::new(|_| {}).clerk();
+            while let Some(job) = asked {
+                bevy::tasks::block_on(bevy::tasks::poll_once(job(&mut clerk)));
+                asked = jobs.recv_timeout(Duration::from_millis(50)).ok();
+            }
+        });
+        app.world_mut()
+            .write_message(bevy::window::AppLifecycle::WillSuspend);
+        let left = Instant::now();
+        app.update();
+        assert!(left.elapsed() >= Duration::from_millis(takes.min(1000)));
+        assert_eq!(answers(&mailbox), usize::from(in_time));
+        account.join().unwrap();
+        let late = |app: &App| app.world().resource::<LobbyState>().late_mail.len();
+        assert_eq!(late(&app), usize::from(!in_time));
+
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .lobby
+            .clear_status();
+        app.update();
+        assert_eq!((late(&app), answers(&mailbox)), (0, 0));
+        let said = app.world().resource::<LobbyState>().lobby.status();
+        assert_eq!(said, Phrase::LibraryReadFailed.text(Lang::En));
+    }
+}

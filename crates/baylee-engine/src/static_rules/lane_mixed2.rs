@@ -59,6 +59,10 @@ pub(crate) fn triggers_again(
     let then = state
         .ltb_trigger_grants
         .iter()
+        // COMPAT(rules_revision 8): below it nothing says when one ended, and one
+        // that is over counts for every event the scan reads.
+        .filter(|kept| kept.stood_at(entry.map(|entry| entry.seq)))
+        .map(|kept| &kept.effect)
         .filter(|fx| fx.modifier == Modifier::Rule(RULE));
     let ended = |fx: &ContinuousEffect| match fx.filter {
         EffectFilter::ObjectIs(id, version) => {

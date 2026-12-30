@@ -17,7 +17,7 @@ card!(
     oracle_id = "9a0bb238-f832-4b37-97ae-520899798e7a",
     scryfall_id = "a6e1f374-d5fc-4f39-ad2a-2c9dad74efd3",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Firefright Mage",
         mana_cost = mana!("{R}"),
@@ -32,6 +32,6 @@ card!(
             modifier: Modifier::CantBeBlockedBy(&BLOCKER1),
             duration: Duration::UntilEndOfTurn
         }],
-        target = Some(TargetSpec::Object(&Filter::YOUR_CREATURE))
+        target = Some(TargetSpec::Object(&Filter::CREATURE))
     ),],
 );

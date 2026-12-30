@@ -202,6 +202,14 @@ fn the_arrow_beside_the_hand_opens_it_and_lets_it_sink() {
             let count = if open { 2 } else { 1 };
             assert_eq!(tools.count(), count, "{size}: the order only when open");
         }
+        // The game menu has the hand's room as long as it is open.
+        for menu in [true, false] {
+            shelf.duel().game_menu = menu;
+            shelf.settle();
+            let duel = shelf.duel();
+            assert_eq!(duel.hand_drawer_open(), !menu, "{size}");
+            assert_eq!(duel.hand_drawn_open, !menu, "{size}");
+        }
         shelf.ask(decision());
         shelf.settle();
         assert!(shelf.all::<handtools::HandChevron>().is_empty(), "{size}");

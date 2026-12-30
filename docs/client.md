@@ -12209,9 +12209,10 @@ scene is drawn at; the interface over it always has the window's own
 (`graphics::SceneSize`, `scenepass.rs`). Automatic goes by the measured frame
 time (`graphics::LoadWindow`): a phone starts at 75, goes to 60 while time is
 short and up a step after a calm minute, longer each time it had to come back;
-a desktop starts at 100 and keeps a step only if it made the frames faster; a
-browser stays at 100. A number the player chose is kept. Show frame rate is a
-corner counter. Controls rebinds the shell's keys
+a desktop and a browser stay at 100. A number the player chose is kept. The
+adventure is never drawn smaller, has a measurement of its own, and gives up
+its edges' samples for FXAA while time is short on a phone or in a browser. Show
+frame rate is a corner counter. Controls rebinds the shell's keys
 (`KEYBOARD.md` §5): a chord another live action holds is refused naming
 it, nothing written, and the same key again (or *Take it*) moves it
 (`a_rebind_conflict_is_refused_with_its_reason_and_then_taken`).
@@ -14711,7 +14712,10 @@ to Central and nowhere else, and neither the log nor `/state` names it.
   form, for a guest, with a gateway's own account or offline: "Sign in with
   your Baylee account to accept a friend invite", said once and not again to
   a player who read it on the form. The link waits on, and the question comes
-  after the next sign-in at Central.
+  after the next sign-in at Central, within ten minutes
+  (`links::ACCOUNT_WAIT`) and unless somebody signs out in between: an
+  invite's code is worth something, and whoever signs in later is not asked
+  about a link they did not open. A challenge's link goes the same way.
 
 ## Where a packaged desktop build finds its fonts
 
@@ -15167,7 +15171,7 @@ outright — the browser's input has focus, so the canvas sees nothing, and
 anything it did see would be entered twice.
 
 **Two ways into a field.** `SoftKeyboard` (`softkeys.rs`) is the only
-way a page's text reaches the game:
+way the text of a page or an app reaches the game:
 
 - The lobby, the deck builder, the pile's filter and the log's search each
   *own* the `<input>` while they have it (`Owner`): they open it with a value and
@@ -15178,11 +15182,13 @@ way a page's text reaches the game:
   caret and what it holds (`SoftKeyboard::serve`, with its `Place`); of two that
   say so the upper one is right. A page then lets a `<textarea>` type for it and
   turns every change into the keys that make it
-  (`softkeys/browser_actions/strokes.rs`): a word an input method finished, a
+  (`softkeys/strokes.rs`): a word an input method finished, a
   correction (the old letters back, the new word in), an emoji, a caret a phone's
-  keyboard moved. Limits, suggestions, Enter and Escape are therefore the
-  desktop's own code. A new field that reads keys has to be served, or nobody can
-  type into it in a browser. While one is served the owner behind it hears
+  keyboard moved. The apps do the same with an editor of their system's
+  ([mobile.md](mobile.md#a-phones-keyboard-in-a-field-that-reads-keys)). Limits,
+  suggestions, Enter and Escape are therefore the desktop's own code. A new field
+  that reads keys has to be served, or nobody can type into it in a browser or on
+  a phone. While one is served the owner behind it hears
   nothing, and gets the input back afterwards.
 
 A paste goes to a field with lines as Ctrl+V with that text on the clipboard
@@ -15212,6 +15218,9 @@ read from the `visualViewport`; winit's coordinates are the canvas's own and do
 not notice. It stands still while a finger is on it, and a keyboard closed by a
 press goes when the finger lifts: otherwise the control would slide away from
 under the finger. Every one of the fields does it, the lobby's too.
+
+In the apps the finger's half is the same code (`softkeys/fields.rs`), and what
+is moved is not a canvas but every root of the interface (`raise.rs`).
 
 `cargo tools web type` holds this against Chromium with a finger, composed text
 and a keyboard that covers half of 844 × 390 (`docs/dev-tools.md`).

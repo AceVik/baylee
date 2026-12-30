@@ -1582,7 +1582,7 @@ impl HeuristicAgent {
             {
                 return Some(worth > 0);
             }
-            return Some(true);
+            return Some(!self.mode_aims_only_wrong(view, this, mode));
         }
         self.effects_reach(view, mode.effects, this)
     }

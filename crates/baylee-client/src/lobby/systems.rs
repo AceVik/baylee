@@ -142,6 +142,10 @@ pub(super) fn poll(
     if state.deck_import.stale(&state) {
         state.deck_import.reset();
     }
+    if !state.late_mail.is_empty() {
+        let late = &mut state.bypass_change_detection().late_mail;
+        late.retain(|own| !own.hand_on(&mailbox));
+    }
     for pass in 0..8 {
         let replies = {
             let Ok(mut box_) = mailbox.0.lock() else {
@@ -778,7 +782,6 @@ pub(super) fn softkeys(
     #[cfg(any(target_os = "android", target_os = "ios"))] mouse: Res<ButtonInput<MouseButton>>,
     entrance: Res<super::entrance::Entrance>,
     journey: Option<Res<crate::arrival::Journey>>,
-    chat: Option<Res<crate::social::ChatUi>>,
 ) {
     // A row of the filter reads keys, on every platform.
     if matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().picker().is_some() {
@@ -789,15 +792,6 @@ pub(super) fn softkeys(
         }
     }
     if !SoftKeyboard::owns_typing() {
-        return;
-    }
-    // The chat's box has the keyboard, and what it writes. A field tapped
-    // meanwhile asks again once the chat has let go.
-    if chat.is_some_and(|chat| chat.keyboard.is_some()) {
-        #[cfg(any(target_os = "android", target_os = "ios"))]
-        {
-            *owner = None;
-        }
         return;
     }
     let mut keys = keys.by(crate::softkeys::Owner::Lobby);

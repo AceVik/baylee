@@ -88,7 +88,7 @@ impl DrawerRevision {
         fonts: &UiFonts,
         lang: Lang,
     ) -> Option<Entity> {
-        if !self.controls.gestures {
+        if !self.controls.gestures || self.pad {
             return None;
         }
         let choose = !self.faces.is_empty() || !self.previews.is_empty();

@@ -205,16 +205,26 @@ pub(crate) fn expire(state: &mut GameState) {
     if !state.effects.may_have_counter_duration() {
         return;
     }
-    let arena = &state.arena;
-    state.effects.remove_where(|fx| {
-        let Duration::WhileCounterRemains(kind) = fx.duration else {
-            return false;
-        };
-        let EffectFilter::ObjectIs(id, version) = fx.filter else {
-            return false;
-        };
-        arena
-            .get(id)
-            .is_none_or(|object| object.version != version || object.counters.get(kind) == 0)
-    });
+    let ended: Vec<_> = state
+        .effects
+        .iter()
+        .chain(state.effects.parked_slice())
+        .filter(|fx| {
+            let Duration::WhileCounterRemains(kind) = fx.duration else {
+                return false;
+            };
+            let EffectFilter::ObjectIs(id, version) = fx.filter else {
+                return false;
+            };
+            state
+                .arena
+                .get(id)
+                .is_none_or(|object| object.version != version || object.counters.get(kind) == 0)
+        })
+        .map(|fx| fx.id)
+        .collect();
+    if !ended.is_empty() {
+        let until = state.journal.last_seq();
+        state.end_effects(Some(until), |fx| ended.contains(&fx.id));
+    }
 }

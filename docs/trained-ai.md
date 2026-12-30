@@ -811,8 +811,12 @@ starts that column from zero and trains nothing else. A candidate with the slot 
 zero then gets no gradient and scores as the initial network does.
 
 Effects outside the table (regenerate, life loss, mill, "can't block",
-control and mana Auras, equip) read as `0`. A teammate on a separate turn
-reads as across the table.
+control and mana Auras, equip) read as `0`. So does a pump by a number that is not on
+the card ("double target creature's power", "+X/+X, where X is the number of …"). The
+house reads its sign since generation 40 (`target_side::effects_side`); the encoders
+stay with `target_side::counted_side`, because a net that has learnt the slot learnt
+it with `0` there. The next encoder can take the sign, with games that carry it. A
+teammate on a separate turn reads as across the table.
 
 In Two-Headed Giant the other head and its permanents read as friendly.
 Both heads have the active flag on their shared turn. The single active

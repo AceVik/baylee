@@ -1159,7 +1159,9 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ControlledByEnchantedPlayer => {
             enchanted_player(state, this) == Some(obj.controller)
         }
-        Filter::PairedWithSource => state.paired_partner(this) == Some(obj.id),
+        Filter::PairedWithSource => {
+            state.paired_partner(this) == Some(obj.id) || last_known::was_paired(state, this, obj)
+        }
         Filter::WarpedInExile => {
             obj.zone == crate::zone::Zone::Exile
                 && obj

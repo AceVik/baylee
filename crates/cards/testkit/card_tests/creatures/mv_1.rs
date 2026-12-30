@@ -66,6 +66,7 @@ mod elvish_scout;
 mod elvish_scrapper;
 mod faerie_squadron;
 mod fire_bowman;
+mod firefright_mage;
 mod flailing_soldier;
 mod flamekin_harbinger;
 mod fledgling_osprey;
