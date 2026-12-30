@@ -112,8 +112,8 @@ pub(super) fn guest_mode(commands: &mut Commands, parent: Entity, kit: Kit) {
     ranked(commands, panel, kit);
 }
 
-/// Booster draft: a small entry under the other ways to play. The Planechase
-/// practice, which stood beside it, comes back with 0.5.1 as a kind of table.
+/// Booster draft: a small entry under the other ways to play. Planechase has
+/// none beside it: it is a mode of a table.
 pub(super) fn small(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
     let lobby = &state.lobby;
     if lobby.offline() || lobby.token().is_none() || lobby.awaiting().is_some() {

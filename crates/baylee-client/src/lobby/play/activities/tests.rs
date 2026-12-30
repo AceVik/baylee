@@ -28,9 +28,7 @@ const LANES: [(f32, f32, f32); 5] = [
     (667., 375., 200.),
 ];
 
-/// The draft's entry stands inside its pane and no word of it is cut. The
-/// Planechase practice has no entry beside it (owner, 23.12.2026: it returns
-/// with 0.5.1 as a kind of table).
+/// The draft's entry stands inside its pane and no word of it is cut.
 #[test]
 fn draft_stands_whole_and_alone_at_every_width_and_language() {
     let (mut app, fonts) = layout_app();
