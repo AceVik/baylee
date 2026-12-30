@@ -9,9 +9,9 @@
 //! phone. With a number near zero such a list is a few hundred bytes.
 //! `/archetypes` of the harness says who makes the lists long.
 
-use bevy::app::Inherited;
+use bevy::app::{Inherited, Propagate};
 use bevy::prelude::*;
-use bevy::ui::{ComputedUiRenderTargetInfo, ComputedUiTargetCamera};
+use bevy::ui::{CalculatedClip, ComputedUiRenderTargetInfo, ComputedUiTargetCamera};
 
 /// Gives what is inserted into every kind of entity the first numbers. It has
 /// to run before any plugin is added.
@@ -25,9 +25,14 @@ pub fn install(app: &mut App) {
         // What bevy hands down from the root to every node.
         ComputedUiTargetCamera,
         Inherited<ComputedUiTargetCamera>,
+        Propagate<ComputedUiTargetCamera>,
         ComputedUiRenderTargetInfo,
         Inherited<ComputedUiRenderTargetInfo>,
-        // What is put on a node after it was spawned.
+        Propagate<ComputedUiRenderTargetInfo>,
+        // What bevy or we put on an entity after it was spawned.
+        CalculatedClip,
+        bevy::camera::primitives::Aabb,
+        bevy::pbr::PreviousGlobalTransform,
         bevy::a11y::AccessibilityNode,
         bevy::render::sync_world::RenderEntity,
         Name,
