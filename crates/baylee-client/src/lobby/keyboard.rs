@@ -600,10 +600,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
         }
         return true;
     }
-    if matches!(
-        state.lobby.library().page,
-        Some(client_core::lobby::library::Page::History(_))
-    ) {
+    if state.lobby.history_open() {
         if escape && !state.lobby.library().loading {
             state.lobby.close_library();
         }
