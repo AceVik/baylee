@@ -400,14 +400,14 @@ pub use baylee_client_core::ledge::PromptAction;
 /// card means exactly what a click on the same card on the table means —
 /// which is the whole reason the browser exists rather than a second way of
 /// answering choices.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayCard {
     /// The object this row stands for.
     pub object: ObjectId,
 }
 
 /// A zone tab in the browser. `None` is the "all zones" tab.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayTab {
     /// The zone this tab shows.
     pub zone: Option<baylee_client_core::browser::BrowseZone>,
@@ -427,7 +427,7 @@ pub struct TrayTab {
 /// button was indistinguishable from an unwired one.
 ///
 /// [`Browser::close`]: baylee_client_core::browser::Browser::close
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayMinimise;
 
 /// The sheet's other size button: out to the whole band, and back again.
@@ -445,7 +445,7 @@ pub struct TrayMinimise;
 /// could not use one because a resize ends over the corner — the corner
 /// travels under the hand — so every drag would have fired it; a button in
 /// the head does not move.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayMaximise;
 
 /// The browser's sheet itself — the node a drag or a resize writes to.
@@ -532,7 +532,7 @@ pub struct TrayDrag {
 /// A `Button` because it is a field a player *gives* the keyboard to: a box
 /// that swallowed every keystroke while the panel merely stood open would be
 /// the end of playing with the graveyard visible.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayFilter;
 
 /// The cogwheel inside the browser's filter box.
@@ -541,7 +541,7 @@ pub struct TrayFilter;
 /// an act *of* the builder: it is what opens and shuts one. The builder's own
 /// buttons all carry the model's vocabulary and this carries none, which is
 /// the line between "the panel exists" and "the panel says".
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayGear;
 
 /// The end of one pile of an arrangement, while a card is held that could
@@ -562,7 +562,7 @@ pub struct ArrangeTray(pub baylee_client_core::arrange::Row);
 /// One button rather than a menu, because four keys and a direction is not a
 /// menu's worth: a click steps to the next key, and the arrow beside it turns
 /// the current one round.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TraySort {
     /// `true` for the arrow that reverses, `false` for the key itself.
     pub reverse: bool,
@@ -577,7 +577,7 @@ pub struct TraySort {
 /// back to the list would be asking them to guess what the next press does.
 /// Three marks, one lit — the current one is visible without pressing
 /// anything.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayView {
     /// The mode this button selects.
     pub mode: baylee_client_core::browser::ViewMode,
@@ -597,7 +597,7 @@ pub struct TrayView {
 /// already spent the choice. The word is [`Phrase::BrowseNone`] now and the
 /// type is named for what it does, because the next reader of this file is
 /// exactly the person the old name would have fooled.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayNone;
 
 /// The veil over the table, behind a dialog that holds the whole answer.

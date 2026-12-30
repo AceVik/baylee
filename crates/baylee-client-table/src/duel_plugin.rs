@@ -599,6 +599,7 @@ impl Plugin for DuelPlugin {
         crate::ui_button::install(app);
         sound::install(app);
         crate::outside::install(app);
+        hud::tray::presses::install(app);
         face::world_text::install(app);
         add_present_systems(app);
         #[cfg(target_os = "android")]

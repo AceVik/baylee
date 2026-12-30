@@ -1672,7 +1672,10 @@ impl Duel {
         )
         .about(note);
         if !asked.is_kept() {
-            self.aside = aside::Aside::default();
+            self.aside = aside::Aside {
+                question: self.aside.question.wrapping_add(1),
+                ..aside::Aside::default()
+            };
         }
         let hand = self
             .view

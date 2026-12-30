@@ -57,6 +57,8 @@ pub struct TrayRevision {
     selected: Vec<ObjectId>,
     /// "None of them" was pressed once and is asked back.
     none_asked: bool,
+    /// Which question it was drawn for (`Aside::question`).
+    question: u32,
     /// A clock runs, whose seconds are written in place.
     clocked: bool,
     /// Where the keyboard is standing, as `(position, count)`.
@@ -270,6 +272,7 @@ pub fn sync_tray(
         && revision.hidden == hidden
         && revision.selected == selected
         && revision.none_asked == duel.none_is_asked()
+        && revision.question == duel.aside.question
         && revision.clocked == clock.is_some()
         && revision.aim == aim
         && revision.arrangement.as_ref() == arrangement
@@ -305,6 +308,10 @@ pub fn sync_tray(
         0.0
     };
     let rail_y = tree.rail.iter().next().map_or(0.0, |p| p.y);
+    if revision.question != duel.aside.question {
+        revision.question = duel.aside.question;
+        presses::forget(&mut commands, tree.panel.iter());
+    }
     revision.stale = false;
     revision.browser = browser.clone();
     revision.seq = seq;

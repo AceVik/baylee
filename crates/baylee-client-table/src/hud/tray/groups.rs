@@ -8,7 +8,7 @@ use super::*;
 use baylee_client_core::browser::{Group, Heading};
 
 /// Folds and unfolds the cards the question does not offer.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayFold;
 
 /// How high a heading stands, the air over it included.

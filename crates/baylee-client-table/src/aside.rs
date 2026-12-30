@@ -20,6 +20,9 @@ pub const REOPENS_AT: f32 = 10.0;
 /// it. A new question starts with none of it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Aside {
+    /// Which question this is of, counted at this table: an answer kept over a
+    /// new view keeps its number.
+    pub question: u32,
     /// It has opened by itself once, in its last seconds. A player who puts
     /// it aside again after that means it.
     pub reopened: bool,

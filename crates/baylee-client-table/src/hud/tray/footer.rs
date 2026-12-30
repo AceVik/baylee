@@ -9,15 +9,15 @@ use baylee_client_core::browser::spot::{Foot, Spot};
 use baylee_engine::choice::{ChoicePrompt, Pending, PlayerAction};
 
 /// Takes the last change of the answer back.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayUndo;
 
 /// Takes every card that is offered.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayAll;
 
 /// Asked whether nothing is meant: back to the choice.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayNoneBack;
 
 /// Under this width a button of the foot says what it does on hover only, and
@@ -373,6 +373,7 @@ fn spawn_send(
                 decision_id: it.decision_id(),
                 action: PromptAction::Confirm,
             },
+            TraySend,
             Feel::new(palette::CANDLE),
         ));
         return button;
@@ -580,7 +581,6 @@ pub(super) fn spawn_control<C: Component>(
     label: &str,
     pad: f32,
 ) -> Entity {
-    let text = dialog_label(commands, fonts, label, 11.0, palette::DIALOG_INK);
     let button = commands
         .spawn((
             marker,
@@ -599,7 +599,11 @@ pub(super) fn spawn_control<C: Component>(
             Feel::new(palette::DIALOG),
         ))
         .id();
-    commands.entity(button).add_child(text);
+    // One that is a mark alone gets it from its caller.
+    if !label.is_empty() {
+        let text = dialog_label(commands, fonts, label, 11.0, palette::DIALOG_INK);
+        commands.entity(button).add_child(text);
+    }
     button
 }
 

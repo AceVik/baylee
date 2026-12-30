@@ -463,6 +463,11 @@ pub fn pointer(
             }
             continue;
         }
+        // Bevy still sends the click of a control that was drawn anew since it
+        // was pressed, on what is gone. That is no click beside it.
+        if !tray.nodes.contains(e) {
+            continue;
+        }
         // A click on nothing interactive closes the card preview, and beside
         // a question's dialog it puts the dialog aside.
         duel.hovered = None;

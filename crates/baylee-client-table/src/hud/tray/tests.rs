@@ -4,9 +4,11 @@ use baylee_client_core::prose::bracketed;
 use baylee_client_core::test_support::{ViewBuilder, printed};
 use baylee_core::ids::PlayerId;
 
+mod arranging;
 mod figures;
 mod foot;
 mod frame;
+mod presses;
 mod rows;
 
 fn statics() -> GameStatic {

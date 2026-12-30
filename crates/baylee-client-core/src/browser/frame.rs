@@ -148,7 +148,8 @@ impl Handful {
             let fixed = headings + lines * (room.chrome + room.gap);
             let wide = (room.wide - number(across - 1) * room.gap) / number(across) - room.chrome;
             let high = (room.high - fixed) / lines * 63.0 / 88.0;
-            let card = wide.min(high).clamp(1.0, Self::WIDEST);
+            // Whole pixels: a line that fits to the last fraction breaks.
+            let card = wide.min(high).floor().clamp(1.0, Self::WIDEST);
             Self {
                 across,
                 card,

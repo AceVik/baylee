@@ -42,6 +42,7 @@ mod marks;
 mod measures;
 mod notes;
 mod place;
+pub mod presses;
 mod rail;
 mod reveal;
 mod rows;
@@ -72,6 +73,7 @@ pub use looks::ZonePictures;
 #[allow(clippy::wildcard_imports)] // the dialog's own parts
 use measures::*;
 pub use place::*;
+pub use presses::TraySend;
 pub use rail::{TrayPile, TrayRail};
 pub use reveal::*;
 pub use rows::TrayStep;
@@ -109,6 +111,7 @@ pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray/measures.rs"),
     include_str!("tray/notes.rs"),
     include_str!("tray/place.rs"),
+    include_str!("tray/presses.rs"),
     include_str!("tray/rail.rs"),
     include_str!("tray/reveal.rs"),
     include_str!("tray/rows.rs"),
@@ -144,6 +147,8 @@ struct GridCtx<'a> {
     faces: &'a FaceCtx<'a>,
     /// The width a line has, which is the list less its gutters.
     measure: f32,
+    /// The air at the list's sides; a tray has its own.
+    side: f32,
     /// The list answers a question.
     asked: bool,
     /// It takes more than one card.

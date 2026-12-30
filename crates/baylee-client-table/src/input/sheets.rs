@@ -42,6 +42,8 @@ pub struct TrayWidgets<'w, 's> {
     pub(super) close: Query<'w, 's, &'static TrayMinimise>,
     /// The bar a question leaves while it is put aside.
     pub(super) bar: Query<'w, 's, &'static crate::hud::tray::WaitingBar>,
+    /// Everything that is drawn: a click on what is not says nothing.
+    pub(super) nodes: Query<'w, 's, ()>,
     /// The sheet itself: a press beside it is a press on none of this.
     pub(super) panel: Query<'w, 's, &'static crate::hud::TrayPanel>,
     /// The tray's own button, which is not on the sheet at all — it

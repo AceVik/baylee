@@ -12,7 +12,7 @@ use crate::hud::tray::bar::zone_mark;
 use baylee_client_core::browser::frame::Rail;
 
 /// A pile on the rail: a press shows it alone. `None` shows every pile.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayPile {
     /// The pile.
     pub zone: Option<BrowseZone>,

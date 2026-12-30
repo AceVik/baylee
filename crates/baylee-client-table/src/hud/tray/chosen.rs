@@ -8,7 +8,7 @@ use baylee_client_core::browser::frame::Frame;
 use baylee_client_core::interaction::Pick;
 
 /// A card of the answer: a press puts it back.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayTaken {
     /// The card.
     pub object: ObjectId,

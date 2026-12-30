@@ -68,6 +68,21 @@ pub fn know<T: Deed>(world: &mut World) {
     });
 }
 
+/// Lets go of every press held down on something within one of `panels`: what
+/// is drawn there next means something else, whatever it looks like.
+pub fn forget(world: &mut World, panels: &[Entity]) {
+    let Some(mut presses) = world.remove_resource::<Presses>() else {
+        return;
+    };
+    presses.down.retain(|down| {
+        !std::iter::successors(Some(down.control.entity), |at| {
+            world.get::<ChildOf>(*at).map(ChildOf::parent)
+        })
+        .any(|at| panels.contains(&at))
+    });
+    world.insert_resource(presses);
+}
+
 /// A system's own word that it reads `T`: [`know`], said when the system is
 /// first built.
 pub(super) struct Known<T>(PhantomData<fn() -> T>);
