@@ -23,9 +23,7 @@ impl Draft {
                 pairs, focus, lead, ..
             } => Some(Self::Attacks(pairs.clone(), *focus, lead.clone())),
             Mode::Blockers { pairs, focus, .. } => Some(Self::Blocks(pairs.clone(), *focus)),
-            Mode::Objects { focus, .. } if i.has_draft_undo() => {
-                Some(Self::Targets(i.picks.clone(), *focus))
-            }
+            Mode::Objects { focus, .. } => Some(Self::Targets(i.picks.clone(), *focus)),
             Mode::Number { .. } => Some(Self::Number(i.number)),
             _ => None,
         }

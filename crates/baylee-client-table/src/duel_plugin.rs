@@ -79,7 +79,8 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::TrayCarry>()
         .init_resource::<hud::tray::triggers::drag::TriggerDrag>()
         .init_resource::<hud::StackDrag>()
-        .init_resource::<input::TrayGlide>();
+        .init_resource::<input::TrayGlide>()
+        .init_resource::<input::LastPress>();
     app.add_systems(
         Update,
         (
@@ -438,6 +439,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // The bar of a question put aside, and before it what
                     // opens that question again in its last seconds.
                     crate::aside::reopen_in_time.before(hud::sync_tray),
+                    hud::tray::stand::lay_out_the_dialog.before(hud::sync_tray),
+                    hud::tray::stand::show_the_dock.after(hud::sync_tray),
+                    hud::tray::spot::show_the_spot.after(hud::sync_tray),
                     hud::sync_the_bar.after(hud::sync_overlay),
                     hud::breathe_the_bar.after(hud::sync_the_bar),
                 ),

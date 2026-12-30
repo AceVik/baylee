@@ -1,19 +1,8 @@
 //! The numbers the sheet is cut from.
 
-/// The thumbnail on a row.
-///
-/// Small on purpose: it is there to be *recognised*, not read — the name is
-/// beside it in full and the preview is a hover away. It is what sets the row
-/// height, being the tallest thing in one.
-///
-/// It was 30, and the owner asked for a little more on 14.09.2026 — *"amche
-/// die Zeilen etwas höher, damit man das Miniatur-Bild etwas größer sieht"* —
-/// which is one number and four consequences, because a row is the unit the
-/// whole sheet is measured in. The row grows 55.9 → 69.9, [`TRAY_ROWS`] drops
-/// from 8.5 to 7.5 so the sheet opens 49 px taller instead of 119, and
-/// `Placement::DEFAULT_W`/`MIN_W` take the ten pixels the column itself
-/// gained. The three tests below the fold hold all of that together, so this
-/// constant cannot be moved on its own.
+/// The thumbnail on a row: there to be recognised, not read. The name is
+/// beside it in full and the preview a hover away. It is the tallest thing in
+/// a row and so sets its height.
 pub(super) const TRAY_THUMB_W: f32 = 40.0;
 /// Its height, keeping the 63:88 card aspect.
 pub(super) const TRAY_THUMB_H: f32 = TRAY_THUMB_W * 88.0 / 63.0;
@@ -169,17 +158,9 @@ pub(super) fn type_beside(measure: f32) -> bool {
     measure >= fixed + TRAY_NAME_MIN
 }
 
-/// The panel's default width: **one row**.
-///
-/// Its fixed furniture — the checkbox, the thumbnail, four pips of cost and
-/// the zone badge — plus a measure for each of the two pieces of prose, and
-/// the gutters and gaps that hold them apart. Anything longer than a measure
-/// takes the slack in the middle, which is where a list wants it.
-///
-/// The sheet takes its width from [`Placement`] now, because a player can
-/// resize it. This stays as the *derivation* of that default — the arithmetic
-/// that says why the number is what it is — and
-/// `the_default_width_is_one_whole_row` holds the two together.
+/// One whole row: its fixed furniture (the checkbox, the thumbnail, four pips
+/// of cost and the zone badge), a measure for each of the two pieces of prose,
+/// and the gutters and gaps between them.
 #[cfg(test)]
 pub(super) const TRAY_PANEL_W: f32 = 2.0 * TRAY_SIDE
     + TRAY_BOX
@@ -191,27 +172,13 @@ pub(super) const TRAY_PANEL_W: f32 = 2.0 * TRAY_SIDE
     + 5.0 * TRAY_GAP
     + 2.0;
 
-/// The title row: the sheet's name and the way out of it.
-pub(super) const TRAY_TITLE_H: f32 = 24.0;
-/// One zone tab.
-pub(super) const TRAY_TAB_H: f32 = 22.0;
-
-/// The air between two seats' groups of tabs, and between the tabs no seat
-/// owns and the first group: wider than the gap inside a group, which is what
-/// makes a group one thing.
-pub(super) const TRAY_SEAT_GAP: f32 = 14.0;
 /// The search field, the sort key and the arrow beside it.
 pub(super) const TRAY_CTRL_H: f32 = 28.0;
 /// A footer button.
 pub(super) const TRAY_FOOT_H: f32 = 34.0;
-/// The air between the head's three rows.
-pub(super) const TRAY_HEAD_GAP: f32 = 8.0;
 
 /// A window button in the head: square, so its mark has a centre to sit over.
-///
-/// Two pixels inside [`TRAY_TITLE_H`], which is what keeps the pair from
-/// touching the rule under the row while still being the tallest thing in it.
-pub(super) const HEAD_BTN: f32 = TRAY_TITLE_H - 2.0;
+pub(super) const HEAD_BTN: f32 = 28.0;
 
 /// The gap between the two of them.
 ///
@@ -222,8 +189,6 @@ pub(super) const HEAD_BTN_GAP: f32 = 4.0;
 
 /// The mark in one, at the size the rest of the sheet's icons are set.
 pub(super) const HEAD_BTN_PT: f32 = 12.0;
-/// The head band's own padding, above and below.
-pub(super) const TRAY_HEAD_PAD: f32 = 12.0;
 /// The box at the start of a zone tab's name.
 ///
 /// Smaller than the list's [`TRAY_BOX`], because it stands in a 22-px chip
@@ -236,42 +201,3 @@ pub(super) const TRAY_TAB_BOX: f32 = 12.0;
 /// together. `the_head_is_cut_concentrically_with_the_panel` is what holds it.
 pub(super) const TRAY_RADIUS: f32 = 5.0;
 pub(super) const TRAY_HEAD_R: f32 = TRAY_RADIUS - 1.0;
-/// The footer band's.
-pub(super) const TRAY_FOOT_PAD: f32 = 11.0;
-
-/// What stands above and below the list.
-///
-/// Arithmetic rather than a measurement, unlike the grid's chrome that came
-/// before it: every row of the head and the footer is given an explicit
-/// height here, so there is no text line box left to guess at. It exists so
-/// [`Placement::DEFAULT_H`](baylee_client_core::browser::Placement::DEFAULT_H)
-/// is a number with a reason rather than one somebody liked.
-#[cfg(test)]
-pub(super) const TRAY_CHROME_H: f32 =
-    // the head: its border, its padding, and two rows with air between them —
-    // the tabs are in the title row now, so `TRAY_TAB_H` is spent inside
-    // `TRAY_TITLE_H` rather than beside it
-    1.0 + 2.0 * TRAY_HEAD_PAD + TRAY_TITLE_H + TRAY_CTRL_H + TRAY_HEAD_GAP
-    // the footer: its border, its padding, one button
-    + 1.0 + 2.0 * TRAY_FOOT_PAD + TRAY_FOOT_H
-    // and the panel's own border, top and bottom
-    + 2.0;
-
-/// How many rows the sheet opens showing.
-///
-/// The half is the point: a row cut through by the bottom edge is what says
-/// the list continues, and it says it without a scrollbar. A grid was cut to
-/// four *whole* rows for the opposite reason — most of a fifth row of cards
-/// was space nothing could ever be put in.
-///
-/// Eight and a half, and it has been eight and a half throughout. The rows
-/// grew on 14.09.2026 (see [`TRAY_THUMB_W`]) and the count came down to seven
-/// and a half with them — and then the zone tabs moved into the title row
-/// later the same day, handed 30 px of chrome back, and the sheet spent them
-/// on the row it had just given up. This comment said "seven and a half" for
-/// four days with `8.5` written directly underneath it, and so did
-/// [`Placement::DEFAULT_H`]'s. Neither could be caught by a test, because
-/// `the_default_height_shows_half_a_row` reads the **constant** and the
-/// constant was right the whole time.
-#[cfg(test)]
-pub(super) const TRAY_ROWS: f32 = 8.5;

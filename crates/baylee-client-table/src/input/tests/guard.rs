@@ -90,6 +90,14 @@ fn draft(app: &App) -> String {
 fn tap(app: &mut App, key: KeyCode) {
     let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
     keys.press(key);
+    app.world_mut().write_message(KeyboardInput {
+        key_code: key,
+        logical_key: printed_on(key),
+        state: bevy::input::ButtonState::Pressed,
+        text: None,
+        repeat: false,
+        window: bevy::prelude::Entity::PLACEHOLDER,
+    });
     app.update();
     let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
     keys.release(key);
@@ -102,9 +110,8 @@ fn finger() -> bevy::picking::pointer::PointerId {
 }
 
 /// Every way a player leaves the dialog, or tries to do something else.
-const WAYS_OUT: [&str; 7] = [
+const WAYS_OUT: [&str; 6] = [
     "Esc",
-    "G",
     "its button",
     "its button, by finger",
     "the shelf's door",
@@ -115,7 +122,6 @@ const WAYS_OUT: [&str; 7] = [
 fn leave(app: &mut App, way: &str) {
     match way {
         "Esc" => tap(app, KeyCode::Escape),
-        "G" => tap(app, KeyCode::KeyG),
         "its button" => {
             let button = app.world_mut().spawn(crate::hud::TrayMinimise).id();
             click(app, button);

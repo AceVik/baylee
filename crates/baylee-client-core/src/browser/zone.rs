@@ -31,6 +31,8 @@ pub enum BrowseZone {
     Command(PlayerId),
     /// Another seat's hand, visible by a game rule or teammate sharing.
     ShownHand(PlayerId),
+    /// The top card of a seat's library, while this seat may see it.
+    KnownTop(PlayerId),
     /// A seat's library in its order, which only an administrator who follows
     /// the game unseen is shown ([`Browser::show_hidden`]).
     Library(PlayerId),
@@ -52,6 +54,7 @@ impl BrowseZone {
             | Self::Exile(p)
             | Self::Command(p)
             | Self::ShownHand(p)
+            | Self::KnownTop(p)
             | Self::Library(p)
             | Self::Sideboard(p) => Some(p),
         }
@@ -105,6 +108,7 @@ impl BrowseZone {
                 .iter()
                 .find(|hand| hand.player == p)
                 .map_or(0, |hand| hand.cards.len()),
+            Self::KnownTop(p) => known_top(view, p).len(),
             // No view holds these; the panel counts what it was lent.
             Self::Library(_) | Self::Sideboard(_) => 0,
         }
@@ -121,6 +125,7 @@ impl BrowseZone {
             Self::Exile(_) => Phrase::BrowseExile,
             Self::Command(_) => Phrase::BrowseCommand,
             Self::Hand | Self::ShownHand(_) => Phrase::BrowseHand,
+            Self::KnownTop(_) => Phrase::BrowseKnown,
             Self::Library(_) => Phrase::EchoesRunLibrary,
             Self::Sideboard(_) => Phrase::BuildTabSide,
         }
@@ -132,7 +137,12 @@ impl BrowseZone {
     /// they are and not that something was revealed.
     #[must_use]
     pub fn label_in(self, view: &PlayerView, interaction: Option<&Interaction>) -> Phrase {
-        if self == Self::Looking && Browser::asks_nothing_of_the_shown(view, interaction) {
+        if self != Self::Looking {
+            return self.label();
+        }
+        if interaction.is_some_and(Interaction::searches_a_library) {
+            Phrase::EchoesRunLibrary
+        } else if Browser::asks_nothing_of_the_shown(view, interaction) {
             Phrase::BrowseOutside
         } else {
             self.label()
@@ -208,6 +218,7 @@ pub(super) fn objects_in(view: &PlayerView, zone: BrowseZone) -> &[PublicObject]
         BrowseZone::Graveyard(p) => pile(&view.graveyards, p),
         BrowseZone::Exile(p) => pile(&view.exile, p),
         BrowseZone::Command(p) => pile(&view.command, p),
+        BrowseZone::KnownTop(p) => known_top(view, p),
         // A hand holds `HandObject`s, not public objects: `Browser::rows`
         // draws the hand cards an arrangement asks about by itself.
         BrowseZone::Hand
@@ -218,6 +229,13 @@ pub(super) fn objects_in(view: &PlayerView, zone: BrowseZone) -> &[PublicObject]
 }
 
 /// One seat's pile out of a per-seat zone list.
+/// The top card of `seat`'s library, where the view shows it: one card or
+/// none, and never the one beneath it.
+pub(super) fn known_top(view: &PlayerView, seat: PlayerId) -> &[PublicObject] {
+    let top = view.library_tops.iter().find(|top| top.owner == seat);
+    top.map_or(&[], std::slice::from_ref)
+}
+
 pub(super) fn pile(zones: &[Vec<PublicObject>], seat: PlayerId) -> &[PublicObject] {
     zones.get(seat.get() as usize).map_or(&[], Vec::as_slice)
 }

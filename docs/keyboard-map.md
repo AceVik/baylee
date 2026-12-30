@@ -57,8 +57,8 @@ away a sheet that lies over it.
 
 | Action | Default | Status |
 |---|---|---|
-| The click (a sheet holding the question → card under cursor → phase toggle → pass) | `Enter` | implemented |
-| Confirm / pass (ticks a row on a sheet holding the question, toggles nothing else, and does not declare an empty attack or block) | `Space` | implemented |
+| The click (card under cursor → phase toggle → pass). In the zone dialog it takes the card (§"The zone dialog") | `Enter` | implemented |
+| Confirm / pass (takes up a row on the sheet of the triggers, and does not declare an empty attack or block). In the zone dialog it only shows a card | `Space` | implemented |
 | Undo the last local change to attacks, blocks, targets, discards or a numeric choice. A whole pile is one change. The current question stays open and nothing is sent. Text fields take precedence. | `Ctrl+Z` (`Cmd+Z` on macOS, using the active layout) | implemented |
 | While a payment is drafted (an armed spell or ability that taps for its mana, or this seat's CR 605.3a window): Pay — the chosen taps and the suggestion's, as one `PayWindow` in a window. A click (or `Enter`/`E` with the keyboard's card cursor on it; the pointer resting on a land is no cursor, so `Enter` after a correction by mouse pays) on a source that taps strikes it, on any other source of the payment chooses it, its colour settled where one answer will do | `Space` / `Enter` | implemented |
 | Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then the last target clicked for a trigger (its card's preview is still up), then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then a card of an arrangement taken up, then the zone browser (closed, or a question's put aside), then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer on the table, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
@@ -82,11 +82,11 @@ away a sheet that lies over it.
 | Show a card's text instead of its art (while held) | `Cmd` / `Alt` | implemented |
 | Keep the card text on (latch, persisted) | `T` | implemented |
 | Open the zone browser (graveyards, exile, the stack) | `G`, a tap on the top card of a pile, or on the one left under the hand a hover lifts off (unless that card is lit: then the tap casts it), or the tray's button | implemented |
-| Minimise the zone browser into the tray (the same three doors, and the button on its own head). One a question opened is put aside behind a bar with everything chosen kept, and answers nothing until it is back (`docs/client.md` §"While a question waits") | `G` / `Esc` / the button / a press beside a question's sheet | implemented |
+| Minimise the zone browser into the tray (the same three doors, and the button on its own head). One a question opened is put aside behind a bar with everything chosen kept, and answers nothing until it is back (`docs/client.md` §"While a question waits") | `Esc` (after the search box) / the button / a press beside a question's dialog; `G` where the box has let the keyboard go | implemented |
 | Bring back a question put aside | `Esc` / `G` / a press on the bar | implemented |
 | Open the game log, or shut it (#262) | `L`, the tray's scroll, or the cross on its head; `Esc` shuts it | implemented |
 | Log assistant, at the table and on the result sheet | `Ctrl`/`Cmd` + `P` toggles preview, with the same modifier `PageUp` and `PageDown` page through it. `Ctrl`/`Cmd` + `1`…`3` fills an empty draft. `Enter` asks the question. A wider excerpt requires an explicit press. `Esc` closes. | implemented |
-| Move the zone browser / resize it (remembered per client; a sheet a *question* opened is centred, stays put, and draws no corner) | drag its title row / its bottom-right corner | implemented |
+| Move the zone dialog, or put it against an edge (the outline shows where) / resize it. Remembered for each kind of question and for looking round | drag its head / its bottom-right corner | implemented |
 | Inspect the battlefield and pan the view | Pinch or drag with two fingers on the table. On desktop drag with the middle button, holding `Ctrl` to zoom vertically. `H` restores the automatic view. | implemented |
 | Fan out identical permanents | Right-click or hold on the pile. Repeat on the pile to page through it, or on an individual card to close it. | implemented |
 | Select a step tile (the seat bars' keyboard cursor) | `⇧W` / `⇧S` | implemented |
@@ -136,7 +136,7 @@ are `NumberUp`/`NumberDown` and nothing else — the stack entry's sentence
 reads those same actions while no number is being chosen, as the
 arrangement menu does — and while a text box holds the
 keyboard they are the box's, because every key on this page goes through
-`Fired::of` and stops at `browser_keys`. The camera was the one route that did
+`Fired::of` and stops at `zone_keys`. The camera was the one route that did
 not: it read `KeyCode` directly, so the arrows drove the table *through* a
 focused filter box, which is the owner's report of 14.09.2026 and the reason
 the last of the camera went with it.
@@ -523,34 +523,49 @@ printed sentences, so the row carries the card's own words in the player's own
 language instead of "Mode 2" — `docs/client.md` §"Which ability is on the
 stack" has the table that answers it.
 
-## The sheet a question opened
+## The zone dialog
 
-A question whose answer is lying in a pile has nowhere on the table to be
-answered, so the zone browser opens as a **dialog**: `Browser::follow` is the
-only door that does it, and `Browser::answers_here` is the one predicate that
-says the sheet is standing for a question — it was opened for a choice, the
-choice is this seat's, and the choice has bounds. While that holds, the sheet
-takes **both** of the first two keys above, and takes them before anything
-else reads a key.
+While the dialog holds a question, or its search box holds the keyboard, every
+key is the dialog's and none reaches the table behind it
+(`input::zone_keys`). A pile that is only looked at holds nothing up: `Esc`
+takes the keyboard out of the box, the dialog stays, and the keys are the
+table's again. The keys below are fixed. They are no actions of the key map,
+because a letter in the dialog is always the search box's: none of them is a
+deed here, wherever the keyboard stands.
 
-`Space` ticks the row the focus is on; `Enter` sends what is ticked. Both
-consume the frame even when they change nothing. While the sheet's filter box
-holds the caret, `Space` into an empty box and `Enter` into an empty box or
-once a row is ticked let go of the box and answer as above; with words in the
-box they are the box's (a blank, letting go). `N`, which takes none, is a letter
-there until `Enter` has let go of the box, and the button says so. An `Enter` with nothing
-ticked leaves the dialog standing rather than falling through, because what it
-fell through to was the card the pointer happened to be resting on behind the
-sheet — and opening *that* card's pile is not an answer to the question on the
-screen. A tap on a pile is refused while a question is standing for the same
-reason and a harder one: it would hand the sheet to the pile, which makes
-`answers_here` false and leaves a dialog still on the screen with neither of
-its own keys working.
+| In the dialog | Keys |
+|---|---|
+| Walk the cards; from the search box, go to the first one | `↑` `↓` (in the grid also `←` `→`), `PgUp` `PgDn`, `Home` `End`; from the box also `Enter` |
+| Go from the box to the cards, to "take none", to the answer and round again | `Tab` / `⇧Tab` |
+| Show the next pile alone, or the one before | `Ctrl`/`Cmd` + `PgDn` / `PgUp` |
+| Take the card, or let go of it. Where one card is the whole answer, a second press sends it | `Enter` |
+| Send the answer | `Ctrl`/`Cmd` + `Enter` |
+| Show the card large, and away again | `Space` |
+| Take the last change back (outside the box, which keeps the key) | `Ctrl`/`Cmd` + `Z` |
+| Turn the order round / the order the cards lie in | `Ctrl`/`Cmd` + `R` / `Ctrl`/`Cmd` + `0` |
+| Large, and back | `Ctrl`/`Cmd` + `↑`, or a double press on the head |
+| Against the left, right or lower edge, and off it again | `Ctrl`/`Cmd` + `⇧` + `←` `→` `↓` (with words in the box, `←` `→` select there) |
+| Move a card of an order that is taken up | the arrows |
+| Out of the box → the large card away → the card taken up put down → the dialog aside | `Esc` |
 
-That order is the shorter half of §"The ability sheet" above, read from the
-same side: a surface holding a question keeps its keys until the question is
-answered or cancelled, and `Esc` is the way out, at the rung the cancel ladder
-in the table above gives the zone browser.
+**`Space` answers nothing here.** At the table it passes, in a rhythm a search
+arrives in the middle of, and a press meant for the table once threw a search
+away. **Taking none has no key of its own.** It is a button the keyboard goes
+to with `Tab`, and where there was a card to take it asks back once. **`Esc`
+never takes a choice back**: it puts the question aside with everything chosen
+kept, and at the table it brings the question back
+(`docs/client.md` §"While a question waits").
+
+A question whose keys these are is one `Browser::answers_here` says yes to: the
+dialog was opened for a choice (`Browser::follow` is the only door that does
+it), the choice is this seat's, and it has bounds. A tap on a pile is refused
+while one stands, since it would hand the dialog to the pile. The sheet of the
+triggers draws in the same place and has its own keys (§"Confirm / pass" above,
+and `docs/client.md` on it).
+
+A controller's directions go from control to control and *Accept* presses the
+one they stand on; *Send* sends, *Undo* takes the last change back, and *Back*
+puts the question aside and brings it back.
 
 ## Mouse
 
@@ -645,7 +660,7 @@ Camera Movement kann weg (also nicht nur die Maus Controls, sondern auch die
 Keyboard Controls)"*. The report under it is what makes this page the right
 place for the story — the arrows drove the table while a **text field** had
 the keyboard. Every key on this page goes through `Fired::of` and stops at
-`browser_keys` when a box is typing; `input::camera_controls` read `KeyCode`
+`zone_keys` when a box is typing; `input::camera_controls` read `KeyCode`
 directly, so it was the one route around that guard, and shift-arrow in the
 zone dialog's filter panned the board instead of extending a selection. The
 system is deleted.

@@ -18,6 +18,7 @@ pub struct KeyClaims<'w, 's> {
     clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
     log_panel: Query<'w, 's, &'static Visibility, With<crate::hud::LogPanel>>,
     pad: Option<Res<'w, crate::pad::PadAsks>>,
+    zones: super::zone_keys::Around<'w, 's>,
 }
 
 impl KeyClaims<'_, '_> {
@@ -167,13 +168,21 @@ pub fn keyboard(
     if sheet_digits(&mut typed, &mut duel) {
         return;
     }
-    // And the same again for the browser's filter box, which holds the
-    // keyboard from the moment the panel opens until the player hands it back
-    // — see `browser_takes_the_keyboard`. Only while it holds it, though: the
-    // sheet can stand open for a whole turn, and a released box that went on
-    // swallowing every keystroke would be the end of playing with the
-    // graveyard visible.
-    if browser_keys(fired, &keys, &mut typed, &mut duel) {
+    // And the open zone dialog, for as long as it asks something or its search
+    // box holds the keyboard (`browser_takes_the_keyboard`): a pile that is
+    // only looked at can stand open for a whole turn.
+    if super::zone_keys::zone_keys(
+        fired,
+        claims.pad.as_deref(),
+        &keys,
+        &mut typed,
+        &mut duel,
+        &mut settings,
+        &mut claims.zones,
+    ) {
+        // A letter that went to the box from a row has been typed already, and
+        // the next one may come in the very next frame.
+        *had_keyboard = duel.browser.is_typing();
         return;
     }
     // The trigger sheet's places are numbers and its quick orders letters,
@@ -234,12 +243,10 @@ pub fn keyboard(
     if too_soon_or_steering(fired, &mut duel) {
         return;
     }
-    // Ahead of the primary key and of the straight answers, which is the
-    // whole of its precedence: while the dialog is the surface holding the
-    // question it owns both of §6's keys, and `the_click` would otherwise
-    // spend Enter on whatever card the pointer happens to be resting on
-    // behind the sheet.
-    if browser_answer_keys(fired, &mut duel) {
+    // Ahead of the primary key and of the straight answers: `the_click` would
+    // otherwise spend Enter on whatever card the pointer happens to be resting
+    // on behind the sheet of the triggers.
+    if trigger_answer_keys(fired, &mut duel) {
         return;
     }
     if crate::hud::stack_text_keys(fired, &duel, claims.stack_text.as_deref_mut()) {
@@ -248,6 +255,7 @@ pub fn keyboard(
     if the_click(fired, &mut duel, &mut prefs) {
         return;
     }
+    super::zone_keys::ring_is_no_preview(claims.pad.as_deref(), &mut duel);
     if duel.interaction.is_some() {
         answer_the_question(fired, &mut duel, &mut prefs);
     } else {
@@ -540,7 +548,7 @@ pub(super) fn damage_keys(fired: Fired, duel: &mut Duel) -> bool {
 /// card under the pointer. Lighting before sending, rather than sending the
 /// first pile, because the question arrives in the middle of a run of
 /// priority passes on the same key — the reason the card dialog's confirm
-/// key ticks instead of sends (`browser_answer_keys`).
+/// key shows instead of sends (`zone_keys`).
 pub(super) fn pile_keys(fired: Fired, duel: &mut Duel) -> bool {
     let Some(i) = duel
         .building()
@@ -616,7 +624,7 @@ fn visible_types(duel: &Duel, lang: baylee_client_core::Lang) -> Vec<crate::choi
 /// The keystroke that opened the panel is not a keystroke for the box.
 /// `G` opens the sheet on a frame where nothing here reads the message
 /// queue, so the character is still standing in it when the box takes the
-/// keyboard a moment later — and `browser_keys` would type it the first
+/// keyboard a moment later — and `zone_keys` would type it the first
 /// time it looks. Advancing this reader past whatever is pending on the
 /// frame the box *gains* the keyboard is the whole guard, and it is the
 /// right shape for the click path too: a key pressed before the box was

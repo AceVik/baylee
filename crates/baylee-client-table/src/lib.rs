@@ -895,6 +895,8 @@ pub struct Duel {
     /// that is what `zone_browser` already holds. A restore target is a fact
     /// about this click and the one that undoes it.
     pub tray_restore: Option<Placement>,
+    /// Where the dialog of the question that waits stands.
+    pub tray_stand: hud::tray::Stand,
     /// The taps the client is making on the player's behalf, if any.
     pub mana_run: Option<ManaRun>,
     /// Cards in hand that are not castable yet and would be after tapping.

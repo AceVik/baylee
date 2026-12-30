@@ -6734,3 +6734,11 @@ GuardBy
 GuardAsideTip
 GuardNoneAgain
 GuardNoneSure
+BrowseKnown
+BrowseGrow
+BrowseShrink
+BrowseTakenNone
+BrowsePutBack
+BrowseTakeAll
+BrowseStillMissing
+BrowsePeek

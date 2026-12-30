@@ -25,107 +25,14 @@ pub struct Placement {
 }
 
 impl Placement {
-    /// A row with ten characters of name left in it: the fixed furniture a
-    /// row carries — the checkbox, the thumbnail, four pips of cost and the
-    /// zone badge — plus the shortest name worth reading. Below this the
-    /// prose is squeezed out and the row is a line of marks.
-    pub const MIN_W: f32 = 356.0;
-    /// The head, the footer, and two whole rows between them.
-    ///
-    /// It was 314, with the zone tabs on a row of their own. They went into
-    /// the title bar on 14.09.2026, which is `TRAY_TAB_H` and one
-    /// `TRAY_HEAD_GAP` — 30 px — that the chrome no longer spends, and the
-    /// floor comes down by exactly that so it stays "two whole rows" rather
-    /// than two and a bit.
-    pub const MIN_H: f32 = 284.0;
-    /// One row wide — what `TRAY_PANEL_W` in the renderer computes.
-    ///
-    /// It was 854, ten columns of a card grid, because the sheet used to draw
-    /// cards and a search wanted forty of them at once. The dialog is a list
-    /// now (`docs/proposals/redesign-proposal.md` §6), and a list is read down rather
-    /// than across: past a comfortable measure, width buys a longer blank
-    /// stretch in the middle of every row and nothing else. Height is what
-    /// buys rows, and it is the axis that grew.
-    ///
-    /// It moved from 661 to 662 on the change of text face: the zone badge is
-    /// measured out of the shipped font and `Kommandozone` sets 1.2 px wider
-    /// in Alegreya Sans than it did in Inter. That is the seam this number
-    /// and `TRAY_PANEL_W` exist to keep honest, and it is the whole of what a
-    /// change of family cost the layout.
-    ///
-    /// It moved again, 662 → 692, when `TRAY_TYPE_W` was measured against the
-    /// type lines a **German** catalog prints rather than against the one
-    /// English line it had been taken from. 30 px is what it costs to stop
-    /// clipping one row in thirteen at a table of legends; the reasoning is
-    /// on that constant.
-    ///
-    /// And 692 → 702 on 14.09.2026, which is the thumbnail column and nothing
-    /// else: the owner asked for a bigger picture on each row, and a column
-    /// ten pixels wider is ten pixels of row. [`Self::MIN_W`] moved with it,
-    /// both being the same row with a different amount of name left in it.
-    ///
-    /// **The first line above stopped being true after that.** The number
-    /// went 702 → 900 with nothing written down, and `TRAY_PANEL_W` is 702
-    /// to this day: the sheet has been 198 px wider than one row for as long
-    /// as it has been 900, and the seam those two constants exist to keep
-    /// honest was held by a **floor** — `the_default_width_is_one_whole_row`
-    /// asserts `DEFAULT_W >= TRAY_PANEL_W`, which 900 passes by not being
-    /// the number the doc says it is. A one-sided bound is the right shape
-    /// here, because the slack goes to the columns that flex and more of it
-    /// is more name; what was wrong was a sentence claiming an equality the
-    /// test never asked for.
-    ///
-    /// 900 → 1020 on 19.09.2026, the owner asking for the dialog to be
-    /// *"etwas größer"*, and it is the **width** that grew for the reason the
-    /// second paragraph gives turned the other way up. Measured on the
-    /// machine this was asked on, at a 1728 × 1052 window: the band is 1728
-    /// wide and 837 tall, so the sheet was taking 52% of the one and 88% of
-    /// the other. Height had nowhere left to go — the next stop is a ninth
-    /// and a half row at 808, which is 96% of that band and the very thing
-    /// [`Self::DEFAULT_H`] refuses — and the width had 800 px of room. 1020
-    /// is 59% of it, and all 120 of the new pixels reach the two columns
-    /// carrying words.
+    /// The narrowest: the rail of marks and a row that still has a name.
+    pub const MIN_W: f32 = 380.0;
+    /// The lowest: every band of a question and two whole rows.
+    pub const MIN_H: f32 = 362.0;
+    /// As it opens: the rail with its names and one whole row beside it.
     pub const DEFAULT_W: f32 = 1020.0;
-    /// The chrome, and eight rows and a **half**.
-    ///
-    /// The half row is the point. A grid was cut to four whole rows because
-    /// most of a fifth was space nothing could ever be put in; a list is the
-    /// other way round — a row cut through by the bottom edge is what says
-    /// the list continues, and it says it without a scrollbar.
-    ///
-    /// The chrome it is derived from cannot be computed here: the header, the
-    /// zone tabs, the controls and the footer are text line boxes, which are
-    /// font metrics rather than constants. `TRAY_CHROME_H` in the renderer is
-    /// that measurement and `the_default_height_shows_half_a_row` holds this
-    /// number to the arithmetic over it.
-    ///
-    /// It is derived with the **footer present**, which a hand-opened sheet
-    /// has no use for: the sheet a question opens is the one whose size
-    /// nobody chose, because a sheet opened by hand is furniture the player
-    /// drags, resizes and keeps ([`Browser::placement`]).
-    ///
-    /// It was 649 and eight and a half rows. The owner asked for taller rows
-    /// on 14.09.2026, which raises a row from 55.9 to 69.9 — so the count came
-    /// down half a row with it and the sheet opened 49 px taller rather than
-    /// 119, at 698.
-    ///
-    /// It was 698 until the zone tabs moved into the title bar later the same
-    /// day. That is one row of chrome and one gap — 30 px — and **the sheet
-    /// spent them on a row** rather than giving them back: 144 of chrome and
-    /// eight and a half rows of 69.87 is 737.9, which is this number. The two
-    /// paragraphs above said "seven and a half" for four days and so did
-    /// `TRAY_ROWS`' own doc beside the constant, while `TRAY_ROWS` itself read
-    /// 8.5 and `the_default_height_shows_half_a_row` held the arithmetic
-    /// green the whole time. The count of rows is what the owner chose and
-    /// the chrome is what it costs; what the prose got wrong was which way
-    /// the 30 px went.
-    ///
-    /// It did **not** move on 19.09.2026 when the owner asked for a bigger
-    /// dialog, and that is a measurement rather than an omission.
-    /// [`Self::DEFAULT_W`] carries it: at the window this was asked on the
-    /// band is 837 tall and this sheet already takes 88% of it, the next stop
-    /// up is 96%, and a list has no size between two halves of a row. The
-    /// width is where the room was, so the width is what grew.
+    /// As it opens: every band of a question and seven rows and a half. The
+    /// half says that the list goes on.
     pub const DEFAULT_H: f32 = 738.0;
     /// The clear the sheet keeps between itself and the band's edge.
     const MARGIN: f32 = 12.0;

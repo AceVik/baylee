@@ -32,12 +32,15 @@
 
 mod field;
 mod follow;
+pub mod frame;
+pub mod habit;
 mod hidden;
 mod order;
 mod place;
 mod row;
 mod rows;
 mod shown_hands;
+pub mod spot;
 mod zone;
 
 pub use hidden::Secret;
@@ -122,6 +125,15 @@ pub struct Browser {
     /// other tabs are drawn and are not buttons, which is the owner's
     /// "ausgrauen" said in state.
     locked: Option<BrowseZone>,
+    /// Another pile looked at while a question pins its own. It is to be
+    /// read, never to be answered from, and one press leads back.
+    peek: Option<BrowseZone>,
+    /// The kind of the question the sheet is up for
+    /// ([`habit::kind_name`]), and whether what the player likes for it is
+    /// still to be laid out.
+    kind: (Option<String>, bool),
+    /// Where the keyboard stands ([`spot`]).
+    spot: Option<spot::Spot>,
     /// The search box, and a whole field rather than a string.
     ///
     /// It used to be a `String` that keystrokes were pushed onto and popped
@@ -204,7 +216,67 @@ impl Browser {
     /// when they are asked for: eight libraries are eight hundred cards.
     #[must_use]
     pub fn shows(&self, zone: BrowseZone) -> bool {
+        if let Some(peek) = self.peek {
+            return peek == zone;
+        }
         self.tabs.contains(&zone) || (self.tabs.is_empty() && !zone.is_hidden())
+    }
+
+    /// The one pile the list shows, when it shows one alone.
+    #[must_use]
+    pub fn alone(&self) -> Option<BrowseZone> {
+        self.peek
+            .or_else(|| self.tabs.first().copied().filter(|_| self.tabs.len() == 1))
+    }
+
+    /// The pile looked at beside the one a question is about.
+    #[must_use]
+    pub const fn peek(&self) -> Option<BrowseZone> {
+        self.peek
+    }
+
+    /// Back to the pile the question is about. Whether another was looked at.
+    pub const fn back_to_the_question(&mut self) -> bool {
+        self.peek.take().is_some()
+    }
+
+    /// What the player's arrangement of the sheet is remembered under: the
+    /// question's kind, or [`habit::LOOKING`].
+    #[must_use]
+    pub fn habit(&self) -> &str {
+        let asked = self.answering().then_some(self.kind.0.as_deref()).flatten();
+        asked.unwrap_or(habit::LOOKING)
+    }
+
+    /// Whether a question has opened the sheet since this was last asked, so
+    /// that it is laid out as the player likes it for that kind.
+    pub const fn opens_anew(&mut self) -> bool {
+        std::mem::replace(&mut self.kind.1, false)
+    }
+
+    /// Whether [`Self::opens_anew`] would say so.
+    #[must_use]
+    pub const fn is_new(&self) -> bool {
+        self.kind.1
+    }
+
+    /// Whether `zone` holds a card the question offers.
+    #[must_use]
+    pub fn offers_from(
+        &self,
+        zone: BrowseZone,
+        view: &PlayerView,
+        interaction: Option<&Interaction>,
+    ) -> bool {
+        if let Some(only) = self.locked {
+            return only == zone;
+        }
+        interaction.is_some_and(|it| {
+            let offered = it.selectable();
+            zone::objects_in(view, zone)
+                .iter()
+                .any(|card| offered.contains(&card.id))
+        })
     }
 
     /// The tab the pending question pins, when it pins one.
@@ -402,6 +474,7 @@ impl Browser {
             Opening::ByHand | Opening::Shown => self.close(),
             Opening::ForChoice => {
                 self.typing = false;
+                self.peek = None;
                 self.open = Opening::PutAside;
             }
         }
@@ -422,16 +495,20 @@ impl Browser {
             self.tabs.clear();
         }
         self.locked = None;
+        self.peek = None;
+        self.spot = None;
     }
 
     /// Shows one zone alone, or every zone when given `None`.
     ///
-    /// Refused while a question has pinned a tab: the rows in every other
-    /// zone answer nothing, so the model says no rather than relying on the
-    /// renderer to have drawn no button.
+    /// While a question has pinned its pile another one is only looked at
+    /// ([`Self::peek`]), and the pinned one, or a second press on the other,
+    /// leads back.
     pub fn show(&mut self, tab: Option<BrowseZone>) {
         if self.locked.is_none() {
             self.tabs = tab.into_iter().collect();
+        } else {
+            self.peek = tab.filter(|zone| self.locked != Some(*zone) && self.peek != Some(*zone));
         }
     }
 
@@ -468,6 +545,13 @@ impl Browser {
                     }
                 }
             }
+        } else {
+            zones.extend(
+                seats_from(view)
+                    .into_iter()
+                    .filter(|seat| !zone::known_top(view, *seat).is_empty())
+                    .map(BrowseZone::KnownTop),
+            );
         }
         if self.for_choice() && self.obscured_battlefield {
             zones.push(BrowseZone::Battlefield);

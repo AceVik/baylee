@@ -161,8 +161,13 @@ impl Browser {
     /// One key, to whichever field holds the caret; the box being told it is
     /// done lets the keyboard go.
     pub fn gesture(&mut self, gesture: crate::cardsearch::Gesture) {
+        let was = self.search.field.text().to_owned();
         if self.search.gesture(gesture) {
             self.typing = false;
+        }
+        if self.search.field.text() != was {
+            // Another list: the walk through it begins at its first row.
+            self.spot = None;
         }
     }
 

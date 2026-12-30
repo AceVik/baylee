@@ -24,3 +24,27 @@ GuardNoneAgain = Take none of them? Press again to confirm.
 
 # The button itself after the first press.
 GuardNoneSure = Really none?
+
+# In the dialog's list of piles: the top cards of a library this seat knows.
+BrowseKnown = Known
+
+# The button that lets the dialog fill the table, on hover, and the way back.
+BrowseGrow = Make it large
+BrowseShrink = Back to its size
+
+# In the row of chosen cards, while there are none.
+BrowseTakenNone = Nothing chosen yet
+
+# The cross on a chosen card, on hover: takes it out of the answer.
+BrowsePutBack = Put back
+
+# Takes every card that is offered, where all of them may be taken.
+# Arguments: count
+BrowseTakeAll = Take all { $count }
+
+# Beside the chosen cards: how many the answer still needs.
+# Arguments: count
+BrowseStillMissing = { $count } more
+
+# Over a pile looked at while the question is about another.
+BrowsePeek = Only to look at

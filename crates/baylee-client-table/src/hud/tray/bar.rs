@@ -56,9 +56,9 @@ pub struct Said {
 }
 
 /// The mark of the pile the question is about.
-const fn zone_mark(zone: Option<BrowseZone>) -> char {
+pub(super) const fn zone_mark(zone: Option<BrowseZone>) -> char {
     match zone {
-        Some(BrowseZone::Library(_)) => glyph::LIBRARY,
+        Some(BrowseZone::Library(_) | BrowseZone::KnownTop(_)) => glyph::LIBRARY,
         Some(BrowseZone::Graveyard(_)) => glyph::SKULL,
         Some(BrowseZone::Exile(_)) => glyph::EXILE,
         Some(BrowseZone::Command(_)) => glyph::CROWN,

@@ -1,7 +1,9 @@
 //! Where the sheet stands, and what a finger needs of it.
 
+use super::stand::Stand;
 #[allow(clippy::wildcard_imports)] // the dialog's own vocabulary
 use super::*;
+use baylee_client_core::browser::frame::Dock;
 
 /// The strip of screen the sheet is allowed into: below the report button's
 /// corner ([`TOP_CLEAR`], #309), above the hand zone. The log panel is sized
@@ -46,19 +48,20 @@ pub(super) fn tray_placement(
     view: &PlayerView,
     full_band: (f32, f32),
     (stack_clear, panel): (f32, Option<Rect>),
-    stored: Option<Placement>,
-) -> (Placement, bool) {
+    (stand, settings): (Stand, &crate::settings::ClientSettings),
+) -> (Placement, bool, Option<Dock>) {
     let left_clear = if browser.for_choice() {
         stack_clear
     } else {
         0.0
     };
     let width = full_band.0 - stack_clear - left_clear;
-    let (band, left) = if width >= Placement::MIN_W {
+    let (mut band, mut left) = if width >= Placement::MIN_W {
         ((width, full_band.1), left_clear)
     } else {
         (full_band, 0.0)
     };
+    let mut dock = None;
     let mut place = if let Some(size) = sorts {
         triggers::placement(band, size)
     } else if browser.compact_targets(view, interaction) {
@@ -74,17 +77,31 @@ pub(super) fn tray_placement(
             width: band.0 - phone::EDGE,
             height: band.1,
         }
+    } else if browser.for_choice() {
+        // Where the player put it, it stands whatever else is open; against
+        // an edge it leaves the stack its column.
+        match stand {
+            Stand::Centre => {}
+            Stand::At(_) => (band, left) = (full_band, 0.0),
+            Stand::Docked(_) => (band, left) = ((full_band.0 - stack_clear, full_band.1), 0.0),
+        }
+        let (place, against) = stand.place(band);
+        dock = against;
+        place
     } else {
-        browser.placement(band, stored)
+        let (place, against) = stand::looked_from(browser, settings, band);
+        dock = against;
+        place
     };
-    let maximised = place.is_maximised(band);
+    let maximised = dock.is_none() && place.is_maximised(band);
     place.left += left;
     if browser.for_choice()
+        && stand == Stand::Centre
         && let Some(panel) = panel
     {
         place = step_aside(place, full_band.0, panel);
     }
-    (place, maximised)
+    (place, maximised, dock)
 }
 
 /// What a finger needs of the sheet being drawn, in the canvas's units.

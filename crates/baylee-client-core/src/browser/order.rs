@@ -46,6 +46,17 @@ impl SortKey {
         }
     }
 
+    /// What it is stored under, never translated.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Place => "place",
+            Self::Name => "name",
+            Self::ManaValue => "mana_value",
+            Self::Type => "type",
+        }
+    }
+
     /// The next key round the ring — one button rather than a menu, which is
     /// what four options deserve.
     #[must_use]
@@ -158,6 +169,24 @@ pub fn grid_across(measure: f32, min: f32, max: f32, gap: f32) -> (usize, f32, f
     (across, each, air)
 }
 
+impl serde::Serialize for SortKey {
+    fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        out.serialize_str(self.name())
+    }
+}
+
+/// Lenient for [`ViewMode`]'s reason: a key this build does not know is the
+/// default and refuses no file.
+impl<'de> serde::Deserialize<'de> for SortKey {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        let said = String::deserialize(input)?;
+        Ok(Self::ALL
+            .into_iter()
+            .find(|key| key.name() == said)
+            .unwrap_or_default())
+    }
+}
+
 impl serde::Serialize for ViewMode {
     fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
         out.serialize_str(self.name())
@@ -226,6 +255,13 @@ impl Browser {
         self.sort = self.sort.next();
         self.named_for_choice = false;
         self.descending = false;
+    }
+
+    /// Sorts as the player likes it for this kind of question.
+    pub const fn sort_as(&mut self, key: SortKey, descending: bool) {
+        self.sort = key;
+        self.descending = descending;
+        self.named_for_choice = false;
     }
 
     /// Turns the current sort round.

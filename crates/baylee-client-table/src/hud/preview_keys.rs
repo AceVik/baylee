@@ -47,7 +47,7 @@ pub(super) fn hint_height(turn: Option<Phrase>, touch: bool) -> f32 {
     }
 }
 
-fn apple_keyboard() -> bool {
+pub(super) fn apple_keyboard() -> bool {
     // PLATFORM(browser): one page runs on every system, so it asks the browser which.
     #[cfg(target_arch = "wasm32")]
     {

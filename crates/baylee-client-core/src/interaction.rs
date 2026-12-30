@@ -1286,6 +1286,21 @@ impl Interaction {
             .filter(|controller| *controller != self.seat)
     }
 
+    /// Whether the cards shown for this question are a library that is
+    /// searched (CR 701.23a).
+    #[must_use]
+    pub const fn searches_a_library(&self) -> bool {
+        matches!(
+            self.pending,
+            Pending::ChooseCards {
+                prompt: ChoicePrompt::SearchLibrary
+                    | ChoicePrompt::SearchLibraryOrGraveyard
+                    | ChoicePrompt::SearchLibraryTappedAndHand,
+                ..
+            }
+        )
+    }
+
     /// Whose library this question is about, when `view` shows it is
     /// another player's than the one deciding ([`Self::prompt_in`]): an
     /// arrangement's, or a search's or a put-back's, or the hand the cards
@@ -1805,6 +1820,27 @@ impl Interaction {
             self.toggle_one(id);
         }
         SelectionOutcome::Removed
+    }
+
+    /// Whether every card offered may be taken at once, and there is more
+    /// than one and one of them is still to take.
+    #[must_use]
+    pub fn takes_everything(&self) -> bool {
+        let Some((_, most)) = self.bounds().filter(|_| !self.is_ordering()) else {
+            return false;
+        };
+        let offered = self.selectable();
+        offered.len() > 1
+            && most >= offered.len()
+            && offered.iter().any(|card| !self.is_selected(*card))
+    }
+
+    /// Takes every card offered, where that is an answer.
+    pub fn take_everything(&mut self) -> bool {
+        self.takes_everything() && {
+            let offered = self.selectable().to_vec();
+            self.toggle_all(&offered) == SelectionOutcome::Added
+        }
     }
 
     /// Takes back the last pick, leaving the rest of the answer standing.

@@ -42,7 +42,12 @@ impl Browser {
                 continue;
             }
             out.extend(shown_hands::rows(
-                view, zone, mine, &query, self.open, names,
+                view,
+                zone,
+                mine.filter(|_| self.peek.is_none()),
+                &query,
+                self.open,
+                names,
             ));
             for object in objects_in(view, zone) {
                 // The engine's explicit offer remains the selection authority.
@@ -132,7 +137,42 @@ impl Browser {
         }
         self.arrange(&mut out);
         self.lift_the_often(&mut out);
+        self.mark_the_spot(&mut out);
         out
+    }
+
+    /// The row the keyboard stands on, where it was walked there. Until then
+    /// it is the one the question's own aim names.
+    fn mark_the_spot(&self, rows: &mut [BrowseRow]) {
+        if let Some(super::spot::Spot::Row(at)) = self.spot() {
+            for row in rows {
+                row.standing.focused = row.id == at;
+            }
+        }
+    }
+
+    /// The cards the answer holds, in the order they were taken, whatever
+    /// the list is showing.
+    #[must_use]
+    pub fn taken(
+        &self,
+        view: &PlayerView,
+        interaction: &Interaction,
+        names: Names<'_>,
+    ) -> Vec<BrowseRow> {
+        let picked: Vec<ObjectId> = interaction.selected().collect();
+        if picked.is_empty() {
+            return Vec::new();
+        }
+        let mut all = self.clone();
+        all.search.field.clear();
+        all.tabs.clear();
+        all.peek = None;
+        let mut rows = all.rows(view, Some(interaction), names);
+        rows.retain(|row| picked.contains(&row.id));
+        rows.sort_by_key(|row| picked.iter().position(|id| *id == row.id));
+        rows.dedup_by_key(|row| row.id);
+        rows
     }
 
     /// Names the cards that stand first in this search, and how often each
@@ -202,7 +242,7 @@ impl Browser {
         interaction: Option<&Interaction>,
         selectable: bool,
     ) -> bool {
-        if self.open != Opening::ForChoice || selectable {
+        if self.open != Opening::ForChoice || selectable || self.peek.is_some() {
             return true;
         }
         let Some(interaction) = interaction else {

@@ -1,0 +1,84 @@
+//! The dialog on a phone: what is chosen and the answers stand in a column at
+//! the right thumb, and the list has the whole height.
+
+use super::chosen::{Stores, spawn_taken, tally};
+use super::footer::spawn_answers;
+#[allow(clippy::wildcard_imports)] // the dialog's own vocabulary
+use super::*;
+use baylee_client_core::Interaction;
+
+/// How wide the thumb's column is.
+pub(super) const THUMB: f32 = crate::shellkit::phone::units(118.0);
+/// An answer's height, and a chosen card's width.
+const ANSWER: f32 = crate::shellkit::phone::units(40.0);
+const CARD: f32 = crate::shellkit::phone::units(30.0);
+
+pub(super) fn spawn_thumb_column(
+    commands: &mut Commands,
+    d: &Drawing<'_>,
+    it: &Interaction,
+    taken: &[BrowseRow],
+    stores: &mut Stores<'_, '_, '_>,
+) -> Entity {
+    let column = commands
+        .spawn((
+            Node {
+                width: px(THUMB),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(crate::shellkit::phone::GAP),
+                padding: UiRect::all(px(crate::shellkit::phone::PAD)),
+                border: UiRect::left(px(1)),
+                flex_shrink: 0.0,
+                min_height: px(0),
+                ..default()
+            },
+            BackgroundColor(palette::DIALOG_LIT),
+            BorderColor::all(palette::DIALOG_LINE),
+            Pickable::IGNORE,
+        ))
+        .id();
+    if !it.is_ordering() {
+        // What is missing stands on the button held back for it.
+        let (said, _) = tally(d, it);
+        let words = commands
+            .spawn((
+                Text::new(said),
+                tf_bold(d.fonts, letters(11.0)),
+                TextColor(palette::DIALOG_INK),
+                Node {
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(column).add_child(words);
+    }
+    let cards = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                align_content: AlignContent::FlexStart,
+                column_gap: px(6),
+                row_gap: px(6),
+                padding: UiRect::all(px(3)),
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_height: px(0),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            crate::hud::scroll::Scrolls,
+            ScrollPosition::default(),
+        ))
+        .id();
+    for card in taken {
+        let node = spawn_taken(commands, d, card, CARD, stores);
+        commands.entity(cards).add_child(node);
+    }
+    commands.entity(column).add_child(cards);
+    let answers = spawn_answers(commands, d, it, ANSWER);
+    commands.entity(column).add_children(&answers);
+    column
+}

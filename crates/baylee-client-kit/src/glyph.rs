@@ -15,6 +15,8 @@ pub const MOON: char = '\u{f186}';
 pub const TROPHY: char = '\u{f091}';
 /// Coins: Tower currency, distinct from the daily challenge sun.
 pub const COINS: char = '\u{f51e}';
+/// A list ordered by name.
+pub const BY_NAME: char = '\u{f15d}';
 /// Gem: an empty run-inventory socket.
 pub const DIAMOND: char = '\u{f3a5}';
 

@@ -15,10 +15,9 @@ pub type TrayRows<'w, 's> = Query<
 >;
 
 /// What [`sync_tray`] reads beside its rows: whether the `?` syntax sheet is
-/// open, whether a finger or a mouse points, and the player's key map, which the footer names its keys from.
+/// open, whether a finger, a mouse or a controller points, and what is dragged.
 pub type TrayAside<'w> = (
     Option<Res<'w, TraySyntax>>,
-    Option<Res<'w, crate::prefs::Prefs>>,
     Option<Res<'w, crate::shellkit::InputClass>>,
     Option<Res<'w, triggers::drag::TriggerDrag>>,
     Option<Res<'w, crate::shellkit::hands::Hands>>,

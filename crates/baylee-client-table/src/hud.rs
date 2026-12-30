@@ -924,6 +924,10 @@ struct BrowserGate {
     /// redrew nothing until another player's move rebuilt the sheet (report
     /// 01a2385f, 02.12.2026).
     builder: Option<baylee_client_core::filterdialog::FilterPanel>,
+    /// Another pile being looked at while a question is about its own.
+    peek: Option<baylee_client_core::browser::BrowseZone>,
+    /// Where the keys stand in it.
+    spot: Option<baylee_client_core::browser::spot::Spot>,
 }
 
 /// Which snapshot the overlay currently shows.
@@ -1833,6 +1837,8 @@ impl OverlayTree<'_, '_> {
 pub struct TrayTree<'w, 's> {
     /// The tray's scrolling list, whose position the dialog keeps.
     pub scroll: Query<'w, 's, &'static ScrollPosition, With<tray::TrayScroll>>,
+    /// The rail of piles beside it, which keeps its place the same way.
+    pub rail: Query<'w, 's, &'static ScrollPosition, With<tray::TrayRail>>,
     /// The overlay's root, which both nodes are children of.
     pub root: Query<'w, 's, Entity, With<HudRoot>>,
     /// The veil, at [`Z_VEIL`] — **this dialog's**, and not the end screen's.

@@ -179,6 +179,7 @@ impl Duel {
             resize_drag: old.resize_drag,
             tray_drag: old.tray_drag,
             tray_restore: old.tray_restore,
+            tray_stand: old.tray_stand,
             browser: old.browser,
             game_menu: old.game_menu,
             steps_open: old.steps_open,

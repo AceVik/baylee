@@ -204,14 +204,7 @@ fn spawn_grid(
     assets: &AssetServer,
     cards: &mut Option<&mut UiCards<'_>>,
 ) {
-    // Packed as whole tiles and drawn as pictures: what is shared out is the
-    // node the wrap sees, and [`TRAY_TILE_CHROME`] is the difference.
-    let (_, tile, air) = grid_across(
-        ctx.measure,
-        TRAY_BIG_THUMB_W + TRAY_TILE_CHROME,
-        TRAY_TILE_MAX + TRAY_TILE_CHROME,
-        TRAY_TILE_GAP,
-    );
+    let (_, tile, air) = tiles_across(ctx.measure);
     let art = tile - TRAY_TILE_CHROME;
     let mut run: Option<((bool, BrowseZone), Entity)> = None;
     for row in rows {
@@ -245,6 +238,18 @@ fn spawn_grid(
         let node = spawn_tile(commands, lang, row, &ctx, textures, assets, cards, art);
         commands.entity(open).add_child(node);
     }
+}
+
+/// How many tiles stand in a line, how wide each is and the air between them.
+/// Packed as whole tiles and drawn as pictures: what is shared out is the
+/// node the wrap sees, and [`TRAY_TILE_CHROME`] is the difference.
+pub(super) fn tiles_across(measure: f32) -> (usize, f32, f32) {
+    grid_across(
+        measure,
+        TRAY_BIG_THUMB_W + TRAY_TILE_CHROME,
+        TRAY_TILE_MAX + TRAY_TILE_CHROME,
+        TRAY_TILE_GAP,
+    )
 }
 
 /// The run a row stands in: the cards found often before are one of their

@@ -41,14 +41,18 @@ impl Browser {
         // the player could see the effect of and not the cause.
         let alive: BTreeSet<BrowseZone> = self.zones(view).into_iter().collect();
         self.tabs.retain(|zone| alive.contains(zone));
+        self.peek = self.peek.filter(|zone| alive.contains(zone));
         // The question the sheet already holds, asked again with a new view:
         // it stands as the player left it, put aside or not, on the tab, in
         // the order and behind the words they chose.
         if self.answering() && interaction.is_some_and(|it| it.is_mine() && it.is_kept()) {
             return;
         }
+        self.peek = None;
+        self.spot = None;
         if let Some(it) = interaction.filter(|it| Self::wanted(view, it)) {
             self.open = Opening::ForChoice;
+            self.kind = (Some(super::habit::kind_name(it.pending())), true);
             // Cards to choose from read by name, not in the order they lie:
             // a player looks a card up by its name.
             if self.sort == SortKey::Place && !self.descending {

@@ -232,13 +232,9 @@ fn the_browser_key_opens_the_tray_and_the_box_then_holds_the_letters() {
         "a letter typed into the box shut the panel"
     );
 
-    // `Esc` twice: the first empties the box, the second hands the
-    // keyboard back. Two presses because a player who has typed a term
-    // means the term, not the panel.
+    // `Esc` hands the keyboard back, and the list stays as it was narrowed.
     press(&mut app, KeyCode::Escape);
-    assert_eq!(filter_reads(&app), "");
-    assert!(app.world().resource::<crate::Duel>().browser.is_typing());
-    press(&mut app, KeyCode::Escape);
+    assert_eq!(filter_reads(&app), "g");
     assert!(!app.world().resource::<crate::Duel>().browser.is_typing());
     assert!(panel_stands(&app), "letting go of the box shut the panel");
 
@@ -521,7 +517,9 @@ fn the_maximise_button_fills_the_band_and_gives_it_back() {
     use crate::settings::ClientSettings;
     use baylee_client_core::browser::Placement;
 
-    let (mut app, _, _) = menu_app(crate::Duel::default());
+    let mut duel = crate::Duel::default();
+    duel.browser.open();
+    let (mut app, _, _) = menu_app(duel);
     let grow = app.world_mut().spawn(crate::hud::TrayMaximise).id();
 
     assert!(
@@ -640,9 +638,12 @@ fn compact_target_duel() -> crate::Duel {
 
 #[test]
 fn compact_target_keyboard_starts_on_the_offer_and_esc_puts_it_aside_as_it_is() {
+    use bevy::input::keyboard::Key;
     use bevy::prelude::*;
     let mut app = App::new();
     app.init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<Keystrokes>()
+        .add_systems(PreUpdate, deliver_keystrokes)
         .init_resource::<crate::prefs::Prefs>()
         .init_resource::<crate::table::CameraRig>()
         .init_resource::<crate::settings::ClientSettings>()
@@ -652,23 +653,22 @@ fn compact_target_keyboard_starts_on_the_offer_and_esc_puts_it_aside_as_it_is() 
     app.update();
     assert!(!app.world().resource::<crate::Duel>().browser.is_typing());
     assert_eq!(
-        app.world()
-            .resource::<crate::Duel>()
-            .interaction
-            .as_ref()
-            .unwrap()
-            .aim(),
-        Some(baylee_client_core::interaction::Pick::Object(obj(1)))
+        app.world().resource::<crate::Duel>().browser.spot(),
+        Some(baylee_client_core::browser::spot::Spot::Row(obj(1)))
     );
+    let window = app.world_mut().spawn_empty().id();
     let press = |app: &mut App, code| {
-        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-        keys.reset_all();
-        keys.press(code);
-        app.update();
+        let key = match code {
+            KeyCode::Enter => Key::Enter,
+            KeyCode::Space => Key::Space,
+            _ => Key::Escape,
+        };
+        super::dialog_keys::a_key(app, window, code, key, None);
     };
-    press(&mut app, KeyCode::Enter);
-    assert!(app.world().resource::<crate::Duel>().outbox.is_empty());
     press(&mut app, KeyCode::Space);
+    assert!(app.world().resource::<crate::Duel>().hovered.is_some());
+    press(&mut app, KeyCode::Space);
+    press(&mut app, KeyCode::Enter);
     assert_eq!(
         app.world()
             .resource::<crate::Duel>()

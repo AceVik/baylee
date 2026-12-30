@@ -7,6 +7,16 @@ use super::*;
 #[derive(Component)]
 pub struct TrayScroll;
 
+/// The cards of the list in the order they are drawn, which is the order the
+/// keyboard walks them in.
+#[derive(Resource, Clone, Default, PartialEq, Eq, Debug)]
+pub struct TrayOrder {
+    /// The cards, the first row's first.
+    pub cards: Vec<ObjectId>,
+    /// How many stand beside each other in a line.
+    pub across: usize,
+}
+
 /// What the dialog was last drawn from.
 ///
 /// The **sixth** retained tree in this client and the fifth revision counter
@@ -47,6 +57,8 @@ pub struct TrayRevision {
     selected: Vec<ObjectId>,
     /// "None of them" was pressed once and is asked back.
     none_asked: bool,
+    /// A clock runs, whose seconds are written in place.
+    clocked: bool,
     /// Where the keyboard is standing, as `(position, count)`.
     ///
     /// [`baylee_client_core::Interaction::focus_position`] rather than `aim`
@@ -158,11 +170,7 @@ pub fn sync_tray(
     mode: Res<crate::face::FaceMode>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    (rows, mut carry, (syntax, prefs, input, drag, hands)): (
-        TrayRows,
-        ResMut<TrayCarry>,
-        TrayAside,
-    ),
+    (rows, mut carry, (syntax, input, drag, hands)): (TrayRows, ResMut<TrayCarry>, TrayAside),
 ) {
     let Ok(root) = tree.root.single() else {
         // No overlay yet. Nothing of ours can be standing either — a despawn
@@ -183,9 +191,12 @@ pub fn sync_tray(
         typing: duel.browser.is_typing(),
         sort: duel.browser.sort(),
         descending: duel.browser.descending(),
-        view: settings.zone_view,
+        view: super::tray::stand::view_mode(&duel.browser, &settings),
         builder: duel.browser.builder().cloned(),
+        peek: duel.browser.peek(),
+        spot: duel.browser.spot(),
     };
+    let clock = duel.clock.shown();
     let touch = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
     let pad = hands.is_some_and(|hands| hands.pad().is_some());
     let raw_syntax = syntax.is_some_and(|s| s.open);
@@ -244,6 +255,7 @@ pub fn sync_tray(
         && revision.hidden == hidden
         && revision.selected == selected
         && revision.none_asked == duel.none_is_asked()
+        && revision.clocked == clock.is_some()
         && revision.aim == aim
         && revision.arrangement.as_ref() == arrangement
         && revision.trigger_sheet == duel.trigger_sheet
@@ -267,6 +279,7 @@ pub fn sync_tray(
     // down the list. Preserve the viewport on selection and snapshot updates.
     let scroll_y = if revision.browser.sheet == browser.sheet
         && revision.browser.ticked == browser.ticked
+        && revision.browser.peek == browser.peek
         && revision.browser.filter.text() == browser.filter.text()
         && revision.browser.sort == browser.sort
         && revision.browser.descending == browser.descending
@@ -276,6 +289,7 @@ pub fn sync_tray(
     } else {
         0.0
     };
+    let rail_y = tree.rail.iter().next().map_or(0.0, |p| p.y);
     revision.stale = false;
     revision.browser = browser.clone();
     revision.seq = seq;
@@ -283,6 +297,7 @@ pub fn sync_tray(
     revision.often = duel.browser.often().to_vec();
     revision.selected.clone_from(&selected);
     revision.none_asked = duel.none_is_asked();
+    revision.clocked = clock.is_some();
     revision.aim = aim;
     revision.arrangement = arrangement.cloned();
     revision.trigger_sheet.clone_from(&duel.trigger_sheet);
@@ -368,7 +383,7 @@ pub fn sync_tray(
         phone: on_a_phone,
     });
     let size = triggers::Size::of(window * ui, ui, mode.step.factor());
-    let (place, maximised) = tray_placement(
+    let (place, maximised, dock) = tray_placement(
         duel.trigger_sheet.is_some().then_some(size),
         &duel.browser,
         duel.interaction.as_ref(),
@@ -384,43 +399,43 @@ pub fn sync_tray(
                 )
             }),
         ),
-        settings.zone_browser,
+        (duel.tray_stand, &settings),
     );
     // A controller goes to a row and presses it: no key says how.
-    let mut keys = prefs
-        .as_deref()
-        .filter(|_| !pad)
-        .map_or_default(|prefs| SaidKeys {
-            none_asked: false,
-            hint: keys_hint(prefs, lang),
-            none: none_keys(
-                prefs,
-                duel.browser.is_typing(),
-                duel.interaction
-                    .as_ref()
-                    .is_some_and(|it| it.pick_count() > 0),
-            ),
-        });
-    keys.none_asked = duel.none_is_asked();
+    let keys = SaidKeys {
+        hint: (!pad && !touch).then(|| keys_hint(lang)),
+        none_asked: duel.none_is_asked(),
+    };
+    let asked = super::tray::head::Asked::of(&duel, lang, &texts);
     let tray = spawn_tray(
         &mut commands,
-        lang,
-        &duel.browser,
-        view,
-        duel.interaction.as_ref(),
-        statics,
+        &Drawing {
+            lang,
+            browser: &duel.browser,
+            view,
+            interaction: duel.interaction.as_ref(),
+            asked: &asked,
+            statics,
+            assets: &assets,
+            fonts: &fonts,
+            faces: &faces,
+            lit: &lit,
+            facts: duel.pool_facts.as_deref(),
+            lists: duel.list_shelf.as_deref(),
+            keys: &keys,
+            look: Look {
+                place,
+                dock,
+                maximised,
+                mode: browser.view,
+                syntax_open,
+                edges: super::sheet_edges(window),
+                scroll: (scroll_y, rail_y),
+                clock,
+            },
+        },
         &mut textures,
-        &assets,
-        &fonts,
-        &faces,
         cards.as_mut(),
-        place,
-        maximised,
-        (settings.zone_view, syntax_open, super::sheet_edges(window)),
-        scroll_y,
-        &lit,
-        duel.pool_facts.as_deref(),
-        duel.list_shelf.as_deref(),
         duel.trigger_sheet.as_ref().map(|sheet| {
             let stand = triggers::Stand {
                 place,
@@ -433,7 +448,6 @@ pub fn sync_tray(
             };
             (sheet, stand)
         }),
-        &keys,
     );
     super::add_child_if_alive(&mut commands, root, tray);
 }

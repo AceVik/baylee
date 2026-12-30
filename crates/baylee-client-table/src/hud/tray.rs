@@ -54,36 +54,47 @@ use super::*;
 use crate::shellkit::phone;
 use crate::ui_button::UiButton;
 use baylee_client_core::browser::{BrowseRow, BrowseZone, Browser, Names, ViewMode, grid_across};
-use spawn::spawn_tray;
-pub(in crate::hud) use spawn::syntax_for_surface;
+pub(in crate::hud) use controls::syntax_for_surface;
+use spawn::{Drawing, Look, spawn_tray};
 
 mod arrange;
 pub mod bar;
 mod carry;
+mod chosen;
+mod controls;
 mod footer;
+mod head;
 mod keys;
 mod light;
 mod measures;
 mod place;
+mod rail;
 mod reveal;
 mod rows;
 mod spawn;
+pub mod spot;
+pub mod stand;
 mod sync;
 #[cfg(test)]
 mod tests;
 mod text;
+mod thumb;
 pub mod triggers;
 mod veil;
 
 pub use bar::{WaitingBar, breathe_the_bar, sync_the_bar};
 pub use carry::*;
+pub use chosen::TrayTaken;
+pub use footer::{TrayAll, TrayUndo, answers_now};
 pub use keys::*;
 #[allow(clippy::wildcard_imports)] // the dialog's own parts
 use light::*;
 #[allow(clippy::wildcard_imports)] // the dialog's own parts
 use measures::*;
 pub use place::*;
+pub use rail::{TrayPile, TrayRail};
 pub use reveal::*;
+pub use stand::Stand;
 pub use sync::*;
 #[allow(clippy::wildcard_imports)] // the dialog's own parts
 use text::*;
@@ -98,16 +109,23 @@ pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray/arrange.rs"),
     include_str!("tray/bar.rs"),
     include_str!("tray/carry.rs"),
+    include_str!("tray/chosen.rs"),
+    include_str!("tray/controls.rs"),
     include_str!("tray/footer.rs"),
+    include_str!("tray/head.rs"),
     include_str!("tray/keys.rs"),
     include_str!("tray/light.rs"),
     include_str!("tray/measures.rs"),
     include_str!("tray/place.rs"),
+    include_str!("tray/rail.rs"),
     include_str!("tray/reveal.rs"),
     include_str!("tray/rows.rs"),
     include_str!("tray/spawn.rs"),
+    include_str!("tray/spot.rs"),
+    include_str!("tray/stand.rs"),
     include_str!("tray/sync.rs"),
     include_str!("tray/text.rs"),
+    include_str!("tray/thumb.rs"),
     include_str!("tray/triggers.rs"),
     include_str!("tray/veil.rs"),
 );

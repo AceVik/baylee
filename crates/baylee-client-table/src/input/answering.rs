@@ -124,8 +124,7 @@ pub(super) fn take_none(duel: &mut Duel) -> bool {
 /// The answer a *confirm* key or button may send, which is not quite
 /// [`Interaction::confirm`].
 ///
-/// The first exception is the one [`browser_answer_keys`] closed a
-/// window over. [`Action::Confirm`] means "I am done here" *and* "pass
+/// The first exception: [`Action::Confirm`] means "I am done here" *and* "pass
 /// priority", so a player walking a turn forward presses it in a rhythm — and
 /// a combat declaration arrives inside that rhythm. The next press in it
 /// answered the question with `DeclareAttackers { attackers: [] }`: the attack
@@ -305,7 +304,7 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
     // The browser sits where it does because Esc walks the screen from the
     // top down and the sheet is a *standing* panel: the preview is over it
     // and is gone the moment the pointer moves, while the sheet stays until
-    // it is put away. Its filter box comes earlier still, in `browser_keys` —
+    // it is put away. Its filter box comes earlier still, in `zone_keys` —
     // a box that has the keyboard answers Escape itself.
     if fired.has(Action::Cancel) {
         if duel.recall.is_answering() {
