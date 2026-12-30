@@ -647,7 +647,8 @@ answers of its own, and draws the table they come to beside them.
    who is the archenemy and their life. Draft, Sealed and Chaos Draft open the
    draft's own page with that product chosen and the password kept. They stand
    as links at the end of the question's line, and on a phone, where that line
-   has no room, as tiles behind the types.
+   has no room, as tiles behind the types. The arrow keys choose along the types
+   but only walk along these three, and Enter follows the one it stands on.
 2. **With which decks?** A format, or decks of any. Several at once are chosen on
    the sheet of formats and ban lists. The format sets the starting life.
 3. **What is added?** The table modes, any number of them: Planechase, five

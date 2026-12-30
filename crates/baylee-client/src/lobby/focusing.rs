@@ -170,23 +170,25 @@ pub(super) fn keys_press(
 }
 
 /// A choice in one of the Create-table page's radio groups (the seats, the
-/// type), not a stepper's buttons (a phone's players, the clock).
+/// type), not a stepper's buttons (a phone's players, the clock), and no type
+/// that opens packs: that one leads to another page.
 fn radio(stop: &Stop, press: Option<&Press>) -> bool {
     use super::play::PlayPress;
+    let Some(Press::Play(press)) = press else {
+        return false;
+    };
     stop.table == super::orders::CREATE.name
-        && matches!(
-            press,
-            Some(Press::Play(
-                PlayPress::Players(_)
-                    | PlayPress::Kind(_)
-                    | PlayPress::Divide(_)
-                    | PlayPress::Decks(_)
-                    | PlayPress::LifePreset(_)
-                    | PlayPress::ClockPreset(_)
-                    | PlayPress::MulliganPreset(_)
-                    | PlayPress::LoopPolicy(_)
-            ))
-        )
+        && match press {
+            PlayPress::Kind(kind) => kind.row().packs.is_none(),
+            PlayPress::Players(_)
+            | PlayPress::Divide(_)
+            | PlayPress::Decks(_)
+            | PlayPress::LifePreset(_)
+            | PlayPress::ClockPreset(_)
+            | PlayPress::MulliganPreset(_)
+            | PlayPress::LoopPolicy(_) => true,
+            _ => false,
+        }
 }
 
 /// The field a focused control types into, if it is a field's box.

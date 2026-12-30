@@ -1122,6 +1122,64 @@ fn the_bell_rings_when_somebody_sits_down() {
     assert!(labels(&mut app).iter().any(|l| l == TABLE_FULL));
 }
 
+/// Presses and lets go of a key, and lets the screen follow it.
+fn key(app: &mut App, code: KeyCode, logical: Key) {
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(code);
+    app.world_mut()
+        .resource_mut::<Messages<KeyboardInput>>()
+        .write(pressed(code, logical));
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(code);
+    app.update();
+    app.update();
+}
+
+/// The stop that has the ring.
+fn stop(app: &mut App) -> Option<(&'static str, u16)> {
+    let focused = app
+        .world()
+        .resource::<bevy::input_focus::InputFocus>()
+        .get()?;
+    app.world()
+        .get::<crate::shellkit::focus::Stop>(focused)
+        .map(|s| (s.id, s.item))
+}
+
+/// Draft, Sealed and Chaos Draft are ways to another page: an arrow only
+/// walks along them, and Enter follows the one it stands on.
+#[test]
+fn the_ways_to_the_packs_are_followed_by_enter_alone() {
+    let mut app = headless();
+    stocked(&mut app);
+    window(&mut app, 1400.0, 900.0);
+    for _ in 0..3 {
+        app.update();
+    }
+    app.world_mut().resource_mut::<LobbyState>().play.every_kind = true;
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    app.update();
+    for _ in 0..12 {
+        if stop(&mut app).is_some_and(|s| s.0 == "packs") {
+            break;
+        }
+        key(&mut app, KeyCode::Tab, Key::Tab);
+    }
+    assert_eq!(stop(&mut app), Some(("packs", 0)));
+    key(&mut app, KeyCode::ArrowRight, Key::ArrowRight);
+    assert_eq!(stop(&mut app), Some(("packs", 1)));
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.play.sheet.is_some(), "the arrow left the page");
+    assert!(!state.draft.opened_page());
+    key(&mut app, KeyCode::Enter, Key::Enter);
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.play.sheet.is_none(), "Enter followed it");
+    assert!(state.draft.opened_page());
+}
+
 /// `KEYBOARD.md` W2 steps 3-6: in the Create-table sheet the arrows choose
 /// along a radio group (players, template), and Enter on a choice is
 /// Open table.
@@ -1137,20 +1195,6 @@ fn the_sheets_choices_are_chosen_by_the_arrows_and_enter_opens() {
     }
     press(&mut app, Press::Play(PlayPress::CreateTable));
     app.update();
-    let key = |app: &mut App, code: KeyCode, logical: Key| {
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(code);
-        app.world_mut()
-            .resource_mut::<Messages<KeyboardInput>>()
-            .write(pressed(code, logical));
-        app.update();
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .release(code);
-        app.update();
-        app.update();
-    };
     let draft = |app: &App| {
         app.world()
             .resource::<LobbyState>()
@@ -1158,17 +1202,6 @@ fn the_sheets_choices_are_chosen_by_the_arrows_and_enter_opens() {
             .sheet
             .as_ref()
             .map(|(d, _)| d.clone())
-    };
-    let stop = |app: &mut App| {
-        let focused = app
-            .world()
-            .resource::<bevy::input_focus::InputFocus>()
-            .get();
-        focused.and_then(|e| {
-            app.world()
-                .get::<crate::shellkit::focus::Stop>(e)
-                .map(|s| (s.id, s.item))
-        })
     };
     key(&mut app, KeyCode::Tab, Key::Tab);
     assert_eq!(stop(&mut app).map(|s| s.0), Some("password"));
