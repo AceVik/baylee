@@ -573,12 +573,16 @@ deed here, wherever the keyboard stands.
 | Turn the order round / the order the cards lie in | `Ctrl`/`Cmd` + `R` / `Ctrl`/`Cmd` + `0` |
 | Large, and back | `Ctrl`/`Cmd` + `↑`, or a double press on the head |
 | The statistics beside the list | `Ctrl`/`Cmd` + `I` |
+| Start comparing with the card under the cursor, add it while gathering, or remove it in the comparison | `Ctrl`/`Cmd` + `D` |
+| While gathering, name the card without taking it. With two or more side by side, take the card or show it large as in the list | `Enter` to name or take, `Space` to show |
+| Return to the list for another card, up to four at a desk and two on a phone | `+` |
+| In two lists, cross from the edge of one to the other | `←` / `→` |
 | Unfold the cards the question does not take | `Ctrl`/`Cmd` + `E` |
 | The assistant beside the list, where it can be asked; its field then has the keyboard, and `Enter` in it sends the question to it | `Ctrl`/`Cmd` + `J` |
 | Against the left, right or lower edge, and off it again | `Ctrl`/`Cmd` + `⇧` + `←` `→` `↓` (with words in the box, `←` `→` select there) |
 | Move a card of an order that is taken up; past the end of its pile it goes on into the next | the arrows |
 | A card that is carried back to where it was; until it lies somewhere no other key does anything | `Esc` |
-| Out of the field → the large card away → the card taken up put down → what stands beside the list away → the dialog aside | `Esc` |
+| Out of the field → end gathering or comparing → the large card away → the card taken up put down → what stands beside the list away → the dialog aside | `Esc` |
 
 **`Space` answers nothing here.** At the table it passes, in a rhythm a search
 arrives in the middle of, and a press meant for the table once threw a search
@@ -597,7 +601,7 @@ first table, and `docs/client.md` on it).
 
 A controller's directions go from control to control and *Accept* presses the
 one they stand on; *Send* sends, *Undo* takes the last change back, and *Back*
-puts the question aside and brings it back.
+ends a comparison first, then puts the question aside and brings it back.
 
 ## Mouse
 

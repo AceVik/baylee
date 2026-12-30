@@ -16,6 +16,7 @@ pub(super) fn spawn_controls(
     commands: &mut Commands,
     d: &Drawing<'_>,
     chips: Option<Entity>,
+    offers_compare: bool,
 ) -> Entity {
     let phone = FINGER.get().phone;
     let row = commands
@@ -65,13 +66,38 @@ pub(super) fn spawn_controls(
         }
         commands.entity(row).add_children(&sorting);
     }
-    let figures = spawn_figures_button(commands, d);
-    let helps: Vec<Entity> = super::helper::spawn_help_button(commands, d)
-        .into_iter()
-        .collect();
+    let mut tools = Vec::new();
+    if d.browser.two_piles().is_some() && !d.browser.compares() {
+        tools.push(tool(
+            commands,
+            d,
+            TrayAct::Sides,
+            '\u{f0db}',
+            Phrase::BrowseSides,
+            d.browser.sides().is_some(),
+        ));
+    }
+    if offers_compare {
+        let lit = d.browser.gathers() || d.browser.compares();
+        let tip = if lit {
+            Phrase::BrowseEndCompare
+        } else {
+            Phrase::BrowseCompare
+        };
+        tools.push(tool(commands, d, TrayAct::Compare, '\u{f24e}', tip, lit));
+    }
+    tools.extend(super::helper::spawn_help_button(commands, d));
+    tools.push(tool(
+        commands,
+        d,
+        TrayAct::Figures,
+        glyph::CHART,
+        Phrase::BuildTabStats,
+        d.browser.figures().is_some(),
+    ));
     if d.look.dock == Some(Dock::Bottom) {
         // Tiles are the one shape there is room for.
-        commands.entity(row).add_children(&helps).add_child(figures);
+        commands.entity(row).add_children(&tools);
         return row;
     }
     let views = commands
@@ -92,17 +118,19 @@ pub(super) fn spawn_controls(
         .map(|each| spawn_view(commands, d.fonts, each, each == d.look.mode))
         .collect();
     commands.entity(views).add_children(&segments);
-    commands
-        .entity(row)
-        .add_child(views)
-        .add_children(&helps)
-        .add_child(figures);
+    commands.entity(row).add_child(views).add_children(&tools);
     row
 }
 
-/// Opens the statistics beside the list; lit while they are open.
-fn spawn_figures_button(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
-    let open = d.browser.figures().is_some();
+/// A tool at the end of the row, lit while it is in use.
+fn tool(
+    commands: &mut Commands,
+    d: &Drawing<'_>,
+    act: TrayAct,
+    mark: char,
+    tip: Phrase,
+    open: bool,
+) -> Entity {
     let ground = if open {
         palette::DIALOG_LIT
     } else {
@@ -110,9 +138,9 @@ fn spawn_figures_button(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
     };
     commands
         .spawn((
-            TrayAct::Figures,
+            act,
             UiButton,
-            crate::hud::Hint(Phrase::BuildTabStats.text(d.lang).to_string()),
+            crate::hud::Hint(tip.text(d.lang).to_string()),
             Node {
                 width: px(tall(TRAY_CTRL_H)),
                 height: percent(100),
@@ -131,7 +159,7 @@ fn spawn_figures_button(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
             }),
             Feel::new(ground),
             children![(
-                Text::new(glyph::CHART.to_string()),
+                Text::new(mark.to_string()),
                 icon_tf(d.fonts, 11.0),
                 TextColor(if open {
                     palette::CANDLE

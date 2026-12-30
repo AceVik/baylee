@@ -383,6 +383,51 @@ fn a_dialog_covers_what_is_under_it() {
     assert!(met.contains(&second) && !met.contains(&under), "{met:?}");
 }
 
+#[test]
+fn the_ring_reaches_the_scales_the_cards_and_the_two_columns() {
+    use crate::hud::tray::TrayAct;
+    use baylee_core::ids::ObjectId;
+    let mut bench = bench(mulligan());
+    let panel = drawn(&mut bench, (300.0, 300.0), (400.0, 200.0), TrayPanel);
+    let card = drawn(
+        &mut bench,
+        (300.0, 320.0),
+        (100.0, 60.0),
+        (
+            TrayCard {
+                object: ObjectId::new(1, 0),
+            },
+            UiButton,
+            ChildOf(panel),
+        ),
+    );
+    let scales = drawn(
+        &mut bench,
+        (300.0, 250.0),
+        (40.0, 40.0),
+        (TrayAct::Compare, UiButton, ChildOf(panel)),
+    );
+    let sides = drawn(
+        &mut bench,
+        (240.0, 250.0),
+        (40.0, 40.0),
+        (TrayAct::Sides, UiButton, ChildOf(panel)),
+    );
+    bench.press(PadButton::TriggerLeft);
+    bench.press(PadButton::Down);
+    for (direction, expected) in [
+        (PadButton::Up, scales),
+        (PadButton::Left, sides),
+        (PadButton::Down, card),
+    ] {
+        bench.press(direction);
+        assert_eq!(bench.stands(), Some(expected));
+        bench.wait(8);
+        bench.press(PadButton::South);
+        assert_eq!(bench.heard(), [expected]);
+    }
+}
+
 /// A card of an order is taken up by Accept, moved by the directions and put
 /// down by Accept again, with the ring on it all the while.
 #[test]

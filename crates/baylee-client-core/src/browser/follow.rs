@@ -58,6 +58,7 @@ impl Browser {
             self.every_chip = false;
             self.figures = None;
             self.forget_helper();
+            self.end_compare();
             // Which tab the question itself asks for, before "every zone at
             // once", which is the answer for a question that spans them. It
             // also settles an ordering this used to lose: a reveal arrives as
@@ -67,6 +68,7 @@ impl Browser {
             self.tabs = self.locked.into_iter().collect();
             self.search.field.clear();
         } else if self.for_choice() {
+            self.end_compare();
             let ticked =
                 under_reveal.filter(|_| Self::asks_nothing_of_the_shown(view, interaction));
             if let Some(ticked) = ticked {
@@ -154,6 +156,7 @@ impl Browser {
     /// that ends and another that begins is two openings, which a length
     /// comparison would have merged into none.
     pub fn saw_reveal(&mut self, view: &PlayerView) {
+        self.compare_what_is_there(view);
         // Sorted, because *which* cards is the trigger and their order is
         // not: a scry re-sends the same cards rearranged, and a sheet the
         // player had closed would reopen itself under their hand halfway

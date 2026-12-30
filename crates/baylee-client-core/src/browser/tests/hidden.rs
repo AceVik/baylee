@@ -93,6 +93,12 @@ fn a_library_is_listed_only_when_it_is_asked_for() {
     assert!(listed.contains(&"Held Bear") && listed.contains(&"Turned Down"));
     let turned = rows.iter().find(|row| row.name == "Turned Down").unwrap();
     assert!(turned.secret.expect("a hidden card").face_down);
+    assert!(!browser.offers_compare(&view, None, rows.iter().map(|row| row.id)));
+    browser.toggle_compare();
+    for row in rows {
+        browser.compare_card(&view, row.id);
+    }
+    assert!(browser.compared().is_empty());
 }
 
 /// The switch takes them all back, and a panel that showed nothing else.
