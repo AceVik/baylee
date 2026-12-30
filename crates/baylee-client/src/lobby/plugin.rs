@@ -54,6 +54,7 @@ impl Plugin for LobbyPlugin {
         // The system runs short of memory during a game above all.
         app.add_systems(Update, thumbnails::let_go.after(thumbnails::load_art));
         app.add_systems(Update, central::sync_gateways);
+        app.add_systems(Update, play::create::last::keep.after(poll));
         app.add_systems(Update, lend_the_pool.after(poll));
         // `poll` also takes seats and opens duels, so it rests while a table
         // is open; what became of the end sheet's consent is heard there.

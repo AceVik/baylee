@@ -28,6 +28,7 @@ KindDraft = 드래프트
 KindDraftAbout = 먼저 카드를 고르고, 그 카드로 덱을 만듭니다.
 BaronLife = 남작의 생명점
 TruceSetting = 휴전 라운드
+CreateAgain = 지난번과 똑같이
 SeatsTaken = { $kind }: { $seats }석.
 SeatsForced = 이전 { $wished }석, 이 유형은 { $count }석
 LifeForced = { $kind }: 생명 { $wished }점 대신 { $life }점

@@ -75,6 +75,17 @@ pub(super) const TINY: Size = Size {
     pieces: 4,
 };
 
+/// A table in a list: its chairs alone, without the lines between them.
+pub(super) const MARK: Size = Size {
+    room: Vec2::new(66., 40.),
+    top: Vec2::new(42., 20.),
+    ring: Vec2::new(26., 14.),
+    seat: 9.,
+    line: 0.,
+    rim: 1.5,
+    pieces: 0,
+};
+
 /// Where chair `at` of `total` stands on the oval, from the middle: the
 /// player's own nearest, the others clockwise. A pair that shares its turns
 /// sits side by side.
@@ -418,6 +429,9 @@ impl Table<'_> {
     /// each opponent, and a fainter line between two others.
     fn lines(&self, commands: &mut Commands, table: Entity) {
         let total = self.sides.len();
+        if self.size.pieces == 0 {
+            return;
+        }
         let whole = |between, bent| Strand {
             between,
             part: [0., 1.],
@@ -550,11 +564,22 @@ fn emblem(kind: Kind) -> Option<char> {
 pub(super) fn small(commands: &mut Commands, kit: Kit, kind: Kind, size: &Size) -> Entity {
     let shown = kind.row().shown;
     let sides = kind.sides(shown, kind.divisions(shown).first().copied().unwrap_or(2));
+    table(commands, kit, kind, &sides, size)
+}
+
+/// A table of this type with a chair for each of `sides`, without words.
+pub(super) fn table(
+    commands: &mut Commands,
+    kit: Kit,
+    kind: Kind,
+    sides: &[u8],
+    size: &Size,
+) -> Entity {
     let table = Table {
         kit,
         size,
         kind,
-        sides: &sides,
+        sides,
         walks: false,
     };
     let room = table.room(commands);

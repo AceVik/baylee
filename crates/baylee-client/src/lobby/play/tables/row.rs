@@ -59,8 +59,9 @@ impl Summary {
             seats.clone()
         };
         let mut details = Vec::new();
-        if game.setup.two_headed_giant {
-            details.push(Phrase::TemplateGiant.text(lang).to_owned());
+        let kind = Kind::of_game(game);
+        if kind != Kind::FreeForAll {
+            details.push(kind.row().name.text(lang).to_owned());
         }
         details.extend(client_core::lobby::tablerules::table_words(lang, game));
         details.push(model::life_label(
@@ -74,7 +75,13 @@ impl Summary {
         if ai != 0 {
             details.push(Phrase::PlayAiCount.fill(lang, &[&ai.to_string()]));
         }
-        let rules = details.join(" · ");
+        let mut rules = details.join(" · ");
+        for row in client_core::lobby::play::MODES {
+            if game.setup.modes.has(row.mode) {
+                rules.push_str(" · ");
+                rules.push_str(row.name.text(lang));
+            }
+        }
         let mut hint = format!("{name}\n{} · {seats}", status.text(lang));
         if let Some(host) = host {
             hint.push_str(" · ");
@@ -145,6 +152,10 @@ pub(super) fn table_row(
     commands
         .entity(row)
         .insert(crate::lobby::hint::HoverHint(info.hint));
+    if kit.m.frame != ShellFrame::Compact {
+        let mark = create::marks::kind(commands, kit, game);
+        commands.entity(row).add_child(mark);
+    }
     let words = commands
         .spawn((
             Node {
@@ -178,6 +189,8 @@ pub(super) fn table_row(
         ))
         .id();
     commands.entity(heading).add_children(&[icon, title]);
+    let modes = create::marks::modes(commands, kit, game, 20., false);
+    commands.entity(heading).add_children(&modes);
     let detail = controls::label(commands, kit, &info.subtitle, kit.m.small, tokens::MUTED);
     commands.entity(words).add_children(&[heading, detail]);
     commands.entity(row).add_child(words);

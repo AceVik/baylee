@@ -760,6 +760,7 @@ fn lobby_fixtures(
         named.switch(TableMode::Planechase, modes.contains("planechase"));
         named.switch(TableMode::FiveLands, modes.contains("five_lands"));
         let hosts = baylee_client_core::lobby::gateway_info::Hosts::with_modes(named);
+        lobby.say_it_hosts(&hosts);
         lobby.lobby.set_hosts(hosts);
         said.push(format!("\"table_modes\":{}", quoted(modes)));
     }

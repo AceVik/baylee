@@ -488,6 +488,10 @@ fn draw(
         return;
     }
     if !ui.vault_open || shut.is_some() {
+        // On a phone it stands in the header's button, which a sheet covers.
+        if over_sheet && door.is_some() {
+            return;
+        }
         let said = shut
             .map_or(ChatPhrase::VaultOpen, super::standing::Trouble::phrase)
             .text(lang);

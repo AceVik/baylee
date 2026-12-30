@@ -9,6 +9,8 @@
 #[allow(clippy::wildcard_imports)] // the Play screen's own vocabulary
 use super::*;
 mod inputs;
+pub(in crate::lobby) mod last;
+pub(in crate::lobby) mod marks;
 pub(in crate::lobby) mod questions;
 pub(in crate::lobby) mod seats;
 pub(in crate::lobby) mod strip;
@@ -366,9 +368,13 @@ impl<'a> Page<'a> {
     /// The table in one sentence.
     fn sentence(&self, commands: &mut Commands, justify: Justify) -> Entity {
         let kit = self.kit;
+        // A number stays with its word where the sentence breaks.
+        let life = self.draft.life_words(kit.lang());
+        let said = self.draft.sentence(kit.lang());
+        let said = said.replace(&life, &life.replace(' ', "\u{a0}"));
         commands
             .spawn((
-                Text::new(self.draft.sentence(kit.lang())),
+                Text::new(said),
                 crate::hud::tf(kit.fonts, kit.m.text),
                 TextColor(tokens::INK),
                 TextLayout::new(justify, bevy::text::LineBreak::WordBoundary),
@@ -690,13 +696,32 @@ pub(super) fn create_sheet(
         },
         tokens::GOLD,
     );
+    // Quiet, side by side at the head's end: what fills the whole page.
+    let mut fills = Vec::new();
+    if !editing {
+        fills.extend(last::button(commands, kit, state, draft));
+    }
     let assistant = if create_assist::shown(state, editing) {
-        let button = create_assist::button(commands, kit);
-        header = header.trailing(button);
+        fills.push(create_assist::button(commands, kit));
         create_assist::open(state).then(|| create_assist::block(commands, state, metrics, kit))
     } else {
         None
     };
+    if !fills.is_empty() {
+        let row = commands
+            .spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(4.),
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .add_children(&fills)
+            .id();
+        header = header.trailing(row);
+    }
     let header = header.close(Press::Play(PlayPress::CloseSheet));
     let marker = (
         Scrollable(List::TableRules),
@@ -873,7 +898,9 @@ fn two_columns(
         .insert(baylee_client_kit::glass::ground_of(
             kit.look(),
             baylee_client_kit::glass::Density::Solid,
-        ));
+        ))
+        // What lies behind must not be read between these lines.
+        .insert(BackgroundColor(tokens::OPAQUE));
     surface
 }
 
@@ -1025,7 +1052,9 @@ fn hand_held(
         .insert(baylee_client_kit::glass::ground_of(
             kit.look(),
             baylee_client_kit::glass::Density::Solid,
-        ));
+        ))
+        // What lies behind must not be read between these lines.
+        .insert(BackgroundColor(tokens::OPAQUE));
     surface
 }
 

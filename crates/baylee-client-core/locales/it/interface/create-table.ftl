@@ -28,6 +28,7 @@ KindDraft = Draft
 KindDraftAbout = Scegli le carte, poi crea il mazzo.
 BaronLife = Punti vita del Barone
 TruceSetting = Turni di tregua
+CreateAgain = Come l’ultima volta
 SeatsTaken = { $kind }: { $seats } posti.
 SeatsForced = Prima { $wished }, questo tipo ne ha { $count }
 LifeForced = { $kind }: { $life } punti vita invece di { $wished }

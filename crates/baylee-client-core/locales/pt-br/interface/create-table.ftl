@@ -28,6 +28,7 @@ KindDraft = Draft
 KindDraftAbout = Escolha cartas e monte seu deck.
 BaronLife = Vida do Barão
 TruceSetting = Rodadas de trégua
+CreateAgain = Como da última vez
 SeatsTaken = { $kind }: { $seats } lugares.
 SeatsForced = Antes { $wished }; este tipo usa { $count }
 LifeForced = { $kind }: { $life } de vida em vez de { $wished }

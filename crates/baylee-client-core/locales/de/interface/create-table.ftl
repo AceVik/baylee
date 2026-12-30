@@ -28,6 +28,7 @@ KindDraft = Draft
 KindDraftAbout = Karten wählen, daraus ein Deck bauen.
 BaronLife = Leben des Barons
 TruceSetting = Runden Waffenruhe
+CreateAgain = Wie letztes Mal
 SeatsTaken = { $kind }: { $seats } Plätze.
 SeatsForced = Vorher { $wished }, dieser Typ hat { $count }
 LifeForced = { $kind }: { $life } statt { $wished } Leben

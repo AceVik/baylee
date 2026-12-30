@@ -28,6 +28,7 @@ KindDraft = Драфт
 KindDraftAbout = Берёте карты и собираете колоду.
 BaronLife = Жизни Барона
 TruceSetting = Раундов перемирия
+CreateAgain = Как в прошлый раз
 SeatsTaken = { $kind }: мест { $seats }.
 SeatsForced = Было { $wished }, для этого типа { $count }
 LifeForced = { $kind }: жизней { $life } вместо { $wished }

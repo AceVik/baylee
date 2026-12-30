@@ -172,6 +172,20 @@ impl KindRow {
 }
 
 impl Kind {
+    /// Every type, in the page's order.
+    pub const ALL: [Self; KINDS.len()] = [
+        Self::FreeForAll,
+        Self::Teams,
+        Self::Giant,
+        Self::Star,
+        Self::Traitor,
+        Self::Hidden,
+        Self::Emperor,
+        Self::Archenemy,
+        Self::Sealed,
+        Self::Draft,
+    ];
+
     /// The type a room plays: what it names, or what its old flag and its
     /// teams (`divided`) say.
     #[must_use]

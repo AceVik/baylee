@@ -88,6 +88,9 @@ BaronLife = The Baron’s life
 # A Traitor table's own setting: for how many rounds nobody may attack the Baron's side.
 TruceSetting = Rounds of truce
 
+# In the head of the Create-table page: brings back everything the last table had, but its name.
+CreateAgain = Same as last time
+
 # Why another number of seats cannot be chosen: `$seats` a number, or two with a dash.
 # Arguments: kind, seats
 SeatsTaken = { $kind } takes { $seats } seats.

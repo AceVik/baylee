@@ -12,6 +12,41 @@ pub(crate) mod testing;
 #[cfg(test)]
 mod tests;
 
+/// What is played here, in the sentence it was made with, and a picture for
+/// each mode.
+fn table_said(commands: &mut Commands, kit: Kit, game: &GameSummary) -> Entity {
+    let said = client_core::lobby::play::table_sentence(kit.lang(), game);
+    let words = commands
+        .spawn((
+            Text::new(said.clone()),
+            crate::hud::tf(kit.fonts, kit.m.small),
+            TextColor(tokens::MUTED),
+            TextLayout::no_wrap(),
+            ElideText::new(&said),
+            Node {
+                flex_shrink: 1.0,
+                min_width: px(0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let marks = crate::lobby::play::create::marks::modes(commands, kit, game, 20.0, true);
+    commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(6.0),
+                min_width: px(0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&marks)
+        .add_child(words)
+        .id()
+}
+
 /// The table's name: as wide as it is long, at most `most`, and shortened to
 /// what it is given.
 fn table_name(commands: &mut Commands, kit: Kit, name: &str, size: f32, most: Val) -> Entity {
@@ -258,22 +293,33 @@ pub(in crate::lobby) fn draw(
     } else {
         kit.m.head
     };
-    let most = if wide { percent(24) } else { Val::Auto };
-    let heading = table_name(commands, kit, name, size, most);
+    let most = if wide { percent(44) } else { Val::Auto };
+    let named = table_name(commands, kit, name, size, Val::Auto);
+    let heading = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 1.0,
+                min_width: px(0),
+                max_width: most,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(named)
+        .id();
+    let said = table_said(commands, kit, game);
+    commands.entity(heading).add_child(said);
     if !kit.m.touch() && !game.name.is_empty() {
-        commands.entity(heading).insert((
+        commands.entity(named).insert((
             bevy::picking::hover::PickingInteraction::default(),
             Pickable::default(),
         ));
-        controls::attach_tooltip(commands, heading, kit, name);
+        controls::attach_tooltip(commands, named, kit, name);
     }
     crate::lobby::orders::stop(commands, back, &crate::lobby::orders::ROOM, "back");
     commands.entity(title).add_children(&[back, heading]);
     if !phone {
-        if let Some(format) = client_core::lobby::tablerules::table_words(lang, game) {
-            let b = crate::lobby::parts::badge(commands, kit, &format, tokens::ACCENT);
-            commands.entity(title).add_child(b);
-        }
         if game.locked {
             let b = crate::lobby::parts::badge_with(
                 commands,

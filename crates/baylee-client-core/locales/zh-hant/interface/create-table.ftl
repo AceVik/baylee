@@ -28,6 +28,7 @@ KindDraft = 輪抽
 KindDraftAbout = 先選牌，再用選到的牌組套牌。
 BaronLife = 男爵的生命
 TruceSetting = 停戰輪數
+CreateAgain = 和上次一樣
 SeatsTaken = { $kind }：{ $seats } 個座位。
 SeatsForced = 原為 { $wished } 個，此類型為 { $count } 個
 LifeForced = { $kind }：{ $life } 點生命，而非 { $wished } 點

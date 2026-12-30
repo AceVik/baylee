@@ -269,7 +269,8 @@ pub(super) fn tools(
         (room.chips.max(m.foot), false),
     );
     let chips = row(commands, paper, m, room.chips);
-    for (i, chip) in Chip::ALL.into_iter().enumerate() {
+    let offered = Chip::offered(state.lobby.games(), state.play.filter);
+    for (i, chip) in offered.into_iter().enumerate() {
         word(
             commands,
             kit,

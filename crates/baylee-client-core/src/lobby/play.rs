@@ -5,14 +5,16 @@
 
 mod draft;
 pub mod kinds;
+mod last;
 
 pub use draft::{Decks, TableDraft, Wished, against};
-pub use kinds::Kind;
+pub use kinds::{Kind, MODES};
+pub use last::LastTable;
 
 use super::gateway_info::Hosts;
 use super::{GameMode, GameSummary, Lobby, LobbyRequest, SeatKind};
 use crate::i18n::{Lang, Phrase};
-use baylee_core::preset::{RoomSeatSetup, RoomSetup, TableFormat};
+use baylee_core::preset::{RoomSeatSetup, RoomSetup, TableFormat, TableMode};
 use serde::Deserialize;
 
 /// One clock a room may be opened at, as `GET /auth/config` lists them.
@@ -251,6 +253,10 @@ pub struct TableFilter {
     pub commander: bool,
     /// Only two-chair tables.
     pub duel: bool,
+    /// Only tables of these types, by [`Kind`]'s place; none on, of any.
+    pub kinds: [bool; kinds::KINDS.len()],
+    /// Only tables with every one of these modes, by [`MODES`]'s place.
+    pub modes: [bool; MODES.len()],
 }
 
 /// One chip of [`TableFilter`].
@@ -266,10 +272,14 @@ pub enum Chip {
     Commander,
     /// [`TableFilter::duel`].
     Duel,
+    /// One of [`TableFilter::kinds`].
+    Kind(Kind),
+    /// One of [`TableFilter::modes`].
+    Mode(TableMode),
 }
 
 impl Chip {
-    /// Every chip, in the row's order.
+    /// The chips that always stand there, in the row's order.
     pub const ALL: [Self; 5] = [
         Self::OpenSeats,
         Self::NoPassword,
@@ -287,7 +297,34 @@ impl Chip {
             Self::HideAiOnly => Phrase::PlayHideAiOnly,
             Self::Commander => Phrase::FormatCommander,
             Self::Duel => Phrase::PlayDuel,
+            Self::Kind(kind) => kind.row().name,
+            Self::Mode(mode) => MODES[mode as usize].name,
         }
+    }
+
+    /// The row over `games`: the chips that always stand there, then a type
+    /// and a mode for as long as one of the tables has it. Where everybody
+    /// plays for themselves at every table there is no type to choose.
+    #[must_use]
+    pub fn offered(games: &[GameSummary], filter: TableFilter) -> Vec<Self> {
+        let types = Kind::ALL.map(|kind| {
+            filter.kinds[kind as usize] || games.iter().any(|game| Kind::of_game(game) == kind)
+        });
+        let several = Kind::ALL
+            .iter()
+            .any(|kind| *kind != Kind::FreeForAll && types[*kind as usize]);
+        let kinds = Kind::ALL
+            .into_iter()
+            .filter(|kind| several && types[*kind as usize])
+            .map(Self::Kind);
+        let modes = TableMode::ALL.into_iter().filter(|mode| {
+            filter.modes[*mode as usize] || games.iter().any(|game| game.setup.modes.has(*mode))
+        });
+        Self::ALL
+            .into_iter()
+            .chain(kinds)
+            .chain(modes.map(Self::Mode))
+            .collect()
     }
 }
 
@@ -301,6 +338,8 @@ impl TableFilter {
             Chip::HideAiOnly => self.hide_ai_only,
             Chip::Commander => self.commander,
             Chip::Duel => self.duel,
+            Chip::Kind(kind) => self.kinds[kind as usize],
+            Chip::Mode(mode) => self.modes[mode as usize],
         }
     }
 
@@ -312,6 +351,8 @@ impl TableFilter {
             Chip::HideAiOnly => &mut self.hide_ai_only,
             Chip::Commander => &mut self.commander,
             Chip::Duel => &mut self.duel,
+            Chip::Kind(kind) => &mut self.kinds[kind as usize],
+            Chip::Mode(mode) => &mut self.modes[mode as usize],
         };
         *flag = !*flag;
     }
@@ -334,6 +375,10 @@ impl TableFilter {
             && (!self.commander
                 || (table_format(game).is_some() && super::tablerules::admits(game, "commander")))
             && (!self.duel || game.seats.len() == 2)
+            && (!self.kinds.contains(&true) || self.kinds[Kind::of_game(game) as usize])
+            && TableMode::ALL
+                .into_iter()
+                .all(|mode| !self.modes[mode as usize] || game.setup.modes.has(mode))
     }
 }
 
@@ -814,6 +859,24 @@ impl Lobby {
         }
         None
     }
+}
+
+impl Kind {
+    /// What a listed or waiting table plays.
+    #[must_use]
+    pub fn of_game(game: &GameSummary) -> Self {
+        Self::of_room(&game.setup, teams_of(game) > 1)
+    }
+}
+
+/// A listed or waiting table in the sentence the Create-table page says of
+/// it.
+#[must_use]
+pub fn table_sentence(lang: Lang, game: &GameSummary) -> String {
+    let teams = teams_of(game);
+    let draft = TableDraft::of_room(&game.setup, game.seats.len(), teams, game.rules.pick());
+    let decks = super::tablerules::table_words(lang, game);
+    draft.said(lang, decks)
 }
 
 /// How many teams of two or more a room is divided into.

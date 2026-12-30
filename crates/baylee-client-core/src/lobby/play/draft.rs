@@ -473,7 +473,13 @@ impl TableDraft {
     /// 40 life, with Planechase."
     #[must_use]
     pub fn sentence(&self, lang: Lang) -> String {
-        let decks = self.said_decks(lang);
+        self.said(lang, None)
+    }
+
+    /// [`Self::sentence`], with `decks` for what the draft cannot know: the
+    /// format of the deck a waiting table's host has brought.
+    pub(super) fn said(&self, lang: Lang, decks: Option<String>) -> String {
+        let decks = decks.unwrap_or_else(|| self.said_decks(lang));
         let players = self.players.to_string();
         let who = self.who(lang);
         let life = self.life_words(lang);

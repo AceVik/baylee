@@ -324,6 +324,14 @@ pub struct ClientSettings {
     /// request, and again when Central names another provider. Empty: never.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub assistant_told: String,
+    /// The table this device opened last, for "same as last time" on the
+    /// Create-table page: its rules, without its name or its password.
+    #[serde(
+        default,
+        deserialize_with = "baylee_client_core::graphics::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub last_table: Option<baylee_client_core::lobby::play::LastTable>,
     /// The day this device last wished somebody a happy new year
     /// (`client_core::season::greeting`), so that it does so once a day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -397,6 +405,7 @@ impl Default for ClientSettings {
             ranked_last_format: std::collections::BTreeMap::new(),
             manage_visits: std::collections::BTreeMap::new(),
             assistant_told: String::new(),
+            last_table: None,
             new_year_greeted: None,
             mana_payment: baylee_client_core::tableview::ManaPayment::default(),
             controls: baylee_client_core::controls::Controls::default(),

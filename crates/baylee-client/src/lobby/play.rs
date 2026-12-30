@@ -60,6 +60,8 @@ pub(crate) struct PlayUi {
     pub(crate) sheet_opener: Option<crate::shellkit::focus::Stop>,
     /// Whether that page shows its details in rows.
     pub(crate) details: bool,
+    /// The table this device opened last (`create::last`).
+    pub(crate) last_table: Option<model::LastTable>,
     /// Whether a phone shows the table's name and password as fields.
     pub(crate) naming: bool,
     /// Pictures only: every type stands on the page, those no host opens too.
@@ -103,6 +105,7 @@ impl Default for PlayUi {
             sheet: None,
             sheet_opener: None,
             details: false,
+            last_table: None,
             naming: false,
             #[cfg(feature = "dev-control")]
             every_kind: false,
@@ -191,6 +194,8 @@ pub(crate) enum PlayPress {
     Details,
     /// The page: the assistant's prompt, shown or not.
     Assistant,
+    /// The table opened last, with everything it had but its name.
+    Again,
     /// Opens the table's name and password on a phone, and folds them again.
     Naming,
     /// Five more or five fewer starting life for the Baron.
@@ -891,7 +896,12 @@ pub(super) fn submit_sheet(state: &mut LobbyState, mailbox: &Mailbox) {
         state.room_setup_seat = None;
         state.room_card_edit = None;
         state.room_deck_seat = None;
-        state.lobby.open_table(&draft)
+        let request = state.lobby.open_table(&draft);
+        if request.is_some() {
+            let last = model::LastTable::of(&draft, &state.lobby.clocks());
+            state.play.last_table = Some(last);
+        }
+        request
     };
     if request.is_none() {
         state.play.sheet = Some((draft, editing));
@@ -1122,6 +1132,15 @@ impl PlayPress {
                     // They unfold at the end of what scrolls.
                     scrolled.set(List::TableRules, 10_000.);
                 }
+            }
+            PlayPress::Again => {
+                if let Some(last) = &state.play.last_table {
+                    let draft = state.lobby.like_last(last);
+                    if let Some((now, false)) = state.play.sheet.as_mut() {
+                        *now = draft;
+                    }
+                }
+                values::write_all(state);
             }
             PlayPress::Naming => {
                 state.play.naming = !state.play.naming;

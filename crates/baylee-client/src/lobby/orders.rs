@@ -258,6 +258,7 @@ pub(crate) const ROOM: TabOrder = TabOrder {
 pub(crate) const CREATE: TabOrder = TabOrder {
     name: "create-table",
     stops: &[
+        "again",
         "assist-open",
         "naming",
         "name",

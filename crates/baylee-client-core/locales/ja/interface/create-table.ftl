@@ -28,6 +28,7 @@ KindDraft = ドラフト
 KindDraftAbout = カードを選んで、それでデッキを組みます。
 BaronLife = 男爵のライフ
 TruceSetting = 休戦ラウンド数
+CreateAgain = 前回と同じ
 SeatsTaken = { $kind }は{ $seats }席です。
 SeatsForced = 元は{ $wished }席、この形式は{ $count }席
 LifeForced = { $kind }：ライフ{ $wished }点ではなく{ $life }点
