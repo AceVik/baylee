@@ -201,6 +201,24 @@ fn a_new_tables_rules_follow_its_setup() {
     assert_eq!(lobby.take_pending_setup(), None);
 }
 
+/// The gateway refused the new table: the room the player hosts already, or
+/// opens next, is not changed to its rules.
+#[test]
+fn a_refused_table_leaves_no_rules_for_another_room() {
+    let mut lobby = seated_lobby();
+    let mut draft = TableDraft::with_decks("modern");
+    draft.play(Kind::Teams);
+    assert!(lobby.open_table(&draft).is_some());
+    lobby.apply(LobbyEvent::Failed("no".into()));
+    let room = hosting(&open());
+    lobby.games = room.games;
+    lobby.awaiting = room.awaiting;
+    lobby.sync_room_edit();
+    lobby.busy = false;
+    assert_eq!(lobby.take_pending_setup(), None);
+    assert!(!lobby.room_dirty());
+}
+
 #[test]
 fn the_rooms_sheet_begins_at_its_rules_and_sends_only_a_change() {
     let mut lobby = hosting(&json!({"terms": {
@@ -366,7 +384,7 @@ fn a_type_and_a_mode_are_offered_only_where_the_gateway_names_them() {
 #[test]
 fn a_traitors_settings_go_to_the_room_and_come_back() {
     let mut draft = TableDraft::of(Kind::Traitor);
-    assert_eq!((draft.life, draft.baron_life(), draft.truce), (20, 40, 3));
+    assert_eq!((draft.life, draft.baron_life(), draft.truce), (40, 80, 3));
     for (baron, truce) in [(None, 3), (Some(75), 0)] {
         draft.baron = baron;
         draft.truce = truce;

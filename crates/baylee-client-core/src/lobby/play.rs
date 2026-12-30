@@ -709,9 +709,7 @@ impl Lobby {
         let name = self.field(super::Field::RoomName).trim().to_string();
         let request = self.open_room(GameMode::Open, draft.players, name)?;
         let setup = draft.setup();
-        if setup != RoomSetup::default() {
-            self.pending_setup = Some(setup);
-        }
+        self.pending_setup = (setup != RoomSetup::default()).then_some(setup);
         self.pending_rules =
             (draft.rules != baylee_cardtext::RulesPick::default()).then(|| draft.rules.clone());
         self.pending_sides = if draft.kind == Kind::Teams {
@@ -948,6 +946,7 @@ mod tests {
 
     use super::*;
     use crate::lobby::GameSeat;
+    use baylee_core::preset::LoopPolicy;
 
     fn table(name: &str, chairs: &[(SeatKind, bool, bool, &str)], locked: bool) -> GameSummary {
         GameSummary {

@@ -607,7 +607,9 @@ mod tests {
         assert!(draft.setup().modes.is_none());
         draft.play(Kind::FreeForAll);
         assert!(draft.adds(TableMode::Planechase), "still switched on");
-        draft.only(|mode| mode == TableMode::FiveLands);
+        let mut lands = TableModes::default();
+        lands.switch(TableMode::FiveLands, true);
+        draft.only(&Hosts::with_modes(lands));
         assert!(!draft.adds(TableMode::Planechase) && draft.adds(TableMode::FiveLands));
     }
 
