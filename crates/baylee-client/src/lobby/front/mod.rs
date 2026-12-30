@@ -1287,8 +1287,10 @@ pub(super) fn front_door(
     let logo_width = logo_width(kit.m, height, full);
     let brand = door::front_logo(commands, state, logo, logo_width);
     // On a phone the logo and four controls of a finger's size, one of them the
-    // language with its flag, stand at the left of the panel.
-    let left_pane = (kit.m.control * 5.0).max(logo_width + 8.0);
+    // language with its flag, stand at the left of the panel, the controls in
+    // one row (`door::header_controls`).
+    let four = kit.m.control * 5.0 + 3.0 * kit.m.scaled(6.0);
+    let left_pane = four.max(logo_width + 8.0);
     let room = if phone {
         Vec2::new(view.x - 2.0 * kit.m.body - left_pane - kit.m.gap, height)
     } else {

@@ -112,7 +112,8 @@ pub(in crate::lobby) fn face(
 /// developer's own world and a refusal take, and the search.
 fn over_the_cards(state: &LobbyState, kit: Kit, apart: bool) -> f32 {
     let row = kit.m.scaled(6.0);
-    let mut over = kit.m.hit + 2.0 * row;
+    // The largest title stands a little higher than a finger's size.
+    let mut over = kit.m.hit + 2.0 * row + kit.m.scaled(3.0);
     if apart {
         over += kit.m.hit + row;
     }
