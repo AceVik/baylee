@@ -147,7 +147,8 @@ impl ZoneHelp {
 
 /// Whether advice may be given at this table: every other seat is played by
 /// the house, and nobody's rank is at stake. The rule is this client's own,
-/// for Central has no eyes on a game (`docs/assistant.md`).
+/// for Central has no eyes on a game (`docs/client.md`
+/// §"The assistant beside the list").
 #[must_use]
 pub fn advice(duel: &Duel) -> bool {
     let (Some(view), Some(statics)) = (duel.view.as_ref(), duel.statics.as_ref()) else {

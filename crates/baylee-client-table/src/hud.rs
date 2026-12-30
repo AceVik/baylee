@@ -413,20 +413,9 @@ pub struct TrayTab {
     pub zone: Option<baylee_client_core::browser::BrowseZone>,
 }
 
-/// The browser's minimise button: the sheet goes down into the tray.
-///
-/// It was `TrayMinimise` and drew a `✕` until the owner reversed the meaning on
-/// 19.09.2026 — *"Er wird aber nicht mehr geschlossen sondern in den Tray
-/// minimiert"*. The state it writes has not changed at all: [`Browser::close`]
-/// has always kept the ticks, the filter and the placement. What changed is
-/// that something now says so, which is [`ledge::tray`]'s whole argument.
-///
-/// It is drawn only on a sheet the player opened by hand, exactly as the
-/// resize corner beside it already was. On a sheet a *question* opened it
-/// fired, `Browser::follow` re-opened the sheet on the next frame, and the
-/// button was indistinguishable from an unwired one.
-///
-/// [`Browser::close`]: baylee_client_core::browser::Browser::close
+/// The dialog's rightmost button: it puts a question aside behind its bar, and
+/// shuts what the player opened to look at. Nothing chosen is lost by either
+/// (`docs/client.md` §"While a question waits").
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayMinimise;
 
@@ -844,10 +833,9 @@ enum SheetOwner {
     Shut,
     /// The player, who opened it and may move it, resize it and put it away.
     ByHand,
-    /// A question, which owns it until it is answered. The two window buttons
-    /// and the resize corner are not drawn for it — a sheet that changed
-    /// hands without this in the gate would keep controls that fire and
-    /// change nothing.
+    /// A question, which owns it until it is answered: the dialog has a foot
+    /// then, and is put aside instead of shut. One that changed hands without
+    /// this in the gate would keep the other's controls.
     ForChoice,
 }
 

@@ -63,12 +63,17 @@ fn taken_beside(d: &Drawing<'_>) -> f32 {
     let the_box = if folds_to_a_lens(d) {
         crate::shellkit::phone::CONTROL
     } else if phone {
-        170.0
+        crate::shellkit::phone::units(150.0)
     } else {
         340.0
     };
     let order = crate::hud::text_width(d.browser.sort().label().text(d.lang), 11.0, true);
-    the_box + order + if phone { 280.0 } else { 290.0 }
+    let rest = if phone {
+        crate::shellkit::phone::units(270.0)
+    } else {
+        290.0
+    };
+    the_box + order + rest
 }
 
 /// Whether the search box is its lens alone: on a phone, beside the chips,

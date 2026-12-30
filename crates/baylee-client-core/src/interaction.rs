@@ -1738,8 +1738,8 @@ impl Interaction {
     /// A counted stack takes clicks the way a card takes one: each click
     /// picks the next member that has not been picked, and once none is left
     /// the click takes the last one back — which on a stack of one is exactly
-    /// the toggle it always was. There is no count stepper anywhere in the
-    /// client, and this is why there needs not to be.
+    /// the toggle it always was. The zone dialog's stacks have a stepper
+    /// beside this; the table's have only the click.
     ///
     /// Which four of the forty Soldiers is the engine's question, not the
     /// player's: they are identical, so the only thing a player can mean by

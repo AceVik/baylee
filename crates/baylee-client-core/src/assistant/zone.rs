@@ -173,7 +173,7 @@ impl<'a> Cards<'a> {
     }
 }
 
-impl<'a> Table<'a> {
+impl Table<'_> {
     /// What the game asks, in the ask's one word.
     #[must_use]
     pub fn question(self) -> Question {
@@ -245,7 +245,8 @@ impl<'a> Table<'a> {
     }
 
     /// What is asked about a choice: the offer, the own hand and the board
-    /// come along. Only where no other person plays (`docs/assistant.md`).
+    /// come along. Only where no other person plays (`docs/client.md`
+    /// §"The assistant beside the list").
     #[must_use]
     pub fn advise(self, prompt: &str) -> Asked {
         let mut cards = Cards::of(self);
@@ -443,12 +444,12 @@ const fn of_prompt(prompt: &ChoicePrompt) -> Question {
         ChoicePrompt::SearchLibrary | ChoicePrompt::Wish => Question::Search,
         ChoicePrompt::LookAtHand | ChoicePrompt::LookAtLibrary => Question::Take,
         ChoicePrompt::RevealDiscard => Question::Discard,
-        ChoicePrompt::Delve { .. }
-        | ChoicePrompt::CostSacrifice { .. }
-        | ChoicePrompt::CostDiscard { .. }
-        | ChoicePrompt::CostTap { .. }
-        | ChoicePrompt::CostReturn { .. }
-        | ChoicePrompt::CostExile { .. } => Question::Pay,
+        ChoicePrompt::Delve
+        | ChoicePrompt::CostSacrifice
+        | ChoicePrompt::CostDiscard
+        | ChoicePrompt::CostTap
+        | ChoicePrompt::CostReturn
+        | ChoicePrompt::CostExile => Question::Pay,
         ChoicePrompt::SacrificeFor { .. } => Question::Sacrifice,
         ChoicePrompt::PutBackOnTop => Question::Arrange,
         ChoicePrompt::EntryOrder => Question::Order,

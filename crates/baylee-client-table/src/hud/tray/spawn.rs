@@ -198,20 +198,12 @@ pub(super) fn spawn_tray(
         commands.entity(body).add_child(rail);
     }
     commands.entity(body).add_child(column);
-    if d.browser.figures().is_some() && !d.compact() {
-        let figures = super::figures::spawn_figures(commands, d, names);
+    if let Some(aside) = spawn_aside(commands, d, names) {
         // Beside the list, or over it.
         let over = d.frame().beside == Beside::Over;
         commands
             .entity(if over { column } else { body })
-            .add_child(figures);
-    }
-    if let Some(door) = d.browser.helper().filter(|_| !d.compact()) {
-        let helper = super::helper::spawn_helper(commands, d, door);
-        let over = d.frame().beside == Beside::Over;
-        commands
-            .entity(if over { column } else { body })
-            .add_child(helper);
+            .add_child(aside);
     }
     commands.entity(panel).add_children(&[head, body]);
     let mut stores = Stores {
@@ -223,6 +215,18 @@ pub(super) fn spawn_tray(
         commands.entity(frame).add_children(&over);
     }
     frame
+}
+
+/// The statistics or the assistant, whichever is open.
+fn spawn_aside(commands: &mut Commands, d: &Drawing<'_>, names: Names<'_>) -> Option<Entity> {
+    if d.compact() {
+        return None;
+    }
+    if d.browser.figures().is_some() {
+        return Some(super::figures::spawn_figures(commands, d, names));
+    }
+    let door = d.browser.helper()?;
+    Some(super::helper::spawn_helper(commands, d, door))
 }
 
 /// What the answer is given with, under the list or, on a phone, beside it:

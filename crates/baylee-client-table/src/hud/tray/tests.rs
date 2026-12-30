@@ -1234,8 +1234,7 @@ fn spawn_as(
         let offered = app
             .world()
             .get_resource::<crate::zonehelp::ZoneHelp>()
-            .map(|help| help.offered.clone())
-            .unwrap_or_default();
+            .map_or_default(|help| help.offered.clone());
         let (advice, help_held) = super::helper::told(duel, &offered);
         let mut commands = Commands::new(&mut queue, app.world());
         spawn_tray(

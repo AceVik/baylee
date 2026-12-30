@@ -55,7 +55,7 @@ impl Frame {
     /// The answers, while a question stands.
     pub const FOOT: f32 = 44.0;
     /// The rail with names.
-    pub const RAIL: f32 = 176.0;
+    pub const RAIL: f32 = 192.0;
     /// The rail with marks.
     pub const RAIL_MARKS: f32 = 44.0;
     /// The slot beside the list.

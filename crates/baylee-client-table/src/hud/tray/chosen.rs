@@ -108,7 +108,16 @@ pub(super) fn spawn_chosen(
             Pickable::IGNORE,
         ))
         .id();
-    let words_w = 150.0_f32.min(d.frame().list * 0.4);
+    let (said, missing) = tally(d, it);
+    // As wide as what it says; a long one takes room from the cards, which
+    // can stand closer.
+    let wide = |words: &str| crate::hud::text_width(words, 12.0, true) + 6.0;
+    let words_w = missing
+        .as_deref()
+        .map_or(0.0, wide)
+        .max(wide(&said))
+        .max(150.0)
+        .min(d.frame().list * 0.5);
     let room = d.frame().list - 2.0 * TRAY_SIDE - 12.0 - words_w;
     let row = commands
         .spawn((
@@ -149,7 +158,6 @@ pub(super) fn spawn_chosen(
         });
         commands.entity(row).add_child(who);
     }
-    let (said, missing) = tally(d, it);
     let words = commands
         .spawn((
             Node {

@@ -265,6 +265,17 @@ fn spawn_box(commands: &mut Commands, d: &Drawing<'_>, folded: bool) -> Entity {
         commands.entity(field).add_child(lens);
         return field;
     }
+    let tools = spawn_tools(commands, d);
+    commands
+        .entity(field)
+        .add_child(lens)
+        .add_children(&words)
+        .add_children(&tools);
+    field
+}
+
+/// What stands at the box's end: its help, and the builder of filters.
+fn spawn_tools(commands: &mut Commands, d: &Drawing<'_>) -> [Entity; 2] {
     // Both stand in the box, because both are about what it holds, and stay
     // lit while what they open is open.
     let help = spawn_in_box(
@@ -283,10 +294,15 @@ fn spawn_box(commands: &mut Commands, d: &Drawing<'_>, folded: bool) -> Entity {
         .entry::<Node>()
         // At the far end, so that typing never walks them along.
         .and_modify(|mut node| node.margin = UiRect::left(Val::Auto));
-    let gear = spawn_in_box(commands, d.fonts, glyph::GEAR, browser.builder().is_some());
+    let gear = spawn_in_box(
+        commands,
+        d.fonts,
+        glyph::GEAR,
+        d.browser.builder().is_some(),
+    );
     commands.entity(gear).insert(TrayGear);
-    let active = browser.builder().map_or_else(
-        || crate::filterui::query_active_count(browser.filter()),
+    let active = d.browser.builder().map_or_else(
+        || crate::filterui::query_active_count(d.browser.filter()),
         crate::filterui::active_count,
     );
     if let Some(badge) =
@@ -298,12 +314,7 @@ fn spawn_box(commands: &mut Commands, d: &Drawing<'_>, folded: bool) -> Entity {
         });
         commands.entity(gear).add_child(badge);
     }
-    commands
-        .entity(field)
-        .add_child(lens)
-        .add_children(&words)
-        .add_children(&[help, gear]);
-    field
+    [help, gear]
 }
 
 /// A small button inside the search box.
