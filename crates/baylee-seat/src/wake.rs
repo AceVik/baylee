@@ -643,7 +643,7 @@ fn nothing_but_mana(view: &PlayerView, legal: &LegalActions) -> bool {
     legal.lands.is_empty()
         && legal.castable.is_empty()
         && legal.suspendable.is_empty()
-        && legal.granted_actions.is_empty()
+        && !granted_play(legal)
         && legal.foretellable.is_empty()
         && reachable_abilities(view, legal).is_empty()
         && reachable_foretell(view, legal).is_empty()
@@ -1189,19 +1189,24 @@ fn bound_to_this_step(view: &PlayerView, legal: &LegalActions) -> bool {
         })
 }
 
-/// Whether the seat could cast, activate, foretell or suspend something by
-/// tapping what it has untapped ([`reachable`], [`reachable_abilities`],
-/// [`reachable_foretell`], [`reachable_suspend`]).
-#[must_use]
-pub fn offering(view: &PlayerView, legal: &LegalActions) -> bool {
-    // A reveal is on offer in every window of the hidden Traitor's. A window
-    // open for that alone would give the card away by the pause.
+/// A pause for a reveal alone would give the card away. A roll, even a
+/// paid one, is a choice for the model.
+fn granted_play(legal: &LegalActions) -> bool {
     legal.granted_actions.iter().any(|offer| {
         !matches!(
             offer.effect,
             baylee_engine::choice::GrantedActionKind::RevealTraitor { .. }
         )
-    }) || !reachable(view, legal).is_empty()
+    })
+}
+
+/// Whether the seat has a granted play or could cast, activate, foretell
+/// or suspend something by tapping what it has untapped ([`reachable`],
+/// [`reachable_abilities`], [`reachable_foretell`], [`reachable_suspend`]).
+#[must_use]
+pub fn offering(view: &PlayerView, legal: &LegalActions) -> bool {
+    granted_play(legal)
+        || !reachable(view, legal).is_empty()
         || !reachable_abilities(view, legal).is_empty()
         || !reachable_foretell(view, legal).is_empty()
         || !reachable_suspend(view, legal).is_empty()

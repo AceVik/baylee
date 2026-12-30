@@ -12,6 +12,10 @@ RolePeasant = Campesino
 
 RoleTraitor = Traidor
 
+KeepRevealReady = Parar para revelarte
+
+KeepRevealReadyHint = Para siempre que puedas revelarte. Los demás ven que te esperan.
+
 TruceRounds = Rondas de tregua restantes: { $rounds }
 
 OtherTurns = Otros turnos

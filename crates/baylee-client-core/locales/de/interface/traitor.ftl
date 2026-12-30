@@ -12,6 +12,10 @@ RolePeasant = Bauer
 
 RoleTraitor = Verräter
 
+KeepRevealReady = Zum Aufdecken anhalten
+
+KeepRevealReadyHint = Halte an, sobald du aufdecken kannst. Die anderen sehen, dass sie auf dich warten.
+
 TruceRounds = Waffenruhe für weitere { $rounds } Runden
 
 OtherTurns = Andere Züge

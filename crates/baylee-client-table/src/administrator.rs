@@ -3,8 +3,8 @@
 //! with the hidden cards its host brings.
 //!
 //! They stay in [`Duel::administrator`] and never enter [`Duel::view`]: what
-//! draws the table draws what a spectator sees, and only what asks
-//! [`Duel::hidden_card`] draws more.
+//! draws the table draws what a spectator sees. Only the administrator's
+//! card displays and seat bars also read the separate view.
 
 use crate::Duel;
 use crate::hud::MenuAction;

@@ -204,6 +204,7 @@ mod tests {
     fn a_star_neighbour_is_neutral_even_if_the_roster_has_no_teams() {
         let mut view = ViewBuilder::new(5).build();
         view.table = Some(baylee_view::TableFacts {
+            final_traitor: None,
             game_type: baylee_core::preset::GameType::Star,
             roles: None,
             winners: baylee_core::ids::SeatSet::new(),

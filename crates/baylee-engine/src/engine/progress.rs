@@ -1231,6 +1231,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// Ends the game with `result`: the last question anybody is asked.
     pub(crate) fn end_game(&mut self, result: GameResult) {
+        if result.reason == EndReason::Draw {
+            self.state.announce_traitor_draw(result);
+        }
         self.pending = Pending::GameOver(result);
         self.awaiting_answer = true;
         self.state.journal.record(GameEvent::GameWon {

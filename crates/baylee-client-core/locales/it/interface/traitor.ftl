@@ -12,6 +12,10 @@ RolePeasant = Contadino
 
 RoleTraitor = Traditore
 
+KeepRevealReady = Pausa per rivelarti
+
+KeepRevealReadyHint = Fermati ogni volta che puoi rivelarti. Gli altri vedono che aspettano te.
+
 TruceRounds = Giri di tregua rimasti: { $rounds }
 
 OtherTurns = Altri turni

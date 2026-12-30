@@ -249,7 +249,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// public table, or `None` when it says nothing `sent` did not say
     /// (`docs/protocol.md` §"What the administrator sees").
     ///
-    /// The one place a hidden card leaves for somebody who holds no seat. It
+    /// The one place hidden cards, including roles, leave for a watcher. It
     /// reads the game and changes nothing of it, which `&self` says: no cursor,
     /// no line of the log, no printing earned. What was sent is the caller's to
     /// remember, and so is the way it goes: these frames are never among the

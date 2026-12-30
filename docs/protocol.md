@@ -4430,7 +4430,7 @@ administrator sees"). They see no chat, and nothing they send is read.
 
 ### What the administrator sees
 
-Every hand, every library in its order from the top, the sideboards where a
+Every dealt role in Traitor, every hand, every library in its order from the top, the sideboards where a
 game has them, the face of every permanent and exiled card that lies face
 down, and which seat is being asked right now and for how long. It is the one
 exception to "hidden information is unrepresentable in a view", and it is an
@@ -4467,15 +4467,18 @@ any of it (`docs/architecture.md` §"The one exception").
   everybody else (`deliver`), and counts in no game's traffic. `unseen_joined`
   starts the stream again with a whole frame.
 - **Gateway to socket.** The envelope holds an `AdministratorTable { layout,
-  frame }`. The gateway keeps it on a channel only these sockets listen to, in
+  frame }`. Layout 2 carries each seat's role beside its number. A reader
+  refuses a different layout before decoding. The gateway keeps it on a channel only these sockets listen to, in
   a type only their code can open (`routes/watch/hidden.rs`), and asks before
   every frame whether the right still stands and the administrator has no chair
   in the game. A frame for a seat or for the spectators that is one of these is
   dropped and logged without a card.
 - **`frame`** is an `AdministratorFrame` of `baylee-view`
   (`administrator.rs`), postcard as every view is, in the layout `layout`
-  names (`ADMINISTRATOR_VERSION`, apart from the views' own). The first is
-  whole; those after it carry the zones that changed. A client that misses one
+  names (`ADMINISTRATOR_VERSION`, apart from the views' own). Layout 2
+  pairs each seat with its dealt role where there is one. The first frame
+  is whole. Later frames carry changed piles and any change to the roster
+  or deal. A client that misses one
   opens a new socket, and one that does not know the layout shows the
   spectator's table and says so. The frame brings the printings of the cards
   in it, since the public print table holds only what the public has seen.
@@ -8511,8 +8514,8 @@ specialized rules. Both omit the field when unset. For an ordinary game,
 `GameType::resolve` reads the existing chair count, team assignments and
 `two_headed_giant` flag. `GameType::rules` in core gives the seat counts
 and compatible modes and decks. A type's public settings belong to that
-type. A secret assignment has no field here or in a view, including an
-administrator's view.
+type. A secret assignment has no field in the preset. The administrator's
+separate envelope carries every role while the game is live.
 
 The engine accepts `"game_type":"Star"` for five individual seats. Only
 the two opposite seats are opponents. Several survivors can win at once
@@ -8527,8 +8530,10 @@ View 120 extends the same frames and patches as Planechase. A specialized
 table carries `table` with its type, winners and, for Traitor, the Baron,
 rounds of truce left, the revealed Traitor (if any) and whether life is
 shared. Only the live player's projection has `my_role`. Watching,
-administrator access and replay perspectives never grant it. Ordinary
-frames keep their existing encoding.
+administrator access and replay perspectives never grant it. Only once
+`game_end` is set does `table.final_traitor` name the dealt Traitor to
+everyone. Together with the Baron this identifies every role, including
+in the last replay frame. Ordinary frames keep their existing encoding.
 
 `GET /info` lists `game_types`. After creating a casual room, configure
 its setup. Send `X-Baylee-Game-Types: Star,Traitor` on room requests and
@@ -8543,8 +8548,8 @@ ordinary-only.
 ### Table modes
 
 `RoomSetup.modes` is what a host switched on beside the game type.
-Ordinary games, including Two-Headed Giant, allow both modes together.
-Star allows five lands alone. A table without modes omits the field.
+Every hosted type, including Two-Headed Giant, Star and Traitor, allows
+both modes together. A table without modes omits the field.
 
 | Field | Mode |
 | --- | --- |

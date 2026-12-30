@@ -7154,6 +7154,8 @@ RevealCounter
 RoleBaron
 RolePeasant
 RoleTraitor
+KeepRevealReady
+KeepRevealReadyHint
 TruceRounds
 OtherTurns
 WebWentUnused

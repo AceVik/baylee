@@ -353,6 +353,24 @@ impl ViewBuilder {
         self
     }
 
+    /// A Traitor table before the reveal. Seat one is the Baron.
+    #[must_use]
+    pub fn with_hidden_role(mut self, card: baylee_core::preset::Role) -> Self {
+        self.view.table = Some(baylee_view::TableFacts {
+            game_type: baylee_core::preset::GameType::Traitor,
+            roles: Some(baylee_core::preset::TraitorTable {
+                baron: PlayerId::new(1),
+                truce: 3,
+                revealed: None,
+                shared: false,
+            }),
+            winners: baylee_core::ids::SeatSet::new(),
+            final_traitor: None,
+        });
+        self.view.my_role = Some(card);
+        self
+    }
+
     /// Finishes the view.
     #[must_use]
     pub fn build(mut self) -> PlayerView {

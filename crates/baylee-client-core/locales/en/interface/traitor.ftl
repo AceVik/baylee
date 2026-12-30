@@ -14,6 +14,10 @@ RolePeasant = Peasant
 
 RoleTraitor = Traitor
 
+KeepRevealReady = Keep the reveal ready
+
+KeepRevealReadyHint = Stop whenever you can reveal. Others can see they’re waiting for you.
+
 # Arguments: rounds
 TruceRounds = Truce rounds left: { $rounds }
 

@@ -669,6 +669,30 @@ fn a_key_bound_to_a_shelf_switch_turns_it() {
     }
 }
 
+#[test]
+fn a_key_bound_to_the_reveal_switch_is_local_to_the_hidden_traitor() {
+    use baylee_client_core::prefs::{Action, Chord};
+    use baylee_client_core::test_support::ViewBuilder;
+    use baylee_core::preset::Role;
+    let mut prefs = crate::prefs::Prefs::default();
+    let mut settings = crate::settings::ClientSettings::default();
+    prefs
+        .edit()
+        .keymap
+        .bind(Action::KeepRevealReady, vec![Chord::key("KeyY")]);
+    let y = press(bevy::prelude::KeyCode::KeyY);
+    for role in [Role::Peasant, Role::Traitor] {
+        let mut duel = crate::Duel::default();
+        duel.receive_view(ViewBuilder::new(5).with_hidden_role(role).build());
+        for on in [true, false] {
+            let fired = crate::keys::Fired::of(&y, prefs.keymap());
+            crate::input::look_around(fired, &mut duel, &mut settings, &mut prefs);
+            assert_eq!(duel.keep_reveal_ready, on && role == Role::Traitor);
+            assert!(duel.outbox().is_empty());
+        }
+    }
+}
+
 /// `L` opens the log and shuts it, the way `G` does the browser.
 #[test]
 fn the_log_key_opens_the_log_and_shuts_it() {

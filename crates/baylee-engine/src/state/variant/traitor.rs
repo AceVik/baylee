@@ -23,6 +23,9 @@ pub(in crate::state) struct Deal {
     first: PlayerId,
     forced: bool,
     action_due: bool,
+    /// The driver recorded its draw in `game_end` only to show the deal.
+    /// A draw from a card or a departure already stood there.
+    driver_draw: bool,
 }
 
 impl Deal {
@@ -42,6 +45,7 @@ impl Deal {
             first,
             forced: false,
             action_due: false,
+            driver_draw: false,
         }
     }
 
@@ -141,7 +145,29 @@ impl GameState {
         self.deal().map(|d| d.table)
     }
 
-    /// The one card to project for the authenticated seat itself.
+    /// A loop or agreement ends the game without an effect or departure.
+    /// Let the last view show the deal in those cases too.
+    pub(crate) fn announce_traitor_draw(&mut self, result: GameResult) {
+        if self.game_end.is_none()
+            && let Some(VariantState::Traitor(deal)) = &mut self.variant
+        {
+            deal.driver_draw = true;
+            self.game_end = Some(result);
+        }
+    }
+
+    pub(in crate::state) fn driver_draw(&self) -> bool {
+        self.deal().is_some_and(|deal| deal.driver_draw)
+    }
+
+    /// Once the game ends everyone sees the deal, even on a draw.
+    #[must_use]
+    pub fn final_traitor(&self) -> Option<PlayerId> {
+        self.game_end?;
+        Some(self.deal()?.traitor)
+    }
+
+    /// The one card to project for the authenticated seat itself or an administrator.
     #[must_use]
     pub fn own_role(&self, seat: PlayerId) -> Option<Role> {
         let deal = self.deal()?;
