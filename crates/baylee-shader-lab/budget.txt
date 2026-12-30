@@ -18,7 +18,7 @@ baylee_client_table/itemart/ui                         1010    0
 baylee_client_table/itemart/world                      1010    0
 baylee_client_table/rank_art/corona                    1590    2
 baylee_client_table/rank_art/finish                     560    1
-baylee_client_table/rank_art/surface                    520    1
+baylee_client_table/rank_art/surface                    530    1
 baylee_client_table/rank_art/table_palette              560    1
 baylee_client_table/shaders/ambience                    520    0
 baylee_client_table/shaders/arrow                       300    0
@@ -56,7 +56,10 @@ baylee_client_table/shaders/rank_glow                  1200   34
 baylee_client_table/shaders/ranked_aura                2120    0
 baylee_client_table/shaders/shell                       600    0
 baylee_client_table/shaders/shell_ui                    560    0
-baylee_client_table/shaders/sky                        2250   16
+baylee_client_table/shaders/sky                        2220   16
+baylee_client_table/shaders/sky+simple                 1850    9
+baylee_client_table/shaders/sky+themed                 3120   16
+baylee_client_table/shaders/sky+themed+simple          2750    9
 baylee_client_table/shaders/vista                       450    7
 baylee_client_table/towerui/scenery/glint               250    0
 baylee_client_table/upkeep_dice/resin                   700    2
