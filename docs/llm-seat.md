@@ -831,11 +831,12 @@ where more than one effect wants a resolved spell, what each answer does.
 A model orders its own triggers (CR 603.3b). In Two-Headed Giant the captain
 orders the team's triggers and declares attackers and blockers for both
 heads (CR 805). The narrator names both active players and tells the model
-when the menu covers the whole team. The question lists each ability with
-its sentence, what it is about, and whether a target or a mode follows, under a
-short id (`#T3`), and says which end goes first: the id listed first resolves
-first. The answer is one list in `piles` holding every id. Rows that need no order
-between them say so ("the same as #T2"). The question is asked at every table,
+when the menu covers the whole team. Each row gives the trigger id (`#T3`),
+the source name and its visible id (`Ajani's Pridemate #6`), the ability's
+sentence, what it is about and whether a target or a mode follows. The answer
+is one list in `piles` holding each `#T` id exactly once, even when two
+triggers have the same effect. The first listed resolves first.
+The question is asked at every table,
 the collector's included (`docs/trained-ai.md` §"The order of triggers").
 
 A host's desktop client can seat a language model in a chair of its own
