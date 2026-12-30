@@ -400,6 +400,9 @@ struct Placement {
     card: Vec2,
     /// Whether the sheet ended up under the card rather than over it.
     below: bool,
+    /// Whether it stands beside the card, where no edge of it faces the card
+    /// and the nub is put away. See [`beside`].
+    beside: bool,
 }
 
 /// Puts the sheet at a placement.
@@ -425,6 +428,10 @@ fn put_sheet(at: &Placement, node: &mut Node) {
 /// A sheet pushed against the window's edge by a card in the corner is
 /// exactly where that happens.
 fn put_nub(at: &Placement, node: &mut Node, edge: &mut BorderColor) {
+    if at.beside {
+        node.display = Display::None;
+        return;
+    }
     let reach = NUB * std::f32::consts::SQRT_2 / 2.0;
     let low = at.corner.x + 6.0 + reach;
     let high = at.corner.x + at.size.x - 6.0 - reach;
@@ -1212,6 +1219,13 @@ fn spawn_trim(
     nub
 }
 
+/// What says how large the interface is, and whether it stands as a phone's.
+type Stands<'w> = (
+    Option<Res<'w, UiScale>>,
+    Option<Res<'w, Duel>>,
+    Option<Res<'w, crate::shellkit::InputClass>>,
+);
+
 /// Follows the card with the sheet that is already built, and puts the nub
 /// where it points at it.
 ///
@@ -1247,7 +1261,7 @@ fn spawn_trim(
 pub fn place_ability_sheet(
     shown: Res<crate::table::ShownRig>,
     windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    (ui, duel, input): Stands,
     cards: Query<(&crate::table::CardVisual, &crate::table::CardRest)>,
     ui_sources: UiAbilitySources,
     mut sheet: Query<(
@@ -1327,13 +1341,19 @@ pub fn place_ability_sheet(
     if node.max_width != ceiling {
         node.max_width = ceiling;
     }
-    let corner = corner_for(mid, card, sheet_box, size);
+    let bar = duel.as_deref().and_then(|duel| {
+        let phone = super::ledge::stands_as_a_phone(duel, input.as_deref());
+        phone.then(|| super::hand_drawer::bar_top(size.y, duel))
+    });
+    let aside = bar.and_then(|bar| beside(mid, card, sheet_box, size, bar));
+    let corner = aside.unwrap_or_else(|| corner_for(mid, card, sheet_box, size));
     let now = Placement {
         corner,
         size: sheet_box,
         mid,
         card,
         below: corner.y > mid.y,
+        beside: aside.is_some(),
     };
     if sheet.placed == Some(now) && node.display == Display::Flex {
         return;
@@ -1457,6 +1477,29 @@ fn corner_for(mid: Vec2, card: Vec2, sheet: Vec2, window: Vec2) -> Vec2 {
         ),
         top.max(TOP_CLEAR),
     )
+}
+
+/// Where a phone's sheet goes that fits neither over its card nor between the
+/// card and the bar: beside the card, with its foot over the bar. Under the card
+/// it lay on the bar, on half of the button that answers it. The doors' column at
+/// the right edge stays free as well: where neither side of the card has the
+/// room, the sheet covers the card and no button. `None` where the rule of
+/// [`corner_for`] leaves the bar free, or the card is in the hand.
+fn beside(mid: Vec2, card: Vec2, sheet: Vec2, window: Vec2, bar: f32) -> Option<Vec2> {
+    let away = card / 2.0 + SHEET_GAP;
+    let over = mid.y - away.y - sheet.y >= TOP_CLEAR;
+    let under = mid.y + away.y + sheet.y <= bar;
+    if over || under || mid.y >= bar {
+        return None;
+    }
+    let right = mid.x + away.x;
+    let left = if right + sheet.x <= window.x - super::PHONE_DOORS {
+        right
+    } else {
+        (mid.x - away.x - sheet.x).max(SHEET_MARGIN)
+    };
+    let top = (bar - SHEET_MARGIN - sheet.y).max(TOP_CLEAR);
+    Some(Vec2::new(left, top))
 }
 
 #[cfg(test)]
