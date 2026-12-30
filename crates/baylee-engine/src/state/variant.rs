@@ -5,6 +5,7 @@ use super::{GameState, SetupError};
 use crate::win::{EndReason, GameResult, Victor};
 use baylee_core::ids::{PlayerId, SeatSet};
 use baylee_core::preset::{PresetError, SpecialGameType, star_enemies};
+mod hidden;
 mod traitor;
 use traitor::Deal;
 
@@ -13,6 +14,7 @@ use traitor::Deal;
 pub(super) enum VariantState {
     Star,
     Traitor(Deal),
+    Hidden(Box<hidden::Division>),
 }
 
 // Diagnostics may name the game, never the contents of a secret deal.
@@ -21,6 +23,7 @@ impl std::fmt::Debug for VariantState {
         match self {
             Self::Star => out.write_str("Star"),
             Self::Traitor(_) => out.write_str("Traitor"),
+            Self::Hidden(_) => out.write_str("HiddenTeams"),
         }
     }
 }
@@ -40,9 +43,12 @@ impl VariantState {
                 first,
                 settings.truce_rounds,
             ))),
-            SpecialGameType::Emperor
-            | SpecialGameType::Archenemy
-            | SpecialGameType::HiddenTeams(_) => Err(PresetError::UnsupportedGameType.into()),
+            SpecialGameType::HiddenTeams(settings) => Ok(Self::Hidden(Box::new(
+                hidden::Division::deal(seed, settings),
+            ))),
+            SpecialGameType::Emperor | SpecialGameType::Archenemy => {
+                Err(PresetError::UnsupportedGameType.into())
+            }
         }
     }
 
@@ -51,12 +57,14 @@ impl VariantState {
         match self {
             Self::Star => hash.u16(1400),
             Self::Traitor(deal) => deal.hash_into(hash),
+            Self::Hidden(division) => division.hash_into(hash),
         }
     }
 
     pub(super) fn is_opponent(&self, other: PlayerId, player: PlayerId) -> bool {
         match self {
             Self::Star => star_enemies(player).contains(other),
+            Self::Hidden(division) => other != player && !division.allies(other, player),
             Self::Traitor(deal) => deal.table.barons_side(player) != deal.table.barons_side(other),
         }
     }
@@ -73,7 +81,7 @@ impl GameState {
     pub(super) fn life_partner(&self, player: PlayerId) -> Option<PlayerId> {
         match self.variant {
             None => self.other_head(player),
-            Some(VariantState::Star) => None,
+            Some(VariantState::Star | VariantState::Hidden(_)) => None,
             Some(VariantState::Traitor(ref deal)) => {
                 deal.partner(player).filter(|&p| !self.has_left(p))
             }
@@ -95,6 +103,7 @@ impl GameState {
                 .collect();
             self.game_end = match variant {
                 VariantState::Star => star_result(remaining),
+                VariantState::Hidden(division) => division.result(remaining),
                 VariantState::Traitor(deal) => {
                     let before = deal.table;
                     let result =

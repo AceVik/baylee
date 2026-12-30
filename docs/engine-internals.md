@@ -938,8 +938,13 @@ or an endless loop the driver copies its result to `game_end` for that
 view alone. The hash keeps the original empty field in those two cases.
 Draws by effect or simultaneous losses still enter the hash.
 
-If the Baron leaves first, the hidden Traitor turns up without the
-action and continues with their own board and life. Only the Traitor
+If the Baron leaves first, the hidden Traitor turns up and continues
+with their own board and life. If play continues,
+the Traitor can destroy one nonland permanent or counter one spell or
+ability at their first priority, at the same speed as a voluntary reveal.
+Using the action or passing that priority ends the opportunity. Closing
+a mana payment window does neither. No hold or yield passes the action.
+Only the Traitor
 can then win for that side. Otherwise the Baron wins with the Traitor,
 even one who left early, when the last loyal Peasant leaves. The loyal
 Peasants win when the Baron leaves after a voluntary reveal or when
@@ -949,6 +954,37 @@ left there is a draw. A batch of simultaneous losses counts once.
 The fork audit refuses a Traitor table before copying the state. Its
 sampler replaces hidden cards but cannot safely replace a private role
 and decisions derived from it.
+
+### Hidden teams
+
+The host sets the team sizes and X. Stream 10 shuffles the team numbers
+across individual seats. Only the engine knows the deal. Once everyone
+has kept, stream 11 chooses one of each player's top X cards. These
+streams leave the opening hands, turn order and ordinary shuffles alone.
+Neither the team nor the chosen card can be sampled by a simulation fork.
+
+The engine remembers the objects still in the library from that group.
+Each shuffle, including shuffling cards back from the top, binds the team
+again among as many cards at the new top as remained. A search counts
+its finds after placement, even when it shuffles before placement. No
+find reveals a team, whatever its destination. With no places left, the
+next top card carries the team. A separate draw limit ensures the team
+is known by draw X even if other cards were put on top.
+
+Drawing the bound card, milling it or exiling it from the library turns
+up just that player's team. The draw stays private. A replaced draw
+counts only if it actually draws. Every face-down player is everyone's
+opponent, even when the sizes and face-up teams make their team plain.
+Only hand sharing may use that deduction. Two face-up teammates cease
+to be opponents and keep their own turns and life totals.
+
+After a batch of losses, the engine checks the actual teams still in
+play. A sole remaining team wins immediately, including its players who
+left. A departure itself never reveals a team. Every team becomes public
+when the game ends, even in a draw. The private snapshot hash covers the
+deal and the binding state. Neither enters a view digest. The loop
+detector compares only revealed teams, so a change of binding can
+neither cause nor delay a stop.
 
 ### Two-Headed Giant totals
 
@@ -3061,7 +3097,7 @@ its controller leaves, it passes to the next surviving player in turn
 order before anything leaves with the departing players. Both transfers
 keep the same object and its counters (CR 311.5, 901.15b).
 
-Star and Traitor can use that same deck, with or without the five
+Star, Traitor and Hidden Teams can use that same deck, with or without the five
 starting lands. Each seat has its own turn, plane control and roll
 price. On departure the plane passes in turn order regardless of
 alliances (CR 901.6, 901.15b). In Star an opponent on a plane is one of

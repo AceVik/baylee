@@ -2058,11 +2058,15 @@ mod tests {
     }
 
     #[test]
-    fn offline_star_and_traitor_keep_individual_chairs_and_the_hosts_settings() {
+    fn offline_star_traitor_and_hidden_teams_keep_individual_chairs_and_the_hosts_settings() {
         use baylee_core::preset::{RoomSetup, RoomUpdate, SpecialGameType};
         for kind in [
             SpecialGameType::Star,
             SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+            SpecialGameType::HiddenTeams(baylee_core::preset::HiddenTeamsSettings {
+                sizes: vec![2, 3],
+                top_cards: 7,
+            }),
         ] {
             let mut offline = with_a_room(5);
             let update = RoomUpdate {

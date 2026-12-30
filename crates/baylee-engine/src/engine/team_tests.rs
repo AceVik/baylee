@@ -12,6 +12,7 @@
 
 mod giant_combat;
 mod giant_life;
+mod hidden;
 mod star;
 mod traitor;
 

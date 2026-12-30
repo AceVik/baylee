@@ -279,6 +279,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.close_mana_window().map(|_| ())
             }
             (Pending::Priority { player: p, .. }, PlayerAction::PassPriority) if *p == player => {
+                self.state.pass_reveal_action(player);
                 self.passes += 1;
                 Ok(())
             }

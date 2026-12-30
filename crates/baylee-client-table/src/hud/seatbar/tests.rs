@@ -3,11 +3,44 @@ use baylee_client_core::test_support::ViewBuilder;
 use baylee_view::SeatIdentity;
 
 #[test]
+fn hidden_teams_name_only_face_up_players_and_the_game_menu_checks_public_permission_again() {
+    let mut view = ViewBuilder::new(3).build();
+    let mate = PlayerId::new(1);
+    let mut division = baylee_view::TeamTable {
+        sizes: [2, 1, 0, 0, 0, 0, 0, 0],
+        top_cards: 10,
+        ..Default::default()
+    };
+    division.revealed[1] = Some(1);
+    division.revealed[2] = Some(2);
+    division.sharing[0].insert(mate);
+    view.table = Some(baylee_view::TableFacts {
+        game_type: baylee_core::preset::GameType::HiddenTeams,
+        division: Some(division),
+        roles: None,
+        final_traitor: None,
+        winners: baylee_core::ids::SeatSet::new(),
+    });
+    assert!(with_role(Lang::De, "A".into(), None, &view, view.seat).contains('?'));
+    assert!(with_role(Lang::De, "B".into(), None, &view, mate).contains("Team 1"));
+    let setting = baylee_view::SeatSetting::ShareHand(division.sharing[0]);
+    let mut duel = Duel::default();
+    duel.receive_view(view);
+    duel.game_menu = true;
+    duel.share_from_menu(setting);
+    assert_eq!(duel.take_seat_settings_outbox(), vec![setting]);
+    duel.watching = true;
+    duel.share_from_menu(setting);
+    assert!(duel.seat_settings_outbox().is_empty());
+}
+
+#[test]
 fn a_role_label_comes_from_the_public_cards_or_the_readers_own_card() {
     use baylee_core::preset::{GameType, Role, TraitorTable};
     let mut view = ViewBuilder::new(5).build();
     let [baron, other] = [1, 2].map(PlayerId::new);
     view.table = Some(baylee_view::TableFacts {
+        division: None,
         final_traitor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
@@ -133,6 +166,7 @@ fn draw(mut commands: Commands, asked: Res<Asked>, fonts: Res<UiFonts>) {
         asked.lang,
         Some(asked.view.seat),
         Some(&asked.statics),
+        &asked.view,
         seat,
         (asked.role, role_card(&asked.view, seat.player)),
         None,

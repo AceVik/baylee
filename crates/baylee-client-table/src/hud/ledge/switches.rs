@@ -342,10 +342,13 @@ impl Resting<'_, '_> {
                 .under
                 .iter()
                 .any(|switch| *switch == ShelfSwitch::KeepRevealReady);
-        (duel.keep_reveal_ready || touching)
-            && crate::hud::granted_offers(duel)
-                .iter()
-                .any(|g| matches!(g.effect, GrantedActionKind::RevealTraitor { .. }))
+        crate::hud::granted_offers(duel)
+            .iter()
+            .any(|g| match g.effect {
+                GrantedActionKind::ForcedTraitor { .. } => true,
+                GrantedActionKind::RevealTraitor { .. } => duel.keep_reveal_ready || touching,
+                _ => false,
+            })
     }
 
     /// The standing orders as they hold right now.

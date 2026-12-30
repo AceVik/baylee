@@ -1,5 +1,13 @@
 # House AI
 
+## Hidden teams
+
+The house uses the public opponents at each decision. Everyone face down
+is an opponent, even someone allowed to show a hand. The host can share
+hands using public permissions. A player who leaves gives the house no
+new information about their team. Simulation forks are refused and live
+reasoning stays off the wire.
+
 ## Star and Traitor
 
 Star seats attack and aim removal at their two opposite seats. Their
@@ -9,6 +17,8 @@ the Traitor card plans to help the Baron before the reveal. That player
 waits through the truce unless facing a threat of power or mana value
 four or more, or either future partner is low on life. The choice favours
 countering a play, then the largest opposing threat by power or mana value.
+After a forced reveal the house takes the best opposing play immediately,
+even during a truce. Passing would forfeit the action.
 
 The engine refuses a Traitor simulation before copying state. Sampling
 unknown libraries alone would still leave the search with the real deal.

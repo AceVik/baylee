@@ -446,6 +446,7 @@ pub(super) fn resume_search_library_attached_to_event(
     chosen: &[ObjectId],
 ) {
     let you = res.controller;
+    state.begin_team_search(library);
     if let Some(&card) = chosen.first()
         && let Some(card_ref) = state
             .object(card)
@@ -466,4 +467,5 @@ pub(super) fn resume_search_library_attached_to_event(
         );
     }
     super::search::finish_shuffle(state, res, library);
+    state.finish_team_search(library);
 }

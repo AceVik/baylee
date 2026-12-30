@@ -339,6 +339,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.awaiting_answer = true;
             return;
         }
+        self.state.bind_team_cards();
         // CR 103.6a: after all mulligans are complete, players may take
         // opening-hand actions in turn order starting with the starting player.
         if self.offer_next_opening_hand_action() {

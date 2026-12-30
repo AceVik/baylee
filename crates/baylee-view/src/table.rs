@@ -3,10 +3,44 @@ use baylee_core::ids::{PlayerId, SeatSet};
 use baylee_core::preset::{GameType, TraitorTable, star_enemies};
 use serde::{Deserialize, Serialize};
 
+/// Team numbers are one-based. Only face-up teams appear in `revealed`.
+/// The host decides separately which pairs may share a hand.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct TeamTable {
+    /// Public sizes in team order, padded with zeroes.
+    pub sizes: [u8; 8],
+    /// The table setting, never the number of places still in a library.
+    pub top_cards: u16,
+    /// Empty for a face-down seat, even in that seat's own view.
+    pub revealed: [Option<u8>; 8],
+    /// Permission to share hands only, indexed by seat.
+    pub sharing: [SeatSet; 8],
+}
+
+impl TeamTable {
+    /// Public affiliation for rules and display.
+    #[must_use]
+    pub fn team(&self, player: PlayerId) -> Option<u8> {
+        self.revealed
+            .get(usize::from(player.get()))
+            .copied()
+            .flatten()
+    }
+
+    /// The host's answer, including plain teammates.
+    #[must_use]
+    pub fn may_show(&self, player: PlayerId) -> SeatSet {
+        self.sharing
+            .get(usize::from(player.get()))
+            .copied()
+            .unwrap_or_default()
+    }
+}
+
 /// What everybody at a specialized table knows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct TableFacts {
-    /// Star or Traitor. Ordinary games use their original roster.
+    /// Ordinary games use their original roster.
     pub game_type: GameType,
     /// Face-up roles, truce and shared life in Traitor.
     pub roles: Option<TraitorTable>,
@@ -15,6 +49,9 @@ pub struct TableFacts {
     /// The dealt Traitor, public at game end even after a draw or an early
     /// departure. This does not turn the card up during play or change sides.
     pub final_traitor: Option<PlayerId>,
+    /// Public facts for a table with hidden teams.
+    #[serde(default)]
+    pub division: Option<TeamTable>,
 }
 
 impl TableFacts {
@@ -26,10 +63,18 @@ impl TableFacts {
         roles.role(seat)
     }
 
+    /// A teammate for game rules. Sharing alone gives no such privilege.
+    #[must_use]
+    pub fn allies(self, a: PlayerId, b: PlayerId) -> bool {
+        a == b || (self.game_type != GameType::Star && !self.opponents(a, b))
+    }
+
     /// Rules opponents. A neutral seat in Star has no teammate privileges.
     #[must_use]
     pub fn opponents(self, a: PlayerId, b: PlayerId) -> bool {
-        if let Some(roles) = self.roles {
+        if let Some(division) = self.division {
+            a != b && (division.team(a).is_none() || division.team(a) != division.team(b))
+        } else if let Some(roles) = self.roles {
             roles.barons_side(a) != roles.barons_side(b)
         } else {
             star_enemies(a).contains(b)

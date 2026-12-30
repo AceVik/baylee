@@ -287,6 +287,11 @@ These groups follow the card's first printing. See [where a card compiles](cards
 
 ### The one exception
 
+The [Hidden Teams deal](engine-internals.md#hidden-teams) stays inside
+the engine. Even an administrator sees only the public teams. A binding,
+the number of remaining places and a change of binding have no fields
+on any card or in any frame. The final public frame names all teams.
+
 An administrator of a gateway who follows a running game there sees every
 hand, every library in its order, the sideboards and what lies face down
 (`docs/protocol.md` §"What the administrator sees"), once

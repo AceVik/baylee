@@ -1,5 +1,11 @@
 # The language-model seat: settings and spend
 
+Hidden Teams gives the model the sizes, face-up teams and current
+opponents. Even its own assignment stays hidden until revealed. The seat
+uses the host's public hand-sharing permissions. No stop, pass, prompt
+or plan depends on a hidden team or its library position. Live reasoning
+stays private.
+
 In Star and Traitor each prompt lists the seat's current opponents.
 Star marks neighbours as neutral. Traitor gives the model its own card,
 the Baron, the truce and any public reveal. At instant speed the menu
@@ -9,6 +15,8 @@ face-down seat. A planar roll, even one that costs mana, counts as a
 play. When the model is asked, the reveal stays on its menu. The chosen
 answer reveals the card and takes its action together. Neither the bridge nor
 the engine shares reasoning at a Traitor table, even in a debug build.
+A forced reveal is public. Its one action wakes the model even through
+a plan or an `until`. The menu warns that passing priority forfeits it.
 
 The seat bridge (`baylee-seat join`, `crates/baylee-seat`) sits at a table
 as an ordinary socket player and hands its questions to a mind: the house,

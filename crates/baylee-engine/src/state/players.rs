@@ -155,6 +155,9 @@ impl GameState {
     /// The side a seat plays for (CR 102.3).
     #[must_use]
     pub fn side_of(&self, player: PlayerId) -> Side {
+        if let Some(team) = self.revealed_team(player) {
+            return Side::Team(team);
+        }
         if let Some(table) = self.traitor_table() {
             return Side::Team(if table.barons_side(player) { 1 } else { 2 });
         }

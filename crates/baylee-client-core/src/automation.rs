@@ -884,7 +884,9 @@ pub fn auto_answer(
         // lands are offered and nothing else is, so every rule here reads it
         // as a quiet window — a skipped draw step and `skip_opponent_turns` alike,
         // which is exactly where a miracle is revealed.
-        Pending::Priority { .. } if at.owing => AutoAnswer::None,
+        Pending::Priority { legal, .. } if at.owing || legal.forced_traitor_action() => {
+            AutoAnswer::None
+        }
         Pending::Priority { .. } if at.item_stack => AutoAnswer::None,
         // The shelf's stack switch (owner, 15.12.2026): whatever is on the
         // stack, whoever's it is and whatever the turn, the seat lets it

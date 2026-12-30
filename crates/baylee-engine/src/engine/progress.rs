@@ -312,6 +312,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             {
                 None
             }
+            Pending::Priority { legal, .. } if legal.forced_traitor_action() => None,
             Pending::Priority { player, legal } => {
                 let settings = self.automation(*player);
                 let top = self.state.zones.list(ZoneLocation::Stack).last().copied();
@@ -1233,6 +1234,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(crate) fn end_game(&mut self, result: GameResult) {
         if result.reason == EndReason::Draw {
             self.state.announce_traitor_draw(result);
+            if self.state.hidden_teams().is_some() {
+                self.state.game_end = Some(result);
+            }
         }
         self.pending = Pending::GameOver(result);
         self.awaiting_answer = true;

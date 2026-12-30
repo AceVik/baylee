@@ -430,6 +430,12 @@ impl WakeFilter {
             // orders may answer for anybody else.
             return Verdict::Wake(Why::NotAsked);
         }
+        if matches!(pending, Pending::Priority { legal, .. } if legal.forced_traitor_action()) {
+            self.planned = None;
+            self.paying = None;
+            self.end_until(Some(Why::Question));
+            return Verdict::Wake(Why::Question);
+        }
         // A plan runs in the turn it was written in, and sees every
         // question of it: no order answers one for it. A declaration with
         // nothing to declare has one answer, which no step writes otherwise,

@@ -271,6 +271,8 @@ pub(crate) const CREATE: TabOrder = TabOrder {
         "spectators",
         "password",
         "templates",
+        "hidden-sizes",
+        "hidden-window",
         "life-presets",
         "life-less",
         "life-value",

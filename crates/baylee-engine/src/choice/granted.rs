@@ -40,6 +40,35 @@ pub enum GrantedActionKind {
         /// Counter a stack item instead of destroying a permanent.
         counter: bool,
     },
+    /// The Baron has left. The already public Traitor may act once before passing.
+    ForcedTraitor {
+        /// A nonland permanent or stack item.
+        choice: DamageSourceRef,
+        /// Counter a stack item instead of destroying a permanent.
+        counter: bool,
+    },
+}
+
+impl GrantedActionKind {
+    /// The same choice, whether turning up now or already forced up.
+    #[must_use]
+    pub const fn traitor_choice(self) -> Option<(Option<DamageSourceRef>, bool)> {
+        match self {
+            Self::RevealTraitor { choice, counter } => Some((choice, counter)),
+            Self::ForcedTraitor { choice, counter } => Some((Some(choice), counter)),
+            _ => None,
+        }
+    }
+}
+
+impl super::LegalActions {
+    /// Passing this priority forfeits a public, one-use action.
+    #[must_use]
+    pub fn forced_traitor_action(&self) -> bool {
+        self.granted_actions
+            .iter()
+            .any(|g| matches!(g.effect, GrantedActionKind::ForcedTraitor { .. }))
+    }
 }
 
 /// One legal special action. Its ID is never reused after expiry.

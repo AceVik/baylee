@@ -69,6 +69,7 @@ mod parts;
 mod phone;
 mod priority;
 pub(in crate::hud) mod remembered;
+mod sharing;
 
 /// How wide the panel is.
 ///
@@ -219,6 +220,7 @@ pub struct MenuRevision {
     remembers: usize,
     /// What a phone has in here and not beside the table.
     tools: Option<phone::Tools>,
+    sharing: Vec<(String, Option<baylee_view::SeatSetting>)>,
     /// Whether the player has it open.
     open: bool,
     /// Whether the game has ended, which empties it of both ways out.
@@ -468,6 +470,11 @@ pub fn sync_menu(
         tools: controls
             .phone
             .then(|| phone::Tools::read(&duel, prefs.as_deref(), news.as_deref())),
+        sharing: if duel.game_menu && !over {
+            duel.sharing_rows(lang)
+        } else {
+            Vec::new()
+        },
         open: duel.game_menu && !over,
         over,
         armed: duel.concede_armed,
@@ -610,6 +617,20 @@ pub fn sync_menu(
         });
     }
     rows.push((Place::WayOut, offer));
+    for (label, setting) in &next.sharing {
+        let weight = if setting.is_some() {
+            Weight::Secondary
+        } else {
+            Weight::Dead
+        };
+        let row = answer(&mut commands, &fonts, label, weight, None);
+        if let Some(setting) = setting {
+            commands.entity(row).insert(MenuButton {
+                action: MenuAction::ShareHand(*setting),
+            });
+        }
+        rows.push((Place::Everyday, row));
+    }
 
     let leave_replay = baylee_client_core::replay::words::ReplayPhrase::LeaveReplay.text(lang);
     let (words, weight) = if next.replay {

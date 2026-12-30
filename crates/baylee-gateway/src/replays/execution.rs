@@ -51,7 +51,9 @@ pub(super) fn requirements(record: &[u8]) -> Option<(Variant, bool, u32)> {
     let variant = crate::engine::execution::standard_variant(header.preset.house_rules.loop_policy);
     let specialized = match header.preset.house_rules.game_type {
         None => false,
-        Some(SpecialGameType::Star | SpecialGameType::Traitor(_)) => true,
+        Some(
+            SpecialGameType::Star | SpecialGameType::Traitor(_) | SpecialGameType::HiddenTeams(_),
+        ) => true,
         Some(_) => return None,
     };
     let modes = &header.preset.house_rules.modes;
@@ -143,6 +145,10 @@ mod tests {
         for game_type in [
             SpecialGameType::Star,
             SpecialGameType::Traitor(baylee_core::preset::TraitorSettings::default()),
+            SpecialGameType::HiddenTeams(baylee_core::preset::HiddenTeamsSettings {
+                sizes: vec![2, 3],
+                top_cards: 7,
+            }),
         ] {
             let header = serde_json::json!({"kind":"header","preset":{"house_rules":{"game_type": game_type}}});
             assert_eq!(

@@ -489,6 +489,46 @@ async fn an_attack_none_the_orders_declared_is_done_and_the_plan_goes_on() {
     assert_eq!(provider.seen().len(), 1, "the model is asked once");
 }
 
+#[tokio::test]
+async fn the_forced_action_interrupts_a_planned_pass_and_the_prompt_names_what_lapses() {
+    use baylee_cards_dsl::{SpecialActionCost, SpecialActionTiming};
+    use baylee_core::ids::{DamageSourceRef, GrantedActionId};
+    use baylee_engine::choice::{GrantedActionKind, GrantedActionOffer};
+    let (base, provider) = stand_in().await;
+    provider.script(decides(
+        json!({"ask": "q12", "pick": ["p"], "plan": ["pass"]}),
+    ));
+    provider.script(decides(json!({"ask": "q13", "pick": ["p"]})));
+    let mind = mind(&base, Provider::Anthropic, |_| {});
+    let (view, _) = board();
+    let mut pending = offer(&[], &[], &[(31, 0)], &[]);
+    let first = mind.decide(ask(&view, pending.clone(), 12)).await.unwrap();
+    assert_eq!(first.planned, 1);
+    let Pending::Priority { legal, .. } = &mut pending else {
+        unreachable!()
+    };
+    let choice = DamageSourceRef {
+        object: id(31),
+        version: 0,
+    };
+    legal.granted_actions.push(GrantedActionOffer {
+        id: GrantedActionId::new(1 << 63),
+        source: choice,
+        ability: None,
+        timing: SpecialActionTiming::Priority,
+        cost: SpecialActionCost::Mana(baylee_core::mana::ManaCost::ZERO),
+        effect: GrantedActionKind::ForcedTraitor {
+            choice,
+            counter: false,
+        },
+    });
+    let second = mind.decide(ask(&view, pending, 13)).await.unwrap();
+    assert_eq!(second.planned, 0);
+    assert_eq!(provider.seen().len(), 2);
+    let prompt = told(&provider, 1);
+    assert!(prompt.contains("Passing priority forfeits it"), "{prompt}");
+}
+
 /// A land the plan plays waits for the main phase: written in the upkeep
 /// (or at the mulligan), it passes the draw step without a call and plays
 /// in the first main phase (Argon v Astra: "play #44" woke the model in

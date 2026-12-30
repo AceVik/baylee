@@ -136,6 +136,18 @@ pub struct HiddenTeamsSettings {
     pub top_cards: u16,
 }
 
+impl HiddenTeamsSettings {
+    /// A partition into at least two nonempty teams, with a positive window.
+    #[must_use]
+    pub fn valid_for(&self, chairs: usize) -> bool {
+        self.top_cards > 0
+            && (2..=8).contains(&chairs)
+            && (2..=chairs).contains(&self.sizes.len())
+            && !self.sizes.contains(&0)
+            && self.sizes.iter().copied().map(usize::from).sum::<usize>() == chairs
+    }
+}
+
 const fn reveal_window() -> u16 {
     10
 }
@@ -280,6 +292,7 @@ impl GameType {
                 | Self::TwoHeadedGiant
                 | Self::Star
                 | Self::Traitor
+                | Self::HiddenTeams
         )
     }
 
@@ -330,16 +343,7 @@ impl GameType {
         let kind = Self::resolve(chairs, has_teams, giant, setup.game_type.as_ref());
         kind.validate_combination(chairs, has_teams, giant, &setup.modes)?;
         if let Some(SpecialGameType::HiddenTeams(settings)) = &setup.game_type
-            && (settings.top_cards == 0
-                || !(2..=chairs).contains(&settings.sizes.len())
-                || settings.sizes.contains(&0)
-                || settings
-                    .sizes
-                    .iter()
-                    .copied()
-                    .map(usize::from)
-                    .sum::<usize>()
-                    != chairs)
+            && !settings.valid_for(chairs)
         {
             return Err(PresetError::GameTypeConflict);
         }
@@ -367,8 +371,13 @@ impl GameType {
         let giant = house.two_headed_giant;
         let kind = Self::resolve(chairs, teams, giant, house.game_type.as_ref());
         if let Some(special) = &house.game_type {
-            if !matches!(special, SpecialGameType::Star | SpecialGameType::Traitor(_)) {
+            if !kind.hosted() {
                 return Err(PresetError::UnsupportedGameType);
+            }
+            if let SpecialGameType::HiddenTeams(settings) = special
+                && !settings.valid_for(chairs)
+            {
+                return Err(PresetError::GameTypeConflict);
             }
             if let SpecialGameType::Traitor(settings) = special
                 && !settings.valid()

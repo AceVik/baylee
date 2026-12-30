@@ -837,6 +837,7 @@ fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() 
     let (mut view, log) = board();
     view.my_role = Some(Role::Traitor);
     view.table = Some(baylee_view::TableFacts {
+        division: None,
         final_traitor: None,
         game_type: GameType::Traitor,
         roles: Some(TraitorTable {
@@ -880,6 +881,41 @@ fn traitor_prompts_explain_the_private_card_truce_and_one_unanswerable_action() 
 }
 
 #[test]
+fn hidden_teams_tell_the_model_only_face_up_teams_even_when_allowed_to_share() {
+    let (mut view, log) = board();
+    let mut teams = baylee_view::TeamTable {
+        sizes: [2, 1, 0, 0, 0, 0, 0, 0],
+        top_cards: 10,
+        ..Default::default()
+    };
+    let mut third = view.seats[1].clone();
+    third.player = PlayerId::new(2);
+    view.seats.push(third);
+    teams.revealed[1] = Some(1);
+    teams.revealed[2] = Some(2);
+    teams.sharing[0].insert(PlayerId::new(1));
+    view.table = Some(baylee_view::TableFacts {
+        division: Some(teams),
+        final_traitor: None,
+        game_type: baylee_core::preset::GameType::HiddenTeams,
+        roles: None,
+        winners: baylee_core::ids::SeatSet::new(),
+    });
+    let pending = priority(&view);
+    let ask = request(view, pending, log);
+    let text = Narrator::new(&ask.context).wake(&ask, &[], None).text;
+    for words in [
+        "Hidden teams",
+        "P2 is on team 1.",
+        "P3 is on team 2.",
+        "Your opponents: P2, P3.",
+    ] {
+        assert!(text.contains(words), "{text}");
+    }
+    assert!(!text.contains("P1 is on team"));
+}
+
+#[test]
 fn star_calls_the_neighbour_neutral_and_the_opposite_players_opponents() {
     let (mut view, log) = board();
     for seat in 2..5 {
@@ -888,6 +924,7 @@ fn star_calls_the_neighbour_neutral_and_the_opposite_players_opponents() {
         view.seats.push(other);
     }
     view.table = Some(baylee_view::TableFacts {
+        division: None,
         final_traitor: None,
         game_type: baylee_core::preset::GameType::Star,
         roles: None,

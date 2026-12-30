@@ -729,6 +729,7 @@ pub(super) fn put_foreign_battlefield_find(
     };
     object.kind = ObjectKind::Permanent;
     object.set_controller(searcher);
+    state.begin_team_search(library);
     state.entries.set_putter(searcher);
     let _ = state.move_object(
         find.object,
@@ -736,6 +737,7 @@ pub(super) fn put_foreign_battlefield_find(
         ZonePosition::Top,
         Cause::Effect,
     );
+    state.finish_team_search(library);
     if state.entries.contains(find.object) {
         res.awaiting = Some(AwaitingOp::Entry {
             next: None,

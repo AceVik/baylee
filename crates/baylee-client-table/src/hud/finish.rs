@@ -458,6 +458,20 @@ fn result_lines(
         return Vec::new();
     };
     let mut lines = table_losses(lang, view, statics, seat);
+    if let Some(division) = view.table.and_then(|table| table.division) {
+        for team in (1..=8_u8).rev() {
+            let names: Vec<_> = view
+                .seats
+                .iter()
+                .filter(|s| division.team(s.player) == Some(team))
+                .map(|s| baylee_client_core::i18n::seat_name(lang, statics, s.player))
+                .collect();
+            if !names.is_empty() {
+                let label = Phrase::ArrivalTeam.fill(lang, &[&team.to_string()]);
+                lines.insert(0, format!("{label} · {}", names.join(", ")));
+            }
+        }
+    }
     if let Some(traitor) = view.table.and_then(|table| table.final_traitor) {
         let name = baylee_client_core::i18n::seat_name(lang, statics, traitor);
         lines.insert(0, format!("{} · {name}", Phrase::RoleTraitor.text(lang)));

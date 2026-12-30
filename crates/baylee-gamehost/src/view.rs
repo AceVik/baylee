@@ -652,6 +652,44 @@ fn combat_view(state: &GameState) -> CombatView {
     }
 }
 
+/// Derive permission from published facts only. Seats that have left
+/// still occupy a place, even when nobody knows which one.
+pub(crate) fn team_table(state: &GameState) -> Option<baylee_view::TeamTable> {
+    let settings = state.hidden_teams()?;
+    let mut table = baylee_view::TeamTable {
+        top_cards: settings.top_cards,
+        ..Default::default()
+    };
+    table.sizes[..settings.sizes.len()].copy_from_slice(&settings.sizes);
+    let mut open = table.sizes;
+    for seat in &state.players {
+        if let Some(team) = state.revealed_team(seat.id) {
+            table.revealed[usize::from(seat.id.get())] = Some(team);
+            open[usize::from(team - 1)] -= 1;
+        }
+    }
+    if state.game_end.is_none() {
+        let mut available = (1_u8..)
+            .zip(open)
+            .filter_map(|(team, n)| (n > 0).then_some(team));
+        let only = available.next().filter(|_| available.next().is_none());
+        let sharing = |p| table.team(p).or(only);
+        let mut permissions = [baylee_core::ids::SeatSet::new(); 8];
+        for player in state.players.iter().filter(|p| !p.has_lost()) {
+            if let Some(team) = sharing(player.id) {
+                permissions[usize::from(player.id.get())] = state
+                    .players
+                    .iter()
+                    .filter(|p| !p.has_lost() && p.id != player.id && sharing(p.id) == Some(team))
+                    .map(|p| p.id)
+                    .collect();
+            }
+        }
+        table.sharing = permissions;
+    }
+    Some(table)
+}
+
 /// The same public information goes to players, spectators and records.
 pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> {
     use baylee_core::preset::GameType;
@@ -661,7 +699,10 @@ pub(crate) fn table_facts(state: &GameState) -> Option<baylee_view::TableFacts> 
     let roles = state.traitor_table();
     let winner = state.game_end.and_then(|end| end.winner);
     Some(baylee_view::TableFacts {
-        game_type: if roles.is_some() {
+        division: team_table(state),
+        game_type: if state.hidden_teams().is_some() {
+            GameType::HiddenTeams
+        } else if roles.is_some() {
             GameType::Traitor
         } else {
             GameType::Star

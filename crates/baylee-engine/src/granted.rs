@@ -212,7 +212,7 @@ impl GameState {
             GrantedActionKind::RollPlanarDie => crate::planar::paid_roll(self, player),
             // The engine takes a reveal itself (`engine/granted/reveal.rs`);
             // no stored grant ever has this kind.
-            GrantedActionKind::RevealTraitor { .. } => {}
+            GrantedActionKind::RevealTraitor { .. } | GrantedActionKind::ForcedTraitor { .. } => {}
         }
         true
     }
