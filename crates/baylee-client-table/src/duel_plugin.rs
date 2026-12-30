@@ -459,6 +459,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                         hud::tray::settle::send_the_cards,
                         hud::tray::settle::settle_the_cards,
                         hud::tray::drag::carry_the_cards,
+                        hud::tray::drag::light_the_chosen,
                     )
                         .chain()
                         .after(hud::sync_tray)
@@ -643,6 +644,19 @@ impl Plugin for DuelPlugin {
             (hud::hint::seat::place, hud::hint::place)
                 .after(bevy::ui::UiSystems::Layout)
                 .before(bevy::ui::UiSystems::PostLayout),
+        );
+        // A card of the zone dialog that glides or is carried is drawn off the
+        // place the layout has just given it.
+        app.add_systems(
+            PostUpdate,
+            (
+                hud::tray::drag::draw_the_carried,
+                hud::tray::settle::start_the_cards,
+            )
+                .chain()
+                .after(bevy::ui::UiSystems::Layout)
+                .before(bevy::ui::UiSystems::PostLayout)
+                .run_if(not(in_state(DuelPhase::Closed))),
         );
         app.add_systems(
             PostUpdate,

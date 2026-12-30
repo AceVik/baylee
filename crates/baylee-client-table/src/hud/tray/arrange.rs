@@ -5,10 +5,11 @@
 //! turn comes. Where the piles are long or the dialog is narrow they stand one
 //! over the other instead, a heading over each and its **end** under it.
 //!
-//! A held card goes before the card that is pressed, and to the end of a pile
-//! by a press on its tray, or on the end where there is none. Without that the
-//! last place of a pile, and any place at all in an empty one, could be
-//! reached with the keyboard alone.
+//! A card is carried to its place ([`super::drag`]), or pressed and then its
+//! place: a held card goes before the card that is pressed, and to the end of
+//! a pile by a press on its tray, or on the end where there is none. Without
+//! that the last place of a pile, and any place at all in an empty one, could
+//! be reached by carrying and with the keyboard alone.
 //!
 //! The model is `baylee_client_core::arrange::Arrangement` and every decision
 //! is made there: which rows exist, what each is called, whether its end
@@ -275,6 +276,7 @@ fn spawn_pile_head(
 ) -> Entity {
     let head = commands
         .spawn((
+            super::drag::PileHead(row),
             Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,

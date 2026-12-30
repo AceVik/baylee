@@ -110,6 +110,15 @@ pub fn pointer(
         if duel.inspection.consumed(click.pointer.id) || touched.reading.blocked(click.pointer.id) {
             continue;
         }
+        // The click that ends a carry or a scroll is no press on what it
+        // ended over, in the dialog or at the table behind it.
+        if tray
+            .card_drag
+            .as_ref()
+            .is_some_and(|drag| drag.takes_the_click())
+        {
+            continue;
+        }
         // While the free table's boards are being arranged, the table's own
         // presses — a card, a pile, the felt, a seat's plate or step — move
         // boards (`free::hold_the_boards`) and answer nothing here; the HUD
@@ -608,9 +617,10 @@ pub fn pointer_hover(
     mut overs: MessageReader<PointerOver>,
     mut outs: MessageReader<PointerOut>,
     mut moves: MessageReader<bevy::window::CursorMoved>,
-    (mut grace, mut choice_touch, windows, pointers): (
+    (mut grace, mut choice_touch, carried, windows, pointers): (
         Local<u8>,
         ChoiceTouch,
+        Option<Res<crate::hud::tray::drag::CardDrag>>,
         Query<&Window, Changed<Window>>,
         Query<(
             &bevy::picking::pointer::PointerId,
@@ -637,6 +647,16 @@ pub fn pointer_hover(
     ),
     mut duel: ResMut<Duel>,
 ) {
+    // Nothing is read under a card that is on its way.
+    if carried.is_some_and(|drag| drag.carries()) {
+        (overs.clear(), outs.clear(), moves.clear());
+        if duel.hovered.is_some() {
+            duel.hovered = None;
+            duel.hovered_at = None;
+        }
+        *last = None;
+        return;
+    }
     // `hovered` has four writers and only one of them is this system. A hover
     // this system did not write knows nothing about where it came from, so it
     // is `Elsewhere` — which is the permissive answer, and has to be: the

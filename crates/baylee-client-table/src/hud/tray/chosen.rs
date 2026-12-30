@@ -1,6 +1,7 @@
 //! What is chosen, over the answers: every card the answer holds, to be put
 //! back one by one, how many that is, and what is still missing.
 
+use super::drag::{TakenGap, TakenTray};
 #[allow(clippy::wildcard_imports)] // the dialog's own vocabulary
 use super::*;
 use baylee_client_core::Interaction;
@@ -58,10 +59,15 @@ pub(super) fn spawn_inline(
     let line = commands
         .spawn((
             Node {
+                min_height: px(38),
                 align_items: AlignItems::Center,
                 column_gap: px(6),
+                padding: UiRect::horizontal(px(8)),
+                border: UiRect::all(px(1)),
+                border_radius: btn_radius(),
                 ..default()
             },
+            takes_carried(Color::NONE, Color::NONE),
             Pickable::IGNORE,
         ))
         .id();
@@ -69,6 +75,8 @@ pub(super) fn spawn_inline(
         let card = spawn_taken(commands, d, card, WIDE, stores);
         commands.entity(line).add_child(card);
     }
+    let gap = spawn_gap(commands, WIDE);
+    commands.entity(line).add_child(gap);
     let (said, missing) = tally(d, it);
     let words = [(said, palette::DIALOG_INK)]
         .into_iter()
@@ -104,7 +112,7 @@ pub(super) fn spawn_chosen(
                 flex_shrink: 0.0,
                 ..default()
             },
-            BorderColor::all(palette::DIALOG_LINE),
+            takes_carried(Color::NONE, palette::DIALOG_LINE),
             Pickable::IGNORE,
         ))
         .id();
@@ -150,6 +158,8 @@ pub(super) fn spawn_chosen(
             });
         commands.entity(row).add_child(node);
     }
+    let gap = spawn_gap(commands, CARD.0);
+    commands.entity(row).add_child(gap);
     for who in players {
         let who = dialog_label(commands, d.fonts, &who, 12.0, palette::DIALOG_INK);
         commands.entity(who).insert(Node {
@@ -180,6 +190,42 @@ pub(super) fn spawn_chosen(
     }
     commands.entity(band).add_children(&[row, words]);
     band
+}
+
+/// What makes a node the tray a card is carried into: its ground and its rim
+/// while none is.
+pub(super) fn takes_carried(
+    ground: Color,
+    rim: Color,
+) -> (TakenTray, BackgroundColor, BorderColor) {
+    (
+        TakenTray { ground, rim },
+        BackgroundColor(ground),
+        BorderColor::all(rim),
+    )
+}
+
+/// The place behind the chosen cards that one carried over them would take.
+/// Not there until then.
+pub(super) fn spawn_gap(commands: &mut Commands, width: f32) -> Entity {
+    commands
+        .spawn((
+            TakenGap,
+            Node {
+                display: Display::None,
+                width: px(width),
+                height: px(width * 88.0 / 63.0),
+                margin: UiRect::left(px(GAP)),
+                border: UiRect::all(px(1)),
+                border_radius: card_radius(width),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BorderColor::all(palette::CANDLE),
+            BackgroundColor(palette::CANDLE_WASH),
+            Pickable::IGNORE,
+        ))
+        .id()
 }
 
 /// The players an answer names beside its cards.

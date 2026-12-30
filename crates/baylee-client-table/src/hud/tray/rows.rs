@@ -154,7 +154,39 @@ fn spawn_row(
         let step = spawn_stepper(commands, ctx.fonts, ctx.lang, line);
         commands.entity(slot).add_child(step);
     }
+    if row.pile.is_some() && FINGER.get().side > 0.0 {
+        let grip = spawn_grip(commands, ctx.fonts);
+        commands.entity(slot).add_child(grip);
+    }
     slot
+}
+
+/// What a finger takes a row of an order along by at once: anywhere else on
+/// it, it rests first or scrolls.
+fn spawn_grip(commands: &mut Commands, fonts: &UiFonts) -> Entity {
+    let glyph = commands
+        .spawn((
+            Text::new(glyph::GRIP.to_string()),
+            icon_tf(fonts, 13.0),
+            TextColor(palette::DIALOG_SOFT),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .spawn((
+            super::drag::CardGrip,
+            Node {
+                width: px(tall(24.0)),
+                align_self: AlignSelf::Stretch,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::default(),
+        ))
+        .add_child(glyph)
+        .id()
 }
 
 /// The name, its price beside it and how many of it there are.
@@ -462,7 +494,18 @@ fn row_slot(
     if stand == Stands::Chosen {
         commands.entity(slot).insert(glow(9.0));
     }
+    grabbable(commands, slot, row);
     slot
+}
+
+/// A card of an order says under the pointer that it can be taken along.
+pub(super) fn grabbable(commands: &mut Commands, card: Entity, row: &BrowseRow) {
+    if row.pile.is_some() {
+        let held = row.standing.selected;
+        commands
+            .entity(card)
+            .insert(crate::shellkit::pointer::Grabbable { held });
+    }
 }
 
 /// A card's picture on a row or a tile, darker where the question does not
@@ -494,6 +537,7 @@ pub(super) fn spawn_picture(
         )
     };
     let picture = draw(commands, row);
+    commands.entity(picture).insert(super::drag::TrayPicture);
     if !small && row.art.is_some() {
         // The large picture over the small one, which is there at once.
         let large = draw(commands, &sized(ArtSize::Normal));

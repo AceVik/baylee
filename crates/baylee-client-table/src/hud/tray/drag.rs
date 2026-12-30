@@ -1,319 +1,987 @@
-//! Carrying a card of an order: from one tray to another, or to another place
-//! in its own.
+//! Cards carried across the dialog: to another place in an order or to its
+//! other pile, into the tray of what is chosen and out of it again; and the
+//! list a finger scrolls.
 //!
-//! The card itself goes with the pointer and leaves its place open. Where it
-//! would go is a line between two cards, or the whole tray when it is over
-//! none. Let go of anywhere else it lies where it lay. Pressing a card and
-//! then a place does the same, and so do the keys.
+//! One more way beside pressing a card and then its place, and beside the
+//! keys, and never the only one. Nothing here answers a question: letting go
+//! changes the draft and no more, and what is let go of beside the dialog
+//! lies again where it lay.
+//!
+//! **An order goes along with its card.** Its draft follows the pointer
+//! ([`baylee_client_core::Interaction::carry_to`]) and the dialog is drawn
+//! from it, so the others make room, the numbers change and the gap stands
+//! where the card will lie, all by the one layout there is. The card itself
+//! is drawn under the pointer after the layout has set it into its gap
+//! ([`draw_the_carried`]), so that no redraw is seen.
+//!
+//! **A choice changes only when it is let go of.** Its picture alone is
+//! carried, and the tray of the chosen lights up under it.
 
+use super::grasp::{self, GLIDE, Pointers, Press, Turn};
+use super::settle::{CardSpots, Settling, Spot};
 #[allow(clippy::wildcard_imports)] // the dialog's own vocabulary
 use super::*;
-use crate::hud::{ArrangeTray, HudRoot};
-use baylee_client_core::arrange::Row;
-use bevy::picking::events::{PointerMove, PointerPress};
-use bevy::picking::pointer::{PointerButton, PointerId};
+use crate::hud::{ArrangeTray, Scrolls, TrayPanel, scrolled};
+use crate::input::Takes;
+use baylee_client_core::arrange::{Arrangement, Row};
+use bevy::picking::events::PointerPress;
+use bevy::picking::pointer::PointerButton;
 use bevy::ui::{GlobalZIndex, OverrideClip, UiGlobalTransform};
+use bevy::window::WindowFocused;
+use std::time::Duration;
 
-/// How far a pointer travels before a press is a carry.
-const SLOP: f32 = 6.0;
-/// The carried card stands this much larger.
+/// How long a finger rests on a card before it takes it along. Shorter than
+/// the hold that reads something: this one shows at once what it does.
+const HOLD: Duration = Duration::from_millis(180);
+/// What is held stands this much larger.
 const LIFTED: f32 = 1.05;
+/// The least and the most a carried picture is wide, with a pointer and on a
+/// phone.
+const PICTURE: (f32, f32) = (84.0, 132.0);
+const PICTURE_ON_A_PHONE: (f32, f32) = (
+    crate::shellkit::phone::units(52.0),
+    crate::shellkit::phone::units(76.0),
+);
+/// How many frames a card let go of waits for the order to be laid out.
+const LATE: u8 = 8;
 /// Over everything of the dialog's while it is carried.
 pub(super) const OVER_ALL: GlobalZIndex = GlobalZIndex(40);
 
-/// A card under a pressed pointer.
-#[derive(Clone, Copy)]
+/// The picture of a card on a row or a tile: what a choice carries.
+#[derive(Component)]
+pub struct TrayPicture;
+
+/// A row's grip: a finger on it carries the row at once.
+#[derive(Component)]
+pub struct CardGrip;
+
+/// The heading of a pile that has no tray of its own.
+#[derive(Component)]
+pub struct PileHead(pub Row);
+
+/// Where the chosen cards lie, and how it looks while nothing is carried.
+#[derive(Component, Clone, Copy)]
+pub struct TakenTray {
+    /// Its ground.
+    pub ground: Color,
+    /// Its rim.
+    pub rim: Color,
+}
+
+/// The place at its end that a card carried over it would take.
+#[derive(Component)]
+pub struct TakenGap;
+
+/// What stands where a carried card lies.
+#[derive(Component)]
+pub struct DropGap;
+
+/// The node that is drawn under the pointer, and the gap it leaves.
+#[derive(Component)]
+pub struct Lifted {
+    gap: Entity,
+}
+
+/// What a press took hold of.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum What {
+    /// A card of an order.
+    Ordered,
+    /// A card of the list, which may be chosen.
+    Listed,
+    /// One of the chosen.
+    Taken,
+}
+
+/// A pointer that went down in the dialog.
+#[derive(Clone, Copy, Debug)]
 struct Pressed {
-    pointer: PointerId,
+    press: Press,
+    /// The card under it.
+    card: Option<(What, ObjectId)>,
+    /// Where on it, from its middle, in the window's own pixels.
+    grab: Vec2,
+    /// The list a finger scrolls there.
+    list: Option<Entity>,
+    /// The question it was pressed in.
+    question: u32,
+    /// Nothing more comes of it. It is waited for until it is up.
+    done: bool,
+}
+
+/// The card on its way.
+#[derive(Clone, Copy, Debug)]
+struct Carried {
+    what: What,
     object: ObjectId,
-    from: Vec2,
-    at: Vec2,
+    /// Where the pointer is from the middle of the card, in the window's own
+    /// pixels.
+    grab: Vec2,
+    /// How far it has come from its place to the pointer, up to one.
+    out: f32,
+    /// It is over the tray of what is chosen.
+    over: bool,
+}
+
+/// Where the cards of an order lie, as the layout left them.
+#[derive(Default, Debug)]
+struct Laid {
+    cards: Vec<(ObjectId, Rect)>,
+    piles: Vec<(Row, Rect)>,
+    /// How many layouts pass before they show the order as it is now.
+    waits: u8,
 }
 
 /// The card that is carried, and what of the press is still to be told.
 #[derive(Resource, Default)]
 pub struct CardDrag {
     pressed: Option<Pressed>,
-    carries: bool,
+    carried: Option<Carried>,
+    laid: Laid,
     /// Frames in which a click is the end of a carry.
     spent: u8,
+    /// The player wants it back where it was.
+    gives_up: bool,
+    /// Frames since it was let go of before the order was laid out.
+    late: u8,
 }
 
 impl CardDrag {
-    /// Whether the click arriving now is the end of a carry, and so no click.
+    /// Whether the click arriving now ends a carry or a scroll, or comes of a
+    /// press that was given up, and so is no click.
     #[must_use]
-    pub const fn takes_the_click(&self) -> bool {
-        self.carries || self.spent > 0
+    pub fn takes_the_click(&self) -> bool {
+        self.carried.is_some()
+            || self.spent > 0
+            || self
+                .pressed
+                .is_some_and(|pressed| pressed.done || pressed.press.scrolls)
+    }
+
+    /// Whether a card is on its way.
+    #[must_use]
+    pub const fn carries(&self) -> bool {
+        self.carried.is_some()
+    }
+
+    /// Whether it is this one.
+    pub(super) fn carries_card(&self, card: ObjectId) -> bool {
+        self.carried.is_some_and(|carried| carried.object == card)
+    }
+
+    /// The carried card goes back where it was.
+    pub const fn give_up(&mut self) {
+        self.gives_up = true;
+    }
+
+    /// How the tray of what is chosen stands to it: `None` while nothing is
+    /// carried that could go there, and else whether it is over it.
+    fn offers(&self) -> Option<bool> {
+        self.carried
+            .filter(|carried| carried.what == What::Listed)
+            .map(|carried| carried.over)
     }
 }
 
-/// The line where a carried card would go.
-#[derive(Component)]
-pub struct DropLine;
-
-/// The cards of the dialog where they stand.
-type Cards<'w, 's> = Query<
-    'w,
-    's,
-    (
-        Entity,
-        &'static TrayCard,
-        &'static ComputedNode,
-        &'static UiGlobalTransform,
-        &'static mut UiTransform,
-    ),
->;
-
-/// The trays, and the line in them.
+/// The dialog's nodes, as far as carrying goes.
 #[derive(bevy::ecs::system::SystemParam)]
-pub struct Trays<'w, 's> {
-    grounds: Query<
-        'w,
-        's,
-        (
-            &'static ArrangeTray,
-            &'static ComputedNode,
-            &'static UiGlobalTransform,
-        ),
-    >,
-    lines: Query<'w, 's, Entity, With<DropLine>>,
-    root: Query<'w, 's, Entity, With<HudRoot>>,
+pub struct Ground<'w, 's> {
+    listed: Query<'w, 's, (Entity, &'static TrayCard)>,
+    chosen: Query<'w, 's, (Entity, &'static TrayTaken)>,
+    pictures: Query<'w, 's, (), With<TrayPicture>>,
+    grips: Query<'w, 's, (), With<CardGrip>>,
+    steps: Query<'w, 's, (), With<TrayStep>>,
+    panels: Query<'w, 's, (), With<TrayPanel>>,
     parents: Query<'w, 's, &'static ChildOf>,
+    children: Query<'w, 's, &'static Children>,
+    nodes: Query<'w, 's, (&'static ComputedNode, &'static UiGlobalTransform)>,
+    lists: Query<'w, 's, &'static mut ScrollPosition, With<Scrolls>>,
+    main: Query<'w, 's, Entity, With<TrayScroll>>,
+    trays: Query<'w, 's, Entity, With<TakenTray>>,
+    lifted: Query<'w, 's, (Entity, &'static Lifted)>,
 }
 
-/// Where a pointer is held, and by what.
-#[derive(bevy::ecs::system::SystemParam)]
-pub struct Hand<'w, 's> {
-    downs: MessageReader<'w, 's, PointerPress>,
-    moves: MessageReader<'w, 's, PointerMove>,
-    mouse: Option<Res<'w, ButtonInput<MouseButton>>>,
-    touches: Option<Res<'w, Touches>>,
-}
+impl Ground<'_, '_> {
+    fn rect(&self, entity: Entity) -> Option<Rect> {
+        let (node, place) = self.nodes.get(entity).ok()?;
+        Some(Rect::from_center_size(place.translation, node.size()))
+    }
 
-impl Hand<'_, '_> {
-    fn holds(&self, pointer: PointerId) -> bool {
-        match pointer {
-            PointerId::Touch(id) => self
-                .touches
-                .as_ref()
-                .is_some_and(|touches| touches.get_pressed(id).is_some()),
-            _ => self
-                .mouse
-                .as_ref()
-                .is_some_and(|mouse| mouse.pressed(MouseButton::Left)),
+    /// Whether `at` is over the tray of what is chosen.
+    fn over_the_chosen(&self, at: Vec2) -> bool {
+        self.trays
+            .iter()
+            .any(|tray| self.rect(tray).is_some_and(|rect| rect.contains(at)))
+    }
+
+    /// Whether a list holds more than it shows.
+    fn runs_over(&self, list: Entity) -> bool {
+        self.nodes
+            .get(list)
+            .is_ok_and(|(node, _)| node.content_size().y > node.size().y + 1.0)
+    }
+
+    /// Moves a list on by `by`, in the interface's own units.
+    fn scroll(&mut self, list: Option<Entity>, by: f32) {
+        let list = list
+            .filter(|list| self.lists.contains(*list))
+            .or_else(|| self.main.iter().next());
+        let Some(list) = list else {
+            return;
+        };
+        if let (Ok((node, _)), Ok(mut at)) = (self.nodes.get(list), self.lists.get_mut(list)) {
+            let next = scrolled(
+                at.y,
+                by,
+                node.size().y,
+                node.content_size().y,
+                node.inverse_scale_factor(),
+            );
+            if next.to_bits() != at.y.to_bits() {
+                at.y = next;
+            }
         }
     }
-}
 
-/// Where a card let go of at `at` would lie: the row, how many cards before
-/// it, and the line to draw, as its middle and its height.
-type Place = (Row, usize, Option<(Vec2, f32)>);
-
-/// The place under a pointer at `at`, in the window's own pixels.
-fn place_under(
-    at: Vec2,
-    carried: ObjectId,
-    order: &baylee_client_core::arrange::Arrangement,
-    cards: &Cards,
-    trays: &Trays,
-) -> Option<Place> {
-    let over = cards.iter().find(|(_, card, node, place, _)| {
-        card.object != carried
-            && order.slot(card.object).is_some()
-            && node.contains_point(**place, at)
-    });
-    if let Some((_, card, node, place, _)) = over {
-        let (row, index) = order.slot(card.object)?;
-        let after = at.x > place.translation.x;
-        // Counted without the carried card, which has left its place.
-        let left = order
-            .slot(carried)
-            .is_some_and(|(own, i)| own == row && i < index);
-        let before = index + usize::from(after) - usize::from(left);
-        let side = if after { 0.5 } else { -0.5 };
-        let line = place.translation + Vec2::X * side * node.size().x;
-        return Some((row, before, Some((line, node.size().y))));
+    /// Something carried near the upper or the lower end of the list moves it
+    /// on.
+    fn scroll_at_the_edge(&mut self, at: Vec2, delta: f32) {
+        let list = self.main.iter().next();
+        let Some((list, rect)) = list.and_then(|list| Some((list, self.rect(list)?))) else {
+            return;
+        };
+        let scale = self
+            .nodes
+            .get(list)
+            .map_or(1.0, |(node, _)| node.inverse_scale_factor());
+        let inside = rect.min.x <= at.x && at.x <= rect.max.x;
+        if inside && self.runs_over(list) {
+            let pointer = (at.y - rect.min.y) * scale;
+            let by = grasp::edge_scroll(pointer, rect.height() * scale, delta);
+            if by != 0.0 {
+                self.scroll(Some(list), by);
+            }
+        }
     }
-    let (tray, ..) = trays
-        .grounds
-        .iter()
-        .find(|(_, node, place)| node.contains_point(**place, at))?;
-    let others = order.cards(tray.0).iter().filter(|id| **id != carried);
-    Some((tray.0, others.count(), None))
+
+    /// Where a node is drawn now, and how wide.
+    fn spot(&self, node: Entity) -> Option<Spot> {
+        let (size, place) = self.nodes.get(node).ok()?;
+        Some(Spot {
+            at: place.translation,
+            wide: size.size().x * place.matrix2.x_axis.length(),
+        })
+    }
+
+    /// What was pressed at `entity`; `None` beside the dialog.
+    fn pressed(
+        &self,
+        entity: Entity,
+        duel: &crate::Duel,
+        down: Press,
+        pixels: Pixels,
+    ) -> Option<Pressed> {
+        let mut found = Pressed {
+            press: down,
+            card: None,
+            grab: Vec2::ZERO,
+            list: None,
+            question: duel.aside.question,
+            done: false,
+        };
+        let mut control = false;
+        let mut inside = false;
+        for entity in std::iter::once(entity).chain(self.parents.iter_ancestors(entity)) {
+            found.press.grip |= self.grips.contains(entity);
+            // A button on a row is a button.
+            control |= self.steps.contains(entity);
+            if found.card.is_none() {
+                let listed = self.listed.get(entity);
+                let taken = self.chosen.get(entity);
+                found.card = listed
+                    .map(|(_, card)| (What::Listed, card.object))
+                    .or_else(|_| taken.map(|(_, card)| (What::Taken, card.object)))
+                    .ok();
+                if let Some(rect) = found.card.and_then(|_| self.rect(entity)) {
+                    found.grab = down.from * pixels.window - rect.center();
+                }
+            }
+            if found.list.is_none() && self.lists.contains(entity) {
+                found.list = Some(entity);
+            }
+            if self.panels.contains(entity) {
+                inside = true;
+                break;
+            }
+        }
+        // Where there is nothing to scroll a finger need not rest first.
+        found.press.grip |= !found.list.is_some_and(|list| self.runs_over(list));
+        found.card = found.card.filter(|_| !control).and_then(|card| {
+            let what = self.may_go(card, duel)?;
+            Some((what, card.1))
+        });
+        inside.then_some(found)
+    }
+
+    /// Whether anything is done with a card of the dialog by carrying it, and
+    /// what.
+    fn may_go(&self, (what, object): (What, ObjectId), duel: &crate::Duel) -> Option<What> {
+        let asked = duel.interaction.as_ref();
+        if !duel.browser.answers_here(asked) || duel.hidden_card(object).is_some() {
+            return None;
+        }
+        if let Some(order) = asked.and_then(|asked| asked.arrangement()) {
+            return order.slot(object).map(|_| What::Ordered);
+        }
+        (!self.trays.is_empty()).then_some(what)
+    }
+
+    /// The node that is drawn under the pointer for a card.
+    fn node_of(&self, carried: &Carried) -> Option<Entity> {
+        if carried.what == What::Taken {
+            let mut chosen = self.chosen.iter();
+            return chosen
+                .find(|(_, card)| card.object == carried.object)
+                .map(|(entity, _)| entity);
+        }
+        let mut cards = self.listed.iter();
+        let (row, _) = cards.find(|(_, card)| card.object == carried.object)?;
+        if carried.what == What::Ordered {
+            return Some(row);
+        }
+        self.children
+            .iter_descendants(row)
+            .find(|entity| self.pictures.contains(*entity))
+    }
+
+    /// Lifts the node that is carried out of its place, and nothing else.
+    fn lift(&self, commands: &mut Commands, wanted: Option<Entity>) {
+        for (entity, lifted) in self.lifted.iter().filter(|(it, _)| Some(*it) != wanted) {
+            commands.entity(lifted.gap).try_despawn();
+            commands
+                .entity(entity)
+                .try_remove::<(Lifted, OverrideClip, GlobalZIndex)>();
+        }
+        let Some(entity) = wanted.filter(|entity| !self.lifted.contains(*entity)) else {
+            return;
+        };
+        let gap = commands
+            .spawn((
+                DropGap,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    top: px(0),
+                    bottom: px(0),
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::all(px(8)),
+                    ..default()
+                },
+                BorderColor::all(palette::CANDLE.with_alpha(0.75)),
+                BackgroundColor(palette::CANDLE_WASH),
+                GlobalZIndex(OVER_ALL.0 - 2),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands
+            .entity(entity)
+            .try_insert((Lifted { gap }, OverrideClip, OVER_ALL));
+        crate::hud::add_child_if_alive(commands, entity, gap);
+    }
 }
 
-/// Carries the card. After the rebuild that follows its being taken up, and
-/// before the layout, so that it is never seen where it is not.
-#[allow(clippy::too_many_arguments)] // a pointer, what it carries, and where that lies
+/// What a carry is timed and drawn by, and what else happened in the window.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Around<'w, 's> {
+    time: Res<'w, Time>,
+    prefs: Option<Res<'w, crate::prefs::Prefs>>,
+    windows: Query<'w, 's, &'static Window>,
+    ui: Option<Res<'w, UiScale>>,
+    away: Option<MessageReader<'w, 's, WindowFocused>>,
+}
+
+impl Around<'_, '_> {
+    /// Whether the window was left for another.
+    fn looks_away(&mut self) -> bool {
+        let away = self.away.as_mut();
+        // All of them are read, so that none is told a frame later.
+        away.is_some_and(|away| away.read().filter(|window| !window.focused).count() > 0)
+    }
+
+    /// Whether nothing glides.
+    fn still(&self) -> bool {
+        self.prefs
+            .as_ref()
+            .is_some_and(|prefs| prefs.all().reduce_motion)
+    }
+
+    /// How much of its way something that glides goes in this frame.
+    fn step(&self) -> f32 {
+        let prefs = self.prefs.as_ref();
+        let speed = prefs.map_or(1.0, |prefs| prefs.all().motion_speed.factor());
+        let time = self.time.delta_secs() * speed;
+        crate::hud::motion::exp_step(GLIDE, time, self.still())
+    }
+}
+
+/// What a carry changes: the draft, and what of the dialog's follows it.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Bench<'w, 's> {
+    commands: Commands<'w, 's>,
+    duel: ResMut<'w, crate::Duel>,
+    spots: ResMut<'w, CardSpots>,
+    ground: Ground<'w, 's>,
+}
+
+/// Carries a card, or scrolls for a finger. After the rebuild that follows
+/// its being taken up.
 pub fn carry_the_cards(
-    mut commands: Commands,
-    mut hand: Hand,
-    windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    mut around: Around,
+    pointers: Pointers,
+    mut downs: MessageReader<PointerPress>,
     mut drag: ResMut<CardDrag>,
-    mut duel: ResMut<crate::Duel>,
-    mut spots: ResMut<super::settle::CardSpots>,
-    mut cards: Cards,
-    trays: Trays,
+    mut bench: Bench,
 ) {
     let drag = drag.bypass_change_detection();
     drag.spent = drag.spent.saturating_sub(1);
-    let orders = duel.trigger_sheet.is_none()
-        && duel.browser.answers_here(duel.interaction.as_ref())
-        && !trays.grounds.is_empty();
-    if !orders {
-        hand.downs.clear();
-        hand.moves.clear();
-        drag.pressed = None;
-        drag.carries = false;
-        for line in &trays.lines {
-            commands.entity(line).try_despawn();
-        }
-        return;
-    }
-    for down in hand.downs.read() {
-        let card = std::iter::once(down.entity)
-            .chain(trays.parents.iter_ancestors(down.entity))
-            .find_map(|entity| cards.get(entity).ok());
-        if let (PointerButton::Primary, None, Some((_, card, ..))) =
-            (down.button, drag.pressed, card)
-        {
+    let gives_up = std::mem::take(&mut drag.gives_up);
+    let looks_away = around.looks_away();
+    let open = bench.duel.browser.is_open() && !crate::triggersheet::stands(&bench.duel);
+    let pixels = Pixels::of(&around.windows, around.ui.as_deref());
+    for down in downs.read() {
+        if open && drag.pressed.is_none() && down.button == PointerButton::Primary {
             let at = down.pointer.location().position;
-            drag.pressed = Some(Pressed {
-                pointer: down.pointer.id,
-                object: card.object,
-                from: at,
-                at,
-            });
+            let press = Press::new(down.pointer.id, at, false, around.time.elapsed());
+            let ground = &bench.ground;
+            drag.pressed = ground.pressed(down.entity, &bench.duel, press, pixels);
         }
     }
     let Some(mut pressed) = drag.pressed else {
-        hand.moves.clear();
+        bench.ground.lift(&mut bench.commands, None);
         return;
     };
-    for moved in hand.moves.read() {
-        if moved.pointer.id == pressed.pointer {
-            pressed.at = moved.pointer.location().position;
+    let pointer = pressed.press.pointer;
+    let by = pointers
+        .at(pointer)
+        .map_or(Vec2::ZERO, |at| pressed.press.goes(at));
+    let asked_anew = bench.duel.aside.question != pressed.question;
+    let ends = gives_up || looks_away || !open || asked_anew || pointers.disturbs(pointer);
+    if !pressed.done && (ends || drag.carried.is_some() && !bench.answers()) {
+        pressed.done = true;
+        if let Some(carried) = drag.carried.take() {
+            bench.put_back(carried, around.still());
+        }
+    }
+    let held = pointers.holds(pointer);
+    if pressed.done {
+        bench.ground.lift(&mut bench.commands, None);
+        let down = held || pointer.is_touch() && pointers.any_finger();
+        drag.pressed = down.then_some(pressed);
+        drag.spent = 2;
+        return;
+    }
+    if held && drag.carried.is_none() {
+        match pressed.press.turns(around.time.elapsed(), HOLD) {
+            Turn::Carries => match take_up(&mut bench.duel, &pressed) {
+                Some(carried) => {
+                    drag.carried = Some(carried);
+                    drag.laid.waits = 2;
+                    drag.late = 0;
+                }
+                // It has said why, and no more comes of this press.
+                None => pressed.done = pressed.card.is_some(),
+            },
+            Turn::Scrolls => bench.ground.scroll(pressed.list, -by.y / pixels.ui),
+            Turn::Waits | Turn::Rests => {}
         }
     }
     drag.pressed = Some(pressed);
-    let slop = if pressed.pointer.is_touch() {
-        crate::ui_button::TOUCH_SLOP
-    } else {
-        SLOP
-    };
-    let held = hand.holds(pressed.pointer);
-    if held && !drag.carries && pressed.at.distance(pressed.from) > slop {
-        drag.carries = take_up(&mut duel, pressed.object);
-        if !drag.carries {
-            drag.pressed = None;
-            return;
-        }
+    if let Some(mut carried) = drag.carried {
+        carried.out += (1.0 - carried.out) * around.step();
+        let at = pressed.press.at * pixels.window;
+        let delta = around.time.delta_secs();
+        bench.goes_on(&mut drag.laid, &mut carried, at, held.then_some(delta));
+        drag.carried = Some(carried);
     }
-    let factor = windows.iter().next().map_or(1.0, Window::scale_factor);
-    let ui = ui.as_deref().map_or(1.0, |ui| ui.0);
-    let place = drag
-        .carries
-        .then(|| duel.interaction.as_ref()?.arrangement())
-        .flatten()
-        .and_then(|order| place_under(pressed.at * factor, pressed.object, order, &cards, &trays));
     if held {
-        if drag.carries {
-            draw_the_carry(&mut commands, pressed, ui, &mut cards);
-            draw_the_line(
-                &mut commands,
-                place.and_then(|(.., line)| line),
-                factor * ui,
-                &trays,
-            );
-        }
+        return;
+    }
+    let ordered = drag.carried.is_some_and(|it| it.what == What::Ordered);
+    if ordered && drag.laid.waits > 0 && drag.late < LATE {
+        // Let go of so fast that the order as it is now was not laid out yet:
+        // where the pointer is in it is known in a moment.
+        drag.late += 1;
         return;
     }
     drag.pressed = None;
-    if !drag.carries {
-        return;
+    if pressed.press.scrolls || drag.carried.is_some() {
+        drag.spent = 2;
     }
-    drag.carries = false;
-    drag.spent = 2;
-    draw_the_line(&mut commands, None, factor * ui, &trays);
-    // It settles from where it was let go of.
-    spots.let_go(pressed.object);
-    if let Some(order) = duel.building() {
-        let placed = place.is_some_and(|(row, before, _)| order.place_held_at(row, before));
-        if !placed {
-            order.toggle(pressed.object);
+    if let Some(carried) = drag.carried.take() {
+        bench.ground.lift(&mut bench.commands, None);
+        bench.let_go(carried, around.still());
+    }
+}
+
+/// How many of the window's own pixels one of its units is, and one of the
+/// interface's.
+#[derive(Clone, Copy)]
+struct Pixels {
+    window: f32,
+    /// The interface's unit in the window's units.
+    ui: f32,
+}
+
+impl Pixels {
+    fn of(windows: &Query<&Window>, ui: Option<&UiScale>) -> Self {
+        Self {
+            window: windows.iter().next().map_or(1.0, Window::scale_factor),
+            ui: ui.map_or(1.0, |ui| ui.0.max(f32::EPSILON)),
         }
     }
 }
 
-/// Takes `card` up, whatever was held before. Whether it is held now.
-fn take_up(duel: &mut crate::Duel, card: ObjectId) -> bool {
+/// Takes the pressed card along; `None`, and said why, where it stays.
+fn take_up(duel: &mut crate::Duel, pressed: &Pressed) -> Option<Carried> {
+    let (what, object) = pressed.card?;
+    match what {
+        What::Ordered => duel.building()?.carry(object).then_some(())?,
+        What::Listed => {
+            if let Takes::No(held) = crate::input::takes(duel, object) {
+                duel.say_held(held);
+                return None;
+            }
+        }
+        What::Taken => {}
+    }
+    Some(Carried {
+        what,
+        object,
+        grab: pressed.grab,
+        out: 0.0,
+        over: false,
+    })
+}
+
+/// Moves the order's draft to where its card is carried.
+fn goes_along(laid: &mut Laid, duel: &mut ResMut<crate::Duel>, carried: Carried, at: Vec2) {
+    let asked = duel.interaction.as_ref();
+    let Some(order) = asked.and_then(|asked| asked.arrangement()) else {
+        return;
+    };
+    if laid.waits > 0 {
+        return;
+    }
+    let own = order.slot(carried.object).map(|(row, _)| row);
+    let place = laid
+        .place(order, carried.object, at, at - carried.grab)
+        .filter(|(row, _)| Some(*row) == own || order.has_room(*row));
+    if place == order.slot(carried.object) {
+        return;
+    }
     let Some(asked) = duel.building() else {
-        return false;
+        return;
     };
-    let held = |asked: &baylee_client_core::Interaction| {
-        asked
-            .arrangement()
-            .and_then(baylee_client_core::arrange::Arrangement::held)
+    // Over no pile that would take it, everything lies as it did before.
+    let moved = match place {
+        Some((row, before)) => asked.carry_to(row, before),
+        None => asked.carry_home(),
     };
-    match held(asked) {
-        Some(now) if now == card => return true,
-        Some(now) => {
-            asked.toggle(now);
-        }
-        None => {}
-    }
-    asked.toggle(card);
-    held(asked) == Some(card)
-}
-
-/// The card under the pointer, over everything of the dialog's.
-fn draw_the_carry(commands: &mut Commands, pressed: Pressed, ui: f32, cards: &mut Cards) {
-    let by = (pressed.at - pressed.from) / ui;
-    for (entity, card, _, _, mut transform) in cards {
-        if card.object == pressed.object {
-            transform.translation = Val2::px(by.x, by.y);
-            transform.scale = Vec2::splat(LIFTED);
-            commands.entity(entity).try_insert((OverrideClip, OVER_ALL));
-        }
+    if moved {
+        laid.waits = 2;
     }
 }
 
-/// Shows the line where the card would go, `line` in the window's pixels, or
-/// takes it away.
-fn draw_the_line(commands: &mut Commands, line: Option<(Vec2, f32)>, scale: f32, trays: &Trays) {
-    const WIDE: f32 = 4.0;
-    let Some((middle, high)) = line else {
-        for line in &trays.lines {
-            commands.entity(line).try_despawn();
+impl Bench<'_, '_> {
+    /// Whether the dialog holds the answer to the question that stands, and
+    /// is not put aside.
+    fn answers(&self) -> bool {
+        let asked = self.duel.interaction.as_ref();
+        self.duel.browser.answers_here(asked) && !self.duel.question_is_aside()
+    }
+
+    /// The carried card is at `at` now; `scrolls` is the time that went by
+    /// while it is held there.
+    fn goes_on(&mut self, laid: &mut Laid, carried: &mut Carried, at: Vec2, scrolls: Option<f32>) {
+        if carried.what == What::Ordered {
+            if let Some(delta) = scrolls {
+                self.ground.scroll_at_the_edge(at, delta);
+            }
+            goes_along(laid, &mut self.duel, *carried, at);
+        } else {
+            carried.over = self.ground.over_the_chosen(at);
+        }
+        let node = self.ground.node_of(carried);
+        self.ground.lift(&mut self.commands, node);
+    }
+
+    /// Lets go of the carried card where it is.
+    fn let_go(&mut self, carried: Carried, still: bool) {
+        let card = carried.object;
+        let node = self.ground.node_of(&carried);
+        let spot = node.and_then(|node| self.ground.spot(node));
+        // The dialog is drawn anew only in the next frame: until then too it
+        // is seen on its way and not at its end.
+        self.go_home(carried, still);
+        match carried.what {
+            What::Ordered => {
+                self.spots.let_go(card);
+                if let Some(asked) = self.duel.building() {
+                    asked.carry_ends();
+                }
+            }
+            What::Listed if carried.over && crate::input::takes(&self.duel, card) == Takes::One => {
+                if let Some(spot) = spot {
+                    self.spots.let_go_at(card, spot);
+                }
+                crate::input::take_one(&mut self.duel, card);
+            }
+            What::Taken if !carried.over => {
+                if let Some(asked) = self.duel.building() {
+                    asked.toggle(card);
+                }
+            }
+            What::Listed | What::Taken => {}
+        }
+    }
+
+    /// Puts everything back as it was before the card was taken along.
+    fn put_back(&mut self, carried: Carried, still: bool) {
+        self.ground.lift(&mut self.commands, None);
+        self.go_home(carried, still);
+        if carried.what != What::Ordered {
+            return;
+        }
+        self.spots.let_go(carried.object);
+        // Not by the door an answer is changed through: the question may have
+        // been put aside meanwhile, and its draft is as it was before. Another
+        // question carries nothing, and this says nothing to it.
+        if let Some(asked) = self.duel.interaction.as_mut() {
+            asked.carry_home();
+            asked.carry_ends();
+        }
+    }
+
+    /// What was carried glides to its place from where it is seen.
+    fn go_home(&mut self, carried: Carried, still: bool) {
+        let node = self.ground.node_of(&carried).filter(|_| !still);
+        if let Some((node, spot)) = node.and_then(|node| Some((node, self.ground.spot(node)?))) {
+            self.commands
+                .entity(node)
+                .try_insert((Settling::from(spot), OverrideClip, OVER_ALL));
+        }
+    }
+}
+
+impl Laid {
+    /// The pile under `at` and the place in it for `card`, whose middle is
+    /// carried at `middle`.
+    fn place(
+        &self,
+        order: &Arrangement,
+        card: ObjectId,
+        at: Vec2,
+        middle: Vec2,
+    ) -> Option<(Row, usize)> {
+        let (row, _) = self.piles.iter().find(|(_, pile)| pile.contains(at))?;
+        let rect = |id: ObjectId| {
+            let found = self.cards.iter().find(|(it, _)| *it == id);
+            found.map(|(_, rect)| *rect)
+        };
+        let high = rect(card).map_or(0.0, |rect| rect.height());
+        let cards: Vec<(ObjectId, Rect)> = order
+            .cards(*row)
+            .iter()
+            .filter_map(|id| Some((*id, rect(*id)?)))
+            .collect();
+        Some((*row, among(&cards, card, middle, high)))
+    }
+}
+
+/// How many cards of a pile stand before `card`, carried with its middle at
+/// `middle` and `high` high. `cards` are the pile as it is laid out, with the
+/// card in it once it has a place there.
+///
+/// One over the other they make room by halves, as rows do. Side by side the
+/// card takes the place that is nearest: its own gap is one of them, so it
+/// rests as soon as it has moved.
+fn among(cards: &[(ObjectId, Rect)], card: ObjectId, middle: Vec2, high: f32) -> usize {
+    let own = cards.iter().position(|(id, _)| *id == card);
+    let Some((_, first)) = cards.first() else {
+        return 0;
+    };
+    let rows = if cards.len() == 1 {
+        first.width() > first.height() * 1.5
+    } else {
+        let across = |(_, it): &(ObjectId, Rect)| (it.center().x - first.center().x).abs();
+        cards.iter().all(|it| across(it) < 2.0)
+    };
+    if rows {
+        let Some(own) = own else {
+            let above = |(_, it): &&(ObjectId, Rect)| it.center().y < middle.y;
+            return cards.iter().filter(above).count();
+        };
+        let lines = cards.iter().map(|(_, it)| (it.min.y, it.height()));
+        return grasp::place_among(lines, own, (middle.y - high / 2.0, high));
+    }
+    let away = |it: &Rect| it.center().distance_squared(middle);
+    let nearest = cards
+        .iter()
+        .enumerate()
+        .min_by(|(_, (_, a)), (_, (_, b))| away(a).total_cmp(&away(b)));
+    let Some((at, (_, nearest))) = nearest else {
+        return 0;
+    };
+    at + usize::from(own.is_none() && middle.x > nearest.center().x)
+}
+
+/// The nodes whose places are read after the layout.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Placed<'w, 's> {
+    lifted: Query<'w, 's, Entity, With<Lifted>>,
+    cards: Query<'w, 's, (Entity, &'static TrayCard, &'static UiTransform)>,
+    trays: Query<'w, 's, (Entity, &'static ArrangeTray)>,
+    heads: Query<'w, 's, (Entity, &'static PileHead)>,
+    main: Query<'w, 's, Entity, With<TrayScroll>>,
+    nodes: Query<'w, 's, &'static ComputedNode>,
+    inside: Query<'w, 's, (Option<&'static Children>, Has<DropGap>)>,
+    places: Query<'w, 's, &'static mut UiGlobalTransform>,
+}
+
+impl Placed<'_, '_> {
+    fn rect(&self, entity: Entity) -> Option<Rect> {
+        let place = self.places.get(entity).ok()?;
+        let node = self.nodes.get(entity).ok()?;
+        Some(Rect::from_center_size(place.translation, node.size()))
+    }
+
+    /// The card of the list with its middle.
+    fn card(&self, object: ObjectId) -> Option<(Entity, Vec2)> {
+        let mut cards = self.cards.iter();
+        let (entity, ..) = cards.find(|(_, card, _)| card.object == object)?;
+        Some((entity, self.middle(entity)?))
+    }
+
+    /// The middle of a node.
+    pub(super) fn middle(&self, entity: Entity) -> Option<Vec2> {
+        self.places.get(entity).ok().map(|place| place.translation)
+    }
+
+    /// Where the cards of an order and its piles lie. A card that glides is
+    /// counted where it is going to.
+    fn measure(&self, order: &Arrangement) -> (Vec<(ObjectId, Rect)>, Vec<(Row, Rect)>) {
+        let cards = self
+            .cards
+            .iter()
+            .filter(|(_, card, _)| order.slot(card.object).is_some())
+            .filter_map(|(entity, card, moved)| {
+                let rect = self.rect(entity)?;
+                let (Val::Px(x), Val::Px(y)) = (moved.translation.x, moved.translation.y) else {
+                    return Some((card.object, rect));
+                };
+                let scale = self.nodes.get(entity).ok()?.inverse_scale_factor();
+                let off = Vec2::new(x, y) / scale;
+                Some((
+                    card.object,
+                    Rect::from_center_size(rect.center() - off, rect.size()),
+                ))
+            })
+            .collect();
+        let mut piles: Vec<(Row, Rect)> = self
+            .trays
+            .iter()
+            .filter_map(|(entity, tray)| Some((tray.0, self.rect(entity)?)))
+            .collect();
+        // One over the other, a pile reaches from its heading to the next.
+        let list = self.main.iter().next().and_then(|list| self.rect(list));
+        if let Some(list) = list.filter(|_| piles.is_empty()) {
+            let mut heads: Vec<(Row, f32)> = self
+                .heads
+                .iter()
+                .filter_map(|(entity, head)| Some((head.0, self.rect(entity)?.min.y)))
+                .collect();
+            heads.sort_by(|(_, a), (_, b)| a.total_cmp(b));
+            for (at, (row, top)) in heads.iter().enumerate() {
+                let end = heads.get(at + 1).map_or(list.max.y, |(_, next)| *next);
+                let pile = Rect::new(list.min.x, *top, list.max.x, end);
+                piles.push((*row, pile.intersect(list)));
+            }
+        }
+        (cards, piles)
+    }
+
+    /// Draws a node and what it holds with its middle at `to` and `scale`
+    /// times as large, for this frame. The gap it leaves stays.
+    pub(super) fn draw(&mut self, node: Entity, to: Vec2, scale: f32) {
+        let Ok(place) = self.places.get(node) else {
+            return;
+        };
+        let way = bevy::math::Affine2::from_translation(to)
+            * bevy::math::Affine2::from_scale(Vec2::splat(scale))
+            * bevy::math::Affine2::from_translation(-place.translation);
+        let mut next = vec![node];
+        while let Some(entity) = next.pop() {
+            let Ok((children, false)) = self.inside.get(entity) else {
+                continue;
+            };
+            next.extend(children.into_iter().flatten());
+            if let Ok(mut place) = self.places.get_mut(entity) {
+                *place = (way * **place).into();
+            }
+        }
+    }
+}
+
+/// Draws what is carried under the pointer. After the layout has set it into
+/// its gap and before anything reads where it is, so it is seen nowhere else,
+/// in the frame of a redraw no more than in any other.
+pub fn draw_the_carried(
+    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
+    duel: Res<crate::Duel>,
+    mut drag: ResMut<CardDrag>,
+    mut placed: Placed,
+) {
+    let drag = drag.bypass_change_detection();
+    let Some(pressed) = drag.pressed else {
+        return;
+    };
+    let order = duel.interaction.as_ref().and_then(|it| it.arrangement());
+    if let Some(order) = order {
+        (drag.laid.cards, drag.laid.piles) = placed.measure(order);
+        drag.laid.waits = drag.laid.waits.saturating_sub(1);
+    }
+    let pixels = Pixels::of(&windows, ui.as_deref());
+    let Some(carried) = drag.carried else {
+        // A card a finger rested on lifts a little: from here on it comes
+        // along.
+        if let Some((_, object)) = pressed.card.filter(|_| pressed.press.rests())
+            && let Some((card, middle)) = placed.card(object)
+        {
+            placed.draw(card, middle, LIFTED);
         }
         return;
     };
-    let (middle, high) = (middle / scale, high / scale);
-    let node = Node {
-        position_type: PositionType::Absolute,
-        left: px(middle.x - WIDE / 2.0),
-        top: px(middle.y - high / 2.0),
-        width: px(WIDE),
-        height: px(high),
-        border_radius: BorderRadius::MAX,
-        ..default()
-    };
-    if let Some(line) = trays.lines.iter().next() {
-        commands.entity(line).try_insert(node);
+    let at = pressed.press.at * pixels.window;
+    let Some((node, home)) = placed
+        .lifted
+        .iter()
+        .next()
+        .and_then(|node| Some((node, placed.rect(node)?)))
+    else {
         return;
+    };
+    let (to, scale) = if carried.what == What::Ordered {
+        (at - carried.grab, LIFTED)
+    } else {
+        let (least, most) = if FINGER.get().phone {
+            PICTURE_ON_A_PHONE
+        } else {
+            PICTURE
+        };
+        let unit = pixels.window * pixels.ui;
+        let own = home.width().max(1.0);
+        let scale = own.clamp(least * unit, most * unit) / own;
+        // Over a finger, which would cover it.
+        let up = if pressed.press.pointer.is_touch() {
+            home.height() * scale * 0.5
+        } else {
+            0.0
+        };
+        (at - Vec2::Y * up, scale)
+    };
+    let from = if carried.what == What::Ordered {
+        to
+    } else {
+        home.center()
+    };
+    placed.draw(
+        node,
+        from.lerp(to, carried.out),
+        1.0 + (scale - 1.0) * carried.out,
+    );
+}
+
+/// The tray of what is chosen while a card is carried that could go there:
+/// lit, brighter under the card, and with the place at its end that it would
+/// take.
+pub fn light_the_chosen(
+    drag: Res<CardDrag>,
+    mut trays: Query<(&TakenTray, &mut BackgroundColor, &mut BorderColor)>,
+    mut gaps: Query<&mut Node, With<TakenGap>>,
+) {
+    let offers = drag.offers();
+    for (rest, mut ground, mut rim) in &mut trays {
+        let (fill, edge) = match offers {
+            None => (rest.ground, rest.rim),
+            Some(false) => (palette::CANDLE_WASH.with_alpha(0.06), palette::CANDLE_EDGE),
+            Some(true) => (palette::CANDLE_WASH, palette::CANDLE),
+        };
+        ground.set_if_neq(BackgroundColor(fill));
+        rim.set_if_neq(BorderColor::all(edge));
     }
-    let line = commands
-        .spawn((
-            DropLine,
-            node,
-            BackgroundColor(palette::CANDLE),
-            super::looks::glow(8.0),
-            GlobalZIndex(OVER_ALL.0 - 1),
-            Pickable::IGNORE,
-        ))
-        .id();
-    if let Some(root) = trays.root.iter().next() {
-        crate::hud::add_child_if_alive(commands, root, line);
+    let shown = if offers == Some(true) {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    for mut gap in &mut gaps {
+        if gap.display != shown {
+            gap.display = shown;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(n: u32) -> ObjectId {
+        ObjectId::new(n, 0)
+    }
+
+    fn at(x: f32, y: f32, size: Vec2) -> Rect {
+        Rect::from_center_size(Vec2::new(x, y), size)
+    }
+
+    /// Side by side the nearest place is taken, and the card's own gap is one
+    /// of them.
+    #[test]
+    fn a_card_takes_the_nearest_place_beside_the_others() {
+        let size = Vec2::new(100.0, 140.0);
+        let place = |x, y| at(x, y, size);
+        let two_lines = [
+            (id(1), place(50.0, 70.0)),
+            (id(2), place(160.0, 70.0)),
+            (id(3), place(50.0, 220.0)),
+        ];
+        let within = |card, x, y| among(&two_lines, id(card), Vec2::new(x, y), 140.0);
+        assert_eq!(within(1, 60.0, 80.0), 0, "over its own gap");
+        assert_eq!(within(1, 120.0, 80.0), 1);
+        assert_eq!(within(1, 60.0, 200.0), 2);
+        assert_eq!(within(3, 55.0, 90.0), 0);
+        // From another pile: before or behind the nearest.
+        assert_eq!(within(9, 40.0, 60.0), 0);
+        assert_eq!(within(9, 70.0, 60.0), 1);
+        assert_eq!(within(9, 400.0, 60.0), 2);
+        assert_eq!(among(&[], id(9), Vec2::ZERO, 140.0), 0);
+    }
+
+    #[test]
+    fn a_row_takes_its_place_by_height_alone() {
+        let size = Vec2::new(600.0, 40.0);
+        let rows = [
+            (id(1), at(300.0, 20.0, size)),
+            (id(2), at(300.0, 60.0, size)),
+        ];
+        let within = |card, y| among(&rows, id(card), Vec2::new(900.0, y), 40.0);
+        assert_eq!(within(1, 39.0), 0);
+        assert_eq!(within(1, 41.0), 1);
+        assert_eq!(
+            (within(9, 10.0), within(9, 50.0), within(9, 70.0)),
+            (0, 1, 2)
+        );
+        let one = &rows[..1];
+        assert_eq!(among(one, id(9), Vec2::new(0.0, 30.0), 40.0), 1);
     }
 }

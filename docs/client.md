@@ -11311,9 +11311,32 @@ list. **An order** (`Pending::Arrange`) is answered by moving cards, and
 `client-core::arrange` is its whole model: every card starts in the first pile
 that takes them all, so a player who is content sends at once. A few of them
 lie in trays side by side, "top" and "bottom" for a scry, each card with the
-number of its turn. A card goes by a drag (`tray::drag`), by a press on it and
-then on its place, or by the arrows once it is taken up. Where the piles are
-long they stand one over the other with an end to press.
+number of its turn. A card is carried to its place, or pressed and then its
+place, or moved by the arrows once it is taken up. Where the piles are long
+they stand one over the other with an end to press.
+
+**Cards are carried** (`tray::drag`), as one more way and never the only one.
+A mouse carries from six pixels on. A finger rests 180 ms first, or takes a row
+by its grip; one that moves sooner scrolls the list. What is common with the
+rows of the trigger sheet is one module (`tray::grasp`).
+
+- *An order follows its card.* The draft moves with the pointer
+  (`Interaction::carry_to`), so the others make room, the numbers change and
+  the gap stands where the card will lie, all by the one layout there is. The
+  whole way is one step to take back. Over no pile that would take it, it lies
+  where it lay.
+- *A choice changes when the card is let go of*: into the tray of what is
+  chosen, which lights up under it, or out of it. A card that may not be
+  chosen, or one too many, does not come along, and the shelf says why. That
+  tray has no order of its own: some cards put what is chosen on a library in
+  the order it was picked, and no question says that it does, so the dialog
+  claims nothing about it.
+- *Nothing is answered by it.* The click that ends a carry is no click,
+  neither in the dialog nor at the table behind it. `Esc`, a second finger, a
+  window that is left, the dialog put aside and another question put the card
+  back, and the hand has to come up before it presses anything again.
+- The card is drawn under the pointer after the layout
+  (`draw_the_carried`), so a redraw under it is not seen.
 
 **The chips** (`browser::chips`, over eight cards) are the filter's words one
 press away, each with the number of cards it leaves: the kinds the list holds,
@@ -11394,8 +11417,9 @@ opened, which already takes the keyboard out of the search box, would land on
 nothing. A press held down is let go of when another question comes.
 
 **Motion** says where something went: the dialog comes out of the shelf's door
-and goes into its bar, and a chosen card settles into its tray from its row
-(`tray::settle`). With reduced motion all of it is there at once.
+and goes into its bar, a chosen card settles into its tray from its row, and
+one that was carried from where it was let go of (`tray::settle`). With reduced
+motion all of it is there at once.
 
 **The keyboard is in the search box from the start**
 (`input::browser_takes_the_keyboard`), because a term typed into a panel that

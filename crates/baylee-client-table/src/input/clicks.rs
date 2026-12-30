@@ -535,14 +535,6 @@ pub(super) fn browser_click(
     if trigger_sheet_click(duel, entity, tray, parents) {
         return true;
     }
-    // The click that ends a carry is no press on the card it ended over.
-    if tray
-        .card_drag
-        .as_ref()
-        .is_some_and(|drag| drag.takes_the_click())
-    {
-        return true;
-    }
     // The buttons on a line stand inside it and are asked first.
     if let Some(step) = find_in_lineage(entity, &tray.steps, parents) {
         super::activation::step_the_line(duel, step.object, step.more);

@@ -253,7 +253,7 @@ impl Inks {
             Stands::Chosen => Self {
                 loud: palette::DIALOG_INK,
                 kind: Color::srgb(0.804, 0.768, 0.694),
-                says: Color::srgb(0.770, 0.734, 0.658),
+                says: Color::srgb(0.785, 0.749, 0.672),
             },
             Stands::Rest => Self {
                 loud: palette::LEDGE_SOFT,
