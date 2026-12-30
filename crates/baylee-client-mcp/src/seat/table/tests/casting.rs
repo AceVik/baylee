@@ -223,7 +223,7 @@ async fn tapped_once() -> (Table, ipc::Id, Uuid, Submit, ExternalEvent, External
 
 #[tokio::test]
 async fn an_illegal_second_tap_ends_the_pick_and_reopens_the_current_decision() {
-    let (table, id, instance, pick, receipt, next) = tapped_once().await;
+    let (table, id, instance, pick, receipt, next) = Box::pin(tapped_once()).await;
     table.events([next, receipt]);
     let Command::Submit {
         request, decision, ..
@@ -246,7 +246,7 @@ async fn an_illegal_second_tap_ends_the_pick_and_reopens_the_current_decision() 
 
 #[tokio::test]
 async fn a_step_change_cannot_carry_the_payment_or_pass_the_new_offer() {
-    let (table, id, instance, pick, receipt, mut next) = tapped_once().await;
+    let (table, id, instance, pick, receipt, mut next) = Box::pin(tapped_once()).await;
     let ExternalEvent::State { view, .. } = &mut next else {
         unreachable!()
     };
@@ -262,7 +262,7 @@ async fn a_step_change_cannot_carry_the_payment_or_pass_the_new_offer() {
 #[tokio::test]
 async fn terminal_before_the_first_receipt_can_still_acknowledge_the_tap() {
     use baylee_engine::win::{EndReason, GameResult};
-    let (table, id, instance, pick, receipt, _) = tapped_once().await;
+    let (table, id, instance, pick, receipt, _) = Box::pin(tapped_once()).await;
     table.events([
         ExternalEvent::Terminal {
             seat: ME,
@@ -284,7 +284,7 @@ async fn terminal_before_the_first_receipt_can_still_acknowledge_the_tap() {
 #[tokio::test]
 async fn terminal_cancels_an_unsent_second_tap_even_if_a_view_is_replayed() {
     use baylee_engine::win::{EndReason, GameResult};
-    let (table, id, instance, pick, receipt, next) = tapped_once().await;
+    let (table, id, instance, pick, receipt, next) = Box::pin(tapped_once()).await;
     table.events([
         receipt,
         next.clone(),

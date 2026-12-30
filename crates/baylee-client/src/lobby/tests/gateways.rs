@@ -503,6 +503,35 @@ fn a_gateway_just_saved_is_shown_past_a_search() {
     assert_eq!(app.world().resource::<LobbyState>().picker.fresh, None);
 }
 
+/// A friend's invitation to a table at another gateway leads to the choice, with
+/// the ring on that gateway's card. Nobody is taken in there unasked.
+#[test]
+fn an_invitation_to_another_gateway_rings_its_card() {
+    let mut app = headless();
+    clears_a_despawned_focus(&mut app);
+    in_a_window(&mut app);
+    choosing(&mut app, 4);
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    assert!(state.select_gateway(0));
+    app.update();
+    assert!(app.world().resource::<LobbyState>().lobby.gateway_chosen());
+
+    let there = "https://2.example";
+    let mut asks = app.world_mut().resource_mut::<ChatJoins>();
+    asks.0.push(ChatJoin::Elsewhere(there.to_owned()));
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(20),
+    ));
+    for _ in 0..15 {
+        app.update();
+    }
+    let place = cards(&app).iter().position(|url| url == there);
+    let place = u16::try_from(place.expect("it is shown")).expect("few");
+    assert_ne!(place, 0, "the ring would stand on the first card anyway");
+    assert_eq!(at_card(&app), Some(("card", place)));
+    assert!(!app.world().resource::<LobbyState>().lobby.gateway_chosen());
+}
+
 /// A touch keyboard's action key does what Enter does here: from the search
 /// it goes into the first card found, from the field for an address it asks
 /// that address. Neither submits a form that is not there.

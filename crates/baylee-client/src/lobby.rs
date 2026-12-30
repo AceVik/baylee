@@ -1181,11 +1181,10 @@ fn chat_joins(
     {
         asks.0.clear();
         let (state, scrolled) = (&mut state, &mut scrolled);
-        clicks::switch_gateway(state, &mut prefs, scrolled, &mailbox, &mut settings);
-        // Marked and no more: nothing is asked of it before the player presses it.
-        if let Some(index) = state.gateway_at(&origin) {
-            state.gateway_cursor = Some(index);
-        }
+        clicks::switch_gateway(state, &mut prefs, scrolled, &mailbox, &mut settings, None);
+        // The ring goes to its card and no further: nobody enters it unasked.
+        let at = state.gateway_at(&origin);
+        state.picker.fresh = at.and_then(|at| state.displayed_gateways().get(at).cloned());
         return;
     }
     state.hub = Hub::Play;
