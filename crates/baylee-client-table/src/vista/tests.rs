@@ -428,5 +428,10 @@ fn the_paintings_rest_while_a_game_is_played() {
     assert_eq!(go(&mut app, DuelPhase::Playing), 0);
     let server = app.world().resource::<AssetServer>();
     assert!(server.get_path(first).is_none(), "somebody still holds one");
+    let art = app.world().resource::<VistaArt>();
+    assert!(
+        matches!(art.ready(server), Ok(false)),
+        "the lobby would ask for the next ones"
+    );
     assert_eq!(go(&mut app, DuelPhase::Finished), held);
 }
