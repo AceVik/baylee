@@ -3,6 +3,7 @@
 //! over [`Prompt`]: a question that is new has to be answered here before this
 //! compiles.
 
+use baylee_client_core::arrange::Row;
 use baylee_client_core::choicewords::pool::{PoolQuestion, pile_questions, reselect_questions};
 use baylee_client_core::interaction::{Interaction, Prompt};
 use baylee_client_core::test_support::{ViewBuilder, statics, token};
@@ -509,6 +510,53 @@ fn back_puts_a_question_aside_and_brings_it_back() {
     let sent = bench.sent();
     assert_eq!(sent, [PlayerAction::ChooseObjects { objects: chosen }]);
     assert!(question.answer_fault(&sent[0]).is_none());
+}
+
+/// A card of a scry is taken up, goes past the end of the top into the bottom,
+/// is put down there and sent, in the dialog as it is drawn.
+#[test]
+fn a_card_of_a_scry_goes_below() {
+    let Asked(view, question) = looked_at(Pending::Arrange {
+        player: ME,
+        cards: vec![obj(10), obj(11)],
+        piles: vec![
+            ArrangePile::up_to(ArrangePlace::LibraryTop, 2),
+            ArrangePile::up_to(ArrangePlace::LibraryBottom, 2),
+        ],
+        prompt: ArrangePrompt::Scry,
+    });
+    let mut duel = Duel {
+        statics: Some(statics(60)),
+        ..Duel::default()
+    };
+    duel.receive_view(view);
+    let mut bench = whole(duel);
+    bench.asks(question.clone());
+    // To the first of them, which is taken up and goes on past the second.
+    let mut trace = vec![format!("{:?}", bench.reads())];
+    for button in [A, A, R, R] {
+        bench.plays(&[button]);
+        let duel = bench.app.world().resource::<Duel>();
+        let order = duel.interaction.as_ref().and_then(Interaction::arrangement);
+        let held = order.and_then(baylee_client_core::arrange::Arrangement::held);
+        trace.push(format!("{button:?} -> {held:?}, {:?}", bench.reads()));
+    }
+    let lies = |bench: &Bench, row| {
+        let duel = bench.app.world().resource::<Duel>();
+        let order = duel.interaction.as_ref().and_then(Interaction::arrangement);
+        order.expect("an order").cards(Row::Pile(row)).to_vec()
+    };
+    assert_eq!(
+        (lies(&bench, 0), lies(&bench, 1)),
+        (vec![obj(11)], vec![obj(10)]),
+        "{trace:#?}"
+    );
+    bench.plays(&[A]);
+    assert_eq!(bench.sent(), [], "putting it down sends nothing");
+    bench.plays(&[Y]);
+    let sent = bench.sent();
+    assert_eq!(sent.len(), 1);
+    assert!(question.answer_fault(&sent[0]).is_none(), "{sent:?}");
 }
 
 /// Amounts that are divided one after another: a direction counts, and Send
