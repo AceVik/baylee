@@ -545,7 +545,8 @@ fn in_a_strip(commands: &mut Commands, hit: Entity, width: Val, lit: bool) {
 fn kind_tile(commands: &mut Commands, kit: Kit, row: &KindRow, on: bool, low: bool) -> Entity {
     let lang = kit.lang();
     let (height, gap, rim, table) = if on_a_phone(kit) {
-        let rim = UiRect::axes(kit.m.px(5.), kit.m.px(8.));
+        // The longest of the names keeps to one line.
+        let rim = UiRect::axes(kit.m.px(2.), kit.m.px(8.));
         (92., 5., rim, &seats::SMALL)
     } else if low {
         (
@@ -857,21 +858,29 @@ fn mode_card(
         kit,
         kit.m.text * 0.95,
         (row.name.text(lang), None),
-        if on { tokens::GOLD } else { tokens::INK },
+        match (&why, on) {
+            (Some(_), _) => tokens::MUTED,
+            (None, true) => tokens::GOLD,
+            (None, false) => tokens::INK,
+        },
         Justify::Left,
     );
     let about = explained(commands, kit, about, Justify::Left);
     // The switch shows how the card stands; the card is what is pressed. The
-    // room for a finger round it does not push the name's line apart.
-    let switch = controls::toggle(commands, kit, on, ());
-    commands
-        .entity(switch)
-        .entry::<Node>()
-        .and_modify(|mut n| n.margin = UiRect::vertical(px_fixed(-10.)));
-    commands
-        .entity(switch)
-        .remove::<(Role, bevy::picking::hover::PickingInteraction)>()
-        .insert(Pickable::IGNORE);
+    // room for a finger round it does not push the name's line apart. Where
+    // the type refuses the mode there is nothing to switch.
+    let switch = why.is_none().then(|| {
+        let switch = controls::toggle(commands, kit, on, ());
+        commands
+            .entity(switch)
+            .entry::<Node>()
+            .and_modify(|mut n| n.margin = UiRect::vertical(px_fixed(-10.)));
+        commands
+            .entity(switch)
+            .remove::<(Role, bevy::picking::hover::PickingInteraction)>()
+            .insert(Pickable::IGNORE);
+        switch
+    });
     let head = commands
         .spawn((
             Node {
@@ -881,8 +890,11 @@ fn mode_card(
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[name, switch])
+        .add_child(name)
         .id();
+    if let Some(switch) = switch {
+        commands.entity(head).add_child(switch);
+    }
     let words = commands
         .spawn((
             Node {

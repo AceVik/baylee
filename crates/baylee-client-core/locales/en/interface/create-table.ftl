@@ -121,7 +121,7 @@ ModePlanesHelp = Planes of 2009. The planar die takes you on.
 ModeFiveLandsAbout = Everyone starts with five basic lands in play.
 
 # The five lands in the table's sentence, after "with".
-ModeFiveLandsSaid = five basic lands
+ModeFiveLandsSaid = five lands
 
 # A table mode: every chair plays a copy of one list. A short name.
 ModeSameDeck = Same deck

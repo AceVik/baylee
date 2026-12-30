@@ -5,7 +5,8 @@ use baylee_core::preset::TableMode;
 use client_core::lobby::gateway_info::Hosts;
 
 /// The page as it lies in a window: a signed-in player at a gateway that
-/// plays every mode, with `chosen` done to the table.
+/// plays every type and mode and opens every kind of pack, with `chosen` done
+/// to the table.
 fn page(
     (width, height): (f32, f32),
     lang: Lang,
@@ -14,6 +15,7 @@ fn page(
 ) -> App {
     page_in(Viewport::desktop(width, height), lang, chosen, |state| {
         state.play.details = details;
+        state.play.every_kind = true;
     })
 }
 
@@ -196,28 +198,35 @@ fn the_folded_create_page_shows_every_question_without_scrolling() {
     }
 }
 
-/// With every type and every mode a gateway can name, all four questions are
-/// still in sight, or no more than one short push below.
+/// What a type asks for itself leaves the four questions in sight, or no more
+/// than one short push below. Draft, Sealed and Chaos Draft stand beside the
+/// first of them, not among the types.
 #[test]
-fn every_type_and_mode_leave_the_questions_a_short_push_away() {
+fn a_types_own_settings_leave_the_questions_a_short_push_away() {
+    use client_core::lobby::play::kinds::KINDS;
+    let packs = KINDS.iter().filter(|row| row.packs.is_some()).count();
     for lang in [Lang::En, Lang::De, Lang::Ru] {
-        let mut app = page_in(Viewport::desktop(1366., 768.), lang, planes, |state| {
-            state.play.every_kind = true;
-        });
-        let world = app.world_mut();
-        let tiles = world
-            .query::<&Press>()
-            .iter(world)
-            .filter(|press| matches!(press, Press::Play(PlayPress::Kind(_))))
-            .count();
-        assert_eq!(tiles, Kind::ALL.len());
-        let below = world
-            .query::<(&Scrollable, &ComputedNode)>()
-            .iter(world)
-            .find(|(list, _)| list.0 == List::TableRules)
-            .map(|(_, node)| node.content_size().y - node.size().y)
-            .expect("what scrolls");
-        assert!(below <= 48., "{lang:?}: {below} below");
+        for row in KINDS.iter().filter(|row| !row.own.is_empty()) {
+            let mut app = page((1366., 768.), lang, false, |draft| {
+                planes(draft);
+                draft.play(row.kind);
+            });
+            let world = app.world_mut();
+            let mut stops = [0; 2];
+            for stop in world.query::<&crate::shellkit::focus::Stop>().iter(world) {
+                stops[0] += usize::from(stop.id == "kinds");
+                stops[1] += usize::from(stop.id == "packs");
+            }
+            assert_eq!(stops, [Kind::ALL.len() - packs, packs]);
+            let below = world
+                .query::<(&Scrollable, &ComputedNode)>()
+                .iter(world)
+                .find(|(list, _)| list.0 == List::TableRules)
+                .map(|(_, node)| node.content_size().y - node.size().y)
+                .expect("what scrolls");
+            // One more line of words, in the languages with the longest.
+            assert!(below <= 32., "{lang:?} {:?}: {below} below", row.kind);
+        }
     }
 }
 

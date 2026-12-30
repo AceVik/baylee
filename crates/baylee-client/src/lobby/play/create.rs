@@ -375,8 +375,12 @@ impl<'a> Page<'a> {
         let kit = self.kit;
         // A number stays with its word where the sentence breaks.
         let life = self.draft.life_words(kit.lang());
-        let said = self.draft.sentence(kit.lang());
-        let said = said.replace(&life, &life.replace(' ', "\u{a0}"));
+        let lands = Phrase::ModeFiveLandsSaid.text(kit.lang());
+        let said = [life.as_str(), lands]
+            .into_iter()
+            .fold(self.draft.sentence(kit.lang()), |said, words| {
+                said.replace(words, &words.replace(' ', "\u{a0}"))
+            });
         commands
             .spawn((
                 Text::new(said),
@@ -846,6 +850,13 @@ fn two_columns(
         });
     let [cancel, open] = page.actions(commands);
     let sentence = page.sentence(commands, Justify::Right);
+    commands
+        .entity(sentence)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            // Its second line does not lift the foot.
+            n.margin = UiRect::vertical(kit.m.px(-2.));
+        });
     let foot = commands
         .spawn((
             Node {

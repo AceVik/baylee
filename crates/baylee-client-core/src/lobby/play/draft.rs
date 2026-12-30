@@ -623,12 +623,12 @@ mod tests {
         assert_eq!(
             de(&draft),
             "Commander für 4, Zweiköpfiger Riese, 60 Leben je Team, \
-             mit Planechase und fünf Standardländern."
+             mit Planechase und fünf Ländern."
         );
         draft.modes.switch(TableMode::SameDeck, true);
         assert!(
             de(&draft)
-                .ends_with("mit Planechase, fünf Standardländern und demselben Deck für alle.")
+                .ends_with("mit Planechase, fünf Ländern und demselben Deck für alle.")
         );
         let mut draft = TableDraft::with_decks("modern");
         draft.press_decks(&RulesPress::Format("pauper".into()), &[]);
