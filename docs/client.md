@@ -199,14 +199,11 @@ freeze the film and sky but keep the passage. A phone follows the same
 settings. Small renditions and whole-frame uploads skip a software AV1
 loop.
 
-The client reads `media/planes.tsv` at build time. Each tab-separated row
-starts with the Oracle ID and the full SHA-256 digests of the AVIF still,
-AV1 loop and HEVC loop, in that order. The signed catalog must also approve
-each digest. The public file is named after it, with `.avif` for the first
-two and `.mp4` for the third. The opaque 1280 × 720 still carries one AV1
-sample in `mdat`. The client warms the stills once per table, asks for one
-codec for the face-up plane and keeps up to 200 MiB of plane files. The
-two sky colours in `planeworld/palette.rs` are sampled from each horizon.
+The [signed media catalog](dev/media.md#client-contract-for-the-first-rollout)
+maps each Oracle ID to desktop and phone renditions. The client requests
+the face-up plane's AVIF still and at most one matching film. Low uses
+the phone still alone. The client keeps up to 200 MiB of plane files.
+The two sky colours in `planeworld/palette.rs` are sampled from each horizon.
 
 The plane shares a line with the arrangement menu. On a phone it sits
 between the two side columns with 44-point targets. The camera and stack
