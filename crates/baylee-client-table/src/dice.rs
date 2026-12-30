@@ -33,6 +33,7 @@ pub(super) fn install(app: &mut App) {
             (
                 (show::fetch, show::first),
                 show::start,
+                show::make_way,
                 show::roll,
                 show::stand,
                 flight::settle,

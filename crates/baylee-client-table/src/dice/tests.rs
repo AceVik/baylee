@@ -27,6 +27,7 @@ fn no_system_asks_for_the_same_thing_twice() {
     IntoSystem::into_system(super::show::fetch).initialize(&mut world);
     IntoSystem::into_system(super::show::first).initialize(&mut world);
     IntoSystem::into_system(super::show::start).initialize(&mut world);
+    IntoSystem::into_system(super::show::make_way).initialize(&mut world);
     IntoSystem::into_system(super::show::roll).initialize(&mut world);
     IntoSystem::into_system(super::show::stand).initialize(&mut world);
     IntoSystem::into_system(super::flight::settle).initialize(&mut world);
@@ -95,6 +96,7 @@ fn table_of(seats: u8, window: Vec2, dice: DicePrefs, reduced: bool) -> App {
                 show::fetch,
                 show::first,
                 show::start,
+                show::make_way,
                 show::roll,
                 show::stand,
                 flight::settle,
@@ -359,6 +361,31 @@ fn a_jump_in_a_replay_takes_the_dice_with_it() {
     app.world_mut().resource_mut::<Duel>().throws = Throws::default();
     wait(&mut app, 0.05);
     assert_eq!(pieces(&mut app), 0);
+}
+
+#[test]
+fn a_card_that_comes_to_lie_under_them_sends_the_dice_off() {
+    let gone_after = |card: bool| {
+        let mut app = table_of(2, FULL_HD, on(), false);
+        under_way(&mut app);
+        throw(&mut app, 0, What::Dice(Dice::new(20, 9, 1)));
+        wait(&mut app, 2.1);
+        assert!(words(&mut app).contains(&"9".to_owned()));
+        if card {
+            let mut die = app.world_mut().query::<(&flight::Piece, &Transform)>();
+            let (_, under) = die.iter(app.world()).next().expect("a die");
+            let rest = crate::table::CardRest(Transform::from_translation(under.translation));
+            app.world_mut().spawn((rest, InheritedVisibility::VISIBLE));
+        }
+        let mut after = 0.0;
+        while pieces(&mut app) > 0 && after < 5.0 {
+            wait(&mut app, 0.1);
+            after += 0.1;
+        }
+        after
+    };
+    let (alone, card) = (gone_after(false), gone_after(true));
+    assert!(card + 0.8 < alone, "{card} s with a card, {alone} s alone");
 }
 
 #[test]

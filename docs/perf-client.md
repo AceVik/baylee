@@ -1692,8 +1692,11 @@ Of the felt's time 0.047 is the card's own for filling so many pixels.
 Dice came later (30 December 2026) and were timed on an integrated Radeon
 780M, where the felt takes 0.45 ns a pixel: a d20 as large as on a table at
 3840 × 2160 costs 0.244 ms in crystal, 0.052 in resin or metal, and its shadow
-0.055. Crystal is nine times the felt's price for a pixel, but six dice on a
-phone cover about one pixel in a hundred, and only for two seconds.
+0.055. Crystal is nine times the felt's price for a pixel, but six dice, the
+most a phone shows, cover about one pixel in a hundred there. Reckoned from
+the Pixel's felt below that is about 0.3 ms a frame while they are on the
+table, so the phone draws the same crystal as a desk, its far edges included.
+This is reckoned and not measured on a phone.
 
 Phones are where it matters. A Pixel 6 Pro at a table with an opening hand
 spent 3.1 million cycles a frame on the felt, then 2.0 once its reads were

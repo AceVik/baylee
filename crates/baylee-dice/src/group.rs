@@ -149,6 +149,8 @@ mod tests {
                             Path::new(&body, &ask)
                         })
                         .collect();
+                    let last = paths.iter().map(Path::still).fold(0.0, f32::max);
+                    assert!(last < 1.99, "{shape:?} {count} lie after {last}");
                     for frame in 0..=100 {
                         let t = frame as f32 * 0.02;
                         let at: Vec<Vec3> = paths

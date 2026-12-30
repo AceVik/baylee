@@ -10689,9 +10689,9 @@ dice with it. What one player throws of one kind in one frame is one throw.
 
 **A throw never holds anything up.** It takes no click, stands under every
 question, sheet and plate, and the game goes on beside it. It lies for 1.7 s
-(0.45 s where the next one waits), at most three wait, and the log has all of
-them. It looks for bare felt between the dial and its player's board, then on
-the board where no card lies, smaller if it has to, and only on a table
+(0.45 s where the next one waits or a card comes to lie under it), at most three wait, and the log has all of
+them. It looks for bare felt between the dial and its player's board, then on that
+board where no card lies, then on another's, smaller if it has to, and only on a table
 covered from edge to edge where it covers least (`dice/spot.rs`). At most ten
 dice are shown, six on a phone; the caption gives the sum and how many were
 left out.

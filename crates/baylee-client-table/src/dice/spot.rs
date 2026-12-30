@@ -2,10 +2,11 @@
 //!
 //! A die on the table is a picture and takes no click, but a card under it is
 //! one a player may want to read or press. So a throw looks for bare felt
-//! near the seat it comes from: between the boards first, then on a board
-//! where no card lies, smaller if it has to be. Only on a table that is
+//! near the seat it comes from: between the boards first, then where no card
+//! lies on its player's board, then on another's, smaller if it has to be. Only on a table that is
 //! covered from edge to edge does it lie where it covers least.
 
+use baylee_core::ids::PlayerId;
 use baylee_dice::group;
 use bevy::prelude::*;
 
@@ -100,7 +101,22 @@ pub(super) struct Floor {
     /// throw of the same moment.
     pub closed: Vec<Rect>,
     /// The seats' boards, which are better left alone.
-    pub boards: Vec<Rect>,
+    pub boards: Vec<(PlayerId, Rect)>,
+}
+
+/// Who throws, and where on the screen their dice should lie.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Wish {
+    pub by: PlayerId,
+    pub at: Vec2,
+}
+
+/// Whose boards a throw may lie on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Boards {
+    Nobodys,
+    Own,
+    Anybodys,
 }
 
 fn shared(a: Rect, b: Rect) -> f32 {
@@ -111,9 +127,10 @@ fn shared(a: Rect, b: Rect) -> f32 {
 /// How far apart the points are that are tried, in parts of the free width.
 const STEPS: f32 = 30.0;
 
-/// The point nearest to `wish` where `need` has room for dice `radius` in
+/// The point nearest to where `wish` is where `need` has room for dice `radius` in
 /// size, and the size they have there.
-pub(super) fn spot(floor: &Floor, need: &Need, wish: Vec2, radius: f32) -> (Vec2, f32) {
+pub(super) fn spot(floor: &Floor, need: &Need, wish: Wish, radius: f32) -> (Vec2, f32) {
+    let Wish { by, at: wish } = wish;
     let size = floor.free.size();
     let step = (size.x.max(size.y) / STEPS).max(8.0);
     let mut points = vec![wish];
@@ -128,23 +145,34 @@ pub(super) fn spot(floor: &Floor, need: &Need, wish: Vec2, radius: f32) -> (Vec2
         a.distance_squared(wish)
             .total_cmp(&b.distance_squared(wish))
     });
-    let bare = |smaller: f32, boards: bool| {
+    let left_alone = |(player, _): &&(PlayerId, Rect), boards| match boards {
+        Boards::Nobodys => true,
+        Boards::Own => *player != by,
+        Boards::Anybodys => false,
+    };
+    let bare = |smaller: f32, boards: Boards| {
         let radius = radius * smaller;
         points.iter().copied().find(|&at| {
             let covers = need.covers(at, radius);
             covers.intersect(floor.free) == covers
                 && floor.carries(need, at, radius)
                 && floor.closed.iter().all(|it| shared(*it, covers) <= 0.0)
-                && !(boards && floor.boards.iter().any(|it| shared(*it, covers) > 0.0))
+                && floor
+                    .boards
+                    .iter()
+                    .filter(|board| left_alone(board, boards))
+                    .all(|(_, board)| shared(*board, covers) <= 0.0)
         })
     };
     for (smaller, boards) in [
-        (1.0, true),
-        (0.85, true),
-        (1.0, false),
-        (0.85, false),
-        (0.7, false),
-        (0.58, false),
+        (1.0, Boards::Nobodys),
+        (0.85, Boards::Nobodys),
+        (1.0, Boards::Own),
+        (0.85, Boards::Own),
+        (1.0, Boards::Anybodys),
+        (0.85, Boards::Anybodys),
+        (0.7, Boards::Anybodys),
+        (0.58, Boards::Anybodys),
     ] {
         if let Some(at) = bare(smaller, boards) {
             return (at, radius * smaller);
@@ -178,7 +206,7 @@ pub(super) fn spot(floor: &Floor, need: &Need, wish: Vec2, radius: f32) -> (Vec2
 pub(super) fn spots(
     floor: &mut Floor,
     need: &Need,
-    wishes: &[Vec2],
+    wishes: &[Wish],
     radius: f32,
 ) -> (Vec<Vec2>, f32) {
     let mut radius = radius;
@@ -189,7 +217,7 @@ pub(super) fn spots(
         radius = smaller;
         places.push(at);
     }
-    let far = |who: usize, at: Vec2| wishes[who].distance(at);
+    let far = |who: usize, at: Vec2| wishes[who].at.distance(at);
     let mut changed = true;
     while changed {
         changed = false;
@@ -211,9 +239,18 @@ pub(super) fn spots(
 mod tests {
     use super::*;
 
+    fn first(x: f32, y: f32) -> Wish {
+        let by = PlayerId::new(0);
+        Wish {
+            by,
+            at: Vec2::new(x, y),
+        }
+    }
+
     const WORDS: Vec2 = Vec2::new(150.0, 30.0);
 
     fn floor(closed: Vec<Rect>, boards: Vec<Rect>) -> Floor {
+        let boards = (0..).map(PlayerId::new).zip(boards).collect();
         Floor {
             free: Rect::new(12.0, 12.0, 1908.0, 860.0),
             table: None,
@@ -225,10 +262,10 @@ mod tests {
     #[test]
     fn it_lies_where_it_wants_to_on_a_bare_table() {
         let need = Need::of(1, 0.0, WORDS);
-        let wish = Vec2::new(700.0, 420.0);
+        let wish = first(700.0, 420.0);
         assert_eq!(
             spot(&floor(vec![], vec![]), &need, wish, 50.0),
-            (wish, 50.0)
+            (wish.at, 50.0)
         );
     }
 
@@ -242,11 +279,11 @@ mod tests {
         let floor = floor(vec![card], boards);
         for count in 1..=10 {
             let need = Need::of(count, 0.0, WORDS);
-            let (at, radius) = spot(&floor, &need, Vec2::new(700.0, 420.0), 30.0);
+            let (at, radius) = spot(&floor, &need, first(700.0, 420.0), 30.0);
             let covers = need.covers(at, radius);
             assert!(shared(covers, card) <= 0.0, "{count} dice on a card");
             assert_eq!(covers.intersect(floor.free), covers);
-            assert!(floor.boards.iter().all(|b| shared(*b, covers) <= 0.0));
+            assert!(floor.boards.iter().all(|(_, b)| shared(*b, covers) <= 0.0));
         }
     }
 
@@ -266,7 +303,7 @@ mod tests {
         floor.table = Some(felt);
         for count in [1, 5] {
             let need = Need::of(count, 0.0, WORDS);
-            let (at, radius) = spot(&floor, &need, Vec2::new(760.0, 480.0), 40.0);
+            let (at, radius) = spot(&floor, &need, first(760.0, 480.0), 40.0);
             assert!(floor.carries(&need, at, radius), "{count} at {at}");
             assert!(shared(need.covers(at, radius), floor.closed[0]) <= 0.0);
         }
@@ -284,10 +321,10 @@ mod tests {
         let mut floor = floor(vec![dial, plate], vec![]);
         let need = Need::of(1, 0.0, WORDS);
         let wishes = [
-            Vec2::new(960.0, 500.0),
-            Vec2::new(700.0, 370.0),
-            Vec2::new(960.0, 230.0),
-            Vec2::new(1220.0, 370.0),
+            first(960.0, 500.0),
+            first(700.0, 370.0),
+            first(960.0, 230.0),
+            first(1220.0, 370.0),
         ];
         let (places, radius) = spots(&mut floor, &need, &wishes, 59.0);
         for (k, at) in places.iter().enumerate() {
@@ -299,6 +336,26 @@ mod tests {
         }
         assert!(places[1].x < places[0].x && places[1].x < places[3].x);
         assert!(places[3].x > places[2].x && places[3].x > places[0].x);
+    }
+
+    #[test]
+    fn it_lies_on_its_own_player_s_board_before_another_s() {
+        // The middle is full, and the other board is nearer and as bare.
+        let middle = Rect::new(12.0, 300.0, 1908.0, 500.0);
+        let boards = vec![
+            Rect::new(100.0, 500.0, 1820.0, 860.0),
+            Rect::new(100.0, 12.0, 1820.0, 300.0),
+        ];
+        let floor = floor(vec![middle], boards);
+        let need = Need::of(5, 0.0, WORDS);
+        let (at, radius) = spot(&floor, &need, first(960.0, 390.0), 45.0);
+        assert!(shared(need.covers(at, radius), floor.boards[0].1) > 0.0);
+        let far = Wish {
+            by: PlayerId::new(1),
+            ..first(960.0, 410.0)
+        };
+        let (at, radius) = spot(&floor, &need, far, 45.0);
+        assert!(shared(need.covers(at, radius), floor.boards[1].1) > 0.0);
     }
 
     #[test]
@@ -319,13 +376,13 @@ mod tests {
         }
         let floor = floor(closed, vec![]);
         let need = Need::of(1, 0.0, Vec2::new(100.0, 24.0));
-        let (at, radius) = spot(&floor, &need, Vec2::new(200.0, 700.0), 80.0);
+        let (at, radius) = spot(&floor, &need, first(200.0, 700.0), 80.0);
         let covers = need.covers(at, radius);
         assert!(radius < 80.0);
         assert!(floor.closed.iter().all(|it| shared(*it, covers) <= 0.0));
         // Ten dice find no room at all and still lie on the screen.
         let need = Need::of(10, 0.0, WORDS);
-        let (at, radius) = spot(&floor, &need, Vec2::new(200.0, 700.0), 50.0);
+        let (at, radius) = spot(&floor, &need, first(200.0, 700.0), 50.0);
         let covers = need.covers(at, radius);
         assert_eq!(covers.intersect(floor.free), covers);
     }

@@ -18,6 +18,7 @@ type Solid = Or<(
     With<hud::TrayPanel>,
     With<hud::StackPanel>,
     With<hud::PlayersStrip>,
+    With<hud::PreviewBounds>,
 )>;
 
 /// Everything a throw keeps clear of. Read once a throw, as it starts.
@@ -44,6 +45,18 @@ fn round(points: &[Vec2]) -> Rect {
 }
 
 impl Things<'_, '_> {
+    /// Whether a card lies under `covers` as the table is seen now.
+    pub(super) fn card_under(&self, lens: &table::Lens, covers: Rect) -> bool {
+        self.cards.iter().any(|(rest, visible)| {
+            visible.get()
+                && table::card_box(lens, &rest.0).is_some_and(|(middle, size)| {
+                    !covers
+                        .intersect(Rect::from_center_size(middle, size))
+                        .is_empty()
+                })
+        })
+    }
+
     pub(super) fn floor(&self, duel: &Duel, seen: &Seen) -> Floor {
         let edge = if seen.size.y < 500.0 { 6.0 } else { 12.0 };
         let mut floor = Floor {
@@ -106,7 +119,7 @@ impl Things<'_, '_> {
             };
             let corners = [at(-1.0, -1.0), at(1.0, -1.0), at(1.0, 1.0), at(-1.0, 1.0)];
             if let Some(board) = seen.lens.corners(corners) {
-                floor.boards.push(round(&board));
+                floor.boards.push((slot.player, round(&board)));
             }
         }
         floor

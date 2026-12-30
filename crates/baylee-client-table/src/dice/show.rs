@@ -25,7 +25,7 @@ use super::{
     flight::{self, Die, Flight, Piece, Pieces, Place},
     floor::Things,
     kit::Workshop,
-    spot::{Need, spots},
+    spot::{Need, Wish, spots},
     stage::{Seen, Stage},
 };
 use crate::{
@@ -84,8 +84,9 @@ struct Cast {
     /// Where it is heard from: 0 at the left of the window, 1 at its right.
     side: f32,
     /// What it covered of the window when it was thrown.
-    #[cfg(any(test, feature = "dev-control"))]
     covers: Rect,
+    /// Whether no card lay there then.
+    clear: bool,
     /// How large its dice are, in the HUD's own units.
     #[cfg(feature = "dev-control")]
     pixels: f32,
@@ -206,9 +207,9 @@ struct Thrower {
     paint: Paint,
     /// The turn of their side of the table against the first seat's.
     facing: f32,
-    /// Where on the screen their dice should lie: between the table's middle
-    /// and their board.
-    wish: Vec2,
+    /// Where their dice should lie: between the table's middle and their
+    /// board.
+    wish: Wish,
 }
 
 /// How far from the middle of the table towards a board's a throw wants to
@@ -253,9 +254,12 @@ impl Reader<'_> {
                 cast::theirs([accent.red, accent.green, accent.blue], coin)
             },
             facing: slot.map_or(0.0, |slot| slot.facing),
-            wish: slot
-                .and_then(|slot| self.seen.lens.project(slot.center * TOWARDS))
-                .unwrap_or(middle),
+            wish: Wish {
+                by: player,
+                at: slot
+                    .and_then(|slot| self.seen.lens.project(slot.center * TOWARDS))
+                    .unwrap_or(middle),
+            },
         }
     }
 }
@@ -343,8 +347,8 @@ fn cast_one(
         rolling: throw.rolling,
         rest: throw.rest,
         side: (at.x / seen.size.x).clamp(0.0, 1.0),
-        #[cfg(any(test, feature = "dev-control"))]
         covers: need.covers(at, pixels),
+        clear: true,
         #[cfg(feature = "dev-control")]
         pixels,
     })
@@ -460,7 +464,7 @@ pub(super) fn start(
     let words = Vec2::new(throws.iter().map(wide).fold(0.0, f32::max), caption::HIGH);
     let count = first.parts.len();
     let need = Need::of(count, first.turn(&seen), words);
-    let wishes: Vec<Vec2> = throws.iter().map(|throw| throw.by.wish).collect();
+    let wishes: Vec<Wish> = throws.iter().map(|throw| throw.by.wish).collect();
     let mut floor = things.floor(&duel, &seen);
     let (places, size) = spots(&mut floor, &need, &wishes, pixels(seen.size, count));
     for (throw, at) in throws.into_iter().zip(places) {
@@ -473,6 +477,7 @@ pub(super) fn start(
         if short {
             cast.flight.begin_at(cast.flight.still - SHORT);
         }
+        cast.clear = !things.card_under(&seen.lens, cast.covers);
         let Workshop { kit, materials, .. } = &mut workshop;
         cast.flight.spawn(&mut commands, kit, materials);
         show.scene.push(cast);
@@ -539,6 +544,26 @@ fn first_round(first: &mut First, reader: &Reader, short: bool) -> Vec<Throw> {
         first.roll = None;
     }
     casts
+}
+
+/// A card that comes to lie under resting dice sends them off: somebody may
+/// want to read it.
+pub(super) fn make_way(mut show: ResMut<Show>, things: Things, stage: Stage) {
+    if show.scene.is_empty() {
+        return;
+    }
+    let Some(lens) = stage.lens() else {
+        return;
+    };
+    let hurry = show
+        .scene
+        .iter()
+        .any(|cast| cast.clear && !cast.flight.rolling() && things.card_under(&lens, cast.covers));
+    if hurry {
+        for cast in &mut show.scene {
+            cast.flight.hold = cast.flight.hold.min(HOLD_BUSY);
+        }
+    }
 }
 
 /// Lets time pass for the dice on the table, with their sounds, and takes
