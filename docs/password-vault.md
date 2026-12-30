@@ -1,9 +1,14 @@
 # Password-protected local chat vault
 
-Central chat starts from the encrypted account archive. Only standalone
-gateway accounts use `vault/<scope>/password.vault`; guests and
-browser tabs keep chat keys and history only in memory. `BAYLEE_KEY_STORE=off`
-is no longer a chat persistence mode. It cannot enable a plaintext fallback.
+[Documentation](README.md) › Accounts
+
+**What this is.** The local file protecting the chat keys of a standalone
+gateway account. **For** developers working on chat storage and migration.
+
+**In short.** Only standalone accounts use `vault/<scope>/password.vault`.
+[Central chat](central-chat-sync.md) starts from the encrypted account archive.
+Guests and browser tabs keep chat keys and history in memory. Setting
+`BAYLEE_KEY_STORE=off` cannot enable plaintext storage.
 
 ## Key hierarchy and limits
 

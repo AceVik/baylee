@@ -1,7 +1,13 @@
 # README pictures
 
-Pictures of the running client for the two READMEs, as WebP: `table.webp` is
-1200×703, the others 1600×900. The names with `.de` are the German ones.
+[Documentation](../../README.md) › Pictures
+
+**What this is.** An index of the client screenshots in the two READMEs.
+**For** anyone replacing a picture or checking its credits.
+
+**In short.** The table uses the same picture in both languages. For the
+other screens choose the file with `.de` for German. All are WebP files.
+The table measures 1200×703 pixels and the others 1600×900.
 
 | File | What it shows | Card images |
 | --- | --- | --- |

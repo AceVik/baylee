@@ -1,13 +1,18 @@
 # Translations
 
-The interface's words are Project Fluent fragments in
-`crates/baylee-client-core/locales/<lang>/{interface,replay,chat,server}/` for the
-client (`docs/client.md` §"The interface's own words") and
-`web/feedback/locales/<lang>/feedback.ftl` for the feedback service's UI
-(`docs/feedback.md`). English decides what exists; another language only
-translates, and a test refuses a file that lacks a message or drops an
-argument. Card text is not translated here: it comes from the catalog, in
-the printing's own language (`docs/protocol.md` §"Card text").
+[Documentation](README.md) › Client
+
+**What this is.** How to translate interface messages. **For** contributors
+changing the client or the feedback service.
+
+**In short.** English defines the messages and their arguments. Supply each
+one in every language. The catalogue supplies card text in the printing’s
+language.
+
+Use Project Fluent files under `crates/baylee-client-core/locales/<lang>/`
+(`interface`, `replay`, `chat` and `server`) or
+`web/feedback/locales/<lang>/feedback.ftl`. See the [client](client.md)
+and [feedback service](feedback.md).
 
 ## Adding a language
 

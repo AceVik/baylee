@@ -1,8 +1,13 @@
 # Card agent brief
 
-The brief for an agent that implements cards or writes their tests,
-whatever model it runs on. It is the contract a card batch is held to and
-the defects earlier batches shipped. Read it whole before the first edit.
+[Documentation](README.md) › Cards
+
+**What this is.** The rules for implementing and reviewing a batch of cards.
+**For** authors, test writers and independent reviewers.
+
+**In short.** Fix the reader first. Exercise every card in its own game test,
+record incomplete rules and leave the batch for independent review. Read
+this brief through before editing.
 
 ## 0. Read first, in this order
 
@@ -10,13 +15,13 @@ the defects earlier batches shipped. Read it whole before the first edit.
 2. `docs/cards.md`, all of it: codegen, layout, ownership and writing a
    card. It binds card work; where it and this brief differ, it wins, and
    you say so in your report.
-3. `docs/card-dsl.md` §"File standard", §"Where a card's file lives",
+3. `docs/card-dsl.md` §"File standard (one file per card)", §"Where a card's file lives",
    §"Only state what the card prints", §"Coverage", §"Who owns a card
    file" and §"Worked examples". Read the rest of it as the vocabulary, and
    search it before you write anything new: it is a contract, and most
    sentences already have a piece.
 4. `docs/card-identity.md` §"Who may write what".
-5. The last three sections of `docs/llm-learnings.md`.
+5. [How to review a card](cards/learnings.md) and the newest three batch notes.
 6. One finished card and its test as the model to copy:
    `crates/cards/sets/1994/src/drk/brainwash.rs` and its test
    `crates/cards/testkit/card_tests/enchantments/auras/mv_1/brainwash.rs`.
@@ -186,7 +191,7 @@ not run is not evidence, and a filtered run is not the suite.
   before and after.
 - After the tests land, run `codegen` once more. It promotes the tested
   `Generated` cards to `Implemented`.
-- Add a dated section to `docs/llm-learnings.md`: what the batch found,
+- Add a dated entry to the [batch notes](cards/learnings.md#batch-notes) on what you found
   in the cards, the reader, the DSL and the tools.
 - Commit only your own files, selectively (`git add <paths>`), never
   `git add -A`. Never stash, reset or switch branches: other sessions
@@ -225,5 +230,5 @@ it lands on the author's branch, before it reaches `main`.
   names its defect and gets a test that fails without it. A defect in a
   rule rather than a card goes beside the rule (§3).
 - Close the review with the trailer `Reviewed: <sha> <sha> …` naming
-  every commit read, defects or not. Note in `docs/llm-learnings.md` what
+  every commit read, defects or not. Note in the batch notes what
   the author got wrong, so the brief can learn it.

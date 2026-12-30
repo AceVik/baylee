@@ -1,5 +1,14 @@
 # Native credential storage
 
+[Documentation](README.md) › Accounts
+
+**What this is.** The device sign-in design and the desktop keyring. **For**
+developers working on local credentials.
+
+**In short.** Keep device records local. Use the configured Central address
+and ask the person before unlocking. A device unlock cannot replace a fresh
+password check. See also [the local chat vault](password-vault.md).
+
 ## Device sign-in
 
 `baylee-quick` owns the device seal and the local record for Central. No

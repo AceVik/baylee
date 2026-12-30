@@ -1,3 +1,182 @@
 # Where pages and sections went. A move adds its rule here in the same commit;
 # `cargo tools docs fix` then rewrites everything that names the old place. The
 # words used here: central:docs/docs-check.md §"When something moves".
+
+[[moved]]
+from = "docs/llm-learnings.md"
+to = [
+    "docs/cards/learnings.md",
+    "docs/history/2026-12-card-batches.md",
+    "docs/history/2026-11-card-batches.md",
+    "docs/history/2026-10-card-batches.md",
+    "docs/history/2026-09-card-batches.md",
+    "docs/history/2026-08-card-batches.md",
+]
+later = true
+
+[[moved]]
+from = "tools/trainer/HANDOVER.md"
+to = "docs/history/2026-09-30-trainer-handover.md"
+later = true
+
+[[moved]]
+from = "docs/observed-faults.md"
+section = "54"
+to = "docs/history/2026-12-30-observed-faults.md"
+heading = "54. Printed symbols were drawn as the letters they are written with — FIXED"
+later = true
+
+[[moved]]
+from = "docs/proposals/account-e2e-sync.md"
+to = "docs/history/2026-12-30-proposals/account-e2e-sync.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/adventure-life.md"
+to = "docs/history/2026-12-30-proposals/adventure-life.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/ai-players.md"
+to = "docs/history/2026-12-30-proposals/ai-players.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/baylee-ai-thinking.md"
+to = "docs/history/2026-12-30-proposals/baylee-ai-thinking.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/browser-sign-in.md"
+to = "docs/history/2026-12-30-proposals/browser-sign-in.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/central-session-tokens.md"
+to = "docs/history/2026-12-30-proposals/central-session-tokens.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/client-mcp.md"
+to = "docs/history/2026-12-30-proposals/client-mcp.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/client-quality-20261212.md"
+to = "docs/history/2026-12-30-proposals/client-quality-20261212.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/daily-weekly-challenges.md"
+to = "docs/history/2026-12-30-proposals/daily-weekly-challenges.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/deep-links.md"
+to = "docs/history/2026-12-30-proposals/deep-links.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/design.md"
+to = "docs/history/2026-12-30-proposals/design.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/game-log-design.md"
+to = "docs/history/2026-12-30-proposals/game-log-design.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/games-survive-restarts.md"
+to = "docs/history/2026-12-30-proposals/games-survive-restarts.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/hosted-mcp.md"
+to = "docs/history/2026-12-30-proposals/hosted-mcp.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/house-ai-strength.md"
+to = "docs/history/2026-12-30-proposals/house-ai-strength.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/legal-open-beta.md"
+to = "docs/history/2026-12-30-proposals/legal-open-beta.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/lobby-and-tower.md"
+to = "docs/history/2026-12-30-proposals/lobby-and-tower.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/lookahead-design.md"
+to = "docs/history/2026-12-30-proposals/lookahead-design.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/query-spec.md"
+to = "docs/history/2026-12-30-proposals/query-spec.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/ranked-replication.md"
+to = "docs/history/2026-12-30-proposals/ranked-replication.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/redesign-proposal.md"
+to = "docs/history/2026-12-30-proposals/redesign-proposal.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/tower-echoes-preparation.md"
+to = "docs/history/2026-12-30-proposals/tower-echoes-preparation.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/tower-echoes-readiness.md"
+to = "docs/history/2026-12-30-proposals/tower-echoes-readiness.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/tower-echoes-v2.md"
+to = "docs/history/2026-12-30-proposals/tower-echoes-v2.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/tower-echoes.md"
+to = "docs/history/2026-12-30-proposals/tower-echoes.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/tower-polish-20261116.md"
+to = "docs/history/2026-12-30-proposals/tower-polish-20261116.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/tower-run-redesign.md"
+to = "docs/history/2026-12-30-proposals/tower-run-redesign.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/trained-ai-v4.md"
+to = "docs/history/2026-12-30-proposals/trained-ai-v4.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/trained-ai-v5-refactor-training.md"
+to = "docs/history/2026-12-30-proposals/trained-ai-v5-refactor-training.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/trained-ai-v6-plan.md"
+to = "docs/history/2026-12-30-proposals/trained-ai-v6-plan.md"
+later = true
+
+[[moved]]
+from = "docs/proposals/view-patches.md"
+to = "docs/history/2026-12-30-proposals/view-patches.md"
+later = true
