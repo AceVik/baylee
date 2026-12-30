@@ -48,6 +48,10 @@ enum For {
     AsTheyLie,
     /// The statistics, and away again.
     Figures,
+    /// Name the focused card, or take it out again.
+    Compare,
+    /// Return to the list for one more.
+    More,
     /// The cards the question does not take, and folds them again.
     Others,
     /// The assistant, and away again.
@@ -118,6 +122,7 @@ fn meant(event: &KeyboardInput, chords: Chords, at: At) -> Option<For> {
             "r" => For::Turn,
             "0" => For::AsTheyLie,
             "i" => For::Figures,
+            "d" if at.boxed => For::Compare,
             "e" => For::Others,
             "j" => For::Helper,
             _ => For::Write(gesture(event, chords)?),
@@ -170,7 +175,13 @@ pub(super) fn zone_keys(
     let answering = duel.browser.answers_here(duel.interaction.as_ref());
     let in_a_row = |browser: &Browser| browser.builder().is_some_and(|it| it.typing().is_some());
     let was_typing = duel.browser.is_typing();
-    if !answering && !was_typing && duel.browser.spot().is_none() && !in_a_row(&duel.browser) {
+    if !answering
+        && !was_typing
+        && duel.browser.spot().is_none()
+        && !in_a_row(&duel.browser)
+        && !duel.browser.gathers()
+        && !duel.browser.compares()
+    {
         return false;
     }
     let events: Vec<KeyboardInput> = typed
@@ -204,6 +215,9 @@ pub(super) fn zone_keys(
         // the card taken up, and before the dialog itself.
         let held = duel.interaction.as_ref().and_then(|it| it.arrangement());
         let inner = duel.hovered.is_some() || held.is_some_and(|it| it.held().is_some());
+        if !was_typing && duel.browser.end_compare() {
+            return true;
+        }
         if !was_typing && !inner && duel.browser.has_aside() {
             duel.browser.close_aside();
             return true;
@@ -224,7 +238,14 @@ pub(super) fn zone_keys(
         };
     }
     for event in &events {
-        let Some(what) = meant(event, chords, At::of(duel)) else {
+        let more = duel.browser.compares()
+            && !was_typing
+            && matches!(&event.logical_key, Key::Character(letter) if letter == "+");
+        let Some(what) = (if more {
+            Some(For::More)
+        } else {
+            meant(event, chords, At::of(duel))
+        }) else {
             continue;
         };
         let goes_on = matches!(what, For::Walk(..) | For::Write(_));
@@ -318,7 +339,7 @@ fn act(what: For, duel: &mut Duel, settings: &mut ClientSettings, around: &mut A
     match what {
         For::Walk(lines, along) => {
             if !carry(duel, lines, along) {
-                let step = lines * order.across.max(1).cast_signed() + along;
+                let step = step_in(order, duel.browser.spot(), lines, along);
                 walk(duel, &order.cards, step);
             }
         }
@@ -342,13 +363,17 @@ fn act(what: For, duel: &mut Duel, settings: &mut ClientSettings, around: &mut A
             duel.browser.next_band(&order.cards, foot, boxed, back);
         }
         For::Press => match duel.browser.spot() {
-            Some(Spot::Row(card)) => take(duel, card),
+            // The compact offer can already have an aim before the first
+            // list is drawn. Once drawn, a filtered-out row is no target.
+            Some(Spot::Row(card)) if around.order.is_none() || order.cards.contains(&card) => {
+                take(duel, card);
+            }
+            Some(Spot::Row(_)) | None => walk(duel, &order.cards, 0),
             // Asked back, the way back stands where "none" stood, and "none"
             // where the answer is sent.
             Some(Spot::Decline) if duel.none_is_asked() => duel.takes_none_back(),
             Some(Spot::Decline) => decline(duel),
             Some(Spot::Send) => send(duel),
-            None => walk(duel, &order.cards, 0),
         },
         For::Send => send(duel),
         For::Show => {
@@ -367,6 +392,8 @@ fn act(what: For, duel: &mut Duel, settings: &mut ClientSettings, around: &mut A
             stand::keep_the_order(&duel.browser, settings);
         }
         For::Figures => duel.browser.toggle_figures(),
+        For::Compare => compare(duel, order),
+        For::More => duel.browser.compare_further(),
         For::Others => duel.browser.show_others(),
         For::Helper => {
             let help = around.help.as_deref();
@@ -389,6 +416,54 @@ fn act(what: For, duel: &mut Duel, settings: &mut ClientSettings, around: &mut A
             duel.browser.gesture(gesture);
         }
     }
+}
+
+fn compare(duel: &mut Duel, order: &TrayOrder) {
+    let Some(view) = duel.view.as_ref() else {
+        return;
+    };
+    if !duel.browser.offers_compare(
+        view,
+        duel.interaction.as_ref(),
+        order.listed.iter().copied(),
+    ) {
+        return;
+    }
+    if let Some(Spot::Row(card)) = duel.browser.spot()
+        && order.cards.contains(&card)
+    {
+        if duel.browser.compares() {
+            duel.browser.remove_compared(card);
+        } else {
+            if !duel.browser.gathers() {
+                duel.browser.toggle_compare();
+            }
+            gather(duel, card);
+        }
+    } else {
+        duel.browser.toggle_compare();
+    }
+}
+
+/// Walk down the left pile, then the right. Across the divide aim for
+/// the same row, stopping at the last card of a shorter pile.
+fn step_in(order: &TrayOrder, spot: Option<Spot>, lines: isize, along: isize) -> isize {
+    let stride = order.across.max(1);
+    if along != 0
+        && let Some(right) = order.right
+        && let Some(Spot::Row(card)) = spot
+        && let Some(at) = order.cards.iter().position(|id| *id == card)
+    {
+        if at < right && along > 0 && (at + 1 == right || (at + 1).is_multiple_of(stride)) {
+            let to = (right + at / stride * stride).min(order.cards.len() - 1);
+            return to.cast_signed() - at.cast_signed();
+        }
+        if at >= right && right > 0 && along < 0 && (at - right).is_multiple_of(stride) {
+            let to = (at - right + stride - 1).min(right - 1);
+            return to.cast_signed() - at.cast_signed();
+        }
+    }
+    lines * stride.cast_signed() + along
 }
 
 /// Moves the card of an arrangement that is taken up. Whether one is.
@@ -422,9 +497,28 @@ fn walk(duel: &mut Duel, order: &[ObjectId], step: isize) {
     }
 }
 
+/// The same press from a key, a finger, the pointer or a controller. Even a
+/// face that just went away consumes the press while gathering.
+pub(super) fn gather(duel: &mut Duel, card: ObjectId) -> bool {
+    if !duel.browser.gathers() {
+        return false;
+    }
+    // The row may be gone before the pointer leaves it. Its old preview
+    // would cover the very cards the player has just put side by side.
+    duel.hovered = None;
+    duel.hovered_at = None;
+    if let Some(view) = &duel.view {
+        duel.browser.compare_card(view, card);
+    }
+    true
+}
+
 /// `Enter` on a card: it is taken, or let go of again. Where one card is the
 /// whole answer, a second press on it sends it.
 fn take(duel: &mut Duel, card: ObjectId) {
+    if gather(duel, card) {
+        return;
+    }
     // A card somebody is only shown is read and never played.
     if duel.hidden_card(card).is_some() {
         return;
@@ -579,6 +673,11 @@ mod tests {
             boxed: false,
             ..LIST
         };
+        let compare = key(Key::Character("d".into()));
+        for chord in [command, held(&[KeyCode::SuperLeft])] {
+            assert_eq!(meant(&compare, chord, LIST), Some(For::Compare));
+            assert_eq!(meant(&compare, chord, none), None);
+        }
         assert_eq!(meant(&key(letter()), plain, none), None);
         assert_eq!(meant(&key(letter()), command, none), Some(For::Undo));
     }

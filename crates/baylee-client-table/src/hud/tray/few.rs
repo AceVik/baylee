@@ -128,7 +128,9 @@ pub(super) fn few(
         interaction,
         mode,
     } = shows;
-    if browser.compact_targets(view, interaction) || !browser.lists_at_most(FEW, view, interaction)
+    if browser.compares()
+        || browser.compact_targets(view, interaction)
+        || !browser.lists_at_most(FEW, view, interaction)
     {
         return None;
     }
@@ -140,7 +142,13 @@ pub(super) fn few(
         (asked.is_some(), shows.browser.has_aside()),
     );
     let measure = measure_of(frame);
-    let chrome = chrome(asked, dock) + rules;
+    let chrome = chrome(asked, dock)
+        + rules
+        + if browser.gathers() {
+            compare::strip_height()
+        } else {
+            0.0
+        };
     let room = place.height - chrome;
     let row = match mode {
         ViewMode::Large if !FINGER.get().phone => TRAY_BIG_ROW_H,
@@ -163,7 +171,13 @@ pub(super) fn few(
             high: chrome + around + list,
         });
     }
-    let blocks = browser.blocks(view, interaction);
+    let mut blocks = browser.blocks(view, interaction);
+    let mut measure = measure;
+    if let Some([left, right]) = columns(browser, view, frame) {
+        measure = half_measure(frame);
+        let count = |zone| browser.tab_count(zone, view);
+        blocks = vec![(count(left).max(count(right)), true)];
+    }
     let headed = blocks.iter().any(|(_, headed)| *headed);
     let lines: Vec<usize> = blocks.iter().map(|(lines, _)| *lines).collect();
     let large = (mode == ViewMode::Grid)
@@ -191,12 +205,45 @@ pub(super) fn few(
     Some(Few {
         large,
         tray: None,
-        high: chrome + (list + LIST_AIR).max(rail),
+        high: chrome + (list.ceil() + LIST_AIR + TRAY_FOCUS).max(rail),
     })
 }
 
 /// The air over the list and under it.
 pub(super) const LIST_AIR: f32 = 8.0;
+
+pub(super) fn half_measure(frame: Frame) -> f32 {
+    measure_of(Frame {
+        list: frame.list / 2.0,
+        ..frame
+    })
+}
+
+/// Two lone commanders also share a row in the unticked overview.
+pub(super) fn columns(
+    browser: &Browser,
+    view: &PlayerView,
+    frame: Frame,
+) -> Option<[BrowseZone; 2]> {
+    if let Some(sides) = browser.sides() {
+        return Some(sides);
+    }
+    if browser.for_choice()
+        || !browser.ticked().is_empty()
+        || FINGER.get().phone
+        || half_measure(frame) < TRAY_LEAST
+    {
+        return None;
+    }
+    match browser.zones(view).as_slice() {
+        &[a @ BrowseZone::Command(_), b @ BrowseZone::Command(_)]
+            if browser.tab_count(a, view) == 1 && browser.tab_count(b, view) == 1 =>
+        {
+            Some([a, b])
+        }
+        _ => None,
+    }
+}
 
 #[cfg(test)]
 mod tests {

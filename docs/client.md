@@ -11378,6 +11378,30 @@ the first; where that is smaller than an ordinary tile (several piles on a
 phone, the statistics beside them) they are tiles in a list that scrolls. The
 shape of a handful is remembered apart from the shape of a list.
 
+**Two piles side by side.** Tick two piles, or look in another while a
+question holds its own. Each has a heading and scrolls on its own. The
+question stays on the left and can still be answered. The two lists share
+the filter and order. The statistics follow the card pressed or reached
+with the keys, starting on the left. The columns button joins the lists
+again, or returns to the other pile alone while answering. A phone, a
+side dock and an order always have one list. Two lone commanders also
+share a row in the overview where there is room.
+
+**Comparing cards.** Press the scales and then two cards, or start with
+`Ctrl`/`Cmd` + `D` on a card. While the strip asks for cards, pressing one
+names it for comparison and changes nothing in the answer. The second
+replaces the list with the two pictures and their full text in the
+player's language. There the ordinary presses take cards again. The plus
+returns to the list for one more, up to four at a desk or two on a phone.
+Each cross removes its card. With one left the strip asks again.
+`Esc` or the scales end the comparison.
+
+The comparison keeps only object numbers. A new view takes away every
+card no longer visible in a pile, even while the dialog is put aside.
+Changing the filter or the piles keeps the cards. Closing the dialog or
+ending its question lets them go. An order, a short target offer and a
+list with fewer than two visible faces have no scales.
+
 **An order** (`Pending::Arrange`) is answered by moving cards, and
 `client-core::arrange` is its whole model: every card starts in the first pile
 that takes them all, so a player who is content sends at once. A few of them

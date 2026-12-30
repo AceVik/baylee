@@ -10,7 +10,7 @@ use baylee_core::ids::{CardIndex, PlayerId};
 
 /// Whose graveyard is shown alone.
 fn graveyard_of(d: &Drawing<'_>) -> Option<PlayerId> {
-    match d.browser.alone()? {
+    match d.browser.pointed_pile(d.view)? {
         BrowseZone::Graveyard(player) => Some(player),
         _ => None,
     }

@@ -1,5 +1,6 @@
 mod answering;
 mod chips;
+mod comparing;
 mod figures;
 mod filtering;
 mod grouping;

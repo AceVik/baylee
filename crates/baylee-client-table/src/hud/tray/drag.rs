@@ -256,7 +256,10 @@ impl Ground<'_, '_> {
     /// Something carried near the upper or the lower end of the list moves it
     /// on.
     fn scroll_at_the_edge(&mut self, at: Vec2, delta: f32) {
-        let list = self.main.iter().next();
+        let list = self.main.iter().find(|list| {
+            self.rect(*list)
+                .is_some_and(|rect| rect.min.x <= at.x && at.x <= rect.max.x)
+        });
         let Some((list, rect)) = list.and_then(|list| Some((list, self.rect(list)?))) else {
             return;
         };
@@ -338,7 +341,10 @@ impl Ground<'_, '_> {
     /// what.
     fn may_go(&self, (what, object): (What, ObjectId), duel: &crate::Duel) -> Option<What> {
         let asked = duel.interaction.as_ref();
-        if !duel.browser.answers_here(asked) || duel.hidden_card(object).is_some() {
+        if duel.browser.gathers()
+            || !duel.browser.answers_here(asked)
+            || duel.hidden_card(object).is_some()
+        {
             return None;
         }
         if let Some(order) = asked.and_then(|asked| asked.arrangement()) {

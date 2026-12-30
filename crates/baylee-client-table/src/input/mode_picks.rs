@@ -104,10 +104,9 @@ pub fn mode_sheet_digit(duel: &mut Duel, digit: u32) -> bool {
 /// The keys of a standing "choose one or more" chooser. Returns whether it
 /// consumed the frame.
 ///
-/// The zone browser's sheet is the model, because it is the other surface
-/// here that ticks: `Space` ticks the row the cursor is on and `Enter`
-/// sends what is ticked (`docs/keyboard-map.md` §"The sheet a question
-/// opened"). The cursor walks every row, the cast row included, so the
+/// Here `Space` ticks the row the cursor is on and `Enter` sends what is
+/// ticked (`docs/keyboard-map.md` §"The cast chooser").
+/// The cursor walks every row, the cast row included, so the
 /// activate key and `Space` on it cast too. `Esc` puts this client's own
 /// chooser away; the engine's own cannot be put away, and its `Esc` goes on
 /// to the rest of the table.

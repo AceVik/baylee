@@ -512,7 +512,7 @@ always armed, in two presses rather than three.
 "choose two", spree; `docs/client.md` §"Which way to cast it is asked before
 anything is tapped"). Its rows are its modes, each with a box, and a last row
 that casts what is ticked and carries the `Enter` cap instead of a digit. The
-keys are the zone dialog's sheet's (§"The sheet a question opened"): a digit
+chooser has its own keys. A digit
 ticks or unticks the mode on its row and casts nothing, so several digits in a
 row tick several modes; `Space` and the activate key tick the row the cursor
 is on, or press it when it is the cast row or another way to cast; `Enter`
@@ -560,12 +560,16 @@ deed here, wherever the keyboard stands.
 | Turn the order round / the order the cards lie in | `Ctrl`/`Cmd` + `R` / `Ctrl`/`Cmd` + `0` |
 | Large, and back | `Ctrl`/`Cmd` + `↑`, or a double press on the head |
 | The statistics beside the list | `Ctrl`/`Cmd` + `I` |
+| Start comparing with the card under the cursor, add it while gathering, or remove it in the comparison | `Ctrl`/`Cmd` + `D` |
+| While gathering, name the card without taking it. With two or more side by side, take the card or show it large as in the list | `Enter` to name or take, `Space` to show |
+| Return to the list for another card, up to four at a desk and two on a phone | `+` |
+| In two lists, cross from the edge of one to the other | `←` / `→` |
 | Unfold the cards the question does not take | `Ctrl`/`Cmd` + `E` |
 | The assistant beside the list, where it can be asked; its field then has the keyboard, and `Enter` in it sends the question to it | `Ctrl`/`Cmd` + `J` |
 | Against the left, right or lower edge, and off it again | `Ctrl`/`Cmd` + `⇧` + `←` `→` `↓` (with words in the box, `←` `→` select there) |
 | Move a card of an order that is taken up; past the end of its pile it goes on into the next | the arrows |
 | A card that is carried back to where it was; until it lies somewhere no other key does anything | `Esc` |
-| Out of the field → the large card away → the card taken up put down → what stands beside the list away → the dialog aside | `Esc` |
+| Out of the field → end gathering or comparing → the large card away → the card taken up put down → what stands beside the list away → the dialog aside | `Esc` |
 
 **`Space` answers nothing here.** At the table it passes, in a rhythm a search
 arrives in the middle of, and a press meant for the table once threw a search
@@ -579,12 +583,12 @@ A question whose keys these are is one `Browser::answers_here` says yes to: the
 dialog was opened for a choice (`Browser::follow` is the only door that does
 it), the choice is this seat's, and it has bounds. A tap on a pile is refused
 while one stands, since it would hand the dialog to the pile. The sheet of the
-triggers draws in the same place and has its own keys (§"Confirm / pass" above,
-and `docs/client.md` on it).
+triggers draws in the same place and has its own keys, listed in the row
+for the order of triggers above.
 
 A controller's directions go from control to control and *Accept* presses the
 one they stand on; *Send* sends, *Undo* takes the last change back, and *Back*
-puts the question aside and brings it back.
+ends a comparison first, then puts the question aside and brings it back.
 
 ## Mouse
 

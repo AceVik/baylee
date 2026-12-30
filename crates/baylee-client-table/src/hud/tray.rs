@@ -28,6 +28,7 @@ pub mod bar;
 mod carry;
 pub mod chips;
 mod chosen;
+mod compare;
 mod controls;
 pub mod drag;
 mod few;
@@ -99,6 +100,7 @@ pub(in crate::hud) const SOURCE: &str = concat!(
     include_str!("tray/carry.rs"),
     include_str!("tray/chips.rs"),
     include_str!("tray/chosen.rs"),
+    include_str!("tray/compare.rs"),
     include_str!("tray/controls.rs"),
     include_str!("tray/drag.rs"),
     include_str!("tray/few.rs"),
