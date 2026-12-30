@@ -2,6 +2,6 @@
 
 ModeRow = Modes
 ModePlanechase = Planechase
-ModeFiveLands = Five basic lands in play
-ModePlanes2009 = Planes: 2009
+ModeFiveLands = 기본 대지 다섯 장
+ModePlanes2009 = 차원: 2009
 ModeUnknownHost = This gateway cannot host the chosen modes.

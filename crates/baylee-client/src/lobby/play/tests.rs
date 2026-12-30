@@ -1,72 +1,163 @@
 //! The actual sidebar width can change when friends slide into the lobby.
 use super::*;
 use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+use baylee_core::preset::TableMode;
+
+/// The page as it lies in a window: a signed-in player at a gateway that
+/// plays every mode, with `chosen` done to the table.
+fn page(
+    (width, height): (f32, f32),
+    lang: Lang,
+    details: bool,
+    chosen: impl Fn(&mut TableDraft),
+) -> App {
+    let (mut app, fonts) = crate::face::testing::layout_app();
+    let mut state = LobbyState::default();
+    state.lobby.set_lang(lang);
+    state.lobby.apply(client_core::lobby::LobbyEvent::LoggedIn {
+        token: "local-test".into(),
+        username: None,
+    });
+    state.lobby.set_table_modes(TableMode::ALL.to_vec());
+    let mut draft = TableDraft::with_decks("commander");
+    chosen(&mut draft);
+    let opener = crate::shellkit::focus::Stop::new(orders::PLAY.name, "create");
+    open_sheet(&mut state, &mut Scrolled::default(), draft, false, opener);
+    state.play.details = details;
+    let kit = Kit {
+        fonts: &fonts,
+        m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
+        language: lang,
+    };
+    let mut commands = app.world_mut().commands();
+    let root = commands
+        .spawn(Node {
+            width: px_fixed(width),
+            height: px_fixed(height),
+            ..default()
+        })
+        .id();
+    let (draft, _) = state.play.sheet.as_ref().expect("the page");
+    create_sheet(
+        &mut commands,
+        root,
+        &state,
+        Metrics::of(width),
+        kit,
+        draft,
+        false,
+        &Scrolled::default(),
+    );
+    app.world_mut().flush();
+    for _ in 0..4 {
+        app.update();
+    }
+    app
+}
+
+fn rect(at: &bevy::ui::UiGlobalTransform, node: &ComputedNode) -> Rect {
+    Rect::from_center_size(at.translation, node.size())
+}
+
+/// Every mode on the longest type, as full as the page gets while its details
+/// are folded.
+fn full(draft: &mut TableDraft) {
+    draft.seat(8);
+    draft.play(Kind::Teams);
+    for mode in TableMode::ALL {
+        draft.modes.switch(mode, true);
+    }
+}
 
 #[test]
-fn translated_captions_and_template_names_stay_in_their_cells() {
-    for lang in [Lang::Fr, Lang::Ru, Lang::Es, Lang::De] {
-        let (mut app, fonts) = crate::face::testing::layout_app();
-        let mut state = LobbyState::default();
-        state.lobby.set_lang(lang);
-        state.lobby.apply(client_core::lobby::LobbyEvent::LoggedIn {
-            token: "local-test".into(),
-            username: None,
-        });
-        let (width, height) = (1280.0, 720.0);
-        let kit = Kit {
-            fonts: &fonts,
-            m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
-            language: lang,
-        };
-        let mut commands = app.world_mut().commands();
-        let root = commands
-            .spawn(Node {
-                width: px_fixed(width),
-                height: px_fixed(height),
-                ..default()
-            })
-            .id();
-        create_sheet(
-            &mut commands,
-            root,
-            &state,
-            Metrics::of(width),
-            kit,
-            &TableDraft::default(),
-            false,
-            &Scrolled::default(),
-        );
-        app.world_mut().flush();
-        for _ in 0..3 {
-            app.update();
+fn the_create_page_keeps_its_words_in_their_columns_in_every_language() {
+    for lang in Lang::ALL {
+        for size in [(1920., 1080.), (1366., 768.), (1280., 720.), (1024., 768.)] {
+            let mut app = page(size, lang, false, full);
+            let world = app.world_mut();
+            let (scroller, seen) = world
+                .query::<(&Scrollable, &ComputedNode, &bevy::ui::UiGlobalTransform)>()
+                .iter(world)
+                .find(|(list, ..)| list.0 == List::TableRules)
+                .map(|(_, node, at)| (*node, rect(at, node)))
+                .expect("what scrolls");
+            assert!(scroller.size().x > 300., "{lang:?} {size:?}");
+            let mut words = 0;
+            for (text, node, at, layout) in world
+                .query::<(
+                    &Text,
+                    &ComputedNode,
+                    &bevy::ui::UiGlobalTransform,
+                    &bevy::text::TextLayoutInfo,
+                )>()
+                .iter(world)
+            {
+                let place = rect(at, node);
+                if text.0.trim().is_empty() || node.size().x == 0. {
+                    continue;
+                }
+                words += 1;
+                assert!(
+                    layout.size.x <= node.size().x + 1.,
+                    "{lang:?} {size:?}: {:?} is {} wide in {}",
+                    text.0,
+                    layout.size.x,
+                    node.size().x,
+                );
+                assert!(
+                    place.min.x >= 0. && place.max.x <= size.0,
+                    "{lang:?} {size:?}: {:?} leaves the window",
+                    text.0
+                );
+                // Beside the scrolling column, never under it.
+                let across = place.min.x < seen.min.x && place.max.x > seen.min.x + 2.;
+                let along = place.min.y >= seen.min.y && place.max.y <= seen.max.y;
+                assert!(
+                    !(across && along),
+                    "{lang:?} {size:?}: {:?} at {place:?}, {seen:?}",
+                    text.0
+                );
+            }
+            assert!(words > 40, "{lang:?} {size:?}: {words} words");
         }
-        let mut text = app
-            .world_mut()
-            .query::<(&Text, &ComputedNode, &ChildOf, &bevy::text::TextLayoutInfo)>();
-        for phrase in [
-            Phrase::CreateLife,
-            Phrase::CreateMulligans,
-            Phrase::TablePerDecision,
-            Phrase::TemplateFiveLand,
-            Phrase::TemplateGiant,
+    }
+}
+
+/// Every mode at the first type.
+fn planes(draft: &mut TableDraft) {
+    for mode in TableMode::ALL {
+        draft.modes.switch(mode, true);
+    }
+}
+
+/// In a laptop's window all four questions are in sight at once: nobody has
+/// to find out that there is more. On a full screen that holds for the
+/// fullest page too.
+#[test]
+fn the_folded_create_page_shows_every_question_without_scrolling() {
+    const LAPTOP: (f32, f32) = (1366., 768.);
+    const SCREEN: (f32, f32) = (1920., 1080.);
+    let plain: fn(&mut TableDraft) = |_| ();
+    for lang in [Lang::En, Lang::De, Lang::Ru, Lang::Fr] {
+        for (size, details, chosen) in [
+            (LAPTOP, false, plain),
+            (LAPTOP, false, planes),
+            (SCREEN, false, full),
+            (LAPTOP, true, plain),
+            (SCREEN, true, plain),
         ] {
-            let label = phrase.text(lang);
-            let (_, node, parent, layout) = text
-                .iter(app.world())
-                .find(|(t, ..)| t.0 == label)
-                .unwrap_or_else(|| panic!("missing {label}"));
-            let cell = app.world().get::<ComputedNode>(parent.parent()).unwrap();
-            let width = node.size().x.max(layout.size.x);
-            assert!(
-                node.size().x >= cell.size().x * 0.6 && !layout.glyphs.is_empty(),
-                "{label} collapsed to {:?} in a {:?} cell",
-                node.size(),
-                cell.size(),
-            );
-            assert!(
-                width > 0.0 && width <= cell.size().x + 1.0,
-                "{label} occupies {width}px in a {}px column",
-                cell.size().x
+            let mut app = page(size, lang, details, chosen);
+            let world = app.world_mut();
+            let (seen, whole) = world
+                .query::<(&Scrollable, &ComputedNode)>()
+                .iter(world)
+                .find(|(list, _)| list.0 == List::TableRules)
+                .map(|(_, node)| (node.size(), node.content_size()))
+                .expect("what scrolls");
+            assert_eq!(
+                whole.y > seen.y + 0.5,
+                details,
+                "{lang:?} {size:?}: {whole} in {seen}"
             );
         }
     }

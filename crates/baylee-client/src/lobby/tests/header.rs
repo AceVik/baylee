@@ -1169,15 +1169,13 @@ fn the_sheets_choices_are_chosen_by_the_arrows_and_enter_opens() {
         })
     };
     key(&mut app, KeyCode::Tab, Key::Tab);
-    assert_eq!(stop(&mut app).map(|s| s.0), Some("players"));
-    key(&mut app, KeyCode::Tab, Key::Tab);
-    assert_eq!(stop(&mut app).map(|s| s.0), Some("spectators"));
-    key(&mut app, KeyCode::Tab, Key::Tab);
     assert_eq!(stop(&mut app).map(|s| s.0), Some("password"));
+    key(&mut app, KeyCode::Tab, Key::Tab);
+    assert_eq!(stop(&mut app).map(|s| s.0), Some("players"));
     key(&mut app, KeyCode::Tab, Key::Tab);
     assert_eq!(
         stop(&mut app).map(|s| s.0),
-        Some("templates"),
+        Some("kinds"),
         "{:?}",
         stop(&mut app)
     );
@@ -1185,10 +1183,10 @@ fn the_sheets_choices_are_chosen_by_the_arrows_and_enter_opens() {
         .resource_mut::<Messages<KeyboardInput>>()
         .write(pressed(KeyCode::ArrowRight, Key::ArrowRight));
     app.update();
-    assert_eq!(stop(&mut app), Some(("templates", 1)));
+    assert_eq!(stop(&mut app), Some(("kinds", 1)));
     assert_eq!(
-        draft(&app).map(|d| d.template),
-        Some(baylee_client_core::lobby::play::Template::Duel),
+        draft(&app).map(|d| d.kind),
+        Some(baylee_client_core::lobby::play::Kind::Teams),
         "the arrow chose"
     );
     app.world_mut()

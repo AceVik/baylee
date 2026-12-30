@@ -2,6 +2,6 @@
 
 ModeRow = Modes
 ModePlanechase = Planechase
-ModeFiveLands = Five basic lands in play
-ModePlanes2009 = Planes: 2009
+ModeFiveLands = Cinque terre base
+ModePlanes2009 = Piani: 2009
 ModeUnknownHost = This gateway cannot host the chosen modes.

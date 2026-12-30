@@ -66,8 +66,7 @@ fn online_agent_menu_preserves_host_consent_and_adapter_choice() {
 }
 
 #[test]
-fn touch_create_explains_the_selected_template_and_rules_without_hover() {
-    use baylee_client_core::lobby::play::Template;
+fn touch_create_explains_the_details_without_hover() {
     let mut app = headless();
     stocked(&mut app);
     let mut phone = Window::default();
@@ -77,6 +76,7 @@ fn touch_create_explains_the_selected_template_and_rules_without_hover() {
         .insert_resource(UiScale(390. / 720.));
     app.update();
     press(&mut app, Press::Play(PlayPress::CreateTable));
+    press(&mut app, Press::Play(PlayPress::Details));
     let lang = app.world().resource::<LobbyState>().lobby.lang();
     for action in [
         PlayPress::Life(-1),
@@ -103,14 +103,11 @@ fn touch_create_explains_the_selected_template_and_rules_without_hover() {
         assert!(text.iter().any(|label| label == wanted), "{wanted}");
     }
     press(&mut app, Press::Play(PlayPress::Spectators));
-    press(
-        &mut app,
-        Press::Play(PlayPress::Template(Template::FiveLand)),
-    );
     let text = labels(&mut app);
-    for wanted in [Phrase::TableWatchOff, Phrase::CreateTemplateFiveLand] {
-        assert!(text.iter().any(|label| label == wanted.text(lang)));
-    }
+    assert!(
+        text.iter()
+            .any(|label| label == Phrase::TableWatchOff.text(lang))
+    );
     assert!(
         !text
             .iter()
@@ -136,6 +133,7 @@ fn create_shortcuts_use_the_gateways_order_and_keep_single_steps() {
     }
     app.update();
     press(&mut app, Press::Play(PlayPress::CreateTable));
+    press(&mut app, Press::Play(PlayPress::Details));
     for action in [
         PlayPress::LifePreset(60),
         PlayPress::Life(-1),
@@ -190,6 +188,9 @@ fn create_values_replace_on_focus_and_reject_invalid_submissions() {
     stocked(&mut app);
     app.update();
     press(&mut app, Press::Play(PlayPress::CreateTable));
+    app.update();
+    press(&mut app, Press::Play(PlayPress::Details));
+    app.update();
     let enter = |app: &mut App, field: Field, input: &str| {
         press(app, Press::Shared(SharedPress::Focus(field)));
         for ch in input.chars() {
@@ -505,7 +506,7 @@ fn waiting_table_says_return_to_table_while_playing_table_says_return_to_game() 
 
 #[test]
 fn giant_controls_open_a_paired_room_and_preserve_its_rules_on_edit() {
-    use baylee_client_core::lobby::play::Template;
+    use baylee_client_core::lobby::play::{Decks, Kind};
     let mut app = headless();
     app.world_mut().resource_mut::<LobbyState>().offline =
         Some(super::offline::Offline::without_a_file());
@@ -514,12 +515,28 @@ fn giant_controls_open_a_paired_room_and_preserve_its_rules_on_edit() {
     });
     press(&mut app, Press::Play(PlayPress::CreateTable));
     tap_control(&mut app, "Giant", |p| {
-        *p == Press::Play(PlayPress::Template(Template::TwoHeadedGiant))
+        *p == Press::Play(PlayPress::Kind(Kind::Giant))
     });
-    assert!(!presses(&mut app).iter().any(|p| matches!(
-        p,
-        Press::Play(PlayPress::Players(_) | PlayPress::StepPlayers(_) | PlayPress::Life(_))
-    )));
+    // It takes four seats and no other number.
+    let seats: Vec<Press> = presses(&mut app)
+        .into_iter()
+        .filter(|p| matches!(p, Press::Play(PlayPress::Players(_))))
+        .collect();
+    assert_eq!(seats, [Press::Play(PlayPress::Players(4))]);
+    press(&mut app, Press::Play(PlayPress::Details));
+    assert!(
+        !presses(&mut app)
+            .iter()
+            .any(|p| matches!(p, Press::Play(PlayPress::Life(_))))
+    );
+    {
+        let state = app.world().resource::<LobbyState>();
+        let draft = &state.play.sheet.as_ref().unwrap().0;
+        let known = state.lobby.admittable_formats();
+        let lit = draft.decks(&known).into_iter().find(|(_, on)| *on);
+        assert_eq!(lit.unwrap().0, Decks::Of("commander".into()));
+        assert_eq!(draft.life, 60, "a pair of commanders shares sixty");
+    }
     tap_control(&mut app, "Commander life", |p| {
         *p == Press::Play(PlayPress::LifePreset(60))
     });
@@ -540,7 +557,7 @@ fn giant_controls_open_a_paired_room_and_preserve_its_rules_on_edit() {
     let state = app.world().resource::<LobbyState>();
     let (draft, editing) = state.play.sheet.as_ref().unwrap();
     assert!(*editing);
-    assert_eq!(draft.template, Template::TwoHeadedGiant);
+    assert_eq!(draft.kind, Kind::Giant);
     assert_eq!(draft.life, 60);
 }
 
@@ -815,16 +832,27 @@ fn open_drawer(app: &mut App, seat: u8) {
     });
 }
 
-/// The room's rules to the five-land start, through Edit rules (WP2).
+/// Five lands on every seat's board, as the host's assistant gives them, and
+/// the room saved through Edit rules (WP2).
 fn five_lands(app: &mut App) {
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let lobby = &mut state.lobby;
+        let id = lobby.games()[0].id.clone();
+        let (chairs, before) = {
+            let room = lobby.room_draft().expect("the host's room");
+            (room.chairs, room.setup.clone())
+        };
+        let lands = client_core::lobby::room::StartChange::Rules {
+            life: None,
+            mulligans: None,
+            lands: true,
+        };
+        let everyone = u8::try_from((1_u16 << chairs) - 1).expect("eight seats at most");
+        let next = lands.preview(&before, chairs, everyone).expect("they fit");
+        assert!(lobby.stage_start(&id, chairs, &before, next));
+    }
     press(app, Press::Room(RoomPress::EditRules));
-    app.update();
-    press(
-        app,
-        Press::Play(PlayPress::Template(
-            client_core::lobby::play::Template::FiveLand,
-        )),
-    );
     app.update();
     tap_control(app, "apply", |p| *p == Press::Play(PlayPress::Open));
 }
@@ -1390,6 +1418,8 @@ fn a_new_table_keeps_the_rules_its_sheet_was_given() {
         *p == Press::Front(FrontPress::PlayOffline)
     });
     press(&mut app, Press::Play(PlayPress::CreateTable));
+    app.update();
+    press(&mut app, Press::Play(PlayPress::Details));
     app.update();
     press(&mut app, Press::Room(RoomPress::OpenLists));
     app.update();

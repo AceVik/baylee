@@ -24,7 +24,7 @@ use bevy::ui::{BackgroundGradient, ColorStop, InterpolationColorSpace, LinearGra
 mod compact;
 pub use compact::{
     attach_tooltip, button_compact, button_compact_squared, button_compact_wide,
-    button_compact_with, segmented_compact, segmented_icons_compact, tooltip_sheet,
+    button_compact_with, segmented_compact, segmented_icons_compact, tooltip, tooltip_sheet,
 };
 
 /// Fonts, sizing and the active interface language.

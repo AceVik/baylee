@@ -1,45 +1,28 @@
-//! Table identity, access and seats first, then the starting rules. On a
-//! wide desktop these are parallel columns under the assistant. Editing a
-//! running room keeps its single column and fixed clock.
+//! The Create-table page: a table that builds itself. On the left the table
+//! from above with its name, its password and its seats; on the right four
+//! questions in order, what is played, with which decks, what is added and
+//! the details, folded to one line; at the foot the table in one sentence and
+//! the button that opens it. A narrower window stands the same parts under
+//! each other. **Edit rules** over a room is the same page without the
+//! parts only a new table has.
 
 #[allow(clippy::wildcard_imports)] // the Play screen's own vocabulary
 use super::*;
 mod inputs;
-mod overview;
+mod questions;
+pub(in crate::lobby) mod seats;
 use crate::lobby::form::{self, Tone};
 use baylee_client_core::assistant::Filled;
-use baylee_core::preset::LoopPolicy;
+use baylee_core::preset::{LoopPolicy, TableMode};
+use client_core::lobby::tablerules::{bans_line, strict_words, terms_of};
 
-/// Returns `(icon, accent_color, subtitle)` for each table `Template`.
-fn template_visuals(template: Template, lang: Lang) -> (char, Color, &'static str) {
-    match template {
-        Template::Commander => (
-            crate::hud::glyph::CROWN,
-            tokens::GOLD,
-            Phrase::CreateTemplateCommander.text(lang),
-        ),
-        Template::Duel => (
-            '\u{f6de}',
-            tokens::ACCENT,
-            Phrase::CreateTemplateDuel.text(lang),
-        ),
-        Template::FiveLand => (
-            crate::hud::glyph::ENERGY,
-            Color::srgb(0.38, 0.84, 0.56),
-            Phrase::CreateTemplateFiveLand.text(lang),
-        ),
-        Template::Mixed => (
-            '\u{f074}',
-            Color::srgb(0.74, 0.56, 0.96),
-            Phrase::CreateTemplateMixed.text(lang),
-        ),
-        Template::TwoHeadedGiant => (
-            '\u{f0c0}',
-            Color::srgb(0.35, 0.79, 1.0),
-            Phrase::CreateTemplateGiant.text(lang),
-        ),
-    }
-}
+/// The page's width in two columns, in the kit's units.
+const WIDE: f32 = 1180.;
+/// The left column: the table.
+const TABLE: f32 = 360.;
+/// How tall the page stands at most: what it holds with every row it can
+/// unfold but the details, which scroll.
+const TALL: f32 = 752.;
 
 /// Whether the form stands its captions over their controls: the frames
 /// `lobby::form` stacks.
@@ -47,173 +30,469 @@ fn stacked(kit: Kit) -> bool {
     matches!(kit.m.frame, ShellFrame::Phone | ShellFrame::Compact)
 }
 
-fn split(kit: Kit, state: &LobbyState) -> bool {
-    matches!(state.play.sheet, Some((_, false)))
-        && matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast)
-        && !kit.m.touch()
+/// Whether the page has its two columns.
+fn split(kit: Kit) -> bool {
+    matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast) && !kit.m.touch()
 }
 
-/// What stands on a template's tile: its mark on a disc of its colour over
-/// its `name`, and a check in the corner of the chosen one.
-fn tile_inside(
-    commands: &mut Commands,
-    kit: Kit,
-    face: Entity,
-    (glyph, colour): (char, Color),
-    name: &str,
-    on: bool,
-) {
-    let disc = commands
+fn column(commands: &mut Commands, gap: Val, parts: &[Entity]) -> Entity {
+    commands
         .spawn((
             Node {
-                width: kit.m.px(24.0),
-                height: kit.m.px(24.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                flex_shrink: 0.0,
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: gap,
+                flex_shrink: 0.,
                 ..default()
             },
-            BackgroundColor(colour.with_alpha(if on { 0.24 } else { 0.12 })),
             Pickable::IGNORE,
         ))
-        .id();
-    let mark = commands
-        .spawn((
-            Text::new(glyph.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.small),
-            TextColor(colour),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(disc).add_child(mark);
-    let words = controls::label(
-        commands,
-        kit,
-        name,
-        kit.m.small * 1.08,
-        if on { tokens::INK } else { tokens::MUTED },
-    );
-    form::fit_label(commands, words, Justify::Center);
-    commands.entity(face).add_children(&[disc, words]);
-    if on {
-        // The check in the tile's corner, out of the flow: the name keeps
-        // the tile's whole width.
-        let tick = commands
+        .add_children(parts)
+        .id()
+}
+
+/// A caption over its control in the narrow left column, and beside it
+/// everywhere else.
+fn labelled(
+    commands: &mut Commands,
+    kit: Kit,
+    over: bool,
+    caption: &[Entity],
+    content: &[Entity],
+) -> Entity {
+    if !over {
+        return form::row_with(commands, kit, caption, content);
+    }
+    let title = form::beside(commands, kit, caption);
+    let mut parts = vec![title];
+    parts.extend_from_slice(content);
+    column(commands, kit.m.px(4.), &parts)
+}
+
+/// The page's parts, drawn from one draft.
+struct Page<'a> {
+    kit: Kit<'a>,
+    metrics: Metrics,
+    state: &'a LobbyState,
+    draft: &'a TableDraft,
+    editing: bool,
+    columns: bool,
+}
+
+impl<'a> Page<'a> {
+    /// What a caption is written with: a small line over its field in the
+    /// table's column, the form's own size beside one.
+    fn quiet(&self) -> Kit<'a> {
+        let mut kit = self.kit;
+        if self.columns {
+            kit.m.text = kit.m.small;
+        }
+        kit
+    }
+
+    fn marked(
+        &self,
+        commands: &mut Commands,
+        kit: Kit,
+        text: Phrase,
+        field: Filled,
+    ) -> Vec<Entity> {
+        create_assist::caption(
+            commands,
+            kit,
+            self.kit.lang(),
+            text.text(self.kit.lang()),
+            create_assist::marked(self.state, field),
+        )
+    }
+
+    /// The table's name, its password and its seats.
+    fn identity(&self, commands: &mut Commands) -> Vec<Entity> {
+        let (kit, lobby) = (self.kit, &self.state.lobby);
+        let lang = kit.lang();
+        let field = |commands: &mut Commands, field, mask, lead, hint| {
+            text_field(
+                commands,
+                kit.fonts,
+                self.metrics,
+                "",
+                &FieldLook {
+                    buffer: lobby.buffer(field),
+                    focused: lobby.focus() == field,
+                    mask,
+                    press: Press::Shared(SharedPress::Focus(field)),
+                    lead,
+                    hint,
+                    tail: None,
+                },
+            )
+        };
+        let name = field(commands, Field::RoomName, None, None, None);
+        orders::field(commands, name, &orders::CREATE, "name");
+        let caption = self.marked(commands, self.quiet(), Phrase::SheetName, Filled::Name);
+        let mut rows = vec![labelled(commands, kit, self.columns, &caption, &[name])];
+        if self.state.can_play_online() {
+            let password = field(
+                commands,
+                Field::RoomPassword,
+                Some(Masked {
+                    field: Some(Field::RoomPassword),
+                    shown: lobby.showing(Field::RoomPassword),
+                }),
+                Some(crate::hud::glyph::LOCK),
+                Some(Phrase::SheetNoPassword.text(lang)),
+            );
+            orders::field(commands, password, &orders::CREATE, "password");
+            let access = form::caption(commands, self.quiet(), Phrase::PlayPassword.text(lang));
+            rows.push(labelled(
+                commands,
+                kit,
+                self.columns,
+                &[access],
+                &[password],
+            ));
+        }
+        rows.push(self.seat_count(commands));
+        rows
+    }
+
+    /// How many chairs: every number the lobby knows, and dimmed with the
+    /// reason the ones the type does not take.
+    fn seat_count(&self, commands: &mut Commands) -> Entity {
+        let (kit, draft) = (self.kit, self.draft);
+        let lang = kit.lang();
+        let mut caption = self.marked(
+            commands,
+            self.quiet(),
+            Phrase::SeatsCaption,
+            Filled::Players,
+        );
+        let row = draft.kind.row();
+        let mut content = Vec::new();
+        if kit.m.frame == ShellFrame::Compact {
+            // Seven counts do not fit an upright page; a phone held sideways
+            // has the width, and one tap instead of six.
+            let players = controls::stepper(
+                commands,
+                kit,
+                &draft.players.to_string(),
+                Press::Play(PlayPress::StepPlayers(false)),
+                Press::Play(PlayPress::StepPlayers(true)),
+            );
+            orders::items_of(commands, players, &orders::CREATE, "players");
+            content.push(players);
+        } else {
+            let counts: Vec<usize> =
+                (client_core::lobby::MIN_CHAIRS..=client_core::lobby::MAX_CHAIRS).collect();
+            let words: Vec<String> = counts.iter().map(usize::to_string).collect();
+            let words: Vec<&str> = words.iter().map(String::as_str).collect();
+            let chosen = counts.iter().position(|n| *n == draft.players);
+            let players =
+                controls::segmented(commands, kit, &words, chosen.unwrap_or(words.len()), |at| {
+                    Press::Play(PlayPress::Players(counts[at]))
+                });
+            let shut: Vec<bool> = counts
+                .iter()
+                .map(|n| draft.kind.game(*n).is_none())
+                .collect();
+            let least = draft.kind.seats().min().unwrap_or_default();
+            let most = draft.kind.seats().max().unwrap_or_default();
+            let takes = if least == most {
+                most.to_string()
+            } else {
+                format!("{least}\u{2013}{most}")
+            };
+            let why = Phrase::SeatsTaken.fill(lang, &[row.name.text(lang), &takes]);
+            shut_segments(commands, kit, players, &shut, &why);
+            orders::items_of(commands, players, &orders::CREATE, "players");
+            content.push(players);
+        }
+        if let Some(wished) = draft.wished.players {
+            let said =
+                Phrase::SeatsForced.fill(lang, &[&wished.to_string(), &draft.players.to_string()]);
+            if self.columns {
+                // At the end of the caption's line, where it takes no room.
+                let said = controls::label(commands, kit, &said, kit.m.small, tokens::ACCENT);
+                commands.entity(said).insert(Node {
+                    margin: UiRect::left(Val::Auto),
+                    flex_shrink: 0.,
+                    ..default()
+                });
+                caption.push(said);
+            } else {
+                content.push(form::said(commands, kit, Tone::Plain, &said));
+            }
+        }
+        labelled(commands, kit, self.columns, &caption, &content)
+    }
+
+    /// The details in one line: life, mulligans, clock, watching, bans.
+    fn details_said(&self) -> String {
+        let (lang, state, draft) = (self.kit.lang(), self.state, self.draft);
+        let mut said = vec![
+            Phrase::SaidLife.fill(lang, &[&draft.life.to_string()]),
+            Phrase::RulesMulligans.fill_count(lang, usize::from(draft.mulligans), &[]),
+        ];
+        if state.can_play_online() && !self.editing {
+            let clocks = state.lobby.clocks();
+            said.extend(draft.clock.seconds(&clocks).map(|secs| match secs {
+                0 => inputs::clock_words(lang, 0),
+                _ => Phrase::SaidClock.fill(lang, &[&inputs::clock_words(lang, secs)]),
+            }));
+            let watched = draft.watchable(state.lobby.field(Field::RoomPassword));
+            said.push(
+                if watched {
+                    Phrase::WatchOpen
+                } else {
+                    Phrase::WatchShut
+                }
+                .text(lang)
+                .to_owned(),
+            );
+        }
+        let terms = terms_of(&draft.rules, state.lobby.builder().lists(), None);
+        // Whose list it is stands under the decks; here, what it is worth.
+        said.push(match terms.bans {
+            baylee_cardtext::BansFrom::None => bans_line(lang, &terms),
+            _ => Phrase::RoomRulesList.fill(lang, &[strict_words(lang, terms.strict)]),
+        });
+        said.join(" \u{b7} ")
+    }
+
+    /// The fourth question: one line that unfolds to its rows.
+    fn details(&self, commands: &mut Commands) -> Entity {
+        let (kit, state, draft) = (self.kit, self.state, self.draft);
+        let lang = kit.lang();
+        let open = state.play.details || inputs::invalid(state).is_some();
+        let fold = details_line(commands, kit, open, &self.details_said());
+        let mut answers = vec![fold];
+        if let Some(wished) = draft.wished.life {
+            let said = Phrase::LifeForced.fill(
+                lang,
+                &[
+                    draft.kind.row().name.text(lang),
+                    &draft.life.to_string(),
+                    &wished.to_string(),
+                ],
+            );
+            answers.push(form::said(commands, kit, Tone::Plain, &said));
+        }
+        if open {
+            answers.push(inputs::life(commands, kit, self.metrics, state, draft));
+            answers.push(inputs::mulligans(commands, kit, self.metrics, state, draft));
+            let online = state.can_play_online() && !self.editing;
+            if online {
+                answers.push(inputs::clock(commands, kit, self.metrics, state, draft));
+            }
+            let caption = self.marked(commands, kit, Phrase::CreateLoops, Filled::Loops);
+            answers.push(loops(commands, kit, draft.loop_policy, &caption));
+            if online {
+                let watched = draft.watchable(state.lobby.field(Field::RoomPassword));
+                let caption = self.marked(commands, kit, Phrase::WatchCaption, Filled::Spectators);
+                let watch = spectator_toggle(commands, kit, watched);
+                answers.push(form::row_with(commands, kit, &caption, &[watch]));
+            }
+            answers.push(table_rules(commands, kit, state, draft));
+        }
+        column(commands, kit.m.px(10.), &answers)
+    }
+
+    /// The four questions, in order.
+    fn questions(&self, commands: &mut Commands) -> Vec<Entity> {
+        let (kit, state, draft) = (self.kit, self.state, self.draft);
+        let mut asked = vec![
+            questions::kinds(commands, kit, state, draft, self.editing),
+            questions::decks(commands, kit, state, draft),
+        ];
+        asked.extend(questions::modes(commands, kit, state, draft));
+        asked.push(self.details(commands));
+        asked
+    }
+
+    /// The table in one sentence.
+    fn sentence(&self, commands: &mut Commands, justify: Justify) -> Entity {
+        let kit = self.kit;
+        commands
             .spawn((
-                Text::new(crate::hud::glyph::CHECK.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small * 0.85),
-                TextColor(tokens::ACCENT),
+                Text::new(self.draft.sentence(kit.lang())),
+                crate::hud::tf(kit.fonts, kit.m.text),
+                TextColor(tokens::INK),
+                TextLayout::new(justify, bevy::text::LineBreak::WordBoundary),
                 Node {
-                    position_type: PositionType::Absolute,
-                    top: kit.m.px(6.0),
-                    right: kit.m.px(8.0),
+                    flex_grow: 1.,
+                    flex_basis: px(0),
+                    min_width: px(0),
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
-            .id();
-        commands.entity(face).add_child(tick);
+            .id()
+    }
+
+    /// The quiet way out and the one button that opens the table.
+    fn actions(&self, commands: &mut Commands) -> [Entity; 2] {
+        let (kit, state) = (self.kit, self.state);
+        let lang = kit.lang();
+        let cancel = controls::button(
+            commands,
+            kit,
+            Phrase::SheetCancel.text(lang),
+            if self.columns {
+                Weight::Ghost
+            } else {
+                Weight::Secondary
+            },
+            Live::Yes,
+            None,
+            Press::Play(PlayPress::CloseSheet),
+        );
+        let open = controls::button_with_icon(
+            commands,
+            kit,
+            if self.editing {
+                crate::hud::glyph::CHECK
+            } else {
+                crate::hud::glyph::PLUS
+            },
+            if self.editing {
+                Phrase::SheetApply
+            } else {
+                Phrase::SheetOpenTable
+            }
+            .text(lang),
+            Weight::Primary,
+            if let Some(reason) = inputs::invalid(state) {
+                Live::No(reason.text(lang))
+            } else if state.lobby.busy() {
+                Live::No(Phrase::VeilTalking.text(lang))
+            } else {
+                Live::Yes
+            },
+            Some("Enter"),
+            Press::Play(PlayPress::Open),
+        );
+        orders::stop(commands, cancel, &orders::CREATE, "cancel");
+        orders::stop(commands, open, &orders::CREATE, "open");
+        [cancel, open]
     }
 }
 
-/// One template's tile: its mark over its name, lit when it is the chosen
-/// one, and saying what it brings on hover.
-fn template_tile(
-    commands: &mut Commands,
-    kit: Kit,
-    lang: Lang,
-    template: Template,
-    on: bool,
-) -> Entity {
-    let (glyph, colour, about) = template_visuals(template, lang);
-    // The chosen tile's border is a pixel wider; its padding gives the pixel
-    // back, so nothing in it or beside it moves.
-    let extra = if on { 1.0 } else { 0.0 };
-    let face = commands
+/// Shuts the segments of a control that cannot be chosen: dimmed, without a
+/// press, and with the reason for whoever rests the pointer on one.
+fn shut_segments(commands: &mut Commands, kit: Kit, control: Entity, shut: &[bool], why: &str) {
+    let tips: Vec<Option<Entity>> = shut
+        .iter()
+        .map(|shut| shut.then(|| controls::tooltip(commands, kit, why)))
+        .collect();
+    commands.queue(move |world: &mut World| {
+        let segments: Vec<Entity> = world
+            .get::<Children>(control)
+            .map_or_default(|children| children.iter().collect());
+        for (segment, tip) in segments.into_iter().zip(tips) {
+            let Some(tip) = tip else { continue };
+            world
+                .entity_mut(segment)
+                .remove::<Press>()
+                .insert(controls::Tooltip(tip));
+            let faces: Vec<Entity> = world
+                .entity(segment)
+                .get::<Children>()
+                .map_or_default(|children| children.iter().collect());
+            for face in faces {
+                world.entity_mut(face).remove::<(
+                    crate::ambience::Feel,
+                    crate::ambience::FeelBorder,
+                    crate::ambience::ClickPulse,
+                )>();
+                let words: Vec<Entity> = world
+                    .entity(face)
+                    .get::<Children>()
+                    .map_or_default(|children| children.iter().collect());
+                for word in words {
+                    if let Some(mut ink) = world.get_mut::<TextColor>(word) {
+                        // Blended in linear light, where a tenth reads as a third.
+                        ink.0 = tokens::DISABLED.with_alpha(0.10);
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// "Details", what they come to, and which way the fold stands. All of it is
+/// one press.
+fn details_line(commands: &mut Commands, kit: Kit, open: bool, said: &str) -> Entity {
+    let title = commands
+        .spawn((
+            Text::new(Phrase::AskDetails.text(kit.lang())),
+            crate::hud::tf_bold(kit.fonts, kit.m.text * 1.15),
+            bevy::text::LineHeight::RelativeToFont(1.1),
+            TextColor(tokens::INK),
+            TextLayout::no_wrap(),
+            Node {
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let said = controls::label(commands, kit, said, kit.m.small, tokens::MUTED);
+    form::fit_label(commands, said, Justify::Left);
+    commands.entity(said).entry::<Node>().and_modify(|mut n| {
+        n.flex_grow = 1.;
+        n.flex_basis = px(0);
+    });
+    let fold = commands
+        .spawn((
+            Text::new(
+                if open {
+                    crate::hud::glyph::CHEVRON_UP
+                } else {
+                    crate::hud::glyph::CHEVRON_DOWN
+                }
+                .to_string(),
+            ),
+            crate::hud::icon_tf(kit.fonts, kit.m.small),
+            TextColor(tokens::ACCENT),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let row = commands
         .spawn((
             Role::Segment,
             Node {
                 width: percent(100),
-                min_height: px_fixed(kit.m.control * if kit.m.touch() { 1.1 } else { 1.4 }),
-                flex_grow: 1.0,
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(2.0),
-                padding: UiRect::axes(
-                    px_fixed((kit.m.scaled(8.0) - extra).max(0.0)),
-                    px_fixed((kit.m.scaled(5.0) - extra).max(0.0)),
-                ),
+                min_height: px_fixed(kit.m.control),
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0 + extra)),
+                column_gap: kit.m.px(14.),
+                padding: UiRect::axes(kit.m.px(10.), kit.m.px(4.)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(if on {
-                tokens::SELECTED
-            } else {
-                tokens::CONTROL
-            }),
-            BackgroundGradient::from(LinearGradient::to_bottom(vec![
-                ColorStop::new(colour.with_alpha(if on { 0.24 } else { 0.075 }), percent(0)),
-                ColorStop::new(tokens::PANEL.with_alpha(0.86), percent(100)),
-            ])),
-            BorderColor::all(if on { colour } else { tokens::BORDER }),
-            surfaces::elevation_control(),
-            crate::ambience::Feel {
-                lift: 0.0,
-                ..crate::ambience::Feel::new(if on {
-                    tokens::SELECTED
-                } else {
-                    tokens::CONTROL
-                })
-            },
-            crate::ambience::FeelBorder {
-                rest: if on { colour } else { tokens::BORDER },
-                hot: colour.with_alpha(0.88),
-                press: tokens::PRIMARY_EDGE,
-            },
-            crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(&crate::shellkit::look::TAVERN),
+            BackgroundColor(Color::NONE),
+            crate::ambience::Feel::rising_to(Color::NONE, tokens::HOVER),
         ))
+        .add_children(&[title, said, fold])
         .id();
-    tile_inside(
-        commands,
-        kit,
-        face,
-        (glyph, colour),
-        template.phrase().text(lang),
-        on,
-    );
-    let hit = controls::hit(
-        commands,
-        kit,
-        face,
-        Press::Play(PlayPress::Template(template)),
-    );
-    // Holding another tile can preview it without changing the draft.
+    let hit = controls::hit(commands, kit, row, Press::Play(PlayPress::Details));
     commands
         .entity(hit)
-        .insert(super::super::hint::HoverHint(about.to_string()))
         .entry::<Node>()
-        .and_modify(|mut node| {
-            node.width = percent(100);
-            node.flex_grow = 1.0;
+        .and_modify(move |mut node| {
+            node.align_items = AlignItems::Stretch;
+            // Its words stand where the other questions' do, and the lit ground
+            // reaches past them.
+            node.margin = UiRect::horizontal(kit.m.px(-10.));
         });
-    orders::item(
-        commands,
-        hit,
-        &orders::CREATE,
-        "templates",
-        template as usize,
-    );
+    orders::stop(commands, hit, &orders::CREATE, "details");
     hit
 }
 
-/// The eye and the sliding switch share a single hit target and focus stop.
-fn spectator_toggle(commands: &mut Commands, kit: Kit, state: &LobbyState, on: bool) -> Entity {
+/// Whether the table may be watched: the eye, the words and the switch are
+/// one press.
+fn spectator_toggle(commands: &mut Commands, kit: Kit, on: bool) -> Entity {
     let hit = controls::toggle(commands, kit, on, Press::Play(PlayPress::Spectators));
-    let (glyph, tip, color) = if on {
+    let (glyph, said, ink) = if on {
         (crate::hud::glyph::EYE, Phrase::TableWatchOn, tokens::ACCENT)
     } else {
         (
@@ -226,61 +505,28 @@ fn spectator_toggle(commands: &mut Commands, kit: Kit, state: &LobbyState, on: b
         .spawn((
             Text::new(glyph.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.text),
-            TextColor(color),
+            TextColor(ink),
             Node {
-                width: kit.m.px(26.),
+                width: kit.m.px(24.),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
+    let said = controls::label(commands, kit, said.text(kit.lang()), kit.m.small, ink);
     commands
         .entity(hit)
-        .insert_children(0, &[icon])
+        .add_children(&[icon, said])
         .entry::<Node>()
         .and_modify(move |mut node| {
-            node.column_gap = kit.m.px(8.);
-            node.margin.left = Val::Auto;
+            node.column_gap = kit.m.px(10.);
+            node.align_self = AlignSelf::FlexStart;
         });
-    if kit.m.touch() || split(kit, state) {
-        // Keep the text, eye and switch in one target. Both states reserve
-        // the same space so toggling never moves the player count buttons.
-        let label = controls::label(commands, kit, tip.text(kit.lang()), kit.m.small, color);
-        form::fit_label(commands, label, Justify::Left);
-        commands
-            .entity(label)
-            .entry::<Node>()
-            .and_modify(move |mut n| {
-                n.width = if kit.m.touch() { kit.m.px(160.) } else { px(0) };
-                n.flex_grow = 1.;
-            });
-        commands.entity(hit).insert_children(1, &[label]);
-        if split(kit, state) {
-            commands.entity(hit).entry::<Node>().and_modify(|mut n| {
-                n.width = percent(100);
-            });
-        }
-    } else {
-        controls::attach_tooltip(commands, hit, kit, tip.text(kit.lang()));
-    }
     orders::stop(commands, hit, &orders::CREATE, "spectators");
-    create_assist::mark_after(
-        commands,
-        kit,
-        kit.lang(),
-        hit,
-        create_assist::marked(state, Filled::Spectators),
-    );
     hit
 }
 
-fn loops(
-    commands: &mut Commands,
-    kit: Kit,
-    policy: LoopPolicy,
-    caption: &[Entity],
-    columns: bool,
-) -> Entity {
+fn loops(commands: &mut Commands, kit: Kit, policy: LoopPolicy, caption: &[Entity]) -> Entity {
     let policies = [
         LoopPolicy::Off,
         LoopPolicy::RunOnceThenBreak,
@@ -308,7 +554,7 @@ fn loops(
         Phrase::TableLoopsDrawHint,
     ][at];
     let hint = form::status(commands, kit, Tone::Plain, help.text(kit.lang()));
-    overview::row(commands, kit, columns, caption, &[choices, hint])
+    form::row_with(commands, kit, caption, &[choices, hint])
 }
 
 /// What the table holds a deck to, in the line the room will say of it, and
@@ -318,9 +564,8 @@ fn table_rules(
     kit: Kit,
     state: &LobbyState,
     draft: &TableDraft,
-    columns: bool,
 ) -> Entity {
-    let caption = form::caption(commands, kit, Phrase::RulesFormats.text(kit.lang()));
+    let caption = form::caption(commands, kit, Phrase::RulesBans.text(kit.lang()));
     let open = controls::button(
         commands,
         kit,
@@ -333,40 +578,12 @@ fn table_rules(
     orders::stop(commands, open, &orders::CREATE, "rules");
     let said = state.lobby.draft_rules_line(draft);
     let said = form::status(commands, kit, Tone::Plain, &said);
-    overview::row(commands, kit, columns, &[caption], &[open, said])
+    form::row_with(commands, kit, &[caption], &[open, said])
 }
 
-/// Keep the table and game settings visually separate.
-fn section(commands: &mut Commands, kit: Kit, rows: &[Entity], accent: Color) -> Entity {
-    let compact = stacked(kit) || kit.m.touch();
-    commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(if compact { 10. } else { 12. }),
-                padding: UiRect::all(kit.m.px(if compact { 12. } else { 16. })),
-                min_width: px_fixed(0.),
-                border: UiRect::all(px_fixed(1.)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                flex_shrink: 0.,
-                ..default()
-            },
-            BackgroundColor(tokens::PANEL.with_alpha(0.82)),
-            BackgroundGradient::from(LinearGradient::to_bottom(vec![
-                ColorStop::new(accent.with_alpha(0.085), percent(0)),
-                ColorStop::new(Color::NONE, percent(48)),
-            ])),
-            BorderColor::all(accent.with_alpha(0.28)),
-            Pickable::IGNORE,
-        ))
-        .add_children(rows)
-        .id()
-}
-
-/// The Create-table sheet (§5), and the same sheet over an open room
-/// (`editing`): the room's rules, applied.
-#[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one sheet, top to bottom
+/// The page for a new table, and the same over an open room (`editing`): the
+/// room's rules, applied.
+#[allow(clippy::too_many_arguments)] // the shell's own, and the draft
 pub(super) fn create_sheet(
     commands: &mut Commands,
     root: Entity,
@@ -378,314 +595,63 @@ pub(super) fn create_sheet(
     scrolled: &Scrolled,
 ) {
     let (kit, metrics) = form::table_targets(kit, metrics);
-    let lobby = &state.lobby;
-    let lang = lobby.lang();
-    let stacked = stacked(kit);
-    let columns = split(kit, state);
-    let (_, accent, description) = template_visuals(draft.template, lang);
-    let mut body = Vec::new();
-    // A row's caption, with the assistant's mark when its last answer set
-    // the row's field.
-    let marked = |commands: &mut Commands, text: &str, field: Filled| {
-        create_assist::caption(
-            commands,
-            kit,
-            lang,
-            text,
-            create_assist::marked(state, field),
-        )
-    };
-
-    // ---- The assistant: words into the form (`assistant::table`)
-    let mut beside = None;
-    if create_assist::shown(editing) {
-        let assistant = create_assist::block(commands, state, metrics, kit);
-        if !stacked
-            && state
-                .assist
-                .off(baylee_client_core::assistant::Task::Table)
-                .is_some()
-        {
-            beside = Some(assistant);
-        } else {
-            body.push(assistant);
-        }
-    }
-    let mut group = Vec::new();
-    if !editing {
-        group.push(overview::heading(
-            commands,
-            kit,
-            crate::hud::glyph::CHAIR,
-            Phrase::RoomTitle,
-            tokens::ACCENT,
-        ));
-        if columns {
-            group.push(overview::seats(commands, kit, draft, accent));
-        }
-        group.push(overview::summary(commands, kit, state, draft));
-    }
-
-    // ---- Name
-    let name_field = text_field(
-        commands,
-        kit.fonts,
+    let lang = kit.lang();
+    let columns = split(kit);
+    let page = Page {
+        kit,
         metrics,
-        "",
-        &FieldLook {
-            buffer: lobby.buffer(Field::RoomName),
-            focused: lobby.focus() == Field::RoomName,
-            mask: None,
-            press: Press::Shared(SharedPress::Focus(Field::RoomName)),
-            lead: Some('\u{f015}'),
-            hint: None,
-            tail: None,
-        },
-    );
-    orders::field(commands, name_field, &orders::CREATE, "name");
-    let caption = marked(commands, Phrase::SheetName.text(lang), Filled::Name);
-    group.push(overview::row(
-        commands,
-        kit,
+        state,
+        draft,
+        editing,
         columns,
-        &caption,
-        &[name_field],
-    ));
-
-    // ---- Players and spectator access
-    let giant = draft.template == Template::TwoHeadedGiant;
-    let players = if giant {
-        controls::label(commands, kit, "2 vs 2", kit.m.text, tokens::INK)
-    } else if kit.m.frame == ShellFrame::Compact {
-        // Seven counts do not fit an upright page; a phone held sideways
-        // has the width, and one tap instead of six.
-        controls::stepper(
-            commands,
-            kit,
-            &draft.players.to_string(),
-            Press::Play(PlayPress::StepPlayers(false)),
-            Press::Play(PlayPress::StepPlayers(true)),
-        )
-    } else {
-        let counts: Vec<String> = (2..=8).map(|n| n.to_string()).collect();
-        let items: Vec<&str> = counts.iter().map(String::as_str).collect();
-        controls::segmented(
-            commands,
-            kit,
-            &items,
-            draft.players.saturating_sub(2),
-            |i| Press::Play(PlayPress::Players(i + 2)),
-        )
     };
-    if !giant {
-        orders::items_of(commands, players, &orders::CREATE, "players");
-    }
-    let caption = marked(commands, Phrase::SheetPlayers.text(lang), Filled::Players);
-    let player_row = if state.can_play_online() && !editing {
-        let watchable = draft.watchable(lobby.field(Field::RoomPassword));
-        let watch = spectator_toggle(commands, kit, state, watchable);
-        if columns || (stacked && kit.m.touch()) {
-            overview::row(commands, kit, columns, &caption, &[players, watch])
-        } else {
-            commands
-                .entity(players)
-                .entry::<Node>()
-                .and_modify(|mut node| {
-                    node.flex_grow = 1.;
-                    node.min_width = px(0);
-                });
-            let line = form::beside(commands, kit, &[players, watch]);
-            form::row_with(commands, kit, &caption, &[line])
-        }
-    } else {
-        overview::row(commands, kit, columns, &caption, &[players])
-    };
-    group.push(player_row);
-
-    if state.can_play_online() {
-        let password = text_field(
-            commands,
-            kit.fonts,
-            metrics,
-            "",
-            &FieldLook {
-                buffer: lobby.buffer(Field::RoomPassword),
-                focused: lobby.focus() == Field::RoomPassword,
-                mask: Some(Masked {
-                    field: Some(Field::RoomPassword),
-                    shown: lobby.showing(Field::RoomPassword),
-                }),
-                press: Press::Shared(SharedPress::Focus(Field::RoomPassword)),
-                lead: Some(crate::hud::glyph::LOCK),
-                hint: Some(Phrase::SheetNoPassword.text(lang)),
-                tail: None,
-            },
-        );
-        orders::field(commands, password, &orders::CREATE, "password");
-        let access = form::caption(commands, kit, Phrase::CreateAccess.text(lang));
-        group.push(overview::row(
-            commands,
-            kit,
-            columns,
-            &[access],
-            &[password],
-        ));
-    }
-    let identity = section(commands, kit, &group, tokens::ACCENT);
-    group.clear();
-
-    // Game settings.
-    if !editing {
-        group.push(overview::heading(
-            commands,
-            kit,
-            crate::hud::glyph::GEAR,
-            Phrase::RoomRules,
-            tokens::GOLD,
-        ));
-    }
-    let tiles = commands
-        .spawn((
-            Node {
-                display: Display::Grid,
-                width: percent(100),
-                grid_template_columns: vec![RepeatedGridTrack::flex(
-                    if stacked { 2 } else { 5 },
-                    1.0,
-                )],
-                column_gap: kit.m.px(12.0),
-                row_gap: kit.m.px(12.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    for template in Template::ALL {
-        let tile = template_tile(commands, kit, lang, template, draft.template == template);
-        commands.entity(tiles).add_child(tile);
-    }
-    let caption = marked(commands, Phrase::SheetTemplate.text(lang), Filled::Template);
-    let mut choices = vec![tiles];
-    if giant || kit.m.touch() || !editing {
-        choices.push(form::status(commands, kit, Tone::Plain, description));
-    }
-    group.push(overview::row(commands, kit, columns, &caption, &choices));
-
-    group.push(inputs::life(commands, kit, metrics, state, draft));
-    if state.can_play_online() && !editing {
-        group.push(inputs::clock(commands, kit, metrics, state, draft));
-    }
-    group.push(inputs::mulligans(commands, kit, metrics, state, draft));
-    let caption = marked(commands, Phrase::CreateLoops.text(lang), Filled::Loops);
-    group.push(loops(commands, kit, draft.loop_policy, &caption, columns));
-    group.push(table_rules(commands, kit, state, draft, columns));
-    let rules = section(commands, kit, &group, tokens::GOLD);
-    if columns {
-        body.push(
-            commands
-                .spawn((
-                    Node {
-                        display: Display::Grid,
-                        width: percent(100),
-                        grid_template_columns: vec![GridTrack::flex(36.), GridTrack::flex(64.)],
-                        column_gap: kit.m.px(16.),
-                        flex_shrink: 0.,
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .add_children(&[identity, rules])
-                .id(),
-        );
-    } else {
-        body.extend([identity, rules]);
-    }
-
-    let cancel = controls::button(
-        commands,
-        kit,
-        Phrase::SheetCancel.text(lang),
-        Weight::Secondary,
-        Live::Yes,
-        None,
-        Press::Play(PlayPress::CloseSheet),
-    );
-    let open = controls::button_with_icon(
-        commands,
-        kit,
+    let mut header = surfaces::SheetHeader::new(
         if editing {
-            crate::hud::glyph::CHECK
+            Phrase::SheetEditRules
         } else {
-            crate::hud::glyph::PLUS
-        },
-        if editing {
-            Phrase::SheetApply
-        } else {
-            Phrase::SheetOpenTable
+            Phrase::CreateTable
         }
         .text(lang),
-        Weight::Primary,
-        if let Some(reason) = inputs::invalid(state) {
-            Live::No(reason.text(lang))
-        } else if lobby.busy() {
-            Live::No(Phrase::VeilTalking.text(lang))
+    )
+    .icon_colored(
+        if editing {
+            crate::hud::glyph::GEAR
         } else {
-            Live::Yes
+            crate::hud::glyph::CHAIR
         },
-        Some("Enter"),
-        Press::Play(PlayPress::Open),
+        tokens::GOLD,
     );
-    orders::stop(commands, cancel, &orders::CREATE, "cancel");
-    orders::stop(commands, open, &orders::CREATE, "open");
-    let title = if editing {
-        Phrase::SheetEditRules
-    } else {
-        Phrase::CreateTable
-    }
-    .text(lang);
-    let status = format!(
-        "{}  ·  {}",
-        draft.template.phrase().text(lang),
-        Phrase::SeatCount.fill(lang, &[&draft.players.to_string()])
-    );
-    let mut header = surfaces::SheetHeader::new(title)
-        .icon_colored(
-            if editing {
-                crate::hud::glyph::GEAR
-            } else {
-                crate::hud::glyph::CHAIR
-            },
-            accent,
-        )
-        .subtitle_colored(&status, accent);
-    if let Some(button) = beside {
+    let assistant = if create_assist::shown(editing) {
+        let button = create_assist::button(commands, state, kit);
         header = header.beside(button);
-    }
-    let surface = surfaces::sheet_box_headed(
-        commands,
-        form::table_sheet(kit),
-        SheetWidth::Medium,
-        header.close(Press::Play(PlayPress::CloseSheet)),
-        &body,
-        &[cancel, open],
-        (
-            Scrollable(List::TableRules),
-            ScrollPosition(Vec2::new(0.0, scrolled.get(List::TableRules))),
-        ),
+        create_assist::open(state).then(|| create_assist::block(commands, state, metrics, kit))
+    } else {
+        None
+    };
+    let header = header.close(Press::Play(PlayPress::CloseSheet));
+    let marker = (
+        Scrollable(List::TableRules),
+        ScrollPosition(Vec2::new(0.0, scrolled.get(List::TableRules))),
     );
+    let surface = if columns {
+        two_columns(commands, &page, header, assistant, marker)
+    } else {
+        one_column(commands, &page, header, assistant, marker)
+    };
+    let width = if columns {
+        WIDE
+    } else if kit.m.touch() {
+        1056.
+    } else {
+        880.
+    };
+    let narrow = stacked(kit);
     commands
         .entity(surface)
-        .insert(BackgroundColor(Color::srgb(0.028, 0.049, 0.075)))
         .entry::<Node>()
         .and_modify(move |mut n| {
-            if !stacked {
-                n.width = kit.m.px(if columns {
-                    1140.
-                } else if kit.m.touch() {
-                    1056.
-                } else {
-                    880.
-                });
+            if !narrow {
+                n.width = kit.m.px(width);
             }
         });
     let scrim = surfaces::sheet(commands, surface);
@@ -696,4 +662,182 @@ pub(super) fn create_sheet(
         .entity(surface)
         .insert(Press::Shared(SharedPress::PickerNothing));
     commands.entity(root).add_child(scrim);
+}
+
+/// The table on the left, the questions on the right with a scrollbar of
+/// their own, the sentence at the foot. The page stands as tall whatever is
+/// chosen, so nothing in it moves but what unfolds.
+fn two_columns(
+    commands: &mut Commands,
+    page: &Page<'_>,
+    header: surfaces::SheetHeader<'_, Press>,
+    assistant: Option<Entity>,
+    marker: impl Bundle,
+) -> Entity {
+    let kit = page.kit;
+    // The table stands in the middle of what its fields leave, and they end
+    // where the questions do.
+    let table = seats::large(commands, kit, page.state, page.draft);
+    let table = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_grow: 1.,
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(table)
+        .id();
+    let mut left = vec![table];
+    left.extend(page.identity(commands));
+    let left = column(commands, kit.m.px(12.), &left);
+    commands
+        .entity(left)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.width = kit.m.px(TABLE);
+            n.padding.bottom = kit.m.px(4.);
+        });
+    let mut asked: Vec<Entity> = assistant.into_iter().collect();
+    asked.extend(page.questions(commands));
+    let asked = column(commands, kit.m.px(15.), &asked);
+    commands
+        .entity(asked)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            // Room for a lit edge, for a chip in the first line and for the
+            // bar beside it.
+            n.padding = UiRect {
+                left: kit.m.px(2.),
+                right: px_fixed(kit.m.pad),
+                top: kit.m.px(4.),
+                bottom: kit.m.px(4.),
+            };
+            // A taller window gives its room to the air between the questions,
+            // and the last one ends where the table's column does.
+            n.min_height = percent(100);
+            n.justify_content = JustifyContent::SpaceBetween;
+            // It scrolls by what it holds, not by the narrowest a line of it
+            // could be (`surfaces::sheet_box_filled`).
+            n.overflow = Overflow::clip_y();
+        });
+    let scroller = commands
+        .spawn((
+            Role::Scroll,
+            surfaces::SheetScroller,
+            Pickable::default(),
+            Node {
+                flex_direction: FlexDirection::Column,
+                min_height: px(0),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            marker,
+        ))
+        .add_child(asked)
+        .id();
+    let band = crate::lobby::scrollbars::band_overlaid(commands, scroller, false, kit.m.pad);
+    commands
+        .entity(band)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.width = Val::Auto;
+            n.flex_grow = 1.;
+            n.flex_basis = px(0);
+            n.min_width = px(0);
+            n.margin.right = px_fixed(-kit.m.pad);
+        });
+    let body = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_grow: 1.,
+                flex_basis: px(0),
+                // What the left column holds, which has no bar.
+                min_height: kit.m.px(LEAST),
+                column_gap: kit.m.px(34.),
+                // As tall as the sheet leaves it, whatever it holds: the
+                // questions scroll, not the page.
+                overflow: Overflow {
+                    x: bevy::ui::OverflowAxis::Visible,
+                    y: bevy::ui::OverflowAxis::Hidden,
+                },
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[left, band])
+        .id();
+    let [cancel, open] = page.actions(commands);
+    let sentence = page.sentence(commands, Justify::Right);
+    let foot = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(20.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[cancel, sentence, open])
+        .id();
+    let surface = surfaces::sheet_box_filled(
+        commands,
+        form::table_sheet(kit),
+        SheetWidth::Large,
+        header,
+        &[body],
+        &[foot],
+        (),
+        TALL,
+    );
+    // It lies over the panel it was opened from, whose words would show in
+    // the air between the questions.
+    commands
+        .entity(surface)
+        .insert(baylee_client_kit::glass::ground_of(
+            kit.look(),
+            baylee_client_kit::glass::Density::Solid,
+        ));
+    surface
+}
+
+/// The left column's least height: the table and three fields.
+const LEAST: f32 = 474.;
+
+/// The same parts under each other, for a window without the room for two
+/// columns.
+fn one_column(
+    commands: &mut Commands,
+    page: &Page<'_>,
+    header: surfaces::SheetHeader<'_, Press>,
+    assistant: Option<Entity>,
+    marker: impl Bundle,
+) -> Entity {
+    let kit = page.kit;
+    let sentence = page.sentence(commands, Justify::Left);
+    commands.entity(sentence).insert(Node {
+        width: percent(100),
+        ..default()
+    });
+    let mut parts: Vec<Entity> = assistant.into_iter().collect();
+    parts.push(sentence);
+    parts.extend(page.questions(commands));
+    let identity = page.identity(commands);
+    parts.insert(parts.len() - 1, column(commands, kit.m.px(12.), &identity));
+    let parts = column(commands, kit.m.px(20.), &parts);
+    let actions = page.actions(commands);
+    surfaces::sheet_box_headed(
+        commands,
+        form::table_sheet(kit),
+        SheetWidth::Medium,
+        header,
+        &[parts],
+        &actions,
+        marker,
+    )
 }

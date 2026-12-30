@@ -60,7 +60,7 @@ pub(in crate::lobby) fn valid(state: &LobbyState, field: Field) -> bool {
                 .play
                 .sheet
                 .as_ref()
-                .is_some_and(|(d, _)| d.template == super::Template::TwoHeadedGiant)
+                .is_some_and(|(d, _)| d.kind.shares_life())
                 || number(text).is_some_and(|n| (1..=999).contains(&n))
         }
         Field::TableTime => {
@@ -106,7 +106,7 @@ pub(in crate::lobby) fn read(state: &mut LobbyState) -> bool {
     let Some((draft, editing)) = &mut state.play.sheet else {
         return false;
     };
-    let life = if draft.template == super::Template::TwoHeadedGiant {
+    let life = if draft.kind.shares_life() {
         Some(draft.life)
     } else {
         number(state.lobby.field(Field::TableLife))

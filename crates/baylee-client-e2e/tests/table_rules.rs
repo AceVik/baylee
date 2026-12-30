@@ -291,6 +291,7 @@ fn table_value_editors_align_and_confirm_without_opening_a_room() {
         })?;
         client.open_the_tables()?;
         client.click(press("Play(CreateTable)"))?;
+        client.click(press("Play(Details)"))?;
         client.wait_until("table settings", |s| {
             s.control("Shared(Focus(TableLife))").is_some()
         })?;
@@ -299,8 +300,8 @@ fn table_value_editors_align_and_confirm_without_opening_a_room() {
         let clock = press("Shared(Focus(TableTime))");
         let mulligans = press("Shared(Focus(TableMulligans))");
         let a = screen.locate(&life)?;
-        let b = screen.locate(&clock)?;
-        let c = screen.locate(&mulligans)?;
+        let b = screen.locate(&mulligans)?;
+        let c = screen.locate(&clock)?;
         for r in [b, c] {
             anyhow::ensure!(
                 (r.x - a.x).abs() <= 1. && (r.w - a.w).abs() <= 1.,
@@ -350,6 +351,7 @@ fn picker(language: &str, title: &str, off: &str, draw: &str, interrupted: &str)
         |client| {
             client.play_offline()?;
             client.click(press("Play(CreateTable)"))?;
+            client.click(press("Play(Details)"))?;
             client.scroll(press("Play(LifePreset(40))"), 12.0)?;
             client.settled()?.expect_shows(title)?;
             client.settled()?.expect_shows(off)?;

@@ -8461,8 +8461,12 @@ none, so a table without modes is the bytes it always was.
 | `planechase.sets` | [Planechase](planechase.md) with one planar deck for the table, shuffled from the planes of these sets: at least one, each once. `First2009` is the one there is. |
 | `five_lands` | Each player starts with one of each basic land on the battlefield, apart from their deck. |
 
-- **No table starts with a mode yet**: the gateway answers a `configure` that
-  asks for one with `400`.
+- **`table_modes` in `GET /auth/config` names the modes a gateway deals**
+  (`TableMode::DEALT`), as `["planechase", "five_lands"]`. A client offers a
+  mode where it is named and nowhere else, so a gateway from before the key
+  offers none.
+- **No table starts with a mode yet**: `table_modes` is empty, and the gateway
+  answers a `configure` that asks for one with `400`.
 - **A gateway from before a mode drops it** and sends the room back without it.
   A client compares that answer with what it asked for. For the same reason a
   field a build does not know is no error, and a set it does not know reads as

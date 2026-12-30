@@ -132,13 +132,7 @@ impl Input {
         row
     }
 
-    fn caption(
-        &self,
-        commands: &mut Commands,
-        kit: Kit,
-        state: &LobbyState,
-        columns: bool,
-    ) -> Vec<Entity> {
+    fn caption(&self, commands: &mut Commands, kit: Kit, state: &LobbyState) -> Vec<Entity> {
         let lang = kit.lang();
         let mut caption = create_assist::caption(
             commands,
@@ -149,64 +143,26 @@ impl Input {
         );
         let detail = match self.field {
             Field::TableTime => Some(Phrase::TablePerDecision.text(lang)),
-            Field::TableLife if kit.m.touch() || columns => Some("1–999"),
-            Field::TableMulligans if kit.m.touch() || columns => Some("0–7"),
+            Field::TableLife if kit.m.touch() => Some("1–999"),
+            Field::TableMulligans if kit.m.touch() => Some("0–7"),
             _ => None,
         };
         if let Some(detail) = detail {
             let unit = controls::label(commands, kit, detail, kit.m.small, tokens::MUTED);
-            if columns {
-                // Place the clock example on the caption line. A second
-                // line below just the clock changes the pitch of the three
-                // number editors and pushes the last row under the footer.
-                let clock = self.field == Field::TableTime;
-                commands.entity(unit).insert(Node {
-                    flex_shrink: 0.,
-                    margin: if clock {
-                        UiRect::right(Val::Auto)
-                    } else {
-                        default()
+            form::fit_label(commands, unit, Justify::Left);
+            let column = commands
+                .spawn((
+                    Node {
+                        min_width: px_fixed(0.0),
+                        width: percent(100),
+                        flex_direction: FlexDirection::Column,
+                        ..default()
                     },
-                    ..default()
-                });
-                caption.push(unit);
-                if clock {
-                    commands.entity(caption[0]).insert((
-                        Node {
-                            flex_shrink: 0.,
-                            ..default()
-                        },
-                        TextLayout::no_wrap(),
-                    ));
-                    let example = controls::label(
-                        commands,
-                        kit,
-                        self.range.text(lang),
-                        kit.m.small,
-                        tokens::MUTED,
-                    );
-                    commands.entity(example).insert(TextLayout::new(
-                        Justify::Right,
-                        bevy::text::LineBreak::WordBoundary,
-                    ));
-                    caption.push(example);
-                }
-            } else {
-                form::fit_label(commands, unit, Justify::Left);
-                let column = commands
-                    .spawn((
-                        Node {
-                            min_width: px_fixed(0.0),
-                            width: percent(100),
-                            flex_direction: FlexDirection::Column,
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .add_children(&[caption[0], unit])
-                    .id();
-                caption[0] = column;
-            }
+                    Pickable::IGNORE,
+                ))
+                .add_children(&[caption[0], unit])
+                .id();
+            caption[0] = column;
         }
         caption
     }
@@ -220,8 +176,7 @@ impl Input {
         presets: Option<Entity>,
     ) -> Entity {
         let lang = kit.lang();
-        let columns = split(kit, state);
-        let caption = self.caption(commands, kit, state, columns);
+        let caption = self.caption(commands, kit, state);
         let editor = self.editor(commands, kit, metrics, state);
         let mut content = match presets {
             None => vec![editor],
@@ -257,7 +212,20 @@ impl Input {
                 self.range.text(lang),
             ));
         }
-        overview::row(commands, kit, columns, &caption, &content)
+        form::row_with(commands, kit, &caption, &content)
+    }
+}
+
+/// A decision's time as the folded line says it: the gateway's presets by
+/// their length, and a typed duration exactly.
+pub(super) fn clock_words(lang: Lang, secs: u32) -> String {
+    match secs {
+        0 => Phrase::ClockUntimed.text(lang).to_owned(),
+        1..60 => Phrase::ClockSeconds.fill(lang, &[&secs.to_string()]),
+        _ if secs.is_multiple_of(60) => {
+            Phrase::RunningMinutes.fill(lang, &[&(secs / 60).to_string()])
+        }
+        _ => format!("{}:{:02}", secs / 60, secs % 60),
     }
 }
 
@@ -269,7 +237,7 @@ pub(super) fn life(
     draft: &TableDraft,
 ) -> Entity {
     const VALUES: [i32; 6] = [20, 25, 30, 40, 60, 100];
-    if draft.template == Template::TwoHeadedGiant {
+    if draft.kind.shares_life() {
         let commander = format!("{} · 60", Phrase::FormatCommander.text(kit.lang()));
         let buttons = controls::segmented(
             commands,
@@ -280,7 +248,7 @@ pub(super) fn life(
         );
         orders::items_of(commands, buttons, &orders::CREATE, LIFE.stops[0]);
         let title = form::caption(commands, kit, Phrase::CreateLife.text(kit.lang()));
-        return overview::row(commands, kit, split(kit, state), &[title], &[buttons]);
+        return form::row_with(commands, kit, &[title], &[buttons]);
     }
     let labels = VALUES.map(|n| n.to_string());
     let selected = VALUES
@@ -348,4 +316,19 @@ pub(super) fn clock(
         })
     });
     CLOCK.row(commands, kit, metrics, state, presets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clock_is_said_by_its_length() {
+        assert_eq!(clock_words(Lang::De, 77), "1:17");
+        assert_eq!(
+            clock_words(Lang::De, 0),
+            Phrase::ClockUntimed.text(Lang::De)
+        );
+        assert_eq!(clock_words(Lang::En, 180), "3 min");
+    }
 }

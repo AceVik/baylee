@@ -27,6 +27,13 @@ impl Plugin for LobbyPlugin {
         );
         app.add_systems(
             PostUpdate,
+            (play::create::seats::settle, play::create::seats::drift)
+                .before(bevy::ui::UiSystems::Prepare)
+                .run_if(in_state(LobbyShown))
+                .run_if(resource_exists::<Time>),
+        );
+        app.add_systems(
+            PostUpdate,
             field::lift_form
                 .before(crate::raise::Raise)
                 .run_if(resource_exists::<UiScale>),
@@ -174,6 +181,7 @@ impl Plugin for LobbyPlugin {
                     .run_if(resource_exists::<Messages<AssetEvent<Image>>>),
             )
             .init_resource::<Mailbox>()
+            .init_resource::<play::create::seats::Seating>()
             .init_resource::<feed::Feed>()
             .init_resource::<ChatJoins>()
             .init_resource::<SoftKeyboard>()

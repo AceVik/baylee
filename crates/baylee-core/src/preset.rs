@@ -143,7 +143,7 @@ pub use house::{
 mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};
 mod modes;
-pub use modes::{MAX_PLANAR_DECK, PlanarSet, Planechase, TableModes};
+pub use modes::{MAX_PLANAR_DECK, PlanarSet, Planechase, TableMode, TableModes};
 mod opening;
 pub use opening::{AdventureStart, AdventureToken, SeatOpening};
 mod scenario;

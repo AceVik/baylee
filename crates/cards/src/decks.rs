@@ -1481,6 +1481,23 @@ mod partner_tests {
         apply_room_setup(&mut preset, &setup).expect("a plain room starts");
     }
 
+    /// What a gateway names and what a table starts with are one list.
+    #[test]
+    fn the_modes_a_gateway_names_are_the_ones_a_table_starts_with() {
+        use baylee_core::preset::TableMode;
+        for mode in TableMode::ALL {
+            let deck = probe_deck(index::FOREST, 1, 40).expect("a deck");
+            let mut preset = preset_for(1, &deck, &deck);
+            let mut setup = baylee_core::preset::RoomSetup::default();
+            setup.modes.switch(mode, true);
+            assert_eq!(
+                apply_room_setup(&mut preset, &setup).is_ok(),
+                TableMode::DEALT.contains(&mode),
+                "{mode:?}"
+            );
+        }
+    }
+
     /// The planar deck takes planes alone and is no seat's, and a deal that is
     /// refused leaves the table without the mode.
     #[test]

@@ -271,6 +271,11 @@ impl Desk {
         state.lobby.token().is_some() && !state.lobby.offline()
     }
 
+    /// Whether this gateway has drafts to start, as far as it was asked.
+    pub(in crate::lobby) fn offered(&self, state: &LobbyState) -> bool {
+        Self::reachable(state) && !self.absent
+    }
+
     /// Whether its page was opened, whatever lies over it.
     pub(in crate::lobby) const fn opened_page(&self) -> bool {
         self.open

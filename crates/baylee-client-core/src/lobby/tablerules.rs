@@ -273,7 +273,7 @@ impl super::play::TableDraft {
         match press {
             RulesPress::ByHost | RulesPress::AnyFormat => {
                 rules.formats.clear();
-                self.mixed = Some(*press == RulesPress::AnyFormat);
+                self.mixed = *press == RulesPress::AnyFormat;
             }
             RulesPress::Format(format) => {
                 let held = |one: &FormatPick| same_format(&one.format, format);

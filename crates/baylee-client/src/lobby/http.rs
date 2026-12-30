@@ -1140,6 +1140,23 @@ pub(super) fn auth_clocks(body: &str) -> Vec<client_core::lobby::play::ClockPres
     serde_json::from_str::<ClockList>(body).map_or_else(|_| Vec::new(), |list| list.clocks)
 }
 
+/// The table modes `GET /auth/config` names, read apart like the clocks. A
+/// gateway from before them names none, and none is offered at its tables.
+#[derive(serde::Deserialize)]
+struct ModeList {
+    #[serde(default)]
+    table_modes: Vec<String>,
+}
+
+/// The modes in a `GET /auth/config` body this build knows.
+pub(super) fn auth_modes(body: &str) -> Vec<baylee_core::preset::TableMode> {
+    let named = serde_json::from_str::<ModeList>(body).map_or_default(|list| list.table_modes);
+    named
+        .iter()
+        .filter_map(|word| baylee_core::preset::TableMode::named(word))
+        .collect()
+}
+
 pub(super) fn probe_registration(state: &LobbyState, mailbox: &Mailbox) {
     let box_ = Arc::clone(&mailbox.0);
     let gateway = state.gateway.clone();
@@ -1161,11 +1178,13 @@ pub(super) fn probe_registration(state: &LobbyState, mailbox: &Mailbox) {
                 return;
             };
             let clocks = auth_clocks(body);
+            let modes = auth_modes(body);
             let Some(reply) = auth_config(body) else {
                 return;
             };
             if let Ok(mut box_) = box_.lock() {
                 box_.push(Reply::Remote(epoch, Box::new(reply)));
+                box_.push(Reply::Remote(epoch, Box::new(Reply::TableModes(modes))));
                 if !clocks.is_empty() {
                     box_.push(Reply::Remote(epoch, Box::new(Reply::Clocks(clocks))));
                 }

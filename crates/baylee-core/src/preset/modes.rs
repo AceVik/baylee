@@ -72,7 +72,71 @@ pub enum PlanarSet {
     Unknown,
 }
 
+/// One table mode, apart from what it is set to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TableMode {
+    /// [`TableModes::planechase`].
+    Planechase,
+    /// [`TableModes::five_lands`].
+    FiveLands,
+}
+
+impl TableMode {
+    /// Every mode, in the order a player is offered them.
+    pub const ALL: [Self; 2] = [Self::Planechase, Self::FiveLands];
+
+    /// The modes this build's engine deals a table with: what a gateway names
+    /// in `GET /auth/config` and what the client offers at a table of its own.
+    /// A room with any other is refused at its start
+    /// (`baylee_cards::decks::apply_room_setup`), and the two are held
+    /// together by a test there.
+    pub const DEALT: &'static [Self] = &[];
+
+    /// Its word on the wire: its field in [`TableModes`].
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Planechase => "planechase",
+            Self::FiveLands => "five_lands",
+        }
+    }
+
+    /// The mode a gateway names with `word`, if this build knows it.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.word() == word)
+    }
+}
+
 impl TableModes {
+    /// Whether the table plays `mode`.
+    #[must_use]
+    pub const fn has(&self, mode: TableMode) -> bool {
+        match mode {
+            TableMode::Planechase => self.planechase.is_some(),
+            TableMode::FiveLands => self.five_lands,
+        }
+    }
+
+    /// Switches `mode` on, set as a table plays it that says nothing more, or
+    /// off. One that is on already keeps what it is set to.
+    pub fn switch(&mut self, mode: TableMode, on: bool) {
+        match mode {
+            TableMode::Planechase if !on => self.planechase = None,
+            TableMode::Planechase => {
+                self.planechase.get_or_insert_with(|| Planechase {
+                    sets: vec![PlanarSet::First2009],
+                });
+            }
+            TableMode::FiveLands => self.five_lands = on,
+        }
+    }
+
+    /// The modes it plays, in [`TableMode::ALL`]'s order.
+    pub fn each(&self) -> impl Iterator<Item = TableMode> + '_ {
+        TableMode::ALL.into_iter().filter(|mode| self.has(*mode))
+    }
+
     /// Whether the table plays no mode, which the wire leaves unsaid.
     #[must_use]
     pub const fn is_none(&self) -> bool {

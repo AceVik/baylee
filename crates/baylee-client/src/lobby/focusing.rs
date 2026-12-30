@@ -162,8 +162,8 @@ pub(super) fn keys_press(
     }
 }
 
-/// A choice in one of the Create-table sheet's radio groups (players, the
-/// template), not a stepper's buttons (a phone's players, the clock).
+/// A choice in one of the Create-table page's radio groups (the seats, the
+/// type), not a stepper's buttons (a phone's players, the clock).
 fn radio(stop: &Stop, press: Option<&Press>) -> bool {
     use super::play::PlayPress;
     stop.table == super::orders::CREATE.name
@@ -171,7 +171,9 @@ fn radio(stop: &Stop, press: Option<&Press>) -> bool {
             press,
             Some(Press::Play(
                 PlayPress::Players(_)
-                    | PlayPress::Template(_)
+                    | PlayPress::Kind(_)
+                    | PlayPress::Divide(_)
+                    | PlayPress::Decks(_)
                     | PlayPress::LifePreset(_)
                     | PlayPress::ClockPreset(_)
                     | PlayPress::MulliganPreset(_)

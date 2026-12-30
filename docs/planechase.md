@@ -18,6 +18,7 @@ filled is marked in the code, `rg 'Planechase, lane'`.
 | What planes print | `Trigger::ChaosEnsues`, `Trigger::PlaneswalkedTo`, `Trigger::PlaneswalkedAway`, `Effect::Planeswalk`, `Effect::ChaosOfRevealedPlanes`, `Duration::UntilPlaneswalk`, `Modifier::GrantsUnearthManaCost` |
 | What the table is told | `LogEvent::PlanarDieRolled`, `LogEvent::Planeswalked` (view 119) |
 | The first engine that plays it | `TABLE_MODES_LINK` (engine link 5) |
+| Whether a host may switch it on | `TableMode::DEALT`: the gateway names these in `GET /auth/config` and the Create-table page offers no other. The mode that plays goes in there, and nowhere else |
 
 The plane itself needs no field of its own: it is an object in the command zone
 of the planar controller, who counts as its owner (CR 311.2, CR 901.15b). The

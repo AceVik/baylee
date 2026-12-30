@@ -1,5 +1,6 @@
 use super::*;
 use crate::lobby::play::known_clocks;
+use baylee_core::preset::TableFormat;
 
 fn offer(tasks: Vec<Task>, left: u16) -> Offer {
     Offer {
@@ -202,7 +203,10 @@ fn a_table_answer_fills_what_it_decides_and_marks_it() {
         plan.name = Some("  Friday duel  ".into());
     });
     let (filled, name) = asked.fill(&plan, &mut draft, "", &clocks);
-    assert_eq!(draft.template, Template::Duel);
+    assert_eq!(
+        (draft.kind, draft.format()),
+        (Kind::FreeForAll, TableFormat::Host)
+    );
     // the template's life, and the chairs the answer said over its two
     assert_eq!((draft.life, draft.players), (20, 4));
     assert_eq!(draft.mulligans, 1);
@@ -240,7 +244,6 @@ fn what_the_player_changed_while_the_job_ran_stays_the_player_s() {
         plan.name = Some("Theirs".into());
     });
     let (filled, name) = asked.fill(&plan, &mut draft, "Mine, renamed", &clocks);
-    assert_eq!(draft.template, Template::Duel);
     assert_eq!((draft.players, draft.life), (6, 30));
     assert_eq!(name, None);
     assert!(filled.has(Filled::Template));
@@ -455,4 +458,34 @@ fn a_row_the_store_cannot_hold_is_skipped_by_its_place_and_the_rest_taken() {
     assert_eq!(names, ["Forest", "Island"]);
     let lines: Vec<_> = read.skipped.iter().map(|skipped| skipped.line).collect();
     assert_eq!(lines, [2, 4], "by the row's place in the answer, from one");
+}
+
+/// An answer names one template where the page asks three questions.
+#[test]
+fn an_answer_s_template_is_a_type_its_decks_and_its_modes() {
+    let clocks = known_clocks();
+    let filled = |word: TableTemplate, from: TableDraft| {
+        let mut draft = from;
+        let asked = TableAsked::new(&draft, "", &clocks);
+        asked.fill(
+            &table(|plan| plan.template = Some(word)),
+            &mut draft,
+            "",
+            &clocks,
+        );
+        draft
+    };
+    let mut giant = TableDraft::with_decks("modern");
+    giant.play(Kind::Giant);
+    let commander = filled(TableTemplate::Commander, giant.clone());
+    assert_eq!((commander.kind, commander.life), (Kind::FreeForAll, 40));
+    assert_eq!(commander.rules.formats[0].format, "commander");
+    let mixed = filled(TableTemplate::Mixed, giant.clone());
+    assert_eq!((mixed.format(), mixed.life), (TableFormat::Mixed, 20));
+    let lands = filled(TableTemplate::FiveLand, giant);
+    assert!(lands.adds(TableMode::FiveLands));
+    assert_eq!((lands.life, lands.players), (20, 4));
+    let duel = filled(TableTemplate::Duel, lands);
+    assert!(!duel.adds(TableMode::FiveLands));
+    assert_eq!((duel.life, duel.players), (20, 2));
 }

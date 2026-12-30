@@ -2144,6 +2144,15 @@ the same way. Terms and limits are those of the
 section above: material of uncertain copyright status that may be used here,
 no exclusive right claimed, and none of it trains a model.
 
+### The plane on the Create-table page · 30 December 2026
+
+`crates/baylee-client/assets/scenes/lobby/plane.webp` stands for Planechase
+where a host switches it on. It was made on Higgsfield with the owner's account
+("Nano Banana 3"), from words about a landscape alone: a world of our own, no
+plane named, no card shown and no official symbol. The words are in
+`art/baylee/lobby/README.md`. Terms and limits are those of the Vista loops
+above.
+
 ### The holidays in the lobby · 24 December 2026
 
 From 1 December to 6 January the lobby shows a decorated tree, a countdown and

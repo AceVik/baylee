@@ -127,7 +127,7 @@ pub(super) fn presses(d: &Devctl) -> Result<()> {
         Ok(())
     };
     tap("Play(CreateTable)")?;
-    tap("Play(Template(Duel))")?;
+    tap("Play(Players(2))")?;
     tap("Play(Open)")?;
     Devctl::until(15.0, || Ok(d.shell_state()?["table"] == "room"))?;
     d.settle(8.0)?;

@@ -763,6 +763,16 @@ fn lobby_fixtures(
         let hosted = visual_fixture::host_room(lobby, scene);
         said.push(format!("\"hosted_room\":{hosted}"));
     }
+    // `table_modes` ("planechase,five_lands") is what a gateway names in
+    // `GET /auth/config`, for the Create-table page before one does.
+    if let Some(modes) = field(body, "table_modes") {
+        let named = modes
+            .split(',')
+            .filter_map(baylee_core::preset::TableMode::named)
+            .collect();
+        lobby.lobby.set_table_modes(named);
+        said.push(format!("\"table_modes\":{}", quoted(modes)));
+    }
     if field(body, "ban_lists") == Some("true") {
         let read = visual_fixture::ban_lists(lobby);
         said.push(format!("\"ban_lists\":{read}"));

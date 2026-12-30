@@ -626,9 +626,50 @@ timeouts](protocol.md#booster-drafts).
 
 ## Tables and teams
 
-The 2HG template seats two pairs, initially seats 1 and 2 against 3 and 4.
+### Creating a table
+
+The Create-table page (`lobby/play/create.rs`) asks four questions, each with
+answers of its own, and draws the table they come to beside them.
+
+1. **What are we playing?** One type: free for all, teams, Two-Headed Giant, or
+   a draft, whose own page opens with the password kept.
+2. **With which decks?** A format, or decks of any. Several at once are chosen on
+   the sheet of formats and ban lists. The format sets the starting life.
+3. **What is added?** The table modes, any number of them. A mode is offered only
+   where the gateway names it (`table_modes`, [protocol](protocol.md) §"Table
+   modes"), and offline where this build deals it (`TableMode::DEALT`). Without
+   one the question is not asked.
+4. **Details**: life, mulligans, clock, repetitions, spectators and bans, folded
+   to one line until it is pressed.
+
+How many seats a type takes, how it divides them, which modes go with it and
+whether a host opens it is core's table (`GameType`). The page's rows in
+`client_core::lobby::play::kinds` add the order, the words and the picture. A
+new type is a row there and its words; a type no host opens is not shown.
+`every_table_the_rows_offer_is_one_core_accepts` plays every combination the
+rows offer through `RoomSetup::validate`.
+
+Changing the type keeps everything that still fits. A number of seats or a
+starting life that does not is said once beside its place and comes back with a
+type that takes it (`TableDraft::wished`).
+
+From 1280 pixels the page has two columns. The table on the left
+(`create/seats.rs`) is UI nodes only: a disc for every seat in its team's
+colour, an arc from the player to each opponent, a band between a pair that
+shares its turns, and under them the plane while Planechase is on. A seat walks
+to a new place in 220 ms, and at once with reduced motion. The questions scroll
+on their own when the details are unfolded. A narrower window stands the same
+parts under each other. The foot says the table in one sentence
+(`TableDraft::sentence`).
+
+Teams are no field of a room's setup: the page deals them seat by seat once its
+room is open (`Lobby::take_pending_setup`), as the waiting room would.
+
+### Teams
+
+Two-Headed Giant seats two pairs, initially seats 1 and 2 against 3 and 4.
 The host can reassign chairs in the waiting room. Start waits for two
-teams of two. The template offers 30 shared life or 60 for Commander
+teams of two. It starts at 30 shared life, or at 60 for Commander,
 and keeps individual starting boards editable. Leaving 2HG restores solo
 chairs. Assigning teams at any other table keeps individual turns and life.
 
@@ -656,8 +697,8 @@ Refresh asks the gateway again and suspends orders until its answer.
 On touch the room header explains the portrait and seat-map gestures. The
 info symbol opens seat details and the host's grip also starts a team drag.
 Tapping a team instead opens its roster, so the host can assign or remove
-players without dragging. The create-table form shows the selected template's
-description, spectator access, numeric ranges and clock examples inline.
+players without dragging. The details of a new table show spectator access,
+numeric ranges and clock examples inline.
 Table buttons use at least 60 canvas units and the close target uses 72,
 giving 32.5 and 39 logical points respectively at 844 × 390 in landscape.
 With five to eight seats the wide touch layout tightens vertical spacing.

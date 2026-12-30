@@ -2,10 +2,10 @@
 //! reads it.
 
 use super::*;
-use crate::lobby::play::{TableDraft, Template};
+use crate::lobby::play::{Kind, TableDraft};
 use crate::lobby::tablerules::{BansChoice, RulesPress, bans_words, line, lists_for};
 use baylee_cardtext::{BansFrom, ListRow, RulesPick};
-use baylee_core::preset::TableFormat;
+use baylee_core::preset::{TableFormat, TableMode};
 use serde_json::{Value, json};
 
 fn rows() -> Vec<ListRow> {
@@ -96,18 +96,15 @@ fn a_ninth_format_is_not_taken() {
 
 #[test]
 fn any_format_keeps_the_rest_of_the_draft() {
-    let mut draft = TableDraft::of(Template::FiveLand, 3);
+    let mut draft = TableDraft::default();
+    draft.modes.switch(TableMode::FiveLands, true);
+    draft.seat(3);
     assert!(draft.press_rules(&RulesPress::AnyFormat, &[]));
     assert_eq!(draft.setup().format, TableFormat::Mixed);
-    assert_eq!(draft.setup().seats.len(), 3, "the lands stay");
+    assert!(draft.setup().modes.five_lands, "the lands stay");
+    assert_eq!(draft.players, 3);
     assert!(draft.press_rules(&RulesPress::ByHost, &[]));
     assert_eq!(draft.setup().format, TableFormat::Host);
-    draft.pick(Template::Mixed);
-    assert_eq!(
-        draft.setup().format,
-        TableFormat::Mixed,
-        "a template says it"
-    );
 }
 
 #[test]
@@ -183,8 +180,7 @@ fn a_room_is_asked_for_what_its_gateway_can_hold() {
 #[test]
 fn a_new_tables_rules_follow_its_setup() {
     let mut lobby = seated_lobby();
-    let mut draft = TableDraft::of(Template::Duel, 2);
-    assert!(draft.press_rules(&format("modern"), &[]));
+    let draft = TableDraft::with_decks("modern");
     assert!(lobby.open_table(&draft).is_some());
     assert_eq!(lobby.take_pending_setup(), None, "no room yet");
     let room = hosting(&open());
@@ -262,4 +258,66 @@ fn one_list_for_the_room_replaces_what_each_format_had() {
     draft.hold_to(None);
     assert_eq!(draft.rules.bans, BansFrom::None);
     assert!(!draft.rules.strict);
+}
+
+/// Teams are no field of a room's setup, so the page deals them chair by
+/// chair once its room is open, and reads them back for **Edit rules**.
+#[test]
+fn a_new_tables_teams_follow_its_rules() {
+    let mut lobby = seated_lobby();
+    let mut draft = TableDraft::with_decks("modern");
+    draft.play(Kind::Teams);
+    assert!(lobby.open_table(&draft).is_some());
+    let mut room = hosting(&open());
+    room.games[0].seats.resize_with(4, GameSeat::default);
+    for (seat, at) in room.games[0].seats.iter_mut().zip(0..) {
+        seat.seat = at;
+    }
+    room.games[0].seats[1].team = Some(1);
+    lobby.games = room.games;
+    lobby.awaiting = room.awaiting;
+    lobby.sync_room_edit();
+    let mut asked = Vec::new();
+    for _ in 0..8 {
+        lobby.busy = false;
+        match lobby.take_pending_setup() {
+            Some(LobbyRequest::SetSeat { seat, team, .. }) => {
+                let team = team.expect("a side");
+                asked.push((seat, team));
+                lobby.games[0].seats[seat as usize].team = Some(team);
+            }
+            Some(_) => assert!(asked.is_empty(), "the rules go first"),
+            None => break,
+        }
+    }
+    assert_eq!(
+        asked,
+        [(3, 2), (2, 2), (0, 1)],
+        "the second sat right already"
+    );
+    lobby.busy = false;
+    let now = lobby.room_as_draft().expect("the host's");
+    assert_eq!((now.kind, now.teams, now.players), (Kind::Teams, 2, 4));
+    // Teams arranged by hand stay as long as the page divides nothing anew.
+    assert!(lobby.apply_table(&now).is_some());
+    lobby.busy = false;
+    assert_eq!(lobby.take_pending_setup(), None);
+    let mut alone = now;
+    alone.play(Kind::FreeForAll);
+    assert!(lobby.apply_table(&alone).is_some());
+    lobby.busy = false;
+    assert!(matches!(
+        lobby.take_pending_setup(),
+        Some(LobbyRequest::SetSeat { team: Some(0), .. })
+    ));
+}
+
+/// A mode is offered where the gateway names it and nowhere else.
+#[test]
+fn a_mode_is_offered_only_where_the_gateway_names_it() {
+    let mut lobby = seated_lobby();
+    assert!(!lobby.offers(TableMode::Planechase));
+    lobby.set_table_modes(vec![TableMode::Planechase]);
+    assert!(lobby.offers(TableMode::Planechase));
+    assert!(!lobby.offers(TableMode::FiveLands));
 }

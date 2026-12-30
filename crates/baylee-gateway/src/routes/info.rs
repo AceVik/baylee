@@ -585,6 +585,10 @@ pub(crate) async fn auth_config(State(state): State<Shared>) -> Json<AuthConfig>
                 blurb: preset.blurb,
             })
             .collect(),
+        table_modes: baylee_core::preset::TableMode::DEALT
+            .iter()
+            .map(|mode| mode.word())
+            .collect(),
     })
 }
 
@@ -640,6 +644,9 @@ pub(crate) struct AuthConfig {
     /// So a client builds its picker from what this gateway actually accepts
     /// instead of hard-coding a list that goes stale the day one is added.
     clocks: Vec<ClockOffer>,
+    /// @description The table modes a room may switch on here, by their
+    /// names in a room's `modes`. A mode it does not list is not played.
+    table_modes: Vec<&'static str>,
 }
 
 /// One clock a room may be opened at.
