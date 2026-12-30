@@ -213,6 +213,12 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
             f(&mut exploiter.object);
             f(exploited);
         }
+        GameEvent::Planeswalked { from, to, .. } => {
+            if let Some(from) = from {
+                f(from);
+            }
+            f(to);
+        }
         GameEvent::GameStarted { .. }
         | GameEvent::CoinFlipped { .. }
         | GameEvent::Shuffled { .. }
@@ -223,6 +229,7 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
         | GameEvent::TurnStarted { .. }
         | GameEvent::StepChanged { .. }
         | GameEvent::DiceRolled { .. }
+        | GameEvent::PlanarDieRolled { .. }
         | GameEvent::DiceBatchRolled { .. }
         | GameEvent::CardsDrawn { .. }
         | GameEvent::LibrarySearched { .. }

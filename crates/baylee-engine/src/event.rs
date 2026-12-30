@@ -836,6 +836,26 @@ pub enum GameEvent {
         /// Who controls the spell or ability.
         whose: PlayerId,
     },
+    /// A player rolled the planar die (CR 901.9). Never told as
+    /// [`Self::DiceRolled`]: it has no numerical result (CR 901.9d), though
+    /// what triggers on any die roll hears it.
+    PlanarDieRolled {
+        /// The player who rolled.
+        player: PlayerId,
+        /// The face it shows.
+        face: baylee_core::planar::PlanarFace,
+    },
+    /// The top card of the planar deck was turned face up. That is a
+    /// planeswalk only with a plane left behind: the plane a game starts on
+    /// triggers nothing (CR 901.5, CR 901.11).
+    Planeswalked {
+        /// The planar controller.
+        player: PlayerId,
+        /// The plane they left, as it was face up; `None` at the start.
+        from: Option<ObjectId>,
+        /// The plane they are on now.
+        to: ObjectId,
+    },
 }
 
 /// Where in a library a card was put.

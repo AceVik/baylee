@@ -187,6 +187,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::GrantsEncoreManaCost
         | Modifier::GrantsEmbalmManaCost
         | Modifier::GrantsUnearth(_)
+        | Modifier::GrantsUnearthManaCost
         | Modifier::GrantsScavengeManaCost
         | Modifier::GrantsDredge(_)
         | Modifier::GrantsHarmonizeManaCost
@@ -894,6 +895,7 @@ impl EffectTable {
                     | Modifier::GrantsEncoreManaCost
                     | Modifier::GrantsEmbalmManaCost
                     | Modifier::GrantsUnearth(_)
+                    | Modifier::GrantsUnearthManaCost
                     | Modifier::GrantsScavengeManaCost
             ),
         );
@@ -908,6 +910,7 @@ impl EffectTable {
                     | Modifier::GrantsEncoreManaCost
                     | Modifier::GrantsEmbalmManaCost
                     | Modifier::GrantsUnearth(_)
+                    | Modifier::GrantsUnearthManaCost
                     | Modifier::GrantsScavengeManaCost
             ),
         );
@@ -1497,6 +1500,7 @@ pub fn grants(state: &crate::state::GameState) -> impl Iterator<Item = &Continuo
                 | Modifier::GrantsEncoreManaCost
                 | Modifier::GrantsEmbalmManaCost
                 | Modifier::GrantsUnearth(_)
+                | Modifier::GrantsUnearthManaCost
                 | Modifier::GrantsScavengeManaCost
         )
     })

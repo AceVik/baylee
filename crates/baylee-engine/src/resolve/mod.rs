@@ -203,6 +203,7 @@ mod each_search;
 mod extra_turns;
 mod graveyard_top;
 pub(crate) mod hidden_exile;
+mod planes2009;
 pub(crate) mod play_cards;
 pub(crate) mod player_loses;
 mod resume;
@@ -3425,6 +3426,7 @@ fn exec_once(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<
         | Effect::SacrificeChosenByOpponent { .. }
         | Effect::ReorderTopLibrary { .. }
         | Effect::TopToBottomInAnyOrder { .. }
+        | Effect::ChaosOfRevealedPlanes { .. }
         | Effect::ReorderTopLibraryOf { .. }
         | Effect::AddManaUnlessAnyPlayerPays { .. }
         | Effect::AddMana { .. }

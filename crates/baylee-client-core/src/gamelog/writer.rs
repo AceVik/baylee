@@ -848,6 +848,28 @@ impl Writer<'_> {
                 Phrase::LogRolled,
                 vec![Self::count(sides), Self::count(result)],
             ),
+            LogEvent::PlanarDieRolled { player, face } => self.about(
+                *player,
+                Phrase::LogPlanarRollYou,
+                Phrase::LogPlanarRoll,
+                vec![Piece::plain(
+                    match face {
+                        PlanarFace::Blank => Phrase::PlaneFaceBlank,
+                        PlanarFace::Chaos => Phrase::PlaneFaceChaos,
+                        PlanarFace::Planeswalk => Phrase::PlaneFaceWalk,
+                    }
+                    .text(self.wording.lang),
+                )],
+            ),
+            LogEvent::Planeswalked {
+                plane, first: true, ..
+            } => self.about_nobody(Phrase::LogPlaneStart, vec![self.object(plane)]),
+            LogEvent::Planeswalked { player, plane, .. } => self.about(
+                *player,
+                Phrase::LogPlaneswalkedYou,
+                Phrase::LogPlaneswalked,
+                vec![self.object(plane)],
+            ),
             LogEvent::CoinFlipped { player, won } => self.about(
                 *player,
                 if *won {

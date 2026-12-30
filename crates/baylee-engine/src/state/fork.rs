@@ -169,6 +169,7 @@ impl GameState {
             granted_actions: _,
             endable_effect_groups: _,
             next_granted_action: _,
+            planar,
             next_damage_batch: _,
             // Rewritten: copies taken in a hidden zone are dropped.
             damage_sources: _,
@@ -254,6 +255,10 @@ impl GameState {
         idle(&|| token_offer.is_none(), "token_offer")?;
         idle(&|| owed_tokens.is_empty(), "owed_tokens")?;
         idle(&|| token_cleanup.is_empty(), "token_cleanup")?;
+        // Planechase, lane A: the fork deals the face-down planar deck again
+        // from the policy's seed. Until it does, a game with planes is not
+        // forked: its deck's order is hidden from every seat.
+        idle(&|| planar.is_none(), "planar")?;
 
         let named = |what: &'static str, ids: Vec<ObjectId>| {
             if ids.into_iter().any(hidden) {

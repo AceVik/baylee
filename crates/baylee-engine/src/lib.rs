@@ -97,6 +97,8 @@ pub mod effects;
 pub mod replacement;
 
 pub mod granted;
+/// The planar deck and die of a Planechase game (CR 901).
+pub mod planar;
 /// Prevention shields, CR 615: "prevent the next N damage", Fog.
 pub mod prevention;
 

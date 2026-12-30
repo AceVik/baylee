@@ -964,6 +964,8 @@ fn nothing_to_do(legal: &LegalActions) -> bool {
         && legal.abilities.is_empty()
         && legal.suspendable.is_empty()
         && legal.foretellable.is_empty()
+        // Planechase, lane D: an offered planar roll alone stops no automatic
+        // pass, or every main phase of a table with planes would wait.
         && legal.granted_actions.is_empty()
 }
 

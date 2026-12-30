@@ -383,6 +383,8 @@ pub fn options(
             );
         }
         Pending::Priority { legal, .. } => {
+            // Planechase, lane C: with a planar roll on offer this sends every
+            // main phase to the house, and so do the two readers below.
             if !legal.granted_actions.is_empty() {
                 return Err(Unscored::Unsupported);
             }

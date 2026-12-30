@@ -1,19 +1,16 @@
-PlanePractice = Planechase · 練習卓
-PlaneIntro = 1台で2人分を操作します。各メイン・フェイズは6マナで始まり、手札は枚数だけを表示します。
 PlaneRoll = ダイスを振る
-PlaneNext = 次のターン
-PlaneWalk = プレインズウォーク
-PlaneChaos = カオス
-PlaneBlank = 空白
-PlaneTest = ダイスなしで試す
-PlaneChoose = 対象のクリーチャーを1体選びます。
-PlaneDraw = カードを1枚引きます。
-PlaneKrosa = 全クリーチャーは+2/+2の修整を受けます。カオスで各色1マナを加えてもよいです。
-PlaneHippo = 全クリーチャーは−5/−0の修整を受けます。カオスで対象のクリーチャーのパワーが0以下なら破壊してもよいです。
-PlanePan = ここに移動した時とカオスで1枚引きます。自分のドロー・ステップに追加で1枚引きます。
-PlaneLow = マナ不足です。次のターンへ進んでください。
-PlaneGone = 破壊済み
 PlaneDice = 空白4面、カオスとプレインズウォークが各1面。毎ターン最初は無料で、次から1マナずつ増えます。
-PlaneDestroy = このクリーチャーを破壊しますか？
-PlaneGrant = 5マナを加えますか？
-PlaneSafe = パワーが0より大きいため、戦場に残ります。
+PlaneFaceBlank = 空白
+PlaneFaceChaos = カオス
+PlaneFaceWalk = プレインズウォーク
+
+# Planechase, lane D: translate what follows; it is still English.
+
+PlaneRollFree = Free
+PlaneRollWhy = Only in your main phase, while the stack is empty.
+PlaneController = Controlled by { $player }
+LogPlanarRollYou = { $you_subject } rolled the planar die: { $face }
+LogPlanarRoll = { $player } rolled the planar die: { $face }
+LogPlaneswalkedYou = { $you_subject } planeswalked to { $plane }
+LogPlaneswalked = { $player } planeswalked to { $plane }
+LogPlaneStart = The game starts on { $plane }

@@ -1101,6 +1101,9 @@ pub struct GameState {
     /// Continuous-effect groups that can be ended by a linked special action (CR 116.2a).
     pub endable_effect_groups: Vec<crate::granted::EndableEffectGroup>,
     pub(crate) next_granted_action: u64,
+    /// The planes of a Planechase game (CR 901); `None` at every table
+    /// without the mode, which then hashes and plays as it did before.
+    pub planar: Option<Box<crate::planar::Planar>>,
     /// Identity for the next simultaneous damage event.
     pub(crate) next_damage_batch: u64,
     /// Source incarnations before leaving a public rules zone. Pending
@@ -1287,6 +1290,7 @@ impl GameState {
             granted_actions,
             endable_effect_groups,
             next_granted_action,
+            planar,
             next_damage_batch,
             damage_sources,
             source_memory,
@@ -1465,6 +1469,7 @@ impl GameState {
                 "state.next_granted_action",
                 format!("{next_granted_action:?}"),
             ),
+            ("state.planar", format!("{planar:?}")),
             ("state.next_damage_batch", format!("{next_damage_batch:?}")),
             ("state.damage_sources", format!("{damage_sources:?}")),
             ("state.source_memory", format!("{source_memory:?}")),

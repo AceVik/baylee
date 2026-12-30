@@ -1,9 +1,10 @@
 use super::*;
 
-/// The source of this file, down to where the tests begin: the crate's
-/// modules in the order their declarations were written, then `lib.rs`.
-fn declarations() -> &'static str {
-    let source = concat!(
+/// The crate's sources in the order their declarations were written, then
+/// `lib.rs`, each down to where its own tests begin: cut only once, the first
+/// module with tests would hide every one after it.
+fn declarations() -> String {
+    [
         include_str!("../turn.rs"),
         include_str!("../counters.rs"),
         include_str!("../status.rs"),
@@ -16,10 +17,13 @@ fn declarations() -> &'static str {
         include_str!("../shown_hands.rs"),
         include_str!("../log.rs"),
         include_str!("../lib.rs"),
-    );
-    source
-        .split_once("\n#[cfg(test)]")
-        .map_or(source, |(head, _)| head)
+    ]
+    .map(|source| {
+        source
+            .split_once("\n#[cfg(test)]")
+            .map_or(source, |(head, _)| head)
+    })
+    .concat()
 }
 
 /// Every line that decides the **shape** of what a client receives: the
@@ -133,6 +137,7 @@ fn core_samples() -> Vec<(&'static str, String)> {
     use baylee_core::generated::subtypes;
     use baylee_core::ids::SubtypeId;
     use baylee_core::mana::ManaColor;
+    use baylee_core::planar::PlanarFace;
     let json = |value: serde_json::Value| value.to_string();
     let defenders = [
         Defender::Player(PlayerId::new(1)),
@@ -142,6 +147,11 @@ fn core_samples() -> Vec<(&'static str, String)> {
     for defender in defenders {
         match defender {
             Defender::Player(_) | Defender::Planeswalker(_) | Defender::Battle(_) => {}
+        }
+    }
+    for face in PlanarFace::ALL {
+        match face {
+            PlanarFace::Blank | PlanarFace::Chaos | PlanarFace::Planeswalk => {}
         }
     }
     for color in ManaColor::ALL {
@@ -206,6 +216,7 @@ fn core_samples() -> Vec<(&'static str, String)> {
         ("ManaPayment", json(serde_json::json!(payment_samples()))),
         ("ManaSpending", json(serde_json::json!(spending_samples()))),
         ("ObjectId", json(serde_json::json!(ObjectId::new(12, 3)))),
+        ("PlanarFace", json(serde_json::json!(PlanarFace::ALL))),
         ("PlayerId", json(serde_json::json!(PlayerId::new(3)))),
         ("PrintRef", json(serde_json::json!(PrintRef::new(5)))),
         ("SeatSet", json(serde_json::json!(seats))),
@@ -515,7 +526,11 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // often the Ring tempted them, their Ring-bearer and their completed
     // dungeons, and a permanent's marks, none of which the frozen v113 layout
     // has, and `LogEvent::RingTempted` at the end.
-    const RECORDED: (u32, u64) = (118, 2_639_546_308_216_539_901);
+    // 119: `LogEvent::PlanarDieRolled` and `LogEvent::Planeswalked` at the end
+    // of a Planechase table's log (CR 901). No field.
+    // The fingerprint reads `log.rs` and `lib.rs` again from here on, which it
+    // had missed since `shown_hands.rs` before them has tests.
+    const RECORDED: (u32, u64) = (119, 10_676_409_033_448_295_635);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

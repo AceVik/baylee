@@ -1,54 +1,43 @@
-# Planechase practice
+# Planechase
 
-Open **Play → Planechase · Practice**. Two people can pass one device between them.
-There is no network request for this exercise. Back, Escape or changing the hub
-tab discards the board. Reset shuffles a fresh sample.
+Planechase is a **mode** of a table, a switch beside the game type, and so is
+"five basic lands in play" ([protocol](protocol.md) §"Table modes"). It is played
+with one planar deck for the whole table (CR 901.15).
 
-## What to try
+**Built so far** is what the parts agree on: the types, their places on the
+wire and in a record, and an arm for each of them in every `match`. No table
+starts with a mode yet: `apply_room_setup` refuses one. What is still to be filled is
+marked in the code, `rg 'Planechase, lane'`.
 
-Use the rehearsal controls to walk through all three planes without spending
-mana, affecting the next die result or changing the next roll's cost. Confirm
-a walk to move the old plane to the bottom. Only the current plane is shown.
+| Piece | Where |
+| --- | --- |
+| What the host switched | `RoomSetup::modes` (`TableModes`) |
+| What the game plays, and its record says | `HouseRules::modes`, `HouseRules::planar_deck` |
+| The deck, the plane that is up, its controller, the rolls of this turn | `GameState::planar` (`baylee-engine/src/planar.rs`), `None` without the mode |
+| Rolling the die | the offer `GrantedActionKind::RollPlanarDie` under `GrantedActionId::PLANAR_ROLL`, taken with `PlayerAction::TakeGrantedAction` |
+| What planes print | `Trigger::ChaosEnsues`, `Trigger::PlaneswalkedTo`, `Trigger::PlaneswalkedAway`, `Effect::Planeswalk`, `Effect::ChaosOfRevealedPlanes`, `Duration::UntilPlaneswalk`, `Modifier::GrantsUnearthManaCost` |
+| What the table is told | `LogEvent::PlanarDieRolled`, `LogEvent::Planeswalked` (view 119) |
+| The first engine that plays it | `TABLE_MODES_LINK` (engine link 5) |
 
-| Plane | Check on the board | Check when chaos ensues |
-| --- | --- | --- |
-| [Krosa](https://www.mtg.wtf/card/ohop/20/Krosa) | A1 changes from 3/3 to 5/5 and B1 from 4/4 to 6/6. | Accept or decline five mana, one per colour. Only the total matters for rolls. |
-| [The Hippodrome](https://www.mtg.wtf/card/ohop/16/The-Hippodrome) | A1 becomes −2/3 and B1 becomes −1/4. | Choose either side. B1 can be destroyed. A2 at 1/6 can be targeted but survives. |
-| [Panopticon](https://www.mtg.wtf/card/opca/62/Panopticon) | A walk here gives one draw. Starting here gives none. On later turns confirm the extra draw after the regular draw. | The active hand grows by one. |
+The plane itself needs no field of its own: it is an object in the command zone
+of the planar controller, who counts as its owner (CR 311.2, CR 901.15b). The
+order of the planar deck is hidden from everybody: it is in no view, log line
+or fork, and the list in the preset is sorted.
 
-Roll uses the seeded simulation in `baylee_cards::planechase`. Four faces are
-blank. The other two trigger chaos or a walk. The first special action each
-turn is free, followed by costs of 1, 2, 3 and so on. Only an empty main phase
-allows another roll. A trigger waits for confirmation and assumes both players
-pass priority. The exercise supplies six mana each main phase, counts hands
-and uses four sample creatures. It omits spells, combat and responses.
+A game without the mode has no planar state, writes no byte about it and hashes
+as it did, so no rules revision is spent.
 
-## Limits and next steps
+A development harness deals a planar deck with `decks::deal_named` and
+`DevZone::Plane`: one name alone is the plane the game starts on.
 
-The three planes are exercise data, separate from constructed cards and the card
-index. All three use existing Baylee landscapes. The client loads no card images
-or scripts. See [the project guardrails](legal.md). No room option, deck
-legality change, ranked result, AI prompt, replay or protocol field is added.
+## Where a table departs from the rules
 
-For real games follow [CR 901](https://magic.wizards.com/en/rules) and the
-[shared deck requirements](https://magic.wizards.com/en/formats/planechase).
-The shared planar deck requires distinct names and at least the smaller of 40
-and ten per player. A duel needs 20. The practice pile is intentionally short.
+Decided for the first release (30.12.2026):
 
-Before enabling a room, put the planar deck and die in the authoritative engine
-under a rules revision. Use the actual stack, layers, targets, coloured mana,
-draw steps and planar controller, including shared team turns. Project only
-public state and valid actions to clients and seats. Keep the hidden order and
-random stream engine-side. Require replay, view and seat tests for those paths.
-The rehearsal commands must stay local.
-
-## Review (21.12.2026)
-
-Independent review checked the three linked Oracle entries, the official shared
-planar deck rules and the practice transitions and their tests. Krosa's bonus
-applies to both seats and its mana grant is optional. The Hippodrome accepts
-any surviving target and checks its power at resolution. Panopticon draws for
-the active seat on arrival, at its draw step and on chaos; opening there is
-not an arrival. The tests exercise these boundaries, the escalating roll
-cost and the pending-action guards. Within the documented practice model,
-no card-rule correction was identified. The author is running the gates.
+- **The planar deck may be smaller than forty cards** (CR 901.15a). Only planes
+  that play every printed line are in it, at every table size. It cycles, so it
+  cannot run out.
+- **In Two-Headed Giant "you" on a plane is one head.** CR 901.12c applies such
+  an ability to both members of the planar controller's team. Who may roll and
+  what a static ability says follow that; a triggered ability is controlled by
+  one head and speaks of that head.

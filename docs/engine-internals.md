@@ -2965,7 +2965,9 @@ detection is journalled as `LoopDetected { period, broken }`.
 Not built. An early plan had a sandboxed script (Rhai) describe a format's
 own rules; no script engine is linked, and none is planned. A format's rules
 are Rust in the engine, and a new mode starts as a design in
-`docs/proposals/` (#176).
+`docs/proposals/` (#176). The modes a host switches on beside a game type are
+in `docs/protocol.md` §"Table modes"; [Planechase](planechase.md) is the one
+with state of its own, `GameState::planar`, hashed only where there is any.
 
 ## Determinism & performance
 Seeded ChaCha8; no HashMap iteration; journal = replay/resume/crash-

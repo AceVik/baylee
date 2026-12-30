@@ -1726,6 +1726,7 @@ fn apply(
         | Modifier::GrantsEscape(_)
         | Modifier::GrantsJumpStart
         | Modifier::GrantsEncoreManaCost
+        | Modifier::GrantsUnearthManaCost
         | Modifier::GrantsEmbalmManaCost
         | Modifier::Sneak(_)
         | Modifier::GraveyardInstantSorceryOnce
