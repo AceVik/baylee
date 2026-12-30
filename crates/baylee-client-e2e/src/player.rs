@@ -259,8 +259,10 @@ fn button_for(key: &'static str, screen: &Screen, kind: &str, turn: u32) -> &'st
         };
     }
     // An attack and a target likewise, and the table's own cards only when the
-    // sheet does not do it.
-    if matches!(kind, "ChooseAttackers" | "ChooseTargets") && zone == Some("over") && turn < 12 {
+    // sheet does not do it. With the sheet folded away an attack begins on the
+    // first creature that can.
+    let begins = zone == Some("over") || zone.is_none() && kind == "ChooseAttackers";
+    if matches!(kind, "ChooseAttackers" | "ChooseTargets") && begins && turn < 12 {
         return ["south", "north", "right", "south", "north", "down"][turn as usize % 6];
     }
     // The ring is not where the cards are: back to them first.
