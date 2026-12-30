@@ -102,12 +102,52 @@ fn card_width(kit: Kit) -> (Val, Val) {
     match kit.m.frame {
         Frame::Compact | Frame::Phone => (Val::Percent(100.0), Val::Percent(100.0)),
         Frame::Narrow => (Val::Percent(100.0), kit.m.px(960.0)),
-        Frame::Wide | Frame::Vast => (kit.m.px(CARD_WIDTH), Val::Percent(100.0)),
+        Frame::Wide | Frame::Vast => (kit.m.px(CHOICE_WIDTH), Val::Percent(100.0)),
     }
 }
 
 /// The card's width on a desktop at the default step.
 pub(super) const CARD_WIDTH: f32 = 720.0;
+
+/// The same for the choice of the gateway, where two cards stand beside each
+/// other.
+const CHOICE_WIDTH: f32 = 800.0;
+
+/// How wide each panel stands where it does not take the whole width: the
+/// choice of the gateway, and every form.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Widths {
+    choice: f32,
+    form: f32,
+}
+
+impl Widths {
+    fn of(kit: Kit) -> Option<Self> {
+        match kit.m.frame {
+            Frame::Compact | Frame::Phone | Frame::Narrow => None,
+            Frame::Wide | Frame::Vast => Some(Self {
+                choice: CHOICE_WIDTH * kit.m.factor,
+                form: CARD_WIDTH * kit.m.factor,
+            }),
+        }
+    }
+
+    const fn panel(self, panel: Panel) -> f32 {
+        match panel {
+            Panel::Gateway => self.choice,
+            _ => self.form,
+        }
+    }
+
+    /// The stage's width in this frame of a motion, on the motion's curve.
+    fn stage(self, motion: &FrontMotion) -> f32 {
+        if motion.moving() {
+            stage_height(self.panel(motion.from), self.panel(motion.to), motion.t)
+        } else {
+            self.panel(motion.to)
+        }
+    }
+}
 
 /// Which community or web destination a front-door pill opens in the QR modal.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -204,6 +244,16 @@ impl FrontMotion {
         }
     }
 
+    /// How much of the gateways' panel is to be seen: all of it, but on its
+    /// way through the cavity.
+    pub(super) fn gateways_there(&self) -> f32 {
+        if self.moving() && self.through_the_door() {
+            pose(self, Panel::Gateway, 0.0).alpha
+        } else {
+            1.0
+        }
+    }
+
     /// How far through the cavity the viewer is: 0 before it, on the
     /// gateway's side, 1 arrived. The carousel turns on the far side.
     pub(crate) fn progress(&self) -> f32 {
@@ -234,7 +284,7 @@ pub(super) struct FrontCast {
 
 /// The stage the panels stand on, for [`glide_the_stage`].
 #[derive(Component)]
-pub(super) struct FrontStage;
+pub(super) struct FrontStage(Option<Widths>);
 
 /// How long a same-panel height change (entering/leaving the authentication or
 /// queue view, or revealing a status banner) glides along [`ease`].
@@ -567,11 +617,17 @@ pub(super) fn glide_the_stage(
     mut rest: ResMut<StageAtRest>,
     inners: Query<(&FrontCardInner, &ComputedNode)>,
     mut cards: Query<(&FrontCard, &mut Node, &ComputedNode), Without<FrontStage>>,
-    mut stages: Query<(&mut Node, &ComputedNode), With<FrontStage>>,
+    mut stages: Query<(&mut Node, &ComputedNode, &FrontStage)>,
 ) {
-    let Ok((mut stage, stage_computed)) = stages.single_mut() else {
+    let Ok((mut stage, stage_computed, front)) = stages.single_mut() else {
         return;
     };
+    if let Some(widths) = front.0 {
+        let width = px_fixed(widths.stage(&motion));
+        if stage.width != width {
+            stage.width = width;
+        }
+    }
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
 
     if !motion.moving() {
@@ -926,8 +982,10 @@ pub(super) fn stage(
     kit: Kit,
     scrolled_to: &Scrolled,
     music_on: bool,
-) -> Entity {
+    view: Vec2,
+) -> (Entity, Option<Entity>) {
     let (width, max_width) = card_width(kit);
+    let widths = Widths::of(kit);
     let room = commands
         .spawn((
             Node {
@@ -945,12 +1003,16 @@ pub(super) fn stage(
         .spawn((
             Node {
                 display: Display::Grid,
-                width: Val::Percent(100.0),
+                width: widths.map_or(Val::Percent(100.0), |widths| {
+                    px_fixed(widths.panel(cast.shown))
+                }),
+                max_width: Val::Percent(100.0),
+                align_self: AlignSelf::Center,
                 grid_template_columns: vec![GridTrack::flex(1.0)],
                 grid_template_rows: vec![GridTrack::auto()],
                 ..default()
             },
-            FrontStage,
+            FrontStage(widths),
             // What the scene behind is framed around: the stage keeps its
             // place while the panels on it move, and is as tall as the
             // panels on it, not as the room kept for them (#295).
@@ -961,11 +1023,13 @@ pub(super) fn stage(
         .id();
     commands.entity(room).add_child(stage);
     let panels = [Some(cast.shown), cast.going];
+    let mut anchor = None;
     for panel in panels.into_iter().flatten() {
-        let card = card(commands, state, panel, kit, scrolled_to, music_on);
+        let (card, hangs) = card(commands, state, panel, kit, scrolled_to, music_on, view);
         commands.entity(stage).add_child(card);
+        anchor = anchor.or(hangs);
     }
-    room
+    (room, anchor)
 }
 
 /// The card's elevation: deep multi-layer contact, key, and ambient halo
@@ -975,7 +1039,8 @@ pub(super) fn card_shadow() -> BoxShadow {
 }
 
 /// One panel: smoked cut-glass optics, multi-layer elevation shadow,
-/// and the face it shows.
+/// and the face it shows. Answers also with what an open menu hangs from.
+/// `view` is the window's size, on a phone what the left pane leaves of it.
 fn card(
     commands: &mut Commands,
     state: &LobbyState,
@@ -983,7 +1048,8 @@ fn card(
     kit: Kit,
     scrolled_to: &Scrolled,
     music_on: bool,
-) -> Entity {
+    view: Vec2,
+) -> (Entity, Option<Entity>) {
     let side = kit.m.pad * 1.2;
     let card = commands
         .spawn((
@@ -992,7 +1058,11 @@ fn card(
             Node {
                 grid_row: GridPlacement::start(1),
                 grid_column: GridPlacement::start(1),
-                width: Val::Percent(100.0),
+                // Its own width on a stage on its way to another panel's.
+                width: Widths::of(kit)
+                    .map_or(Val::Percent(100.0), |widths| px_fixed(widths.panel(panel))),
+                max_width: Val::Percent(100.0),
+                justify_self: JustifySelf::Center,
                 align_self: AlignSelf::Center,
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
@@ -1037,11 +1107,15 @@ fn card(
         ))
         .id();
     commands.entity(card).add_child(inner);
+    let mut anchor = None;
     if panel != Panel::Gateway && progress::is_active(state) {
         progress::draw(commands, inner, state, kit);
     } else {
         match panel {
-            Panel::Gateway => faces::gateway(commands, inner, state, kit, scrolled_to, music_on),
+            Panel::Gateway => {
+                let room = gateways_room(state, kit, side, view);
+                anchor = super::gateway::face(commands, inner, state, kit, scrolled_to, room);
+            }
             Panel::SignIn => faces::sign_in(commands, inner, state, kit, music_on),
             Panel::Create => faces::create(commands, inner, state, kit, music_on),
             Panel::Guest => faces::guest(commands, inner, state, kit, music_on),
@@ -1066,7 +1140,34 @@ fn card(
         ))
         .id();
     commands.entity(card).add_child(shade);
-    card
+    (card, anchor)
+}
+
+/// What the choice of the gateway may fill inside its panel, whose padding is
+/// `side`.
+fn gateways_room(state: &LobbyState, kit: Kit, side: f32, view: Vec2) -> super::gateway::Room {
+    if kit.m.frame != Frame::Phone {
+        return super::gateway::Room::Desk { height: view.y };
+    }
+    let around = side * (0.72 + 0.76) + 2.0;
+    let head = if state.central_ready() {
+        kit.m.header
+    } else {
+        0.0
+    };
+    // The page's own edge, and the legal line under it.
+    super::gateway::Room::Phone {
+        width: view.x - 2.0 * side - 2.0,
+        height: view.y - legal_line(kit) - PHONE_AROUND - head - around,
+    }
+}
+
+/// The page's own edge over and under a panel on a phone.
+const PHONE_AROUND: f32 = 12.0;
+
+/// How high the one-line colophon stands at a phone's foot.
+fn legal_line(kit: Kit) -> f32 {
+    kit.m.hit + 8.0
 }
 
 /// Where the source is, for the colophon.
@@ -1134,9 +1235,10 @@ pub(super) fn front_door(
     assets: Option<&AssetServer>,
     cloud: Option<&super::memorial::CloudArt>,
     music_on: bool,
-    height: f32,
+    view: Vec2,
     kept_community: Option<&crate::shellkit::retain::Kept>,
 ) {
+    let height = view.y;
     let phone = kit.m.frame == Frame::Phone;
     let full = door::full_colophon(kit, height);
     let page = commands
@@ -1184,7 +1286,22 @@ pub(super) fn front_door(
     let logo = assets.map_or_else(Handle::default, |a| a.load("brand/baylee-logo.png"));
     let logo_width = logo_width(kit.m, height, full);
     let brand = door::front_logo(commands, state, logo, logo_width);
-    let stage = stage(commands, state, cast, kit, scrolled_to, music_on);
+    // On a phone the logo and four controls of a finger's size, one of them the
+    // language with its flag, stand at the left of the panel, the controls in
+    // one row (`door::header_controls`).
+    let four = kit.m.control * 5.0 + 3.0 * kit.m.scaled(6.0);
+    let left_pane = four.max(logo_width + 8.0);
+    let room = if phone {
+        Vec2::new(view.x - 2.0 * kit.m.body - left_pane - kit.m.gap, height)
+    } else {
+        view
+    };
+    let (stage, anchor) = stage(commands, state, cast, kit, scrolled_to, music_on, room);
+    if let Some(super::menus::ShellMenu::Gateway(at)) = state.menu
+        && let Some(anchor) = anchor
+    {
+        super::gateway::menu(commands, root, state, kit, anchor, at, scrolled_to);
+    }
     let community = |commands: &mut Commands, parent| {
         if let Some(kept) = kept_community {
             kept.attach(commands, parent);
@@ -1214,9 +1331,7 @@ pub(super) fn front_door(
         let left = commands
             .spawn((
                 Node {
-                    // Four controls of a finger's size, one of them the
-                    // language with its flag.
-                    width: px_fixed((kit.m.control * 5.0).max(logo_width + 8.0)),
+                    width: px_fixed(left_pane),
                     flex_shrink: 0.0,
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -1407,8 +1522,10 @@ pub(crate) enum FrontPress {
         save: bool,
     },
     SelectGateway(usize),
-    /// Asks, in the confirm dialog, whether a saved gateway leaves the list.
-    ForgetGateway(usize),
+    /// What a saved gateway's own menu offers.
+    OfGateway(super::gateway::GatewayPress, usize),
+    /// Open the panel that takes another gateway's address, or shut it.
+    AddPanel(bool),
     /// Back from the account form to the gateway form.
     LeaveGateway,
     /// Opens or closes the front door's language picker.
@@ -1450,10 +1567,6 @@ pub(crate) enum FrontPress {
     /// Open the gateway's legal notice (Impressum, `/info` `impressum`) in
     /// the browser.
     OpenImpressum,
-    /// Fold or unfold one of the three gateway compatibility groups.
-    ToggleGatewayGroup(baylee_client_core::lobby::gateway_list::GatewayGroup),
-    /// Step through the gateway sort orders (`LastUsed`, `Name`, `Address`, `Version`).
-    CycleGatewaySort,
     /// Clear the gateway search box.
     ClearGatewaySearch,
     /// Re-probe every gateway in the list.
@@ -1541,11 +1654,8 @@ impl FrontPress {
                 }
             }
             FrontPress::SelectGateway(index) => choose_gateway(state, prefs, mailbox, index),
-            FrontPress::ForgetGateway(index) => {
-                if let Some(url) = state.gateways.get(index) {
-                    state.confirmation = Some(confirm::Destructive::ForgetGateway(url.clone()));
-                }
-            }
+            FrontPress::OfGateway(press, index) => press.handle(index, state, settings),
+            FrontPress::AddPanel(open) => state.add_a_gateway(open),
             FrontPress::LeaveGateway => state.leave_gateway(),
             FrontPress::FrontMenu => {
                 state.header_menu = None;
@@ -1643,26 +1753,9 @@ impl FrontPress {
                 }
                 super::source::open(press, state);
             }
-            FrontPress::ToggleGatewayGroup(group) => {
-                let slot = &mut state.gateway_collapsed[group.index()];
-                *slot = !*slot;
-                let visible = state.visible_gateway_indices();
-                if state
-                    .gateway_cursor
-                    .is_some_and(|at| !visible.contains(&at))
-                {
-                    state.gateway_cursor = visible.first().copied();
-                }
-            }
-            FrontPress::CycleGatewaySort => {
-                state.gateway_sort = state.gateway_sort.next();
-                scrolled.set(List::Gateways, 0.0);
-                state.gateway_cursor = state.visible_gateway_indices().first().copied();
-            }
             FrontPress::ClearGatewaySearch => {
                 state.lobby.set_field(Field::GatewaySearch, "");
                 scrolled.set(List::Gateways, 0.0);
-                state.gateway_cursor = state.visible_gateway_indices().first().copied();
             }
             FrontPress::RefreshGateways => {
                 for url in state.displayed_gateways().to_vec() {
@@ -1936,7 +2029,7 @@ mod tests {
             None,
             None,
             false,
-            height,
+            Vec2::new(width, height),
             None,
         );
         app.world_mut().flush();
@@ -2039,7 +2132,7 @@ mod tests {
                 None,
                 None,
                 false,
-                720.0,
+                Vec2::new(1280.0, 720.0),
                 None,
             );
             app.world_mut().flush();

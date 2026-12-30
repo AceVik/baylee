@@ -25,18 +25,38 @@ pub(super) fn sign_out(
 
 /// Switch gateway, the header's and Settings': a guest is asked first,
 /// because leaving is its end as signing out is (#269), and everyone else
-/// goes at once ([`to_the_gateways`]).
+/// goes at once ([`to_the_gateways`]). `to` is the gateway chosen already, by
+/// address: past the list and into it, for a guest after a yes.
 pub(super) fn switch_gateway(
     state: &mut LobbyState,
-    prefs: &mut crate::prefs::Prefs,
+    prefs: &mut ResMut<crate::prefs::Prefs>,
     scrolled: &mut Scrolled,
     mailbox: &Mailbox,
     settings: &mut Option<ResMut<crate::settings::ClientSettings>>,
+    to: Option<String>,
 ) {
     if state.lobby.guest() {
-        state.confirmation = Some(confirm::Destructive::SignOutGuest { to_gateways: true });
+        state.confirmation = Some(confirm::Destructive::SignOutGuest {
+            to_gateways: true,
+            then: to,
+        });
     } else {
         to_the_gateways(state, prefs, scrolled, mailbox, settings);
+        on_to(state, prefs, mailbox, to);
+    }
+}
+
+/// From the list into the gateway at this address, where the list has it: it
+/// may have moved, or be gone, since the player chose it.
+pub(super) fn on_to(
+    state: &mut LobbyState,
+    prefs: &mut ResMut<crate::prefs::Prefs>,
+    mailbox: &Mailbox,
+    to: Option<String>,
+) {
+    let at = to.and_then(|to| state.displayed_gateways().iter().position(|url| *url == to));
+    if let Some(at) = at {
+        super::keyboard::choose_gateway(state, prefs, mailbox, at);
     }
 }
 
@@ -133,10 +153,11 @@ fn remember_click_pulse(
 /// screen's handler (`FrontPress::handle`, `HubPress::handle`, …).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // two pointer streams, then the usual
 pub(super) fn clicks(
-    (mut pointer, mut downs, clicked): (
+    (mut pointer, mut downs, clicked, rested): (
         MessageReader<PointerClick>,
         MessageReader<bevy::picking::events::PointerPress>,
         crate::ui_button::Clicked,
+        super::gateway::Rested,
     ),
     mut ends: MessageReader<PointerDragEnd>,
     mut scrolled: ResMut<Scrolled>,
@@ -202,7 +223,7 @@ pub(super) fn clicks(
     }
     let raw_clicked: Vec<Entity> = pointer
         .read()
-        .filter(|click| click.button == PointerButton::Primary)
+        .filter(|click| click.button == PointerButton::Primary && !rested.took(click, &parents))
         .map(|click| click.entity)
         .collect();
     for target in deepest_entities(&raw_clicked, &parents) {

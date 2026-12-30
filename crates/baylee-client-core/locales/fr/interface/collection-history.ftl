@@ -37,7 +37,6 @@ AllSettings = Tous les paramètres
 ForgetGateway = Retirer de cette liste
 ForgetGatewayQuestion = Retirer « { $name } » de cette liste ?
 ForgetGatewayHint = Seul cet appareil l’oublie. Votre compte et vos decks restent sur le gateway.
-GatewayAnswering = réponse en cours
 SourceCode = Code source (AGPL-3.0) : { $url }
 ImpressumAction = Mentions légales
 ImpressumLink = Mentions légales (Impressum) · { $host }

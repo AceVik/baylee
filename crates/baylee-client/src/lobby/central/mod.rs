@@ -357,7 +357,6 @@ pub(super) fn enable(state: &mut LobbyState) {
     });
     state.gateway_selected = false;
     state.left_central = LeftCentral::No;
-    state.gateway_cursor = None;
     state.probes.clear();
     state.lobby.set_gateway_ready(true);
     state.lobby.set_registration(Registration::Off);
@@ -485,7 +484,7 @@ pub(super) fn back_to_sign_in(state: &mut LobbyState) {
 }
 
 /// Central off, the device's own gateways back, the gateway form shown.
-fn close(state: &mut LobbyState) {
+pub(super) fn close(state: &mut LobbyState) {
     let Some(central) = state.central.take() else {
         return;
     };
@@ -498,7 +497,7 @@ fn close(state: &mut LobbyState) {
     };
     state.gateways = central.local_gateways;
     state.gateway_selected = false;
-    state.gateway_cursor = (!state.gateways.is_empty()).then_some(0);
+    state.open_the_list();
     state.lobby.set_gateway_ready(false);
 }
 
@@ -572,9 +571,6 @@ pub(super) fn receive(
             state.lobby.set_guests_enabled(false);
             state.gateway_selected = false;
             state.left_central = LeftCentral::No;
-            state.gateway_filter = baylee_client_core::lobby::gateway_list::GatewayFilter::All;
-            state.gateway_sort = baylee_client_core::lobby::gateway_list::GatewaySort::LastUsed;
-            state.gateway_collapsed = [false, true, true];
             // The document names the live gateway by its first address
             // (`gateway_list::filed`); this client shows it by today's.
             state.gateways = gateway_list::renamed(restored.gateways);
@@ -597,8 +593,7 @@ pub(super) fn receive(
                     state.lobby.tell_refusal(Phrase::LinkGatewayListFull, &[]);
                 }
             }
-            let visible = state.visible_gateway_indices();
-            state.gateway_cursor = visible.first().copied();
+            state.open_the_list();
             for url in state.unasked_gateways() {
                 http::probe_gateway(url, mailbox);
             }
@@ -993,8 +988,7 @@ pub(super) fn back_from_a_session(state: &mut LobbyState) {
             guest: false,
         });
     }
-    let visible = state.visible_gateway_indices();
-    state.gateway_cursor = visible.first().copied();
+    state.open_the_list();
 }
 
 pub(super) fn logout(state: &mut LobbyState, prefs: &mut crate::prefs::Prefs) {

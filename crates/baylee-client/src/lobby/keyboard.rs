@@ -704,6 +704,23 @@ pub(super) fn choose_gateway(
     }
 }
 
+/// What Enter and a touch keyboard's action key do in the choice of the
+/// gateway, which has no form to submit: in the search they go into the first
+/// card found, in the field for an address they are the button beside it.
+pub(super) fn submit_gateway(
+    state: &mut LobbyState,
+    prefs: &mut ResMut<crate::prefs::Prefs>,
+    mailbox: &Mailbox,
+) {
+    if state.lobby.focus() == Field::GatewaySearch {
+        if let Some(index) = state.gateway_cards().first().copied() {
+            choose_gateway(state, prefs, mailbox, index);
+        }
+    } else if let Some(url) = state.check_gateway() {
+        http::probe_gateway(url, mailbox);
+    }
+}
+
 /// The sign-in and table screens' own text fields.
 ///
 /// Its own function because it is the whole of what a browser's `<input>`
@@ -864,11 +881,15 @@ fn text_field_keys(
         if door && key.logical_key == Key::Escape && state.lobby.deleting_account().is_none() {
             if state.front_menu {
                 state.front_menu = false;
+            } else if state.menu.is_some() {
+                state.menu = None;
             } else if !state.back_a_face() {
                 if state.lobby.gateway_chosen() {
                     state.leave_gateway();
-                } else if state.gateway_cursor.is_some() {
-                    state.gateway_cursor = None;
+                } else if !state.lobby.field(Field::GatewaySearch).is_empty() {
+                    state.lobby.set_field(Field::GatewaySearch, "");
+                } else if state.picker.adding {
+                    state.add_a_gateway(false);
                 }
             }
             continue;
@@ -937,37 +958,13 @@ fn text_field_keys(
                 let request = state.lobby.submit();
                 dispatch(state, mailbox, request);
             }
-            // Up and down walk the saved gateways, which the one-line address
-            // field has no use for.
-            Key::ArrowUp | Key::ArrowDown if door && !state.lobby.gateway_chosen() => {
-                state.move_gateway_cursor(matches!(key.logical_key, Key::ArrowDown));
-            }
-            // In the gateway form Enter chooses the row the arrows are on,
-            // and otherwise is the Save button beside the address: that face
-            // has no sign-in form to submit.
             Key::Enter if form == Form::Settings && state.lobby.focus() == Field::OwnName => {
                 crate::account::AccountPress::TakeName.handle(state);
             }
             // The settings search filters as it is typed: Enter asks nothing.
             Key::Enter | Key::ArrowUp | Key::ArrowDown | Key::Escape if form == Form::Settings => {}
-            Key::Escape
-                if door
-                    && state.lobby.focus() == Field::GatewaySearch
-                    && !state.lobby.field(Field::GatewaySearch).is_empty() =>
-            {
-                state.lobby.set_field(Field::GatewaySearch, "");
-                state.gateway_cursor = state.visible_gateway_indices().first().copied();
-            }
             Key::Enter if door && !state.lobby.gateway_chosen() => {
-                if let Some(index) = state.gateway_cursor {
-                    choose_gateway(state, prefs, mailbox, index);
-                } else if state.lobby.focus() == Field::GatewaySearch {
-                    if let Some(index) = state.visible_gateway_indices().first().copied() {
-                        choose_gateway(state, prefs, mailbox, index);
-                    }
-                } else if let Some(url) = state.check_gateway() {
-                    http::probe_gateway(url, mailbox);
-                }
+                submit_gateway(state, prefs, mailbox);
             }
             Key::Escape
                 if table && matches!(state.lobby.focus(), Field::DeckFolder | Field::DeckTags) =>
@@ -1097,10 +1094,6 @@ fn text_field_keys(
                         if state.caps_lock != locked {
                             state.caps_lock = locked;
                         }
-                    }
-                    // Typing is about the address, not the rows.
-                    if state.lobby.focus() == Field::Gateway && state.gateway_cursor.is_some() {
-                        state.gateway_cursor = None;
                     }
                     if in_place {
                         let lobby = &mut state.bypass_change_detection().lobby;

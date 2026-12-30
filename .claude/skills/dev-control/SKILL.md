@@ -164,11 +164,11 @@ deed from `/state.armed`, and each seat's plate (`/state.plates[].rect`,
 where a click targets that player; it stays put when the stack panel opens).
 
 A networked test always sets `BAYLEE_GATEWAY` to the QA gateway: without it
-the client takes the production gateway. The front door also lists the
-built-in production gateway (Baylee Sanctuary) beside the saved ones, and the
-rows' order can change between runs, so never pick a row by index alone:
-strip every non-loopback address from the profile's `gateways`, choose the
-row that has a bin (`Front(ForgetGateway(k))`; the built-in row has none),
+the client takes the production gateway. The front door may list the
+production gateway (Baylee Sanctuary) beside the saved ones, and the cards'
+order can change between runs, so never pick a card by index alone: strip
+every non-loopback address from the profile's `gateways`, choose the card
+whose entry in `/state.account.gateways` is `local` (never `official`),
 and type nothing until the gateway's own username and password fields are on
 screen and no Central control is. If the QA gateway is not answering, the
 test stops instead of signing in anywhere (29.10.2026: a run picked the

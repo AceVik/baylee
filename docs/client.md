@@ -5565,12 +5565,11 @@ is this? (`GET /info`)"), and saves it only if a gateway answered: one that
 answers `/info`, or one from before that route that still answers
 `GET /auth/config`. If nothing answered, the address stays in the field with a
 refusal under it. Every saved address is asked again at startup and when it is
-chosen, and its row shows the operator's name over the address and the version.
-The version is green when this client's protocol and view versions match,
-red with a warning mark when either differs, and amber with a mark when the
-gateway is too old to say or not answering. Pointing at the mark shows why, in
-a hint drawn outside the retained tree like the card preview (`lobby/hint.rs`).
-The verdict is a colour and never a refusal: an incompatible gateway is still
+chosen, and its card shows what it said (`docs/client-lobby.md` §"The choice
+of the gateway"). A version is spoken of only where it matters: when this
+client's protocol or view version differs, or when the gateway is too old to
+say, the card has a sentence with what to do in its numbers' place. The
+verdict is a sentence and never a refusal: an incompatible gateway is still
 saved, and whether a game opens is decided by the view check on its first
 frame, as before. Everything a gateway sends here is untrusted, so
 `client_core::lobby::gateway_info` drops control and bidi characters and caps

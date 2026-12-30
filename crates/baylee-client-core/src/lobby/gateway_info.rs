@@ -66,6 +66,11 @@ pub struct GatewayInfo {
     pub games_running: Option<u32>,
     /// Rooms waiting for players on this gateway, when reported.
     pub rooms_waiting: Option<u32>,
+    /// Whether it lets Baylee Central's accounts in (`auth_mode` `central` or
+    /// `mixed`), which is what ranked play goes by: a player with such an
+    /// account plays ranked from here. `false` on a gateway for guests only
+    /// and on one from before it said so.
+    pub ranked: bool,
 }
 
 /// Live lobby game counts from `GET /info` or `GET /health`.
@@ -104,6 +109,8 @@ struct Wire {
     impressum: Option<String>,
     #[serde(default)]
     games: Option<WireGames>,
+    #[serde(default)]
+    auth_mode: Option<String>,
 }
 
 impl GatewayInfo {
@@ -135,6 +142,7 @@ impl GatewayInfo {
             players_online,
             games_running,
             rooms_waiting,
+            ranked: matches!(wire.auth_mode.as_deref(), Some("central" | "mixed")),
         })
     }
 
@@ -309,6 +317,26 @@ impl Probe {
     }
 }
 
+/// How many bars a connection has at most.
+pub const BARS: u8 = 4;
+
+/// The bars of a gateway whose last answer took `millis`: from [`BARS`] for a
+/// quick one down to one.
+///
+/// What is timed is a whole question over a connection that may be new, so
+/// a name looked up and a handshake are in it. That is three or four times
+/// the way there and back, and the steps are set for it: a gateway in the
+/// same country keeps all its bars.
+#[must_use]
+pub const fn strength(millis: u32) -> u8 {
+    match millis {
+        0..=200 => BARS,
+        201..=450 => 3,
+        451..=900 => 2,
+        _ => 1,
+    }
+}
+
 /// Why a saved gateway is drawn with a warning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Warning {
@@ -415,6 +443,7 @@ mod tests {
             players_online: None,
             games_running: None,
             rooms_waiting: None,
+            ranked: false,
         })
     }
 

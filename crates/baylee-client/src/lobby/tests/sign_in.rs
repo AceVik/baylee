@@ -2,7 +2,6 @@
 
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
-use crate::shellkit::look::TAVERN;
 
 use super::super::front::{CommunityKind, FrontCard, FrontShade, Panel};
 
@@ -237,6 +236,7 @@ fn the_front_door_says_where_the_source_is() {
                     games_running: None,
                     rooms_waiting: None,
                     players_online: None,
+                    ranked: false,
                 }),
             );
         }
@@ -304,6 +304,7 @@ fn the_source_line_is_a_link_and_a_code_only_for_a_plain_address() {
                     games_running: None,
                     rooms_waiting: None,
                     players_online: None,
+                    ranked: false,
                 }),
             );
         }
@@ -351,6 +352,7 @@ fn the_about_sheet_links_the_gateways_impressum_only_when_it_is_a_plain_https_ad
             games_running: None,
             rooms_waiting: None,
             players_online: None,
+            ranked: false,
         })
     };
     let count = |app: &mut App| {
@@ -1121,12 +1123,7 @@ fn issue_187_saved_gateways_round_trip_without_selecting_one() {
     };
     let json = serde_json::to_string(&settings).unwrap();
     let restored = LobbyState::from_settings(serde_json::from_str(&json).unwrap());
-    // The same addresses, in the order a launch draws them: the saved uses'
-    // (`GatewayUses::order`; by address where none was used), not the order
-    // they were saved in.
-    let mut drawn = state.gateways.clone();
-    settings.gateway_uses.order(&mut drawn);
-    assert_eq!(restored.gateways, drawn);
+    assert_eq!(restored.gateways, state.gateways);
     assert!(!restored.gateway_selected);
 }
 
@@ -1190,6 +1187,7 @@ fn gateway_info(name: Option<&str>, version: &str, view: u32) -> Probe {
         players_online: None,
         games_running: None,
         rooms_waiting: None,
+        ranked: false,
     })
 }
 
@@ -1256,6 +1254,7 @@ fn the_save_button_waits_for_the_answer_the_mailbox_brings() {
         .push(Reply::Gateway {
             url: "https://new.example".into(),
             probe: gateway_info(Some("New Hall"), "0.1.0", baylee_view::VIEW_VERSION),
+            millis: Some(90),
         });
     app.update();
     assert_eq!(
@@ -1263,13 +1262,17 @@ fn the_save_button_waits_for_the_answer_the_mailbox_brings() {
         ["https://new.example"]
     );
     let pressable = presses(&mut app);
-    assert!(pressable.contains(&Press::Front(FrontPress::AddGateway)));
+    assert!(
+        pressable.contains(&Press::Front(FrontPress::AddPanel(true)))
+            && !pressable.contains(&Press::Front(FrontPress::AddGateway)),
+        "the panel has done its work and is shut"
+    );
     assert!(pressable.contains(&Press::Front(FrontPress::SelectGateway(0))));
     let drawn = labels(&mut app);
     assert!(drawn.iter().any(|l| l == "New Hall"), "the name leads");
     assert!(
-        drawn.iter().any(|l| l == "https://new.example"),
-        "and the address stays in sight under it"
+        !drawn.iter().any(|l| l == "https://new.example"),
+        "and the address is one point away, not on the card"
     );
 }
 
@@ -1310,7 +1313,7 @@ fn enter_in_the_gateway_address_saves_it_and_signs_nothing_in() {
 }
 
 #[test]
-fn empty_sign_in_and_gateway_add_focus_the_missing_field() {
+fn an_empty_sign_in_focuses_the_missing_field() {
     let mut app = headless();
     sized(&mut app, 1400.0);
     app.update();
@@ -1336,129 +1339,6 @@ fn empty_sign_in_and_gateway_add_focus_the_missing_field() {
         assert_eq!(state.lobby.focus(), Field::Password);
         assert!(state.lobby.typing_here());
     }
-
-    to_gateway_face(&mut app);
-    {
-        let mut state = app.world_mut().resource_mut::<LobbyState>();
-        state.lobby.set_field(Field::Gateway, "");
-        state.lobby.park_caret();
-    }
-    press(&mut app, Press::Front(FrontPress::AddGateway));
-    let state = app.world().resource::<LobbyState>();
-    assert_eq!(state.lobby.focus(), Field::Gateway);
-    assert!(state.lobby.typing_here());
-}
-
-#[test]
-fn a_gateway_whose_games_would_not_open_is_marked_and_says_why() {
-    let mut app = headless();
-    to_gateway_face(&mut app);
-    {
-        let mut state = app.world_mut().resource_mut::<LobbyState>();
-        state.gateways = vec![
-            "https://newer.example".into(),
-            "https://same.example".into(),
-            "https://older.example".into(),
-            "https://silent.example".into(),
-        ];
-        let newer = gateway_info(None, "9.9.9+build.7", baylee_view::VIEW_VERSION + 1);
-        let same = gateway_info(None, "0.1.0", baylee_view::VIEW_VERSION);
-        state.probes.insert("https://newer.example".into(), newer);
-        state.probes.insert("https://same.example".into(), same);
-        state
-            .probes
-            .insert("https://older.example".into(), Probe::Older);
-        state
-            .probes
-            .insert("https://silent.example".into(), Probe::Silent);
-    }
-    app.update();
-    // Incompatible and offline sections start folded by default; unfolding
-    // them reveals their rows and version marks.
-    for group in [
-        baylee_client_core::lobby::gateway_list::GatewayGroup::Incompatible,
-        baylee_client_core::lobby::gateway_list::GatewayGroup::Offline,
-    ] {
-        press(
-            &mut app,
-            Press::Front(FrontPress::ToggleGatewayGroup(group)),
-        );
-    }
-    app.update();
-    let mut query = app.world_mut().query::<(&Text, &TextColor)>();
-    let inks: Vec<(String, Color)> = query
-        .iter(app.world())
-        .map(|(text, colour)| (text.0.clone(), colour.0))
-        .collect();
-    let ink = |label: &str| inks.iter().find(|(text, _)| text == label).map(|i| i.1);
-    // The row says the release alone; the build is in its hint.
-    assert_eq!(ink("v9.9.9"), Some(palette::DANGER));
-    assert_eq!(ink("v0.1.0"), Some(TAVERN.ready));
-    assert_eq!(ink("v?"), Some(palette::ACTIVE));
-
-    let mut hints = app
-        .world_mut()
-        .query::<(Entity, &super::super::hint::HoverHint)>();
-    let said: Vec<(Entity, String)> = hints
-        .iter(app.world())
-        .map(|(entity, hint)| (entity, hint.0.clone()))
-        .collect();
-    assert!(
-        said.iter().any(|(_, s)| s == "9.9.9+build.7"),
-        "the version in full is one point away: {said:?}"
-    );
-    let dots = |phrase: Phrase| {
-        said.iter()
-            .filter(|(_, s)| s == phrase.text(Lang::En))
-            .count()
-    };
-    assert_eq!(dots(Phrase::GatewayAnswering), 3, "newer, same and older");
-    assert!(
-        dots(Phrase::GatewayNotAnswering) >= 1,
-        "the silent one's dot"
-    );
-
-    // The marks are the cells the warning glyph stands in.
-    let mut glyphs = app.world_mut().query::<(&Text, &ChildOf)>();
-    let cells: Vec<Entity> = glyphs
-        .iter(app.world())
-        .filter(|(text, _)| text.0 == super::super::gateway::WARNING_GLYPH.to_string())
-        .map(|(_, parent)| parent.parent())
-        .collect();
-    let marks: Vec<(Entity, String)> = said
-        .iter()
-        .filter(|(entity, _)| cells.contains(entity))
-        .cloned()
-        .collect();
-    assert_eq!(
-        marks.len(),
-        2,
-        "the newer and the older are marked; the compatible one is not, and the silent one \
-         says so with its dot alone: {marks:?}"
-    );
-    let newer = (baylee_view::VIEW_VERSION + 1).to_string();
-    let (mark, _) = marks
-        .iter()
-        .find(|(_, said)| said.contains(&newer))
-        .expect("the mismatch names the gateway's view version");
-
-    // Pointing at the mark draws its sentence; leaving takes it away. The
-    // sentence is the label the pointing added, not any label holding the
-    // number: the build line holds the commit id, and an id that happens to
-    // hold the same two digits failed "no label says it" with the hint gone.
-    let before = labels(&mut app);
-    let hit = bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
-    app.world_mut()
-        .write_message(aimed(*mark, crate::test_pointer::Over { hit: hit.clone() }));
-    app.update();
-    let sentence = labels(&mut app)
-        .into_iter()
-        .find(|l| l.contains(&newer) && !before.contains(l))
-        .expect("pointing at the mark drew a sentence naming the version");
-    app.world_mut()
-        .write_message(aimed(*mark, crate::test_pointer::Out { hit }));
-    app.update();
-    assert!(!labels(&mut app).contains(&sentence), "{sentence:?} stayed");
 }
 
 /// Each front door panel standing, with its scale across and whether it is
@@ -1643,7 +1523,7 @@ fn choosing_a_gateway_goes_into_it_and_back_comes_out_the_same_way() {
     app.world_mut().resource_mut::<LobbyState>().leave_gateway();
     frames_to_land(&mut app);
     assert_eq!(card_poses(&mut app), [(Panel::Gateway, 1.0, 1)]);
-    assert!(presses(&mut app).contains(&Press::Front(FrontPress::AddGateway)));
+    assert!(presses(&mut app).contains(&Press::Front(FrontPress::AddPanel(true))));
 }
 
 #[test]
@@ -1710,180 +1590,6 @@ fn under_reduce_motion_the_front_door_changes_panel_at_once() {
     press(&mut app, Press::Front(FrontPress::ToggleRegistering));
     app.update();
     assert_eq!(card_poses(&mut app), [(Panel::Create, 1.0, 1)]);
-}
-
-#[test]
-fn a_saved_gateway_leaves_the_list_only_once_the_player_says_so() {
-    let mut app = headless();
-    app.insert_resource(crate::settings::ClientSettings::default());
-    {
-        let mut state = app.world_mut().resource_mut::<LobbyState>();
-        state.gateways = vec!["https://a.example".into(), "https://b.example".into()];
-        state.uses.record("https://b.example");
-    }
-    to_gateway_face(&mut app);
-    assert_eq!(
-        app.world().resource::<LobbyState>().gateways,
-        ["https://b.example", "https://a.example"],
-        "the used one is drawn first"
-    );
-    let found = presses(&mut app);
-    assert!(
-        found.contains(&Press::Front(FrontPress::ForgetGateway(0)))
-            && found.contains(&Press::Front(FrontPress::ForgetGateway(1)))
-    );
-
-    press(&mut app, Press::Front(FrontPress::ForgetGateway(0)));
-    assert!(
-        labels(&mut app)
-            .iter()
-            .any(|l| l.contains("https://b.example")),
-        "the question names the gateway"
-    );
-    press(&mut app, Press::Shared(SharedPress::CancelDestructive));
-    assert_eq!(app.world().resource::<LobbyState>().gateways.len(), 2);
-
-    press(&mut app, Press::Front(FrontPress::ForgetGateway(0)));
-    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
-    assert_eq!(
-        app.world().resource::<LobbyState>().gateways,
-        ["https://a.example"]
-    );
-    let settings = app.world().resource::<crate::settings::ClientSettings>();
-    assert_eq!(
-        settings.gateways,
-        ["https://a.example"],
-        "and it stays gone"
-    );
-    assert_eq!(
-        settings.gateway_uses.of("https://b.example").count,
-        0,
-        "with what this device knew about it"
-    );
-}
-
-/// Presses one key that has no text of its own, and lets it land.
-fn key(app: &mut App, code: KeyCode, key: Key) {
-    app.world_mut()
-        .resource_mut::<Messages<KeyboardInput>>()
-        .write(pressed(code, key));
-    app.update();
-}
-
-#[test]
-fn the_arrows_walk_the_saved_gateways_and_enter_goes_into_one() {
-    let mut app = headless();
-    app.world_mut().resource_mut::<LobbyState>().gateways = vec![
-        "https://a.example".into(),
-        "https://b.example".into(),
-        "https://c.example".into(),
-    ];
-    to_gateway_face(&mut app);
-    let cursor = |app: &App| app.world().resource::<LobbyState>().gateway_cursor;
-    key(&mut app, KeyCode::ArrowDown, Key::ArrowDown);
-    assert_eq!(cursor(&app), Some(0), "down from nowhere is the first row");
-    for _ in 0..3 {
-        key(&mut app, KeyCode::ArrowDown, Key::ArrowDown);
-    }
-    assert_eq!(
-        cursor(&app),
-        Some(2),
-        "and the last row is as far as it goes"
-    );
-    key(&mut app, KeyCode::ArrowUp, Key::ArrowUp);
-    assert_eq!(cursor(&app), Some(1));
-
-    let lit = {
-        let mut rows = app.world_mut().query::<(&Press, &BorderColor)>();
-        rows.iter(app.world())
-            .filter(|(press, border)| {
-                matches!(press, Press::Front(FrontPress::SelectGateway(_)))
-                    && border.top == TAVERN.accent
-            })
-            .map(|(press, _)| *press)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        lit,
-        [Press::Front(FrontPress::SelectGateway(1))],
-        "the row the arrows are on"
-    );
-
-    key(&mut app, KeyCode::Enter, Key::Enter);
-    let state = app.world().resource::<LobbyState>();
-    assert!(state.lobby.gateway_chosen());
-    assert_eq!(state.gateway, "https://b.example");
-
-    settle(&mut app);
-    key(&mut app, KeyCode::Escape, Key::Escape);
-    assert!(
-        !app.world().resource::<LobbyState>().lobby.gateway_chosen(),
-        "Escape is the way back out"
-    );
-}
-
-#[test]
-fn a_long_list_of_gateways_scrolls_in_a_frame_that_keeps_its_height() {
-    /// The scrollbars on screen, and the height of the frame the list
-    /// stands in.
-    fn framed(app: &mut App, count: usize) -> (usize, Option<Val>) {
-        app.world_mut().resource_mut::<LobbyState>().gateways = (0..count)
-            .map(|n| format!("https://gw{n}.example"))
-            .collect();
-        to_gateway_face(app);
-        // The gateway list's bar; the page's own (shown only when the page
-        // runs over) is not this list's.
-        let bars = app
-            .world_mut()
-            .query_filtered::<&bevy::ui_widgets::Scrollbar, Without<super::super::scrollbars::OnlyWhenNeeded>>()
-            .iter(app.world())
-            .count();
-        let list = app
-            .world_mut()
-            .query::<(Entity, &Scrollable)>()
-            .iter(app.world())
-            .find(|(_, s)| s.0 == List::Gateways)
-            .map(|(entity, _)| entity)
-            .expect("the gateway list");
-        let world = app.world();
-        let frame = world
-            .get::<ChildOf>(list)
-            .and_then(|host| world.get::<ChildOf>(host.parent()))
-            .and_then(|frame| world.get::<Node>(frame.parent()))
-            .map(|node| node.height);
-        (bars, frame)
-    }
-    let mut app = headless();
-    let (bars, _) = framed(&mut app, super::super::gateway::ROWS_IN_SIGHT);
-    assert_eq!(bars, 0, "a list that fits does not scroll");
-    let (bars, eight) = framed(&mut app, 8);
-    assert_eq!(bars, 1);
-    let (_, twelve) = framed(&mut app, 12);
-    assert!(matches!(eight, Some(Val::Px(h)) if h > 0.0), "{eight:?}");
-    assert_eq!(eight, twelve, "more gateways do not make the panel taller");
-
-    // The row the arrows reach is scrolled into sight.
-    let offset = |app: &mut App| {
-        app.world_mut()
-            .query::<(&Scrollable, &ScrollPosition)>()
-            .iter(app.world())
-            .find(|(s, _)| s.0 == List::Gateways)
-            .map(|(_, at)| at.y)
-            .expect("the gateway list")
-    };
-    assert!(offset(&mut app) <= 0.0);
-    key(&mut app, KeyCode::ArrowUp, Key::ArrowUp);
-    assert_eq!(
-        app.world().resource::<LobbyState>().gateway_cursor,
-        Some(11)
-    );
-    let bottom = offset(&mut app);
-    assert!(bottom > 0.0, "the last row is brought into sight: {bottom}");
-    for _ in 0..11 {
-        key(&mut app, KeyCode::ArrowUp, Key::ArrowUp);
-    }
-    let top = offset(&mut app);
-    assert!(top.abs() < 0.5, "and the first: {top}");
 }
 
 /// The gateway's mirror serves only a session (#273), so card art comes from
@@ -2230,7 +1936,7 @@ fn login_cards_mist_plates_and_confirm_modals_use_single_quad_cut_glass() {
         .expect("gateway FrontCard");
     check_single_quad_glass(app.world(), gateway_card, 0.88, 0.96, "gateway FrontCard");
 
-    press(&mut app, Press::Front(FrontPress::ForgetGateway(0)));
+    super::gateways::by_menu(&mut app, super::super::gateway::GatewayPress::Forget, 0);
     // The modal, not the first surface that swallows a press on its own
     // ground: the front door's closed menus carry that press too, and are
     // opaque. A confirmation is the one such surface standing in a scrim.
@@ -2315,8 +2021,11 @@ fn front_field_prefix_icons_and_version_tag_exist_in_shipped_font_and_tint_on_fo
         lead_glyph::LOCK.to_string()
     );
 
-    app.world_mut().resource_mut::<LobbyState>().gateways = vec!["https://a.example".into()];
+    app.world_mut().resource_mut::<LobbyState>().gateways =
+        (0..6).map(|n| format!("https://{n}.example")).collect();
     to_gateway_face(&mut app);
+    press(&mut app, Press::Front(FrontPress::AddPanel(true)));
+    app.update();
     assert_eq!(
         lead_of(&mut app, Field::Gateway).0,
         lead_glyph::GLOBE.to_string()

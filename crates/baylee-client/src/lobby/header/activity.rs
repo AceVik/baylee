@@ -5,6 +5,7 @@ use super::{
     Weight, controls, kit_header, px_fixed, strips, surfaces, tokens,
 };
 use crate::hud::{glyph, icon_tf, tf, tf_bold};
+use crate::lobby::gateway::card::{self, Card};
 use crate::shellkit::{Role, glass};
 use baylee_client_kit::scroll::WheelScrolls;
 use bevy::prelude::*;
@@ -16,6 +17,16 @@ pub(in crate::lobby) fn reach(state: &LobbyState) -> Reach {
         Reach::Down
     } else {
         Reach::Up
+    }
+}
+
+impl LobbyState {
+    /// The open menu of the header already says that the gateway does not
+    /// answer: a toast over it would say it twice.
+    pub(crate) fn menu_says_it(&self) -> bool {
+        self.header_menu == Some(super::HeaderMenu::Gateway)
+            && reach(self) == Reach::Down
+            && self.lobby.status() == Phrase::GatewayUnreachable.text(self.lobby.lang())
     }
 }
 
@@ -109,10 +120,8 @@ pub(super) fn refresh(
     }
 }
 
-/// The real totals come from one snapshot. Do not mix a stale /info
-/// probe or a partial list of chairs into the online count.
-pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
-    let lang = kit.lang();
+/// The menu's panel, and the column in it that scrolls.
+fn sheet(commands: &mut Commands, kit: Kit) -> (Entity, Entity) {
     let phone = kit.m.frame == ShellFrame::Phone;
     let card = commands
         .spawn((
@@ -141,8 +150,8 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                max_height: Val::Vh(if phone { 51. } else { 63. }),
-                row_gap: kit.m.px(if phone { 5. } else { 8. }),
+                max_height: Val::Vh(if phone { 66. } else { 63. }),
+                row_gap: kit.m.px(if phone { 4. } else { 8. }),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
@@ -151,14 +160,73 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         ))
         .id();
     commands.entity(card).add_child(content);
-    let title = text(
+    (card, content)
+}
+
+/// One of the menu's buttons: an equal part of the row at its foot.
+fn act(commands: &mut Commands, foot: Entity, kit: Kit, sign: char, does: Phrase, on: HeaderPress) {
+    let button = controls::button_compact_wide(
         commands,
-        tf_bold(kit.fonts, kit.m.text),
-        name(state),
-        tokens::INK,
+        kit,
+        Some(sign),
+        does.text(kit.lang()),
+        Weight::Secondary,
+        Live::Yes,
+        Press::Header(on),
     );
+    let part = commands
+        .spawn((
+            Node {
+                flex_grow: 1.,
+                flex_basis: px_fixed(0.),
+                min_width: px_fixed(0.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(button)
+        .id();
+    commands.entity(foot).add_child(part);
+}
+
+/// The real totals come from one snapshot. Do not mix a stale /info
+/// probe or a partial list of chairs into the online count.
+pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
+    let lang = kit.lang();
+    let (card, content) = sheet(commands, kit);
+    let here = state
+        .displayed_gateways()
+        .iter()
+        .position(|url| *url == state.gateway)
+        .and_then(|at| Card::of(state, at));
+    let down = reach(state) == Reach::Down;
+    let title = match here {
+        Some(card) => {
+            let card = if down { card.lost() } else { card };
+            card::small(commands, kit, &card, None)
+        }
+        // Reached by a link and not saved here.
+        None => text(
+            commands,
+            tf_bold(kit.fonts, kit.m.text),
+            name(state),
+            tokens::INK,
+        ),
+    };
     commands.entity(content).add_child(title);
-    if reach(state) == Reach::Down {
+    // What the menu does stands side by side at its foot: the room is the
+    // cards'.
+    let foot = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                column_gap: kit.m.px(8.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    if down {
         let reconnecting = text(
             commands,
             tf(kit.fonts, kit.m.small),
@@ -166,16 +234,14 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
             tokens::DANGER,
         );
         commands.entity(content).add_child(reconnecting);
-        let retry = controls::button_compact(
+        act(
             commands,
+            foot,
             kit,
-            Some(glyph::UNDO),
-            Phrase::ShellRetryNow.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            Press::Header(HeaderPress::RetryNow),
+            glyph::UNDO,
+            Phrase::ShellRetryNow,
+            HeaderPress::RetryNow,
         );
-        commands.entity(card).add_child(retry);
     } else {
         let snapshot = Snapshot::new(state, true);
         totals(commands, content, kit, snapshot);
@@ -201,18 +267,43 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         commands.entity(content).add_child(sentence);
     }
     if state.central_ready() {
-        let switch = controls::button_compact(
+        others(commands, content, kit, state);
+        act(
             commands,
+            foot,
             kit,
-            Some('\u{f0ec}'),
-            Phrase::ShellSwitchGateway.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            Press::Header(HeaderPress::SwitchGateway),
+            '\u{f0ec}',
+            Phrase::ShellSwitchGateway,
+            HeaderPress::SwitchGateway,
         );
-        commands.entity(card).add_child(switch);
     }
+    commands.entity(card).add_child(foot);
     card
+}
+
+/// How many other gateways the menu names: whole cards in the room it has. All
+/// of them stand behind *Switch gateway*.
+const OTHERS: usize = 5;
+const OTHERS_ON_A_PHONE: usize = 3;
+
+/// The account's other gateways, a press away, the likeliest first.
+fn others(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState) {
+    let others: Vec<Card> = state
+        .gateway_cards()
+        .into_iter()
+        .filter_map(|at| Card::of(state, at))
+        .filter(|card| card.url() != state.gateway)
+        .take(if kit.m.frame == ShellFrame::Phone {
+            OTHERS_ON_A_PHONE
+        } else {
+            OTHERS
+        })
+        .collect();
+    for card in others {
+        let press = Press::Header(HeaderPress::ToGateway(card.at()));
+        let small = card::small(commands, kit, &card, Some(press));
+        commands.entity(parent).add_child(small);
+    }
 }
 
 fn opportunities(commands: &mut Commands, parent: Entity, kit: Kit, snapshot: Snapshot) {
@@ -249,17 +340,33 @@ fn diagnostics(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyS
         let address = text(commands, small.clone(), &state.gateway, tokens::MUTED);
         commands.entity(parent).add_child(address);
     }
-    let version = match state.probes.get(&state.gateway) {
-        Some(Probe::Known(info)) if !info.version.is_empty() => info.version.as_str(),
-        _ => "—",
+    let theirs = match state.probes.get(&state.gateway) {
+        Some(Probe::Known(info)) if !info.version.is_empty() => {
+            (info.short_version(), info.version.clone())
+        }
+        _ => ("—".to_owned(), "—".to_owned()),
     };
-    let builds = format!(
-        "{} {version}  ·  {} {}",
-        Phrase::GatewayServerVersion.text(lang),
-        Phrase::ShellThisClient.text(lang),
-        baylee_build::short()
+    // The numbers, and pointed at the whole of what a report needs.
+    let line = |theirs: &str, ours: &str| {
+        format!(
+            "{} {theirs}  ·  {} {ours}",
+            Phrase::GatewayServerVersion.text(lang),
+            Phrase::ShellThisClient.text(lang),
+        )
+    };
+    let versions = text(
+        commands,
+        small,
+        line(theirs.0.trim_start_matches('v'), baylee_build::VERSION),
+        tokens::MUTED,
     );
-    let versions = text(commands, small, builds, tokens::MUTED);
+    commands.entity(versions).insert((
+        Pickable {
+            should_block_lower: false,
+            is_hoverable: true,
+        },
+        super::super::hint::HoverHint(line(&theirs.1, baylee_build::short())),
+    ));
     commands.entity(parent).add_child(versions);
 }
 

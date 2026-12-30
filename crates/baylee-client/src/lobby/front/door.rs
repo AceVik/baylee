@@ -401,14 +401,14 @@ pub(crate) fn animate_front_logo(
 
 /// How a [`link`] reads.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Look {
+pub(in crate::lobby) enum Look {
     /// An address or a door to more text: underlined.
     Underlined,
 }
 
 /// A word on a mist plate a press reaches: a ghost button in the kit's hit
 /// area.
-pub(super) fn link(
+pub(in crate::lobby) fn link(
     commands: &mut Commands,
     kit: Kit,
     text: &str,
@@ -622,6 +622,13 @@ pub(in crate::lobby) fn header_controls(
     );
     if let Some(test) = crate::testversion::badge(commands, kit, lang) {
         commands.entity(cluster).add_child(test);
+    } else if kit.m.frame == Frame::Phone {
+        // The left pane is cut to these four. Broken by a fraction of a point,
+        // the way out stood behind the links of the row below.
+        commands
+            .entity(cluster)
+            .entry::<Node>()
+            .and_modify(|mut node| node.flex_wrap = FlexWrap::NoWrap);
     }
     let lang_btn = lang_dropdown(commands, state, kit, table);
     let settings = header_icon_btn(
@@ -893,6 +900,15 @@ pub(super) fn one_line(commands: &mut Commands, state: &LobbyState, kit: Kit) ->
     commands
         .entity(row)
         .insert(Glass::bare(tokens::RADIUS_CONTROL));
+    if kit.m.frame == Frame::Phone {
+        // A phone is wide enough for the line, and the panel above it counts
+        // on one row: a plate exactly as wide as its words broke them in two
+        // by the last fraction of a point.
+        commands
+            .entity(row)
+            .entry::<Node>()
+            .and_modify(|mut node| node.flex_wrap = FlexWrap::NoWrap);
+    }
     let notice = super::links::hyperlink(
         commands,
         kit,
