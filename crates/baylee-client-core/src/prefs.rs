@@ -2385,7 +2385,7 @@ mod tests {
     /// what they are bound to, and that the settings list names them.
     #[test]
     fn the_chat_actions_are_listed_grouped_and_bound_as_the_design_says() {
-        assert_eq!(Action::ALL.len(), 59);
+        assert_eq!(Action::ALL.len(), 60);
         let chat = [
             Action::ChatCommand,
             Action::ChatReply,
