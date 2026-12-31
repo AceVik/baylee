@@ -256,6 +256,10 @@ fn the_wish_leaves_a_page_early() {
     open(&mut app, false);
     pass(&mut app, 1.0);
     assert_eq!(count::<Wish>(&mut app), 1);
+    // A page that is opened now takes it along.
+    open(&mut app, true);
+    pass_by(&mut app, 0.3, 1.0 / 60.0);
+    assert_eq!(count::<Wish>(&mut app), 0);
 }
 
 #[test]

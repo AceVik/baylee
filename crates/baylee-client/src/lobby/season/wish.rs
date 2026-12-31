@@ -31,6 +31,10 @@ const OVER_PAGES: GlobalZIndex = GlobalZIndex(900);
 /// covers, and how long it takes to go or to come back.
 const ON_A_PAGE: (f32, f32) = (6.0, 1.2);
 
+/// How long it takes to go where a page is opened later than that: it leaves
+/// with what it stood over.
+const WITH_A_PAGE: f32 = 0.22;
+
 /// How far its glow reaches, and its dark line, in heights of a letter.
 const GLOW: f32 = 0.42;
 const LINE: f32 = 0.055;
@@ -135,7 +139,8 @@ fn wish(
     // A dialog is read and answered: nothing of the wish is drawn over one,
     // from its first moment, and one that opens under it sends it away.
     let dialog = scrims.iter().any(|scrim| scrim.get());
-    let step = time.delta_secs() / ON_A_PAGE.1;
+    let turned = page && at.is_some_and(|at| at > ON_A_PAGE.0 + ON_A_PAGE.1);
+    let step = time.delta_secs() / if turned { WITH_A_PAGE } else { ON_A_PAGE.1 };
     *leaves = match at {
         None => 0.0,
         Some(_) if dialog && stands <= 0.0 => 1.0,

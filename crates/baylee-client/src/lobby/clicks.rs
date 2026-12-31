@@ -340,7 +340,10 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         mailbox,
         settings,
     } = cx;
-    state.taken = state.taken.wrapping_add(1);
+    // Counted without marking the lobby: a press that changes nothing rebuilds
+    // nothing.
+    let quiet = state.bypass_change_detection();
+    quiet.taken = quiet.taken.wrapping_add(1);
     {
         let press = &press;
         // The sign-in from baylee.app holds the screen above everything:
