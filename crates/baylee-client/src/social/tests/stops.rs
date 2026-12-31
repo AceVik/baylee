@@ -126,6 +126,65 @@ fn older(rig: &Rig) -> usize {
 }
 
 #[test]
+fn command_tab_visits_the_unread_person_and_keeps_the_table_draft() {
+    for modifier in [KeyCode::ControlLeft, KeyCode::SuperLeft] {
+        let mut rig = writing();
+        rig.composer_says("table draft");
+        rig.bob_says("whisper");
+        rig.frames(4);
+        key(&mut rig, KeyCode::Tab, &Key::Tab, Some(modifier));
+        assert_eq!(ui(&rig).view, super::pane::view(ChatTab::Private));
+        assert!(rig.machine().composer().text().is_empty());
+        super::table_chat::press(&mut rig, &ChatPress::Tab(ChatView::Fixed(ChatTab::Table)));
+        assert_eq!(rig.machine().composer().text(), "table draft");
+    }
+}
+
+#[test]
+fn up_recalls_a_refusal_only_in_its_own_empty_box() {
+    use baylee_client_core::social::Effect;
+    use baylee_protocol::social::{Down, Up, Why};
+    let mut rig = writing();
+    super::table_chat::press(&mut rig, &ChatPress::Tab(ChatView::Fixed(ChatTab::Global)));
+    rig.composer_says("let me try again");
+    {
+        let mut host = rig.app.world_mut().resource_mut::<SocialHost>();
+        let m = host.machine.as_mut().unwrap();
+        let now = crate::social::now_ms();
+        let mut rng = super::OsEntropy;
+        let req = m
+            .act(Intent::Submit, now, &mut rng)
+            .iter()
+            .find_map(|e| match e {
+                Effect::Up(Up::Global { req, .. }) => Some(*req),
+                _ => None,
+            })
+            .expect("sent a lobby line");
+        let _ = m.on_frame(
+            Down::Refused {
+                req: Some(req),
+                why: Why::NotMember,
+                missing: Vec::new(),
+                extra: Vec::new(),
+                message: None,
+            },
+            now,
+            &mut rng,
+        );
+        // A later line in ordinary history must not win over the refusal.
+        m.composer_mut().typed("later");
+        m.composer_mut().sent();
+    }
+    assert!(rig.machine().composer().text().is_empty());
+    key(&mut rig, KeyCode::ArrowUp, &Key::ArrowUp, None);
+    assert_eq!(rig.machine().composer().text(), "let me try again");
+    super::table_chat::press(&mut rig, &ChatPress::Tab(ChatView::Fixed(ChatTab::Table)));
+    rig.composer_says("");
+    key(&mut rig, KeyCode::ArrowUp, &Key::ArrowUp, None);
+    assert_ne!(rig.machine().composer().text(), "let me try again");
+}
+
+#[test]
 fn the_cursor_comes_when_it_is_asked_for_and_goes_a_step_at_a_time() {
     let mut rig = writing();
     let world = rig.app.world_mut();
@@ -140,9 +199,7 @@ fn the_cursor_comes_when_it_is_asked_for_and_goes_a_step_at_a_time() {
         walked.push(at(&rig));
     }
     let shown = rig.ui().view.clone();
-    let place = rig
-        .machine()
-        .views(&shown, true)
+    let place = crate::social::window::rail_order(rig.machine(), &shown, true)
         .iter()
         .position(|view| *view == shown)
         .and_then(|at| u16::try_from(at).ok())
@@ -265,9 +322,8 @@ fn a_persons_tab_is_picked_and_closed_by_the_keyboard() {
     );
 }
 
-/// With more people than the row has room for, all of them stand in the list
-/// behind the button at its end: picked there by the keyboard and by the
-/// pointer, on a phone held sideways as on a desk.
+/// The rail scrolls, and the menu at its foot still lists every conversation
+/// for the keyboard and pointer, on a phone held sideways as on a desk.
 #[test]
 fn many_people_are_picked_from_the_list_of_all_conversations() {
     for width in [844.0, 1280.0] {

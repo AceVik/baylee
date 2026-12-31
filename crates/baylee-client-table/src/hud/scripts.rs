@@ -40,6 +40,12 @@ fn name_faces(chars: impl Iterator<Item = char>, own: Option<Lang>) -> [bool; NA
     needed
 }
 
+const RTL: &str = "fonts/DejaVuSans.ttf";
+
+fn needs_rtl_face(text: &str) -> bool {
+    text.chars().any(|c| matches!(u32::from(c), 0x590..=0x6ff | 0x750..=0x77f | 0xfb1d..=0xfdff | 0xfe70..=0xfefc))
+}
+
 const EMOJI: &str = "fonts/NotoEmoji.ttf";
 
 /// Whether `text` holds a character only [`EMOJI`] draws. The interface's own
@@ -66,6 +72,7 @@ pub(crate) struct Fallbacks {
     current: Option<(Lang, Handle<Font>)>,
     names: [Option<Handle<Font>>; NAMES.len()],
     emoji: Option<Handle<Font>>,
+    rtl: Option<Handle<Font>>,
 }
 
 impl Fallbacks {
@@ -107,6 +114,17 @@ impl Fallbacks {
                 families.iter().flatten().copied(),
             );
         }
+        if let Some(family) = self
+            .rtl
+            .as_ref()
+            .and_then(|face| assets.get(face))
+            .and_then(|face| cx.collection.family_id(&face.alias))
+        {
+            for script in [*b"Arab", *b"Hebr"] {
+                cx.collection
+                    .set_fallbacks(Script::from_bytes(script), [family].into_iter());
+            }
+        }
         let emoji = (self.emoji.as_ref())
             .and_then(|face| assets.get(face))
             .and_then(|face| cx.collection.family_id(&face.alias));
@@ -138,6 +156,7 @@ pub(crate) fn speak(app: &mut App, lang: Lang) {
         current: face(lang).map(|path| (lang, read(path))),
         names: default(),
         emoji: Some(read(EMOJI)),
+        rtl: Some(read(RTL)),
     };
     app.update();
     app.world_mut()
@@ -179,6 +198,12 @@ pub(crate) fn register(
     let before = fonts.current.as_ref().map(|(lang, _)| *lang);
     if settings.is_changed() || fonts.picker.is_none() {
         fonts.select(&server, Lang::of(&settings.lang));
+    }
+    if fonts.rtl.is_none()
+        && (texts.iter().any(|text| needs_rtl_face(text))
+            || spans.iter().any(|span| needs_rtl_face(span)))
+    {
+        fonts.rtl = Some(server.load(RTL));
     }
     if fonts.emoji.is_none()
         && (texts.iter().any(|text| has_emoji(text)) || spans.iter().any(|span| has_emoji(span)))
@@ -310,6 +335,38 @@ mod tests {
     }
 
     #[test]
+    fn right_to_left_names_have_ink_in_a_latin_locale() {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        speak(&mut app, Lang::De);
+        for text in ["ليلى", "נינה"] {
+            assert!(needs_rtl_face(text));
+            let label = app
+                .world_mut()
+                .spawn((
+                    Text::new(text),
+                    TextFont::from(fonts.bold.clone()),
+                    TextLayout::no_wrap(),
+                ))
+                .id();
+            app.update();
+            app.update();
+            let laid = app
+                .world()
+                .get::<bevy::text::TextLayoutInfo>(label)
+                .unwrap();
+            assert!(
+                laid.glyphs
+                    .iter()
+                    .filter(|g| g.atlas_info.rect.width() > 0.)
+                    .count()
+                    >= 3,
+                "{text}"
+            );
+        }
+        assert!(!needs_rtl_face("夜明け Нина"));
+    }
+
+    #[test]
     fn picker_fonts_cover_all_local_names_before_selection() {
         let data = PICKER.map(bytes);
         let faces = data
@@ -338,6 +395,7 @@ mod tests {
                 current: Some((Lang::ZhHans, add(face(Lang::ZhHans).unwrap()))),
                 names: default(),
                 emoji: None,
+                rtl: None,
             }
         };
         app.update();

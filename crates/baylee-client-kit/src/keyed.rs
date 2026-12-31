@@ -60,6 +60,12 @@ pub fn sync<K: Eq + Hash, R, T>(
             slot.insert(row);
         }
     }
+    // A full page loses its first row on every append. Leaving already
+    // detaches the old rows. Avoid reparenting every survivor in that case.
+    if !list.rows.is_empty() {
+        let gone: bevy::ecs::entity::EntityHashSet = list.rows.values().map(|r| r.0).collect();
+        list.order.retain(|e| !gone.contains(e));
+    }
     for (_, (entity, state)) in list.rows.drain() {
         leave(commands, entity, state);
     }
@@ -109,6 +115,15 @@ mod tests {
         let first = world.get::<Children>(parent).unwrap()[0];
         let expected = (second, (3, child));
         assert_eq!(paint(&mut world, &[(1, 1), (2, 3), (3, 4)]), expected);
+        world.clear_trackers();
+        assert_eq!(paint(&mut world, &[(2, 3), (3, 4), (4, 5)]), expected);
+        assert!(
+            !world
+                .entity(second)
+                .get_ref::<ChildOf>()
+                .unwrap()
+                .is_changed()
+        );
         assert_eq!(paint(&mut world, &[(3, 4), (2, 3), (2, 5)]), expected);
         assert!(world.get_entity(first).is_err());
         assert_eq!(world.get::<ChildOf>(child).unwrap().parent(), second);

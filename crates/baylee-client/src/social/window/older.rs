@@ -185,38 +185,58 @@ fn delete_button(
 ) -> Entity {
     let armed = ui.older_armed.as_ref() == Some(&what);
     let one = what.is_some();
-    let press = ChatPress::Older(OlderPress::Delete(what));
-    if armed {
-        let inks = Inks {
-            ink: palette::DANGER,
-            ..*inks
-        };
-        return head::text_button(
-            commands,
-            fonts,
-            ChatPhrase::DeleteForGood.text(lang),
-            press,
-            &inks,
-        );
-    }
+    let button = head::text_button(
+        commands,
+        fonts,
+        "",
+        ChatPress::Older(OlderPress::Delete(what)),
+        inks,
+    );
     if one {
-        icon_button(
-            commands,
-            fonts,
-            glyph::TRASH,
-            press,
-            ChatPhrase::DeleteTableChat.text(lang),
-            inks.soft,
-        )
-    } else {
-        head::text_button(
-            commands,
-            fonts,
-            ChatPhrase::DeleteTableChats.text(lang),
-            press,
-            inks,
-        )
+        commands.entity(button).insert(super::super::hint_bundle(
+            ChatPhrase::DeleteTableChat.text(lang).to_owned(),
+        ));
     }
+    confirm(commands, button, fonts, lang, inks, one, armed);
+    button
+}
+
+/// Arming a delete changes the label in the same button. In particular
+/// keyboard focus stays on that button until the second press or Escape.
+pub(super) fn confirm(
+    c: &mut Commands,
+    button: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    inks: &Inks,
+    one: bool,
+    armed: bool,
+) {
+    let (label, font, colour) = if armed {
+        (
+            ChatPhrase::DeleteForGood.text(lang).to_string(),
+            tf(fonts, z(11.5)),
+            palette::DANGER,
+        )
+    } else if one {
+        (glyph::TRASH.to_string(), icon_tf(fonts, z(11.)), inks.soft)
+    } else {
+        (
+            ChatPhrase::DeleteTableChats.text(lang).to_string(),
+            tf(fonts, z(11.5)),
+            inks.ink,
+        )
+    };
+    c.queue(move |world: &mut World| {
+        if let Some(&e) = world
+            .get::<Children>(button)
+            .and_then(|children| children.first())
+        {
+            world
+                .entity_mut(e)
+                .insert((Text::new(label), font, TextColor(colour)));
+        }
+    });
 }
 
 fn icon_button(
@@ -255,15 +275,7 @@ fn icon_button(
 
 /// The list's rows: how long the chats are kept and where, then one row a
 /// table.
-pub(super) fn list_rows(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    lang: Lang,
-    machine: &Social,
-    ui: &ChatUi,
-    tables: &[OlderTable],
-    inks: &Inks,
-) -> Vec<Entity> {
+fn details(machine: &Social, tables: &[OlderTable], lang: Lang) -> Vec<String> {
     let days = machine.prefs().history_days;
     let kept = if tables.is_empty() {
         ChatPhrase::NoOlderTables.text(lang).to_owned()
@@ -274,80 +286,7 @@ pub(super) fn list_rows(
     };
     let here = (!tables.is_empty() && machine.older_tables_stay_here())
         .then(|| ChatPhrase::OlderTablesStayHere.text(lang).to_owned());
-    let mut kids: Vec<Entity> = [Some(kept), here]
-        .into_iter()
-        .flatten()
-        .map(|line| {
-            commands
-                .spawn((
-                    Text::new(line),
-                    tf_italic(fonts, z(inks.pt - 1.0)),
-                    TextColor(inks.soft),
-                    Node {
-                        margin: UiRect::vertical(zpx(4.0)),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id()
-        })
-        .collect();
-    for (at, table) in tables.iter().enumerate() {
-        let words = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    flex_grow: 1.0,
-                    min_width: zpx(0.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-                children![
-                    (
-                        Text::new(people(table, lang)),
-                        tf_bold(fonts, z(inks.pt)),
-                        TextColor(inks.ink),
-                        Pickable::IGNORE,
-                    ),
-                    (
-                        Text::new(about(table, lang)),
-                        tf(fonts, z(inks.pt - 1.5)),
-                        TextColor(inks.soft),
-                        Pickable::IGNORE,
-                    ),
-                ],
-            ))
-            .id();
-        let delete = delete_button(commands, fonts, lang, ui, Some(table.game.clone()), inks);
-        // The row's bin is `Delete` on the row: one stop a table, not two.
-        let row = commands
-            .spawn((
-                UiButton,
-                ChatPress::Older(OlderPress::Open(table.game.clone())),
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: zpx(8.0),
-                    flex_shrink: 0.0,
-                    min_height: least(),
-                    padding: UiRect::axes(zpx(8.0), zpx(5.0)),
-                    margin: UiRect::bottom(zpx(2.0)),
-                    border_radius: BorderRadius::all(Val::Px(
-                        crate::shellkit::tokens::RADIUS_CONTROL,
-                    )),
-                    ..default()
-                },
-                BackgroundColor(inks.accent.with_alpha(0.05)),
-                Feel::tinting_to(inks.accent.with_alpha(0.05), inks.accent.with_alpha(0.13)),
-            ))
-            .add_children(&[words, delete])
-            .id();
-        if let Some(walks) = stops::row(at) {
-            commands.entity(row).insert(walks);
-        }
-        kids.push(row);
-    }
-    kids
+    [Some(kept), here].into_iter().flatten().collect()
 }
 
 /// One row of the list of all conversations: its tab, and what was said last.
@@ -379,114 +318,245 @@ pub(super) fn talks(machine: &Social, ui: &ChatUi, query: &str, lang: Lang) -> V
 
 /// The list's rows: who it is with, what was said last and what is unread. A
 /// person's has the cross that closes it.
-pub(super) fn talk_rows(
+#[derive(Clone, Hash, PartialEq, Eq)]
+pub(super) enum PageKey {
+    Detail(usize),
+    Table(String),
+    View(ChatView),
+}
+
+struct Item<'a> {
+    key: PageKey,
+    tab: Option<&'a head::Tab>,
+    title: String,
+    sub: String,
+    at: usize,
+    armed: bool,
+    count: (u32, bool),
+}
+
+pub(super) struct Painted {
+    title: (Entity, String),
+    sub: (Entity, String),
+    at: usize,
+    delete: Option<Entity>,
+    armed: bool,
+    count: (u32, bool),
+    badge: Option<Entity>,
+}
+
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+pub(super) fn sync(
     commands: &mut Commands,
+    parent: Entity,
+    rows: &mut keyed::List<PageKey, Painted>,
     fonts: &UiFonts,
     lang: Lang,
-    shown: &ChatView,
+    m: &Social,
+    ui: &ChatUi,
+    tables: &[OlderTable],
     talks: &[Talk],
     inks: &Inks,
-) -> Vec<Entity> {
-    let mut kids = Vec::new();
-    for (at, Talk { tab, last }) in talks.iter().enumerate() {
-        let (mark, accent) = head::channel(tab.view.tab(), inks);
-        let face = if let Some(face) = &tab.face {
-            crate::shellkit::avatar::disc(commands, fonts, face, z(24.0))
-        } else {
-            commands
+) {
+    let mut items = Vec::new();
+    if ui.older == Some(Older::List) {
+        for (at, title) in details(m, tables, lang).into_iter().enumerate() {
+            items.push(Item {
+                key: PageKey::Detail(at),
+                tab: None,
+                title,
+                sub: String::new(),
+                at,
+                armed: false,
+                count: (0, false),
+            });
+        }
+        for (at, t) in tables.iter().enumerate() {
+            items.push(Item {
+                key: PageKey::Table(t.game.clone()),
+                tab: None,
+                title: people(t, lang),
+                sub: about(t, lang),
+                at,
+                armed: ui.older_armed.as_ref() == Some(&Some(t.game.clone())),
+                count: (0, false),
+            });
+        }
+    } else {
+        for (at, Talk { tab, last }) in talks.iter().enumerate() {
+            items.push(Item {
+                key: PageKey::View(tab.view.clone()),
+                tab: Some(tab),
+                title: tab.name.clone(),
+                sub: last.clone().unwrap_or_default(),
+                at,
+                armed: false,
+                count: (tab.unread, tab.urgent),
+            });
+        }
+    }
+    keyed::sync(
+        commands,
+        parent,
+        rows,
+        items.into_iter().map(|item| (item.key.clone(), item)),
+        |c, item| {
+            let action = match &item.key {
+                PageKey::View(view) => Some(ChatPress::Tab(view.clone())),
+                PageKey::Table(game) => Some(ChatPress::Older(OlderPress::Open(game.clone()))),
+                PageKey::Detail(_) => None,
+            };
+            let row = c
+                .spawn(Node {
+                    align_items: AlignItems::Center,
+                    flex_shrink: 0.,
+                    column_gap: zpx(8.),
+                    padding: UiRect::axes(zpx(8.), zpx(5.)),
+                    margin: UiRect::bottom(zpx(2.)),
+                    border_radius: BorderRadius::all(zpx(8.)),
+                    ..default()
+                })
+                .id();
+            let main = action.is_some();
+            if let Some(press) = action {
+                let bg =
+                    inks.accent
+                        .with_alpha(if item.tab.is_some_and(|tab| tab.view == ui.view) {
+                            0.12
+                        } else {
+                            0.05
+                        });
+                c.entity(row).insert((
+                    UiButton,
+                    press,
+                    BackgroundColor(bg),
+                    Feel::tinting_to(bg, inks.accent.with_alpha(0.16)),
+                ));
+                if let Some(stop) = stops::row(item.at) {
+                    c.entity(row).insert(stop);
+                }
+            }
+            if let Some(tab) = item.tab {
+                let face = rail::face(c, fonts, tab, inks, 32.);
+                if let Some(name) = &tab.face {
+                    rows::person_link(c, row, name, false, true);
+                }
+                c.entity(row).add_child(face);
+            }
+            let title = c
                 .spawn((
-                    Text::new(mark.to_string()),
-                    icon_tf(fonts, z(13.0)),
-                    TextColor(accent),
-                    TextLayout::justify(Justify::Center),
+                    Text::new(&item.title),
+                    if main {
+                        tf_bold(fonts, z(inks.pt))
+                    } else {
+                        tf_italic(fonts, z(inks.pt - 1.))
+                    },
+                    TextColor(if main { inks.ink } else { inks.soft }),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            let sub = c
+                .spawn((
+                    Text::new(&item.sub),
+                    tf(fonts, z(inks.pt - 1.5)),
+                    TextColor(inks.soft),
+                    TextLayout::no_wrap(),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            display(c, sub, !item.sub.is_empty());
+            let words = c
+                .spawn((
                     Node {
-                        width: zpx(24.0),
-                        flex_shrink: 0.0,
+                        flex_direction: FlexDirection::Column,
+                        min_width: px(0),
+                        flex_grow: 1.,
+                        overflow: Overflow::clip(),
                         ..default()
                     },
                     Pickable::IGNORE,
                 ))
-                .id()
-        };
-        let one_line = || Node {
-            min_width: zpx(0.0),
-            overflow: Overflow::clip(),
-            ..default()
-        };
-        let words = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    flex_grow: 1.0,
-                    min_width: zpx(0.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-                children![(
-                    Text::new(tab.name.clone()),
-                    tf_bold(fonts, z(inks.pt)),
-                    TextColor(if tab.view == *shown { accent } else { inks.ink }),
-                    TextLayout::no_wrap(),
-                    one_line(),
-                    Pickable::IGNORE,
-                )],
-            ))
-            .id();
-        if let Some(last) = last {
-            let last = commands
-                .spawn((
-                    Text::new(last.clone()),
-                    tf(fonts, z(inks.pt - 1.5)),
-                    TextColor(inks.soft),
-                    TextLayout::no_wrap(),
-                    one_line(),
-                    Pickable::IGNORE,
-                ))
+                .add_children(&[title, sub])
                 .id();
-            commands.entity(words).add_child(last);
-        }
-        let ground = inks
-            .accent
-            .with_alpha(if tab.view == *shown { 0.12 } else { 0.05 });
-        let row = commands
-            .spawn((
-                UiButton,
-                ChatPress::Tab(tab.view.clone()),
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: zpx(8.0),
-                    flex_shrink: 0.0,
-                    min_height: fpx(36.0),
-                    padding: UiRect::axes(zpx(8.0), zpx(4.0)),
-                    margin: UiRect::bottom(zpx(2.0)),
-                    border_radius: BorderRadius::all(Val::Px(
-                        crate::shellkit::tokens::RADIUS_CONTROL,
-                    )),
-                    ..default()
+            c.entity(row).add_child(words);
+            let mut delete = None;
+            let mut badge = None;
+            if let PageKey::Table(game) = &item.key {
+                let bin = delete_button(c, fonts, lang, ui, Some(game.clone()), inks);
+                c.entity(row).add_child(bin);
+                delete = Some(bin);
+            }
+            if let Some(tab) = item.tab {
+                let pill = head::count_pill(c, fonts, tab.unread, tab.urgent, inks);
+                display(c, pill, tab.unread > 0);
+                c.entity(row).add_child(pill);
+                badge = Some(pill);
+                if let Some(x) = head::cross(c, fonts, lang, &tab.view, inks) {
+                    c.entity(row).add_child(x);
+                }
+            }
+            (
+                row,
+                Painted {
+                    title: (title, item.title.clone()),
+                    sub: (sub, item.sub.clone()),
+                    at: item.at,
+                    delete,
+                    armed: item.armed,
+                    count: item.count,
+                    badge,
                 },
-                BackgroundColor(ground),
-                Feel::tinting_to(ground, inks.accent.with_alpha(0.16)),
-            ))
-            .add_children(&[face, words])
-            .id();
-        if let Some(handle) = &tab.face {
-            crate::social::card::link(commands, row, handle, false);
-        }
-        if tab.unread > 0 {
-            let pill = head::count_pill(commands, fonts, tab.unread, tab.urgent, inks);
-            commands.entity(row).add_child(pill);
-        }
-        // The cross is `Delete` on the row: one stop a conversation, not two.
-        if let Some(cross) = head::cross(commands, fonts, lang, &tab.view, inks) {
-            commands.entity(row).add_child(cross);
-        }
-        if let Some(walks) = stops::row(at) {
-            commands.entity(row).insert(walks);
-        }
-        kids.push(row);
-    }
-    kids
+            )
+        },
+        |c, row, old, item| {
+            if old.at != item.at
+                && let Some(stop) = stops::row(item.at)
+            {
+                c.entity(row).insert(stop);
+                old.at = item.at;
+            }
+            if old.title.1 != item.title {
+                c.entity(old.title.0).insert(Text::new(&item.title));
+                old.title.1.clone_from(&item.title);
+            }
+            if old.sub.1 != item.sub {
+                c.entity(old.sub.0).insert(Text::new(&item.sub));
+                display(c, old.sub.0, !item.sub.is_empty());
+                old.sub.1.clone_from(&item.sub);
+            }
+            if old.armed != item.armed
+                && let Some(bin) = old.delete
+            {
+                confirm(c, bin, fonts, lang, inks, true, item.armed);
+                old.armed = item.armed;
+            }
+            if old.count != item.count
+                && let Some(badge) = old.badge
+            {
+                old.count = item.count;
+                let (n, urgent) = item.count;
+                display(c, badge, n > 0);
+                c.entity(badge).insert(BackgroundColor(if urgent {
+                    rows::WHISPER_INK
+                } else {
+                    inks.accent
+                }));
+                c.queue(move |world: &mut World| {
+                    if let Some(&label) = world.get::<Children>(badge).and_then(|kids| kids.first())
+                    {
+                        world.entity_mut(label).insert(Text::new(if n > 99 {
+                            String::from("99+")
+                        } else {
+                            n.to_string()
+                        }));
+                    }
+                });
+            }
+        },
+        |c, row, _| {
+            c.entity(row).try_despawn();
+        },
+    );
 }
 
 /// The tables the list shows for what is searched.

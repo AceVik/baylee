@@ -374,6 +374,13 @@ struct Hit<'w, 's, R: Source> {
     source: ResMut<'w, R>,
 }
 
+/// Byte at a pointer in a laid out block, including wrapped lines and
+/// variable-width glyphs. The point is relative to the start of the ink.
+#[must_use]
+pub fn byte_at(block: &ComputedTextBlock, point: Vec2) -> usize {
+    Cursor::from_point(block.buffer(), point.x, point.y).index()
+}
+
 impl<R: Source> Hit<'_, '_, R> {
     fn place(&mut self, entity: Entity, position: Vec2, extend: bool, count: u8) {
         if self.source.frozen() {
@@ -399,7 +406,7 @@ impl<R: Source> Hit<'_, '_, R> {
             }
             3.. => (text.text().len(), Some(0)),
             _ => {
-                let cursor = Cursor::from_point(layout, p.x, p.y).index();
+                let cursor = byte_at(block, p);
                 let anchor = extend.then(|| anchor(text));
                 (cursor, anchor)
             }

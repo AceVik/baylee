@@ -44,3 +44,5 @@ CheckDeviceMissing = O chat não conhece este computador. Saia e entre de novo.
 CheckAsksYou = Aguarda sua resposta sobre a nova chave: escreva algo e a conversa perguntará.
 CheckKeysBroken = As chaves de chat deste computador não funcionam. Saia e entre de novo.
 UnopenedAhead = Uma mensagem de { $player } ainda não pode ser mostrada: a data dela está no futuro. Verifique o relógio deste computador.
+StartConversation = Iniciar uma conversa
+NewMessagesBelow = Novas mensagens

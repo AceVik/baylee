@@ -91,6 +91,14 @@ family names. None uses the [reserved name “Source”](https://github.com/goog
 colour and under the same licence (`OFL-NotoEmoji.txt`), draws the emoji players
 write; it is read when the first one is to be drawn.
 The fonts cover client text and add no card imagery, logos or game symbols.
+
+### Names in Arabic and Hebrew
+
+The client uses unmodified [DejaVu Sans](https://dejavu-fonts.github.io/)
+for Arabic and Hebrew names and messages. The Bitstream Vera and Arev
+licences permit redistribution with the copyright, trademark and permission
+notices in `assets/fonts/licenses/DejaVu.txt`. The DejaVu changes
+are in the public domain. The font supplies no game symbols or artwork.
 The [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy)
 notice, free access and runtime handling of Scryfall images remain unchanged.
 

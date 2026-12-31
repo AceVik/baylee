@@ -102,7 +102,10 @@ impl Card {
             } else {
                 commands
                     .entity(parts.said)
-                    .remove::<crate::shellkit::avatar::PersonLink>()
+                    .remove::<(
+                        crate::shellkit::avatar::PersonLink,
+                        crate::lobby::ranked_profile::table::Preview,
+                    )>()
                     .insert(Pickable::IGNORE);
             }
         }

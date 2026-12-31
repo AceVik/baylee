@@ -496,6 +496,7 @@ fn only_my_visible_messages_show_a_send_status_and_the_clipboard_omits_it() {
                 timestamps: false,
             },
             None,
+            default(),
         );
         app.world_mut().flush();
         let mut q = app
@@ -611,7 +612,7 @@ fn a_whisper_between_two_others_has_no_prefix() {
 /// The fixed tabs that stand.
 fn fixed(social: &Social, in_game: bool) -> Vec<ChatTab> {
     let lobby = ChatView::Fixed(ChatTab::Global);
-    let views = social.views(&lobby, in_game);
+    let views = window::rail_order(social, &lobby, in_game);
     assert!(views.iter().all(|view| view.own().is_none()), "{views:?}");
     views.iter().map(ChatView::tab).collect()
 }
@@ -623,9 +624,9 @@ fn a_seated_member_in_a_game_sees_every_fixed_tab_in_order() {
         [
             ChatTab::All,
             ChatTab::Global,
-            ChatTab::Log,
             ChatTab::Table,
             ChatTab::Team,
+            ChatTab::Log,
         ]
     );
 }
@@ -690,18 +691,9 @@ fn every_tab_has_its_own_name_in_both_languages() {
 }
 
 #[test]
-fn the_lobby_panel_is_thirty_eight_percent_of_the_window() {
-    assert!((window::lobby_panel_height(1000.0) - 380.0).abs() < 1e-3);
-    assert!((window::lobby_panel_height(1200.0) - 456.0).abs() < 1e-3);
-}
-
-#[test]
-fn the_lobby_panel_never_shrinks_below_320_or_grows_past_520() {
-    for h in [0.0, 300.0, 600.0, 842.0] {
-        assert!((window::lobby_panel_height(h) - 320.0).abs() < 1e-3, "{h}");
-    }
-    for h in [1369.0, 2000.0, 10_000.0] {
-        assert!((window::lobby_panel_height(h) - 520.0).abs() < 1e-3, "{h}");
+fn the_default_height_stays_the_same_before_clamping_to_the_screen() {
+    for h in [300., 600., 842., 1000., 1200., 2000.] {
+        assert!((window::lobby_panel_height(h) - 440.).abs() < 1e-3);
     }
 }
 
@@ -2052,7 +2044,7 @@ mod pane {
             .world()
             .get::<Arrive>(new)
             .expect("still arriving")
-            .0;
+            .progress;
         assert!(arrive > 0.0 && arrive < 1.0, "arrive is {arrive}");
         let Val::Px(down) = rig
             .app
@@ -2083,8 +2075,86 @@ mod pane {
         assert_eq!(rig.rows()[..2], before[..], "and the old rows still stand");
     }
 
-    /// With `reduce_motion` the arriving row is at its place on the next
-    /// update and the component is gone.
+    #[test]
+    fn arrival_ink_and_rise_share_a_clock_at_twenty_frames_a_second() {
+        let mut rig = Rig::new(false);
+        rig.bob_says("first");
+        rig.open(ChatTab::Private);
+        rig.frames(30);
+        rig.app
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                50,
+            )));
+        rig.bob_says("second");
+        rig.frames(1);
+        let row = rig.rows()[1].0;
+        let world = rig.app.world_mut();
+        let ink = world
+            .query::<(Entity, &TextSpan)>()
+            .iter(world)
+            .find_map(|(e, span)| (span.0 == "second").then_some(e))
+            .expect("message");
+        for ms in [0., 50., 100., 150., 200.] {
+            let world = rig.app.world();
+            let transform = world.get::<UiTransform>(row).expect("row");
+            let Val::Px(y) = transform.translation.y else {
+                panic!("logical offset")
+            };
+            let remaining = (1.0_f32 - ms / 180.).max(0.).powi(3);
+            assert!((y - 8. * remaining).abs() < 0.001);
+            let alpha = world.get::<TextColor>(ink).expect("colour").0.alpha();
+            assert!(
+                (alpha - (1. - remaining)).abs() < 0.01,
+                "{alpha} at {ms} ms"
+            );
+            rig.frames(1);
+        }
+    }
+
+    /// One update from receipt through the command flush with a full chat.
+    #[test]
+    #[ignore = "measure in a release build"]
+    fn chat_s7_release() {
+        let mut rig = Rig::new(false);
+        for i in 0..200 {
+            rig.bob_says(&format!("message {i}"));
+        }
+        rig.open(ChatTab::Private);
+        rig.frames(30);
+        assert_eq!(rig.rows().len(), 200);
+        // Pair each arrival with a settled update of the same 200 rows.
+        // Include the deferred commands in both and report both wall times.
+        let mut arrivals = Vec::new();
+        let mut quiet = Vec::new();
+        let mut costs = Vec::new();
+        for i in 0..32 {
+            let start = std::time::Instant::now();
+            rig.frames(1);
+            let base = start.elapsed();
+            rig.bob_says(&format!("new {i}"));
+            let start = std::time::Instant::now();
+            rig.frames(1);
+            let elapsed = start.elapsed();
+            arrivals.push(elapsed);
+            quiet.push(base);
+            costs.push(elapsed.saturating_sub(base));
+            assert_eq!(rig.rows().len(), 200);
+            rig.frames(12);
+        }
+        for (what, times) in [
+            ("settled", &mut quiet),
+            ("arrival", &mut arrivals),
+            ("new line", &mut costs),
+        ] {
+            times.sort_unstable();
+            eprintln!(
+                "200 rows, 32 updates with command flush, {what}. Median {:?}, p95 {:?}, slowest {:?}",
+                times[16], times[30], times[31]
+            );
+        }
+        assert!(costs[16] < std::time::Duration::from_millis(1));
+    }
+
     #[test]
     fn with_reduced_motion_a_row_arrives_in_one_update() {
         let mut rig = Rig::new(true);
@@ -2095,11 +2165,9 @@ mod pane {
         rig.frames(1);
         let new = rig.rows()[1].0;
         assert!(
-            rig.app.world().get::<Arrive>(new).is_some(),
-            "it was marked"
+            rig.app.world().get::<Arrive>(new).is_none(),
+            "a reduced-motion row never starts to rise"
         );
-        rig.frames(1);
-        assert!(rig.app.world().get::<Arrive>(new).is_none(), "and let go");
         assert_eq!(
             rig.app
                 .world()
@@ -2237,8 +2305,8 @@ mod pane {
             3,
             "the list holds the three rows and the divider"
         );
-        assert_eq!(list.len(), 4);
-        assert_eq!(at, 1, "after the read line");
+        assert_eq!(list.len(), 5);
+        assert_eq!(at, 2, "after the read line");
         assert_eq!(list[at + 1], rows[1].0, "right before the first unread row");
         assert_eq!(rows[1].1, ids[1]);
 
@@ -2247,8 +2315,8 @@ mod pane {
         rig.bob_says("new3");
         rig.frames(3);
         let after = rig.list();
-        assert_eq!(after.len(), 5);
-        assert_eq!(after[..4], before[..], "the rows and the divider stand");
+        assert_eq!(after.len(), 6);
+        assert_eq!(after[..5], before[..], "the rows and the divider stand");
         assert_eq!(rig.dividers(), dividers, "one divider, the same one");
         assert_eq!(
             rig.ui().marker.as_ref().map(|(_, k)| k.id.clone()),
@@ -2298,9 +2366,9 @@ mod pane {
         assert_eq!(dividers.len(), 1);
         let list = rig.list();
         let rows = rig.rows();
-        assert_eq!(list.len(), 4, "three rows and the divider");
-        assert_eq!(list[1], dividers[0], "after the read line");
-        assert_eq!(list[2], rows[1].0, "right before the first unread row");
+        assert_eq!(list.len(), 5, "three rows, day and unread divider");
+        assert_eq!(list[2], dividers[0], "after the read line");
+        assert_eq!(list[3], rows[1].0, "right before the first unread row");
     }
 
     /// Shutting the window with the header's chat button must leave the
@@ -2431,7 +2499,7 @@ mod pane {
     /// line shows on a tab that has a conversation and not on one that has
     /// none.
     #[test]
-    fn the_note_line_is_the_only_lock_press_and_shows_with_a_conversation() {
+    fn the_lock_lives_in_the_header_and_only_trouble_shows_a_strip() {
         let mut rig = Rig::new(true);
         rig.bob_says("hi");
         rig.open(ChatTab::Private);
@@ -2445,12 +2513,8 @@ mod pane {
             .collect();
         assert_eq!(locks.len(), 1, "exactly one Lock press");
         let note = rig.part(Part::Note);
-        assert_eq!(locks[0], note, "and it is the note line");
         let head = rig.part(Part::Head);
-        assert!(
-            !rig.below(head).contains(&locks[0]),
-            "the head holds no lock"
-        );
+        assert!(rig.below(head).contains(&locks[0]));
         let presses: Vec<ChatPress> = rig
             .below(head)
             .into_iter()
@@ -2460,11 +2524,11 @@ mod pane {
             presses.contains(&ChatPress::Close),
             "the head has its tools"
         );
-        assert!(!presses.contains(&ChatPress::Lock));
+        assert!(presses.contains(&ChatPress::Lock));
         assert_eq!(
             rig.app.world().get::<Node>(note).expect("node").display,
-            Display::Flex,
-            "the line shows on a tab with a conversation"
+            Display::None,
+            "healthy chat needs no warning"
         );
         rig.ui().view = view(ChatTab::Global);
         rig.frames(3);
@@ -2825,7 +2889,7 @@ mod lane {
         let Val::Px(tall) = rig.app.world().get::<Node>(root).unwrap().height else {
             panic!("an open window has a height");
         };
-        assert_eq!(where_is(&rig, lane).1, Val::Px(tall + 16.0));
+        assert_eq!(where_is(&rig, lane).1, Val::Px(tall + 12.0 + 16.0));
 
         rig.ui().minimised = true;
         rig.frames(3);
@@ -3093,6 +3157,7 @@ mod badge {
 mod notices;
 mod older;
 mod presses;
+mod retention;
 mod room;
 mod stops;
 mod table_chat;

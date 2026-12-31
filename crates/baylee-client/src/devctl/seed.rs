@@ -47,6 +47,8 @@ struct Seed {
     lines: usize,
     /// A short, linked conversation in an offline, memory-only social session.
     chat_preview: bool,
+    /// A multilingual conversation and its participants, for the offline chat plates.
+    chat_album: bool,
     /// What the gateway's administration says, as if a list had just brought
     /// it: so many seconds to a maintenance, with a note and a line to the
     /// table beside it.
@@ -275,6 +277,7 @@ pub(super) fn open_the_book(
 struct SeededTable {
     names: Vec<String>,
     watching: bool,
+    teams: bool,
 }
 
 impl SeededTable {
@@ -283,7 +286,7 @@ impl SeededTable {
         let seat = |seat: usize, handle: String| RosterSeat {
             seat: u8::try_from(seat).unwrap_or(u8::MAX),
             handle,
-            team: None,
+            team: self.teams.then_some(if seat < 2 { 1 } else { 2 }),
             guest: false,
         };
         TableContext {
@@ -298,7 +301,7 @@ impl SeededTable {
                 )
                 .collect(),
             me_seat: (!self.watching).then_some(0),
-            my_team: None,
+            my_team: self.teams.then_some(1),
             watching: self.watching,
             format: None,
         }
@@ -430,7 +433,7 @@ pub(super) fn answer(
         return "{\"error\":\"gateways are laid out only where nobody is signed in\"}".to_owned();
     }
     let mut social = 0;
-    if seed.chat_preview
+    if (seed.chat_preview || seed.chat_album)
         && !(lobby.as_deref().is_some_and(|lobby| lobby.lobby.offline())
             && host.as_deref().is_some_and(|host| {
                 host.machine()
@@ -443,6 +446,7 @@ pub(super) fn answer(
         || seed.lines > 0
         || !seed.said.is_empty()
         || seed.chat_preview
+        || seed.chat_album
         || seed.table.is_some()
         || !seed.arrivals.is_empty()
     {
@@ -462,7 +466,7 @@ pub(super) fn answer(
         };
         social = seed_the_machine(machine, &seed);
         if let Some(table) = &seed.table {
-            let table = table.context("Seeded#0001");
+            let table = table.context(&machine.me().handle);
             let _ = machine.on_table(Some(table.clone()));
             host.staged_table = Some(table);
         }
@@ -491,37 +495,36 @@ pub(super) fn answer(
     } else {
         0
     };
-    let portraits = if seed.portraits.is_empty() {
-        0
-    } else {
-        let Some(work) = pictures else {
-            return "{\"error\":\"no pictures\"}".to_string();
-        };
-        match lay_portraits(&seed, work) {
-            Ok(laid) => laid,
-            Err(why) => return format!("{{\"error\":\"{why}\"}}"),
-        }
+    let portraits = match seed_portraits(&seed, pictures) {
+        Ok(count) => count,
+        Err(error) => return serde_json::json!({"error":error}).to_string(),
     };
     format!(
         "{{\"ok\":true,\"frames\":{social},\"stack\":{stack},\"away\":{away},\"portraits\":{portraits}}}"
     )
 }
 
-fn lay_portraits(seed: &Seed, work: &mut Pictures) -> Result<usize, String> {
-    let wanted: Vec<(u32, crate::portraits::Seeded)> = seed
+fn seed_portraits(seed: &Seed, pictures: Option<&mut Pictures>) -> Result<usize, String> {
+    if !seed.chat_album && seed.portraits.is_empty() {
+        return Ok(0);
+    }
+    let work = pictures.ok_or("no pictures")?;
+    if seed.chat_album {
+        return chat::portraits(work);
+    }
+    let wanted: Vec<_> = seed
         .portraits
         .iter()
         .filter_map(|(tag, kind)| Some((baylee_client_core::portrait::tag_of(tag)?, seeded(kind)?)))
         .collect();
     if seed.contacts_preview {
-        wanted.iter().try_fold(0, |total, portrait| {
+        return wanted.iter().try_fold(0, |total, portrait| {
             let png = preview_portrait(portrait.0);
             crate::portraits::seed(work, std::slice::from_ref(portrait), &png, MOVING)
                 .map(|n| total + n)
-        })
-    } else {
-        crate::portraits::seed(work, &wanted, &still(), MOVING)
+        });
     }
+    crate::portraits::seed(work, &wanted, &still(), MOVING)
 }
 
 /// What an administration says to its players, `left` seconds before a
@@ -619,7 +622,7 @@ fn still() -> Vec<u8> {
 fn me_person(machine: &Social) -> Person {
     Person {
         tag: machine.me().tag.clone(),
-        handle: "Seeded#0001".to_owned(),
+        handle: machine.me().handle.clone(),
         guest: false,
     }
 }
@@ -634,7 +637,9 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
     // Ids never repeat across requests, or the machine drops a repeat.
     for arrival in &seed.arrivals {
         let from = seated(machine, &arrival.kind).unwrap_or_else(|| {
-            if seed.chat_preview {
+            if seed.chat_album {
+                chat::cast(0).person
+            } else if seed.chat_preview {
                 machine.person("1000")
             } else {
                 seed.contact(arrival.author.min(5)).person
@@ -678,10 +683,13 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
             "group" => Conv::Group {
                 id: GROUP_ID.to_owned(),
             },
-            "team" => Conv::Team {
-                game: "seed".to_owned(),
-                team: 1,
-            },
+            "team" => machine
+                .table()
+                .and_then(TableContext::team_conv)
+                .unwrap_or_else(|| Conv::Team {
+                    game: "seed".to_owned(),
+                    team: 1,
+                }),
             "table" => {
                 let Some(conv) = machine.table().and_then(TableContext::table_conv) else {
                     continue;
@@ -705,7 +713,9 @@ fn file_the_arrivals(host: &mut SocialHost, seed: &Seed) {
 
 /// Who a line of `kind` `table` comes from: the first other chair.
 fn seated(machine: &Social, kind: &str) -> Option<Person> {
-    let table = machine.table().filter(|_| kind == "table")?;
+    let table = machine
+        .table()
+        .filter(|_| matches!(kind, "table" | "team"))?;
     let seat = table.people(&machine.me().tag).next()?;
     Some(Person {
         tag: seat.tag()?.to_owned(),
@@ -715,6 +725,9 @@ fn seated(machine: &Social, kind: &str) -> Option<Person> {
 }
 
 fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
+    if seed.chat_album {
+        return chat::album(machine);
+    }
     let mut frames = Vec::with_capacity(seed.lines + 1);
     let me = if seed.me.is_empty() {
         "Seeded"

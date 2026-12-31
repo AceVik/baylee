@@ -3,6 +3,54 @@
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
 
+/// Long press still opens the row menu. A deliberate horizontal pull
+/// replies without stealing a list scroll.
+pub(super) fn swipe(
+    ends: Option<MessageReader<bevy::picking::events::PointerDragEnd>>,
+    parents: Query<&ChildOf>,
+    lines: Query<&rows::ChatRow>,
+    mut host: ResMut<SocialHost>,
+    mut ui: ResMut<ChatUi>,
+) {
+    let Some(mut ends) = ends else {
+        return;
+    };
+    for end in ends.read() {
+        let d = end.distance.abs();
+        if !end.pointer.id.is_touch()
+            || d.x < 48.
+            || d.x < 2. * d.y
+            || ui.older.is_some()
+            || !ui.shown()
+        {
+            continue;
+        }
+        let Some(row) = std::iter::once(end.entity)
+            .chain(parents.iter_ancestors(end.entity))
+            .find_map(|e| lines.get(e).ok())
+        else {
+            continue;
+        };
+        if host
+            .machine()
+            .and_then(|m| m.conversation(&row.key.conv))
+            .and_then(|conv| conv.line(&row.key.id))
+            .is_some_and(|l| !l.hidden && l.body().is_some())
+        {
+            reply(&mut host, &mut ui, row.key.clone());
+            break;
+        }
+    }
+}
+
+fn reply(host: &mut SocialHost, ui: &mut ChatUi, key: baylee_client_core::social::LineKey) {
+    host.act(Intent::Quote(key));
+    ui.history_find = None;
+    ui.typing = true;
+    ui.field = Field::Composer;
+    ui.follow = true;
+}
+
 /// The window's presses.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one arm per control, read top to bottom
 pub(super) fn presses(
@@ -17,6 +65,9 @@ pub(super) fn presses(
     let mut clicked: Vec<ChatPress> = clicks.read();
     let by_key = keyed.read().filter(|activated| activated.by_key);
     clicked.extend(by_key.filter_map(|activated| stops.get(activated.entity).ok().cloned()));
+    if clicked.is_empty() {
+        return;
+    }
     clicked.dedup();
     let ui = &mut *ui;
     for press in clicked {
@@ -25,6 +76,9 @@ pub(super) fn presses(
             ChatPress::Share | ChatPress::ShareNext(_) | ChatPress::ShareConfirm
         ) {
             ui.share = None;
+        }
+        if press != ChatPress::Start {
+            ui.chip_menu = false;
         }
         let walked = ui.walking;
         // What the cursor does not walk to is not the cursor's.
@@ -35,6 +89,25 @@ pub(super) fn presses(
             ui.older_armed = None;
         }
         match press {
+            ChatPress::Start => ui.chip_menu = !ui.chip_menu,
+            ChatPress::NewGroup => {
+                ui.entry = Some((super::super::Entry::NewGroup, default()));
+                ui.typing = true;
+                ui.field = Field::Entry;
+            }
+            ChatPress::FindPerson => {
+                ui.drawer = true;
+                ui.typing = true;
+                ui.field = Field::Find;
+            }
+            ChatPress::Reply(key) => reply(&mut host, ui, key),
+            ChatPress::Copy(key) => {
+                host.copy = host.machine().and_then(|m| {
+                    let line = m.conversation(&key.conv)?.line(&key.id)?;
+                    (!line.hidden && line.body().is_some())
+                        .then(|| rows::plain_text(m, &key.conv, line))
+                });
+            }
             ChatPress::Share => {
                 if ui.share.take().is_none()
                     && let (Some(machine), Some(lobby)) = (host.machine(), lobby.as_deref())
@@ -69,7 +142,7 @@ pub(super) fn presses(
             }
             ChatPress::CloseTab(conv) => close_view(&mut host, ui, conv),
             ChatPress::Compact => ui.compact = !ui.compact,
-            ChatPress::Search => {
+            ChatPress::Search | ChatPress::DismissSearch => {
                 if ui.history_find.take().is_none() {
                     ui.search_all = false;
                     ui.history_find = Some(default());

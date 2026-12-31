@@ -49,6 +49,15 @@ pub(crate) fn target_label(machine: &Social, target: &Target, lang: Lang) -> (St
     }
 }
 
+/// Both lower rows share this height. The top rule adds one more unit.
+pub(super) fn row_height() -> Val {
+    zpx(if super::super::zoom::a_sheet() {
+        43.
+    } else {
+        55.
+    })
+}
+
 /// Mount the chrome only when a new conversation, locale or access mode requires it.
 #[allow(clippy::too_many_lines)]
 fn mount(
@@ -63,8 +72,8 @@ fn mount(
     let (chip_text, chip_ink, _) = target_label(machine, c.target(), lang);
     // On a phone the line is a text field's height, and what stands in it
     // lies inside its border.
-    let field_high = field_high();
-    let control = field_high.map_or_else(|| finger(27.0), |high| high - 2.0);
+    let phone = super::super::zoom::a_sheet();
+    let control = 40.;
     let chip = commands
         .spawn((
             UiButton,
@@ -77,7 +86,7 @@ fn mount(
                 overflow: Overflow::clip(),
                 column_gap: zpx(4.0),
                 padding: UiRect::axes(zpx(7.0), zpx(2.0)),
-                height: zpx(control),
+                height: zpx(32.),
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
                 flex_shrink: 0.0,
                 ..default()
@@ -125,13 +134,9 @@ fn mount(
         .spawn((Node {
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
-            column_gap: zpx(6.0),
-            padding: if field_high.is_some() {
-                UiRect::axes(zpx(5.0), zpx(3.0))
-            } else {
-                UiRect::axes(zpx(8.0), zpx(5.0))
-            },
-            min_height: zpx(if field_high.is_some() { 0.0 } else { 38.0 }),
+            column_gap: zpx(8.),
+            padding: UiRect::horizontal(zpx(if phone { 4. } else { 8. })),
+            min_height: row_height(),
             ..default()
         },))
         .id();
@@ -140,11 +145,12 @@ fn mount(
             Node {
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
-                min_height: zpx(field_high.unwrap_or(28.0)),
+                min_height: zpx(40.),
+                max_height: zpx(inks.pt * crate::hud::UI_SCALE * 6. + 12.),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: zpx(4.0),
-                padding: UiRect::axes(zpx(4.0), zpx(if field_high.is_some() { 0.0 } else { 2.0 })),
+                padding: UiRect::ZERO,
                 border: UiRect::all(zpx(1.0)),
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
                 overflow: Overflow::clip(),
@@ -192,7 +198,9 @@ fn mount(
             Node {
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
-                padding: UiRect::new(zpx(0.0), zpx(4.0), rim(inks.pt, 3.0), rim(inks.pt, 3.0)),
+                padding: UiRect::axes(zpx(4.), zpx(4.)),
+                width: percent(100),
+                flex_shrink: 0.,
                 ..default()
             },
         ))
@@ -208,7 +216,7 @@ fn mount(
         .spawn((
             UiButton,
             Node {
-                width: zpx(control + 4.0),
+                width: zpx(control),
                 height: zpx(control),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -219,16 +227,20 @@ fn mount(
         ))
         .add_child(icon)
         .id();
-    let light = commands
-        .spawn(crate::social::glass::layer(
-            inks.hour,
-            crate::social::glass::Glass::Field,
-            Val::Px(crate::shellkit::tokens::RADIUS_CONTROL),
+    let viewport = commands
+        .spawn((
+            Node {
+                flex_grow: 1.,
+                min_width: px(0),
+                max_height: zpx(inks.pt * crate::hud::UI_SCALE * 6. + 8.),
+                overflow: Overflow::scroll_y(),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            ScrollPosition::default(),
         ))
+        .add_child(field)
         .id();
-    commands
-        .entity(frame)
-        .add_children(&[chip, sep, field, send, light]);
     if !machine.me().guest {
         let add = commands
             .spawn((
@@ -254,10 +266,16 @@ fn mount(
                 )],
             ))
             .id();
-        commands.entity(frame).insert_child(3, add);
+        commands.entity(frame).add_child(add);
     }
+    commands
+        .entity(frame)
+        .add_children(&[chip, sep, viewport, send]);
     commands.entity(row).add_child(frame);
-    (row, Some(mounted::Editor::new(frame, field, send, icon)))
+    (
+        row,
+        Some(mounted::Editor::new(frame, field, send, icon, chip, sep)),
+    )
 }
 
 fn suggestions(
@@ -270,10 +288,14 @@ fn suggestions(
     let pop = commands
         .spawn((
             ChatSurface,
+            crate::hud::Scrolls,
+            ScrollPosition::default(),
             Pickable::default(),
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Percent(100.0),
+                max_height: Val::Vh(44.),
+                overflow: Overflow::scroll_y(),
                 left: zpx(10.0),
                 width: zpx(320.0),
                 max_width: Val::Percent(93.0),
@@ -284,7 +306,7 @@ fn suggestions(
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_PANEL)),
                 ..default()
             },
-            BackgroundColor(Color::NONE),
+            BackgroundColor(inks.ground.with_alpha(1.0)),
             crate::shellkit::glass::ground_of(
                 inks.hour.look(),
                 crate::shellkit::glass::Density::Solid,
@@ -301,7 +323,9 @@ fn suggestions(
                 UiButton,
                 ChatPress::Suggestion((*label).to_owned()),
                 Node {
-                    min_height: least(),
+                    height: zpx(40.),
+                    flex_shrink: 0.,
+                    overflow: Overflow::clip(),
                     align_items: AlignItems::Center,
                     padding: UiRect::axes(zpx(8.0), zpx(3.0)),
                     border_radius: BorderRadius::all(Val::Px(
@@ -311,7 +335,8 @@ fn suggestions(
                 },
                 BackgroundColor(if lit { inks.lit } else { Color::NONE }),
                 children![(
-                    Text::new(format!("{}{label}", if lit { "\u{25b8} " } else { "  " })),
+                    Text::new(*label),
+                    TextLayout::no_wrap(),
                     tf(fonts, z(12.0)),
                     TextColor(if lit { inks.ink } else { inks.soft }),
                     Pickable::IGNORE,
@@ -350,13 +375,59 @@ pub(super) fn across(rel: &bevy::ui::RelativeCursorPosition) -> f32 {
     rel.normalized.map_or(0.0, |p| (p.x + 0.5).clamp(0.0, 1.0))
 }
 
+#[derive(Component)]
+pub(super) struct CaretSection(Option<u32>);
+
+/// Only a changed layout or a new caret can change the visible five lines.
+#[allow(clippy::type_complexity)]
+pub(super) fn reveal_caret(
+    fields: Query<
+        (&CaretSection, &bevy::text::TextLayoutInfo, &ChildOf),
+        Or<(Changed<CaretSection>, Changed<bevy::text::TextLayoutInfo>)>,
+    >,
+    mut frames: Query<(&ComputedNode, &mut ScrollPosition)>,
+) {
+    for (caret, layout, parent) in &fields {
+        let Ok((area, mut scroll)) = frames.get_mut(parent.parent()) else {
+            continue;
+        };
+        let scale = area.inverse_scale_factor();
+        let height = area.size().y;
+        let end = (area.content_size().y - height).max(0.);
+        let y = if let Some(glyph) = layout
+            .glyphs
+            .iter()
+            .find(|g| Some(g.section_index) == caret.0)
+        {
+            let margin = (height * 0.5).min(16. / scale);
+            (scroll.y / scale).clamp(
+                glyph.position.y + margin - height,
+                glyph.position.y - margin,
+            )
+        } else {
+            scroll.y / scale
+        };
+        let next = y.clamp(0., end) * scale;
+        if (next - scroll.y).abs() > 0.01 {
+            scroll.y = next;
+        }
+    }
+}
+
 /// Places the caret or extends the selection when clicking and dragging inside the composer box.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[allow(clippy::type_complexity)]
 pub(super) fn composer_cursor_drag(
     buttons: Option<Res<ButtonInput<MouseButton>>>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
-    boxes: Query<(&bevy::ui::RelativeCursorPosition, &ComputedNode), With<ComposerTextBox>>,
+    boxes: Query<
+        (
+            &bevy::ui::RelativeCursorPosition,
+            &ComputedNode,
+            &bevy::text::ComputedTextBlock,
+        ),
+        With<ComposerTextBox>,
+    >,
     mut anchor: Local<Option<usize>>,
 ) {
     let Some(buttons) = buttons else {
@@ -366,22 +437,21 @@ pub(super) fn composer_cursor_drag(
         *anchor = None;
         return;
     }
-    let Ok((rel, computed)) = boxes.single() else {
+    let Ok((rel, computed, block)) = boxes.single() else {
         *anchor = None;
         return;
     };
     let Some(machine) = host.machine.as_mut() else {
         return;
     };
-    let width = (computed.size().x * computed.inverse_scale_factor()).max(1.0);
-    let x = across(rel) * width;
-    let char_w = (z(TABLE_INKS.pt) * 0.52).max(1.0);
-    let char_idx = (x / char_w).round() as usize;
-    let text = machine.composer().text();
-    let byte = text
-        .char_indices()
-        .nth(char_idx)
-        .map_or(text.len(), |(b, _)| b);
+    let point = Vec2::new(across(rel), rel.normalized.map_or(0., |p| p.y + 0.5)) * computed.size()
+        - computed.padding().min_inset;
+    let at = crate::shellkit::entry::byte_at(block, point);
+    let buffer = machine.composer().buffer();
+    let caret = ui.typing && ui.field == Field::Composer && buffer.selection().is_none();
+    // The painted vertical stroke is a separate one-byte span.
+    let index = at.saturating_sub(usize::from(caret && at > buffer.cursor()));
+    let byte = machine.composer().text().floor_char_boundary(index);
     if buttons.just_pressed(MouseButton::Left) && rel.cursor_over() {
         ui.typing = true;
         ui.field = Field::Composer;

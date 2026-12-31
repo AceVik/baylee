@@ -64,9 +64,23 @@ pub(crate) fn select(host: &mut SocialHost, ui: &mut ChatUi, view: ChatView) {
 
 /// Shows the next tab one can write in, or the one before it.
 pub(crate) fn select_next(host: &mut SocialHost, ui: &mut ChatUi, forward: bool) {
-    let next = host
-        .machine()
-        .and_then(|machine| machine.next_view(&ui.view, ui.at_table, forward));
+    let next = host.machine().and_then(|machine| {
+        let mut views = rail_order(machine, &ui.view, ui.at_table);
+        if !forward {
+            views.reverse();
+        }
+        let start = views
+            .iter()
+            .position(|v| v == &ui.view)
+            .map_or(0, |i| i + 1);
+        views
+            .iter()
+            .cycle()
+            .skip(start)
+            .take(views.len())
+            .find(|v| **v != ui.view && machine.view_conv(v).is_some())
+            .cloned()
+    });
     if let Some(next) = next {
         select(host, ui, next);
     }
@@ -82,7 +96,7 @@ pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
 pub(crate) fn close_view(host: &mut SocialHost, ui: &mut ChatUi, conv: ConvId) {
     let gone = ChatView::With(conv.clone());
     let next = host.machine().filter(|_| ui.view == gone).map(|machine| {
-        let views = machine.views(&ui.view, ui.at_table);
+        let views = rail_order(machine, &ui.view, ui.at_table);
         let at = views.iter().position(|view| *view == gone).unwrap_or(0);
         let beside = |view: Option<&ChatView>| view.filter(|v| v.is_person()).cloned();
         beside(views.get(at + 1))

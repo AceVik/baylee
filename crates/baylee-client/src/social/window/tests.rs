@@ -57,23 +57,25 @@ fn the_first_tab_press_after_opening_with_a_focused_composer_works_on_mouse_and_
             person(1),
             group("Cube Pod"),
         ];
-        let style = head::Style::new(
-            560.,
-            Frame::Lobby,
-            false,
-            &tabs,
-            &tabs[1].view,
-            &TabFilter::standard(ChatTab::Private),
-            (false, false),
-        );
-        let controls = head::head_parts(
-            &mut app.world_mut().commands(),
-            &UiFonts::default(),
-            Lang::De,
-            &tabs,
-            &tabs[1].view,
-            &style,
-        );
+        let controls = tabs
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| {
+                rail::spawn(
+                    &mut app.world_mut().commands(),
+                    &UiFonts::default(),
+                    Lang::De,
+                    &LOBBY_INKS,
+                    &rail::Place {
+                        tab,
+                        index,
+                        selected: index == 1,
+                        presence: None,
+                    },
+                )
+                .0
+            })
+            .collect::<Vec<_>>();
         app.world_mut().flush();
         for action in [
             PointerAction::Press(PointerButton::Primary),
@@ -270,8 +272,8 @@ fn stored_window_sizes_are_clamped_to_the_window_and_zoom() {
         Vec2::new(800.0, 600.0),
         1.0,
     );
-    assert_eq!(tiny.width, 320.0);
-    assert_eq!(tiny.height, 320.0);
+    assert_eq!(tiny.width, 440.0);
+    assert_eq!(tiny.height, 440.0);
     assert!(tiny.width.is_finite() && tiny.height.is_finite());
 }
 
@@ -345,8 +347,8 @@ fn the_resize_corner_stays_above_the_composer() {
     assert!(corner > composer, "{corner} must exceed {composer}");
     assert_eq!(
         app.world().get::<Node>(ids.head).unwrap().padding.right,
-        zpx(3.0 + resize::HANDLE),
-        "the header reserves the resize corner beside Close"
+        app.world().get::<Node>(handle).unwrap().width,
+        "the resize handle fits inside the header's gutter beside Close"
     );
 }
 
@@ -567,7 +569,7 @@ fn the_window_wears_the_clients_glass_and_its_pill_a_flat_fill() {
         app.world().get::<bevy::ui::BackgroundGradient>(chat_root),
         Some(&crate::shellkit::glass::ground_of(
             &crate::shellkit::look::DUSK,
-            crate::shellkit::glass::Density::Reading
+            crate::shellkit::glass::Density::Solid
         ))
     );
     assert_eq!(
@@ -579,26 +581,16 @@ fn the_window_wears_the_clients_glass_and_its_pill_a_flat_fill() {
 }
 
 #[test]
-fn head_parts_omits_friends_button_for_guest_sessions() {
+fn start_menu_omits_friends_button_for_guest_sessions() {
     for guest in [false, true] {
         let mut app = app();
         let fonts = UiFonts::default();
-        let tabs = [fixed(ChatTab::Table, Lang::En, 0)];
-        let _ = head::head_parts(
+        rail::start_menu(
             &mut app.world_mut().commands(),
             &fonts,
             Lang::En,
-            &tabs,
-            &tabs[0].view,
-            &head::Style::new(
-                LOBBY_W,
-                Frame::Lobby,
-                guest,
-                &tabs,
-                &tabs[0].view,
-                &TabFilter::standard(ChatTab::Table),
-                (false, false),
-            ),
+            guest,
+            &LOBBY_INKS,
         );
         app.world_mut().flush();
         let mut q = app.world_mut().query::<&ChatPress>();
@@ -648,16 +640,28 @@ fn drawn_head(
     (frame, width): (Frame, f32),
 ) -> Vec<(ChatPress, String)> {
     let mut app = App::new();
-    let filter = TabFilter::standard(shown.tab());
-    let style = head::Style::new(width, frame, false, tabs, shown, &filter, (true, false));
-    head::head_parts(
-        &mut app.world_mut().commands(),
-        &UiFonts::default(),
-        lang,
-        tabs,
-        shown,
-        &style,
-    );
+    let root = app
+        .world_mut()
+        .spawn(Node {
+            width: px(width),
+            ..default()
+        })
+        .id();
+    for (index, tab) in tabs.iter().enumerate() {
+        let (cell, _) = rail::spawn(
+            &mut app.world_mut().commands(),
+            &UiFonts::default(),
+            lang,
+            &frame.inks(),
+            &rail::Place {
+                tab,
+                index,
+                selected: tab.view == *shown,
+                presence: None,
+            },
+        );
+        app.world_mut().commands().entity(root).add_child(cell);
+    }
     app.world_mut().flush();
     app.world_mut()
         .query::<(&ChatPress, &crate::lobby::HoverHint, &crate::hud::Hint)>()
@@ -695,10 +699,7 @@ fn every_tab_is_in_the_head_or_one_press_away_at_every_width_and_in_every_langua
                     };
                     assert!(stands(shown).is_some(), "{shown:?} at {width}");
                     let all = tabs.iter().all(|tab| stands(&tab.view).is_some());
-                    let more = drawn
-                        .iter()
-                        .any(|(p, _)| *p == ChatPress::Older(OlderPress::Talks));
-                    assert_eq!(more, !all, "at {width}");
+                    assert!(all, "the rail scrolls at {width}");
                     for tab in &tabs {
                         if let Some((_, tip)) = stands(&tab.view) {
                             assert_eq!(*tip, tab.name);
@@ -724,17 +725,17 @@ fn a_narrow_head_keeps_the_newest_people() {
         .filter(|(p, _)| matches!(p, ChatPress::Tab(view) if view.is_person()))
         .map(|(_, tip)| tip.as_str())
         .collect();
-    assert!(!people.is_empty() && people.len() < 9, "{people:?}");
+    assert!(people.len() == 9, "{people:?}");
     let newest: Vec<String> = (1..=people.len())
         .map(|nth| format!("Player#{nth:04x}"))
         .collect();
     assert_eq!(people, newest);
-    assert!(!drawn.iter().any(|(_, tip)| tip == "Cube Pod"));
+    assert!(drawn.iter().any(|(_, tip)| tip == "Cube Pod"));
 }
 
 /// Only a person's tab closes, and only the one shown wears the cross.
 #[test]
-fn the_cross_stands_on_the_person_shown() {
+fn only_people_have_a_close_target() {
     let tabs = [
         fixed(ChatTab::Global, Lang::En, 0),
         group("Cube Pod"),
@@ -748,14 +749,10 @@ fn the_cross_stands_on_the_person_shown() {
             .map(|(p, _)| p)
             .filter(|p| matches!(p, ChatPress::CloseTab(_)))
             .collect();
-        let wanted: Vec<ChatPress> = shown
-            .view
-            .own()
-            .filter(|_| shown.view.is_person())
-            .map(|conv| ChatPress::CloseTab(conv.clone()))
-            .into_iter()
-            .collect();
-        assert_eq!(crosses, wanted.iter().collect::<Vec<_>>());
+        assert_eq!(crosses.len(), 2);
+        for tab in tabs.iter().filter(|t| t.view.is_person()) {
+            assert!(crosses.contains(&&ChatPress::CloseTab(tab.view.own().unwrap().clone())));
+        }
     }
 }
 

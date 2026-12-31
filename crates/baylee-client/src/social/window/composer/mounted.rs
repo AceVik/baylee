@@ -4,9 +4,10 @@
 use super::*;
 use bevy::ui::InteractionDisabled;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(in crate::social::window) struct Mounted {
     chrome: Option<u64>,
+    row: Option<Entity>,
     editor: Option<Editor>,
     menu: Option<(u64, Entity)>,
     context: Option<ContextBar>,
@@ -15,6 +16,7 @@ pub(in crate::social::window) struct Mounted {
 
 impl Mounted {
     #[allow(clippy::too_many_arguments)] // The state already available while painting a window.
+    #[allow(clippy::too_many_lines)] // Compare and patch the editor in one pass.
     pub(in crate::social::window) fn sync(
         &mut self,
         commands: &mut Commands,
@@ -38,17 +40,42 @@ impl Mounted {
             .panel()
             .1
             .and_then(|conv| machine.view_title(&ChatView::of(conv)));
-        let chrome = key_of(&(c.target(), group, own, lang as u8, machine.me().guest));
-        if self.chrome != Some(chrome) {
+        let chrome = key_of(&(c.target(), group, own, lang as u8, ui.tab()));
+        let guest = machine.me().guest && machine.target_conv(c.target()) == Some(Conv::Global);
+        if self.row.is_none() || guest != self.editor.is_none() {
+            if let Some(old) = self.row.take() {
+                commands.entity(old).try_despawn();
+            }
             let (row, editor) = mount(commands, fonts, lang, machine, frame);
-            commands.entity(parent).despawn_children().add_child(row);
-            *self = Self {
-                chrome: Some(chrome),
-                editor,
-                menu: None,
-                context: None,
-                sharing: None,
-            };
+            commands.entity(parent).add_child(row);
+            self.row = Some(row);
+            self.editor = editor;
+            self.chrome = None;
+        }
+        if self.chrome != Some(chrome)
+            && let Some(editor) = &mut self.editor
+        {
+            let (label, ink, _) = target_label(machine, c.target(), lang);
+            let show = ui.tab() == ChatTab::All;
+            display(commands, editor.chip, show);
+            display(commands, editor.sep, show);
+            let bg = ink.with_alpha(0.14);
+            commands.entity(editor.chip).insert((
+                BackgroundColor(bg),
+                Feel::new(bg),
+                crate::social::hint_bundle(label.clone()),
+            ));
+            let chip = editor.chip;
+            commands.queue(move |world: &mut World| {
+                if let Some(&first) = world.get::<Children>(chip).and_then(|kids| kids.first()) {
+                    world
+                        .entity_mut(first)
+                        .insert((Text::new(label), TextColor(ink)));
+                }
+            });
+            editor.active = None;
+            editor.draft.invalidate();
+            self.chrome = Some(chrome);
         }
         let inks = frame.inks();
         sharing::sync(
@@ -190,11 +217,43 @@ impl ContextBar {
             let writable = crate::shellkit::pointer::Writable;
             commands.entity(main).insert(writable);
         }
-        let close = commands
+        let close = Self::close(commands, fonts, inks, search);
+        let root = commands
+            .spawn((
+                Node {
+                    flex_shrink: 0.,
+                    height: zpx(40.),
+                    margin: UiRect::axes(zpx(8.), zpx(2.)),
+                    border: UiRect::all(zpx(1.)),
+                    padding: UiRect::left(zpx(9.)),
+                    border_radius: BorderRadius::all(zpx(7.)),
+                    ..default()
+                },
+                BackgroundColor(inks.field),
+                BorderColor::all(inks.line),
+            ))
+            .add_children(&[main, close])
+            .id();
+        if search {
+            let scope = Self::scope_button(commands, fonts, lang, inks, all);
+            commands.entity(root).insert_child(1, scope);
+        }
+        commands.entity(parent).insert_child(0, root);
+        Self {
+            root,
+            label,
+            text: String::new(),
+            search,
+            all,
+        }
+    }
+
+    fn close(commands: &mut Commands, fonts: &UiFonts, inks: Inks, search: bool) -> Entity {
+        commands
             .spawn((
                 UiButton,
                 if search {
-                    ChatPress::Search
+                    ChatPress::DismissSearch
                 } else {
                     ChatPress::DismissQuote
                 },
@@ -216,32 +275,7 @@ impl ContextBar {
                     Pickable::IGNORE
                 )],
             ))
-            .id();
-        let root = commands
-            .spawn((
-                Node {
-                    flex_shrink: 0.,
-                    margin: UiRect::axes(zpx(5.), zpx(2.)),
-                    padding: UiRect::left(zpx(9.)),
-                    border_radius: BorderRadius::all(zpx(7.)),
-                    ..default()
-                },
-                BackgroundColor(inks.accent.with_alpha(0.07)),
-            ))
-            .add_children(&[main, close])
-            .id();
-        if search {
-            let scope = Self::scope_button(commands, fonts, lang, inks, all);
-            commands.entity(root).insert_child(1, scope);
-        }
-        commands.entity(parent).insert_child(0, root);
-        Self {
-            root,
-            label,
-            text: String::new(),
-            search,
-            all,
-        }
+            .id()
     }
 
     fn scope_button(
@@ -278,8 +312,9 @@ impl ContextBar {
     }
 }
 
-#[derive(Debug)]
 pub(super) struct Editor {
+    chip: Entity,
+    sep: Entity,
     frame: Entity,
     field: Entity,
     send: Entity,
@@ -291,8 +326,17 @@ pub(super) struct Editor {
 }
 
 impl Editor {
-    pub(super) fn new(frame: Entity, field: Entity, send: Entity, icon: Entity) -> Self {
+    pub(super) fn new(
+        frame: Entity,
+        field: Entity,
+        send: Entity,
+        icon: Entity,
+        chip: Entity,
+        sep: Entity,
+    ) -> Self {
         Self {
+            chip,
+            sep,
             frame,
             field,
             send,
@@ -332,7 +376,7 @@ impl Editor {
         if self.active != Some(active) {
             self.active = Some(active);
             if active {
-                let bg = inks.accent.with_alpha(0.18);
+                let bg = Color::NONE;
                 commands
                     .entity(self.send)
                     .remove::<(
@@ -340,7 +384,11 @@ impl Editor {
                         crate::lobby::HoverHint,
                         crate::hud::Hint,
                     )>()
-                    .insert((BackgroundColor(bg), ChatPress::Send, Feel::new(bg)));
+                    .insert((
+                        BackgroundColor(bg),
+                        ChatPress::Send,
+                        Feel::tinting_to(bg, inks.accent.with_alpha(0.13)),
+                    ));
                 commands.entity(self.icon).insert(TextColor(inks.accent));
             } else {
                 commands
@@ -383,7 +431,9 @@ impl Editor {
                         Pickable::IGNORE,
                     ))
                     .id();
-                commands.entity(self.frame).insert_child(3, id);
+                commands
+                    .entity(self.frame)
+                    .insert_child(if machine.me().guest { 3 } else { 4 }, id);
                 id
             },
             |(_, id)| id,

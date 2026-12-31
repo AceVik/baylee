@@ -21,7 +21,7 @@ use bevy::window::{CursorIcon, PrimaryWindow, SystemCursorIcon};
 /// little in from the left, as it always stood.
 pub(crate) const DOCKED: ChatWindowPlace = ChatWindowPlace {
     left: 12.0,
-    bottom: 0.0,
+    bottom: 12.0,
 };
 
 /// How close to the foot a dropped window docks on it, in interface pixels.
@@ -37,13 +37,6 @@ pub(crate) struct MoveHandle;
 pub(crate) struct LobbyChatPlacing {
     pub(super) placed: Option<ChatWindowPlace>,
     start: Option<ChatWindowPlace>,
-}
-
-/// Whether the window stands on the window's foot: only its upper corners
-/// are round then, as it grows out of the edge.
-#[must_use]
-pub(crate) fn docked(place: ChatWindowPlace) -> bool {
-    place.bottom <= 0.0
 }
 
 /// The default or the player's place, held so that a window of `size`
@@ -68,7 +61,7 @@ pub(crate) fn lobby_panel_place(
     };
     ChatWindowPlace {
         left: clean(stored.left, DOCKED.left).clamp(0.0, room.x),
-        bottom: clean(stored.bottom, DOCKED.bottom).clamp(0.0, room.y),
+        bottom: clean(stored.bottom, DOCKED.bottom).clamp(DOCKED.bottom.min(room.y), room.y),
     }
 }
 
@@ -80,6 +73,52 @@ pub(super) fn lobby_room(window: Vec2, open: bool, drawer_room: f32, zoom: f32) 
     } else {
         window
     }
+}
+
+/// Fit the chat in the play area above the controls. A moved stack can
+/// stand at either side. Use the wider of the two remaining strips.
+pub(super) fn table_room(
+    window: Vec2,
+    drawer: f32,
+    phone: bool,
+    duel: Option<&Duel>,
+    obstacles: impl Iterator<Item = (Rect, bool)>,
+) -> Rect {
+    let edge = if phone { 0. } else { 12. };
+    let floor = if phone && let Some(game) = duel {
+        crate::hud::hand_drawer::bar_top(window.y, game) - 6.
+    } else {
+        let bottom = match logpanel::root_node().bottom {
+            Val::Px(h) => h,
+            _ => crate::hud::HAND_ZONE_H,
+        };
+        window.y - bottom
+    };
+    let mut room = Rect::new(edge, edge, window.x - drawer - edge, floor.max(edge));
+    let mut question = floor;
+    for (rect, stack) in obstacles {
+        if rect.min.y >= floor
+            || rect.max.y <= edge
+            || rect.max.x <= room.min.x
+            || rect.min.x >= room.max.x
+        {
+            continue;
+        }
+        if stack {
+            if phone || rect.min.x - room.min.x >= room.max.x - rect.max.x {
+                room.max.x = rect.min.x - 8.;
+            } else {
+                room.min.x = rect.max.x + 8.;
+            }
+        } else {
+            question = question.min(rect.min.y - 6.);
+        }
+    }
+    if phone {
+        room.max.x = room.max.x.min(window.x * 0.58);
+    }
+    room.max.y = question.max(edge);
+    room
 }
 
 /// Moves the window by the head's total drag distance; releasing keeps the
@@ -140,8 +179,8 @@ pub(super) fn drag(
             bottom: start.bottom - drag.distance.y / scale,
         };
         let mut next = lobby_panel_place(Some(asked), size, room, zoom.0);
-        if next.bottom < DOCK_SNAP {
-            next.bottom = 0.0;
+        if next.bottom < DOCKED.bottom + DOCK_SNAP {
+            next.bottom = next.bottom.min(DOCKED.bottom);
         }
         placing.placed = Some(next);
         if let Some(settings) = settings.as_deref_mut() {
@@ -162,9 +201,7 @@ pub(super) fn drag(
 }
 
 /// The window's clip is a rectangle, so the composer, the window's foot,
-/// rounds its own lower corners to the window's inner corners once the
-/// window floats (its radius less the border), and squares them again when
-/// it docks: its wash never stands past the rim.
+/// rounds its lower corners to match the inside of the window's border.
 pub(super) fn round_the_foot(
     windows: Res<Windows>,
     roots: Query<&Node, With<LobbyChat>>,
