@@ -264,13 +264,13 @@ fn ground_item_and_card_details_follow_hover_and_clear_on_capture() {
     game.insert_resource(GroundHover(Some(Prize::Gear(Item::Band))));
     show(&mut game, UpdateEvent::View(snapshot()));
     assert!(visible(&mut game, "Tauring"));
-    assert!(visible(&mut game, "Zum Aufheben klicken"));
+    assert!(visible(&mut game, "Aufheben"));
     game.insert_resource(GroundHover(Some(Prize::Card(10))));
     game.update();
     assert!(!visible(&mut game, "Tauring"));
     assert!(visible(&mut game, decks::CARDS[10]));
     press(&mut game, "inventory", 0);
-    assert!(!visible(&mut game, "Zum Aufheben klicken"));
+    assert!(!visible(&mut game, "Aufheben"));
 }
 
 #[test]

@@ -291,7 +291,7 @@ fn check_layout(size: UVec2) {
     view.me.starter = 1;
     view.me.inventory = vec![Item::Band, Item::Charm];
     view.me.equipped.push(Item::Charm);
-    let starting_life = format!("Start-LeP  {}", view.me.current_life());
+    let starting_life = format!("Startleben  {}", view.me.current_life());
     let quest_gold = format!("+{} Gold", view.me.quest_gold(7));
     let quest_xp = format!(
         "+{} EP",
@@ -413,7 +413,7 @@ fn check_full_bag(game: &mut App) {
     ];
     assert!(view.me.grant(Item::Band));
     assert!(view.me.grant(Item::Charm));
-    let starting_life = format!("Start-LeP  {}", view.me.current_life());
+    let starting_life = format!("Startleben  {}", view.me.current_life());
     show(game, UpdateEvent::View(view));
     let portrait = game
         .world_mut()
