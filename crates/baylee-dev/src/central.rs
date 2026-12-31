@@ -419,7 +419,7 @@ pub fn integration(
     let (memory, data, threads) = room(joint);
     with_postgres("baylee-central-e2e", memory, data, failure, |pg| {
         // The secrets are generated hex, never caller-provided SQL.
-        pg.sql(&bootstrap(&migrator, &runtime, &legacy))?;
+        pg.sql(&bootstrap(&migrator, &runtime, &legacy, joint))?;
         println!(
             "Testing real PostgreSQL {} with isolated migration and runtime roles.",
             pg.version()?
@@ -483,57 +483,68 @@ pub fn integration(
     })
 }
 
+/// The databases of the scenarios, one for each.
+const DATABASES: &[&str] = &[
+    "central_test",
+    "central_native_test",
+    "central_ranked_test",
+    "central_replica_test",
+    "central_single_test",
+    "central_runners_test",
+    "central_carousel_test",
+];
+
+/// Those of the joint test's cases. An empty one is 7.5 MB, so only it makes
+/// them: together they filled half of the other scenarios' room.
+const JOINT_DATABASES: &[&str] = &[
+    "central_across_a_test",
+    "central_across_b_test",
+    "central_across_d_test",
+    "central_across_e_test",
+    "central_across_f_test",
+    "central_across_g_test",
+    "central_across_h_test",
+    "central_goes_on_a_test",
+    "central_goes_on_b_test",
+    "central_goes_on_c_test",
+    "central_goes_on_d_test",
+    "central_goes_on_e_test",
+    "central_goes_on_f_test",
+    "central_goes_on_g_test",
+    "central_goes_on_h_test",
+    "central_goes_on_i_test",
+    "central_goes_on_j_test",
+    "central_own_a_test",
+    "central_own_b_test",
+    "central_own_c_test",
+    "central_own_d_test",
+    "central_more_e_test",
+    "central_more_f_test",
+    "central_more_g_test",
+    "central_more_h_test",
+    "central_own_e_test",
+    "central_more_j_test",
+    "central_more_k_test",
+    "central_more_l_test",
+    "central_more_m_test",
+    "central_more_n_test",
+    "central_more_o_test",
+];
+
 /// Central's roles as its own fixture makes them: a migrator owning the
 /// test databases, a runtime role, the legacy store's role, and a NOINHERIT
 /// member of the migrator the store must refuse.
-fn bootstrap(migrator: &str, runtime: &str, legacy: &str) -> String {
+fn bootstrap(migrator: &str, runtime: &str, legacy: &str, joint: bool) -> String {
     let mut sql = roles(migrator, runtime, legacy);
     let _ = write!(
         sql,
         "CREATE ROLE central_inherited LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '{runtime}';\n\
          GRANT central_migrator TO central_inherited;\n"
     );
-    sql.push_str(&databases(&[
-        "central_test",
-        "central_native_test",
-        "central_ranked_test",
-        "central_replica_test",
-        "central_single_test",
-        "central_runners_test",
-        "central_carousel_test",
-        "central_across_a_test",
-        "central_across_b_test",
-        "central_across_d_test",
-        "central_across_e_test",
-        "central_across_f_test",
-        "central_across_g_test",
-        "central_across_h_test",
-        "central_goes_on_a_test",
-        "central_goes_on_b_test",
-        "central_goes_on_c_test",
-        "central_goes_on_d_test",
-        "central_goes_on_e_test",
-        "central_goes_on_f_test",
-        "central_goes_on_g_test",
-        "central_goes_on_h_test",
-        "central_goes_on_i_test",
-        "central_goes_on_j_test",
-        "central_own_a_test",
-        "central_own_b_test",
-        "central_own_c_test",
-        "central_own_d_test",
-        "central_more_e_test",
-        "central_more_f_test",
-        "central_more_g_test",
-        "central_more_h_test",
-        "central_own_e_test",
-        "central_more_j_test",
-        "central_more_k_test",
-        "central_more_l_test",
-        "central_more_m_test",
-        "central_more_n_test",
-        "central_more_o_test",
-    ]));
+    sql.push_str(&databases(DATABASES));
+    if joint {
+        sql.push_str(&databases(JOINT_DATABASES));
+    }
     sql
 }
 
@@ -649,7 +660,7 @@ mod tests {
 
     #[test]
     fn the_bootstrap_makes_the_roles_and_revokes_public_rights() {
-        let sql = bootstrap("aa", "bb", "cc");
+        let sql = bootstrap("aa", "bb", "cc", false);
         assert!(sql.contains("central_migrator") && sql.contains("PASSWORD 'aa'"));
         assert!(sql.contains("ROLE central_legacy") && sql.contains("PASSWORD 'cc'"));
         for db in [
@@ -666,5 +677,8 @@ mod tests {
             )));
         }
         assert!(sql.contains("GRANT central_migrator TO central_inherited;"));
+        assert!(!sql.contains("central_across_"));
+        let joint = bootstrap("aa", "bb", "cc", true);
+        assert!(joint.starts_with(&sql) && joint.contains("DATABASE central_across_a_test "));
     }
 }
