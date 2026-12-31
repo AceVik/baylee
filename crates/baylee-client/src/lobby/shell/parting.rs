@@ -17,7 +17,7 @@
 
 use super::LobbyScreen;
 use crate::lobby::header::RetainedHeader;
-use crate::lobby::home::{self, Home, light::Heat};
+use crate::lobby::home::{self, Home, light::Heat, scene::Pictures};
 use crate::lobby::over;
 use crate::lobby::play::StepPage;
 use crate::lobby::preview::{CardPreview, Hovered};
@@ -42,6 +42,10 @@ const ON: f32 = 0.02;
 /// to be seen of the movement: so many count for no more than this.
 const FIRST: u8 = 3;
 const SHORT: f32 = 1.0 / 60.0;
+/// A table one comes back from lies over the lobby until the painting behind
+/// the page is there, for this many frames at the least and this many seconds
+/// at the most: the lobby stood on bare black for a moment.
+const STANDS: (u8, f32) = (3, 1.5);
 /// And no later one for more than this.
 const LONGEST: f32 = 1.0 / 30.0;
 /// Over every page and its top line (`shellkit::header`), under the menus and
@@ -147,6 +151,8 @@ struct Going {
     grows: f32,
     /// The point it grows larger or smaller about, from its own middle.
     about: Vec2,
+    /// For how much longer it waits for what comes under it to be there.
+    waits: Option<f32>,
 }
 
 impl Going {
@@ -180,6 +186,8 @@ pub(in crate::lobby) struct Parting {
     page: Option<Page>,
     sheets: u64,
     going: Option<Going>,
+    /// The lobby was left for a table, and has not been seen since.
+    away: bool,
 }
 
 impl Parting {
@@ -229,7 +237,12 @@ pub(in crate::lobby) fn leave(
     time: Res<Time>,
     state: Res<LobbyState>,
     reduce: Option<Res<ReduceMotion>>,
-    (home, heat, at_once): (Option<Res<Home>>, Option<Res<Heat>>, Option<Res<AtOnce>>),
+    (home, pictures, heat, at_once): (
+        Option<Res<Home>>,
+        Option<Res<Pictures>>,
+        Option<Res<Heat>>,
+        Option<Res<AtOnce>>,
+    ),
     windows: Query<&Window, With<PrimaryWindow>>,
     headers: Query<&ComputedNode, With<RetainedHeader>>,
     lying: Query<Entity, With<Picture>>,
@@ -240,15 +253,24 @@ pub(in crate::lobby) fn leave(
     mut parting: ResMut<Parting>,
 ) {
     let seconds = parting.passed(sanitize_dt(time.delta_secs()).min(LONGEST));
+    let painted = home.as_ref().is_none_or(|home| {
+        home.fit.is_none() || pictures.is_none_or(|pictures| pictures.read(home.view))
+    });
     if let Some(going) = &mut parting.going {
-        going.age += seconds;
         going.frames = going.frames.saturating_add(1);
+        going.waits = going
+            .waits
+            .map(|left| left - seconds)
+            .filter(|left| *left > 0.0 && (!painted || going.frames < STANDS.0));
+        if going.waits.is_none() {
+            going.age += seconds;
+        }
         if going.age >= going.goes {
             parting.going = None;
         }
     }
     let mut wanted = wanted;
-    let (page, sheets) = if state.is_changed() {
+    let (page, sheets) = if state.is_changed() || parting.away {
         (Page::of(&state), over::sheets(&state))
     } else {
         (parting.page, parting.sheets)
@@ -261,8 +283,14 @@ pub(in crate::lobby) fn leave(
         }
         // Whatever is still on its way is part of what is seen now.
         let on_its_way = parting.going.take().is_some();
-        if let (Some(before), Some(page)) = (before, page)
-            && (on_its_way || before == page || before.leaves_a_picture(page, state.covered))
+        // A table is a page as well, all of the window.
+        let table = parting.away && page.is_some();
+        parting.away &= !table;
+        if let (Some(before), Some(page)) = (before.or(page.filter(|_| table)), page)
+            && (table
+                || on_its_way
+                || before == page
+                || before.leaves_a_picture(page, state.covered))
             && !ReduceMotion::on(reduce.as_deref())
             && at_once.is_none()
             && let Ok(window) = windows.single()
@@ -270,26 +298,33 @@ pub(in crate::lobby) fn leave(
         {
             let fit = home.and_then(|home| home.fit);
             // Every page has the beam where there is one, the editor too.
-            let line = fit.map_or_else(
-                || headers.iter().map(top_line).fold(0.0, f32::max),
-                |fit| fit.beam,
-            );
+            let line = match fit {
+                _ if table => 0.0,
+                Some(fit) => fit.beam,
+                None => headers.iter().map(top_line).fold(0.0, f32::max),
+            };
             let middle = Vec2::new(window.width(), window.height() + line) * 0.5;
             let about = fit
-                .filter(|_| page == Page::Home)
+                .filter(|_| page == Page::Home && !table)
                 .and_then(|fit| Some(Vec2::from(fit.point(heat?.came_out_of())) - middle))
                 .unwrap_or_default();
             parting.going = Some(Going {
                 age: 0.0,
-                goes: if page == before { SHEET_GOES } else { GOES },
+                goes: if page == before && !table {
+                    SHEET_GOES
+                } else {
+                    GOES
+                },
                 frames: 0,
                 grows: match page.depth().cmp(&before.depth()) {
+                    _ if table => BACK,
                     _ if page == before => 0.0,
                     Ordering::Less => BACK,
                     Ordering::Equal => 0.0,
                     Ordering::Greater => ON,
                 },
                 about,
+                waits: table.then_some(STANDS.1),
             });
             let picture = images.add(last::empty(window));
             wanted.ask(picture.clone());
@@ -312,6 +347,15 @@ pub(in crate::lobby) fn leave(
             wanted.done();
         }
     }
+}
+
+/// The lobby goes for a table. Nothing of its own is on its way any more, and
+/// what is seen last there is what one comes back from.
+pub(in crate::lobby) fn go_away(mut parting: ResMut<Parting>) {
+    *parting = Parting {
+        away: true,
+        ..default()
+    };
 }
 
 /// How high the top line is, in the interface's pixels.

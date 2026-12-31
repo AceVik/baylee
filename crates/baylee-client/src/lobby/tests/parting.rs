@@ -6,7 +6,8 @@ use super::way_back::{At, Page, go, lobby};
 use super::*;
 use crate::lobby::header::HeaderPress;
 use crate::lobby::home::light::Heat;
-use crate::lobby::shell::parting::{Ink, Moves, Parting, Picture, last::Wanted};
+use crate::lobby::home::scene::Pictures;
+use crate::lobby::shell::parting::{Ink, Moves, Parting, Picture, go_away, last::Wanted};
 use crate::prefs::Prefs;
 
 /// A lobby that could show a picture: a test has no graphics card, so what is
@@ -93,6 +94,57 @@ fn a_long_frame_does_not_swallow_it() {
     app.update();
     let (shown, _) = seen(&mut app).expect("the page still goes");
     assert!(shown > 0.8, "{shown}");
+}
+
+/// A table one comes back from is a page too, all of the window: it lies over
+/// the lobby until the painting behind the page can be shown.
+#[test]
+fn a_table_goes_over_the_lobby_it_leads_back_to() {
+    let mut app = with_pictures((1280.0, 720.0));
+    go(&mut app, Page::Step);
+    for _ in 0..40 {
+        app.update();
+    }
+    app.world_mut().run_system_cached(go_away).unwrap();
+    app.init_resource::<Pictures>();
+    for frame in 0..20 {
+        app.update();
+        assert_eq!(
+            seen(&mut app),
+            Some((1.0, 1.0)),
+            "frame {frame}: bare black"
+        );
+        assert_eq!(lying(&mut app), 1);
+    }
+    app.world_mut().remove_resource::<Pictures>();
+    let mut frames = 0;
+    while lying(&mut app) > 0 {
+        app.update();
+        frames += 1;
+        assert!(frames < 40, "it is gone in the end");
+    }
+    assert!(frames > 8, "{frames}");
+    for _ in 0..10 {
+        app.update();
+        assert_eq!(lying(&mut app), 0, "and once is enough");
+    }
+}
+
+/// Whatever becomes of the painting, nobody waits for it for long.
+#[test]
+fn a_table_does_not_wait_for_ever() {
+    let mut app = with_pictures((1280.0, 720.0));
+    app.world_mut().run_system_cached(go_away).unwrap();
+    app.init_resource::<Pictures>();
+    let mut frames = 0;
+    while {
+        app.update();
+        lying(&mut app) > 0
+    } {
+        frames += 1;
+        assert!(frames < 240, "{frames}");
+    }
+    assert!(frames > 60, "{frames}");
 }
 
 /// A sheet comes and goes where it lies: nothing else is seen to move.

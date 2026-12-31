@@ -1,4 +1,4 @@
-//! What the lobby's camera drew last, kept on the graphics card.
+//! What the camera of the window drew last, kept on the graphics card.
 //!
 //! The camera draws into the same texture in every frame, and until the next
 //! one begins the last picture is still in it. So nothing is copied while
@@ -6,7 +6,9 @@
 //! changes it is copied before anything is drawn into it again. Nothing of it
 //! ever comes back to the processor.
 
+use bevy::camera::RenderTarget;
 use bevy::prelude::*;
+use bevy::render::camera::ExtractedCamera;
 use bevy::render::extract_component::{ExtractComponent, ExtractComponentPlugin};
 use bevy::render::extract_resource::{ExtractResource, ExtractResourcePlugin};
 use bevy::render::render_asset::RenderAssets;
@@ -58,10 +60,12 @@ pub(in crate::lobby) fn install(app: &mut App) {
     if app.get_sub_app(RenderApp).is_none() {
         return;
     }
-    app.init_resource::<Wanted>().add_plugins((
-        ExtractComponentPlugin::<Remembered>::default(),
-        ExtractResourcePlugin::<Wanted>::default(),
-    ));
+    app.init_resource::<Wanted>()
+        .add_plugins((
+            ExtractComponentPlugin::<Remembered>::default(),
+            ExtractResourcePlugin::<Wanted>::default(),
+        ))
+        .add_systems(PostUpdate, know);
     app.sub_app_mut(RenderApp)
         .init_resource::<Last>()
         .add_systems(
@@ -93,10 +97,28 @@ pub(super) fn empty(window: &Window) -> Image {
     image
 }
 
-/// Remembers where this frame was drawn. Without the lobby's camera nothing
-/// is held: its texture is as large as the window.
-fn remember(views: Query<&ViewTarget, With<Remembered>>, mut last: ResMut<Last>) {
-    let now = views.iter().next().map(ViewTarget::main_texture);
+/// The camera of a table is remembered like the lobby's own: whoever draws
+/// into the window.
+fn know(
+    mut commands: Commands,
+    cameras: Query<(Entity, &RenderTarget), (Added<Camera>, Without<Remembered>)>,
+) {
+    for (camera, target) in &cameras {
+        if matches!(target, RenderTarget::Window(_)) {
+            commands.entity(camera).try_insert(Remembered);
+        }
+    }
+}
+
+/// Remembers where this frame was drawn: by the camera that drew last.
+fn remember(
+    views: Query<(&ViewTarget, &ExtractedCamera), With<Remembered>>,
+    mut last: ResMut<Last>,
+) {
+    let now = views
+        .iter()
+        .max_by_key(|(_, camera)| camera.order)
+        .map(|(view, _)| view.main_texture());
     if last.texture.as_ref().map(Texture::id) != now.map(Texture::id) {
         last.texture = now.cloned();
     }

@@ -606,6 +606,7 @@ impl Plugin for LobbyPlugin {
             )
             .add_systems(OnEnter(DuelPhase::Closed), came_back)
             .add_systems(OnEnter(LobbyShown), spawn_camera)
+            .add_systems(OnExit(LobbyShown), shell::parting::go_away)
             .init_resource::<Hovered>()
             .add_message::<PointerOver>()
             .add_message::<PointerOut>()
