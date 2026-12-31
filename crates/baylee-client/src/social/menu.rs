@@ -161,18 +161,14 @@ impl Selected {
 
 /// The copyable row (and its list) a picked entity is in.
 fn row_of(
-    mut entity: Entity,
+    entity: Entity,
     rows: &Query<&Copyable>,
     parents: &Query<&ChildOf>,
 ) -> Option<(Entity, usize)> {
-    for _ in 0..6 {
-        if let Ok(row) = rows.get(entity) {
-            let list = parents.get(entity).ok()?.parent();
-            return Some((list, row.order));
-        }
-        entity = parents.get(entity).ok()?.parent();
-    }
-    None
+    let (row, order) = std::iter::once(entity)
+        .chain(parents.iter_ancestors(entity))
+        .find_map(|at| rows.get(at).ok().map(|row| (at, row.order)))?;
+    Some((parents.get(row).ok()?.parent(), order))
 }
 
 /// Press and drag over the history's lines.
@@ -315,19 +311,16 @@ fn copy_selection(
     }
 }
 
-/// The row (or name) a picked entity belongs to, up its parents.
+/// The row (or name) a picked entity belongs to, up its parents. However deep it
+/// lies: what is picked on a message's words is a span within the bubble's text.
 fn lineage<T: Component + Clone>(
-    mut entity: Entity,
+    entity: Entity,
     found: &Query<&T>,
     parents: &Query<&ChildOf>,
 ) -> Option<T> {
-    for _ in 0..6 {
-        if let Ok(t) = found.get(entity) {
-            return Some(t.clone());
-        }
-        entity = parents.get(entity).ok()?.parent();
-    }
-    None
+    std::iter::once(entity)
+        .chain(parents.iter_ancestors(entity))
+        .find_map(|at| found.get(at).ok().cloned())
 }
 
 /// Route a stationary hold through the same action as right-click. Wait

@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use super::older::rig;
 use super::pane::{Rig, view};
 use crate::social::ChatUi;
+use crate::social::rows::ChatRow;
 use crate::social::window::ChatPress;
 use crate::ui_button::testing;
 
@@ -57,4 +58,81 @@ fn a_tab_takes_the_press_it_was_given_while_its_count_changed() {
             );
         }
     }
+}
+
+/// A finger is told what it is on as exactly as a mouse: on the words of a
+/// message that is a span of the text, a level deeper than the bubble.
+#[test]
+fn a_finger_held_on_the_words_of_a_message_opens_its_menu() {
+    use bevy::camera::NormalizedRenderTarget;
+    use bevy::picking::{backend::HitData, pointer::Location};
+
+    let mut rig = rig();
+    crate::social::menu::install(&mut rig.app);
+    rig.bob_says("hello there");
+    rig.open_by_door();
+    rig.app.world_mut().resource_mut::<ChatUi>().view = view(ChatTab::Private);
+    rig.frames(6);
+
+    let world = rig.app.world_mut();
+    let mut spans = world.query::<(Entity, &TextSpan)>();
+    let in_a_row = |span: Entity| {
+        std::iter::successors(Some(span), |at| {
+            world.get::<ChildOf>(*at).map(ChildOf::parent)
+        })
+        .any(|at| world.get::<ChatRow>(at).is_some())
+    };
+    let words = spans
+        .iter(world)
+        .find_map(|(entity, span)| {
+            (span.0.contains("hello there") && in_a_row(entity)).then_some(entity)
+        })
+        .expect("the message is drawn");
+    assert_eq!(world.resource::<ChatUi>().row_menu, None);
+    let target = NormalizedRenderTarget::None {
+        width: 320,
+        height: 240,
+    };
+    world.write_message(crate::test_pointer::aim(
+        PointerId::Touch(1),
+        Location {
+            target,
+            position: Vec2::new(120., 80.),
+        },
+        crate::test_pointer::Click {
+            button: PointerButton::Primary,
+            hit: HitData::new(words, 0., None, None),
+            duration: crate::ui_button::TOUCH_HOLD,
+            count: 1,
+        },
+        words,
+    ));
+    rig.frames(1);
+    let menu = rig.app.world().resource::<ChatUi>().row_menu.clone();
+    assert!(menu.is_some(), "the message's menu is open");
+}
+
+/// The name of a new group is asked for in the drawer, so that has to be open.
+#[test]
+fn a_new_group_from_the_chat_shows_where_its_name_goes() {
+    let mut rig = rig();
+    rig.open_by_door();
+    {
+        let mut ui = rig.app.world_mut().resource_mut::<ChatUi>();
+        ui.chip_menu = true;
+        ui.drawer = false;
+    }
+    rig.frames(3);
+    let world = rig.app.world_mut();
+    let mut presses = world.query::<(Entity, &ChatPress)>();
+    let new_group = presses
+        .iter(world)
+        .find_map(|(entity, press)| (*press == ChatPress::NewGroup).then_some(entity))
+        .expect("the plus button's menu is drawn");
+    for part in [DOWN, UP] {
+        testing::frame(&mut rig.app, PointerId::Touch(1), Some(new_group), &[part]);
+    }
+    let ui = rig.app.world().resource::<ChatUi>();
+    assert_eq!(ui.field, crate::social::Field::Entry);
+    assert!(ui.drawer, "the drawer holds the box");
 }

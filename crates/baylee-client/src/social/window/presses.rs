@@ -91,6 +91,8 @@ pub(super) fn presses(
         match press {
             ChatPress::Start => ui.chip_menu = !ui.chip_menu,
             ChatPress::NewGroup => {
+                // The name is asked for in the drawer.
+                ui.drawer = true;
                 ui.entry = Some((super::super::Entry::NewGroup, default()));
                 ui.typing = true;
                 ui.field = Field::Entry;
