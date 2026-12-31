@@ -114,6 +114,7 @@ pub(crate) fn send(state: &mut LobbyState) {
         && let Some(rule) = loop_command(&prompt, state.lobby.lang())
     {
         state.assist.core.unsay(Task::Table);
+        state.assist.asks = true;
         state.assist.table.words = Some(prompt);
         state.assist.table.asked = Some(asked);
         land(

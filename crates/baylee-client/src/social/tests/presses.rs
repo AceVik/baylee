@@ -28,6 +28,53 @@ fn shown(rig: &Rig) -> ChatTab {
     rig.app.world().resource::<ChatUi>().tab()
 }
 
+/// A finger that sends, or takes a suggestion, was on a control, though the one
+/// goes dead with the words it sent and the other is gone once it is taken: one
+/// writes on. Beside everything it puts the keyboard away.
+#[cfg(feature = "dev-control")]
+#[test]
+fn what_a_finger_presses_in_the_chat_keeps_the_keyboard() {
+    use crate::softkeys::SoftKeyboard;
+    let mut rig = rig();
+    crate::cursor::install(&mut rig.app);
+    rig.app.init_resource::<SoftKeyboard>();
+    rig.bob_says("first");
+    rig.open_by_door();
+    let control = |rig: &mut Rig, wanted: fn(&ChatPress) -> bool| {
+        let world = rig.app.world_mut();
+        let mut all = world.query::<(Entity, &ChatPress)>();
+        let found = all.iter(world).find(|(_, press)| wanted(press));
+        found.expect("it is drawn").0
+    };
+    // Whether a keyboard is there after a finger was on something, or beside it.
+    let stays = |rig: &mut Rig, on: Entity, beside: f32| {
+        // This rig lays nothing out, and only this has a size.
+        rig.app.world_mut().entity_mut(on).insert((
+            ComputedNode {
+                size: Vec2::splat(60.),
+                ..ComputedNode::DEFAULT
+            },
+            InheritedVisibility::VISIBLE,
+        ));
+        let pressed = (beside == 0.).then_some(on);
+        testing::frame(&mut rig.app, PointerId::Touch(1), pressed, &[DOWN]);
+        let mut soft = rig.app.world_mut().resource_mut::<SoftKeyboard>();
+        soft.pretend(200);
+        soft.pretend_tap(Vec2::new(beside, 0.));
+        testing::frame(&mut rig.app, PointerId::Touch(1), pressed, &[UP]);
+        rig.app.world().resource::<SoftKeyboard>().covered_height() > 0
+    };
+    rig.composer_says("#Light");
+    rig.frames(2);
+    let taken = control(&mut rig, |it| matches!(it, ChatPress::Suggestion(_)));
+    assert!(stays(&mut rig, taken, 0.), "a suggestion");
+    assert!(!rig.app.world().entities().contains(taken));
+    let send = control(&mut rig, |it| *it == ChatPress::Send);
+    assert!(!stays(&mut rig, send, 90.), "beside everything");
+    assert!(stays(&mut rig, send, 0.), "the send button");
+    assert_eq!(rig.machine().composer().text(), "", "it was sent");
+}
+
 /// The first press after the window opens, in any of its first frames, and
 /// with a whisper coming in between the button's going down and coming up.
 #[test]

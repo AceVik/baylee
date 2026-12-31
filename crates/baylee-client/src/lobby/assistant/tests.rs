@@ -325,6 +325,38 @@ mod untrusted {
         s
     }
 
+    /// The answer comes into the form behind the keyboard, one of Central's or one
+    /// the client gives itself; words that ask nothing leave it.
+    #[cfg(feature = "dev-control")]
+    #[test]
+    fn a_question_puts_the_keyboard_away_and_nothing_else_does() {
+        use super::super::uncover;
+        use crate::softkeys::SoftKeyboard;
+        use bevy::ecs::system::RunSystemOnce as _;
+        use bevy::prelude::World;
+        let covered = |state: LobbyState| {
+            let mut world = World::new();
+            let mut soft = SoftKeyboard::default();
+            soft.pretend(300);
+            world.insert_resource(soft);
+            world.insert_resource(state);
+            world.run_system_once(uncover).unwrap();
+            world.resource::<SoftKeyboard>().covered_height()
+        };
+        assert_eq!(covered(asking()), 0, "Central is asked");
+        let mut here = ready();
+        here.play.sheet = Some((TableDraft::default(), false));
+        crate::lobby::play::values::write_all(&mut here);
+        table::send(&mut here);
+        assert_eq!(covered(here), 300, "nothing is written");
+        let mut here = ready();
+        here.play.sheet = Some((TableDraft::default(), false));
+        crate::lobby::play::values::write_all(&mut here);
+        (here.lobby).set_field(Field::TableAssist, "Schleifen unterbrechen!");
+        table::send(&mut here);
+        assert_eq!(covered(here), 0, "answered here");
+    }
+
     fn suggestion(name: &str) -> Answer {
         Answer::Deck(DeckPlan {
             name: None,
