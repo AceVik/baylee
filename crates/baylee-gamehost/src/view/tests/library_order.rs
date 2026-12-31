@@ -8,7 +8,7 @@ use baylee_cards_dsl::{
 };
 use baylee_core::{ids::SeatSet, preset::RULES_REVISION};
 use baylee_engine::{
-    event::Cause,
+    event::{Cause, GameEvent},
     resolve::{self, Flow, Resolution},
     rng::GameRng,
     zone::ZonePosition,
@@ -328,5 +328,79 @@ fn exiled_while_revealing_until_a_match() {
                 then: &[],
             },
         );
+    }
+}
+
+fn put(state: &mut GameState, id: ObjectId, to: ZoneLocation) {
+    state
+        .move_object(id, to, ZonePosition::Top, Cause::Effect)
+        .unwrap();
+}
+
+/// What happens to a third card, and where it is before that.
+type Beside = (ZoneLocation, fn(&mut GameState, ObjectId));
+
+/// What the others read when the three things happen in `order`: two cards go
+/// on top of the library, and `beside` happens to a third.
+fn told_in(order: [usize; 3], (from, beside): Beside) -> [Vec<LogEntry>; 2] {
+    let (mut e, _) = setup(
+        RULES_REVISION,
+        ZoneLocation::Battlefield,
+        Effect::PutTargetOnTopOfLibrary,
+    );
+    let state = e.dev_state_mut(OWNER).unwrap();
+    let cards = state.zones.list(ZoneLocation::Battlefield).clone();
+    let third = state.zones.list(ZoneLocation::Hand(OWNER))[0];
+    put(state, third, from);
+    let mut log = GameLog::new(state);
+    let first = log.len();
+    for step in order {
+        match cards.get(step) {
+            Some(&card) => put(state, card, ZoneLocation::Library(OWNER)),
+            None => beside(state, third),
+        }
+    }
+    log.consume(state);
+    [OTHER, SPECTATOR].map(|p| log.told(p, first, log.len()))
+}
+
+/// A move of another card between two of them, or behind them, does not tell
+/// which of the two lies above the other.
+#[test]
+fn another_move_among_them_gives_no_order_away() {
+    let grave = ZoneLocation::Graveyard(OWNER);
+    let hand = ZoneLocation::Hand(OWNER);
+    let cases: [Beside; 6] = [
+        // A commander goes home, a card is exiled instead.
+        (grave, |state, id| {
+            put(state, id, ZoneLocation::Command(OWNER));
+        }),
+        (grave, |state, id| {
+            put(state, id, ZoneLocation::Exile(OWNER));
+        }),
+        // What a host held comes back.
+        (ZoneLocation::Exile(OWNER), |state, id| {
+            put(state, id, ZoneLocation::Battlefield);
+        }),
+        (ZoneLocation::Exile(OWNER), |state, id| {
+            put(state, id, ZoneLocation::Graveyard(OWNER));
+        }),
+        (ZoneLocation::Exile(OWNER), |state, id| {
+            put(state, id, ZoneLocation::Hand(OWNER));
+        }),
+        (hand, |state, id| {
+            put(state, id, ZoneLocation::Exile(OWNER));
+            state.journal.record(GameEvent::Revealed {
+                player: OWNER,
+                cards: vec![id],
+            });
+        }),
+    ];
+    for (case, beside) in cases.into_iter().enumerate() {
+        let told = told_in([0, 2, 1], beside);
+        assert!(told[0].len() >= 3, "{case}: {:?}", told[0]);
+        for order in [[1, 2, 0], [0, 1, 2], [1, 0, 2]] {
+            assert_eq!(told_in(order, beside), told, "{case}: {order:?}");
+        }
     }
 }
