@@ -149,7 +149,8 @@ if (linked) {
 //
 // A code counts only beside the state and the verifier this very tab put away
 // when its player left (baylee_client_core::webpage), and those count once. A
-// page opened from the history, or by somebody's link, has neither.
+// page opened from the history, or by somebody's link, has neither: such a code
+// signs nobody in here, and is spent.
 const PENDING = "baylee:sign-in";
 const cameBack = (() => {
   if (ownPage) return null;
@@ -158,6 +159,36 @@ const cameBack = (() => {
   if (!code) return null;
   return redeem(code, given.get("state")).catch(() => "later");
 })();
+
+// The gateway asks baylee.app about a few codes a second. One that came at a
+// full moment is told so (429), was not used, and is good for its minute.
+async function toTheGateway(code, verifier, credentials) {
+  let answer;
+  for (const wait of [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4]) {
+    if (wait) await new Promise(resolve => setTimeout(resolve, wait * 1000));
+    answer = await fetch(new URL("/auth/browser/login", location.origin), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, verifier }),
+      credentials,
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+    });
+    if (answer.status !== 429) break;
+  }
+  return answer;
+}
+
+// A code is gone with the first question that names it, whatever verifier comes
+// beside it. So one this tab did not ask for goes to the gateway beside a
+// verifier of nobody's, and without this browser's cookie. The gateway counts it
+// as a bad code of this address, which is accepted: two of them in ten minutes
+// cost the address its place at the front of a full second, and nothing else.
+function spend(code) {
+  const nobodys = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+  toTheGateway(code, nobodys, "omit").catch(() => {});
+}
 
 async function redeem(code, state) {
   let kept = null;
@@ -169,24 +200,12 @@ async function redeem(code, state) {
     // Storage is shut or held something else: there is no sign-in to finish.
   }
   const hex = /^[0-9a-f]{64}$/;
-  if (!kept || !hex.test(code) || state !== kept.state || Date.now() - kept.at > 600000) {
+  if (!hex.test(code)) return "stale";
+  if (!kept || state !== kept.state || Date.now() - kept.at > 600000) {
+    spend(code);
     return "stale";
   }
-  let answer;
-  // The gateway asks baylee.app about a few codes a second. One that came at a
-  // full moment is told so (429), was not used, and is good for its minute.
-  for (const wait of [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4]) {
-    if (wait) await new Promise(resolve => setTimeout(resolve, wait * 1000));
-    answer = await fetch(new URL("/auth/browser/login", location.origin), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, verifier: kept.verifier }),
-      cache: "no-store",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-    });
-    if (answer.status !== 429) break;
-  }
+  const answer = await toTheGateway(code, kept.verifier, "same-origin");
   if (answer.status === 204) {
     sessionStorage.setItem(PENDING + ":in", "1");
     return "in";

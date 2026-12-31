@@ -12,7 +12,7 @@ mod table;
 mod typing;
 mod visit;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ use anyhow::{Context, Result, ensure};
 use baylee_ops::page_site;
 use chrome::{Browser, Tab};
 use clap::{Parser, Subcommand};
-use page::Server;
+use page::{Server, WEBSITE};
 use serde_json::Value;
 
 #[derive(Parser)]
@@ -279,7 +279,8 @@ fn smoke(
     };
     walk.it_draws(picture)?;
     walk.a_plainer_browser_is_spoken_to()?;
-    walk.a_sign_in_nobody_began_here_is_dropped()?;
+    walk.the_way_to_the_website()?;
+    walk.a_sign_in_nobody_began_here_is_spent()?;
     walk.a_sign_in_is_finished()?;
     walk.one_tab_plays()?;
     walk.a_phone_is_asked_first()?;
@@ -367,10 +368,62 @@ impl Walk<'_> {
         self.browser.close(&tab)
     }
 
+    /// The press on "Sign in" goes to the website's page with the request in the
+    /// fragment, and names the origin it left as baylee.app asks for. What the
+    /// way back needs stays in the tab.
+    fn the_way_to_the_website(&mut self) -> Result<()> {
+        let site = self.server.url("");
+        let site = site.trim_end_matches('/');
+        let play = self.server.url(&format!("/play/?website={site}"));
+        let tab = self.browser.open(&self.server.url("/play/keep"))?;
+        let arrived = format!("location.pathname === '{WEBSITE}'");
+        let deadline = Instant::now() + self.patience;
+        // A key that came before the door stood there went nowhere: once more,
+        // on a new page.
+        'left: loop {
+            let configs = self.server.configs();
+            self.browser.go(&tab, &play)?;
+            self.reaches(&tab, "drawn")?;
+            while self.server.configs() == configs && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            std::thread::sleep(Duration::from_secs(2));
+            self.browser.tab_on(&tab)?;
+            self.browser.enter(&tab)?;
+            let settled = Instant::now() + SETTLES;
+            while Instant::now() < settled {
+                if self.browser.evaluate(&tab, &arrived).ok() == Some(Value::from(true)) {
+                    break 'left;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            if Instant::now() > deadline {
+                return Err(self.failed(&tab, "the press on \"Sign in\" led nowhere"));
+            }
+        }
+        let (named, wanted) = (self.server.left_from(), format!("{site}/"));
+        ensure!(
+            !named.is_empty() && named.iter().all(|name| *name == wanted),
+            "the page left for the website as {named:?}"
+        );
+        let asked = "(() => { const asked = new URLSearchParams(location.hash.slice(1)); \
+                     const kept = JSON.parse(sessionStorage.getItem('baylee:sign-in')); \
+                     return [[...asked.keys()].sort().join(), asked.get('gateway'), \
+                     /^[0-9a-f]{64}$/.test(asked.get('challenge')), \
+                     asked.get('state') === kept.state, \
+                     location.hash.includes(kept.verifier)].join(' '); })()";
+        let asked = self.browser.evaluate(&tab, asked)?;
+        let wanted = format!("challenge,gateway,state {site} true true false");
+        ensure!(asked == wanted.as_str(), "the page asked for {asked}");
+        self.browser.close(&tab)
+    }
+
     /// A code in the address proves nothing: anyone can write a link. Without
     /// what this tab put away when its player left, with another state, or long
-    /// after, it goes nowhere, and leaves the address all the same.
-    fn a_sign_in_nobody_began_here_is_dropped(&mut self) -> Result<()> {
+    /// after, it signs nobody in, and leaves the address all the same. The
+    /// gateway hears of it, without this tab's verifier: that spends it. One at
+    /// a full moment comes again, as a player's own does.
+    fn a_sign_in_nobody_began_here_is_spent(&mut self) -> Result<()> {
         let (code, state, verifier) = ("c0".repeat(32), "5a".repeat(32), "7e".repeat(32));
         let kept = |state: &str, age: u32| {
             format!(
@@ -379,11 +432,13 @@ impl Walk<'_> {
             )
         };
         let tab = self.browser.open(&self.server.url("/play/keep"))?;
-        for (what, kept) in [
-            ("nothing kept", None),
-            ("another state", Some(kept(&"a5".repeat(32), 0))),
-            ("eleven minutes", Some(kept(&state, 11))),
-            ("no sign-in of ours", Some("'{'".to_owned())),
+        let (mut spent, mut beside) = (0, BTreeSet::new());
+        for (what, kept, times) in [
+            ("nothing kept", None, 1),
+            ("another state", Some(kept(&"a5".repeat(32), 0)), 1),
+            ("eleven minutes", Some(kept(&state, 11)), 1),
+            ("no sign-in of ours", Some("'{'".to_owned()), 1),
+            ("nothing kept, at a full moment,", None, 2),
         ] {
             self.browser.go(&tab, &self.server.url("/play/keep"))?;
             let keep = kept.map_or_else(
@@ -391,6 +446,9 @@ impl Walk<'_> {
                 |kept| format!("sessionStorage.setItem('baylee:sign-in', {kept})"),
             );
             self.browser.evaluate(&tab, &keep)?;
+            if times > 1 {
+                self.server.is_full();
+            }
             let back = format!("/play/#code={code}&state={state}");
             self.browser.go(&tab, &self.server.url(&back))?;
             // What the client reads when it starts, which is seconds away.
@@ -405,9 +463,48 @@ impl Walk<'_> {
                 );
                 std::thread::sleep(Duration::from_millis(50));
             }
+            spent += times;
+            let deadline = Instant::now() + SETTLES;
+            while self.server.signed_in().len() < spent {
+                ensure!(
+                    Instant::now() < deadline,
+                    "a code with {what} was not spent"
+                );
+                std::thread::sleep(Duration::from_millis(50));
+            }
             let asked = self.server.signed_in();
-            ensure!(asked.is_empty(), "a code with {what} reached the gateway");
+            ensure!(
+                asked.len() == spent
+                    && asked[spent - times..]
+                        .iter()
+                        .all(|a| a == &asked[spent - 1]),
+                "a code with {what} was sent as {:?}",
+                &asked[spent - times..]
+            );
+            let sent = &asked[spent - 1];
+            ensure!(sent["code"] == code, "a code with {what} became {sent}");
+            let other = sent["verifier"].as_str().unwrap_or_default().to_owned();
+            ensure!(
+                other.len() == 64 && other != verifier && beside.insert(other),
+                "a code with {what} went beside a verifier that is somebody's"
+            );
         }
+        // What is no code at all is not sent, and no answer to one that was
+        // spent leaves a session here.
+        self.browser.go(&tab, &self.server.url("/play/keep"))?;
+        let nonsense = format!("/play/#code={}&state={state}", "C0".repeat(32));
+        self.browser.go(&tab, &self.server.url(&nonsense))?;
+        self.reaches(&tab, "drawn")?;
+        ensure!(
+            self.server.signed_in().len() == spent,
+            "what is no code was sent to the gateway"
+        );
+        let ask = "fetch('/auth/browser/resume', {method: 'POST'}).then(answer => answer.status)";
+        self.browser.evaluate(&tab, ask)?;
+        ensure!(
+            self.server.cookies() == 0,
+            "a code nobody here asked for left a session"
+        );
         self.browser.close(&tab)
     }
 
@@ -422,13 +519,14 @@ impl Walk<'_> {
         );
         self.browser.evaluate(&tab, &keep)?;
         let back = format!("/play/#code={code}&state={state}");
+        let before = self.server.signed_in().len();
         self.server.is_full();
         self.browser.go(&tab, &self.server.url(&back))?;
         self.reaches(&tab, "drawn")?;
-        let asked = self.server.signed_in();
+        let asked = self.server.signed_in().split_off(before);
         let wanted = serde_json::json!({"code": code, "verifier": verifier});
         ensure!(
-            asked == [wanted.clone(), wanted],
+            asked == [wanted.clone(), wanted.clone()],
             "the gateway, full at first, was asked {asked:?}"
         );
         let address = self.browser.evaluate(&tab, "location.href")?;
@@ -445,14 +543,15 @@ impl Walk<'_> {
             );
             std::thread::sleep(Duration::from_millis(250));
         }
-        // The same address again, as from the history: the code is spent here
-        // too, and nobody is asked.
+        // The same address again, as from the history: this tab's verifier went
+        // with the first one, and is not sent again.
         self.browser.go(&tab, &self.server.url("/play/keep"))?;
         self.browser.go(&tab, &self.server.url(&back))?;
         self.reaches(&tab, "drawn")?;
+        let asked = self.server.signed_in().split_off(before + 2);
         ensure!(
-            self.server.signed_in().len() == 2,
-            "a spent code was sent to the gateway again"
+            asked.len() == 1 && asked[0]["code"] == code && asked[0] != wanted,
+            "a spent code was sent to the gateway again as {asked:?}"
         );
         self.kept_to_its_policy(&tab)?;
         self.browser.close(&tab)

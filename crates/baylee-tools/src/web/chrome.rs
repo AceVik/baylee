@@ -222,11 +222,24 @@ impl Browser {
 
     /// Presses Enter on whatever has the focus.
     pub(super) fn enter(&mut self, tab: &Tab) -> Result<()> {
+        self.press(
+            tab,
+            &json!({"key": "Enter", "code": "Enter", "text": "\r", "windowsVirtualKeyCode": 13}),
+        )
+    }
+
+    /// Moves the focus on.
+    pub(super) fn tab_on(&mut self, tab: &Tab) -> Result<()> {
+        self.press(
+            tab,
+            &json!({"key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9}),
+        )
+    }
+
+    fn press(&mut self, tab: &Tab, key: &Value) -> Result<()> {
         for kind in ["keyDown", "keyUp"] {
-            let key = json!({
-                "type": kind, "key": "Enter", "code": "Enter", "text": "\r",
-                "windowsVirtualKeyCode": 13,
-            });
+            let mut key = key.clone();
+            key["type"] = kind.into();
             self.call(Some(tab), "Input.dispatchKeyEvent", &key)?;
         }
         Ok(())
