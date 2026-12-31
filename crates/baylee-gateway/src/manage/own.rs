@@ -39,10 +39,10 @@ struct Given {
     #[serde(deserialize_with = "secret")]
     token: Zeroizing<String>,
     /// @description The order, as the token's own claim `order` has it: its
-    /// word and everything it is about, `{"order": "set_limit", "limit": …,
-    /// "to":
-    /// …}` (`docs/protocol/orders.md` §"More of the administration from the
-    /// client"). @openapi type: object
+    /// word and everything it is about,
+    /// `{"order": "set_limit", "limit": …, "to": …}`
+    /// (`docs/protocol/orders.md` §"More of the administration from the client").
+    /// @openapi type: object
     order: OrderClaim,
 }
 

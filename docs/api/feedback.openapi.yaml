@@ -6077,7 +6077,7 @@ components:
       - kind
       - text
       - client
-      description: A report a gateway passes on (`docs/feedback.md` §"The gateway").
+      description: A report a gateway passes on (`docs/feedback/gateway.md` §"The gateway").
     Kind:
       type: string
       enum:

@@ -753,8 +753,10 @@ async fn invalidate(
 ///       additionalProperties: false
 ///     WireRefusal:
 ///       type: object
-///       description: 'Why, for a client to say in its own words; docs/protocol/connecting.md
-///       "Refusals".' properties:
+///       description: >-
+///         Why, for a client to say in its own words;
+///         docs/protocol/connecting.md "Refusals".
+///       properties:
 ///         code:
 ///           type: string
 ///           pattern: '^[a-z0-9_]{1,32}$'
