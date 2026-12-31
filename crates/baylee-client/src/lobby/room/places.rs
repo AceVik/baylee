@@ -114,19 +114,23 @@ pub(super) fn name(game: &GameSummary, kit: Kit, i: u8) -> String {
     let Some(s) = game.seats.get(usize::from(i)) else {
         return String::new();
     };
+    format!("P{} · {}", i + 1, occupant(s, kit.lang()))
+}
+
+pub(in crate::lobby) fn occupant(
+    s: &client_core::lobby::GameSeat,
+    lang: client_core::Lang,
+) -> String {
     let label = if s.kind == SeatKind::Ai {
-        crate::lobby::ai_name(kit.lang(), s.ai.as_deref().unwrap_or("steady")).to_string()
+        crate::lobby::ai_name(lang, s.ai.as_deref().unwrap_or("steady"))
     } else {
         let handle = s
             .player
             .as_deref()
-            .unwrap_or_else(|| Phrase::PlaceAvailable.text(kit.lang()));
-        handle
-            .rsplit_once('#')
-            .map_or(handle, |(n, _)| n)
-            .to_string()
+            .unwrap_or_else(|| Phrase::PlaceAvailable.text(lang));
+        handle.rsplit_once('#').map_or(handle, |(n, _)| n)
     };
-    format!("P{} · {}", i + 1, seat::display_name(&label, 16))
+    seat::display_name(label, 16)
 }
 
 pub(super) fn bound(state: &LobbyState, s: &client_core::lobby::GameSeat) -> bool {

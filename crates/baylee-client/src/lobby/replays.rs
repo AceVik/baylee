@@ -66,6 +66,8 @@ pub(crate) enum Online {
 /// What the list remembers, and what a replay being opened needs.
 #[derive(Default)]
 pub(crate) struct ReplaysUi {
+    /// Already projected by the gateway. Never a source of seat views.
+    pub(super) public_tape: Option<Arc<Vec<u8>>>,
     /// Every entry.
     pub(crate) library: Library,
     /// Which source and result are shown (the query is the search field's).

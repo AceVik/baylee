@@ -27,6 +27,27 @@ pub enum Adjustment {
 }
 
 impl Lobby {
+    /// A shorter room loses the chairs at its end. A gap before a person
+    /// cannot take their place, whereas a house chair may be removed.
+    #[must_use]
+    pub fn room_minimum(&self) -> usize {
+        self.room_edit
+            .as_ref()
+            .and_then(|draft| self.games.iter().find(|game| game.id == draft.id))
+            .and_then(|game| {
+                game.seats.iter().rposition(|seat| {
+                    seat.taken
+                        && seat.kind == super::SeatKind::Human
+                        && seat.delegated_by.is_none()
+                        && !seat
+                            .hosted
+                            .as_ref()
+                            .is_some_and(super::hosted::HostedChair::standing)
+                })
+            })
+            .map_or(super::MIN_CHAIRS, |last| (last + 1).max(super::MIN_CHAIRS))
+    }
+
     pub(super) fn sync_room_edit(&mut self) {
         let Some(ticket) = self.awaiting.as_ref() else {
             self.room_edit = None;
@@ -91,6 +112,7 @@ impl Lobby {
 
     /// Edits a bounded setting without sending a partial room update.
     pub fn adjust_room(&mut self, change: Adjustment) {
+        let minimum = self.room_minimum();
         let Some(draft) = self.room_edit.as_mut().filter(|d| d.host) else {
             return;
         };
@@ -108,7 +130,7 @@ impl Lobby {
                 update.chairs = if more {
                     (update.chairs + 1).min(8)
                 } else {
-                    update.chairs.saturating_sub(1).max(2)
+                    update.chairs.saturating_sub(1).max(minimum)
                 };
                 update.setup.seats.truncate(update.chairs);
             }
@@ -158,7 +180,11 @@ impl Lobby {
     /// to, for the next save. Refused over edits of their own that are not
     /// saved yet. The password stays as it is.
     pub fn stage_room(&mut self, chairs: usize, name: &str, setup: RoomSetup) -> bool {
-        if self.busy || self.room_dirty() || setup.validate(chairs).is_err() {
+        if self.busy
+            || self.room_dirty()
+            || chairs < self.room_minimum()
+            || setup.validate(chairs).is_err()
+        {
             return false;
         }
         let Some(draft) = self.room_edit.as_mut().filter(|d| d.host) else {
@@ -181,6 +207,9 @@ impl Lobby {
     /// Applies the host's full draft. Blank password preserves an existing lock.
     pub fn save_room(&mut self, remove_password: bool) -> Option<LobbyRequest> {
         let draft = self.room_edit.as_ref().filter(|d| d.host)?;
+        if draft.update.chairs < self.room_minimum() {
+            return None;
+        }
         let id = draft.id.clone();
         let mut update = draft.update.clone();
         update.name = self.field(Field::RoomName).trim().to_string();

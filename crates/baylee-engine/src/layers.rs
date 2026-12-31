@@ -1864,6 +1864,7 @@ fn apply(
         | Modifier::CantBlockMatchingUnlessPayMana { .. }
         | Modifier::CantAttackUnlessYouSacrifice { .. }
         | Modifier::UntapDuringUntapStep { .. }
+        | Modifier::DrawDuringOpponentsDrawSteps
         | Modifier::AttackManaTax { .. }
         | Modifier::AttackPhyrexianTax { .. }
         | Modifier::CantAttackUnlessYouReturn { .. }

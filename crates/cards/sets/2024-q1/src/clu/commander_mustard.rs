@@ -15,9 +15,9 @@ static ANIMATE_ALL1: Filter = Filter::And(&[
 
 static GRANTED_TRIGGER_2: AbilityDef = triggered!(
     Trigger::Attacks(&Filter::This),
-    &[Effect::LoseLife {
+    &[Effect::DealDamage {
         amount: Amount::Fixed(1),
-        target: PlayerRel::DefendingPlayer
+        target: TargetSpec::Player(PlayerRel::DefendingPlayer)
     }]
 );
 
@@ -28,7 +28,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Commander Mustard",
         mana_cost = mana!("{3}{R}{W}"),

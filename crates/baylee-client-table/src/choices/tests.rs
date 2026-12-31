@@ -337,6 +337,7 @@ fn prompts_that_are_not_indexed_choices_have_no_rows() {
         options(
             &Prompt::Arrange {
                 reason: ArrangePrompt::Order,
+                split_library: false,
                 onto: None,
                 library: None,
             },

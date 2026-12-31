@@ -487,7 +487,10 @@ mod tests {
                 };
                 let light = light_of(own, strength(edge, stands));
                 let ground = laid(light(most), laid(fill, palette::DIALOG));
-                for ink in [inks.loud, inks.kind, inks.says] {
+                let playable = super::super::marks::PLAYABLE;
+                let dot = laid(playable.with_alpha(0.8), ground);
+                assert!(contrast(dot, ground) >= 3.0, "{stands:?} {edge:?}");
+                for ink in [inks.loud, inks.kind, inks.says, playable] {
                     let reads = contrast(ink, ground);
                     assert!(reads >= 4.5, "{stands:?} {edge:?} {ink:?}: {reads}");
                 }

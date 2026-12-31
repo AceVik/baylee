@@ -191,6 +191,9 @@ pub(super) fn repeat_each(
             } else {
                 PlayerRel::EachOpponent
             };
+            if let Some(selection) = super::joint_choice::Selection::new(state, res, who, effects) {
+                return selection.advance(state, res);
+            }
             match effects {
                 [
                     Effect::SacrificeFilter {
@@ -423,6 +426,22 @@ pub(super) fn exec_for_each_player(
         if effects.is_empty() {
             return None;
         }
+        // COMPAT(rules_revision 9): older games resolved each player's
+        // payment and its consequences before the next player chose.
+        if state.rules_revision >= 9
+            && matches!(players, PlayerRel::EachPlayer | PlayerRel::EachOpponent)
+        {
+            if let Some(selection) =
+                super::joint_choice::Selection::new(state, res, players, effects)
+            {
+                return selection.advance(state, res);
+            }
+            if let Some(payments) =
+                super::joint_payment::Payments::new(state, res, players, effects)
+            {
+                return Box::new(payments).advance(state, res);
+            }
+        }
         let cap = super::immediate::REPEAT_CAP as usize;
         // Who the resolution remembers, and which players "two target players"
         // are, only the resolution can say.
@@ -559,6 +578,81 @@ pub(super) fn choose_card_start(
     })
 }
 
+/// "A creature card and/or a land card". Both choices come from the same
+/// set. A land creature chosen first cannot be chosen a second time.
+pub(super) fn also_choose_land(
+    state: &GameState,
+    res: &mut Resolution,
+    chosen: &[ObjectId],
+) -> Option<Pending> {
+    let [id] = chosen else {
+        return None;
+    };
+    let [
+        Effect::ChooseCard {
+            chooser: PlayerRel::You,
+            zone,
+            filter: first,
+            min: 0,
+            max: Amount::Fixed(1),
+            movement,
+            then: [],
+        },
+        Effect::ChooseCard {
+            chooser: PlayerRel::You,
+            zone: other,
+            filter,
+            min: 0,
+            max: Amount::Fixed(1),
+            movement: dest,
+            then: [],
+        },
+        ..,
+    ] = res.effects.get(res.pc..)?
+    else {
+        return None;
+    };
+    if zone != other
+        || **first != Filter::CREATURE
+        || movement != dest
+        || !matches!(
+            (zone, movement),
+            (
+                ChooseZone::Hand(PlayerRel::You),
+                ChooseMove::Battlefield { .. }
+            ) | (ChooseZone::Remembered, ChooseMove::Hand)
+        )
+        || !matches!(**filter, Filter::LAND | Filter::And([Filter::LAND, ..]))
+    {
+        return None;
+    }
+    let creature = state.source_identity(*id)?;
+    let options: Vec<_> =
+        super::wave13a::collect_choose_zone_candidates(state, res, *zone, filter, res.controller)
+            .into_iter()
+            .filter_map(|(card, _, _)| (card != *id).then_some(card))
+            .collect();
+    let prompt = super::wave13a::choose_prompt_in(res, *zone, *movement, &[]);
+    let op = AwaitingOp::AlsoChooseLand {
+        creature,
+        zone: *zone,
+        movement: *movement,
+    };
+    res.pc += 1;
+    if options.is_empty() {
+        return None;
+    }
+    res.awaiting = Some(op);
+    Some(Pending::ChooseCards {
+        player: res.controller,
+        options,
+        min: 0,
+        max: 1,
+        prompt,
+        total: None,
+    })
+}
+
 /// Complete [`Effect::ChooseCard`] once the player selects `chosen`.
 pub(super) fn choose_card_finish(
     state: &mut GameState,
@@ -620,10 +714,21 @@ pub(super) fn choose_card_finish(
         });
         return Some(pending);
     }
+    // COMPAT(rules_revision 9): cards chosen from hand entered separately.
+    let together = state.rules_revision >= 9
+        && valid.len() > 1
+        && matches!(zone, ChooseZone::Hand(PlayerRel::You))
+        && matches!(movement, ChooseMove::Battlefield { .. });
+    if together {
+        state.entries.stage_simultaneous(&valid);
+    }
     let mut final_objects = Vec::with_capacity(valid.len());
     for id in valid {
         let controller = state.object(id).map_or(you, |o| o.controller);
         apply_choose_move(state, res, you, id, movement);
+        if together && !state.entries.contains(id) {
+            state.entries.unstage(id);
+        }
         final_objects.push((id, controller));
     }
     let captured_ids: Vec<ObjectId> = final_objects.iter().map(|&(id, _)| id).collect();

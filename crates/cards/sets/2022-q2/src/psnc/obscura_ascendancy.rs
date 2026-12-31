@@ -21,7 +21,7 @@ card!(
     oracle_id = "34ec084d-2c16-452f-8dcc-06641c80f7d1",
     scryfall_id = "98a11e5e-d2a9-4490-90f3-a643fc7ed7c3",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Obscura Ascendancy",
         mana_cost = mana!("{W}{U}{B}"),

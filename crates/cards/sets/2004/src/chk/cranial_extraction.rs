@@ -11,7 +11,7 @@ card!(
     oracle_id = "33528049-6ef7-4ace-89e1-b83993492193",
     scryfall_id = "a8cad7a3-777e-4c84-b404-5f504844ab3b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cranial Extraction",
         mana_cost = mana!("{3}{B}"),
@@ -45,10 +45,10 @@ card!(
                 zone: ChooseZone::Hand(PlayerRel::Chosen),
                 filter: &Filter::NamedBySource,
                 min: 0,
-                max: Amount::Fixed(0),
+                max: Amount::Fixed(255),
                 reveal_chosen: false,
-                movement: ChooseMove::None,
-                not_chosen_movement: ChooseMove::Exile,
+                movement: ChooseMove::Exile,
+                not_chosen_movement: ChooseMove::None,
                 then: &[],
                 for_unchosen: &[]
             },

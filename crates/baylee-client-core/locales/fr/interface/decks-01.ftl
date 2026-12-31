@@ -44,7 +44,7 @@ DeckMakeup =
         [one] autre sort
        *[other] autres sorts
     }
-DeckEmptyHint = vide – cliquez sur une carte à gauche pour l’ajouter
+DeckEmptyHint = vide – sélectionnez une carte à gauche pour l’ajouter
 DeckNeedsName = Le deck a besoin d’un nom.
 DeckNameTooLong = Ce nom est trop long (64 caractères maximum).
 DeckIsEmpty = Le deck est vide.

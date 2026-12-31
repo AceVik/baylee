@@ -9,7 +9,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static PUMP_ALL1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::HUMAN),
     Filter::Another,
     Filter::ControlledByYou,
@@ -21,7 +20,7 @@ card!(
     scryfall_id = "e7fdd5a8-226a-4fe7-8b7f-41c5a06abaad",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     keywords = KeywordSet::FLASH.union(KeywordSet::LIFELINK),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heron's Grace Champion",
         mana_cost = mana!("{2}{G}{W}"),

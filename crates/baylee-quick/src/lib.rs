@@ -138,6 +138,11 @@ pub type Window = Option<std::num::NonZeroIsize>;
 
 /// Only unsealing is a render-thread operation. Run all other calls on a worker.
 pub trait Sealer {
+    /// The system's display name for this machine, read only on enrolment.
+    fn device_name(&self) -> Option<String> {
+        None
+    }
+
     /// Probe without presenting UI.
     ///
     /// # Errors

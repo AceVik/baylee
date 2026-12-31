@@ -2,7 +2,13 @@
 //! the row while the pointer scrolls it. Only a release on a live target
 //! reaches the same guarded presses as the keyboard and the buttons.
 mod action;
+mod face;
 mod paint;
+mod places;
+mod settle;
+#[cfg(test)]
+mod tests;
+pub(crate) use places::{Dock, Latest, LightOn, PoolCount, Row};
 
 use super::{LobbyState, Press, decks::organizer, focusing::TileOf, press};
 use crate::{buildui::DeckTab, grasp, hud::UiFonts};
@@ -14,7 +20,7 @@ use bevy::{
         pointer::{PointerAction, PointerButton, PointerInput},
     },
     prelude::*,
-    ui::{CalculatedClip, UiGlobalTransform},
+    ui::UiGlobalTransform,
     window::WindowFocused,
 };
 use std::time::Duration;
@@ -41,6 +47,8 @@ pub(super) struct Hand {
     pub cancelled: bool,
     pub spent: bool,
     release: Option<(Grip, Target)>,
+    flight: Option<settle::Flight>,
+    pub dropped: Option<Target>,
 }
 
 impl Hand {
@@ -51,7 +59,14 @@ impl Hand {
             return Vec::new();
         };
         if grip.current(state, prefs) {
-            return grip.actions(state, target).unwrap_or_default();
+            let actions = grip.actions(state, target).unwrap_or_default();
+            if !actions.is_empty() {
+                if let Some(flight) = &mut self.flight {
+                    flight.accepted = true;
+                }
+                self.dropped = Some(target);
+            }
+            return actions;
         }
         Vec::new()
     }
@@ -111,16 +126,10 @@ struct Page<'w, 's> {
     windows: Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
     ui: Option<Res<'w, UiScale>>,
     fonts: Option<Res<'w, UiFonts>>,
-    targets: Query<
-        'w,
-        's,
-        (
-            &'static Target,
-            &'static ComputedNode,
-            &'static UiGlobalTransform,
-            Option<&'static CalculatedClip>,
-        ),
-    >,
+    input: Res<'w, crate::shellkit::InputClass>,
+    settings: Option<Res<'w, crate::settings::ClientSettings>>,
+    previews: Query<'w, 's, &'static super::HoverCard>,
+    places: places::Places<'w, 's>,
     lists: Query<
         'w,
         's,
@@ -179,7 +188,11 @@ impl Page<'_, '_> {
                 press
             }
         };
-        let grip = Grip::new(&self.state, &self.prefs, press)?;
+        let mut grip = Grip::new(&self.state, &self.prefs, press)?;
+        grip.preview = std::iter::once(entity)
+            .chain(self.parents.iter_ancestors(entity))
+            .find_map(|e| self.previews.get(e).ok())
+            .cloned();
         let press = grasp::Press::new(down.pointer.id, down.pointer.position, false, now);
         Some(Held {
             origin: entity,
@@ -193,21 +206,8 @@ impl Page<'_, '_> {
         })
     }
 
-    fn underneath(&self, grip: &Grip, at: Vec2) -> Option<(Target, Rect)> {
-        self.targets
-            .iter()
-            .filter_map(|(&target, node, transform, clip)| {
-                let place = grip.resolve(&self.state, target)?;
-                let mut rect = Rect::from_center_size(transform.translation, node.size());
-                if let Some(bounds) = clip.and_then(crate::shellkit::clip_bounds) {
-                    rect = rect.intersect(bounds);
-                }
-                let scale = node.inverse_scale_factor();
-                let rect = Rect::from_corners(rect.min * scale, rect.max * scale);
-                (rect.width() > 0. && rect.height() > 0. && rect.contains(at))
-                    .then_some((place, rect))
-            })
-            .min_by(|(_, a), (_, b)| a.width().total_cmp(&b.width()))
+    fn scale(&self) -> f32 {
+        self.ui.as_deref().map_or(1., |s| s.0.max(f32::EPSILON))
     }
 
     fn scroll(&mut self, at: Vec2, dt: f32) {
@@ -242,48 +242,69 @@ impl Held {
     fn show(
         &mut self,
         page: &mut Page,
-        commands: &mut Commands,
+        c: &mut Commands,
         dt: f32,
         up: bool,
-    ) -> Option<Target> {
-        let scale = page.ui.as_deref().map_or(1., |s| s.0);
-        let Ok(window) = page.windows.single() else {
-            return None;
-        };
-        let size = window.resolution.size() / scale;
+    ) -> Option<places::Place> {
+        let scale = page.scale();
+        let size = page.windows.single().ok()?.resolution.size() / scale;
         let at = self.motion.press.at / scale;
-        let from = self.motion.press.from / scale;
-        let strip = paint::strip(
+        let board = page.places.board(
+            page,
             &self.grip,
             size,
-            from,
             at,
             if up { 0. } else { dt },
             &mut self.offset,
         );
-        let over = strip.iter().copied().find(|(_, rect)| rect.contains(at));
-        let target = over.or_else(|| page.underneath(&self.grip, at));
-        if up {
-            return target.map(|(place, _)| place);
-        }
-        if over.is_none() {
-            page.scroll(at, dt);
-        }
-        if let Some(fonts) = page.fonts.as_deref() {
-            let reason = target.and_then(|(place, _)| self.grip.actions(&page.state, place).err());
+        let hit = board.hit();
+        if !up {
+            if !hit.is_some_and(|p| p.strip) {
+                page.scroll(at, dt);
+            }
             self.picture.show(
-                commands,
-                fonts,
+                c,
+                page,
                 &self.grip,
-                page.state.lobby.lang(),
-                size,
+                board,
                 at,
-                strip,
-                target,
-                reason,
+                size,
+                self.motion.press.pointer.is_touch(),
+                dt,
             );
         }
-        None
+        hit
+    }
+
+    fn release(
+        &mut self,
+        page: &Page,
+        c: &mut Commands,
+        hand: &mut Hand,
+        place: Option<places::Place>,
+    ) {
+        self.picture.unlight(c);
+        let Some(face) = self.picture.face.take() else {
+            return;
+        };
+        if page.prefs.all().reduce_motion {
+            c.entity(face.entity).try_despawn();
+            return;
+        }
+        if let Some(old) = hand.flight.take() {
+            old.clear(c);
+        }
+        hand.flight = Some(settle::Flight {
+            face,
+            from: self.picture.pose,
+            home: self.motion.press.from / page.scale(),
+            slot: self.grip.slot(&page.state),
+            place,
+            count: place.and_then(|p| settle::count(p.target, page.state.build.tab)),
+            age: 0.,
+            accepted: false,
+            beating: None,
+        });
     }
 }
 
@@ -300,16 +321,29 @@ fn carry(
     mut held: Local<Option<Held>>,
     mut hand: ResMut<Hand>,
 ) {
+    let hand = hand.bypass_change_detection();
+    if let Some(flight) = hand.flight.as_mut()
+        && !flight.advance(&mut commands, &page, time.delta_secs())
+    {
+        hand.flight = None;
+    }
     hand.active = false;
+    hand.dropped = None;
     hand.cancelled = false;
     hand.spent = false;
     hand.release = None;
     let now = time.elapsed();
     let left = focus.read().any(|change| !change.focused);
+    let mut lifted_here = false;
     for down in downs.read() {
         if let Some(old) = held.as_mut() {
             if old.motion.press.pointer != down.pointer.id {
                 old.motion.phase = Phase::Cancelled;
+                continue;
+            }
+            // Picking can report the book's background after the row in
+            // the same batch. Only the first live grip takes the press.
+            if lifted_here {
                 continue;
             }
             if let Some(old) = held.take() {
@@ -317,6 +351,7 @@ fn carry(
             }
         }
         *held = page.start(down, now);
+        lifted_here = held.is_some();
     }
     let Some(mut item) = held.take() else {
         inputs.clear();
@@ -360,15 +395,21 @@ fn carry(
     );
     if motion.lifted() && (!up || motion.phase == Phase::Carrying) {
         hand.active = true;
-        commands.entity(item.origin).try_insert(DragHandle);
-        if let Some(target) = item.show(&mut page, &mut commands, time.delta_secs(), up) {
-            commands.entity(item.origin).try_remove::<DragHandle>();
-            item.picture.clear(&mut commands);
-            hand.release = Some((item.grip, target));
-            return;
+        if item.picture.face.is_none() {
+            commands.entity(item.origin).try_insert(DragHandle);
         }
-    } else {
-        item.picture.clear(&mut commands);
+        let hit = item.show(&mut page, &mut commands, time.delta_secs(), up);
+        if up {
+            item.release(&page, &mut commands, hand, hit);
+            if let Some(place) = hit {
+                commands.entity(item.origin).try_remove::<DragHandle>();
+                hand.release = Some((item.grip, place.target));
+                return;
+            }
+        }
+    } else if item.picture.face.is_some() {
+        item.release(&page, &mut commands, hand, None);
+        commands.entity(item.origin).try_remove::<DragHandle>();
     }
     if up || left {
         item.finish(&mut commands);

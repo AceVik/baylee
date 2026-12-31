@@ -268,6 +268,7 @@ fn cast_in_mode(engine: &mut Engine<RegistryLookup>, spell: CardIndex, mode: usi
         .unwrap_or_else(|| panic!("mode {mode} was not offered: {options:?}"));
     engine.apply(me(), PlayerAction::ChooseMode(slot)).unwrap();
 }
+mod aetherspouts;
 mod annihilate;
 mod astral_confrontation;
 mod beacon_of_destruction;
@@ -279,6 +280,7 @@ mod broken_visage;
 mod call_for_blood;
 mod caught_red_handed;
 mod cinder_cloud;
+mod clear_the_stage;
 mod command_the_storm;
 mod confirm_suspicions;
 mod consume_the_meek;
@@ -313,6 +315,7 @@ mod misdirection;
 mod muse_s_encouragement;
 mod narset_s_rebuke;
 mod necrologia;
+mod new_way_forward;
 mod prophetic_bolt;
 mod rain_of_rust;
 mod ride_s_end;

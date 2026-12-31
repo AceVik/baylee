@@ -8,6 +8,7 @@ mod iona_shield_of_emeria;
 mod fire_dragon;
 mod kuro_pitlord;
 mod leviathan;
+mod nullstone_gargoyle;
 mod reya_dawnbringer;
 mod spirit_of_the_night;
 mod the_unspeakable;

@@ -255,7 +255,10 @@ worker. The render thread neither performs HTTP nor owns the account master key.
 One bounded flight and at most 16 queued operations serve contacts, groups, device
 registration, key lookup and encrypted delivery. Inbox polling coalesces at two
 seconds, membership refreshes every five seconds, and failures back off to thirty
-seconds. While Central's `/v1/ws` push socket is live, a push wakes a read at
+seconds. Queued work can leave between inbox polls. The last frame before
+suspension submits ready work and a dirty archive to the account worker.
+On return the retry clock includes the time spent in the background.
+While Central's `/v1/ws` push socket is live, a push wakes a read at
 once and the inbox and membership are still read once a minute, so a socket that
 stopped pushing without closing cannot stop chat; the socket is redialled after
 two seconds, doubling to a minute while dials keep failing, and starts over only
@@ -298,7 +301,7 @@ table a friend sits at: game gateways no longer know friendships, so a
 client that shares its table (the gateway's `share_table`, no password)
 names it with its report, and Central passes it to the friends that are
 shown the account in a `table` frame of the push socket (Central's
-`central:docs/push-socket.md` §"Tables"). A friend's client offers to join it only
+`central:docs/website/push-socket.md` §"Tables"). A friend's client offers to join it only
 at the gateway it is signed in to itself, through the lobby's own join. It cannot overwrite Central contacts/groups or acknowledge a personal
 send. Gateway registration retries independently, and outstanding game sends are
 bounded. Old gateway group deliveries addressed to the current identity can be

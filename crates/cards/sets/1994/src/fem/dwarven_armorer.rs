@@ -20,28 +20,22 @@ card!(
         power = Some(0),
         toughness = Some(2),
     ),],
-    abilities = &[
-        activated!(
-            cost!("{R}", TapSelf, Discard(&Filter::Any)),
-            &[Effect::AddCounter {
-                kind: CounterKind::Plus {
-                    power: 1,
-                    toughness: 0
-                },
-                amount: Amount::Fixed(1)
-            }],
-            target = Some(TargetSpec::Object(&Filter::CREATURE))
-        ),
-        activated!(
-            cost!("{R}", TapSelf, Discard(&Filter::Any)),
-            &[Effect::AddCounter {
-                kind: CounterKind::Plus {
+    abilities = &[activated!(
+        cost!("{R}", TapSelf, Discard(&Filter::Any)),
+        &[Effect::PutCounterChoice {
+            target: TargetSpec::Object(&Filter::CREATURE),
+            choices: &[
+                CounterKind::Plus {
                     power: 0,
                     toughness: 1
                 },
-                amount: Amount::Fixed(1)
-            }],
-            target = Some(TargetSpec::Object(&Filter::CREATURE))
-        ),
-    ],
+                CounterKind::Plus {
+                    power: 1,
+                    toughness: 0
+                }
+            ],
+            amount: Amount::Fixed(1)
+        }],
+        target = Some(TargetSpec::Object(&Filter::CREATURE))
+    ),],
 );

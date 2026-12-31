@@ -71,7 +71,7 @@ EchoesRunSortFamilyTip = 按物品系列排序
 EchoesRunSortRarityTip = 按稀有度排序
 EchoesRunGroupsTip = 物品分组
 EchoesFreezeShelfTip = 冻结货架 – 未售出物品保留到下次造访
-EchoesThawShelfTip = 货架已冻结 – 点击解冻
+EchoesThawShelfTip = 货架已冻结 – 选择解冻
 EchoesDeckButtonTip = 编辑 Deck（{ $count } 张牌）
 EchoesRetireTip = 终止 – 放弃此次远征
 EchoesNotEnoughGold = 金币不足
@@ -85,7 +85,7 @@ EchoesRewardNeedMore =
     { $count ->
        *[other] 再选择 { $count } 张牌以继续
     }
-EchoesRewardMaxSelected = 已选满 – 请先点击已选卡牌取消选择
+EchoesRewardMaxSelected = 已选满 – 请先选择已选卡牌取消选择
 EchoesRewardEarnedGold = +{ $gold } 金币
 EchoesRewardGoldBreakdownTip = 显示金币明细
 EchoesRewardSourceDuel = 完成对局

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "be6627fd-729d-44f2-b6bf-5299f49d1e3d",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mabel, Heir to Cragflame",
         mana_cost = mana!("{1}{R}{W}"),
@@ -27,7 +27,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::MOUSE),
                 Filter::Another,
                 Filter::ControlledByYou

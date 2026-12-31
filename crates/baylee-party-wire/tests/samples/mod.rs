@@ -147,6 +147,7 @@ pub fn party() -> PartyView {
                             problems: vec![],
                             unchecked: true,
                             catalog_missing: false,
+                            emperor: false,
                             hidden: vec![],
                         }),
                     },

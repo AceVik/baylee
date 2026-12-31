@@ -200,6 +200,17 @@ pub(crate) fn collect_general(
             count = 1;
         }
 
+        // COMPAT(rules_revision 9): a remembered count used to hide the
+        // spell that fired the trigger. Keep that spell and its identity
+        // when the registration supplied only a number (Storm King's Thunder).
+        let count_only = spec.remembered.filter(|rem| {
+            state.rules_revision >= 9
+                && matches!(trigger, baylee_cards_dsl::Trigger::SpellCast(_))
+                && rem.amount.is_some()
+                && rem.object.is_none()
+                && rem.player.is_none()
+                && rem.subject.is_none()
+        });
         let (
             event_object,
             event_object_identity,
@@ -210,7 +221,7 @@ pub(crate) fn collect_general(
             event_mana,
             event_mana_value,
             event_departure,
-        ) = if let Some(rem) = spec.remembered {
+        ) = if let Some(rem) = spec.remembered.filter(|_| count_only.is_none()) {
             let identity = rem.identity.map(|(ver, old_power)| {
                 let live_power = rem.object.and_then(|obj| {
                     state
@@ -261,14 +272,16 @@ pub(crate) fn collect_general(
                 ev_obj,
                 ev_id,
                 events::event_subject_for(trigger, &entry.event, match_source, state),
-                events::event_amount_for(
-                    trigger,
-                    &entry.event,
-                    events,
-                    state,
-                    delayed.controller,
-                    context,
-                ),
+                count_only.and_then(|rem| rem.amount).or_else(|| {
+                    events::event_amount_for(
+                        trigger,
+                        &entry.event,
+                        events,
+                        state,
+                        delayed.controller,
+                        context,
+                    )
+                }),
                 events::event_player_for(trigger, entry, state),
                 crate::trigger::activated_stack_ability(&entry.event),
                 super::produced_mana(&entry.event, events),

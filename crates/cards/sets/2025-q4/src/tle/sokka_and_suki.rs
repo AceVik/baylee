@@ -11,7 +11,6 @@ use baylee_core::generated::subtypes;
 static TRIGGER1: Filter = Filter::Or(&[
     Filter::This,
     Filter::And(&[
-        Filter::CREATURE,
         Filter::Another,
         Filter::HasSubtype(subtypes::creature::ALLY),
         Filter::ControlledByYou,
@@ -34,7 +33,7 @@ card!(
     scryfall_id = "d3b0800f-23c3-4aad-8b62-3ea3d4d5b591",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sokka and Suki",
         mana_cost = mana!("{U}{R}{W}"),

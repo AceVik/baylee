@@ -76,7 +76,7 @@ fn a_deck_can_be_carried_from_its_leaf_to_an_existing_folder() {
         .iter(app.world())
         .find_map(|(e, t)| (t.0 == 0).then_some(e))
         .expect("first deck");
-    let target = super::carrying::middle(&app);
+    let target = super::carrying::middle(&mut app);
     super::carrying::start(&mut app, row, PointerId::Mouse);
     super::carrying::step(&mut app, PointerId::Mouse, target, false);
     super::carrying::step(&mut app, PointerId::Mouse, target, true);

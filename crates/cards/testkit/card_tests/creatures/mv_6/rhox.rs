@@ -13,6 +13,7 @@ use baylee_engine::choice::YesNoPrompt;
 fn rhox_regenerates_for_two_and_a_green() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, forest())
+        .at_revision(0)
         .battlefield(
             0,
             &[

@@ -70,7 +70,7 @@ WorldCompleted = 퀘스트 완료
 WorldRotate = 회전
 WorldProposed = 결투를 시작할까요?
 WorldLead = 파티장만 결투를 시작할 수 있습니다.
-WorldWalk = 클릭해서 이동하세요. 상대를 선택해 대화하세요.
+WorldWalk = 이동할 곳을 선택하세요. 대화하려면 상대를 선택하세요.
 WorldTrade = 교환
 # Arguments: name
 WorldWith = { $name } 님과 교환
@@ -202,7 +202,7 @@ WorldHeight = 키
 WorldFullness = 체형
 WorldNeutralEnemy = 중립
 WorldAggressiveEnemy = 적대적
-WorldNeutralTip = 상대를 클릭하면 결투를 신청할 수 있습니다.
+WorldNeutralTip = 이 상대를 선택하면 결투를 신청할 수 있습니다.
 WorldAggressiveTip = 발견하면 추격합니다. 닿으면 결투가 시작됩니다.
 
 WorldMenu = 게임 메뉴

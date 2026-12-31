@@ -17,6 +17,7 @@ pub(crate) use shelf::{Collection, Filing, Moving, Shelf, Shown, Written};
 use crate::lobby::LobbyState;
 use crate::lobby::header::{self, activity};
 use crate::shellkit::header::Reach;
+use baylee_account::player_replays::PlayerReplays;
 use baylee_client_core::awards::Awards;
 use baylee_client_core::deckled::Led;
 use baylee_client_core::i18n::{Lang, Phrase};
@@ -24,12 +25,36 @@ use baylee_client_core::lobby::DeckSummary;
 use baylee_client_core::lobby::home::News;
 use baylee_client_core::lobby::profilebook::Chapter;
 use baylee_client_core::lobby::profilebook::story::{Game, Seen};
+use baylee_client_core::lobby::profilebook::visit::{Cover, SeasonPage};
 use baylee_client_core::lobby::shelf::{DeckArt, format_label};
 use baylee_client_core::lobby::strips::{self, Strip};
 use baylee_client_core::ranks::Profile;
 use baylee_client_core::ranks::api::{Award, Format, Id, Rank, Record, Season, Standing, Track};
 use bevy::prelude::*;
 use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum Status {
+    #[default]
+    Ready,
+    Reading,
+    Failed,
+}
+
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(crate) struct Public {
+    pub contact: Option<(String, bool)>,
+    pub seasons: Vec<SeasonPage>,
+    pub covers: Vec<Cover>,
+    pub games: PlayerReplays,
+    pub ranks: Status,
+    pub decks: Status,
+    pub history: Status,
+    pub awards: Status,
+    pub tape: Status,
+    pub watching: Option<String>,
+    pub reader: Option<String>,
+}
 
 /// Whose book it is, seen from this chair.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -82,6 +107,7 @@ pub(crate) struct DeckRating {
 #[derive(Clone, PartialEq, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent facts of one answer
 pub(crate) struct Person {
+    pub public: Public,
     /// The handle, or the account the book was opened by.
     pub key: String,
     pub profile: Option<Profile>,
@@ -118,6 +144,7 @@ pub(crate) struct Listed {
 /// What `lobby::ranked_profile` tells the book, on devices that have it.
 #[derive(Resource, Clone, PartialEq, Debug, Default)]
 pub(crate) struct Told {
+    pub bookmark: Option<usize>,
     /// The reader's own account.
     pub own: Person,
     /// The player whose book lies over the page, and whether it is the
@@ -149,6 +176,8 @@ pub(crate) struct Told {
 /// One of the player's decks, or the best one of a format.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub(crate) struct Deck {
+    pub prints: Vec<String>,
+    pub last_day: Option<u32>,
     /// Its place in the library, for the presses.
     pub index: Option<usize>,
     pub name: String,
@@ -173,6 +202,7 @@ pub(crate) struct Tally {
 /// Everything the book is written from.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub(crate) struct Facts {
+    pub switches: BTreeMap<String, bool>,
     pub whose: Whose,
     /// Whether a gateway answers.
     pub connected: bool,
@@ -268,7 +298,9 @@ impl Pointed {
             Chapter::Decks => {
                 let id = self.deck.as_deref()?;
                 if facts.whose == Whose::Other {
-                    facts.decks.iter().position(|deck| deck.name == id)
+                    id.parse::<usize>()
+                        .ok()
+                        .filter(|at| *at < facts.decks.len())
                 } else {
                     facts.shelf.decks.iter().position(|deck| deck.id == id)
                 }
@@ -285,7 +317,7 @@ impl Pointed {
     pub fn at(&mut self, facts: &Facts, chapter: Chapter, at: usize) {
         match chapter {
             Chapter::Decks if facts.whose == Whose::Other => {
-                self.deck = facts.decks.get(at).map(|deck| deck.name.clone());
+                self.deck = facts.decks.get(at).map(|_| at.to_string());
             }
             Chapter::Decks => self.deck = facts.shelf.decks.get(at).map(|deck| deck.id.clone()),
             Chapter::Games => self.game = facts.story.games.get(at).map(|game| game.key.clone()),
@@ -337,6 +369,8 @@ fn deck(
     prefs: Option<&crate::prefs::Prefs>,
 ) -> Deck {
     Deck {
+        prints: Vec::new(),
+        last_day: None,
         index: Some(index),
         name: deck.name.clone(),
         format: format_label(state.lobby.lang(), &deck.format),
@@ -360,16 +394,18 @@ fn split(handle: &str) -> (String, Option<String>) {
         })
 }
 
-/// The best published deck of each format, as every visitor sees it: Central
-/// knows its rank and not its name.
-fn published(profile: Option<&Profile>, lang: baylee_client_core::i18n::Lang) -> Vec<Deck> {
-    let mut decks: Vec<Deck> = profile
-        .into_iter()
-        .flat_map(|p| &p.formats)
-        .filter(|s| s.track == Track::Deck && s.deck.is_some())
-        .map(|s| Deck {
-            name: baylee_client_core::ranks::format_name(s.format, lang).to_owned(),
-            rating: Some(DeckRating {
+/// Only a cover can put a deck on a visitor's shelf.
+pub(super) fn published(public: &Public, lang: Lang) -> Vec<Deck> {
+    public
+        .covers
+        .iter()
+        .map(|cover| Deck {
+            name: cover.name.clone(),
+            format: format_label(lang, &cover.format),
+            prints: cover.prints.clone(),
+            last_day: cover.last_played,
+            identity: cover.identity.clone(),
+            rating: cover.standing(&public.seasons).map(|s| DeckRating {
                 rank: s.rank,
                 elo: s.elo,
                 placement_games: s.placement_games,
@@ -382,9 +418,7 @@ fn published(profile: Option<&Profile>, lang: baylee_client_core::i18n::Lang) ->
             }),
             ..Deck::default()
         })
-        .collect();
-    decks.sort_by_key(|d| std::cmp::Reverse(d.rating.map(|r| r.elo)));
-    decks
+        .collect()
 }
 
 /// The two long lists of the own book: which of them are read, or have to be.
@@ -415,8 +449,24 @@ fn visited(person: &Person, told: &Told, lang: Lang) -> Facts {
         name,
         tag,
         since: person.profile.as_ref().and_then(|p| since(p.account)),
-        decks: published(person.profile.as_ref(), lang),
-        format: told.format,
+        decks: published(&person.public, lang),
+        games: told
+            .visited
+            .iter()
+            .flat_map(|v| v.games.iter().rev())
+            .filter(|g| {
+                person
+                    .profile
+                    .as_ref()
+                    .is_some_and(|p| p.season.name == g.season)
+            })
+            .map(|g| Played {
+                format: g.format,
+                elo: g.elo,
+                delta: g.delta,
+                won: None,
+            })
+            .collect(),
         person: person.clone(),
         story: games::visited(told.visited.as_ref(), lang),
         ..Facts::default()
@@ -495,6 +545,7 @@ pub(crate) fn gather(
     let person = &told.own;
     Facts {
         whose: Whose::Own,
+        switches: prefs.map_or_default(|p| p.all().profile_covers.clone()),
         connected,
         handle,
         name,

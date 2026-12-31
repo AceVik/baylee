@@ -766,7 +766,10 @@ pub(super) fn list(commands: &mut Commands, holder: Entity, env: &Env) {
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(holder).add_child(list_box);
+    commands
+        .entity(holder)
+        .insert(crate::lobby::carry::LightOn(list_box))
+        .add_child(list_box);
 
     let results = shown(env);
     let shown_count = results.len();

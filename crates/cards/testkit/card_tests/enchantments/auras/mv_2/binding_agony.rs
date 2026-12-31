@@ -18,6 +18,7 @@ fn binding_agony() -> CardIndex {
 fn binding_agony_deals_damage_to_controller_when_enchanted_creature_is_damaged() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, swamp())
+        .at_revision(0)
         .hand(0, &[binding_agony()])
         .battlefield(0, &[PRODIGAL_SORCERER, swamp(), swamp()])
         .battlefield(1, &[HILL_GIANT])
@@ -42,6 +43,7 @@ fn binding_agony_deals_damage_to_controller_when_enchanted_creature_is_damaged()
 fn binding_agony_ignores_damage_to_a_creature_it_does_not_enchant() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, swamp())
+        .at_revision(0)
         .hand(0, &[binding_agony()])
         .battlefield(0, &[PRODIGAL_SORCERER, swamp(), swamp()])
         .battlefield(1, &[HILL_GIANT, GRIZZLY_BEARS])
@@ -69,6 +71,7 @@ fn binding_agony_ignores_damage_to_a_creature_it_does_not_enchant() {
 fn binding_agony_deals_only_one_for_a_bigger_hit() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, swamp())
+        .at_revision(0)
         .hand(0, &[binding_agony(), LIGHTNING_BOLT])
         .battlefield(0, &[swamp(), swamp(), mountain(), mountain()])
         .battlefield(1, &[BASALT_GOLEM])

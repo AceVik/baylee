@@ -10,9 +10,8 @@
 //! finished scene (`arrival`) waits for them too.
 //!
 //! A shader that only others import has no entry point and is not held back,
-//! because a missing import does not say its name. One that has both (the
-//! finish of the rank emblems) is held, and found by handing over what is held,
-//! one a frame, for as long as a pipeline waits for an import.
+//! because a missing import does not say its name. The rank finish is also
+//! a library here, even though the separate gallery uses it as a pipeline.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -79,6 +78,7 @@ impl Shelf {
 /// Whether a shader is one of ours that a pipeline can end in.
 fn ours(shader: &Shader) -> bool {
     shader.path.starts_with("embedded://baylee_")
+        && shader.path != crate::rank_art::FINISH
         && matches!(&shader.source, Source::Wesl(source) if source.contains("@fragment"))
 }
 
@@ -220,9 +220,16 @@ mod tests {
         assert!(told(&mut app).is_empty());
     }
 
-    /// The finish of the rank emblems has an entry point of its own, so it is
-    /// held, and others import it. No pipeline asks for it by name: the
-    /// emblem's waited for ever, and with it the cover before a game.
+    #[test]
+    fn the_rank_import_stays_available_while_pipelines_wait() {
+        let finish = Shader::from_wesl(
+            include_str!("../../../art/baylee/ranks/finish.wgsl"),
+            "embedded://baylee_client_table/rank_art/finish.wesl",
+        );
+        assert!(!ours(&finish));
+    }
+
+    /// A future shader that doubles as an import must still get a turn.
     #[test]
     fn a_held_shader_that_others_import_is_handed_over_too() {
         let shelf = Shelf::default();
@@ -239,8 +246,8 @@ mod tests {
         ]
         .map(|path| shaders.add(Shader::from_wesl("@fragment fn fragment() {}", path)));
         let finish = shaders.add(Shader::from_wesl(
-            include_str!("../../../art/baylee/ranks/finish.wgsl"),
-            "embedded://baylee_client_table/rank_art/finish.wesl",
+            "@fragment fn fragment() {}",
+            "embedded://baylee_client_table/shaders/shared.wesl",
         ));
         app.update();
         assert_eq!(shelf.stock().hold().count(), others.len() + 1);

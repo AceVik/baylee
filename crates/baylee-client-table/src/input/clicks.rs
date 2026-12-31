@@ -325,6 +325,7 @@ pub fn close_the_menu_on_a_press_outside_it(
 /// The press of this frame, a mouse's or a finger's, and what lies under it.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Pressing<'w, 's> {
+    outer: Option<Res<'w, crate::outside::OuterKeys>>,
     buttons: Res<'w, ButtonInput<MouseButton>>,
     touches: Option<Res<'w, Touches>>,
     hovers: Res<'w, bevy::picking::hover::HoverMap>,
@@ -336,6 +337,9 @@ impl Pressing<'_, '_> {
     /// neither the thing hit nor what it stands in.
     #[must_use]
     pub fn outside(&self, spared: impl Fn(Entity) -> bool) -> bool {
+        if self.outer.as_ref().is_some_and(|o| o.profile) {
+            return false;
+        }
         let pressed = self.buttons.just_pressed(MouseButton::Left)
             || self
                 .touches

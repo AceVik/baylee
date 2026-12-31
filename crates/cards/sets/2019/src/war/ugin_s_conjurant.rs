@@ -11,7 +11,7 @@ card!(
     index = index::UGIN_S_CONJURANT,
     oracle_id = "787055e6-5d65-458e-a56e-66ef0574d2ca",
     scryfall_id = "9957ecca-5ea0-446f-bfd3-46c2aaa42f08",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ugin's Conjurant",
         mana_cost = mana!("{X}"),
@@ -26,6 +26,9 @@ card!(
     ),],
     abilities = &[static_ability!(
         Filter::This,
-        Modifier::CountersPreventDamage(CounterKind::P1P1)
+        Modifier::PreventDamageRemovingCounters {
+            kind: CounterKind::P1P1,
+            then: None
+        }
     ),],
 );

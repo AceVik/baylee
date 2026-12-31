@@ -1,5 +1,5 @@
 //! Signing in from Baylee's own page: the page's half of it, as Central's
-//! library does it (`central:docs/page-sign-in.md`), and a session as
+//! library does it (`central:docs/accounts/page-sign-in.md`), and a session as
 //! bytes for the page's reload.
 //!
 //! What is put away here is a secret. `clerk::far::Served` hands it to a keeper

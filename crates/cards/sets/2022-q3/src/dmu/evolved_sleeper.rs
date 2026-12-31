@@ -25,7 +25,7 @@ card!(
     oracle_id = "12367806-5924-485c-814a-5b67dd79235e",
     scryfall_id = "ebeafbc2-0399-4335-8f63-76a3e085e8c6",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Evolved Sleeper",
         mana_cost = mana!("{B}"),
@@ -40,7 +40,7 @@ card!(
             &[
                 Effect::continuous(
                     &Filter::This,
-                    Modifier::AddSubtype(subtypes::creature::HUMAN),
+                    Modifier::ReplaceCreatureTypes(subtypes::creature::HUMAN),
                     Duration::Indefinitely
                 ),
                 Effect::continuous(
@@ -67,7 +67,7 @@ card!(
                     then: &[
                         Effect::continuous(
                             &Filter::This,
-                            Modifier::AddSubtype(subtypes::creature::PHYREXIAN),
+                            Modifier::ReplaceCreatureTypes(subtypes::creature::PHYREXIAN),
                             Duration::Indefinitely
                         ),
                         Effect::continuous(

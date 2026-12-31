@@ -788,6 +788,10 @@ impl Writer<'_> {
                         Phrase::LogCardsChosenReturnYou,
                         Phrase::LogCardsChosenReturn,
                     ),
+                    baylee_view::ChosenAction::ChangeControl => (
+                        Phrase::LogCardsChosenControlYou,
+                        Phrase::LogCardsChosenControl,
+                    ),
                 };
                 self.about(*player, you, other, vec![self.objects(cards)])
             }

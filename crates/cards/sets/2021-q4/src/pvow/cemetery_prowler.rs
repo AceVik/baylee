@@ -14,7 +14,7 @@ card!(
     scryfall_id = "b124ccc4-76e3-41a4-92b2-8f1d06ea9cb8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cemetery Prowler",
         mana_cost = mana!("{1}{G}{G}"),
@@ -28,12 +28,12 @@ card!(
             Trigger::ETB,
             &[Effect::ChooseCardEx {
                 chooser: PlayerRel::You,
-                zone: ChooseZone::Graveyard(PlayerRel::You),
+                zone: ChooseZone::Graveyard(PlayerRel::EachPlayer),
                 filter: &Filter::Any,
                 min: 1,
                 max: Amount::Fixed(1),
                 reveal_chosen: false,
-                movement: ChooseMove::Exile,
+                movement: ChooseMove::ExileLinked,
                 not_chosen_movement: ChooseMove::None,
                 then: &[],
                 for_unchosen: &[]
@@ -43,12 +43,12 @@ card!(
             Trigger::Attacks(&Filter::This),
             &[Effect::ChooseCardEx {
                 chooser: PlayerRel::You,
-                zone: ChooseZone::Graveyard(PlayerRel::You),
+                zone: ChooseZone::Graveyard(PlayerRel::EachPlayer),
                 filter: &Filter::Any,
                 min: 1,
                 max: Amount::Fixed(1),
                 reveal_chosen: false,
-                movement: ChooseMove::Exile,
+                movement: ChooseMove::ExileLinked,
                 not_chosen_movement: ChooseMove::None,
                 then: &[],
                 for_unchosen: &[]

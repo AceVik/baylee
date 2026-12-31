@@ -87,6 +87,8 @@ struct DeviceShelf {
     labels: BTreeMap<String, Labels>,
     variants: BTreeMap<String, Vec<DeckFormatVariant>>,
     stats: BTreeMap<String, DeckPlayStats>,
+    covers: BTreeMap<String, bool>,
+    last_played: BTreeMap<String, u32>,
     favourites: Vec<String>,
     cards: BTreeMap<String, Vec<String>>,
     global_cards: Vec<String>,
@@ -99,6 +101,8 @@ impl DeviceShelf {
         swap(&mut self.labels, &mut prefs.deck_labels);
         swap(&mut self.variants, &mut prefs.deck_variants);
         swap(&mut self.stats, &mut prefs.deck_stats);
+        swap(&mut self.covers, &mut prefs.profile_covers);
+        swap(&mut self.last_played, &mut prefs.deck_last_played);
         swap(&mut self.favourites, &mut prefs.favourites);
         swap(&mut self.cards, &mut prefs.deck_card_favourites);
         swap(&mut self.global_cards, &mut prefs.card_favourites);
@@ -232,7 +236,20 @@ impl Prefs {
         {
             loading.games.push((id.to_owned(), won));
         }
-        self.edit().record_deck_game(id, won);
+        let mut edit = self.edit();
+        edit.record_deck_game(id, won);
+        if let Ok(day) = u32::try_from(time::OffsetDateTime::now_utc().unix_timestamp() / 86_400) {
+            edit.deck_last_played.insert(id.to_owned(), day);
+        }
+    }
+
+    /// A publisher must not race a debounced change to a deck's visibility.
+    #[must_use]
+    pub fn covers_saved(&self) -> bool {
+        self.central.is_some()
+            && self.central_saving.is_none()
+            && !self.dirty
+            && !self.central_save_failed
     }
 
     /// The session the preferences are kept under, while signed in: a copy

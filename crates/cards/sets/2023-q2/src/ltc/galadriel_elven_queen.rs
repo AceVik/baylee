@@ -6,10 +6,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static COUNT1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::ELF),
-]);
+static COUNT1: Filter = Filter::HasSubtype(subtypes::creature::ELF);
 
 card!(
     index = index::GALADRIEL_ELVEN_QUEEN,
@@ -17,7 +14,7 @@ card!(
     scryfall_id = "8fa46d54-563d-4b5c-9c69-5ab37dd529b3",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Galadriel, Elven-Queen",
         mana_cost = mana!("{2}{G}{U}"),

@@ -40,7 +40,7 @@ card!(
         Color::White
     ]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jodah, the Unifier",
         mana_cost = mana!("{W}{U}{B}{R}{G}"),
@@ -61,24 +61,38 @@ card!(
         ),
         triggered!(
             Trigger::SpellCast(&TRIGGER2),
-            &[Effect::RevealUntilThen {
-                library: PlayerRel::You,
-                filter: &REVEAL_UNTIL3,
-                count: Amount::Fixed(1),
-                max_revealed: None,
-                exile_while_revealing: true,
-                found: RevealUntilFound::Exile,
-                rest: RevealUntilRest::BottomRandom,
-                then: &[Effect::Play {
-                    source: PlaySource::Subject(TargetSpec::EventObject),
-                    filter: &Filter::Any,
-                    controller: PlayerRel::You,
-                    count: PlayCount::One,
-                    cost: PlayCostMode::WithoutPayingManaCost,
-                    cast_only: true,
-                    copy: false,
-                    exile_instead_of_graveyard: false,
-                    optional: true
+            &[Effect::CaptureAffected {
+                first: &[Effect::RevealUntilThen {
+                    library: PlayerRel::You,
+                    filter: &REVEAL_UNTIL3,
+                    count: Amount::Fixed(1),
+                    max_revealed: None,
+                    exile_while_revealing: true,
+                    found: RevealUntilFound::Exile,
+                    rest: RevealUntilRest::Exile,
+                    then: &[Effect::Play {
+                        source: PlaySource::Subject(TargetSpec::EventObject),
+                        filter: &Filter::NONLAND,
+                        controller: PlayerRel::You,
+                        count: PlayCount::One,
+                        cost: PlayCostMode::WithoutPayingManaCost,
+                        cast_only: true,
+                        copy: false,
+                        exile_instead_of_graveyard: false,
+                        optional: true
+                    }]
+                }],
+                then: &[Effect::ChooseCardEx {
+                    chooser: PlayerRel::You,
+                    zone: ChooseZone::Remembered,
+                    filter: &Filter::InZone(ZoneRef::Exile),
+                    min: 0,
+                    max: Amount::Fixed(0),
+                    reveal_chosen: false,
+                    movement: ChooseMove::None,
+                    not_chosen_movement: ChooseMove::BottomOfLibraryRandom,
+                    then: &[],
+                    for_unchosen: &[]
                 }]
             }]
         ),

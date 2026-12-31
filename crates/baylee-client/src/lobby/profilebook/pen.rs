@@ -877,6 +877,9 @@ impl Pen<'_> {
         if let Lead::Press(press) = &lead {
             c.entity(on).insert(*press);
         }
+        if let Lead::Contact(press) = &lead {
+            c.entity(on).insert(press.clone());
+        }
         if let Lead::Wear(deck) = &lead {
             c.entity(on)
                 .insert(crate::lobby::deck_appearance::OpenShelf(*deck));

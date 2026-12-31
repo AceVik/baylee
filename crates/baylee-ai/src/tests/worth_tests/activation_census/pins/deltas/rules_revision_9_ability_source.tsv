@@ -1,0 +1,4 @@
+# Ouphe Vandals destroys the artifact even if its ability cannot be countered.
+note	rules revision 9, DestroyTargetedAbilitySource
+read	+1
+of	+0

@@ -69,3 +69,4 @@ WatchCaption = 观战
 SaidClock = 思考时间 { $time }
 WatchOpen = 可观战
 WatchShut = 不可观战
+SeatsOccupied = 不能移除已有玩家入座的座位。

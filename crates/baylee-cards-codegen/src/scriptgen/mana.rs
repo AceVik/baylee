@@ -2080,6 +2080,12 @@ impl Tx<'_> {
         }
         let amt = self.dynamic_filter_amount(var, 0)?;
         match cmp {
+            "LE" if self
+                .rule_sentence()
+                .is_some_and(|s| s.contains("power less than the number of")) =>
+            {
+                Some(format!("Filter::Not(&Filter::PowerAtLeastAmount(&{amt}))"))
+            }
             "LE" => Some(format!("Filter::PowerAtMostAmount(&{amt})")),
             "GE" => Some(format!("Filter::PowerAtLeastAmount(&{amt})")),
             "GT" => Some(format!(
@@ -2982,6 +2988,18 @@ impl Tx<'_> {
             if kind == Some("CounterKind::Loyalty") && expr == "Filter::This" {
                 return self.deny("a loyalty cost".to_string());
             }
+            // An indefinite singular binds every removal to the permanent
+            // chosen for the first counter, whatever the counter kinds.
+            let expr = if count_raw == "X"
+                && self
+                    .oracle
+                    .to_lowercase()
+                    .contains("remove x counters from an artifact or creature you control")
+            {
+                format!("Filter::And(&[{expr}, Filter::Reference])")
+            } else {
+                expr
+            };
             self.body.filter_static("COST", &expr)
         };
         let kind_expr = kind.map_or_else(|| "None".to_string(), |k| format!("Some({k})"));
@@ -3242,13 +3260,8 @@ impl Tx<'_> {
             return Some(vec!["DiscardRandom".to_string(); part_count]);
         }
         let spec = normalize_object_cost_spec(spec, variant, controlled);
-        let expr = if let Some(own) = self.lane_filter_own_name(&spec) {
-            own
-        } else if variant == "ExileFromHand" || discard_x || exile_grave_x {
-            self.filter_expr_in_zone(&spec, true)?
-        } else {
-            self.filter_expr(&spec)?
-        };
+        let hidden = variant == "ExileFromHand" || discard_x || exile_grave_x;
+        let expr = self.object_cost_filter(&spec, tap_n == Some(2), hidden)?;
         let name = self.body.filter_static("COST", &expr);
         Some(if sac_x {
             vec![format!("SacrificeX(&{name})")]
@@ -3265,6 +3278,27 @@ impl Tx<'_> {
         } else {
             vec![format!("{variant}(&{name})"); part_count]
         })
+    }
+
+    fn object_cost_filter(&mut self, spec: &str, pair: bool, in_zone: bool) -> Option<String> {
+        if pair
+            && spec.contains(".sharesCreatureTypeWith")
+            && self
+                .oracle
+                .to_lowercase()
+                .contains("two untapped creatures you control that share a creature type")
+        {
+            Some(
+                "Filter::And(&[Filter::YOUR_CREATURE, Filter::SharesCreatureTypeWithOtherTarget])"
+                    .to_string(),
+            )
+        } else if let Some(own) = self.lane_filter_own_name(spec) {
+            Some(own)
+        } else if in_zone {
+            self.filter_expr_in_zone(spec, true)
+        } else {
+            self.filter_expr(spec)
+        }
     }
 }
 

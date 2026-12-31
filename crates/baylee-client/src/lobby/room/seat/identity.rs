@@ -303,6 +303,9 @@ pub(super) fn draw(
     let mcp = online_delegate
         || (crate::lobby::lan::alone(state) && !seat.you && seat.kind == SeatKind::Human);
     let mut name = name;
+    if name.trim().is_empty() {
+        name = Phrase::SeatNumbered.fill(lang, &[&(seat.seat + 1).to_string()]);
+    }
     let mut profile_glyph = None;
     if mcp && let Some((glyph, profile_name)) = crate::hud::glyph::mcp_profile(&name) {
         name = if profile_name.is_empty() {

@@ -283,6 +283,15 @@ impl SocialHost {
         true
     }
 
+    fn put_away(&mut self) {
+        central::dispatch(self, now_ms());
+        // The next frame that could retry a dirty archive may be hours away.
+        if let Some(sync) = self.vault.snapshot_owner() {
+            sync.queue(true);
+        }
+        self.flush_save();
+    }
+
     fn flush_save(&mut self) {
         if let (Some((_, bytes)), Some(disk)) = (self.save.take(), self.disk.as_mut())
             && let Err(why) = disk.write(social::disk::STATE_FILE, &bytes)
@@ -970,7 +979,7 @@ pub(crate) fn install(app: &mut App) {
             )
                 .chain(),
         );
-    crate::leaving::on_leaving(app, |mut host: ResMut<SocialHost>| host.flush_save());
+    crate::leaving::on_leaving(app, put_away);
     window::install(app);
     app.init_resource::<glass::Caret>()
         .add_message::<glass::LineArrived>()
@@ -983,6 +992,10 @@ pub(crate) fn install(app: &mut App) {
     vault_ui::install(app);
     #[cfg(not(target_arch = "wasm32"))]
     crate::portraits::install(app);
+}
+
+fn put_away(mut host: ResMut<SocialHost>) {
+    host.put_away();
 }
 
 /// Attaches a hover tooltip that renders in both the lobby (`HoverHint`) and

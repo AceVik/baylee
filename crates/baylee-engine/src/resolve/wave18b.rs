@@ -27,6 +27,11 @@ pub(super) fn exec_creeping_dread(
     res: &mut Resolution,
     damage: u16,
 ) -> Option<Pending> {
+    // COMPAT(rules_revision 9): the earlier question discarded immediately.
+    if state.rules_revision >= 9 {
+        return super::joint_choice::Selection::creeping_dread(state, res, damage)
+            .advance(state, res);
+    }
     let mut remaining_players = players_of(PlayerRel::EachPlayer, state, res.controller, res);
     remaining_players.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
     remaining_players.reverse();

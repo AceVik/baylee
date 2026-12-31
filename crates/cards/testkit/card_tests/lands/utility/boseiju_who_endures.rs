@@ -33,6 +33,7 @@ fn boseiju_taps_for_green_and_channels_itself_away_for_an_artifact_or_a_nonbasic
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(29, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[forest(), quiet_artifact()])
         .hand(0, &[boseiju_who_endures(), boseiju_who_endures()])
         .battlefield(1, &[quiet_artifact(), badlands(), forest()])
@@ -134,6 +135,8 @@ fn boseiju_taps_for_green_and_channels_itself_away_for_an_artifact_or_a_nonbasic
             },
         )
         .expect("the Sol Ring was one of the options");
+    legends_kit::go_on(&mut engine);
+    legends_kit::may(&mut engine, p1, true);
     let Pending::ChooseCards {
         player,
         options,
@@ -216,6 +219,7 @@ fn boseiju_taps_for_green_and_channels_itself_away_for_an_artifact_or_a_nonbasic
 fn boseiju_channel_costs_one_less_for_each_legendary_creature_you_control() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(29, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[forest(), thrun_the_last_troll()])
         .hand(0, &[boseiju_who_endures()])
         .battlefield(1, &[quiet_artifact()])
@@ -236,13 +240,8 @@ fn boseiju_channel_costs_one_less_for_each_legendary_creature_you_control() {
         0,
         "the green paid the whole reduced cost"
     );
-    let Pending::ChooseCards { player, .. } = pass_to_card_choice(&mut engine) else {
-        unreachable!("the helper returns only a card choice")
-    };
-    assert_eq!(player, p1, "that player may search");
-    engine
-        .apply(p1, PlayerAction::ChooseObjects { objects: vec![] })
-        .unwrap();
+    legends_kit::go_on(&mut engine);
+    legends_kit::may(&mut engine, p1, false);
     pass_until(&mut engine, stack_is_empty);
     assert!(in_graveyard(&engine, p1, quiet_artifact()).is_some());
     assert!(in_graveyard(&engine, p0, boseiju_who_endures()).is_some());

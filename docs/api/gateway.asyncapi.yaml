@@ -54963,6 +54963,9 @@ components:
         catalog_missing:
           type: boolean
           description: The gateway has no catalog verdicts for this format.
+        emperor:
+          type: boolean
+          description: At least one deck in this seat is barred at Emperor's official range.
         hidden:
           type: array
           items:

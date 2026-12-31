@@ -15,7 +15,7 @@ use baylee_cards::formats::{self, DeckSize, ListRules, PoolFacts, Report, Rules}
 use baylee_cardtext::{DeckWarning, HiddenViolation, Problem};
 use parking_lot::Mutex;
 use std::collections::HashSet;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 
 /// How many answers a deck keeps: a few megabytes at the largest table a room
 /// may hold.
@@ -28,6 +28,7 @@ const KEPT: usize = 4;
 #[derive(Debug)]
 struct Verdicts {
     deck: Arc<LoadedDeck>,
+    emperor: OnceLock<bool>,
     found: Mutex<Vec<Verdict>>,
     giants: Mutex<Vec<giant::Alone>>,
 }
@@ -287,6 +288,7 @@ impl Review {
         Box::new(Self {
             unified: giant::Unified::of(&deck),
             deck: Arc::new(Verdicts {
+                emperor: OnceLock::new(),
                 deck,
                 found: Mutex::default(),
                 giants: Mutex::default(),
@@ -486,6 +488,7 @@ impl LobbyGame {
                     whole = Some(one);
                 }
                 Some(warning) if warning.format == one.format => {
+                    warning.emperor |= one.emperor;
                     for reason in one.hidden {
                         hide(warning, reason);
                     }
@@ -495,7 +498,7 @@ impl LobbyGame {
                         }
                     }
                 }
-                Some(_) => {}
+                Some(warning) => warning.emperor |= one.emperor,
             }
         }
         whole
@@ -544,6 +547,19 @@ impl LobbyGame {
             variant_shared,
         );
         let found = &review.found;
+        // The start check may name a card to its supplier. The shared
+        // warning says only whether the chair can play at this range.
+        if self
+            .setup
+            .game_type
+            .as_ref()
+            .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
+            && *review.deck.emperor.get_or_init(|| {
+                crate::routes::game_types::check_emperor_deck(review.loaded()).is_err()
+            })
+        {
+            ensure(&mut warning, format).emperor = true;
+        }
         if found.private && review.checked_format == format {
             let listed = |problem: &Problem| category(*problem) == Some(HiddenViolation::RoomList);
             if owner {

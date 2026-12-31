@@ -11,6 +11,7 @@ fn unsupported_approximation_is_not_an_ability() {
     let card = card_index("cad0f865-62e0-47ba-84ae-8e97cb52bbd1");
     let p0 = PlayerId::new(0);
     let mut e = Duel::new(SEED, forest())
+        .at_revision(0)
         .battlefield(1, &[baylee_core::generated::index::GRIZZLY_BEARS])
         .hand(0, &[card])
         .start();

@@ -14,7 +14,7 @@ card!(
     oracle_id = "0ab43fc3-53ec-4686-873d-8dbeee2634f4",
     scryfall_id = "98b7070d-4b09-4390-aa21-1bc0aa2b629c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "One with the Stars",
         mana_cost = mana!("{3}{U}"),
@@ -30,7 +30,7 @@ card!(
         ),
         static_ability!(
             Filter::AttachedToBySource,
-            Modifier::BecomeTypes {
+            Modifier::BecomeOnly {
                 types: TypeSet::ENCHANTMENT,
                 subtypes: &[]
             }

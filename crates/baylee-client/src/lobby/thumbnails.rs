@@ -499,6 +499,10 @@ pub(super) fn prefetch_art(
         return;
     }
     let lobby = &state.lobby;
+    if lobby.offline() {
+        // Only the visible bands in `load_art` should ask for pictures.
+        return;
+    }
     let urls: Vec<String> = lobby
         .decks()
         .iter()
@@ -522,6 +526,40 @@ pub(super) fn prefetch_art(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Offline only what is on screen may be asked for.
+    #[test]
+    fn an_offline_lobby_fetches_no_picture_ahead() {
+        use baylee_client_core::lobby::{DeckSummary, LobbyEvent};
+        let deck = DeckSummary {
+            id: "starter".into(),
+            name: "Starter".into(),
+            cards: 60,
+            signature: Some(baylee_core::deckdigest::Leader {
+                name: "Forest".into(),
+                scryfall_id: "01958c3a-6c00-7000-8000-000000000001".into(),
+                artist: "Artist".into(),
+                ..default()
+            }),
+            ..default()
+        };
+        let url = deck.art().unwrap().url;
+        for offline in [false, true] {
+            let mut app = crate::lobby::tests::headless();
+            if offline {
+                let mut state = app.world_mut().resource_mut::<LobbyState>();
+                let _ = state.lobby.play_offline();
+            } else {
+                crate::lobby::tests::stocked(&mut app);
+            }
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.lobby.apply(LobbyEvent::Decks(vec![deck.clone()]));
+            app.world_mut().run_system_cached(prefetch_art).unwrap();
+            let cache = app.world().resource::<ArtCache>();
+            let asked = cache.queued.iter().any(|u| *u == url) || cache.images.contains_key(&url);
+            assert_eq!(asked, !offline);
+        }
+    }
 
     /// A picture shown once comes back in place before the first layout.
     #[test]

@@ -380,6 +380,28 @@ fn the_review_s_search_adds_a_card_and_its_filter_shows_what_is_unknown() {
 }
 
 #[test]
+fn an_empty_plain_export_explains_the_empty_box() {
+    let mut app = headless();
+    stocked(&mut app);
+    sized(&mut app, 1400.0);
+    let lang = {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.build_deck();
+        let builder = state.lobby.builder_mut();
+        builder.open_export();
+        builder.export_choose(FormatId::Moxfield);
+        assert!(builder.export(FormatId::Moxfield).text.is_empty());
+        state.lobby.lang()
+    };
+    app.update();
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|label| label == Phrase::DeckIsEmpty.text(lang))
+    );
+}
+
+#[test]
 fn the_export_dialog_offers_every_format_and_answers_its_keys() {
     let mut app = headless();
     stocked(&mut app);

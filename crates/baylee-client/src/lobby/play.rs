@@ -884,6 +884,14 @@ pub(super) fn open_sheet(
     values::write_all(state);
 }
 
+fn minimum(state: &LobbyState) -> usize {
+    if matches!(state.play.sheet, Some((_, true))) {
+        state.lobby.room_minimum()
+    } else {
+        client_core::lobby::MIN_CHAIRS
+    }
+}
+
 /// Both Enter and the primary button must validate the current text.
 pub(super) fn submit_sheet(state: &mut LobbyState, mailbox: &Mailbox) {
     if state.lobby.busy() || !values::read(state) {
@@ -1075,15 +1083,23 @@ impl PlayPress {
                 );
             }
             PlayPress::Players(n) => {
-                if let Some((draft, _)) = state.play.sheet.as_mut()
+                if n >= minimum(state)
+                    && let Some((draft, _)) = state.play.sheet.as_mut()
                     && draft.kind.game(n).is_some()
                 {
                     draft.seat(n);
                 }
             }
             PlayPress::StepPlayers(more) => {
+                let least = minimum(state);
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.step_players(more);
+                    if more && draft.players < least {
+                        if let Some(first) = draft.kind.seats().find(|n| *n >= least) {
+                            draft.seat(first);
+                        }
+                    } else if more || draft.kind.seats().any(|n| n >= least && n < draft.players) {
+                        draft.step_players(more);
+                    }
                 }
             }
             PlayPress::Kind(kind) if kind.row().packs.is_some() => {
@@ -1106,8 +1122,14 @@ impl PlayPress {
                 state.lobby.set_field(Field::RoomPassword, &password);
             }
             PlayPress::Kind(kind) => {
-                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                let least = minimum(state);
+                if let Some(first) = kind.seats().find(|n| *n >= least)
+                    && let Some((draft, _)) = state.play.sheet.as_mut()
+                {
                     draft.play(kind);
+                    if draft.players < first {
+                        draft.seat(first);
+                    }
                 }
                 values::write(state, Field::TableLife);
             }

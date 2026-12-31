@@ -49,14 +49,14 @@ fn came_words(ctx: &GridCtx<'_>, row: &BrowseRow) -> Option<String> {
     Some(Phrase::RowCame.fill(ctx.lang, &[&came.turn.to_string(), from.text(ctx.lang)]))
 }
 
+/// Lighter than the edge so the words still read on a chosen row's gold.
+pub(super) const PLAYABLE: Color = Color::srgb(1.0, 0.794, 0.411);
+
 /// What is said behind the type of the card, the most useful first.
 fn marks_of(ctx: &GridCtx<'_>, row: &BrowseRow, ink: Color) -> Vec<(String, Color)> {
     let mut marks = Vec::new();
     if row.marks.castable {
-        marks.push((
-            Phrase::RowPlayable.text(ctx.lang).to_string(),
-            palette::CANDLE,
-        ));
+        marks.push((Phrase::RowPlayable.text(ctx.lang).to_string(), PLAYABLE));
     }
     let host = exiled_with(ctx.view, row.id).and_then(|host| ctx.view.object(host));
     if let Some(host) = host {

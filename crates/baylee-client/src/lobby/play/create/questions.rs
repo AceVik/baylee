@@ -225,6 +225,9 @@ fn explained(commands: &mut Commands, kit: Kit, about: &str, justify: Justify) -
 /// Whether the page offers it: a type some host opens, and packs where this
 /// gateway opens such ones, which is never made of a room that is open.
 fn offered(state: &LobbyState, row: &KindRow, editing: bool) -> bool {
+    if editing && !row.kind.seats().any(|n| n >= minimum(state)) {
+        return false;
+    }
     #[cfg(any(test, feature = "dev-control"))]
     if state.play.every_kind {
         return true;

@@ -2475,7 +2475,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     let selected = answers
                         .next()
                         .ok_or(EngineError::IllegalAction("unanswered tap group"))?;
-                    let options = cost_wizard::menu(&self.state, player, source, &cost.parts, part);
+                    let mut options =
+                        cost_wizard::menu(&self.state, player, source, &cost.parts, part);
+                    if cost_wizard::taps_a_pair(part) {
+                        let mut pair = selected.clone();
+                        cost_wizard::retain_partners(&self.state, &mut pair, None);
+                        options.retain(|id| pair.contains(id));
+                    }
                     if selected.len() != usize::try_from(*count).unwrap_or(usize::MAX)
                         || selected
                             .iter()

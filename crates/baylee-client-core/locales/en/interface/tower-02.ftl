@@ -9,7 +9,7 @@ EchoesPlanControl = Find answers and win through endurance
 EchoesPlanLife = Gain life and outlast your opponent
 EchoesPlanStorm = Chain spells and use every spark of mana
 EchoesPlanLegends = Unite legendary allies beneath one banner
-EchoesRunEquipmentHint = Right-click to equip or store. Drag onto a slot to swap.
+EchoesRunEquipmentHint = Equip or store items. Drag an item onto a slot to swap.
 
 # The same for a finger, which has no right click: the arrows stand on the selected item.
 EchoesRunEquipmentTouch = Tap to select, tap the arrows to equip or store. Drag onto a slot to swap.

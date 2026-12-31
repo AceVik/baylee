@@ -540,3 +540,15 @@ fn glyph_of_reincarnation_offers_the_creature_cards_and_never_the_token_it_destr
         "and the card not chosen stays in the graveyard"
     );
 }
+
+#[test]
+fn a_noncreature_wall_can_be_targeted_after_combat() {
+    use legends_kit as lk;
+    let (mut e, _, wall) = lk::wall_after_block(glyph_of_reincarnation());
+    pass_until(&mut e, |e| e.state().turn.phase == Phase::SecondMain);
+    lk::float(&mut e, lk::P0, &[(ManaColor::Green, 1)]);
+    cast_with_floating(&mut e, lk::P0, glyph_of_reincarnation());
+    lk::aim(&mut e, &[wall], &[]);
+    lk::go_on(&mut e);
+    assert!(in_graveyard(&e, lk::P0, baylee_core::generated::index::GRIZZLY_BEARS).is_some());
+}

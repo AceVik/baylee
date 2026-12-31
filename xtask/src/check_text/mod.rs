@@ -1207,6 +1207,7 @@ pub(crate) fn check_scope_matches_the_text(
                 || built.contains("ControlledCount { who: FirstTargetPlayerOrController")
                 || built.contains("ControlledCount { who: TargetPlayerOrController")))
         || built.contains("OpponentControlCountAtMost(")
+        || built.contains("OpponentControlCount(")
         // The planeswalker an attack was declared at.
         || built.contains("PlaneswalkerOf(EachOpponent)")
         || built.contains("PayLifeForPtCapWhiteOpponents")

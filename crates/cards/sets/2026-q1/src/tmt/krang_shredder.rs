@@ -13,7 +13,7 @@ card!(
     scryfall_id = "9b5437e2-e3f4-4c19-a2aa-a75f65a001bb",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Krang & Shredder",
         mana_cost = mana!("{4}{U/B}{U/B}"),
@@ -30,20 +30,34 @@ card!(
     abilities = &[
         triggered!(
             Trigger::ETB,
-            &[Effect::RevealUntilMatching {
-                player: PlayerRel::Opponent,
-                filter: &Filter::NONLAND,
-                matched: SearchDest::Exile,
-                otherwise: SearchDest::Exile
+            &[Effect::RepeatEach {
+                domain: RepeatDomain::EachOpponent,
+                effects: &[Effect::RevealUntilThen {
+                    library: PlayerRel::EventPlayer,
+                    filter: &Filter::NONLAND,
+                    count: Amount::Fixed(1),
+                    max_revealed: None,
+                    exile_while_revealing: true,
+                    found: RevealUntilFound::ExileLinked,
+                    rest: RevealUntilRest::Exile,
+                    then: &[]
+                }]
             }]
         ),
         triggered!(
             Trigger::Attacks(&Filter::This),
-            &[Effect::RevealUntilMatching {
-                player: PlayerRel::Opponent,
-                filter: &Filter::NONLAND,
-                matched: SearchDest::Exile,
-                otherwise: SearchDest::Exile
+            &[Effect::RepeatEach {
+                domain: RepeatDomain::EachOpponent,
+                effects: &[Effect::RevealUntilThen {
+                    library: PlayerRel::EventPlayer,
+                    filter: &Filter::NONLAND,
+                    count: Amount::Fixed(1),
+                    max_revealed: None,
+                    exile_while_revealing: true,
+                    found: RevealUntilFound::ExileLinked,
+                    rest: RevealUntilRest::Exile,
+                    then: &[]
+                }]
             }]
         ),
         triggered!(

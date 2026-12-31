@@ -3,6 +3,9 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod moonmist;
+mod ride_the_avalanche;
+
 mod chain_of_plasma;
 mod disturbed_slumber;
 mod drown_in_the_loch;
@@ -86,6 +89,7 @@ mod fists_of_the_anvil;
 mod flash_counter;
 mod fling;
 mod flowstone_strike;
+mod force_away;
 mod foreshadow;
 mod fork;
 mod formation;
@@ -169,6 +173,7 @@ mod remedy;
 mod remove_soul;
 mod repopulate;
 mod resuscitate;
+mod revelation_of_power;
 mod reverse_polarity;
 mod revitalize;
 mod rhystic_shield;
@@ -205,6 +210,7 @@ mod surge_of_strength;
 mod swift_maneuver;
 mod sylvan_might;
 mod symbiosis;
+mod take_out_the_trash;
 mod tangle;
 mod tear_asunder;
 mod teferi_s_response;
@@ -238,6 +244,7 @@ mod word_of_blasting;
 mod word_of_command;
 mod words_of_wisdom;
 mod worldly_counsel;
+mod you_find_some_prisoners;
 mod zealous_strike;
 
 /// Resolve a burn spell with and without putting a card under the library.

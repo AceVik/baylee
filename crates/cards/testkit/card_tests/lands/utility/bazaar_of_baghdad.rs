@@ -10,6 +10,7 @@ use super::*;
 fn bazaar_of_baghdad_draws_two_and_discards_three() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(71, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[bazaar_of_baghdad()])
         // Three to discard needs three to discard from: the kit deals no
         // opening hand, so without this the engine clamps the choice to the
@@ -42,7 +43,7 @@ fn bazaar_of_baghdad_draws_two_and_discards_three() {
     };
     assert_eq!(player, p0);
     assert_eq!((min, max), (3, 3));
-    assert_eq!(prompt, ChoicePrompt::Generic);
+    assert_eq!(prompt, ChoicePrompt::Discard);
 
     let discards: Vec<ObjectId> = options.into_iter().take(3).collect();
     engine

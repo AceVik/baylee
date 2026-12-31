@@ -26,6 +26,8 @@ pub mod chat;
 #[cfg(feature = "asks")]
 pub mod clerk;
 pub mod client_record;
+#[cfg(feature = "asks")]
+pub mod covers;
 pub mod data;
 pub mod decks;
 #[cfg(feature = "http")]

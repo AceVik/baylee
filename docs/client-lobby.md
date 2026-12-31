@@ -3,10 +3,13 @@
 ## Device sign-in
 
 After the first password sign-in on a supported device, the lobby
-offers to turn on Touch ID on a Mac or Fingerprint or face on Android.
+offers to turn on Touch ID on a Mac, Windows Hello on Windows or
+Fingerprint or face on Android.
 Not now puts the offer away for good. The switch is always under
 Settings → Account when the device and Central support it. The list
-there shows when each device was added or last used. Remove one there,
+there shows the system name at enrolment and when each device was
+added or last used. Identical names and unnamed devices are numbered.
+Central accepts a name at enrolment only. Remove one there,
 or remove all. The switch controls only this device.
 
 The sign-in form keeps the password box. A saved name adds a button
@@ -620,7 +623,8 @@ Every card of the pack is on the page at once; a phone shows them in one row
 that moves sideways. The head says which pack and pick it is, who gets the
 pack next and how long there is. Choose a card, then take it with the button,
 Enter, a double click or a second tap. Dragging a card onto the pool or the
-compact Pool button chooses and takes it in one gesture. A pack that has
+compact Pool button chooses and takes it in one gesture. The picture goes
+once to the last pick or the button, even if the answer is late. A pack that has
 already moved on cancels the gesture. The own pool stands beside the pack,
 or behind the Pool button where there is no room; a tap or Enter shows a card
 of it large. The large picture of a card of the pack stands over the pool and
@@ -771,7 +775,8 @@ A release during the refresh waits for the response and is cancelled if
 the room, host, source seat or team assignments changed.
 
 Before play the host can also drag an occupied place on the seat map or in
-the seating list onto another place. This uses the same assignment and lock
+the seating list onto another place. The portrait comes along with the
+player's name and the seat number. This uses the same assignment and lock
 as the seating controls, including a swap when both places are occupied.
 A changed seating revision cancels the move. The create form only sets up
 the chairs. Players take places in the waiting room.
@@ -1587,9 +1592,8 @@ shortest listing there is. Nothing but these two lists is read from it there.
 
 ## Player profiles and ranked portrait frames
 
-The native client opens a player's profile from the account menu, an occupied
-human seat, the portrait in a contacts row, a chat author's menu or a named
-leaderboard entry.
+The player card, a person's menu, a seat, a contacts row and a named
+leaderboard entry open the same book through `ranked_profile::Page::open`.
 
 ### The player card
 
@@ -1690,7 +1694,10 @@ name have the colour of the player's league.
   `over::OVER` says which of the two it is, so code that leads to a page never
   has to think of the book. While it is open nothing under it answers a key or a
   press (`tests/book_pages.rs` walks every page). Another player's book lies
-  over whatever is open and is put away.
+  over whatever is open. At the table a strip gives the active player,
+  the clock, whether an answer is due from the reader and a way back.
+  The hand, keyboard and automatic passes wait. With ten seconds or less
+  for the reader's answer the book closes and leaves the question open.
   It opens once its paper has loaded (`art.rs`), so its ink is never read
   against the dark.
 - **What it says.** `profilebook::facts` gathers it as plain values, each an
@@ -1698,8 +1705,11 @@ name have the colour of the player's league.
   only a native account knows is told by `ranked_profile::tell` (`Told`), and
   the book asks that module for a format, a season or a sheet (`Ask`). Records
   over games, the Elo curve and the games against AIs are this device's own and
-  say so. A visitor's book shows what Central publishes and nothing of this
-  device.
+  say so. A visitor reads public results from Central and the signed-in
+  gateway. The two-player record counts the public duels in the loaded
+  games where the reader is named. A session remembers up to thirty visits
+  and asks again on opening after five minutes. A failed section can be
+  read again in place.
 - **How it is laid out.** A chapter is a list of groups of rows with fixed
   heights (`pen::Group`). `client-core`'s `lobby::profilebook::flow` puts them
   on the pages, and starts another leaf where a group no longer fits; the same
@@ -1742,11 +1752,19 @@ name have the colour of the player's league.
   and the opponent's own book. Below that stand the figures over all of them
   and the way to the seasons. A page that a
   gateway serves has no session at Central and shows the gateway's games only.
-- **A visitor's games** are the ranked ones Central shows of an account that
-  lets others see them (`player_games`), fifty at a time, over both pages. A
-  reply is shown only in the book it was asked for, and every name is cleaned
-  before it is written (`clean_name`). Free and private tables are never
-  listed, and the page says so.
+- **A visitor's rankings** open on the current played season. The edge index
+  leads to the others, newest first. Central supplies each standing and
+  any known position and field size. Only games confirmed for the current
+  season supply its curves. An unplayed season has no leaf.
+- **A visitor's decks** are covers. A printing opens large. The public
+  board key and format join a cover to its current record. The owner's
+  Decks page holds the switch beside each deck and opens a public preview.
+  The release switch for publishing is described in `docs/privacy.md`.
+- **A visitor's games** come from `player_replays` at the signed-in gateway.
+  The reader turns back through the months, newest first. A short or empty
+  answer can have a cursor. After five follow-ups without another game,
+  the next read waits for a press. Only a public opponent name opens a book.
+  Watch asks for the public tape and the viewer returns to the same leaf.
 - **What is not public.** Central answers `Rejected` alike for a private, an
   unknown and a deleted account and for a question it does not know, so the
   book never says which. A refused profile leaves the Overview with *This
@@ -1790,7 +1808,9 @@ name have the colour of the player's league.
   slides; with reduced motion the ink only fades. Each turn sounds once.
 - **By hand.** `/seed {"profile":"own"}` (`many` for a shelf of eighty decks and
   two hundred games, `house` for the house's decks, `filed` for the shelf's
-  collections, `visitor`, `unshown` and `refused` for one who shows little or
+  collections, `visitor` for six seasons, `visitor-one`, `visitor-none`,
+  `visitor-de`, `visitor-ru`, `visitor-ja`, `visitor-loading`, `visitor-failed`,
+  `unshown` and `refused` for one who shows little or
   nothing, `new`, `guest`, `offline`, `clear`) lays a sample book out for a
   picture and opens it.
 
@@ -2091,8 +2111,9 @@ unsaved edits. Historical dates identify when a version was superseded.
 
 On **My decks**, the star marks a favourite and the copy button creates a
 separate deck. The folder button edits a private folder and up to eight tags.
-Drag one of your decks onto an existing folder to file it while keeping
-its tags. The strip also offers Unfiled for a deck in a folder.
+Drag a deck by its row to file it while keeping its tags. Its cover follows
+the pointer. Folders off the page appear at the page number or in place of
+the bookmarks. A deck already in a folder can also go to Unfiled.
 Search accepts folder names and tags, including an exact `#tag` query.
 Collections combine a folder, a tag or a live condition with the current
 filters. The winning collection requires at least three games and a win
@@ -2124,9 +2145,11 @@ with four new requests per frame and a bounded 256-image reuse cache.
 
 Catalog rows expose explicit main-deck and sideboard additions. Deck rows keep
 quantity, printing and zone-transfer actions together. Drag a search result
-to Main, Sideboard or Commander. Drag a deck row to move one copy, or return
-it to the catalog or Remove to take it out. Dropping a commander on Main
-removes the role and keeps the card. The counts change on release. A printing edit preserves
+to Main, Sideboard or Commander. The tabs and the open list light up in
+place. The header offers any destination out of sight. Drag a deck row to
+move one copy, or return it to the catalog to remove it. Dropping a
+commander on Main removes the role and keeps the card. The counts change
+on release. A printing edit preserves
 all copies and notes in that row and records the exact image identity. If a gateway
 has no catalog, the client can retrieve printing and finish metadata from Scryfall;
 unavailable finishes are disabled. Deck name and search share the account fields'

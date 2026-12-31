@@ -5731,6 +5731,8 @@ DungeonOffered
 DungeonEnter
 RoomDeckStillPlays
 RoomDeckWarned
+SeatsOccupied
+RoomDeckEmperor
 OftenSearchedWith
 ForgetDeckSearches
 RoomRulesPartly
@@ -7473,3 +7475,15 @@ BrowseCompareWith
 BrowseCompareMore
 BrowseCompareRemove
 PlayerCardBook
+BookShowCover
+BookCoverScope
+BookPreview
+BookAgain
+BookAgainstYou
+BookBestEver
+BookLastPlayed
+BookReadError
+ChoiceToGiveControl
+LogCardsChosenControlYou
+LogCardsChosenControl
+OrderBothEnds

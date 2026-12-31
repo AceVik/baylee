@@ -25,7 +25,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::DINOSAUR),
                 Filter::Another,
                 Filter::ControlledByYou

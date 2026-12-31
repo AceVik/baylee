@@ -128,3 +128,12 @@ BookProfileOf = Ouvrir le livre de { $name }
 BookClosed = Ce profil n’est pas public.
 BookGamesClosed = Ce profil ne montre aucune partie.
 BookAwardsClosed = Ce profil ne montre aucune distinction.
+
+BookShowCover = Afficher sur le profil
+BookCoverScope = Les autres voient la couverture, jamais les cartes du deck.
+BookPreview = Aperçu de ton profil public
+BookAgain = Réessayer
+BookAgainstYou = Contre toi
+BookBestEver = Meilleur classement
+BookLastPlayed = Dernière partie
+BookReadError = Chargement impossible.

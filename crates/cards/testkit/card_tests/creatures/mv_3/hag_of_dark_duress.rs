@@ -13,6 +13,7 @@ fn own_upkeep_makes_opponent_discard_exactly_one() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut game = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[subject()])
         .hand(0, &[gray_ogre()])
         .hand(1, &[wild_elephant(), llanowar_elves()])
@@ -22,7 +23,7 @@ fn own_upkeep_makes_opponent_discard_exactly_one() {
         matches!(
             e.pending(),
             Pending::ChooseCards {
-                prompt: ChoicePrompt::Generic,
+                prompt: ChoicePrompt::Discard,
                 ..
             }
         )

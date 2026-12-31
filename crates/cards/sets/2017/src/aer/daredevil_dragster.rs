@@ -11,7 +11,7 @@ card!(
     index = index::DAREDEVIL_DRAGSTER,
     oracle_id = "6aa96a6e-9a88-4662-aa26-b4c16c0ef650",
     scryfall_id = "19bbbc98-0806-4226-8fd1-16b812334cee",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Daredevil Dragster",
         mana_cost = mana!("{3}"),
@@ -34,18 +34,7 @@ card!(
                 },
                 Effect::IfCondition {
                     condition: Condition::CountersOnSelf(counters::VELOCITY, 2),
-                    then: &[Effect::CaptureAffected {
-                        first: &[Effect::SacrificeSelf],
-                        then: &[Effect::IfCondition {
-                            condition: Condition::AmountCompare {
-                                left: &Amount::RememberedCount,
-                                op: AmountCmp::AtLeast,
-                                right: &Amount::Fixed(1)
-                            },
-                            then: &[Effect::draw(2)],
-                            otherwise: &[]
-                        }]
-                    }],
+                    then: &[Effect::SacrificeSelf, Effect::draw(2)],
                     otherwise: &[]
                 }
             ],

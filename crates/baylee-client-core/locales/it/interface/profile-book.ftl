@@ -128,3 +128,12 @@ BookProfileOf = Apri il libro di { $name }
 BookClosed = Questo profilo non è pubblico.
 BookGamesClosed = Questo profilo non mostra partite.
 BookAwardsClosed = Questo profilo non mostra riconoscimenti.
+
+BookShowCover = Mostra nel profilo
+BookCoverScope = Gli altri vedono la copertina, mai le carte del mazzo.
+BookPreview = Anteprima del profilo pubblico
+BookAgain = Riprova
+BookAgainstYou = Contro di te
+BookBestEver = Miglior piazzamento
+BookLastPlayed = Ultima partita
+BookReadError = Impossibile caricare questa parte.

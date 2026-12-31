@@ -13,7 +13,7 @@ card!(
     scryfall_id = "264d120a-d7e2-4b9e-ac85-c66e976c577b",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Surging Sentinels",
         mana_cost = mana!("{2}{W}"),

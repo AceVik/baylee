@@ -347,6 +347,9 @@ impl Rounds<'_> {
                 self.desk
                     .refresh(self.player, self.facts.as_ref(), self.settings.reread_setup)
                     .await;
+                if self.facts.is_some() {
+                    self.desk.publish(self.player, self.shelf).await;
+                }
                 self.pilot
                     .follow(self.desk.setup().and_then(|setup| setup.seat.as_deref()));
                 self.desk.announce(self.player, self.pilot.minds()).await;

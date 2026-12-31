@@ -2,6 +2,34 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+/// CR 401.4. Selecting the cards and ordering them are separate decisions.
+/// Keep the same operation until the order is known. A commander replacement
+/// can then resume that operation with its order already fixed.
+pub(super) fn hand_order(
+    state: &GameState,
+    res: &Resolution,
+    chosen: &[ObjectId],
+) -> Option<Pending> {
+    // COMPAT(rules_revision 9): the picks themselves used to set the order.
+    if state.rules_revision < 9 || chosen.len() < 2 || state.has_left(res.controller) {
+        return None;
+    }
+    let place = match res.awaiting.as_ref()? {
+        AwaitingOp::PutBackOnTop | AwaitingOp::PayOrPutBack { .. } => ArrangePlace::LibraryTop,
+        AwaitingOp::HandToBottom => ArrangePlace::LibraryBottom,
+        _ => return None,
+    };
+    Some(Pending::Arrange {
+        player: res.controller,
+        cards: chosen.to_vec(),
+        piles: vec![ArrangePile::all_of(
+            place,
+            u32::try_from(chosen.len()).ok()?,
+        )],
+        prompt: ArrangePrompt::Order,
+    })
+}
+
 pub(super) fn pick_top(
     state: &GameState,
     res: &mut Resolution,

@@ -52,6 +52,28 @@ fn open() -> Value {
     serde_json::from_str(OPEN).expect("rules")
 }
 
+#[test]
+fn a_room_keeps_the_last_person_even_across_a_gap() {
+    let mut lobby = hosting(&open());
+    let seats = &mut lobby.games[0].seats;
+    seats.resize_with(7, GameSeat::default);
+    seats[4].taken = true;
+    seats[4].seat = 4;
+    seats[5].taken = true;
+    seats[5].delegated_by = Some("Host".into());
+    seats[5].seat = 5;
+    seats[6].kind = SeatKind::Ai;
+    seats[6].taken = true;
+    seats[6].seat = 6;
+    lobby.drop_room_draft();
+    let mut draft = lobby.room_as_draft().unwrap();
+    draft.seat(4);
+    assert!(lobby.apply_table(&draft).is_none());
+    assert_eq!(lobby.room_draft().unwrap().chairs, 7);
+    draft.seat(5);
+    assert!(lobby.apply_table(&draft).is_some());
+}
+
 fn format(key: &str) -> RulesPress {
     RulesPress::Format(key.to_string())
 }

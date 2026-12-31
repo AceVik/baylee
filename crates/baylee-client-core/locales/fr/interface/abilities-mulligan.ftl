@@ -166,3 +166,5 @@ ExertAttacker = Surmener cette créature attaquante ? Elle ne se dégagera pas p
 ExertNamedAttacker = Surmener { $card } ? Cette créature ne se dégagera pas pendant votre prochaine étape de dégagement.
 
 SearchAndShuffleAsk = Chercher dans votre bibliothèque puis la mélanger ?
+
+OrderBothEnds = Placez chaque carte au-dessus ou au-dessous de votre bibliothèque. Ordonnez chaque pile de haut en bas.

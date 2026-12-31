@@ -13,7 +13,7 @@ card!(
     scryfall_id = "0dded2d4-1640-4431-809e-403b51b27db6",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Karai, Future of the Foot",
         mana_cost = mana!("{1}{W}{B}"),

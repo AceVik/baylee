@@ -541,6 +541,16 @@ pub(crate) fn menu(
     parts: &[CostPart],
     part: &CostPart,
 ) -> Vec<ObjectId> {
+    // COMPAT(rules_revision 9): previously the discard read the X on
+    // the permanent, usually zero. For "discard a card with mana value X"
+    // a spell on the stack and a card in hand must agree on one value.
+    // The target question restricts the spells and payment narrows the
+    // cards to the chosen spell.
+    if state.rules_revision >= 9 && discard_for_x(parts) {
+        let mut hand = state.zones.list(ZoneLocation::Hand(player)).clone();
+        retain_matching_values(state, &mut hand, ZoneLocation::Stack);
+        return hand;
+    }
     let mut listed = options(state, player, source, part);
     if parts.iter().any(|own| spends_the_source_as(own, part)) {
         listed.retain(|id| *id != source);
@@ -548,7 +558,63 @@ pub(crate) fn menu(
     if matches!(part, CostPart::Forage) {
         prune_incomplete_forage_graveyard(state, &mut listed);
     }
+    if taps_a_pair(part) {
+        retain_partners(state, &mut listed, None);
+    }
     listed
+}
+
+pub(super) fn taps_a_pair(part: &CostPart) -> bool {
+    matches!(part, CostPart::TapN { count: 2, filter } if eval::target_pair::reads_pair(filter))
+}
+
+/// When the first creature is still to be chosen, it needs at least one
+/// partner. Once chosen it is the only creature the second must match.
+pub(super) fn retain_partners(
+    state: &GameState,
+    options: &mut Vec<ObjectId>,
+    first: Option<ObjectId>,
+) {
+    let candidates = first.map_or_else(|| options.clone(), |id| vec![id]);
+    options.retain(|id| {
+        state.object(*id).is_some_and(|o| {
+            candidates.iter().any(|other| {
+                other != id
+                    && state.object(*other).is_some_and(|p| {
+                        eval::target_pair::shares(o.characteristics(), p.characteristics())
+                    })
+            })
+        })
+    });
+}
+
+pub(super) fn discard_for_x(parts: &[CostPart]) -> bool {
+    matches!(
+        parts,
+        [CostPart::Discard(baylee_cards_dsl::Filter::CmcExactlyX)]
+    )
+}
+
+/// Keep the spells with a matching discard, or the discards with a matching
+/// spell, in their original order. Abilities on the stack are not spells.
+pub(super) fn retain_matching_values(
+    state: &GameState,
+    options: &mut Vec<ObjectId>,
+    other: ZoneLocation,
+) {
+    let values: std::collections::BTreeSet<_> = state
+        .zones
+        .list(other)
+        .iter()
+        .filter_map(|id| state.object(*id))
+        .filter(|o| other != ZoneLocation::Stack || o.kind == crate::object::ObjectKind::Spell)
+        .map(|o| o.characteristics().mana_value())
+        .collect();
+    options.retain(|id| {
+        state
+            .object(*id)
+            .is_some_and(|o| values.contains(&o.characteristics().mana_value()))
+    });
 }
 
 /// Remove graveyard cards from a [`CostPart::Forage`] option list when fewer

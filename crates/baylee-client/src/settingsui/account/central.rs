@@ -555,17 +555,16 @@ fn sign_in_devices(out: &mut Out, view: &View) {
     let title = out.line(Phrase::QuickDevices.text(lang), None, &[all]);
     out.commands.entity(out.column).add_child(title);
     for (i, row) in device.devices.iter().enumerate() {
-        let name = if Some(row.id) == device.here {
-            Phrase::QuickHere.text(lang)
-        } else {
-            &row.label
-        };
+        let name = device.device_label(row, lang);
         let (when, stamp) = row
             .last_used_at
             .map_or((Phrase::QuickAdded, row.added_at), |at| {
                 (Phrase::QuickUsed, at)
             });
-        let date = when.fill(lang, &[&moment(stamp, lang)]);
+        let mut date = when.fill(lang, &[&moment(stamp, lang)]);
+        if Some(row.id) == device.here {
+            date = format!("{} · {date}", Phrase::QuickHere.text(lang));
+        }
         let remove = out.button_item(
             "quick-remove",
             i,
@@ -573,7 +572,7 @@ fn sign_in_devices(out: &mut Out, view: &View) {
             Weight::Secondary,
             Act::Remove(Some(row.id)).press(),
         );
-        let line = out.line(name, Some(&date), &[remove]);
+        let line = out.line(&name, Some(&date), &[remove]);
         out.commands.entity(out.column).add_child(line);
     }
 }

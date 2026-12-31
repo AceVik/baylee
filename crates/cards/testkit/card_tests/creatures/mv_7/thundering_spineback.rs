@@ -54,3 +54,8 @@ fn thundering_spineback_makes_a_dinosaur_token() {
     assert_eq!(pt(&engine, tokens[0]), (4, 4), "3/3 plus the anthem");
     assert!(keywords(&engine, tokens[0]).contains(KeywordSet::TRAMPLE));
 }
+
+#[test]
+fn thundering_spineback_includes_a_kindred_artifact() {
+    super::legends_kit::kindred_static(baylee_core::generated::index::THUNDERING_SPINEBACK);
+}

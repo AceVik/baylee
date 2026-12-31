@@ -7,11 +7,13 @@
 
 use baylee_cards_dsl::prelude::*;
 
+static COST1: Filter = Filter::And(&[Filter::ARTIFACT_OR_CREATURE, Filter::Reference]);
+
 card!(
     index = index::MOXITE_REFINERY,
     oracle_id = "3fe9367b-def1-4820-9e23-92ce3d7a4afc",
     scryfall_id = "ad617991-21c0-47c6-bc84-6e7c33edf7ee",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Moxite Refinery",
         mana_cost = mana!("{2}"),
@@ -23,7 +25,7 @@ card!(
             TapSelf,
             RemoveAnyCounterX {
                 kind: None,
-                filter: &Filter::ARTIFACT_OR_CREATURE
+                filter: &COST1
             }
         ),
         &[

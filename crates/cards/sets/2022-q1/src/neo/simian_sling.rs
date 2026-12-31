@@ -18,7 +18,7 @@ card!(
     oracle_id = "e49c4d9a-6413-440f-ba5b-396fea6c03d9",
     scryfall_id = "37a00f95-d563-4d51-a5f2-af139261921a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Simian Sling",
         mana_cost = mana!("{R}"),
@@ -51,7 +51,7 @@ card!(
         ),
         triggered!(
             Trigger::ControlledBecomesBlocked(&TRIGGER1),
-            &[Effect::DealDamage {
+            &[Effect::EventObjectDealsDamage {
                 amount: Amount::Fixed(1),
                 target: TargetSpec::Player(PlayerRel::DefendingPlayer)
             }]

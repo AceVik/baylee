@@ -1,7 +1,7 @@
 //! The open pack: every card at once, one of them chosen, and the button
 //! that takes it.
 use super::act::Action;
-use super::bits::{Page, button, chair, column, disc, grow, icon, label, row, words};
+use super::bits::{Page, button, chair, column, disc, grow, icon, label, row};
 use super::desk::Slot;
 use super::page::{away, head, trouble};
 use super::pool;
@@ -360,7 +360,7 @@ pub(super) fn face(c: &mut Commands, held: Entity, page: Page, card: CardIndex, 
     };
     let radius = BorderRadius::all(px_fixed(size.x * CORNER));
     let hover = preview::hover_of_card(&data);
-    let text = cell(c, page, &data, size);
+    let text = cell(c, page.kit, &data, size);
     c.entity(held).add_child(text);
     if let Some(url) = hover.url.clone() {
         let print = c
@@ -439,8 +439,12 @@ fn ring(c: &mut Commands, held: Entity, size: Vec2) {
 
 /// A card as text, the size of its print: what is read until the print is
 /// there, and where a player reads text rather than pictures.
-fn cell(c: &mut Commands, page: Page, data: &PoolCard, size: Vec2) -> Entity {
-    let kit = page.kit;
+pub(in crate::lobby) fn cell(
+    c: &mut Commands,
+    kit: controls::Kit,
+    data: &PoolCard,
+    size: Vec2,
+) -> Entity {
     let text = (size.x * 0.085).clamp(11., kit.m.text);
     let small = (text * 0.88).max(10.);
     let cell = c
@@ -465,11 +469,13 @@ fn cell(c: &mut Commands, page: Page, data: &PoolCard, size: Vec2) -> Entity {
     if let Some(cost) = crate::manaui::spawn_cost_or_text(c, kit.fonts, &data.mana_cost, text) {
         c.entity(cell).add_child(cost);
     }
-    words(c, cell, page, &data.name, text, tokens::INK);
-    words(c, cell, page, &data.type_line, small, tokens::MUTED);
+    let title = parts::line(c, kit, &data.name, text, tokens::INK);
+    let kind = parts::line(c, kit, &data.type_line, small, tokens::MUTED);
+    c.entity(cell).add_children(&[title, kind]);
     grow(c, cell);
     if let Some(stats) = &data.stats {
-        let stats = label(c, cell, page, stats, text, tokens::INK);
+        let stats = controls::label(c, kit, stats, text, tokens::INK);
+        c.entity(cell).add_child(stats);
         c.entity(stats)
             .entry::<Node>()
             .and_modify(|mut n| n.align_self = AlignSelf::FlexEnd);
@@ -496,8 +502,11 @@ fn foot(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable, view: &
             Action::Pool(true),
             "pool-sheet",
         );
-        c.entity(pool)
-            .insert((LastSlot, crate::lobby::carry::Target::Pick));
+        c.entity(pool).insert((
+            LastSlot,
+            crate::lobby::carry::PoolCount,
+            crate::lobby::carry::Target::Pick,
+        ));
     }
     if !page.phone() {
         seats(c, line, page, table, view);

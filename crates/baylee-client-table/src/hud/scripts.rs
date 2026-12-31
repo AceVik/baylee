@@ -1,5 +1,5 @@
 //! Fallback glyphs for the interface. All languages can display the names
-//! in the picker. Only the selected locale needs a larger font. Using the
+//! in the picker. A name from another script can call for its face too. Using the
 //! font collection keeps the normal single-handle text path allocation-free.
 //! What a player writes may hold an emoji: their face is read when the first
 //! one is to be drawn.
@@ -39,6 +39,7 @@ fn face(lang: Lang) -> Option<&'static str> {
 pub(crate) struct Fallbacks {
     picker: Option<[Handle<Font>; 2]>,
     current: Option<(Lang, Handle<Font>)>,
+    names: [Option<Handle<Font>>; 2],
     emoji: Option<Handle<Font>>,
 }
 
@@ -54,11 +55,17 @@ impl Fallbacks {
     fn install(&self, cx: &mut FontCx, assets: &Assets<Font>) {
         // Use Bevy's per-asset aliases. Picker and UI subsets can share
         // a family name but have different character maps.
-        let mut families = [None; 3];
+        let mut families = [None; 5];
         let handles = self
             .current
             .iter()
             .map(|(_, f)| f)
+            .chain(
+                self.names
+                    .iter()
+                    .flatten()
+                    .filter(|h| self.current.as_ref().is_none_or(|(_, active)| active != *h)),
+            )
             .chain(self.picker.iter().flatten());
         for (slot, handle) in families.iter_mut().zip(handles) {
             *slot = assets
@@ -104,6 +111,7 @@ pub(crate) fn speak(app: &mut App, lang: Lang) {
     let fonts = Fallbacks {
         picker: Some(PICKER.map(&mut read)),
         current: face(lang).map(|path| (lang, read(path))),
+        names: [None, None],
         emoji: Some(read(EMOJI)),
     };
     app.update();
@@ -137,6 +145,22 @@ pub(crate) fn register(
         && (texts.iter().any(|text| has_emoji(text)) || spans.iter().any(|span| has_emoji(span)))
     {
         fonts.emoji = Some(server.load(EMOJI));
+    }
+    // A public handle can appear in any locale. Load a matching bundled
+    // subset on demand, leaving the chosen locale first in the collection.
+    if fonts.current.is_none() && fonts.names.iter().any(Option::is_none) {
+        for ch in texts.iter().flat_map(|text| text.chars()) {
+            let (slot, lang) = match u32::from(ch) {
+                0x3040..=0x30ff | 0x4e00..=0x9fff => (0, Lang::Ja),
+                0xac00..=0xd7af => (1, Lang::Ko),
+                _ => continue,
+            };
+            if fonts.names[slot].is_none()
+                && let Some(path) = face(lang)
+            {
+                fonts.names[slot] = Some(server.load(path));
+            }
+        }
     }
     if !assets.is_changed() && before == fonts.current.as_ref().map(|(lang, _)| *lang) {
         return;
@@ -224,6 +248,7 @@ mod tests {
             Fallbacks {
                 picker: Some(PICKER.map(&mut add)),
                 current: Some((Lang::ZhHans, add(face(Lang::ZhHans).unwrap()))),
+                names: [None, None],
                 emoji: None,
             }
         };

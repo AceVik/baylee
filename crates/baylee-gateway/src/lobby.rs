@@ -2050,6 +2050,32 @@ mod tests {
     }
 
     #[test]
+    fn a_range_change_warns_without_naming_a_private_card() {
+        use baylee_core::preset::{EmperorRange, EmperorSettings, SpecialGameType};
+        let mut game = LobbyGame::blank("g".into(), 0);
+        game.state = LobbyState::Waiting;
+        game.host = Some("host".into());
+        game.seats = vec![occupied(0, "host", 1), occupied(1, "guest", 2)];
+        let guest = game.seats[1].deck.as_mut().unwrap();
+        guest.format = "freeform".into();
+        let refused = baylee_cards::all()
+            .find(|card| baylee_engine::emperor::unsupported(card).is_some())
+            .unwrap();
+        guest.cards = vec!["59 Forest".into(), format!("1 {}", refused.name())];
+        game.review_decks(None, Some(1));
+        for range in [
+            EmperorRange::Wide,
+            EmperorRange::Official,
+            EmperorRange::Wide,
+        ] {
+            game.setup.game_type = Some(SpecialGameType::Emperor(EmperorSettings { range }));
+            let warning = game.warning_for(&game.seats[1], "host").unwrap_or_default();
+            assert_eq!(warning.emperor, range == EmperorRange::Official);
+            assert!(warning.problems.is_empty());
+        }
+    }
+
+    #[test]
     fn format_warnings_reach_claimed_chairs_but_never_observers_or_reservations() {
         let lobby = Lobby::default();
         let mut game = LobbyGame::blank("g".into(), 0);

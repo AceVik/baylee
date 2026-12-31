@@ -871,6 +871,16 @@ impl Tx<'_> {
         let Some(tbody) = tokens.body_fixed(stem.trim(), self.cats) else {
             return self.deny(format!("token script `{stem}`"));
         };
+        if self
+            .oracle
+            .to_ascii_lowercase()
+            .contains("exile it instead. when you do, create")
+        {
+            return Some(format!(
+                "GraveyardExileRider::WhenExiled(&[Effect::CreateTokenN {{ token: &generated_tokens::{}, amount: Amount::Fixed({count}) }}])",
+                tbody.constant
+            ));
+        }
         Some(format!(
             "GraveyardExileRider::CreateToken {{ token: &generated_tokens::{}, count: {count} }}",
             tbody.constant

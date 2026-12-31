@@ -12,7 +12,7 @@ card!(
     oracle_id = "af105cda-1f7c-4868-9407-a97c46bd762d",
     scryfall_id = "e5bb4def-c67c-44c2-b3b2-8c53a077432d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Black Sun's Twilight",
         mana_cost = mana!("{X}{B}"),
@@ -32,7 +32,7 @@ card!(
                     filter: &GRAVE_CHOICE1,
                     destination: SearchDest::Battlefield,
                     tapped: true,
-                    optional: true
+                    optional: false
                 }],
                 otherwise: &[]
             }

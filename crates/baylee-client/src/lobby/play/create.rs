@@ -181,6 +181,11 @@ impl<'a> Page<'a> {
     fn name_line(&self, commands: &mut Commands) -> Entity {
         let (kit, lobby) = (self.kit, &self.state.lobby);
         let name = lobby.field(Field::RoomName);
+        let name = if name.trim().is_empty() {
+            Phrase::SheetName.text(kit.lang())
+        } else {
+            name
+        };
         let name = controls::label(commands, kit, name, kit.m.text, tokens::INK);
         commands.entity(name).insert((
             crate::hud::tf_bold(kit.fonts, kit.m.text),
@@ -227,6 +232,7 @@ impl<'a> Page<'a> {
             Filled::Players,
         );
         let row = draft.kind.row();
+        let minimum = minimum(self.state);
         // A phone asks for them further down.
         let stop = if on_a_phone(kit) { "chairs" } else { "players" };
         let mut content = Vec::new();
@@ -240,11 +246,27 @@ impl<'a> Page<'a> {
                 Press::Play(PlayPress::StepPlayers(false)),
                 Press::Play(PlayPress::StepPlayers(true)),
             );
+            let shut = [
+                !draft
+                    .kind
+                    .seats()
+                    .any(|n| n >= minimum && n < draft.players),
+                false,
+                !draft
+                    .kind
+                    .seats()
+                    .any(|n| n >= minimum && n > draft.players),
+            ];
+            let why = if minimum > client_core::lobby::MIN_CHAIRS {
+                Phrase::SeatsOccupied.text(lang)
+            } else {
+                row.about.text(lang)
+            };
+            shut_segments(commands, kit, players, &shut, why);
             orders::items_of(commands, players, &orders::CREATE, stop);
             content.push(players);
         } else {
-            let counts: Vec<usize> =
-                (client_core::lobby::MIN_CHAIRS..=client_core::lobby::MAX_CHAIRS).collect();
+            let counts: Vec<usize> = (minimum..=client_core::lobby::MAX_CHAIRS).collect();
             let words: Vec<String> = counts.iter().map(usize::to_string).collect();
             let words: Vec<&str> = words.iter().map(String::as_str).collect();
             let chosen = counts.iter().position(|n| *n == draft.players);
@@ -267,6 +289,14 @@ impl<'a> Page<'a> {
             shut_segments(commands, kit, players, &shut, &why);
             orders::items_of(commands, players, &orders::CREATE, stop);
             content.push(players);
+        }
+        if minimum > client_core::lobby::MIN_CHAIRS {
+            content.push(form::said(
+                commands,
+                kit,
+                Tone::Plain,
+                Phrase::SeatsOccupied.text(lang),
+            ));
         }
         if let Some(wished) = draft.wished.players {
             let said =

@@ -675,42 +675,55 @@ pub(crate) fn typed_tables(state: &mut LobbyState) -> bool {
     true
 }
 
-/// Seats the fixture's account as the host of a waiting room with one guest
-/// and two open chairs: the room page and its chair sheets, with no gateway
-/// behind them. Only after [`populate`].
-pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
-    if !enabled() || !fixture_session(state) {
-        return false;
+/// The rooms whose kind of game or modes a picture shows.
+fn room_rules(room: &mut GameSummary, scene: &str) {
+    if scene == "modes" {
+        let mut table = TableDraft::of(Kind::Teams);
+        for mode in TableMode::ALL {
+            table.modes.switch(mode, true);
+        }
+        room.setup = table.setup();
+        for (seat, side) in room.seats.iter_mut().zip([1, 1, 2, 2]) {
+            seat.team = Some(side);
+            seat.deck = ROOM_DECKS[0].into();
+            seat.format = "commander".into();
+        }
+        // Everyone plays the host's list, which the room shows.
+        room.shared_deck = Some(baylee_core::deckrow::SharedDeck {
+            cards: vec!["1 Sol Ring".into(), "36 Mountain".into()],
+            commanders: vec!["Krenko, Mob Boss".into()],
+            ..default()
+        });
     }
-    let id = Uuid::now_v7().to_string();
-    let mut room = GameSummary {
-        id: id.clone(),
-        name: "Abendrunde".into(),
-        places: Some(baylee_protocol::seating::SeatLayout::default()),
-        host: Some("Laurel#0001".into()),
-        yours: true,
-        state: "waiting".into(),
-        seats: vec![
-            seat(0, Some("Laurel#0001"), true),
-            seat(1, Some("Mistral#0042"), false),
-            seat(2, None, false),
-            seat(3, None, false),
-        ],
-        ..default()
-    };
-    if scene == "two" {
-        room.seats.truncate(2);
+    if scene == "filling" {
+        // Three of four have come, one of them the house's.
+        let mut table = TableDraft::with_decks("commander");
+        table.play(Kind::Giant);
+        for mode in [TableMode::Planechase, TableMode::FiveLands] {
+            table.modes.switch(mode, true);
+        }
+        room.name = "Riesenrunde".into();
+        room.setup = table.setup();
+        room.rules.format = Some("commander".into());
+        for ((seat, side), deck) in room.seats.iter_mut().zip(table.sides()).zip(ROOM_DECKS) {
+            seat.team = Some(side);
+            if seat.taken {
+                seat.deck = deck.into();
+                seat.format = "commander".into();
+                seat.ready = !seat.host;
+            }
+        }
+        let house = &mut room.seats[3];
+        house.kind = SeatKind::Ai;
+        house.taken = true;
+        house.deck = ROOM_DECKS[3].into();
+        house.format = "commander".into();
+        house.ready = true;
     }
-    if scene == "deck_warnings" {
-        deck_warnings(&mut room);
-    }
-    configure_table(&mut room, scene);
-    if matches!(scene, "guest" | "deck_warnings") {
-        room.yours = false;
-        room.host.clone_from(&room.seats[1].player);
-        room.seats[0].host = false;
-        room.seats[1].host = true;
-    }
+}
+
+/// The rooms whose chairs a picture shows: an offered swap, or eight people.
+fn room_chairs(room: &mut GameSummary, scene: &str) {
     if matches!(scene, "swap" | "incoming") {
         use baylee_core::preset::{RoomSeatSetup, StartingCounter};
         room.setup.seats = vec![
@@ -760,6 +773,45 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
             })
             .collect();
     }
+}
+
+/// Seats the fixture's account as the host of a waiting room with one guest
+/// and two open chairs: the room page and its chair sheets, with no gateway
+/// behind them. Only after [`populate`].
+pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
+    if !enabled() || !fixture_session(state) {
+        return false;
+    }
+    let id = Uuid::now_v7().to_string();
+    let mut room = GameSummary {
+        id: id.clone(),
+        name: "Abendrunde".into(),
+        places: Some(baylee_protocol::seating::SeatLayout::default()),
+        host: Some("Laurel#0001".into()),
+        yours: true,
+        state: "waiting".into(),
+        seats: vec![
+            seat(0, Some("Laurel#0001"), true),
+            seat(1, Some("Mistral#0042"), false),
+            seat(2, None, false),
+            seat(3, None, false),
+        ],
+        ..default()
+    };
+    if scene == "two" {
+        room.seats.truncate(2);
+    }
+    if scene == "deck_warnings" {
+        deck_warnings(&mut room);
+    }
+    room_rules(&mut room, scene);
+    if matches!(scene, "guest" | "deck_warnings") {
+        room.yours = false;
+        room.host.clone_from(&room.seats[1].player);
+        room.seats[0].host = false;
+        room.seats[1].host = true;
+    }
+    room_chairs(&mut room, scene);
     state.lobby.apply(LobbyEvent::Seated(
         baylee_client_core::lobby::SeatHandover {
             game_id: id,
@@ -780,52 +832,6 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
         state.lobby.apply(LobbyEvent::HostedProfiles(Vec::new()));
     }
     true
-}
-
-fn configure_table(room: &mut GameSummary, scene: &str) {
-    if scene == "modes" {
-        let mut table = TableDraft::of(Kind::Teams);
-        for mode in TableMode::ALL {
-            table.modes.switch(mode, true);
-        }
-        room.setup = table.setup();
-        for (seat, side) in room.seats.iter_mut().zip([1, 1, 2, 2]) {
-            seat.team = Some(side);
-            seat.deck = ROOM_DECKS[0].into();
-            seat.format = "commander".into();
-        }
-        // Everyone plays the host's list, which the room shows.
-        room.shared_deck = Some(baylee_core::deckrow::SharedDeck {
-            cards: vec!["1 Sol Ring".into(), "36 Mountain".into()],
-            commanders: vec!["Krenko, Mob Boss".into()],
-            ..default()
-        });
-    }
-    if scene == "filling" {
-        // Three of four have come, one of them the house's.
-        let mut table = TableDraft::with_decks("commander");
-        table.play(Kind::Giant);
-        for mode in [TableMode::Planechase, TableMode::FiveLands] {
-            table.modes.switch(mode, true);
-        }
-        room.name = "Riesenrunde".into();
-        room.setup = table.setup();
-        room.rules.format = Some("commander".into());
-        for ((seat, side), deck) in room.seats.iter_mut().zip(table.sides()).zip(ROOM_DECKS) {
-            seat.team = Some(side);
-            if seat.taken {
-                seat.deck = deck.into();
-                seat.format = "commander".into();
-                seat.ready = !seat.host;
-            }
-        }
-        let house = &mut room.seats[3];
-        house.kind = SeatKind::Ai;
-        house.taken = true;
-        house.deck = ROOM_DECKS[3].into();
-        house.format = "commander".into();
-        house.ready = true;
-    }
 }
 
 /// The formats' lists, as a gateway answers `GET /bans`: European Highlander

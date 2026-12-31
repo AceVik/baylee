@@ -10,6 +10,7 @@ use super::*;
 fn ancestral_vision_suspended_is_cast_free_at_the_last_counter_and_draws_three() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(4401, island())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[island()])
         .hand(0, &[ancestral_vision_card()])
         .start();
@@ -37,6 +38,7 @@ fn ancestral_vision_suspended_is_cast_free_at_the_last_counter_and_draws_three()
     for turn in [3, 5, 7, 9] {
         pass_until(&mut engine, |e| e.state().turn.number >= turn);
     }
+    accept_free_cast(&mut engine, p0);
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChoosePlayer { .. })
     });

@@ -145,3 +145,5 @@ NounCardsToTop =
     { $count ->
        *[other] あなたのライブラリーの一番上に置くカード
     }
+
+ChoiceToGiveControl = { $player }が{ $object }のコントロールを渡す

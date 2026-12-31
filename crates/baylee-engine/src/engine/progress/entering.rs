@@ -334,7 +334,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     | EnterModifier::ChooseTwoPlayers
                     | EnterModifier::OpponentChoosesCreatureType
                     | EnterModifier::NoteMostPrevalentCreatureTypeInOpponentLibrary
-                    | EnterModifier::WithDiceRollCounters { .. } => {}
+                    | EnterModifier::WithDiceRollCounters { .. }
+                    | EnterModifier::DrainAllCountersIntoSelf => {}
                     EnterModifier::TappedUnlessCondition(condition) => {
                         if !eval::condition_holds(&self.state, controller, id, *condition) {
                             self.state.set_tapped(id, true);

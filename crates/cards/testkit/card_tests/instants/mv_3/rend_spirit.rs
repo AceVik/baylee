@@ -68,3 +68,19 @@ fn rend_spirit_destroys_target_spirit_only() {
         "resolved Rend Spirit sits in caster's graveyard"
     );
 }
+
+#[test]
+fn rend_spirit_includes_a_kindred_artifact() {
+    #[allow(clippy::wildcard_imports)]
+    use super::*;
+    use baylee_core::generated::index;
+    use legends_kit::{self as lk, P0, P1};
+    let card = index::REND_SPIRIT;
+    let core = index::FIRDOCH_CORE;
+    let mut e = lk::game_now(SEED, &[], &[core], &[card], &[]);
+
+    let victim = lk::obj(&e, P1, core);
+    lk::float(&mut e, P0, &[(ManaColor::Black, 3)]);
+    lk::cast_at(&mut e, P0, card, &[victim], &[]);
+    assert_eq!(lk::zone_of(&e, victim), Zone::Graveyard);
+}

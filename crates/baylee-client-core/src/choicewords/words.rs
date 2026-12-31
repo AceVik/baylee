@@ -304,6 +304,7 @@ fn effect_words(
             counted_counters(lang, Phrase::OptionRemoveCounters, *kind, u32::from(*n))?
         }
         Effect::DestroyAll { filter, .. } => one(destroyed(filter)?),
+        Effect::DestroyLandsWithoutCreatureRegeneration => one(destroyed(&Filter::LAND)?),
         Effect::ExileAll {
             filter,
             linked: false,

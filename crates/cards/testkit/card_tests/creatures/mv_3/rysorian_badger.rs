@@ -27,6 +27,7 @@ fn hill_giant() -> CardIndex {
 fn table(p1_blockers: &[CardIndex], p1_graveyard: &[CardIndex]) -> Engine<RegistryLookup> {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
+        .at_revision(0)
         .hand(0, &[hill_giant()])
         .hand(1, p1_graveyard)
         .battlefield(0, &[rysorian_badger()])

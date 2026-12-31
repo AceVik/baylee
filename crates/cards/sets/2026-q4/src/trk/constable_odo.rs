@@ -15,7 +15,7 @@ card!(
     scryfall_id = "3df582e4-3bfb-4413-9b39-898f33a5c1fd",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Constable Odo",
         mana_cost = mana!("{3}{W/U}{W/U}"),

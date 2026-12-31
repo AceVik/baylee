@@ -8,10 +8,19 @@ use baylee_core::generated::subtypes;
 
 static GRANTED_ACTIVATED_1: AbilityDef = activated!(
     Cost::TAP,
-    &[Effect::RevealRandomDiscardNamed {
-        player: PlayerRel::Chosen,
-        count: Amount::Fixed(1)
-    }],
+    &[
+        Effect::ChooseCardName {
+            player: PlayerRel::You,
+            types: TypeSet::EMPTY,
+            excluded_types: TypeSet::EMPTY,
+            excluded_supertypes: SupertypeSet::EMPTY,
+            remember: false
+        },
+        Effect::RevealRandomDiscardNamed {
+            player: PlayerRel::Chosen,
+            count: Amount::Fixed(1)
+        }
+    ],
     target = Some(TargetSpec::AnyOpponent),
     condition = Some(Condition::YourTurn)
 );
@@ -21,7 +30,7 @@ card!(
     oracle_id = "d09b57c5-255b-41a5-959b-90d0fdc9752c",
     scryfall_id = "955028d2-33df-4295-8ee3-572e5979b04c",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dementia Sliver",
         mana_cost = mana!("{3}{U}{B}"),

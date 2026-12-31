@@ -312,3 +312,15 @@ fn glyph_of_delusion_counts_down_in_its_creatures_controllers_upkeeps_not_the_ca
         "with no counter left p1's untap step untaps the Lions"
     );
 }
+
+#[test]
+fn the_wall_is_still_the_blocker_after_losing_its_animation() {
+    use legends_kit as lk;
+    let (mut e, bear, wall) = lk::wall_after_block(glyph_of_delusion());
+    lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 1)]);
+    cast_with_floating(&mut e, lk::P0, glyph_of_delusion());
+    lk::aim(&mut e, &[bear], &[]);
+    lk::aim(&mut e, &[wall], &[]);
+    lk::settle(&mut e);
+    assert_eq!(kit::glyph_counters(&e, bear), 2);
+}

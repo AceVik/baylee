@@ -15,6 +15,7 @@ use bevy::ui::CalculatedClip;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, mpsc};
 mod awards;
+mod covers;
 mod decks;
 pub(crate) use decks::{MatchDeck, RoomDecks};
 mod draw;
@@ -26,6 +27,7 @@ pub(super) use ribbon::ribbon;
 pub(super) use tell::open_own;
 pub(crate) mod table;
 mod tell;
+mod visit;
 pub(crate) use model::{Profile, badge, deck_frame, frame};
 #[cfg(test)]
 mod tests;
@@ -85,7 +87,10 @@ enum Action {
 }
 
 #[derive(Resource, Default)]
+#[allow(clippy::struct_excessive_bools)] // preview, sheet and refresh have independent lifetimes
 pub(crate) struct Page {
+    preview: bool,
+    bookmark: Option<usize>,
     /// Whose book lies over the page in front.
     handle: Option<String>,
     /// The sheet of the own games or look, over that book, the home's or a
@@ -98,9 +103,17 @@ pub(crate) struct Page {
 impl Page {
     pub(crate) fn open(&mut self, handle: &str) {
         if model::valid_handle(handle) || model::account_id(handle).is_some() {
+            self.preview = false;
+            self.bookmark = None;
             self.handle = Some(handle.to_owned());
             self.refresh = true;
         }
+    }
+
+    pub(super) fn resume(&mut self, handle: &str, leaf: usize) {
+        self.open(handle);
+        self.preview = true;
+        self.bookmark = Some(leaf);
     }
 
     pub(crate) fn visible(&self) -> bool {
@@ -115,6 +128,8 @@ impl Page {
 
     /// Puts away everything of it.
     fn close(&mut self) {
+        self.preview = false;
+        self.bookmark = None;
         self.handle = None;
         self.fold();
     }
@@ -133,8 +148,7 @@ impl Page {
             .clone()
             .or_else(|| worker.public_id.map(model::account_key))
         {
-            self.handle = Some(key);
-            self.refresh = true;
+            self.open(&key);
         }
     }
     pub(crate) fn holds_keys(&self) -> bool {
@@ -174,6 +188,7 @@ fn delivered<T>(rx: &mut Inbox<T>, disconnected: impl FnOnce() -> T) -> Option<T
 
 #[derive(Resource, Default)]
 pub(crate) struct Book {
+    visits: visit::Visits,
     journal: journal::Journal,
     known: BTreeMap<String, Entry>,
     reading: Option<(String, Inbox<ReadResult>)>,
@@ -439,9 +454,17 @@ pub(super) fn install(app: &mut App) {
             }
         })
         .add_systems(Update, refresh_on_receipt.before(read))
+        .add_systems(Update, covers::keep.after(read))
         .add_systems(
             Update,
-            (act, read, journal::act, journal::poll, draw::draw)
+            (
+                act,
+                read,
+                visit::playback,
+                journal::act,
+                journal::poll,
+                draw::draw,
+            )
                 .chain()
                 .run_if(resource_exists::<crate::hud::UiFonts>),
         )
@@ -674,15 +697,18 @@ fn tick(
     hovered: Option<&str>,
 ) {
     session(book, state, page);
+    if page.visible() && state.connected && duel.is_some_and(wanted_at_the_table) {
+        page.close();
+    }
     if page.refresh {
-        if let Some(entry) = page.handle.as_ref().and_then(|h| book.known.get_mut(h)) {
+        if let Some(entry) = page.handle.as_ref().and_then(|h| book.known.get_mut(h))
+            && (entry.failed || page.handle == book.mine || entry.retry_at <= now)
+        {
             entry.retry_at = 0.0;
         }
         if page.handle == book.mine {
             book.private_fresh_at = 0.0;
             book.games.stale();
-        } else {
-            book.visited_games.stale();
         }
         book.next_poll = 0.0;
         page.refresh = false;
@@ -707,8 +733,7 @@ fn tick(
             games::own(book, now);
         }
     }
-    awards::visit(book, page.handle.as_deref(), now);
-    games::visit(book, page.handle.as_deref(), now);
+    visit::read(book, page, state, now);
     if book.reading.is_some() {
         return;
     }
@@ -761,19 +786,34 @@ fn tick(
     let Some(handle) = wanted else { return };
     let own = book.is_owner(&handle);
     if !book.known.contains_key(&handle) && book.known.len() >= CAPACITY {
-        // Prefer outdated records. Never evict the open subject or current owner.
-        let victim = book
-            .known
-            .iter()
-            .filter(|(h, _)| Some(*h) != page.handle.as_ref() && Some(*h) != book.mine.as_ref())
-            .min_by(|a, b| a.1.retry_at.total_cmp(&b.1.retry_at))
-            .map(|(h, _)| h.clone());
-        if let Some(h) = victim {
-            book.known.remove(&h);
-            book.revision = book.revision.wrapping_add(1);
-        }
+        make_room(book, page);
     }
     request_profile(book, handle, own);
+}
+
+/// Whether the table waits for this player and will not wait much longer.
+fn wanted_at_the_table(duel: &crate::Duel) -> bool {
+    duel.view.as_ref().is_some_and(|view| {
+        baylee_client_core::lobby::profilebook::visit::urgent(
+            view.awaiting == Some(view.seat),
+            super::profilebook::time_left(duel).map(|s| u64::from(s) * 1000),
+        )
+    })
+}
+
+/// Drops the record that has been out of date for longest, never the open
+/// subject's or the owner's.
+fn make_room(book: &mut Book, page: &Page) {
+    let victim = book
+        .known
+        .iter()
+        .filter(|(h, _)| Some(*h) != page.handle.as_ref() && Some(*h) != book.mine.as_ref())
+        .min_by(|a, b| a.1.retry_at.total_cmp(&b.1.retry_at))
+        .map(|(h, _)| h.clone());
+    if let Some(h) = victim {
+        book.known.remove(&h);
+        book.revision = book.revision.wrapping_add(1);
+    }
 }
 
 fn request_profile(book: &mut Book, handle: String, own: bool) {

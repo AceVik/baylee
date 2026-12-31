@@ -48,6 +48,9 @@ enum Told {
 
 /// The account's setup and its decks.
 pub(super) struct Desk {
+    local_ids: std::collections::BTreeMap<Format, uuid::Uuid>,
+    published: Option<Vec<baylee_account::book::DeckCover>>,
+    attempted: Option<Instant>,
     held: Held,
     asked: Option<Instant>,
     pub(super) rack: Rack,
@@ -70,6 +73,9 @@ pub(super) enum DecksAt {
 impl Desk {
     pub(super) fn new() -> Self {
         Self {
+            local_ids: std::collections::BTreeMap::new(),
+            published: None,
+            attempted: None,
             held: Held::Unknown,
             asked: None,
             rack: Rack::default(),
@@ -103,6 +109,8 @@ impl Desk {
 
     /// The session is a new one: a Central that knew no setup may know one.
     pub(super) fn ask_again(&mut self) {
+        self.published = None;
+        self.attempted = None;
         self.asked = None;
     }
 
@@ -151,6 +159,68 @@ impl Desk {
             if let Some(facts) = facts {
                 self.report_checks(player, facts).await;
             }
+        }
+    }
+
+    pub(super) async fn publish(&mut self, player: &Player, shelf: &super::Shelf) {
+        use baylee_account::{book::MAX_COVERS, covers};
+        if !covers::PROFILE_COVERS_LIVE
+            || self
+                .attempted
+                .is_some_and(|at| at.elapsed() < Duration::from_secs(30))
+        {
+            return;
+        }
+        let offered: Vec<_> = match self.decks_at() {
+            DecksAt::Unknown => return,
+            DecksAt::Central if !self.rack.wanted().is_empty() => return,
+            DecksAt::Central => self
+                .rack
+                .offers()
+                .into_iter()
+                .flat_map(|o| o.decks)
+                .filter_map(|key| self.rack.by_digest(&key))
+                .map(|((id, _), deck)| (uuid::Uuid::from_bytes(id), deck))
+                .collect(),
+            // Local shelves have one slot per format and no Central key.
+            DecksAt::Here => shelf
+                .offers()
+                .into_iter()
+                .filter_map(|offer| {
+                    let id = self
+                        .local_ids
+                        .entry(offer.format)
+                        .or_insert_with(uuid::Uuid::now_v7);
+                    Some((*id, shelf.by_digest(&offer.deck)?))
+                })
+                .collect(),
+        };
+        let next: Vec<_> = offered
+            .into_iter()
+            .filter_map(|(id, frozen)| {
+                let d = &frozen.deck;
+                let portrait = baylee_cards::digest::digest(&d.cards, &d.sideboard, &d.commanders);
+                covers::entry(
+                    id,
+                    &frozen.bridge.name,
+                    d.format.as_str(),
+                    &portrait,
+                    Some(frozen.digest),
+                )
+            })
+            .take(MAX_COVERS)
+            .collect();
+        if self.published.as_ref() == Some(&next) {
+            return;
+        }
+        self.attempted = Some(Instant::now());
+        let send = next.clone();
+        if player
+            .call(move |a| a.publish_covers(&[], &send))
+            .await
+            .is_ok()
+        {
+            self.published = Some(next);
         }
     }
 

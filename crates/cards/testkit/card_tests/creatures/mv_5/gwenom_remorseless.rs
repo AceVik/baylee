@@ -36,6 +36,7 @@ fn attack_and_resolve(e: &mut Engine<RegistryLookup>) -> ObjectId {
 #[test]
 fn gwenom_attack_opens_only_the_controllers_top_and_casts_it_for_life() {
     let mut e = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[gwenom_remorseless(), swamp()])
         .hand(0, &[dark_ritual()])
         .start();
@@ -78,7 +79,9 @@ fn gwenom_attack_opens_only_the_controllers_top_and_casts_it_for_life() {
         .expect("the visible top spell is cast");
     let spell = e.state().object(ritual).unwrap();
     assert_eq!(spell.zone, Zone::Stack);
-    assert!(spell.alt_cast);
+    // The top-of-library permission pays life without activating an
+    // alternative cost printed on the spell.
+    assert!(!spell.alt_cast);
     assert_eq!(e.state().players[0].life, 19);
     assert_eq!(
         e.state().players[0].mana_pool.available(ManaColor::Black),
@@ -98,6 +101,7 @@ fn gwenom_attack_opens_only_the_controllers_top_and_casts_it_for_life() {
 #[test]
 fn gwenom_plays_a_top_land_through_the_ordinary_land_drop_without_life() {
     let mut e = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[gwenom_remorseless()])
         .hand(0, &[forest()])
         .start();
@@ -123,6 +127,7 @@ fn gwenom_plays_a_top_land_through_the_ordinary_land_drop_without_life() {
 #[test]
 fn gwenom_plays_deathtouch_and_lifelink_in_combat() {
     let mut e = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[gwenom_remorseless()])
         .battlefield(1, &[giant_spider()])
         .start();

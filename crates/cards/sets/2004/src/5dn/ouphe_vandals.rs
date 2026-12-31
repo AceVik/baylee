@@ -13,7 +13,7 @@ card!(
     oracle_id = "7bee3848-24e2-4e12-a341-a759214308c0",
     scryfall_id = "896e08f8-7608-4137-9a58-f6eda8f84313",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ouphe Vandals",
         mana_cost = mana!("{2}{G}"),
@@ -26,7 +26,7 @@ card!(
         cost!("{G}", SacrificeSelf),
         &[
             Effect::CounterTargetAbility,
-            Effect::DestroyCounteredAbilitySource
+            Effect::DestroyTargetedAbilitySource
         ],
         target = Some(TargetSpec::AbilityOnStack(&TARGET1))
     ),],

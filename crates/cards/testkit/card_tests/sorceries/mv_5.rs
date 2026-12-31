@@ -52,6 +52,7 @@ mod reign_of_terror;
 mod restock;
 mod rhystic_syphon;
 mod rout;
+mod scrap_mastery;
 mod sever_soul;
 mod single_combat;
 mod slimefoot_s_survey;
@@ -59,6 +60,8 @@ mod song_mad_treachery;
 mod soul_feast;
 mod spring_of_eternal_peace;
 mod suppression_ray;
+mod swarmyard_massacre;
+mod take_to_the_streets;
 mod temporal_firestorm;
 mod temporal_fissure;
 mod thoughtcast;
@@ -94,3 +97,4 @@ fn three_distinct_creatures(spell: CardIndex, color: ManaColor, kind: CounterKin
         assert_eq!([0, 1, 2].map(|i| counters_on(&e, ids[i], kind)), [1, 2, 3]);
     }
 }
+mod step_between_worlds;

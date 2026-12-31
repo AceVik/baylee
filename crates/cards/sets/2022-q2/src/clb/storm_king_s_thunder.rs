@@ -15,7 +15,7 @@ card!(
     oracle_id = "f5c5f462-10fa-422a-90da-07f46257f22f",
     scryfall_id = "78a655b3-969f-40d7-9d69-61abf338df86",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Storm King's Thunder",
         mana_cost = mana!("{X}{R}{R}{R}"),
@@ -29,11 +29,11 @@ card!(
         },
         condition: None,
         targets: None,
-        remember: TriggerRemember::None,
+        remember: TriggerRemember::Counting(&Amount::X),
         effects: &[Effect::CopySpellOrAbility {
             target: TargetSpec::EventObject,
             controller: PlayerRel::You,
-            amount: Amount::X,
+            amount: Amount::EventAmount,
             mods: &[],
             may_choose_new_targets: true
         }]

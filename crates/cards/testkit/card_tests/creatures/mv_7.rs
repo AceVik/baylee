@@ -3,7 +3,9 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod broodcaller_scourge;
 mod iridescent_angel;
+mod kraken_of_the_straits;
 mod murktide_regent;
 mod resolute_archangel;
 
@@ -479,6 +481,7 @@ mod roaring_slagwurm;
 mod rockcaster_platoon;
 mod rune_scarred_demon;
 mod sephara_sky_s_blade;
+mod sepulchral_primordial;
 mod seraph;
 mod seraph_of_the_suns;
 mod serra_s_emissary;
@@ -497,6 +500,7 @@ mod spike_hatcher;
 mod spined_megalodon;
 mod stone_tongue_basilisk;
 mod striped_riverwinder;
+mod sylvan_primordial;
 mod the_balrog_of_moria;
 mod the_terror_of_serpent_s_pass;
 mod themberchaud;

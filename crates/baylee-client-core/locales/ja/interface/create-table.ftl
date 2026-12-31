@@ -69,3 +69,4 @@ WatchCaption = 観戦
 SaidClock = 考慮時間{ $time }
 WatchOpen = 観戦可
 WatchShut = 観戦不可
+SeatsOccupied = 着席中のプレイヤーの席は減らせません。

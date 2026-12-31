@@ -10,6 +10,7 @@ fn cast_through_time_gives_rebound_to_instants_from_hand() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(606, island())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[cast_through_time(), mountain()])
         .hand(0, &[shock()])
         .start();
@@ -24,6 +25,7 @@ fn cast_through_time_gives_rebound_to_instants_from_hand() {
     assert!(w6_in_exile(&engine, p0, shock()).is_some());
 
     // At next upkeep, cast Shock from exile without paying its mana cost.
+    accept_free_cast(&mut engine, p0);
     w6_aim_player(&mut engine, p0, p1);
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(life_of(&engine, p1), 16);

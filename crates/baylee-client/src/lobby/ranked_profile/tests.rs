@@ -538,3 +538,79 @@ fn an_ai_players_profile_keeps_its_badge() {
     assert_eq!(read.ai, Some(badge));
     assert_eq!(profile().ai, None, "a person's profile wears none");
 }
+
+#[test]
+fn an_urgent_question_closes_the_book_without_sending_an_answer() {
+    use baylee_client_core::test_support::ViewBuilder;
+    let mut app = App::new();
+    let mut page = Page::default();
+    page.open(&model::account_key([7; 16]));
+    page.refresh = false;
+    let state = LobbyState {
+        connected: true,
+        ..default()
+    };
+    app.insert_resource(state)
+        .insert_resource(page)
+        .init_resource::<crate::Duel>()
+        .insert_resource(Book {
+            next_poll: 60.0,
+            ..default()
+        })
+        .init_resource::<Time>()
+        .add_systems(Update, read);
+    {
+        let mut duel = app.world_mut().resource_mut::<crate::Duel>();
+        duel.view = Some(ViewBuilder::new(4).with_awaiting(Some(0)).build());
+        duel.clock.sync(Some(10_001), true);
+    }
+    app.update();
+    assert!(app.world().resource::<Page>().visible());
+    app.world_mut()
+        .resource_mut::<crate::Duel>()
+        .clock
+        .sync(Some(10_000), true);
+    app.update();
+    assert!(!app.world().resource::<Page>().visible());
+    let duel = app.world().resource::<crate::Duel>();
+    let view = duel.view.as_ref().unwrap();
+    assert_eq!(view.awaiting, Some(view.seat));
+    assert!(duel.outbox().is_empty());
+}
+
+#[test]
+fn returning_from_a_public_recording_marks_only_that_visit() {
+    use baylee_client_core::lobby::{ReplayHandover, ReplayRef, Screen};
+    use baylee_client_core::replay::Perspective;
+    let mut app = App::new();
+    let mut state = LobbyState::default();
+    let _ = state.lobby.enter_central();
+    state.lobby.watch_replay(ReplayHandover {
+        source: ReplayRef::Visitor {
+            handle: "Juniper#1234".into(),
+            leaf: 7,
+        },
+        perspective: Perspective::Public,
+        verify: default(),
+        from_end_screen: false,
+        ai_seats: Vec::new(),
+    });
+    state.connected = true;
+    state.replays.public_tape = Some(vec![1].into());
+    app.insert_resource(state)
+        .init_resource::<crate::lobby::Mailbox>()
+        .init_resource::<Page>()
+        .add_systems(Update, crate::lobby::systems::came_back);
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert!(matches!(state.lobby.screen(), Screen::Table));
+    assert!(!state.connected && state.replays.public_tape.is_none());
+    let mut page = app.world_mut().resource_mut::<Page>();
+    assert_eq!(page.handle.as_deref(), Some("Juniper#1234"));
+    assert_eq!(page.bookmark, Some(7));
+    assert!(page.preview);
+    page.close();
+    page.open("Laurel#1234");
+    assert!(!page.preview);
+    assert_eq!(page.bookmark, None);
+}

@@ -33,8 +33,8 @@ fn opened(facts: &Facts, mount: &Mount, lang: Lang, folded: bool) -> Vec<Place> 
     places(facts, &|_| None, &pen, mount)
 }
 
-fn all() -> [Facts; 10] {
-    [
+fn all() -> Vec<Facts> {
+    vec![
         samples::own(),
         samples::veteran(),
         samples::templates(),
@@ -110,13 +110,77 @@ fn a_book_has_the_chapters_its_reader_may_see() {
     let mut visitor = samples::visitor();
     assert_eq!(chapters(&visitor), own);
     visitor.story = super::facts::Story::default();
-    assert_eq!(chapters(&visitor), own[..4]);
+    assert_eq!(chapters(&visitor), own);
     let guest = [Chapter::Overview, Chapter::Decks, Chapter::Games];
     assert_eq!(chapters(&samples::nobody(true)), guest);
     // Every chapter has its bookmark, and only the look opens a sheet.
     let marks = |facts: &Facts| super::leaves::marks(facts);
     assert_eq!(marks(&samples::own()), Chapter::ALL);
     assert_eq!(marks(&samples::nobody(false)), guest);
+    assert_eq!(marks(&samples::refused()), [Chapter::Overview]);
+}
+
+#[cfg(feature = "dev-control")]
+#[test]
+fn each_played_season_gets_its_own_spread_and_covers_have_no_library_entry() {
+    let mount = spread(1366.0, 768.0);
+    for (name, seasons, decks) in [
+        ("visitor", 6, 9),
+        ("visitor-one", 1, 1),
+        ("visitor-ru", 6, 40),
+    ] {
+        let facts = samples::named(name).unwrap();
+        assert!(facts.library.is_empty() && facts.shelf.decks.is_empty());
+        assert!(
+            facts
+                .decks
+                .iter()
+                .all(|d| d.index.is_none() && d.played.is_none())
+        );
+        assert_eq!(facts.decks.len(), decks);
+        for lang in Lang::ALL {
+            let leaves = book(&facts, &mount, lang);
+            let ranks: Vec<_> = leaves
+                .iter()
+                .filter(|p| p.chapter == Chapter::Ranked)
+                .collect();
+            assert_eq!(ranks.len(), seasons);
+            for (i, p) in ranks.iter().enumerate() {
+                assert!(p.lines.iter().all(|line| line.block / 2 == i));
+            }
+            assert!(
+                leaves
+                    .iter()
+                    .filter(|p| p.chapter == Chapter::Decks)
+                    .all(|p| p.on.is_some())
+            );
+        }
+    }
+}
+
+#[cfg(feature = "dev-control")]
+#[test]
+fn answering_another_chapter_keeps_the_games_leaf() {
+    let mount = spread(1440.0, 900.0);
+    let waiting = samples::named("visitor-loading").unwrap();
+    let ready = samples::named("visitor").unwrap();
+    let before = book(&waiting, &mount, Lang::De);
+    let after = book(&ready, &mount, Lang::De);
+    let last = before
+        .iter()
+        .rfind(|p| p.chapter == Chapter::Games)
+        .unwrap();
+    assert!(last.leaf > 0);
+    let now = &after[super::leaves::same(&after, last)];
+    assert_eq!((now.chapter, now.leaf), (Chapter::Games, last.leaf));
+    assert_eq!(now.lines, last.lines);
+    for leaf in book(
+        &ready,
+        &Mount::page((844.0, 390.0), Vec2::ZERO, 2.0),
+        Lang::De,
+    ) {
+        assert!(leaf.heads.windows(2).all(|pair| pair[0] != pair[1]));
+    }
 }
 
 /// A page stands on its own paper: inside the rim, in one column or two, with

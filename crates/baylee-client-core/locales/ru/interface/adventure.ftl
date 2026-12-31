@@ -70,7 +70,7 @@ WorldCompleted = Задание выполнено
 WorldRotate = Повернуть
 WorldProposed = Готовы к дуэли?
 WorldLead = Только лидер группы может начать дуэль.
-WorldWalk = Нажмите, чтобы идти. Выберите собеседника.
+WorldWalk = Выберите, куда идти или с кем поговорить.
 WorldTrade = Обмен
 # Arguments: name
 WorldWith = Обмен с { $name }
@@ -202,7 +202,7 @@ WorldHeight = Рост
 WorldFullness = Полнота
 WorldNeutralEnemy = Нейтральный
 WorldAggressiveEnemy = Агрессивный
-WorldNeutralTip = Нажми на соперника, чтобы вызвать его на дуэль.
+WorldNeutralTip = Выберите этого соперника, чтобы вызвать его на дуэль.
 WorldAggressiveTip = Заметив тебя, бросится в погоню. Когда догонит, начнётся дуэль.
 
 WorldMenu = Меню игры

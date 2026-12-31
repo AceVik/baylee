@@ -89,9 +89,9 @@ SpellEndingOmen = 洗入其拥有者的牌库（预兆）
 SpellEndingExile = 放逐
 ChooseDungeon = 选择一个地下城
 ChooseDungeonRoom = 选择下一个房间
-PayOrPass = 你需要支付法术力。点击地以加入或移出；支付前不会横置任何地。
+PayOrPass = 你需要支付法术力。选择地以加入或移出；支付前不会横置任何地。
 PayGo = 支付
-PayCostHint = 实心符号已支付，圆环仍未支付。点击牌桌上的来源以加入或移出；支付前不会横置任何来源。
+PayCostHint = 实心符号已支付，圆环仍未支付。选择牌桌上的来源以加入或移出；支付前不会横置任何来源。
 PayCancelHint = 取消
 PaySpareHint = 超出所需 { $spare }：其法术力将留在池中
 PayResetHint = 恢复建议
@@ -145,3 +145,5 @@ NounCardsToTop =
     { $count ->
        *[other] 张要置于你牌库顶的牌
     }
+
+ChoiceToGiveControl = { $player } 交出 { $object } 的操控权

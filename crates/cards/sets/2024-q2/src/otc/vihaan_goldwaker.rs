@@ -19,7 +19,7 @@ card!(
     scryfall_id = "7b549690-72eb-4244-bb66-996a2bd1027e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vihaan, Goldwaker",
         mana_cost = mana!("{R}{W}{B}"),
@@ -32,7 +32,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::Or(&[
                     Filter::HasSubtype(subtypes::creature::ASSASSIN),
                     Filter::HasSubtype(subtypes::creature::MERCENARY),

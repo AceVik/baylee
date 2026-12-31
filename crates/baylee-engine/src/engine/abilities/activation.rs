@@ -452,6 +452,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let _ = zone;
         let printed_cost = cost;
+        // COMPAT(rules_revision 9): the old activation did not bind
+        // the discard's mana value to its target.
+        // The target and discard share X. The free choice of a payable
+        // target fixes it before the cost is asked (CR 602.2b).
+        let discard_to_match = self.state.rules_revision >= 9
+            && cost_wizard::discard_for_x(printed_cost.parts)
+            && first.is_some_and(|req| {
+                matches!(
+                    req.spec,
+                    baylee_cards_dsl::TargetSpec::Spell(baylee_cards_dsl::Filter::CmcExactlyX)
+                )
+            });
+        if discard_to_match && self.activation_targets_answered {
+            let spell = targets
+                .first()
+                .and_then(|id| self.state.object(*id))
+                .filter(|o| o.zone == Zone::Stack)
+                .ok_or(EngineError::IllegalAction(
+                    "the targeted spell has left the stack",
+                ))?;
+            self.activation_x = Some(spell.characteristics().mana_value());
+        }
         let resource_price =
             self.activation_price(player, source, ability_index, &printed_cost, cost_reduction);
         if self.announce_activation_x(player, source, ability_index, &resource_price)? {
@@ -734,6 +756,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.activation_x,
                 wall_only,
             );
+            if discard_to_match {
+                cost_wizard::retain_matching_values(
+                    &self.state,
+                    &mut options,
+                    ZoneLocation::Hand(player),
+                );
+            }
             if eval::asks_player_by_player(&self.state, &req) {
                 if !eval::one_per_player_satisfied(
                     &self.state,
@@ -1430,6 +1459,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .nth(asked)
                 .expect("fewer answers in hand than the cost has asking parts");
             let mut options = self.cost_menu(player, source, priced_cost, part);
+            if discard_to_match {
+                options.retain(|id| {
+                    self.state
+                        .object(*id)
+                        .is_some_and(|card| card.characteristics().mana_value() == settled_x)
+                });
+            }
             // Nothing is paid until every question has an answer (CR 601.2h
             // pays the whole cost at once), so the board the second question
             // is asked of still holds the object the first one named. Taking
@@ -1530,6 +1566,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         at_most: None,
                     }),
                 )
+            } else if cost_wizard::taps_a_pair(part) {
+                (1, None)
             } else if let CostPart::TapN { count, .. } = part {
                 (u8::try_from(*count).unwrap_or(u8::MAX), None)
             } else if let CostPart::ExileFromSingleGraveyard { count, .. } = part {

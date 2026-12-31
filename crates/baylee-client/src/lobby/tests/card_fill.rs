@@ -97,21 +97,27 @@ fn the_plan_holds_what_a_row_a_preview_and_the_table_ask_for() {
     );
 }
 
-/// Who is signed in has no say: the fill asks the same of the front door and
-/// of a session at a gateway with a mirror.
 #[test]
-fn the_fill_needs_nobody_signed_in() {
+fn no_passive_download_at_the_door_or_offline() {
     let mut app = headless();
     let choices = Some(FillChoices::default());
-    let state = app.world().resource::<LobbyState>();
-    assert!(state.lobby.token().is_none());
-    let at_the_door = steering(state, choices, DuelPhase::Closed);
-    assert!(at_the_door.choices.on && !at_the_door.playing && !at_the_door.held);
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    assert!(!steering(&state, choices, DuelPhase::Closed).choices.on);
+    let _ = state.lobby.play_offline();
+    assert!(!steering(&state, choices, DuelPhase::Closed).choices.on);
+}
+
+#[test]
+fn the_online_lobby_respects_the_device_switch() {
+    let mut app = headless();
     stocked(&mut app);
     let mut state = app.world_mut().resource_mut::<LobbyState>();
     state.art_cache = true;
     state.gateway = "http://gw.example".to_string();
-    assert_eq!(steering(&state, choices, DuelPhase::Closed), at_the_door);
+    let mut choice = FillChoices::default();
+    assert!(steering(&state, Some(choice), DuelPhase::Closed).choices.on);
+    choice.on = false;
+    assert!(!steering(&state, Some(choice), DuelPhase::Closed).choices.on);
 }
 
 /// A game rests the fill in every phase of a table, and only then.

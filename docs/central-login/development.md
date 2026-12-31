@@ -33,7 +33,7 @@ A moved account keeps its display name and tag at Central: the cutover's
 export carried both, the name only when it kept `auth::valid_display_name`
 (a name from before that rule, or from `gateway-store.json`, stayed behind,
 and the account chooses one on the website), and the tag always; Central's
-reservation keeps them (baylee-central `central:docs/native-login.md` §"Legacy
+reservation keeps them (baylee-central `central:docs/accounts/native-login.md` §"Legacy
 login"). At every Central sign-in here the gateway takes the name and tag the
 account has at Central (`GatewayProfile`), as every gateway does, so a name
 changed on the website arrives with the next one.

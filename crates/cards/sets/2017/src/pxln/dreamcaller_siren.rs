@@ -12,7 +12,6 @@ use baylee_core::generated::subtypes;
 static BLOCKER1: Filter = Filter::And(&[Filter::CREATURE, Filter::This]);
 
 static CHECK2: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::PIRATE),
     Filter::Another,
     Filter::ControlledByYou,
@@ -24,7 +23,7 @@ card!(
     scryfall_id = "548c92c8-1ae1-48b4-8cbe-aa18f59c1efb",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLASH.union(KeywordSet::FLYING),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dreamcaller Siren",
         mana_cost = mana!("{2}{U}{U}"),

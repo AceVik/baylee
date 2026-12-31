@@ -12,10 +12,17 @@ use super::*;
 /// the Elves are blinked and a Forest comes from the library.
 #[test]
 fn sword_of_hearth_and_home_blinks_a_creature_and_fetches_a_basic_land() {
+    for revision in [8, baylee_core::preset::RULES_REVISION] {
+        hit_and_search(revision);
+    }
+}
+
+fn hit_and_search(revision: u16) {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let sword = card_index("913e6182-706a-4872-8c8a-e146b0ae0738");
     let bears = card_index("14c8f55d-d177-4c25-a931-ebeb9e6062a0");
     let mut engine = Duel::new(2601, island())
+        .at_revision(revision)
         .battlefield(0, &[sword, bears, llanowar_elves(), forest(), forest()])
         .start();
     keep_mulligans(&mut engine);
@@ -78,6 +85,13 @@ fn sword_of_hearth_and_home_blinks_a_creature_and_fetches_a_basic_land() {
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
         unreachable!("pass_until stopped on the search")
     };
+    // COMPAT(rules_revision 9): the Elves used to return before the search.
+    let during_search = if revision < 9 {
+        Zone::Battlefield
+    } else {
+        Zone::Exile
+    };
+    assert_eq!(engine.state().object(elf).unwrap().zone, during_search);
     engine
         .apply(
             p0,

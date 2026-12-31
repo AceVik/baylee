@@ -43,10 +43,10 @@ pub(crate) fn device_scene(state: &mut LobbyState, scene: &str, phone: bool) -> 
     let Some(central) = &mut state.central else {
         return false;
     };
-    let method = if phone {
-        Phrase::QuickFace
+    let (platform, method) = if phone {
+        (DevicePlatform::Android, Phrase::QuickFace)
     } else {
-        Phrase::QuickTouch
+        super::method(std::env::consts::OS).unwrap_or((DevicePlatform::Macos, Phrase::QuickTouch))
     };
     let view = &mut central.quick;
     view.at_table = table;
@@ -96,8 +96,8 @@ pub(crate) fn device_scene(state: &mut LobbyState, scene: &str, phone: bool) -> 
                 } else {
                     format!("Mac {i}")
                 },
-                platform: if phone && i == 1 {
-                    DevicePlatform::Android
+                platform: if i == 1 {
+                    platform
                 } else {
                     DevicePlatform::Macos
                 },

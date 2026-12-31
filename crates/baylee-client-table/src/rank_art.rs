@@ -381,6 +381,9 @@ fn dress(
     }
 }
 
+/// The gallery has its own entry points. In the client this is only an import.
+pub(crate) const FINISH: &str = "embedded://baylee_client_table/rank_art/finish.wesl";
+
 /// Registers the promotion message and the rank art material and its systems. It does nothing without an asset server and a render app.
 pub fn install(app: &mut App) {
     app.add_message::<Promotion>();
@@ -390,10 +393,7 @@ pub fn install(app: &mut App) {
         return;
     }
     embed_art(app.world().resource());
-    let library = app
-        .world()
-        .resource::<AssetServer>()
-        .load("embedded://baylee_client_table/rank_art/finish.wesl");
+    let library = app.world().resource::<AssetServer>().load(FINISH);
     embedded_asset!(app, "rank_art/surface.wesl");
     embedded_asset!(app, "shaders/rank_glow.wesl");
     bevy::shader::load_shader_library!(app, "rank_art/portrait.wesl");

@@ -187,18 +187,21 @@ pub(crate) struct FillBoard {
 
 /// What the client wants of the fill. Any phase but `Closed` is a table on
 /// screen, a replay's among them, opening or showing its result: that frame
-/// time and that bandwidth are the game's. Who is signed in has no say: the
-/// fill asks Scryfall, and what it files serves every art base.
+/// time and that bandwidth are the game's. Nothing is filled before the
+/// player went through the front door, nor offline: the switch stays as it
+/// is, and the fill goes on with the next session.
 pub(super) fn steering(
     state: &LobbyState,
     choices: Option<FillChoices>,
     phase: DuelPhase,
 ) -> Steering {
+    let mut choices = choices.unwrap_or(FillChoices {
+        on: false,
+        ..FillChoices::default()
+    });
+    choices.on &= !state.lobby.offline() && !matches!(state.lobby.screen(), Screen::SignIn { .. });
     Steering {
-        choices: choices.unwrap_or(FillChoices {
-            on: false,
-            ..FillChoices::default()
-        }),
+        choices,
         playing: phase != DuelPhase::Closed,
         held: state.settings_view.fill.held,
     }

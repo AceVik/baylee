@@ -398,3 +398,7 @@ NounCardsToTop =
         [one] card to put on top of your library
        *[other] cards to put on top of your library
     }
+
+# The permanent chosen to change controllers after everyone chooses.
+# Arguments: player, object
+ChoiceToGiveControl = { $player } to give up control of { $object }

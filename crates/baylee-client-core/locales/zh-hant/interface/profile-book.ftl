@@ -124,3 +124,12 @@ BookProfileOf = 打開{ $name }的書
 BookClosed = 此個人檔案未公開。
 BookGamesClosed = 此個人檔案不顯示對局。
 BookAwardsClosed = 此個人檔案不顯示成就。
+
+BookShowCover = 在個人資料中顯示
+BookCoverScope = 其他人只能看到封面，無法查看套牌中的牌。
+BookPreview = 預覽其他人看到的個人資料
+BookAgain = 重試
+BookAgainstYou = 與你的對戰
+BookBestEver = 歷來最高排名
+BookLastPlayed = 最近對戰
+BookReadError = 無法載入此部分。

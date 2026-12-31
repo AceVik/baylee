@@ -113,6 +113,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     _ => 0,
                 };
                 let wb_ok = match outcome {
+                    resolve::ManaPaymentOutcome::AnyOpponent { .. } => {
+                        !res.targeted || resolve::this_to_affect(&self.state, res).is_some()
+                    }
                     resolve::ManaPaymentOutcome::WaterbendEffects { taps, .. }
                         if !taps.is_empty() =>
                     {

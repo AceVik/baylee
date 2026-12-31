@@ -69,3 +69,4 @@ WatchCaption = Зрители
 SaidClock = { $time } на решение
 WatchOpen = зрители допущены
 WatchShut = без зрителей
+SeatsOccupied = Занятые места убрать нельзя.
