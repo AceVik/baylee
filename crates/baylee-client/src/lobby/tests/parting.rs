@@ -109,6 +109,63 @@ fn a_sheet_goes_where_it_lies() {
     }
 }
 
+/// What a page reads again as it opens is answered while it still comes up,
+/// and to build it anew for that was a jerk in the middle of its way.
+#[test]
+fn a_page_on_its_way_is_not_built_twice() {
+    let mut app = with_pictures((1280.0, 720.0));
+    go(&mut app, Page::Decks);
+    for _ in 0..40 {
+        app.update();
+    }
+    let built = |app: &App| app.world().resource::<UiRebuilds>().total;
+    let before = built(&app);
+    turn(&mut app, HOME);
+    assert_eq!(built(&app), before + 1, "the next page, at once");
+    app.world_mut().resource_mut::<LobbyState>().set_changed();
+    while {
+        app.update();
+        lying(&mut app) > 0
+    } {
+        assert_eq!(built(&app), before + 1, "while it moves");
+    }
+    app.update();
+    assert_eq!(built(&app), before + 2, "and what has changed is not lost");
+    app.update();
+    assert_eq!(built(&app), before + 2, "nor drawn again and again");
+}
+
+/// Nor is one that comes up out of the painted home.
+#[test]
+fn nor_is_a_page_out_of_the_home() {
+    let mut app = with_pictures((1280.0, 720.0));
+    let built = |app: &App| app.world().resource::<UiRebuilds>().total;
+    let before = built(&app);
+    turn(&mut app, |state| state.hub = Hub::Ranked);
+    assert_eq!(built(&app), before + 1, "it is built at once");
+    app.update();
+    app.world_mut().resource_mut::<LobbyState>().set_changed();
+    let mut frames = 0;
+    while app.world().resource::<Heat>().over_the_page().is_some() {
+        assert_eq!(built(&app), before + 1, "while it comes up");
+        app.update();
+        frames += 1;
+    }
+    assert!(frames > 3, "{frames}");
+    app.update();
+    assert_eq!(built(&app), before + 2, "and what has changed is not lost");
+}
+
+/// Nobody waits for another page, though.
+#[test]
+fn another_page_is_built_at_once() {
+    let mut app = with_pictures((1280.0, 720.0));
+    go(&mut app, Page::Decks);
+    let before = app.world().resource::<UiRebuilds>().total;
+    turn(&mut app, |state| state.settings = SettingsPane::Open);
+    assert_eq!(app.world().resource::<UiRebuilds>().total, before + 1);
+}
+
 /// One page passes into the next: the book was seen empty between the deck in
 /// it and the editor.
 #[test]

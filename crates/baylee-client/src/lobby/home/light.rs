@@ -357,6 +357,11 @@ impl Heat {
             .map(|age| 1.0 - ((age - PAGE_WAIT) / PAGE_IN).clamp(0.0, 1.0))
     }
 
+    /// Whether a page that has been built still comes up behind the painting.
+    pub(in crate::lobby) fn brings_a_page(&self) -> bool {
+        self.page.is_some_and(|age| age > 0.0)
+    }
+
     /// The painting the stage itself shows: while Play's step comes up, the
     /// one it comes out of.
     pub(in crate::lobby) const fn drawn(&self) -> View {

@@ -269,7 +269,8 @@ one step smaller on a way back, towards the object it came out of, while the
 camera draws back from it; one step larger on a way on. A sheet over a page
 comes and goes the same way and moves nothing. The top line stands still. The
 picture is the frame the graphics card has anyway, so it costs one copy, and
-it covers the long frame that builds the next page. Where motion is reduced
+it covers the long frame that builds the next page. A page that has been built
+is not built again before it stands: what its lists answer meanwhile waits. Where motion is reduced
 there is none, and the way from the home into a page is the camera's own.
 
 **Sounds.** A thing sounds as it is pressed (`home/sounds.rs`,

@@ -463,10 +463,12 @@ pub(super) fn ui(
     state: Res<LobbyState>,
     scrolled_to: Res<Scrolled>,
     fonts: Option<Res<UiFonts>>,
-    (windows, ui, beam): (
+    (windows, ui, beam, heat, parting): (
         Query<&Window>,
         Option<Res<UiScale>>,
         Option<Res<super::home::Home>>,
+        Option<Res<super::home::light::Heat>>,
+        Option<Res<parting::Parting>>,
     ),
     roots: LobbyRoots<'_, '_>,
     // Only the printing picker draws a remote image, and a headless test has
@@ -485,8 +487,8 @@ pub(super) fn ui(
     // and the display mode's trial.
     kit_inputs: KitInputs,
     // The frame drawn, and what the history sheet over the builder was
-    // drawn from (see below).
-    mut drawn: Local<(Option<Frame>, Option<String>)>,
+    // drawn from (see below), and whether a rebuild waits for a page to stand.
+    mut drawn: Local<(Option<Frame>, Option<String>, bool)>,
     mut kit_drawn: Local<Option<KitDrawn>>,
     mut builder_drawn: Local<Option<crate::buildui::Retained>>,
     mut rebuilds: ResMut<UiRebuilds>,
@@ -542,7 +544,8 @@ pub(super) fn ui(
         scale: eighths(shell_m.scale),
     };
     let kit_same = kit_drawn.as_ref() == Some(&kit_now);
-    if !state.is_changed()
+    if !drawn.2
+        && !state.is_changed()
         && !prefs.is_changed()
         && !cast.is_changed()
         && !root.is_empty()
@@ -608,6 +611,7 @@ pub(super) fn ui(
     });
     if history_now.is_some()
         && history_now == drawn.1
+        && !drawn.2
         && !prefs.is_changed()
         && !cast.is_changed()
         && !root.is_empty()
@@ -661,8 +665,18 @@ pub(super) fn ui(
         && cached.fits(&build_env)
     {
         let redrawn = cached.patch(&mut commands, &build_env, assets.as_deref(), cards.as_mut());
+        drawn.2 = false;
         rebuilds.patches += 1;
         rebuilds.sections += u64::from(redrawn);
+        return;
+    }
+    // The lists a page reads again as it opens answer while it still comes up.
+    drawn.2 = !root.is_empty()
+        && drawn.0 == Some(metrics.frame)
+        && kit_same
+        && (parting.is_some_and(|parting| parting.moves_what_stands())
+            || heat.is_some_and(|heat| heat.brings_a_page()));
+    if drawn.2 {
         return;
     }
     rebuilds.total += 1;

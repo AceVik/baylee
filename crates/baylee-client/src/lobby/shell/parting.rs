@@ -185,6 +185,12 @@ impl Parting {
         self.going.is_some()
     }
 
+    /// Whether a page moves that has been built: to build it again would be
+    /// seen as a jerk, and what it is built again for can wait until it stands.
+    pub(super) fn moves_what_stands(&self) -> bool {
+        self.going.is_some_and(|going| going.frames > 0)
+    }
+
     /// How much time a frame may move what comes up under the picture by:
     /// everything starts together, once the new page stands.
     pub(in crate::lobby) fn passed(&self, seconds: f32) -> f32 {
