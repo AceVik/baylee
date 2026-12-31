@@ -137,6 +137,7 @@ pub(crate) struct Tools {
     pub(crate) key: String,
     strip: Entity,
     badge: Entity,
+    wash: Entity,
     person: Option<String>,
     permanent: bool,
     visible: bool,
@@ -159,6 +160,9 @@ struct PersonRow {
     main: Entity,
     face: Entity,
     holder: Entity,
+    shade: Entity,
+    wash: Entity,
+    count: Entity,
     dot: Entity,
     name: Entity,
     detail: Entity,
@@ -173,6 +177,7 @@ fn tools(c: &Contact, row: &PersonRow) -> Tools {
     Tools {
         key: c.key.clone(),
         strip: row.strip,
+        wash: row.wash,
         badge: row.badge,
         person: c
             .who
@@ -272,13 +277,19 @@ fn identify(commands: &mut Commands, root: Entity, c: &Contact) {
     }
 }
 
-fn number(n: u32) -> String {
-    if n > 99 {
-        "99+".into()
-    } else if n == 0 {
-        String::new()
+fn offline(status: Option<Shown>) -> Visibility {
+    if status == Some(Shown::Offline) {
+        Visibility::Inherited
     } else {
-        n.to_string()
+        Visibility::Hidden
+    }
+}
+
+fn detail_display(text: &str) -> Display {
+    if text.is_empty() {
+        Display::None
+    } else {
+        Display::Flex
     }
 }
 
@@ -289,6 +300,22 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
     if c.status.is_none() {
         commands.entity(dot).insert(Visibility::Hidden);
     }
+    // Cover the portrait and its initials equally, even during a picture change.
+    let shade = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            offline(c.status),
+            ZIndex(1),
+            BackgroundColor(tokens::OPAQUE.with_alpha(0.4)),
+            Pickable::IGNORE,
+        ))
+        .id();
     let holder = commands
         .spawn((
             Node {
@@ -299,7 +326,7 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[portrait, dot])
+        .add_children(&[portrait, shade, dot])
         .id();
     let name = words(
         commands,
@@ -316,6 +343,11 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
     let detail = words(commands, fonts, &c.detail, 12., false, tokens::MUTED);
     commands.entity(name).insert(ElideText::new(&c.title));
     commands.entity(detail).insert(ElideText::new(&c.detail));
+    let display = detail_display(&c.detail);
+    commands
+        .entity(detail)
+        .entry::<Node>()
+        .and_modify(move |mut n| n.display = display);
     let labels = commands
         .spawn((
             Node {
@@ -383,12 +415,26 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
             Pickable::IGNORE,
         ))
         .id();
-    let unread = words(commands, fonts, &number(c.unread), 12., true, tokens::GOLD);
-    commands.entity(unread).insert(Node {
-        position_type: PositionType::Absolute,
-        left: zpx(10.),
-        ..default()
-    });
+    let (count, unread) = crate::notices::parts::count(commands, fonts, z(1.), c.unread);
+    let shoulder = c.who.is_some();
+    let left = if shoulder { zpx(-6.) } else { zpx(2.) };
+    let top = if shoulder { zpx(-5.) } else { Val::Auto };
+    commands
+        .entity(count)
+        .insert((
+            ZIndex(3),
+            if c.unread > 0 {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            },
+        ))
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.position_type = PositionType::Absolute;
+            node.left = left;
+            node.top = top;
+        });
     let dock = commands
         .spawn((
             Node {
@@ -398,9 +444,31 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[badge, unread, strip])
+        .add_children(&[badge, strip])
+        .id();
+    commands
+        .entity(if shoulder { holder } else { dock })
+        .add_child(count);
+    let wash = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::ZERO,
+                top: Val::ZERO,
+                width: percent(100),
+                height: percent(100),
+                border_radius: BorderRadius::all(zpx(10.)),
+                ..default()
+            },
+            BackgroundColor(tokens::INK.with_alpha(0.065)),
+            Visibility::Hidden,
+            Pickable::IGNORE,
+        ))
         .id();
     let row = PersonRow {
+        count,
+        shade,
+        wash,
         main,
         face: portrait,
         holder,
@@ -433,9 +501,8 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
             RelativeCursorPosition::default(),
             BackgroundColor(Color::NONE),
             bevy::picking::hover::PickingInteraction::None,
-            Feel::tinting_to(Color::NONE, tokens::HOVER),
         ))
-        .add_children(&[main, dock])
+        .add_children(&[wash, main, dock])
         .id();
     identify(commands, root, c);
     (root, Parts::Person(Box::new(row)))
@@ -516,7 +583,7 @@ pub(super) fn spawn(
                     BackgroundColor(Color::NONE),
                     Feel::tinting_to(Color::NONE, tokens::HOVER),
                 ))
-                .add_children(&[arrow, title, number, rule])
+                .add_children(&[arrow, title, rule, number])
                 .id();
             (root, Parts::Header(number, arrow))
         }
@@ -546,11 +613,17 @@ fn patch_person(
             .insert((Text::new(&c.title), ElideText::new(&c.title)));
     }
     if old.detail != c.detail {
+        let display = detail_display(&c.detail);
+        commands
+            .entity(row.detail)
+            .entry::<Node>()
+            .and_modify(move |mut n| n.display = display);
         commands
             .entity(row.detail)
             .insert((Text::new(&c.detail), ElideText::new(&c.detail)));
     }
     if old.status != c.status {
+        commands.entity(row.shade).insert(offline(c.status));
         commands.entity(row.dot).insert((
             BackgroundColor(crate::social::card::presence_ink(
                 c.status.unwrap_or(Shown::Offline),
@@ -580,7 +653,12 @@ fn patch_person(
     if old.unread != c.unread {
         commands
             .entity(row.unread)
-            .insert(Text::new(number(c.unread)));
+            .insert(Text::new(crate::notices::parts::count_label(c.unread)));
+        commands.entity(row.count).insert(if c.unread > 0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
     set_actions(commands, fonts, lang, row, c, Some(old));
 }
@@ -656,7 +734,7 @@ pub(super) fn reveal(
             || ui.drawer_menu.as_ref() == Some(&tools.key);
         if tools.visible != on {
             tools.visible = on;
-            for (e, show) in [(tools.strip, on), (tools.badge, !on)] {
+            for (e, show) in [(tools.strip, on), (tools.badge, !on), (tools.wash, on)] {
                 if entering.is_some() {
                     commands.entity(e).insert(if show {
                         Visibility::Inherited

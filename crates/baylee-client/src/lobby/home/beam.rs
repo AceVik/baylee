@@ -279,6 +279,7 @@ fn chips(commands: &mut Commands, state: &LobbyState, kit: Kit, size: Size) -> V
                 count,
                 crate::social::header_count(count),
             );
+            crate::social::bar_icon(commands, kit, chip, icon, count);
             row.push(chip);
         }
     }

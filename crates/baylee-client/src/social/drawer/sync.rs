@@ -26,6 +26,7 @@ pub(super) struct Mounted {
 struct Stamp {
     revision: u64,
     at_table: bool,
+    turn: Option<u32>,
     invite: bool,
     offer: bool,
     filter: String,
@@ -125,6 +126,7 @@ pub(super) fn sync_drawer(
     fonts: Res<UiFonts>,
     settings: Option<Res<crate::settings::ClientSettings>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
+    duel: Option<Res<crate::Duel>>,
     roots: Query<Entity, With<Drawer>>,
     mut scrolls: Query<
         (&mut ScrollPosition, &ComputedNode, &RelativeCursorPosition),
@@ -203,7 +205,12 @@ pub(super) fn sync_drawer(
         m.idle = now + 2.;
     }
     let hold = (cursor || over.is_some()) && now < m.idle;
+    let turn = duel
+        .as_ref()
+        .and_then(|d| d.view.as_ref())
+        .map(|view| view.turn);
     let stamp = Stamp {
+        turn,
         revision: machine.revision(),
         at_table,
         invite,
@@ -211,6 +218,14 @@ pub(super) fn sync_drawer(
         filter: ui.find.text().trim().to_owned(),
         folds: ui.contacts.folds.clone(),
         minute: crate::social::now_ms() / 60000,
+    };
+    let view = View {
+        machine,
+        lobby: lobby.as_deref(),
+        table: at_table,
+        turn,
+        lang,
+        now,
     };
     let changed_filter = m.stamp.as_ref().is_some_and(|s| s.filter != stamp.filter);
     let dirty = m.stamp.as_ref() != Some(&stamp)
@@ -227,6 +242,11 @@ pub(super) fn sync_drawer(
                     _ => None,
                 };
                 Visit::offered(machine, &c.key, lobby.as_deref(), at_table).as_ref() != old
+                    || machine.contacts().friend(&c.key).is_some_and(|friend| {
+                        let p = &friend.presence;
+                        matches!(p.place, Some(Place::Playing { game: Some(_), .. }))
+                            && c.detail != view.activity(p.status, p.place.as_ref(), &c.key)
+                    })
             });
     let pitch = z(ROW_PITCH);
     if !dirty
@@ -242,13 +262,6 @@ pub(super) fn sync_drawer(
     let mut top = scroll;
     let mut changed = false;
     if dirty {
-        let view = View {
-            machine,
-            lobby: lobby.as_deref(),
-            table: at_table,
-            lang,
-            now,
-        };
         let mut lines = view.lines(&stamp.filter, &stamp.folds, &mut m.presence);
         m.waiting = hold && !changed_filter && lines != m.lines;
         if m.waiting {
@@ -331,7 +344,7 @@ pub(super) fn sync_drawer(
             let (root, row) = line::spawn(c, &fonts, lang, me.guest, invite, l, *at);
             c.entity(root).insert(line::Shift::default());
             if animate && changed {
-                fade::appear(c, root, 0.12);
+                fade::appear(c, root, 0.18);
             }
             (root, row)
         },
@@ -348,7 +361,7 @@ pub(super) fn sync_drawer(
             if animate && changed {
                 c.entity(root).remove::<(line::Shift, line::Tools)>();
                 c.entity(m.frame.list).add_child(root);
-                fade::leave(c, root, 0.12);
+                fade::leave(c, root, 0.18);
             } else {
                 c.entity(root).try_despawn();
             }

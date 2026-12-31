@@ -43,12 +43,15 @@ pub(super) fn more(commands: &mut Commands, kit: Kit, count: usize) -> (Entity, 
 
 pub(super) fn swipe(
     mut commands: Commands,
-    drags: Option<MessageReader<PointerDrag>>,
-    ends: Option<MessageReader<PointerDragEnd>>,
+    (drags, ends): (
+        Option<MessageReader<PointerDrag>>,
+        Option<MessageReader<PointerDragEnd>>,
+    ),
     parents: Query<&ChildOf>,
     plates: Query<(&Plate, &ComputedNode)>,
     mut notices: ResMut<Notices>,
     scale: Option<Res<UiScale>>,
+    mut bubble: ResMut<super::bubble::Bubble>,
 ) {
     let (Some(mut drags), Some(mut ends)) = (drags, ends) else {
         return;
@@ -65,17 +68,27 @@ pub(super) fn swipe(
     };
     for drag in drags.read() {
         if drag.button != PointerButton::Primary
-            || drag.distance.x < 6. && notices.pressed.is_none()
+            || drag.distance.length() < 6. && notices.pressed.is_none()
         {
             continue;
         }
         if let Some((entity, id, _)) = owner(drag.entity) {
-            let dx = drag.distance.x.max(0.) / scale.as_ref().map_or(1., |s| s.0);
-            notices.pressed = Some((id, dx));
+            let delta = drag.distance / scale.as_ref().map_or(1., |s| s.0);
+            let by = if notices.on_glass && -delta.y > delta.x.abs() {
+                Vec2::Y * delta.y
+            } else if notices.on_glass {
+                Vec2::X * delta.x
+            } else {
+                Vec2::X * delta.x.max(0.)
+            };
+            if by == Vec2::ZERO && notices.pressed.is_none() {
+                continue;
+            }
+            notices.pressed = Some((id, by));
             commands
                 .entity(entity)
                 .remove::<Slide>()
-                .insert(UiTransform::from_translation(Val2::px(dx, 0.)));
+                .insert(UiTransform::from_translation(Val2::px(by.x, by.y)));
         }
     }
     for end in ends.read() {
@@ -83,17 +96,21 @@ pub(super) fn swipe(
             continue;
         }
         if let Some((entity, id, width)) = owner(end.entity)
-            && let Some((start, dx)) = notices.pressed
+            && let Some((start, by)) = notices.pressed
             && start == id
         {
             notices.pressed = None;
             notices.swept = Some(id);
-            if dx >= width / 3. {
-                notices.lane.take(id);
+            if by.x.abs() >= width / 3. || -by.y >= width / 8. {
+                if id == super::bubble::TABLE_MESSAGE {
+                    bubble.dismiss();
+                } else {
+                    notices.lane.take(id);
+                }
             } else {
                 commands.entity(entity).insert(Slide {
-                    from: dx,
-                    to: 0.,
+                    from: by,
+                    to: Vec2::ZERO,
                     at: 0.,
                 });
             }
@@ -103,15 +120,15 @@ pub(super) fn swipe(
 
 #[derive(Component)]
 pub(super) struct Slide {
-    from: f32,
-    to: f32,
+    from: Vec2,
+    to: Vec2,
     at: f32,
 }
 
 pub(super) fn enter(commands: &mut Commands, entity: Entity) {
     commands.entity(entity).insert(Slide {
-        from: 24.,
-        to: 0.,
+        from: Vec2::X * 24.,
+        to: Vec2::ZERO,
         at: 0.,
     });
     crate::social::fade::appear(commands, entity, 0.22);
@@ -119,15 +136,15 @@ pub(super) fn enter(commands: &mut Commands, entity: Entity) {
 
 pub(super) fn out(commands: &mut Commands, entity: Entity) {
     commands.entity(entity).insert(Slide {
-        from: 0.,
-        to: 24.,
+        from: Vec2::ZERO,
+        to: Vec2::X * 24.,
         at: 0.,
     });
 }
 
 pub(super) fn leave(commands: &mut Commands, entity: Entity) {
     out(commands, entity);
-    crate::social::fade::leave(commands, entity, 0.16);
+    crate::social::fade::leave(commands, entity, 0.18);
 }
 
 #[allow(clippy::too_many_arguments)] // The header and the lane share the same clock.
@@ -152,22 +169,22 @@ pub(super) fn swing(
     }
     *last = count;
     for (entity, mut t, mut transform) in &mut bells_at {
-        t.0 = baylee_client_kit::motion::step(t.0, 0.48, time.delta_secs(), still);
+        t.0 = baylee_client_kit::motion::step(t.0, 0.24, time.delta_secs(), still);
         transform.rotation = Rot2::degrees(16. * (std::f32::consts::TAU * t.0).sin() * (1. - t.0));
         if t.0 >= 1. {
             commands.entity(entity).remove::<Ring>();
         }
     }
     for (entity, mut slide, mut transform) in &mut slides {
-        let going = slide.to > 0.;
-        let seconds = if going { 0.16 } else { 0.22 };
+        let going = slide.to != Vec2::ZERO;
+        let seconds = if going { 0.18 } else { 0.22 };
         if going
             && slide.at == 0.
-            && let Val::Px(dx) = transform.translation.x
-            && dx > 0.
+            && let (Val::Px(x), Val::Px(y)) = (transform.translation.x, transform.translation.y)
+            && Vec2::new(x, y).length() > 0.
         {
-            slide.from = dx;
-            slide.to += dx;
+            slide.from = Vec2::new(x, y);
+            slide.to = slide.from + slide.from.normalize() * 24.;
         }
         slide.at = baylee_client_kit::motion::step(slide.at, seconds, time.delta_secs(), still);
         let x = if going {
@@ -175,7 +192,8 @@ pub(super) fn swing(
         } else {
             1. - (1. - slide.at).powi(3)
         };
-        transform.translation.x = Val::Px(slide.from + (slide.to - slide.from) * x);
+        let by = slide.from.lerp(slide.to, x);
+        transform.translation = Val2::px(by.x, by.y);
         if slide.at >= 1. {
             commands.entity(entity).remove::<Slide>();
         }

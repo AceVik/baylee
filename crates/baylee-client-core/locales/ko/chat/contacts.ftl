@@ -7,3 +7,5 @@ ContactIncoming = 받은 요청
 ContactSent = 보낸 요청
 ContactOptions = 더 보기
 NoticeNow = 방금
+ContactPlayingTurn = { $format } 플레이 중 · { $turn }턴
+CentralBack = Baylee Central에 다시 연결되었습니다.

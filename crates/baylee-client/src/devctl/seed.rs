@@ -29,6 +29,7 @@ const SEEDED_AT_MS: u64 = 1_790_000_000_000;
 /// What was asked for.
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)] // Independent switches for the offline scene.
 struct Seed {
     /// Trial composition (1 to 40, zero restores the dealt world).
     plane_world: Option<usize>,
@@ -40,6 +41,8 @@ struct Seed {
     friends: usize,
     /// Alternate presence snapshots for the offline contacts film.
     friend_away: bool,
+    /// Named people for the offline contacts gallery.
+    contacts_preview: bool,
     requests: bool,
     lines: usize,
     /// A short, linked conversation in an offline, memory-only social session.
@@ -308,13 +311,12 @@ impl SeededTable {
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct Arrival {
+    #[serde(default)]
+    author: usize,
     kind: String,
     text: String,
     mention: bool,
 }
-
-/// The next arrival's number, for ids that never repeat across requests.
-static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(50_000);
 
 /// The seeded group the arrivals of kind `group` come in.
 const GROUP_ID: &str = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
@@ -495,14 +497,7 @@ pub(super) fn answer(
         let Some(work) = pictures else {
             return "{\"error\":\"no pictures\"}".to_string();
         };
-        let wanted: Vec<(u32, crate::portraits::Seeded)> = seed
-            .portraits
-            .iter()
-            .filter_map(|(tag, kind)| {
-                Some((baylee_client_core::portrait::tag_of(tag)?, seeded(kind)?))
-            })
-            .collect();
-        match crate::portraits::seed(work, &wanted, &still(), MOVING) {
+        match lay_portraits(&seed, work) {
             Ok(laid) => laid,
             Err(why) => return format!("{{\"error\":\"{why}\"}}"),
         }
@@ -510,6 +505,23 @@ pub(super) fn answer(
     format!(
         "{{\"ok\":true,\"frames\":{social},\"stack\":{stack},\"away\":{away},\"portraits\":{portraits}}}"
     )
+}
+
+fn lay_portraits(seed: &Seed, work: &mut Pictures) -> Result<usize, String> {
+    let wanted: Vec<(u32, crate::portraits::Seeded)> = seed
+        .portraits
+        .iter()
+        .filter_map(|(tag, kind)| Some((baylee_client_core::portrait::tag_of(tag)?, seeded(kind)?)))
+        .collect();
+    if seed.contacts_preview {
+        wanted.iter().try_fold(0, |total, portrait| {
+            let png = preview_portrait(portrait.0);
+            crate::portraits::seed(work, std::slice::from_ref(portrait), &png, MOVING)
+                .map(|n| total + n)
+        })
+    } else {
+        crate::portraits::seed(work, &wanted, &still(), MOVING)
+    }
 }
 
 /// What an administration says to its players, `left` seconds before a
@@ -566,6 +578,27 @@ fn seeded(kind: &str) -> Option<crate::portraits::Seeded> {
 /// six frames of `testsrc2`, nobody's picture).
 const MOVING: &[u8] = include_bytes!("../../tests/data/picture-moving.avif");
 
+/// Give the contacts in a preview distinct artwork from the Tower.
+fn preview_portrait(tag: u32) -> Vec<u8> {
+    let name = match tag {
+        0x1000 => "grove",
+        0x1002 => "ember-lantern",
+        0x1005 => "dawn-aegis",
+        _ => "compass",
+    };
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("assets/tower/portraits")
+        .join(format!("{name}.png"));
+    let Ok(image) = image::open(path) else {
+        return still();
+    };
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let _ = image
+        .thumbnail(256, 256)
+        .write_to(&mut bytes, image::ImageFormat::Png);
+    bytes.into_inner()
+}
+
 /// The still a seed lays in: 256 px of rings in two of the felt's colours,
 /// made here, as a PNG like Central's master.
 fn still() -> Vec<u8> {
@@ -600,8 +633,11 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
     let mut effects = Vec::new();
     // Ids never repeat across requests, or the machine drops a repeat.
     for arrival in &seed.arrivals {
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let from = seated(machine, &arrival.kind).unwrap_or_else(|| friend(0).person);
+        let from = seated(machine, &arrival.kind)
+            .unwrap_or_else(|| seed.contact(arrival.author.min(5)).person);
+        // An arrival is live even when the surrounding history has a fixed date.
+        let at = crate::social::now_ms();
+        let id = uuid::Uuid::now_v7().to_string();
         let text = if arrival.mention {
             format!("[@{}] {}", me.handle, arrival.text)
         } else {
@@ -620,8 +656,8 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
                 }];
             }
             let down = Down::Global {
-                id: line_id(n),
-                at: SEEDED_AT_MS + n as u64,
+                id,
+                at,
                 from: Sender {
                     handle: from.handle.clone(),
                     tag: from.tag.clone(),
@@ -630,7 +666,7 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
                 },
                 body: serde_json::to_string(&body).unwrap_or_default(),
             };
-            effects.extend(machine.on_frame(down, SEEDED_AT_MS, &mut crate::social::OsEntropy));
+            effects.extend(machine.on_frame(down, at, &mut crate::social::OsEntropy));
             continue;
         }
         let conv = match arrival.kind.as_str() {
@@ -649,14 +685,7 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
             }
             _ => Conv::dm(&me.tag, &from.tag).expect("two tags"),
         };
-        effects.extend(machine.file_seeded_line(
-            &conv,
-            &from,
-            &text,
-            arrival.mention,
-            SEEDED_AT_MS + n as u64,
-            &line_id(n),
-        ));
+        effects.extend(machine.file_seeded_line(&conv, &from, &text, arrival.mention, at, &id));
     }
     effects
 }
@@ -698,22 +727,22 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
         frames.push(Down::Snapshot(Snapshot {
             incoming: seed
                 .requests
-                .then(|| friend(50).person)
+                .then(|| seed.contact(50).person)
                 .into_iter()
                 .collect(),
             outgoing: seed
                 .requests
-                .then(|| friend(51).person)
+                .then(|| seed.contact(51).person)
                 .into_iter()
                 .collect(),
             friends: if seed.chat_preview {
                 chat::friends()
             } else if seed.friends == 0 && !seed.arrivals.is_empty() {
-                vec![friend(0)]
+                vec![seed.contact(0)]
             } else {
                 (0..seed.friends)
                     .map(|i| {
-                        let mut person = friend(i);
+                        let mut person = seed.contact(i);
                         if i == 0 && seed.friend_away {
                             person.presence.status = Shown::Offline;
                         }
@@ -727,7 +756,7 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
                 vec![baylee_protocol::social::GroupInfo {
                     id: GROUP_ID.to_owned(),
                     name: "Night owls".to_owned(),
-                    members: [friend(0).person, me_person(machine)]
+                    members: [seed.contact(0).person, me_person(machine)]
                         .into_iter()
                         .enumerate()
                         .map(|(i, person)| baylee_protocol::social::Member {
@@ -751,6 +780,36 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
         let _ = machine.on_frame(frame, SEEDED_AT_MS, &mut crate::social::OsEntropy);
     }
     taken
+}
+
+impl Seed {
+    fn contact(&self, n: usize) -> Friend {
+        let mut f = friend(n);
+        if self.contacts_preview {
+            let name = match n {
+                0 => "Juniper",
+                1 => "Laurel",
+                2 => "Mistral",
+                3 => "Akeleiwind",
+                4 => "Нина",
+                5 => "夜明け",
+                50 => "Linnea",
+                51 => "Iris",
+                _ => "Salbei",
+            };
+            f.person.handle = format!("{name}#{}", f.person.tag);
+            if n == 1 {
+                f.presence.status = Shown::Online;
+                f.presence.place = Some(baylee_protocol::social::Place::Playing {
+                    name: "Commander".into(),
+                    game: None,
+                    seats: 4,
+                    running_secs: 600,
+                });
+            }
+        }
+        f
+    }
 }
 
 /// One friend in four is online, so both sections are long.

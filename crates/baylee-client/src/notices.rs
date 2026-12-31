@@ -9,13 +9,22 @@
 //! peek, one card at a time, and never while the player owes the table a
 //! decision, a ranked game found and trouble excepted.
 
+mod age;
 pub(crate) mod bubble;
+pub(crate) use age::Stamp;
 mod card;
 mod movement;
+pub(crate) mod parts;
 pub(crate) use card::disc;
 #[cfg(feature = "dev-control")]
 pub(crate) use movement::Plate as NoticeCard;
+/// Kept in layout, excluded from drawing and picking until a slot opens.
+#[derive(Component)]
+pub(crate) struct Folded;
 mod countdown;
+mod press;
+pub(crate) use press::NoticePress;
+use press::{go, presses};
 mod reply;
 pub(crate) use reply::{Reply, answer};
 pub(crate) mod place;
@@ -28,7 +37,6 @@ use baylee_client_core::lobby::strips::BellItem;
 use baylee_client_core::lobby::{Screen, Tone};
 use baylee_client_core::manage::notices::Weight;
 use baylee_client_core::notices::{About, Kind, Lane, Levels};
-use baylee_client_core::settings_map;
 use baylee_client_core::social::{ChatCue, ChatToast};
 use baylee_client_kit::keyed;
 use bevy::prelude::*;
@@ -48,8 +56,14 @@ const IN_THE_LOBBY: usize = 3;
 const AT_A_TABLE: usize = 1;
 
 /// How many cards there is room for.
-fn visible(place: Place, phone: bool) -> usize {
-    room(place).min(if phone { 2 } else { IN_THE_LOBBY })
+fn visible(place: Place, phone: bool, drawer: bool) -> usize {
+    room(place).min(if phone {
+        1
+    } else if drawer {
+        2
+    } else {
+        IN_THE_LOBBY
+    })
 }
 
 fn room(place: Place) -> usize {
@@ -82,26 +96,6 @@ pub(crate) enum What {
     ToTheTable(String),
 }
 
-/// A press on a notice, in the lane or in the bell's list.
-#[derive(Component, Clone, Debug, PartialEq, Eq)]
-#[require(crate::ui_button::Reachable)]
-pub(crate) enum NoticePress {
-    /// A card's body: to what it is about.
-    Open(u64),
-    /// One of a card's buttons.
-    Button(u64, usize),
-    /// A card's cross.
-    Close(u64),
-    /// The cross of the Decks screen's Undo.
-    CloseUndo,
-    /// A line of the bell's list: to what it is about.
-    Go(About),
-    Decide(About, bool),
-    Reply(u64),
-    Send(u64),
-    AllRead,
-}
-
 /// Where the player is, as far as the lane is concerned.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Place {
@@ -126,6 +120,9 @@ pub(crate) struct Notices {
     place: Place,
     /// It stands back: a decision, a sheet, the Adventure.
     held: bool,
+    /// A very small viewport can leave no safe rectangle for a card.
+    obscured: Option<Entity>,
+    hidden_bubble: Option<Entity>,
     /// Cues of the kinds that are not the chat's.
     cues: Vec<ChatCue>,
     pub(crate) last_modal_foot: Option<f32>,
@@ -136,7 +133,7 @@ pub(crate) struct Notices {
     clocks: Vec<Clock>,
     more: Option<(Entity, Entity)>,
     swept: Option<u64>,
-    pressed: Option<(u64, f32)>,
+    pressed: Option<(u64, Vec2)>,
     /// The ids of what the administration said and the player was told of,
     /// for as long as the gateway lists them.
     told: Vec<String>,
@@ -154,6 +151,7 @@ struct Clock {
 struct Drawn {
     cards: Vec<(u64, u32, What)>,
     extra: usize,
+    folded: bool,
     undo: Option<String>,
     place: Place,
     lang: Lang,
@@ -162,6 +160,9 @@ struct Drawn {
 }
 
 impl Drawn {
+    fn shows(&self, id: u64) -> bool {
+        self.cards.iter().any(|(key, ..)| *key == id)
+    }
     /// Whether everything around the cards is as it was.
     fn but_for_the_cards(&self, now: &Self) -> bool {
         self.undo == now.undo
@@ -213,7 +214,9 @@ pub(crate) fn install(app: &mut App) {
         .init_resource::<bubble::Bubble>()
         .add_systems(
             Update,
-            ((movement::swipe, presses).chain(), bubble::presses).in_set(LaneSystems::Hears),
+            (movement::swipe, presses, bubble::presses)
+                .chain()
+                .in_set(LaneSystems::Hears),
         )
         .add_systems(
             Update,
@@ -236,9 +239,15 @@ pub(crate) fn install(app: &mut App) {
         )
         .add_systems(
             PostUpdate,
-            (place::stand_over_the_update_card, movement::glide)
+            (
+                place::stand_over_the_update_card,
+                movement::glide,
+                place::clear_controls,
+            )
+                .chain()
                 .after(bevy::ui::UiSystems::Layout)
-                .before(bevy::ui::UiSystems::PostLayout),
+                .before(bevy::ui::UiSystems::PostLayout)
+                .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
         );
 }
 
@@ -306,7 +315,11 @@ pub(crate) fn gather(
     {
         notices.lane.take(id);
     }
-    let most = visible(notices.place, notices.on_glass);
+    let most = visible(
+        notices.place,
+        notices.on_glass,
+        chat.as_ref().is_some_and(|ui| ui.drawer),
+    );
     if let Some(ui) = chat.as_deref_mut()
         && ui.reply.as_ref().is_some_and(|r| {
             at_table
@@ -321,7 +334,13 @@ pub(crate) fn gather(
             ui.field = crate::social::Field::Composer;
         }
     }
-    let paused = chat.as_ref().is_some_and(|ui| ui.typing)
+    if notices.pressed.is_some_and(|(id, _)| {
+        id != bubble::TABLE_MESSAGE && !notices.lane.up(notices.held).any(|i| i.id == id)
+    }) {
+        notices.pressed = None;
+    }
+    let paused = notices.obscured.is_some()
+        || chat.as_ref().is_some_and(|ui| ui.typing)
         || hover.iter().any(RelativeCursorPosition::cursor_over)
         || notices.pressed.is_some();
     let dt = if paused { 0. } else { time.delta_secs() };
@@ -517,137 +536,6 @@ fn from_the_chat(
     });
 }
 
-/// Leads to what a notice is about.
-fn go(
-    about: &About,
-    host: Option<&mut SocialHost>,
-    ui: Option<&mut ChatUi>,
-    lobby: Option<&mut LobbyState>,
-) {
-    if let Some(lobby) = lobby {
-        if *about == About::Update {
-            crate::lobby::table_settings::open_at(lobby, settings_map::Section::Updates);
-        }
-        if lobby.header_menu.is_some() {
-            lobby.header_menu = None;
-        }
-    }
-    let (Some(host), Some(ui)) = (host, ui) else {
-        return;
-    };
-    match about {
-        About::Chat(conv) => host.asks.push(UiAsk::Open(conv.clone())),
-        About::FriendRequest(_) | About::GroupInvite(_) | About::TableInvite(_) | About::People => {
-            host.asks.push(UiAsk::Drawer);
-        }
-        About::Devices => {
-            crate::social::header_ask(host, ui, crate::lobby::ShellAsk::ChatPrivacy);
-        }
-        // The waiting table's card carries the lobby's own Return.
-        About::MyTable
-        | About::Ranked
-        | About::Update
-        | About::Answer
-        | About::Trouble
-        | About::Administration { .. } => {}
-    }
-}
-
-fn presses(
-    mut clicks: Clicks<NoticePress>,
-    mut host: Option<ResMut<SocialHost>>,
-    mut ui: Option<ResMut<ChatUi>>,
-    mut lobby: Option<ResMut<LobbyState>>,
-    mut notices: ResMut<Notices>,
-) {
-    let swept = notices.bypass_change_detection().swept.take();
-    for press in clicks.read() {
-        if matches!(&press, NoticePress::Open(id)|NoticePress::Close(id)|NoticePress::Button(id,_)|NoticePress::Reply(id)|NoticePress::Send(id) if Some(*id)==swept)
-        {
-            continue;
-        }
-        match press {
-            NoticePress::Reply(id) => {
-                if let Some(ui) = ui.as_deref_mut() {
-                    reply::begin(&notices, ui, id);
-                }
-            }
-            NoticePress::Send(id) => {
-                if let (Some(host), Some(ui)) = (host.as_deref_mut(), ui.as_deref_mut())
-                    && ui.reply.as_ref().is_some_and(|r| r.id == id)
-                {
-                    answer(host, ui);
-                }
-            }
-            NoticePress::Decide(about, accept) => {
-                use baylee_client_core::social::Intent;
-                if let Some(host) = host.as_deref_mut()
-                    && host.machine().is_some_and(|m| !m.settled(&about))
-                {
-                    let intent = match about {
-                        About::FriendRequest(tag) if accept => Intent::Accept { tag },
-                        About::FriendRequest(tag) => Intent::Decline { tag },
-                        About::GroupInvite(id) if accept => Intent::JoinGroup { id },
-                        About::GroupInvite(id) => Intent::DeclineGroup { id },
-                        About::TableInvite(id) => Intent::AnswerInvite { id, accept },
-                        _ => continue,
-                    };
-                    host.act(intent);
-                    if let Some(lobby) = lobby.as_deref_mut() {
-                        lobby.header_menu = None;
-                    }
-                }
-            }
-            NoticePress::AllRead => {
-                if let Some(lobby) = lobby.as_deref_mut() {
-                    lobby.bell.read_all();
-                }
-                if let Some(host) = host.as_deref_mut()
-                    && let Some(machine) = host.machine()
-                {
-                    let ids: Vec<_> = machine.waiting().map(|c| c.id.clone()).collect();
-                    for id in ids {
-                        host.act(baylee_client_core::social::Intent::MarkRead(id));
-                    }
-                }
-            }
-            NoticePress::Button(id, index) => {
-                let intent = notices.lane.take(id).and_then(|item| match item.what {
-                    What::Social(toast) => toast.actions.into_iter().nth(index).map(|(_, i)| i),
-                    _ => None,
-                });
-                if let (Some(intent), Some(host)) = (intent, host.as_deref_mut()) {
-                    host.act(intent);
-                }
-            }
-            NoticePress::Open(id) => {
-                if let Some(item) = notices.lane.take(id) {
-                    go(
-                        &item.about,
-                        host.as_deref_mut(),
-                        ui.as_deref_mut(),
-                        lobby.as_deref_mut(),
-                    );
-                }
-            }
-            NoticePress::Close(id) => {
-                notices.lane.take(id);
-            }
-            NoticePress::CloseUndo => {
-                if let Some(lobby) = lobby.as_deref_mut() {
-                    lobby.undo = None;
-                }
-            }
-            NoticePress::Go(about) => go(
-                &about,
-                host.as_deref_mut(),
-                ui.as_deref_mut(),
-                lobby.as_deref_mut(),
-            ),
-        }
-    }
-}
-
 /// Draws the lane where it stands, when what it says changes.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one lane, read in order
 pub(crate) fn draw(
@@ -661,6 +549,7 @@ pub(crate) fn draw(
     settings: Option<Res<crate::settings::ClientSettings>>,
     lanes: Query<Entity, With<ToastLane>>,
     chat: Option<Res<ChatUi>>,
+    bubble: Option<Res<bubble::Bubble>>,
     time: Option<Res<Time>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
 ) {
@@ -680,9 +569,15 @@ pub(crate) fn draw(
     if notices.on_glass
         && let Some(scale) = ui.as_deref()
     {
-        metrics.factor /= scale.0;
+        metrics.factor = 1. / scale.0;
+        metrics.small = 11.5 * metrics.factor;
+        metrics.text = 15. * metrics.factor;
     }
-    let most = visible(notices.place, notices.on_glass);
+    let most = visible(
+        notices.place,
+        notices.on_glass,
+        chat.as_ref().is_some_and(|ui| ui.drawer),
+    );
     let undo = (!notices.held && notices.place == Place::Lobby)
         .then(|| lobby.as_deref().and_then(LobbyState::undo_words))
         .flatten();
@@ -696,8 +591,11 @@ pub(crate) fn draw(
             .chain(pinned)
     };
     let mut now = Drawn {
-        extra: if notices.place == Place::Lobby {
-            notices.lane.up(notices.held).count().saturating_sub(most)
+        folded: notices.on_glass || chat.as_ref().is_some_and(|ui| ui.drawer),
+        extra: if notices.place == Place::Lobby || notices.on_glass {
+            let speech =
+                notices.on_glass && bubble.as_ref().is_some_and(|b| b.remaining().is_some());
+            (notices.lane.up(notices.held).count() + usize::from(speech)).saturating_sub(most)
         } else {
             0
         },
@@ -721,7 +619,7 @@ pub(crate) fn draw(
         && notices
             .drawn
             .as_ref()
-            .is_some_and(|old| old.extra == now.extra);
+            .is_some_and(|old| old.extra == now.extra && old.folded == now.folded);
     if same && (empty || !lanes.is_empty()) {
         if chat.as_ref().is_some_and(DetectChanges::is_changed) {
             for (id, _, _) in &notices.drawn.as_ref().expect("same drawing").cards {
@@ -757,7 +655,7 @@ pub(crate) fn draw(
                 }
                 commands.queue(move |world: &mut World| {
                     if world.get_entity(lane).is_ok() {
-                        crate::social::fade::retire(world, lane, 0.16);
+                        crate::social::fade::retire(world, lane, 0.18);
                     }
                 });
             } else {
@@ -794,7 +692,16 @@ pub(crate) fn draw(
         commands.entity(lane).add_child(stack);
         stack
     });
-    let items = up().map(|item| (item.id, item));
+    // Folded cards keep the same parent and identity. Don't mount cards
+    // that have never been visible. Absolute placement costs no flex space.
+    let mut items: Vec<_> = up().map(|item| (item.id, item)).collect();
+    items.extend(
+        notices
+            .lane
+            .up(notices.held)
+            .filter(|i| notices.cards.get(&i.id).is_some() && !now.shows(i.id))
+            .map(|i| (i.id, i)),
+    );
     keyed::sync(
         &mut commands,
         stack,
@@ -811,18 +718,42 @@ pub(crate) fn draw(
             card::show_reply(commands, &card, reply);
             (card.root, card)
         },
-        |commands, _, card, item| {
-            if !notices.drawn.as_ref().is_some_and(|d| {
-                d.cards.iter().any(|(id, count, what)| {
-                    *id == item.id && *count == item.count && *what == item.what
+        |commands, root, card, item| {
+            let shown = now.shows(item.id);
+            if shown != notices.drawn.as_ref().is_some_and(|d| d.shows(item.id)) {
+                if shown {
+                    commands
+                        .entity(root)
+                        .remove::<Folded>()
+                        .insert(Visibility::Inherited);
+                } else {
+                    commands.entity(root).insert((Visibility::Hidden, Folded));
+                }
+                commands
+                    .entity(root)
+                    .entry::<Node>()
+                    .and_modify(move |mut n| {
+                        n.position_type = if shown {
+                            PositionType::Relative
+                        } else {
+                            PositionType::Absolute
+                        };
+                    });
+            }
+            if shown
+                && !notices.drawn.as_ref().is_some_and(|d| {
+                    d.cards.iter().any(|(id, count, what)| {
+                        *id == item.id && *count == item.count && *what == item.what
+                    })
                 })
-            }) {
+            {
                 card::patch(commands, kit, machine, card, item);
             }
             card::show_reply(commands, card, reply);
         },
         |commands, root, card| {
-            if animate && !notices.held && !notices.lane.up(false).any(|i| i.id == card.id) {
+            if animate && !notices.held && notices.drawn.as_ref().is_some_and(|d| d.shows(card.id))
+            {
                 commands.entity(lane).add_child(root);
                 commands
                     .entity(root)
@@ -836,10 +767,10 @@ pub(crate) fn draw(
     if notices
         .drawn
         .as_ref()
-        .is_none_or(|old| old.extra != now.extra)
+        .is_none_or(|old| old.extra != now.extra || old.folded != now.folded)
         || existing.is_none()
     {
-        if now.extra == 0 {
+        if now.extra == 0 || now.folded {
             if let Some((root, _)) = notices.more.take() {
                 commands.entity(root).try_despawn();
             }
@@ -851,6 +782,22 @@ pub(crate) fn draw(
             let more = movement::more(&mut commands, kit, now.extra);
             commands.entity(lane).add_child(more.0);
             notices.more = Some(more);
+        }
+    }
+    for (index, (id, count, _)) in now.cards.iter().enumerate() {
+        if let Some((_, card)) = notices.cards.get(id) {
+            let extra = if now.folded && index + 1 == now.cards.len() {
+                now.extra
+            } else {
+                0
+            };
+            card::fold(
+                &mut commands,
+                card,
+                *count,
+                extra,
+                now.place == Place::Lobby,
+            );
         }
     }
     notices.drawn = Some(now);
@@ -869,8 +816,10 @@ fn spawn_lane(
         edge: kit.m.body,
         gap: kit.m.gap,
     };
-    let hangs = now.place != Place::Table && kit.m.frame == Frame::Phone;
+    let phone = kit.m.on_a_phones_glass();
+    let hangs = phone || now.place != Place::Table && kit.m.frame == Frame::Phone;
     let (right, bottom) = match now.place {
+        _ if phone => (percent(50.), Val::Auto),
         Place::Table => (
             px_fixed(crate::hud::EDGE),
             crate::hud::logpanel::root_node().bottom,
@@ -888,12 +837,17 @@ fn spawn_lane(
                 left: Val::Auto,
                 right,
                 top: if hangs {
-                    px_fixed(kit.m.header + kit.m.gap)
+                    px_fixed(if now.place == Place::Table {
+                        crate::hud::TOP_CLEAR + kit.m.gap
+                    } else {
+                        kit.m.header + kit.m.gap
+                    })
                 } else {
                     Val::Auto
                 },
                 bottom,
-                width: kit.m.px(360.0),
+                width: kit.m.px(if phone { 280. } else { 360. }),
+                margin: UiRect::right(if phone { kit.m.px(-140.) } else { Val::ZERO }),
                 flex_direction: FlexDirection::Column,
                 row_gap: px_fixed(kit.m.gap),
                 ..default()

@@ -1,5 +1,5 @@
 //! Fallback glyphs for the interface. All languages can display the names
-//! in the picker. Only the selected locale needs a larger font. Using the
+//! in the picker. The selected locale and names may need a larger font. Using the
 //! font collection keeps the normal single-handle text path allocation-free.
 //! What a player writes may hold an emoji: their face is read when the first
 //! one is to be drawn.
@@ -25,6 +25,12 @@ fn has_emoji(text: &str) -> bool {
     })
 }
 
+/// A Japanese name can turn up in a contact list in any language. The
+/// language picker only needs kanji, so it needn't load the full face.
+fn has_kana(text: &str) -> bool {
+    text.chars().any(|c| matches!(c, '\u{3041}'..='\u{30ff}'))
+}
+
 fn face(lang: Lang) -> Option<&'static str> {
     match lang {
         Lang::Ja => Some("fonts/NotoSans-ja.ttf"),
@@ -40,6 +46,7 @@ pub(crate) struct Fallbacks {
     picker: Option<[Handle<Font>; 2]>,
     current: Option<(Lang, Handle<Font>)>,
     emoji: Option<Handle<Font>>,
+    kana: Option<Handle<Font>>,
 }
 
 impl Fallbacks {
@@ -54,11 +61,16 @@ impl Fallbacks {
     fn install(&self, cx: &mut FontCx, assets: &Assets<Font>) {
         // Use Bevy's per-asset aliases. Picker and UI subsets can share
         // a family name but have different character maps.
-        let mut families = [None; 3];
+        let mut families = [None; 4];
         let handles = self
             .current
             .iter()
             .map(|(_, f)| f)
+            .chain(
+                self.kana
+                    .iter()
+                    .filter(|_| !matches!(self.current, Some((Lang::Ja, _)))),
+            )
             .chain(self.picker.iter().flatten());
         for (slot, handle) in families.iter_mut().zip(handles) {
             *slot = assets
@@ -105,6 +117,7 @@ pub(crate) fn speak(app: &mut App, lang: Lang) {
         picker: Some(PICKER.map(&mut read)),
         current: face(lang).map(|path| (lang, read(path))),
         emoji: Some(read(EMOJI)),
+        kana: None,
     };
     app.update();
     app.world_mut()
@@ -132,6 +145,12 @@ pub(crate) fn register(
     let before = fonts.current.as_ref().map(|(lang, _)| *lang);
     if settings.is_changed() || fonts.picker.is_none() {
         fonts.select(&server, Lang::of(&settings.lang));
+    }
+    if fonts.kana.is_none()
+        && !matches!(fonts.current, Some((Lang::Ja, _)))
+        && (texts.iter().any(|text| has_kana(text)) || spans.iter().any(|span| has_kana(span)))
+    {
+        fonts.kana = face(Lang::Ja).map(|name| server.load(name));
     }
     if fonts.emoji.is_none()
         && (texts.iter().any(|text| has_emoji(text)) || spans.iter().any(|span| has_emoji(span)))
@@ -198,6 +217,13 @@ mod tests {
     }
 
     #[test]
+    fn names_with_kana_need_more_than_the_picker() {
+        assert!(has_kana("夜明け"));
+        assert!(!has_kana("日本語"));
+        assert!(!has_kana("Луна"));
+    }
+
+    #[test]
     fn picker_fonts_cover_all_local_names_before_selection() {
         let data = PICKER.map(bytes);
         let faces = data
@@ -225,6 +251,7 @@ mod tests {
                 picker: Some(PICKER.map(&mut add)),
                 current: Some((Lang::ZhHans, add(face(Lang::ZhHans).unwrap()))),
                 emoji: None,
+                kana: None,
             }
         };
         app.update();

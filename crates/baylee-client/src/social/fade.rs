@@ -50,7 +50,7 @@ pub(crate) fn reveal(commands: &mut Commands, e: Entity, show: bool) {
                 fade.hide = !show;
             }
         } else {
-            let mut fade = Fade::new(0.12, !show);
+            let mut fade = Fade::new(0.18, !show);
             fade.hide = !show;
             node.insert(fade);
         }

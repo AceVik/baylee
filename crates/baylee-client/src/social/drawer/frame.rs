@@ -201,7 +201,36 @@ fn header(
             crate::social::person_link(&who),
         ));
     }
-    let name = words(commands, fonts, &me.handle, 15., true, tokens::INK);
+    let title = crate::social::rows::short_name(&me.handle);
+    let name = words(commands, fonts, &title, 15., true, tokens::INK);
+    commands
+        .entity(name)
+        .insert(baylee_client_kit::elide::ElideText::new(title));
+    let tag = words(
+        commands,
+        fonts,
+        &format!("#{}", me.tag),
+        11.,
+        false,
+        tokens::MUTED,
+    );
+    commands
+        .entity(tag)
+        .entry::<Node>()
+        .and_modify(|mut n| n.flex_shrink = 0.);
+    let identity = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Baseline,
+                column_gap: zpx(5.),
+                min_width: Val::ZERO,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[name, tag])
+        .id();
     commands
         .entity(name)
         .insert((Pickable::default(), crate::social::person_link(&who)));
@@ -214,6 +243,14 @@ fn header(
         false,
         tokens::INK,
     );
+    let arrow = commands
+        .spawn((
+            Text::new(glyph::CHEVRON_DOWN.to_string()),
+            icon_tf(fonts, z(9.)),
+            TextColor(tokens::MUTED),
+            Pickable::IGNORE,
+        ))
+        .id();
     let pill = commands
         .spawn((
             UiButton,
@@ -230,7 +267,7 @@ fn header(
             BackgroundColor(tokens::INK.with_alpha(0.07)),
             Feel::tinting_to(tokens::INK.with_alpha(0.07), tokens::HOVER),
         ))
-        .add_children(&[dot, status])
+        .add_children(&[dot, status, arrow])
         .id();
     let labels = commands
         .spawn((
@@ -245,7 +282,7 @@ fn header(
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[name, pill])
+        .add_children(&[identity, pill])
         .id();
     let actions = commands
         .spawn((
@@ -384,14 +421,6 @@ pub(super) fn mount(
     m: &Social,
     width: f32,
 ) -> Frame {
-    // Even the small transmission of solid glass lets the moving hearth
-    // change pixels on a stationary control. Keep the same tints and rim.
-    let mut glass = crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid);
-    if let Some(bevy::ui::Gradient::Linear(layer)) = glass.0.first_mut() {
-        for stop in &mut layer.stops {
-            stop.color.set_alpha(1.);
-        }
-    }
     let root = commands
         .spawn((
             Drawer,
@@ -409,7 +438,7 @@ pub(super) fn mount(
             },
             UiTransform::from_translation(Val2::px(width, 0.)),
             BackgroundColor(Color::NONE),
-            glass,
+            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
             crate::shellkit::glass::rim(),
             surfaces::popover_shadow(),
             crate::social::window::stacked(10),

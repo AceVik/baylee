@@ -56,6 +56,7 @@ mod share;
 pub(crate) mod sheet;
 mod standing;
 pub(crate) use sheet::check::summary as check_summary;
+pub(crate) use standing::bar_icon;
 mod transport;
 pub(crate) mod vault_access;
 pub(crate) mod vault_ui;
@@ -598,7 +599,7 @@ pub(crate) struct BadgePulse(f32);
 
 impl BadgePulse {
     /// How long one beat lasts.
-    pub(crate) const SECONDS: f32 = 0.6;
+    pub(crate) const SECONDS: f32 = 0.24;
 
     /// The scale `t` seconds into a beat: 1, up to 1.35 and back, no jump.
     pub(crate) fn scale(t: f32) -> f32 {
@@ -610,12 +611,13 @@ impl BadgePulse {
 /// Runs the beats.
 fn pulse_badges(
     time: Res<Time>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
     mut commands: Commands,
     mut beats: Query<(Entity, &mut BadgePulse, &mut UiTransform)>,
 ) {
     for (entity, mut beat, mut transform) in &mut beats {
         beat.0 += time.delta_secs();
-        if beat.0 >= BadgePulse::SECONDS {
+        if beat.0 >= BadgePulse::SECONDS || prefs.as_ref().is_some_and(|p| p.all().reduce_motion) {
             transform.scale = Vec2::ONE;
             commands.entity(entity).remove::<BadgePulse>();
         } else {
@@ -656,6 +658,9 @@ pub(crate) fn header_count(count: HeaderCount) -> String {
 pub(crate) fn header_ask(host: &mut SocialHost, ui: &mut ChatUi, ask: crate::lobby::ShellAsk) {
     use crate::lobby::ShellAsk;
     if !host.active() {
+        if host.vault.is_central() && matches!(ask, ShellAsk::Friends | ShellAsk::Chat) {
+            host.vault.try_now();
+        }
         return;
     }
     match ask {
@@ -792,7 +797,14 @@ fn lobby_side(
     // The list is put into words only when the chat changed.
     let me = machine.me();
     let table = machine.table().map(|t| (&t.game, t.watching));
-    let revision = window::key_of(&(&me.gateway, &me.tag, table, machine.revision(), lang as u8));
+    let revision = window::key_of(&(
+        &me.gateway,
+        &me.tag,
+        table,
+        machine.revision(),
+        machine.message_clock_offset_ms(),
+        lang as u8,
+    ));
     if *listed != Some(revision) {
         *listed = Some(revision);
         let notices = waiting(machine, lang);
@@ -884,17 +896,32 @@ pub(crate) fn waiting(
             Notice {
                 glyph: glyph::CHAT,
                 text,
-                detail: Some(ChatPhrase::NoticeUnread.fill_count(lang, c.unread as usize, &[])),
+                detail: Some(
+                    recent
+                        .filter(|_| machine.prefs().toast_text)
+                        .and_then(|line| line.body())
+                        .map(|body| machine.in_short(body, lang).text.replace(['\n', '\r'], " "))
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| {
+                            ChatPhrase::NoticeUnread.fill_count(
+                                lang,
+                                usize::try_from(c.unread).unwrap_or(usize::MAX),
+                                &[],
+                            )
+                        }),
+                ),
+                unread: c.unread,
                 about: About::Chat(c.id.clone()),
-                at: recent.and_then(|line| i64::try_from(line.at / 1000).ok()),
+                at: recent.map(|line| crate::notices::Stamp::message(machine, line.at)),
                 sender,
             }
         })
         .collect();
     notices.extend(view.incoming.iter().map(|person| Notice {
         glyph: glyph::USER_PLUS,
-        text: ChatPhrase::NoticeFriendRequest.fill(lang, &[&person.handle]),
-        detail: None,
+        text: rows::short_name(&machine.shown_name(person)),
+        detail: Some(ChatPhrase::ContactIncoming.text(lang).into()),
+        unread: 0,
         about: About::FriendRequest(person.tag.clone()),
         sender: Some(person.clone()),
         at: None,
@@ -910,6 +937,7 @@ pub(crate) fn waiting(
                 .fill(lang, &[&invite.from.handle, &invite.table]),
             detail: None,
             about: About::TableInvite(invite.id.clone()),
+            unread: 0,
             sender: Some(invite.from.clone()),
             at: None,
         }
@@ -919,6 +947,7 @@ pub(crate) fn waiting(
         text: ChatPhrase::GroupInviteFrom.fill(lang, &[&invite.name, &invite.inviter.handle]),
         detail: None,
         about: About::GroupInvite(invite.group.clone()),
+        unread: 0,
         sender: Some(invite.inviter.clone()),
         at: None,
     }));
@@ -999,15 +1028,21 @@ pub(crate) fn install(app: &mut App) {
     }
     app.init_resource::<SocialHost>()
         .init_resource::<ChatUi>()
+        .init_resource::<standing::Connection>()
         .init_resource::<zoom::Zoom>()
         .init_resource::<zoom::Shell>()
         .add_systems(Update, (follow_the_zoom, pulse_badges))
+        .add_systems(
+            PostUpdate,
+            standing::mark_bar.before(bevy::ui::UiSystems::Prepare),
+        )
         .add_systems(
             Update,
             (
                 driver::drive.run_if(resource_exists::<LobbyState>),
                 table_context.run_if(resource_exists::<LobbyState>),
                 lobby_side.run_if(resource_exists::<LobbyState>),
+                standing::connection.run_if(resource_exists::<LobbyState>),
             )
                 .chain(),
         );

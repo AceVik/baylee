@@ -105,7 +105,7 @@ fn head(machine: Option<&Social>, item: &Item<What>, lang: Lang) -> (char, Color
 
 mod face;
 pub(crate) use face::disc;
-pub(super) use face::{Card, draw, patch, show_reply, tick};
+pub(super) use face::{Card, draw, fold, patch, show_reply, tick};
 
 fn sentence(
     commands: &mut Commands,
@@ -114,6 +114,31 @@ fn sentence(
     item: &Item<What>,
 ) -> Entity {
     let lang = kit.language;
+    if kit.m.on_a_phones_glass() {
+        let preview = match &item.what {
+            What::Social(toast) => {
+                let body = machine
+                    .filter(|m| m.prefs().toast_text)
+                    .and_then(|m| m.toast_line(toast, lang))
+                    .map(|(_, b)| b.text);
+                body.unwrap_or_else(|| {
+                    let args: Vec<_> = toast.args.iter().map(String::as_str).collect();
+                    toast.phrase.fill(lang, &args)
+                })
+            }
+            What::Table(news) => news.sentence(lang),
+            What::Ranked => Phrase::RankedOpponentWaiting.text(lang).into(),
+            What::OneHost => Phrase::RankedSingleHost.text(lang).into(),
+            What::Said(_, said) | What::Announced(_, said) | What::ToTheTable(said) => said.clone(),
+        }
+        .replace(['\n', '\r'], " ");
+        let text = words(commands, kit, &preview);
+        commands.entity(text).insert((
+            TextLayout::no_wrap(),
+            baylee_client_kit::elide::ElideText::new(preview),
+        ));
+        return text;
+    }
     match &item.what {
         What::Social(toast) => {
             if let Some((_, body)) = machine
@@ -214,6 +239,7 @@ fn words(commands: &mut Commands, kit: Kit, said: &str) -> Entity {
     commands
         .spawn((
             Text::new(said),
+            bevy::text::LineHeight::Px(kit.m.scaled(20.)),
             tf(kit.fonts, kit.m.small),
             TextColor(tokens::INK),
             TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),

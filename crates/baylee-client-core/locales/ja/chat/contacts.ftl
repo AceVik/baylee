@@ -7,3 +7,5 @@ ContactIncoming = 申請が届きました
 ContactSent = 申請済み
 ContactOptions = その他の操作
 NoticeNow = たった今
+ContactPlayingTurn = { $format } をプレイ中 · { $turn } ターン目
+CentralBack = Baylee Central に再接続しました。

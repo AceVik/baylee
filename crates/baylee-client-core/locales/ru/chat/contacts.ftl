@@ -7,3 +7,5 @@ ContactIncoming = Входящий запрос
 ContactSent = Запрос отправлен
 ContactOptions = Ещё
 NoticeNow = Сейчас
+ContactPlayingTurn = Играет в { $format } · Ход { $turn }
+CentralBack = Связь с Baylee Central восстановлена.

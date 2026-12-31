@@ -18,3 +18,8 @@ ContactSent = Request sent
 ContactOptions = More options
 # Age of a notice less than a minute old.
 NoticeNow = Now
+# Activity in a game we can see.
+# Arguments: format, turn
+ContactPlayingTurn = Playing { $format } · Turn { $turn }
+# Chat is reachable again.
+CentralBack = Baylee Central is back online.

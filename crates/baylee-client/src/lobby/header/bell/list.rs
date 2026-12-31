@@ -23,7 +23,7 @@ pub(in crate::lobby::header) struct Entries {
     table: Bell,
     social: Vec<Notice>,
     update: Option<Notice>,
-    minute: i64,
+    second: i64,
 }
 
 struct Painted {
@@ -32,35 +32,23 @@ struct Painted {
     fresh: bool,
 }
 
-struct Card {
-    notice: Notice,
-    fresh: bool,
-    ink: Color,
+pub(super) struct Card {
+    pub(super) notice: Notice,
+    pub(super) fresh: bool,
+    pub(super) ink: Color,
+    pub(super) age: String,
 }
 
 impl Card {
     fn spawn(&self, commands: &mut Commands, kit: Kit) -> (Entity, Option<Painted>) {
         let n = &self.notice;
         let parts = if n.about == About::MyTable {
-            row(
-                commands,
-                kit,
-                (n.glyph, self.ink),
-                None,
-                &n.text,
-                n.detail.as_deref(),
-                self.fresh,
-                Press::Header(HeaderPress::Return),
-            )
+            row(commands, kit, self, Press::Header(HeaderPress::Return))
         } else {
             row(
                 commands,
                 kit,
-                (n.glyph, self.ink),
-                n.sender.as_ref(),
-                &n.text,
-                n.detail.as_deref(),
-                false,
+                self,
                 (UiButton, NoticePress::Go(n.about.clone())),
             )
         };
@@ -79,14 +67,29 @@ impl Card {
         let n = &self.notice;
         let parts = &mut old.parts;
         if old.notice.text != n.text {
-            commands.entity(parts.said).insert(Text::new(&n.text));
-        }
-        if old.notice.detail != n.detail
-            && let Some(at) = parts.detail
-        {
             commands
-                .entity(at)
-                .insert(Text::new(n.detail.as_deref().unwrap_or_default()));
+                .entity(parts.said)
+                .insert((Text::new(&n.text), ElideText::new(&n.text)));
+        }
+        if old.notice.detail != n.detail {
+            let words = n.detail.as_deref().unwrap_or_default();
+            commands
+                .entity(parts.detail)
+                .insert((Text::new(words), ElideText::new(words)));
+        }
+        if n.at.is_some() {
+            let age = Text::new(&self.age);
+            commands
+                .entity(parts.time)
+                .entry::<Text>()
+                .and_modify(move |mut t| {
+                    t.set_if_neq(age);
+                });
+        }
+        if old.notice.unread != n.unread {
+            commands
+                .entity(parts.number)
+                .insert(Text::new(notice_parts::count_label(n.unread)));
         }
         if old.notice.sender != n.sender || old.notice.glyph != n.glyph {
             commands.entity(parts.disc).try_despawn();
@@ -128,16 +131,21 @@ impl Card {
 
 impl Entries {
     pub(super) fn new(list: Entity, read: Entity, kit: Kit) -> Self {
+        let mut metrics = kit.m;
+        // Match the drawer's discs and action squares in points on the glass.
+        if metrics.on_a_phones_glass() {
+            metrics.factor = baylee_client_kit::phone::units(metrics.factor);
+        }
         Self {
             list,
             read,
-            metrics: kit.m,
+            metrics,
             lang: kit.language,
             rows: default(),
             table: default(),
             social: Vec::new(),
             update: None,
-            minute: 0,
+            second: 0,
         }
     }
 
@@ -145,7 +153,7 @@ impl Entries {
         self.table != state.bell
             || self.social != state.social_notices
             || self.update != state.update_notice
-            || self.minute != crate::wallclock::unix().div_euclid(60)
+            || self.second != crate::wallclock::unix()
     }
 
     pub(super) fn patch(
@@ -162,8 +170,8 @@ impl Entries {
         self.social.clone_from(&state.social_notices);
         self.update.clone_from(&state.update_notice);
         self.table.clone_from(&state.bell);
-        let now = crate::wallclock::unix();
-        self.minute = now.div_euclid(60);
+        let now = crate::wallclock::unix_ms();
+        self.second = now.div_euclid(1000);
         let titles = [
             Phrase::ShellBellWaiting.text(self.lang),
             Phrase::HistoryToday.text(self.lang),
@@ -219,14 +227,7 @@ impl Entries {
     }
 
     fn sections(&self, now: i64) -> [Vec<(Key, Card)>; 3] {
-        let day = |at: i64| {
-            at.saturating_add(i64::from(
-                crate::wallclock::offset_at(at).unwrap_or_default(),
-            ))
-            .div_euclid(86400)
-        };
-        let today = day(now);
-        let index = |at: i64| if day(at) >= today { 1 } else { 2 };
+        let index = |stamp: crate::notices::Stamp| if stamp.today(now) { 1 } else { 2 };
         let mut sections: [Vec<_>; 3] = default();
         for item in self.social.iter().chain(&self.update) {
             let ink = match &item.about {
@@ -237,14 +238,13 @@ impl Entries {
                 About::GroupInvite(_) | About::TableInvite(_) => tokens::GOLD,
                 _ => tokens::ACCENT,
             };
-            let mut notice = item.clone();
-            if let (Some(words), Some(at)) = (&item.detail, item.at) {
-                notice.detail = Some(format!("{words} · {}", ago(now, at, self.lang)));
-            }
             sections[item.at.map_or(0, index)].push((
                 Key::About(item.about.clone()),
                 Card {
-                    notice,
+                    notice: item.clone(),
+                    age: item
+                        .at
+                        .map_or_else(String::new, |at| at.age(now, self.lang)),
                     fresh: false,
                     ink,
                 },
@@ -252,9 +252,11 @@ impl Entries {
         }
         for (i, (item, at)) in self.table.entries().enumerate() {
             let (glyph, ink) = mark(item);
+            let at = crate::notices::Stamp::local(at);
             let notice = Notice {
                 text: item.sentence(self.lang),
-                detail: Some(ago(now, at, self.lang)),
+                detail: None,
+                unread: 0,
                 glyph,
                 sender: None,
                 at: Some(at),
@@ -265,6 +267,7 @@ impl Entries {
                 key,
                 Card {
                     notice,
+                    age: at.age(now, self.lang),
                     fresh: i < self.table.fresh(),
                     ink,
                 },

@@ -21,6 +21,7 @@ type Sample<'a> = (
     Option<&'a ContactRow>,
     Option<&'a NoticeCard>,
     &'a UiTransform,
+    Has<crate::notices::Folded>,
 );
 
 type Recorded = Or<(With<DrawerPress>, With<ContactRow>, With<NoticeCard>)>;
@@ -40,9 +41,9 @@ fn frame(
         std::fs::File::create(home.join("contacts.tsv")).expect("create the offline film")
     });
     let mut stamp = format!("@ {} {}\n", time.elapsed_secs_f64(), movement.delta_secs());
-    for (entity, node, at, visible, press, key, notice, transform) in &nodes {
+    for (entity, node, at, visible, press, key, notice, transform, folded) in &nodes {
         use std::fmt::Write as _;
-        if !visible.get() {
+        if !visible.get() && !folded {
             continue;
         }
         let label = if let Some(key) = key {
@@ -50,6 +51,9 @@ fn frame(
         } else if let Some(press) = press {
             format!("{press:?}")
         } else if let Some(NoticeCard(id)) = notice {
+            if folded {
+                let _ = writeln!(stamp, "folded-{id}\t{}", visible.get());
+            }
             format!("notice-{id}")
         } else {
             continue;

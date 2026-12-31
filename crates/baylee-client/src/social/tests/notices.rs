@@ -220,6 +220,28 @@ fn without_the_focus_the_open_chat_raises_no_card_and_takes_its_own_away() {
 }
 
 #[test]
+fn the_bell_quotes_the_last_unread_message_only_when_allowed() {
+    let mut rig = with_the_lane(false);
+    rig.bob_says("first");
+    rig.bob_says("second");
+    rig.frames(2);
+    let lang = baylee_client_core::Lang::En;
+    let recent = waiting(rig.machine(), lang).remove(0);
+    assert_eq!(recent.detail.as_deref(), Some("second"));
+    assert_eq!(recent.unread, 2);
+    {
+        let mut host = rig.app.world_mut().resource_mut::<SocialHost>();
+        let mut prefs = host.machine().unwrap().prefs().clone();
+        prefs.toast_text = false;
+        host.act(Intent::SetPrefs(prefs));
+    }
+    let private = waiting(rig.machine(), lang).remove(0);
+    assert_eq!(recent.at, private.at);
+    assert_eq!(private.unread, 2);
+    assert!(!private.detail.unwrap().contains("second"));
+}
+
+#[test]
 fn a_kind_switched_off_is_only_counted() {
     let mut rig = with_the_lane(false);
     {

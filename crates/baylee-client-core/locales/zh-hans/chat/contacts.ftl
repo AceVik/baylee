@@ -7,3 +7,5 @@ ContactIncoming = 收到好友请求
 ContactSent = 请求已发送
 ContactOptions = 更多选项
 NoticeNow = 刚刚
+ContactPlayingTurn = 正在玩{ $format } · 第 { $turn } 回合
+CentralBack = 已重新连接到 Baylee Central。

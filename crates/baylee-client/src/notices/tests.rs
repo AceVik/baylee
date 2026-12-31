@@ -400,8 +400,44 @@ fn a_new_line_keeps_the_card_and_both_press_targets() {
 }
 
 #[test]
+fn the_folded_count_does_not_open_the_conversation_below_it() {
+    use crate::lobby::{HeaderPress, Press};
+    let mut app = app();
+    app.insert_resource(crate::shellkit::InputClass::Touch);
+    let world = app.world_mut();
+    world
+        .query::<&mut Window>()
+        .single_mut(world)
+        .unwrap()
+        .resolution
+        .set(844., 390.);
+    app.world_mut().resource_mut::<Notices>().lane.file(
+        About::Chat(ConvId::Group { id: "more".into() }),
+        message(),
+        false,
+    );
+    app.update();
+    let world = app.world_mut();
+    let pill = world
+        .query::<(Entity, &Press)>()
+        .iter(world)
+        .find_map(|(e, p)| matches!(p, Press::Header(HeaderPress::Bell)).then_some(e))
+        .expect("count opens the bell");
+    assert!(world.resource::<Notices>().on_glass);
+    pointer(&mut app, pill, PointerAction::Press(PointerButton::Primary));
+    pointer(
+        &mut app,
+        pill,
+        PointerAction::Release(PointerButton::Primary),
+    );
+    assert!(app.world().resource::<SocialHost>().asks.is_empty());
+    assert_eq!(standing(&app).len(), 2);
+}
+
+#[test]
 fn the_fourth_is_one_line_and_table_cards_have_no_reply_field() {
     let mut app = app();
+    let original = app.world().resource::<Notices>().cards.get(&1).unwrap().0;
     for n in 0..4 {
         app.world_mut().resource_mut::<Notices>().lane.file(
             About::Chat(ConvId::Group {
@@ -413,7 +449,23 @@ fn the_fourth_is_one_line_and_table_cards_have_no_reply_field() {
     }
     app.update();
     let notices = app.world().resource::<Notices>();
-    assert_eq!(notices.cards.entities().len(), 3);
+    // The previously visible card stays mounted while it is folded.
+    assert_eq!(notices.cards.get(&1).unwrap().0, original);
+    assert_eq!(
+        app.world().get::<Visibility>(original),
+        Some(&Visibility::Hidden)
+    );
+    assert_eq!(
+        app.world().get::<Node>(original).unwrap().position_type,
+        PositionType::Absolute
+    );
+    let shown = notices
+        .cards
+        .entities()
+        .iter()
+        .filter(|&&e| app.world().get::<Visibility>(e) != Some(&Visibility::Hidden))
+        .count();
+    assert_eq!(shown, 3);
     assert_eq!(notices.drawn.as_ref().unwrap().extra, 2);
     let more = notices.more.expect("overflow line");
     app.world_mut().resource_mut::<Notices>().lane.file(

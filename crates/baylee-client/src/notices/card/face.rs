@@ -3,10 +3,11 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::hud::{glyph, icon_tf};
-use crate::notices::{Notices, Reply};
+use crate::notices::{Notices, Reply, parts};
 use crate::shellkit::avatar;
-use baylee_client_core::{lobby::strips::ago, notices::STANDS};
+use baylee_client_core::notices::STANDS;
 use baylee_client_kit::elide::ElideText;
+use bevy::picking::events::{PointerClick, PointerPress};
 use bevy::ui::RelativeCursorPosition;
 
 #[derive(Clone)]
@@ -22,6 +23,36 @@ pub(crate) struct Card {
     pill: Entity,
     action: Option<Entity>,
     input: Option<(Entity, Entity)>,
+}
+
+impl Card {
+    /// An announcement has no conversation to open. Let a tap show its
+    /// words here, and the next tap close it.
+    pub(in crate::notices) fn read(
+        &self,
+        commands: &mut Commands,
+        m: crate::shellkit::ShellMetrics,
+    ) {
+        commands
+            .entity(self.root)
+            .insert(NoticePress::Close(self.id));
+        commands
+            .entity(self.body)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.max_height = m.px(140.);
+            });
+        commands
+            .entity(self.sentence)
+            .queue(|mut e: EntityWorldMut| {
+                if let Some(full) = e.get::<ElideText>().map(|t| t.full().to_owned()) {
+                    e.remove::<ElideText>().insert((
+                        Text::new(full),
+                        TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),
+                    ));
+                }
+            });
+    }
 }
 
 #[derive(Component)]
@@ -158,48 +189,6 @@ pub(crate) fn disc(
     holder
 }
 
-fn number_label(count: u32) -> String {
-    if count > 99 {
-        "99+".into()
-    } else {
-        count.to_string()
-    }
-}
-
-fn counter(commands: &mut Commands, kit: Kit, count: u32) -> (Entity, Entity) {
-    let number = commands
-        .spawn((
-            Text::new(number_label(count)),
-            tf_bold(kit.fonts, kit.m.small * 0.86),
-            TextColor(kit.look().opaque),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let pill = commands
-        .spawn((
-            Node {
-                width: kit.m.px(28.),
-                height: kit.m.px(20.),
-                padding: UiRect::horizontal(kit.m.px(4.)),
-                border_radius: BorderRadius::MAX,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                flex_shrink: 0.,
-                ..default()
-            },
-            BackgroundColor(tokens::GOLD),
-            if count > 1 {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            },
-            Pickable::IGNORE,
-        ))
-        .add_child(number)
-        .id();
-    (pill, number)
-}
-
 fn column(
     commands: &mut Commands,
     kit: Kit,
@@ -229,12 +218,23 @@ fn column(
         ))
         .add_child(label)
         .id();
-    let (pill, number) = counter(commands, kit, item.count);
+    let (pill, number) = parts::count(commands, kit.fonts, kit.m.factor, item.count);
+    // The lobby reads the bell's click from the pointer stream. Do not
+    // also pass it up to the phone card that opens the conversation.
+    if kit.m.on_a_phones_glass() {
+        commands
+            .entity(pill)
+            .observe(|mut down: On<PointerPress>| down.propagate(false))
+            .observe(|mut click: On<PointerClick>| click.propagate(false));
+    }
+    if item.count < 2 {
+        commands.entity(pill).insert(Visibility::Hidden);
+    }
     let age = commands
         .spawn((
             Age(item.id),
             Node {
-                width: kit.m.px(if kit.m.touch() { 54. } else { 48. }),
+                width: kit.m.px(58.),
                 flex_shrink: 0.,
                 overflow: Overflow::clip(),
                 ..default()
@@ -246,41 +246,18 @@ fn column(
             Pickable::IGNORE,
         ))
         .id();
-    let side = kit.m.px(if kit.m.touch() { 40. } else { 24. });
-    let close = commands
-        .spawn((
-            UiButton,
-            NoticePress::Close(item.id),
-            Node {
-                width: side,
-                height: side,
-                flex_shrink: 0.,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            crate::ambience::Feel::rising_to(Color::NONE, tokens::HOVER),
-            children![(
-                Text::new(glyph::CLOSE.to_string()),
-                icon_tf(kit.fonts, kit.m.small * 0.85),
-                TextColor(tokens::MUTED),
-                Pickable::IGNORE
-            )],
-        ))
-        .id();
     let heading = commands
         .spawn((
             Node {
                 width: Val::Percent(100.),
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(6.),
+                column_gap: kit.m.px(5.),
+                height: kit.m.px(if kit.m.on_a_phones_glass() { 20. } else { 24. }),
                 ..default()
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[clip, pill, age, close])
+        .add_children(&[clip, pill, age])
         .id();
     (heading, label, number, pill)
 }
@@ -294,6 +271,7 @@ pub(crate) fn draw(
     lobby: bool,
 ) -> Card {
     let id = item.id;
+    let phone = kit.m.on_a_phones_glass();
     let person = sender(machine, item, kit.language);
     let (icon, accent, title) = caption(machine, item, kit.language, person.as_ref());
     let disc = disc(commands, kit, person.as_ref(), icon, accent);
@@ -305,43 +283,47 @@ pub(crate) fn draw(
     }
     let sentence = sentence(commands, kit, machine, item);
     let message = matches!(item.about, About::Chat(_));
-    let ceiling = match &item.what {
-        What::Said(..) | What::Announced(..) | What::ToTheTable(_) | What::OneHost => {
-            SAID_MAX_HEIGHT
+    let ceiling = if phone {
+        20.
+    } else {
+        match &item.what {
+            What::Said(..) | What::Announced(..) | What::ToTheTable(_) | What::OneHost => {
+                SAID_MAX_HEIGHT
+            }
+            _ if message => 40.,
+            _ => WORDS_MAX_HEIGHT,
         }
-        _ if message => 40.,
-        _ => WORDS_MAX_HEIGHT,
     };
     let body = commands
         .spawn(Node {
             width: Val::Percent(100.),
             min_width: Val::ZERO,
-            height: if message {
-                kit.m.px(ceiling)
-            } else {
-                Val::Auto
-            },
+            min_height: kit.m.px(20.),
             max_height: kit.m.px(ceiling),
             overflow: Overflow::clip(),
             ..default()
         })
         .add_child(sentence)
         .id();
-    match &item.about {
-        About::MyTable => {
-            commands
-                .entity(body)
-                .insert(Press::Header(HeaderPress::Return));
-        }
-        About::Answer | About::Trouble | About::Ranked | About::Administration { .. } => {
-            commands.entity(body).insert(Pickable::IGNORE);
-        }
-        _ => {
-            commands.entity(body).insert((
-                UiButton,
-                NoticePress::Open(id),
-                BackgroundColor(Color::NONE),
-            ));
+    if phone {
+        commands.entity(body).insert(Pickable::IGNORE);
+    } else {
+        match &item.about {
+            About::MyTable => {
+                commands
+                    .entity(body)
+                    .insert(Press::Header(HeaderPress::Return));
+            }
+            About::Answer | About::Trouble | About::Ranked | About::Administration { .. } => {
+                commands.entity(body).insert(Pickable::IGNORE);
+            }
+            _ => {
+                commands.entity(body).insert((
+                    UiButton,
+                    NoticePress::Open(id),
+                    BackgroundColor(Color::NONE),
+                ));
+            }
         }
     }
     let stack = commands
@@ -351,7 +333,13 @@ pub(crate) fn draw(
                 flex_basis: Val::ZERO,
                 flex_grow: 1.,
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(2.),
+                padding: UiRect::right(kit.m.px(if phone {
+                    0.
+                } else if kit.m.touch() {
+                    44.
+                } else {
+                    36.
+                })),
                 ..default()
             },
             Pickable::IGNORE,
@@ -362,8 +350,8 @@ pub(crate) fn draw(
         .spawn((
             Node {
                 width: Val::Percent(100.),
-                column_gap: kit.m.px(12.),
-                align_items: AlignItems::FlexStart,
+                column_gap: kit.m.px(if phone { 8. } else { 12. }),
+                align_items: AlignItems::Center,
                 ..default()
             },
             Pickable::IGNORE,
@@ -378,26 +366,52 @@ pub(crate) fn draw(
                 width: Val::Percent(100.),
                 flex_shrink: 0.,
                 flex_direction: FlexDirection::Column,
-                padding: UiRect::new(kit.m.px(10.), kit.m.px(12.), kit.m.px(10.), kit.m.px(10.)),
+                padding: if phone {
+                    UiRect::new(kit.m.px(10.), kit.m.px(8.), kit.m.px(6.), kit.m.px(6.))
+                } else {
+                    UiRect::new(kit.m.px(12.), kit.m.px(6.), kit.m.px(9.), kit.m.px(15.))
+                },
                 row_gap: kit.m.px(6.),
-                border: UiRect::new(px_fixed(3.), px_fixed(1.), px_fixed(1.), px_fixed(1.)),
+                border: UiRect::ZERO,
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(kit.look().opaque.with_alpha(0.98)),
-            BorderColor {
-                left: accent,
-                ..BorderColor::all(tokens::BORDER)
-            },
+            BackgroundColor(kit.look().opaque),
             crate::shellkit::surfaces::popover_shadow(),
             Pickable::default(),
         ))
         .add_child(row)
         .id();
+    parts::edge(commands, kit, root, accent);
+    if phone {
+        match &item.about {
+            About::MyTable => {
+                commands
+                    .entity(root)
+                    .insert(Press::Header(HeaderPress::Return));
+            }
+            _ => {
+                commands
+                    .entity(root)
+                    .insert((UiButton, NoticePress::Open(id)));
+            }
+        }
+    } else {
+        let close = parts::icon(
+            commands,
+            kit,
+            glyph::CLOSE,
+            tokens::MUTED,
+            Phrase::TransferClose.text(kit.language),
+            NoticePress::Close(id),
+        );
+        place_icon(commands, kit, close, 2.);
+        commands.entity(root).add_child(close);
+    }
     let mut action = None;
     let mut input = None;
-    if let What::Social(toast) = &item.what {
+    if !phone && let What::Social(toast) = &item.what {
         if !toast.actions.is_empty() {
             let buttons = buttons(commands, kit, id, toast);
             commands.entity(root).add_child(buttons);
@@ -407,24 +421,16 @@ pub(crate) fn draw(
                 About::Chat(Conv::Dm { .. } | Conv::Group { .. })
             )
         {
-            let press = controls::button_compact_wide(
+            let press = parts::icon(
                 commands,
                 kit,
-                None,
+                '\u{f3e5}', // Font Awesome reply
+                tokens::GOLD,
                 ChatPhrase::ReplyButton.text(kit.language),
-                Heavy::Ghost,
-                Live::Yes,
-                (UiButton, NoticePress::Reply(id)),
+                NoticePress::Reply(id),
             );
-            let high = kit.m.px(if kit.m.touch() { 44. } else { 32. });
-            commands
-                .entity(press)
-                .entry::<Node>()
-                .and_modify(move |mut n| {
-                    n.width = Val::Percent(100.);
-                    n.height = high;
-                    n.min_height = high;
-                });
+            place_icon(commands, kit, press, 34.);
+            let high = kit.m.px(if kit.m.touch() { 40. } else { 32. });
             let send = commands
                 .spawn((
                     UiButton,
@@ -458,6 +464,7 @@ pub(crate) fn draw(
                 .spawn((
                     Node {
                         display: Display::None,
+                        margin: UiRect::left(kit.m.px(52.)),
                         height: high,
                         align_items: AlignItems::Center,
                         padding: UiRect::left(kit.m.px(8.)),
@@ -480,13 +487,13 @@ pub(crate) fn draw(
                 Thread(id),
                 Node {
                     position_type: PositionType::Absolute,
-                    left: Val::ZERO,
-                    bottom: Val::ZERO,
-                    width: Val::Percent(100.),
+                    left: kit.m.px(12.),
+                    right: kit.m.px(12.),
+                    bottom: kit.m.px(2.),
                     height: px_fixed(2.),
                     ..default()
                 },
-                BackgroundColor(tokens::GOLD.with_alpha(0.75)),
+                BackgroundColor(accent.with_alpha(0.60)),
                 Pickable::IGNORE,
             ))
             .id();
@@ -505,6 +512,16 @@ pub(crate) fn draw(
         action,
         input,
     }
+}
+
+fn place_icon(commands: &mut Commands, kit: Kit, e: Entity, top: f32) {
+    let right = kit.m.px(6.);
+    let top = kit.m.px(top);
+    commands.entity(e).entry::<Node>().and_modify(move |mut n| {
+        n.position_type = PositionType::Absolute;
+        n.right = right;
+        n.top = top;
+    });
 }
 
 pub(crate) fn patch(
@@ -544,15 +561,43 @@ pub(crate) fn patch(
     }
     commands
         .entity(card.count)
-        .insert(Text::new(number_label(item.count)));
+        .insert(Text::new(parts::count_label(item.count)));
     commands
         .entity(card.pill)
         .insert((Visibility::Inherited, crate::social::BadgePulse::default()));
     let next = sentence(commands, kit, machine, item);
     commands.entity(card.body).add_child(next);
-    crate::social::fade::leave(commands, card.sentence, 0.12);
-    crate::social::fade::appear(commands, next, 0.12);
+    crate::social::fade::leave(commands, card.sentence, 0.18);
+    crate::social::fade::appear(commands, next, 0.18);
     card.sentence = next;
+}
+
+/// The lobby has a bell to open. At the table the count alone is shown.
+pub(crate) fn fold(commands: &mut Commands, card: &Card, count: u32, extra: usize, bell: bool) {
+    let words = Text::new(if extra == 0 {
+        parts::count_label(count)
+    } else {
+        format!("+{extra}")
+    });
+    commands
+        .entity(card.count)
+        .entry::<Text>()
+        .and_modify(move |mut t| {
+            t.set_if_neq(words);
+        });
+    let mut pill = commands.entity(card.pill);
+    pill.entry::<Visibility>().and_modify(move |mut v| {
+        v.set_if_neq(if count > 1 || extra > 0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    });
+    if extra > 0 && bell {
+        pill.insert((Press::Header(HeaderPress::Bell), Pickable::default()));
+    } else {
+        pill.remove::<Press>().insert(Pickable::IGNORE);
+    }
 }
 
 pub(crate) fn show_reply(commands: &mut Commands, card: &Card, reply: Option<&Reply>) {
@@ -581,14 +626,25 @@ pub(crate) fn show_reply(commands: &mut Commands, card: &Card, reply: Option<&Re
 
 pub(crate) fn tick(
     notices: Res<Notices>,
+    bubble: Res<crate::notices::bubble::Bubble>,
+    host: Option<Res<crate::social::SocialHost>>,
     mut lines: Query<(&Thread, &mut UiTransform)>,
     mut ages: Query<(&Age, &mut Text)>,
     mut last_second: Local<i64>,
 ) {
     let Some(now) = &notices.drawn else { return };
     for (thread, mut transform) in &mut lines {
-        if let Some(clock) = notices.clocks.iter().find(|c| c.id == thread.0) {
-            let ratio = (1. - clock.elapsed / STANDS).clamp(0., 1.);
+        let left = if thread.0 == crate::notices::bubble::TABLE_MESSAGE {
+            bubble.remaining()
+        } else {
+            notices
+                .clocks
+                .iter()
+                .find(|c| c.id == thread.0)
+                .map(|clock| 1. - clock.elapsed / STANDS)
+        };
+        if let Some(left) = left {
+            let ratio = left.clamp(0., 1.);
             transform.set_if_neq(UiTransform {
                 scale: Vec2::new(ratio, 1.),
                 translation: Val2::percent((ratio - 1.) * 50., 0.),
@@ -596,17 +652,29 @@ pub(crate) fn tick(
             });
         }
     }
-    if ages.is_empty() || *last_second == crate::wallclock::unix() {
+    let ms = crate::wallclock::unix_ms();
+    if ages.is_empty()
+        || *last_second == ms.div_euclid(1000) && !ages.iter_mut().any(|(_, t)| t.is_added())
+    {
         return;
     }
-    *last_second = crate::wallclock::unix();
+    *last_second = ms.div_euclid(1000);
     for (age, mut t) in &mut ages {
         if let Some(clock) = notices.clocks.iter().find(|c| c.id == age.0) {
-            let age = if *last_second - clock.start < 60 {
-                ChatPhrase::NoticeNow.text(now.lang).into()
-            } else {
-                ago(*last_second, clock.start, now.lang)
-            };
+            let stamp = host
+                .as_ref()
+                .and_then(|host| {
+                    let machine = host.machine()?;
+                    let (_, _, What::Social(toast)) = now.cards.iter().find(|c| c.0 == age.0)?
+                    else {
+                        return None;
+                    };
+                    let key = toast.line.as_ref()?;
+                    let line = machine.conversation(&key.conv)?.line(&key.id)?;
+                    Some(crate::notices::Stamp::message(machine, line.at))
+                })
+                .unwrap_or_else(|| crate::notices::Stamp::local(clock.start));
+            let age = stamp.age(ms, now.lang);
             t.set_if_neq(Text::new(age));
         }
     }

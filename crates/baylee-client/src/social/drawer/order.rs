@@ -148,6 +148,7 @@ pub(super) struct View<'a> {
     pub machine: &'a Social,
     pub lobby: Option<&'a crate::LobbyState>,
     pub table: bool,
+    pub turn: Option<u32>,
     pub lang: Lang,
     pub now: f64,
 }
@@ -161,6 +162,48 @@ fn pair(yes: DrawerPress, no: DrawerPress) -> [Option<Action>; 3] {
 }
 
 impl View<'_> {
+    pub(super) fn activity(
+        &self,
+        status: Shown,
+        place: Option<&super::Place>,
+        tag: &str,
+    ) -> String {
+        use baylee_client_core::lobby::{play::table_format, shelf::format_label};
+        let Some(super::Place::Playing {
+            game: Some(game), ..
+        }) = place
+        else {
+            return place_words(status, place, self.lang);
+        };
+        let current = self
+            .machine
+            .table()
+            .filter(|t| self.table && t.playing && t.game == *game && t.seats(tag, None));
+        let format = current.and_then(|t| t.format.as_deref()).or_else(|| {
+            let listing = self
+                .lobby?
+                .lobby
+                .games()
+                .iter()
+                .find(|row| row.id == *game && !row.locked && row.state == "playing")?;
+            table_format(listing)
+        });
+        let Some(format) = format else {
+            return place_words(status, place, self.lang);
+        };
+        let name = format_label(self.lang, format);
+        let activity = if let Some(turn) = current.and(self.turn) {
+            ChatPhrase::ContactPlayingTurn.fill(self.lang, &[&name, &turn.to_string()])
+        } else {
+            ChatPhrase::PlacePlaying.fill(self.lang, &[&name])
+        };
+        match status {
+            Shown::Away => format!("{} · {activity}", ChatPhrase::StatusAway.text(self.lang)),
+            Shown::Dnd => format!("{} · {activity}", ChatPhrase::StatusDnd.text(self.lang)),
+            _ => activity,
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     pub(super) fn lines(
         &self,
@@ -268,8 +311,10 @@ impl View<'_> {
             let tag = &p.tag;
             let actual = friend.presence.status;
             let status = presence.status(tag, actual, self.now);
-            let detail = if status == actual {
-                place_words(status, friend.presence.place.as_ref(), lang)
+            let detail = if status == Shown::Offline {
+                String::new()
+            } else if status == actual {
+                self.activity(status, friend.presence.place.as_ref(), tag)
             } else {
                 match status {
                     Shown::Dnd => ChatPhrase::StatusDnd,
@@ -282,6 +327,9 @@ impl View<'_> {
             let mut c = Contact::person(p, detail);
             c.title = crate::social::rows::short_name(&m.shown_name(p));
             c.status = Some(status);
+            c.unread = Conv::dm(&me.tag, tag)
+                .and_then(|id| m.conversation(&id))
+                .map_or(0, |c| c.unread);
             c.actions[0] = Some(Action(
                 glyph::CHAT,
                 ChatPhrase::WhisperButton,

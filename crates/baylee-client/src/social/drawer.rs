@@ -297,8 +297,7 @@ fn clear_of(window: &Node, lane: (f32, f32, f32), zoom: f32) -> Option<f32> {
 
 /// Keeps the lane of notices in the content area: left of the friends list
 /// (RC: it was clipped by it) and clear of the chat's window. A phone's lane
-/// hangs from the top. Only fixed-width cards step aside for the sheet. Without a session, or at a table,
-/// it stands where it was put.
+/// hangs from the top, centred beside the drawer.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system: the lane, its node and where it stood
 fn clear_the_lane(
     mut commands: Commands,
@@ -309,7 +308,7 @@ fn clear_the_lane(
     (windows, scale): (Query<&Window>, Option<Res<UiScale>>),
     phase: Option<Res<State<crate::DuelPhase>>>,
     mut lanes: Query<
-        (Entity, &mut Node, Option<&LaneBase>),
+        (Entity, &mut Node, Option<&LaneBase>, &mut UiTransform),
         With<crate::notices::place::ToastLane>,
     >,
     chats: Query<
@@ -324,7 +323,15 @@ fn clear_the_lane(
     let window_w = windows.iter().next().map_or(1280.0, |w| {
         crate::hud::scale::desktop_space(w, scale.as_deref()).x
     });
-    for (lane, mut node, base) in &mut lanes {
+    for (lane, mut node, base, mut transform) in &mut lanes {
+        if matches!(node.right, Val::Percent(_)) {
+            let unit = scale.as_deref().map_or(1., |s| s.0);
+            let x = px(-slide.0 * 160. / unit);
+            if transform.translation.x != x {
+                transform.translation.x = x;
+            }
+            continue;
+        }
         let base = base.copied().unwrap_or_else(|| {
             let base = LaneBase {
                 right: node.right,
@@ -334,7 +341,10 @@ fn clear_the_lane(
             base
         });
         if let (Val::Px(edge), Val::Auto, Val::Px(_)) = (base.right, base.bottom, node.width) {
-            let right = px(edge + (slide.0 * drawer_width(*zoom, true)).round());
+            let width = drawer_width(*zoom, true);
+            let room = if ui.drawer { width } else { 0. };
+            let right = px(edge + room);
+            transform.translation.x = px(room - (slide.0 * width).round());
             if node.right != right {
                 node.right = right;
             }
@@ -343,8 +353,22 @@ fn clear_the_lane(
         let (Val::Px(right), Val::Px(bottom)) = (base.right, base.bottom) else {
             continue;
         };
+        // Commit the final inset once. Only the transform follows the drawer.
+        let room = if ui.drawer && host.active() {
+            DrawerSlide(1.).room(zoom.0)
+        } else {
+            0.
+        };
+        let offset = if host.active() {
+            room - slide.room(zoom.0)
+        } else {
+            0.
+        };
+        if transform.translation.x != px(offset) {
+            transform.translation.x = px(offset);
+        }
         let (right, bottom) = if host.active() && !at_table {
-            let right = right + slide.room(zoom.0);
+            let right = right + room;
             let to = window_w - right;
             let width = if let Val::Px(w) = node.width {
                 w
@@ -358,7 +382,7 @@ fn clear_the_lane(
                 .and_then(|chat| clear_of(chat, (to - width, to, bottom), zoom.0));
             (right, clear.unwrap_or(bottom))
         } else {
-            (right, bottom)
+            (right + room, bottom)
         };
         if node.right != Val::Px(right) {
             node.right = Val::Px(right);
@@ -368,9 +392,6 @@ fn clear_the_lane(
         }
     }
 }
-
-/// Exponential damping rate for the drawer's slide-in and slide-out motion.
-const SLIDE_RATE: f32 = 22.0;
 
 /// The drawer slides in from the right edge under the header and the
 /// lobby's content gives it the room, reflowing as it comes (owner,
@@ -391,7 +412,7 @@ fn slide_the_drawer(
     lobby: Option<Res<crate::lobby::LobbyState>>,
     zoom: Res<super::zoom::Zoom>,
     (windows, scale): (Query<&Window>, Option<Res<UiScale>>),
-    mut slide: ResMut<DrawerSlide>,
+    (mut slide, mut progress): (ResMut<DrawerSlide>, Local<f32>),
     mut drawers: Query<(&mut Node, &mut UiTransform, &mut Visibility), With<Drawer>>,
     headers: Query<(
         Entity,
@@ -431,18 +452,15 @@ fn slide_the_drawer(
     let open = ui.drawer && host.active();
     let target = if open { 1.0 } else { 0.0 };
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    let t = if still {
+    let step = (time.delta_secs() / 0.22).max(0.);
+    *progress = if still {
         target
+    } else if open {
+        (*progress + step).min(1.)
     } else {
-        let dt = time.delta_secs().clamp(0.0, 0.05);
-        let alpha = 1.0 - (-SLIDE_RATE * dt).exp();
-        let next = slide.0 + (target - slide.0) * alpha;
-        if (target - next).abs() < 0.002 {
-            target
-        } else {
-            next
-        }
+        (*progress - step).max(0.)
     };
+    let t = *progress * *progress * (3. - 2. * *progress);
     if (slide.0 - t).abs() > f32::EPSILON {
         slide.0 = t;
     }
@@ -512,7 +530,7 @@ fn slide_the_drawer(
     // to `Auto` shrank a centred room to its content, and its Ready switch
     // lay over the deck); any other keeps its width and takes a margin.
     // Each gets its own back when the drawer is in again.
-    let margin = if at_table { 0.0 } else { room };
+    let margin = if open && !at_table { width } else { 0. };
     for (mut node, _, info_pill) in &mut content {
         if info_pill.is_some() && node.position_type == PositionType::Absolute {
             let want_right = crate::shellkit::px_fixed(16.0 + margin);

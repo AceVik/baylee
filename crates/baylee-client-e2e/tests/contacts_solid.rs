@@ -202,14 +202,21 @@ fn check(log: &str, reply: bool, pushed: bool) -> Result<()> {
             .ok_or_else(|| anyhow::anyhow!("no frame time"))?;
         let dt: f32 = dt.parse()?;
         let mut current = BTreeMap::new();
+        let mut visible = 0_usize;
+        let mut folded = 0_usize;
         for line in lines {
             let parts: Vec<_> = line.split('\t').collect();
+            if line.starts_with("folded-") {
+                ensure!(parts.get(1) == Some(&"false"), "folded card still visible");
+                folded += 1;
+            }
             let [key, entity, x, y, w, h, goal] = parts[..] else {
                 continue;
             };
             if !key.starts_with("row-") && !key.starts_with("notice-") && key != "Find" {
                 continue;
             }
+            visible += usize::from(key.starts_with("notice-"));
             let pos = (x.parse::<f32>()?, y.parse::<f32>()?);
             if w == "0" || h == "0" {
                 blanks += 1;
@@ -246,6 +253,10 @@ fn check(log: &str, reply: bool, pushed: bool) -> Result<()> {
         ] {
             blanks += usize::from(!current.contains_key(key));
         }
+        ensure!(
+            visible >= folded && visible - folded <= 2,
+            "more than two cards beside the drawer"
+        );
         previous = current;
         frames += 1;
     }

@@ -7,3 +7,5 @@ ContactIncoming = Nuova richiesta
 ContactSent = Richiesta inviata
 ContactOptions = Altre opzioni
 NoticeNow = Ora
+ContactPlayingTurn = Gioca a { $format } · Turno { $turn }
+CentralBack = La connessione a Baylee Central è stata ripristinata.

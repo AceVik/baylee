@@ -477,7 +477,9 @@ fn draw(
         commands.entity(root).try_despawn();
     }
     let shut = trouble.filter(|_| host.session.as_ref().is_some_and(|s| !s.guest));
-    if shut.is_none() && (!visible || host.vault.is_central()) {
+    if shut == Some(super::standing::Trouble::Unreachable)
+        || shut.is_none() && (!visible || host.vault.is_central())
+    {
         return;
     }
     // Unlocked, nothing here is drawn, and nothing locks the chat again
@@ -620,7 +622,7 @@ fn draw(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Reading),
+            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
             crate::shellkit::glass::rim(),
             crate::shellkit::surfaces::sheet_shadow(),
         ))
