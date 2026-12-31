@@ -141,10 +141,11 @@ impl House {
 
     /// A game of `player`'s against the house: its id and the seat's token.
     pub(crate) fn game(&self, player: &str, extra: &str) -> (String, String) {
-        let create = format!(
-            "{{\"deck_id\":\"{}\",\"mode\":\"ai\"{extra}}}",
-            self.deck(player)
-        );
+        self.game_with_deck(player, &self.deck(player), extra)
+    }
+
+    pub(crate) fn game_with_deck(&self, player: &str, deck: &str, extra: &str) -> (String, String) {
+        let create = format!("{{\"deck_id\":\"{deck}\",\"mode\":\"ai\"{extra}}}");
         let (status, body) = http(self.port(), "POST", "/lobby/games", Some(player), &create);
         assert_eq!(status, 200, "a game against the house: {body}");
         (

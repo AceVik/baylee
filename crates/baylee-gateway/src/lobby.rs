@@ -1326,6 +1326,8 @@ impl Lobby {
                     game.places.vacate(chair.seat);
                     chair.vacate();
                     sat = true;
+                } else {
+                    sat |= chair.forget_deck_owner(account_id);
                 }
             }
             if game.hosted_by(account_id) {

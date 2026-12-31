@@ -120,7 +120,9 @@ async fn the_houses_hand_reaches_the_administrator_and_no_other_socket() {
     let _agent = common::attach_agent_seeded(&house.gw, 11).await;
     let player = linked(&house.gw, &house.stub, PLAYER);
     let friend = linked(&house.gw, &house.stub, SPECTATOR);
-    let (game, seat) = house.game(&player, "");
+    // A mirror has no private card names left after subtracting our list.
+    let deck = common::commander_deck(house.port(), &player);
+    let (game, seat) = house.game_with_deck(&player, &deck, "");
     let mut seat = common::dial_seat(house.port(), &game, &seat).await;
     let mut public = house.spectator(&friend, &game).await;
     let feed = common::lobby_url(house.port(), &friend, "");

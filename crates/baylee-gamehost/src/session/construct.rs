@@ -158,6 +158,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             foresight: foresight::Desk::new(preset.seats.len()),
             mana: None,
             last_attempt: None,
+            house_refusals: 0,
             frames_read: true,
             watch_after_loss: None,
         };

@@ -326,6 +326,7 @@ pub struct Session<
     /// `engine.apply` call so a panic handler can record the exact triggering
     /// `(seat, source, action)` in a fault bundle.
     last_attempt: Option<(PlayerId, Source, PlayerAction)>,
+    house_refusals: u64,
     /// Whether anybody reads this session's frames ([`Session::discard_frames`]).
     frames_read: bool,
     /// A local player who can stay and watch the house after losing.
@@ -475,6 +476,14 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     #[must_use]
     pub const fn last_attempt(&self) -> Option<&(PlayerId, Source, PlayerAction)> {
         self.last_attempt.as_ref()
+    }
+
+    /// Rejected house proposals since this session started. A successful
+    /// fallback hides the rejection from the record, which keeps only the
+    /// accepted answer. This diagnostic is outside the engine and its hash.
+    #[must_use]
+    pub const fn house_refusals(&self) -> u64 {
+        self.house_refusals
     }
 
     /// [`Session::new`], keeping the game's record (#315) as it goes: every

@@ -444,11 +444,11 @@ pub(crate) async fn join_game(
         // A guest's optional deck still dresses their chair. Only the
         // host's list will play, so only that list needs admission.
         if !game.setup.modes.same_deck
-            && let (Some(guard), Some((_, deck))) = (&guard, &chosen)
+            && let Some((_, deck)) = &chosen
         {
-            guard.admit(deck)?;
-        }
-        if let Some((_, deck)) = &chosen {
+            if let Some(guard) = &guard {
+                guard.admit(deck)?;
+            }
             super::game_types::check_deck(&game.setup, deck)?;
         }
         let seq = game.claim_seq();

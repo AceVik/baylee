@@ -25,12 +25,12 @@ const TOKEN: &str = "e2e-admin-token-0123456789abcdef0123456789";
 const ADMIN: &str = "vesper";
 
 /// A gateway and its console's port.
-struct Console {
-    gw: Gateway,
+pub(crate) struct Console {
+    pub(crate) gw: Gateway,
     port: u16,
 }
 
-fn console(label: &str) -> Console {
+pub(crate) fn console(label: &str) -> Console {
     let port_file = std::env::temp_dir().join(format!(
         "baylee-moderation-{label}-{}-{}.port",
         std::process::id(),
@@ -60,7 +60,7 @@ fn console(label: &str) -> Console {
 }
 
 /// One console request as the feedback service sends it: status and body.
-fn admin(c: &Console, method: &str, path: &str, body: &str) -> (u16, String) {
+pub(crate) fn admin(c: &Console, method: &str, path: &str, body: &str) -> (u16, String) {
     ask(c.port, method, path, body)
 }
 

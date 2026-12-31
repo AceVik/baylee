@@ -81,6 +81,7 @@ mod e2e_manage_hidden;
 mod e2e_manage_looks;
 mod e2e_manage_waiting;
 mod e2e_moderation;
+mod e2e_modes;
 mod e2e_participation;
 mod e2e_play;
 mod e2e_pool_facts;

@@ -325,6 +325,7 @@ fn a_chairs_set_is_kept_beside_the_deck_it_was_dealt() {
     game.seats[1].give_set(vec![deck("a"), deck("b")]);
     game.deal(&game.draw_decks(|_| 1));
     let mut row = Row::of(&game).unwrap();
+    assert!(row.accounts().iter().any(|id| id == "host"));
     let text = serde_json::to_string(&row).unwrap();
     let mut read: Row = serde_json::from_str(&text).unwrap();
     // Asked every few seconds under the lobby's lock: it shares the set's

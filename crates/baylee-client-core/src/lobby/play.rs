@@ -391,13 +391,23 @@ pub(crate) fn format_of<'a>(
     match setup.format {
         TableFormat::Mixed => Some(MIXED),
         TableFormat::Host => host.or_else(|| {
-            // Planechase, lane D: `modes.five_lands` says it, here and in
-            // `room_as_draft`.
-            let lands =
-                !setup.seats.is_empty() && setup.seats.iter().all(|s| s.permanents.len() == 5);
-            (setup.starting_life == 20 && chairs == 2 && !lands).then_some(DUEL)
+            (setup.starting_life == 20 && chairs == 2 && !five_land_start(setup, chairs))
+                .then_some(DUEL)
         }),
     }
+}
+
+const FIVE_BASICS: [&str; 5] = ["Forest", "Island", "Mountain", "Plains", "Swamp"];
+
+// The template can put the five basics on each chair's starting board.
+// Five other permanents or basics with counters are a custom board.
+fn five_land_start(setup: &RoomSetup, chairs: usize) -> bool {
+    setup.modes.five_lands
+        || (setup.seats.len() == chairs
+            && setup
+                .seats
+                .iter()
+                .all(|s| s.permanents == FIVE_BASICS && s.counters.iter().all(Vec::is_empty)))
 }
 
 /// The format every deck of a table is held to; `None` where it takes any.
@@ -741,7 +751,6 @@ impl TableDraft {
         if template == Template::TwoHeadedGiant {
             self.players = 4;
             self.game_type = None;
-            self.modes = TableModes::default();
         } else if template == Template::Duel && self.players > 2 {
             self.set_players(2);
         }
@@ -788,12 +797,10 @@ impl TableDraft {
         };
         if self.template == Template::FiveLand && self.archenemy().is_some() {
             setup.modes.five_lands = true;
-        } else if self.template == Template::FiveLand {
+        } else if self.template == Template::FiveLand && !setup.modes.five_lands {
             setup.seats = (0..self.players)
                 .map(|_| RoomSeatSetup {
-                    permanents: ["Forest", "Island", "Mountain", "Plains", "Swamp"]
-                        .map(str::to_string)
-                        .to_vec(),
+                    permanents: FIVE_BASICS.map(str::to_string).to_vec(),
                     ..RoomSeatSetup::default()
                 })
                 .collect();
@@ -940,11 +947,11 @@ impl Lobby {
     pub fn room_as_draft(&self) -> Option<TableDraft> {
         let draft = self.room_edit.as_ref().filter(|d| d.host)?;
         let setup = &draft.update.setup;
-        let lands = !setup.seats.is_empty() && setup.seats.iter().all(|s| s.permanents.len() == 5);
+        let lands = five_land_start(setup, draft.update.chairs);
         let template = match (setup.format, setup.starting_life, lands) {
             _ if setup.two_headed_giant => Template::TwoHeadedGiant,
             (TableFormat::Mixed, ..) => Template::Mixed,
-            (_, _, true) => Template::FiveLand,
+            (_, 20, true) => Template::FiveLand,
             (_, 20, false) => Template::Duel,
             _ => Template::Commander,
         };
@@ -971,8 +978,19 @@ impl Lobby {
     pub fn apply_table(&mut self, table: &TableDraft) -> Option<LobbyRequest> {
         let draft = self.room_edit.as_mut().filter(|d| d.host)?;
         let update = &mut draft.update;
-        update.chairs = table.players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS);
         let next = table.setup();
+        // Moving the template's lands to the switch (e.g. Archenemy)
+        // replaces their old board entries. Keep custom starts intact.
+        if next.modes.five_lands
+            && !update.setup.modes.five_lands
+            && five_land_start(&update.setup, update.chairs)
+        {
+            for seat in &mut update.setup.seats {
+                seat.permanents.clear();
+                seat.counters.clear();
+            }
+        }
+        update.chairs = table.players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS);
         update.setup.starting_life = next.starting_life;
         update.setup.modes = next.modes;
         update.setup.game_type.clone_from(&table.game_type);
@@ -992,9 +1010,7 @@ impl Lobby {
         if table.template == Template::FiveLand && !update.setup.modes.five_lands {
             for seat in &mut update.setup.seats {
                 if seat.permanents.is_empty() {
-                    seat.permanents = ["Forest", "Island", "Mountain", "Plains", "Swamp"]
-                        .map(str::to_string)
-                        .to_vec();
+                    seat.permanents = FIVE_BASICS.map(str::to_string).to_vec();
                 }
             }
         }
@@ -1327,6 +1343,35 @@ mod tests {
             TableFormat::Host,
             "picking back clears it"
         );
+    }
+
+    #[test]
+    fn five_land_template_does_not_deal_the_lands_twice() {
+        let mut draft = TableDraft::of(Template::FiveLand, 2);
+        draft.modes = TableModes::supported();
+        let setup = draft.setup();
+        assert!(setup.modes.five_lands);
+        assert!(setup.seats.iter().all(|seat| seat.permanents.is_empty()));
+        assert_eq!(format_of(&setup, 2, None), None);
+    }
+
+    #[test]
+    fn a_custom_board_is_not_the_five_land_template() {
+        let mut setup = TableDraft::of(Template::FiveLand, 3).setup();
+        assert!(five_land_start(&setup, 3));
+        assert!(!five_land_start(&setup, 4));
+        setup.seats[0].permanents[0] = "Grizzly Bears".into();
+        assert!(!five_land_start(&setup, 3));
+    }
+
+    #[test]
+    fn giant_keeps_the_tables_independent_switches() {
+        let mut draft = TableDraft::of(Template::Duel, 2);
+        draft.modes = TableModes::supported();
+        draft.pick(Template::TwoHeadedGiant);
+        let setup = draft.setup();
+        assert_eq!(setup.modes, TableModes::supported());
+        setup.validate_for_host(4).unwrap();
     }
 
     #[test]

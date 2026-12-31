@@ -659,11 +659,22 @@ pub fn central_ready(port: u16) {
 }
 
 pub fn http(port: u16, method: &str, path: &str, token: Option<&str>, body: &str) -> (u16, String) {
+    http_with(port, method, path, token, body, "")
+}
+
+pub fn http_with(
+    port: u16,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    body: &str,
+    extra: &str,
+) -> (u16, String) {
     use std::io::{Read, Write};
     let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect http");
     let auth = token.map_or(String::new(), |t| format!("Authorization: Bearer {t}\r\n"));
     let request = format!(
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n{auth}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n{auth}{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     stream.write_all(request.as_bytes()).expect("write http");
@@ -741,6 +752,20 @@ pub fn login_with_id(port: u16, id: uuid::Uuid, username: &str, name: &str) -> S
     let (token, insert) = session_sql(id, username, name);
     sql_in(&schema, &insert);
     token
+}
+
+/// A Commander list for tests that need to play against the house's
+/// Victory precon. With other formats the house copies the player's list.
+pub fn commander_deck(port: u16, player: &str) -> String {
+    let deck = serde_json::json!({
+        "name": "One Tap Commander",
+        "format": "commander",
+        "cards": ["99 Swamp"],
+        "commanders": ["Yargle, Glutton of Urborg"],
+    });
+    let (status, body) = http(port, "POST", "/decks", Some(player), &deck.to_string());
+    assert_eq!(status, 200, "save deck: {body}");
+    json_field(&body, "deck_id").to_owned()
 }
 
 /// A new session's token, and the statements that make its account.

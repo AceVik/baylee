@@ -217,7 +217,9 @@ fn a_refused_house_proposal_is_followed_by_the_answer_that_does_nothing() {
             let hand =
                 |session: &Session| session.state().zones.list(ZoneLocation::Hand(seat)).len();
             let before = hand(&session);
+            assert_eq!(session.house_refusals(), 0);
             session.apply_house_action(seat, PlayerAction::ChooseMode(0));
+            assert_eq!(session.house_refusals(), 1);
             assert_eq!(hand(&session), before, "the land stays in hand");
             let record = session.take_record();
             let last = record

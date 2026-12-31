@@ -644,6 +644,38 @@ timeouts](protocol.md#booster-drafts).
 
 ## Tables and teams
 
+The table below gives the room rules. The create sheet offers a subset.
+For each constructed row read **every format** as Standard, Pioneer, Modern,
+Commander and Highlander. Each must still admit the submitted deck. The
+five named formats are the ones checked by the [server matrix](dev/commands.md#playing-the-table-matrix).
+
+| Kind | Chairs | Formats | Switch combinations |
+| --- | --- | --- | --- |
+| Duel | 2 | Every format | All eight |
+| Free for all | 3–8 | Every format | All eight |
+| Assigned teams | 2–8 | Every format | All eight |
+| Two-Headed Giant | 4 | Every format | All eight |
+| Star | 5 | Every format | All eight |
+| Traitor | 4–8 | Every format | All eight |
+| Hidden Teams | 2–8 | Every format | All eight |
+| Emperor, wide range | 6 | Every format | All eight |
+| Emperor, official range | 6 | Every format | Four without Planechase |
+| Archenemy | 3 or 4 | Every format | All eight |
+| Booster Draft | 2, 4, 6 or 8 | Limited | None on |
+| Sealed | 2–8 | Limited | None on |
+
+With **all eight**, choose any subset of Planechase, five extra basic
+lands and one deck for all, including none or all three. One deck for all
+copies the host's list into separate libraries. Official range requires
+the rules draw policy for loops and checks the cards in play against its
+supported inventory. Hidden team sizes must fill the table. Assigned
+teams need at least two sides. Draft and Sealed count people in the pod.
+They make their own two-seat games from the pools, with no room switches.
+
+The limits come from `GameType::rules`, `validate_room` and
+`validate_seats` in [game_type.rs](../crates/baylee-core/src/preset/game_type.rs)
+and the [table switches](../crates/baylee-core/src/preset/modes.rs).
+
 Archenemy seats three or four. The host chooses the solo chair (the first
 by default) and can change the two starting totals independently. The
 sheet explains that allies share a turn and that this game has no schemes.

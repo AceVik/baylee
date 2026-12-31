@@ -200,6 +200,47 @@ cargo dev api [check]                         # write (check) the API documents 
 cargo dev api serve [--port 28768]            # those documents in Swagger UI, on 127.0.0.1 only
 ```
 
+### Playing the table matrix
+
+Use a local PostgreSQL 18 database with `DATABASE_URL` set as for the
+gateway tests. The ordinary run checks the [combinations](../client-lobby.md#tables-and-teams)
+and plays two short games with the harness's attached runner. For the
+long run build the two engine variants separately in the same profile.
+With Cargo's default target directory, run these from the workspace root.
+
+```sh
+cargo build --profile gate -p baylee-agent -p baylee-engine-server
+cp target/gate/baylee-engine-server target/gate/baylee-engine-server-loops
+cargo build --profile gate -p baylee-engine-server --no-default-features
+cargo test --profile gate -p baylee-gateway --test e2e e2e_modes::every_kind -- --ignored --nocapture
+cargo test --profile gate -p baylee-gateway --test e2e e2e_modes::every_table -- --ignored --nocapture
+cargo test --profile gate -p baylee-gateway --test e2e e2e_modes::lifecycle -- --ignored --nocapture --test-threads=1
+cargo test --profile gate -p baylee-gateway --test e2e e2e_modes::traitor -- --ignored --nocapture
+cargo test --profile gate -p baylee-gateway --test e2e e2e_modes::balance -- --ignored --nocapture
+```
+
+`every_kind` samples the combinations. `every_table` plays each allowed
+row five times, with at most eight games at once. Each line gives the kind,
+chairs, switches (P for Planechase, L for lands, S for the same list),
+format, recorded seed, turns, seconds, ending and winning chairs from zero.
+For Limited it plays the host's first pairing. A house mind answers the
+host's socket. The other chairs use Steady with search off so a decision
+can be checked against the record without a wall clock. The Unix lifecycle
+tests interrupt the test's own processes. The four-socket Traitor test
+checks the private deal and forces a solo win by having the Baron leave
+first. The balance run uses equal decks inside the engine and needs no
+servers.
+
+To repeat a failing combination, set `BAYLEE_MATRIX_ROWS` to the zero-based
+row numbers on the failure lines, separated by commas. The gateway chooses
+fresh seeds. For the entire grid including refusals, run the ignored
+`e2e_modes::cases::print_table` test with `--nocapture`.
+
+An eliminated host can leave a game to the house. The matrix counts
+`nobody is left` as a failure even though the
+[house's time and answer limits](../house-ai/search.md#foresight-at-a-host)
+are deliberate. A fresh seed does not erase the first result.
+
 ### Which checks run
 
 The gates check the compiler against `rust-toolchain.toml` before

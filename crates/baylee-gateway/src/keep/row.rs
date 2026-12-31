@@ -249,9 +249,9 @@ impl Row {
         Ok(super::digest(&format!("{}{digests:?}", rest?)))
     }
 
-    /// The accounts the row names: in a chair, behind a seat bridge, or as
-    /// the host. None of a ranked game: its chairs hold the names Central gave
-    /// both players for that match alone, which are no accounts here.
+    /// The accounts the row names, including a former host whose decks
+    /// still sit on a chair. Ranked chairs hold only the names Central
+    /// gave both players for that match, which are no accounts here.
     pub(crate) fn accounts(&self) -> Vec<String> {
         if self.ranked.is_some() {
             return Vec::new();
@@ -264,6 +264,9 @@ impl Row {
                     .account
                     .iter()
                     .chain(chair.delegate.iter().map(|d| &d.by))
+                    .chain(chair.deck.iter().map(|deck| &deck.account_id))
+                    .chain(chair.pool.iter().map(|deck| &deck.account_id))
+                    .filter(|id| !id.is_empty())
                     .cloned()
             })
             .chain(self.host.iter().cloned())

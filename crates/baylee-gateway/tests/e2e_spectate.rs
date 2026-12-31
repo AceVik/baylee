@@ -57,7 +57,7 @@ async fn dial_watch(port: u16, session: &str, game: &str) -> Socket {
 }
 
 /// Reads until the spectator holds a payload, a view and the curtain.
-async fn spectator_table(ws: &mut Socket) -> PlayerView {
+pub(crate) async fn spectator_table(ws: &mut Socket) -> PlayerView {
     tokio::time::timeout(common::WAIT_BUDGET, async {
         let (mut statics, mut view) = (false, None);
         loop {

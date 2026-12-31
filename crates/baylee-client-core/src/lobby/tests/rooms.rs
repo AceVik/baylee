@@ -363,6 +363,35 @@ fn a_room_can_be_opened_before_choosing_a_deck() {
 }
 
 #[test]
+fn editing_five_land_as_archenemy_deals_each_basic_once() {
+    use super::super::play::{ArchenemyControl, TableDraft, Template};
+    let mut lobby = seated_lobby();
+    lobby.host(GameMode::Open);
+    lobby.apply(LobbyEvent::Seated(SeatHandover {
+        game_id: "room".into(),
+        seat: 0,
+        seat_token: "fixture".into(),
+        local: false,
+    }));
+    lobby.apply(LobbyEvent::Games(GameListing::of(vec![GameSummary {
+        id: "room".into(),
+        yours: true,
+        state: "waiting".into(),
+        seats: vec![GameSeat::default(); 3],
+        setup: TableDraft::of(Template::FiveLand, 3).setup(),
+        ..GameSummary::default()
+    }])));
+    let mut draft = lobby.room_as_draft().unwrap();
+    assert_eq!(draft.template, Template::FiveLand);
+    draft.change_archenemy(ArchenemyControl::Toggle, true);
+    let Some(LobbyRequest::ConfigureRoom { update, .. }) = lobby.apply_table(&draft) else {
+        panic!("host rules update")
+    };
+    assert!(update.setup.modes.five_lands);
+    assert!(update.setup.seats.iter().all(|s| s.permanents.is_empty()));
+}
+
+#[test]
 fn table_sheet_and_templates_keep_the_explicit_loop_policy() {
     use baylee_core::preset::LoopPolicy;
     let mut lobby = seated_lobby();
