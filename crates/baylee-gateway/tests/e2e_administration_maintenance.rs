@@ -88,6 +88,7 @@ async fn no_game_starts_during_a_maintenance_and_the_running_ones_go_on() {
     drop(seat);
     assert!(desk.house.gw.stop());
     desk.house.gw.restart();
+    common::central_ready(desk.house.port());
     let _agent = common::attach_agent(&desk.house.gw).await;
     assert_eq!(start(&desk, &desk.house.plays(COLLEAGUE)).0, 503);
     assert_eq!(running(&desk), 2);
@@ -98,6 +99,7 @@ async fn no_game_starts_during_a_maintenance_and_the_running_ones_go_on() {
                 WHERE key = 'maintenance'";
     desk.house.gw.sql(past);
     desk.house.gw.restart();
+    common::central_ready(desk.house.port());
     let _agent = common::attach_agent(&desk.house.gw).await;
     until("nothing is on file", || {
         desk.house.gw.scalar("SELECT count(*) FROM setting") == 0
