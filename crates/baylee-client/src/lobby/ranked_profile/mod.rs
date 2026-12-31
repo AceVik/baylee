@@ -669,15 +669,7 @@ fn tick(
     hovered: Option<&str>,
 ) {
     session(book, state, page);
-    if page.visible()
-        && state.connected
-        && let Some(duel) = duel
-        && let Some(view) = &duel.view
-        && baylee_client_core::lobby::profilebook::visit::urgent(
-            view.awaiting == Some(view.seat),
-            super::profilebook::time_left(duel).map(|s| u64::from(s) * 1000),
-        )
-    {
+    if page.visible() && state.connected && duel.is_some_and(wanted_at_the_table) {
         page.close();
     }
     if page.refresh {
@@ -766,19 +758,34 @@ fn tick(
     let Some(handle) = wanted else { return };
     let own = book.is_owner(&handle);
     if !book.known.contains_key(&handle) && book.known.len() >= CAPACITY {
-        // Prefer outdated records. Never evict the open subject or current owner.
-        let victim = book
-            .known
-            .iter()
-            .filter(|(h, _)| Some(*h) != page.handle.as_ref() && Some(*h) != book.mine.as_ref())
-            .min_by(|a, b| a.1.retry_at.total_cmp(&b.1.retry_at))
-            .map(|(h, _)| h.clone());
-        if let Some(h) = victim {
-            book.known.remove(&h);
-            book.revision = book.revision.wrapping_add(1);
-        }
+        make_room(book, page);
     }
     request_profile(book, handle, own);
+}
+
+/// Whether the table waits for this player and will not wait much longer.
+fn wanted_at_the_table(duel: &crate::Duel) -> bool {
+    duel.view.as_ref().is_some_and(|view| {
+        baylee_client_core::lobby::profilebook::visit::urgent(
+            view.awaiting == Some(view.seat),
+            super::profilebook::time_left(duel).map(|s| u64::from(s) * 1000),
+        )
+    })
+}
+
+/// Drops the record that has been out of date for longest, never the open
+/// subject's or the owner's.
+fn make_room(book: &mut Book, page: &Page) {
+    let victim = book
+        .known
+        .iter()
+        .filter(|(h, _)| Some(*h) != page.handle.as_ref() && Some(*h) != book.mine.as_ref())
+        .min_by(|a, b| a.1.retry_at.total_cmp(&b.1.retry_at))
+        .map(|(h, _)| h.clone());
+    if let Some(h) = victim {
+        book.known.remove(&h);
+        book.revision = book.revision.wrapping_add(1);
+    }
 }
 
 fn request_profile(book: &mut Book, handle: String, own: bool) {
