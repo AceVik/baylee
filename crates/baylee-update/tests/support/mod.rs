@@ -592,6 +592,11 @@ impl Origin {
             .collect()
     }
 
+    /// How many connections are open now.
+    pub fn open(&self) -> usize {
+        self.state.lock().unwrap().open
+    }
+
     /// The most connections that were open at once.
     pub fn most_at_once(&self) -> usize {
         self.state.lock().unwrap().most_open

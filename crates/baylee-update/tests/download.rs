@@ -578,12 +578,25 @@ fn beside_a_game_a_download_is_one_gentle_stream() {
 
 /// A download reads nothing while the game's own connection suffers, and is
 /// neither paused nor failed by it. The game over, it ends at full speed.
+///
+/// What is on the line is what counts, and not what is read of it: the
+/// connection is closed, and the next one goes on where it stopped. A server
+/// that gives no ranges keeps its one connection.
 #[test]
 fn a_download_yields_to_the_games_connection_and_carries_on_after_it() {
+    for ranges in [true, false] {
+        yields(ranges);
+    }
+}
+
+fn yields(ranges: bool) {
     let origin = Origin::start();
-    let (_, bytes) = publish(&origin);
+    let (path, bytes) = publish(&origin);
+    origin.set_ranges(ranges);
+    origin.set_pace(Duration::from_millis(100));
     let (_, install, _) = installed(OS, OLD, "dl-yield");
-    let service = beside_a_game(&origin, &install, 2);
+    // One stream: a short range would have been sent before it is looked at.
+    let service = beside_a_game(&origin, &install, 1);
     let mut seen = Vec::new();
     until_received(&service, 32 * 1024, &mut seen);
     service.behave(Manners::Yield);
@@ -603,11 +616,22 @@ fn a_download_yields_to_the_games_connection_and_carries_on_after_it() {
     held.dedup();
     assert!(held.len() <= 1, "bytes arrived meanwhile: {held:?}");
     assert!(held.iter().all(|received| *received < bytes.len() as u64));
+    assert_eq!(origin.open(), usize::from(!ranges), "ranges: {ranges}");
+    let before = origin.requests_for(&path).len();
+    origin.set_pace(Duration::ZERO);
     service.behave(Manners::Free);
     let reports = until_done(&service);
     assert!(
         matches!(reports.last(), Some(Report::Done(Outcome::Staged { .. }))),
         "{reports:?}"
+    );
+    let after = &origin.requests_for(&path)[before..];
+    assert_eq!(after.is_empty(), !ranges, "{after:?}");
+    assert!(
+        after
+            .iter()
+            .all(|asked| asked.status == 206 && asked.range.as_deref() != Some("bytes=0-")),
+        "{after:?}"
     );
 }
 

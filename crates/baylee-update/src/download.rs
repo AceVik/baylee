@@ -44,8 +44,11 @@
 //! an I/O error half way through.
 //!
 //! **Manners.** While a game is on, [`Manners::Quiet`] keeps a download to
-//! one connection and a gentle rate, and [`Manners::Yield`] stops it reading
-//! while the game's own connection suffers. Each such time halves the rate,
+//! one connection and a gentle rate, and [`Manners::Yield`] stops it while
+//! the game's own connection suffers. It hangs up rather than only ceasing to
+//! read: what is not read goes on arriving until the system's own buffer is
+//! full, which takes a slow line many seconds. Where the server gives no
+//! ranges it can only cease to read. Each such time halves the rate,
 //! and every minute without one gives an eighth of the full rate back: a line
 //! that was in trouble once is not a slow line for the rest of the game.
 //! [`Manners::Hold`] stops it for a moment and says nothing about the rate.
@@ -741,6 +744,8 @@ impl Shared<'_> {
         end: u64,
         buf: &mut [u8],
     ) -> Result<(), Pumped> {
+        let resumes = response.status().as_u16() == 206
+            || header(&response, "accept-ranges").as_deref() == Some("bytes");
         let mut reader = response.into_body().into_reader();
         let mut pos = from;
         let start = self.segments[at].start;
@@ -751,6 +756,9 @@ impl Shared<'_> {
             }
             if self.stopping() {
                 break Err(Pumped::Stopped);
+            }
+            if resumes && self.job.control.manners() == Manners::Yield {
+                break Err(Pumped::Yielded);
             }
             let want = usize::try_from(end - pos)
                 .unwrap_or(usize::MAX)
@@ -834,6 +842,11 @@ impl Shared<'_> {
                         // The range is whole; the loop sees whether the
                         // segment is.
                         Ok(()) => continue,
+                        // Nothing failed: the next request waits its turn.
+                        Err(Pumped::Yielded) => {
+                            attempt = 1;
+                            continue;
+                        }
                         Err(Pumped::Stopped) => return,
                         Err(Pumped::Disk(err)) => return self.fail(err),
                         Err(Pumped::Dropped(why)) => {
@@ -956,6 +969,8 @@ impl Shared<'_> {
 
 enum Pumped {
     Stopped,
+    /// The connection was given up for the game's ([`Manners::Yield`]).
+    Yielded,
     Disk(io::Error),
     Dropped(String),
 }
