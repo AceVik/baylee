@@ -562,14 +562,16 @@ fn an_urgent_question_closes_the_book_without_sending_an_answer() {
     {
         let mut duel = app.world_mut().resource_mut::<crate::Duel>();
         duel.view = Some(ViewBuilder::new(4).with_awaiting(Some(0)).build());
-        duel.clock.sync(Some(10_001), true);
+        // The clock runs on while the machine is busy. `visit::urgent` tests
+        // the exact bound.
+        duel.clock.sync(Some(60_000), true);
     }
     app.update();
     assert!(app.world().resource::<Page>().visible());
     app.world_mut()
         .resource_mut::<crate::Duel>()
         .clock
-        .sync(Some(10_000), true);
+        .sync(Some(9_000), true);
     app.update();
     assert!(!app.world().resource::<Page>().visible());
     let duel = app.world().resource::<crate::Duel>();
