@@ -159,7 +159,9 @@ orders and tell it how the editor stands.
 - **Keys that reach the game directly** (a real keyboard's, a soft one's digits
   and deletes on Android) are read by the field itself and arrive in the
   editor by being written back. Only for the lobby's fields does
-  `forward_keypad` pass them on.
+  `forward_keypad` pass them on. Android names such a key by the sign it makes,
+  so a real Enter is a line break too, and the chat reads it as Enter
+  (`social/keys.rs`).
 - **Back puts the keyboard away and leaves the caret**, and so does a tap beside
   everything. The next tap on the field brings it again. Without a keyboard
   Back is Escape, as anywhere. A tap is judged by what was drawn when the finger

@@ -154,6 +154,19 @@ fn doors_by_key(
     ui.swallow = true;
 }
 
+/// Android tells of a real keyboard's key by the sign it makes, and so of Enter
+/// and Tab by a line break and a tab.
+fn named(mut key: KeyboardInput) -> KeyboardInput {
+    if let Key::Character(sign) = &key.logical_key {
+        key.logical_key = match sign.as_str() {
+            "\n" | "\r" => Key::Enter,
+            "\t" => Key::Tab,
+            _ => return key,
+        };
+    }
+    key
+}
+
 /// What a key is to a text box: the composer's own keys.
 fn composer_key(key: &Key, command: bool, shift: bool, alt: bool) -> Option<ComposerKey> {
     Some(match key {
@@ -225,7 +238,7 @@ fn typing(
     let alt = codes.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
     let command = crate::shellkit::keys::command_held(&codes);
     let at_table = phase.is_some_and(|p| *p.get() != DuelPhase::Closed);
-    let events: Vec<KeyboardInput> = typed.read().cloned().collect();
+    let events: Vec<KeyboardInput> = typed.read().cloned().map(named).collect();
     for key in events {
         if !key.state.is_pressed() {
             continue;

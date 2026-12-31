@@ -87,6 +87,22 @@ fn delete(rig: &mut Rig) {
     key(rig, KeyCode::Delete, &Key::Delete, None);
 }
 
+/// Android tells of a real keyboard's Enter by the line break it makes. It sends
+/// as everywhere, and with Shift it breaks the line.
+#[test]
+fn enter_on_a_keyboard_attached_to_a_phone_sends() {
+    let mut rig = writing();
+    rig.composer_says("first");
+    rig.frames(2);
+    let mut enter = |held| {
+        let sign = Key::Character("\n".into());
+        key(&mut rig, KeyCode::Enter, &sign, held);
+        rig.machine().composer().text().to_owned()
+    };
+    assert_eq!(enter(Some(KeyCode::ShiftLeft)), "first\n");
+    assert_eq!(enter(None), "", "it was sent");
+}
+
 /// `Alt`+`↑`, from the box to the buttons.
 fn to_the_buttons(rig: &mut Rig) {
     let alt = Some(KeyCode::AltLeft);
