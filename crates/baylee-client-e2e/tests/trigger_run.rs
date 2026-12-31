@@ -3,9 +3,8 @@
 //! §"What the client remembers"), at the real table: two Tuktuk Scrappers
 //! ("you may destroy target artifact …") and a Hagra Diabolist ("you may
 //! have target player lose life …") watch two Allies enter at once, so each
-//! of the three asks twice. What the player presses is counted: every
-//! trigger took two presses before (13 here), now the six take seven, and
-//! two once an answer is remembered.
+//! of the three asks twice. Count one aim per artifact, one for both
+//! Diabolists, and one confirmation for each run and the order.
 
 use std::time::Duration;
 
@@ -124,12 +123,16 @@ fn two_allies_enter(client: &Client) -> Result<()> {
             && s.at("/view/step") == "Main"
             && s.at("/view/stack").as_array().is_some_and(Vec::is_empty)
     })?;
+    if s.at("/hands/layout") == "touch" {
+        client.open_phone_hand("Join the Ranks")?;
+    }
+    let s = client.settled()?;
     let card = s
         .cards_in("hand")
         .find(|c| c.name == "Join the Ranks")
         .context("the spell")?;
     let (x, y) = card.rect.centre();
-    client.click(at(x, y))?;
+    client.activate(at(x, y))?;
     client.wait_until("the spell armed", |s| !s.at("/armed").is_null())?;
     client.press("Space")?;
     client.wait_for("the spell on the stack", LONG, |s| {
@@ -139,7 +142,9 @@ fn two_allies_enter(client: &Client) -> Result<()> {
                 .is_some_and(|x| !x.is_empty())
     })?;
     client.press("Space")?;
-    client.wait_for("the order of the triggers", LONG, |s| asks(s, "Arrange"))?;
+    client.wait_for("the order of the triggers", LONG, |s| {
+        asks(s, "Arrange") && !s.flag("/recall/new")
+    })?;
     client.press("Enter")
 }
 
@@ -154,6 +159,34 @@ fn photograph(client: &mut Client, name: &str) -> Result<()> {
             Ok(())
         },
     )
+}
+
+fn aim_at_the_ingot(client: &Client) -> Result<()> {
+    // Destruction does not add up like damage. Each of the four needs
+    // a pick even when only the Ingot remains.
+    let s = client.steady_control("0")?;
+    s.expect_shows("Darksteel Ingot")?;
+    ensure!(
+        s.at("/interaction/pending/ChooseTargets/options")
+            .as_array()
+            .is_some_and(|o| o.len() == 1)
+    );
+    for remaining in (1..=4).rev() {
+        let next = client.wait_until("the next Scrapper", |s| {
+            asks_for(s, TUKTUK) && !s.flag("/recall/new") && s.control("0").is_some()
+        })?;
+        client.click(row(&next, 0)?)?;
+        // The last trigger sends with its pick. A second click on a
+        // destructive target in the same draft would take the pick back.
+        if remaining > 1 {
+            client.wait_until("the Ingot aimed at", |s| run(s) == (remaining, 1))?;
+            client.press("Space")?;
+            client.wait_until("one Scrapper on the stack", |s| {
+                s.at("/view/seq") != next.at("/view/seq")
+            })?;
+        }
+    }
+    Ok(())
 }
 
 fn hold(client: &Client, down: bool) -> Result<()> {
@@ -191,9 +224,17 @@ fn trigger_run_is_aimed_together_and_remembered() {
         let s = client.settled()?;
         client.click(permanent(&s, "Ornithopter")?)?;
         client.wait_until("aimed again", |s| run(s) == (4, 3))?;
-        // The fourth would only find what is indestructible.
-        client.press("N")?;
-        presses += 1;
+        // The target is required even if destroying it is optional.
+        ensure!(
+            client
+                .screen()?
+                .at("/interaction/pending/ChooseTargets/min")
+                == 1
+        );
+        client.click(permanent(&client.screen()?, "Darksteel Ingot")?)?;
+        client.wait_until("all four aimed", |s| run(s) == (4, 4))?;
+        client.press("Space")?;
+        presses += 2;
 
         // Two bits of the memory's switch: this turn, this game.
         let s = client.wait_for("the first Diabolist", LONG, |s| asks_for(s, HAGRA))?;
@@ -210,20 +251,22 @@ fn trigger_run_is_aimed_together_and_remembered() {
             asks(s, "Priority") && s.at("/view/stack").as_array().is_some_and(|x| x.len() >= 5)
         })?;
         eprintln!("the first time: {presses} presses");
-        ensure!(presses <= 7, "{presses} presses");
+        ensure!(presses == 1 + 4 + 1 + 2, "{presses} presses");
         client.screenshot("learned")?;
 
         // They resolve: the life the preview promised is gone.
         let before = life(&client.screen()?, 1);
         for _ in 0..12 {
-            let s = client.wait_for("priority", LONG, |s| asks(s, "Priority"))?;
+            let s = client.wait_for("priority or an optional effect", LONG, |s| {
+                asks(s, "Priority") || (asks(s, "YesNo") && !s.flag("/recall/new"))
+            })?;
             let stack = s.at("/view/stack").as_array().map_or(0, Vec::len);
             if stack == 0 {
                 break;
             }
-            client.press("Space")?;
+            client.press(if asks(&s, "YesNo") { "Y" } else { "Space" })?;
             client.wait_for("the top resolving", LONG, |s| {
-                s.at("/view/stack").as_array().map_or(0, Vec::len) != stack
+                s.at("/view/stack").as_array().map_or(0, Vec::len) != stack || asks(s, "YesNo")
             })?;
         }
         // Three artifacts and two losses, at five Allies.
@@ -238,7 +281,7 @@ fn trigger_run_is_aimed_together_and_remembered() {
         client.wait_for("the Scrappers again", LONG, |s| {
             asks_for(s, TUKTUK) && s.at("/recall/new") == &json!(false)
         })?;
-        client.press("N")?;
+        aim_at_the_ingot(client)?;
         hold(client, true)?;
         client.wait_for("a remembered answer", LONG, |s| {
             s.at("/recall/answering") == &json!(true)
@@ -276,7 +319,7 @@ fn trigger_run_fits_a_phone() {
         open_a_game(client)?;
         two_allies_enter(client)?;
         client.wait_for("the first Scrapper", LONG, |s| asks_for(s, TUKTUK))?;
-        client.settled()?;
+        client.open_phone_answers()?;
         client.screenshot("scrapper-asked")?;
         for (n, name) in ["Sol Ring", "Mind Stone"].iter().enumerate() {
             client.tap(text(*name))?;
@@ -284,7 +327,23 @@ fn trigger_run_fits_a_phone() {
         }
         client.settled()?;
         client.screenshot("scrapper-two-aimed")?;
-        client.tap(text("Not for the other 2"))?;
+        client.tap(text("Ornithopter"))?;
+        let aimed = client.wait_until("three aimed", |s| run(s) == (4, 3))?;
+        // The narrow tiles elide long names. Find the Ingot by its object.
+        let ingot = aimed
+            .cards_in("table")
+            .find(|c| c.name == "Darksteel Ingot")
+            .context("the Ingot")?;
+        let index = aimed
+            .at("/interaction/pending/ChooseTargets/options")
+            .as_array()
+            .context("the legal targets")?
+            .iter()
+            .position(|id| *id == ingot.object)
+            .context("the Ingot's tile")?;
+        client.tap(row(&aimed, index)?)?;
+        client.wait_until("all four aimed", |s| run(s) == (4, 4))?;
+        client.tap(press("Confirm"))?;
         client.wait_for("the first Diabolist", LONG, |s| asks_for(s, HAGRA))?;
         client.settled()?;
         client.screenshot("diabolist-asked")?;

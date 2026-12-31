@@ -266,7 +266,7 @@ fn the_table_fits_every_desktop_viewport() {
 }
 
 /// Several of the player's own triggers at once ask for their order, in the
-/// real client: the sheet stands, says what each does, and Enter sends it.
+/// real client: the sheet stands, says what each does, and Ctrl+Enter sends it.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
 fn the_order_of_triggers_is_asked_and_enter_sends_the_suggestion() {
@@ -275,25 +275,26 @@ fn the_order_of_triggers_is_asked_and_enter_sends_the_suggestion() {
         "Phyrexian Arena; Copper Tablet; Verdant Force; Thallid",
     );
     e2e::run_with(launch, |client| {
-        client.play_offline()?;
-        client.click(press("Play(PlayHouse)"))?;
-        client.wait_for(
-            "the opening hand",
-            std::time::Duration::from_secs(60),
-            |s| s.in_duel() && s.at_rest() && s.cards_in("hand").next().is_some(),
-        )?;
+        client.play_the_house()?;
         client.press("K")?;
         let sheet = client.wait_for(
             "the order of triggers",
             std::time::Duration::from_secs(30),
-            |s| s.shows("Top resolves first"),
+            |s| {
+                s.at("/interaction/pending/Arrange/prompt") == "TriggerOrder"
+                    && !s.flag("/recall/new")
+                    && s.shows("Order your triggers")
+                    && s.shows("Resolves first")
+            },
         )?;
         sheet.expect_shows("Copper Tablet")?;
         sheet.expect_shows("Verdant Force")?;
         client.press("Enter")?;
         client
-            .wait_until("the sheet gone", |s| !s.shows("Top resolves first"))?
-            .expect_not_shown("Top resolves first")
+            .wait_until("the sheet gone", |s| {
+                s.at("/interaction/pending/Arrange").is_null() && !s.shows("Order your triggers")
+            })?
+            .expect_not_shown("Order your triggers")
     });
 }
 
@@ -311,8 +312,8 @@ fn a_searched_library_names_its_cards_at_every_size() {
     e2e::run_with(launch, |client| {
         client.play_the_house()?;
         client.press("K")?;
-        client.wait_until("Land Tax asks", |s| {
-            !s.at("/interaction/pending/YesNo").is_null()
+        client.wait_until("Land Tax accepts an answer", |s| {
+            !s.at("/interaction/pending/YesNo").is_null() && !s.flag("/recall/new")
         })?;
         client.press("Y")?;
         client.wait_until("the search", |s| {

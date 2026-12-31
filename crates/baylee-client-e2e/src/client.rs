@@ -269,8 +269,28 @@ impl Client {
             .map_or_else(Monitor::from_env, Ok)?
             .resolve()?;
         let port = free_port()?;
+        let home = dir.join("home");
+        let runtime = dir.join("runtime");
+        fs::create_dir_all(&home)?;
+        fs::create_dir_all(&runtime)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700))?;
+        }
         let mut command = Command::new(binary);
+        // A relative Wayland socket belongs to the compositor's runtime
+        // directory. Resolve it before giving this client its own directory.
+        if let (Some(parent), Some(socket)) = (
+            std::env::var_os("XDG_RUNTIME_DIR"),
+            std::env::var_os("WAYLAND_DISPLAY"),
+        ) {
+            command.env("WAYLAND_DISPLAY", Path::new(&parent).join(socket));
+        }
         command
+            .env("HOME", home)
+            .env("XDG_RUNTIME_DIR", runtime)
+            .env("XDG_STATE_HOME", dir.join("state"))
             .env("XDG_CONFIG_HOME", &config)
             .env("XDG_CACHE_HOME", dir.join("cache"))
             .env("XDG_DATA_HOME", dir.join("data"))
@@ -486,7 +506,7 @@ impl Client {
     /// the fold is scrolled to first, the wheel turned over that box as a
     /// player turns it; one that no wheel brings back is refused
     /// ([`Screen::reach`]).
-    fn reach(&self, target: &Target) -> Result<(Screen, Rect)> {
+    pub fn reach(&self, target: &Target) -> Result<(Screen, Rect)> {
         let mut screen = self.screen()?;
         let mut was = None;
         for _ in 0..REACH_TURNS {

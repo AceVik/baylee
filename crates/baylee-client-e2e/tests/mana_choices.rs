@@ -16,6 +16,7 @@ fn launch(board: &str, hand: &str) -> Launch {
     Launch::new()
         .lang("de")
         .viewport(Viewport::FULL_HD)
+        .env("BAYLEE_DEV_SEED", "4242")
         .preference("reduce_motion", true.into())
         .env("BAYLEE_DEV_SEAT_BOARD", board)
         .env("BAYLEE_DEV_SEAT_HAND", hand)
@@ -23,15 +24,13 @@ fn launch(board: &str, hand: &str) -> Launch {
 
 /// Into the player's own first main phase.
 fn to_my_main_phase(client: &Client) -> Result<Screen> {
-    client.play_offline()?;
-    client.click(press("Play(PlayHouse)"))?;
-    client.wait_for("the opening hand", Duration::from_secs(60), |s| {
-        s.in_duel() && s.at_rest() && s.cards_in("hand").next().is_some()
-    })?;
+    client.play_the_house()?;
     client.press("K")?;
     for _ in 0..40 {
         let screen = client.wait_for("a stop of this seat's", Duration::from_secs(180), |s| {
-            s.at_rest() && s.at("/view/awaiting") == s.at("/view/seat")
+            s.at_rest()
+                && !s.at("/interaction/pending/Priority").is_null()
+                && s.at("/view/awaiting") == s.at("/view/seat")
         })?;
         if screen.at("/view/active") == screen.at("/view/seat") && screen.at("/view/step") == "Main"
         {
@@ -114,8 +113,16 @@ fn both_symbols_are_easy_to_hit(client: &mut Client) -> Result<()> {
     for symbol in [0_u8, 1] {
         let (w, h) = size_of(&client.settled()?, symbol)?;
         ensure!(w >= 40.0 && h >= 40.0, "finger, symbol {symbol}: {w} x {h}");
-        for wanted in [0b11 & !(1 << symbol), 0b11] {
-            client.tap(switch(client, symbol)?)?;
+        let at_mana = 0b11 & !(1 << symbol);
+        for (dx, dy, wanted) in [
+            (0., -19., at_mana),
+            (0., 19., 0b11),
+            (-21., 0., at_mana),
+            (21., 0., 0b11),
+        ] {
+            let (x, y) = find(&client.settled()?, &format!("PayLife({symbol})"))
+                .context("the symbol's switch")?;
+            client.tap(at(x + dx, y + dy))?;
             by_life(client, wanted)?;
         }
         if symbol == 0 {

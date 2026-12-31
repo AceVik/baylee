@@ -6,18 +6,7 @@ use std::time::Duration;
 const DESK: Viewport = Viewport::new("desk", 1366, 768);
 
 pub(super) fn album(client: &Client) -> Result<()> {
-    client.play_offline()?;
-    client.devctl().post("seed", &json!({"chat_album":true}))?;
-    client.click(press("Header(Chat)"))?;
-    client.wait_until("encryption", |s| s.control("GotIt").is_some())?;
-    client.click(press("GotIt"))?;
-    client.wait_until("open chat", |s| {
-        s.control("GotIt").is_none() && s.control("Tab(Fixed(Global))").is_some()
-    })?;
-    client.settled()?;
-    client.click(press("Tab(Fixed(Global))"))?;
-    client.settled()?;
-    Ok(())
+    client.open_chat_album()
 }
 
 fn event(client: &Client, name: &str) -> Result<()> {

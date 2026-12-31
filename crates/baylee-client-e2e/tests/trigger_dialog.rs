@@ -46,6 +46,9 @@ fn launch(cards: &[(&str, usize)], hand: &str) -> Launch {
 }
 
 fn point_at_nothing(client: &Client) -> Result<()> {
+    // After a resize the pointer can already be in this corner. Only
+    // real motion takes the highlight back from the keyboard.
+    client.hover(at(32.0, 3.0))?;
     client.hover(at(3.0, 3.0))?;
     client.wait_until("no tooltip and no card", |s| {
         s.at_rest() && s.hovered().is_none() && s.at("/tooltip").is_null()
@@ -192,9 +195,7 @@ fn play_by_finger(client: &Client, card: &str) -> Result<()> {
                 .contains("Priority")
             && s.at("/view/stack").as_array().is_some_and(Vec::is_empty)
     })?;
-    tap("the hand is open", &|s| {
-        drawn(s).is_some_and(|rect| rect.y + rect.h <= s.window().h + 1.0)
-    })?;
+    client.open_phone_hand(card)?;
     tap("the card is chosen", &|s| !s.at("/armed").is_null())?;
     tap("it is on the stack", &|s| {
         let stack = s.at("/view/stack").as_array();
@@ -412,7 +413,7 @@ fn time_runs_out_on_what_is_shown() {
         ("Exploration", 1),
     ];
     let launch = launch(&cards, "0:Plains;0:Plains;0:Plains")
-        .env("BAYLEE_DEV_CLOCK", "14")
+        .env("BAYLEE_DEV_CLOCK", "30")
         .env("BAYLEE_DEV_SEAT_LIFE", "0:4;1:2");
     e2e::run_with(launch, |client| {
         a_duel(client)?;
@@ -428,12 +429,22 @@ fn time_runs_out_on_what_is_shown() {
             screen.expect_shows(says)?;
             picture(client, name)?;
             if name == "zero-offered" {
+                client.steady_control(FOLD)?;
                 client.click(press(FOLD))?;
-                client.wait_until("the bar", |s| s.control(OPEN).is_none())?;
+                client.wait_until("the bar", |s| {
+                    s.flag("/browser/put_aside")
+                        && s.control(OPEN).is_none()
+                        && s.control(FOLD).is_some()
+                })?;
                 picture(client, "zero-offered-folded")?;
-                client.click(press(FOLD))?;
-                std::thread::sleep(Duration::from_secs(16));
-                let screen = client.settled()?;
+                client.press("Escape")?;
+                client.wait_until("the sheet open again", |s| {
+                    !s.flag("/browser/put_aside") && s.control(OPEN).is_some()
+                })?;
+                let screen =
+                    client.wait_for("time up with the order still on show", LONG, |s| {
+                        s.shows("0:00") && s.control(OPEN).is_some()
+                    })?;
                 ensure!(on_the_sheet(&screen) == shown, "it was sent");
                 return Ok(());
             }
@@ -1185,6 +1196,14 @@ fn walked(cards: &[(&str, usize)], sizes: &[Viewport], stride: usize) {
                     if walked % stride != 0 && walked != presses {
                         continue;
                     }
+                    // A key starts the glide. The controls can stand still for
+                    // two frames before the list snaps to the next whole row.
+                    client.wait_until("the highlighted row fully in view", |s| {
+                        let places = rows(s);
+                        let aim = s.at("/interaction/aim").to_string();
+                        whole_rows(s, &places)
+                            .is_ok_and(|shown| shown.iter().any(|row| aim.contains(&row.label)))
+                    })?;
                     let screen = client.settled()?;
                     places = rows(&screen);
                     let on = screen.state().pointer("/interaction/aim");

@@ -3,8 +3,8 @@
 //! interface as a player would (clicks on what is drawn) and returns the
 //! screen it arrives at, at rest.
 use crate::{
-    client::Client,
-    screen::{Screen, at, press, text},
+    client::{Client, Key},
+    screen::{Screen, Target, at, press},
 };
 use anyhow::Result;
 use std::time::Duration;
@@ -18,10 +18,81 @@ const BELL: &str = "Play(House)";
 const HOUSE: &str = "Play(PlayHouse)";
 
 impl Client {
+    /// Tap the visible head of a card and wait for the hand to rise.
+    pub fn open_phone_hand(&self, name: &str) -> Result<()> {
+        let screen = self.settled()?;
+        // A press target is clipped to the window. Read the whole card
+        // to tell whether the hand has risen, even with two copies.
+        let card = screen
+            .cards_in("hand")
+            .find(|c| c.name == name)
+            .ok_or_else(|| anyhow::anyhow!("{name} missing from the hand"))?;
+        if card.rect.bottom() > screen.window().h + 1.0 {
+            self.tap(at(card.rect.centre().0, card.rect.y + 12.0))?;
+            self.wait_until("the open hand", |s| {
+                s.cards_in("hand")
+                    .any(|c| c.object == card.object && c.rect.bottom() <= s.window().h + 1.0)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Expand the phone's question bar when it hides the answer rows.
+    pub fn open_phone_answers(&self) -> Result<()> {
+        let screen = self.wait_until("the question or its bar", |s| {
+            s.control("0").is_some() || s.control("FoldDecision").is_some()
+        })?;
+        if screen.control("0").is_none() {
+            self.tap(press("FoldDecision"))?;
+        }
+        self.steady_control("0")?;
+        Ok(())
+    }
+
+    /// Use the device the window has been laid out for.
+    pub fn activate(&self, target: Target) -> Result<()> {
+        if self.screen()?.at("/hands/layout") == "touch" {
+            self.tap(target)
+        } else {
+            self.click(target)
+        }
+    }
+
+    /// From the offline tables to the seeded chat's public conversation.
+    pub fn open_chat_album(&self) -> Result<()> {
+        self.play_offline()?;
+        self.devctl()
+            .post("seed", &serde_json::json!({"chat_album":true}))?;
+        for action in ["Header(Chat)", "GotIt", "Tab(Fixed(Global))"] {
+            self.steady_control(action)?;
+            self.activate(press(action))?;
+        }
+        self.settled()?;
+        Ok(())
+    }
+
+    /// Send the zone window's answer, keeping the suggested order.
+    pub fn send_zone_answer(&self) -> Result<()> {
+        let enter = Key::named("Enter");
+        self.press(if cfg!(target_os = "macos") {
+            enter.command()
+        } else {
+            enter.ctrl()
+        })
+    }
+
+    /// Stop on arrival so a notice or gift can be answered before navigating.
+    pub fn enter_offline_lobby(&self) -> Result<Screen> {
+        self.steady_control("Front(PlayOffline)")?;
+        self.activate(press("Front(PlayOffline)"))?;
+        self.wait_until("the offline lobby", |s| {
+            s.flag("/account/offline") && s.at_rest()
+        })
+    }
+
     /// From the front door to the offline tables: no account, no gateway.
     pub fn play_offline(&self) -> Result<Screen> {
-        self.click(press("Front(PlayOffline)"))?;
-        self.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
+        self.enter_offline_lobby()?;
         self.open_the_tables()
     }
 
@@ -53,13 +124,13 @@ impl Client {
         if let Some(play) = lobby.control(HOME_PLAY) {
             // Its cards and its plate are two rectangles of one press.
             let (x, y) = play.rect.centre();
-            self.click(at(x, y))?;
+            self.activate(at(x, y))?;
         }
         let step = self.wait_until("Play's step", |s| {
             there(s) || (s.at_rest() && s.control(BELL).is_some())
         })?;
         if !there(&step) {
-            self.click(press(BELL))?;
+            self.activate(press(BELL))?;
             self.wait_until("the house's page", there)?;
         }
         self.settled()
@@ -76,12 +147,12 @@ impl Client {
     /// house has a page of its own, behind its bell.
     pub fn sit_down_with_the_house(&self) -> Result<Screen> {
         if self.screen()?.control(BELL).is_some() {
-            self.click(press(BELL))?;
+            self.activate(press(BELL))?;
             self.wait_until("the house's page", |s| {
                 s.at_rest() && s.control(HOUSE).is_some()
             })?;
         }
-        self.click(press(HOUSE))?;
+        self.activate(press(HOUSE))?;
         self.wait_for(
             "the house game's first view",
             Duration::from_secs(60),
@@ -104,16 +175,16 @@ impl Client {
             self.play_the_house()?;
         } else {
             self.play_offline()?;
-            self.click(press("Play(CreateTable)"))?;
-            self.click(press(format!("Play(Players({seats}))")))?;
+            self.activate(press("Play(CreateTable)"))?;
+            self.activate(press(format!("Play(Players({seats}))")))?;
             if let Some(life) = life {
                 self.click(press("Play(Details)"))?;
                 self.click(press(format!("Play(LifePreset({life}))")))?;
             }
-            self.click(press("Play(Open)"))?;
+            self.activate(press("Play(Open)"))?;
             let last = format!("Room(Inspect({}))", seats - 1);
             self.wait_until("all requested chairs", |s| s.control(&last).is_some())?;
-            self.click(press("Room(StartRoom(0))"))?;
+            self.activate(press("Room(StartRoom(0))"))?;
             self.wait_for("the opening hand", Duration::from_secs(120), |s| {
                 s.in_duel() && s.at_rest() && s.control("Keep").is_some()
             })?;
@@ -136,11 +207,12 @@ impl Client {
 
     /// Open the English game menu and stop before the irreversible click.
     pub fn arm_concession(&self) -> Result<()> {
-        self.click(text("\u{f0c9}"))?;
+        self.click(press("ToggleGameMenu"))?;
         self.wait_until("game menu", |s| s.shows("Concede"))?;
         self.settled()?;
-        self.click(text("Concede"))?;
+        self.click(press("Concede"))?;
         self.wait_until("confirm", |s| s.shows("Concede? Press again"))?;
+        self.steady_control("Concede")?;
         Ok(())
     }
 
@@ -152,7 +224,7 @@ impl Client {
         let over = |s: &Screen| s.control("End(Leave)").is_some();
         for _ in 0..3 {
             if self.screen()?.shows("Concede? Press again") {
-                self.click(text("Concede? Press again"))?;
+                self.click(press("Concede"))?;
             }
             if self
                 .wait_for("the result", Duration::from_secs(8), over)

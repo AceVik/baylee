@@ -6,22 +6,36 @@ fn assistant_handover(client: &mut Client) -> Result<()> {
         "shell",
         &serde_json::json!({"hosted_room":"true","deck_sample":"pool"}),
     )?;
+    client.steady_control("Room(Preset(Host))")?;
     client.click(press("Room(Preset(Host))"))?;
+    client.steady_control("Room(Assist(Example(2)))")?;
     let assistant = client.settled()?;
     assistant.expect_layout_ok()?;
-    assistant.expect_shows("Nur Gastgeber")?;
+    assistant.expect_shows("Sag, was sich am Tisch ändern soll")?;
     assistant.expect_shows("Tischassistent")?;
-    client.click(press("Room(Preset(Example(2)))"))?;
-    client
-        .settled()?
-        .expect_shows("Tausche nur die Startaufstellungen")?;
-    client.click(press("Room(Preset(Example(0)))"))?;
+    client.click(press("Room(Assist(Example(2)))"))?;
+    client.wait_until("the shorter game proposal", |s| {
+        s.shows("Beginnt mit 30 Leben") && s.control("Room(Assist(Refuse))").is_some()
+    })?;
+    client.click(press("Room(Assist(Refuse))"))?;
+    client.click(press("Room(Assist(Example(0)))"))?;
     let teams = client.settled()?;
     teams.expect_layout_ok()?;
-    teams.expect_shows("2 vs 2")?;
-    teams.expect_shows("P1 + P3")?;
-    teams.expect_shows("P2 + P4")?;
-    teams.expect_shows("Jetzt ausführen")?;
+    teams.expect_shows("Bilde zwei Teams, abwechselnd gesetzt")?;
+    for (seat, team) in [
+        ("Laurel", 1),
+        ("Mistral", 2),
+        ("Platz 3", 1),
+        ("Platz 4", 2),
+    ] {
+        ensure!(
+            teams
+                .texts()
+                .any(|line| line.contains(seat) && line.contains(&format!("→ Team {team}"))),
+            "missing team {team} for {seat}"
+        );
+    }
+    teams.expect_shows("4 Änderungen annehmen")?;
     client.screenshot("room-assistant")?;
     client
         .devctl()
@@ -29,14 +43,12 @@ fn assistant_handover(client: &mut Client) -> Result<()> {
     let guest = client.settled()?;
     guest.expect_layout_ok()?;
     for word in [
-        "Nur Gastgeber",
+        "Sag, was sich am Tisch ändern soll",
         "Tischassistent",
         "KI fragen",
-        "Tausche nur die Startaufstellungen",
-        "Teile alle Plätze",
-        "P1 + P3",
-        "KI-Assistent",
-        "Jetzt ausführen",
+        "Beginnt mit 30 Leben",
+        "Bilde zwei Teams",
+        "Änderungen annehmen",
     ] {
         guest.expect_not_shown(word)?;
     }
@@ -45,7 +57,8 @@ fn assistant_handover(client: &mut Client) -> Result<()> {
         "Room(Preset(Open(None)))",
         "Shared(Focus(RoomAssist))",
         "Room(Preset(Send))",
-        "Room(Preset(Confirm))",
+        "Room(Assist(Accept))",
+        "Room(Assist(Example(0)))",
     ] {
         anyhow::ensure!(guest.control(key).is_none(), "guest retains {key}");
     }
@@ -182,7 +195,11 @@ fn room_deck_warnings_name_the_hosts_cards_to_a_guest() {
         let room = client.settled()?;
         room.expect_layout_ok()?;
         room.expect_shows("Deckwarnungen")?;
-        room.expect_shows("Dornengarten · Commander · Nicht legal")?;
+        client.click(press("Room(DeckReasons(1))"))?;
+        let room = client.wait_until("the host's deck report", |s| {
+            s.shows("Dornengarten · Commander")
+                && s.shows("Ein Deck, das gegen die Regeln verstößt")
+        })?;
         room.expect_shows("Black Lotus ist in Commander gebannt.")?;
         room.expect_shows("Sol Ring: 2 Kopien, höchstens 1 erlaubt.")?;
         client.screenshot("room-deck-warnings")?;
@@ -305,8 +322,13 @@ fn table_value_editors_align_and_confirm_without_opening_a_room() {
             (c.x - a.x).abs() <= 1. && (c.w - a.w).abs() <= 1.,
             "number fields should share a column: {a:?}, {c:?}"
         );
+        // The German mulligan caption takes two lines. Measure the gaps
+        // between the complete rows, including their captions.
+        let mulligans = screen.locate(&text("Freie Mulligans"))?;
+        let first = b.y - a.bottom();
+        let second = c.y - b.bottom().max(mulligans.bottom());
         anyhow::ensure!(
-            a.y < b.y && b.y < c.y && ((b.y - a.y) - (c.y - b.y)).abs() <= 6.,
+            first > 0. && second > 0. && (first - second).abs() <= 1.,
             "number rows should be evenly spaced: {a:?}, {b:?}, {c:?}"
         );
         for (field, entry) in [(clock, "77"), (life.clone(), "1000")] {

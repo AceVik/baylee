@@ -4,7 +4,7 @@
 //!
 //! Each test leaves the table's pictures and, beside each, the shelf cut out
 //! of it at 1:1 (`…-shelf.png`), for whoever judges its look.
-use std::{path::Path, process::Command, thread::sleep, time::Duration};
+use std::{path::Path, thread::sleep, time::Duration};
 
 use anyhow::Context;
 use baylee_client_e2e::prelude::*;
@@ -21,7 +21,6 @@ const SIZES: [Viewport; 4] = [
 const TURNS: &str = "ShelfSwitch(SkipOpponentTurns)";
 const STACK: &str = "ShelfSwitch(PassStack)";
 /// The longest the house takes for its turn.
-#[cfg(unix)]
 const WHOLE_TURN: Duration = Duration::from_secs(120);
 const BURGER: &str = "ToggleGameMenu";
 
@@ -224,25 +223,21 @@ fn to_my_main_phase(client: &Client) -> Result<()> {
     bail!("the player's own main phase never came")
 }
 
-/// Holds the engine of this test's own client, or lets it go on. Nobody is
-/// asked while it stands, for as long as the pictures take.
-#[cfg(unix)]
+/// Hold the next waiting view without interrupting the local engine.
 fn hold(client: &Client, held: bool) -> Result<()> {
-    let client = client.pid().context("no client")?.to_string();
-    let signal = if held { "-STOP" } else { "-CONT" };
-    let status = Command::new("pkill")
-        .args([signal, "-P", &client, "-f", "baylee-engine-local"])
-        .status()?;
-    ensure!(status.success(), "no engine of this client's");
+    let response = client
+        .devctl()
+        .post("seed", &json!({"hold_house_turn":held}))?;
+    ensure!(response.get("error").is_none(), "{response}");
     Ok(())
 }
 
 /// Passes into the house's turn, which asks this seat nothing with both orders
-/// on, and holds the engine there.
-#[cfg(unix)]
+/// on, and holds that view.
 fn until_nobody_asks(client: &Client) -> Result<()> {
     let mine = |s: &Screen, field: &str| s.at(field) == s.at("/view/seat");
     set(client, [true, true])?;
+    hold(client, true)?;
     for _ in 0..40 {
         let screen = client.wait_for("a stop or the house's turn", WHOLE_TURN, |s| {
             mine(s, "/view/awaiting") || !mine(s, "/view/active")
@@ -253,16 +248,13 @@ fn until_nobody_asks(client: &Client) -> Result<()> {
             } else {
                 client.press("Space")?;
             }
-            sleep(Duration::from_millis(60));
+            client.wait_until("the next question or view", |s| {
+                s.at("/view/seq") != screen.at("/view/seq")
+            })?;
             continue;
         }
-        hold(client, true)?;
-        sleep(Duration::from_millis(400));
-        let screen = client.screen()?;
-        if !mine(&screen, "/view/awaiting") && screen.at("/interaction/pending").is_null() {
-            return Ok(());
-        }
-        hold(client, false)?;
+        ensure!(screen.at("/phase") == "Playing" && screen.at("/interaction/pending").is_null());
+        return Ok(());
     }
     bail!("this seat was asked at every look")
 }
@@ -327,7 +319,6 @@ fn the_shelf_of_a_duel() {
     });
 }
 
-#[cfg(unix)]
 #[test]
 #[ignore = "opens a client window: cargo dev e2e table_shelf"]
 fn the_shelf_while_nobody_is_asked() {
@@ -336,8 +327,13 @@ fn the_shelf_while_nobody_is_asked() {
         to_my_main_phase(client)?;
         until_nobody_asks(client)?;
         let shown = every_state(client, "waiting");
+        let held = client.screen()?;
         hold(client, false)?;
-        shown
+        shown?;
+        client.wait_until("play resumes", |s| {
+            s.at("/view/seq") != held.at("/view/seq")
+        })?;
+        Ok(())
     });
 }
 

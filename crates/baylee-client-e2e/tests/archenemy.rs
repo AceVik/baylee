@@ -13,8 +13,8 @@ fn archenemy() {
         client.play_offline()?;
         client.click(press("Play(CreateTable)"))?;
         client.click(press("Play(Players(4))"))?;
-        client.click(press("Play(Archenemy(Toggle, true))"))?;
-        client.click(press("Play(Archenemy(Seat, false))"))?;
+        client.click(press("Play(Kind(Archenemy))"))?;
+        client.click(press("Play(Answer(Boss, 3))"))?;
         client.settled()?;
         client.screenshot("settings")?;
         client.click(press("Play(Open)"))?;
@@ -32,8 +32,11 @@ fn archenemy() {
                 && !s.flag("/arrangement/moving")
                 && s.control("Keep").is_none()
         })?;
-        for _ in 0..16 {
-            let s = client.settled()?;
+        for _ in 0..32 {
+            let s = client.wait_until("our turn or a decision", |s| {
+                s.at("/view/active") == s.at("/view/seat")
+                    || !s.at("/interaction/pending").is_null()
+            })?;
             if s.at("/view/active") == s.at("/view/seat") {
                 break;
             }
@@ -45,7 +48,9 @@ fn archenemy() {
             } else {
                 client.press(Key::named("Tab").shift())?;
             }
-            std::thread::sleep(Duration::from_millis(650));
+            client.wait_until("the next step of the Archenemy's turn", |next| {
+                next.at("/view/seq") != s.at("/view/seq")
+            })?;
         }
         let table = client.settled()?;
         anyhow::ensure!(

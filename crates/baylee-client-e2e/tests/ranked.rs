@@ -26,8 +26,7 @@ fn ranked_result_separates_player_and_deck_notices() {
         .env("BAYLEE_E2E_RANKED_RESULT", "1");
     e2e::run_with(launch, |client| {
         client.play_local_table(2)?;
-        client.arm_concession()?;
-        client.click(text("Concede? Press again"))?;
+        client.concede()?;
         client.hover(at(80., 100.))?;
         let result = client.wait_until("both confirmed ratings on the verdict", |s| {
             s.at("/phase") == "Finished"
@@ -43,7 +42,7 @@ fn ranked_result_separates_player_and_deck_notices() {
             ["Gold I", "Gold II"],
             2450,
         )?;
-        client.click(text("Back to the lobby"))?;
+        client.click(press("End(Leave)"))?;
         let lobby = client.wait_until("only the deck change in the lobby", |s| {
             s.at("/phase") == "Closed" && s.shows("League demotion")
         })?;
@@ -196,6 +195,10 @@ fn respond(mut stream: TcpStream, result: bool, own_profile: bool) -> std::io::R
             .map(|division| gold_row(division, result))
             .collect();
         json!({"board":{"season":current,"entries":entries,"next":null}})
+    } else if request.pointer("/request/profile/target/handle") == Some(&json!("Juniper#1000")) {
+        let player = gold_row(1, false);
+        json!({"profile":{"season":current,"account":player["account"],"name":"Juniper",
+            "tag":4096,"formats":[player["standing"]],"awards":[]}})
     } else if request.pointer("/request/profile/target/handle") == Some(&json!("Mistral-01#0001")) {
         let player = standing(
             &json!({"format":"standard","track":"player","league":"champion","division":null}),
@@ -270,6 +273,58 @@ fn respond(mut stream: TcpStream, result: bool, own_profile: bool) -> std::io::R
         bytes.len()
     )?;
     stream.write_all(&bytes)
+}
+
+fn author_book(size: Viewport) {
+    let fixture = PublicLadder::new();
+    let launch = Launch::new()
+        .viewport(size)
+        .env("BAYLEE_CENTRAL_DEV_ENDPOINT", &fixture.origin);
+    e2e::run_with(launch, |client| {
+        if size == Viewport::PHONE {
+            client.devctl().post("shell", &json!({"input":"touch"}))?;
+        }
+        client.open_chat_album()?;
+        let chat = client.wait_until("Juniper spoke", |s| {
+            s.control("Author(Juniper#1000)").is_some()
+        })?;
+        let author = chat
+            .controls()
+            .iter()
+            .rev()
+            .find(|c| c.press == "Author(Juniper#1000)" && chat.window().contains(&c.rect, 0.))
+            .ok_or_else(|| anyhow::anyhow!("no visible author"))?;
+        let (x, y) = author.rect.centre();
+        let book = "Book(Juniper#1000)";
+        client.hover(at(x, y))?;
+        client.steady_control(book)?;
+        client.screenshot("author-card")?;
+        // The card opened by a pointer keeps that pointer until the link
+        // is pressed, including in the compact layout.
+        client.click(press(book))?;
+        let is_book = |s: &Screen| {
+            s.shows("Juniper")
+                && s.shows("THIS SEASON")
+                && s.shows("IN NUMBERS")
+                && s.shows("1,800")
+                && s.shows("650")
+        };
+        client.wait_until("the author's public book", is_book)?;
+        client.screenshot("author-book")?;
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn chat_author_card_opens_the_book_at_a_desk() {
+    author_book(Viewport::new("desk", 1366, 768));
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn chat_author_card_opens_the_book_on_a_phone() {
+    author_book(Viewport::PHONE);
 }
 
 fn standing(query: &Value, n: u8) -> Value {
@@ -744,9 +799,10 @@ fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
             2760,
         )?;
         client.click(press("Ranked(Back)"))?;
-        client.wait_until("Play again, the tile saying the result", |s| {
-            s.shows("Abendrunde") && s.control("Ranked(Open)").is_some()
+        client.wait_until("Ranked back on the home table", |s| {
+            s.at_rest() && s.control("Ranked(Open)").is_some()
         })?;
+        client.open_the_tables()?.expect_shows("Abendrunde")?;
         Ok(())
     });
 }
