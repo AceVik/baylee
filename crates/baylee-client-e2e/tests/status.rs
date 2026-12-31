@@ -153,7 +153,6 @@ fn gateway_activity_cache_limit_and_hover() {
         let images = "Header(CardFill)";
         client.wait_until("signed-in lobby", |s| {
             s.control(gateway).is_some()
-                && s.control(images).is_some()
                 && s.at_rest()
                 && !s.flag("/account/entrance_active")
                 && !s.flag("/account/journey_active")
@@ -166,6 +165,20 @@ fn gateway_activity_cache_limit_and_hover() {
         client.screenshot("gateway")?;
         client.press("Escape")?;
         client.wait_until("gateway details closed", |s| !s.shows("Wartende Tische"))?;
+        // The deck editor shows the image download beside its tools.
+        client
+            .devctl()
+            .post("shell", &json!({"deck_sample":"pool"}))?;
+        client.click(press("Header(Nav(1))"))?;
+        client.steady_control("Decks(NewDeck)")?;
+        client.press("n")?;
+        client.wait_until("deck pool ready", |s| {
+            s.at("/account/builder/results")
+                .as_u64()
+                .is_some_and(|n| n > 0)
+                && s.at_rest()
+        })?;
+        client.steady_control(images)?;
         client.hover(press(images))?;
         client.wait_until("compact download status", |s| {
             s.shows("In der Warteschlange")

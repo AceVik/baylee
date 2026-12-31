@@ -159,6 +159,76 @@ macro_rules! showcase {
     };
 }
 
+/// Only delivery of the social frame is staged. The seat belongs to a
+/// second real guest on this test's private stack.
+fn invitation(size: Viewport, name: &str) {
+    let Some(stack) = Stack::find() else { return };
+    let origin = format!("http://127.0.0.1:{}", stack.0);
+    let launch = baylee_client_e2e::stack::launch(&origin).viewport(size);
+    e2e::run_with(launch, |client| {
+        let host = Guest::new(stack, "Holly", showcase!("ring-lyra"), "freeform")?;
+        let id = host.opens(name, 2, "")?;
+        if size == Viewport::PHONE {
+            client.devctl().post("shell", &json!({"input":"touch"}))?;
+        }
+        client.enter_as_a_guest("Willow")?;
+        client.wait_until("the waiting table", |s| s.shows(name))?;
+        let reply = client.devctl().post(
+            "seed",
+            &json!({
+                "friends":1, "table_invitation":id
+            }),
+        )?;
+        ensure!(reply["error"].is_null(), "{reply}");
+        let join = |s: &Screen| {
+            s.controls()
+                .iter()
+                .find(|c| c.press.starts_with("Button(") && c.press.ends_with(", 0)"))
+                .map(|c| c.press.clone())
+        };
+        if size == Viewport::PHONE {
+            // The compact notice opens the drawer. Accept this invitation
+            // there, even if a different contact also has a request.
+            let notice = client.wait_until("the compact invitation", |s| {
+                s.at("/chat/invites/0/game") == id.as_str()
+                    && s.controls().iter().any(|c| c.press.starts_with("Open("))
+            })?;
+            let invite = notice
+                .at("/chat/invites/0/id")
+                .as_str()
+                .context("invitation id")?;
+            client.tap(press_prefix("Open("))?;
+            let accept = format!("AnswerInvite({invite:?}, true)");
+            client.steady_control(&accept)?;
+            client.tap(press(accept))?;
+        } else {
+            let notice = client.wait_until("the invitation and its Join button", |s| {
+                s.at("/chat/invites/0/game") == id.as_str() && join(s).is_some()
+            })?;
+            client.click(press(join(&notice).context("Join")?))?;
+        }
+        client.wait_until("both guests seated and the invitation gone", |s| {
+            s.shows(name)
+                && s.control("Room(Ready(0, true))").is_some()
+                && s.at("/chat/invites").as_array().is_some_and(Vec::is_empty)
+        })?;
+        client.screenshot("accepted")?;
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "opens a client window against a private stack: cargo dev e2e"]
+fn table_invitation_from_a_notice_at_a_desk() {
+    invitation(Viewport::new("desk", 1366, 768), "Birch");
+}
+
+#[test]
+#[ignore = "opens a client window against a private stack: cargo dev e2e"]
+fn table_invitation_from_a_notice_on_a_phone() {
+    invitation(Viewport::PHONE, "Alder");
+}
+
 /// Three tables with people at them: one with a single chair left, where one
 /// deck is not what it says it is, so its chair carries the warning. The
 /// others play freely: a stack without a card catalog would warn of every

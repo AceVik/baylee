@@ -2,12 +2,13 @@
 //! and the code, and a game both sit at. A client under test keeps its party
 //! on 127.0.0.1, so nothing here reaches a network.
 use baylee_client_e2e::prelude::*;
-use std::time::Duration;
+use std::{sync::Mutex, time::Duration};
 
 const LONG: Duration = Duration::from_secs(90);
 
-/// A small window without motion: the warning at a chair's deck breathes, so
-/// a room that shows one never comes to rest.
+// Both hosts advertise on the same loopback port, even under --jobs.
+static PARTY: Mutex<()> = Mutex::new(());
+
 fn still() -> Launch {
     let small = Launch::new().viewport(Viewport::LAPTOP);
     small.preference("reduce_motion", true.into())
@@ -88,6 +89,9 @@ fn come_in(guest: &mut Client, code: &str) -> Result<()> {
 #[test]
 #[ignore = "opens two client windows: cargo dev e2e"]
 fn lan_party_with_a_host_and_a_guest_is_played() {
+    let _party = PARTY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let guest = still().lang("de");
     e2e::run_with(still(), |host| {
         let code = open_a_party(host)?;
@@ -137,6 +141,9 @@ fn lan_party_with_a_host_and_a_guest_is_played() {
 #[test]
 #[ignore = "opens two client windows: cargo dev e2e"]
 fn lan_party_tells_a_guest_when_the_host_is_gone() {
+    let _party = PARTY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     e2e::run_with(still(), |guest| {
         let mut host = guest.beside("host", &still())?;
         let code = open_a_party(&mut host)?;

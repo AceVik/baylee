@@ -310,7 +310,7 @@ fn spawn_box(commands: &mut Commands, d: &Drawing<'_>, folded: bool) -> Entity {
     field
 }
 
-/// The words in the box, in the room its two buttons leave: a long hint ends
+/// The words in the box, in the room its buttons leave: a long hint ends
 /// in an ellipsis, and of a long filter being typed the end is seen, where
 /// the caret is.
 fn spawn_words(commands: &mut Commands, words: &[Entity], typing: bool) -> Entity {
@@ -353,10 +353,28 @@ fn spawn_words(commands: &mut Commands, words: &[Entity], typing: bool) -> Entit
         .id()
 }
 
-/// What stands at the box's end: its help, and the builder of filters.
-fn spawn_tools(commands: &mut Commands, d: &Drawing<'_>) -> [Entity; 2] {
-    // Both stand in the box, because both are about what it holds, and stay
-    // lit while what they open is open.
+/// What stands at the box's end: its help, and the builder of filters. Beside
+/// a page of figures the box has room for one of them a finger can hit: the
+/// builder, or the help while it is open, so that it can be shut there.
+fn spawn_tools(commands: &mut Commands, d: &Drawing<'_>) -> Vec<Entity> {
+    let one =
+        FINGER.get().side > 0.0 && d.frame().list < NAMED && d.look.dock != Some(Dock::Bottom);
+    match (one, d.look.syntax_open) {
+        (false, _) => vec![spawn_help(commands, d), spawn_gear(commands, d)],
+        (true, true) => vec![spawn_help(commands, d)],
+        (true, false) => {
+            let gear = spawn_gear(commands, d);
+            commands
+                .entity(gear)
+                .entry::<Node>()
+                .and_modify(|mut node| node.margin = UiRect::left(Val::Auto));
+            vec![gear]
+        }
+    }
+}
+
+/// The help on how to write a filter, lit while it is open.
+fn spawn_help(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
     let help = spawn_in_box(
         commands,
         d.fonts,
@@ -373,6 +391,11 @@ fn spawn_tools(commands: &mut Commands, d: &Drawing<'_>) -> [Entity; 2] {
         .entry::<Node>()
         // At the far end, so that typing never walks them along.
         .and_modify(|mut node| node.margin = UiRect::left(Val::Auto));
+    help
+}
+
+/// The builder of filters, lit while it is open, with how many are on.
+fn spawn_gear(commands: &mut Commands, d: &Drawing<'_>) -> Entity {
     let gear = spawn_in_box(
         commands,
         d.fonts,
@@ -393,7 +416,7 @@ fn spawn_tools(commands: &mut Commands, d: &Drawing<'_>) -> [Entity; 2] {
         });
         commands.entity(gear).add_child(badge);
     }
-    [help, gear]
+    gear
 }
 
 /// A small button inside the search box.

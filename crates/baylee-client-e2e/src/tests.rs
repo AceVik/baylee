@@ -21,6 +21,63 @@ fn screen(recorded: &str) -> Screen {
 }
 
 #[test]
+fn a_large_tile_does_not_claim_the_gap_above_a_phone_button() {
+    let window = Rect::new(0., 0., 844., 390.);
+    let back = Rect::new(125., 302., 123., 36.);
+    let tile = Rect::new(184., 242., 154., 55.);
+    assert_eq!(back.touched(&[tile], window), (123., 44.));
+    let neighbour = Rect::new(184., 261., 154., 36.);
+    assert_eq!(back.touched(&[neighbour], window), (123., 42.5));
+}
+
+#[test]
+fn only_the_deck_warning_can_pulse_while_a_room_is_still() {
+    let room = |alpha: f32, other: f32, x: u32| {
+        Screen::new(
+            json!({
+                "lobby_controls": [{"press":"Room(DeckReasons(1))","at_x":15,"at_y":15,"w":30,"h":30}],
+                "shell_nodes": [
+                    {"t":"\u{f071}", "x":x, "y":5, "w":20, "h":20, "alpha":alpha},
+                    {"t":"\u{f071}", "x":50, "y":5, "w":20, "h":20, "alpha":other}
+                ]
+            }),
+            (1280., 720.),
+        )
+    };
+    let still = room(1., 1., 5).fingerprint();
+    assert_eq!(still, room(0.6, 1., 5).fingerprint());
+    assert_ne!(still, room(1., 0.6, 5).fingerprint());
+    assert_ne!(still, room(1., 1., 6).fingerprint());
+}
+
+#[test]
+fn a_seats_warning_must_stay_on_its_own_edge() {
+    let overlaps = |seat: u8, x: u32| {
+        let room = Screen::new(
+            json!({
+                "lobby_controls": [
+                    {"press":"Room(RoomDeckPicker(1))","at_x":120,"at_y":40,"w":200,"h":40},
+                    {"press":format!("Room(DeckReasons({seat}))"),"at_x":x+15,"at_y":40,"w":30,"h":40}
+                ],
+                "shell_nodes": [
+                    {"i":true,"x":20,"y":20,"w":200,"h":40},
+                    {"i":true,"x":x,"y":20,"w":30,"h":40}
+                ]
+            }),
+            (1280., 720.),
+        );
+        room.layout()
+            .issues(&room)
+            .iter()
+            .any(|issue| matches!(issue, Issue::Overlap { .. }))
+    };
+    assert!(!overlaps(1, 20));
+    assert!(overlaps(2, 20));
+    assert!(overlaps(1, 105));
+    assert!(overlaps(1, 10));
+}
+
+#[test]
 fn controls_are_not_ready_under_the_arrival_cover_or_login_portal() {
     let at_rest = |destination: &str, entering: bool| {
         Screen::new(

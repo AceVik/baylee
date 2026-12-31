@@ -25,6 +25,8 @@ const STILL: Duration = Duration::from_secs(60);
 const KEYS_FOR_ONE_QUESTION: u32 = 90;
 /// Between two readings while another player thinks.
 const LOOK: Duration = Duration::from_millis(120);
+/// In the zone window plain Enter takes the row under the ring.
+const SEND: &str = "Ctrl+Enter";
 
 /// What a game came to.
 #[derive(Clone, Debug, Default)]
@@ -50,6 +52,22 @@ struct Standing {
     mark: String,
     keys: u32,
     walked: BTreeSet<u64>,
+    turn: u64,
+    tried: Option<u64>,
+    unpaid: BTreeSet<u64>,
+}
+
+impl Standing {
+    fn begin_question(&mut self, mark: &str, turn: u64) {
+        mark.clone_into(&mut self.mark);
+        self.keys = 0;
+        self.walked.clear();
+        if self.turn != turn {
+            self.turn = turn;
+            self.tried = None;
+            self.unpaid.clear();
+        }
+    }
 }
 
 /// The kind of question that stands for this seat (`Priority`,
@@ -122,6 +140,35 @@ fn walk_to_a_card(screen: &Screen, of: &Value, standing: &mut Standing) -> &'sta
 fn next_key(screen: &Screen, kind: &str, of: &Value, standing: &mut Standing) -> &'static str {
     let turn = standing.keys as usize;
     let open = |field: &str| !screen.at(field).is_null();
+    if screen.flag("/browser/put_aside") {
+        return "Escape";
+    }
+    if screen.flag("/browser/open") && screen.flag("/browser/for_choice") {
+        // The trigger sheet replaces the zone controls with its own.
+        if screen.at("/interaction/pending/Arrange/prompt") == "TriggerOrder" {
+            return "Enter";
+        }
+        let wanted = count(&of["min"]).max(count(&of["count"])).max(1);
+        if kind == "Arrange" || picked(screen) >= wanted {
+            return SEND;
+        }
+        // Letters go to the filter. Walk to another row after each pick.
+        return if screen.flag("/browser/typing") || turn % 2 == 1 {
+            "ArrowDown"
+        } else {
+            "Enter"
+        };
+    }
+    if screen.at("/pay/open").as_u64().is_some_and(|open| open > 0)
+        && (open("/armed") || open("/view/casting"))
+    {
+        // Choosing X can make a legal cast unaffordable. Cancelling gives
+        // priority back at a new sequence number with the very same hand.
+        if let Some(card) = standing.tried.take() {
+            standing.unpaid.insert(card);
+        }
+        return "Escape";
+    }
     // A cast in progress asks through its own sheets first.
     if open("/armed") || open("/ability_menu") || open("/cast_menu") || open("/mode_sheet") {
         return match turn % 12 {
@@ -193,19 +240,20 @@ fn play_or_pass(screen: &Screen, of: &Value, standing: &mut Standing) -> &'stati
         .at("/view/phase")
         .as_str()
         .is_some_and(|phase| phase.contains("Main"));
-    let offered = ["lands", "castable"]
+    let offered: BTreeSet<_> = ["lands", "castable"]
         .iter()
-        .any(|kind| of["legal"][kind].as_array().is_some_and(|l| !l.is_empty()));
-    if (count(screen.at("/reachable")) == 0 && !offered)
+        .filter_map(|kind| of["legal"][kind].as_array())
+        .flatten()
+        .filter_map(Value::as_u64)
+        .collect();
+    if (count(screen.at("/reachable")) == 0 && offered.is_subset(&standing.unpaid))
         || !(mine && main)
         || standing.walked.len() >= hand.len()
         || standing.keys > 60
     {
-        // At a table of several, most turns of the others are slept through,
-        // as people do.
-        let others = screen.at("/view/seats").as_array().map_or(0, Vec::len) > 2 && !mine;
+        // Yield through most opposing turns. Play every fifth one by hand.
         let turn = screen.at("/view/turn").as_u64().unwrap_or(0);
-        if others && standing.keys == 0 && !turn.is_multiple_of(5) {
+        if !mine && standing.keys == 0 && !turn.is_multiple_of(5) {
             return SKIP;
         }
         // A cost out of reach (an echo, a tax) is paid by no key: say no, and
@@ -213,7 +261,13 @@ fn play_or_pass(screen: &Screen, of: &Value, standing: &mut Standing) -> &'stati
         return if standing.keys % 6 >= 4 { "N" } else { "Space" };
     }
     match screen.hovered() {
-        Some(card) if hand.contains(&card) && standing.walked.insert(card) => "Enter",
+        Some(card) if hand.contains(&card) && standing.walked.insert(card) => {
+            if standing.unpaid.contains(&card) {
+                return "D";
+            }
+            standing.tried = Some(card);
+            "Enter"
+        }
         // The cursor goes with a card that was played: back to the hand.
         Some(card) if !hand.contains(&card) && standing.keys % 2 == 1 => "S",
         _ => "D",
@@ -227,7 +281,32 @@ const HOLD: &str = "trigger-right, held";
 /// of its own, *Yes* or *no attack*, a controller goes to the answer that is
 /// drawn and presses it.
 fn button_for(key: &'static str, screen: &Screen, kind: &str, turn: u32) -> &'static str {
+    if screen.flag("/browser/put_aside") || key == "Escape" {
+        return "east";
+    }
+    if screen.flag("/browser/open") && screen.flag("/browser/for_choice") {
+        // The ring already stands on the first row even while the caret
+        // belongs to the filter. Send only after taking a row.
+        return match key {
+            SEND => "north",
+            "Enter" if kind == "Arrange" => "north",
+            "ArrowDown" if turn % 2 == 0 => "south",
+            "ArrowDown" => "down",
+            _ => "south",
+        };
+    }
     let zone = screen.at("/hands/zone").as_str();
+    // An upkeep cost belongs to the pay row. The focused control there
+    // is a menu action, so it has no Yes/No prompt name.
+    if screen.control("DeclinePayment").is_some()
+        && screen.at("/pay/open").as_u64().is_some_and(|n| n > 0)
+    {
+        return if zone == Some("answers") {
+            "south"
+        } else {
+            "bumper-right"
+        };
+    }
     let answer = screen.at("/hands/answer").as_str().unwrap_or_default();
     let to = |wanted: &str| {
         if answer == wanted {
@@ -277,7 +356,6 @@ fn button_for(key: &'static str, screen: &Screen, kind: &str, turn: u32) -> &'st
         "Y" => to("Yes"),
         "N" => to("No"),
         "O" => to("DeclareNothing"),
-        "Escape" => "east",
         "C" => "view",
         "A" | "D" | "E" | "S" | "W" if aside => "east",
         "A" => "left",
@@ -298,17 +376,6 @@ pub enum Plays {
     Keyboard,
     /// A controller and nothing else.
     Controller,
-}
-
-impl Plays {
-    /// How long a question is looked at first. The table does not hear a
-    /// controller's button that is tapped on from the question before.
-    const fn reads(self) -> Duration {
-        match self {
-            Self::Keyboard => Duration::ZERO,
-            Self::Controller => Duration::from_millis(450),
-        }
-    }
 }
 
 impl Client {
@@ -379,20 +446,27 @@ impl Client {
                 continue;
             };
             if standing.mark != mark {
-                standing = Standing {
-                    mark: mark.clone(),
-                    ..Standing::default()
-                };
+                standing.begin_question(&mark, played.turns);
                 *played.asked.entry(kind.to_owned()).or_default() += 1;
                 between(self, &screen)?;
-                std::thread::sleep(hands.reads());
+                if hands == Plays::Controller {
+                    self.wait_until("the question hears the controller", |s| {
+                        s.flag("/hands/ripe") || s.at("/view/seq") != screen.at("/view/seq")
+                    })?;
+                    continue;
+                }
             }
             if standing.keys >= KEYS_FOR_ONE_QUESTION {
                 break Err(format!(
                     "{KEYS_FOR_ONE_QUESTION} keys did not answer {mark}: {of}"
                 ));
             }
+            if screen.flag("/recall/new") {
+                self.wait_until("the answer guard to lift", |s| !s.flag("/recall/new"))?;
+                continue;
+            }
             if hands == Plays::Keyboard
+                && !screen.flag("/browser/for_choice")
                 && let Some((x, y)) = by_hand(&screen, kind, of, standing.keys)
             {
                 let _ = writeln!(log, "{seconds:7.1} {mark}: a press at {x:.0},{y:.0}");
@@ -405,24 +479,10 @@ impl Client {
                 Plays::Keyboard => key,
                 Plays::Controller => button_for(key, &screen, kind, standing.keys),
             };
-            let on = screen.hovered().map_or_else(String::new, |card| {
-                let hand = screen.cards_in("hand").any(|c| c.object == card);
-                format!(
-                    " on {card} {}",
-                    if hand { "in the hand" } else { "elsewhere" }
-                )
-            });
-            let _ = writeln!(log, "{seconds:7.1} {mark}: {key}{on}");
+            let _ = writeln!(log, "{seconds:7.1} {mark}: {key}{}", pointed_at(&screen));
             standing.keys += 1;
             played.keys += 1;
-            match (hands, key) {
-                (Plays::Controller, HOLD) => {
-                    self.pad_hold("trigger-right", Duration::from_millis(1700))?;
-                }
-                (Plays::Controller, button) => self.pad_press(button)?,
-                (Plays::Keyboard, SKIP) => self.press(Key::named("Tab").shift())?,
-                (Plays::Keyboard, key) => self.press(key)?,
-            }
+            self.play_key(hands, key)?;
         };
         played.took = began.elapsed();
         let _ = writeln!(log, "{played:#?}");
@@ -431,5 +491,83 @@ impl Client {
             Ok(()) => Ok(played),
             Err(why) => bail!("{why}\n{played:?}"),
         }
+    }
+
+    fn play_key(&self, hands: Plays, key: &'static str) -> Result<()> {
+        match (hands, key) {
+            (Plays::Controller, HOLD) => {
+                self.pad_hold("trigger-right", Duration::from_millis(1700))
+            }
+            (Plays::Controller, button) => self.pad_press(button),
+            (Plays::Keyboard, SKIP) => self.press(Key::named("Tab").shift()),
+            (Plays::Keyboard, SEND) => self.send_zone_answer(),
+            (Plays::Keyboard, key) => self.press(key),
+        }
+    }
+}
+
+fn pointed_at(screen: &Screen) -> String {
+    screen.hovered().map_or_else(String::new, |card| {
+        let hand = screen.cards_in("hand").any(|c| c.object == card);
+        format!(
+            " on {card} {}",
+            if hand { "in the hand" } else { "elsewhere" }
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn answer(state: Value, kind: &str) -> (&'static str, &'static str) {
+        let screen = Screen::new(state, (1366., 768.));
+        let key = next_key(&screen, kind, &Value::Null, &mut Standing::default());
+        (key, button_for(key, &screen, kind, 0))
+    }
+
+    #[test]
+    fn answer_the_zone_without_writing_in_its_filter() {
+        let open = json!({"browser":{"open":true,"for_choice":true,"typing":true}});
+        assert_eq!(answer(open.clone(), "ChooseCards"), ("ArrowDown", "south"));
+        assert_eq!(answer(open, "Arrange"), (SEND, "north"));
+        let search = json!({
+            "browser":{"open":true,"for_choice":true,"typing":true},
+            "interaction":{"pending":{"ChooseCards":{"min":0}}}
+        });
+        assert_eq!(answer(search, "ChooseCards"), ("ArrowDown", "south"));
+        let triggers = json!({
+            "browser":{"open":true,"for_choice":true},
+            "interaction":{"pending":{"Arrange":{"prompt":"TriggerOrder"}}}
+        });
+        assert_eq!(answer(triggers, "Arrange"), ("Enter", "north"));
+        let aside = json!({"browser":{"put_aside":true}});
+        assert_eq!(answer(aside, "ChooseTargets"), ("Escape", "east"));
+    }
+
+    #[test]
+    fn an_unpaid_x_spell_waits_until_another_turn() {
+        let mut standing = Standing::default();
+        standing.begin_question("cast", 11);
+        standing.tried = Some(15);
+        let screen = Screen::new(
+            json!({"view":{"casting":{}}, "pay":{"open":1}}),
+            (1366., 768.),
+        );
+        assert_eq!(
+            next_key(&screen, "Priority", &Value::Null, &mut standing),
+            "Escape"
+        );
+        standing.begin_question("priority again", 11);
+        assert!(standing.unpaid.contains(&15));
+        standing.begin_question("another turn", 12);
+        assert!(standing.unpaid.is_empty());
+    }
+
+    #[test]
+    fn cancel_an_unpaid_cast_even_after_the_armed_card_is_gone() {
+        let cast = json!({"view":{"casting":{}}, "pay":{"open":1}});
+        assert_eq!(answer(cast, "Priority"), ("Escape", "east"));
     }
 }

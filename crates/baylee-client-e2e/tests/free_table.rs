@@ -142,7 +142,7 @@ fn table_cards(screen: &Screen) -> Vec<(u64, (f32, f32))> {
 fn drag(client: &Client, from: (f32, f32), to: (f32, f32)) -> Result<Screen> {
     client.drag(at(from.0, from.1), at(to.0, to.1))?;
     client.wait_for("the board at rest", Duration::from_secs(20), |s| {
-        s.at("/arrangement/free/holding").is_null() && !s.flag("/arrangement/moving")
+        s.at("/arrangement/free/holding").is_null() && s.at("/arrangement/board_moving") == false
     })
 }
 
@@ -197,6 +197,9 @@ fn launch(seats: usize, viewport: Viewport) -> Launch {
     Launch::new()
         .lang("de")
         .viewport(viewport)
+        // Serra Angel banks in the air even when the board is at rest.
+        // Compare her position at the same height on both layouts.
+        .preference("reduce_motion", (seats >= 4).into())
         .env("BAYLEE_DEV_SEED", "4242")
         .env("BAYLEE_DEV_SEAT_BOARD", &board.join(";"))
         .env(
@@ -261,6 +264,9 @@ fn arrange(client: &mut Client, seats: usize) -> Result<()> {
 
 /// The free table, by the menu's ninth row: nothing on the table moves.
 fn switch_to_free(client: &mut Client) -> Result<Screen> {
+    client.wait_until("the boards at rest in the ring", |s| {
+        s.at("/arrangement/board_moving") == false && s.cards_in("table").next().is_some()
+    })?;
     let ring = client.settled()?;
     ensure!(ring.at("/arrangement/current") == "ring", "the ring first");
     client.screenshot("ring")?;
@@ -269,13 +275,9 @@ fn switch_to_free(client: &mut Client) -> Result<Screen> {
     the_menu_fits(&client.settled()?)?;
     client.screenshot("menu")?;
     client.press("Digit9")?;
-    // Not `/arrangement/moving`: a flyer's drift never ends, and at eight
-    // seats two Serra Angels keep it up; the settled screen below is the
-    // table at rest.
     client.wait_for("the free table", Duration::from_secs(20), |s| {
-        s.at("/arrangement/current") == "free"
+        s.at("/arrangement/current") == "free" && s.at("/arrangement/board_moving") == false
     })?;
-    std::thread::sleep(Duration::from_millis(1200));
     let free = client.settled()?;
     let (before, after) = (table_cards(&ring), table_cards(&free));
     ensure!(
@@ -392,7 +394,7 @@ fn arrange_the_boards(client: &mut Client, seats: usize) -> Result<Vec<Frame>> {
 fn done(client: &mut Client, kept: &[Frame], aimed: u64) -> Result<(Frame, Frame)> {
     client.press("M")?;
     let after = client.wait_until("arranging done", |s| {
-        !s.flag("/arrangement/free/arranging") && !s.flag("/arrangement/moving")
+        !s.flag("/arrangement/free/arranging") && s.at("/arrangement/board_moving") == false
     })?;
     ensure!(frames(&after).is_empty(), "the frames went");
     client.screenshot("arranged")?;
@@ -450,7 +452,7 @@ fn play_and_attack(client: &mut Client, mine: &Frame, across: &Frame) -> Result<
     let before = forests(&client.settled()?);
     client.click(in_hand("Forest"))?;
     let played = client.wait_for("the Forest on my board", Duration::from_secs(20), |s| {
-        forests(s) > before && !s.flag("/arrangement/moving")
+        forests(s) > before && s.at("/arrangement/board_moving") == false
     })?;
     for card in played.cards_in("table").filter(|c| c.name == "Forest") {
         ensure!(

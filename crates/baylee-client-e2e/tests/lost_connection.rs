@@ -71,7 +71,10 @@ fn a_game_goes_on_after_every_break() {
     e2e::run_with(launch(&wire), |client| {
         sit_down_as_a_guest(client)?;
         let mut asked = 0;
-        let played = client.play_to_the_end(Duration::from_secs(500), |client, _| {
+        // A debug game can take eight minutes on its own. Each break also
+        // has two waits of up to 45 seconds, plus 47 seconds offline in all.
+        // The player still checks each question and stops on a stalled view.
+        let played = client.play_to_the_end(Duration::from_mins(15), |client, _| {
             asked += 1;
             match asked {
                 3 => lose_it(client, &wire, Condition::Cut, Duration::from_secs(1)),

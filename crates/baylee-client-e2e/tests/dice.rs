@@ -206,7 +206,12 @@ fn throws_of_cards(client: &mut Client, shots: bool) -> Result<()> {
     for (name, row, dice, shot) in [
         ("Frenetic Efreet", None, 1, "coin"),
         ("Arcane Investigator", None, 1, "d20"),
-        ("Luck Bobblehead", Some("Würfle"), 5, "five-d6"),
+        (
+            "Luck Bobblehead",
+            Some("Roll X six-sided dice"),
+            5,
+            "five-d6",
+        ),
     ] {
         cost(client, "before")?;
         let screen = use_ability(client, name, row)?;
@@ -228,13 +233,13 @@ fn throws_of_cards(client: &mut Client, shots: bool) -> Result<()> {
         let after = client.wait_until("the dice gone", |s| casts(s).is_empty())?;
         // The d20 lets its player look for a card.
         if after.flag("/browser/for_choice") {
-            client.press("Space")?;
             client.press("Enter")?;
+            client.send_zone_answer()?;
             // The rest go under the library, in the order they lie in.
             client.wait_until("the others to order", |s| {
-                s.shows("Lege diese unter die Bibliothek")
+                !s.at("/interaction/pending/Arrange").is_null() && s.shows("Unter die Bibliothek")
             })?;
-            client.press("Enter")?;
+            client.send_zone_answer()?;
             client.wait_until("the search over", |s| !s.flag("/browser/for_choice"))?;
         }
     }

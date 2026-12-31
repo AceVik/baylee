@@ -32,6 +32,44 @@ pub struct Rect {
 }
 
 impl Rect {
+    /// How far a finger reaches along each axis. Where two controls reach
+    /// the same spot the nearer wins, just as in `ui_button::reach`.
+    pub fn touched(self, others: &[Self], window: Self) -> (f32, f32) {
+        self.touched_with(others, window, 44.)
+    }
+
+    /// The same measurement for a button with its own reach at the edge.
+    pub fn touched_with(self, others: &[Self], window: Self, side: f32) -> (f32, f32) {
+        const TARGET: f32 = 44.0;
+        let rect = self;
+        let along = |(from, to): (f32, f32), across: (f32, f32), whole: (f32, f32), flat: bool| {
+            let reach = ((side - (to - from)) * 0.5).max(0.0);
+            let mut before = reach.min(from - whole.0);
+            let mut after = reach.min(whole.1 - to);
+            for other in others {
+                let (x, y) = ((other.x, other.x + other.w), (other.y, other.y + other.h));
+                let (there, beside) = if flat { (x, y) } else { (y, x) };
+                if beside.1 <= across.0 || beside.0 >= across.1 {
+                    continue;
+                }
+                let neighbour = ((TARGET - (there.1 - there.0)) * 0.5).max(0.);
+                let share = |gap: f32| (gap - neighbour).max(gap * 0.5).max(0.);
+                if there.1 <= from + 0.5 {
+                    before = before.min(share(from - there.1));
+                } else if there.0 >= to - 0.5 {
+                    after = after.min(share(there.0 - to));
+                }
+            }
+            to - from + before.max(0.0) + after.max(0.0)
+        };
+        let (x, y) = ((rect.x, rect.x + rect.w), (rect.y, rect.y + rect.h));
+        let (wide, high) = (
+            (window.x, window.x + window.w),
+            (window.y, window.y + window.h),
+        );
+        (along(x, y, wide, true), along(y, x, high, false))
+    }
+
     /// A rectangle by its corner and size.
     pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
         Self { x, y, w, h }
@@ -384,9 +422,11 @@ impl Screen {
     /// The startup veil, front panels and login portal have all finished.
     pub fn at_rest(&self) -> bool {
         let loading = self.at("/loading/destination");
+        // A seat can reconnect straight from sign-in. The lobby stops
+        // ticking its entrance as soon as the table takes over.
         (loading.is_null() || loading == "hidden")
-            && !self.flag("/account/front_moving")
-            && !self.flag("/account/entrance_active")
+            && (self.in_duel()
+                || (!self.flag("/account/front_moving") && !self.flag("/account/entrance_active")))
     }
 
     /// The node's own text and every descendant's, in tree order, joined by
@@ -725,9 +765,23 @@ impl Screen {
     }
 
     /// What a screen is made of, for telling when it has stopped moving:
-    /// the tree and the controls exactly as drawn.
+    /// the tree and the controls, apart from the deck warning's pulse.
     pub(crate) fn fingerprint(&self) -> (Value, Vec<Control>) {
-        (self.at("/shell_nodes").clone(), self.controls.clone())
+        let mut tree = self.at("/shell_nodes").clone();
+        if let Some(rows) = tree.as_array_mut() {
+            for (row, node) in rows.iter_mut().zip(&self.nodes) {
+                if node.text.as_deref() == Some("\u{f071}")
+                    && self.controls.iter().any(|control| {
+                        let (x, y) = node.rect.centre();
+                        control.press.starts_with("Room(DeckReasons(") && control.rect.holds(x, y)
+                    })
+                    && let Some(glyph) = row.as_object_mut()
+                {
+                    glyph.remove("alpha");
+                }
+            }
+        }
+        (tree, self.controls.clone())
     }
 }
 

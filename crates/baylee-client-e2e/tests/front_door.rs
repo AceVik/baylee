@@ -426,7 +426,7 @@ fn a_central_that_waits() -> Result<(String, std::sync::mpsc::Sender<&'static st
 }
 
 /// Baylee's own sign-in says how far it is while Central is asked, and then
-/// what stopped it: a name or password that is wrong, or a client too old.
+/// what stopped it at account discovery, including a client too old.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
 fn the_sign_in_says_how_far_it_is_and_what_stopped_it() {
@@ -439,7 +439,11 @@ fn the_sign_in_says_how_far_it_is_and_what_stopped_it() {
             client.resize(viewport)?.expect_layout_ok()?;
             client.screenshot(&format!("{}-sign-in", viewport.name))?;
             for (status, why, name) in [
-                ("401 Unauthorized", "Sign-in or restore failed.", "refused"),
+                (
+                    "401 Unauthorized",
+                    "Couldn’t reach Baylee Central to look up your account.",
+                    "refused",
+                ),
                 ("426 Upgrade Required", "Update required", "too-old"),
             ] {
                 for (field, words) in [("Username", "synthetic"), ("Password", "not a real one")] {

@@ -32,6 +32,41 @@ use crate::screen::{Clip, ControlList, Rect, Screen};
 use anyhow::{Result, bail};
 use std::fmt;
 
+/// A seat draws these buttons over a reserved edge of its own row, as
+/// siblings so the row can still be dragged. Both centres must stay clear
+/// of one another, and a tab may never spill into a neighbouring seat.
+fn seat_button(screen: &Screen, row: Rect, button: Rect) -> bool {
+    let (x, y) = row.centre();
+    if !row.contains(&button, 1.) || button.holds(x, y) {
+        return false;
+    }
+    let action = |rect| {
+        screen
+            .controls()
+            .iter()
+            .find(|c| c.rect == rect)
+            .map(|c| c.press.as_str())
+    };
+    let (Some(row), Some(button)) = (action(row), action(button)) else {
+        return false;
+    };
+    if let Some(seat) = row
+        .strip_prefix("Room(RoomDeckPicker(")
+        .and_then(|s| s.strip_suffix("))"))
+    {
+        return button == format!("Room(DeckReasons({seat}))");
+    }
+    let Some(seat) = row
+        .strip_prefix("Room(Inspect(")
+        .and_then(|s| s.strip_suffix("))"))
+    else {
+        return false;
+    };
+    button == format!("Room(Position({seat}))")
+        || button == format!("Room(Places(Inspect({seat})))")
+        || button == format!("Shared(OpenMenu(Seat({seat})))")
+}
+
 /// One thing wrong with a screen's layout.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Issue {
@@ -232,7 +267,11 @@ impl Layout {
                     continue;
                 }
                 let shared = nodes[*i].rect.overlap(&nodes[*j].rect);
-                if shared.w > self.slack && shared.h > self.slack {
+                if shared.w > self.slack
+                    && shared.h > self.slack
+                    && !seat_button(screen, nodes[*i].rect, nodes[*j].rect)
+                    && !seat_button(screen, nodes[*j].rect, nodes[*i].rect)
+                {
                     out.push(Issue::Overlap {
                         first: first.clone(),
                         second: second.clone(),

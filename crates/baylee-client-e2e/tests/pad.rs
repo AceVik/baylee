@@ -167,10 +167,15 @@ fn a_new_table(launch: Launch, fingers: bool) {
         client.settled()?;
         client.pad_connect("USB Gamepad", None)?;
         // Three chairs are chosen, and the ring passes over two on its way.
-        client.pad_walk("players", 1)?;
+        let seats = if client.viewport().height < 500 {
+            "chairs"
+        } else {
+            "players"
+        };
+        client.pad_walk(seats, 1)?;
         client.pad_press("south")?;
         client.settled()?;
-        client.pad_walk("players", 0)?;
+        client.pad_walk(seats, 0)?;
         each_kind(client, "sheet")?;
         client.pad_press("north")?;
         client.wait_until("the room", |s| {

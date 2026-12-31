@@ -63,35 +63,6 @@ fn step(client: &mut Client) -> Result<()> {
     Ok(())
 }
 
-/// How much of `rect` and round it a finger presses it by, along each axis:
-/// its own length, or a finger's up to half the way to the next control.
-fn touched(rect: Rect, others: &[Rect], window: Rect) -> (f32, f32) {
-    let along = |(from, to): (f32, f32), across: (f32, f32), whole: (f32, f32), flat: bool| {
-        let reach = ((TARGET - (to - from)) * 0.5).max(0.0);
-        let mut before = reach.min(from - whole.0);
-        let mut after = reach.min(whole.1 - to);
-        for other in others {
-            let (x, y) = ((other.x, other.x + other.w), (other.y, other.y + other.h));
-            let (there, beside) = if flat { (x, y) } else { (y, x) };
-            if beside.1 <= across.0 || beside.0 >= across.1 {
-                continue;
-            }
-            if there.1 <= from + 0.5 {
-                before = before.min((from - there.1).max(0.0) * 0.5);
-            } else if there.0 >= to - 0.5 {
-                after = after.min((there.0 - to).max(0.0) * 0.5);
-            }
-        }
-        to - from + before.max(0.0) + after.max(0.0)
-    };
-    let (x, y) = ((rect.x, rect.x + rect.w), (rect.y, rect.y + rect.h));
-    let (wide, high) = (
-        (window.x, window.x + window.w),
-        (window.y, window.y + window.h),
-    );
-    (along(x, y, wide, true), along(y, x, high, false))
-}
-
 impl Found {
     /// A picture of the place at every size, and what is too small on it.
     /// Only a phone is held to the sizes; the others are for the eye.
@@ -166,7 +137,7 @@ impl Found {
                     seen.push(format!("the question {rect} lies over {other}"));
                 }
             }
-            let (wide, high) = touched(rect, &rects, screen.window());
+            let (wide, high) = rect.touched(&rects, screen.window());
             if wide.min(high) < LEAST - 0.5 {
                 let press = &control.press;
                 seen.push(format!(

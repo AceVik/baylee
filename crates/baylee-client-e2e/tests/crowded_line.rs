@@ -31,6 +31,7 @@ const NARROW: u64 = 600_000;
 /// The rate a download keeps to beside a game (`baylee-update`'s
 /// `QUIET_RATE`), in kilobytes a second.
 const GENTLE: u64 = 1_048;
+const LATE: Duration = Duration::from_millis(400);
 
 fn archives() -> Vec<String> {
     [
@@ -169,6 +170,28 @@ fn rate(seconds: &[Second]) -> u64 {
     seconds.iter().map(|s| s.update).sum::<u64>() / seconds.len() as u64
 }
 
+/// A full socket can leave the line idle even before the first late frame.
+/// Only a pause after the game has had to wait counts as yielding to it.
+fn pause(seconds: &[Second]) -> Option<usize> {
+    let crowded = seconds.iter().position(|s| s.game > LATE)?;
+    seconds
+        .windows(3)
+        .enumerate()
+        .skip(crowded + 1)
+        .find(|(_, three)| three.iter().all(|s| s.update < 20))
+        .map(|(start, _)| start)
+}
+
+#[test]
+fn quiet_before_the_first_late_frame_is_not_a_pause() {
+    let seconds = [0, 0, 0, 0, 297, 603, 16, 0, 0, 603].map(|update| Second {
+        update,
+        game: Duration::from_millis(if update == 603 { 807 } else { 0 }),
+    });
+    assert_eq!(pause(&seconds[..8]), None);
+    assert_eq!(pause(&seconds), Some(6));
+}
+
 /// The download keeps to its rate while there is room, stands still when the
 /// table's frames come late, goes on more slowly, and is as fast as before a
 /// few minutes after the line is.
@@ -211,15 +234,9 @@ fn a_download_makes_room_for_the_game_and_recovers() {
             eprintln!("a narrow line");
             line.set(NARROW);
             let narrow = watch(client, wires, 60)?;
-            let still = narrow
-                .windows(3)
-                .position(|three| three.iter().all(|s| s.update < 20))
-                .context("the download never stood still")?;
+            let still = pause(&narrow).context("no pause after a late game frame")?;
             ensure!(still < 30, "it stood still only after {still} s");
-            let late = narrow[still + 3..]
-                .iter()
-                .filter(|s| s.game > Duration::from_millis(400))
-                .count();
+            let late = narrow[still + 3..].iter().filter(|s| s.game > LATE).count();
             ensure!(late < 10, "the table waited in {late} seconds after that");
             client.screenshot("narrow")?;
 

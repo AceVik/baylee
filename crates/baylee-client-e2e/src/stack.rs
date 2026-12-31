@@ -53,7 +53,7 @@ impl Client {
             s.at_rest() && s.control("Shared(Focus(GuestName))").is_some()
         })?;
         self.type_text(name)?;
-        self.click(press("Front(Submit)"))?;
+        self.activate(press("Front(Submit)"))?;
         self.reach_the_lobby()?;
         self.open_the_tables()?;
         Ok(())
@@ -86,8 +86,8 @@ impl Client {
             "Front(StackGateway { save: false })",
             "Front(GuestFace)",
         ] {
-            self.wait_until(step, |s| s.at_rest() && s.control(step).is_some())?;
-            self.click(press(step))?;
+            self.steady_control(step)?;
+            self.activate(press(step))?;
         }
         Ok(())
     }

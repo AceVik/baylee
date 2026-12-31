@@ -34,9 +34,15 @@ impl Input {
                 .as_array()
                 .is_some_and(Vec::is_empty)
         })?;
+        if matches!(self, Self::Finger) {
+            client.open_phone_hand("Giant Growth")?;
+        }
         self.choose(client, in_hand("Giant Growth"))?;
         client.wait_until("cast", |s| s.control("SendArmed").is_some())?;
         self.choose(client, press("SendArmed"))?;
+        if matches!(self, Self::Finger) {
+            client.open_phone_answers()?;
+        }
         client.wait_until("targeting", |s| {
             s.control("0").is_some() && !s.at("/interaction/pending/ChooseTargets").is_null()
         })?;
@@ -135,14 +141,22 @@ fn door_eight_wins_with_the_drawn_forest_still_in_hand() {
 
 fn touch_rect(screen: &Screen, action: &str) -> Result<Rect> {
     let rect = screen.locate(&press(action))?;
+    let buttons: Vec<_> = screen.controls().iter().map(|c| c.rect).collect();
+    let reach = screen
+        .at("/buttons")
+        .as_array()
+        .and_then(|all| all.iter().find(|b| b["label"] == action))
+        .and_then(|b| serde_json::from_value::<f32>(b["reach"].clone()).ok())
+        .unwrap_or(44.);
+    let (width, height) = rect.touched_with(&buttons, screen.window(), reach);
     ensure!(
-        rect.w >= 44.
-            && rect.h >= 44.
+        width >= 44.
+            && height >= 44.
             && rect.x >= 0.
             && rect.right() <= 844.
             && rect.y >= 0.
             && rect.bottom() <= 390.,
-        "unreachable {action} control: {rect:?}"
+        "unreachable {action} control: {rect:?}, reach {width} x {height}"
     );
     Ok(rect)
 }
@@ -150,7 +164,7 @@ fn touch_rect(screen: &Screen, action: &str) -> Result<Rect> {
 /// The same Hawk is a legal target and, a moment later, the only attacker.
 /// Check the visible tile rather than hitting the creature behind the sheet.
 fn inspect_hawk(client: &mut Client, action: &str, name: &str) -> Result<u64> {
-    let before = client.settled()?;
+    let (before, _) = client.reach(&press(action))?;
     let hawk = before
         .cards_in("table")
         .find(|card| card.name == "Healer's Hawk")
@@ -193,14 +207,20 @@ fn touch_combat_preview_never_selects_the_target_or_attacker() {
         client.wait_until("a short tap picks one target", |s| {
             s.at("/interaction/selected") == 1
         })?;
-        touch_rect(&client.settled()?, "Confirm")?;
-        client.tap(press("Confirm"))?;
-        client.wait_until("the spell is on the stack", |s| {
-            s.control("StackRun").is_some()
+        let (x, y) = touch_rect(&client.settled()?, "Confirm")?.centre();
+        client.tap(at(x, y - 21.))?;
+        client.wait_until("Giant Growth on the stack", |s| {
+            s.at("/view/stack/0/name") == "Giant Growth" && s.control("Confirm").is_some()
         })?;
-        client.tap(press("StackRun"))?;
-        client.wait_until("spell resolved", |s| s.control("StackRun").is_none())?;
         pass_to_decision(client, Input::Finger)?;
+        ensure!(
+            client
+                .screen()?
+                .at("/view/stack")
+                .as_array()
+                .is_some_and(Vec::is_empty)
+        );
+        client.open_phone_answers()?;
         // Defender, attack all and withdraw all precede this one attacker.
         client.wait_until("attack list", |s| {
             s.control("3").is_some() && !s.at("/interaction/pending/ChooseAttackers").is_null()
@@ -210,15 +230,20 @@ fn touch_combat_preview_never_selects_the_target_or_attacker() {
         client.wait_until("a short tap declares the Hawk", |s| {
             s.at("/interaction/assignments/0/creature") == target
         })?;
-        let assigned = client.settled()?;
+        let (assigned, _) = client.reach(&press("3"))?;
         let card = touch_rect(&assigned, "3")?;
         let confirm = touch_rect(&assigned, "Confirm")?;
         let skip = touch_rect(&assigned, "DeclareNothing")?;
         ensure!(
-            card.bottom() <= confirm.y && confirm.right() < skip.x,
+            card.bottom() <= confirm.y && skip.right() < confirm.x,
             "overlapping attack answers"
         );
         client.screenshot("assigned")?;
+        client.tap(at(confirm.centre().0, confirm.bottom() - 43.))?;
+        client.wait_until("the attack was sent", |s| {
+            s.at("/interaction/pending/ChooseAttackers").is_null()
+        })?;
+        client.screenshot("attack-sent")?;
         Ok(())
     });
 }
