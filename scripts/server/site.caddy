@@ -105,14 +105,17 @@ handle @baylee_site {
 	# governs. The gateway's /info and /health are 'self'.
 	header {
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-		X-Robots-Tag "noindex, nofollow"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 	}
-	# The Impressum is for people who look for it, not for search engines
-	# (robots.txt disallows it too; no sitemap names it).
+	# None of it is for search engines. The Impressum is for people who look
+	# for it, so no copy of it is kept either (robots.txt disallows it too; no
+	# sitemap names it). Two rules that never both meet a page: Caddy puts the
+	# one without a path last, whatever their order here, and it would win.
 	@impressum path /site/impressum.html /impressum.html
 	header @impressum X-Robots-Tag "noindex, noarchive, nosnippet"
+	@others not path /site/impressum.html /impressum.html
+	header @others X-Robots-Tag "noindex, nofollow"
 
 	encode zstd gzip
 	file_server
