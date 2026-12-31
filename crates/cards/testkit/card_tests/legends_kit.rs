@@ -509,6 +509,23 @@ pub fn attack(e: &mut Engine<RegistryLookup>, attackers: &[ObjectId]) -> Vec<Blo
     declare(e, attackers)
 }
 
+/// The attacker replaces both moves to the graveyard while the pair is
+/// destroyed. Its ability expires after this event (CR 614.4).
+pub fn blocks_samurai(blocker: CardIndex) {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    let samurai = index::SAMURAI_OF_THE_PALE_CURTAIN;
+    for (revision, zone) in [(8, Zone::Graveyard), (RULES_REVISION, Zone::Exile)] {
+        let mut e = game_at(revision, SEED, &[samurai], &[blocker], &[], &[]);
+        let attacker = obj(&e, P0, samurai);
+        let defender = obj(&e, P1, blocker);
+        attack(&mut e, &[attacker]);
+        block(&mut e, &[(defender, attacker)]);
+        through_combat(&mut e);
+        assert_eq!(zone_of(&e, attacker), Zone::Exile);
+        assert_eq!(zone_of(&e, defender), zone);
+    }
+}
+
 /// Declares the given blocks (blocker, attacker) and nothing else.
 #[track_caller]
 pub fn block(e: &mut Engine<RegistryLookup>, pairs: &[(ObjectId, ObjectId)]) {
@@ -1120,6 +1137,14 @@ pub fn token_names(e: &Engine<RegistryLookup>, seat: PlayerId) -> Vec<String> {
         .filter(|o| o.card.is_none() && o.controller == seat)
         .map(|o| e.state().names.get(o.characteristics().name).to_string())
         .collect()
+}
+
+/// Peregrin Took adds one Food to the whole creation event (CR 614.1a).
+pub fn foods(e: &Engine<RegistryLookup>, seat: PlayerId) -> usize {
+    token_names(e, seat)
+        .iter()
+        .filter(|name| *name == "Food")
+        .count()
 }
 
 /// Below revision 9 these triggers could be declined on announcement.

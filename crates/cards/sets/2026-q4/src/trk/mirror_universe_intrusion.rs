@@ -14,7 +14,7 @@ card!(
     oracle_id = "007d08e8-4db2-47d1-ba39-8bb8efa491a1",
     scryfall_id = "3507f99b-15fb-4f66-9484-8e8115e7f5de",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mirror Universe Intrusion",
         mana_cost = mana!("{1}{U}{B}"),

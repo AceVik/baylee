@@ -55,6 +55,7 @@ mod silent_dart;
 mod skycloud_egg;
 mod sol_ring;
 mod soul_net;
+mod sphere_of_annihilation;
 mod springjaw_trap;
 mod sunbeam_spellbomb;
 mod sungrass_egg;

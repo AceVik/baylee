@@ -16,6 +16,23 @@ fn goblin_sappers() -> CardIndex {
     card_index("9e095761-cdae-4ab2-b2d3-099b0b39600a")
 }
 
+#[test]
+fn the_samurai_exiles_the_sappers_at_end_of_combat() {
+    use baylee_core::preset::RULES_REVISION;
+    let samurai = index::SAMURAI_OF_THE_PALE_CURTAIN;
+    for (revision, zone) in [(8, Zone::Graveyard), (RULES_REVISION, Zone::Exile)] {
+        let mut e = lk::game_at(revision, SEED, &[samurai, goblin_sappers()], &[], &[], &[]);
+        let attacker = lk::obj(&e, P0, samurai);
+        let sappers = lk::obj(&e, P0, goblin_sappers());
+        lk::float(&mut e, P0, &[(ManaColor::Red, 2)]);
+        lk::use_ability(&mut e, P0, goblin_sappers(), 0, &[attacker], &[]);
+        lk::attack(&mut e, &[attacker]);
+        lk::through_combat(&mut e);
+        assert_eq!(lk::zone_of(&e, attacker), Zone::Exile);
+        assert_eq!(lk::zone_of(&e, sappers), zone);
+    }
+}
+
 /// Activates `ability` of Goblin Sappers at player 0's Grizzly Bears, with a
 /// Hill Giant on the other side that could block the Bears and is no target,
 /// then attacks with the Bears and plays the combat out.

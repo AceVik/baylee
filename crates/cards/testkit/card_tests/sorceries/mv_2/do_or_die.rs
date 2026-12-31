@@ -7,6 +7,30 @@ fn do_or_die() -> CardIndex {
     card_index("f25af42d-f1bf-4bd3-aded-ecadafdbf6e6")
 }
 
+#[test]
+fn the_samurai_replaces_both_deaths_in_the_chosen_pile() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use legends_kit::{self as lk, P0, P1};
+    for (revision, zone) in [(8, Zone::Graveyard), (RULES_REVISION, Zone::Exile)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[],
+            &[index::SAMURAI_OF_THE_PALE_CURTAIN, index::GRIZZLY_BEARS],
+            &[do_or_die()],
+            &[],
+        );
+        let bear = lk::obj(&e, P1, index::GRIZZLY_BEARS);
+        lk::float(&mut e, P0, &[(ManaColor::Black, 2)]);
+        cast_with_floating(&mut e, P0, do_or_die());
+        lk::aim_player(&mut e, P1);
+        let (_, pile) = lk::card_choice(&mut e);
+        lk::choose(&mut e, &pile);
+        lk::take_pile(&mut e, true);
+        assert_eq!(lk::zone_of(&e, bear), zone);
+    }
+}
+
 /// Do or Die lets the caster separate only the targeted player's creatures;
 /// that player chooses which pile is destroyed. The whole chosen pile dies,
 /// even through a regeneration shield; the other pile and the caster's own

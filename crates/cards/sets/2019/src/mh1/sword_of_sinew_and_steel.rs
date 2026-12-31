@@ -14,7 +14,7 @@ card!(
     index = index::SWORD_OF_SINEW_AND_STEEL,
     oracle_id = "ccab4509-f189-4610-9597-547e7f6b0775",
     scryfall_id = "c081e5cf-81e2-4afb-a912-8267de29e88d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sword of Sinew and Steel",
         mana_cost = mana!("{3}"),

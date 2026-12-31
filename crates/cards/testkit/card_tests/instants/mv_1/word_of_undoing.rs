@@ -18,6 +18,48 @@ fn unholy_strength() -> CardIndex {
     card_index("090d88a9-7f2d-4bd1-a30a-7c48d05068be")
 }
 
+#[test]
+fn commander_replacement_is_chosen_while_the_white_aura_is_attached() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use baylee_engine::choice::YesNoPrompt;
+    use legends_kit::{self as lk, P0};
+    for (revision, before) in [(8, Zone::Hand), (RULES_REVISION, Zone::Battlefield)] {
+        let mut e = Duel::new(SEED, island())
+            .at_revision(revision)
+            .hand(0, &[white_scarab(), word_of_undoing()])
+            .commander(0, &[index::ISAMARU_HOUND_OF_KONDA])
+            .start();
+        keep_mulligans(&mut e);
+        reach_main_phase(&mut e, P0);
+        let commander = e.state().commanders[0][0].object;
+        lk::float(&mut e, P0, &[(ManaColor::White, 2), (ManaColor::Blue, 1)]);
+        e.apply(P0, PlayerAction::CastSpell { card: commander })
+            .unwrap();
+        pass_until(&mut e, stack_is_empty);
+        let aura = in_hand(&e, P0, white_scarab()).unwrap();
+        cast_at_object(&mut e, P0, aura, commander);
+        assert_eq!(lk::zone_of(&e, aura), Zone::Battlefield);
+        cast_with_floating(&mut e, P0, word_of_undoing());
+        e.apply(
+            P0,
+            PlayerAction::ChooseObjects {
+                objects: vec![commander],
+            },
+        )
+        .unwrap();
+        pass_until(&mut e, |e| {
+            matches!(e.pending(), Pending::YesNo {
+                prompt: YesNoPrompt::CommanderReplace { card, to_library: false }, ..
+            } if *card == commander)
+        });
+        assert_eq!(lk::zone_of(&e, aura), before);
+        e.apply(P0, PlayerAction::YesNo(true)).unwrap();
+        pass_until(&mut e, stack_is_empty);
+        assert_eq!(lk::zone_of(&e, commander), Zone::Command);
+        assert_eq!(lk::zone_of(&e, aura), Zone::Hand);
+    }
+}
+
 fn cast_at_object(
     engine: &mut Engine<RegistryLookup>,
     player: PlayerId,

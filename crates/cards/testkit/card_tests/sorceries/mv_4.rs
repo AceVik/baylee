@@ -56,6 +56,7 @@ mod gerrard_s_wisdom;
 mod hazardous_blast;
 mod invigorating_falls;
 mod juxtapose;
+mod kaervek_s_hex;
 mod kindle_the_inner_flame;
 mod lay_waste;
 mod legerdemain;

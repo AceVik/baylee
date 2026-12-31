@@ -22,7 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use baylee_core::ids::{AbilityRef, ObjectId, PlayerId, SeatSet};
-use baylee_engine::event::{Cause, DamageTarget, GameEvent, LibraryPlace};
+use baylee_engine::event::{Cause, DamageTarget, GameEvent, JournalEntry, LibraryPlace};
 use baylee_engine::object::{GameObject, ObjectKind};
 use baylee_engine::state::GameState;
 use baylee_engine::zone::{Zone, ZoneLocation};
@@ -315,6 +315,51 @@ impl Aim {
     }
 }
 
+// A batch can be in insertion order, including a random permutation.
+// Tell the public moves in handle order instead (CR 401.4), before
+// folding lines or sending any tail. Leave the engine journal intact.
+fn log_order(entries: &[JournalEntry]) -> impl Iterator<Item = &JournalEntry> {
+    // A departing permanent can immediately return a card it exiled
+    // (CR 610.3). That return must not separate two parts of the order.
+    let movement = |entry: &JournalEntry| {
+        matches!(
+            entry.event,
+            GameEvent::ZoneChanged {
+                to: Zone::Library,
+                ..
+            } | GameEvent::ZoneChanged {
+                from: Zone::Exile,
+                to: Zone::Battlefield,
+                ..
+            }
+        )
+    };
+    entries
+        .chunk_by(move |a, b| movement(a) && movement(b))
+        .flat_map(move |group| {
+            let mut moves = Vec::new();
+            let library_moves = group.iter().filter(|entry| {
+                matches!(
+                    entry.event,
+                    GameEvent::ZoneChanged {
+                        to: Zone::Library,
+                        ..
+                    }
+                )
+            });
+            if group.len() > 1 && library_moves.take(2).count() == 2 {
+                moves.extend(group.iter());
+                moves.sort_by_key(|entry| match entry.event {
+                    GameEvent::ZoneChanged { to, object, .. } => {
+                        Some((to != Zone::Library, object))
+                    }
+                    _ => None,
+                });
+            }
+            group.iter().skip(moves.len()).chain(moves)
+        })
+}
+
 impl GameLog {
     /// A log of `state`'s game, with everything its journal already holds.
     #[must_use]
@@ -466,7 +511,7 @@ impl GameLog {
         // the cast that follows its move and says where it came from.
         let mut came: BTreeMap<ObjectId, Zone> = BTreeMap::new();
         let fresh = entries.get(self.read..).unwrap_or_default();
-        for (index, entry) in fresh.iter().enumerate() {
+        for (index, entry) in log_order(fresh).enumerate() {
             if let GameEvent::ZoneChanged { object, from, .. } = &entry.event {
                 came.insert(*object, *from);
             }
@@ -945,6 +990,20 @@ impl GameLog {
             }
             GameEvent::Revealed { player, cards } => {
                 shown.extend(cards.iter().copied());
+                // A selection from a public zone can also be the order in
+                // which those cards are put away. Keep the order of cards
+                // revealed from the top of a library.
+                let mut ordered;
+                let cards = if cards.len() > 1
+                    && reveal_context.origin != Some(LogZone::Library)
+                    && cards.iter().all(|&id| state.object(id).is_some_and(|o| o.zone == Zone::Library))
+                {
+                    ordered = cards.clone();
+                    ordered.sort_unstable();
+                    &ordered
+                } else {
+                    cards
+                };
                 let cards: Vec<LogObject> =
                     cards.iter().map(|id| self.refer(state, *id).0).collect();
                 let sees = vec![Sees::Everyone; cards.len()];

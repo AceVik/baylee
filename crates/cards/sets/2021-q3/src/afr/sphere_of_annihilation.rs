@@ -33,7 +33,7 @@ card!(
     oracle_id = "b96399f9-c0ba-4507-be13-65cf716b7757",
     scryfall_id = "3d2315a9-584b-4c59-af43-dd38bcb6c322",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sphere of Annihilation",
         mana_cost = mana!("{X}{B}"),

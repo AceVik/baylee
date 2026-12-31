@@ -3,6 +3,27 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+#[test]
+fn the_samurai_exiles_the_blocking_wall() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use legends_kit::{self as lk, P0, P1};
+    let samurai = index::SAMURAI_OF_THE_PALE_CURTAIN;
+    for (revision, zone) in [(8, Zone::Graveyard), (RULES_REVISION, Zone::Exile)] {
+        let mut e = lk::game_at(revision, SEED, &[samurai], &[wall_of_vipers()], &[], &[]);
+        let attacker = lk::obj(&e, P0, samurai);
+        let wall = lk::obj(&e, P1, wall_of_vipers());
+        lk::attack(&mut e, &[attacker]);
+        lk::block(&mut e, &[(wall, attacker)]);
+        pass_until(&mut e, |e| {
+            matches!(e.pending(), Pending::Priority { player: P1, .. })
+        });
+        lk::float(&mut e, P1, &[(ManaColor::Black, 3)]);
+        lk::use_ability(&mut e, P1, wall_of_vipers(), 0, &[attacker], &[]);
+        assert_eq!(lk::zone_of(&e, attacker), Zone::Exile);
+        assert_eq!(lk::zone_of(&e, wall), zone);
+    }
+}
+
 fn wall_of_vipers() -> CardIndex {
     card_index("4fcfe370-ba33-438f-bd96-2ae560f59df9")
 }

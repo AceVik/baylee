@@ -535,6 +535,22 @@ fn create_modified_token_copies(
     create_modified_token_copies_for(state, res, res.controller, reference, mods, count)
 }
 
+fn copy_abilities(
+    state: &GameState,
+    res: &Resolution,
+    copied: crate::object::AbilityList,
+    mods: &[baylee_cards_dsl::CopyMod],
+) -> crate::object::AbilityList {
+    let own = state
+        .printed_ability_list(res.source)
+        .unwrap_or_else(|| copied.clone());
+    let index = state
+        .object(res.on_stack)
+        .and_then(|o| o.ability)
+        .map_or(0, |a| a.index);
+    crate::copiable_abilities::compose(copied, &own, index, mods, None)
+}
+
 pub(super) fn create_modified_token_copies_for(
     state: &mut GameState,
     res: &Resolution,
@@ -571,14 +587,7 @@ pub(super) fn create_modified_token_copies_for(
         .collect();
     // Copy exceptions also suppress the abilities defining the replaced values
     // (CR 707.9d), before the next projection or entry trigger scan.
-    let own = state
-        .printed_ability_list(res.source)
-        .unwrap_or_else(|| copied.clone());
-    let index = state
-        .object(res.on_stack)
-        .and_then(|o| o.ability)
-        .map_or(0, |a| a.index);
-    let abilities = crate::copiable_abilities::compose(copied, &own, index, mods, None);
+    let abilities = copy_abilities(state, res, copied, mods);
     for id in &copies {
         if let Some(object) = state.object_mut(*id) {
             object.take_abilities(abilities.clone());
@@ -947,11 +956,76 @@ pub(super) fn copy_each_remembered(state: &mut GameState, res: &mut Resolution) 
             _ => None,
         })
         .collect();
-    let batch: Vec<_> = remembered
+    copy_group(state, res, remembered, &[]);
+}
+
+/// "For each … create a token that's a copy" is one creation. Collect
+/// copiable values before any copy enters, including the exceptions printed
+/// by the spell (CR 707.9). Per-token riders still use the ordinary loop.
+pub(super) fn copy_iteration(
+    state: &mut GameState,
+    res: &mut Resolution,
+    body: &[Effect],
+    originals: impl IntoIterator<Item = DamageSourceRef>,
+) -> bool {
+    use baylee_cards_dsl::{CopyCleanup, CopyMod};
+    let [
+        Effect::CreateTokenCopy {
+            target: TargetSpec::EventObject,
+            controller: PlayerRel::You,
+            amount: Amount::Fixed(1),
+            mods,
+            tapped: false,
+            attacking: false,
+            haste_until_eot: false,
+            cleanup: CopyCleanup::None,
+        },
+    ] = body
+    else {
+        return false;
+    };
+    if !mods.iter().all(|m| {
+        matches!(
+            m,
+            CopyMod::AddKeyword(_)
+                | CopyMod::GrantAbility(_)
+                | CopyMod::SetCreatureTypes(_)
+                | CopyMod::SetPT(..)
+                | CopyMod::SetColor(_)
+        )
+    }) {
+        return false;
+    }
+    copy_group(state, res, originals, mods);
+    true
+}
+
+fn copy_group(
+    state: &mut GameState,
+    res: &mut Resolution,
+    originals: impl IntoIterator<Item = DamageSourceRef>,
+    mods: &[baylee_cards_dsl::CopyMod],
+) {
+    let batch: Vec<_> = originals
         .into_iter()
         .filter_map(|reference| {
-            let (base, _) = crate::copiable_abilities::copy_snapshot(state, reference)?;
-            prospective_copy(state, reference, &base, 1)
+            let (mut base, copied) = crate::copiable_abilities::copy_snapshot(state, reference)?;
+            if mods.is_empty() {
+                return prospective_copy(state, reference, &base, 1);
+            }
+            for modifier in mods {
+                apply_copy_mod_with_names(
+                    std::sync::Arc::make_mut(&mut base),
+                    modifier,
+                    res.text,
+                    Some(&mut state.names),
+                );
+            }
+            let mut item = prospective_copy(state, reference, &base, 1)?;
+            if let ProspectiveToken::Copy { own, .. } = &mut item {
+                *own = Some(copy_abilities(state, res, copied, mods));
+            }
+            Some(item)
         })
         .collect();
     let controller = res.controller;

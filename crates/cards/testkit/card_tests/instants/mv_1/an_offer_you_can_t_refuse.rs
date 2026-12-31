@@ -3,6 +3,31 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+#[test]
+fn both_treasures_share_one_food() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use legends_kit::{self as lk, P0, P1};
+    for (revision, food) in [(8, 2), (RULES_REVISION, 1)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[],
+            &[index::PEREGRIN_TOOK],
+            &[an_offer_you_cant_refuse()],
+            &[dark_ritual()],
+        );
+        let ritual = in_hand(&e, P1, dark_ritual()).unwrap();
+        lk::pass_once(&mut e);
+        lk::float(&mut e, P1, &[(ManaColor::Black, 1)]);
+        cast_with_floating(&mut e, P1, dark_ritual());
+        lk::pass_once(&mut e);
+        lk::float(&mut e, P0, &[(ManaColor::Blue, 1)]);
+        lk::cast_at(&mut e, P0, an_offer_you_cant_refuse(), &[ritual], &[]);
+        assert_eq!(lk::foods(&e, P1), food);
+        assert_eq!(tokens_of(&e, P1).len(), food + 2);
+    }
+}
+
 /// An Offer You Can't Refuse: "Counter target noncreature spell. Its
 /// controller creates two Treasure tokens." The Treasures go to the player
 /// whose spell was countered, which is the whole cost of the card — and the

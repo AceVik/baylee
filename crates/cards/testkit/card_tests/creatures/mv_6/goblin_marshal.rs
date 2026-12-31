@@ -10,6 +10,25 @@ fn goblin_marshal() -> CardIndex {
     card_index("4bc91d7d-37aa-475c-8fe9-763975d51add")
 }
 
+#[test]
+fn both_goblins_share_one_food() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    for (revision, food) in [(8, 2), (RULES_REVISION, 1)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[index::PEREGRIN_TOOK],
+            &[],
+            &[goblin_marshal()],
+            &[],
+        );
+        lk::float(&mut e, lk::P0, &[(ManaColor::Red, 6)]);
+        lk::cast_at(&mut e, lk::P0, goblin_marshal(), &[], &[]);
+        assert_eq!(goblin_token_count(&e, lk::P0), 2);
+        assert_eq!(lk::foods(&e, lk::P0), food);
+    }
+}
+
 fn goblin_token_count(e: &Engine<RegistryLookup>, seat: PlayerId) -> usize {
     e.state()
         .zones

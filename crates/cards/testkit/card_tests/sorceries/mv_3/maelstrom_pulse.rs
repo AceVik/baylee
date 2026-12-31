@@ -3,6 +3,30 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+#[test]
+fn the_other_doctor_can_save_the_target_when_they_are_destroyed_together() {
+    use baylee_cards_dsl::CounterKind;
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use legends_kit::{self as lk, P0, P1};
+    let doctor = index::DR_MC_COY_SURLY_SURGEON;
+    for (revision, zone) in [(8, Zone::Graveyard), (RULES_REVISION, Zone::Battlefield)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[],
+            &[index::MIRROR_GALLERY, doctor, doctor],
+            &[index::MAELSTROM_PULSE],
+            &[],
+        );
+        let doctors = all_on_battlefield(&e, P1, doctor);
+        lk::set_counters(&mut e, doctors[0], CounterKind::P1P1, 1);
+        lk::float(&mut e, P0, &[(ManaColor::Green, 2), (ManaColor::Black, 1)]);
+        lk::cast_at(&mut e, P0, index::MAELSTROM_PULSE, &[doctors[0]], &[]);
+        assert_eq!(lk::zone_of(&e, doctors[0]), zone);
+        assert_eq!(lk::zone_of(&e, doctors[1]), Zone::Graveyard);
+    }
+}
+
 /// `Maelstrom Pulse`: "Destroy target nonland permanent and all other
 /// permanents with the same name as that permanent."
 ///

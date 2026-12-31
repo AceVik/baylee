@@ -1078,6 +1078,15 @@ fn creatures_attacked_or_you_attacked_with_them() {
         &at_your_end_step("you attacked with three or more creatures"),
         &["Condition::AttackedWithAtLeast(3)"],
     );
+    says(
+        &at_your_end_step("you attacked with three or more Goblins"),
+        &[
+            "Condition::AmountAtLeast(Amount::CreaturesAttackedThisTurn { filter: &Filter::HasSubtype(subtypes::creature::GOBLIN), controller: PlayerRel::You }, 3)",
+        ],
+    );
+    refused(&at_your_end_step(
+        "you attacked with three or more blue creatures",
+    ));
 }
 
 /// "Search your library and/or graveyard" is no offer, though its script

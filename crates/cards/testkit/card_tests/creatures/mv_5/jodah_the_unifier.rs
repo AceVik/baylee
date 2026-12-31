@@ -3,9 +3,9 @@ use baylee_core::{generated::index, preset::RULES_REVISION};
 use legends_kit::{self as lk, P0};
 
 #[test]
-fn a_declined_legend_returns_to_the_bottom_with_the_other_exiled_cards() {
+fn only_a_declined_legend_returns_to_the_bottom_with_the_other_exiled_cards() {
     let card = card_index("490a8045-e160-4ccf-a05e-658ad2b7ac2d");
-    for revision in [8, RULES_REVISION] {
+    for (revision, cast) in [(8, false), (RULES_REVISION, false), (RULES_REVISION, true)] {
         let mut e = lk::game_at(
             revision,
             SEED,
@@ -33,10 +33,19 @@ fn a_declined_legend_returns_to_the_bottom_with_the_other_exiled_cards() {
             panic!("expected an offer, got {:?}", e.pending());
         };
         assert_eq!(options, &[hound]);
-        lk::choose(&mut e, &[]);
+        if cast {
+            lk::choose(&mut e, &[hound]);
+        } else {
+            lk::choose(&mut e, &[]);
+        }
         lk::settle(&mut e);
         let library = e.state().zones.list(ZoneLocation::Library(P0));
-        assert!(library[..2].contains(&land));
-        assert!(library[..2].contains(&hound));
+        if cast {
+            assert_eq!(library[0], land);
+            assert_eq!(lk::zone_of(&e, hound), Zone::Battlefield);
+        } else {
+            assert!(library[..2].contains(&land));
+            assert!(library[..2].contains(&hound));
+        }
     }
 }

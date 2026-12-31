@@ -54,6 +54,7 @@ mod damage_together;
 pub(crate) mod for_each;
 mod joint_choice;
 mod joint_payment;
+mod one_event;
 mod wave10b;
 mod wave12a;
 mod wave13a;

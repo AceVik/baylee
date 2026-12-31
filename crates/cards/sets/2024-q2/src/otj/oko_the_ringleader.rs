@@ -18,7 +18,7 @@ card!(
     oracle_id = "4372b729-dc3d-4469-8fc5-811cc787d653",
     scryfall_id = "396df8d6-e85d-4486-8116-68841b7e1e2e",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oko, the Ringleader",
         mana_cost = mana!("{2}{G}{U}"),

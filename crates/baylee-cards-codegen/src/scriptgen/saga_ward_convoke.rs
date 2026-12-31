@@ -2834,7 +2834,7 @@ impl Tx<'_> {
         if raw == "Count$AttackersDeclared"
             && let Some(n) = parse_at_least_u16(cmp)
         {
-            return Some(self.lane_faults_attackers(n));
+            return self.lane_faults_attackers(n);
         }
         Self::extra_svar_condition_wave7(raw, cmp)
     }

@@ -937,6 +937,9 @@ For Aetherspouts each owner orders two piles, top and bottom, in one
 `Arrange` answer. Both piles read from the top down. The commander
 replacement precedes the question and all the attacking permanents
 stay in play until the last owner has answered.
+At every revision the host reports moves into a library in a stable
+order independent of the private arrangement or random permutation
+(CR 401.4). The engine journal and replay hashes are unchanged.
 
 A creature type by itself includes a noncreature permanent or card
 of that type. “Goblin” can include a kindred artifact. “Goblin
@@ -952,6 +955,13 @@ another card returning alongside it (CR 614.12). Sword of Hearth and
 Home keeps the creature in exile through the search, then puts it
 and the land onto the battlefield before the shuffle.
 
+At revision 9 a destruction naming two objects or a whole pile uses
+the replacements present before any of them leaves. A single creation
+of multiple tokens, including a copy of each of several objects, applies
+Peregrin Took once. Mulch reveals all four cards before moving any.
+Clear the Land puts all players' lands onto the battlefield together.
+Void Stalker shuffles once per owner, after both creatures move.
+
 Lord of Tresserhorn and Lotus Field take two sacrifices together.
 Each player chooses in turn before any sacrifice for Bellowing Mauler,
 Braids, Arisen Nightmare, Fandaniel, Telophoroi Ascian, Plaguecrafter
@@ -963,8 +973,9 @@ these public choices in the view and journal (CR 101.4b).
 Players choose discards before any hand changes for Borderland
 Explorer, Creeping Dread, Entropic Battlecruiser, Mog, Moogle Warrior,
 Possessed Portal and The Long Reach of Night. A held discard has no
-card identity in the view (CR 101.4d). The players who declined the
-last two cards' discard costs choose their sacrifices together.
+card identity in the view (CR 101.4d). For the last two cards a player
+who declines chooses a sacrifice before the next player is asked.
+Both discards and sacrifices wait for the last answer.
 For Rottenmouth Viper, Torment of Hailfire and Zoyowa Lava-Tongue,
 the players choose between discarding, sacrificing and declining
 before anyone pays. A repeated process gathers a fresh set of

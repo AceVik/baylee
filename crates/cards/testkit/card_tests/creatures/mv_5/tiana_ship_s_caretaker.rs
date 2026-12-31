@@ -7,7 +7,7 @@ use legends_kit::{self as lk, P0};
 fn decide_whether_to_return_the_equipment_at_the_end_step() {
     use baylee_engine::turn::Step;
     let card = index::TIANA_SHIP_S_CARETAKER;
-    for revision in [8, RULES_REVISION] {
+    for (revision, accept) in [(8, true), (RULES_REVISION, true), (RULES_REVISION, false)] {
         let mut e = lk::game_at(
             revision,
             SEED,
@@ -29,10 +29,13 @@ fn decide_whether_to_return_the_equipment_at_the_end_step() {
         lk::to_step(&mut e, P0, Step::End);
         lk::go_on(&mut e);
         if revision >= 9 {
-            lk::may(&mut e, P0, true);
+            lk::may(&mut e, P0, accept);
         }
         lk::settle(&mut e);
-        assert_eq!(lk::zone_of(&e, boots), Zone::Hand);
+        assert_eq!(
+            lk::zone_of(&e, boots),
+            if accept { Zone::Hand } else { Zone::Graveyard }
+        );
     }
 }
 

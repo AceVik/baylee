@@ -10,6 +10,54 @@ fn mulch() -> CardIndex {
     card_index("12c03a03-36bf-487e-b8be-e55399525da5")
 }
 
+#[test]
+fn all_four_are_revealed_before_a_colossus_can_shuffle() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use baylee_engine::event::GameEvent;
+    for (revision, count) in [(8, 1), (RULES_REVISION, 4)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[],
+            &[],
+            &[
+                mulch(),
+                index::DARKSTEEL_COLOSSUS,
+                index::ISLAND,
+                index::SWAMP,
+                index::MOUNTAIN,
+            ],
+            &[],
+        );
+        let mut cards = [
+            index::MOUNTAIN,
+            index::SWAMP,
+            index::ISLAND,
+            index::DARKSTEEL_COLOSSUS,
+        ]
+        .map(|card| lk::put_on_top(&mut e, P0, card));
+        cards.reverse();
+        let since = e.state().journal.len();
+        lk::float(&mut e, P0, &[(ManaColor::Green, 2)]);
+        lk::cast_at(&mut e, P0, mulch(), &[], &[]);
+        let revealed = e.state().journal.entries()[since..]
+            .iter()
+            .find_map(|entry| match &entry.event {
+                GameEvent::Revealed { cards, .. } => Some(cards),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(revealed, &cards[..count]);
+        if revision >= 9 {
+            assert!(
+                cards[1..]
+                    .iter()
+                    .all(|&id| lk::zone_of(&e, id) == Zone::Hand)
+            );
+        }
+    }
+}
+
 /// Mulch (`12c03a03-36bf-487e-b8be-e55399525da5`) — {1}{G} Sorcery (Implemented):
 /// "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard."
 #[test]

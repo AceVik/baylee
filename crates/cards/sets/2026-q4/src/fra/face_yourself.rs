@@ -27,7 +27,7 @@ card!(
     oracle_id = "3c0fe71c-bee1-41d3-aeb5-1723028eedde",
     scryfall_id = "3ccf8f64-19bd-4fdf-b70a-30a042bacf2f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Face Yourself",
         mana_cost = mana!("{5}{R}{R}"),

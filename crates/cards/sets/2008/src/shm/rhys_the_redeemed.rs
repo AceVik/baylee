@@ -17,7 +17,7 @@ card!(
     scryfall_id = "b91dadcb-31e9-43b0-b425-c9311af3e9d7",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rhys the Redeemed",
         mana_cost = mana!("{G/W}"),

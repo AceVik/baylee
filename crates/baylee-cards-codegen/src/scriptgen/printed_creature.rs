@@ -13,6 +13,7 @@ use baylee_core::generated::subtypes;
 
 mod kindred;
 pub(crate) use kindred::as_printed;
+pub(super) use kindred::plural;
 
 /// The parameters that select what a line is about.
 const SELECTORS: &[&str] = &[

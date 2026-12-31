@@ -459,6 +459,7 @@ mod vine_trellis;
 mod viridian_zealot;
 mod vodalian_hypnotist;
 mod voice_of_resurgence;
+mod void_stalker;
 mod voidmage_prodigy;
 mod volunteer_reserves;
 mod voyaging_satyr;

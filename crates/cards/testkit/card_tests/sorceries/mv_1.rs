@@ -86,6 +86,7 @@ mod sylvan_tutor;
 mod tendrils_of_despair;
 mod thoughtseize;
 mod thrive;
+mod tropical_storm;
 mod wave_of_indifference;
 mod winds_of_change;
 mod winter_blast;
