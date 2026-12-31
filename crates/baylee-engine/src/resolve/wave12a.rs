@@ -476,24 +476,31 @@ pub(super) fn repeat_each_object(
         }
         // COMPAT(rules_revision 9): each iteration refreshed the battlefield
         // and applied the replacements for just that object.
-        if state.rules_revision >= 9 && steps.len() > 1 {
+        if state.rules_revision >= 9 {
             let originals = steps.iter().rev().filter_map(|step| match step {
-                super::wave3_ops::RepeatStep::ObjectInZone { identity, .. } => Some(*identity),
+                super::wave3_ops::RepeatStep::ObjectInZone {
+                    identity,
+                    event_player,
+                    ..
+                } => Some((*identity, *event_player)),
                 _ => None,
             });
-            if let [
-                Effect::Destroy {
-                    target: TargetSpec::EventObject,
-                    no_regen,
-                },
-            ] = then
+            if steps.len() > 1
+                && let [
+                    Effect::Destroy {
+                        target: TargetSpec::EventObject,
+                        no_regen,
+                    },
+                ] = then
             {
-                let doomed = originals.map(|r| r.object).collect::<Vec<_>>();
+                let doomed = originals.map(|(r, _)| r.object).collect::<Vec<_>>();
                 sba::destroy_all(state, &doomed, *no_regen);
                 return None;
             }
-            if super::tokens::copy_iteration(state, res, then, originals) {
-                return None;
+            if let Some(copies) = super::tokens::copy_iteration(then)
+                && (steps.len() > 1 || copies.enters_attacking())
+            {
+                return copies.create(state, res, originals);
             }
         }
         res.subject

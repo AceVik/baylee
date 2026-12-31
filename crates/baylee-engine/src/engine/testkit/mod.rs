@@ -1839,6 +1839,29 @@ mod tests {
     }
 }
 
+/// Finish Brainstorm's put-back with the second pick on top.
+#[track_caller]
+pub fn order_put_back<L: CardLookup>(engine: &mut Engine<L>, seat: PlayerId) {
+    use baylee_engine::choice::{ArrangePlace, ArrangePrompt};
+    let Pending::Arrange {
+        player,
+        mut cards,
+        piles,
+        prompt: ArrangePrompt::Order,
+    } = engine.pending().clone()
+    else {
+        panic!("expected the order of the two cards");
+    };
+    assert_eq!(player, seat);
+    assert_eq!(cards.len(), 2);
+    assert_eq!(piles.len(), 1);
+    assert_eq!(piles[0].place, ArrangePlace::LibraryTop);
+    cards.reverse();
+    engine
+        .apply(player, PlayerAction::Arrange { piles: vec![cards] })
+        .unwrap();
+}
+
 /// The piles a scry of `n` looked-at cards is asked with: the top, then the
 /// bottom, each able to take any of them.
 #[must_use]

@@ -48,9 +48,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if let Some(permanent) = self.state.object_mut(object) {
                 permanent.chosen_subtype = Some(subtype);
             }
-            // Both questions offer all five types. Choosing a type twice
-            // is meaningful: setting a land to that type removes its other
-            // land types and printed abilities (CR 305.7).
+            // COMPAT(rules_revision 9): the second question used to offer
+            // all five types, including the one already chosen.
+            if self.state.rules_revision >= 9
+                && let Pending::ChooseSubtype { options, .. } = &mut self.pending
+            {
+                options.retain(|&option| option != subtype);
+            }
             self.awaiting_answer = true;
         }
         self.state.invalidate_projections();

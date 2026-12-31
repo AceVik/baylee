@@ -4,6 +4,7 @@
 use super::*;
 
 mod blessed_wind;
+mod clone_legion;
 mod crush_of_wurms;
 mod denying_wind;
 mod dragonstorm;

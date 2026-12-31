@@ -1251,8 +1251,8 @@ fn card_of(engine: &Engine<RegistryLookup>, id: ObjectId) -> CardIndex {
 }
 
 /// Their instant, cast in my first main phase once I have passed on my
-/// empty stack, off their battlefield's mana; both pass until it has
-/// resolved, and every card question it asks them is answered by `choose`.
+/// empty stack. Both pass until it has resolved. They pick cards with
+/// `choose` and put the second pick on top for Brainstorm.
 /// Back in my main phase with the stack empty: settled.
 fn their_instant(
     table: &Table,
@@ -1277,6 +1277,7 @@ fn their_instant(
                     .apply(THEM, PlayerAction::ChooseObjects { objects })
                     .expect("their choice stands");
             }
+            Pending::Arrange { .. } => order_put_back(&mut engine, THEM),
             Pending::Priority { player, .. } if !stack_is_empty(&engine) => {
                 let actor = engine.decision_actor().unwrap_or(player);
                 engine.apply(actor, PlayerAction::PassPriority).unwrap();

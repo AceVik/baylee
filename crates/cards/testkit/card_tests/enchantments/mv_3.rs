@@ -112,6 +112,7 @@ mod prismatic_circle;
 mod promise_of_tomorrow;
 mod pyromania;
 mod raiding_party;
+mod renewed_solidarity;
 mod reparations;
 mod repercussion;
 mod retaliation;

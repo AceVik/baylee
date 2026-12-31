@@ -1222,6 +1222,11 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::ExileSource => {
+            // COMPAT(rules_revision 9): the source went first, then the
+            // battlefield was inspected and finally the graveyards.
+            if state.rules_revision >= 9 && super::one_event::exile_together(state, res) {
+                return None;
+            }
             let source = super::subjects::moving_source(state, res)?;
             let owner = state.object(source.object).map_or(you, |o| o.owner);
             if let Some(obj) = state.object_mut(source.object)

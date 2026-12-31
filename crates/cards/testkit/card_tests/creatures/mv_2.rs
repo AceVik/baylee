@@ -347,6 +347,7 @@ mod razorfin_hunter;
 mod rebellious_captives;
 mod reluctant_role_model;
 mod repentant_blacksmith;
+mod restoration_specialist;
 mod revered_unicorn;
 mod rhonas_s_stalwart;
 mod riptide_biologist;

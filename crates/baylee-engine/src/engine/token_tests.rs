@@ -33,6 +33,28 @@ fn swamp() -> CardIndex {
     card_index("56719f6a-1a6c-4c0a-8d21-18f7d7350b68")
 }
 
+#[test]
+fn a_copied_replacement_cannot_change_the_rest_of_its_own_batch() {
+    use baylee_core::{generated::index, mana::ManaColor, preset::RULES_REVISION};
+    let me = PlayerId::new(0);
+    let mut e = Duel::new(79, island())
+        .at_revision(RULES_REVISION)
+        .battlefield(0, &[index::PEREGRIN_TOOK, index::GRIZZLY_BEARS])
+        .hand(0, &[index::MULTIVERSAL_INCURSION])
+        .start();
+    keep_mulligans(&mut e);
+    reach_main_phase(&mut e, me);
+    e.state.players[0].mana_pool.add(ManaColor::Blue, 7);
+    e.refresh_offer();
+    testkit::cast_with_floating(&mut e, me, index::MULTIVERSAL_INCURSION);
+    pass_until(&mut e, stack_is_empty);
+    assert_eq!(
+        tokens_on_battlefield(&e).len(),
+        1,
+        "only the original adds a Food"
+    );
+}
+
 /// Every token on the battlefield, in creation order.
 fn tokens_on_battlefield(engine: &Engine<RegistryLookup>) -> Vec<ObjectId> {
     engine
@@ -464,8 +486,7 @@ fn brainstorm() -> CardIndex {
 ///
 /// Everything it answers is somebody's own decision — Brainstorm's two
 /// cards back on top are taken from the *end* of the list so the second
-/// copy is never the one put back, and there is no other question on this
-/// board.
+/// copy is never the one put back.
 #[track_caller]
 fn cast_a_brainstorm(engine: &mut Engine<RegistryLookup>, seat: PlayerId) {
     let spell = super::testkit::in_hand(engine, seat, brainstorm()).expect("a Brainstorm in hand");
@@ -499,6 +520,7 @@ fn cast_a_brainstorm(engine: &mut Engine<RegistryLookup>, seat: PlayerId) {
                     .apply(player, PlayerAction::ChooseObjects { objects: back })
                     .unwrap();
             }
+            Pending::Arrange { player, .. } => testkit::order_put_back(engine, player),
             other => panic!("nothing else should be asked here, got {other:?}"),
         }
     }
@@ -649,6 +671,7 @@ fn a_token_that_dies_under_its_own_prowess_grows_nothing() {
                     .apply(player, PlayerAction::ChooseObjects { objects: back })
                     .unwrap();
             }
+            Pending::Arrange { player, .. } => testkit::order_put_back(&mut engine, player),
             other => panic!("nothing else should be asked here, got {other:?}"),
         }
     }

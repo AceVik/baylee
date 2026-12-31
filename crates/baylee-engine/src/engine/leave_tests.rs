@@ -212,6 +212,9 @@ fn a_bystanders_concession_leaves_a_resolution_where_it_was() {
     assert_eq!(stack_size(&engine), 1, "Brainstorm, once");
 
     choose_the_first(&mut engine, seat(1));
+    if engine.state().rules_revision >= 9 {
+        testkit::order_put_back(&mut engine, seat(1));
+    }
     assert!(stack_is_empty(&engine));
     assert_eq!(
         hand_and_library(&engine, seat(1)),

@@ -178,6 +178,17 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                         }),
                 );
             }
+            // COMPAT(rules_revision 9): each graveyard card used to make
+            // its own token before the next card was copied.
+            if state.rules_revision >= 9 && originals.len() > 1 {
+                let copies: Vec<_> = originals
+                    .iter()
+                    .filter_map(|&id| state.source_identity(id).map(|r| (r, you)))
+                    .collect();
+                let made = copy_group(state, res, copies, mods, 1);
+                remember_created_tokens(state, res, &made);
+                return None;
+            }
             let mut all_made = Vec::new();
             for original in originals {
                 all_made.extend(create_modified_token_copies(state, res, original, mods, 1));
@@ -956,89 +967,141 @@ pub(super) fn copy_each_remembered(state: &mut GameState, res: &mut Resolution) 
             _ => None,
         })
         .collect();
-    copy_group(state, res, remembered, &[]);
+    let you = res.controller;
+    let made = copy_group(state, res, remembered.into_iter().map(|r| (r, you)), &[], 1);
+    remember_created_tokens(state, res, &made);
 }
 
-/// "For each … create a token that's a copy" is one creation. Collect
-/// copiable values before any copy enters, including the exceptions printed
-/// by the spell (CR 707.9). Per-token riders still use the ordinary loop.
-pub(super) fn copy_iteration(
-    state: &mut GameState,
-    res: &mut Resolution,
-    body: &[Effect],
-    originals: impl IntoIterator<Item = DamageSourceRef>,
-) -> bool {
-    use baylee_cards_dsl::{CopyCleanup, CopyMod};
-    let [
-        Effect::CreateTokenCopy {
-            target: TargetSpec::EventObject,
-            controller: PlayerRel::You,
-            amount: Amount::Fixed(1),
-            mods,
-            tapped: false,
-            attacking: false,
-            haste_until_eot: false,
-            cleanup: CopyCleanup::None,
-        },
-    ] = body
-    else {
-        return false;
+/// A copy per object, possibly followed by an instruction about all the
+/// tokens just created ("Those tokens gain haste").
+pub(super) struct CopyIteration {
+    controller: PlayerRel,
+    spec: copy_tokens::TokenCopySpec,
+    follow_up: Option<Effect>,
+}
+
+pub(super) fn copy_iteration(body: &[Effect]) -> Option<CopyIteration> {
+    let (copy, follow_up) = match body {
+        [
+            Effect::Sequence(
+                [
+                    copy,
+                    after @ Effect::RepeatEachObject {
+                        only_found: true,
+                        then: [Effect::PumpEventObject { .. }],
+                        ..
+                    },
+                ],
+            ),
+        ] => (copy, Some(*after)),
+        [copy] => (copy, None),
+        _ => return None,
     };
-    if !mods.iter().all(|m| {
-        matches!(
-            m,
-            CopyMod::AddKeyword(_)
-                | CopyMod::GrantAbility(_)
-                | CopyMod::SetCreatureTypes(_)
-                | CopyMod::SetPT(..)
-                | CopyMod::SetColor(_)
-        )
-    }) {
-        return false;
-    }
-    copy_group(state, res, originals, mods);
-    true
+    let Effect::CreateTokenCopy {
+        target: TargetSpec::EventObject,
+        controller: controller @ (PlayerRel::You | PlayerRel::EventPlayer),
+        amount: Amount::Fixed(1),
+        mods,
+        tapped,
+        attacking,
+        haste_until_eot,
+        cleanup,
+    } = *copy
+    else {
+        return None;
+    };
+    let spec = copy_tokens::TokenCopySpec {
+        mods,
+        tapped,
+        attacking,
+        haste_until_eot,
+        cleanup,
+    };
+    spec.can_group().then_some(CopyIteration {
+        controller,
+        spec,
+        follow_up,
+    })
 }
 
+impl CopyIteration {
+    pub(super) fn enters_attacking(&self) -> bool {
+        self.spec.attacking
+    }
+
+    pub(super) fn create(
+        self,
+        state: &mut GameState,
+        res: &mut Resolution,
+        originals: impl IntoIterator<Item = (DamageSourceRef, PlayerId)>,
+    ) -> Option<Pending> {
+        if let Some(after) = self.follow_up {
+            res.effects.insert(res.pc + 1, after);
+        }
+        let you = res.controller;
+        let copies = originals.into_iter().map(|(r, player)| {
+            (
+                r,
+                if self.controller == PlayerRel::You {
+                    you
+                } else {
+                    player
+                },
+            )
+        });
+        self.spec.create_group(state, res, copies, 1)
+    }
+}
+
+/// Snapshot all originals, then apply replacements once per recipient
+/// before any new permanent can affect another recipient (CR 608.2f, 614.5).
 fn copy_group(
     state: &mut GameState,
-    res: &mut Resolution,
-    originals: impl IntoIterator<Item = DamageSourceRef>,
+    res: &Resolution,
+    originals: impl IntoIterator<Item = (DamageSourceRef, PlayerId)>,
     mods: &[baylee_cards_dsl::CopyMod],
-) {
-    let batch: Vec<_> = originals
-        .into_iter()
-        .filter_map(|reference| {
-            let (mut base, copied) = crate::copiable_abilities::copy_snapshot(state, reference)?;
-            if mods.is_empty() {
-                return prospective_copy(state, reference, &base, 1);
-            }
-            for modifier in mods {
-                apply_copy_mod_with_names(
-                    std::sync::Arc::make_mut(&mut base),
-                    modifier,
-                    res.text,
-                    Some(&mut state.names),
-                );
-            }
-            let mut item = prospective_copy(state, reference, &base, 1)?;
-            if let ProspectiveToken::Copy { own, .. } = &mut item {
-                *own = Some(copy_abilities(state, res, copied, mods));
-            }
-            Some(item)
-        })
-        .collect();
-    let controller = res.controller;
-    if batch.is_empty() || state.has_left(controller) {
-        res.subject.found.clear();
-        return;
+    count: u32,
+) -> Vec<ObjectId> {
+    let mut groups: Vec<(PlayerId, Vec<ProspectiveToken>)> = Vec::new();
+    for (reference, player) in originals {
+        let Some((mut base, copied)) = crate::copiable_abilities::copy_snapshot(state, reference)
+        else {
+            continue;
+        };
+        for modifier in mods {
+            apply_copy_mod_with_names(
+                std::sync::Arc::make_mut(&mut base),
+                modifier,
+                res.text,
+                Some(&mut state.names),
+            );
+        }
+        let Some(mut item) = prospective_copy(state, reference, &base, count) else {
+            continue;
+        };
+        if !mods.is_empty()
+            && let ProspectiveToken::Copy { own, .. } = &mut item
+        {
+            *own = Some(copy_abilities(state, res, copied, mods));
+        }
+        if let Some((_, batch)) = groups.iter_mut().find(|(p, _)| *p == player) {
+            batch.push(item);
+        } else if !state.has_left(player) {
+            groups.push((player, vec![item]));
+        }
     }
-    let Some((controller, batch)) = apply_token_replacements(state, controller, batch) else {
-        state.numeric_failure = Some("token creation exceeds u32 objects");
-        return;
-    };
-    let made = materialize_token_batch(state, controller, batch);
-    remember_created_tokens(state, res, &made);
+    for (player, batch) in &mut groups {
+        let Some(replaced) = apply_token_replacements(state, *player, std::mem::take(batch)) else {
+            state.numeric_failure = Some("token creation exceeds u32 objects");
+            return Vec::new();
+        };
+        (*player, *batch) = replaced;
+    }
+    let mut made = Vec::new();
+    for (player, batch) in groups {
+        made.extend(materialize_token_batch(state, player, batch));
+    }
+    made
 }
 
 /// Puts a freshly created token onto the battlefield, which is a permanent

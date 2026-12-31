@@ -64,6 +64,7 @@ mod reverent_mantra;
 mod rewind;
 mod ruinous_intrusion;
 mod scour;
+mod second_harvest;
 mod settle_the_wreckage;
 mod sewers_of_estark;
 mod shriveling_rot;

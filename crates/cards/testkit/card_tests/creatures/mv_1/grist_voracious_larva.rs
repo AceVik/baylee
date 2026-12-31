@@ -305,6 +305,35 @@ fn minus_two_targets_and_destroys_only_an_artifact_or_enchantment() {
 }
 
 #[test]
+fn minus_six_creates_the_insects_together() {
+    use baylee_core::preset::RULES_REVISION;
+    use legends_kit::{self as lk, P0};
+    for (revision, food) in [(8, 2), (RULES_REVISION, 1)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[grist(), index::PEREGRIN_TOOK],
+            &[],
+            &[index::GRIZZLY_BEARS, index::GRAY_OGRE],
+            &[],
+        );
+        let larva = lk::obj(&e, P0, grist());
+        kit::turn_over(&mut e, P0, larva, grist());
+        kit::set_loyalty(&mut e, P0, larva, 7);
+        lk::into_graveyard(&mut e, P0, index::GRIZZLY_BEARS);
+        lk::into_graveyard(&mut e, P0, index::GRAY_OGRE);
+        loyalty_ability(&mut e, larva, 2);
+        lk::settle(&mut e);
+        assert_eq!(lk::foods(&e, P0), food);
+        let insects = tokens_of(&e, P0)
+            .into_iter()
+            .filter(|&id| kit::has_subtype(&e, id, creature::INSECT))
+            .count();
+        assert_eq!(insects, 2);
+    }
+}
+
+#[test]
 fn minus_six_copies_each_own_creature_card_with_only_the_printed_exceptions() {
     let (mut engine, grist) = back_at(7);
     let angel = hand_to_graveyard(&mut engine, kit::P0, serra_angel());

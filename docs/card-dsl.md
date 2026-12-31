@@ -5755,9 +5755,9 @@ an extra draw or suppress the other applicable draw replacements.
 
 #### Ordered land choices and computed reductions
 
-`EnterModifier::ChooseTwoBasicLandTypes` asks two ordered subtype questions;
-each offers all five basic land types, so choosing the same type twice is
-legal. The first is the source's ordinary chosen subtype and can select
+`EnterModifier::ChooseTwoBasicLandTypes` asks two ordered subtype questions.
+At revision 9 the second offers only the four remaining basic land types.
+The first is the source's ordinary chosen subtype and can select
 lands through `Filter::MatchesChosenTypeOfSource`. The second belongs to
 that source incarnation and is read by `Modifier::SetLandTypeToSecondChosen`.
 Like `SetLandType`, this sets a basic land type under the existing type and

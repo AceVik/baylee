@@ -476,6 +476,7 @@ mod rebel_informer;
 mod reclamation_sage;
 mod recruiter_of_the_guard;
 mod red_guardian_super_soldier;
+mod redoubled_stormsinger;
 mod reliquary_monk;
 mod renegade_rallier;
 mod resolute_survivors;

@@ -945,9 +945,8 @@ fn spells_on_the_stack(engine: &Engine<RegistryLookup>, seat: PlayerId) -> usize
         .count()
 }
 
-/// Advances until `want` holds, answering a resolving trigger's target
-/// choice on the way — [`settle`] with a stop condition of its own, because
-/// these two tests want to read the stack *while* something is still on it.
+/// Advances until `want` holds, answering target and card choices so the
+/// tests can read the stack while a spell or its copy is still on it.
 #[track_caller]
 fn advance_until(
     engine: &mut Engine<RegistryLookup>,
@@ -986,6 +985,8 @@ fn advance_until(
                     .apply(player, PlayerAction::ChooseObjects { objects })
                     .unwrap();
             }
+            // Brainstorm and its copy each order the two cards going back.
+            Pending::Arrange { player, .. } => order_put_back(engine, player),
             other => panic!("unexpected while advancing: {other:?}"),
         }
     }

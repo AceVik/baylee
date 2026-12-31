@@ -473,7 +473,10 @@ fn brainstorm_draws_three_puts_two_back_ordered() {
             },
         )
         .unwrap();
-    // Put back in chosen order: last chosen is the top of the library.
+    // COMPAT(rules_revision 9): the last pick used to go on top automatically.
+    if engine.state().rules_revision >= 9 {
+        testkit::order_put_back(&mut engine, p0);
+    }
     let lib = engine.state().zones.list(ZoneLocation::Library(p0));
     assert_eq!(lib.last(), Some(&second));
     assert_eq!(lib[lib.len() - 2], first);
