@@ -285,7 +285,8 @@ UpdateFailedLine = Update { $version } did not download – tried again at the n
 # Arguments: error
 UpdateFailedWhy = The download stopped ({ $error }). Baylee tries again at the next check.
 
-# The failed card's button: check, and download, again now.
+# The failed card's button: check, and download, again now. It is also the
+# button under a start-up that took too long.
 UpdateTryAgain = Try again
 
 # Settings: the per-device switch for parallel connections while updating.

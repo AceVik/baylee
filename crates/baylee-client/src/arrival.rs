@@ -34,6 +34,7 @@ use web_time::Instant;
 
 use crate::{Duel, DuelCommand, DuelPhase, InstalledHost, hud::UiFonts};
 
+mod again;
 pub(crate) mod lineup;
 mod login;
 pub(crate) mod return_trip;
@@ -190,7 +191,7 @@ pub(crate) fn install(app: &mut App) {
         .add_systems(Startup, spawn)
         .add_systems(OnEnter(DuelPhase::Opening), begin_table)
         .add_systems(OnEnter(DuelPhase::Closed), close_table)
-        .add_systems(Update, cancel);
+        .add_systems(Update, (cancel, again::start_over));
     #[cfg(feature = "dev-control")]
     app.init_resource::<DevPreview>();
     app.add_systems(
@@ -449,7 +450,7 @@ fn prepare(
     }
     let now = time.elapsed_secs_f64();
     let since = *journey.since.get_or_insert(now);
-    if now - since > 125.0 && journey.departure.is_none() {
+    if again::waited(&mut journey.reborrow().into(), time.delta_secs_f64()) {
         journey.fail_local(Phrase::ArrivalTimeout);
         return;
     }

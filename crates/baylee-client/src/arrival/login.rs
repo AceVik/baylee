@@ -2,7 +2,8 @@
 //! the resident front-door logo and the real readiness milestones. Nothing
 //! here starts a timer or delays the hand-off to the login form.
 
-use super::{Destination, Journey, UiFonts, ready_word_font};
+use super::again::{self, Again};
+use super::{Destination, Journey, UiButton, UiFonts, ready_word_font};
 use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::{prelude::*, window::PrimaryWindow};
 
@@ -40,6 +41,7 @@ pub(super) enum Layer {
     Emblem,
     Tip,
     Key,
+    Again,
 }
 
 #[derive(Component, Clone, Copy)]
@@ -50,6 +52,7 @@ pub(super) enum Caption {
     Shift,
     H,
     Plus,
+    Again,
 }
 
 fn centered(y: f32) -> (Node, UiTransform, Pickable) {
@@ -133,6 +136,27 @@ pub(super) fn mount(root: &mut ChildSpawnerCommands, logo: Handle<Image>) {
                         ..default()
                     },
                 ));
+            });
+        // In the tip's place, which is not there then.
+        scene
+            .spawn((Layer::Again, centered(89.0)))
+            .with_children(|place| {
+                place
+                    .spawn((
+                        Again,
+                        UiButton,
+                        Node {
+                            min_height: px(crate::shellkit::tokens::HIT),
+                            padding: UiRect::axes(px(22), px(9)),
+                            border: UiRect::all(px(1)),
+                            border_radius: BorderRadius::all(px(6)),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BorderColor::all(GOLD.with_alpha(0.44)),
+                        BackgroundColor(Color::srgba(0.09, 0.14, 0.20, 0.86)),
+                    ))
+                    .with_child(caption(Caption::Again));
             });
     });
 }
@@ -230,6 +254,7 @@ pub(super) fn update(
             Layer::Login => login,
             _ if !login => continue,
             Layer::Tip => tip,
+            Layer::Again => again::offered(&journey),
             Layer::Emblem => {
                 let height = geometry(canvas, failed).x * canvas.y;
                 if node.height != px(height) {
@@ -318,6 +343,7 @@ fn write_captions(
             ),
             Caption::Shift => ("Shift", 14.0, GOLD, 1),
             Caption::H => ("H", 14.0, GOLD, 1),
+            Caption::Again => (Phrase::UpdateTryAgain.text(lang), 16.0, GOLD, 1),
             Caption::Plus => ("+", 13.0, Color::srgb(0.57, 0.63, 0.70), 1),
         };
         let Some(handle) =

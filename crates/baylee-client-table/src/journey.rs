@@ -39,8 +39,10 @@ pub struct Journey {
     pub total: u32,
     /// Why the journey cannot go on, if it cannot.
     pub error: Option<Refusal>,
-    /// When this journey began, in the app's clock, for its timeout.
+    /// When this journey began, in the app's clock.
     pub since: Option<f64>,
+    /// How long it has been under way while the app was there, for its timeout.
+    pub waited: f64,
     /// First frame with a settled, visible table roster. Independent of
     /// loading time, later scene revisions and rescheduled departures.
     pub lineup_since: Option<f64>,
@@ -62,6 +64,7 @@ impl Default for Journey {
             total: 0,
             error: None,
             since: None,
+            waited: 0.0,
             lineup_since: None,
             resuming: false,
             milestone: 0,
