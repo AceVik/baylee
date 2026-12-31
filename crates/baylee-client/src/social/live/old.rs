@@ -1,4 +1,4 @@
-//! A client of 0.5.2 beside this one, and what one left on the disk.
+//! An older client beside this one, and what one left on the disk.
 //! `cargo dev central chat --old-client <its test program>` says where it
 //! is; without it these have nothing to run and say so.
 use super::client::{Client, Machine, Player, Servers, arrived, line, sent};
@@ -50,8 +50,9 @@ fn an_old_client_and_this_one_read_each_other() {
     everybody_reads(&mut table, 2, &conv, "and another");
 }
 
-/// What the old client kept back stands and goes with this one's first
-/// start: nobody was compared by hand, so nothing waits for a hand.
+/// What the old client kept back, as one up to 0.5.2 does, stands and goes with
+/// this one's first start: nobody was compared by hand, so nothing waits for a
+/// hand. An old client that holds nothing back moves over the same way.
 #[test]
 #[ignore = "needs the servers of cargo dev central chat"]
 fn what_an_old_client_held_back_is_shown_and_sent_by_this_one() {
@@ -76,8 +77,13 @@ fn what_an_old_client_held_back_is_shown_and_sent_by_this_one() {
     a.say(&conv, "Ben?");
     std::thread::sleep(std::time::Duration::from_secs(5));
     let held = a.state();
-    assert!(!arrived(&held, &conv, "do you hear me?"), "{held:#}");
-    assert!(!sent(&held, &conv, "Ben?"), "{held:#}");
+    // Only a client up to 0.5.2 holds them; a later one has shown the line
+    // and sent its own, and all of the move after it is the same.
+    if arrived(&held, &conv, "do you hear me?") {
+        a.until("nor does it hold its own", |s| sent(s, &conv, "Ben?"));
+    } else {
+        assert!(!sent(&held, &conv, "Ben?"), "{held:#}");
+    }
     a.quit();
 
     let mut a = one.start();

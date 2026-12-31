@@ -281,7 +281,7 @@ async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
     world.list(&[T1, T2]);
     let other = another_seed();
     world.publish(&World::pack(T2, &built(T2), &other));
-    refused(&world, "wrongly signed", "knows no key it is signed with").await;
+    refused(&world, "wrongly signed", "is not signed by Baylee").await;
     world.publish(&good);
     let asked = world.server.asked().len();
     look_again(&world).await;
