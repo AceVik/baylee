@@ -260,6 +260,21 @@ const CHECKS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        // A version commit's run builds this program alone, where no other
+        // crate brings the features it forgot to name.
+        "server-package-alone",
+        &[
+            "clippy",
+            "-p",
+            "baylee-ops",
+            "--bin",
+            "baylee-server-package",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    ),
+    (
         "simulation",
         &[
             "clippy",

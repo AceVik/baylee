@@ -28,7 +28,9 @@ flate2.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-rustix.workspace = true
+# `process` for the backup check's own user. Named here because the server
+# package's builder is built alone, where no other crate brings it.
+rustix = { workspace = true, features = ["fs", "process"] }
 
 [dev-dependencies]
 # Only its order's shape, which the helper reads by itself.
