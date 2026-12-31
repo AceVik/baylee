@@ -92,7 +92,9 @@ sudo systemctl enable --now baylee-orders.path baylee-orders-state.timer
 
 Then `BAYLEE_HOST_ORDERS=/run/baylee-orders` and `BAYLEE_ADMIN_ORDERS=all` in
 `gateway.env`, and the gateway's unit has to let it write to
-`/run/baylee-orders/in`. To take it away again: `systemctl disable --now
+`/run/baylee-orders/in`. The helper's own unit may write the admission hold to
+`/run` and `/var/lib/baylee-deploy`; for a `BAYLEE_ADMISSION_HOLD` anywhere else add
+its directory to `ReadWritePaths=` there. To take it away again: `systemctl disable --now
 baylee-orders.path baylee-orders-state.timer` and take `BAYLEE_HOST_ORDERS` out;
 the page then says that nobody here does it.
 

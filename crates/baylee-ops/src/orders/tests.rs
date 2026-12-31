@@ -89,3 +89,25 @@ fn what_is_no_order_is_not_guessed() {
         assert_eq!(parse(text), Some(("1".into(), Want::Other)), "{text}");
     }
 }
+
+/// The unit locks the file system. Where the guide has an operator put the
+/// admission hold has to be left open, or every restart is refused there.
+#[test]
+fn the_unit_lets_the_hold_be_where_the_guide_puts_it() {
+    let unit = include_str!("../../../../scripts/server/baylee-orders.service");
+    let guide = include_str!("../../../../docs/release/deploy-hooks.md");
+    let hold = guide
+        .split('`')
+        .find(|word| word.starts_with('/') && word.ends_with("/admission-hold"))
+        .expect("the guide names a place for the hold");
+    let open: Vec<&str> = unit
+        .lines()
+        .filter_map(|line| line.strip_prefix("ReadWritePaths="))
+        .flat_map(str::split_whitespace)
+        .map(|path| path.trim_start_matches('-'))
+        .collect();
+    assert!(
+        open.iter().any(|path| Path::new(hold).starts_with(path)),
+        "{hold} is outside of {open:?}"
+    );
+}
