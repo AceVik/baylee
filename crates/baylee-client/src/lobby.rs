@@ -1536,9 +1536,7 @@ pub(crate) use end_screen::EndPress;
 pub(crate) use field::{FieldLook, FieldStops, FieldTail, Masked, text_field, text_field_with};
 pub(crate) use form::{table_controls, table_sheet};
 pub(crate) use front::FrontPress;
-#[cfg(test)]
-pub(crate) use header::HeaderMenu;
-pub(crate) use header::{HeaderPress, ShellAsk, handle, tools};
+pub(crate) use header::{HeaderMenu, HeaderPress, ShellAsk, handle, tools};
 pub(crate) use hint::HoverHint;
 pub(crate) use hub::HubPress;
 pub(crate) use library_ui::LibraryPress;
