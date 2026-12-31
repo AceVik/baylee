@@ -1,4 +1,4 @@
-//! What a person watching the bridge's terminal reads (`llm-seat.md` §11).
+//! What a person watching the bridge's terminal reads (`docs/protocol/llm-protocol.md` §"Accounting").
 //!
 //! One headline per woken decision, then what the mind chose, the sentence
 //! it said, its reasoning where the provider shows it, and its tokens; the

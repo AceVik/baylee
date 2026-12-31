@@ -68,9 +68,9 @@ cargo run -p baylee-world-editor -- --check --file target/world-editor/my-world.
 ```
 
 The command prints the SHA-256 digest on success. Follow the
-[deployment guide](../../docs/adventure.md#authoring-worlds) to use the
-same bytes with the realm and its workers. Edits do not hot-reload a live
-game. Preserve existing quest and speaker IDs for saved characters.
+[deployment guide](../../docs/play/adventure.md#authoring-worlds) to use
+the same bytes with the realm and its workers. Edits do not hot-reload a
+live game. Preserve existing quest and speaker IDs for saved characters.
 
 ## Edit the map
 
@@ -321,7 +321,7 @@ locally for the editor process only. Keep it out of the browser, world
 pack, prompts, shell history and command arguments.
 
 For a local Unix setup, set `BAYLEE_ADVENTURE_ENV_FILE` to the absolute
-path to a private [Adventure.env](../../docs/adventure-stories.md#local-adventureenv-on-unix)
+path to a private [Adventure.env](../../docs/play/adventure-stories.md#local-adventureenv-on-unix)
 outside the project. It must be a regular file owned by the current user,
 mode `0600`, at most 4096 bytes, with no symlink. In a private editor,
 enter a single line beginning with `BAYLEE_ADVENTURE_DEEPSEEK_KEY=`

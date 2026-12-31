@@ -1,8 +1,9 @@
-//! The assistant atop the Create-table form (`docs/client.md` §"The
-//! assistant"): the prompt, the row under it, and the line an answer left
-//! with Undo; and the marks on the fields an answer filled, which stay
-//! until the player changes the field or the form closes. Only a new table
-//! is described this way: a room that is open keeps its own settings.
+//! The assistant atop the Create-table form (`docs/client/assistant.md`
+//! §"The assistant"): the prompt, the row under it, and the line an answer
+//! left with Undo; and the marks on the fields an answer filled, which
+//! stay until the player changes the field or the form closes. Only a new
+//! table is described this way: a room that is open keeps its own
+//! settings.
 
 #[allow(clippy::wildcard_imports)] // the Play screen's own vocabulary
 use super::*;

@@ -880,7 +880,8 @@ impl AIProfile {
     /// spend as much less as it tries fewer candidates in fewer worlds.
     /// Expert at generation 8 ran past eight million in one search in ten
     /// and lost nothing measurable when stopped there; at four million it
-    /// lost 2.6 points (`docs/proposals/house-ai-strength.md` §7.7).
+    /// lost 2.6 points
+    /// (`docs/history/2026-12-30-proposals/house-ai-strength.md` §7.7).
     pub const EXPERT_WORK: u64 = 8_000_000;
 
     /// The highest foresight tier ([`Self::foresight`]): the named levels

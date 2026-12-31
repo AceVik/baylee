@@ -17,7 +17,7 @@ card!(
     scryfall_id = "9ec1f76f-f21d-4f06-8c02-be6745183348",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::REACH.union(KeywordSet::TRAMPLE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Railway Brawler",
         mana_cost = mana!("{3}{G}{G}"),

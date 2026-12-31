@@ -10,9 +10,9 @@ use super::*;
 /// to `sheet.rs` and `overlay.rs` by name and would never have looked at
 /// a new file. Three things are forbidden and each for its own reason:
 ///
-/// - `palette::ACCENT` is the teal `docs/proposals/design.md` §1.2 retires. Candle
-///   is what replaces it, and a shelf that kept one teal control would be
-///   the retirement half-done in the most visible place there is.
+/// - `palette::ACCENT` is the teal `docs/history/2026-12-30-proposals/design.md`
+///   §1.2 retires. Candle is what replaces it, and a shelf that kept one teal
+///   control would be the retirement half-done in the most visible place there is.
 /// - `BRASS` as a **letter** is gilt, which on this client means a thing
 ///   already *taken* — an armed deed, a place in an ordering. The shelf
 ///   asks; it does not report. (As a fill it never appears here at all,

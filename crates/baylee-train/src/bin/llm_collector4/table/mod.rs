@@ -773,9 +773,10 @@ impl Drop for SeatProcessGroup {
 }
 
 /// The rules or engine errors the seats' models reported in `game_id`
-/// (the transcripts' `reports.jsonl`, `docs/llm-protocol.md` §"Reports and
-/// lookups"), and per seat what became of its bug report to the gateway:
-/// its transcript's `llm_reports` line, `null` where it filed none.
+/// (the transcripts' `reports.jsonl`, `docs/protocol/llm-protocol.md`
+/// §"Reports and lookups"), and per seat what became of its bug report to
+/// the gateway: its transcript's `llm_reports` line, `null` where it filed
+/// none.
 fn llm_reports(transcripts_dir: &Path, game_id: &str) -> (usize, Vec<Value>) {
     let filed = read_jsonl(&transcripts_dir.join(baylee_seat::reports::FILE))
         .unwrap_or_default()

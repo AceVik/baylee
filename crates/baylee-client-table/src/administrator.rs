@@ -1,6 +1,6 @@
 //! A followed table as an administrator of its gateway sees it
-//! (`docs/protocol.md` §"What the administrator sees"): what the duel does
-//! with the hidden cards its host brings.
+//! (`docs/protocol/watching.md` §"What the administrator sees"): what the
+//! duel does with the hidden cards its host brings.
 //!
 //! They stay in [`Duel::administrator`] and never enter [`Duel::view`]: what
 //! draws the table draws what a spectator sees. Only the administrator's

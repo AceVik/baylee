@@ -1,6 +1,7 @@
 //! The running games this gateway keeps in PostgreSQL, so that a restart of
 //! the gateway (a deploy, a reboot, a crash) does not end them
-//! (`docs/proposals/games-survive-restarts.md` §"Step 3b").
+//! (`docs/history/2026-12-30-proposals/games-survive-restarts.md` §"Step
+//! 3b: the gateway keeps its running games").
 //!
 //! One task writes every row ([`Keeper`]), always the state the lobby holds
 //! when it writes, so a later state is never overwritten by an earlier one.
@@ -43,7 +44,8 @@ fn mirrored(game: &crate::lobby::LobbyGame) -> Option<bool> {
 }
 
 /// What a restart of the gateway would do to the running games, as `GET
-/// /health` says it to a deploy that keeps them (`docs/deploy-hooks.md`).
+/// /health` says it to a deploy that keeps them
+/// (`docs/release/deploy-hooks.md`).
 pub(crate) struct Restart {
     /// How many are running.
     pub(crate) running: usize,

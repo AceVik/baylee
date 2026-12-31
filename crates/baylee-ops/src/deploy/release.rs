@@ -1,6 +1,6 @@
 //! Deploying the release's signed server package instead of building the
 //! tag here (`BAYLEE_DEPLOY_FROM=release` in `/etc/baylee/deploy.env`; owner,
-//! 16.12.2026; `docs/deploy-hooks.md` §"Release packages").
+//! 16.12.2026; `docs/release/deploy-hooks.md` §"Release packages").
 //!
 //! For a tag, the manifest, its signature and the archive are downloaded
 //! over HTTPS from the package's own GitHub release, `server/<tag>`

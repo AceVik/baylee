@@ -1,8 +1,8 @@
-//! Profile pictures from Baylee Central (Central's `docs/profile-pictures.md`):
-//! whose keys the client asks for and when, what it keeps of a picture, and
-//! which frame a picture that moves shows. Everything here is a pure
-//! decision; `baylee-client` fetches, decodes and draws (`portraits`,
-//! `shellkit::avatar`).
+//! Profile pictures from Baylee Central (Central's
+//! `central:docs/accounts/profile-pictures.md`): whose keys the client asks
+//! for and when, what it keeps of a picture, and which frame a picture that
+//! moves shows. Everything here is a pure decision; `baylee-client` fetches,
+//! decodes and draws (`portraits`, `shellkit::avatar`).
 //!
 //! # Keys
 //!

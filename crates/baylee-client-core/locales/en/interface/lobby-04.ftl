@@ -133,7 +133,8 @@ PlayFormatHighlander = Highlander
 PlayFormatEuropeanHighlander = European Highlander
 CheckEuropeanHighlander = 100+ cards · No sideboard · European Highlander ban list
 
-## A friend invite from a link (docs/client.md §"Taking up an invite from a link")
+## A friend invite from a link (docs/client/links.md §"Taking up an invite from a
+## link")
 
 # The question a friend invite's link asks.
 # Arguments: player

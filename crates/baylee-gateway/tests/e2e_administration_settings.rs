@@ -1,8 +1,8 @@
 //! What an administrator sets at the gateway from the game client: its limits
 //! and switches, and which language models may be seated
-//! (`docs/protocol.md` §"More of the administration from the client"). Each
-//! holds from the next guest, table or report on and after a restart, and what
-//! the operator set is not changed from there.
+//! (`docs/protocol/orders.md` §"More of the administration from the client").
+//! Each holds from the next guest, table or report on and after a restart, and
+//! what the operator set is not changed from there.
 
 use crate::common::{ask_ticket, http, json_field, json_number};
 use crate::e2e_administration::{post, signed};

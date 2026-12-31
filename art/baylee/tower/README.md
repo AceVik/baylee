@@ -14,9 +14,9 @@ being integrated. No third-party artwork was supplied.
 ## Modular shop artwork (15 November 2026)
 
 The owner-approved direction for the redesigned run shop is recorded in
-`docs/proposals/tower-run-redesign.md`. Three new original preparation PNGs
-are kept here: `shop-concept.png` (1536 × 1024), `shop-frame.png`
-(1536 × 1024, alpha) and `shop-shelf.png` (2172 × 724, alpha).
+`docs/history/2026-12-30-proposals/tower-run-redesign.md`. Three new original
+preparation PNGs are kept here: `shop-concept.png` (1536 × 1024),
+`shop-frame.png` (1536 × 1024, alpha) and `shop-shelf.png` (2172 × 724, alpha).
 The frame and shelf use the original generated concept as their only reference.
 `shop-generation.json` retains the complete prompts, source paths and tool.
 These assets are not yet wired into the native client. The intended renderer

@@ -1,6 +1,6 @@
 //! A plan: the steps a model writes once with an answer, which the seat
 //! answers the questions that follow with, one step a question, without a
-//! call (`docs/llm-protocol.md` §"Plans").
+//! call (`docs/protocol/llm-protocol.md` §"Plans").
 //!
 //! A step is one short string in a grammar small enough to state in the
 //! schema ([`GRAMMAR`]) and to read without guessing: a step outside it

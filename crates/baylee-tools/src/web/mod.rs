@@ -1,6 +1,6 @@
 //! The browser client as a player meets it: the built page in a real browser,
-//! behind the headers Caddy puts on it (`docs/client.md` §"Serving it at
-//! /play/").
+//! behind the headers Caddy puts on it (`docs/client/browser.md` §"Serving it
+//! at /play/").
 
 mod chrome;
 mod drive;
@@ -124,7 +124,7 @@ enum Task {
         shots: PathBuf,
     },
     /// Drive a built client by hand: orders on standard input, one a line
-    /// (`docs/dev-tools.md`).
+    /// (`docs/dev/tools.md`).
     Drive {
         /// trunk's dist, built for `/play/`.
         dist: PathBuf,

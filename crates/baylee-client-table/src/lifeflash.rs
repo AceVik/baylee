@@ -242,7 +242,7 @@ fn spawn_flash(
 /// where the feet of its letters are: its board lies behind their heads, so
 /// that is the side of the table's middle. Above the cell it lay on the
 /// player's name and on the edge of a card, and nothing we paint lies on a
-/// card image (`docs/legal.md` §3).
+/// card image (`docs/legal/images.md` §3).
 ///
 /// `None` means the node has not been laid out yet, which the caller answers
 /// by keeping the anchor it already had.

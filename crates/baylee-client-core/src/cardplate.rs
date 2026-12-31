@@ -224,7 +224,8 @@ fn chapter(counters: &[CounterEntry]) -> Option<u16> {
 /// was never built — nothing in the client reads [`CounterEntry`] but this
 /// function and `crate::cue`, and both fold `Plus`/`Minus` and walk past the
 /// rest. So a Wizard Class at level 2 is drawn exactly as one at level 1.
-/// `docs/observed-faults.md` 58 is the measurement and the three routes out.
+/// `docs/dev/observed-faults.md` 58 is the measurement and the three routes
+/// out.
 #[must_use]
 pub fn counter_swing(counters: &[CounterEntry]) -> Option<(i16, i16)> {
     let mut power = 0i32;
@@ -875,8 +876,8 @@ pub const BADGE_H: f32 = 0.12;
 /// the xN to the right edge and a bit higher").
 ///
 /// Either way it lies on no other card's print (the owner, 25.09;
-/// `docs/legal.md` §3) and on nothing of its own card's print but the
-/// printed border.
+/// `docs/legal/images.md` §3) and on nothing of its own card's print
+/// but the printed border.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum BadgePlace {
     /// Over the card's top-right corner, clear of its top edge, and upright
@@ -2145,9 +2146,9 @@ mod tests {
     }
 
     /// The plate lies on nothing of its own card that a player reads, and on
-    /// nothing the law asks to be seen (`docs/legal.md` §3): not the name
-    /// and cost, not the type line, not the strip, not the printed box, not
-    /// the artist's line and not the ©/™ line, at any pitch its row can
+    /// nothing the law asks to be seen (`docs/legal/images.md` §3): not the
+    /// name and cost, not the type line, not the strip, not the printed box,
+    /// not the artist's line and not the ©/™ line, at any pitch its row can
     /// fan to. Measured in the print's height, which is the card's since
     /// #298; `PRINTED_BOX` and `FOOT_TEXT` say where they were measured.
     #[test]

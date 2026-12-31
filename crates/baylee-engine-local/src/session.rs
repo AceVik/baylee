@@ -134,7 +134,7 @@ impl<D: LoopDetection> LocalGame<D> {
 
     /// The game kept as `record` (the file `record_name` among the kept
     /// records) picked up where it stops, the local player on `seat`: what
-    /// a restart into an update comes back to (`docs/client.md`
+    /// a restart into an update comes back to (`docs/client/restart.md`
     /// §"Restarting into an update"). The record goes on in the same file.
     ///
     /// No Mana-AI is seated before the replay, on purpose: this host never

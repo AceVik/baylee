@@ -6,8 +6,8 @@
 //! (`baylee_update::service`) and installs a staged update after the window
 //! has closed. An Android build ([`phone`]) checks the same way and links to
 //! the download page. A browser or an iOS build compiles no updater at all,
-//! never gets the resource, and so draws none of this (`docs/client.md`
-//! §"Updating").
+//! never gets the resource, and so draws none of this
+//! (`docs/client/update.md` §"Updating").
 //!
 //! The notice is quiet on purpose: one small card in the lobby's corner,
 //! which the player can hide for the session, and one line in the table's
@@ -739,7 +739,7 @@ pub enum UpdateRequest {
     KeepOld,
     /// "Restart now": the ready update is installed as this client quits,
     /// and the client starts again where the player is
-    /// (`docs/client.md` §"Restarting into an update").
+    /// (`docs/client/restart.md` §"Restarting into an update").
     RestartNow,
     /// The gateway named this version ([`crate::lobby`]): a reason to look.
     Hint(String),

@@ -1,6 +1,6 @@
 //! Several decks for one chair of the local table, as a gateway has them
-//! (`docs/protocol.md` §"Several decks for an AI's chair"): this process
-//! starts the game, so this process draws.
+//! (`docs/protocol/chairs.md` §"Several decks for an AI's chair"): this
+//! process starts the game, so this process draws.
 
 use super::{Chair, LobbyEvent, Offline, Room, StoredDeck};
 use baylee_client_core::lobby::{ChairDecks, ListedDeck, TableDecks};

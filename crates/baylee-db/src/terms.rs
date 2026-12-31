@@ -1,5 +1,5 @@
-//! Terms of use an admin published (`docs/protocol.md` §"Terms of use
-//! (WG-1)"): hand-written statements, as in [`crate::card_blocks`]. A version
+//! Terms of use an admin published (`docs/protocol/accounts.md` §"Terms of
+//! use"): hand-written statements, as in [`crate::card_blocks`]. A version
 //! never changes once stored, and the newest one is in force; the gateway
 //! checks the texts and computes the digest before it stores one.
 

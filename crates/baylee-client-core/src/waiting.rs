@@ -1,6 +1,6 @@
 //! A question the player was answering when the client went away: the small
-//! document that keeps its choice over a restart (`docs/client.md` §"While
-//! a question waits").
+//! document that keeps its choice over a restart (`docs/client/zones.md`
+//! §"While a question waits").
 //!
 //! Only this player's own device holds it, and only what they were asked and
 //! what they had chosen: the question names cards by their number in the

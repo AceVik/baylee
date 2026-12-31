@@ -2,12 +2,12 @@
 //! `record::replay_exact`, every engine hash compared after every input;
 //! without the variable, nothing.
 //!
-//! docs/cards.md §"A fix that changes how a card plays": before a change
-//! that could move old games lands, real records of the affected cards
-//! replay on the new build, and every one must reproduce. Live records hold
-//! players' display names: they stay in a scratch directory outside the
-//! repository and are never committed, and this test prints only file
-//! names, input counts and the replay's own error.
+//! docs/cards/cards.md §"A fix that changes how a card plays": before a
+//! change that could move old games lands, real records of the affected
+//! cards replay on the new build, and every one must reproduce. Live
+//! records hold players' display names: they stay in a scratch directory
+//! outside the repository and are never committed, and this test prints
+//! only file names, input counts and the replay's own error.
 use baylee_core::preset::LoopPolicy;
 use baylee_engine::engine::{DetectLoops, NoLoopDetection};
 use baylee_gamehost::record::{ReplayError, loop_policy, replay_exact_with_detection};

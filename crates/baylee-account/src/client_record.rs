@@ -2,7 +2,8 @@
 //! from it checks it before keeping it: the feedback service on
 //! `POST /client/reports` and a `client` record passed on to it, and the
 //! official gateway before it files one with Central, which never unpacks a
-//! part (baylee-central `docs/reports.md` §"Privacy invariants").
+//! part (baylee-central `central:docs/operations/reports.md` §"Privacy
+//! invariants").
 
 use std::io::Read as _;
 
@@ -28,9 +29,9 @@ pub enum NotARecord {
     UnpacksTooLarge,
     /// Not gzip, or not text.
     Unreadable,
-    /// It does not read as a game record (`docs/protocol.md` §"The game
-    /// record"): a header first and only there, every line one of the
-    /// record's lines.
+    /// It does not read as a game record (`docs/protocol/records.md`
+    /// §"The game record"): a header first and only there, every line
+    /// one of the record's lines.
     NotARecord,
 }
 

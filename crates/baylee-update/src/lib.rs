@@ -39,8 +39,9 @@
 //!   with automatic checks off, and reports as it goes.
 //!
 //! The client (`baylee-client/src/update/`) runs [`check`] on a thread of
-//! its own and [`launch::activate`] after its window has closed. `docs/client.md`
-//! §"Updating" is the design; `docs/releasing.md` §"Signing" the other end.
+//! its own and [`launch::activate`] after its window has closed.
+//! `docs/client/update.md` §"Updating" is the design; `docs/releasing.md`
+//! §"Signing" the other end.
 
 /// The version type every function here takes.
 pub use semver::Version;

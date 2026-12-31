@@ -109,8 +109,8 @@ impl Social {
 
     /// Asks the game gateway to remove each own device it lists that is not
     /// this identity. A Central account has one identity at a gateway, the
-    /// one every installation derives (`docs/central-chat-sync.md` §"Key
-    /// ownership and local migration"); any other was left by an
+    /// one every installation derives (`docs/accounts/central-chat-sync.md`
+    /// §"Key ownership and local migration"); any other was left by an
     /// installation from before Baylee Central (or put there by the
     /// gateway). Until it goes, the whitelist holds every table send, and
     /// five of them leave no room for this identity at all.

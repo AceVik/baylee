@@ -1,5 +1,5 @@
-//! A party between two computers by hand, for `docs/lan-party.md` §"To try on
-//! Windows": `party_by_hand host [address] | join <address>`.
+//! A party between two computers by hand, for `docs/play/lan-party.md` §"To
+//! try on Windows": `party_by_hand host [address] | join <address>`.
 //!
 //! `host` starts the real program beside this one's folder and shows what a host's
 //! client would, until Ctrl+C. With several networks it says so, and `address` picks

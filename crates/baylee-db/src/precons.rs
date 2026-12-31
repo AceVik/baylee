@@ -6,7 +6,7 @@
 //! generated). [`sync`] makes the database agree with that
 //! list as the gateway starts, so a precon arrives, changes and leaves with
 //! the build that plays it and never needs a migration of its own
-//! (`docs/precons.md` §"House decks").
+//! (`docs/play/precons.md` §"House decks").
 //!
 //! What a sync does, all in one transaction under an advisory lock, so two
 //! gateways starting against one database take turns:

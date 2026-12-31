@@ -159,11 +159,12 @@ impl Identity {
     /// Whether an agent and a gateway of this build may still run a game on
     /// this artifact: well formed, and of this build's protocol or an older
     /// one. A game goes on on the build that started it after an update
-    /// (`docs/proposals/games-survive-restarts.md`), so the agent installs
-    /// older builds beside the current one and the gateway takes them; it
-    /// orders them only for a game an older build played ([`Self::valid`] is
-    /// what a new game, a ranked duel, a challenge and Tower ask). A newer
-    /// protocol is refused: nothing here can know what it says.
+    /// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`), so
+    /// the agent installs older builds beside the current one and the
+    /// gateway takes them; it orders them only for a game an older build
+    /// played ([`Self::valid`] is what a new game, a ranked duel, a
+    /// challenge and Tower ask). A newer protocol is refused: nothing here
+    /// can know what it says.
     #[must_use]
     pub fn hostable(&self) -> bool {
         (1..=crate::PROTOCOL_VERSION).contains(&self.protocol) && self.well_formed()

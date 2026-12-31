@@ -3,8 +3,8 @@
 //!
 //! Only a model with the deliberation block states a confidence (output
 //! `think_confidence`, contract [`THINKING_CONTRACT`] in its metadata; see
-//! `docs/proposals/baylee-ai-thinking.md`). The threshold compares the net's
-//! own output; no rule of the game is read here.
+//! `docs/history/2026-12-30-proposals/baylee-ai-thinking.md`). The threshold
+//! compares the net's own output; no rule of the game is read here.
 
 use anyhow::{Context as _, ensure};
 

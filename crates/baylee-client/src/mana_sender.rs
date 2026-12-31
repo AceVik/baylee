@@ -1,5 +1,5 @@
 //! Sends the table's mana stream to the gateway of the game (#574,
-//! `docs/protocol.md` §"Mana payments for training").
+//! `docs/protocol/records.md` §"Mana payments for training").
 //!
 //! The table writes the stream (`baylee_client_table::mana_stream`); this
 //! sends it, one batch at a time, to the gateway the lobby is signed in to,

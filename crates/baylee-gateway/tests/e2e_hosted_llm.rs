@@ -1,10 +1,11 @@
-//! Hosted language-model seats (`docs/protocol.md` §"Hosted language-model
-//! seats"): two real seat agents (`baylee_seathost::Host`) connected to a
-//! real gateway, one on its unix socket and one over TCP, each holding a
-//! profile of the same id; players see one row per profile, an exhausted
-//! profile listed last; a registered host's orders are spread over the two;
-//! a guest is refused; the console writes profiles and a key (write-only,
-//! audited, never logged); and a hosted chair plays a whole game.
+//! Hosted language-model seats (`docs/protocol/seats.md` §"Hosted
+//! language-model seats"): two real seat agents (`baylee_seathost::Host`)
+//! connected to a real gateway, one on its unix socket and one over TCP,
+//! each holding a profile of the same id; players see one row per profile,
+//! an exhausted profile listed last; a registered host's orders are spread
+//! over the two; a guest is refused; the console writes profiles and a key
+//! (write-only, audited, never logged); and a hosted chair plays a whole
+//! game.
 //!
 //! No model is asked: the seat agents' launcher plays each hosted chair in
 //! this process with the house heuristic behind the very lobby and socket

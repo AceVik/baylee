@@ -1,6 +1,6 @@
 //! The out-of-table shell's tokens, size classes and components.
 //!
-//! The shell design (`.claude/ux-b6/DESIGN-v5.md` §2) gives every screen
+//! The shell design (`docs/client/shell.md`) gives every screen
 //! outside the table one header, one body, one token set and one component
 //! set. This module is that set; the screens move onto it package by package
 //! (WP1–WP5), each converting its own module.
@@ -18,9 +18,9 @@
 //!   that read it (overflow, label budgets, contrast, the 44-px hit area).
 //! - [`controls`], [`surfaces`], [`states`]: the components of §2.4.
 //! - [`focus`]: the `TabOrder` tables, the Tab walker, the focus ring and
-//!   the kit's own field editor (`KEYBOARD.md` §1).
+//!   the kit's own field editor (`docs/client/shell.md`).
 //! - [`keys`]: the shell's second keymap wired to the keyboard — the
-//!   resolver over the context stack, the text-size chords (§2, §7.1).
+//!   resolver over the context stack, the text-size chords (`docs/keyboard-map/defaults.md`).
 //! - [`overlay`]: the `?` overlay (§4.1).
 //! - [`header`]: the header and its strips (§2.1).
 //! - [`retain`]: a subtree kept across a rebuild, moved without a frame of

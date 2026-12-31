@@ -1,6 +1,6 @@
-//! `baylee:` links from the website (`docs/client.md` §"Links from the
-//! website"): how they reach this client, and the window coming forward.
-//! What the lobby makes of one is `lobby::links`.
+//! `baylee:` links from the website (`docs/client/links.md` §"Links from
+//! the website"): how they reach this client, and the window coming
+//! forward. What the lobby makes of one is `lobby::links`.
 //!
 //! A link comes in one of these ways, and all of them end in [`arrived`]:
 //!

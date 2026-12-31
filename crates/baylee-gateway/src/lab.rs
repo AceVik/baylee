@@ -1,8 +1,8 @@
-//! Lab tables (`docs/protocol.md` §"Lab tables"; owner, 14.12.2026): an
-//! operator's account arranges a whole unrated table in one request, to
-//! measure what plays a seat (the house at a level, a trained net, a
-//! language model) against what plays another, and the orchestrator
-//! (`baylee-lab`) plays them in batches.
+//! Lab tables (`docs/protocol/chairs.md` §"Lab tables";
+//! owner, 14.12.2026): an operator's account arranges a whole unrated
+//! table in one request, to measure what plays a seat (the house at a
+//! level, a trained net, a language model) against what plays another,
+//! and the orchestrator (`baylee-lab`) plays them in batches.
 //!
 //! A lab table is a casual room with these differences, and no others:
 //!

@@ -356,7 +356,7 @@ impl Place {
         )
     }
 
-    /// Its stop's name for the keys (`KEYBOARD.md` §1.3 "Home").
+    /// Its stop's name for the keys (`docs/client-lobby/home.md`).
     #[must_use]
     pub const fn id(self) -> &'static str {
         match self {

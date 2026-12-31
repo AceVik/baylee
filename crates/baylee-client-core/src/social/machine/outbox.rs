@@ -427,7 +427,7 @@ impl Social {
     /// The game gateway's own connection, beside the account's service: up
     /// once it said who sits where. What waits for it goes then, and an
     /// account's devices there from before Baylee Central go, so that they
-    /// stand in nobody's way (`docs/central-chat-sync.md`).
+    /// stand in nobody's way (`docs/accounts/central-chat-sync.md`).
     pub fn on_game_link(&mut self, up: bool, now_ms: u64, rng: &mut dyn Entropy) -> Vec<Effect> {
         let mut out = Vec::new();
         self.last_now = self.last_now.max(now_ms);

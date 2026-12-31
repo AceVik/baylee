@@ -1,4 +1,5 @@
-//! A browser's sign-in (`docs/proposals/browser-sign-in.md`).
+//! A browser's sign-in
+//! (`docs/history/2026-12-30-proposals/browser-sign-in.md`).
 //!
 //! The browser client is a page on this gateway's own origin. Its player signs
 //! in and consents on baylee.app and comes back with a code; the page hands it

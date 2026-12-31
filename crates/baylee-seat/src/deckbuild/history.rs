@@ -1,5 +1,6 @@
 //! An AI's deck chronicle: every version of its deck in each format, dated,
-//! and what made it (`docs/proposals/ai-players.md` §"Decks").
+//! and what made it (`docs/history/2026-12-30-proposals/ai-players.md`
+//! §"Decks").
 //!
 //! ```text
 //! <dir>/<format>/v0007-20261127T031500Z.txt    the deck (Baylee text)

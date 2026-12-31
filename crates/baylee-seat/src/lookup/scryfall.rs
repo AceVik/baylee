@@ -1,13 +1,13 @@
 //! A card's text and rulings from Scryfall's API, for a profile with
 //! `lookup: "scryfall"` (`docs/llm-seat.md` §"Reports and lookups",
-//! `docs/legal.md` §3).
+//! `docs/legal/images.md` §3).
 //!
-//! What Scryfall asks of an API client, as `docs/legal.md` §3 records it,
-//! and how it is kept:
+//! What Scryfall asks of an API client, as `docs/legal/images.md` §3
+//! records it, and how it is kept:
 //!
 //! - every request names its program (`User-Agent: baylee-seat/<version>`)
 //!   and what it takes (`Accept: application/json;q=0.9,*/*;q=0.8`);
-//! - at most ten requests a second: one at a time, each [`SPACING`] after
+//! - at most two requests a second: one at a time, each [`SPACING`] after
 //!   the last one ended, for every mind of the process and, where there is
 //!   a cache directory, for every process of this machine that keeps it
 //!   ([`Turn`]: a lock file there, holding when the last request ended);
@@ -37,9 +37,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// Scryfall's API.
 pub const API: &str = "https://api.scryfall.com";
 
-/// The least time between two requests: the top of the spacing Scryfall
-/// asks for, so never more than ten a second.
-pub const SPACING: Duration = Duration::from_millis(100);
+/// The least time between two requests. Scryfall allows two a second at
+/// `/cards/named`, which is what a seat asks first, so every request keeps to
+/// that and never comes near the ten a second of the other routes.
+pub const SPACING: Duration = Duration::from_millis(500);
 
 /// How long a card fetched is kept before it is asked again: a week, past
 /// the day Scryfall asks a client to keep its data.

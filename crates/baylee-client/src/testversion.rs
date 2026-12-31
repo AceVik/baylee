@@ -7,7 +7,7 @@
 //! tap anywhere closes that again. The same words stand over the first
 //! screen once for every installed version, until the player has answered
 //! them ([`SEEN_FILE`]). The website and the release notes use the same text
-//! (`docs/mobile.md` §"A test version, and saying so").
+//! (`docs/mobile/package.md` §"A test version, and saying so").
 //!
 //! Only where [`marked`] says so is any of it shown: on a desktop [`badge`]
 //! draws nothing and the plugin is never added.

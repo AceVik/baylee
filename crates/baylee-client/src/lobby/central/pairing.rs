@@ -1,4 +1,4 @@
-//! Signing in from baylee.app (`docs/client.md` §"Signing in from the
+//! Signing in from baylee.app (`docs/client/links.md` §"Signing in from the
 //! website"): a `baylee://pair` link, claimed at Central, the code the page
 //! shows beside its Approve shown here while the page is asked, and the
 //! player's own yes to whom the session signs in as.

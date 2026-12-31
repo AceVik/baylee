@@ -1,4 +1,4 @@
-//! The lobby's half of the shell keymap (`KEYBOARD.md` §2, §7.1): it says
+//! The lobby's half of the shell keymap (`docs/keyboard-map/defaults.md`): it says
 //! what is open, and it answers the screen moves a shell key asks for.
 //!
 //! The stack is read off the lobby's own state, conservatively: wherever
@@ -194,7 +194,7 @@ pub(super) fn write_stack(
     now.marks = reading
         .as_deref()
         .and_then(super::profilebook::Reading::mark);
-    // Settings' nav takes letters as type-ahead (`KEYBOARD.md` §1.5);
+    // Settings' nav takes letters as type-ahead (`docs/client/shell.md`);
     // digits and `?` stay shortcuts.
     if state.settings_open()
         && focus
@@ -309,7 +309,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         ShellAction::Search if play && state.can_play_online() => {
             Some(Press::Shared(SharedPress::Focus(Field::Search)))
         }
-        // The builder's doors (`KEYBOARD.md` §7.7), while nothing stands
+        // The builder's doors (`docs/client/editor.md`), while nothing stands
         // over it.
         ShellAction::Search if builder => Some(Press::Build(BuildPress::FocusBuild(
             baylee_client_core::deckbuilder::BuildField::Search,
@@ -377,7 +377,7 @@ pub(super) fn run_fired(
     for ShellFired(action) in fired.read() {
         // Settings closes first; the hub tab follows on the same key.
         for _ in 0..2 {
-            // `e` / `F2` on the focused deck tile (`KEYBOARD.md` §7.6).
+            // `e` / `F2` on the focused deck tile (`docs/client/decks.md`).
             let edit = (*action == ShellAction::EditTile)
                 .then_some(tile)
                 .flatten()
@@ -410,7 +410,7 @@ pub(super) fn run_fired(
 }
 
 /// `/` and Ctrl/Cmd+F on the settings screen: its search takes focus
-/// (`KEYBOARD.md` §7.8). After the kit's field editor, which has already
+/// (`docs/client/settings.md`). After the kit's field editor, which has already
 /// dropped this frame's keys, so the `/` is not typed into the box (§1.7).
 pub(super) fn focus_the_settings_search(
     mut fired: MessageReader<ShellFired>,

@@ -160,10 +160,10 @@ impl Session {
 }
 
 /// A chair ticket: the host's word that this bridge may sit in one chair of
-/// its room (`docs/protocol.md` §"A host's chair for a seat bridge"). Read
-/// from the bridge's stdin, shown to the gateway once as `Authorization`,
-/// and never printed, logged or put in an address: its `Debug` says only
-/// that there is one.
+/// its room (`docs/protocol/chairs.md` §"A host's chair for a seat
+/// bridge"). Read from the bridge's stdin, shown to the gateway once as
+/// `Authorization`, and never printed, logged or put in an address: its
+/// `Debug` says only that there is one.
 #[derive(Clone)]
 pub struct ChairTicket(String);
 
@@ -372,7 +372,7 @@ impl Lobby {
     }
 
     /// Sends a report straight to the official gateway, as a client signed
-    /// in nowhere does (`POST /client/reports`, `docs/feedback.md`
+    /// in nowhere does (`POST /client/reports`, `docs/feedback/service.md`
     /// §"Straight from a client"): no session, `body` sealed already. The
     /// status and, where it says them, the report's id or why not.
     ///

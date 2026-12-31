@@ -1,6 +1,6 @@
-//! A projection job (`docs/protocol.md` §"Replays"): instead of a game, an
-//! engine the gateway started for a replay is handed a stored game record
-//! ([`v1::ProjectRecord`]), plays it again on this build
+//! A projection job (`docs/protocol/replays.md` §"Replays"): instead of a
+//! game, an engine the gateway started for a replay is handed a stored
+//! game record ([`v1::ProjectRecord`]), plays it again on this build
 //! ([`baylee_gamehost::replay::project`]) and sends back the tape one
 //! perspective of it is sent, as [`v1::TapeChunk`]s, then exits.
 //!

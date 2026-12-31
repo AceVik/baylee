@@ -1,6 +1,7 @@
 //! What a cheaper live search keeps of the full search's held-out lead,
 //! replayed from the worlds of recorded search events (`eval4 --search …
-//! --record-out`, `games.jsonl`; `docs/trained-ai.md` §"Lookahead search").
+//! --record-out`, `games.jsonl`; `docs/trained-ai.md` §"Lookahead search
+//! (eval4 --search K,P,H)").
 //!
 //! A searched decision's event holds every candidate's score in every world
 //! (`worlds[p][i]`), so a smaller search is the same table cut down: the first

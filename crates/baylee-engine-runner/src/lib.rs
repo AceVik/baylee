@@ -79,12 +79,13 @@ pub const RECORD_CHUNK_BYTES: usize = 32 * 1024;
 /// for [`RECORD_CHUNK_BYTES`] before it is sent anyway (#323): so a game that
 /// is lost with its engine, or reported on after that, has its record in the
 /// gateway's store up to two seconds before, which is also as far back as a
-/// game resumed after a crash goes (`docs/proposals/games-survive-restarts.md`;
-/// it was 30 s until then). Counted from when the bytes
-/// waiting began to wait ([`EngineRunner::record_deadline`]), not from the
-/// last piece, so a quiet game sends no piece per action. A bug report
-/// filed at a game that goes on does not wait for it: it asks for the record
-/// there and then ([`v1::FlushRecord`]).
+/// game resumed after a crash goes
+/// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`; it was 30 s
+/// until then). Counted from when the bytes waiting began to wait
+/// ([`EngineRunner::record_deadline`]), not from the last piece, so a quiet
+/// game sends no piece per action. A bug report filed at a game that goes on
+/// does not wait for it: it asks for the record there and then
+/// ([`v1::FlushRecord`]).
 pub const RECORD_FLUSH_MS: u64 = 2_000;
 
 /// The most answers the house gives alone, once every seat that answers over
@@ -153,12 +154,13 @@ pub struct EngineRunner<
     guarded_receipts: Vec<Option<driver::guarded::LastAction>>,
     /// How many spectator sockets the gateway says are open. Spectators
     /// are no seat: not in `attached`, never waited for by the curtain,
-    /// never on a clock (`docs/protocol.md` §"Spectators").
+    /// never on a clock (`docs/protocol/watching.md` §"Spectators
+    /// (protocol 26)").
     spectators: u32,
     /// How many sockets watch that nobody at the table is told of
-    /// (`docs/protocol.md` §"Watching as an administrator"). They get the
-    /// public table; what [`Self::administrators_frames`] adds goes to those of
-    /// them who asked for it.
+    /// (`docs/protocol/watching.md` §"Watching as an administrator"). They get
+    /// the public table; what [`Self::administrators_frames`] adds goes to
+    /// those of them who asked for it.
     unseen: u32,
     /// What those of them were told who asked for everything, and since when
     /// each seat has been waited for.

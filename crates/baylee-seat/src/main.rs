@@ -76,7 +76,7 @@ const LOCAL_GATEWAY: &str = "http://127.0.0.1:28766";
 
 /// The version, and whether this is a debug build: a seat agent refuses a
 /// debug bridge, which shows a model's reasoning to the whole table
-/// (`docs/protocol.md` §"An AI seat's reasoning").
+/// (`docs/protocol/seats.md` §"An AI seat's reasoning").
 const VERSION: &str = if cfg!(debug_assertions) {
     concat!(env!("CARGO_PKG_VERSION"), " debug")
 } else {

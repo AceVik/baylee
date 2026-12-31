@@ -1,4 +1,4 @@
-//! The free table's hands (the owner, 16.12.2026; `docs/client.md`
+//! The free table's hands (the owner, 16.12.2026; `docs/client/free.md`
 //! §"The free table").
 //!
 //! What a free table *is* — the ring's boards, each carried by what the

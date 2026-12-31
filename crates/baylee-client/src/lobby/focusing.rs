@@ -1,5 +1,5 @@
 //! The keyboard on Play, Decks, the room and their sheets (WP2, WP3;
-//! `KEYBOARD.md` §1): the kit's walker moves a ring over the [`Stop`]s
+//! `docs/client/shell.md`): the kit's walker moves a ring over the [`Stop`]s
 //! these screens draw (`orders`), and this module is the lobby's side of it.
 //!
 //! - **Enter / Space** on a focused control is its press; on a tile or a
@@ -113,7 +113,7 @@ pub(super) fn keys_press(
         })
         .filter_map(|a| {
             // Enter on a choice of the Create-table sheet is the sheet's
-            // default button (`KEYBOARD.md` W2 step 6); Space chooses.
+            // default button (`docs/client-lobby/create.md`); Space chooses.
             if enter && radio(&a.stop, presses.get(a.entity).ok()) {
                 return Some(Press::Play(super::play::PlayPress::Open));
             }
@@ -126,7 +126,7 @@ pub(super) fn keys_press(
         })
         .collect();
     // The sheet's choices are radio groups: an arrow that moves the ring
-    // along one chooses what it lands on (`KEYBOARD.md` W2 steps 3-5). A
+    // along one chooses what it lands on (`docs/client-lobby/create.md`). A
     // controller has no `Tab` to leave one by, so it passes through on its way
     // and chooses with the button that accepts. A finger or a mouse that goes
     // down moves the focus too, and hides the ring: it may be about to swipe,
@@ -236,7 +236,7 @@ pub(super) fn follow_focus(
     }
     let drawn = |stop: &Stop| stops.iter().find(|(_, s)| *s == stop).map(|(e, _)| e);
     // A menu or Create-table sheet that closed gives the ring back to the
-    // control that opened it (`KEYBOARD.md` §1.8).
+    // control that opened it (`docs/client/shell.md`).
     let in_menu = kept.0.is_some_and(|s| s.table == super::orders::MENU.name);
     if state.menu.is_none() && in_menu {
         kept.0 = opener.take();
@@ -324,7 +324,7 @@ pub(super) fn follow_focus(
         }
         None if typing => {
             // Out of the field: park the caret so a letter is a shortcut
-            // again (`KEYBOARD.md` §2.7).
+            // again (`docs/client/shell.md`).
             state.lobby.park_caret();
         }
         Some(_) | None => {}
@@ -332,7 +332,7 @@ pub(super) fn follow_focus(
     let _ = &current;
 }
 
-/// The initial focus of a screen as it appears (`KEYBOARD.md` §1.7), the
+/// The initial focus of a screen as it appears (`docs/client/shell.md`), the
 /// ring hidden until a key is pressed.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn initial_focus(
@@ -441,7 +441,7 @@ pub(super) fn initial_focus(
     }
 }
 
-/// `Delete` (`⌫` on macOS) on a focused deck (`KEYBOARD.md` §7.6).
+/// `Delete` (`⌫` on macOS) on a focused deck (`docs/client/decks.md`).
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn tile_keys(
     mut keys: MessageReader<bevy::input::keyboard::KeyboardInput>,
@@ -501,7 +501,7 @@ pub(super) fn focused_tile(focus: &InputFocus, tiles: &Query<&TileOf>) -> Option
 }
 
 /// `↓` in a search goes to the first table row, set or entry of the book
-/// (`KEYBOARD.md` W3 step 2): the search filters as it is typed, and the
+/// (`docs/client/shell.md`): the search filters as it is typed, and the
 /// list under it is where the arrow points. In the book Enter goes there too.
 pub(super) fn down_from_search(
     mut keys: MessageReader<bevy::input::keyboard::KeyboardInput>,

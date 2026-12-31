@@ -9,7 +9,7 @@
 
 - The map above is the whole contract: read the document an area names
   before changing it. Every rule this file used to hold now lives in one of
-  them (`docs/dev/`, `docs/architecture.md`, `docs/cards.md`,
+  them (`docs/dev/`, `docs/architecture.md`, `docs/cards/cards.md`,
   `crates/baylee-client/CLAUDE.md`); the long version of 24.09.2026 is
   `docs/history/CLAUDE-2026-09-24.md`.
 - Project skills are in `.claude/skills/`: `dev-control` drives, films and

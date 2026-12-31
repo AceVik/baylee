@@ -70,12 +70,12 @@ uses the old card, a new game the new one.
 ## If a card plays wrong
 
 Report it from inside the game: the report carries the exact moment. How to
-write or repair one yourself is in [Cards](../cards.md); you can try it in
-[your first hour](../dev/first-hour.md).
+write or repair one yourself is in [Cards](../cards/cards.md); you can try
+it in [your first hour](../dev/first-hour.md).
 
 ## Read on
 
-- [Cards](../cards.md): the rules for every change to a card.
+- [Cards](../cards/cards.md): the rules for every change to a card.
 - [The language of the cards](../card-dsl.md): all building blocks.
 - [How a release is made](a-release.md): how the card reaches you.
 

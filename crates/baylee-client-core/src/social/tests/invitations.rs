@@ -1,6 +1,6 @@
 //! Invitations to a table that travel as a friend's private message
-//! (`docs/central-chat-sync.md` §"Inviting a friend to a table"): the friendship is
-//! known where the chat is, and to no game gateway.
+//! (`docs/accounts/central-chat-sync.md` §"Inviting a friend to a table"): the
+//! friendship is known where the chat is, and to no game gateway.
 
 use super::fakegw::{Client, Gateway};
 use crate::i18n::Lang;

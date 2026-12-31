@@ -3,7 +3,8 @@
 //! Nothing this client draws is lit (`docs/client.md`; the table stage spawns
 //! no light, and card art must never be tinted by one). Bevy's PBR plugin
 //! does its light work whether or not a light exists, and two parts of it
-//! were measurable on a table at rest (`docs/perf-baseline.md`, 08.10.2026):
+//! were measurable on a table at rest
+//! (`docs/dev/perf-baseline.md`, 08.10.2026):
 //!
 //! - **Light visibility.** `check_dir_light_mesh_visibility` and
 //!   `check_point_light_mesh_visibility` build a fresh query state every

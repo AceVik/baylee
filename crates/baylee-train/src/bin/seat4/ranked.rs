@@ -1,6 +1,6 @@
 //! `seat4 ranked`: Baylee AI's account in Ranked, the trained net flying
 //! the ranked runner's seat (`baylee_seat::ranked`, `docs/trained-ai.md`
-//! §"Baylee AI in Ranked").
+//! §"Baylee AI in Ranked (seat4 ranked)").
 //!
 //! The runner signs in with its runner token, offers the account's decks,
 //! takes each match's admission and keeps its sessions as it does for the

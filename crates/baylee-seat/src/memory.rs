@@ -5,7 +5,7 @@
 //! ([`ViewReader`]), the seat's log, and how far along the game it has been
 //! told (for `ResumeGame`). A frame may carry no view at all, only more of a
 //! long log, and the log is appended by `from`, never by frame
-//! (`docs/protocol.md` §"The game log").
+//! (`docs/protocol/game-log.md` §"The game log (view version 33)").
 //!
 //! The log is kept in the client's own book ([`LogBook`]), each tail read
 //! beside the view that came with it, as the client reads it: the book a

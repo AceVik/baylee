@@ -1,8 +1,8 @@
 //! What an administrator set up for the account at Central, as its runner
-//! keeps it (baylee-central `docs/ai-players.md` §11): asked again every
-//! [`super::Settings::reread_setup`], its decks fetched and checked
-//! ([`Rack`]), and what goes back: the checks, why the account makes no
-//! offers, and the minds this runner can fly.
+//! keeps it (baylee-central `central:docs/play/ai-setup.md` §11): asked
+//! again every [`super::Settings::reread_setup`], its decks fetched and
+//! checked ([`Rack`]), and what goes back: the checks, why the account
+//! makes no offers, and the minds this runner can fly.
 //!
 //! A Central from before the setup refuses the question. The account then
 //! plays the decks on this machine as it always did, and Central is asked

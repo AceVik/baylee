@@ -1,13 +1,13 @@
 //! The friend lists from before Baylee Central go (owner, 25.11.2026).
 //!
 //! Contacts and groups have lived at Central since the cutover
-//! (`docs/central-chat-sync.md`); no client sends a friend request or a group
-//! change to a gateway any more, and nothing was carried over from here. What
-//! the gateway still held of them was kept only until the player deleted it,
-//! so this deletes it for every account: every friendship and friend request,
-//! every group with its members and invitations, and every message still
-//! waiting to be delivered in a group's conversation (`grp:…`), its
-//! deliveries by cascade.
+//! (`docs/accounts/central-chat-sync.md`); no client sends a friend request
+//! or a group change to a gateway any more, and nothing was carried over from
+//! here. What the gateway still held of them was kept only until the player
+//! deleted it, so this deletes it for every account: every friendship and
+//! friend request, every group with its members and invitations, and every
+//! message still waiting to be delivered in a group's conversation (`grp:…`),
+//! its deliveries by cascade.
 //!
 //! Blocks (`social_block`) stay: they still keep a blocked player's table
 //! chat away (`blockers_of`), and Central's blocks do not reach a gateway.

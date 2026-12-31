@@ -70,8 +70,9 @@ pub struct SeatTicket {
     /// The seat token issued by `POST /lobby/games` or `.../join`; for a
     /// spectator, the account's session.
     pub seat_token: String,
-    /// Whether this ticket watches rather than sits (`docs/protocol.md`
-    /// §"Spectators"): `/games/{id}/watch`, bought with the session.
+    /// Whether this ticket watches rather than sits
+    /// (`docs/protocol/watching.md` §"Spectators (protocol 26)"):
+    /// `/games/{id}/watch`, bought with the session.
     pub watch: bool,
 }
 
@@ -217,21 +218,22 @@ pub fn request_ticket(gateway: &str, bearer: &str, socket: TicketSocket) -> Pend
 }
 
 /// Buys the ticket of each dial of a socket that neither a seat token nor the
-/// session opens (a game followed unseen, `docs/client-lobby.md`
+/// session opens (a game followed unseen, `docs/client-lobby/admin.md`
 /// §"Administration"). Asked once per dial, on the frame loop, so it answers
 /// later.
 pub type Tickets = Arc<dyn Fn() -> PendingTicket + Send + Sync>;
 
 /// A game an administrator follows without anybody at the table being told
-/// (`docs/client-lobby.md` §"Administration"), while its table stands.
+/// (`docs/client-lobby/admin.md` §"Administration"), while its table
+/// stands.
 pub struct Unseen {
     /// Which game.
     pub game: String,
     /// Who buys its sockets' tickets.
     pub tickets: Tickets,
     /// Why this game shows them what a spectator sees and no more; `None` where
-    /// it shows them everything (`docs/protocol.md` §"What the administrator
-    /// sees").
+    /// it shows them everything (`docs/protocol/watching.md` §"What the
+    /// administrator sees").
     pub withheld: Option<Withheld>,
 }
 
@@ -899,8 +901,8 @@ fn ticket_socket(ticket: &SeatTicket) -> TicketSocket<'_> {
 
 /// What answers this seat, for the game's record (#315): a person. The
 /// first thing every socket sends, before its ready and any answer
-/// (`docs/protocol.md` §"Who answers a seat, as it says"); the table shows
-/// it to nobody.
+/// (`docs/protocol/seats.md` §"Who answers a seat, as it says"); the table
+/// shows it to nobody.
 fn a_person_answers() -> Envelope {
     Envelope {
         msg: Some(v1::envelope::Msg::SeatMind(v1::SeatMind {

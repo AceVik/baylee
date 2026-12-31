@@ -30,9 +30,9 @@ where
 }
 
 /// Sends what a call of `runner` returned and, behind it, what that call leaves
-/// the administrators to be told (`docs/protocol.md` §"What the administrator
-/// sees"). An engine's loop has no other way out, so none can send the first and
-/// forget the second.
+/// the administrators to be told (`docs/protocol/watching.md` §"What the
+/// administrator sees"). An engine's loop has no other way out, so none can send
+/// the first and forget the second.
 ///
 /// Two batches: what the seats, the spectators and the record are told goes out
 /// before anything is built for an administrator, and waits for none of it.

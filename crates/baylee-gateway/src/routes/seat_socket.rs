@@ -64,11 +64,11 @@ use ownership::{Connection, Ownership};
 /// behind its chair, and each frame is checked against that in memory before it
 /// is forwarded: the moment the session is signed out, revoked or banned, or
 /// it lapses, the socket closes with a refusal (close code 4000,
-/// `docs/protocol.md` §"Refusals") and nothing more reaches the engine. Baylee
-/// Central being away ends nothing. The chair's authorization is checked again
-/// every 5 seconds, and the socket closes, with a close frame without a code,
-/// once it no longer holds (the seat token was replaced or ended) or the
-/// engine's link ends. After the engine reports a player out of a running
+/// `docs/protocol/connecting.md` §"Refusals") and nothing more reaches the
+/// engine. Baylee Central being away ends nothing. The chair's authorization is
+/// checked again every 5 seconds, and the socket closes, with a close frame
+/// without a code, once it no longer holds (the seat token was replaced or ended)
+/// or the engine's link ends. After the engine reports a player out of a running
 /// game with three or more seats, that player's existing connection can
 /// keep receiving its own views. Further binary input still counts against
 /// the limits and is discarded. Other terminal seats close on such input.

@@ -1,5 +1,5 @@
-//! Who may seat which hosted model (owner, 13.10.2026; `docs/protocol.md`
-//! §"Who may seat which model").
+//! Who may seat which hosted model (owner, 13.10.2026;
+//! `docs/protocol/seats.md` §"Who may seat which model").
 //!
 //! Per hosted profile id a policy: [`Policy::Registered`] (every registered
 //! account), [`Policy::Listed`] (only the accounts on its list) or

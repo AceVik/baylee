@@ -1,14 +1,14 @@
-//! The admin console's routes (`docs/protocol.md` §"The admin console"):
-//! how busy this gateway is, in aggregate numbers, who is on it, and what an
-//! admin may change.
+//! The admin console's routes (`docs/protocol/administration.md` §"The admin
+//! console"): how busy this gateway is, in aggregate numbers, who is on it,
+//! and what an admin may change.
 //!
 //! They are served on a listener of their own and nowhere else: never on
 //! the public port, which the reverse proxy forwards from the internet, and
 //! never on the unix socket. `BAYLEE_ADMIN_TOKEN` switches them on;
 //! `BAYLEE_ADMIN_BIND` (`127.0.0.1:28767`) says where, and it must be a
 //! loopback address. The one caller meant is the feedback service's admin
-//! UI on the same machine (`docs/feedback.md` §"The admin console"), which
-//! signs its admins in itself and passes on who acted.
+//! UI on the same machine (`docs/feedback/moderation.md` §"The admin
+//! console"), which signs its admins in itself and passes on who acted.
 //!
 //! Every request goes through [`guard`], in this order:
 //!
@@ -1236,8 +1236,8 @@ pub(crate) struct FoundCard {
     name: String,
     /// @description Its printed type line.
     type_line: String,
-    /// @description Its mana cost (`docs/mana-notation.md`), empty for a
-    /// land.
+    /// @description Its mana cost (`docs/engine/mana-notation.md`),
+    /// empty for a land.
     mana_cost: String,
     /// @description How far this build plays it.
     /// @openapi enum: [implemented, generated, partial, unimplemented]
@@ -1664,7 +1664,7 @@ async fn reload_blocks(app: &crate::AppState) {
 // ---------------------------------------------------------- hosted models
 
 /// `GET /admin/llm/seathosts`: every seat agent connected, and what it
-/// reported (`docs/protocol.md` §"Hosted language-model seats").
+/// reported (`docs/protocol/seats.md` §"Hosted language-model seats").
 ///
 /// @route GET /admin/llm/seathosts
 /// @scope admin

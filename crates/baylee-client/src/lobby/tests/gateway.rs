@@ -929,9 +929,10 @@ fn deleting_the_account_is_a_signed_delete_with_a_json_body() {
     }
 }
 
-/// A hosted model (`docs/protocol.md` §"Hosted language-model seats"):
-/// the list is a `GET`, an order a `POST` naming the profile, taking it
-/// back a `DELETE` on the same chair; the list decodes into its rows.
+/// A hosted model (`docs/protocol/seats.md` §"Hosted language-model
+/// seats"): the list is a `GET`, an order a `POST` naming the profile,
+/// taking it back a `DELETE` on the same chair; the list decodes into
+/// its rows.
 #[test]
 fn a_hosted_model_is_listed_ordered_and_taken_back_on_its_routes() {
     let (list, expect) = build("http://gw", Some("tok"), "en", LobbyRequest::HostedProfiles);

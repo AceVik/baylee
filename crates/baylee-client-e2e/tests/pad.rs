@@ -1,5 +1,5 @@
 //! A controller in hand: from the front door to a duel without a mouse or a
-//! key, and what the prompts show for each kind. `docs/input.md`.
+//! key, and what the prompts show for each kind. `docs/client/input.md`.
 use baylee_client_e2e::prelude::*;
 use std::collections::BTreeSet;
 use std::time::Duration;

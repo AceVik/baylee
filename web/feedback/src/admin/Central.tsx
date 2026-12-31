@@ -1,10 +1,11 @@
-// The gateway's link to Baylee Central (`/admin/central`, docs/protocol.md
-// §"Linking the gateway to Baylee Central"): where it comes from, and for a
-// token pasted here what Central says about it (the gateway's origin and
-// name, whether an administrator approved it, what the token allows and
-// until when). An admin pastes a token made on baylee.app under "Your
-// gateways"; the gateway checks it with Central, keeps it and uses it at
-// once. The page never shows more of a token than its last four characters.
+// The gateway's link to Baylee Central (`/admin/central`,
+// docs/protocol/administration.md §"Linking the gateway to Baylee
+// Central"): where it comes from, and for a token pasted here what Central
+// says about it (the gateway's origin and name, whether an administrator
+// approved it, what the token allows and until when). An admin pastes a
+// token made on baylee.app under "Your gateways"; the gateway checks it
+// with Central, keeps it and uses it at once. The page never shows more of
+// a token than its last four characters.
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 

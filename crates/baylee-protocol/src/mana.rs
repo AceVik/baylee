@@ -1,6 +1,6 @@
 //! The mana stream: how a player paid for things, for training the Mana-AI
-//! (#574, contract [`CONTRACT`], `docs/protocol.md` §"Mana payments for
-//! training").
+//! (#574, contract [`CONTRACT`], `docs/protocol/records.md` §"Mana
+//! payments for training").
 //!
 //! A game's record holds what the engine was given, and stays the ground
 //! truth for the state. Beside it, a client that is allowed to keeps one

@@ -4,9 +4,9 @@
 //! seat tabs and a twelve-step phase rail under it, a hundred and ten pixels
 //! of every screen, in every game. Both are gone. What they said is drawn on
 //! the table now, once per seat, on the shelf at the front of that seat's own
-//! mat: [`seatbar`] is the whole of it, and `docs/client.md` §"Every seat's
-//! bar" is normative. The camera got those hundred and ten pixels back, which
-//! is what [`crate::table::Canvas`] spends on cards.
+//! mat: [`seatbar`] is the whole of it, and `docs/client/bar.md` §"Every
+//! seat's bar" is normative. The camera got those hundred and ten pixels
+//! back, which is what [`crate::table::Canvas`] spends on cards.
 //!
 //! What is left up here belongs to the window rather than to a seat:
 //!
@@ -423,7 +423,7 @@ pub struct TrayTab {
 
 /// The dialog's rightmost button: it puts a question aside behind its bar, and
 /// shuts what the player opened to look at. Nothing chosen is lost by either
-/// (`docs/client.md` §"While a question waits").
+/// (`docs/client/zones.md` §"While a question waits").
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct TrayMinimise;
 
@@ -586,7 +586,7 @@ pub struct TrayView {
 /// is what it *sends*: Confirm sends the answer that is assembled and this
 /// one sends the **empty** answer, clearing the selection first so a player
 /// who ticked a card and then changed their mind does not have that card sent
-/// under it (`docs/proposals/redesign-proposal.md` §6).
+/// under it (`docs/history/2026-12-30-proposals/redesign-proposal.md` §6).
 ///
 /// It was `TrayCancel`, under a button reading "Cancel", and both were wrong
 /// the same way: there is no cancel on the wire, so this button *answers the

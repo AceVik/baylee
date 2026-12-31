@@ -90,7 +90,7 @@ table.
 
 | You want to change… | Read, then look in |
 | --- | --- |
-| a card | [Cards](../cards.md)<br>`crates/cards/sets/` |
+| a card | [Cards](../cards/cards.md)<br>`crates/cards/sets/` |
 | a rule of the game | [Engine internals](../engine-internals.md)<br>`crates/baylee-engine` |
 | how the house AI plays | [House AI](../house-ai.md)<br>`crates/baylee-ai` |
 | what the client decides | [What the client draws](../overview/a-frame.md)<br>`crates/baylee-client-core` |

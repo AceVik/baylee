@@ -1,9 +1,9 @@
 //! The language-model seats' reports in the feedback service, read and
 //! given a status by one of its admins over the service's own UI routes
-//! (`docs/feedback.md` §"The web UI", `docs/llm-seat.md` §"Reports and
-//! lookups"). A seat files one `bug` a report, its claim in `client.report`,
-//! and a game's reports over the host's route in one `bug`, in
-//! `client.reports`; triage decides per report what became of them.
+//! (`docs/feedback/moderation.md` §"The web UI", `docs/llm-seat.md`
+//! §"Reports and lookups"). A seat files one `bug` a report, its claim in
+//! `client.report`, and a game's reports over the host's route in one `bug`,
+//! in `client.reports`; triage decides per report what became of them.
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -11,7 +11,8 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 use std::time::Duration;
 
-/// The UI's session cookie (`docs/feedback.md` §"Signing in and sessions").
+/// The UI's session cookie (`docs/feedback/moderation.md` §"Signing in and
+/// sessions").
 const COOKIE: &str = "__Host-baylee-feedback";
 /// The header a changing UI request carries, with an `Origin` naming the
 /// service's own host (`baylee_feedback::ui::CSRF_HEADER`).
@@ -105,8 +106,8 @@ fn session_cookie(header: &str) -> Option<String> {
 }
 
 /// The counts per status, kind, source and the rest under `filter`, a
-/// query string of the list's filters (`docs/feedback.md` §"Reading"),
-/// `""` for every report outside the trash.
+/// query string of the list's filters (`docs/feedback/moderation.md`
+/// §"Reading"), `""` for every report outside the trash.
 ///
 /// # Errors
 /// A failed request.

@@ -1,13 +1,13 @@
 //! Server metrics for the admin console (`GET /admin/metrics`;
-//! `docs/protocol.md` §"The admin console"): the host's load, CPU, memory,
-//! disk and network, this process's open sockets and request rate, and the
-//! CPU and memory of each engine process on this machine, sampled every
-//! [`INTERVAL`] into a ring of the last hour ([`KEEP`] samples), in memory
-//! only. Nothing here names a person: a game's id and its process id are the
-//! most a sample says. Beside the ring lie the day's minutes (`day`), of which
-//! the means of every quarter of an hour are kept in the store (`quarters`);
-//! what changes slowly (`machine`: sensors, disks, the certificate); and how
-//! long the database's answers took (`statements`).
+//! `docs/protocol/administration.md` §"The admin console"): the host's load,
+//! CPU, memory, disk and network, this process's open sockets and request
+//! rate, and the CPU and memory of each engine process on this machine,
+//! sampled every [`INTERVAL`] into a ring of the last hour ([`KEEP`] samples),
+//! in memory only. Nothing here names a person: a game's id and its process id
+//! are the most a sample says. Beside the ring lie the day's minutes (`day`),
+//! of which the means of every quarter of an hour are kept in the store
+//! (`quarters`); what changes slowly (`machine`: sensors, disks, the
+//! certificate); and how long the database's answers took (`statements`).
 //!
 //! The host is read off `/proc`, so those fields exist on Linux; elsewhere
 //! (a developer's macOS) they are `null` and the rest — the disk through
@@ -918,8 +918,8 @@ mod tests {
     }
 
     /// Two hundred games cost less than one percent of a core
-    /// (`docs/protocol.md` §"The admin console"): reading them, making the
-    /// sample and keeping it, each round of [`INTERVAL`].
+    /// (`docs/protocol/administration.md` §"The admin console"): reading
+    /// them, making the sample and keeping it, each round of [`INTERVAL`].
     #[cfg(target_os = "linux")]
     #[test]
     fn two_hundred_games_are_sampled_in_under_a_hundredth_of_a_core() {

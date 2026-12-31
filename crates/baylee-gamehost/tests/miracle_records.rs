@@ -1,5 +1,6 @@
 //! Miracle games below rules revision 1 replay exactly
-//! (`HouseRules::rules_revision`, docs/protocol.md §"Rules revision").
+//! (`HouseRules::rules_revision`, docs/protocol/rules-revision.md
+//! §"Rules revision").
 //!
 //! From revision 1 a miracle card is revealed as it is drawn and its reveal
 //! puts a trigger on the stack (CR 702.94a). Below it the engine plays

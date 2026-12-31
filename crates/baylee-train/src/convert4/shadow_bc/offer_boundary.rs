@@ -13,7 +13,8 @@
 //! `snapshot_hash` or an answer the engine takes: the records replay, and
 //! only these bindings differ. The conversion names the boundary instead of a
 //! mismatch, and stops, because such a label is converted by the runtime that
-//! wrote it (`docs/engine-internals.md` §"The offer boundary").
+//! wrote it (`docs/history/2026-11-12-engine-records.md` §"The offer boundary
+//! (e1d85f5d0)").
 
 use baylee_core::mana::ManaSymbol;
 use baylee_engine::choice::Pending;

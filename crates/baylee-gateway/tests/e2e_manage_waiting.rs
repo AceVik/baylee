@@ -1,5 +1,6 @@
 //! An administrator closes a table that is not being played: a waiting room
-//! and a draft (`docs/protocol.md` §"Closing a waiting table").
+//! and a draft (`docs/protocol/administration.md` §"Closing a waiting
+//! table").
 
 use crate::common::{self, http, json_field};
 use crate::e2e_manage::{ADMIN, COLLEAGUE, House, NO_GAME, PLAYER, SPECTATOR};

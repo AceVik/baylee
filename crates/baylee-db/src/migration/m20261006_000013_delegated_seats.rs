@@ -1,5 +1,5 @@
 //! A seat a host handed to a seat bridge (a language model at its table,
-//! `docs/protocol.md` §"A host's chair for a seat bridge").
+//! `docs/protocol/chairs.md` §"A host's chair for a seat bridge").
 //!
 //! Such a chair is played by no account: the bridge redeems a chair ticket
 //! its host asked for and sits on the host's word. `game_record_seat` keeps

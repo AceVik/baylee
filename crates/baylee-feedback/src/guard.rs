@@ -1,6 +1,7 @@
 //! What stands in front of the token routes now that the intake is public
 //! for good (owner, 25.11.2026: the route is needed and stays open, #408;
-//! it is guarded instead). `docs/feedback.md` §"Intake" is normative.
+//! it is guarded instead). `docs/feedback/service.md` §"Intake" is
+//! normative.
 //!
 //! - [`Failures`]: a wrong credential on a token route is counted against
 //!   the address it came from (an IPv6 address by its /64), and an address

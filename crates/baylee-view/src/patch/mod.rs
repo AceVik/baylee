@@ -1,4 +1,5 @@
-//! A view as what changed since the last one (`docs/proposals/view-patches.md`).
+//! A view as what changed since the last one
+//! (`docs/history/2026-12-30-proposals/view-patches.md`).
 //!
 //! [`diff`] takes two finished views of one seat and says how the second
 //! differs from the first; [`apply`] takes the first and that patch and gives
@@ -92,7 +93,7 @@ pub struct ZoneEdit<T> {
 /// `old[dropped..dropped + kept]`, then `added`, then the last `tail` of `old`.
 ///
 /// Measured on hosted games, `target_objects` was 44 % of all patch bytes and
-/// `policy_acts` 9 % while each went whole (`docs/perf-baseline.md`).
+/// `policy_acts` 9 % while each went whole (`docs/dev/perf-baseline.md`).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct ListEdit<T> {
     /// How many entries leave the front.

@@ -74,9 +74,10 @@ const RETRY_MS: u64 = 60_000;
 
 /// The origin pictures are read from, for an account whose Central is at
 /// `endpoint`: Central's website (`/api/v1/pictures/…` is the website's
-/// route, Central's `docs/profile-pictures.md`), live or, in a development
-/// build against a loopback Central, the loopback website the front door
-/// links to. `None` where neither is known: no pictures.
+/// route, Central's `central:docs/accounts/profile-pictures.md`), live
+/// or, in a development build against a loopback Central, the loopback
+/// website the front door links to. `None` where neither is known: no
+/// pictures.
 ///
 /// This is the one line to change should Central serve the files on its
 /// account origin instead.

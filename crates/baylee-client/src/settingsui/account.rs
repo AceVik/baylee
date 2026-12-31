@@ -1,7 +1,7 @@
-//! The account page (`docs/client.md` §"The account page"): who the player
-//! is to others, with the picture and its cutting; then what Baylee Central
-//! keeps about the account, and the way to the website for the rest. What it
-//! stands on is `crate::account`'s.
+//! The account page (`docs/client/settings.md` §"The account page"): who the
+//! player is to others, with the picture and its cutting; then what Baylee
+//! Central keeps about the account, and the way to the website for the rest.
+//! What it stands on is `crate::account`'s.
 
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::settings_map::{self, Row};

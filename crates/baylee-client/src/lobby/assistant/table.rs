@@ -1,9 +1,9 @@
-//! The assistant over the Create-table form (`docs/client.md` §"The
-//! assistant"): words into the table's settings. The prompt stands at the
-//! top of the form; the answer fills only the fields it decides, each
-//! marked until the player changes it, a field the player changed while
-//! the job ran keeps the player's value, and one press puts the whole form
-//! back as it was. A table's password is never in an answer.
+//! The assistant over the Create-table form (`docs/client/assistant.md`
+//! §"The assistant"): words into the table's settings. The prompt stands
+//! at the top of the form; the answer fills only the fields it decides,
+//! each marked until the player changes it, a field the player changed
+//! while the job ran keeps the player's value, and one press puts the
+//! whole form back as it was. A table's password is never in an answer.
 
 use super::super::{LobbyState, play::values};
 use baylee_client_core::Field;

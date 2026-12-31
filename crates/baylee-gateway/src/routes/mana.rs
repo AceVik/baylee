@@ -1,6 +1,6 @@
-//! `POST /games/{game}/mana` (`docs/protocol.md` §"Mana payments for
-//! training", #574): the lines of a player's mana stream, kept beside the
-//! game's record for the Mana-AI.
+//! `POST /games/{game}/mana` (`docs/protocol/records.md` §"Mana payments
+//! for training", #574): the lines of a player's mana stream, kept beside
+//! the game's record for the Mana-AI.
 //!
 //! The gateway runs no rules and cannot tell a true payment from an
 //! invented one. What it holds a batch to is its contract, shape and bounds

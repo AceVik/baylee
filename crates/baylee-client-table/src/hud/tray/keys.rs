@@ -7,7 +7,8 @@ use baylee_client_core::prefs::Chord;
 /// Which keys take a card, show it large and send the answer. They are the
 /// dialog's own and no action of the key map: `Space` passes at the table and
 /// `Enter` acts on the card under the pointer, so here both had to be something
-/// that sends nothing by a slip (`docs/keyboard-map.md` §"The zone dialog").
+/// that sends nothing by a slip (`docs/keyboard-map/zones.md` §"The zone
+/// dialog").
 #[must_use]
 pub fn keys_hint(lang: Lang) -> String {
     let apple = crate::hud::preview_keys::apple_keyboard();

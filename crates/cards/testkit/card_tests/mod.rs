@@ -5,7 +5,7 @@
 //!
 //! This file, its kits and the doors' files compile in `baylee-card-testkit`;
 //! the tests compile in the card test crates, one per `shard_<part>.rs` here
-//! (`docs/cards.md` §"Where a card test compiles").
+//! (`docs/cards/cards.md` §"Where a card test compiles").
 //!
 //! # Where a test sits
 //!
@@ -30,6 +30,7 @@
 pub mod aura_kit;
 pub mod battle_damage_kit;
 pub mod blocking_rule;
+pub mod counter_trigger;
 pub mod dealt_damage;
 pub mod departure;
 pub mod draw_kit;

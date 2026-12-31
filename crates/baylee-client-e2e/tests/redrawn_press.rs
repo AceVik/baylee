@@ -1,7 +1,7 @@
-//! A press outlives a redraw of what it landed on (`docs/client.md` §"One
-//! click is one press"), with real picking: the button goes down on an entry
-//! of the waiting room's menu, the room is drawn anew, and the button comes
-//! up over the entry that stands there now.
+//! A press outlives a redraw of what it landed on (`docs/client/front.md`
+//! §"One click is one press"), with real picking: the button goes down on an
+//! entry of the waiting room's menu, the room is drawn anew, and the button
+//! comes up over the entry that stands there now.
 
 use baylee_client_e2e::prelude::*;
 use serde_json::json;

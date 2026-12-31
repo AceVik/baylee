@@ -1,5 +1,4 @@
-//! The replay bar (`.claude/b8/REPLAY-DESIGN.md` §7.2, the owner's redesign
-//! of 13.10.2026): a replay asks nothing, so the actions bar's whole place
+//! The replay bar (`docs/client/replay.md`): a replay asks nothing, so the actions bar's whole place
 //! is the replay's controls.
 //!
 //! ```text

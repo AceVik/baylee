@@ -3,14 +3,14 @@
 //! From that commit on, the engine lets go of the activator
 //! (`activation_target_choice`) after a loyalty ability, and names none for
 //! the special actions and the prepared cast `start_activation` also carries
-//! (`docs/engine-internals.md` §"Forking a simulation"). The field is in the
-//! snapshot hash, so a record written before the boundary carries other
-//! hashes from the first such action on, until the next activation was
-//! pressed. Its exact replay on a later build diverges there; the audit
-//! names the boundary instead of a divergence, and the conversion stops,
-//! because such a record is converted by the runtime that wrote it.
-//! [`crossings`] finds the records a set holds that cross it, for deciding
-//! which runtime converts which set.
+//! (`docs/engine-internals/simulation.md` §"Forking a simulation (training
+//! and evaluation)"). The field is in the snapshot hash, so a record written
+//! before the boundary carries other hashes from the first such action on,
+//! until the next activation was pressed. Its exact replay on a later build
+//! diverges there; the audit names the boundary instead of a divergence, and
+//! the conversion stops, because such a record is converted by the runtime
+//! that wrote it. [`crossings`] finds the records a set holds that cross it,
+//! for deciding which runtime converts which set.
 
 use super::{Line, PlayerId};
 use baylee_cards_dsl::AbilityDef;

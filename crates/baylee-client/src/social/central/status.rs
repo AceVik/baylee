@@ -1,6 +1,6 @@
-//! The contact status at Baylee Central (`docs/client.md` §"The contact
-//! status"): the player's choice is kept there, and what the client is doing
-//! is reported there, on the account's serial worker.
+//! The contact status at Baylee Central (`docs/client/contacts.md` §"The
+//! contact status"): the player's choice is kept there, and what the client
+//! is doing is reported there, on the account's serial worker.
 //!
 //! A choice goes one at a time and the latest one wins; a refusal puts back
 //! what Central last kept. What the machine reports is said after every

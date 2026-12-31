@@ -2,14 +2,14 @@
 //! with each contact's verified set of identity keys and the differences a
 //! refetch finds.
 //!
-//! The rule of trust (`docs/protocol.md` §"Friends and chat"): the directory
-//! of the service that keeps an account says which devices the account has.
-//! A contact the player never verified by hand is written to and read under
-//! whatever it says now, and the conversation notes a change. A contact
-//! verified by hand is written to again only once the player has agreed to
-//! the change; reading goes on, marked. A key is never taken from the
-//! message it signs, and a directory that says less than before (an account
-//! left out, an empty list, a damaged row) takes nothing back.
+//! The rule of trust (`docs/protocol/social.md` §"Friends and chat"): the
+//! directory of the service that keeps an account says which devices the
+//! account has. A contact the player never verified by hand is written to
+//! and read under whatever it says now, and the conversation notes a change.
+//! A contact verified by hand is written to again only once the player has
+//! agreed to the change; reading goes on, marked. A key is never taken from
+//! the message it signs, and a directory that says less than before (an
+//! account left out, an empty list, a damaged row) takes nothing back.
 
 use std::collections::{BTreeMap, BTreeSet};
 

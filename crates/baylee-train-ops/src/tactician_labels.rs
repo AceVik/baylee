@@ -1,5 +1,6 @@
 //! The tactical layer's answers kept as labels (`docs/trained-ai.md` §"The
-//! tactician, stage S1") are read only where they were made for:
+//! tactician, stage S1")
+//! are read only where they were made for:
 //!
 //! - [`IMITATION_CONTRACT`] (`eval4 --tactician-imitate`, `--tactician-relabel`):
 //!   the tactician's records, read only by its own trainer;

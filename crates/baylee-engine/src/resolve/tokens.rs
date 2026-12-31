@@ -448,8 +448,13 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             },
         ),
         Effect::CreateTokenFromLinked { token } => {
-            // The exiled card's owner creates the token; its power and
-            // toughness are the exiled card's mana value.
+            if state.rules_revision >= 9 {
+                let made = tokens_from_linked_cards(state, res, token);
+                remember_created_tokens(state, res, &made);
+                return None;
+            }
+            // COMPAT(rules_revision 9): only the first card linked by the
+            // source's arena id counted, even across a blink.
             let mut owner = None;
             let mut cmc = 0;
             'scan: for seat in 0..state.players.len() {
@@ -1090,6 +1095,49 @@ fn copy_group(
             groups.push((player, vec![item]));
         }
     }
+    create_groups(state, groups)
+}
+
+/// Only cards still in exile with this incarnation and this pair of
+/// abilities count (CR 607.2a, 607.5). A copied trigger can give several
+/// answers. Each distinct owner creates one token with the same total X
+/// (CR 607.3).
+fn tokens_from_linked_cards(
+    state: &mut GameState,
+    res: &Resolution,
+    token: &'static baylee_cards_dsl::TokenDef,
+) -> Vec<ObjectId> {
+    let mut owners = baylee_core::ids::SeatSet::new();
+    let mut total = 0u32;
+    for link in hidden_exile::linked(state, res) {
+        if let Some(card) = state.object(link.object).filter(|o| o.is_card()) {
+            owners.insert(card.owner);
+            total = total.saturating_add(card.characteristics().mana_value());
+        }
+    }
+    let size = i16::try_from(total).unwrap_or(i16::MAX);
+    let groups = owners
+        .iter()
+        .filter(|&owner| !state.has_left(owner))
+        .map(|owner| {
+            let item = ProspectiveToken::Def {
+                token,
+                size: Some((size, size)),
+                text: res.text,
+                entry: TokenEntry::default(),
+                count: 1,
+            };
+            (owner, vec![item])
+        })
+        .collect();
+    create_groups(state, groups)
+}
+
+/// Apply every player's replacements before any of the tokens enter.
+fn create_groups(
+    state: &mut GameState,
+    mut groups: Vec<(PlayerId, Vec<ProspectiveToken>)>,
+) -> Vec<ObjectId> {
     for (player, batch) in &mut groups {
         let Some(replaced) = apply_token_replacements(state, *player, std::mem::take(batch)) else {
             state.numeric_failure = Some("token creation exceeds u32 objects");

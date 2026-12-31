@@ -28,8 +28,8 @@ struct Args {
     /// Accept a model exported with an older card catalog when this build's
     /// is a superset: every rule the model knows is unchanged, and the rules
     /// of cards and tokens added since are left out as an unknown card's
-    /// are (`docs/trained-ai.md` §"Card catalog compatibility"). Recorded in
-    /// run.json and the summary.
+    /// are (`docs/trained-ai.md` §"Card catalog compatibility"). Recorded in run.json and the
+    /// summary.
     #[arg(long, conflicts_with = "legacy_v3")]
     catalog_superset: bool,
     /// Indices stable, structures may drift: `--catalog-superset`, and also
@@ -230,7 +230,8 @@ struct Args {
     /// `DEEP,THRESHOLD`: a decision whose first pass (at `--thinking-steps`)
     /// states a confidence below THRESHOLD is thought through again at DEEP
     /// deliberation steps. Needs a model with the deliberation block
-    /// (`docs/proposals/baylee-ai-thinking.md`). Evaluation only.
+    /// (`docs/history/2026-12-30-proposals/baylee-ai-thinking.md`).
+    /// Evaluation only.
     #[arg(long)]
     think_adaptive: Option<String>,
     /// `--menu-payable`: added to each added option's logit.
@@ -430,8 +431,9 @@ struct Args {
     /// once, each on its own thread (`1` = one copy of each graph). The CPU's
     /// way to run a search's rollouts on several cores: there a call of many
     /// rows costs about as much per row as one row, so cores, not batches,
-    /// make steps cheaper (`docs/trained-ai.md` §"Lookahead search"). With
-    /// `--inference-batch 1` every step is the unbatched one, bit for bit.
+    /// make steps cheaper (`docs/trained-ai.md` §"Lookahead search (eval4
+    /// --search K,P,H)"). With `--inference-batch 1` every step is the
+    /// unbatched one, bit for bit.
     #[arg(long, default_value_t = 1)]
     inference_servers: usize,
     /// ONNX Runtime intra-op threads of each `--inference-batch` session
@@ -474,7 +476,8 @@ struct Args {
     /// `max(--search-margin, --search-z · se)`; `mean` takes the best mean
     /// (v1); `measure` never plays another answer: the policy's own is
     /// played with its own provenance and the worlds are only reported. Why
-    /// `prior` is the default: `docs/trained-ai.md` §"Lookahead search".
+    /// `prior` is the default: `docs/trained-ai.md` §"Lookahead search
+    /// (eval4 --search K,P,H)".
     #[arg(long, value_enum, default_value_t = SearchSelect::Prior)]
     search_select: SearchSelect,
     /// What a root compares the policy's answer with: `ranking` (the
@@ -589,7 +592,8 @@ struct Args {
     /// `--inference-batch` lanes as one group, so a call holds up to K × P
     /// rows, the batches an accelerator needs. Needs `--inference-batch`;
     /// the summary's `inference_batch.lockstep_groups` gives the group
-    /// sizes (`docs/trained-ai.md` §"Lookahead search").
+    /// sizes (`docs/trained-ai.md` §"Lookahead search (eval4 --search
+    /// K,P,H)").
     #[arg(long, requires = "search")]
     search_lockstep: bool,
     /// Another, cheaper net plays the search's rollouts in the net's place,
@@ -1026,9 +1030,10 @@ fn search_metadata(
     }
     // A row's outputs in a batch differ from its outputs alone, and which
     // rows share a batch depends on timing: a batched search is not
-    // reproducible bit for bit (`docs/trained-ai.md` §"Lookahead search").
-    // Calls of one row are the unbatched steps, whichever server runs them.
-    // A search stopped by the wall clock is no more reproducible.
+    // reproducible bit for bit (`docs/trained-ai.md` §"Lookahead search
+    // (eval4 --search K,P,H)"). Calls of one row are the unbatched steps,
+    // whichever server runs them. A search stopped by the wall clock is no
+    // more reproducible.
     metadata["bitwise_reproducible"] =
         json!(args.inference_batch <= 1 && !args.offline_deadline_seat);
     metadata["critic_semantics"] = json!(identity.and_then(|i| i.critic_semantics.as_ref()));

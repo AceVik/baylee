@@ -1,5 +1,5 @@
 ### What a gateway answers when several decks for an AI's chair do not go
-### (docs/protocol.md §"Several decks for an AI's chair").
+### (docs/protocol/chairs.md §"Several decks for an AI's chair").
 
 TooManyDecksForOneChair = too many decks for one chair
 

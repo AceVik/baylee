@@ -1,7 +1,7 @@
 //! The names an account's language model proposes for itself, where Central
-//! wants them (baylee-central `docs/ai-players.md` §13): asked once, between
-//! two rounds, and again after a while where nothing came of it. An
-//! administrator chooses.
+//! wants them (baylee-central `central:docs/play/ai-setup.md` §13): asked
+//! once, between two rounds, and again after a while where nothing came of
+//! it. An administrator chooses.
 
 use super::league::words;
 use super::pilot::Pilot;

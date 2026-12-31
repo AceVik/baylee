@@ -3,7 +3,7 @@
 //! order. Frozen as data because the shared builder draws on the whole card
 //! registry: a later card wave would otherwise change the decks the balance
 //! was measured on. Rebuilt and measured again only on purpose, with the
-//! Tower lab's `variants` (`docs/tower-operations.md` §"Calibration").
+//! Tower lab's `variants` (`docs/play/tower-operations.md` §"Calibration").
 #[rustfmt::skip]
 pub(super) const STARTERS: [(u32, &[(u32, u8)]); 50] = [
     (18195, &[(90, 7), (187, 3), (1032, 1), (2955, 1), (3277, 1), (4463, 1), (5607, 1), (6004, 1), (7161, 1), (7651, 1), (7746, 1), (7881, 1), (9110, 1), (11647, 1), (11712, 1), (11713, 1), (11805, 1), (12079, 1), (12626, 1), (12898, 1), (13173, 1), (15602, 1), (17938, 1), (18234, 1), (18870, 1), (19368, 1), (19823, 1), (21790, 1), (24236, 1), (27297, 1), (30718, 1)]),

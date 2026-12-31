@@ -1,7 +1,7 @@
 //! Standalone measured experiment: scalar, portable reduction, hybrid and
 //! handwritten AArch64 ASM / SSE2 / Wasm SIMD. Production uses the portable
 //! hybrid: explicit SIMD lost the first-word fast path and did not beat LLVM.
-//! Compile with rustc -O --edition 2024; see docs/perf-client.md.
+//! Compile with rustc -O --edition 2024; see docs/client/perf-client.md.
 #![allow(unsafe_code)] // Isolated benchmark; invariants documented at each kernel.
 
 #[cfg(not(target_arch = "wasm32"))]

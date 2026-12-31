@@ -1,4 +1,4 @@
-//! What the page asks a gateway (`docs/protocol.md` §"More of the
+//! What the page asks a gateway (`docs/protocol/orders.md` §"More of the
 //! administration from the client"): every reading question with its address
 //! ([`Question`]), and every order with its address, its body and what
 //! Baylee Central is asked to sign for it ([`Order`]).

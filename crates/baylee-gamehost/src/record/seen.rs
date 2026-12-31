@@ -5,7 +5,7 @@
 //! any change to the engine's state, even one no player could see, moves it.
 //! A replay on a later build is checked against `seen` instead: what the
 //! table showed after each input, written in numbers of our own that mean
-//! the same on every build (`docs/protocol.md` §"The game record").
+//! the same on every build (`docs/protocol/records.md` §"The game record").
 //!
 //! FNV-1a 64 over little-endian bytes, in this order, never an enum's
 //! discriminant or its `Debug` text:

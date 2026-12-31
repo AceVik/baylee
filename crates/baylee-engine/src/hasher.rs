@@ -6,7 +6,7 @@
 //! the bytes did. Here a field is a fixed-size store into the buffer and
 //! the stream is fed [`BUF`] bytes at a time: 6 % fewer instructions over
 //! 120 house-AI games, whose harness hashes after every input
-//! (`docs/perf-baseline.md`).
+//! (`docs/dev/perf-baseline.md`).
 //!
 //! **The digest does not change.** xxh3's streaming digest depends only on
 //! the bytes it was fed, never on how they were split into updates, and

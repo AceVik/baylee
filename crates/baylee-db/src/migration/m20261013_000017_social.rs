@@ -1,5 +1,5 @@
 //! Friends, chat devices, groups and undelivered chat messages (beta.8,
-//! `docs/protocol.md` §"Friends and chat (beta.8)").
+//! `docs/protocol/social.md` §"Friends and chat").
 //!
 //! Number 17 is provisional: other beta.8 lanes add migrations too, and the
 //! one that lands later is renumbered. Nothing in it depends on another

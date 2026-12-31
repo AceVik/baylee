@@ -5,7 +5,8 @@
 //! this reads fixed messages of at most 512 bytes and nothing else, and after
 //! it only the host that proved it. Every call ends by itself.
 //!
-//! The steps, and what a player sees of them, are in `docs/lan-party.md`.
+//! The steps, and what a player sees of them, are in
+//! `docs/play/lan-party.md`.
 
 #![forbid(unsafe_code)]
 

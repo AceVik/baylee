@@ -52,8 +52,9 @@ const PINNED_GRANTS: &str = crate::shipping::grants::COPY;
 const FRONT: &str = "crates/central-web/browser/e2e-real/front.ts";
 const FALLBACK: &str = "crates/central-web-server/tests/data";
 const MIGRATIONS: &str = "crates/central-migration/src";
-/// The package of Central's profile-picture worker (`docs/profile-pictures.md`
-/// in Central), and the executable `central-service` looks for beside itself.
+/// The package of Central's profile-picture worker
+/// (`central:docs/accounts/profile-pictures.md` in Central), and the
+/// executable `central-service` looks for beside itself.
 const PICTURE_CODEC: &str = "central-picture-codec";
 const PICTURE_WORKER: &str = "central-picture-worker";
 
@@ -562,7 +563,8 @@ fn service_settings(launch: &Launch<'_>, fresh: &Fresh) -> Value {
         },
         // The assistant answers with Central's development model, which
         // calls no provider and needs no key, until an administrator saves
-        // settings on the local website (`docs/client.md` §"The assistant").
+        // settings on the local website (`docs/client/assistant.md` §"The
+        // assistant").
         "assistant_fake": true,
         "web_play": true,
     });

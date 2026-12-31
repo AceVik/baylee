@@ -8,6 +8,30 @@ fn juniper_order_ranger() -> CardIndex {
     card_index("18ca77c9-e7d2-4afc-a72b-98772578fad7")
 }
 
+#[test]
+fn the_ranger_gets_both_counters_even_when_the_bear_leaves_in_response() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+
+    for (revision, expected) in [(RULES_REVISION, 1), (8, 2)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[juniper_order_ranger()],
+            &[],
+            &[grizzly_bears(), index::CLOUDSHIFT],
+            &[],
+        );
+        let ranger = lk::obj(&e, lk::P0, juniper_order_ranger());
+        let bear = in_hand(&e, lk::P0, grizzly_bears()).unwrap();
+        lk::float(&mut e, lk::P0, &[(ManaColor::Green, 2)]);
+        counter_trigger::enter(&mut e, bear);
+        let trigger = counter_trigger::blink(&mut e, ranger, bear);
+        counter_trigger::resolve(&mut e, trigger);
+        assert_eq!(counters_on(&e, ranger, CounterKind::P1P1), 2);
+        assert_eq!(counters_on(&e, bear, CounterKind::P1P1), expected);
+    }
+}
+
 /// Juniper Order Ranger ({3}{G}{W} 2/4 Human Knight Ranger):
 /// "Whenever another creature you control enters, put a +1/+1 counter on that
 /// creature and a +1/+1 counter on this creature."

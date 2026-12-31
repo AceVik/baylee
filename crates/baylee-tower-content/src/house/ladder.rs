@@ -13,7 +13,7 @@
 //!
 //! Nothing here claims balance. The Tower lab (`baylee-engine-server` example `tower_lab`, `ladder`) measures every
 //! stage's fifty builds against each other and against the stage before, and
-//! `docs/tower-operations.md` §"Calibration" records what it found.
+//! `docs/play/tower-operations.md` §"Calibration" records what it found.
 use super::worth;
 use crate::{
     Content, Error,
@@ -80,7 +80,8 @@ impl Ladder {
 /// reach). Chosen with the Tower lab's `candidates` (`baylee-engine-server`
 /// example `tower_lab`): each cell the candidate whose build came closest to
 /// even against its stage's field, then the whole ladder measured again
-/// (`docs/tower-operations.md` §"Calibration"). Indices only, never a build.
+/// (`docs/play/tower-operations.md` §"Calibration"). Indices only, never a
+/// build.
 #[rustfmt::skip]
 pub const PICKS: [[u8; 50]; 12] = [
     [8, 0, 8, 8, 16, 3, 16, 0, 8, 8, 2, 1, 1, 0, 2, 0, 8, 3, 8, 0, 2, 0, 0, 8, 0, 16, 8, 16, 8, 0, 2, 0, 16, 2, 0, 16, 1, 8, 8, 1, 0, 0, 3, 1, 0, 8, 0, 1, 16, 8],

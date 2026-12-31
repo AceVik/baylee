@@ -16,8 +16,8 @@ pub(crate) struct DeckBody {
     pub(crate) name: String,
     /// @description Main-deck lines, 1–250 of them: `N Card Name`, a card
     /// named as this pool or Scryfall spells it, optionally with a printing,
-    /// finish, language or note (`docs/deck-format.md`). At most 250 cards in
-    /// all; how many copies a format takes is told, not refused.
+    /// finish, language or note (`docs/play/deck-format.md`). At most 250
+    /// cards in all; how many copies a format takes is told, not refused.
     /// @openapi
     /// ```yaml
     /// minItems: 1
@@ -219,8 +219,8 @@ pub(crate) fn no_such_card(name: &str, if_no_card: &'static str) -> &'static str
 ///
 /// How many copies of a card a deck may hold is not asked here. That is a
 /// format's question, and saving a deck is never refused for it
-/// (`docs/banlists-and-formats.md`): `baylee_cards::formats::validate` counts
-/// them per card over every row and printing, and says so.
+/// (`docs/play/banlists-and-formats.md`): `baylee_cards::formats::validate`
+/// counts them per card over every row and printing, and says so.
 ///
 /// The row grammar lives in `baylee_core::deckrow`, so a stored deck, an
 /// exported file and an imported one are read by the same code. A row that

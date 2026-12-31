@@ -1,5 +1,6 @@
 //! What an administrator who follows a game unseen is sent beside the public
-//! stream (`docs/protocol.md` §"What the administrator sees"): hidden cards.
+//! stream (`docs/protocol/watching.md` §"What the administrator sees"):
+//! hidden cards.
 //!
 //! They go out on a channel of their own, as a [`Hidden`], which only
 //! [`super::unseen`] turns into a message: every other channel of a game carries

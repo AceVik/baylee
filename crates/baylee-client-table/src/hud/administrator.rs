@@ -1,5 +1,5 @@
 //! Every seat's hand, face up, for an administrator who follows the game
-//! unseen (`docs/protocol.md` §"What the administrator sees").
+//! unseen (`docs/protocol/watching.md` §"What the administrator sees").
 //!
 //! The hands stand where a player's own stands, in the room under the shelf
 //! that a spectator's table keeps folded (`hand_drawer::slide_the_hand`): one

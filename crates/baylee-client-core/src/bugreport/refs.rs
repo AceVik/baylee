@@ -1,5 +1,5 @@
 //! References in a report's text: `[Lightning Bolt]` for a card and
-//! `[@steady 1]` for a player (window B, `windows-b6/DESIGN.md` §B.3).
+//! `[@steady 1]` for a player (`docs/client/report.md`).
 //!
 //! The text stays plain and reads on its own; the references are derived
 //! from it. Typing `#` and a letter, or `@` and a character, offers what may

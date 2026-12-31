@@ -142,8 +142,8 @@ pub enum GroupNameFault {
     Length,
 }
 
-/// `typed` as a chat group's name (`docs/protocol.md` §"Friends and
-/// chat"), or why it is not one.
+/// `typed` as a chat group's name (`docs/protocol/social.md` §"Friends
+/// and chat"), or why it is not one.
 ///
 /// The same refusal family as [`username`]: invisible, control and
 /// direction characters are refused first; then the name is folded to NFC

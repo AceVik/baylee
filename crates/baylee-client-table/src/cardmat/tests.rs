@@ -896,7 +896,7 @@ fn the_glow_flags_are_the_same_number_on_both_sides() {
 /// number: a rail or a night laid on the colour after the finish draws
 /// perfectly well, compiles, and is exactly the fault. The live half —
 /// the same card rendered with every state on and off, diffed over the
-/// print — is in `docs/client.md` §"The print fills the card".
+/// print — is in `docs/client/card.md` §"The print fills the card".
 #[test]
 fn nothing_but_the_finish_is_drawn_on_the_print() {
     for (which, src, angle) in [

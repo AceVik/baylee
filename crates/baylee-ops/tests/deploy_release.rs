@@ -1,10 +1,10 @@
 //! `baylee-deploy` on a server set to take the release's signed server
-//! package (`BAYLEE_DEPLOY_FROM=release`, `docs/deploy-hooks.md` §"Release
-//! packages"): a package that verifies is staged and nothing is built; one
-//! not published yet is asked for again; one that does not verify is refused
-//! once and never replaced by a build, unless an operator asks; the choice
-//! survives a stopped transaction; Adventure's programs go in with the
-//! gateway. The packages are real ones, made and signed here with
+//! package (`BAYLEE_DEPLOY_FROM=release`, `docs/release/deploy-hooks.md`
+//! §"Release packages"): a package that verifies is staged and nothing is
+//! built; one not published yet is asked for again; one that does not verify
+//! is refused once and never replaced by a build, unless an operator asks;
+//! the choice survives a stopped transaction; Adventure's programs go in with
+//! the gateway. The packages are real ones, made and signed here with
 //! [`baylee_ops::package`]; GitHub is a directory the `curl` stand-in serves.
 
 #![cfg(unix)]

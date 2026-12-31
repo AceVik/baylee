@@ -1,8 +1,8 @@
-//! The assistant over the search (`docs/client.md` §"The assistant"): the
-//! wand beside the box, its popover with the prompt, and the line an answer
-//! leaves under the toolbar. What it shows is the lobby's
-//! (`crate::lobby::assistant`). The wand is always there; where Central
-//! offers no filter it is drawn off, and its tooltip says why
+//! The assistant over the search (`docs/client/assistant.md` §"The
+//! assistant"): the wand beside the box, its popover with the prompt, and
+//! the line an answer leaves under the toolbar. What it shows is the
+//! lobby's (`crate::lobby::assistant`). The wand is always there; where
+//! Central offers no filter it is drawn off, and its tooltip says why
 //! (`crate::lobby::assistant::Assist::off`).
 
 #[allow(clippy::wildcard_imports)] // the builder's own vocabulary

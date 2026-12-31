@@ -4,8 +4,9 @@
 //! A value noise is four hashes and a mix, a cloud five of those, and a
 //! lit cloud three clouds: that is what the sky behind the table cost in
 //! every pixel of the window, most of them under the table
-//! (`docs/perf-client.md`). None of it depends on the frame, so it is
-//! painted once, at start, and a shader reads the sum in one fetch.
+//! (`docs/client/perf-client.md`). None of it depends on the frame, so
+//! it is painted once, at start, and a shader reads the sum in one
+//! fetch.
 //!
 //! The picture tiles: its lattices close at its edges, so a repeating
 //! sampler carries it as far as a surface goes. Its four channels:

@@ -1,5 +1,6 @@
 //! Running games the gateway keeps across its own restart
-//! (`docs/proposals/games-survive-restarts.md` §"Step 3b").
+//! (`docs/history/2026-12-30-proposals/games-survive-restarts.md`
+//! §"Step 3b: the gateway keeps its running games").
 //!
 //! One row per running game: what its record cannot say (the room, and who
 //! may open each chair), as the gateway's versioned JSON (`kept` is that

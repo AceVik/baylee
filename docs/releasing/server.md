@@ -135,13 +135,13 @@ server then waits for it, or builds the tag itself by hand.
 
 To take the package, set `BAYLEE_DEPLOY_FROM=release`. For a source build
 use `baylee-deploy stage <tag> --from-source`. See
-`docs/deploy-hooks.md` §"Release packages".
+`docs/release/deploy-hooks.md` §"Release packages".
 
 ### The joint test
 
 `cargo dev joint` (Linux with Docker) tries the self-updating gateway with the
 real programs. It builds the server's programs twice from `HEAD`, as
-`0.5.5-t1` and `0.5.5-t2`, signs the packages with a key made for the run,
+`0.6.0-t1` and `0.6.0-t2`, signs the packages with a key made for the run,
 serves them on loopback and runs the gateway's ignored `e2e_joint::` tests,
 each with a database and a folder of its own: first start, an update under a
 running casual table, refused packages, a version that does not come up, the
@@ -185,7 +185,7 @@ that asks of every release from now on:
   meaning; a field may be added, none renamed or removed. The old supervisor
   asks and starts the new programs.
 - **A migration says which release can still read what it leaves behind**
-  (`readable_by`, the full version, `0.5.5-beta.o1`; a pre-release sorts below
+  (`readable_by`, the full version, `0.6.0-beta.o1`; a pre-release sorts below
   its number). Where the installed release cannot, nothing is installed by
   itself: the administrator is asked for a backup and a yes.
 - **A release that turns out bad** is followed by a higher version; taking the
@@ -238,9 +238,9 @@ that asks of every release from now on:
   any more, after 24 hours it is installed all the same, and the tables it
   touches read so a quarter of an hour before. Nobody loses by that end: a
   Daily or Weekly attempt becomes void after two minutes
-  (`docs/challenges.md`), and a Tower run is taken up again from its kept
+  (`docs/play/challenges.md`), and a Tower run is taken up again from its kept
   record, or waits in quarantine where the new release cannot play it, and no
-  life is spent (`docs/tower.md`).
+  life is spent (`docs/play/tower.md`).
 
 ### What operators need in the release notes
 
@@ -300,7 +300,7 @@ The owner does this once, on their own machine, before the first tag with
    A required reviewer there makes every signing wait for an approval; that
    holds the server package, not the clients.
 4. On the server, the same public key in `/etc/baylee/server-release-keys`
-   (`docs/deploy-hooks.md` §"Release packages").
+   (`docs/release/deploy-hooks.md` §"Release packages").
 5. The seed backed up offline. A lost seed is replaced, never recovered:
    rotate as below.
 6. `SERVER_PACKAGES: 'on'` in `release.yml` and in `ci.yml` (a test holds
@@ -335,7 +335,7 @@ read it (`baylee_package::check_signature`, whose tests pin each rule):
 
 1. A new key: `baylee-server-package key --out <new file>`; its seed backed up
    offline like the first.
-2. The server runs the `baylee-deploy` of 0.5.5 or later (an earlier one reads
+2. The server runs the `baylee-deploy` of 0.6.0 or later (an earlier one reads
    one signature only), and its `/etc/baylee/server-release-keys` holds both
    public keys, one a line.
 3. Both seeds into the secret, one a line. GitHub does not give a secret back,

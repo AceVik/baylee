@@ -3,18 +3,18 @@
 //! From that commit on, the engine reads a split card whose halves are
 //! instants and sorceries as both halves everywhere but the stack (CR 709.4:
 //! Fire // Ice in a hand is a blue and red card of mana value 4), where a
-//! build before it read the left half alone (`docs/engine-internals.md`
-//! §"A split card is both of its halves"). Every object's characteristics
-//! are in the snapshot hash, so a record whose decks hold such a card opens
-//! with another hash than this build's, whether or not the game ever asked
-//! about the card, and its exact replay diverges before the first input.
-//! Such a record is converted by the runtime that wrote it, so the audit
-//! names the boundary instead of a divergence. One of another build replays
-//! by its public table as before (`seen` reads cards by index and no
-//! characteristic), and departs from it only where the card's colours or
-//! mana value changed an answer. `engine::recorded_lockstep_tests` (with
-//! `BAYLEE_LOCKSTEP_BEFORE=split`) finds the records a set holds that cross
-//! it.
+//! build before it read the left half alone
+//! (`docs/engine-internals/casting.md` §"A split card is both of its
+//! halves"). Every object's characteristics are in the snapshot hash, so a
+//! record whose decks hold such a card opens with another hash than this
+//! build's, whether or not the game ever asked about the card, and its exact
+//! replay diverges before the first input. Such a record is converted by the
+//! runtime that wrote it, so the audit names the boundary instead of a
+//! divergence. One of another build replays by its public table as before
+//! (`seen` reads cards by index and no characteristic), and departs from it
+//! only where the card's colours or mana value changed an answer.
+//! `engine::recorded_lockstep_tests` (with `BAYLEE_LOCKSTEP_BEFORE=split`)
+//! finds the records a set holds that cross it.
 
 use super::Line;
 use baylee_engine::engine::Engine;

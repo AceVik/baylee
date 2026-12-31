@@ -17,7 +17,7 @@
 //! and answers a character that came that way without Alt with the default
 //! beep. The client reads those keys like any others, so the game works and
 //! beeps. Minimising and restoring the window, or leaving it and coming back,
-//! ends it; nothing in the client did. Measured in `docs/client.md`
+//! ends it; nothing in the client did. Measured in `docs/client/harness.md`
 //! §"Driving the client without its window".
 
 use bevy::ecs::system::NonSendMarker;

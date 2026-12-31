@@ -15,7 +15,7 @@
 //! Each group is a crate (`baylee-cards-<group>`): measured on 10.11.2026, one
 //! compiles in about 0.4 s plus 3.5 ms a card, against 54 s for all the cards
 //! in one crate, and a changed card rebuilds only its own group.
-//! `docs/cards.md` §"Where a card compiles".
+//! `docs/cards/cards.md` §"Where a card compiles".
 
 use crate::error::CodegenError;
 use std::collections::BTreeSet;

@@ -11,9 +11,9 @@ every card with the same wording.
 
 | Question | Where to look |
 | --- | --- |
-| Is the card playable? | [Coverage](../set-progress.md) and [exclusions](../generated-held-back.md) |
-| Which definition is it? | [Card identity](../card-identity.md) and [file layout](../cards.md#layout) |
-| How do I express a rule? | [Card language](../card-dsl.md) and [mana notation](../mana-notation.md) |
-| What must a batch include? | [Card brief](../card-agent-brief.md) |
-| What could the test have missed? | [Review checklist](learnings.md) and [verification hooks](../verification-hooks.md) |
+| Is the card playable? | [Coverage](set-progress.md) and [exclusions](generated-held-back.md) |
+| Which definition is it? | [Card identity](card-identity.md) and [file layout](cards.md#layout) |
+| How do I express a rule? | [Card language](../card-dsl.md) and [mana notation](../engine/mana-notation.md) |
+| What must a batch include? | [Card brief](card-agent-brief.md) |
+| What could the test have missed? | [Review checklist](learnings.md) and [verification hooks](verification-hooks.md) |
 | Where do I record a finding? | [Batch notes](learnings.md#batch-notes) |

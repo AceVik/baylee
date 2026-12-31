@@ -14,7 +14,7 @@ values before starting it. For signing, runners and deployment, see
 
 The optional workstation dashboard `baylee-monitor` has no service-specific
 environment variables; its CLI flags and user unit are described in
-[`../workstation-monitor.md`](../workstation-monitor.md).
+[`workstation-monitor.md`](workstation-monitor.md).
 
 Start a service without arguments to use its normal configuration.
 Check its help for separate commands. For instance, the gateway can
@@ -46,11 +46,11 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_DB_POOL` (8 request connections). An official challenge host uses one
   additional dedicated connection for its runtime ownership lock.
 - `STORE_PATH` (import-only, not gitignored).
-- `BAYLEE_BANLIST_UPDATES`: `off` stops the daily reading of the European Highlander council's page (`docs/banlists-and-formats.md` §"The council's list updates itself"); the list in the store, or the compiled one, stays in force. Every test sets it. Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol.md` §"More of the administration from the client").
-- `BAYLEE_CATALOG_UPDATES`: `off` stops the gateway from filling and refreshing its own card table (`docs/dev/database.md` §"Gateway and catalog"). Unset, it is on. Every test sets it to `off`, and so do `cargo dev stack`, `cargo dev mobile` and the collector unless it is set. Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol.md` §"More of the administration from the client").
+- `BAYLEE_BANLIST_UPDATES`: `off` stops the daily reading of the European Highlander council's page (`docs/play/banlists-and-formats.md` §"The council's list updates itself"); the list in the store, or the compiled one, stays in force. Every test sets it. Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol/orders.md` §"More of the administration from the client").
+- `BAYLEE_CATALOG_UPDATES`: `off` stops the gateway from filling and refreshing its own card table (`docs/dev/database.md` §"Gateway and catalog"). Unset, it is on. Every test sets it to `off`, and so do `cargo dev stack`, `cargo dev mobile` and the collector unless it is set. Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol/orders.md` §"More of the administration from the client").
 - `BAYLEE_CATALOG_SOURCE`: another origin for the bulk files than `https://api.scryfall.com`, for a mirror or a test's own server.
-- `BAYLEE_ART_PATH`/`BAYLEE_DECK_IMAGE_PATH` (`off` disables; empty also refuses uploads; `/art` answers signed-in players only and the wasm client takes art straight from Scryfall, `docs/protocol.md` §"Card art (GET /art/…)").
-- `BAYLEE_REGISTRATION` defaults to `open`. Use `off` to block new Central accounts here except administrators. `invite` stops startup. See `docs/protocol.md` §"Who may come in new (BAYLEE_REGISTRATION)".
+- `BAYLEE_ART_PATH`/`BAYLEE_DECK_IMAGE_PATH` (`off` disables; empty also refuses uploads; `/art` answers signed-in players only and the wasm client takes art straight from Scryfall, `docs/protocol/catalog.md` §"Card art (GET /art/…)").
+- `BAYLEE_REGISTRATION` defaults to `open`. Use `off` to block new Central accounts here except administrators. `invite` stops startup. See `docs/protocol/accounts.md` §"Who may come in new (BAYLEE_REGISTRATION)".
 - `BAYLEE_AUTH_MODE` accepts `guests`, `central` or `mixed` and locks the choice in the console. If unset, the console decides. Without either setting, a linked gateway admits Central accounts and an unlinked one admits guests. See `docs/central-login.md` §"Who a gateway lets in".
 - `BAYLEE_GUEST_CAP` limits live guests. The default is 1000 and `0` removes the cap. Set it to lock the choice in the client. Guests sign in with a display name, cannot upload images and are purged when their last session lapses. Guest sessions have a sliding 30-day lifetime.
 - `BAYLEE_TRUSTED_PROXIES` lists trusted proxy addresses separated by commas. Rate limits use the client address from `X-Forwarded-For` through these proxies. The gateway reads the combined header lines from the right. Without a trusted proxy the peer address counts.
@@ -63,39 +63,39 @@ intervals are service policy, not caller-selected leases or rules deadlines.
   gateway's other role credentials refuses startup. Pass them in the process
   environment. Use authenticated TLS outside numeric loopback. Restart the
   gateway and affected processes together to rotate. Read
-  [Adventure relay](../protocol.md#adventure-relay) and the separate erasure
-  requirements in [privacy](../privacy.md) before enabling the realm.
+  [Adventure relay](../protocol/adventure.md#adventure-relay) and the separate
+  erasure requirements in [privacy](../privacy.md) before enabling the realm.
 - `BAYLEE_PUBLIC_URL` (what the gateway calls its own address in a bug report; where it is `https`, the gateway also shakes hands with it once a day, hourly after a failure, to tell its administrators until when the certificate holds: no other address is dialled, no redirect followed and nothing sent). The gateway sends no mail since the cutover; `BAYLEE_SMTP_URL` and `BAYLEE_MAIL_FROM` are not read.
 - `BAYLEE_ENGINE_URL` (set for a remote agent).
-- `BAYLEE_UNIX_SOCKET` (a path: also serve every route on a unix socket, `0660`, a stale file removed; an agent on it is local, and so are its games, `/health` `games.local_running`; `docs/protocol.md` §"On the same machine: the unix socket").
+- `BAYLEE_UNIX_SOCKET` (a path: also serve every route on a unix socket, `0660`, a stale file removed; an agent on it is local, and so are its games, `/health` `games.local_running`; `docs/protocol/hosting.md` §"On the same machine: the unix socket").
 - `BAYLEE_GATEWAY_NAME` (what `GET /info` names the gateway; unset = the client shows the address; over 64 characters or a control/bidi character refuses startup).
 - `BAYLEE_SOURCE_URL` (what `/info` and `/source` name as this build's source, AGPL §13; unset = the repository; not `http(s)://`, over 200 characters, or a whitespace/control/bidi character refuses startup).
 - `BAYLEE_IMPRESSUM_URL` (the operator's legal notice, `/info` `impressum`, `null` when unset; the client links it with its host on the front door's About, the terms sheet and Settings → Network; not `https://` with a host, over 200 characters, or a whitespace/control/bidi character refuses startup; no privacy URL, the terms carry the privacy notice).
 - `BAYLEE_FEEDBACK_URL`/`BAYLEE_FEEDBACK_TOKEN`/`BAYLEE_FEEDBACK_KEY` (`POST /reports` forwards to that service; unset URL = 503; the key makes the reporter pseudonym, unset = derived from the token; `docs/feedback.md`).
 - `BAYLEE_DIRECT_REPORT_KEY`: turns on `POST /client/reports` on the official gateway (with `BAYLEE_REPORTS_TO=central` and the bridge) and keys its device pseudonyms; at least 16 characters, else startup refuses; the feedback service's `FEEDBACK_DIRECT_KEY` value keeps a device's reports linkable; 10 an hour per address (IPv6 per /64) and 40 in all, of Central's 120 for the gateway (`docs/feedback.md`).
-- `BAYLEE_REPORTS_PER_HOUR`: each account's bug reports an hour, `POST /reports` and a host's chairs' `POST /lobby/games/{id}/chair/report` together; default 64, as the official gateway keeps it. A whole number of at least 1, else startup refuses (`reports configuration rejected: BAYLEE_REPORTS_PER_HOUR …`). The same for every account and every report, never tied to `client.source` (the client's unchecked word). The LLM collector's private gateway sets 2000 for its own seat accounts (`llm_collector4`, `REPORTS_PER_HOUR`), since each seat files one bug report a report (`docs/feedback.md`). Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol.md` §"More of the administration from the client").
-- `BAYLEE_TRAINING_KEY`: the secret the mana streams' player keys are made under (HMAC-SHA256 of the account id, #574, `docs/protocol.md` §"Mana payments for training (#574)"). Unset or empty: `POST /games/{game}/mana` answers 404 and no stream is kept. At least 32 characters and none of the gateway's other secrets, or startup is refused. Never change it once streams are kept: a key made under another secret is another player, and an account's deletion no longer finds its streams to untie them.
+- `BAYLEE_REPORTS_PER_HOUR`: each account's bug reports an hour, `POST /reports` and a host's chairs' `POST /lobby/games/{id}/chair/report` together; default 64, as the official gateway keeps it. A whole number of at least 1, else startup refuses (`reports configuration rejected: BAYLEE_REPORTS_PER_HOUR …`). The same for every account and every report, never tied to `client.source` (the client's unchecked word). The LLM collector's private gateway sets 2000 for its own seat accounts (`llm_collector4`, `REPORTS_PER_HOUR`), since each seat files one bug report a report (`docs/feedback.md`). Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol/orders.md` §"More of the administration from the client").
+- `BAYLEE_TRAINING_KEY`: the secret the mana streams' player keys are made under (HMAC-SHA256 of the account id, #574, `docs/protocol/records.md` §"Mana payments for training"). Unset or empty: `POST /games/{game}/mana` answers 404 and no stream is kept. At least 32 characters and none of the gateway's other secrets, or startup is refused. Never change it once streams are kept: a key made under another secret is another player, and an account's deletion no longer finds its streams to untie them.
 - `BAYLEE_REPORTS_TO`: `feedback` (default) or `central`, which files `POST /reports` with Baylee Central under the gateway's Central link instead (a reported chat message still goes to the feedback service); `central` without `BAYLEE_FEEDBACK_KEY` or `BAYLEE_FEEDBACK_TOKEN` refuses startup; any other value refuses startup (`docs/feedback/gateway.md` §"To Baylee Central instead").
-- `BAYLEE_RECONNECT_SECS` (the reconnect window a room gets when it names none, default 180, `10..=3600`). Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol.md` §"More of the administration from the client").
-- `BAYLEE_REPLAY_JOBS` (replay jobs at once, default 4, `0..=64`, `0` = no replays: `/replays` routes `503`, `/info.replays` `null`; `docs/protocol.md` §"Replays").
+- `BAYLEE_RECONNECT_SECS` (the reconnect window a room gets when it names none, default 180, `10..=3600`). Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol/orders.md` §"More of the administration from the client").
+- `BAYLEE_REPLAY_JOBS` (replay jobs at once, default 4, `0..=64`, `0` = no replays: `/replays` routes `503`, `/info.replays` `null`; `docs/protocol/replays.md` §"Replays").
 - `BAYLEE_REPLAY_JOB_SECS` (how long a replay job may take, default 60, `1..=600`, past it `504`).
-- `BAYLEE_ADMISSION_HOLD` (an absolute path; while that file exists no new game starts on any agent, `503`, running games go on, `/health` `admission`; a deploy with deploy hooks places it, `docs/deploy-hooks.md`, `docs/protocol.md` §"Holding admission during a deploy").
-- `BAYLEE_ROOM_GRACE_SECS` (how long a waiting room keeps the chair of a player whose sockets all closed, default 60, `1..=600`). Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol.md` §"More of the administration from the client").
+- `BAYLEE_ADMISSION_HOLD` (an absolute path; while that file exists no new game starts on any agent, `503`, running games go on, `/health` `admission`; a deploy with deploy hooks places it, `docs/release/deploy-hooks.md`, `docs/protocol/hosting.md` §"Holding admission during a deploy").
+- `BAYLEE_ROOM_GRACE_SECS` (how long a waiting room keeps the chair of a player whose sockets all closed, default 60, `1..=600`). Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol/orders.md` §"More of the administration from the client").
 - `BAYLEE_WS_TICKET_SECS` (a socket ticket's life, default 45, `1..=600`, anything else refuses startup).
 - `BAYLEE_CHAIR_TICKETS=off` (no host may hand a chair to a seat bridge: ticket and redemption `403`).
-- `BAYLEE_CHAIR_TICKET_SECS` (a host's chair ticket for its seat bridge, default 120, `1..=600`; the delegate must be named `LLM-…`; the bridge sits on it with no account, so guests off still seat it; `docs/protocol.md` §"A host's chair for a seat bridge").
-- `BAYLEE_LAB_ACCOUNTS` (the gateway account ids, comma-separated, that may open lab tables, `POST /lab/tables`; unset, nobody; `docs/protocol.md` §"Lab tables").
-- `BAYLEE_WS_LEGACY_TOKENS` accepts only an empty value or `off`. The compiled deadline in `wsticket::LEGACY_UNTIL` has passed. No setting extends it. Use [socket tickets](../protocol.md#opening-a-socket-tickets-294).
-- `BAYLEE_TERMS_PATH` (a UTF-8 Markdown file ≤ 64 KiB for every language, or a directory of at most four `terms.<lang>.md` such files, `terms.en.md` required as the fallback, all naming one `<!-- version: … -->`; unset = the default terms every gateway ships, `docs/gateway-legal/`; `off` = none and nothing changes; a version an admin publishes in the console, `POST /admin/terms`, wins over both; `GET /terms?lang=` carries the version's `digest`; a Central account's acceptance lives on Central and a Central-bound session that has not accepted gets `403` `terms_required` on all but `GET /terms`, sign-out and `DELETE /account`; e2e helpers set `off`; unreadable, oversize, empty, no `en`, two versions, `draft` or a control character refuses startup; `docs/protocol.md` §"Terms of use (WG-1)"; `docs/terms-placeholder.md` and `docs/terms-placeholder/` are not legal text).
-- `BAYLEE_ADMIN_TOKEN` (≥ 32 characters, none of the gateway's other secrets; unset = no admin console: `GET /admin/stats` (counts only), the accounts, card blocks, hosted models, terms and who comes in; `docs/protocol.md` §"The admin console").
-- `BAYLEE_ADMIN_BIND` (`127.0.0.1:28767`; loopback only, else startup refuses; never on the public port or the unix socket; `BAYLEE_ADMIN_PORT_FILE` as `BAYLEE_PORT_FILE`). The console refuses `Origin`/`Sec-Fetch-*` and a non-loopback `Host` before the token, compares it in constant time, shuts for 5 min after ten wrong ones, wants `X-Baylee-Admin` on a change and logs each change on `baylee_gateway::audit` without a token or a reason; `docs/protocol.md` §"The admin console".
-- `BAYLEE_ADMIN_WATCH` (unset or `on` = this gateway's administrators may follow a running game from the client without the table being told; `off` = nobody may, and the rest of `/manage/…` is as it is; anything else refuses startup; `docs/protocol.md` §"Watching as an administrator").
-- `BAYLEE_ADMIN_WATCH_EVERYTHING` (unset or `off` = whoever follows a game that way is shown what a spectator sees; `on` = they are shown every hand, every library, the sideboards and what lies face down as well, and on the administration page the deck lists of finished games and of players, and in its sums what a single deck had (from five decks on otherwise), which the operator's own terms should say before it is switched on; anything else refuses startup; it changes nothing where `BAYLEE_ADMIN_WATCH=off`; `docs/protocol.md` §"What the administrator sees").
-- `BAYLEE_ADMIN_ORDERS` (what this gateway's administrators may order from the client: `all`; `play` = bans, card blocks, announcements, lines to a table, taking somebody out of a waiting one and ending a game, and nothing about the gateway itself; `off` = nothing, they only read. Unset it is `all` where a supervisor looks after the gateway's programs and `play` elsewhere; anything else refuses startup; `docs/protocol.md` §"More of the administration from the client").
+- `BAYLEE_CHAIR_TICKET_SECS` (a host's chair ticket for its seat bridge, default 120, `1..=600`; the delegate must be named `LLM-…`; the bridge sits on it with no account, so guests off still seat it; `docs/protocol/chairs.md` §"A host's chair for a seat bridge").
+- `BAYLEE_LAB_ACCOUNTS` (the gateway account ids, comma-separated, that may open lab tables, `POST /lab/tables`; unset, nobody; `docs/protocol/chairs.md` §"Lab tables").
+- `BAYLEE_WS_LEGACY_TOKENS` accepts only an empty value or `off`. The compiled deadline in `wsticket::LEGACY_UNTIL` has passed. No setting extends it. Use [socket tickets](../protocol/connecting.md#opening-a-socket-tickets).
+- `BAYLEE_TERMS_PATH` (a UTF-8 Markdown file ≤ 64 KiB for every language, or a directory of at most four `terms.<lang>.md` such files, `terms.en.md` required as the fallback, all naming one `<!-- version: … -->`; unset = the default terms every gateway ships, `docs/gateway-legal/`; `off` = none and nothing changes; a version an admin publishes in the console, `POST /admin/terms`, wins over both; `GET /terms?lang=` carries the version's `digest`; a Central account's acceptance lives on Central and a Central-bound session that has not accepted gets `403` `terms_required` on all but `GET /terms`, sign-out and `DELETE /account`; e2e helpers set `off`; unreadable, oversize, empty, no `en`, two versions, `draft` or a control character refuses startup; `docs/protocol/accounts.md` §"Terms of use"; `docs/terms-placeholder.md` and `docs/terms-placeholder/` are not legal text).
+- `BAYLEE_ADMIN_TOKEN` (≥ 32 characters, none of the gateway's other secrets; unset = no admin console: `GET /admin/stats` (counts only), the accounts, card blocks, hosted models, terms and who comes in; `docs/protocol/administration.md` §"The admin console").
+- `BAYLEE_ADMIN_BIND` (`127.0.0.1:28767`; loopback only, else startup refuses; never on the public port or the unix socket; `BAYLEE_ADMIN_PORT_FILE` as `BAYLEE_PORT_FILE`). The console refuses `Origin`/`Sec-Fetch-*` and a non-loopback `Host` before the token, compares it in constant time, shuts for 5 min after ten wrong ones, wants `X-Baylee-Admin` on a change and logs each change on `baylee_gateway::audit` without a token or a reason; `docs/protocol/administration.md` §"The admin console".
+- `BAYLEE_ADMIN_WATCH` (unset or `on` = this gateway's administrators may follow a running game from the client without the table being told; `off` = nobody may, and the rest of `/manage/…` is as it is; anything else refuses startup; `docs/protocol/watching.md` §"Watching as an administrator").
+- `BAYLEE_ADMIN_WATCH_EVERYTHING` (unset or `off` = whoever follows a game that way is shown what a spectator sees; `on` = they are shown every hand, every library, the sideboards and what lies face down as well, and on the administration page the deck lists of finished games and of players, and in its sums what a single deck had (from five decks on otherwise), which the operator's own terms should say before it is switched on; anything else refuses startup; it changes nothing where `BAYLEE_ADMIN_WATCH=off`; `docs/protocol/watching.md` §"What the administrator sees").
+- `BAYLEE_ADMIN_ORDERS` (what this gateway's administrators may order from the client: `all`; `play` = bans, card blocks, announcements, lines to a table, taking somebody out of a waiting one and ending a game, and nothing about the gateway itself; `off` = nothing, they only read. Unset it is `all` where a supervisor looks after the gateway's programs and `play` elsewhere; anything else refuses startup; `docs/protocol/orders.md` §"More of the administration from the client").
 - `BAYLEE_HOST_ORDERS` (an absolute path, `/run/baylee-orders` on a server with the helper `baylee-orders`; unset = nobody there starts a part anew or a backup for an administrator, and the page says so): the directory with `in`, where the gateway puts such an order, and `out`, where it reads the answer. A gateway that brings its own parts needs none for its restarts; anything but an absolute path refuses startup; `docs/releasing.md` §"Orders from the game client".
 - `BAYLEE_BACKUP_STAMP` (a file; unset = the page says nothing of backups): whoever makes the backups writes it when one is finished, and the gateway shows administrators in the client when it was last written (`GET /manage/server`, `GET /manage/database`). An empty file, or any text that is not the following, is a good backup of the moment the file was written. As a JSON object of at most 64 KiB it may also say, each field optional: `ok` (`true`, or anything else for one that failed), `bytes`, `secs` (how long it took), `good_at` (when the last good one was finished, for a failed one) and `tested_at` (when one was last restored and found whole), both RFC 3339. An object that breaks off is never a good backup; within ten seconds of the file's last change it, or an empty file, is one that is being written, and what was said before still holds. The gateway makes no backup. Where the helper of `BAYLEE_HOST_ORDERS` knows how the service that makes them last ended, that is shown, and the stamp adds the size and the last restore of the same run.
-- `RUST_LOG` (what the process writes to its output; unset = errors only, and for an agent and its engines `warn,baylee_agent::life=info`: every warning and error, and when the agent and each engine began and ended): in the gateway it does not touch what administrators read in the client, which is always from `info` on and only of this repository's own programs (`docs/protocol.md` §"More of the administration from the client").
-- `BAYLEE_MCP_OPERATOR_SHA256` enables `/mcp/operator` on the existing loopback admin listener. Supply the lowercase SHA-256 digest of a separately generated 256-bit bearer written as lowercase hexadecimal. Provision the bearer to its MCP client through a secret store. The digest must differ from the digests of the console, agent, hosted-agent and feedback credentials. See [Gateway operator MCP](../protocol.md#gateway-operator-mcp).
+- `RUST_LOG` (what the process writes to its output; unset = errors only, and for an agent and its engines `warn,baylee_agent::life=info`: every warning and error, and when the agent and each engine began and ended): in the gateway it does not touch what administrators read in the client, which is always from `info` on and only of this repository's own programs (`docs/protocol/orders.md` §"More of the administration from the client").
+- `BAYLEE_MCP_OPERATOR_SHA256` enables `/mcp/operator` on the existing loopback admin listener. Supply the lowercase SHA-256 digest of a separately generated 256-bit bearer written as lowercase hexadecimal. Provision the bearer to its MCP client through a secret store. The digest must differ from the digests of the console, agent, hosted-agent and feedback credentials. See [Gateway operator MCP](../protocol/administration.md#gateway-operator-mcp).
 - `BAYLEE_MCP_OPERATOR_EXPIRES_UNIX` optionally sets the positive Unix timestamp at which the operator bearer stops authorizing requests. Update or remove the configured digest and restart the Gateway to rotate or disable it.
 - `BAYLEE_MCP_SEAT_HOST` enables Gateway-managed hosted seats. Give the absolute path to the installed `baylee-mcp-seat-host` build. Set `BAYLEE_PUBLIC_URL` to the canonical HTTPS origin routed by a same-host proxy over loopback. A numeric loopback HTTP origin is accepted for development. The optional report permission uses the existing Gateway feedback configuration. See [hosted seats](../history/2026-12-30-proposals/hosted-mcp.md#route-hosted-seats-through-gateway).
 - `BAYLEE_CENTRAL_CONFIG_FILE` (the operator's file linking the gateway to Baylee Central: the official gateway's `bridge`, or a registered gateway's `origin`, `credential`, `heartbeat` and `metadata`; read once at start, never logged; it takes precedence over a pasted token; `docs/central-login.md`).
@@ -171,16 +171,16 @@ gateway and the agent say errors only.
 
 ## Gateway: friends and chat
 
-`docs/protocol.md` §"Friends and chat (beta.8)", `baylee_protocol::social`, gateway `social/`.
+`docs/protocol/social.md` §"Friends and chat", `baylee_protocol::social`, gateway `social/`.
 
-- `BAYLEE_SOCIAL` (`off` = every `/social/…` route and the social ticket `403`, `/info.social` `null`; unset or `on` = on; anything else refuses startup). Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol.md` §"More of the administration from the client").
+- `BAYLEE_SOCIAL` (`off` = every `/social/…` route and the social ticket `403`, `/info.social` `null`; unset or `on` = on; anything else refuses startup). Set, it decides and is an administrator cannot change it from the client; unset, they may (`docs/protocol/orders.md` §"More of the administration from the client").
 - `BAYLEE_SOCIAL_KEEP_DAYS` (days an undelivered message is held, 1–30, default 14, a guest's device always 1; anything else refuses startup).
 
 The gateway carries sealed bodies it cannot open, checks a device statement and a reported message with `baylee-seal`, and logs counts and refusal kinds only. A table's chat members are the accounts in its chairs: AI, seat-bridge and spectator seats never receive chat, and the engine never sees a social frame.
 
 ## Gateway and seat agent: hosted model seats
 
-`docs/protocol.md` §"Hosted language-model seats (beta.7)", `docs/llm-seat.md` §"A hosted seat".
+`docs/protocol/seats.md` §"Hosted language-model seats", `docs/llm-seat.md` §"A hosted seat".
 
 Gateway:
 
@@ -216,11 +216,11 @@ Registered hosts only; keys write-only over the unix socket; tests use in-proces
   probes stop startup. The gateway selects exact metadata; paths stay local.
   An executable of an older build than the agent's, with an older protocol, is
   taken too: the gateway orders it only for a game that build began and that
-  goes on after an update (`docs/protocol.md` §"Which side checks the
-  protocol (#271)"); one of a newer protocol stops startup.
-  Setting this variable, including to an empty value, overrides sibling
-  discovery. An explicit `BAYLEE_ENGINE_BIN` also disables sibling discovery
-  unless additional binaries are explicitly listed.
+  goes on after an update (`docs/protocol/connecting.md` §"Which side checks
+  the protocol"); one of a newer protocol stops startup. Setting this
+  variable, including to an empty value, overrides sibling discovery. An
+  explicit `BAYLEE_ENGINE_BIN` also disables sibling discovery unless
+  additional binaries are explicitly listed.
 - `BAYLEE_ENGINE_BUILD` (legacy informational field, default the agent's own
   build). Protocol 48 selects the probed identities, never this override.
 - `BAYLEE_FORESIGHT_SLOTS` (a directory the engines take their search slots in; unset = one the agent makes for its own engines, mode `0700`, a random name under systemd's `RUNTIME_DIRECTORY`, else `XDG_RUNTIME_DIR`, else the temporary directory, removed when the agent stops; name one only to share the machine's count between several agents, and then a directory of their user's own with mode `0700`, which the engines check). The agent hands it to every engine it starts, and makes it again (`0700`) first if something swept it away.
@@ -242,15 +242,17 @@ Those pipes, `BAYLEE_ENGINE_TOKEN`, `BAYLEE_WORK_REPORT`,
 `BAYLEE_FORESIGHT_SLOTS`, the `--attach <url> --game <id>` arguments and the
 `--metadata` probe are how an agent starts an engine of any build it keeps,
 an older one too: they belong to the engine link and only ever gain
-(`docs/protocol.md` §"Which side checks the protocol (#271)").
+(`docs/protocol/connecting.md` §"Which side checks the protocol").
 
 On the server a deploy that keeps games (`BAYLEE_DEPLOY_KEEP_GAMES=1` in
-`/etc/baylee/deploy.env`, `docs/deploy-hooks.md` §"Keeping games across a
-deploy") writes `BAYLEE_ENGINE_BINS` into `/etc/baylee/agent-engines.env`: this
-release's two siblings of `baylee-engine-server` and the two standard engines
-of every older build a running game still plays on, under `/opt/baylee/engines/<rev>/`,
-with the Tower cohort's pinned engine (`BAYLEE_DEPLOY_TOWER_ENGINE` in `deploy.env`)
-in place of this release's Tower engine. The agent's unit reads it with `EnvironmentFile=-/etc/baylee/agent-engines.env`.
+`/etc/baylee/deploy.env`, `docs/release/deploy-hooks.md` §"Keeping games across
+a deploy") writes `BAYLEE_ENGINE_BINS` into `/etc/baylee/agent-engines.env`:
+this release's two siblings of `baylee-engine-server` and the two standard
+engines of every older build a running game still plays on, under
+`/opt/baylee/engines/<rev>/`, with the Tower cohort's pinned engine
+(`BAYLEE_DEPLOY_TOWER_ENGINE` in `deploy.env`) in place of this release's Tower
+engine. The agent's unit reads it with
+`EnvironmentFile=-/etc/baylee/agent-engines.env`.
 
 ## Feedback service (`baylee-feedback`)
 
@@ -294,8 +296,8 @@ A game's end logs `house searches` (asked, searched, replaced, refused, busy, wa
 
 ## Adventure coordinator and workers
 
-The [local stack](../adventure.md) supplies these automatically. For a
-separate development installation provision them per process.
+The [local stack](../play/adventure.md) supplies these automatically.
+For a separate development installation provision them per process.
 
 | Variable and process | Meaning |
 | --- | --- |
@@ -304,10 +306,10 @@ separate development installation provision them per process.
 | `BAYLEE_WORLD_TOKEN` (worker) | Match the gateway's worker credential. |
 | `DATABASE_URL` (coordinator and erase utility) | Dedicated realm database. See [database](database.md#adventure). |
 | `BAYLEE_WORLD_CONTENT` (both) | Optional path to the same validated binary or JSON pack on all hosts. Defaults to the bundled twelve-region world. |
-| `BAYLEE_REALM_STORY_MODEL` (coordinator) | Optional installed Ollama name, `lmstudio:baylee-story`, `deepseek:deepseek-flash` or `deepseek:deepseek-v4-pro` for [NPC dialogue and personal epilogues](../adventure-stories.md). Unset by default. Without it, both use authored text and send no requests. |
+| `BAYLEE_REALM_STORY_MODEL` (coordinator) | Optional installed Ollama name, `lmstudio:baylee-story`, `deepseek:deepseek-flash` or `deepseek:deepseek-v4-pro` for [NPC dialogue and personal epilogues](../play/adventure-stories.md). Unset by default. Without it, both use authored text and send no requests. |
 | `BAYLEE_REALM_STORY_REMOTE_LIMIT` (coordinator) | Maximum DeepSeek attempts per process, default 10, zero disables. A gateway reconnect retains the count. |
-| `BAYLEE_ADVENTURE_ENV_FILE` (local stack, coordinator, standalone editor) | Absolute path to a private [Adventure.env on Unix](../adventure-stories.md#local-adventureenv-on-unix), for example `$HOME/.config/baylee/adventure/Adventure.env` after shell expansion. Requires an explicit DeepSeek model such as `deepseek:deepseek-v4-pro`. A regular file owned by the user, mode `0600`, no symlinks, at most 4096 bytes. Exactly one unquoted `BAYLEE_ADVENTURE_DEEPSEEK_KEY=` assignment with its value and optional `#` comment lines. An invalid file disables this source without fallback. |
-| `BAYLEE_ADVENTURE_KEYCHAIN` (coordinator, editor) | Set to `1` with an explicit DeepSeek selection to read the [macOS Keychain entry](../adventure-stories.md#other-credential-sources). No fallback to a process key. Use only one credential source. |
+| `BAYLEE_ADVENTURE_ENV_FILE` (local stack, coordinator, standalone editor) | Absolute path to a private [Adventure.env on Unix](../play/adventure-stories.md#local-adventureenv-on-unix), for example `$HOME/.config/baylee/adventure/Adventure.env` after shell expansion. Requires an explicit DeepSeek model such as `deepseek:deepseek-v4-pro`. A regular file owned by the user, mode `0600`, no symlinks, at most 4096 bytes. Exactly one unquoted `BAYLEE_ADVENTURE_DEEPSEEK_KEY=` assignment with its value and optional `#` comment lines. An invalid file disables this source without fallback. |
+| `BAYLEE_ADVENTURE_KEYCHAIN` (coordinator, editor) | Set to `1` with an explicit DeepSeek selection to read the [macOS Keychain entry](../play/adventure-stories.md#other-credential-sources). No fallback to a process key. Use only one credential source. |
 | `BAYLEE_ADVENTURE_DEEPSEEK_KEY` (standalone coordinator or editor only) | Process-scoped credential for an explicit DeepSeek selection without Keychain or a credential file. Keep unset for `cargo dev stack` to avoid inheritance by unrelated processes. |
 | `BAYLEE_TEST_LIVE_DIALOGUE` (ignored realm test only) | `1` permits the explicitly invoked `live_deepseek_greeting` test to send one paid V4 Pro request with fictional context. No effect during normal gameplay. |
 | `BAYLEE_DEV_WORLD_GATEWAY` (desktop debug client) | The local `--world` launcher sets this to its own numeric loopback origin. Enables a picker shortcut only when it matches `BAYLEE_GATEWAY`. |
@@ -330,7 +332,7 @@ Central challenge service and is not an automatic production deployment.
 - `--check-admin` validates a bounded offline operation without connecting;
   `--admin` executes it with schema-owner database access and then closes the pool.
   These modes read `{configuration, operation}` instead of a bare configuration,
-  accept at most 196 KiB and forbid `service`. See [Tower operations](../tower-operations.md).
+  accept at most 196 KiB and forbid `service`. See [Tower operations](../play/tower-operations.md).
 - No argument starts the HTTP service and its configured verification queues.
   Unknown/extra arguments and unknown configuration fields are errors. Diagnostics
   contain no configuration values. Readiness prints only the bound public address.
@@ -412,7 +414,7 @@ the database. This variable is not read by shipped services.
   under a mouse and measures nothing: pictures to compare with another client.
 - `BAYLEE_E2E_UHD` adds a 3840 × 2160 screenshot to that test when set. Use only on a display that fits the full window at scale 1.
 - `BAYLEE_E2E_POSTERS_ONLY` selects layout screenshots for still artwork before animation. This run omits video capture and motion assertions.
-- `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (default `150`) is how long that fixture session takes to answer a Daily or Weekly page's request (`docs/client-lobby.md` §"Global Daily and Weekly challenges"): raise it to see what a page shows while an answer is out.
+- `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (default `150`) is how long that fixture session takes to answer a Daily or Weekly page's request (`docs/client-lobby/challenges.md` §"Global Daily and Weekly challenges"): raise it to see what a page shows while an answer is out.
 
 - `BAYLEE_GATEWAY` + `BAYLEE_GAME`, `BAYLEE_SEAT_TOKEN`, optional `BAYLEE_SEAT`; a browser is handed none (its page may name a gateway with `?gateway=` and a website with `?website=`, only when it came off this machine).
 - `BAYLEE_CENTRAL_DEV_ENDPOINT` (local desktop debug and `dev-control` builds only; ignored in shipped release builds): numeric loopback `http://127.0.0.1:<port>` Central native endpoint (`Endpoint::development`; remote hosts or invalid URLs refuse sign-in instead of falling back to live). `BAYLEE_CENTRAL_WEB_ORIGIN` (same build scope): numeric loopback `http://127.0.0.1:<port>` origin for the front door's website and create-account links (defaults to `http://127.0.0.1:28794` when `BAYLEE_CENTRAL_DEV_ENDPOINT` is `http://127.0.0.1:28790`).
@@ -465,7 +467,7 @@ and reads `BAYLEE_PLANE_PACK` and the optional `BAYLEE_PLANE_ART`.
 `plane_tables` test. Give it a new directory for a fresh run.
 
 `BAYLEE_DEV_GPU=1` has a `dev-control` client time its render passes on the
-graphics card, for `/perf` (`docs/perf-client.md`).
+graphics card, for `/perf` (`docs/client/perf-client.md`).
 
 `BAYLEE_DEV_NOW` (`2026-12-31T23:59:50`, local time) is the moment at which a
 `dev-control` client's clock for the holidays starts; it runs on from there. A
@@ -493,7 +495,7 @@ Keys only from the variable a profile names (`key_env`) or the OS credential sto
   Read into zeroizing memory, never an argument or a log. `--central-dev` selects
   an explicit numeric-loopback fixture; `--live` explicitly selects production.
   The worker keeps only private challenge packages and proof records in its
-  state directory, never this credential (`docs/challenges.md`).
+  state directory, never this credential (`docs/play/challenges.md`).
 
 - `BAYLEE_EP=cuda` selects the v4 ONNX CUDA provider; unset or `cpu` uses CPU.
   Build with `--features onnx-cuda` and provide the CUDA 13 / cuDNN 9 libraries
@@ -534,7 +536,7 @@ Keys only from the variable a profile names (`key_env`) or the OS credential sto
   `llm_collector4 serve --admin-bind 127.0.0.1:<port>` reuses an explicitly
   supplied `BAYLEE_COLLECTOR_ADMIN_TOKEN`, or generates a random token in memory
   when unset, and passes it only to its gateway child. No token is
-  written to status files, logs or command arguments; the admin unset = no admin console: `GET /admin/stats` (counts only), the accounts, card blocks, hosted models, terms and who comes in; `docs/protocol.md` §"The admin console").ener is
+  written to status files, logs or command arguments; the admin unset = no admin console: `GET /admin/stats` (counts only), the accounts, card blocks, hosted models, terms and who comes in; `docs/protocol/administration.md` §"The admin console").ener is
   off unless this bind is supplied.
 
 ## Central integration fixtures (`cargo dev central integration`)
@@ -552,7 +554,7 @@ duels without regenerating the graph. This is test-only input; services never
 read it. Build the matching `target/debug/challenge` executable first, or select
 it explicitly with `BAYLEE_CHALLENGE_BINARY`. The launcher resolves its absolute
 path before starting the database and passes it only to the fixture. The owner
-and cleanup rules are unchanged (`../tower.md`).
+and cleanup rules are unchanged (`../play/tower.md`).
 
 ## Engine, card and harness tests (`baylee-engine`, `baylee-card-tests-*`, `baylee-gamehost`)
 

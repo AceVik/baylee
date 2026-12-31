@@ -1,6 +1,6 @@
 //! A reported chat message, and what the gateway keeps of chat in its
-//! log and its database (`docs/protocol.md` §"Friends and chat (beta.8)",
-//! §4.7). A recipient reveals one message to the feedback service through
+//! log and its database (`docs/protocol/social.md` §"Reporting
+//! a message"). A recipient reveals one message to the feedback service through
 //! the gateway, which checks that the sending device signed it and that the
 //! revealed key opens it to the revealed body; a report that fails the check
 //! is still passed on, marked unverified. Beside that: the gateway logs no

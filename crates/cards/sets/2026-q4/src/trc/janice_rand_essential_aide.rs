@@ -20,7 +20,7 @@ card!(
     scryfall_id = "92925156-ffd3-4f8a-8592-ccbd935ab894",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Janice Rand, Essential Aide",
         mana_cost = mana!("{3}{G}"),

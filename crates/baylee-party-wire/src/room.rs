@@ -87,7 +87,7 @@ pub struct SentDeck {
     /// Its format, shown to the table; empty for none.
     pub format: String,
     /// The main deck, commanders included, one row a card
-    /// (`docs/deck-format.md`).
+    /// (`docs/play/deck-format.md`).
     #[serde(with = "bare")]
     pub cards: Vec<String>,
     /// The sideboard, in the same form.

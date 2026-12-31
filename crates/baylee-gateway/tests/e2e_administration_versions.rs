@@ -1,6 +1,6 @@
 //! The words about a gateway's versions, carried out by its supervisor (played
 //! here by a thread), and what the page is told of a way back, a release that is
-//! held back and an order that waits (`docs/protocol.md` §"More of the
+//! held back and an order that waits (`docs/protocol/orders.md` §"More of the
 //! administration from the client").
 
 use crate::e2e_administration_hands::{Helper, hands, restart};

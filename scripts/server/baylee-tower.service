@@ -1,7 +1,7 @@
-# Tower Echoes' authority (docs/tower-operations.md §"Production on one
-# server"). Installed once to /etc/systemd/system/; a new service binary is
-# installed by hand, and a restart never ends a duel: the gateway holds the
-# game, and the queue resumes verification from the database.
+# Tower Echoes' authority (docs/play/tower-operations.md §"Production on
+# one server"). Installed once to /etc/systemd/system/; a new service
+# binary is installed by hand, and a restart never ends a duel: the gateway
+# holds the game, and the queue resumes verification from the database.
 #
 # The configuration (the runtime role's database URL, the verifier,
 # supervisor and courier credentials and Central's award issuer credential)

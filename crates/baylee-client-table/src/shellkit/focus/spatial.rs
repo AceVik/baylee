@@ -1,4 +1,5 @@
-//! One step of the focus towards a side of the screen (`docs/input.md`).
+//! One step of the focus towards a side of the screen
+//! (`docs/client/input.md`).
 //!
 //! `Tab` follows a table a person wrote ([`TabOrder`](super::TabOrder)). A
 //! direction needs none: it goes to the drawn [`Stop`] that lies there. Only a

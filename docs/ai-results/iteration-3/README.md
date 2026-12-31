@@ -142,5 +142,6 @@ The AI reads card properties and DSL effects rather than card/deck names, but
 new rules still need decision tests. It does not yet plan arbitrary combos,
 model every counter's context, simulate spell responses in combat search, or
 understand every future effect. See the concrete
-[coverage TODO ledger](../../ai-coverage-todo.md) for tests to add as those
-mechanics and complete decks become available. TODOs are not passing tests.
+[coverage TODO ledger](../../ai/ai-coverage-todo.md) for tests to add as
+those mechanics and complete decks become available. TODOs are not passing
+tests.

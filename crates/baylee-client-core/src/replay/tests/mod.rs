@@ -1,4 +1,4 @@
-//! Tests of the replay module (`.claude/b8/REPLAY-DESIGN.md` §13, Lane B).
+//! Tests of the replay module (`docs/client/replay.md`).
 //!
 //! The helpers here write tapes as JSON Lines text, the way the wire does,
 //! so a test reads the tape through the same door a gateway's does.

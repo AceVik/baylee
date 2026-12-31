@@ -1,4 +1,4 @@
-//! A controller in hand (`docs/input.md`).
+//! A controller in hand (`docs/client/input.md`).
 //!
 //! Three steps, none of which knows the next:
 //!

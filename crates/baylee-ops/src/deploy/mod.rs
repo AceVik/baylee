@@ -30,13 +30,14 @@
 //!    owner stays alive and `watch` asks again every minute.
 //!
 //! "This machine's" games are those of the agent on the gateway's unix
-//! socket (`games.local_running`, `docs/protocol.md` §"On the same machine:
-//! the unix socket"). Restarting the gateway still drops the link of a game
-//! an agent elsewhere runs; the owner chose not to wait for those. A gateway
-//! too old to count local games is waited on for all its running ones.
-//! `--force` skips the wait and ends whatever is open. A waiting room nobody
-//! starts would hold a deploy forever, so rooms alone stop blocking after
-//! `BAYLEE_DEPLOY_ROOM_GRACE` minutes (60); running games always block.
+//! socket (`games.local_running`, `docs/protocol/hosting.md` §"On the same
+//! machine: the unix socket"). Restarting the gateway still drops the link
+//! of a game an agent elsewhere runs; the owner chose not to wait for those.
+//! A gateway too old to count local games is waited on for all its running
+//! ones. `--force` skips the wait and ends whatever is open. A waiting room
+//! nobody starts would hold a deploy forever, so rooms alone stop blocking
+//! after `BAYLEE_DEPLOY_ROOM_GRACE` minutes (60); running games always
+//! block.
 //!
 //! The feedback service (`docs/feedback.md`) holds no game, so stage replaces
 //! it straight away, with its web UI when npm is there to build it. The
@@ -44,11 +45,11 @@
 //! are installed, and installed by finish beside the gateway it talks to;
 //! without the toolchain, or when the build fails, the installed one stays.
 //!
-//! Deploy hooks (`docs/deploy-hooks.md`): when `/etc/baylee/deploy-hooks.d`
-//! holds a file named like a hook, the two halves run as a transaction with
-//! three hook phases through the root-owned dispatcher
-//! `/usr/local/lib/baylee/run-deploy-hooks` (`sudo -n`, nothing but the phase
-//! and the full commit):
+//! Deploy hooks (`docs/release/deploy-hooks.md`): when
+//! `/etc/baylee/deploy-hooks.d` holds a file named like a hook, the two
+//! halves run as a transaction with three hook phases through the root-owned
+//! dispatcher `/usr/local/lib/baylee/run-deploy-hooks` (`sudo -n`, nothing
+//! but the phase and the full commit):
 //!
 //! - `prepare`: the target is resolved to its full commit; nothing is
 //!   installed, stopped or staged before this passes. Exit 75 ("not ready")
@@ -170,8 +171,8 @@ struct Paths {
     agent_engines_env: PathBuf,
     /// The Tower engine the official cohort is bound to, kept outside the
     /// deploy's reach (`BAYLEE_DEPLOY_TOWER_ENGINE` in `deploy.env`,
-    /// `docs/tower-operations.md` §"Production on one server"): named in the
-    /// agent's list in place of the deployed one, as the agent's
+    /// `docs/play/tower-operations.md` §"Production on one server"): named
+    /// in the agent's list in place of the deployed one, as the agent's
     /// `tower-engine.conf` names it while no deploy keeps games.
     tower_engine: Option<PathBuf>,
     /// The Tower Echoes authority (`tower.rs`): its binaries, its root-only
@@ -1454,12 +1455,13 @@ impl Deploy {
         true
     }
 
-    /// The admin console's shared token (`docs/feedback.md` §"The admin
-    /// console"): the gateway's `BAYLEE_ADMIN_TOKEN` and the feedback
-    /// service's `FEEDBACK_GATEWAY_ADMIN_TOKEN` are one secret. Made once
-    /// where neither file has it, copied across where one has it, never
-    /// replaced, and never printed: it reaches the files on `sudo tee -a`'s
-    /// stdin, so no command line shows it. Both files end 0600.
+    /// The admin console's shared token (`docs/feedback/moderation.md`
+    /// §"The admin console"): the gateway's `BAYLEE_ADMIN_TOKEN` and the
+    /// feedback service's `FEEDBACK_GATEWAY_ADMIN_TOKEN` are one secret.
+    /// Made once where neither file has it, copied across where one has it,
+    /// never replaced, and never printed: it reaches the files on
+    /// `sudo tee -a`'s stdin, so no command line shows it. Both files
+    /// end 0600.
     ///
     /// Never fatal: it runs after the agent has stopped, and a stage that
     /// died here would leave the server starting no game. Whatever fails is

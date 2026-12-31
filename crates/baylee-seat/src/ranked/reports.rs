@@ -4,10 +4,10 @@
 //! no route for reports, so without the flag its reports stay in the
 //! reports file (route `"none"`). With it, each game's reports go as one
 //! report the way a client signed in nowhere sends one
-//! (`POST {origin}/client/reports`, `docs/feedback.md` §"Straight from a
-//! client"): no credential, under a random device id the runner keeps for
-//! the account, and the gateway files it with Baylee Central marked
-//! `direct`.
+//! (`POST {origin}/client/reports`, `docs/feedback/service.md` §"Straight
+//! from a client"): no credential, under a random device id the runner
+//! keeps for the account, and the gateway files it with Baylee Central
+//! marked `direct`.
 //!
 //! The game never waits for it. The bridge seals the report and writes it
 //! to the outbox (`<state>/reports-outbox/`); the runner's sender posts

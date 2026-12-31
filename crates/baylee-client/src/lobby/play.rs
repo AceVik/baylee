@@ -1,4 +1,4 @@
-//! The Play screen (the shell design, `DESIGN-v5.md` §4; WP2): "Your next
+//! The Play screen (the shell design, `docs/client-lobby/create.md`; WP2): "Your next
 //! game" — the deck, Play the house at a difficulty, Create table — beside
 //! the tables list, which is the screen's anchor; this session's recent
 //! games under the hero; the Create-table sheet (§5) and the deck picker.

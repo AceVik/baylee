@@ -48,7 +48,7 @@ pub(super) struct Args {
     skip: Vec<u32>,
     /// Cross-fade the last N slots into the first N. Only over frames whose
     /// cards stand still: a fade between two positions would show a card
-    /// image half transparent (`docs/legal.md` §3).
+    /// image half transparent (`docs/legal/images.md` §3).
     #[arg(long, default_value_t = 0)]
     fade: u32,
     /// Cut hard instead, and look for the cut among the first N and the last

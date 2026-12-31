@@ -1328,8 +1328,9 @@ fn stored_record(gw: &Gateway, game: &str) -> Vec<u8> {
 /// every running game's engine for its record and stops once it is stored,
 /// so the record reaches the last answer although the engine's own bound
 /// (two seconds) has not passed: a game resumed after the restart misses
-/// nothing (`docs/proposals/games-survive-restarts.md`). Before, the stop
-/// ended the gateway at once and the answer was lost.
+/// nothing
+/// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`).
+/// Before, the stop ended the gateway at once and the answer was lost.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_stopped_gateway_stores_the_running_games_records_first() {
     let mut gw = spawn_gateway_with("stop-flushes", &[]);

@@ -1,5 +1,6 @@
 //! The console's routes for who may seat which hosted model (owner,
-//! 13.10.2026; `docs/protocol.md` §"Who may seat which model"), merged into
+//! 13.10.2026; `docs/protocol/seats.md` §"Who may seat which model"),
+//!             merged into
 //! [`crate::admin`]'s router behind its guard. The policy itself is
 //! `baylee_db::llm_access`; [`crate::seathost`] reads it where a player
 //! lists or orders a model.

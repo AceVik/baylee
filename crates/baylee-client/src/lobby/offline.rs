@@ -1423,8 +1423,8 @@ fn reference_printing(card: u32) -> Option<client_core::deckbuilder::Printing> {
 
 /// Fills the credits this device has already looked up on a digest's `leaders`
 /// and `signature`. A credit belongs to one printing, so it is read by that
-/// printing's Scryfall id and never by the card's name (`docs/legal.md` §3);
-/// until one is known the tile shows no art.
+/// printing's Scryfall id and never by the card's name (`docs/legal/images.md`
+/// §3); until one is known the tile shows no art.
 pub(crate) fn credit_cached_artists(
     digest: &mut baylee_core::deckdigest::Digest,
     artists: &std::collections::BTreeMap<String, String>,

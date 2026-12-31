@@ -1,5 +1,5 @@
-//! The running client's door for `baylee:` links (`docs/client.md`
-//! §"Links from the website").
+//! The running client's door for `baylee:` links
+//! (`docs/client/links.md` §"Links from the website").
 //!
 //! Windows and Linux hand an opened link to the program they registered for
 //! the scheme, which is the launcher, as its argument. When no client runs,

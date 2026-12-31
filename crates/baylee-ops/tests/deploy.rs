@@ -721,11 +721,11 @@ fn the_invite_command_says_the_keys_are_gone_and_runs_nothing() {
     let _ = std::fs::remove_dir_all(&scratch);
 }
 
-/// The admin console's token (`docs/feedback.md` §"The admin console"):
-/// stage makes it once, writes the same one to the gateway's and the feedback
-/// service's settings, both 0600, with the console's address, and never
-/// says it; a second stage changes nothing, and a token one file already
-/// has is copied to the other rather than replaced.
+/// The admin console's token (`docs/feedback/moderation.md` §"The admin
+/// console"): stage makes it once, writes the same one to the gateway's and
+/// the feedback service's settings, both 0600, with the console's address,
+/// and never says it; a second stage changes nothing, and a token one file
+/// already has is copied to the other rather than replaced.
 #[test]
 fn stage_sets_up_one_console_token_for_both_services_and_never_prints_it() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -918,8 +918,8 @@ fn a_deploy_that_keeps_games_waits_for_one_it_cannot_keep() {
 
 /// The Tower cohort's pinned engine stands in for the deployed Tower engine in
 /// a keeping deploy's list, as the agent's `tower-engine.conf` names it while
-/// no deploy keeps games (`docs/tower-operations.md`): the list replaces that
-/// drop-in, and without the pin the cohort's runs would find no host.
+/// no deploy keeps games (`docs/play/tower-operations.md`): the list replaces
+/// that drop-in, and without the pin the cohort's runs would find no host.
 #[test]
 fn a_keeping_deploy_names_the_tower_cohorts_pinned_engine() {
     let server = Server {

@@ -809,10 +809,10 @@ pub fn chosen_cast_plan(
 ///
 /// # The one-click line
 ///
-/// `docs/proposals/design.md` §2.5 had this as "mana abilities only", on the grounds
-/// that floating mana is the cheap mistake. Playing the client made the
-/// better statement of the same rule: an action is one click when **its whole
-/// cost comes out of the card itself and the next untap step undoes it**, and
+/// `docs/history/2026-12-30-proposals/design.md` §2.5 had this as "mana abilities
+/// only", on the grounds that floating mana is the cheap mistake. Playing the client
+/// made the better statement of the same rule: an action is one click when **its
+/// whole cost comes out of the card itself and the next untap step undoes it**, and
 /// nothing else moves.
 ///
 /// A mana ability passes that (and keeps its own CR 605.1 reason for being

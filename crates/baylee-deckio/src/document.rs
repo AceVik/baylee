@@ -1,6 +1,6 @@
 //! The one model every format reads into and writes from.
 //!
-//! A [`Document`] is what `docs/deck-format.md` §"JSON format" specifies,
+//! A [`Document`] is what `docs/play/deck-format.md` §"JSON" specifies,
 //! field for field; JSON and YAML are this struct through serde, and the
 //! text formats build and read it by hand. Every field of a printing is
 //! here, so JSON and YAML lose nothing: a finish, a set, a collector number,

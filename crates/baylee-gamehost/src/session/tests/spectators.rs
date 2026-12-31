@@ -1,6 +1,6 @@
 //! Watchers nobody is told of have a stream of their own while no spectator is
-//! there (`docs/protocol.md` §"Watching as an administrator"), and it leaves
-//! nothing behind: not in the log, not in the record.
+//! there (`docs/protocol/watching.md` §"Watching as an administrator"), and it
+//! leaves nothing behind: not in the log, not in the record.
 
 use super::*;
 use crate::view::SPECTATOR;

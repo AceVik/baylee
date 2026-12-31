@@ -1,6 +1,6 @@
-//! `GET /replays` and `POST /replays/{game}/tape` (`docs/protocol.md`
-//! §"Replays"): the hosted games a signed-in account sat at, and one of them
-//! played again for it as a tape.
+//! `GET /replays` and `POST /replays/{game}/tape`
+//! (`docs/protocol/replays.md` §"Replays"): the hosted games a signed-in
+//! account sat at, and one of them played again for it as a tape.
 //!
 //! The seat a tape is drawn from is the one the table says the account
 //! played ([`place`]: the record's link, or for a ranked game Baylee
@@ -181,7 +181,8 @@ fn who(seat: &ListedSeat, me: Uuid) -> &'static str {
 
 /// Whether a seat's hidden cards may be shown in a replay at all: an AI seat
 /// always, a person's as it said, else by default (yes for a game recorded
-/// from the beta.7 deploy on, no before; `docs/protocol.md` §"Replays").
+/// from the beta.7 deploy on, no before; `docs/protocol/replays.md`
+/// §"Replays").
 fn shared(seat: &ListedSeat, who: &str) -> bool {
     matches!(who, "house" | "model") || seat.shared
 }
@@ -410,7 +411,7 @@ pub(crate) struct TapeAsk {
 }
 
 /// What a tape shows, decided here from the table and each seat's consent,
-/// never from the request (`docs/protocol.md` §"Replays").
+/// never from the request (`docs/protocol/replays.md` §"Replays").
 struct Lens {
     seat: u8,
     perspective: baylee_protocol::v1::project_record::Perspective,

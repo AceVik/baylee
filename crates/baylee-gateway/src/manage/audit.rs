@@ -59,8 +59,8 @@ pub(crate) struct Ordered {
     by: Option<String>,
     /// @description Through which door: `client` or `console`.
     door: String,
-    /// @description What, such as `limit.set` (`docs/protocol.md` §"More of
-    /// the administration from the client").
+    /// @description What, such as `limit.set` (`docs/protocol/orders.md`
+    /// §"More of the administration from the client").
     action: String,
     /// @description To what: the id of a game, a card, a block or an
     /// announcement, or the name of a limit, a switch, a part, a task, a

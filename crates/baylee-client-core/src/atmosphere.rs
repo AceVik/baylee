@@ -38,15 +38,15 @@
 //! **Underneath.** Nothing this module decides is drawn over a card. The
 //! renderer puts it on one quad above the felt and below the contact shadows,
 //! which is a claim about geometry and therefore one that cannot quietly stop
-//! being true. See `docs/client.md` §"The air over the table".
+//! being true. See `docs/client/light.md` §"The air over the table".
 //!
 //! # Computed, not shipped
 //!
 //! There is no leaf sprite, no snowflake texture and no light-shaft gradient
-//! anywhere in the repo. `docs/legal.md` §5 made that decision for sound, §2
-//! made it for the felt and the mats, and it is the same decision for the same
-//! reason: ornament is the easiest thing to borrow by accident, and arithmetic
-//! borrows nothing.
+//! anywhere in the repo. `docs/legal/media.md` §"Music, effects and voice"
+//! made that decision for sound, §2 made it for the felt and the mats, and it
+//! is the same decision for the same reason: ornament is the easiest thing to
+//! borrow by accident, and arithmetic borrows nothing.
 
 use baylee_core::generated::subtypes::land;
 use baylee_core::types::{SupertypeSet, TypeSet};

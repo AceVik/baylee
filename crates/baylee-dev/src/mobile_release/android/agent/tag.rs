@@ -97,8 +97,8 @@ pub(super) fn verify(
     Ok(commit)
 }
 
-/// The same terms as the server's (`docs/deploy-hooks.md` §"Signed release
-/// tags"): these keys alone, and an empty `GnuPG` home.
+/// The same terms as the server's (`docs/release/deploy-hooks.md` §"Signed
+/// release tags"): these keys alone, and an empty `GnuPG` home.
 fn signed(tree: &Path, signers: &Path, object: &str) -> Result<()> {
     let home = tempfile::tempdir()?;
     let mut allowed = std::ffi::OsString::from("gpg.ssh.allowedSignersFile=");

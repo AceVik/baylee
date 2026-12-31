@@ -1,5 +1,6 @@
-//! The pool's table (`GET /pool/facts`, `docs/protocol.md` §"Pool facts"),
-//! asked of the gateway off the one-request chain and kept by version.
+//! The pool's table (`GET /pool/facts`, `docs/protocol/catalog.md` §"Pool
+//! facts (GET /pool/facts)"), asked of the gateway off the one-request
+//! chain and kept by version.
 //!
 //! The table is a few hundred kilobytes and changes with an ingest, not with a
 //! session, so a copy is kept on this machine, one per gateway, as the bytes

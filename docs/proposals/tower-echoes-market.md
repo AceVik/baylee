@@ -13,4 +13,4 @@ For each proposed family, compare the choice with an ordinary purchase at
 the same stage of a run. Can a player see which combinations work? Try the
 item in a duel and against an older saved build. Record the purchase, the
 effect and what the opponent does before proposing a price. See
-[the Tower](../tower.md) for what a run saves.
+[the Tower](../play/tower.md) for what a run saves.

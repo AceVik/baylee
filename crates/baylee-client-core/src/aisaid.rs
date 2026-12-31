@@ -2,11 +2,11 @@
 //! for the client's AI log panel.
 //!
 //! A debug engine forwards a seat's reasoning to every other seat, and a
-//! release one to none (`docs/protocol.md` §"An AI seat's reasoning"), so
-//! nothing here decides who may read it; this only turns the two strings the
-//! bridge sends into lines. Both are text a model wrote: they are shown as
-//! data, cut to a length a panel can hold, and never parsed for anything but
-//! the note's few known fields.
+//! release one to none (`docs/protocol/seats.md` §"An AI seat's reasoning"),
+//! so nothing here decides who may read it; this only turns the two strings
+//! the bridge sends into lines. Both are text a model wrote: they are shown
+//! as data, cut to a length a panel can hold, and never parsed for anything
+//! but the note's few known fields.
 
 use crate::i18n::{Lang, Phrase};
 

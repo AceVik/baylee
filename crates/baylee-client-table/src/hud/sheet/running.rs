@@ -254,9 +254,9 @@ fn a_sheet_follows_a_card_in_the_hand_as_well_as_one_on_the_table() {
 /// is a rule about a whole surface rather than about one node.
 ///
 /// It used to live in `hud::tray` and scan that one file. The tray is a
-/// dark panel now (`docs/proposals/redesign-proposal.md` §1.3: parchment is a sheet
-/// you read from, a panel is a place you work in), so the rule moved to
-/// where the parchment actually is — and it reads both surfaces, which is
+/// dark panel now (`docs/history/2026-12-30-proposals/redesign-proposal.md` §1.3:
+/// parchment is a sheet you read from, a panel is a place you work in), so the rule
+/// moved to where the parchment actually is — and it reads both surfaces, which is
 /// strictly more than it ever did.
 #[test]
 fn the_parchment_writes_no_letters_in_brass() {

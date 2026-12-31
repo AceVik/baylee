@@ -1526,14 +1526,14 @@ const REFRESH_EVERY: f32 = 600.0;
 /// (`401`, `DuelHost::ticket_refusals`). A gateway that restarted under a
 /// game holds the game and its chairs again, but not the sessions, and a
 /// chair bound to a Central session opens only once its session is back
-/// (`docs/proposals/games-survive-restarts.md`): the renewal finds the
-/// session gone and signs in again with a later gateway token
-/// (`central::refresh_gateway`), so the seat's next dial is let in, rather
-/// than one at the renewal's own time, a minute or two on. A refusal that
-/// is the chair's own (taken back on another device) costs a renewal per
-/// dial, which the reconnect schedule spaces. A local or guest session is in
-/// the gateway's database and comes back by itself; its chair is bound to no
-/// session, so nothing is renewed for it.
+/// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`): the
+/// renewal finds the session gone and signs in again with a later gateway
+/// token (`central::refresh_gateway`), so the seat's next dial is let in,
+/// rather than one at the renewal's own time, a minute or two on. A refusal
+/// that is the chair's own (taken back on another device) costs a renewal
+/// per dial, which the reconnect schedule spaces. A local or guest session
+/// is in the gateway's database and comes back by itself; its chair is bound
+/// to no session, so nothing is renewed for it.
 pub(super) fn renew_when_a_seat_is_refused(
     host: Option<Res<crate::InstalledHost>>,
     mut state: ResMut<LobbyState>,

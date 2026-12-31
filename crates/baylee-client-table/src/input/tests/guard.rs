@@ -1,8 +1,9 @@
-//! While a question waits (`docs/client.md` §"While a question waits"): its
-//! dialog can be put aside in every way a player tries to leave it, nothing
-//! is lost by it, nothing is answered or played over it, and it comes back
-//! as it was. Every kind of question that opens the dialog goes through
-//! every one of them, by the systems a key and a press really reach.
+//! While a question waits (`docs/client/zones.md` §"While a question
+//! waits"): its dialog can be put aside in every way a player tries to
+//! leave it, nothing is lost by it, nothing is answered or played over it,
+//! and it comes back as it was. Every kind of question that opens the
+//! dialog goes through every one of them, by the systems a key and a press
+//! really reach.
 
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;

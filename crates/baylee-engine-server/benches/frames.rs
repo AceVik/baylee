@@ -3,7 +3,7 @@
 //! moves the game, and the protobuf framing of what comes out.
 //!
 //! Run: `cargo bench -p baylee-engine-server --bench frames`
-//! (numbers in `docs/perf-baseline.md`, server section).
+//! (numbers in `docs/dev/perf-baseline.md`, server section).
 #![allow(missing_docs)] // bench target: criterion's generated fns are self-describing
 
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).

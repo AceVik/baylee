@@ -98,7 +98,7 @@ fn seat_card(
     walked: &mut usize,
 ) -> Option<(u8, Entity, bool)> {
     // Every control of every seat is one item of the seats' grid, in
-    // reading order (`KEYBOARD.md` §1.4 "Grid of rows").
+    // reading order (`docs/client/room.md`).
     let mut walk = |commands: &mut Commands, control: Entity| {
         crate::lobby::orders::item(
             commands,

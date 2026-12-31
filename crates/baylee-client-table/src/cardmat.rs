@@ -104,7 +104,7 @@ pub mod glow {
     /// Light on the felt round the ones it will take; the rest are dimmed
     /// for as long as the question is open ([`super::veil::DIM`], the
     /// owner's ruling of 13.10.2026 that a passing state may lie on the
-    /// print, `docs/legal.md` §3) and take no press
+    /// print, `docs/legal/images.md` §3) and take no press
     /// (`input::table_click`'s choice gate).
     pub const CHOOSABLE: u32 = 1 << 24;
     /// This card belongs to the draft answer, whether or not it is still a
@@ -410,8 +410,8 @@ pub struct CardParams {
 
 /// A card's passing states, as `card_common.wesl` numbers them: what comes
 /// and goes with the game and may lie on the print while it lasts (the
-/// owner, 13.10.2026; `docs/legal.md` §3). A keyword's border lasts as long
-/// as the keyword and stays off the print ([`crate::shellmat`]).
+/// owner, 13.10.2026; `docs/legal/images.md` §3). A keyword's border lasts
+/// as long as the keyword and stays off the print ([`crate::shellmat`]).
 pub mod veil {
     /// The question this seat is answering leaves the card out
     /// ([`baylee_client_core::interaction::Interaction::leaves_out`]): dimmed

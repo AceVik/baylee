@@ -146,11 +146,11 @@ impl Account {
 
     /// An AI runner's session of the AI account `account`: the runner token
     /// `token` traded at Central for an ordinary native session of an
-    /// account it lists (baylee-central `docs/ai-players.md` §2). No
-    /// password opened it and it holds no master key, so it restores
-    /// nothing: its document, library, chat keys and vault refuse, and
-    /// [`Account::data`] is empty. Renewal, the terms, ranked admission and
-    /// the relay work as for any native session.
+    /// account it lists (baylee-central `central:docs/play/ai-players.md`
+    /// §2). No password opened it and it holds no master key, so it
+    /// restores nothing: its document, library, chat keys and vault refuse,
+    /// and [`Account::data`] is empty. Renewal, the terms, ranked admission
+    /// and the relay work as for any native session.
     ///
     /// # Errors
     /// `Rejected` for every refusal of the token (unknown, revoked,
@@ -509,7 +509,7 @@ impl Account {
     }
 
     /// Baylee Central's terms in force and whether this account accepted them
-    /// (`docs/protocol.md` §"Terms of use (WG-1)").
+    /// (`docs/protocol/accounts.md` §"Terms of use").
     ///
     /// # Errors
     /// Refuses a revoked session and failed network calls.
@@ -626,7 +626,7 @@ impl Account {
     }
 
     /// The key of this device's local chat vault whose 32-byte scope is
-    /// `scope` (`docs/password-vault.md` §"The account key"), derived from the
+    /// `scope` (`docs/accounts/central-chat-sync.md` §"Key ownership and local migration"), derived from the
     /// master key, which never leaves the SDK. Opens that vault without the
     /// password.
     ///
@@ -646,8 +646,8 @@ impl Account {
 
     /// Renew the Central session: it expires 30 minutes from now, at most 12
     /// hours after this sign-in, and the gateway admissions made from it last
-    /// as long (baylee-central `docs/operations.md` §"Sessions"). Returns the
-    /// new absolute Unix-seconds expiry.
+    /// as long (baylee-central `central:docs/operations.md` §"Sessions").
+    /// Returns the new absolute Unix-seconds expiry.
     ///
     /// # Errors
     /// Refuses an expired, replaced or revoked session, and a Central that does

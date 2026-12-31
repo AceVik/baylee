@@ -1,5 +1,5 @@
-//! The mana streams of recorded games (#574, `docs/protocol.md` §"Mana
-//! payments for training", migration 37).
+//! The mana streams of recorded games (#574, `docs/protocol/records.md`
+//! §"Mana payments for training", migration 37).
 //!
 //! The gateway checks a batch's contract, shape and bounds before it gets
 //! here (`baylee_protocol::mana::Batch::check`) and writes each line back

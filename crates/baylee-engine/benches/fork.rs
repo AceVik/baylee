@@ -1,7 +1,8 @@
 //! `Engine::fork_for`, the lookahead fork, early and late in a game. Feature
 //! `fork` (`required-features`), so a plain `cargo bench -p baylee-engine`
 //! skips it: `cargo bench -p baylee-engine --features fork --bench fork`.
-//! No timing budget is asserted; compare by hand (`docs/perf-baseline.md`).
+//! No timing budget is asserted; compare by hand
+//! (`docs/dev/perf-baseline.md`).
 #![allow(missing_docs)] // bench target: criterion's generated fns are self-describing
 
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).

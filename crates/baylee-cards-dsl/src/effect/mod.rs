@@ -3579,12 +3579,11 @@ pub enum Effect {
         /// its owner's hand afterwards.
         other_to_hand: bool,
     },
-    /// Create a token under the *owner* of the card exiled with a link to
-    /// the source, with power/toughness set to that card's mana value
-    /// (Skyclave Apparition's Illusion).
+    /// Each owner of cards still in exile with the linked ability creates
+    /// one X/X token. X is the sum of those cards' mana values across all
+    /// owners (Skyclave Apparition, CR 607.2a and 607.3).
     CreateTokenFromLinked {
-        /// The token to create (power/toughness are overridden by the
-        /// linked card's mana value).
+        /// The token to create, with power and toughness overridden by X.
         token: &'static TokenDef,
     },
     /// Hideaway N (CR 702.75a): privately inspect, exile one face down, random bottom rest.

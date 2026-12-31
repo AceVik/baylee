@@ -1,5 +1,5 @@
 //! The seat agent's link to the gateway (`GET /seathost/ws`,
-//! `docs/protocol.md` §"Hosted language-model seats").
+//! `docs/protocol/seats.md` §"Hosted language-model seats").
 //!
 //! JSON text frames, one [`Frame`] each, tagged by `"type"`. Not `Envelope`
 //! entries: this is a control plane between two builds of one workspace
@@ -389,8 +389,8 @@ pub struct Definition {
     /// available of which a new game starts on while this one is not
     /// available (at `max_games`, limited, failing, …): each a model behind
     /// an API, as this one is. `None` = none. A
-    /// fallback's own fallbacks are not followed (`docs/protocol.md` §"A
-    /// fallback profile").
+    /// fallback's own fallbacks are not followed (`docs/protocol/seats.md`
+    /// §"A fallback profile").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback: Option<Fallbacks>,
     /// @description One profile of the seat settings file, in its own
@@ -462,7 +462,8 @@ const fn yes() -> bool {
     true
 }
 
-/// A profile's state (`docs/protocol.md` §"Hosted language-model seats").
+/// A profile's state (`docs/protocol/seats.md` §"Hosted language-model
+/// seats").
 ///
 /// @description A profile's state: `available`, `busy` (at its games'
 /// bound, or its seat agent at capacity), `probing` (its check is running),
@@ -631,8 +632,8 @@ pub struct Reported {
     /// out, being checked, switched off) and that fallback, the first
     /// available of its chain, is:
     /// the profile is then reported `available`, with its own games and
-    /// bound (`docs/protocol.md` §"A fallback profile"). `None` = a new
-    /// game plays the profile itself, or not at all.
+    /// bound (`docs/protocol/seats.md` §"A fallback profile"). `None` = a
+    /// new game plays the profile itself, or not at all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diverts: Option<String>,
     /// @description What an admin wrote.

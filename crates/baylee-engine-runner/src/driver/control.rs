@@ -44,12 +44,13 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         }
     }
 
-    /// An admin ended the game from the console (`docs/protocol.md`
-    /// §"Acting on a game"): every attached seat and the spectators are
-    /// told why ([`v1::GameClosed`]), the rest of the record goes as its
-    /// last piece, and then `GameEnded` with no winners. The rules are not
-    /// asked: nobody won or lost, and the record ends where the game was
-    /// closed. A game already over is left alone.
+    /// An admin ended the game from the console
+    /// (`docs/protocol/administration.md` §"Acting on a game"): every
+    /// attached seat and the spectators are told why ([`v1::GameClosed`]),
+    /// the rest of the record goes as its last piece, and then `GameEnded`
+    /// with no winners. The rules are not asked: nobody won or lost, and
+    /// the record ends where the game was closed. A game already over is
+    /// left alone.
     pub(crate) fn close(&mut self, reason: &str) -> Vec<Envelope> {
         self.closed(reason, baylee_protocol::CLOSED_BY_ADMIN)
     }

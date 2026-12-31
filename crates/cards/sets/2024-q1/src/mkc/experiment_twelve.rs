@@ -19,7 +19,7 @@ card!(
     scryfall_id = "7d76089e-b21a-4d89-9562-957c18474967",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Experiment Twelve",
         mana_cost = mana!("{3}{G}"),

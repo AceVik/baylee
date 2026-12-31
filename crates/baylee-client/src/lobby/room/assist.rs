@@ -1,7 +1,7 @@
-//! The host's assistant at the table (`docs/client.md` §"The assistant at
-//! the table"): the host says what the room should be, Central answers with
-//! steps of a closed list, and this shows them as lines the host accepts,
-//! leaves out, refuses or says more about.
+//! The host's assistant at the table (`docs/client/room.md` §"The assistant
+//! at the table"): the host says what the room should be, Central answers
+//! with steps of a closed list, and this shows them as lines the host
+//! accepts, leaves out, refuses or says more about.
 //!
 //! What a line does and whether it can is worked out in
 //! [`baylee_client_core::roomplan`]. Here are the asking, the card

@@ -77,16 +77,18 @@ Im Deckbauer durchsuchst du den Kartenpool (auf Wunsch nur Karten, die genau
 wie gedruckt spielen), stellst Hauptdeck, Sideboard und Commander zusammen,
 behältst die Manakurve im Blick und wählst für jede Karte einen Druck. Ein Deck
 lässt sich als Text importieren und exportieren: Baylees eigenes Format, JSON,
-YAML und Moxfields Textexport ([docs/deck-format.md](../deck-format.md),
-englisch). Der Deckbauer prüft das Deck gegen sein Format samt Bannliste und
-warnt, wenn eine Karte noch nicht wie gedruckt spielt. Das Gateway hebt jede
-Version eines Online-Decks auf, und ein registrierter Account kann einem Deck
-eine eigene Hülle und Spielmatte geben. Eine Karte, die der Betreiber des
-Gateways gesperrt hat, ist markiert, mit dem Grund.
+YAML und Moxfields Textexport
+([docs/play/deck-format.md](../play/deck-format.md), englisch). Der Deckbauer
+prüft das Deck gegen sein Format samt Bannliste und warnt, wenn eine Karte noch
+nicht wie gedruckt spielt. Das Gateway hebt jede Version eines Online-Decks
+auf, und ein registrierter Account kann einem Deck eine eigene Hülle und
+Spielmatte geben. Eine Karte, die der Betreiber des Gateways gesperrt hat, ist
+markiert, mit dem Grund.
 
 Die **Bannlisten** stehen mit ihrem Verlauf im Client. European Highlander
 folgt der Liste seines eigenen Rats und aktualisiert sich selbst
-([docs/banlists-and-formats.md](../banlists-and-formats.md), englisch).
+([docs/play/banlists-and-formats.md](../play/banlists-and-formats.md),
+englisch).
 
 ## Tische
 
@@ -191,7 +193,7 @@ Gut zu wissen:
 - Ein Handy oder der Browser kann nicht mitspielen.
 
 Wie es funktioniert und wie es geschützt ist, steht in
-[docs/lan-party.md](../lan-party.md) (englisch).
+[docs/play/lan-party.md](../play/lan-party.md) (englisch).
 
 ## Freunde und Chat
 

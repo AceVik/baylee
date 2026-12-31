@@ -7,11 +7,12 @@
 //! Between two of a seat's turns the other players act, often for longer
 //! than the five minutes of the default entry; an hour's entry costs twice
 //! the input price to write against 1.25 times, and pays from the third
-//! turn that reads it (`docs/llm-protocol.md` §"The cache"). The top-level
-//! breakpoint carries the growing tail at five minutes, after the hour's
-//! marks (the API takes the longer entries first). The model's content is
-//! replayed byte for byte, thinking blocks and all; a conversation is only
-//! ever appended to, and a fresh one starts each turn.
+//! turn that reads it (`docs/protocol/llm-protocol.md` §"The cache"). The
+//! top-level breakpoint carries the growing tail at five minutes, after
+//! the hour's marks (the API takes the longer entries first). The model's
+//! content is replayed byte for byte, thinking blocks and all; a
+//! conversation is only ever appended to, and a fresh one starts each
+//! turn.
 
 use super::prompt::{anthropic_tools, system_with};
 use super::{Call, Reply, Settings, Stop, ToolResult, Usage};

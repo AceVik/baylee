@@ -1,8 +1,8 @@
 //! A plan the model writes once, run by the seat against each question
-//! after it, without a call (`docs/llm-protocol.md` §"Plans"): the
-//! fetchland turn of the recorded games in one call, and every reason a
-//! plan stops, each proving that nothing of the plan was sent and that the
-//! next message says why.
+//! after it, without a call (`docs/protocol/llm-protocol.md` §"Plans"):
+//! the fetchland turn of the recorded games in one call, and every reason
+//! a plan stops, each proving that nothing of the plan was sent and that
+//! the next message says why.
 
 use super::*;
 use crate::narrator::tests::{ME, card, golden, in_hand};
@@ -86,10 +86,11 @@ pub(super) fn told(provider: &Provider0, n: usize) -> String {
         .join("\n")
 }
 
-/// The fetchland turn of 01a10d40 (`docs/llm-protocol.md` §"Plans"): play
-/// the land, crack it, fetch a Swamp from two, cast Lightning Bolt with
-/// the tap that asks a colour, name its target ahead, pass. Four calls
-/// before plans; one now. The next call is told what ran.
+/// The fetchland turn of 01a10d40 (`docs/protocol/llm-protocol.md`
+/// §"Plans"): play the land, crack it, fetch a Swamp from two, cast
+/// Lightning Bolt with the tap that asks a colour, name its target ahead,
+/// pass. Four calls before plans; one now. The next call is told what
+/// ran.
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // nine questions, in the order the table asks them
 async fn a_fetchland_turn_is_one_call() {

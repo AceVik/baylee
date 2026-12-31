@@ -90,7 +90,7 @@ A card file's **coverage** says how far it is:
 **Who owns the file** is a second question. A *stub* and a *machine-owned*
 file are written again by every codegen run, so a fault in one is mended in
 the reader. A *hand-written* file is never touched by codegen.
-[Cards](cards.md#readers-and-ownership) has the rules.
+[Cards](cards/cards.md#readers-and-ownership) has the rules.
 
 ## Words with several meanings
 

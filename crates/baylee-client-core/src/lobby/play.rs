@@ -1,5 +1,5 @@
-//! Play and its Create-table sheet (the shell design, `DESIGN-v5.md` §4,
-//! §5), decided without a window: the gateway's clocks and their names, the
+//! Play and its Create-table sheet (`docs/client-lobby/create.md`),
+//! decided without a window: the gateway's clocks and their names, the
 //! table list's filters and sort, the format warning before a Join (S-4),
 //! this session's recent games, and the sheet's draft.
 

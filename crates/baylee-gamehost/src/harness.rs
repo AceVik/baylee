@@ -190,9 +190,9 @@ pub fn play_game<L: CardLookup>(
 ///
 /// One agent per seat, in seat order. It took a `[HeuristicAgent; 2]` for
 /// as long as the harness only ever played duels — which meant the room a
-/// host opens for three or four chairs (`docs/protocol.md` §Rooms) shipped
-/// without anything ever self-playing it, and a rule that only bites with
-/// more than one opponent had nowhere to fail.
+/// host opens for three or four chairs (`docs/protocol/rooms.md` §Rooms)
+/// shipped without anything ever self-playing it, and a rule that only
+/// bites with more than one opponent had nowhere to fail.
 ///
 /// An AI action the engine refuses is counted (`Tally::refused_cost` /
 /// `refused_other`) and the game carries on from whatever the engine
@@ -947,10 +947,11 @@ mod tests {
         );
     }
 
-    /// A room is 2–4 chairs (`docs/protocol.md` §Rooms), and until the
-    /// harness took a slice of agents nothing ever self-played one. Rules
-    /// that only bite with more than one opponent — "each opponent", the
-    /// range an effect reaches — had no test that could see them.
+    /// A room is 2–4 chairs (`docs/protocol/rooms.md` §Rooms), and until
+    /// the harness took a slice of agents nothing ever self-played one.
+    /// Rules that only bite with more than one opponent — "each
+    /// opponent", the range an effect reaches — had no test that could
+    /// see them.
     #[test]
     fn a_table_of_more_than_two_plays_itself() {
         let text = acceptance_text();

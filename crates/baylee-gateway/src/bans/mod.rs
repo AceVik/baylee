@@ -1,6 +1,7 @@
 //! The formats' ban lists as they stand, how they came to it, and who said so
-//! (`docs/banlists-and-formats.md` §"European Highlander", §"The lists'
-//! changes"; `docs/protocol.md` §"The formats' lists and their changes").
+//! (`docs/play/banlists-and-formats.md` §"European Highlander", §"Every
+//! format's changes"; `docs/protocol/bans.md` §"The formats' lists and their changes
+//! (GET /bans)").
 //!
 //! European Highlander's list is read from its council's page once a day
 //! ([`update`]) and kept in the store; the other formats' come with the card

@@ -537,9 +537,10 @@ fn bootstrap(migrator: &str, runtime: &str, legacy: &str) -> String {
     sql
 }
 
-/// Central's three roles (Central's `docs/operations.md`): the migrator that
-/// owns the schema, the runtime role the service connects as, and the legacy
-/// store's. The passwords are generated hex, never caller-provided SQL.
+/// Central's three roles (Central's `central:docs/operations.md`): the
+/// migrator that owns the schema, the runtime role the service connects as,
+/// and the legacy store's. The passwords are generated hex, never
+/// caller-provided SQL.
 pub(crate) fn roles(migrator: &str, runtime: &str, legacy: &str) -> String {
     format!(
         "CREATE ROLE central_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '{migrator}';\n\

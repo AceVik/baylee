@@ -1,4 +1,4 @@
-//! Read-only workstation monitor. See docs/workstation-monitor.md.
+//! Read-only workstation monitor. See docs/dev/workstation-monitor.md.
 
 mod admission;
 mod assets;

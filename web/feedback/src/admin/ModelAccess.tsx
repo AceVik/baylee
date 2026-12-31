@@ -1,9 +1,10 @@
-// Who may seat which hosted model (docs/feedback.md §"Hosted models",
-// docs/protocol.md §"Who may seat which model"): per profile id a policy
-// (every registered account, only the accounts on its list, or nobody) and
-// the list itself, edited in a dialog with a type-ahead over registered
-// accounts, chips for what is about to change, and a review before saving.
-// A change stops no game and no chair already ordered.
+// Who may seat which hosted model (docs/feedback/moderation.md §"Hosted
+// models", docs/protocol/seats.md §"Who may seat which model"): per
+// profile id a policy (every registered account, only the accounts on
+// its list, or nobody) and the list itself, edited in a dialog with a
+// type-ahead over registered accounts, chips for what is about to
+// change, and a review before saving. A change stops no game and no
+// chair already ordered.
 
 // The type-ahead's popup is a WAI-ARIA 1.2 combobox listbox: a native
 // <select> or <datalist> cannot show a handle beside a username or mark an

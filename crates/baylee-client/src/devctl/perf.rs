@@ -1,7 +1,7 @@
 //! What a frame costs, read from outside: `/perf`, `/hide` and `/msaa`.
 //!
-//! `docs/perf-client.md` holds the numbers these routes produced and how
-//! they were taken. Three things are measured in here and the rest from
+//! `docs/client/perf-client.md` holds the numbers these routes produced and
+//! how they were taken. Three things are measured in here and the rest from
 //! outside the process, because the rest cannot be read honestly from inside
 //! it on this hardware:
 //!

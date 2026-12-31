@@ -25,7 +25,7 @@ pub enum HostMessage {
         Option<LogTail>,
     ),
     /// A choice addressed to this seat, and what it is about when the host
-    /// says so (`docs/protocol.md` §"What a question is about").
+    /// says so (`docs/protocol/decisions.md` §"What a question is about").
     Choice(Box<Pending>, Option<Box<DecisionNote>>),
     /// Something went wrong; the string is safe to show a player.
     Failed(String),
@@ -35,18 +35,20 @@ pub enum HostMessage {
     /// in the same game.
     Curtain,
     /// What an AI seat's mind said beside an answer: a debug engine sends it
-    /// to every other seat, a release engine to none (`docs/protocol.md`
-    /// §"An AI seat's reasoning").
+    /// to every other seat, a release engine to none
+    /// (`docs/protocol/seats.md` §"An AI seat's reasoning").
     AiLog(#[serde(with = "encoded_ai_log")] baylee_protocol::v1::AiLog),
-    /// How many watch this table (`docs/protocol.md` §"Spectators").
+    /// How many watch this table (`docs/protocol/watching.md`
+    /// §"Spectators (protocol 26)").
     Spectators(u32),
-    /// An admin ended the game (`docs/protocol.md` §"Acting on a game"),
-    /// and why: nobody won or lost. The last thing the table says.
+    /// An admin ended the game (`docs/protocol/administration.md`
+    /// §"Acting on a game"), and why: nobody won or lost. The last thing
+    /// the table says.
     Closed(String),
     /// A local engine was interrupted for a technical reason. No game result
     /// is inferred; the renderer supplies its own localized explanation.
     Interrupted,
-    /// A replay moved other than one step on (`docs/client.md`
+    /// A replay moved other than one step on (`docs/client/replay.md`
     /// §"Replays"): what follows is the table at another moment, told from
     /// its first log line. The client forgets the view it holds and the log
     /// book, takes down the end, places the next board without a glide and

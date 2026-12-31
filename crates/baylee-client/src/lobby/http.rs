@@ -1045,9 +1045,9 @@ pub(super) fn deck_refusal(response: &ehttp::Response) -> Option<baylee_cardtext
         .and_then(|body| body.refused)
 }
 
-/// A refusal with a stable reason in this client's words (`docs/protocol.md`
-/// §"Refusals"), else the gateway's own `{"error":…}`, or the bare status if
-/// it sent none.
+/// A refusal with a stable reason in this client's words
+/// (`docs/protocol/connecting.md` §"Refusals"), else the gateway's own
+/// `{"error":…}`, or the bare status if it sent none.
 /// Whether `request` holds something a player typed as a password.
 const fn carries_a_password(request: &LobbyRequest) -> bool {
     matches!(

@@ -1,6 +1,7 @@
-//! The admin pages' acts on an account or a game (beta.8, `docs/feedback.md`
-//! §"The admin console"), passed on to the gateway's console as the reads
-//! are ([`crate::console`]), for a signed-in admin with the UI's CSRF proof:
+//! The admin pages' acts on an account or a game (beta.8,
+//! `docs/feedback/moderation.md` §"The admin console"), passed on to the
+//! gateway's console as the reads are ([`crate::console`]), for a signed-in
+//! admin with the UI's CSRF proof:
 //!
 //! - `PUT /ui/api/admin/accounts/{id}/ban` `{reason, until?}`: a ban;
 //!   `DELETE` the same path lifts it.

@@ -101,7 +101,7 @@ fn run_player() {
     // the lobby are built: its first check leaves at once, and is answered
     // while the rest starts. A browser build has none, an Android one adds
     // its own check below
-    // (`docs/client.md` §"Updating").
+    // (`docs/client/update.md` §"Updating").
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     let updater = crate::update::native::begin();
     // A `baylee:` link among the arguments (`crate::links`): a client
@@ -360,7 +360,7 @@ fn primary_window() -> Window {
     // Hidden during monitor placement and initial setup (`opening`):
     // bevy shows a window at its default size and maximizes it
     // on the first frame, so a slow first frame stood as a white,
-    // small window on Windows (3.7 s, `docs/perf-client.md`
+    // small window on Windows (3.7 s, `docs/client/perf-client.md`
     // §"Windows"). A browser's canvas and a phone's surface are
     // the page's and the system's to show.
     window.visible = !HIDDEN_UNTIL_DRAWN;
@@ -418,7 +418,8 @@ fn seated_host() -> Result<Option<Box<dyn DuelHost>>, BevyError> {
         return Ok(Some(host));
     }
     // A record or tape file a developer opens by hand (`BAYLEE_REPLAY`,
-    // `docs/client.md` §"Replays"): a report's record, every perspective.
+    // `docs/client/replay.md` §"Replays"): a report's record, every
+    // perspective.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if let Some(path) = std::env::var_os("BAYLEE_REPLAY").filter(|p| !p.is_empty()) {
         let path = std::path::PathBuf::from(path);

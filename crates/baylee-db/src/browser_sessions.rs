@@ -1,5 +1,6 @@
 //! The browser client's sign-ins (migration 000042,
-//! `docs/proposals/browser-sign-in.md` §"The session").
+//! `docs/history/2026-12-30-proposals/browser-sign-in.md` §"The
+//! session").
 //!
 //! The page holds a cookie of two halves, an id and a secret; this table holds
 //! their digests. The secret changes each time it is used ([`turn`]), so a

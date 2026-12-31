@@ -1,5 +1,5 @@
 //! What an administrator asks this gateway's store from the game client
-//! (`docs/protocol.md` §"More of the administration from the client"): its
+//! (`docs/protocol/orders.md` §"More of the administration from the client"): its
 //! statistics ([`statistics`]), what became of the cards ([`card_use`]), who
 //! wins ([`balance`]), when people play ([`people`]), how connections held
 //! ([`connections`]), how the AIs did ([`ai_results`]) and what is played

@@ -1,4 +1,5 @@
-//! Baylee's own text format (`docs/deck-format.md` §"Text format").
+//! Baylee's own text format (`docs/play/deck-format.md` §"Baylee
+//! text").
 //!
 //! ```text
 //! # baylee deck export v1

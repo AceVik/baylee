@@ -234,7 +234,7 @@ pub fn run_card(index: CardIndex) -> Result<Card, Error> {
     Ok(card)
 }
 
-/// The content the calibration measured (`docs/tower-operations.md`
+/// The content the calibration measured (`docs/play/tower-operations.md`
 /// §"Calibration"): the hex [`fingerprint`] of the catalog and the fifty
 /// starters it played. The starters are frozen data, but every catalog entry
 /// is read from the card registry; the house's `PICKS` and the measured

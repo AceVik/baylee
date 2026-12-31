@@ -211,7 +211,7 @@ impl Live {
     }
 
     /// The stable reason a socket of this session closes with
-    /// (`docs/protocol.md` §"Refusals").
+    /// (`docs/protocol/connecting.md` §"Refusals").
     pub(crate) fn refusal_code(&self) -> &'static str {
         match *self.end.borrow() {
             Some(Ended::Banned) => baylee_protocol::refusal::BANNED,

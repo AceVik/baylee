@@ -2,8 +2,8 @@
 //!
 //! `gpu-intervals <table.xml> [part of a process name]` sums an exported
 //! `metal-gpu-intervals` table per process, channel and depth. The table
-//! comes from a Metal System Trace (`docs/perf-client.md`, "How it was
-//! measured"):
+//! comes from a Metal System Trace (`docs/client/perf-client.md`, "How
+//! it was measured"):
 //!
 //! ```text
 //! xcrun xctrace record --template 'Metal System Trace' --attach <pid> --time-limit 5s --output t.trace

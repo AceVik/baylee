@@ -5,8 +5,9 @@
 //! (`baylee_update::service`) asks GitHub at the same times and
 //! answers the newest release that has an Android package: that one is
 //! signed by hand and joins its release later than the rest
-//! (`docs/mobile.md` §"The Android package of a release"), so a release
-//! without it is not offered. The card then leads to [`DOWNLOAD_PAGE`].
+//! (`docs/mobile/package.md` §"The Android package of a release"), so a
+//! release without it is not offered. The card then leads to
+//! [`DOWNLOAD_PAGE`].
 
 use super::{Offered, Shown, UpdateNotice, UpdatePlugin, UpdatePrefs, UpdateRequest, Why};
 use baylee_update::apply::Unplaceable;

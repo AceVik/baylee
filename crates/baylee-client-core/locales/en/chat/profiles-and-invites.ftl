@@ -1,6 +1,6 @@
 PlayerProfile = Player profile
 
-## Friend invites (docs/client.md §"Inviting friends")
+## Friend invites (docs/client/contacts.md §"Inviting friends")
 
 # The drawer's button that opens the invite sheet.
 InviteFriendButton = Invite a friend…

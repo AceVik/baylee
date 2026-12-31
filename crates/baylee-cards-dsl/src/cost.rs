@@ -1,4 +1,5 @@
-//! Ability costs: mana plus non-mana parts (see `docs/cost-model.md`).
+//! Ability costs: mana plus non-mana parts (see
+//! `docs/engine/cost-model.md`).
 
 use crate::filter::Filter;
 use baylee_core::mana::ManaCost;

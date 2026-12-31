@@ -1,5 +1,5 @@
-//! A player whose client went away (`docs/protocol.md` §"Leaving, and
-//! losing the connection"), in a waiting room.
+//! A player whose client went away (`docs/protocol/seat-socket.md`
+//! §"Leaving, and losing the connection"), in a waiting room.
 //!
 //! The owner's report on beta.6: signed in, opened a room, closed the
 //! client — and the room stayed, with him still in it. A waiting room has

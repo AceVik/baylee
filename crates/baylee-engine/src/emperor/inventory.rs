@@ -1,5 +1,5 @@
 //! Admission table for limited range. Every column is exhaustive.
-//! See docs/emperor.md for the code and tests behind each route.
+//! See docs/play/emperor.md for the code and tests behind each route.
 use super::Route;
 use baylee_cards_dsl::{Condition, Effect, Modifier, ReplacementRule, Trigger};
 

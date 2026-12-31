@@ -1,6 +1,7 @@
-//! Several decks for an AI's chair (`docs/client-lobby.md` §"Several decks
-//! for an AI"): what the room's deck picker holds while it is open for such
-//! a chair, what a press in it asks for, and what each AI played last time.
+//! Several decks for an AI's chair (`docs/client-lobby/teams.md` §"Several
+//! decks for an AI"): what the room's deck picker holds while it is open
+//! for such a chair, what a press in it asks for, and what each AI played
+//! last time.
 //!
 //! The draw is never made here for a server that knows the question: it gets
 //! the set and draws at the start. Only an older one, which takes one deck a

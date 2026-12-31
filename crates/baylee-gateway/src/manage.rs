@@ -1,6 +1,6 @@
-//! Administration from the game client (`docs/protocol.md` §"Administration
-//! from the client"): the internet's door to what this gateway's
-//! administrators may see and do.
+//! Administration from the game client (`docs/protocol/orders.md`
+//! §"Administration from the client"): the internet's door to what this
+//! gateway's administrators may see and do.
 //!
 //! It is a door of its own and smaller than the console's (`admin.rs`), which
 //! stays on its loopback listener as it was: `/admin/…` on the public port

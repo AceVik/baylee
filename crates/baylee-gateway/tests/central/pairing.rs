@@ -1,16 +1,17 @@
 //! Signing Baylee's client in from the signed-in website (baylee-central
-//! `docs/web-accounts.md` §"Pairing"; Baylee `docs/central-login.md`
-//! §"Signing in from the website"), through the client's own crates: an
-//! account registered as the website makes it; the client's password
-//! sign-in storing the key check the website's approval needs; the
-//! website's browser session (through the identity service's browser entry,
-//! which the browser listener calls after its own checks) starting a pairing;
-//! the link it opens read by the client's parser; the claim, the page's
-//! approval with the master key sealed under the link's secret and proven
-//! under the key check, and the redeem through `baylee-account`: the account
-//! restored without its password, the password's session replaced. A second
-//! claim of one link is refused, a pairing the page cancels ends the
-//! client's, and a no to the client's question leaves no native session.
+//! `central:docs/accounts/pairing.md` §"Pairing"; Baylee
+//! `docs/central-login.md` §"Signing in from the website"), through the
+//! client's own crates: an account registered as the website makes it; the
+//! client's password sign-in storing the key check the website's approval
+//! needs; the website's browser session (through the identity service's
+//! browser entry, which the browser listener calls after its own checks)
+//! starting a pairing; the link it opens read by the client's parser; the
+//! claim, the page's approval with the master key sealed under the link's
+//! secret and proven under the key check, and the redeem through
+//! `baylee-account`: the account restored without its password, the
+//! password's session replaced. A second claim of one link is refused, a
+//! pairing the page cancels ends the client's, and a no to the client's
+//! question leaves no native session.
 #![forbid(unsafe_code)]
 use super::{Endpoint, common};
 use baylee_account::{

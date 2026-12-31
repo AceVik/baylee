@@ -1,5 +1,5 @@
-//! End-to-end tests for chat groups (`docs/protocol.md` §"Friends and chat
-//! (beta.8)"): making one, inviting friends, joining, renaming, handing it
+//! End-to-end tests for chat groups (`docs/protocol/social.md` §"Friends
+//! and chat"): making one, inviting friends, joining, renaming, handing it
 //! on, leaving and removing, what happens to the owner's chair when the
 //! owner goes, and what each member's open socket is told.
 //!

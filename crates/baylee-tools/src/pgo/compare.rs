@@ -1,9 +1,9 @@
 //! `cargo tools pgo compare`: a plain client against a profiled one, in turn.
 //!
 //! What ships has no harness, so both binaries are built with `dev-control`
-//! (`docs/perf-client.md` §"A client built from a profile"). They run one after
-//! the other, each round the other first, so that what the machine does
-//! meanwhile falls on both.
+//! (`docs/client/perf-client.md` §"A client built from a profile"). They run
+//! one after the other, each round the other first, so that what the machine
+//! does meanwhile falls on both.
 //!
 //! Each client stands at a frame limit (120 frames a second on the machine it was
 //! first run on), so a frame's length says little. What does is the main
@@ -195,7 +195,8 @@ fn cpu_seconds(client: &Client) -> Result<f64> {
     Ok(process.accumulated_cpu_time() as f64 / 1000.0)
 }
 
-/// The middle value and the span, as `docs/perf-client.md` gives them.
+/// The middle value and the span, as `docs/client/perf-client.md` gives
+/// them.
 fn summary(mut values: Vec<f64>) -> String {
     values.sort_by(f64::total_cmp);
     let Some((first, last)) = values.first().zip(values.last()) else {

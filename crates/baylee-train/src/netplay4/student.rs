@@ -1,7 +1,8 @@
 //! The search student (`search_advantage_head_v1`): a small head on the
 //! net's own embeddings that learnt, from the fair search's fork advantages
 //! (`search_advantage_v1`), where an answer beats the seat's own by a clear
-//! margin (`docs/trained-ai.md` §"The search student").
+//! margin (`docs/trained-ai.md` §"The search student (--search-student DIR,
+//! eval4 and seat4)").
 //!
 //! At a macro root (the search's roots: priority at the start of a chain
 //! where the seat acts, in its own main phase, or facing another player's

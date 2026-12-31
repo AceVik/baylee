@@ -34,7 +34,8 @@ pub struct SeatClock {
 }
 
 /// A player whose connection is lost, as [`PlayerView::lost`] tells it
-/// (`docs/protocol.md` §"Leaving, and losing the connection").
+/// (`docs/protocol/seat-socket.md` §"Leaving, and losing the
+/// connection").
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct LostSeat {
     /// The seat whose socket is gone.

@@ -64,7 +64,7 @@ pub enum Screen {
     Build,
     /// A seat was granted. The shell connects a host and leaves the lobby.
     Seated(SeatHandover),
-    /// Watching a game again (`docs/client.md` §"Replays"). The shell
+    /// Watching a game again (`docs/client/replay.md` §"Replays"). The shell
     /// installs a replay host and leaves the lobby; leaving the replay comes
     /// back to the Replays tab. Never [`Screen::Seated`]: the seated strip,
     /// reclaiming a chair and "Play again" would all misfire on a replay.
@@ -446,17 +446,18 @@ pub struct DeckSummary {
     /// A client-side estimate from the private deck, absent on gateway rows.
     #[serde(skip)]
     pub style: Option<shelf::portrait::Style>,
-    /// Its cards blocked on the gateway that listed it (`docs/protocol.md`
-    /// §"Blocked cards"): the gateway refuses the deck for its tables while
-    /// any is. Empty from an older gateway, and for a deck listed offline.
+    /// Its cards blocked on the gateway that listed it
+    /// (`docs/protocol/orders.md` §"Blocked cards"): the gateway refuses
+    /// the deck for its tables while any is. Empty from an older gateway,
+    /// and for a deck listed offline.
     #[serde(default)]
     pub blocked: Vec<BlockedCard>,
 }
 
 /// A card the gateway's operator took out of play there, as `GET
-/// /cards/blocked` and a deck row's `blocked` say it (`docs/protocol.md`
-/// §"Blocked cards"). Only the gateway acts on it; the client marks it, and
-/// a local game never looks.
+/// /cards/blocked` and a deck row's `blocked` say it
+/// (`docs/protocol/orders.md` §"Blocked cards"). Only the gateway acts on
+/// it; the client marks it, and a local game never looks.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct BlockedCard {
     /// The card's registry index.
@@ -873,7 +874,8 @@ pub struct GameListing {
     #[serde(default)]
     pub lines: Vec<crate::manage::notices::TableLine>,
     /// The version the gateway runs. Only a reason to look for an update
-    /// (`docs/client.md` §"Updating"); an older gateway says nothing.
+    /// (`docs/client/update.md` §"Updating"); an older gateway says
+    /// nothing.
     #[serde(default)]
     pub version: Option<String>,
     /// A newer release than its own that the gateway knows of.
@@ -988,7 +990,8 @@ pub struct SeatHandover {
 impl SeatHandover {
     /// The `seat` of a spectator's handover: no chair at all. Its
     /// `seat_token` is then the account's session, which buys the watch
-    /// socket's ticket (`docs/protocol.md` §"Spectators").
+    /// socket's ticket (`docs/protocol/watching.md` §"Spectators
+    /// (protocol 26)").
     pub const WATCH: u32 = u32::MAX;
 
     /// Whether this handover watches rather than sits.
@@ -1062,10 +1065,10 @@ pub enum LobbyRequest {
         token: String,
     },
     /// `POST /lobby/depart`: this player leaves every room and running
-    /// game they sit in, on purpose (`docs/protocol.md` §"Leaving, and
-    /// losing the connection"); the house takes a running chair at once.
-    /// Sent when a player leaves a table from its game menu (report 33).
-    /// Nothing comes back.
+    /// game they sit in, on purpose (`docs/protocol/seat-socket.md`
+    /// §"Leaving, and losing the connection"); the house takes a running
+    /// chair at once. Sent when a player leaves a table from its game
+    /// menu (report 33). Nothing comes back.
     Depart {
         /// The session that leaves.
         token: String,
@@ -1202,8 +1205,8 @@ pub enum LobbyRequest {
         /// The house AI's difficulty for [`GameMode::Ai`]; `None` is the
         /// gateway's (steady).
         ai: Option<String>,
-        /// Whether players without a chair may watch (`docs/protocol.md`
-        /// §"Spectators").
+        /// Whether players without a chair may watch
+        /// (`docs/protocol/watching.md` §"Spectators (protocol 26)").
         spectators: bool,
     },
     /// `POST /lobby/games/{id}/join`.
@@ -1639,7 +1642,8 @@ pub struct Lobby {
     deleting: Option<Deletion>,
     /// The gateway session was opened through Baylee Central: its account
     /// has no password here, so deleting its data here names none, and its
-    /// terms are accepted at Central (`docs/protocol.md` §"Terms of use").
+    /// terms are accepted at Central (`docs/protocol/accounts.md` §"Terms
+    /// of use").
     central_bound: bool,
     /// The password typed to confirm it.
     account_password: TextBuffer,

@@ -1,5 +1,5 @@
 //! The terms sheet as the shell runs it (WG-1; `DESIGN-v5` §11, §17 WP1;
-//! `KEYBOARD.md` §7.9, §9.6): a stale sign-in raises it, Esc ×10 leaves it
+//! `docs/client/front.md`): a stale sign-in raises it, Esc ×10 leaves it
 //! up and the session signed in. An account may decide later, which signs
 //! it out; Accept is enabled only at the end and records the device's copy.
 

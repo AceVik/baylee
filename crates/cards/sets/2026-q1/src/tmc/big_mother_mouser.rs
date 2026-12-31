@@ -13,7 +13,7 @@ card!(
     index = index::BIG_MOTHER_MOUSER,
     oracle_id = "94751968-e006-45d0-970b-0ed45d28e6cc",
     scryfall_id = "c9ae6898-6b5a-43bd-8c84-4d8add285f7d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Big Mother Mouser",
         mana_cost = mana!("{4}"),

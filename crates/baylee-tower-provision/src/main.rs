@@ -2,7 +2,7 @@
 //! migrate, renew the runtime grants, provision the five operators, approve
 //! the official gateway, publish the cohort bound to the retained Tower
 //! engine, and publish the house's opponents for every stage and starter
-//! (`docs/tower-operations.md` §"Bring up a reviewed cohort").
+//! (`docs/play/tower-operations.md` §"Bring up a reviewed cohort").
 //!
 //! One JSON value arrives on stdin and the pipe closes; nothing comes from
 //! arguments, files or the environment. Every database write is a closed

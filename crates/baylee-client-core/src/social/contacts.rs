@@ -406,8 +406,8 @@ fn name_order(a: &Person, b: &Person) -> Ordering {
         .then_with(|| a.tag.cmp(&b.tag))
 }
 
-/// A friend Baylee Central shows, as the drawer draws it (`docs/client.md`
-/// §"The contact status").
+/// A friend Baylee Central shows, as the drawer draws it
+/// (`docs/client/contacts.md` §"The contact status").
 ///
 /// Central alone says whether a friend is shown and whether it is away.
 /// Where it says the friend plays or sits at a table, the place is, in this

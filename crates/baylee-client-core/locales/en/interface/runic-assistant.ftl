@@ -47,7 +47,8 @@ AiBadgeSpoken = AI player: { $label } ({ $kind })
 AiNamed = { $name } (AI)
 AiPlaysFair = It plays from its own view, as you do.
 AiModelProvider = Its provider receives the moves of the games it plays.
-# ---- The assistant (docs/client.md §"The assistant"): words to a filter or a table
+# ---- The assistant (docs/client/assistant.md §"The assistant"): words to a filter
+# or a table
 
 # Its name: the popover's head and the wand's tooltip.
 AssistName = Assistant

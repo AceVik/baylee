@@ -1,6 +1,6 @@
 //! Every decoder a socket reaches, fed what a socket could send: real frames of
-//! real games, damaged, from a seeded stream (`docs/proposals/view-patches.md`
-//! §"Sicherheit").
+//! real games, damaged, from a seeded stream
+//! (`docs/history/2026-12-30-proposals/view-patches.md` §"Sicherheit").
 //!
 //! ```text
 //! target/tools/engine_perf fuzz --rounds 20000000

@@ -4,7 +4,8 @@
 # everything under /play is these files, everything else is the gateway
 # (which answers 404 there, crates/baylee-gateway/tests/e2e_play.rs).
 # `baylee-deploy` builds the client and installs it to /opt/baylee/web/play
-# with the gateway; docs/client.md §"Serving it at /play/" has the rest.
+# with the gateway; docs/client/browser.md §"Serving it at /play/" has the
+# rest.
 #
 # Install (once, as root):
 #
@@ -54,9 +55,9 @@ handle_path /play/* {
 	# no JavaScript eval; connect-src is this gateway (HTTP and its sockets)
 	# and the three Scryfall hosts the client fetches art, printings and card
 	# text from (baylee_client_core::images::SCRYFALL_*): a browser takes its
-	# art from Scryfall, not the mirror (docs/protocol.md §"Card art"). The last
-	# address is the folder of signed artwork newer than the page
-	# (docs/dev/media.md); the client checks every file from it.
+	# art from Scryfall, not the mirror (docs/protocol/catalog.md §"Card art
+	# (GET /art/…)"). The last address is the folder of signed artwork newer
+	# than the page (docs/dev/media.md); the client checks every file from it.
 	#
 	# The page signs in with a cookie, so the host is https for good
 	# (Strict-Transport-Security), and no window that opened the page keeps a

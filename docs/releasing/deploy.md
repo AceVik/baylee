@@ -23,13 +23,14 @@ commit by hand (the repository names no server; the host is the operator's).
 `crates/baylee-ops/src/deploy/mod.rs` describes the two halves. With
 `BAYLEE_DEPLOY_KEEP_GAMES=1` it replaces them while games run, as long as every
 one is kept across the restart, and keeps the engine builds they play on
-(`docs/deploy-hooks.md` §"Keeping games across a deploy", off unless set).
+(`docs/release/deploy-hooks.md` §"Keeping games across a deploy", off unless
+set).
 
 An operator can run local programs at three fixed points of that deploy
 (`prepare`, `before-switch`, `after-switch`) to keep another service on the
 same machine in lockstep, and can require release tags to be signed by a key
-of their choosing: `docs/deploy-hooks.md` is the contract, including the
-admission hold (`BAYLEE_ADMISSION_HOLD`) every graceful deploy requires,
+of their choosing: `docs/release/deploy-hooks.md` is the contract, including
+the admission hold (`BAYLEE_ADMISSION_HOLD`) every graceful deploy requires,
 the wider drain of every agent's games when hooks run, and the dispatcher's
 exit codes. A missing or unverified hold leaves the owner running and the
 release staged. `--force` explicitly skips the drain and may end games.
@@ -47,9 +48,9 @@ It also waits while a backup runs. The separate backup service holds
 `baylee-reboot` takes that lock before it holds admission and keeps it
 until it has asked for the reboot (`BAYLEE_REBOOT_BACKUP_LOCK` moves the
 path for the reboot's tests only). That service also brings a deploy hook,
-`50-baylee-backup` (`docs/deploy-hooks.md`), that takes a `vor-deploy`
-snapshot in `before-switch`: with it installed, a deploy does not switch
-without one.
+`50-baylee-backup` (`docs/release/deploy-hooks.md`), that takes a
+`vor-deploy` snapshot in `before-switch`: with it installed, a deploy does
+not switch without one.
 
 ### When a release changes the page's site block
 
@@ -107,8 +108,8 @@ may be what was taken over:
 - it waits for nothing. While a deploy or a backup is at work it says no. It
   restarts by `baylee-reboot`'s rules: under an admission hold of its own, with
   no table waiting, and with no game running or every one kept
-  (`BAYLEE_DEPLOY_KEEP_GAMES=1`, `docs/deploy-hooks.md`). To restart a busy
-  gateway, an administrator plans a maintenance first;
+  (`BAYLEE_DEPLOY_KEEP_GAMES=1`, `docs/release/deploy-hooks.md`). To restart a
+  busy gateway, an administrator plans a maintenance first;
 - it stops the gateway before the agent, so that the games are stored before
   their engines go, and opens admission again when the gateway answers. Where it
   is cut off, `ExecStopPost=` does that.
@@ -138,7 +139,7 @@ signed package and `baylee-deploy`.
 The gateway may be live before the client's packages are published. Its
 clients learn the new version as they connect again and look for theirs until
 it is there, within a quarter of an hour for the first two hours and half an
-hour after that (`docs/client.md` §"Updating"). So nothing has to be announced or
+hour after that (`docs/client/update.md` §"Updating"). So nothing has to be announced or
 pressed, and the order stays free. A platform whose package joins the release
 later (Android's) is waited for in the same way, for a day after the release.
 A release that takes longer than a day is found by the hourly look.

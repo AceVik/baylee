@@ -1,7 +1,7 @@
-//! Signed release tags (`docs/deploy-hooks.md` §"Signed release tags"):
-//! with an `OpenPGP` keyring in the deploy's settings, `watch` and a `stage`
-//! of a tag deploy only a tag that key signed; without one they warn and
-//! deploy as before. Real `git` and `gpg` against a scratch repository;
+//! Signed release tags (`docs/release/deploy-hooks.md` §"Signed release
+//! tags"): with an `OpenPGP` keyring in the deploy's settings, `watch` and a
+//! `stage` of a tag deploy only a tag that key signed; without one they warn
+//! and deploy as before. Real `git` and `gpg` against a scratch repository;
 //! skipped where `gpg` is not installed.
 
 #![cfg(unix)]

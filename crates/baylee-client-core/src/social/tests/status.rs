@@ -1,6 +1,6 @@
-//! The contact status (`docs/client.md` §"The contact status"): the choice a
-//! player makes, what a game gateway is told of it, what Baylee Central is
-//! told the client does, and this device's own do not disturb.
+//! The contact status (`docs/client/contacts.md` §"The contact status"): the
+//! choice a player makes, what a game gateway is told of it, what Baylee
+//! Central is told the client does, and this device's own do not disturb.
 
 use baylee_protocol::social::{PresenceSet, Status, Up};
 use central_api::presence::{Activity, Choice};

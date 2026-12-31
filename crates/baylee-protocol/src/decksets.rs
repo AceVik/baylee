@@ -1,6 +1,6 @@
-//! Several decks for one chair (`docs/protocol.md` §"Several decks for an
-//! AI's chair"): what the gateway and a client's own host do alike. No wire
-//! type is here; the two routes are the gateway's.
+//! Several decks for one chair (`docs/protocol/chairs.md` §"Several decks
+//! for an AI's chair"): what the gateway and a client's own host do alike.
+//! No wire type is here; the two routes are the gateway's.
 
 /// How many decks one chair's set may hold.
 pub const MAX: usize = 12;

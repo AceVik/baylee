@@ -1,9 +1,10 @@
 //! A gateway linked by a token pasted into its console (baylee-central
-//! `docs/gateway-registry.md` §"Gateway tokens", `docs/central-login.md`
-//! §"Linking a gateway with a token"): no operator file; the owner registers
-//! the origin and mints the token at Central, an administrator approves it,
-//! the console takes the token, Central's players sign in there, its entry
-//! is listed online, a revoked token shows as such, and removing it unlinks.
+//! `central:docs/gateways/gateway-registry.md` §"Gateway tokens",
+//! `docs/central-login.md` §"Linking a gateway with a token"): no operator
+//! file; the owner registers the origin and mints the token at Central, an
+//! administrator approves it, the console takes the token, Central's players
+//! sign in there, its entry is listed online, a revoked token shows as such,
+//! and removing it unlinks.
 use super::{CentralHttp, Endpoint, GatewayPurpose, common, sdk};
 use baylee_account::{Token, owner, wire::Discovery};
 use central_postgres::{AccountStore, Session};

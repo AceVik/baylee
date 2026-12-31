@@ -1,5 +1,5 @@
 //! A question put aside: what the client may do while one waits, and what
-//! brings it back (`docs/client.md` §"While a question waits").
+//! brings it back (`docs/client/zones.md` §"While a question waits").
 //!
 //! The decision itself is [`guard`]'s. This is what it reads off the table,
 //! how a player is told, and the few things the table remembers of a question

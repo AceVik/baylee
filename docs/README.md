@@ -63,16 +63,17 @@ fastest way to understand how Baylee works.
 
 | Subject | Pages |
 | --- | --- |
-| The rules engine | [Engine internals](engine-internals.md), [mana notation](mana-notation.md), [known gaps](mechanics-roadmap.md) |
-| Cards | [How cards are kept](cards.md), [the card language](card-dsl.md), [card numbers](card-identity.md) |
+| [The rules engine](engine/README.md) | [Engine internals](engine-internals.md), [mana notation](engine/mana-notation.md), [known gaps](engine/mechanics-roadmap.md) |
+| [Cards](cards/README.md) | [How cards are kept](cards/cards.md), [the card language](card-dsl.md), [card numbers](cards/card-identity.md) |
 | Messages and server routes | [Protocol](protocol.md), the same as [API files](api/) |
 | The client | [Client](client.md), [its lobby](client-lobby.md), [keys](keyboard-map.md), [phones](mobile.md) |
-| Testing the client | [End-to-end tests](dev/e2e.md), [performance](perf-client.md) |
-| Computer players | [House AI](house-ai.md), [language models](llm-seat.md), [trained AI](trained-ai.md) |
-| Formats and decks | [Formats and ban lists](banlists-and-formats.md), [deck files](deck-format.md), [ready-made decks](precons.md) |
-| Ways to play | [Tower](tower.md), [Challenges](challenges.md), [LAN party](lan-party.md), [Planechase](planechase.md), [Adventure](adventure.md) |
-| Accounts and sign-in | [Baylee Central](central-login.md), [chat](central-chat-sync.md) |
-| Releases and tools | [Releasing](releasing.md), [development tools](dev-tools.md), [database](dev/database.md) |
+| Bug reports | [Feedback service](feedback.md), [client reports](client/report.md) |
+| Testing the client | [End-to-end tests](dev/e2e.md), [performance](client/perf-client.md) |
+| [Computer players](ai/README.md) | [House AI](house-ai.md), [language models](llm-seat.md), [trained AI](trained-ai.md) |
+| Formats and decks | [Formats and ban lists](play/banlists-and-formats.md), [deck files](play/deck-format.md), [ready-made decks](play/precons.md) |
+| [Ways to play](play/README.md) | [Tower](play/tower.md), [Challenges](play/challenges.md), [LAN party](play/lan-party.md), [Planechase](play/planechase.md), [Adventure](play/adventure.md) |
+| [Accounts and sign-in](accounts/README.md) | [Baylee Central](central-login.md), [chat](accounts/central-chat-sync.md) |
+| [Releases](release/README.md) and [tools](dev/README.md) | [Releasing](releasing.md), [development tools](dev/tools.md), [database](dev/database.md) |
 | Law and privacy | [Legal](legal.md), [privacy](privacy.md) |
 
 ## For Bevy people
@@ -95,8 +96,9 @@ Start with the claims, then check them:
 - [Signing in](central-login.md): what the client does with a password, and
   why no gateway is sent one.
 - [The protocol](protocol.md): every connection, what opens it, and its limits.
-- [Transport security](native-transport-security.md) and
-  [stored credentials](native-credential-store.md) in the desktop client.
+- [Transport security](accounts/native-transport-security.md) and
+  [stored credentials](accounts/native-credential-store.md) in the desktop
+  client.
 - Found something? [`SECURITY.md`](../SECURITY.md) says how to tell us in
   private.
 
@@ -110,7 +112,7 @@ of them has a fault.
 | the engine's behaviour | [Engine internals](engine-internals.md) |
 | every message and route | [Protocol](protocol.md) |
 | the client's behaviour | [Client](client.md) |
-| card numbers and who may write a card | [Card identity](card-identity.md) |
+| card numbers and who may write a card | [Card identity](cards/card-identity.md) |
 | words | [Dictionary](dictionary.md) |
 
 Reports, handovers and measurements are in [history/](history/). They say how

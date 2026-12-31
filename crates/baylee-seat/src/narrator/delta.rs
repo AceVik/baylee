@@ -1,6 +1,6 @@
 //! A later wake of a turn tells the board as what changed since the last
-//! whole board the conversation was told (`docs/llm-protocol.md` §"Delta
-//! wakes").
+//! whole board the conversation was told
+//! (`docs/protocol/llm-protocol.md` §"Delta wakes").
 //!
 //! The difference is always from one whole board, never from another
 //! difference, so the model reads two boards at most and never a chain of

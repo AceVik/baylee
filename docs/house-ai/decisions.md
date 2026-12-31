@@ -325,9 +325,9 @@ exchange.
 
 **Every answer is held to its question before it is given** (`held`). A
 question states every reason the engine refuses an answer to it
-(`Pending::answer_fault`, `docs/pending-constraints.md`), so the agent checks
-its own answer against it, and an answer that breaks one is a defect in the
-picker that built it: "up to four" targets answered with eleven (Meloku's
+(`Pending::answer_fault`, `docs/engine/pending-constraints.md`), so the agent
+checks its own answer against it, and an answer that breaks one is a defect in
+the picker that built it: "up to four" targets answered with eleven (Meloku's
 Illusions, found by the fuzzer, seeds 486 and 1931 on 50050ff3) was one. Such
 an answer is refitted to the nearest one the question takes — the picker's own
 choices in its order, less repeats and what was not offered, cut to the

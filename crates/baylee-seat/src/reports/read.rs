@@ -1,4 +1,4 @@
-//! A report as a model's answer carries it (`docs/llm-protocol.md`
+//! A report as a model's answer carries it (`docs/protocol/llm-protocol.md`
 //! §"Reports and lookups"): its kind, severity and confidence, the cards it
 //! names with the words of their text it quotes, the rule numbers it cites,
 //! what it saw and what it expected.

@@ -3,10 +3,10 @@
 //! A record written before that commit carries other engine hashes after a
 //! loyalty ability, a permanent turned face up, a door unlocked or a
 //! prepared cast, and a later `convert4` refuses it: it is converted by the
-//! runtime that wrote it (`docs/engine-internals.md` §"Forking a
-//! simulation"). This reads runs, read only, and writes one JSON line per
-//! run and a last line totalling them: its games, the games that cross
-//! (`crossing`, read from their actions, not played:
+//! runtime that wrote it (`docs/engine-internals/simulation.md` §"Forking a
+//! simulation (training and evaluation)"). This reads runs, read only, and
+//! writes one JSON line per run and a last line totalling them: its games,
+//! the games that cross (`crossing`, read from their actions, not played:
 //! `convert4::activator_boundary::crossings`), the games that open with this
 //! build's hash (`opening_here`), the games a `convert4` of this build
 //! refuses by the boundary (`refused_here`: both), and how often each kind

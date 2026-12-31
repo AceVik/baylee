@@ -1,8 +1,9 @@
 //! The banner over the table while another player's connection is lost:
 //! "Mia lost the connection – waiting 2:41", ticking down, then "The house
-//! AI plays for Mia", gone when she is back (`docs/protocol.md`
-//! §"Leaving, and losing the connection"). What it says is
-//! `baylee_client_core::lostbanner`'s; this file only stands it on screen.
+//! AI plays for Mia", gone when she is back
+//! (`docs/protocol/seat-socket.md` §"Leaving, and losing the connection").
+//! What it says is `baylee_client_core::lostbanner`'s; this file only
+//! stands it on screen.
 //!
 //! **Built once, written once a second.** One pill per duel, hidden by
 //! `Display`; [`tick_lost_banner`] reads [`Duel::lost_seats`] every frame

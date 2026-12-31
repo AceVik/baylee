@@ -13,9 +13,9 @@
 //! chair's game; and [`for_projection`], which only the replay
 //! route calls, after its own check that the account sat there
 //! ([`seat_of`]), and whose bytes go to an engine on the engine link, never
-//! to a player (`docs/protocol.md` §"Replays"). The list of a player's
-//! games ([`seated_games`]) reads the summary columns, never a record. The
-//! operator's anonymised export for training and balancing
+//! to a player (`docs/protocol/replays.md` §"Replays"). The list of a
+//! player's games ([`seated_games`]) reads the summary columns, never a
+//! record. The operator's anonymised export for training and balancing
 //! (`baylee-gateway records export`, no route) reads [`complete_ids`],
 //! [`for_export`] and [`seated_identities`].
 
@@ -292,7 +292,8 @@ pub async fn append(
 /// The pieces of `game_id`'s record as stored, in order, one gzip stream,
 /// with how many there are; `None` for a game with no record. For the
 /// gateway's own keeping of the record (compacting a finished one, resuming
-/// one after a restart: `docs/proposals/games-survive-restarts.md`), never
+/// one after a restart:
+/// `docs/history/2026-12-30-proposals/games-survive-restarts.md`), never
 /// for a player.
 ///
 /// # Errors

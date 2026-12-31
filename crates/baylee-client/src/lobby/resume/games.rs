@@ -1,5 +1,5 @@
 //! Which networked games a staged update waits for, from what the lobby and
-//! the table know (`docs/client.md` §"Restarting into an update").
+//! the table know (`docs/client/restart.md` §"Restarting into an update").
 //!
 //! A game counts from the moment its table opens, so that a client which is
 //! killed there still finds it written down. It stops counting at its result,

@@ -13,8 +13,8 @@ it through to a decision.
 
 **Reports** (`baylee_seat::reports`). Each one is filed as it is read, in
 the answer that carried it whether or not that answer could be taken. The
-model's fields are `docs/llm-protocol.md` §"Reports and lookups"; the
-seat adds what only it can verify (
+model's fields are `docs/protocol/llm-protocol.md` §"Reports and
+lookups"; the seat adds what only it can verify (
 `reports::Checked`, `reports::Moment`):
 
 - `decision`: the question the report was made at, as the seat showed it:
@@ -234,8 +234,9 @@ comes from the nearest source that has it, under its name:
    network.
 2. **gateway catalog**: for a card this build does not play, `GET
    /catalog/search` and `GET
-   /catalog/text` (`docs/protocol.md` §"Card text (GET /catalog/text)")
-   under the seat's own session; a chair without one skips it.
+   /catalog/text` (`docs/protocol/catalog.md` §"Card text (GET
+   /catalog/text)") under the seat's own session; a chair without one skips
+   it.
 3. **Scryfall**, only with `"lookup": "scryfall"`: the card's rulings (at
    most ten), and the text of a card neither of the others knows. A
    lookup asks `GET https://api.scryfall.com/cards/named?fuzzy=<name>` and
@@ -243,7 +244,8 @@ comes from the nearest source that has it, under its name:
    `api.scryfall.com`; no redirect is followed. The requests carry the
    card's name and nothing else, under `User-Agent: baylee-seat/<version>`
    and `Accept: application/json;q=0.9,*/*;q=0.8`, one at a time and
-   100 ms apart (`docs/legal.md` §3: at most ten a second) for every
+   500 ms apart (`docs/legal/images.md` §3: at most two a second for a
+   card by name) for every
    seat of the machine: within a process under a lock in memory, and
    across the processes that keep the same cache directory (a collector's
    seats) under an exclusive lock on `scryfall/.requests.lock` there,

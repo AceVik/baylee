@@ -1,6 +1,6 @@
-//! What each button of a controller does (`docs/input.md` has the table for
-//! people). One fixed table, outside the stored keymap: a player rebinds keys,
-//! not buttons.
+//! What each button of a controller does (`docs/client/input.md` has the table
+//! for people). One fixed table, outside the stored keymap: a player rebinds
+//! keys, not buttons.
 //!
 //! Three steps, each a value of its own:
 //!

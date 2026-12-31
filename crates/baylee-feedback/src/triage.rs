@@ -1,5 +1,5 @@
-//! Triage (`docs/feedback.md` §"Triage"): the reports as the token API and
-//! the UI read and change them.
+//! Triage (`docs/feedback/moderation.md` §"Triage"): the reports as the
+//! token API and the UI read and change them.
 //!
 //! One filter for every list (the list itself, its facets, crash groups,
 //! neighbours, CSV): several statuses, kinds and priorities at once, an

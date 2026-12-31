@@ -1203,10 +1203,12 @@ pub struct Duel {
     pub ai_log_open: bool,
     /// Whether an AI seat's mind has said anything this game: the AI log's
     /// door stands in the tray only from then on. Never in a release build,
-    /// which has no AI log (`docs/protocol.md` §"An AI seat's reasoning").
+    /// which has no AI log (`docs/protocol/seats.md` §"An AI seat's
+    /// reasoning").
     pub ai_log_heard: bool,
-    /// Whether this client only watches the table (`docs/protocol.md`
-    /// §"Spectators"), as its host says.
+    /// Whether this client only watches the table
+    /// (`docs/protocol/watching.md` §"Spectators (protocol 26)"), as
+    /// its host says.
     pub watching: bool,
     /// Dismissed the choice to stay after elimination. This is purely local.
     /// The socket still belongs to this seat, not to an external spectator.
@@ -1320,7 +1322,7 @@ pub struct Duel {
     /// a disconnected player cannot make, so the notice would have outlived
     /// the disconnection it described.
     pub link_note: Option<LinkNote>,
-    /// Where the replay this table plays stands (`docs/client.md`
+    /// Where the replay this table plays stands (`docs/client/replay.md`
     /// §"Replays"), as its host last said; `None` at a live table. Written
     /// by `poll_host` only when it differs: the transport bar reads it.
     pub replay: Option<replay::ReplayStatus>,
@@ -1588,7 +1590,7 @@ fn poll_host(
                     reports.write(DuelReport::Finished);
                 }
             }
-            // Debug builds only (`docs/protocol.md` §"An AI seat's
+            // Debug builds only (`docs/protocol/seats.md` §"An AI seat's
             // reasoning"): a release engine sends none, and one that came
             // anyway is not queued, so a release client's door never stands.
             HostMessage::AiLog(ai_log) => {
@@ -1661,8 +1663,9 @@ fn poll_host(
 
 /// A replay moved other than one step on (`HostMessage::Jump`): the next
 /// frames are another moment, told from the log's first line
-/// (`docs/client.md` §"Replays"). The duel forgets what the frames told it,
-/// a finished table plays again, and the next board is placed, not glided.
+/// (`docs/client/replay.md` §"Replays"). The duel forgets what the frames
+/// told it, a finished table plays again, and the next board is placed, not
+/// glided.
 fn jump(
     duel: &mut Duel,
     phase: &State<DuelPhase>,

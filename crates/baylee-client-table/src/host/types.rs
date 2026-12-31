@@ -88,14 +88,15 @@ pub trait DuelHost: Send + Sync + 'static {
     /// The seat this client plays.
     fn seat(&self) -> PlayerId;
 
-    /// Whether this client only watches (`docs/protocol.md`
-    /// §"Spectators"): it holds no chair and answers nothing.
+    /// Whether this client only watches (`docs/protocol/watching.md`
+    /// §"Spectators (protocol 26)"): it holds no chair and answers
+    /// nothing.
     fn watching(&self) -> bool {
         false
     }
 
     /// What came of the hidden cards since the last call, at a table an
-    /// administrator follows unseen (`docs/protocol.md` §"What the
+    /// administrator follows unseen (`docs/protocol/watching.md` §"What the
     /// administrator sees"). No other host has any, and they come here rather
     /// than among [`Self::poll`]'s messages so that none of those can carry
     /// one.

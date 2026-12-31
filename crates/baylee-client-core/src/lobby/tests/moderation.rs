@@ -1,7 +1,8 @@
 //! What an admin's acts look like from the sign-in form (beta.8,
-//! `docs/protocol.md` §"Acting on an account"): a password that was reset is
-//! changed before anything else, a ban is said in its reason and its end,
-//! and the gateway's `403`s are told apart by their bodies alone.
+//! `docs/protocol/administration.md` §"Acting on an account"): a password
+//! that was reset is changed before anything else, a ban is said in its
+//! reason and its end, and the gateway's `403`s are told apart by their
+//! bodies alone.
 
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;

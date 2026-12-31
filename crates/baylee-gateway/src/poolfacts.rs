@@ -15,7 +15,7 @@
 //! This is the gateway's own derived status for the game's own pool, for a
 //! signed-in session as `/pool` is, and not a feed of Scryfall's fields: the
 //! terms say "You may not simply repackage, republish, or proxy Scryfall data"
-//! (`docs/legal.md` §3), so what no client feature reads is not in it.
+//! (`docs/legal/images.md` §3), so what no client feature reads is not in it.
 
 use crate::{ErrorBody, Shared};
 use anyhow::Context;
@@ -182,9 +182,9 @@ pub struct PoolFactsQuery {
 /// @summary What a client filters a pool card by
 /// @description Every format's verdict on each pool card the catalog knows,
 /// and the sets and rarities it was printed in, in one compact table
-/// (`docs/protocol.md` §"Pool facts"). Answers `304` with no body when `have`
-/// names the current `version`. Empty without a filled catalog. For a
-/// signed-in session, a guest's included.
+/// (`docs/protocol/catalog.md` §"Pool facts (GET /pool/facts)"). Answers
+/// `304` with no body when `have` names the current `version`. Empty without
+/// a filled catalog. For a signed-in session, a guest's included.
 /// @tag Catalog
 /// @security bearer
 /// @insert `SessionRefusals`

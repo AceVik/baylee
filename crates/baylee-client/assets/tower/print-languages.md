@@ -11,7 +11,7 @@ art from a different printing. Foil treatment stays the run's earned treatment.
 The runtime retains only sorted UUID pairs, approximately 18 KiB, and uses the
 existing card-image cache and attribution. No card images are bundled here.
 
-Reproduce with the Rust tool described in `docs/dev-tools.md`. Its cache contains
+Reproduce with the Rust tool described in `docs/dev/tools.md`. Its cache contains
 only the public metadata needed for this check. Fetching is explicit, serial,
 bounded, rate-limited and fixed to `api.scryfall.com`; offline regeneration is the
 default. The output is sorted by source UUID and has no generation timestamp.

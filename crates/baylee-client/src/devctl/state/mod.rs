@@ -704,7 +704,7 @@ fn hands_json(believed: &Believed) -> String {
 ///
 /// `null` outside the lobby plugin. The counter is monotonic: a caller
 /// measures a span by reading it twice.
-/// `/state.shell`: the shell keyboard's state (`KEYBOARD.md` §9.1 asks the
+/// `/state.shell`: the shell keyboard's state (`docs/dev/e2e.md` asks the
 /// probe for the focused control, its context stack, `focus_visible`, open
 /// sheets and the actions fired).
 fn shell_keys_json(believed: &Believed) -> String {
@@ -2123,8 +2123,8 @@ fn cast_answer_json(duel: &Duel) -> String {
 /// only stable handle there is.
 ///
 /// This exists because the keyboard does not reach all of it. `Yes` and `No`
-/// have no binding at all — see `docs/observed-faults.md` — so without these
-/// coordinates a driven client stops dead at the first shockland.
+/// have no binding at all — see `docs/dev/observed-faults.md` — so without
+/// these coordinates a driven client stops dead at the first shockland.
 /// The reveal sheet standing (`hud::revealed`): which one, its entity (the
 /// same from frame to frame unless it was torn down), and whether the
 /// pointer is on one of its cards (`Duel::hovered_log`).
@@ -2466,10 +2466,10 @@ fn shelves_json(shelves: Option<&crate::hud::Shelves>, designated: bool, ui: f32
     format!("[{}]", rows.join(","))
 }
 
-/// `/state.replay`: where a replay stands (`docs/client.md` §"Replays"):
-/// the step, how many, whether it plays, how fast, whose table, the step's
-/// check, why the tape stops, what it still waits for; `null` at a live
-/// table.
+/// `/state.replay`: where a replay stands (`docs/client/replay.md`
+/// §"Replays"): the step, how many, whether it plays, how fast, whose
+/// table, the step's check, why the tape stops, what it still waits for;
+/// `null` at a live table.
 fn replay_json(duel: &crate::Duel) -> String {
     let Some(status) = duel.replay.as_ref() else {
         return "null".to_string();

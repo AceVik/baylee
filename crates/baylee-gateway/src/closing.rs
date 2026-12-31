@@ -1,5 +1,6 @@
 //! What the people are told whose waiting table or draft an administrator
-//! closed (`docs/protocol.md` §"A table an administrator closed").
+//! closed (`docs/protocol/administration.md` §"A table an administrator
+//! closed").
 //!
 //! A game being played has an engine, which tells its seats why it ends
 //! (`GameClosed`). A waiting room and a draft have none, and once they are

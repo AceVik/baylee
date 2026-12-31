@@ -1,4 +1,4 @@
-//! A hosted model in a room's chair (`docs/protocol.md` §"Hosted
+//! A hosted model in a room's chair (`docs/protocol/seats.md` §"Hosted
 //! language-model seats"): a language model the gateway's operator runs on
 //! a seat agent, which a registered host orders for an open chair from any
 //! platform. This module decides what the room offers and says; the shell
@@ -6,10 +6,11 @@
 //!
 //! The gateway lists every profile this account may seat, the unavailable
 //! ones too, so a player knows the model exists and when to come back; a
-//! profile not open to the account is not listed at all (`docs/protocol.md`
-//! §"Who may seat which model"), and a guest is listed none. So the room
-//! offers a guest nothing, and a registered host the hosted entry only once
-//! the gateway's list for it holds a profile ([`Lobby::offers_hosted`]).
+//! profile not open to the account is not listed at all
+//! (`docs/protocol/seats.md` §"Who may seat which model"), and a guest is
+//! listed none. So the room offers a guest nothing, and a registered host
+//! the hosted entry only once the gateway's list for it holds a profile
+//! ([`Lobby::offers_hosted`]).
 //!
 //! That list is asked as a registered host's room opens
 //! ([`Lobby::hosted_for_room`]), so the entry is there from the start: a

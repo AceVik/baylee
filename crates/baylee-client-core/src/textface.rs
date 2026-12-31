@@ -377,7 +377,7 @@ pub const UI_FOOT: (f32, [f32; 2]) = (0.036, [7.0, 16.0]);
 /// shrinking long rules below a readable size.
 pub const BODY_FLOOR_PX: f32 = 14.0;
 
-/// The interface's five text steps' factors (`DESIGN-v5.md` §8): geometric,
+/// The interface's five text steps' factors (`docs/client/type.md`): geometric,
 /// 1.125 apart, the third (`M`, the default) the size the client had before
 /// them. Moved up one name on 09.10.2026: the old smallest (0.702) went and
 /// a step above the old largest (1.266) came.

@@ -10,10 +10,11 @@
 //!
 //! Only knobs that change something are offered, and each one's doc says what
 //! it costs, measured on an M1 Max at 1920×1080 logical (3840×2160 physical);
-//! `docs/perf-client.md` has the numbers and how they were taken. There is
-//! deliberately no shadow or lighting knob — the table has no lights at all
-//! (`docs/client.md`), so a knob for them would move nothing. The table's own
-//! resolution ([`SceneSize`]) leaves the interface over it as sharp as it is.
+//! `docs/client/perf-client.md` has the numbers and how they were taken.
+//! There is deliberately no shadow or lighting knob — the table has no lights
+//! at all (`docs/client.md`), so a knob for them would move nothing. The
+//! table's own resolution ([`SceneSize`]) leaves the interface over it as
+//! sharp as it is.
 //!
 //! Reduced motion is the account's (`Preferences::reduce_motion`), because it
 //! is about the player and not about the machine; the graphics screen shows
@@ -87,7 +88,7 @@ impl Preset {
 /// Measured on the M1 Max at a duel: MSAA 4× against none, 0.2 ms of GPU per
 /// frame, inside the noise (Apple's tile memory resolves samples nearly
 /// free); FXAA is not measured yet. Without either, the card and slab edges
-/// stair-step visibly (`docs/perf-client.md`).
+/// stair-step visibly (`docs/client/perf-client.md`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AntiAliasing {
@@ -204,7 +205,8 @@ impl VSync {
 ///
 /// The biggest single knob there is: every frame pays the whole screen's
 /// shaders again: the front door drew 120 frames when the GPU let it, and
-/// the cap halves that work (`docs/perf-client.md` has what was measured).
+/// the cap halves that work (`docs/client/perf-client.md` has what was
+/// measured).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FrameLimit {
@@ -277,7 +279,8 @@ impl BackgroundLimit {
 #[serde(rename_all = "snake_case")]
 pub enum RestLimit {
     /// Thirty: half the cost of sixty, and the slow drift of the cloth and
-    /// a flier's bob read the same (`docs/perf-baseline.md`, 08.10.2026).
+    /// a flier's bob read the same
+    /// (`docs/dev/perf-baseline.md`, 08.10.2026).
     #[default]
     Fps30,
     /// Sixty.
@@ -416,8 +419,8 @@ pub const MENU_ACTIVE_FPS: u32 = 120;
 /// `vista::loops::tests::the_shipped_loops_are_what_the_shader_converts`). A
 /// menu nobody is touching draws no more often than its picture changes:
 /// above this rate every second frame was the same picture drawn again, a
-/// third of the GPU's time on a 120 Hz display (`docs/perf-client.md`, 18
-/// November 2026).
+/// third of the GPU's time on a 120 Hz display
+/// (`docs/client/perf-client.md`, 18 November 2026).
 pub const MENU_FILM_FPS: u32 = 60;
 
 /// Seconds after the last key, click, pointer move, wheel or touch for which

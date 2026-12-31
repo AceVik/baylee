@@ -1,7 +1,7 @@
 //! An opt-in task of the release Mac: launchd starts the installed binary
 //! every 15 minutes, and it builds, signs and hands over the APK of a
-//! published release whose tag an allowed key signed (`docs/mobile.md`
-//! §"Optional: let the release Mac do it").
+//! published release whose tag an allowed key signed
+//! (`docs/mobile/agent.md` §"Optional: let the release Mac do it").
 //!
 //! The files behind the feature need the Mac. What decides does not, and is
 //! compiled for the tests of every Unix host.

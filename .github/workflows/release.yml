@@ -76,12 +76,13 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   # The feedback service a client knows: the offline count, and reports
-  # signed in nowhere when no report address is set (docs/feedback.md
-  # §"Straight from a client"); a repository variable, unset = off.
+  # signed in nowhere when no report address is set
+  # (docs/feedback/service.md §"Straight from a client"); a repository
+  # variable, unset = off.
   BAYLEE_FEEDBACK_PUBLIC_URL: ${{ vars.BAYLEE_FEEDBACK_PUBLIC_URL }}
   # Where a client signed in to no gateway sends reports instead, the
-  # official gateway (docs/feedback.md §"To Baylee Central instead"); unset =
-  # the feedback service above.
+  # official gateway (docs/feedback/gateway.md §"To Baylee Central instead");
+  # unset = the feedback service above.
   BAYLEE_REPORT_PUBLIC_URL: ${{ vars.BAYLEE_REPORT_PUBLIC_URL }}
   # `on`: a tag ships the profiled rows built from this commit's client
   # profiles, and the profiles, and refuses a version commit's run without
@@ -97,7 +98,7 @@ env:
   # workflow's switch of the same name is `on`; a test holds the two
   # together), checks it against the tag, signs and publishes it; `off`:
   # none of it, and the production server builds the tag itself as before
-  # (`docs/deploy-hooks.md` §"Release packages"). For 0.4.2 (owner,
+  # (`docs/release/deploy-hooks.md` §"Release packages"). For 0.4.2 (owner,
   # 16.12.2026); `on` since the owner made the server key and set
   # BAYLEE_SERVER_SIGNING_KEY in `server-release` (17.12.2026,
   # `docs/releasing.md` §"The server key, once"). Without that secret or with
@@ -671,7 +672,7 @@ jobs:
   # whole. A re-run takes the manifest away first and puts it back last,
   # after the archive and the signature, so a deploy that finds a manifest
   # finds the files of that manifest (and one that sees them change asks
-  # again, `docs/deploy-hooks.md` §"Release packages"). The write
+  # again, `docs/release/deploy-hooks.md` §"Release packages"). The write
   # token, and nothing that compiles or was compiled here.
   publish-server:
     needs: [version, server-package, server-sign, central]

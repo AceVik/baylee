@@ -1,6 +1,6 @@
 //! The settings panel's model: the language-model seat's file as a player
 //! edits it on the client's settings screen (`docs/llm-seat.md`,
-//! `docs/client.md` §"Settings, and what belongs to whom").
+//! `docs/client/settings.md` §"Settings, and what belongs to whom").
 //!
 //! Every box holds text as it was typed until the file is written. A number
 //! that does not read yet stays on the screen with its fault beside it,

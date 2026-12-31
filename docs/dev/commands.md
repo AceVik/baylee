@@ -7,7 +7,7 @@
 
 **In short.** Start with [the local stack](#running). For a change,
 run [the gates](#build-test-gate). `cargo dev --help` lists development
-tasks and `cargo tools --help` lists [release and asset tools](../dev-tools.md).
+tasks and `cargo tools --help` lists [release and asset tools](tools.md).
 See [the first hour](first-hour.md) for a first checkout.
 
 ## Running
@@ -37,7 +37,7 @@ BAYLEE_AUTH_MODE=guests ./target/debug/baylee-gateway  # set the same BAYLEE_AGE
 ./target/debug/baylee-engine-server       # dev harness, loopback
 DATABASE_URL=… ./target/debug/baylee-gateway records export --out <new dir>   # anonymised complete game records (no game id, time or account) for training/balancing; the only input they may use (docs/privacy.md)
 BAYLEE_PUBLIC_URL=https://<host> DATABASE_URL=… ./target/debug/baylee-gateway pool-facts --out <file>   # the legality facts (the /pool/facts table and the blocked cards) an AI runner's --facts file holds, written on a host that takes no guests; reads the database as it stands, opens no port, mode 0644 (docs/llm-seat.md §"Deck building")
-trunk build index.html --release --locked --public-url /play/   # in crates/baylee-client/: the web build baylee-deploy stages and finish installs to /opt/baylee/web/play (trunk 0.22.3; Caddy: scripts/server/play.caddy; docs/client.md §"Serving it at /play/")
+trunk build index.html --release --locked --public-url /play/   # in crates/baylee-client/: the web build baylee-deploy stages and finish installs to /opt/baylee/web/play (trunk 0.22.3; Caddy: scripts/server/play.caddy; docs/client/browser.md §"Serving it at /play/")
 cargo tools web smoke <dist>              # that build in headless Chrome, behind play.caddy's headers: it draws, leaves for baylee.app, finishes a sign-in, one tab plays, a phone is asked first (--software as CI)
 cargo tools web keep <dist>               # that build over three visits, everything it asks for answered here: a game is kept, listed, watched and archived, a report carries a picture, a newer signed film is taken and a forged one refused
 cargo tools web type <dist>               # that build on a phone's 844 × 390 with a finger: fields raise the keyboard on the tap and stand above it, and take composed text, accents, emoji, corrections, a paste, Enter and Escape
@@ -60,12 +60,13 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
   stamped build. A later `stack client` uses the chosen profile.
   - Local gateway names include their port. The debug client offers the
     Adventure stack's address in the gateway picker after sign-in. Use
-    the [same state directory](../adventure.md#diagnose-and-exercise)
+    the [same state directory](../play/adventure.md#diagnose-and-exercise)
     for an extra client. The launcher never chooses a gateway for you.
-  - [NPC dialogue and story writing](../adventure-stories.md) use authored
-    text by default. To enable DeepSeek, supply the absolute path to a
-    [private Adventure.env on Unix](../adventure-stories.md#local-adventureenv-on-unix)
-    or select Keychain on macOS, and explicitly choose the model. Launching
+  - [NPC dialogue and story writing](../play/adventure-stories.md) use
+    authored text by default. To enable DeepSeek, supply the absolute path
+    to a [private Adventure.env on
+    Unix](../play/adventure-stories.md#local-adventureenv-on-unix) or
+    select Keychain on macOS, and explicitly choose the model. Launching
     the stack or another client with a raw Adventure API key in the
     supervisor's environment is refused.
   - The [desktop Adventure check](e2e.md#a-guests-first-adventure) uses
@@ -195,7 +196,7 @@ cargo dev gate wasm                           # the browser client's crates for 
 DATABASE_URL=… cargo dev land [--check]       # full + features + wasm under the cargo lock, then ff-push to main
 cargo dev --help                              # every development task (crates/baylee-dev); `cargo tools --help` the release/asset tools
 cargo dev e2e [filter…] [--jobs N]            # the client's end-to-end tests: a real dev-control client per test (docs/dev/e2e.md); local, not CI
-cargo dev lan-network [--sudo]                # the LAN party reached over a network of its own (Linux; docs/lan-party.md); before every release, by hand: neither gate nor CI runs it
+cargo dev lan-network [--sudo]                # the LAN party reached over a network of its own (Linux; docs/play/lan-party.md); before every release, by hand: neither gate nor CI runs it
 cargo dev account-page                        # the account's worker in a headless Chrome or Chromium (--browser, or BAYLEE_BROWSER), against a stand-in Central
 cargo dev api [check]                         # write (check) the API documents in docs/api/ from the servers' sources
 cargo dev api serve [--port 28768]            # those documents in Swagger UI, on 127.0.0.1 only
@@ -279,7 +280,7 @@ checks release graphs for unwanted hooks. It does not exercise development
 features. Avoid `--all-features` because it unifies unrelated configurations.
 
 - `dev-control`, `dev-reload` and `dev-dylink` belong to desktop development. The gateway has `dev-table` and client core has `test-support`.
-- Engine `fuzz` exposes the fingerprint and projection checks. Card mutation belongs to tests. See [verification hooks](../verification-hooks.md).
+- Engine `fuzz` exposes the fingerprint and projection checks. Card mutation belongs to tests. See [verification hooks](../cards/verification-hooks.md).
 - Game hosting enables engine `fork` through `foresight` for the house search. Measure with `cargo bench -p baylee-engine --features fork --bench fork`.
 - Keep gamehost `simulation` out of hosting crates and workspace defaults. It exposes training and evaluation hooks. Training enables it through `baylee-train/onnx`.
 
@@ -307,7 +308,7 @@ BAYLEE_BUILD_STAMP=none cargo dev ci-groups run <group> -- nextest run --cargo-p
 
 ## Single tests
 
-Engine tests: `crates/baylee-engine/src/engine/*_tests.rs` plus `combo_tests/`; filter by module path. The card tests lie in `card_tests/` (one module per card, at the card's own path: `card_tests/<type>/<dir>/<slug>.rs` for `cards/<type>/<dir>/<slug>.rs`; helpers in `card_tests/<type>.rs`) but compile in test crates of their own, `baylee-card-tests-<part>`, one per `card_tests/shard_<part>.rs`; `baylee-card-testkit` is what they share (`docs/cards.md` §"Where a card test compiles").
+Engine tests: `crates/baylee-engine/src/engine/*_tests.rs` plus `combo_tests/`; filter by module path. The card tests lie in `card_tests/` (one module per card, at the card's own path: `card_tests/<type>/<dir>/<slug>.rs` for `cards/<type>/<dir>/<slug>.rs`; helpers in `card_tests/<type>.rs`) but compile in test crates of their own, `baylee-card-tests-<part>`, one per `card_tests/shard_<part>.rs`; `baylee-card-testkit` is what they share (`docs/cards/cards.md` §"Where a card test compiles").
 
 ```bash
 cargo test -p baylee-engine keyword_tests
@@ -317,8 +318,8 @@ cargo test -p baylee-card-tests-instants-1 lightning_bolt          # one card's 
 cargo test -p 'baylee-card-tests-*'                               # every card test
 cargo dev gate processes                                          # the gateway, an agent and engines as programs of their own
 cargo test -p baylee-catalog --test cardtext_provenance -- --ignored
-cargo bench -p baylee-engine --bench basics -- --quick   # vs docs/perf-baseline.md
-BAYLEE_ABILITY_LOG=<dir> cargo test -p baylee-engine -p 'baylee-card-tests-*' --lib   # which abilities fired, per test; BAYLEE_MUTATE=<card>:<index> takes one away (docs/verification-hooks.md)
+cargo bench -p baylee-engine --bench basics -- --quick   # vs docs/dev/perf-baseline.md
+BAYLEE_ABILITY_LOG=<dir> cargo test -p baylee-engine -p 'baylee-card-tests-*' --lib   # which abilities fired, per test; BAYLEE_MUTATE=<card>:<index> takes one away (docs/cards/verification-hooks.md)
 ```
 
 ## xtask
@@ -347,7 +348,7 @@ transcode-report [--stubs] [--list-read] [--blockers] [--dump <path>]   # --dump
 cross-read
 cr-check
 pool-dump --out <path>            # refactor diffs
-decks-import [--archive <path>] [--refresh]   # MTGJSON precons → data/decks/precon (docs/precons.md)
+decks-import [--archive <path>] [--refresh]   # MTGJSON precons → data/decks/precon (docs/play/precons.md)
 decks-status [--check]            # STATUS.tsv (training) + the gateway's offered list; rerun when a precon unlocks or is withdrawn (the xtask test says so)
 dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted|anthropic[:<model>]|openai:<model>|profile:<name>]
 ```
@@ -388,13 +389,13 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
   remain. Applying writes only those selected card files, never unrelated
   cards, tables, registries or indices; run `codegen --tables` separately and
   then the card tests, validation and gates. The full contract is in
-  `docs/cards.md`.
+  `docs/cards/cards.md`.
 - `codegen --complete-partial` takes explicitly named, audited hand-owned
   `Partial` cards and plans their fully read generator output against their
   cached pinned printings. Repeat the flag to select several. The preview
   exits nonzero while there are changes. After applying, use the same
   selection with `--check` to verify the output byte for byte. Run
-  `codegen --tables` separately. The full contract is in `docs/cards.md`.
+  `codegen --tables` separately. The full contract is in `docs/cards/cards.md`.
 - `codegen --complete-stub` finishes only explicitly named existing
   machine-owned stubs whose local scripts are now fully read. Repeat the flag
   for multiple names. It shares reclamation's pinned printing/Oracle/index/path
@@ -420,7 +421,7 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
 
 ## Client development
 
-- `dev-control` is a loopback HTTP harness (input, `/state`, `/screenshot`; `/timescale /pause /step` drive `Time<Virtual>`, zero refused). Compile-time only; never ship it. `docs/client.md` §"Driving the client without its window".
-- `dev-reload` hot-reloads embedded WGSL; needs `BEVY_ASSET_ROOT` and `BAYLEE_DEV_CONTROL`. `docs/client.md` §"Editing a shader without stopping the game".
+- `dev-control` is a loopback HTTP harness (input, `/state`, `/screenshot`; `/timescale /pause /step` drive `Time<Virtual>`, zero refused). Compile-time only; never ship it. `docs/client/harness.md` §"Driving the client without its window".
+- `dev-reload` hot-reloads embedded WGSL; needs `BEVY_ASSET_ROOT` and `BAYLEE_DEV_CONTROL`. `docs/client/harness.md` §"Editing a shader without stopping the game".
 - A release's Android test package is built with `cargo dev mobile-release android`, sent with its `--send` and signed and added to the published release by the workflow `android.yml` (`--sign` signs it by hand instead); `--trial` builds one for an emulator. See [the steps](../mobile.md#the-android-package-of-a-release). The macOS-only feature `android-agent` adds `android-follow`, with which the release Mac can do these steps itself ([setup](../mobile.md#optional-let-the-release-mac-do-it)). iOS builds remain experimental.
 - When working on the browser client, build `--release`. It renders via WebGPU (bevy feature `webgpu`); `webgl2` instead puts wgpu on GL. Shaders stay in the GL budget (uniforms only; no storage buffers, texture arrays, `bitCount`); a commit exceeding it says so.

@@ -1,4 +1,4 @@
-//! Presence end to end (`docs/protocol.md` §"Friends and chat (beta.8)",
+//! Presence end to end (`docs/protocol/social.md` §"Friends and chat",
 //! §6): what a friend is shown of someone, and only a friend. Offline is
 //! what no socket and an invisible one both read as; where someone is comes
 //! from the lobby the gateway holds, and a table's id is there only when it

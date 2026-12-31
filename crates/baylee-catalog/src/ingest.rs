@@ -2,12 +2,12 @@
 //!
 //! # Why bulk and not the API
 //!
-//! Scryfall's rate limit is ten requests a second (`docs/legal.md` §3), and
-//! there are hundreds of thousands of printings. Walking them through the API
-//! would take most of a day and would be rude; the bulk feed exists precisely
-//! so nobody does that. The API is kept for the one case bulk cannot serve —
-//! a card a client asks for that the catalog has never seen, usually because
-//! the bulk snapshot predates the set.
+//! Scryfall's rate limit is ten requests a second (`docs/legal/images.md`
+//! §3), and there are hundreds of thousands of printings. Walking them
+//! through the API would take most of a day and would be rude; the bulk feed
+//! exists precisely so nobody does that. The API is kept for the one case
+//! bulk cannot serve — a card a client asks for that the catalog has never
+//! seen, usually because the bulk snapshot predates the set.
 
 use crate::scryfall::{BulkEntry, BulkList, Card};
 use crate::{Catalog, scryfall};

@@ -14,7 +14,7 @@
 //      pointer over a panel, the ring a click leaves, the screenshots large;
 //      all of it transform and opacity, and none under prefers-reduced-motion;
 //   5. the contact form, sent with fetch to the feedback service
-//      (docs/feedback.md §"The landing page's contact form").
+//      (docs/feedback/service.md §"The landing page's contact form").
 //
 // Nothing here identifies the visitor to anyone. No token, no cookie. The
 // page's CSP allows no inline script, so everything lives in this file.
@@ -736,7 +736,7 @@
   })();
 
   // ------------------------------------------------------------ the contact form
-  // Sent with fetch as JSON to the feedback service (docs/feedback.md
+  // Sent with fetch as JSON to the feedback service (docs/feedback/service.md
   // §"The landing page's contact form"), whose address is the form's
   // data-endpoint; a page served from this machine for a try uses the
   // local service instead. Nothing is kept in the browser.
@@ -839,7 +839,7 @@
   // data/sets.json (crates/baylee-tools/src/site/card_status.rs) lists every set in release
   // order with its counts; a set's cards are in data/sets/set-<code>.json and
   // are fetched only when that set is opened. Card pictures come straight
-  // from Scryfall's image host (docs/legal.md §3), unaltered, lazily, and
+  // from Scryfall's image host (docs/legal/images.md §3), unaltered, lazily, and
   // only for an opened set; nothing is drawn on a picture, the status sits
   // under it.
   var DATA = "/site/data/";
@@ -925,7 +925,7 @@
   // fetched only then, unaltered.
   //
   // The line under a card shown large. Keep it here, in both languages: the
-  // legal review may ask for more (docs/legal.md §3).
+  // legal review may ask for more (docs/legal/images.md §3).
   var CARD_CREDIT = {
     en: "Card image provided by Scryfall, unaltered. Baylee is not affiliated with Scryfall or Wizards of the Coast.",
     de: "Kartenbild bereitgestellt von Scryfall, unverändert. Baylee ist weder mit Scryfall noch mit Wizards of the Coast verbunden."
@@ -933,7 +933,8 @@
   var cardOf = window.WeakMap ? new WeakMap() : null;
   // A picture only for a card in the pool, and only where the data names
   // one: card_status.py writes none for a card outside the pool or a
-  // Universes Beyond printing (docs/legal.md §3), and this holds it here too.
+  // Universes Beyond printing (docs/legal/images.md §3), and this holds it
+  // here too.
   var POOL = { implemented: 1, generated: 1, partial: 1, unimplemented: 1, never: 1 };
   function imgOf(c, size) {
     return POOL[c.status] && c.img && SCRYFALL_ID.test(c.img) ? IMG_HOST + "/" + size + "/front/" + c.img[0] + "/" + c.img[1] + "/" + c.img + ".jpg" : null;

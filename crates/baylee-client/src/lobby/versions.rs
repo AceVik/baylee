@@ -3,8 +3,9 @@
 //! A gateway restarts into a new version before this client's own package is
 //! published. Its word that it is newer is what makes the updater look, at a
 //! table as in the lobby; what the updater then finds and installs is GitHub's
-//! and signed (`docs/client.md` §"Updating"). The way back is how far the
-//! update is, for the places that say a gateway is too new for this client.
+//! and signed (`docs/client/update.md` §"Updating"). The way back is how far
+//! the update is, for the places that say a gateway is too new for this
+//! client.
 
 use super::LobbyState;
 use super::feed::Feed;

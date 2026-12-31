@@ -933,13 +933,13 @@ pub struct AutoRules {
     pub skip_empty_blocks: bool,
     /// Pass priority whenever anything is on the stack, on any turn.
     ///
-    /// The shelf's second switch (owner, 15.12.2026; `docs/keyboard-map.md`
-    /// §Automation): a window with a spell or an ability on the stack is
-    /// passed, whoever's it is, so the seat is asked only where it has to
-    /// decide something. Priority only, like every rule here: a target, a
-    /// mode, a "may", a block or a discard is still asked. Last, so a client
-    /// from before it reads the blob as it always did (`#[serde(default)]`)
-    /// and, saving, drops it, as with a hard stop.
+    /// The shelf's second switch (owner, 15.12.2026;
+    /// `docs/keyboard-map/turn.md` §Automation): a window with a spell or an
+    /// ability on the stack is passed, whoever's it is, so the seat is asked
+    /// only where it has to decide something. Priority only, like every rule
+    /// here: a target, a mode, a "may", a block or a discard is still asked.
+    /// Last, so a client from before it reads the blob as it always did
+    /// (`#[serde(default)]`) and, saving, drops it, as with a hard stop.
     pub pass_stack: bool,
 }
 
@@ -1117,7 +1117,7 @@ pub struct Preferences {
     /// written before there was sound opens a client that makes some.
     pub sound: crate::cue::Loudness,
     /// The shell's own shortcuts, beside the table's [`Self::keymap`]
-    /// (`KEYBOARD.md` §5.4): with the account, so a rebind made at home
+    /// (`docs/client/shell.md`): with the account, so a rebind made at home
     /// holds at a friend's machine, and bound by `command` rather than Ctrl
     /// or ⌘, so one map means the same on a Mac and a PC.
     ///
@@ -2298,8 +2298,7 @@ mod tests {
     /// The shell's keymap is stored with the account beside the table's,
     /// always — a reset to the standard map must reach the gateway, whose
     /// per-key merge keeps a key that is left out — and a shell rebind
-    /// leaves the table's keymap byte for byte as it was (`KEYBOARD.md`
-    /// §5.4, §9.11).
+    /// leaves the table's keymap byte for byte as it was (`docs/client/shell.md`).
     #[test]
     fn the_shell_keys_ride_with_the_account_and_leave_the_table_keys_alone() {
         use crate::shellkeys::{ShellAction, ShellChord};

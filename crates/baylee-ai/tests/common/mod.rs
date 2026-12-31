@@ -1,6 +1,6 @@
 //! Tables for the Mana-AI's tests: a real `Session` with a given hand and
 //! board, taken to the seat's first main phase, and the question the engine
-//! is asked there (`MANA-CLIENT-TESTPLAN.md` §F's scenes, §G's S0).
+//! is asked there (`docs/client/mana.md`).
 #![allow(dead_code, reason = "Each test file uses a part of it")]
 
 use baylee_ai::mana::{Engine, Payment, Question, model};

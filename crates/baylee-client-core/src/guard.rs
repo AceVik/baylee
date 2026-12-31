@@ -1,5 +1,5 @@
 //! What this seat may send while a question stands: the one place that says
-//! so (`docs/client.md` §"While a question waits").
+//! so (`docs/client/zones.md` §"While a question waits").
 //!
 //! Every action leaves the client through `Duel::submit`, and `Duel::submit`
 //! asks [`admits`]. A click on a hand card, a drag, a hotkey, the controller's

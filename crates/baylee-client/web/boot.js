@@ -3,7 +3,7 @@
 // with the hashed names of the wasm-bindgen module and the wasm on it. It is a
 // file and not trunk's inline loader so that the page carries no inline
 // script at all, and `scripts/server/play.caddy`'s Content-Security-Policy can
-// say `script-src 'self'` (docs/client.md §"Serving it at /play/").
+// say `script-src 'self'` (docs/client/browser.md §"Serving it at /play/").
 import { speakPlainWgsl } from "./wgsl.js";
 
 speakPlainWgsl();
@@ -142,7 +142,7 @@ if (linked) {
 })();
 
 // The way back from baylee.app to a gateway's page
-// (docs/proposals/browser-sign-in.md): the code is traded
+// (docs/history/2026-12-30-proposals/browser-sign-in.md): the code is traded
 // for the gateway's session, which is a cookie no script can read. The client
 // asks for its bearer once it runs. Here and not in the client, because
 // a code is good for a minute and the first download may take longer.

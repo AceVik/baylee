@@ -1,4 +1,4 @@
-//! What the friend-invite sheet says and decides (`docs/client.md`
+//! What the friend-invite sheet says and decides (`docs/client/contacts.md`
 //! §"Inviting friends"), without a renderer: the validity a player may
 //! choose, the link a code makes, which invites a filter shows and the words
 //! for an invite's state. Central's own answers are `central_api::social`.

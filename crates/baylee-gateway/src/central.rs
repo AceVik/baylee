@@ -1,8 +1,8 @@
 //! The gateway's link to Baylee Central: the operator's file
 //! (`BAYLEE_CENTRAL_CONFIG_FILE`, the official gateway's migration bridge or
 //! a registered credential pair), or a token an admin pasted into the console
-//! (`link.rs`, baylee-central `docs/gateway-registry.md` §"Gateway tokens").
-//! Secrets are never logged.
+//! (`link.rs`, baylee-central `central:docs/gateways/gateway-registry.md`
+//! §"Gateway tokens"). Secrets are never logged.
 #![forbid(unsafe_code)]
 
 use crate::Shared;
@@ -42,7 +42,7 @@ const ADVENT_TURN: Duration = Duration::from_secs(2);
 /// holds a task and no thread, so this bounds a queue and nothing dearer. Only
 /// the gateway's own business comes through here, a browser's session that is
 /// carried on or ended included: no native session and no sign-in asks Central
-/// anything (§"Sessions"), and a browser's, which does, has its own way
+/// anything (`docs/central-login.md` §"Sessions"), and a browser's, which does, has its own way
 /// ([`webplay`]'s `door`).
 const PENDING: usize = 256;
 
@@ -525,7 +525,8 @@ impl Bridge {
         // A registered gateway beats with its heartbeat token; the official
         // gateway's bridge beats with the bridge credential, for the
         // official directory entry alone (baylee-central
-        // `docs/gateway-registry.md` §"Discovery, heartbeats and administrators").
+        // `central:docs/gateways/gateway-registry.md` §"Discovery,
+        // heartbeats and administrators").
         let credential = if uses_heartbeat_credential(&request, self.legacy) {
             self.heartbeat.as_ref().ok_or(StatusCode::UNAUTHORIZED)?
         } else {
@@ -780,7 +781,8 @@ fn lobby_activity_parts(lobby: &crate::lobby::Lobby) -> LobbyParts {
 /// seated in a running game, and the ranked chairs people hold. A chair
 /// Central gave to an AI account is in neither: Central tells its AIs apart
 /// and publishes them as a figure of its own (baylee-central
-/// `docs/gateway-registry.md` §"Activity and the public figures").
+/// `central:docs/gateways/gateway-registry.md` §"Activity and the public
+/// figures").
 fn activity_from_parts(
     presence: &crate::presence::Presence,
     parts: &LobbyParts,

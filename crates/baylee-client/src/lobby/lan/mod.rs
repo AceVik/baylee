@@ -1,5 +1,5 @@
-//! LAN parties in the lobby (`docs/lan-party.md`): people on one network play
-//! together without an account and without the internet.
+//! LAN parties in the lobby (`docs/play/lan-party.md`): people on one network
+//! play together without an account and without the internet.
 //!
 //! There is one sheet ([`draw`]). It opens a party, asks at an address, and
 //! shows whoever hosts what guests type. The room is the one every table has,

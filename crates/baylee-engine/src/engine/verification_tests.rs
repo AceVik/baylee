@@ -1,7 +1,8 @@
 //! The card-verification hooks, tested the way their consumer runs them
-//! (`docs/verification-hooks.md`): this crate's own test binary, started
-//! again as a child process with `BAYLEE_ABILITY_LOG` or `BAYLEE_MUTATE` set
-//! and a name filter, exactly as the documented invocation does.
+//! (`docs/cards/verification-hooks.md`): this crate's own test binary,
+//! started again as a child process with `BAYLEE_ABILITY_LOG` or
+//! `BAYLEE_MUTATE` set and a name filter, exactly as the documented
+//! invocation does.
 //!
 //! A child process rather than a switch inside this one, because both
 //! variables are read once per process — the consumer runs one process per
@@ -146,8 +147,9 @@ fn line(test: &str, card: &str, index: u32, kind: Kind) -> String {
 
 /// Every name the recorder makes can be created on this system: a test's
 /// path holds `::`, which Windows refuses in a file name, and there the
-/// recorder writes `_` (`docs/verification-hooks.md`); everywhere else the
-/// name is the test's own. Red on Windows when a name keeps a `:`.
+/// recorder writes `_` (`docs/cards/verification-hooks.md`); everywhere
+/// else the name is the test's own. Red on Windows when a name keeps a
+/// `:`.
 #[test]
 fn the_recorders_file_names_can_be_created_here() {
     let dir = scratch("ability-log-names");
@@ -166,7 +168,7 @@ fn the_recorders_file_names_can_be_created_here() {
 
 fn read_lines(dir: &Path, test: &str) -> Vec<String> {
     // The recorder's own name for it: on Windows `:` is `_`
-    // (`docs/verification-hooks.md`).
+    // (`docs/cards/verification-hooks.md`).
     let path = dir.join(ability_log::file_name(test));
     std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("{} was not written: {e}", path.display()))

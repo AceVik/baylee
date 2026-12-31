@@ -1,6 +1,6 @@
 //! How far the pool is through each set, for the admin console
-//! (`GET /admin/sets`, `GET /admin/sets/{code}`; `docs/protocol.md` §"The
-//! admin console").
+//! (`GET /admin/sets`, `GET /admin/sets/{code}`;
+//! `docs/protocol/administration.md` §"The admin console").
 //!
 //! One source of truth in two halves this build already links: the ledger
 //! (`baylee_cards_index::ROWS`, every card of the corpus with the set it was
@@ -9,7 +9,7 @@
 //! pool row is a card nothing has been written for ("absent"); for the rest
 //! the pool says `implemented`, `generated`, `partial` or `unimplemented` (a stub). Sets
 //! come in the ledger's order, which is release order by first printing, the
-//! order the owner implements them in (`docs/cards.md`), with promo sets
+//! order the owner implements them in (`docs/cards/cards.md`), with promo sets
 //! where their first card falls. Nothing is written or committed to say
 //! any of this: the numbers are whatever this binary was built with.
 //!
@@ -128,7 +128,7 @@ pub struct SetCard {
     /// @internal
     /// The Scryfall id of the printing the pool card was generated from, or
     /// `None` for an absent card. The admin's browser builds the picture's
-    /// address from it itself (`docs/legal.md` §3).
+    /// address from it itself (`docs/legal/images.md` §3).
     pub scryfall_id: Option<&'static str>,
     /// @description Its Scryfall oracle id.
     /// @internal

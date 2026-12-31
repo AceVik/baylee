@@ -1,4 +1,4 @@
-//! `shader-lab`: `docs/perf-client.md` §"One shader at a time".
+//! `shader-lab`: `docs/client/perf-client.md` §"One shader at a time".
 //!
 //! ```text
 //! shader-lab cost   [--tree NAME=CHECKOUT]...

@@ -1,7 +1,7 @@
 //! A maintenance an administrator orders from the game client
-//! (`docs/protocol.md` §"More of the administration from the client"): no new
-//! game starts from its beginning on, it is over by itself, everybody is told,
-//! and the games it ends are the ones that count for nothing.
+//! (`docs/protocol/orders.md` §"More of the administration from the client"):
+//! no new game starts from its beginning on, it is over by itself, everybody
+//! is told, and the games it ends are the ones that count for nothing.
 
 use crate::common::{self, http};
 use crate::e2e_administration::listing;

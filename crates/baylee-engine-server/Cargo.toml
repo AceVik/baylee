@@ -78,7 +78,7 @@ name = "tower_build_pilot"
 required-features = ["tower"]
 
 # Measures starters and house opponents in this executor's own duels
-# (`docs/tower-operations.md` §"Calibration"). A Tower build only:
+# (`docs/play/tower-operations.md` §"Calibration"). A Tower build only:
 # `cargo run --release -p baylee-engine-server --no-default-features
 # --features tower --example tower_lab -- --help`.
 [[example]]

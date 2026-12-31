@@ -244,7 +244,7 @@ fn census_of_run(directory: &Path, games: usize) -> Stats {
 /// (the net disagrees with the planner and realises its pick less often with the P6 model than with P5's: 192/188 against 208/204). What parts
 /// is the walk's own doing (the nodes it explores and the abilities the engine
 /// offers at them), which the client's static search cannot see; see
-/// `MANA-CLIENT-DESIGN.md` §4.
+/// `docs/client/mana.md` §"Which sources to offer".
 #[test]
 #[ignore = "needs the recorded run: MANA_CENSUS_RUN=<dir with games.jsonl> (a-cmd2), several minutes"]
 fn the_200_game_slice_holds_its_floors() {

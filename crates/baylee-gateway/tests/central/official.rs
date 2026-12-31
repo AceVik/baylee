@@ -1,8 +1,9 @@
 //! The official gateway in Central's directory (baylee-central
-//! `docs/gateway-registry.md` §"Discovery, heartbeats and administrators"):
-//! the operator lists a row for the bridge's origin, and a bridge-mode gateway
-//! with `metadata` beats for it with the bridge credential, so it goes online
-//! with that metadata and the gateway's own version. Synthetic data only.
+//! `central:docs/gateways/gateway-registry.md` §"Discovery, heartbeats and
+//! administrators"): the operator lists a row for the bridge's origin, and a
+//! bridge-mode gateway with `metadata` beats for it with the bridge
+//! credential, so it goes online with that metadata and the gateway's own
+//! version. Synthetic data only.
 use super::{CentralHttp, Endpoint, Token, common, config_file, sdk};
 use baylee_account::gateway::{GatewayListing, GatewayMetadata};
 use sea_orm::{ConnectionTrait as _, DatabaseConnection, DbBackend, Statement};
@@ -28,8 +29,9 @@ pub(super) fn run(
         listed(&http, origin).is_none(),
         "not listed before the operator"
     );
-    // The operator's statements (baylee-central `docs/operations.md`
-    // §"The official gateway"), for this run's bridge origin.
+    // The operator's statements (baylee-central
+    // `central:docs/operations.md` §"The official gateway"), for this
+    // run's bridge origin.
     runtime.block_on(async {
         operator
             .execute_raw(Statement::from_sql_and_values(

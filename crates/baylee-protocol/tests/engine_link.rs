@@ -1,8 +1,9 @@
 //! The engine link only gains ([`baylee_protocol::ENGINE_LINK`]). A gateway
 //! keeps a game on the engine build that started it after an update
-//! (`docs/proposals/games-survive-restarts.md`), so what an older engine sends
-//! has to read the same here, what this gateway sends has to read the same
-//! there, and what it says to a client at that older table too.
+//! (`docs/history/2026-12-30-proposals/games-survive-restarts.md`), so what an
+//! older engine sends has to read the same here, what this gateway sends has
+//! to read the same there, and what it says to a client at that older table
+//! too.
 //!
 //! `engine_link.txt` holds every field, enum value and reservation of the
 //! transport schema, one line each, as protoc compiled it. A line there that

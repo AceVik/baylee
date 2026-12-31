@@ -1,7 +1,7 @@
-//! Spectators (`docs/protocol.md` §"Spectators"): a signed-in player
-//! watches a running table on its public view, the seats are told how many
-//! watch, the listing counts them, and a table that allows none refuses a
-//! spectator's ticket with 403.
+//! Spectators (`docs/protocol/watching.md` §"Spectators (protocol 26)"): a
+//! signed-in player watches a running table on its public view, the seats
+//! are told how many watch, the listing counts them, and a table that
+//! allows none refuses a spectator's ticket with 403.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

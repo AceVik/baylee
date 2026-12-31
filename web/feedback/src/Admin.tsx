@@ -1,8 +1,9 @@
-// The admin console (`/admin/…`, docs/feedback.md §"The admin console"):
-// a gateway's overview, its live tables and server, its accounts, the
-// pool's progress by set, its blocked cards, its hosted models, its link
-// to Baylee Central and who it lets in, behind one section bar that sits on
-// top on a wide screen and at the bottom of a phone, under the thumb.
+// The admin console (`/admin/…`, docs/feedback/moderation.md §"The admin
+// console"): a gateway's overview, its live tables and server, its
+// accounts, the pool's progress by set, its blocked cards, its hosted
+// models, its link to Baylee Central and who it lets in, behind one section
+// bar that sits on top on a wide screen and at the bottom of a phone, under
+// the thumb.
 
 import { useEffect } from "react";
 

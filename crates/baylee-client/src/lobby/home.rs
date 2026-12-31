@@ -1,5 +1,5 @@
 //! The lobby's home: a painted table whose six objects are the lobby
-//! (`docs/client-lobby.md` §"The home").
+//! (`docs/client-lobby/home.md` §"The home").
 //!
 //! What is where, which windows it covers and what it says is decided in
 //! [`baylee_client_core::lobby::home`]; this module reads the lobby for it

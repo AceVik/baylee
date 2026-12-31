@@ -3,9 +3,9 @@
 //! authority and the gateway need, and the house's stand-in build for every
 //! stage and starter.
 //!
-//! This is what the operator commands of `docs/tower-operations.md` do one
-//! process at a time; a cohort's six hundred house builds make that too slow
-//! for a start.
+//! This is what the operator commands of `docs/play/tower-operations.md` do
+//! one process at a time; a cohort's six hundred house builds make that too
+//! slow for a start.
 use anyhow::{Context as _, Result, anyhow};
 use baylee_tower::v2::{GENERATOR, MAX_STAGES, package::Cohort};
 use baylee_tower_service::Artifact;

@@ -124,7 +124,7 @@ answers by the same requests as a desktop, and its memory must not hold the sess
 
 Pair a device through the website. See `central:docs/accounts/web-accounts.md`
 and `central:docs/security/crypto-protocol.md` for Central's side. The client
-uses `central-client::pairing` and [the client interface](../client.md#signing-in-from-the-website).
+uses `central-client::pairing` and [the client interface](../client/links.md#signing-in-from-the-website).
 
 **The key check, after every password sign-in.** `Account::login` calls the
 SDK's `ensure_key_check` right after the OPAQUE sign-in and before the
@@ -309,7 +309,7 @@ against whom, and what it does not.
 
 **The gateways answer any page.** Every public route of a gateway sends
 `Access-Control-Allow-Origin: *`, and has for long: a gateway's own page and a
-development page need it. It stays so in 0.5.5, and this is what follows:
+development page need it. It stays so in 0.6.0, and this is what follows:
 
 - Any page a player visits can talk to any gateway that browser can reach, one on the
   visitor's own network included, exactly as any program on that machine could. It
@@ -317,7 +317,7 @@ development page need it. It stays so in 0.5.5, and this is what follows:
   in, a guest's seat. Limits count by address, so such a page uses up its visitor's.
 - A page may send a bearer, a JSON body and the word that it knows a playmat's border
   (`authorization`, `content-type`, `baylee-mat-framing`), and no other header. The
-  last one gives no right. A gateway from before 0.5.5 does not allow it, so the
+  last one gives no right. A gateway from before 0.6.0 does not allow it, so the
   browser refuses the question, and the worker asks that gateway again without it.
 - It gets nothing of the visitor. These routes know a bearer and nothing else: they
   never send `Access-Control-Allow-Credentials` and never read a cookie, so a browser
@@ -349,10 +349,11 @@ opens the Tower and nothing else. Another page that asks gets no socket at all.
    block in this checkout.
 
 From then on the deployer does both by itself. A deploy hook writes the line anew
-(`docs/deploy-hooks.md` §"The gateways Baylee's own page may reach"). And where
-`/etc/caddy/sites/play-app.caddy` is installed, the deploy timer asks for the page over
-HTTP/2, in its first run after a deploy and then once an hour, and holds it to the block
-of the deployed release and to the line in the file. A page without its policy, or with
-another one, stands in the deploy's log and fails that run of `baylee-deploy.service`,
-again each hour until it is mended. No game and no deploy waits for it. `cargo tools web
-site` asks at once.
+(`docs/release/deploy-hooks.md` §"The gateways Baylee's own page may reach").
+And where `/etc/caddy/sites/play-app.caddy` is installed, the deploy timer asks
+for the page over HTTP/2, in its first run after a deploy and then once an
+hour, and holds it to the block of the deployed release and to the line in the
+file. A page without its policy, or with another one, stands in the deploy's
+log and fails that run of `baylee-deploy.service`, again each hour until it is
+mended. No game and no deploy waits for it. `cargo tools web site` asks at
+once.

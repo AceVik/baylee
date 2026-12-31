@@ -385,8 +385,8 @@ fn perform(
             sink.set_volume(Volume::Linear(gain.0));
             // Silent music stops being decoded: a paused sink stops pulling
             // frames, where one at volume 0 still did the whole work
-            // (`docs/perf-baseline.md`, 08.10.2026). It resumes where it
-            // stood.
+            // (`docs/dev/perf-baseline.md`, 08.10.2026). It resumes where
+            // it stood.
             match (sounding(target, playing.gain), sink.is_paused()) {
                 (false, false) => sink.pause(),
                 (true, true) => sink.play(),

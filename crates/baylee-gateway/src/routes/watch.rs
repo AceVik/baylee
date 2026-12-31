@@ -1,5 +1,5 @@
-//! `/games/{id}/watch`: a spectator's socket (`docs/protocol.md`
-//! §"Spectators").
+//! `/games/{id}/watch`: a spectator's socket
+//! (`docs/protocol/watching.md` §"Spectators (protocol 26)").
 //!
 //! One stream per game, the engine's public view, handed to every watching
 //! socket without being decoded. Nothing a spectator sends reaches the
@@ -70,14 +70,14 @@ pub(crate) fn may_watch(
 /// most, 256 KiB at once, for it has nothing to say. An account holding 32
 /// sockets, or an address holding 256 of players', is refused `429` until one
 /// closes. The socket watches its session: the moment it is signed out, revoked or banned, or it lapses, the
-/// socket closes with a refusal (close code 4000, `docs/protocol.md`
+/// socket closes with a refusal (close code 4000, `docs/protocol/connecting.md`
 /// §"Refusals"), and with a close frame without a code when the game ends.
 /// Baylee Central being away ends nothing.
 ///
 /// With a ticket of `POST /manage/games/{id}/watch` it is an administrator's
 /// socket: they are told to nobody, and with `everything=true` the engine's
 /// `AdministratorTable` comes beside the public stream, which no other socket
-/// is ever sent (`docs/protocol.md` §"What the administrator sees").
+/// is ever sent (`docs/protocol/watching.md` §"What the administrator sees").
 /// @ws-query ticket: String required "A single-use ticket bought for watching this game with `POST /ws-ticket` and the session"
 /// @ws-query `game_types`: String "Comma-separated game types this client understands. Required for Star, Traitor, Hidden Teams, Emperor and Archenemy."
 /// @ws-query protocol: u32 required "The protocol the client speaks (`PROTOCOL_VERSION`); another than the table's, or none, is answered with a `HelloAck` that is not compatible. The table's is the gateway's (`GET /info`), or an older one for a game an older engine build began"

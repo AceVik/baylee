@@ -34,7 +34,7 @@ pub(crate) const SERVER_PACKAGES: [&str; 8] = [
 ];
 
 /// Adventure's realm coordinator, zone worker and erasure command
-/// (`docs/adventure.md` §"On the production server"), built apart.
+/// (`docs/play/adventure.md` §"On the production server"), built apart.
 pub(crate) const WORLD_PACKAGES: [&str; 3] =
     ["baylee-realm", "baylee-world-server", "baylee-realm-store"];
 

@@ -205,8 +205,8 @@ pub use static_rule::{
 #[derive(Debug, crate::Parts)]
 pub struct CardDef {
     /// Rules identity, assigned once over the whole card corpus and never
-    /// reused (`docs/card-identity.md`). Not a position: most indices name a
-    /// card this repo compiles no `CardDef` for.
+    /// reused (`docs/cards/card-identity.md`). Not a position: most indices
+    /// name a card this repo compiles no `CardDef` for.
     pub index: CardIndex,
     /// Scryfall oracle id — rules identity shared by all printings.
     pub oracle_id: &'static str,

@@ -11,8 +11,8 @@ use crate::formats;
 /// The formats this build reads and writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum FormatId {
-    /// Baylee's own text: `docs/deck-format.md` §"Text format", the
-    /// `deckrow` grammar with `SB:`/`CMD:`/`MB:` prefixes.
+    /// Baylee's own text: `docs/play/deck-format.md` §"Baylee text",
+    /// the `deckrow` grammar with `SB:`/`CMD:`/`MB:` prefixes.
     Baylee,
     /// The versioned JSON document.
     Json,

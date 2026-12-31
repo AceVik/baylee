@@ -2473,7 +2473,7 @@ impl DeckBuilder {
     ///
     /// Always the English name: a deck saved by a player reading German has to
     /// be the same deck when the gateway resolves it against the registry.
-    /// The deck as rows, in the form `docs/deck-format.md` specifies.
+    /// The deck as rows, in the form `docs/play/deck-format.md` specifies.
     ///
     /// This is the stored form *and* the exported form: what comes out here
     /// is what a player can paste into a text file, and what

@@ -1,4 +1,4 @@
-//! The keys of the open zone dialog (`docs/keyboard-map.md` §"The zone
+//! The keys of the open zone dialog (`docs/keyboard-map/zones.md` §"The zone
 //! dialog"), pressed at the table's real keyboard system: what takes a card,
 //! what sends, what only looks, and that a key which passes at the table or
 //! acts on the card under the pointer reaches nothing behind the dialog. The

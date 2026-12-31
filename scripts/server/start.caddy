@@ -10,7 +10,7 @@
 # later change here would reach it. Nothing of the old address is carried over.
 #
 # Install (once, as root), only once a player can sign in from a browser there
-# (docs/client.md §"Serving it at /play/"):
+# (docs/client/browser.md §"Serving it at /play/"):
 #
 #   install -m644 scripts/server/start.caddy /etc/caddy/baylee-start.caddy
 #

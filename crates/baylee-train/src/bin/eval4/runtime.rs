@@ -430,7 +430,8 @@ impl EvaluationPlayer for NetPlayer4 {
             ));
         }
         // The evaluator chose every deck at the table, so they are the
-        // harness's to assert known (`docs/trained-ai.md` §"Lookahead search").
+        // harness's to assert known (`docs/trained-ai.md` §"Lookahead search
+        // (eval4 --search K,P,H)").
         Some(search_decision_avoiding(
             self,
             &KnownDecks(table),

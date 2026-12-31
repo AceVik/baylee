@@ -1,5 +1,6 @@
-//! The page of ban lists over the lobby (`docs/client.md` §"The ban lists'
-//! page"): what was read of `GET /bans`, the format shown and the search.
+//! The page of ban lists over the lobby (`docs/client/search.md` §"The ban
+//! lists' page"): what was read of `GET /bans`, the format shown and the
+//! search.
 
 use super::{Field, Lobby, Screen};
 use crate::bans::{self, Mark, Page};

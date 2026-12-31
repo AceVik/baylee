@@ -1,5 +1,5 @@
 //! Restarting into an update, and coming back to where the player was
-//! (`docs/client.md` §"Restarting into an update";
+//! (`docs/client/restart.md` §"Restarting into an update";
 //! `baylee_client_core::resume` holds the file and the rules).
 //!
 //! **Leaving** ([`restart_on_request`]): "Restart now" writes where the

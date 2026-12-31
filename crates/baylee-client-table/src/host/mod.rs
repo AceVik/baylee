@@ -335,9 +335,9 @@ pub(crate) fn wear_the_decks_printings(
 /// one zone along: anything about a card *in hand* — which is most of what a
 /// click does — needs that card in hand, and a singleton in a ninety-card
 /// deck is not something a game reaches on request. It is what makes AZ's own
-/// acceptance criterion performable at all (`docs/client.md` §"Which way to
-/// cast it is asked before anything is tapped"): Reveillark and six open
-/// Plains are two variables and no duel played into position.
+/// acceptance criterion performable at all (`docs/client/casting.md` §"Which
+/// way to cast it is asked before anything is tapped"): Reveillark and six
+/// open Plains are two variables and no duel played into position.
 ///
 /// The dealing itself is `baylee_cards::decks::deal_named`, which takes the
 /// spec as an argument and reads no environment — the gateway deals the same

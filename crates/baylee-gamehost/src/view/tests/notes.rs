@@ -1,5 +1,6 @@
-//! What a question's note may name (`decision_note`, `docs/protocol.md`
-//! §"What a question is about"): only a card the asked seat is shown.
+//! What a question's note may name (`decision_note`,
+//! `docs/protocol/decisions.md` §"What a question is about"): only a
+//! card the asked seat is shown.
 
 use super::*;
 use baylee_core::ids::SeatSet;

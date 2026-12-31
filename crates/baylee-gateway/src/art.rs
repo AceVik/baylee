@@ -22,10 +22,10 @@
 //! client still learns a printing only when the rules say it may — it just
 //! finds the picture already local when it does.
 //!
-//! `docs/legal.md` §3 is the other half of the design: caching card images is
-//! encouraged, Scryfall's image hosts have no rate limit and this gateway keeps
-//! to ten requests a second anyway, and no image is ever committed to the repo.
-//! The limiter below is the whole gateway's, shared by
+//! `docs/legal/images.md` §3 is the other half of the design: caching card
+//! images is encouraged, Scryfall's image hosts have no rate limit and this
+//! gateway keeps to ten requests a second anyway, and no image is ever
+//! committed to the repo. The limiter below is the whole gateway's, shared by
 //! the warming task and by live requests, so the cap holds however many games
 //! are running.
 //!
@@ -63,9 +63,9 @@ const BACKS_ORIGIN: &str = "https://backs.scryfall.io";
 
 /// The smallest gap between two requests leaving for Scryfall.
 ///
-/// Ten requests a second, our own courtesy: `docs/legal.md` §3 has that limit on
-/// Scryfall's API, and none on the image hosts asked here. One gateway holds one
-/// of these, so the cap is the gateway's and not each game's.
+/// Ten requests a second, our own courtesy: `docs/legal/images.md` §3 has that
+/// limit on Scryfall's API, and none on the image hosts asked here. One gateway
+/// holds one of these, so the cap is the gateway's and not each game's.
 const MIN_GAP: Duration = Duration::from_millis(100);
 
 /// How long a client may consider a fetched image fresh.
@@ -93,7 +93,8 @@ const OUTBOUND_WINDOW: Duration = Duration::from_secs(60);
 /// instead of a request to the origin, so a caller cannot use this route to
 /// probe or to fetch something the client would never ask for. The client's
 /// own list is `baylee_client_core::images::ArtSize`, which the gateway cannot
-/// see; `docs/protocol.md` §"Card art" is where the two are held to agree.
+/// see; `docs/protocol/catalog.md` §"Card art (GET /art/…)" is where the two
+/// are held to agree.
 const SIZES: [&str; 3] = ["small", "normal", "art_crop"];
 
 /// The faces, likewise — plus the shelf the card back stands on.
@@ -101,9 +102,9 @@ const SIZES: [&str; 3] = ["small", "normal", "art_crop"];
 /// `backs` is not a face and is in this list because the middle segment of
 /// the route has to say *something*: the client's
 /// `baylee_client_core::images::BACKS_SEGMENT` is the other half of that, and
-/// `docs/protocol.md` §"Card art" is where the two are held to agree. It is
-/// not `back`, which is the second side of a double-faced printing and comes
-/// off the ordinary shelf.
+/// `docs/protocol/catalog.md` §"Card art (GET /art/…)" is where the two are
+/// held to agree. It is not `back`, which is the second side of a
+/// double-faced printing and comes off the ordinary shelf.
 const FACES: [&str; 3] = ["front", "back", BACKS_FACE];
 
 /// The middle segment that names the card back's shelf.
@@ -288,9 +289,10 @@ impl ArtCache {
 /// Its own function so a test can read it. It is the same string
 /// `baylee_client_core::images::image_url` builds — the client asks the gateway
 /// for it and the gateway asks the origin — and the two live in crates that
-/// cannot see each other, so `docs/protocol.md` §"Card art" is the contract and
-/// each side tests its half against what is written there. Written inline the
-/// first time, it lost the `.jpg` and would have 404ed every image.
+/// cannot see each other, so `docs/protocol/catalog.md` §"Card art (GET
+/// /art/…)" is the contract and each side tests its half against what is
+/// written there. Written inline the first time, it lost the `.jpg` and would
+/// have 404ed every image.
 fn origin_url(size: &str, face: &str, id: &str) -> String {
     let (a, b) = (&id[..1], &id[1..2]);
     // The back's shelf has no face segment in it, which is the whole reason
@@ -433,7 +435,8 @@ mod tests {
         let id = "e3285e6b-3e79-4d7c-bf96-d920f973b0d1";
         // Spelled out rather than computed, because computing it here from the
         // same expression the code uses would agree with it however wrong both
-        // were. This is the shape in `docs/protocol.md` §"Card art", by hand.
+        // were. This is the shape in `docs/protocol/catalog.md` §"Card art
+        // (GET /art/…)", by hand.
         assert_eq!(
             origin_url("small", "front", id),
             "https://cards.scryfall.io/small/front/e/3/e3285e6b-3e79-4d7c-bf96-d920f973b0d1.jpg"
@@ -504,7 +507,8 @@ mod tests {
     }
 
     /// The limiter is the gateway's, not each game's, or four tables starting
-    /// at once would leave at four times the rate `docs/legal.md` §3 allows.
+    /// at once would leave at four times the rate `docs/legal/images.md` §3
+    /// allows.
     #[tokio::test]
     async fn requests_leave_no_faster_than_the_rate_limit() {
         let cache = ArtCache::new(None);

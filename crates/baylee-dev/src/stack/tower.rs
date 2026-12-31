@@ -1,6 +1,6 @@
 //! The Tower authority for the local stack: a cohort published for the staged
 //! Tower engine, and `baylee-tower-service` serving it
-//! (`docs/tower-operations.md`).
+//! (`docs/play/tower-operations.md`).
 #![forbid(unsafe_code)]
 
 use super::{
@@ -21,7 +21,8 @@ use std::{
 pub(super) const PORT: u16 = 28795;
 pub(super) const DATABASE: &str = "baylee_tower";
 const SCHEMA: &str = "tower_dev";
-/// A verified game's record may be this large (`docs/tower-operations.md`).
+/// A verified game's record may be this large
+/// (`docs/play/tower-operations.md`).
 const RECORD_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The authority's six credentials, made per start and kept in memory.

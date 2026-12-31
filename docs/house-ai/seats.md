@@ -46,7 +46,8 @@ range it can target a distant emperor even while both generals guard
 that emperor against attacks. While both
 flanks are closed, the emperor can tap an idle creature and deploy it to
 a general. Once a neighbouring enemy comes into reach the emperor keeps
-creatures for defence. The decision uses the [public ring](../emperor.md).
+creatures for defence. The decision uses the [public
+ring](../play/emperor.md).
 
 ## Original Tower supplies
 
@@ -220,7 +221,7 @@ first socket, so that is where a chair stops playing with the no-identifier
 derivation and starts playing with its own. The offline harness seats the
 agents it was handed exactly as they were built; a fixture that wants its
 chairs to differ says so with `with_seed`.
-See [the coverage TODO ledger](../ai-coverage-todo.md) for concrete tests to add as
+See [the coverage TODO ledger](../ai/ai-coverage-todo.md) for concrete tests to add as
 new rules and complete deck families become available. Unsupported cards are
 not counted as successful end-to-end coverage.
 
@@ -234,11 +235,11 @@ the same inputs from what a player at the table can see.
 
 - **The decision context.** The table sends the asked seat a
   `DecisionNote` beside its question (`ChoiceRequest.context`,
-  `docs/protocol.md` §"What a question is about"): which printed ability or
-  mode asks, how far a resolving ability has run, the cast route, the X,
-  the second instance of "target" and what the first chose, a clone's
-  copy question. `baylee_ai::noted::Noted` rebuilds the context from the
-  card registry. What the registry cannot give back (an ability a
+  `docs/protocol/decisions.md` §"What a question is about"): which printed
+  ability or mode asks, how far a resolving ability has run, the cast
+  route, the X, the second instance of "target" and what the first chose, a
+  clone's copy question. `baylee_ai::noted::Noted` rebuilds the context
+  from the card registry. What the registry cannot give back (an ability a
   continuous effect grants, a reflexive trigger's body, a resolution's
   spliced operations) stays empty, as the in-process house leaves an
   ability it cannot read.
@@ -259,8 +260,8 @@ beside the answer the table's own chair gave.
 The test also substitutes a hostile note for the table's (a
 card or token the registry does not hold, every index past its list, the
 largest X, first targets that name nothing) without panicking: a note is
-read within bounds (`Noted`, `docs/protocol.md` §"What a question is
-about").
+read within bounds (`Noted`, `docs/protocol/decisions.md` §"What a question
+is about").
 `tests/question_note.rs` holds the note to its rule over two duels and a
 game of two teams: told to the asked seat alone, read back off the wire as
 built, and naming no card outside the zones the seat sees. The view's own

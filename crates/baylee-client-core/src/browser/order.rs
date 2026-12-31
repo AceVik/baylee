@@ -9,7 +9,8 @@ use std::collections::HashMap;
 ///
 /// Every one of these reads a field the view already projects, so none of it
 /// is a rules decision — arithmetic on projected numbers, which is the line
-/// `docs/proposals/design.md` §6 draws around what the client may compute for itself.
+/// `docs/history/2026-12-30-proposals/design.md` §6 draws around what the client may
+/// compute for itself.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum SortKey {
     /// The zone's own order, which is the order the cards are in.

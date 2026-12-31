@@ -146,7 +146,7 @@ pub struct ReportDesk {
     pub(crate) redraws: u64,
     /// Ctrl/Cmd+Enter in the text, or Enter on the confirmation: the
     /// form's Send or the confirmation's, on the next run of
-    /// [`send_by_key`] (`KEYBOARD.md` W9).
+    /// [`send_by_key`] (`docs/client/report.md`).
     send_by_key: Option<form::DeskPress>,
     /// Whether the form was opened over a table: `#` offers that seat's
     /// view, never the pool.
@@ -952,7 +952,7 @@ fn ask_to_send(
     }
 }
 
-/// The keyboard's Send (`KEYBOARD.md` W9 step 3): what [`form::typing`]
+/// The keyboard's Send (`docs/client/report.md`): what [`form::typing`]
 /// asked for, through the same two doors the buttons take.
 fn send_by_key(
     mut desk: ResMut<ReportDesk>,

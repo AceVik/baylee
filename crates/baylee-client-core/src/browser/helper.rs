@@ -1,5 +1,5 @@
 //! The assistant beside the list: words into a filter, and a question about
-//! the cards (`docs/client.md` §"The zone dialog").
+//! the cards (`docs/client/zones.md` §"The zone dialog").
 //!
 //! It holds what the player wrote, what is out and what came back. It sends
 //! nothing: the client crate carries an ask to Central and brings its answer

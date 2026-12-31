@@ -713,10 +713,10 @@ fn a_download_shared_by_several_connections_ends_on_one() {
 }
 
 /// Not a check: serves a release of a real one's size for ten minutes, for a
-/// client whose frames are measured while it downloads (`docs/client.md`
-/// §"Updating", `BAYLEE_UPDATE_INTO`). Says where, and the key to trust. The
-/// package joins the release after half a minute, so a client started at once
-/// finds it a minute later, at a table by then.
+/// client whose frames are measured while it downloads
+/// (`docs/client/update.md` §"Updating", `BAYLEE_UPDATE_INTO`). Says where,
+/// and the key to trust. The package joins the release after half a minute,
+/// so a client started at once finds it a minute later, at a table by then.
 #[test]
 #[ignore = "serves a client under measurement"]
 fn serves_a_release_of_real_size_to_a_client() {

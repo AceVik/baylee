@@ -152,8 +152,8 @@ impl Push {
 impl Line {
     /// A push socket that went no longer speaks for Central: what it said of
     /// presence is forgotten, and until the next one has spoken a game
-    /// gateway's word of a friend stands again (`docs/client.md` §"The contact
-    /// status").
+    /// gateway's word of a friend stands again (`docs/client/contacts.md`
+    /// §"The contact status").
     fn forget_seen(&self) {
         if let Ok(mut seen) = self.seen.lock()
             && *seen != Seen::default()
@@ -243,8 +243,8 @@ impl Redial {
     }
 }
 
-/// What Central's push socket last said of presence (`docs/client.md`
-/// §"The contact status").
+/// What Central's push socket last said of presence
+/// (`docs/client/contacts.md` §"The contact status").
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Seen {
     /// The caller's accepted Central friends that are shown, by public tag,
@@ -298,12 +298,12 @@ struct CentralWsPush {
 }
 
 /// What a `ready`, `presence` or `table` frame changes of what the socket
-/// said (`docs/client.md` §"The contact status"); any other event changes
-/// nothing of it. `ready` says whether Central takes a table with a report; a
-/// `presence` frame replaces the friends shown and the choice, and forgets
-/// the tables of friends it no longer lists; a `table` frame sets or clears
-/// one friend's table, keeping one only within Central's bounds. A tag not
-/// yet held is taken only while fewer than [`MAX_TABLES`] are: the frame
+/// said (`docs/client/contacts.md` §"The contact status"); any other event
+/// changes nothing of it. `ready` says whether Central takes a table with a
+/// report; a `presence` frame replaces the friends shown and the choice, and
+/// forgets the tables of friends it no longer lists; a `table` frame sets or
+/// clears one friend's table, keeping one only within Central's bounds. A tag
+/// not yet held is taken only while fewer than [`MAX_TABLES`] are: the frame
 /// comes before the `presence` frame that lists the friend, so it cannot wait
 /// for that list.
 fn take_frame(held: &mut Seen, parsed: CentralWsPush) {

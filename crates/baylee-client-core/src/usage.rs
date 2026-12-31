@@ -1,4 +1,4 @@
-//! The anonymous offline count (`docs/feedback.md` §"Offline now",
+//! The anonymous offline count (`docs/feedback/service.md` §"Offline now",
 //! `docs/privacy.md`): while a game this client hosts itself runs, and the
 //! player has left "Send anonymous usage count" on, it tells the feedback
 //! service once a [`BEAT_SECS`] that the game is still going.

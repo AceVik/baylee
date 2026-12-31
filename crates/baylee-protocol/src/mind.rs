@@ -7,8 +7,8 @@
 //! keeps a secret out of the record: every field is a short word in the
 //! characters a model id is written in, so an address (`://`), a key
 //! ([`shaped_like_a_key`]) and a prompt (a sentence has spaces) are each
-//! refused rather than written down. `docs/protocol.md` §"Who answers a
-//! seat, as it says".
+//! refused rather than written down. `docs/protocol/seats.md` §"Who
+//! answers a seat, as it says".
 
 use crate::v1::{SeatMind, seat_mind::Kind};
 

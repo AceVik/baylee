@@ -59,9 +59,9 @@ pub(crate) struct PrintingTally {
 ///
 /// Absolute numbers rather than a fraction of whatever happened to be on
 /// disk, because every run is meant to have the same payloads: the cache is
-/// not tracked (it is somebody else's card data, `docs/legal.md` §3), so CI
-/// restores it and `codegen` fetches what is missing, and a checkout that
-/// ran neither has no honest reason to compare fewer cards. Each is the
+/// not tracked (it is somebody else's card data, `docs/legal/images.md` §3),
+/// so CI restores it and `codegen` fetches what is missing, and a checkout
+/// that ran neither has no honest reason to compare fewer cards. Each is the
 /// measured number with slack for cards leaving the pool.
 /// The shape is `baylee_cards::lints`' own — "the sweep is not reaching the
 /// pool" — and it exists for the same reason: a checker that silently stops
@@ -481,13 +481,13 @@ pub(crate) fn check_printing_floors(tally: &PrintingTally, problems: &mut usize)
 /// printing quietly sat inside a card name.
 ///
 /// Both deck dialects are read: the `[deck:…]` sections of the house decks,
-/// and Baylee text (`docs/deck-format.md`), whose `CMD:`/`SB:`/`MB:` prefix
-/// names a row's zone and whose commander is a row like any other — the form
-/// `data/decks/precon/` is written in. The last two lines are the verdicts the
-/// precon status holds a deck to: offered to players (`precons::offer_verdict`:
-/// every card in the pool, `Implemented` or `Generated`) and playable in
-/// training (`precons::verdict`: every card in the pool, `Implemented`, and
-/// named in the engine's test code).
+/// and Baylee text (`docs/play/deck-format.md`), whose `CMD:`/`SB:`/`MB:`
+/// prefix names a row's zone and whose commander is a row like any other — the
+/// form `data/decks/precon/` is written in. The last two lines are the verdicts
+/// the precon status holds a deck to: offered to players
+/// (`precons::offer_verdict`: every card in the pool, `Implemented` or
+/// `Generated`) and playable in training (`precons::verdict`: every card in the
+/// pool, `Implemented`, and named in the engine's test code).
 /// With `--verbose` it also says how and where a test names each working
 /// card of the deck.
 #[allow(clippy::too_many_lines)] // one pass over the rows owns every tally it reports

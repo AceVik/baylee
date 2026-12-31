@@ -1,6 +1,7 @@
-// The service's `/ui/api` routes (docs/feedback.md §"The web UI"). Every
-// request is same-origin and carries the session cookie; every change also
-// carries `X-Baylee-CSRF: 1`, which a form on another site cannot send.
+// The service's `/ui/api` routes (docs/feedback/moderation.md §"The web
+// UI"). Every request is same-origin and carries the session cookie; every
+// change also carries `X-Baylee-CSRF: 1`, which a form on another site
+// cannot send.
 
 export const KINDS = ["bug", "improvement", "feedback", "crash", "other", "chat"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -219,7 +220,8 @@ export interface Me {
   gateway_admin?: boolean;
 }
 
-/** How many since three moments (`docs/protocol.md` §"The admin console"). */
+/** How many since three moments (`docs/protocol/administration.md` §"The
+/** admin console"). */
 export interface Since {
   today_utc: number;
   last_7d: number;
@@ -528,7 +530,8 @@ export interface AccountRow {
   ban?: AccountBan | null;
 }
 
-/** A ban in force on an account (`docs/protocol.md` §"Acting on an account"). */
+/** A ban in force on an account (`docs/protocol/administration.md` §"Acting on
+ * an account"). */
 export interface AccountBan {
   reason: string;
   /** RFC 3339, UTC; null for good. */
@@ -698,7 +701,8 @@ export interface BlockOrder {
   until?: string;
 }
 
-/** Who may seat a hosted profile (docs/protocol.md §"Who may seat which model"). */
+/** Who may seat a hosted profile (docs/protocol/seats.md §"Who may seat which
+/** model"). */
 export const LLM_POLICIES = ["registered", "listed", "nobody"] as const;
 export type LlmPolicy = (typeof LLM_POLICIES)[number];
 
@@ -764,7 +768,8 @@ export interface LlmCaps {
   month_tokens?: number;
 }
 
-/** What the gateway takes to write a profile (docs/protocol.md §"Hosted language-model seats"). */
+/** What the gateway takes to write a profile (docs/protocol/seats.md §"Hosted language-model
+ * seats"). */
 export interface LlmDefinition {
   label: string;
   vendor: string;
@@ -774,7 +779,7 @@ export interface LlmDefinition {
   canary?: boolean;
   /**
    * Other API profiles of the same seat agent, one id or a list in the order they take over
-   * (docs/protocol.md §"A fallback profile").
+   * (docs/protocol/seats.md §"A fallback profile").
    */
   fallback?: string | string[];
   profile: Record<string, unknown>;

@@ -1,7 +1,7 @@
-//! The Tower Echoes authority (`docs/tower-operations.md` §"Production on one
-//! server") on a server whose `baylee-tower` unit is installed: built with
-//! the release and switched right after the gateway it serves, inside the
-//! same window, while no game starts.
+//! The Tower Echoes authority (`docs/play/tower-operations.md` §"Production
+//! on one server") on a server whose `baylee-tower` unit is installed: built
+//! with the release and switched right after the gateway it serves, inside
+//! the same window, while no game starts.
 //!
 //! The new binaries go in beside the running ones (`.next`) and the new
 //! service checks the configuration it will read. Then the service stops,

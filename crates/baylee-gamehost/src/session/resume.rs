@@ -1,5 +1,5 @@
 //! A recorded game picked up again where its record ends: the client's own
-//! table after the client restarted (an update, `docs/client.md`
+//! table after the client restarted (an update, `docs/client/restart.md`
 //! §"Restarting into an update").
 //!
 //! [`replay`](crate::record::replay) builds a bare engine; a table needs the
@@ -9,9 +9,9 @@
 //! minus the recorder, which is handed the record's position at the end so
 //! it goes on writing where the record stops. A hosted game is resumed the
 //! same way after its server restarted
-//! (`docs/proposals/games-survive-restarts.md`), so what the table says
-//! beside the inputs is made again too: chair changes, lost and returned
-//! connections, hand sharing, and where the log had been sent.
+//! (`docs/history/2026-12-30-proposals/games-survive-restarts.md`), so what
+//! the table says beside the inputs is made again too: chair changes, lost
+//! and returned connections, hand sharing, and where the log had been sent.
 
 use super::{Session, clock_answer};
 use crate::record::{self, ChairChange, ConnectionChange, Line, Recorder, ReplayError, Source};
@@ -21,10 +21,11 @@ use baylee_view::HouseAnswer;
 
 impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry> Session<D, R> {
     /// [`Self::resume_with_detection`] for a hosted game whose server
-    /// restarted (`docs/proposals/games-survive-restarts.md`): only a record
-    /// that names `identity`, the artifact resuming it, as the one that
-    /// played it. A game never moves onto another build, where a rules fix
-    /// could make the same inputs a different game.
+    /// restarted
+    /// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`): only
+    /// a record that names `identity`, the artifact resuming it, as the one
+    /// that played it. A game never moves onto another build, where a rules
+    /// fix could make the same inputs a different game.
     ///
     /// # Errors
     /// [`ReplayError::Unbuildable`] for a record another artifact played or

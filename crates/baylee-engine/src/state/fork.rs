@@ -146,7 +146,8 @@ impl GameState {
             // prior they still hold the names and faces of the other
             // decks' cards: caches no rule iterates or orders by, read only
             // through a card or a name the fork itself holds
-            // (`docs/engine-internals.md` §"Forking a simulation").
+            // (`docs/engine-internals/simulation.md` §"Forking a simulation
+            // (training and evaluation)").
             names: _,
             bases: _,
             timestamp: _,

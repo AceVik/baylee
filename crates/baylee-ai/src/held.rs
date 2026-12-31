@@ -1,8 +1,8 @@
 //! Every answer the house gives is held to the question it answers.
 //!
 //! A question states every reason the engine refuses an answer to it
-//! ([`Pending::answer_fault`], `docs/pending-constraints.md`), so an answer
-//! that breaks one is a defect in whichever picker built it, never a
+//! ([`Pending::answer_fault`], `docs/engine/pending-constraints.md`), so an
+//! answer that breaks one is a defect in whichever picker built it, never a
 //! judgement call. The engine refuses it, and then a hosted seat has nothing
 //! taken and waits on its clock, and a self-play game counts a refusal. So
 //! the agent checks its own answer before it gives it.

@@ -18,7 +18,7 @@
 //! combat when the next step is
 //! the attack, and in its own combat when the next step casts a card only
 //! a main phase allows. Anything else stops the plan, and the model is asked, with
-//! the reason in the next message (`docs/llm-protocol.md` §"Plans"): a
+//! the reason in the next message (`docs/protocol/llm-protocol.md` §"Plans"): a
 //! question of another kind, an id or a name the offer does not hold,
 //! another side's spell or ability on the stack, a payment owed, the end
 //! of its turn, a refusal. Nothing of a plan is ever guessed.
@@ -742,7 +742,7 @@ impl Seat {
     }
 
     /// The answer the plan's next step gives this question, or why the
-    /// plan stops here (`docs/llm-protocol.md` §"Plans").
+    /// plan stops here (`docs/protocol/llm-protocol.md` §"Plans").
     fn follow_queue(&mut self, request: &Request) -> Option<(PlayerAction, String)> {
         let queue = self.queue.as_mut()?;
         queue.sent = None;

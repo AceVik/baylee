@@ -1,6 +1,7 @@
-//! The desk's AI-player pieces (`docs/proposals/ai-players.md` §"Joining a
-//! search"): the compact "Human players only" switch, the fill-in countdown,
-//! and the badge of an AI opponent a match found or a result names.
+//! The desk's AI-player pieces
+//! (`docs/history/2026-12-30-proposals/ai-players.md` §"Joining a search"):
+//! the compact "Human players only" switch, the fill-in countdown, and the
+//! badge of an AI opponent a match found or a result names.
 //!
 //! **Nothing jumps.** The countdown's room stands from the search's first
 //! second ([`fill_in_slot`]); [`animate`] writes into it in place, fading it

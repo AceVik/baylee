@@ -1332,9 +1332,10 @@ async fn beat(service: &Service, body: &str) -> u16 {
         .status
 }
 
-/// `POST /client/alive` (`docs/feedback.md` §"Offline now"): a game counts
-/// once however often it beats, is gone a TTL after its last beat, and the
-/// body is the one random field: anything more is refused, not counted.
+/// `POST /client/alive` (`docs/feedback/service.md` §"Offline now"): a
+/// game counts once however often it beats, is gone a TTL after its last
+/// beat, and the body is the one random field: anything more is refused,
+/// not counted.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn offline_games_are_counted_anonymously_and_expire() {
     let service = Service::start("alive", None).await;

@@ -49,7 +49,8 @@ pub fn health(body: &str) -> Option<(u64, u64, String)> {
 }
 
 /// What `/health` says about the running games a restart brings back
-/// (`docs/protocol.md` §"Health"): read only from a gateway that says it all.
+/// (`docs/protocol/connecting.md` §"Is it up? (GET /health)"): read only from
+/// a gateway that says it all.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kept {
     /// Games being played, on any agent.

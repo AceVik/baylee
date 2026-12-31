@@ -1,8 +1,9 @@
-//! The administration's pages and orders from the client (`docs/protocol.md`
-//! §"More of the administration from the client"): who gets in, that every
-//! answer is the one the client's readers and their made-up answers say, and
-//! what each order does. Asked with the client's own questions and orders
-//! (`baylee_client_core::manage`), against a stub Central on loopback.
+//! The administration's pages and orders from the client
+//! (`docs/protocol/orders.md` §"More of the administration from the
+//! client"): who gets in, that every answer is the one the client's readers
+//! and their made-up answers say, and what each order does. Asked with the
+//! client's own questions and orders (`baylee_client_core::manage`), against
+//! a stub Central on loopback.
 
 use crate::common::{self, http, json_field};
 use crate::e2e_manage::{ADMIN, COLLEAGUE, House, NO_GAME, PLAYER, SPECTATOR};

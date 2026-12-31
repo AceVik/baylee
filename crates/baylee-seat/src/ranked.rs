@@ -1,6 +1,7 @@
 //! The ranked runner: an AI account that plays Ranked as a person does
-//! (`docs/llm-seat.md` §"The ranked runner", `docs/proposals/ai-players.md`,
-//! baylee-central `docs/ai-players.md`).
+//! (`docs/llm-seat.md` §"The ranked runner",
+//! `docs/history/2026-12-30-proposals/ai-players.md`, baylee-central
+//! `central:docs/play/ai-players.md`).
 //!
 //! From the outside in:
 //!
@@ -556,13 +557,13 @@ impl Rounds<'_> {
     /// Asks Central's carousel for a match against another AI in each
     /// offered format whose turn has come, the one with the fewest matches
     /// started first ([`fewest_first`]), while a slot is free under
-    /// `max_games` (baylee-central `docs/ai-players.md` §7). A seat is
-    /// played as any match; a refusal says when to ask again: `off` (the
-    /// carousel is off for the account) in ten minutes, `offer` once the
-    /// offers are renewed, `tomorrow` after the next midnight UTC but at
-    /// most an hour, `later` after a jittered wait from 30 s that doubles
-    /// with each one in a row, at most ten minutes. Central decides
-    /// everything else.
+    /// `max_games` (baylee-central `central:docs/play/ai-matches.md` §7).
+    /// A seat is played as any match; a refusal says when to ask again:
+    /// `off` (the carousel is off for the account) in ten minutes, `offer`
+    /// once the offers are renewed, `tomorrow` after the next midnight UTC
+    /// but at most an hour, `later` after a jittered wait from 30 s that
+    /// doubles with each one in a row, at most ten minutes. Central
+    /// decides everything else.
     async fn carousel(&mut self, formats: &[Format], max_games: u8) {
         for format in fewest_first(formats.iter().copied(), &self.started) {
             if self.playing.len() >= usize::from(max_games) {

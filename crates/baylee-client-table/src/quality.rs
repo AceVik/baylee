@@ -5,7 +5,7 @@
 //!
 //! The decisions are client-core's; this module only reads the window and
 //! the settings and hands bevy what they decided. What each knob costs is in
-//! `docs/perf-client.md`.
+//! `docs/client/perf-client.md`.
 //!
 //! # Pacing
 //!
@@ -234,12 +234,12 @@ impl Plugin for QualityPlugin {
         // between two frames and is mostly copying, and the multi-threaded
         // executor spawned a task per extract system every frame — on a
         // duel at rest about a third of the main thread's allocations, and
-        // process CPU 39 % -> 35 % (`docs/perf-baseline.md`, 08.10.2026).
-        // The render schedule itself keeps its own executor: some of its
-        // systems must reach the window on the main thread, which only the
-        // multi-threaded executor arranges (a single-threaded one runs them
-        // on the render thread and AppKit aborts), and a phone needs neither
-        // (`any_thread_may_draw`).
+        // process CPU 39 % -> 35 %
+        // (`docs/dev/perf-baseline.md`, 08.10.2026). The render schedule
+        // itself keeps its own executor: some of its systems must reach the
+        // window on the main thread, which only the multi-threaded executor
+        // arranges (a single-threaded one runs them on the render thread and
+        // AppKit aborts), and a phone needs neither (`any_thread_may_draw`).
         if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
             let one_thread = MOBILE && any_thread_may_draw(render.world_mut());
             if MOBILE {
@@ -282,7 +282,7 @@ fn small_mesh_buffers() -> bevy::render::mesh::allocator::MeshAllocatorSettings 
 /// than a third of that on waking one another, and processor and graphics chip
 /// share one heat budget: a frame took 48 million cycles before and takes 30,
 /// at the same frame rate, and a start or a table's opening no longer
-/// (29.12.2026, `docs/perf-client.md` §"The phone").
+/// (29.12.2026, `docs/client/perf-client.md` §"The phone").
 fn any_thread_may_draw(world: &mut World) -> bool {
     let mut surfaces = IntoSystem::into_system(bevy::render::view::create_surfaces);
     surfaces.initialize(world);

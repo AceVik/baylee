@@ -1,5 +1,5 @@
 //! What the zone dialog and the account say to each other about the assistant
-//! (`docs/client.md` §"The zone dialog").
+//! (`docs/client/zones.md` §"The zone dialog").
 //!
 //! The dialog knows the cards and what the player wrote; the account knows
 //! whether Central can be asked, and carries an ask there. This crate reaches
@@ -147,7 +147,7 @@ impl ZoneHelp {
 
 /// Whether advice may be given at this table: every other seat is played by
 /// the house, and nobody's rank is at stake. The rule is this client's own,
-/// for Central has no eyes on a game (`docs/client.md`
+/// for Central has no eyes on a game (`docs/client/zones.md`
 /// §"The assistant beside the list").
 #[must_use]
 pub fn advice(duel: &Duel) -> bool {

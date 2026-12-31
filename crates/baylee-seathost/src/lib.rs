@@ -1,6 +1,6 @@
 //! A seat agent (`baylee-seathost`): hosted language-model profiles on the
 //! operator's machine, one `baylee-seat` bridge per hosted chair
-//! (`docs/llm-seat.md` §"A hosted seat", `docs/protocol.md` §"Hosted
+//! (`docs/llm-seat.md` §"A hosted seat", `docs/protocol/seats.md` §"Hosted
 //! language-model seats").
 //!
 //! It dials the gateway's `/seathost/ws` as an engine agent dials
@@ -17,15 +17,15 @@
 //! Like every bridge it names no player to the model, only `P1…Pn`.
 //!
 //! A profile may name **fallbacks**, other profiles of this seat agent, one
-//! or a chain in order ([`Definition::fallback`], `docs/protocol.md` §"A
-//! fallback profile"): a game of the profile takes them along (a settings
-//! file each, each fallback's own spend book), and the bridge plays on with
-//! the next of them whenever the model playing is rate limited or fails. A
-//! new game starts on the first available fallback outright while the
-//! profile is not available (at `max_games`, limited, failing, signed out,
-//! being checked or switched off) ([`Host::place`]), taking the fallbacks
-//! after it along; the game then counts as that fallback's, and its chair
-//! keeps the ordered profile's name.
+//! or a chain in order ([`Definition::fallback`], `docs/protocol/seats.md`
+//! §"A fallback profile"): a game of the profile takes them along (a
+//! settings file each, each fallback's own spend book), and the bridge
+//! plays on with the next of them whenever the model playing is rate
+//! limited or fails. A new game starts on the first available fallback
+//! outright while the profile is not available (at `max_games`, limited,
+//! failing, signed out, being checked or switched off) ([`Host::place`]),
+//! taking the fallbacks after it along; the game then counts as that
+//! fallback's, and its chair keeps the ordered profile's name.
 
 #![warn(missing_docs)]
 

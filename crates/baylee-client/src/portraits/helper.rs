@@ -3,8 +3,9 @@
 //! The only AV1 decoder is rav1d (`baylee_avif::Player`), which runs through
 //! a C interface and assembly. A picture is another player's upload served by
 //! Central, so a damaged or hostile bitstream must not be able to take the
-//! client down (`baylee-avif`'s security note; `docs/legal.md` §"The vista
-//! loops as AVIF, and their decoder"). So it is decoded outside the client's
+//! client down (`baylee-avif`'s security note;
+//! `docs/history/2026-11-legal.md` §"The vista loops as AVIF, and their
+//! decoder · 12 November 2026"). So it is decoded outside the client's
 //! process, by this executable started again as `--picture-frames`, and the
 //! client reads back nothing but pixels:
 //!

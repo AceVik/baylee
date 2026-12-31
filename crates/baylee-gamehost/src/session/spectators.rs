@@ -1,5 +1,5 @@
-//! Spectators (`docs/protocol.md` §"Spectators"): the public table, told to
-//! nobody in particular.
+//! Spectators (`docs/protocol/watching.md` §"Spectators (protocol 26)"):
+//! the public table, told to nobody in particular.
 //!
 //! Every spectator of a game is shown the same thing, so the host keeps one
 //! cursor and one print table for all of them and the engine sends one
@@ -34,7 +34,7 @@ pub(crate) struct Gallery {
 }
 
 /// What the watchers nobody is told of were sent while no spectator is there
-/// (`docs/protocol.md` §"Watching as an administrator").
+/// (`docs/protocol/watching.md` §"Watching as an administrator").
 ///
 /// It is a stream beside the spectators' and not a part of it: what a
 /// spectator is told later, and what the record says of the log, are then what
@@ -248,7 +248,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
 
     /// What an administrator who follows the game unseen is shown beside the
     /// public table, or `None` when it says nothing `sent` did not say
-    /// (`docs/protocol.md` §"What the administrator sees").
+    /// (`docs/protocol/watching.md` §"What the administrator sees").
     ///
     /// The one place hidden cards, including roles, leave for a watcher. It
     /// reads the game and changes nothing of it, which `&self` says: no cursor,

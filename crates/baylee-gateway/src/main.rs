@@ -302,9 +302,9 @@ async fn open_database(
     tracing::info!(url = %baylee_db::redacted(&url), pool, "database ready");
 
     // The precons this build plays, offered beside the house decks
-    // (`docs/precons.md` §"House decks"). Not fatal, as the import below is
-    // not: a sync that fails leaves the offer as the last one left it, and
-    // every account and deck is still there to serve.
+    // (`docs/play/precons.md` §"House decks"). Not fatal, as the import
+    // below is not: a sync that fails leaves the offer as the last one left
+    // it, and every account and deck is still there to serve.
     match baylee_db::precons::sync(&db, baylee_db::precons::OFFERED).await {
         Ok(done) if done.unchanged => {
             tracing::info!(offered = done.offered, "precons unchanged");
@@ -490,8 +490,9 @@ struct ErrorBody {
     /// that sat a deck down, and only to the player whose deck it is.
     #[serde(skip_serializing_if = "Option::is_none")]
     refused: Option<Box<baylee_cardtext::DeckRefusal>>,
-    /// Why, for a client to say in its own words (`docs/protocol.md`
-    /// §"Refusals"): only on a refusal that has a stable reason.
+    /// Why, for a client to say in its own words
+    /// (`docs/protocol/connecting.md` §"Refusals"): only on a refusal
+    /// that has a stable reason.
     #[serde(skip_serializing_if = "Option::is_none")]
     refusal: Option<Box<WireRefusal>>,
 }

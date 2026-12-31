@@ -89,7 +89,7 @@ Reduced motion produces a stable still. Narrow screens omit foreground props
 that would collide with controls; the logo retains Baylee's identity.
 
 The arrival curtain retains and waits for all login art before revealing the
-screen. The legal footer blends into the scene through translucent blue mist and remains visible while the form body scrolls. See `docs/legal.md` §10 for the
+screen. The legal footer blends into the scene through translucent blue mist and remains visible while the form body scrolls. See `docs/legal/media.md` §"Identity and artwork" for the
 source-checked asset audit. Original project materials are distributed under
 AGPL-3.0-only, to the extent rights apply; existing font notices remain intact.
 

@@ -51,9 +51,9 @@ fn corner_sdf(uv: vec2<f32>) -> f32 {
 
 // ---- the print fills the card
 //
-// Nothing this client *paints* on the print (#274, `docs/legal.md` §3).
-// Scryfall's terms ask that a card image is not covered, cropped, tinted or
-// stamped, and the artist's name and the copyright line run along the
+// Nothing this client *paints* on the print (#274, `docs/legal/images.md`
+// §3). Scryfall's terms ask that a card image is not covered, cropped, tinted
+// or stamped, and the artist's name and the copyright line run along the
 // print's bottom edge. #274 drew a frame round the print for everything this
 // client says about a card; the owner did not want the frame (#298), so the
 // print fills the quad again, 1 × 1/`CARD_ASPECT` card widths, and what the
@@ -853,8 +853,8 @@ fn sd_round_box(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {
 // argument for replacing them is not that they were bad: it is that a player
 // arriving at this table has already learned Magic's own ability icons
 // somewhere else, and no drawing of ours can be the picture they already
-// know. `docs/legal.md` §2a is where the licence and the trademark that come
-// with that are kept apart.
+// know. `docs/legal/symbols.md` §2a is where the licence and the trademark
+// that come with that are kept apart.
 //
 // Cell coordinates still run -0.5..0.5 with **y downward**, the way the
 // card's UV does, and the sampler clamps inside the cell so a mark can never

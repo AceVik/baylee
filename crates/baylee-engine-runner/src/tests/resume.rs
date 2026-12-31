@@ -1,5 +1,5 @@
 //! A game picked up again after its server restarted (`GameSetup.resume_record`,
-//! `docs/proposals/games-survive-restarts.md`).
+//! `docs/history/2026-12-30-proposals/games-survive-restarts.md`).
 
 use super::record::{flush, pieces, play_a_little, unpacked};
 use super::*;

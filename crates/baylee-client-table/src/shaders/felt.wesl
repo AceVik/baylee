@@ -880,7 +880,7 @@ fn glass_at(
     let glass = vec3<f32>(0.035, 0.052, 0.06) * sheen;
     let stone = stone_at(field.silt);
     // Most of the table is away from the channels, and there the slab is its
-    // polished top and nothing else (`docs/perf-client.md`).
+    // polished top and nothing else (`docs/client/perf-client.md`).
     if (field.cut >= CUT_SPILL) {
         return stone + glass;
     }

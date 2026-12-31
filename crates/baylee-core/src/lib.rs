@@ -3,7 +3,8 @@
 //! - [`ids`]: typed integer handles (no strings in rules code)
 //! - [`color`]: colors and color sets
 //! - [`types`]: card types, supertypes, subtype identifiers
-//! - [`mana`]: mana symbols, costs, pools (see `docs/mana-notation.md`)
+//! - [`mana`]: mana symbols, costs, pools (see
+//!   `docs/engine/mana-notation.md`)
 //! - [`preset`]: reproducible game start definitions incl. the print table
 //! - [`deckrow`], [`deckdigest`], [`deckdiff`]: a deck list's rows, what a
 //!   lobby says about a deck, and what changed between two versions of one
@@ -71,7 +72,7 @@ pub mod types;
 pub mod wire;
 
 /// Parses a mana cost literal **at compile time**; invalid literals are
-/// compile errors. See `docs/mana-notation.md`.
+/// compile errors. See `docs/engine/mana-notation.md`.
 ///
 /// ```
 /// let cost = baylee_core::mana!("{2}{W/U}{W/P}");

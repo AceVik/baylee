@@ -26,7 +26,7 @@
 //!   spend book that holds its caps across games (`docs/llm-seat.md`);
 //! - [`reports`] and [`lookup`]: the rules or engine errors a language
 //!   model reports, and the card text it may read before it answers
-//!   (`docs/llm-protocol.md` §"Reports and lookups");
+//!   (`docs/protocol/llm-protocol.md` §"Reports and lookups");
 //! - [`ranked`]: an AI account that plays Ranked through Baylee Central,
 //!   as a person's native client does (`docs/llm-seat.md` §"The ranked
 //!   runner").

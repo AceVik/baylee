@@ -1,5 +1,5 @@
 //! The update card: in the lobby's corner, the restart offer at a table,
-//! and the table menu's line (`docs/client.md` §"Updating").
+//! and the table menu's line (`docs/client/update.md` §"Updating").
 //!
 //! One card on the shell's kit for every state the updater can be in. It
 //! names the version in its title, beside a mark in the accent, and says

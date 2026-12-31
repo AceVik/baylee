@@ -560,9 +560,10 @@ fn parsed(lines: &[&str]) -> Result<usize, String> {
 }
 
 /// How many copies a deck holds is a format's question and not a reason to
-/// refuse a save (`docs/banlists-and-formats.md`): the check counts them per
-/// card, over every row and printing, and says so (`GET /decks`, a table's
-/// list). What a list refuses here is what a game could not be built from.
+/// refuse a save (`docs/play/banlists-and-formats.md`): the check counts
+/// them per card, over every row and printing, and says so (`GET /decks`, a
+/// table's list). What a list refuses here is what a game could not be built
+/// from.
 #[test]
 fn a_save_is_not_refused_for_how_many_copies_it_holds() {
     assert_eq!(parsed(&["5 Lightning Bolt"]), Ok(1));
