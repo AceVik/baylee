@@ -1139,6 +1139,48 @@ pub fn token_names(e: &Engine<RegistryLookup>, seat: PlayerId) -> Vec<String> {
         .collect()
 }
 
+/// Give the second graveyard target a visible replacement choice in Freeform.
+/// Its owner already chose to leave it there at the last state-based check.
+pub fn graveyard_commander(e: &mut Engine<RegistryLookup>, card: CardIndex) -> ObjectId {
+    let object = into_graveyard(e, P0, card);
+    let answered = e.state().object(object).unwrap().timestamp;
+    e.dev_state_mut(P0).unwrap().commanders[0].push(baylee_engine::state::Commander {
+        object,
+        casts: 0,
+        answered,
+    });
+    e.refresh_offer();
+    object
+}
+
+/// CR 903.9b asks about the second target before either card returns.
+#[track_caller]
+pub fn return_pair(
+    e: &mut Engine<RegistryLookup>,
+    first: ObjectId,
+    second: ObjectId,
+    before: Zone,
+) {
+    use baylee_engine::choice::YesNoPrompt;
+    aim(e, &[first], &[]);
+    aim(e, &[second], &[]);
+    pass_until(e, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    assert!(matches!(
+        e.pending(),
+        Pending::YesNo {
+            player: P0,
+            prompt: YesNoPrompt::CommanderReplace { card, to_library: false },
+            ..
+        } if *card == second
+    ));
+    assert_eq!(zone_of(e, first), before);
+    assert_eq!(zone_of(e, second), Zone::Graveyard);
+    yes_no(e, false);
+    settle(e);
+    assert_eq!(zone_of(e, first), Zone::Hand);
+    assert_eq!(zone_of(e, second), Zone::Hand);
+}
+
 /// Peregrin Took adds one Food to the whole creation event (CR 614.1a).
 pub fn foods(e: &Engine<RegistryLookup>, seat: PlayerId) -> usize {
     token_names(e, seat)

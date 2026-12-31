@@ -8,6 +8,42 @@ fn illusionary_terrain() -> CardIndex {
     card_index("17ae63fa-fd63-45e6-81c1-bf30851bf77c")
 }
 
+#[test]
+fn choose_two_basic_land_types_in_order() {
+    use baylee_core::preset::RULES_REVISION;
+    use legends_kit::{self as lk, P0};
+    use subtypes::land::{FOREST, ISLAND};
+    let card = illusionary_terrain();
+    for (revision, destination) in [(8, FOREST), (RULES_REVISION, ISLAND)] {
+        let mut e = lk::game_at(revision, SEED, &[forest()], &[], &[card], &[]);
+        let land = lk::obj(&e, P0, forest());
+        lk::float(&mut e, P0, &[(ManaColor::Blue, 2)]);
+        cast_with_floating(&mut e, P0, card);
+        pass_until(&mut e, |e| {
+            matches!(e.pending(), Pending::ChooseSubtype { .. })
+        });
+        e.apply(P0, PlayerAction::ChooseSubtype(FOREST)).unwrap();
+        let Pending::ChooseSubtype { options, .. } = e.pending() else {
+            panic!("expected the destination type");
+        };
+        assert_eq!(options.contains(&FOREST), revision == 8);
+        if revision >= 9 {
+            assert!(e.apply(P0, PlayerAction::ChooseSubtype(FOREST)).is_err());
+        }
+        e.apply(P0, PlayerAction::ChooseSubtype(destination))
+            .unwrap();
+        lk::settle(&mut e);
+        assert!(
+            e.state()
+                .object(land)
+                .unwrap()
+                .characteristics()
+                .subtypes
+                .contains(destination)
+        );
+    }
+}
+
 /// `Illusionary Terrain` ({U}{U}, Enchantment):
 /// As it enters, choose two basic land types; basic lands of the first chosen
 /// type are the second chosen type (across both players), while nonbasic
@@ -41,7 +77,7 @@ fn illusionary_terrain_turns_basic_lands_of_first_type_into_second_on_both_sides
         panic!("expected second basic land type prompt, got {pending:?}")
     };
     assert_eq!(*player, p0);
-    assert_eq!(options.len(), 5);
+    assert!(options.contains(&subtypes::land::FOREST));
     engine
         .apply(p0, PlayerAction::ChooseSubtype(subtypes::land::FOREST))
         .unwrap();

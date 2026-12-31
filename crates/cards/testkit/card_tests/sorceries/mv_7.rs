@@ -13,6 +13,7 @@ mod emeria_s_call;
 mod face_yourself;
 mod flesh;
 mod kamahl_s_sledge;
+mod multiversal_incursion;
 mod return_of_the_nightstalkers;
 mod roar_of_the_wurm;
 mod sea_gate_restoration;

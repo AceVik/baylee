@@ -867,17 +867,15 @@ pub(super) fn exec_for_each_remembered(
         // COMPAT(rules_revision 9): a separate creation for each exiled card.
         if state.rules_revision >= 9
             && steps.len() > 1
-            && super::tokens::copy_iteration(
-                state,
-                res,
-                effects,
-                steps.iter().filter_map(|step| match step {
-                    super::wave3_ops::RepeatStep::Remembered(rem) => Some(rem.reference),
-                    _ => None,
-                }),
-            )
+            && let Some(copies) = super::tokens::copy_iteration(effects)
         {
-            return None;
+            let originals = steps.iter().filter_map(|step| match step {
+                super::wave3_ops::RepeatStep::Remembered(rem) => {
+                    Some((rem.reference, rem.lki.controller))
+                }
+                _ => None,
+            });
+            return copies.create(state, res, originals);
         }
         steps.reverse();
         res.subject

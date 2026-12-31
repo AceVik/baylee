@@ -962,6 +962,15 @@ Peregrin Took once. Mulch reveals all four cards before moving any.
 Clear the Land puts all players' lands onto the battlefield together.
 Void Stalker shuffles once per owner, after both creatures move.
 
+Each player creating copies uses the replacements in effect before
+any copy enters. This includes attacking copies and copies that leave
+at the end of combat or at the next end step. A pair of cards returning
+to hand stays in the graveyard through the commander choices. Sphere
+of Annihilation identifies the permanents and graveyard cards first,
+then exiles them together with the Sphere.
+Illusionary Terrain offers four remaining land types after the first
+choice. Earlier games offered all five twice.
+
 Lord of Tresserhorn and Lotus Field take two sacrifices together.
 Each player chooses in turn before any sacrifice for Bellowing Mauler,
 Braids, Arisen Nightmare, Fandaniel, Telophoroi Ascian, Plaguecrafter

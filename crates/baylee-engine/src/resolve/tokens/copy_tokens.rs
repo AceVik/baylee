@@ -33,6 +33,42 @@ pub struct TokenCopySpec {
     pub cleanup: CopyCleanup,
 }
 
+impl TokenCopySpec {
+    pub(super) fn create_group(
+        self,
+        state: &mut GameState,
+        res: &mut Resolution,
+        copies: impl IntoIterator<Item = (DamageSourceRef, PlayerId)>,
+        count: u32,
+    ) -> Option<Pending> {
+        let made = super::copy_group(state, res, copies, self.mods, count);
+        apply_token_riders(state, res, res.controller, &made, self);
+        super::remember_created_tokens(state, res, &made);
+        if self.attacking {
+            // Extra tokens made by a replacement need not be creatures
+            // or controlled by the attacking player (CR 506.3a-b).
+            return attacking_tokens::start_for_active(state, res, made);
+        }
+        None
+    }
+
+    /// Only characteristic exceptions here. Entry counters still need to
+    /// know which original each resulting token copied.
+    pub(super) fn can_group(self) -> bool {
+        self.mods.iter().all(|m| {
+            matches!(
+                m,
+                CopyMod::AddKeyword(_)
+                    | CopyMod::GrantAbility(_)
+                    | CopyMod::RemoveSupertype(_)
+                    | CopyMod::SetCreatureTypes(_)
+                    | CopyMod::SetPT(..)
+                    | CopyMod::SetColor(_)
+            )
+        })
+    }
+}
+
 pub(super) fn create_for_target(
     state: &mut GameState,
     res: &mut Resolution,
@@ -53,6 +89,13 @@ pub(super) fn create_for_target(
         return None;
     }
     let recipients = players_of(controller, state, you, res);
+    // COMPAT(rules_revision 9): each target used to create its own batch.
+    if state.rules_revision >= 9 && originals.len() > 1 && spec.can_group() {
+        let copies = recipients
+            .into_iter()
+            .flat_map(|player| originals.iter().map(move |&original| (original, player)));
+        return spec.create_group(state, res, copies, count);
+    }
     let mut all_made = Vec::new();
     for recipient in recipients {
         for &original in &originals {

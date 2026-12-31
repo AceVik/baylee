@@ -108,6 +108,43 @@ fn count(state: &GameState, zone: ZoneLocation) -> usize {
 }
 
 #[test]
+fn the_exile_instruction_includes_both_graveyards_before_the_next_operation() {
+    use baylee_cards_dsl::{ChooseMove, ChooseZone, Filter};
+    let effects = [
+        Effect::ExileSource,
+        Effect::ExileAll {
+            filter: &Filter::Any,
+            linked: false,
+        },
+        Effect::ChooseCardEx {
+            chooser: PlayerRel::You,
+            zone: ChooseZone::Graveyard(PlayerRel::EachPlayer),
+            filter: &Filter::Any,
+            min: 0,
+            max: Amount::Fixed(0),
+            reveal_chosen: false,
+            movement: ChooseMove::None,
+            not_chosen_movement: ChooseMove::Exile,
+            then: &[],
+            for_unchosen: &[],
+        },
+    ];
+    for (revision, left) in [(8, 1), (baylee_core::preset::RULES_REVISION, 0)] {
+        let (mut state, source) = table();
+        state.rules_revision = revision;
+        let mut res = resolution(source, &effects, PlayerId::new(1));
+        assert!(zones::exec(&mut state, &mut res, effects[0]).is_none());
+        assert_eq!(state.object(source).unwrap().zone, Zone::Exile);
+        for seat in 0..2 {
+            assert_eq!(
+                count(&state, ZoneLocation::Graveyard(PlayerId::new(seat))),
+                left
+            );
+        }
+    }
+}
+
+#[test]
 fn each_player_discards_every_card_in_their_hand() {
     let (mut state, spell) = table();
     let mut res = resolution(spell, WHEEL, PlayerId::new(1));

@@ -99,6 +99,7 @@ mod ajani_s_welcome;
 mod barrage_of_expendables;
 mod burgeoning;
 mod concordant_crossroads;
+mod crop_sigil;
 mod darkest_hour;
 mod dread_of_night;
 mod eladamri_s_vineyard;

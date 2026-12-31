@@ -1133,9 +1133,8 @@ pub enum EnterModifier {
     /// of the five CR 205.3i names, kept where [`Self::ChooseSubtype`] keeps
     /// its answer, and read back by [`crate::Modifier::SetLandTypeToChosen`].
     ChooseBasicLandType,
-    /// Choose an ordered pair of basic land types. The same type may be
-    /// chosen twice; the first is read by `MatchesChosenTypeOfSource`, the
-    /// second by `SetLandTypeToSecondChosen`.
+    /// Choose two distinct basic land types in order. The first is read by
+    /// `MatchesChosenTypeOfSource`, the second by `SetLandTypeToSecondChosen`.
     ChooseTwoBasicLandTypes,
     /// "As this enters, choose a card name" (Pithing Needle).
     ///

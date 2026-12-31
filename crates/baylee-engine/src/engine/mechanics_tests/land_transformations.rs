@@ -22,9 +22,10 @@ static CHANGE: &[AbilityDef] = &[static_ability!(
 
 #[test]
 #[allow(clippy::too_many_lines)] // Both choice sequences share their setup and verify the resulting type, hash, and mana together.
-fn two_type_choices_keep_their_order_allow_the_same_type_and_preserve_snow() {
-    for destination in [land::ISLAND, land::FOREST] {
-        let mut e = bench(
+fn two_type_choices_keep_their_order_and_preserve_snow() {
+    for (revision, destination) in [(8, land::FOREST), (9, land::ISLAND)] {
+        let mut e = bench_at(
+            revision,
             8610,
             vec![
                 card(
@@ -68,21 +69,22 @@ fn two_type_choices_keep_their_order_allow_the_same_type_and_preserve_snow() {
         e.apply(me(), PlayerAction::PlayLand { card: chooser })
             .unwrap();
         let before_first_choice = e.snapshot_hash();
-        for answer in [land::FOREST, destination] {
+        for (i, answer) in [land::FOREST, destination].into_iter().enumerate() {
             let Pending::ChooseSubtype { player, options } = e.pending().clone() else {
                 panic!("expected a land-type choice, got {:?}", e.pending());
             };
             assert_eq!(player, me());
-            assert_eq!(
-                options,
-                [
-                    land::PLAINS,
-                    land::ISLAND,
-                    land::SWAMP,
-                    land::MOUNTAIN,
-                    land::FOREST
-                ]
-            );
+            let mut expected = vec![
+                land::PLAINS,
+                land::ISLAND,
+                land::SWAMP,
+                land::MOUNTAIN,
+                land::FOREST,
+            ];
+            if revision >= 9 && i == 1 {
+                expected.pop();
+            }
+            assert_eq!(options, expected);
             let illegal = PlayerAction::ChooseSubtype(land::DESERT);
             assert!(e.pending().answer_fault(&illegal).is_some());
             assert!(e.apply(me(), illegal).is_err());

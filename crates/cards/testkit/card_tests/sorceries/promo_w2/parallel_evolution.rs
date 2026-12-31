@@ -8,6 +8,33 @@ fn parallel_evolution() -> CardIndex {
     card_index("963cfdbe-775c-4267-a617-66f10e9d7f4f")
 }
 
+#[test]
+fn each_controller_adds_food_once_to_their_own_copies() {
+    use baylee_core::preset::RULES_REVISION;
+    use legends_kit::{self as lk, P0, P1};
+    for (revision, food) in [(8, 2), (RULES_REVISION, 1)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[index::PEREGRIN_TOOK],
+            &[index::PEREGRIN_TOOK],
+            &[index::RAISE_THE_ALARM, parallel_evolution()],
+            &[index::RAISE_THE_ALARM],
+        );
+        for seat in [P0, P1] {
+            lk::float(&mut e, seat, &[(ManaColor::White, 2)]);
+            lk::cast_at(&mut e, seat, index::RAISE_THE_ALARM, &[], &[]);
+            lk::next_main(&mut e, if seat == P0 { P1 } else { P0 });
+        }
+        lk::float(&mut e, P0, &[(ManaColor::Green, 5)]);
+        lk::cast_at(&mut e, P0, parallel_evolution(), &[], &[]);
+        for seat in [P0, P1] {
+            assert_eq!(lk::foods(&e, seat), 1 + food);
+            assert_eq!(tokens_of(&e, seat).len(), 5 + food);
+        }
+    }
+}
+
 /// `Parallel Evolution` doubles creature tokens for each token's controller
 /// (ignoring nontoken creatures), and its Flashback `{4}{G}{G}{G}` doubles
 /// them again and exiles itself.
