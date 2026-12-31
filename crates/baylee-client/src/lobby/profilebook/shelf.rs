@@ -180,17 +180,57 @@ pub(super) fn groups<'a>(
     (all, 1)
 }
 
+/// Reserve the same rows and print area as the arriving covers.
+fn placeholders<'a>(mut left: Group<'a>, pen: &Pen, height: f32) -> Vec<Group<'a>> {
+    let faint = INK.with_alpha(0.10);
+    for n in 1..=5u8 {
+        if 112.0 * f32::from(n) > pen.tall - super::pen::HEAD {
+            break;
+        }
+        left = left.row(112.0, move |c, p, row, w| {
+            p.ink(
+                c,
+                row,
+                (p.px(34.0), p.px(6.0), p.px(70.0), p.px(98.0)),
+                faint,
+            );
+            let x = p.px(142.0);
+            p.ink(c, row, (x, p.px(17.0), (w - x) * 0.51, p.px(7.0)), faint);
+            p.ink(c, row, (x, p.px(48.0), (w - x) * 0.32, p.px(4.0)), faint);
+            p.ink(c, row, (0.0, p.px(109.0), w, p.point), super::pen::HAIR);
+        });
+    }
+    let right = Group::bare(Side::Right)
+        .row(height, move |c, p, row, w| {
+            let wide = (w - p.px(12.0)).min(p.px(height - 12.0) * 488.0 / 680.0);
+            let tall = wide * 680.0 / 488.0;
+            p.ink(
+                c,
+                row,
+                ((w - wide) * 0.5, (p.px(height) - tall) * 0.5, wide, tall),
+                faint,
+            );
+        })
+        .row(156.0, move |c, p, row, w| {
+            for (y, width) in [(16.0, 0.54), (52.0, 0.31), (87.0, 0.66)] {
+                p.ink(c, row, (0.0, p.px(y), w * width, p.px(6.0)), faint);
+            }
+        });
+    vec![left, right]
+}
+
 /// A visitor's shelf holds just the printed covers.
 fn published<'a>(facts: &'a Facts, on: Option<usize>, pen: &Pen) -> Vec<Group<'a>> {
     use super::facts::Status;
     let mut left = Group::new(Side::Left, Phrase::BookTabDecks.text(pen.lang));
     let state = facts.person.public.decks;
+    let height = (pen.tall - 170.0).clamp(125.0, 460.0);
     if facts.decks.is_empty() {
-        return vec![if state == Status::Ready {
-            left.quiet(Phrase::BookNoDeck)
-        } else {
-            super::visitor::status(left, state)
-        }];
+        return match state {
+            Status::Ready => vec![super::visitor::empty(left, pen, Phrase::BookNoCovers)],
+            Status::Failed => vec![super::visitor::failed(left, pen)],
+            Status::Reading => placeholders(left, pen, height),
+        };
     }
     let pointed = on.filter(|at| *at < facts.decks.len()).unwrap_or(0);
     for (at, deck) in facts.decks.iter().enumerate() {
@@ -206,7 +246,6 @@ fn published<'a>(facts: &'a Facts, on: Option<usize>, pen: &Pen) -> Vec<Group<'a
         });
     }
     let deck = &facts.decks[pointed];
-    let height = (pen.tall - 170.0).clamp(125.0, 460.0);
     let right = Group::bare(Side::Right)
         .row(height, move |c, pen, row, w| {
             if deck.prints.is_empty() {
@@ -247,11 +286,10 @@ fn published<'a>(facts: &'a Facts, on: Option<usize>, pen: &Pen) -> Vec<Group<'a
             colours(c, p, row, &deck.identity, (w - p.px(110.0), 43.0), 17.0);
             if let Some(rating) = deck.rating {
                 let elo = Phrase::RankedElo.fill(p.lang, &[&p.lang.grouped(positive(rating.elo))]);
-                let line = format!(
-                    "{} · {elo}  {}",
-                    rank_name(rating.rank, p.lang),
-                    results(deck, p).unwrap_or_default()
-                );
+                let mut line = format!("{} · {elo}", rank_name(rating.rank, p.lang));
+                if let Some(record) = results(deck, p) {
+                    line = format!("{line} · {record}");
+                }
                 p.name(c, row, (Hand::Strong, 18.0, INK), &line, (0.0, 77.0, w));
             }
             if let Some(day) = deck.last_day.and_then(|day| {

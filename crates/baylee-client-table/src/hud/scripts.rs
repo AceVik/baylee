@@ -15,6 +15,31 @@ const PICKER: [&str; 2] = [
     "fonts/NotoSans-picker-hangul.ttf",
 ];
 
+/// The faces a name can ask for, in the order they are tried.
+const NAMES: [Lang; 4] = [Lang::Ja, Lang::Ko, Lang::ZhHans, Lang::ZhHant];
+
+/// The faces these signs need beside the one of the chosen language. An
+/// ideograph can be in any of three subsets.
+fn name_faces(chars: impl Iterator<Item = char>, own: Option<Lang>) -> [bool; NAMES.len()] {
+    let mut needed = [false; NAMES.len()];
+    for ch in chars {
+        match u32::from(ch) {
+            0x3040..=0x30ff => needed[0] = true,
+            0x1100..=0x11ff | 0x3130..=0x318f | 0xac00..=0xd7af => needed[1] = true,
+            0x3400..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x323af => {
+                needed[0] = true;
+                needed[2] = true;
+                needed[3] = true;
+            }
+            _ => (),
+        }
+    }
+    for (needed, lang) in needed.iter_mut().zip(NAMES) {
+        *needed &= own != Some(lang);
+    }
+    needed
+}
+
 const EMOJI: &str = "fonts/NotoEmoji.ttf";
 
 /// Whether `text` holds a character only [`EMOJI`] draws. The interface's own
@@ -39,7 +64,7 @@ fn face(lang: Lang) -> Option<&'static str> {
 pub(crate) struct Fallbacks {
     picker: Option<[Handle<Font>; 2]>,
     current: Option<(Lang, Handle<Font>)>,
-    names: [Option<Handle<Font>>; 2],
+    names: [Option<Handle<Font>>; NAMES.len()],
     emoji: Option<Handle<Font>>,
 }
 
@@ -55,7 +80,7 @@ impl Fallbacks {
     fn install(&self, cx: &mut FontCx, assets: &Assets<Font>) {
         // Use Bevy's per-asset aliases. Picker and UI subsets can share
         // a family name but have different character maps.
-        let mut families = [None; 5];
+        let mut families = [None; NAMES.len() + PICKER.len() + 1];
         let handles = self
             .current
             .iter()
@@ -111,7 +136,7 @@ pub(crate) fn speak(app: &mut App, lang: Lang) {
     let fonts = Fallbacks {
         picker: Some(PICKER.map(&mut read)),
         current: face(lang).map(|path| (lang, read(path))),
-        names: [None, None],
+        names: default(),
         emoji: Some(read(EMOJI)),
     };
     app.update();
@@ -127,6 +152,20 @@ pub(crate) fn speak(app: &mut App, lang: Lang) {
 
 /// The words that were written since the last frame.
 type Written<'w, 's, T> = Query<'w, 's, &'static T, Changed<T>>;
+
+fn written_names(
+    texts: &Written<Text>,
+    spans: &Written<TextSpan>,
+    own: Option<Lang>,
+) -> [bool; NAMES.len()] {
+    name_faces(
+        texts
+            .iter()
+            .flat_map(|text| text.chars())
+            .chain(spans.iter().flat_map(|span| span.chars())),
+        own,
+    )
+}
 
 pub(crate) fn register(
     settings: Res<ClientSettings>,
@@ -149,19 +188,14 @@ pub(crate) fn register(
     // A name can stand in any locale. Load a matching bundled subset on
     // demand, leaving the chosen locale first in the collection.
     if fonts.names.iter().any(Option::is_none) {
-        let words = texts.iter().map(|text| &***text);
         let own = fonts.current.as_ref().map(|(lang, _)| *lang);
-        for ch in words
-            .chain(spans.iter().map(|span| &***span))
-            .flat_map(str::chars)
-        {
-            let Some((slot, lang)) = name_face(ch, own) else {
-                continue;
-            };
-            if fonts.names[slot].is_none()
+        let needed = written_names(&texts, &spans, own);
+        for ((slot, lang), needed) in fonts.names.iter_mut().zip(NAMES).zip(needed) {
+            if needed
+                && slot.is_none()
                 && let Some(path) = face(lang)
             {
-                fonts.names[slot] = Some(server.load(path));
+                *slot = Some(server.load(path));
             }
         }
     }
@@ -173,19 +207,6 @@ pub(crate) fn register(
     fonts.install(&mut cx, &assets);
     for mut label in &mut labels {
         label.set_changed();
-    }
-}
-
-/// The face a name's sign needs beside the one of the chosen language. The
-/// Chinese faces draw the ideographs and lack the kana.
-const fn name_face(ch: char, own: Option<Lang>) -> Option<(usize, Lang)> {
-    match (ch, own) {
-        ('\u{3040}'..='\u{30ff}', Some(Lang::Ja)) | ('\u{ac00}'..='\u{d7af}', Some(Lang::Ko)) => {
-            None
-        }
-        ('\u{3040}'..='\u{30ff}', _) | ('\u{4e00}'..='\u{9fff}', None) => Some((0, Lang::Ja)),
-        ('\u{ac00}'..='\u{d7af}', _) => Some((1, Lang::Ko)),
-        _ => None,
     }
 }
 
@@ -201,6 +222,40 @@ mod tests {
                 .join(path),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn foreign_names_in_german_include_changed_spans() {
+        use bevy::ecs::system::RunSystemOnce as _;
+        let mut world = World::new();
+        let line = world.spawn(Text::new("Gegen ")).id();
+        let span = world.spawn((TextSpan::new("夜明け"), ChildOf(line))).id();
+        for (name, script) in [
+            ("夜明け", Some(Lang::Ja)),
+            ("하늘", Some(Lang::Ko)),
+            ("星空", Some(Lang::ZhHans)),
+            ("Нина", None),
+        ] {
+            world.get_mut::<TextSpan>(span).unwrap().0 = name.to_owned();
+            let needed = world
+                .run_system_once(|texts: Written<Text>, spans: Written<TextSpan>| {
+                    written_names(&texts, &spans, None)
+                })
+                .unwrap();
+            assert!(face(Lang::De).is_none());
+            let path = if let Some(lang) = script {
+                assert!(NAMES.into_iter().zip(needed).any(|(l, on)| l == lang && on));
+                face(lang).unwrap()
+            } else {
+                assert!(!needed.contains(&true));
+                "fonts/AlegreyaSans-Bold.ttf"
+            };
+            let data = bytes(path);
+            let map = swash::FontRef::from_index(&data, 0).unwrap().charmap();
+            for ch in name.chars() {
+                assert_ne!(map.map(ch), 0, "{ch} in {path}");
+            }
+        }
     }
 
     /// Set as the client sets it, each is one sign of the emoji's face: a skin
@@ -240,16 +295,17 @@ mod tests {
     #[test]
     fn a_name_in_another_script_asks_for_its_face_in_every_language() {
         let faces = |name: &str, own| -> Vec<Lang> {
-            let mut all: Vec<_> = name.chars().filter_map(|ch| name_face(ch, own)).collect();
-            all.dedup();
-            all.into_iter().map(|(_, lang)| lang).collect()
+            let needed = name_faces(name.chars(), own);
+            let asked = NAMES.into_iter().zip(needed).filter(|(_, on)| *on);
+            asked.map(|(lang, _)| lang).collect()
         };
-        assert_eq!(faces("夜明け", None), [Lang::Ja]);
-        assert_eq!(faces("夜明け", Some(Lang::ZhHans)), [Lang::Ja], "the kana");
-        assert_eq!(faces("星空", Some(Lang::ZhHans)), []);
-        assert_eq!(faces("夜明け", Some(Lang::Ja)), []);
-        assert_eq!(faces("하늘", Some(Lang::Ja)), [Lang::Ko]);
-        assert_eq!(faces("하늘", Some(Lang::Ko)), []);
+        let (ja, ko, hans, hant) = (Lang::Ja, Lang::Ko, Lang::ZhHans, Lang::ZhHant);
+        assert_eq!(faces("よあけ", None), [ja]);
+        assert_eq!(faces("夜明け", None), [ja, hans, hant]);
+        assert_eq!(faces("夜明け", Some(ja)), [hans, hant]);
+        assert_eq!(faces("よあけ", Some(hans)), [ja], "the kana");
+        assert_eq!(faces("하늘", Some(ja)), [ko]);
+        assert_eq!(faces("하늘", Some(ko)), []);
         assert_eq!(faces("Луна", None), []);
     }
 
@@ -280,7 +336,7 @@ mod tests {
             Fallbacks {
                 picker: Some(PICKER.map(&mut add)),
                 current: Some((Lang::ZhHans, add(face(Lang::ZhHans).unwrap()))),
-                names: [None, None],
+                names: default(),
                 emoji: None,
             }
         };

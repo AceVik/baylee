@@ -164,6 +164,10 @@ fn a_card_and_a_line_of_the_bell_lead_to_the_same_conversation() {
     assert_eq!(line.text, "Bob", "it is called by its other side");
     let asks =
         |rig: &mut Rig| std::mem::take(&mut rig.app.world_mut().resource_mut::<SocialHost>().asks);
+    // The card first: the open bell takes it off the screen.
+    let card = cards(&mut rig)[0];
+    testing::click(&mut rig.app, card);
+    assert_eq!(asks(&mut rig), [UiAsk::Open(conv.clone())]);
     let button = rig
         .app
         .world_mut()
@@ -176,12 +180,9 @@ fn a_card_and_a_line_of_the_bell_lead_to_the_same_conversation() {
     rig.app.world_mut().resource_mut::<LobbyState>().header_menu =
         Some(crate::lobby::HeaderMenu::Bell);
     testing::click(&mut rig.app, button);
-    assert_eq!(asks(&mut rig), [UiAsk::Open(conv.clone())]);
+    assert_eq!(asks(&mut rig), [UiAsk::Open(conv)]);
     let lobby = rig.app.world().resource::<LobbyState>();
     assert!(lobby.header_menu.is_none(), "the list has done its work");
-    let card = cards(&mut rig)[0];
-    testing::click(&mut rig.app, card);
-    assert_eq!(asks(&mut rig), [UiAsk::Open(conv)]);
 }
 
 #[test]

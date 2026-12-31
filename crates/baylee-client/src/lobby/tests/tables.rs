@@ -668,7 +668,7 @@ fn room_tab_visits_only_expanded_inputs_in_both_directions() {
     assert_eq!(round(&mut app, false), vec![Field::RoomBoard(1)]);
     assert_eq!(round(&mut app, true), vec![Field::RoomBoard(1)]);
     // The drawer stays open through Edit rules.
-    five_lands(&mut app);
+    five_islands(&mut app);
     tap_control(&mut app, "edit a starting card", |p| {
         *p == Press::Room(RoomPress::RoomCardEdit(1, 0))
     });
@@ -902,9 +902,10 @@ fn open_drawer(app: &mut App, seat: u8) {
     });
 }
 
-/// Five lands on every seat's board, as the host's assistant gives them, and
-/// the room saved through Edit rules (WP2).
-fn five_lands(app: &mut App) {
+/// Five Islands on every seat's board, and the room saved through **Edit
+/// rules**. One of each basic would be the mode of that name, which leaves
+/// the boards bare.
+fn five_islands(app: &mut App) {
     {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
         let lobby = &mut state.lobby;
@@ -913,13 +914,11 @@ fn five_lands(app: &mut App) {
             let room = lobby.room_draft().expect("the host's room");
             (room.chairs, room.setup.clone())
         };
-        let lands = client_core::lobby::room::StartChange::Rules {
-            life: None,
-            mulligans: None,
-            lands: true,
-        };
-        let everyone = u8::try_from((1_u16 << chairs) - 1).expect("eight seats at most");
-        let next = lands.preview(&before, chairs, everyone).expect("they fit");
+        let mut next = before.clone();
+        next.seats.resize_with(chairs, Default::default);
+        for seat in &mut next.seats {
+            seat.permanents = vec!["Island".into(); 5];
+        }
         assert!(lobby.stage_start(&id, chairs, &before, next));
     }
     press(app, Press::Room(RoomPress::EditRules));
@@ -939,7 +938,7 @@ fn starting_cards_expand_per_seat_without_losing_the_draft_or_hidden_focus() {
     open_a_table(&mut app);
     assert!(!presses(&mut app).contains(&Press::Shared(SharedPress::Focus(Field::RoomBoard(0)))));
     // A nonempty preset stays visible as a count even while its editor is shut.
-    five_lands(&mut app);
+    five_islands(&mut app);
     assert!(
         labels(&mut app)
             .iter()

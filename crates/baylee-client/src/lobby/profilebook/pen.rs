@@ -134,13 +134,23 @@ impl<'a> Group<'a> {
         self
     }
 
-    /// One faded line where the content would be.
-    pub fn quiet(#[allow(unused_mut)] mut self, line: Phrase) -> Self {
+    /// A message in place of a group's content.
+    pub fn message(
+        #[allow(unused_mut)] mut self,
+        line: Phrase,
+        height: f32,
+        draw: impl Fn(&mut Commands, &Pen, Entity, f32, Phrase) + 'a,
+    ) -> Self {
         #[cfg(test)]
         {
             self.says = Some(line);
         }
-        self.row(34.0, move |c, pen, row, w| {
+        self.row(height, move |c, pen, row, w| draw(c, pen, row, w, line))
+    }
+
+    /// One faded line where the content would be.
+    pub fn quiet(self, line: Phrase) -> Self {
+        self.message(line, 34.0, |c, pen, row, w, line| {
             let text = line.text(pen.lang);
             pen.long(c, row, (Hand::Slant, 16.0, FADED), text, (0.0, 5.0, w));
         })
@@ -632,6 +642,70 @@ impl Pen<'_> {
             Pickable::IGNORE,
         ))
         .id()
+    }
+
+    /// The ten placements run clockwise from the top of the ring.
+    pub fn standing(
+        &self,
+        c: &mut Commands,
+        row: Entity,
+        at: (f32, f32, f32),
+        standing: &baylee_client_core::ranks::api::Standing,
+    ) {
+        use baylee_client_core::ranks::api::Track;
+        let count = standing.placement_games;
+        if count >= 10 {
+            self.insignia(c, row, at, standing.rank, standing.track == Track::Deck);
+            return;
+        }
+        self.placement_ring(c, row, at, count);
+    }
+
+    pub fn placement_ring(&self, c: &mut Commands, row: Entity, at: (f32, f32, f32), count: u8) {
+        use bevy::ui::{AngularColorStop, BorderGradient, ConicGradient};
+        use std::f32::consts::TAU;
+        let (x, y, side) = (at.0, at.1, at.2 * 0.88);
+        let turn = TAU * f32::from(count) / 10.0;
+        let rest = INK.with_alpha(0.18);
+        let ring = c
+            .spawn((
+                ChildOf(row),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(x - side * 0.5),
+                    top: px(y - side * 0.5),
+                    width: px(side),
+                    height: px(side),
+                    border: UiRect::all(px(side * 0.074)),
+                    border_radius: BorderRadius::MAX,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BorderGradient(vec![
+                    ConicGradient::new(
+                        UiPosition::CENTER,
+                        vec![
+                            AngularColorStop::new(self.ink, 0.0),
+                            AngularColorStop::new(self.ink, turn),
+                            AngularColorStop::new(rest, turn),
+                            AngularColorStop::new(rest, TAU),
+                        ],
+                    )
+                    .into(),
+                ]),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let label = format!("{count}/10");
+        c.spawn((
+            ChildOf(ring),
+            self.font(Hand::Bold, &label, side * 0.34),
+            Text::new(label),
+            TextColor(INK),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ));
     }
 
     /// A rank's insignia, or the empty ring of one that is not earned yet.

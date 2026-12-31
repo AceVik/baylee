@@ -92,8 +92,11 @@ impl Case {
         if self.kind == Kind::Official {
             draft.loop_policy = LoopPolicy::CompRulesDraw;
         }
-        draft.modes = self.modes();
-        draft.setup()
+        let mut setup = draft.setup();
+        // The page takes a switch off where the kind cannot have it. An
+        // update of somebody else's making does not.
+        setup.modes = self.modes();
+        setup
     }
 
     pub fn allowed(self) -> bool {

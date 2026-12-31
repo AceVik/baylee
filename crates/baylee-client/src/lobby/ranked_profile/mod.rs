@@ -687,19 +687,7 @@ fn table_handles<'a>(
         )
 }
 
-fn tick(
-    now: f64,
-    state: &LobbyState,
-    duel: Option<&crate::Duel>,
-    page: &mut Page,
-    book: &mut Book,
-    discs: &VisibleDiscs,
-    hovered: Option<&str>,
-) {
-    session(book, state, page);
-    if page.visible() && state.connected && duel.is_some_and(wanted_at_the_table) {
-        page.close();
-    }
+fn refresh(page: &mut Page, book: &mut Book, now: f64) {
     if page.refresh {
         if let Some(entry) = page.handle.as_ref().and_then(|h| book.known.get_mut(h))
             && (entry.failed || page.handle == book.mine || entry.retry_at <= now)
@@ -713,6 +701,22 @@ fn tick(
         book.next_poll = 0.0;
         page.refresh = false;
     }
+}
+
+fn tick(
+    now: f64,
+    state: &LobbyState,
+    duel: Option<&crate::Duel>,
+    page: &mut Page,
+    book: &mut Book,
+    discs: &VisibleDiscs,
+    hovered: Option<&str>,
+) {
+    session(book, state, page);
+    if page.visible() && state.connected && duel.is_some_and(wanted_at_the_table) {
+        page.close();
+    }
+    refresh(page, book, now);
     receive(book, now);
     let terms_pending = state.central_terms_pending();
     if !terms_pending

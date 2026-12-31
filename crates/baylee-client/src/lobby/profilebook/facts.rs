@@ -71,6 +71,8 @@ pub(crate) enum Whose {
 /// A ranked game this device saw confirmed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Played {
+    /// UTC day for the ends of a public Elo curve.
+    pub day: Option<i64>,
     pub format: Format,
     /// None for a draw.
     pub won: Option<bool>,
@@ -461,6 +463,7 @@ fn visited(person: &Person, told: &Told, lang: Lang) -> Facts {
                     .is_some_and(|p| p.season.name == g.season)
             })
             .map(|g| Played {
+                day: Some(g.day),
                 format: g.format,
                 elo: g.elo,
                 delta: g.delta,
@@ -593,6 +596,7 @@ mod tests {
     #[test]
     fn a_curve_keeps_the_last_games_of_one_format_in_order() {
         let game = |format, elo| Played {
+            day: None,
             format,
             won: Some(true),
             elo,

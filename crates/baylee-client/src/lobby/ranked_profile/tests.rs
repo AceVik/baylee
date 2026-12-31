@@ -558,6 +558,7 @@ fn an_urgent_question_closes_the_book_without_sending_an_answer() {
             ..default()
         })
         .init_resource::<Time>()
+        .init_resource::<table::Rest>()
         .add_systems(Update, read);
     {
         let mut duel = app.world_mut().resource_mut::<crate::Duel>();

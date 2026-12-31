@@ -13,12 +13,35 @@ pub(super) fn book(name: &str, count: u8, decks: usize) -> Facts {
     facts.tag = Some("#0017".into());
     facts.person.key.clone_from(&facts.handle);
     let mut page = profile();
-    page.season = season(count.max(1), None);
+    let quarter = |n| {
+        let mut s = season(n, None);
+        // Midnight UTC at each quarter boundary, July 2025 to January 2027.
+        let quarters = [
+            1_751_328_000,
+            1_759_276_800,
+            1_767_225_600,
+            1_775_001_600,
+            1_782_864_000,
+            1_790_812_800,
+            1_798_761_600,
+        ];
+        let index = 5usize.saturating_sub(usize::from(count.max(1) - n));
+        s.starts = quarters[index];
+        s.ends = Some(quarters[index + 1]);
+        s
+    };
+    page.season = quarter(count.max(1));
+    let mut medals = collected();
     if count == 0 {
         page.formats.clear();
         page.awards.clear();
+        medals.clear();
+    } else if count == 1 && decks == 1 {
+        page.formats.retain(|s| s.format == super::Format::Standard);
+        page.awards.clear();
+        medals.truncate(1);
     }
-    facts.person.awards = Some(awards(Some(&page), collected()));
+    facts.person.awards = Some(awards(Some(&page), medals));
     let public = &mut facts.person.public;
     public.reader = Some("Laurel#0334".into());
     public.seasons = (1..=count)
@@ -41,7 +64,7 @@ pub(super) fn book(name: &str, count: u8, decks: usize) -> Facts {
                 });
             }
             SeasonPage {
-                season: season(n, (!current).then_some(season(n + 1, None).starts)),
+                season: quarter(n),
                 formats,
                 decks: rated,
             }
@@ -53,7 +76,41 @@ pub(super) fn book(name: &str, count: u8, decks: usize) -> Facts {
         .skip(1)
         .map(|p| p.season.clone())
         .collect();
-    public.covers = (0..decks)
+    public.covers = covers(decks);
+    facts.decks = published(public, Lang::En);
+    if count > 0 {
+        facts.games = super::own().games;
+        for standing in page.formats.iter().filter(|s| s.track == Track::Player) {
+            let mut end = standing.elo;
+            for (i, game) in facts
+                .games
+                .iter_mut()
+                .rev()
+                .filter(|g| g.format == standing.format)
+                .enumerate()
+            {
+                game.elo = end;
+                if i == 0 {
+                    game.delta = -14;
+                    game.won = Some(false);
+                }
+                end -= game.delta;
+            }
+        }
+        for (i, game) in facts.games.iter_mut().enumerate() {
+            game.day = Some(20_727 + i64::try_from(i).unwrap_or_default() * 2);
+        }
+    }
+    facts.person.profile = Some(page);
+    public.games.games = games(&facts.handle, count);
+    if count <= 1 {
+        public.games.games.truncate(usize::from(count));
+    }
+    facts
+}
+
+fn covers(decks: usize) -> Vec<Cover> {
+    (0..decks)
         .map(|i| {
             let commander = decks > 1 && i % 3 != 1;
             let title = [
@@ -75,26 +132,20 @@ pub(super) fn book(name: &str, count: u8, decks: usize) -> Facts {
                 },
                 format: if commander { "commander" } else { "standard" }.into(),
                 identity: if commander { "UBG" } else { "G" }.into(),
-                deck: Some([7; 32]),
+                deck: (i < 2).then_some([7; 32]),
                 prints: vec![
-                    if commander {
-                        "705b4d97-2f50-47f7-9053-d748f4337553"
-                    } else {
-                        "276f5cee-a501-4658-bd4d-7a044bf1ccbc"
+                    match i % 4 {
+                        0 if commander => "705b4d97-2f50-47f7-9053-d748f4337553",
+                        2 => "01958c3a-6c00-7000-8000-000000000003",
+                        3 => "01958c3a-6c00-7000-8000-000000000004",
+                        _ => "276f5cee-a501-4658-bd4d-7a044bf1ccbc",
                     }
                     .to_owned(),
                 ],
                 last_played: Some(20_810 - u32::try_from(i).unwrap_or_default()),
             }
         })
-        .collect();
-    facts.decks = published(public, Lang::En);
-    if count > 0 {
-        facts.games = super::own().games;
-    }
-    facts.person.profile = Some(page);
-    public.games.games = games(&facts.handle, count);
-    facts
+        .collect()
 }
 
 fn games(handle: &str, count: u8) -> Vec<PlayerReplay> {
@@ -104,7 +155,16 @@ fn games(handle: &str, count: u8) -> Vec<PlayerReplay> {
             let names = if ranked {
                 vec![Some(handle), Some("Laurel#0334")]
             } else {
-                vec![Some(handle), Some("Нина#0981"), None, Some("夜明け#0302")]
+                vec![
+                    Some(handle),
+                    Some("Нина#0981"),
+                    None,
+                    Some(if i == 1 {
+                        "星空#0422"
+                    } else {
+                        "夜明け#0302"
+                    }),
+                ]
             };
             PlayerReplay {
                 game: uuid::Uuid::from_u128(0x0195_8c3a_6c00_7000_8000_0000_0000_0001 + i)
@@ -140,6 +200,25 @@ fn games(handle: &str, count: u8) -> Vec<PlayerReplay> {
             }
         })
         .collect()
+}
+
+pub(super) fn waiting(failed: bool) -> Facts {
+    let mut facts = book("Juniper", 0, 0);
+    let status = if failed {
+        Status::Failed
+    } else {
+        Status::Reading
+    };
+    facts.person.profile = None;
+    facts.person.awards = None;
+    facts.person.failed = failed;
+    facts.person.reading = !failed;
+    let public = &mut facts.person.public;
+    public.awards = status;
+    public.history = status;
+    public.ranks = status;
+    public.decks = status;
+    facts
 }
 
 pub(super) fn pending(failed: bool) -> Facts {

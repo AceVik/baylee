@@ -662,13 +662,6 @@ impl Account {
     /// # Errors
     /// Failure means remote revocation could not be confirmed; secrets still drop locally.
     pub fn logout(self) -> Result<(), Error> {
-        if crate::covers::PROFILE_COVERS_LIVE
-            && !self.older_central
-            && !self.is_ai_runner()
-            && !self.terms_open
-        {
-            let _ = self.withdraw_covers();
-        }
         self.session.logout(&self.http)
     }
 }

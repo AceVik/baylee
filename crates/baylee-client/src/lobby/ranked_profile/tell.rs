@@ -264,6 +264,7 @@ pub(super) fn the_book(
             .games
             .iter()
             .map(|game| Played {
+                day: None,
                 format: game.format,
                 won: (game.result != Outcome::Draw).then(|| game.won()),
                 elo: game.elo,

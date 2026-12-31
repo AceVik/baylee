@@ -21,10 +21,12 @@ use baylee_client_core::{
 };
 use bevy::prelude::*;
 
+mod charts;
+
 pub(super) fn status(group: Group<'_>, state: Status) -> Group<'_> {
     match state {
         Status::Ready => group,
-        Status::Reading => group.quiet(Phrase::AdventLoading),
+        Status::Reading => strokes(group, 66.0, 3),
         Status::Failed => group.row(38.0, |c, p, row, w| {
             let again = Phrase::BookAgain.text(p.lang);
             let room = w - p.breadth_of(again, 16.0) - p.px(36.0);
@@ -46,6 +48,59 @@ pub(super) fn status(group: Group<'_>, state: Status) -> Group<'_> {
     }
 }
 
+pub(super) fn strokes(mut group: Group<'_>, height: f32, count: usize) -> Group<'_> {
+    for index in 0..count {
+        group = group.row(height, move |c, p, row, w| {
+            let ink = INK.with_alpha(0.13);
+            let wide = [0.56, 0.67, 0.49][index % 3];
+            p.ink(c, row, (0.0, p.px(height * 0.23), w * wide, p.px(6.0)), ink);
+            p.ink(c, row, (0.0, p.px(height * 0.52), w * 0.32, p.px(4.0)), ink);
+            p.ink(c, row, (0.0, p.px(height - 3.0), w, p.point), pen::HAIR);
+        });
+    }
+    group
+}
+
+pub(super) fn empty<'a>(group: Group<'a>, pen: &Pen, phrase: Phrase) -> Group<'a> {
+    let high = (pen.tall - pen::HEAD - 5.0).max(100.0);
+    group.message(phrase, high, move |c, p, row, w, line| {
+        let y = high * 0.42;
+        p.under(
+            c,
+            row,
+            (Hand::Slant, 19.0, FADED),
+            line.text(p.lang),
+            (0.0, y, w),
+        );
+        p.flourish(c, row, (p.px(y + 54.0), w));
+    })
+}
+
+pub(super) fn failed<'a>(group: Group<'a>, pen: &Pen) -> Group<'a> {
+    let high = (pen.tall - pen::HEAD - 5.0).max(100.0);
+    group.row(high, move |c, p, row, w| {
+        let y = high * 0.5 - 55.0;
+        p.under(
+            c,
+            row,
+            (Hand::Serif, 19.0, INK),
+            Phrase::BookReadError.text(p.lang),
+            (0.0, y, w),
+        );
+        let again = Phrase::BookAgain.text(p.lang);
+        let width = p.breadth_of(again, 16.0);
+        let x = (w - width - p.px(10.0)) * 0.5;
+        p.ink(c, row, (x, p.px(y + 70.0), width, p.point), p.ink);
+        p.way(
+            c,
+            row,
+            (again, p.ink),
+            (At::Left(x), y + 46.0),
+            Lead::Ask(Ask::Retry),
+        );
+    })
+}
+
 fn place(f: &Finish) -> Option<String> {
     f.place
         .map(|n| {
@@ -55,72 +110,141 @@ fn place(f: &Finish) -> Option<String> {
         .or_else(|| f.player.rank.champion_place.map(|n| format!("#{n}")))
 }
 
-pub(super) fn highlights(facts: &Facts) -> Group<'_> {
+fn against(facts: &Facts) -> Option<[u32; 3]> {
+    let public = &facts.person.public;
+    if facts.own() || public.history != Status::Ready || public.games.next.is_some() {
+        return None;
+    }
+    let reader = public.reader.as_deref().filter(|r| *r != facts.handle)?;
+    let mut record = [0; 3];
+    for game in &public.games.games {
+        if game.game_type == "Duel"
+            && game.seats.len() == 2
+            && game.seats.iter().enumerate().any(|(seat, other)| {
+                seat != usize::from(game.seat) && other.name.as_deref() == Some(reader)
+            })
+        {
+            record[match game.result {
+                ReplayResult::Won => 0,
+                ReplayResult::Draw => 1,
+                ReplayResult::Lost => 2,
+            }] += 1;
+        }
+    }
+    (record != [0; 3]).then_some(record)
+}
+
+#[cfg(test)]
+#[test]
+fn only_the_complete_list_of_named_duels_counts() {
+    use baylee_account::player_replays::{PlayerReplaySeat, ReplayParticipant};
+    let mut facts = super::samples::visitor();
+    let reader = "Laurel#0334";
+    let seat = |name| PlayerReplaySeat {
+        who: ReplayParticipant::Player,
+        name,
+    };
+    let duel = PlayerReplay {
+        game: uuid::Uuid::now_v7().to_string(),
+        day: "2026-12-30".into(),
+        format: None,
+        kind: ReplayKind::Room,
+        game_type: "Duel".into(),
+        modes: vec![],
+        seat: 1,
+        result: ReplayResult::Won,
+        elo_change: None,
+        seats: vec![seat(Some(reader.into())), seat(Some(facts.handle.clone()))],
+        watchable: false,
+    };
+    let mut room = duel.clone();
+    room.seats.push(seat(None));
+    room.game_type = "FreeForAll".into();
+    let mut unnamed = duel.clone();
+    unnamed.seats[0].name = None;
+    let public = &mut facts.person.public;
+    public.reader = Some(reader.into());
+    public.games.games = vec![duel.clone(), room, unnamed];
+    public.games.next = Some(duel.game.clone());
+    assert_eq!(against(&facts), None);
+    facts.person.public.games.next = None;
+    facts.person.public.games.games.push(PlayerReplay {
+        result: ReplayResult::Draw,
+        ..duel
+    });
+    assert_eq!(against(&facts), Some([1, 1, 0]));
+    for state in [Status::Reading, Status::Failed] {
+        facts.person.public.history = state;
+        assert_eq!(against(&facts), None);
+    }
+    facts.person.public.history = Status::Ready;
+    facts.person.public.reader = Some(facts.handle.clone());
+    assert_eq!(against(&facts), None);
+}
+
+pub(super) fn highlights<'a>(facts: &'a Facts, pen: &Pen) -> Group<'a> {
     let public = &facts.person.public;
     let current = facts.person.profile.as_ref().map(|p| p.season.id);
-    let mut group = Group::bare(Side::Right);
-    for (this, title) in [
-        (true, Phrase::BookThisSeason),
-        (false, Phrase::BookBestEver),
+    let mut group = Group::new(Side::Right, Phrase::BookPlaces.text(pen.lang));
+    let record = against(facts);
+    let step = pen.least(24.0, 24.0) / pen.s;
+    for title in [
+        Phrase::BookThisSeason,
+        Phrase::BookBestEver,
+        Phrase::BookAgainstYou,
     ] {
-        let best = public
-            .seasons
-            .iter()
-            .filter(|s| !this || Some(s.season.id) == current)
-            .flat_map(|s| s.formats.iter().map(move |f| (&s.season.name, f)))
-            .filter_map(|(name, f)| Some((f.place(!this)?, name, f.player.format)))
-            .min_by_key(|r| r.0);
-        group = group.row(48.0, move |c, p, row, w| {
-            if let Some((n, name, format)) = best {
-                let info = format!("#{n} · {} · {name}", format_name(format, p.lang));
+        let this = title == Phrase::BookThisSeason;
+        let info = if title == Phrase::BookAgainstYou {
+            record.map(|r| pen.record(r))
+        } else {
+            public
+                .seasons
+                .iter()
+                .filter(|s| !this || Some(s.season.id) == current)
+                .flat_map(|s| s.formats.iter().map(move |f| (&s.season.name, f)))
+                .filter_map(|(name, f)| Some((f.place(!this)?, name, f.player.format)))
+                .min_by_key(|r| r.0)
+                .map(|(n, name, format)| {
+                    format!("#{n} · {} · {name}", format_name(format, pen.lang))
+                })
+        };
+        if let Some(info) = info {
+            group = group.row(step, move |c, p, row, w| {
                 p.name(
                     c,
                     row,
                     (Hand::Sans, 17.0, FADED),
                     title.text(p.lang),
-                    (0.0, 10.0, w * 0.43),
+                    (0.0, 2.0, w * 0.43),
                 );
+                let size = p.fitting(std::iter::once(info.as_str()), w * 0.55, 18.0);
                 p.name(
                     c,
                     row,
-                    (Hand::Strong, 19.0, INK),
+                    (Hand::Strong, size, INK),
                     &info,
-                    (w * 0.44, 8.0, w * 0.56),
+                    (w * 0.44, 1.0, w * 0.56),
                 );
-            }
-        });
-    }
-    let mut record = [0; 3];
-    if let Some(reader) = public.reader.as_deref().filter(|r| *r != facts.handle) {
-        for g in &public.games.games {
-            if g.seats.len() == 2 && g.seats.iter().any(|s| s.name.as_deref() == Some(reader)) {
-                let index = match g.result {
-                    ReplayResult::Won => 0,
-                    ReplayResult::Draw => 1,
-                    ReplayResult::Lost => 2,
-                };
-                record[index] += 1;
-            }
+            });
         }
     }
-    let group = group.row(48.0, move |c, p, row, w| {
-        if record != [0; 3] {
-            p.name(
-                c,
-                row,
-                (Hand::Sans, 17.0, FADED),
-                Phrase::BookAgainstYou.text(p.lang),
-                (0.0, 10.0, w * 0.43),
-            );
-            p.name(
-                c,
-                row,
-                (Hand::Strong, 19.0, INK),
-                &p.record(record),
-                (w * 0.44, 8.0, w * 0.56),
-            );
-        }
-    });
+    if group.rows.is_empty() {
+        group = if public.ranks == Status::Reading {
+            strokes(group, step, 3)
+        } else if public.ranks == Status::Ready {
+            group.row(step, |c, p, row, _| {
+                p.word(
+                    c,
+                    row,
+                    (Hand::Slant, 16.0, FADED),
+                    Phrase::BookNoPlace.text(p.lang),
+                    (At::Left(0.0), 2.0),
+                );
+            })
+        } else {
+            status(group, public.ranks)
+        };
+    }
     let Some((tag, add)) = &public.contact else {
         return group;
     };
@@ -150,8 +274,17 @@ pub(super) fn rankings<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
     let public = &facts.person.public;
     if public.seasons.is_empty() {
         let group = Group::new(Side::Left, Phrase::BookYourSeasons.text(pen.lang));
-        if public.ranks != Status::Ready {
-            return vec![status(group, public.ranks)];
+        if public.ranks == Status::Failed {
+            return vec![failed(group, pen)];
+        }
+        if public.ranks == Status::Reading {
+            let left = Group::new(Side::Left, Phrase::BookThisSeason.text(pen.lang));
+            let right = Group::new(Side::Right, Phrase::BookYourSeasons.text(pen.lang));
+            let h = standing_height(pen, 3, true);
+            return vec![
+                strokes(left, h, 3),
+                strokes(right, pen.least(56.0, 40.0) / pen.s, 2),
+            ];
         }
         if facts
             .person
@@ -161,7 +294,7 @@ pub(super) fn rankings<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
         {
             return super::ladder::groups(facts, pen);
         }
-        return vec![group.quiet(Phrase::BookNoRanked)];
+        return vec![empty(group, pen, Phrase::BookNoRanked)];
     }
     let mut groups = Vec::new();
     for (index, season) in public.seasons.iter().enumerate() {
@@ -171,21 +304,25 @@ pub(super) fn rankings<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
             .as_ref()
             .is_some_and(|p| p.season.id == season.season.id);
         groups.push(standings(season, current, pen));
-        let (index, room) = season_index(&public.seasons, index, pen);
-        let right = figures(index, room, facts, season, current);
+        let (index, room) = charts::index(&public.seasons, index, pen);
+        let right = charts::figures(index, room, facts, season, current);
         groups.push(status(right, public.ranks));
     }
     groups
 }
 
 #[allow(clippy::cast_precision_loss)] // one row per played format
+fn standing_height(pen: &Pen, formats: usize, current: bool) -> f32 {
+    ((pen.tall - pen::HEAD - 8.0) / formats.max(1) as f32)
+        .clamp(96.0, if current { 204.0 } else { 165.0 })
+}
+
 fn standings<'a>(season: &'a SeasonPage, current: bool, pen: &Pen) -> Group<'a> {
     let mut left = Group::new(Side::Left, &season.season.name);
     if current {
         left = left.aside(Phrase::BookThisSeason.text(pen.lang).into(), None);
     }
-    let h = ((pen.tall - pen::HEAD - 8.0) / season.formats.len().max(1) as f32)
-        .clamp(96.0, if current { 204.0 } else { 165.0 });
+    let h = standing_height(pen, season.formats.len(), current);
     for f in &season.formats {
         left = left.row(h, move |c, p, row, w| {
             let s = &f.player;
@@ -193,7 +330,7 @@ fn standings<'a>(season: &'a SeasonPage, current: bool, pen: &Pen) -> Group<'a> 
             let x = badge + p.px(12.0);
             let short = h < 147.0;
             let y = if short { 1.0 } else { 12.0 };
-            p.insignia(c, row, (badge * 0.5, p.px(h * 0.48), badge), s.rank, false);
+            p.standing(c, row, (badge * 0.5, p.px(h * 0.48), badge), s);
             let name = format_name(s.format, p.lang);
             p.name(
                 c,
@@ -257,112 +394,6 @@ fn standings<'a>(season: &'a SeasonPage, current: bool, pen: &Pen) -> Group<'a> 
     left
 }
 
-#[allow(clippy::cast_precision_loss)] // at most twelve seasons
-fn season_index<'a>(seasons: &'a [SeasonPage], index: usize, pen: &Pen) -> (Group<'a>, f32) {
-    let mut right = Group::new(Side::Right, Phrase::BookYourSeasons.text(pen.lang));
-    let n = seasons.len();
-    let compact = seasons
-        .iter()
-        .all(|s| pen.breadth_of(&s.season.name, 19.0) < pen.wide * 0.23);
-    let columns = if compact { 3 } else { 2 };
-    let height = ((pen.tall - pen::HEAD - 10.0) / n.div_ceil(columns) as f32).min(54.0);
-    for (i, pair) in seasons.chunks(columns).enumerate() {
-        right = right.row(height, move |c, p, row, w| {
-            let cell = w / columns as f32;
-            for (j, other) in pair.iter().enumerate() {
-                let k = i * columns + j;
-                let x = cell * j as f32;
-                let name = &other.season.name;
-                if index == k {
-                    p.ink(
-                        c,
-                        row,
-                        (x, 0.0, cell, p.px(height - 2.0)),
-                        p.ink.with_alpha(0.10),
-                    );
-                    p.ink(c, row, (x, 0.0, p.px(3.0), p.px(height - 2.0)), p.ink);
-                }
-                p.name(
-                    c,
-                    row,
-                    (
-                        if k == index {
-                            Hand::Strong
-                        } else {
-                            Hand::Serif
-                        },
-                        19.0,
-                        INK,
-                    ),
-                    name,
-                    (x + p.px(12.0), height * 0.18, cell - p.px(18.0)),
-                );
-                let at = pen::boxed(c, row, (x, 0.0, cell, p.px(height)));
-                p.stop(c, at, Lead::Season(k), Point::plain(name));
-            }
-        });
-    }
-    let room = pen.tall - pen::HEAD - height * n.div_ceil(columns) as f32;
-    (right, room)
-}
-
-#[allow(clippy::cast_precision_loss)] // drawing ratings in a small rectangle
-fn figures<'a>(
-    mut right: Group<'a>,
-    room: f32,
-    facts: &Facts,
-    season: &'a SeasonPage,
-    current: bool,
-) -> Group<'a> {
-    if !current && room > 106.0 {
-        let totals = season.formats.iter().fold([0_u32; 4], |mut totals, f| {
-            let s = &f.player;
-            for (n, value) in totals.iter_mut().zip([s.games, s.wins, s.draws, s.losses]) {
-                *n = n.saturating_add(value);
-            }
-            totals
-        });
-        right = right.row(100.0, move |c, p, row, w| {
-            let [games, wins, draws, losses] = totals;
-            let record = p.record([wins, draws, losses]);
-            let played = format!(
-                "{games} {} · {record}",
-                Phrase::BookGamesPlayed.text(p.lang)
-            );
-            p.ink(c, row, (0.0, p.px(18.0), w, 1.0), pen::HAIR);
-            p.name(c, row, (Hand::Strong, 22.0, p.ink), &played, (0.0, 38.0, w));
-        });
-    } else if current && room > 120.0 {
-        let h = (room / season.formats.len().max(1) as f32).min(152.0);
-        for f in &season.formats {
-            let format = f.player.format;
-            let points = facts.curve(format, 25);
-            if points.len() < 2 || h < 70.0 {
-                continue;
-            }
-            right = right.row(h, move |c, p, row, w| {
-                let label = format!(
-                    "{} · {} · {}",
-                    format_name(format, p.lang),
-                    Phrase::BookEloCurve.text(p.lang),
-                    p.lang.grouped(super::overview::positive(f.player.elo))
-                );
-                p.name(c, row, (Hand::Strong, 17.0, INK), &label, (0.0, 8.0, w));
-                let low = points.iter().min().copied().unwrap_or_default();
-                let high = points.iter().max().copied().unwrap_or_default();
-                p.curve(
-                    c,
-                    row,
-                    (p.px(5.0), p.px(38.0), w - p.px(12.0), p.px(h - 50.0)),
-                    &points,
-                    (low as f32, high as f32),
-                );
-            });
-        }
-    }
-    right
-}
-
 fn kind(game: &PlayerReplay, lang: Lang) -> String {
     let title = match game.game_type.as_str() {
         "Duel" => Phrase::PlayDuel,
@@ -392,6 +423,18 @@ fn kind(game: &PlayerReplay, lang: Lang) -> String {
     words.join(" · ")
 }
 
+fn recording_day(day: &str, lang: Lang) -> Option<String> {
+    let (year, rest) = day.split_once('-')?;
+    let (month, day) = rest.split_once('-')?;
+    let date = time::Date::from_calendar_date(
+        year.parse().ok()?,
+        time::Month::try_from(month.parse::<u8>().ok()?).ok()?,
+        day.parse().ok()?,
+    )
+    .ok()?;
+    Some(format!("{} {}", lang.month_day(date), date.year()))
+}
+
 pub(super) fn games<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
     let public = &facts.person.public;
     let mut groups = Vec::new();
@@ -417,6 +460,13 @@ pub(super) fn games<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
     let mut last = groups
         .pop()
         .unwrap_or_else(|| Group::new(Side::Left, Phrase::BookTabGames.text(pen.lang)));
+    if public.games.games.is_empty() {
+        match public.history {
+            Status::Failed => return vec![failed(last, pen)],
+            Status::Reading => return vec![strokes(last, 102.0, 3)],
+            Status::Ready => (),
+        }
+    }
     if public.games.next.is_some() && public.history == Status::Ready {
         last = last.row(42.0, |c, p, row, _| {
             p.way(
@@ -428,7 +478,7 @@ pub(super) fn games<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
             );
         });
     } else if public.games.games.is_empty() && public.history == Status::Ready {
-        last = last.quiet(Phrase::BookGamesClosed);
+        last = empty(last, pen, Phrase::BookGamesClosed);
     }
     groups.push(status(last, public.history));
     groups
@@ -443,8 +493,9 @@ fn game_row<'a>(
 ) -> Group<'a> {
     let public = &facts.person.public;
     let opponents = game.seats.len().saturating_sub(1);
-    let n = if touch { 2 } else { 3 };
-    let high = 72.0 + f32::from(u8::try_from(opponents.div_ceil(n)).unwrap_or(4)) * 30.0;
+    let n = 3;
+    let high = (if touch { 80.0 } else { 72.0 })
+        + f32::from(u8::try_from(opponents.div_ceil(n)).unwrap_or(4)) * 30.0;
     group.row(high, move |c, p, row, w| {
         let won = match game.result {
             ReplayResult::Won => Some(true),
@@ -457,16 +508,47 @@ fn game_row<'a>(
             .format
             .as_deref()
             .map_or_default(|f| format_label(p.lang, f));
-        let delta = game
-            .elo_change
-            .map_or_default(|e| format!(" · {}", super::overview::signed(e)));
+        let date_width = p.least(40.0, 27.0);
+        let start = x + date_width;
+        let end = if game.elo_change.is_some() {
+            (w - p.least(110.0, 79.0)).min(start + p.px(226.0))
+        } else if game.watchable && !facts.aside {
+            w - p.least(110.0, 79.0)
+        } else {
+            w
+        };
+        p.name(c, row, (Hand::Strong, 20.0, INK), day, (x, 5.0, date_width));
+        if !game.watchable {
+            p.field(
+                c,
+                row,
+                (x, 0.0, date_width, p.px(34.0)),
+                Lead::Note,
+                Point {
+                    note: Some(super::Note {
+                        title: recording_day(&game.day, p.lang).unwrap_or_else(|| game.day.clone()),
+                        text: Phrase::BookNoRecording.text(p.lang).into(),
+                        step: None,
+                    }),
+                    ..Point::plain(Phrase::BookNoRecording.text(p.lang))
+                },
+            );
+        }
+        let delta_width = if game.elo_change.is_some() {
+            p.least(70.0, 51.0)
+        } else {
+            0.0
+        };
         p.name(
             c,
             row,
             (Hand::Strong, 20.0, INK),
-            &format!("{day}   {format}{delta}"),
-            (x, 5.0, w - x - p.px(96.0)),
+            &format,
+            (start, 5.0, end - start - delta_width),
         );
+        if let Some(delta) = game.elo_change {
+            elo_change(c, p, row, end, won, delta);
+        }
         let tape = if public.watching.as_ref() == Some(&game.game) {
             public.tape
         } else {
@@ -507,6 +589,27 @@ fn game_row<'a>(
     })
 }
 
+/// Give each sign the same advance, including the minus sign.
+fn elo_change(c: &mut Commands, p: &Pen, row: Entity, end: f32, won: Option<bool>, delta: i32) {
+    let ink = match won {
+        Some(true) => INK,
+        Some(false) => RED,
+        None => FADED,
+    };
+    let pitch = p.size(18.0) * 0.58;
+    let mut right = end;
+    for digit in super::overview::signed(delta).chars().rev() {
+        p.under(
+            c,
+            row,
+            (Hand::Bold, 18.0, ink),
+            &digit.to_string(),
+            (right - pitch, 7.0, right),
+        );
+        right -= pitch;
+    }
+}
+
 fn opponents_in(
     c: &mut Commands,
     p: &Pen,
@@ -515,14 +618,12 @@ fn opponents_in(
     (left, right): (f32, f32),
     columns: usize,
 ) {
-    let opponents = game.seats.len().saturating_sub(1);
     let listed = game
         .seats
         .iter()
         .enumerate()
         .filter(|(i, _)| *i != usize::from(game.seat));
-    let width =
-        (right - left) / f32::from(u8::try_from(columns.min(opponents).max(1)).unwrap_or(1));
+    let width = (right - left) / f32::from(u8::try_from(columns).unwrap_or(1));
     for (at, (_, seat)) in listed.enumerate() {
         let x = left + width * f32::from(u8::try_from(at % columns).unwrap_or_default());
         let y = 61.0 + 30.0 * f32::from(u8::try_from(at / columns).unwrap_or_default());

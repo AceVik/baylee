@@ -273,6 +273,7 @@ pub(crate) fn own() -> Facts {
             let delta = if won { 14 + n % 5 } else { -(12 + n % 4) };
             elo += delta;
             Played {
+                day: None,
                 format: if n % 6 == 5 {
                     Format::Commander
                 } else {
@@ -523,6 +524,9 @@ pub(crate) fn nobody(connected: bool) -> Facts {
 /// the lobby would.
 #[cfg(feature = "dev-control")]
 pub(crate) fn speak(facts: &mut Facts, lang: Lang) {
+    if !facts.person.public.covers.is_empty() {
+        facts.decks = super::facts::published(&facts.person.public, lang);
+    }
     let decks: Vec<Deck> = facts.shelf.decks.iter().map(|s| s.deck.clone()).collect();
     let was = std::mem::replace(&mut facts.shelf, chapters::shelf(&decks, lang));
     if was.house {
@@ -560,13 +564,15 @@ pub(crate) fn named(name: &str) -> Option<Facts> {
         "house" => templates(),
         "filed" => filed(),
         "visitor" => public::book("Juniper", 6, 9),
-        "visitor-one" => public::book("Laurel", 1, 1),
+        "visitor-one" => public::book("Birke", 1, 1),
         "visitor-none" => public::book("Mistral", 0, 0),
         "visitor-de" => public::book("WaldläuferinVomAbendstern", 6, 40),
         "visitor-ru" => public::book("НинаИзЗачарованногоЛеса", 6, 40),
         "visitor-ja" => public::book("夜明け", 1, 9),
         "visitor-loading" => public::pending(false),
         "visitor-failed" => public::pending(true),
+        "visitor-waiting" => public::waiting(false),
+        "visitor-unavailable" => public::waiting(true),
         "unshown" => unshown(),
         "refused" => refused(),
         "new" => newcomer(),

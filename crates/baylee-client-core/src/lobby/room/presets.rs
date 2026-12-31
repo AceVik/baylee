@@ -75,7 +75,8 @@ impl StartChange {
                         }
                         next.free_mulligans = *n;
                     }
-                    if *lands {
+                    // The mode deals them to everybody already.
+                    if *lands && !next.modes.five_lands {
                         seat.permanents.extend(
                             ["Forest", "Island", "Mountain", "Plains", "Swamp"].map(str::to_owned),
                         );
@@ -236,6 +237,12 @@ mod tests {
                 .iter()
                 .all(|s| s.life.is_none() && s.permanents.len() >= 5)
         );
+        // Where the mode deals the lands, the boards get none beside them.
+        before.modes.five_lands = true;
+        let moded = rules.preview(&before, 8, 255).unwrap();
+        assert_eq!(moded.starting_life, 25);
+        assert_eq!(moded.seats[0].permanents, ["Forest"]);
+        assert!(moded.seats[1..].iter().all(|s| s.permanents.is_empty()));
         assert!(
             StartChange::Add(vec!["Forest".into(); 32])
                 .preview(&before, 8, 255)
