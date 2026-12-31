@@ -196,7 +196,8 @@ recipient even if the contact disappears.
   blocked start folded too. The drawer remembers each choice, and a search
   looks inside folded sections. A full unknown handle offers a request in
   its own row. A press on a friend opens the conversation, a double press
-  the book. Each row keeps 56 pixels, a 40-pixel disc and room for actions.
+  the book. On a phone, whose chat is as wide as the screen, that press puts
+  the drawer away. Each row keeps 56 pixels, a 40-pixel disc and room for actions.
   Pointing or moving the keyboard cursor onto a friend reveals Whisper,
   Watch, Join or Invite where possible and the menu. A request has its
   answers in that same space. An offline friend has a dimmed portrait
