@@ -137,6 +137,7 @@ pub(crate) struct Tools {
     pub(crate) key: String,
     strip: Entity,
     badge: Entity,
+    tally: Entity,
     wash: Entity,
     person: Option<String>,
     permanent: bool,
@@ -169,6 +170,7 @@ struct PersonRow {
     strip: Entity,
     unread: Entity,
     badge: Entity,
+    tally: Entity,
     slots: [Entity; 3],
 }
 
@@ -179,6 +181,7 @@ fn tools(c: &Contact, row: &PersonRow) -> Tools {
         strip: row.strip,
         wash: row.wash,
         badge: row.badge,
+        tally: row.tally,
         person: c
             .who
             .as_ref()
@@ -416,25 +419,29 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
         ))
         .id();
     let (count, unread) = crate::notices::parts::count(commands, fonts, z(1.), c.unread);
-    let shoulder = c.who.is_some();
-    let left = if shoulder { zpx(-6.) } else { zpx(2.) };
-    let top = if shoulder { zpx(-5.) } else { Val::Auto };
-    commands
-        .entity(count)
-        .insert((
-            ZIndex(3),
-            if c.unread > 0 {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
+    // At the same distance from the edge in every row, beside the rank or the
+    // menu's sign. A row's tools take the place of both. A finger's tools
+    // always stand, so there it sits on the portrait.
+    let shoulder = c.who.is_some() && touch();
+    let tally = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: if shoulder { zpx(-6.) } else { Val::Auto },
+                right: if shoulder { Val::Auto } else { zpx(38.) },
+                top: if shoulder { zpx(-5.) } else { Val::Auto },
+                ..default()
             },
+            ZIndex(3),
+            Pickable::IGNORE,
         ))
-        .entry::<Node>()
-        .and_modify(move |mut node| {
-            node.position_type = PositionType::Absolute;
-            node.left = left;
-            node.top = top;
-        });
+        .add_child(count)
+        .id();
+    commands.entity(count).insert(if c.unread > 0 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    });
     let dock = commands
         .spawn((
             Node {
@@ -448,7 +455,7 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
         .id();
     commands
         .entity(if shoulder { holder } else { dock })
-        .add_child(count);
+        .add_child(tally);
     let wash = commands
         .spawn((
             Node {
@@ -478,6 +485,7 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
         strip,
         unread,
         badge,
+        tally,
         slots,
     };
     set_actions(commands, fonts, lang, &row, c, None);
@@ -734,7 +742,12 @@ pub(super) fn reveal(
             || ui.drawer_menu.as_ref() == Some(&tools.key);
         if tools.visible != on {
             tools.visible = on;
-            for (e, show) in [(tools.strip, on), (tools.badge, !on), (tools.wash, on)] {
+            for (e, show) in [
+                (tools.strip, on),
+                (tools.badge, !on),
+                (tools.tally, !on),
+                (tools.wash, on),
+            ] {
                 if entering.is_some() {
                     commands.entity(e).insert(if show {
                         Visibility::Inherited

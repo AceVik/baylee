@@ -1,8 +1,5 @@
-use baylee_client_core::lobby::play::{TableDraft, Template};
-use baylee_core::preset::{
-    ArchenemySettings, EmperorRange, EmperorSettings, GameType, HiddenTeamsSettings, LoopPolicy,
-    RoomSetup, SpecialGameType, TableModes, TraitorSettings,
-};
+use baylee_client_core::lobby::play::{self, TableDraft};
+use baylee_core::preset::{EmperorRange, GameType, LoopPolicy, RoomSetup, TableModes};
 
 pub(super) const FORMATS: [&str; 5] = ["standard", "pioneer", "modern", "commander", "highlander"];
 
@@ -70,33 +67,27 @@ impl Case {
     pub fn setup(self) -> RoomSetup {
         let game = self.kind.game();
         let commander = self.format == "commander";
-        let template = match (game, commander) {
-            (GameType::TwoHeadedGiant, _) => Template::TwoHeadedGiant,
-            (_, true) => Template::Commander,
-            _ => Template::Duel,
+        let kind = play::Kind::ALL
+            .into_iter()
+            .find(|kind| kind.row().types.contains(&game))
+            .unwrap();
+        // The page's own answers, with a number of chairs it may not offer:
+        // the gateway has to refuse that too.
+        let mut draft = TableDraft::of(kind);
+        draft.players = self.seats;
+        draft.life = match (game, commander) {
+            (GameType::TwoHeadedGiant, true) => 60,
+            (GameType::TwoHeadedGiant, false) => 30,
+            (_, true) => 40,
+            _ => 20,
         };
-        let mut draft = TableDraft::of(template, self.seats);
-        if game == GameType::TwoHeadedGiant && commander {
-            draft.life = 60;
-        }
-        draft.game_type = match game {
-            GameType::Star => Some(SpecialGameType::Star),
-            GameType::Traitor => Some(SpecialGameType::Traitor(TraitorSettings::default())),
-            GameType::HiddenTeams => Some(SpecialGameType::HiddenTeams(HiddenTeamsSettings {
-                sizes: [self.seats.div_ceil(2), self.seats / 2]
-                    .map(|n| u8::try_from(n).unwrap())
-                    .to_vec(),
-                top_cards: 10,
-            })),
-            GameType::Emperor => Some(SpecialGameType::Emperor(EmperorSettings {
-                range: if self.kind == Kind::Official {
-                    EmperorRange::Official
-                } else {
-                    EmperorRange::Wide
-                },
-            })),
-            GameType::Archenemy => Some(SpecialGameType::Archenemy(ArchenemySettings::default())),
-            _ => None,
+        draft.own.sizes = [self.seats.div_ceil(2), self.seats / 2]
+            .map(|n| u8::try_from(n).unwrap())
+            .to_vec();
+        draft.own.range = if self.kind == Kind::Official {
+            EmperorRange::Official
+        } else {
+            EmperorRange::Wide
         };
         if self.kind == Kind::Official {
             draft.loop_policy = LoopPolicy::CompRulesDraw;

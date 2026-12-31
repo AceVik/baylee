@@ -365,7 +365,7 @@ fn a_room_can_be_opened_before_choosing_a_deck() {
 /// A client from before the mode put the five basics on each seat's board.
 #[test]
 fn editing_a_room_with_the_lands_on_its_boards_deals_each_basic_once() {
-    use baylee_core::preset::TableMode;
+    use baylee_core::preset::{RoomSeatSetup, RoomSetup, TableMode};
     let basics = ["Forest", "Island", "Mountain", "Plains", "Swamp"].map(str::to_string);
     let seat = RoomSeatSetup {
         permanents: basics.to_vec(),

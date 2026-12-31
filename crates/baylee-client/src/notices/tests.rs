@@ -282,6 +282,32 @@ fn what_the_administration_says_comes_up_once_and_goes_when_it_is_taken_back() {
     assert!(notices.lane.is_empty() && notices.told.is_empty());
 }
 
+/// The bell's list and the cards never say the same thing side by side; what
+/// the lobby answered is not in the list and stays.
+#[test]
+fn the_open_bell_takes_its_lines_off_the_screen() {
+    let mut state = LobbyState::default();
+    let mut notices = Notices {
+        place: Place::Lobby,
+        ..Notices::default()
+    };
+    let lane = &mut notices.lane;
+    lane.file(About::Chat(conversation()), message(), true);
+    lane.file(
+        About::MyTable,
+        What::Table(baylee_client_core::lobby::strips::BellItem::Filled),
+        false,
+    );
+    let refusal = What::Said(Tone::Refusal, "No".into());
+    lane.file(About::Trouble, refusal.clone(), false);
+    behind_the_bell(&mut notices, &state);
+    assert_eq!(notices.lane.up(false).count(), 3);
+    state.header_menu = Some(crate::lobby::HeaderMenu::Bell);
+    behind_the_bell(&mut notices, &state);
+    let left: Vec<_> = notices.lane.up(false).map(|item| &item.what).collect();
+    assert_eq!(left, [&refusal]);
+}
+
 /// At a table there is room for one card: what is said at once comes up one
 /// after the other, and a note once the player owes no answer.
 #[test]

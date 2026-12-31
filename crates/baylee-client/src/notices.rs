@@ -309,6 +309,9 @@ pub(crate) fn gather(
             deciding,
         );
     }
+    if let Some(lobby) = lobby.as_deref() {
+        behind_the_bell(notices, lobby);
+    }
     if let Some(ui) = chat.as_deref_mut()
         && ui.answered.is_some()
         && let Some(id) = ui.answered.take()
@@ -444,6 +447,19 @@ fn from_the_lobby(notices: &mut Notices, state: &LobbyState, levels: &Levels) {
         if one_host.is_some() {
             notices.lane.file(About::Ranked, What::OneHost, false);
         }
+    }
+}
+
+/// The open bell lists what waits and what happened at the player's table,
+/// so no card says it a second time beside it.
+fn behind_the_bell(notices: &mut Notices, state: &LobbyState) {
+    if notices.place == Place::Lobby
+        && state.header_menu == Some(crate::lobby::HeaderMenu::Bell)
+        && !notices.lane.is_empty()
+    {
+        notices
+            .lane
+            .settle(|item| matches!(item.what, What::Social(_) | What::Table(_)));
     }
 }
 
