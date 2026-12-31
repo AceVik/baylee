@@ -349,7 +349,16 @@ impl Drop for Browser {
     fn drop(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
-        let _ = std::fs::remove_dir_all(self.profile.path());
+        // Its helper processes write on for a moment, and a folder that is
+        // written to is not removed: left behind, the profiles of a day's
+        // checks filled a build host's `/tmp` (31.12.2026).
+        for _ in 0..30 {
+            let gone = std::fs::remove_dir_all(self.profile.path());
+            if gone.is_ok() || !self.profile.path().exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 }
 
