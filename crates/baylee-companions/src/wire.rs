@@ -544,7 +544,7 @@ mod tests {
         let kind = of(&[("a", None), ("b", Some("0.5.4"))]);
         assert_eq!(kind.bars_the_way_back(&old, &at), None);
         // Readable by the release between them, not by this one.
-        let skipped = of(&[("a", None), ("b", Some("0.5.4")), ("c", Some("0.5.5"))]);
+        let skipped = of(&[("a", None), ("b", Some("0.5.4")), ("c", Some("0.6.0"))]);
         assert_eq!(skipped.bars_the_way_back(&old, &at), Some("c"));
         for silent in [None, Some("soon")] {
             assert_eq!(

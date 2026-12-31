@@ -17,7 +17,7 @@ use std::process::Command;
 
 /// The two versions packed. Both are pre-releases later than the release
 /// they are built from, so a gateway of the first is offered the second.
-const VERSIONS: [&str; 2] = ["0.5.5-t1", "0.5.5-t2"];
+const VERSIONS: [&str; 2] = ["0.6.0-t1", "0.6.0-t2"];
 /// The release a running gateway comes from: 0.5.4.
 const OLD: &str = "3c93ac40bf";
 const PROFILE: &str = "ci-release";

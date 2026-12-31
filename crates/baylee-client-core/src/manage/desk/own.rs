@@ -695,13 +695,13 @@ mod tests {
         ] {
             all.push(Own::Log { part: part.into() });
         }
-        let version = || "0.5.6".to_owned();
+        let version = || "0.6.1".to_owned();
         all.extend([
             Own::Look,
             Own::Hold { version: version() },
             Own::Stay {
                 version: version(),
-                back: "0.5.5".into(),
+                back: "0.6.0".into(),
             },
             Own::Backup { took: None },
             Own::Backup { took: Some(200) },
@@ -762,7 +762,7 @@ mod tests {
     fn going_back(games: usize) -> Own {
         Own::Back {
             version: "0.5.4".into(),
-            from: "0.5.5".into(),
+            from: "0.6.0".into(),
             games,
         }
     }
@@ -776,9 +776,9 @@ mod tests {
             let (title, body, _, weight) = going_back(3).words(lang, [0; 3]);
             assert!(title.contains("0.5.4"), "{title}");
             assert_eq!(body.len(), 4, "{lang:?}");
-            assert!(body[0].contains("0.5.4") && body[0].contains("0.5.5"));
+            assert!(body[0].contains("0.5.4") && body[0].contains("0.6.0"));
             assert_eq!(body[1], Phrase::ManageGoBackKeeps.text(lang));
-            assert!(body[2].contains("0.5.5") && !body[2].contains("0.5.4"));
+            assert!(body[2].contains("0.6.0") && !body[2].contains("0.5.4"));
             assert!(body[3].contains('3') && body[3].contains("24"));
             assert_eq!(weight, Weight::Danger);
             let (_, body, ..) = going_back(0).words(lang, [0; 3]);
@@ -795,7 +795,7 @@ mod tests {
         // Whoever stays calls the older version off, not the one that runs.
         assert_eq!(
             ordered(Own::Stay {
-                version: "0.5.5".into(),
+                version: "0.6.0".into(),
                 back: "0.5.4".into()
             }),
             Some(GatewayOrder::HoldUpdate {

@@ -29,7 +29,7 @@ fn publish_second(world: &World) {
 async fn installed(world: &World) {
     world
         .wait("installed second version", 420, || {
-            world.line("release 0.5.5-t2 is installed")
+            world.line("release 0.6.0-t2 is installed")
         })
         .await;
     world.up(T2, 60).await;
@@ -50,7 +50,7 @@ async fn a_first_start_brings_the_package_and_plays() {
             .any(|(_, program)| program.ends_with("baylee-agent")
                 && program
                     .to_string_lossy()
-                    .contains("/state/packages/0.5.5-t1-")),
+                    .contains("/state/packages/0.6.0-t1-")),
         "the agent is the package's"
     );
     let mut table = world.a_table().await;
@@ -68,7 +68,7 @@ async fn a_source_that_is_away_at_the_first_start_is_waited_for() {
     let mut world = World::new("away").await;
     world.start();
     let why = world
-        .wait("reason", 60, || world.line("release 0.5.5-t1:"))
+        .wait("reason", 60, || world.line("release 0.6.0-t1:"))
         .await;
     saw(&why);
     world
@@ -224,13 +224,13 @@ async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
         &names.archive,
         Answer::Half(good.archive.clone()),
     );
-    refused(&world, "half a download", "0.5.5-t2: GitHub:").await;
+    refused(&world, "half a download", "0.6.0-t2: GitHub:").await;
 
     let mut bent = good.archive.clone();
     let middle = bent.len() / 2;
     bent[middle] ^= 1;
     put(&world, &good, &names.archive, Answer::Whole(bent));
-    refused(&world, "damaged", "0.5.5-t2: the package was refused").await;
+    refused(&world, "damaged", "0.6.0-t2: the package was refused").await;
 
     // The first version's genuine files, offered under the second's names.
     let old = world.release(T1);
@@ -260,11 +260,11 @@ async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
     refused(
         &world,
         "an older package renamed",
-        "0.5.5-t2: the package was refused",
+        "0.6.0-t2: the package was refused",
     )
     .await;
 
-    world.list(&[T1, "0.5.5-t0"]);
+    world.list(&[T1, "0.6.0-t0"]);
     refused(
         &world,
         "only an older release",
@@ -288,7 +288,7 @@ async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
     tokio::time::sleep(Duration::from_secs(30)).await;
     let files: Vec<String> = world.server.asked()[asked..]
         .iter()
-        .filter(|path| path.contains("0.5.5-t2"))
+        .filter(|path| path.contains("0.6.0-t2"))
         .cloned()
         .collect();
     saw(&format!(
@@ -430,13 +430,13 @@ async fn killed_at(step: &str) {
     publish_second(&world);
     world.choose("install");
     let marker = match step {
-        "fetching" => Some("0.5.5-t2 is being fetched"),
-        "checked" => Some("release 0.5.5-t2 is here and checked"),
+        "fetching" => Some("0.6.0-t2 is being fetched"),
+        "checked" => Some("release 0.6.0-t2 is here and checked"),
         "switching" => Some("takes the place of"),
-        "installed" => Some("release 0.5.5-t2 is installed"),
+        "installed" => Some("release 0.6.0-t2 is installed"),
         _ => None,
     };
-    let second = world.dir.join("state/packages/0.5.5-t2-");
+    let second = world.dir.join("state/packages/0.6.0-t2-");
     let second = second.to_string_lossy().into_owned();
     let until = std::time::Instant::now() + Duration::from_secs(420);
     loop {
@@ -663,7 +663,7 @@ async fn a_half_and_a_finished_download_are_taken_up_again() {
     world.choose("install");
     let line = world
         .wait("the broken download", 120, || {
-            world.line("0.5.5-t2: GitHub:")
+            world.line("0.6.0-t2: GitHub:")
         })
         .await;
     saw(&line);
@@ -677,7 +677,7 @@ async fn a_half_and_a_finished_download_are_taken_up_again() {
     world.choose("install");
     world
         .wait("the whole package", 300, || {
-            world.line("release 0.5.5-t2 is here and checked")
+            world.line("release 0.6.0-t2 is here and checked")
         })
         .await;
     let from = world.server.from();
@@ -717,7 +717,7 @@ async fn a_game_that_holds_an_update_up_is_given_two_hours_and_a_day() {
     world.choose("install");
     world
         .wait("the checked release", 420, || {
-            world.line("release 0.5.5-t2 is here and checked")
+            world.line("release 0.6.0-t2 is here and checked")
         })
         .await;
     let ready = std::time::Instant::now();

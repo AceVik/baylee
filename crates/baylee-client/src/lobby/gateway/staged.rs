@@ -69,7 +69,7 @@ impl LobbyState {
             let known = |protocol_version, view_version| {
                 Probe::Known(GatewayInfo {
                     name: Some(one.name.clone()).filter(|name| !name.is_empty()),
-                    version: "0.5.5".to_owned(),
+                    version: "0.6.0".to_owned(),
                     protocol_version,
                     view_version,
                     players_online: Some(one.players),

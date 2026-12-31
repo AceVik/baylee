@@ -17,13 +17,13 @@ const BEFORE_ANYBODY_WAS_ASKED: &str = "m20261226_000045_tallies";
 /// The first release that starts on a later schema when its supervisor says it
 /// may.
 #[cfg(test)]
-const FIRST_ASKED: &str = "0.5.5-beta.o1";
+const FIRST_ASKED: &str = "0.6.0-beta.o1";
 
 /// Whether an older release works on a database holding this migration.
 #[derive(Clone, Copy)]
 enum Old {
-    /// The oldest one that does, `0.5.5-beta.o1` or later. As the release is
-    /// called in full: `0.5.5` alone would be newer than its beta, and bar it.
+    /// The oldest one that does, `0.6.0-beta.o1` or later. As the release is
+    /// called in full: `0.6.0` alone would be newer than its beta, and bar it.
     From(&'static str),
     /// None does: it takes something away or gives it another meaning. Such a
     /// release is not installed by itself, only after an administrator's yes.
@@ -42,21 +42,21 @@ const ASKED: &[(&str, Old)] = &[
     // A column that may be `NULL`.
     (
         "m20261227_000046_ranked_opening",
-        Old::From("0.5.5-beta.o1"),
+        Old::From("0.6.0-beta.o1"),
     ),
     // A new table.
     (
         "m20261229_000047_central_unlinked",
-        Old::From("0.5.5-beta.o1"),
+        Old::From("0.6.0-beta.o1"),
     ),
     // New tables.
     (
         "m20261229_000048_administration_desk",
-        Old::From("0.5.5-beta.o1"),
+        Old::From("0.6.0-beta.o1"),
     ),
     (
         "m20261230_000049_player_replays",
-        Old::From("0.5.5-beta.o1"),
+        Old::From("0.6.0-beta.o1"),
     ),
 ];
 

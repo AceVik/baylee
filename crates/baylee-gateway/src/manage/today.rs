@@ -395,8 +395,8 @@ mod tests {
             version: version.into(),
         };
         let starts = [
-            start(9, "0.5.5"),
-            start(8, "0.5.5"),
+            start(9, "0.6.0"),
+            start(8, "0.6.0"),
             start(7, "0.5.4"),
             start(2, "0.5.4"),
         ];

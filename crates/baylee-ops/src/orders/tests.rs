@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn both_sides_read_an_order_alike() {
     use baylee_companions::order::{Order, Restarts, What};
-    let version = "0.5.6".parse::<semver::Version>().unwrap();
+    let version = "0.6.1".parse::<semver::Version>().unwrap();
     for (what, want) in [
         (What::Backup, Want::Backup),
         (

@@ -469,7 +469,7 @@ mod tests {
                 failed: true,
                 stage: Stage::Asks,
                 held: Some(HeldBack {
-                    version: "0.5.6".into(),
+                    version: "0.6.1".into(),
                     since: NOW - 60,
                 }),
                 ..Update::default()
@@ -508,7 +508,7 @@ mod tests {
             let facts = Facts {
                 update: Some(Update {
                     trouble,
-                    available: Some("0.5.6".into()),
+                    available: Some("0.6.1".into()),
                     ..Update::default()
                 }),
                 ..Facts::default()
@@ -521,7 +521,7 @@ mod tests {
         };
         assert_eq!(
             of(Some(Trouble::Program)),
-            [(Rule::UpdateProgram, Some("0.5.6".into()))]
+            [(Rule::UpdateProgram, Some("0.6.1".into()))]
         );
         assert_eq!(of(Some(Trouble::Unsigned)), []);
         assert_eq!(of(None), []);

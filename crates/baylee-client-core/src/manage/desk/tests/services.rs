@@ -58,8 +58,8 @@ fn notes(sheet: &Sheet) -> Vec<&str> {
 fn newer(server: &mut Server) -> &mut crate::manage::server::Updates {
     let updates = server.updates.as_mut().expect("made up");
     updates.mode = UpdateMode::Install;
-    updates.installed = "0.5.5".into();
-    updates.available = Some("0.5.6".into());
+    updates.installed = "0.6.0".into();
+    updates.available = Some("0.6.1".into());
     updates.held = None;
     updates.back = None;
     updates.waiting = None;
@@ -68,7 +68,7 @@ fn newer(server: &mut Server) -> &mut crate::manage::server::Updates {
 
 fn held() -> Held {
     Held {
-        version: "0.5.6".into(),
+        version: "0.6.1".into(),
         since: Some("2026-12-24T09:12:00Z".into()),
     }
 }
@@ -78,11 +78,11 @@ fn held() -> Held {
 #[test]
 fn a_newer_version_is_held_back_or_installed_never_both() {
     let install = Own::Install {
-        version: "0.5.6".into(),
+        version: "0.6.1".into(),
         games: 3,
     };
     let hold = Own::Hold {
-        version: "0.5.6".into(),
+        version: "0.6.1".into(),
     };
     let of = |change: &dyn Fn(&mut crate::manage::server::Updates)| {
         let sheet = services(|server| {
@@ -146,7 +146,7 @@ fn what_waits_is_said_and_can_be_called_off() {
     };
     let sheet = waiting("go_back", "0.5.4", Some("2026-12-24T20:30:00Z"));
     let stay = Own::Stay {
-        version: "0.5.5".into(),
+        version: "0.6.0".into(),
         back: "0.5.4".into(),
     };
     assert_eq!(orders(&sheet.controls), [(stay, None), (Own::Look, None)]);
@@ -347,14 +347,14 @@ fn updates_that_install_themselves_name_the_version_they_pass_over() {
         updates.stage = UpdateStage::Idle;
         updates.held = Some(held());
     });
-    let said = "except version 0.5.6".to_owned();
+    let said = "except version 0.6.1".to_owned();
     assert_eq!(but, ("Install by itself".into(), said));
     let out = tile(|server| {
         let updates = newer(server);
         updates.stage = UpdateStage::Idle;
         updates.held = None;
     });
-    assert_eq!(out.1, "Version 0.5.6 is out");
+    assert_eq!(out.1, "Version 0.6.1 is out");
 }
 
 /// A backup is ordered where backups are read about, and only where somebody
@@ -382,7 +382,7 @@ fn a_version_that_is_held_back_is_said_with_since_when() {
     let sheet = services(|server| newer(server).held = Some(held()));
     let said = notes(&sheet).join("\n");
     assert!(
-        said.contains("Version 0.5.6 is held back by an administrator · since"),
+        said.contains("Version 0.6.1 is held back by an administrator · since"),
         "{said}"
     );
 }

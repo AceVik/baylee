@@ -499,7 +499,7 @@ pub(crate) struct ManageOverview {
     /// @description What may be ordered from the client here, as its operator
     /// says it (`BAYLEE_ADMIN_ORDERS`): `all`, `play` (people, cards, tables and
     /// announcements, and nothing about the gateway itself) or `off`. Absent
-    /// from a gateway before 0.5.5: `play`.
+    /// from a gateway before 0.6.0: `play`.
     /// @openapi enum: [all, play, off]
     orders: Cap,
     /// @description The gateway's counts, as `GET /admin/stats` gives them.

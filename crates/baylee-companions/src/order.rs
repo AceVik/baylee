@@ -264,7 +264,7 @@ mod tests {
     #[test]
     fn what_is_no_order_is_dropped_and_not_guessed() {
         assert!(matches!(
-            read(r#"{"id":"1","what":{"back":{"version":"0.5.5"}}}"#),
+            read(r#"{"id":"1","what":{"back":{"version":"0.6.0"}}}"#),
             Taken::Order(_)
         ));
         for text in [

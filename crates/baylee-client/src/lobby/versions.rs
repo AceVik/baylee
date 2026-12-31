@@ -152,8 +152,8 @@ mod tests {
         names(&mut app, "0.5.4", None);
         names(&mut app, "0.5.4", None);
         assert_eq!(hints(&mut app), ["0.5.4"]);
-        names(&mut app, "0.5.4", Some("0.5.5"));
-        assert_eq!(hints(&mut app), ["0.5.4", "0.5.5"]);
+        names(&mut app, "0.5.4", Some("0.6.0"));
+        assert_eq!(hints(&mut app), ["0.5.4", "0.6.0"]);
         names(&mut app, &"9".repeat(500), None);
         assert!(hints(&mut app).is_empty(), "no version at all");
     }
@@ -202,7 +202,7 @@ mod tests {
     fn a_gateway_that_restarts_during_a_game_is_heard_at_the_table() {
         let mut app = App::new();
         let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
-        state.gateway = restarting_gateway("0.5.4", "0.5.5");
+        state.gateway = restarting_gateway("0.5.4", "0.6.0");
         state
             .lobby
             .apply(baylee_client_core::lobby::LobbyEvent::LoggedIn {
@@ -225,7 +225,7 @@ mod tests {
             heard.extend(hints(&mut app));
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        assert_eq!(heard, ["0.5.4", "0.5.5"]);
+        assert_eq!(heard, ["0.5.4", "0.6.0"]);
     }
 
     /// A browser's page is offered a new one only by a gateway of another
@@ -276,7 +276,7 @@ mod tests {
         };
         let waiting = |waits| UpdateNotice {
             shown: Some(Shown::Ready {
-                version: "0.5.5".into(),
+                version: "0.6.0".into(),
                 page: String::new(),
             }),
             waits,

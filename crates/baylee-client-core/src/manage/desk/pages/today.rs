@@ -29,7 +29,7 @@ pub(super) fn overview(cx: &Cx<'_>) -> Page {
     };
     let today = match cx.at_gateway(question) {
         Ok(Answered::Today(today)) => today,
-        // A gateway from before 0.5.5.
+        // A gateway from before 0.6.0.
         Err(State::Refused(_, false)) => return now::overview(cx),
         Err(state) => return Err(state),
         Ok(_) => return Err(State::Loading),

@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(s.expected(later), None);
         assert_eq!(s.wait(later, 1.0, None), 60 * MINUTE);
         assert!(!s.hint(&v("0.5.4"), later), "found already");
-        assert!(s.hint(&v("0.5.5"), later));
+        assert!(s.hint(&v("0.6.0"), later));
     }
 
     #[test]
@@ -419,7 +419,7 @@ mod tests {
         let mut said = vec![s.expected(t)];
         for second in 1..=180u32 {
             let now = t + Duration::from_secs(second.into());
-            let version = if second % 2 == 0 { "0.5.4" } else { "0.5.5" };
+            let version = if second % 2 == 0 { "0.5.4" } else { "0.6.0" };
             assert!(!s.hint(&v(version), now));
             let awaited = s.expected(now);
             if said.last() != Some(&awaited) {
@@ -430,13 +430,13 @@ mod tests {
         // One change of mind is taken up without another word.
         let (mut s, t) = schedule();
         assert!(s.hint(&v("0.5.4"), t));
-        s.hint(&v("0.5.5"), t + Duration::from_secs(1));
+        s.hint(&v("0.6.0"), t + Duration::from_secs(1));
         assert_eq!(s.expected(t + MINUTE / 2).as_deref(), Some("0.5.4"));
-        assert_eq!(s.expected(t + MINUTE).as_deref(), Some("0.5.5"));
+        assert_eq!(s.expected(t + MINUTE).as_deref(), Some("0.6.0"));
         // And taking it back leaves what stood.
-        s.hint(&v("0.5.6"), t + MINUTE);
-        s.hint(&v("0.5.5"), t + MINUTE);
-        assert_eq!(s.expected(t + 3 * MINUTE).as_deref(), Some("0.5.5"));
+        s.hint(&v("0.6.1"), t + MINUTE);
+        s.hint(&v("0.6.0"), t + MINUTE);
+        assert_eq!(s.expected(t + 3 * MINUTE).as_deref(), Some("0.6.0"));
     }
 
     #[test]

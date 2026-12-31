@@ -721,7 +721,7 @@ impl Deploy {
             "baylee-reboot",
         ];
         copy.extend(engine::BINARIES);
-        // Not in a release from before 0.5.5.
+        // Not in a release from before 0.6.0.
         if release.join(maintenance::ORDERS).is_file() {
             copy.push(maintenance::ORDERS);
         }

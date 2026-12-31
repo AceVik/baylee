@@ -455,7 +455,7 @@ fn a_gateway_that_does_not_say_what_may_be_ordered_offers_what_it_always_did() {
     }
 }
 
-/// A Central from before its administrators' orders of 0.5.5 says nothing of them, and
+/// A Central from before its administrators' orders of 0.6.0 says nothing of them, and
 /// one after says that nothing holds: the page offers them there alone.
 #[test]
 fn central_says_whether_it_takes_an_administrators_orders() {
@@ -966,11 +966,11 @@ fn an_order_about_the_gateway_says_what_was_signed() {
             r#"{"token":"t","order":{"order":"set_switch","switch":"updates","to":"tell"}}"#,
         ),
         (
-            Order::update_yes("0.5.6-beta.1").expect("a version"),
+            Order::update_yes("0.6.1-beta.1").expect("a version"),
             GatewayOrder::AgreeToUpdate {
-                version: OrderName::new("0.5.6-beta.1").expect("a name"),
+                version: OrderName::new("0.6.1-beta.1").expect("a name"),
             },
-            r#"{"token":"t","order":{"order":"agree_to_update","version":"0.5.6-beta.1"}}"#,
+            r#"{"token":"t","order":{"order":"agree_to_update","version":"0.6.1-beta.1"}}"#,
         ),
     ] {
         assert_eq!(order.path(), "/manage/orders");

@@ -1438,7 +1438,7 @@ mod links;
     not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
 pub(crate) mod live;
-// PLATFORM-TODO(browser): administration stays out of the page in 0.5.5, and
+// PLATFORM-TODO(browser): administration stays out of the page in 0.6.0, and
 // the gateway refuses a browser's requests at `/manage`.
 #[cfg_attr(target_arch = "wasm32", path = "lobby/manage/page.rs")]
 pub(crate) mod manage;

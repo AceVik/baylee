@@ -636,7 +636,7 @@ mod tests {
     }
 
     /// The class in the package is what starts, it takes the website's links
-    /// into the client that runs, and an icon placed before 0.5.5 still names
+    /// into the client that runs, and an icon placed before 0.6.0 still names
     /// something that starts it.
     #[test]
     fn the_icon_and_a_link_both_start_the_one_activity() {

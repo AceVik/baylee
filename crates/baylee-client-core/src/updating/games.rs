@@ -209,15 +209,15 @@ mod tests {
         let keeps = |ready: &str, version: &str, protocol: u32| {
             restart_keeps_a_networked_seat(ready, gateway(version, protocol).as_ref(), 4)
         };
-        assert!(keeps("0.5.6", "0.5.6+build.9 (abcdef0123)", 4));
-        assert!(keeps("v0.5.6", "0.5.6", 4));
+        assert!(keeps("0.6.1", "0.6.1+build.9 (abcdef0123)", 4));
+        assert!(keeps("v0.6.1", "0.6.1", 4));
         // The gateway has not restarted yet, or into another release.
-        assert!(!keeps("0.5.6", "0.5.5", 4));
-        assert!(!keeps("0.5.6", "0.5.7", 4));
+        assert!(!keeps("0.6.1", "0.6.0", 4));
+        assert!(!keeps("0.6.1", "0.5.7", 4));
         // It has, and speaks another protocol than the table.
-        assert!(!keeps("0.5.6", "0.5.6", 5));
+        assert!(!keeps("0.6.1", "0.6.1", 5));
         assert!(!keeps("", "", 4));
-        assert!(!restart_keeps_a_networked_seat("0.5.6", None, 4));
+        assert!(!restart_keeps_a_networked_seat("0.6.1", None, 4));
     }
 
     /// Quit or killed in the middle of a game: the seat is still there for

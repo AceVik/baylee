@@ -320,7 +320,7 @@ pub(super) fn person(cx: &Cx<'_>, id: &str) -> Page {
     ];
     blocks.extend(ranked_of(cx, &player.handle));
     match decks(cx, &player.id) {
-        // A gateway from before 0.5.5 tells how many there are and no more.
+        // A gateway from before 0.6.0 tells how many there are and no more.
         Err(State::Refused(_, false)) => {}
         decks => blocks.push(super::part(decks)),
     }

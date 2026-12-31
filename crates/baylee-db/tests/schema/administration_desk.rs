@@ -44,7 +44,7 @@ async fn the_desk_s_tables_come_and_go_alone() {
     run(
         db,
         "INSERT INTO fault_day (day, what, build, times, hours, first_at, last_at) VALUES \
-             (current_date, 'POST /lobby/games 503', '0.5.5', 3, \
+             (current_date, 'POST /lobby/games 503', '0.6.0', 3, \
               array_fill(0, ARRAY[24]), now(), now())",
     )
     .await;
@@ -435,7 +435,7 @@ async fn what_went_wrong_is_added_up_by_day_and_build() {
     let refused = "POST /lobby/games 503";
     for (build, list) in [
         ("0.5.4", vec![came(resume, 30, 1), came(refused, 3, 2)]),
-        ("0.5.5", vec![came(refused, 3, 4), came(refused, 0, 5)]),
+        ("0.6.0", vec![came(refused, 3, 4), came(refused, 0, 5)]),
     ] {
         faults::add(db, build, &list).await.expect("added");
     }
@@ -511,17 +511,17 @@ async fn a_start_is_kept_with_its_version() {
         db,
         "INSERT INTO machine_quarter (what, at, value) VALUES \
              ('start 0.5.4', now() - interval '3 days', 1), \
-             ('start 0.5.5', now() - interval '1 day', 1)",
+             ('start 0.6.0', now() - interval '1 day', 1)",
     )
     .await;
-    machine::started(db, "0.5.5").await.expect("started");
+    machine::started(db, "0.6.0").await.expect("started");
     assert_eq!(machine::kept_since(db).await.expect("asked"), None);
     let since = time::OffsetDateTime::now_utc() - time::Duration::hours(1);
     let starts = machine::starts(db, since, 5).await.expect("the starts");
     let versions: Vec<&str> = starts.iter().map(|of| of.version.as_str()).collect();
     assert_eq!(
         versions,
-        ["0.5.5", "0.5.5"],
+        ["0.6.0", "0.6.0"],
         "one since, and the one before"
     );
 

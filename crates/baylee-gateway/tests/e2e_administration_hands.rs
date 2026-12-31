@@ -155,7 +155,7 @@ fn a_server_s_helper_restarts_and_backs_up_and_its_refusal_is_shown() {
 
     // Of no part it knows, and what only a supervisor does.
     helper.took();
-    let version = || name("0.5.6");
+    let version = || name("0.6.1");
     for order in [
         restart("sshd"),
         GatewayOrder::LookForUpdate {},

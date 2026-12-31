@@ -13,8 +13,8 @@ use std::os::unix::fs::OpenOptionsExt as _;
 mod orders;
 
 const OLD: &str = "0.5.4-beta.o1";
-const NEW: &str = "0.5.5-beta.o1";
-const LAST: &str = "0.5.6-beta.o1";
+const NEW: &str = "0.6.0-beta.o1";
+const LAST: &str = "0.6.1-beta.o1";
 const OLD_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 const NEW_COMMIT: &str = "89abcdef0123456789abcdef0123456789abcdef";
 
@@ -630,7 +630,7 @@ async fn a_release_without_a_way_back_waits_for_a_yes() {
         yes: Some(yes.into()),
         ..Choice::default()
     };
-    choice("0.5.6").write(&state).unwrap();
+    choice("0.6.1").write(&state).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(world.told().update.stage, Stage::Asks);
     choice(NEW).write(&state).unwrap();

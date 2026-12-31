@@ -329,7 +329,7 @@ fn a_redirect_leads_only_to_where_packages_are() {
 fn an_unpublished_version_is_not_there() {
     let place = place();
     assert!(matches!(
-        place.source.signed(&place.store, "0.5.5"),
+        place.source.signed(&place.store, "0.6.0"),
         Err(Failed::NotThere)
     ));
 }

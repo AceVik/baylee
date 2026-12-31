@@ -157,18 +157,18 @@ fn a_notice_says_what_it_is_and_leads_there() {
         ),
         (
             Rule::UpdateProgram,
-            Some("0.5.6"),
+            Some("0.6.1"),
             None,
             false,
-            "Version 0.5.6 needs a newer gateway program from you",
+            "Version 0.6.1 needs a newer gateway program from you",
             Section::Services,
         ),
         (
             Rule::UpdateHeld,
-            Some("0.5.6"),
+            Some("0.6.1"),
             None,
             false,
-            "Version 0.5.6 is held back by an administrator",
+            "Version 0.6.1 is held back by an administrator",
             Section::Services,
         ),
         (

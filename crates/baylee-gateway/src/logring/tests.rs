@@ -75,7 +75,7 @@ fn addresses_mails_and_keys_are_blotted_out_and_ids_are_not() {
     }
     for kept in [
         id,
-        "game 7f3c1a kept at 09:30, version 0.5.5-beta.1",
+        "game 7f3c1a kept at 09:30, version 0.6.0-beta.1",
         "baylee_db::manage::log::page: m20261229_000048_administration_desk",
         "POST /lobby/games/{id}/chairs/{seat}/ticket 503",
         "relation \"machine_quarter\" does not exist",
@@ -129,7 +129,7 @@ fn places_on_a_disk_and_what_hides_an_address_do_not_pass() {
         "broke off in tokio-1.48.0/src/runtime/task.rs",
         "GET /manage/players/{id} and/or /ws-ticket",
         "relation \\\"x\\\" does not exist",
-        "version 0.5.5, at 09:30:12, baylee_db::fade",
+        "version 0.6.0, at 09:30:12, baylee_db::fade",
         "Grüße, 中文 and 🎴",
     ] {
         assert_eq!(clean(kept), kept);
