@@ -24,11 +24,11 @@ pub(super) struct Fields {
     /// How far the view is moved up.
     pub lifted: f64,
     all: Vec<Rect>,
-    /// The one of them that has an owner's caret, where the game knows.
+    /// The one of them that has the caret, where the game knows.
     caret: Option<Rect>,
     /// The field that was tapped.
     at: Option<Rect>,
-    /// It is the one with the owner's caret, as the game said.
+    /// It is the one with the caret, as the game said.
     known: bool,
     /// Frames that this one has been out of sight.
     covered: u8,
@@ -99,8 +99,9 @@ impl Fields {
         self.at = None;
     }
 
-    /// Finds the tapped field again. `true`: it is the one with an owner's
-    /// caret, and has been out of sight for so long that a sheet covers it.
+    /// Finds the tapped field again, or with `owned` the one the caret is said to
+    /// be in, tapped or not. `true`: it is that one, and has been out of sight for
+    /// so long that a sheet covers it.
     pub fn follow(&mut self, owned: bool, up: bool) -> bool {
         let caret = self.caret.filter(|_| owned);
         self.known = owned && (caret.is_some() || self.known);

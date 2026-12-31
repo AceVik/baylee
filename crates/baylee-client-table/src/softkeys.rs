@@ -337,7 +337,7 @@ impl SoftKeyboard {
     /// Where the fields on the screen are, in the window's pixels: a page may
     /// raise a phone's keyboard only while the finger's own event is handled, and
     /// has to know then whether it lifted off a field. `caret` is the one an
-    /// owner's caret stands in, if that is known.
+    /// owner's caret stands in, or that of the chat's question, if that is known.
     pub fn fields_are(&mut self, fields: Vec<Rect>, caret: Option<Rect>) {
         self.inner.fields_are(fields, caret);
     }
