@@ -13,6 +13,40 @@ and transcripts) record how things were done until the owner's rule of
 over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
 cards, readers and review stays valid.
 
+## 2026-12-30 — Play through the next decision
+
+Observe the board at the first priority after a permanent enters.
+Thief of Blood and the old trigger leave the same number of counters
+after the stack empties. Only the entry replacement moves them before
+anyone can respond. The test stops there, then also plays the trigger
+in the old game.
+
+Separate the subjects of a count. Put Equipment on Kellan and leave
+the other creature bare. Try two creatures under Valkmira against one
+Pyroclasm. For Monstrosity of the Lake have one creature tapped before
+the instruction starts. These plays distinguish who supplies a number,
+who receives the effect and which objects a later instruction remembers.
+
+Give the third player a choice that changes after a concession. In the
+Sepulchral Primordial test that player's graveyard goes away between
+targeting and choosing the subset to return. In the Kozilek test a
+spell leaves during payment. The discard must stay in hand.
+
+Check the house player's activation census even for a change that uses
+an existing effect. The option to take no card from Vessel of Nascency
+changed which effect the value reader had to recognise.
+
+Play a kindred artifact without making it a creature. Firdoch Core
+has every creature type. It distinguishes “an Elf” from “an Elf
+creature” in play, including in a count or a cost. Match the noun in
+the relevant clause. The same sentence can ask for both kinds.
+
+With three players, stop at the middle question and look at the first
+player's board and hand. A held sacrifice names the permanent, a held
+discard only the player. Have the middle player leave and answer the
+last question. Only cards still in their original zones and players
+still in the game can pay.
+
 ## 2026-12-30 — Ask before starting a search or declaring an attacker
 
 An optional search has two independent decisions. First the player can

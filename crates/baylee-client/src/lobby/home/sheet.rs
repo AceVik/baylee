@@ -63,6 +63,8 @@ pub(super) struct Line {
     name: String,
     facts: String,
     locked: bool,
+    /// Its type and its modes as pictures.
+    marks: Option<baylee_client_core::lobby::play::Marks>,
     /// The word at its end.
     says: &'static str,
     hint: Option<String>,
@@ -79,6 +81,7 @@ impl Line {
             name: waiting.name,
             facts: waiting.facts,
             locked: waiting.locked,
+            marks: waiting.marks,
             says: Phrase::StepSit.text(lang),
             hint: None,
         }
@@ -425,7 +428,7 @@ fn draw(
             ))
             .id();
         for (i, line) in sheet.lines.iter().enumerate() {
-            row(commands, fonts, list, &m, i, line);
+            row(commands, kit, list, &m, i, line);
         }
     }
     if let Some(tools) = &sheet.tools {
@@ -555,14 +558,11 @@ fn foot(commands: &mut Commands, paper: Entity, m: &Measures) -> Entity {
 }
 
 /// One table. The whole line is the press.
-fn row(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    list: Entity,
-    m: &Measures,
-    at: usize,
-    line: &Line,
-) {
+fn row(commands: &mut Commands, kit: Kit, list: Entity, m: &Measures, at: usize, line: &Line) {
+    use crate::lobby::play::create::marks;
+    let fonts = kit.fonts;
+    // The line's height in the kit's units.
+    let high = m.pitch / kit.m.scaled(1.0);
     let row = commands
         .spawn((
             ChildOf(list),
@@ -599,6 +599,10 @@ fn row(
             .entity(row)
             .insert(crate::lobby::hint::HoverHint(hint.clone()));
     }
+    if let Some(shown) = &line.marks {
+        let table = marks::kind(commands, kit, shown, high * 0.74);
+        commands.entity(row).add_child(table);
+    }
     let what = commands
         .spawn((
             ChildOf(row),
@@ -632,6 +636,10 @@ fn row(
             words(fonts, face, text, size, INK),
             ElideText::new(text.clone()),
         ));
+    }
+    if let Some(shown) = &line.marks {
+        let added = marks::modes(commands, kit, shown, high * 0.52, false);
+        commands.entity(row).add_children(&added);
     }
     if line.locked {
         let lock = glyph::LOCK.to_string();

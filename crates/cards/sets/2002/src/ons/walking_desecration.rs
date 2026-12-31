@@ -6,6 +6,8 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
+static EFFECT1: Filter = Filter::And(&[Filter::CREATURE, Filter::MatchesChosenTypeOfSource]);
+
 card!(
     index = index::WALKING_DESECRATION,
     oracle_id = "dab6de91-29c1-4bbc-987f-b0e613999d7f",
@@ -25,7 +27,7 @@ card!(
         &[
             Effect::ChooseCreatureType { exclude: None },
             Effect::continuous(
-                &Filter::MatchesChosenTypeOfSource,
+                &EFFECT1,
                 Modifier::AttacksEachCombat,
                 Duration::UntilEndOfTurn
             )

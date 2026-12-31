@@ -8,6 +8,7 @@ use baylee_core::generated::index;
 fn reverent_silence_destroys_all_enchantments() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .hand(0, &[card_index("e670d1c9-5e28-4df8-aad9-d08d19dc74e9")])
         .battlefield(
             0,
@@ -30,6 +31,14 @@ fn reverent_silence_destroys_all_enchantments() {
         p0,
         card_index("e670d1c9-5e28-4df8-aad9-d08d19dc74e9"),
     );
+    let Pending::ChooseCastMode { options, .. } = engine.pending() else {
+        panic!("expected a choice of cost")
+    };
+    let normal = options
+        .iter()
+        .position(|o| matches!(o.kind, CastModeKind::Normal))
+        .unwrap();
+    engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     assert!(

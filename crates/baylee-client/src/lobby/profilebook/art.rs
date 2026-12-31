@@ -62,7 +62,7 @@ pub(super) struct Arriving {
 pub(super) fn into(
     c: &mut Commands,
     node: Entity,
-    path: &'static str,
+    path: impl Into<bevy::asset::AssetPath<'static>> + Send + 'static,
     tint: Color,
     cut: Option<Rect>,
 ) {

@@ -547,6 +547,7 @@ fn seed_the_scenario(
                 images::answer(&images, &assets)
             }
         } else {
+            crate::lobby::ranked_profile::table::sample::seed(&job.body, &mut commands);
             if let Some(home) = seed::lay_the_home(&job.body) {
                 commands.insert_resource(home);
             }
@@ -768,11 +769,36 @@ fn lobby_fixtures(
     }
     if let Some(
         scene @ ("true" | "two" | "eight" | "eight_teams" | "swap" | "incoming" | "guest"
-        | "deck_warnings"),
+        | "deck_warnings" | "modes" | "filling"),
     ) = field(body, "hosted_room")
     {
         let hosted = visual_fixture::host_room(lobby, scene);
         said.push(format!("\"hosted_room\":{hosted}"));
+    }
+    // A waiting table of every type and with every mode, as the list marks
+    // them.
+    if field(body, "typed_tables") == Some("true") {
+        let listed = visual_fixture::typed_tables(lobby);
+        said.push(format!("\"typed_tables\":{listed}"));
+    }
+    // `table_modes` ("planechase,five_lands,same_deck") is what a gateway names in
+    // `GET /info`; it opens every type this build hosts.
+    if let Some(modes) = field(body, "table_modes") {
+        use baylee_core::preset::{TableMode, TableModes};
+        let mut named = TableModes::default();
+        named.switch(TableMode::Planechase, modes.contains("planechase"));
+        named.switch(TableMode::FiveLands, modes.contains("five_lands"));
+        named.switch(TableMode::SameDeck, modes.contains("same_deck"));
+        let hosts = baylee_client_core::lobby::gateway_info::Hosts::with_modes(named);
+        lobby.say_it_hosts(&hosts);
+        lobby.lobby.set_hosts(hosts);
+        said.push(format!("\"table_modes\":{}", quoted(modes)));
+    }
+    // Every type's tile, those this gateway does not name too. No build a
+    // player has knows this switch.
+    if let Some(every) = field(body, "every_kind") {
+        lobby.play.every_kind = every == "true";
+        said.push(format!("\"every_kind\":{}", lobby.play.every_kind));
     }
     if field(body, "ban_lists") == Some("true") {
         let read = visual_fixture::ban_lists(lobby);

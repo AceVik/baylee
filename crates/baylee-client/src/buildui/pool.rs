@@ -745,6 +745,9 @@ fn sort_controls(commands: &mut Commands, env: &Env) -> Entity {
 /// The list: skeleton rows while the pool is on its way, then the rows,
 /// and the footer bar with key hints on the left and `"X von Y Karten"` on the right.
 pub(super) fn list(commands: &mut Commands, holder: Entity, env: &Env) {
+    commands
+        .entity(holder)
+        .insert(crate::lobby::carry::Target::Pool);
     let kit = env.kit;
     let m = kit.m;
     let lang = env.lang();
@@ -763,7 +766,10 @@ pub(super) fn list(commands: &mut Commands, holder: Entity, env: &Env) {
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(holder).add_child(list_box);
+    commands
+        .entity(holder)
+        .insert(crate::lobby::carry::LightOn(list_box))
+        .add_child(list_box);
 
     let results = shown(env);
     let shown_count = results.len();

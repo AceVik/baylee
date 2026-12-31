@@ -428,6 +428,10 @@ fn compact_target_offers_are_complete_small_and_never_select_for_the_player() {
         let mut browser = Browser::new();
         browser.follow(&view, Some(&it));
         assert_eq!(browser.compact_targets(&view, Some(&it)), expected);
+        assert_eq!(
+            browser.offers_compare(&view, Some(&it), view.stack.iter().map(|card| card.id)),
+            !expected && count >= 2
+        );
         assert!(!it.can_confirm());
         assert!(it.selected().next().is_none());
     }

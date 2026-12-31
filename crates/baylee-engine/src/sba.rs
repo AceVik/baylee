@@ -1237,13 +1237,23 @@ fn has_co_destroyed_umbra_host(
 /// Destroy a simultaneous set, retaining attachments before any member leaves.
 #[doc(hidden)]
 pub fn destroy_all(state: &mut GameState, objects: &[baylee_core::ids::ObjectId], no_regen: bool) {
+    destroy_all_allowing_regeneration(state, objects, |_, _| !no_regen);
+}
+
+/// Take the regeneration decision from the same board for every permanent
+/// (CR 608.2h). A land may lose its creature type as another land leaves.
+pub(crate) fn destroy_all_allowing_regeneration(
+    state: &mut GameState,
+    objects: &[baylee_core::ids::ObjectId],
+    allowed: impl Fn(&GameState, baylee_core::ids::ObjectId) -> bool,
+) {
     let mut departures: Vec<_> = objects
         .iter()
         .map(|id| {
             (
                 *id,
                 state.departure_snapshot(*id),
-                !no_regen && regeneration::allowed(state, *id),
+                allowed(state, *id) && regeneration::allowed(state, *id),
             )
         })
         .collect();

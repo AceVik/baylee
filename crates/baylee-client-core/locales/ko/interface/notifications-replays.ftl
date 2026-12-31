@@ -70,7 +70,6 @@ CreateLife = 시작 생명점
 CreateMulligans = 무료 Mulligan
 CreateLoops = 반복
 TableLifeRange = 생명점 1~999를 입력하세요.
-TableMulliganRange = 무료 Mulligan 횟수 0~7을 입력하세요.
 TableTimeFormat = 77 s, 1:17 또는 1 min 17 s · 시간 제한 없는 게임은 0
 TablePerDecision = 결정당
 TableTimeRange = 10초~60분을 입력하세요. 예: 1:17. 시간 제한 없는 게임은 0을 입력하세요.

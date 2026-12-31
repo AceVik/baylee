@@ -101,6 +101,13 @@ pub enum ReplayRef {
     Path(std::path::PathBuf),
     /// The record of the game just played here, held in memory by the shell.
     Memory,
+    /// Spectator tape fetched for a visitor, with the return bookmark.
+    Visitor {
+        /// The public profile that offered it.
+        handle: String,
+        /// Which Games leaf to return to.
+        leaf: usize,
+    },
 }
 
 impl Default for Screen {
@@ -148,8 +155,6 @@ pub enum Field {
     TableLife,
     /// Decision time in seconds or minutes and seconds.
     TableTime,
-    /// Free mulligans before the normal hand-size penalty.
-    TableMulligans,
     /// Search query for one seat’s starting permanents.
     RoomBoard(u8),
     /// Counter type entered in the selected permanent editor.
@@ -1463,10 +1468,14 @@ pub struct Lobby {
     observations: observations::Session,
     /// The clocks the gateway offers (`GET /auth/config`'s `clocks`).
     clocks: Vec<play::ClockPreset>,
+    /// What tables the gateway in use opens (`GET /info`).
+    hosts: gateway_info::Hosts,
     /// Rules the Create-table sheet chose, applied once the room is open.
     pending_setup: Option<baylee_core::preset::RoomSetup>,
     /// What that table holds a deck to, sent after its setup.
     pending_rules: Option<baylee_cardtext::RulesPick>,
+    /// Each chair's team there, dealt last, from the last chair down.
+    pending_sides: Vec<u8>,
     screen: Screen,
     focus: Field,
     username: TextBuffer,
@@ -1489,7 +1498,6 @@ pub struct Lobby {
     room_assist: TextBuffer,
     table_life: TextBuffer,
     table_time: TextBuffer,
-    table_mulligans: TextBuffer,
     room_counter: TextBuffer,
     team_name: TextBuffer,
     room_print_target: Option<(u8, usize)>,
@@ -1816,7 +1824,6 @@ impl Lobby {
             | Field::RoomAssist
             | Field::TableLife
             | Field::TableTime
-            | Field::TableMulligans
             | Field::RoomBoard(_)
             | Field::RoomCounter
             | Field::TeamName => FieldKind::Name,
@@ -1854,7 +1861,6 @@ impl Lobby {
             Field::RoomAssist => &self.room_assist,
             Field::TableLife => &self.table_life,
             Field::TableTime => &self.table_time,
-            Field::TableMulligans => &self.table_mulligans,
             Field::RoomCounter => &self.room_counter,
             Field::TeamName => &self.team_name,
             Field::RoomBoard(at) => &self.room_boards[usize::from(at).min(7)],
@@ -2457,11 +2463,7 @@ impl Lobby {
         self.focus_epoch += 1;
         if matches!(
             field,
-            Field::Gateway
-                | Field::GatewaySearch
-                | Field::TableLife
-                | Field::TableTime
-                | Field::TableMulligans
+            Field::Gateway | Field::GatewaySearch | Field::TableLife | Field::TableTime
         ) {
             self.buffer_mut(field).select_all();
         }
@@ -2633,7 +2635,6 @@ impl Lobby {
                 | Field::RoomAssist
                 | Field::TableLife
                 | Field::TableTime
-                | Field::TableMulligans
                 | Field::RoomBoard(_)
                 | Field::RoomCounter
                 | Field::TeamName
@@ -2656,11 +2657,7 @@ impl Lobby {
                 }
                 // The Create-table sheet's name and the assistant's prompt
                 // over it, before there is a room.
-                Field::RoomName
-                | Field::TableAssist
-                | Field::TableLife
-                | Field::TableTime
-                | Field::TableMulligans
+                Field::RoomName | Field::TableAssist | Field::TableLife | Field::TableTime
                     if self.awaiting.is_none() =>
                 {
                     true
@@ -2668,7 +2665,6 @@ impl Lobby {
                 Field::RoomName
                 | Field::RoomAssist
                 | Field::TableLife
-                | Field::TableMulligans
                 | Field::RoomBoard(_)
                 | Field::RoomCounter
                 | Field::TeamName => {
@@ -3210,7 +3206,6 @@ impl Lobby {
             Field::RoomAssist => &mut self.room_assist,
             Field::TableLife => &mut self.table_life,
             Field::TableTime => &mut self.table_time,
-            Field::TableMulligans => &mut self.table_mulligans,
             Field::RoomCounter => &mut self.room_counter,
             Field::TeamName => &mut self.team_name,
             Field::RoomBoard(at) => &mut self.room_boards[usize::from(at).min(7)],

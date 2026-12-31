@@ -3,6 +3,35 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+#[test]
+fn order_the_two_cards_after_choosing_them() {
+    use baylee_core::preset::RULES_REVISION;
+    use legends_kit::{self as lk, P0};
+    for revision in [8, RULES_REVISION] {
+        let mut e = lk::game_at(revision, SEED, &[], &[], &[brainstorm()], &[]);
+        lk::float(&mut e, P0, &[(ManaColor::Blue, 1)]);
+        cast_with_floating(&mut e, P0, brainstorm());
+        lk::go_on(&mut e);
+        let Pending::ChooseCards { options, .. } = e.pending() else {
+            panic!("expected the three cards in hand")
+        };
+        let picks = [options[0], options[2]];
+        lk::choose(&mut e, &picks);
+        if revision >= 9 {
+            assert!(matches!(e.pending(), Pending::Arrange { cards, .. } if cards == &picks));
+            assert_eq!(lk::arrange(&mut e, &picks), P0);
+        }
+        lk::settle(&mut e);
+        // COMPAT(rules_revision 9): the last pick used to go on top.
+        let expected = if revision >= 9 {
+            picks
+        } else {
+            [picks[1], picks[0]]
+        };
+        assert_eq!(lk::top_of(&e, P0, 2), expected);
+    }
+}
+
 /// Mycosynth Lattice says "all **permanents** are artifacts", and an instant
 /// is not one. It read `Filter::Any` and so reached the stack, where a
 /// Brainstorm became an artifact spell — an artifact spell is a permanent

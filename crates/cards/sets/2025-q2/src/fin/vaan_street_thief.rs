@@ -46,7 +46,7 @@ card!(
     scryfall_id = "50e1ec29-9de3-4f1b-b818-057e030d475b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vaan, Street Thief",
         mana_cost = mana!("{2}{R}"),
@@ -65,29 +65,28 @@ card!(
                     count: Amount::Fixed(1)
                 }],
                 then: &[
-                    Effect::ForEachRemembered {
+                    Effect::Play {
+                        source: PlaySource::Remembered,
                         filter: &Filter::Any,
-                        effects: &[Effect::Play {
-                            source: PlaySource::Subject(TargetSpec::EventObject),
-                            filter: &Filter::Any,
-                            controller: PlayerRel::You,
-                            count: PlayCount::One,
-                            cost: PlayCostMode::Normal,
-                            cast_only: true,
-                            copy: false,
-                            exile_instead_of_graveyard: false,
-                            optional: true
-                        }]
+                        controller: PlayerRel::You,
+                        count: PlayCount::One,
+                        cost: PlayCostMode::Normal,
+                        cast_only: true,
+                        copy: false,
+                        exile_instead_of_graveyard: false,
+                        optional: true
                     },
                     Effect::IfCondition {
-                        condition: Condition::AmountCompare {
-                            left: &Amount::CountOf {
-                                filter: &Filter::IsRemembered,
-                                zone: ZoneSel::ExileAll
-                            },
-                            op: AmountCmp::AtLeast,
-                            right: &Amount::Fixed(1)
-                        },
+                        condition: Condition::Any(&[
+                            Condition::Not(&Condition::AmountAtLeast(Amount::RememberedCount, 1)),
+                            Condition::AmountAtLeast(
+                                Amount::CountOf {
+                                    filter: &Filter::IsRemembered,
+                                    zone: ZoneSel::ExileAll
+                                },
+                                1
+                            )
+                        ]),
                         then: &[Effect::CreateToken {
                             token: &generated_tokens::TREASURE
                         }],

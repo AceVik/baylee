@@ -14,6 +14,30 @@ fn knight_of_valor() -> CardIndex {
     card_index("f2edb543-de33-4eed-892c-98038eec96e2")
 }
 
+#[test]
+fn destroy_a_kindred_knight() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use legends_kit as lk;
+    let card = knight_of_the_mists();
+    let mut e = lk::game_at(
+        RULES_REVISION,
+        SEED,
+        &[],
+        &[index::FIRDOCH_CORE],
+        &[card],
+        &[],
+    );
+    let target = lk::obj(&e, P1, index::FIRDOCH_CORE);
+    lk::float(&mut e, P0, &[(ManaColor::Blue, 4)]);
+    cast_with_floating(&mut e, P0, card);
+    lk::go_on(&mut e);
+    lk::aim(&mut e, &[target], &[]);
+    lk::go_on(&mut e);
+    lk::may(&mut e, P0, false);
+    lk::settle(&mut e);
+    assert_eq!(lk::zone_of(&e, target), Zone::Graveyard);
+}
+
 /// P0 with four Islands and the Knight in hand, P1 with a Knight (of Valor) and a Grizzly Bears.
 fn board() -> Engine<RegistryLookup> {
     let mut engine = Duel::new(SEED, island())

@@ -15,6 +15,10 @@ use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::*;
 mod journey;
 mod showcase;
+pub(super) fn banner(index: u8) -> Option<BackgroundGradient> {
+    let theme = *showcase::THEMES.get(usize::from(index))?;
+    (!theme.is_empty()).then(|| crate::lobby::parts::identity_gradient(theme))
+}
 
 #[derive(Component)]
 pub(super) struct Root;

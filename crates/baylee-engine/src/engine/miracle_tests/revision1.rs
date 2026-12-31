@@ -1193,7 +1193,17 @@ fn a_reveal_inside_a_resolution_triggers_once_the_resolution_is_done() {
         .take(usize::from(min))
         .collect();
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: back })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: back.clone(),
+            },
+        )
+        .unwrap();
+    assert!(matches!(engine.pending(), Pending::Arrange { .. }));
+    assert!(!triggered(&engine), "the put-back is still in progress");
+    engine
+        .apply(p0, PlayerAction::Arrange { piles: vec![back] })
         .unwrap();
     let stack = engine.state().zones.list(ZoneLocation::Stack).clone();
     let [trigger] = stack.as_slice() else {

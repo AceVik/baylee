@@ -10,6 +10,7 @@ fn rumbling_crescendo_adds_verse_counter_and_destroys_target_land() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, mountain())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[rumbling_crescendo(), mountain()])
         .battlefield(1, &[forest()])
         .start();
@@ -29,7 +30,7 @@ fn rumbling_crescendo_adds_verse_counter_and_destroys_target_land() {
 
     let their_forest = on_battlefield(&engine, p1, forest()).expect("forest on bf");
     tap_all_mana(&mut engine, p0);
-    activate(&mut engine, p0, rumbling_crescendo(), 1);
+    activate(&mut engine, p0, rumbling_crescendo(), 0);
     if matches!(engine.pending(), Pending::ChooseTargets { .. }) {
         engine
             .apply(

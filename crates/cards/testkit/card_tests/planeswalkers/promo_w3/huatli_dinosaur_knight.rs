@@ -48,3 +48,21 @@ fn huatli_dinosaur_knight_all_three_abilities() {
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(pt(&engine, dino), (15, 15));
 }
+
+#[test]
+fn huatli_dinosaur_knight_includes_a_kindred_artifact() {
+    #[allow(clippy::wildcard_imports)]
+    use super::*;
+    use baylee_core::generated::index;
+    use legends_kit::{self as lk, P0};
+    let card = index::HUATLI_DINOSAUR_KNIGHT;
+    let core = index::FIRDOCH_CORE;
+    let mut e = lk::game_now(SEED, &[card, core], &[], &[], &[]);
+
+    let target = lk::obj(&e, P0, core);
+    lk::use_ability(&mut e, P0, card, 0, &[target], &[]);
+    assert_eq!(
+        counters_on(&e, target, baylee_cards_dsl::CounterKind::P1P1),
+        2
+    );
+}

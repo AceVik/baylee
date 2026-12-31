@@ -10,6 +10,57 @@ use crate::scriptgen::CardScript;
 use crate::scryfall::ScryfallCard;
 use std::borrow::Cow;
 
+/// Read a creature whose only abilities are prowess and a single attack
+/// trigger. A printing can precede its reference. Require both lines in
+/// full, including the comparison and the limit for each opponent.
+pub(super) fn prowess_and_goad(
+    faces: &[FaceData],
+    cats: &crate::catalog::SubtypeCatalogs,
+) -> Option<crate::body::CardBody> {
+    let [face] = faces else { return None };
+    if !face
+        .type_line
+        .split('—')
+        .next()?
+        .split_whitespace()
+        .any(|ty| ty == "Creature")
+    {
+        return None;
+    }
+    let mut lines = face.oracle_text.lines().map(crate::lines::without_reminder);
+    let keywords = match lines.next()?.trim() {
+        "Prowess" => vec!["Prowess".to_owned()],
+        "Prowess, prowess" => vec!["Prowess".to_owned(); 2],
+        _ => return None,
+    };
+    let trigger = lines.next()?;
+    let subject = trigger.trim().strip_prefix("Whenever ")?.strip_suffix(
+        " attacks, for each opponent, tap up to one target creature that player controls with lesser power and goad it."
+    )?;
+    if lines.next().is_some() || (subject != face.name && subject != "this creature") {
+        return None;
+    }
+    let mut body = crate::scriptgen::transcode(
+        &CardScript {
+            keywords,
+            type_line: face.type_line.clone(),
+            ..CardScript::default()
+        },
+        cats,
+        None,
+    )?;
+    let filter = body.filter_static(
+        "TARGET",
+        "Filter::And(&[Filter::CREATURE, Filter::PowerLessThanSourcePower])",
+    );
+    let target = format!("TargetSpec::ObjectOfEachOpponent(&{filter})");
+    body.abilities.push(format!(
+        "triggered!(Trigger::Attacks(&Filter::This), &[Effect::TapTarget, \
+            Effect::Goad {{ target: {target} }}], targets = Some(TargetReq::up_to({target}, 255)))"
+    ));
+    Some(body)
+}
+
 /// The keywords a card prints as nothing but their own name, as `K:` lines
 /// spell them.
 const BARE_KEYWORDS: [&str; 18] = [
@@ -86,6 +137,15 @@ fn printed_action(body: &str, printed: &str) -> Option<String> {
         }
     }
     let has = |field: &str| body.split('|').any(|part| part.trim() == field);
+    if has("DB$ Pump")
+        && has("Defined$ Targeted")
+        && !body.contains("Condition")
+        && printed.contains("If it's a creature, it gets +1/+1 until end of turn.")
+    {
+        return Some(format!(
+            "{body} | ConditionDefined$ Targeted | ConditionPresent$ Creature | ConditionCompare$ GE1"
+        ));
+    }
     if has("DB$ ChangeZone")
         && has("Defined$ Remembered")
         && (has("Origin$ Exile") || has("Origin$ All"))
@@ -115,6 +175,8 @@ fn face_as_printed(script: &CardScript, face: &FaceData) -> Option<CardScript> {
     if printed.is_empty() {
         return None;
     }
+    let kindred = crate::scriptgen::printed_creature::as_printed(script, &face.oracle_text);
+    let script = kindred.as_ref().unwrap_or(script);
     let unprinted = |line: &String| {
         let word = line.trim().to_ascii_lowercase();
         BARE_KEYWORDS.contains(&word.as_str()) && !printed.contains(&word)
@@ -143,7 +205,7 @@ fn face_as_printed(script: &CardScript, face: &FaceData) -> Option<CardScript> {
         && escape.is_none()
         && changes.peek().is_none()
     {
-        return None;
+        return kindred;
     }
     let mut out = script.clone();
     for (name, action) in changes {
@@ -212,6 +274,22 @@ mod tests {
 
     fn script(lines: &str) -> CardScript {
         crate::scriptgen::parse(&format!("Name:Fixture\nManaCost:1\n{lines}"))
+    }
+
+    #[test]
+    fn a_printed_subtype_can_include_a_kindred_permanent() {
+        let reference =
+            script("S:Mode$ Continuous | Affected$ Creature.Elf+Other+YouCtrl | AddPower$ 1");
+        let elves = faces_as_printed(&reference, &[face("Other Elves you control get +1/+0.")]);
+        assert!(elves.rules[0].1.contains("Card.Elf+Other+YouCtrl"));
+        for text in [
+            "Other Elf creatures you control get +1/+0.",
+            "Other non-Elf creatures you control get +1/+0.",
+            "Create an Elf creature token.",
+        ] {
+            let kept = faces_as_printed(&reference, &[face(text)]);
+            assert_eq!(kept.rules, reference.rules);
+        }
     }
 
     #[test]

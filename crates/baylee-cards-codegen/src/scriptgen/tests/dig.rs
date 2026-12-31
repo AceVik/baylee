@@ -1422,7 +1422,9 @@ fn dig_exile_top_filtered_conditional_vaan_and_omen_machine() {
     assert!(
         vaan.abilities[0].contains("Effect::CaptureAffected")
             && vaan.abilities[0].contains("Effect::ExileTop")
-            && vaan.abilities[0].contains("Effect::ForEachRemembered")
+            && vaan.abilities[0]
+                .contains("Condition::Not(&Condition::AmountAtLeast(Amount::RememberedCount, 1))")
+            && vaan.abilities[0].contains("zone: ZoneSel::ExileAll")
             && vaan.abilities[0].contains("Effect::Play")
             && vaan.abilities[0].contains("Effect::CreateToken"),
         "{:?}",

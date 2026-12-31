@@ -11,7 +11,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TRIGGER1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::ASSASSIN),
     Filter::ControlledByYou,
 ]);
@@ -21,7 +20,7 @@ card!(
     oracle_id = "9c8f1abb-bd08-41e0-91ed-56ff25d7f9f2",
     scryfall_id = "14da80cd-d0b8-4094-bfe7-28811d655f8b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Origin of the Hidden Ones",
         mana_cost = mana!("{3}{R}"),

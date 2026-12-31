@@ -51,7 +51,7 @@ impl LaneRest {
 }
 
 /// Active modal scrims and feet, disjoint from `ToastLane` and `UpdateToast`.
-pub(super) type ModalStateQuery<'w, 's> = (
+pub(crate) type ModalStateQuery<'w, 's> = (
     Query<'w, 's, (Entity, Option<&'static ComputedNode>), With<surfaces::ModalScrim>>,
     Query<
         'w,
@@ -105,7 +105,7 @@ impl ModalProbe<'_, '_> {
 /// Whether a visible [`surfaces::ModalScrim`] stands, and if its modal foot has
 /// been laid out, how far that foot's top edge stands above the viewport's
 /// bottom (in UI units).
-pub(super) fn modal_state(
+pub(crate) fn modal_state(
     (scrims, feet, parents, vis, nodes): &ModalStateQuery<'_, '_>,
 ) -> (bool, Option<f32>) {
     let modal_up = scrims

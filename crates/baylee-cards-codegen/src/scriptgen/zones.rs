@@ -12,6 +12,7 @@ impl Tx<'_> {
     ) -> Option<bool> {
         let lower = oracle.to_ascii_lowercase();
         if lower.contains("may ")
+            || lower.contains("unless you return ")
             || lower.contains("up to ")
             || lower.contains("at random")
             || lower.contains("target")

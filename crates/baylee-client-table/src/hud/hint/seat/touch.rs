@@ -146,6 +146,12 @@ pub(crate) struct TouchClock<'w, 's> {
 pub(super) type Sources<'w, 's> = Query<'w, 's, (Entity, &'static Hint, &'static HintSeat)>;
 
 impl TouchClock<'_, '_> {
+    pub(super) fn dismiss(&mut self) {
+        if let Some(state) = self.state.as_deref_mut() {
+            *state = TouchCard::default();
+        }
+    }
+
     pub(super) fn selected(&mut self, hints: &Sources, duel: &Duel) -> Option<PlayerId> {
         let state = self.state.as_mut()?;
         if let Some(selected) = state.selected {

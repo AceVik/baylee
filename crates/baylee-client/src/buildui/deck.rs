@@ -149,6 +149,9 @@ pub(super) fn head(commands: &mut Commands, holder: Entity, env: &Env) {
         commands.entity(holder).add_child(guide);
     } else {
         let slot = commander_slot(commands, env, false);
+        commands
+            .entity(slot)
+            .insert(crate::lobby::carry::Target::Leader);
         commands.entity(holder).add_child(slot);
     }
     // Narrow's Stats pane is the numbers alone: its tabs are the bar's.
@@ -179,6 +182,7 @@ pub(super) fn head(commands: &mut Commands, holder: Entity, env: &Env) {
         };
         (
             Press::Build(BuildPress::SetTab(tab)),
+            crate::lobby::carry::Target::Tab(tab),
             Stop::item(BUILDER, "tabs", u8::try_from(i).unwrap_or(0)),
             Current(i == selected),
         )
@@ -685,6 +689,9 @@ fn identity_discs(commands: &mut Commands, kit: Kit, identity: &str) -> Entity {
 
 /// The deck body: the shown list in its sections, or the numbers.
 pub(super) fn body(commands: &mut Commands, holder: Entity, env: &Env) {
+    commands
+        .entity(holder)
+        .insert(crate::lobby::carry::Target::Body);
     let kit = env.kit;
     let lang = env.lang();
     let metrics = env.lobby_metrics();
@@ -726,6 +733,9 @@ pub(super) fn rail(commands: &mut Commands, holder: Entity, env: &Env) {
     let deck = env.deck();
     if !deck.adventure() || deck.expedition() {
         let slot = commander_slot(commands, env, true);
+        commands
+            .entity(slot)
+            .insert(crate::lobby::carry::Target::Leader);
         commands.entity(holder).add_child(slot);
     }
     let counts = deck.library_counts();
@@ -735,17 +745,18 @@ pub(super) fn rail(commands: &mut Commands, holder: Entity, env: &Env) {
     }
     let selected = usize::from(env.ui().tab == DeckTab::Side);
     let tabs = controls::tabs(commands, kit, &zones, selected, |i| {
+        let tab = if i == 0 { DeckTab::Main } else { DeckTab::Side };
         (
-            Press::Build(BuildPress::SetTab(if i == 0 {
-                DeckTab::Main
-            } else {
-                DeckTab::Side
-            })),
+            Press::Build(BuildPress::SetTab(tab)),
+            crate::lobby::carry::Target::Tab(tab),
             Stop::item(BUILDER, "tabs", u8::try_from(i).unwrap_or(0)),
             Current(i == selected),
         )
     });
     let added = last_added(commands, env);
+    commands
+        .entity(added)
+        .insert(crate::lobby::carry::Target::Body);
     let stats = controls::button(
         commands,
         kit,
@@ -765,9 +776,7 @@ pub(super) fn rail(commands: &mut Commands, holder: Entity, env: &Env) {
 fn last_added(commands: &mut Commands, env: &Env) -> Entity {
     let kit = env.kit;
     let m = kit.m;
-    let lang = env.lang();
     let deck = env.deck();
-    let gap = m.px(8.0);
     let added = commands
         .spawn((
             Node {
@@ -796,7 +805,8 @@ fn last_added(commands: &mut Commands, env: &Env) -> Entity {
         ))
         .id();
     commands.entity(added).add_child(nothing);
-    let mut heading = Some(caption(commands, kit, Phrase::BuildLastAdded.text(lang)));
+    let title = Phrase::BuildLastAdded.text(env.lang());
+    let mut heading = Some(caption(commands, kit, title));
     let zone = env.ui().zone().unwrap_or(Zone::Main);
     for &slot in deck.last_added() {
         let Some(card) = deck.card(slot) else {
@@ -807,14 +817,14 @@ fn last_added(commands: &mut Commands, env: &Env) -> Entity {
             // It stands above, in the commander's own place.
             continue;
         }
-        let hover = crate::buildui::print_hover(deck, card, None, lang);
+        let hover = crate::buildui::print_hover(deck, card, None, env.lang());
         let row = commands
             .spawn((
                 Role::Row,
                 Node {
                     width: Val::Percent(100.0),
                     height: px_fixed(m.hit),
-                    margin: UiRect::top(gap),
+                    margin: UiRect::top(m.px(8.0)),
                     flex_shrink: 0.0,
                     align_items: AlignItems::Center,
                     column_gap: m.px(8.0),
@@ -822,6 +832,8 @@ fn last_added(commands: &mut Commands, env: &Env) -> Entity {
                     ..default()
                 },
                 Press::Build(BuildPress::Inspect(slot)),
+                crate::lobby::carry::Recent,
+                crate::lobby::carry::Row(slot, zone),
                 hover.clone(),
             ))
             .id();
@@ -848,24 +860,28 @@ fn last_added(commands: &mut Commands, env: &Env) -> Entity {
             commands.entity(added).add_child(row);
             continue;
         };
-        let headed = commands
-            .spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Column,
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(headed).add_children(&[heading, row]);
+        let headed = headed_row(commands, heading, row);
         commands.entity(added).add_child(headed);
     }
     if let Some(heading) = heading {
         commands.entity(added).add_child(heading);
     }
     added
+}
+
+fn headed_row(commands: &mut Commands, heading: Entity, row: Entity) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[heading, row])
+        .id()
 }
 
 /// Narrow's bottom tab bar: Pool · Deck n · Stats.
@@ -937,6 +953,19 @@ pub(super) fn tabbar(commands: &mut Commands, holder: Entity, env: &Env) {
             if on { tokens::INK } else { tokens::MUTED },
         );
         commands.entity(face).add_child(text);
+        match pane {
+            Pane::Pool => {
+                commands
+                    .entity(face)
+                    .insert(crate::lobby::carry::Target::Pool);
+            }
+            Pane::Deck => {
+                commands
+                    .entity(face)
+                    .insert(crate::lobby::carry::Target::Body);
+            }
+            Pane::Stats => {}
+        }
         let hit = controls::hit(
             commands,
             kit,

@@ -99,3 +99,21 @@ fn pirates_cutlass_auto_attaches_to_pirate_on_etb_and_equips_any_creature() {
     assert_eq!(pt(&engine, hero), (3, 2));
     assert_eq!(pt(&engine, pirate), (2, 2));
 }
+
+#[test]
+fn pirate_s_cutlass_includes_a_kindred_artifact() {
+    #[allow(clippy::wildcard_imports)]
+    use super::*;
+    use baylee_core::generated::index;
+    use legends_kit::{self as lk, P0};
+    let card = index::PIRATE_S_CUTLASS;
+    let core = index::FIRDOCH_CORE;
+    let mut e = lk::game_now(SEED, &[core], &[], &[card], &[]);
+
+    let target = lk::obj(&e, P0, core);
+    lk::float(&mut e, P0, &[(ManaColor::Red, 3)]);
+    lk::cast_until_asked(&mut e, P0, card);
+    lk::aim(&mut e, &[target], &[]);
+    lk::settle(&mut e);
+    assert!(!types(&e, target).intersects(TypeSet::CREATURE));
+}

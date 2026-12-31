@@ -41,10 +41,12 @@ impl GatewayHttp {
         }
         let page: PlayerReplays = crate::http::decode_response(response)?;
         if page.games.len() > usize::from(limit)
+            // The last game read, which need not be one of those shown. It has
+            // to lead on: a reader who follows it must come to an end.
             || page
                 .next
-                .as_ref()
-                .is_some_and(|id| page.games.last().is_none_or(|g| g.game != *id))
+                .as_deref()
+                .is_some_and(|id| Uuid::parse_str(id).map_or(true, |id| Some(id) == after))
             || page.games.iter().any(|g| {
                 Uuid::parse_str(&g.game).is_err()
                     || crate::profile::parse_iso_date(&g.day).is_err()

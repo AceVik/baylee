@@ -10,17 +10,14 @@ use baylee_core::generated::subtypes;
 static TRIGGER1: Filter =
     Filter::And(&[Filter::CREATURE, Filter::Another, Filter::ControlledByYou]);
 
-static REM_COND2: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::DINOSAUR),
-]);
+static REM_COND2: Filter = Filter::HasSubtype(subtypes::creature::DINOSAUR);
 
 card!(
     index = index::MARAUDING_RAPTOR,
     oracle_id = "b3fe2f61-c58e-4ebc-a5e3-99d6b6f62caf",
     scryfall_id = "0b5cf2aa-f6dd-47d2-a57f-0ae2308c0f9a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Marauding Raptor",
         mana_cost = mana!("{1}{R}"),

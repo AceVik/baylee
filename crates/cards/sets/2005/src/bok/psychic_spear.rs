@@ -11,7 +11,7 @@ card!(
     oracle_id = "284b0605-4b33-499e-aff3-e8b9edcce39b",
     scryfall_id = "1c2f024b-e77e-426b-930e-85b87e046f9b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Psychic Spear",
         mana_cost = mana!("{B}"),
@@ -20,10 +20,7 @@ card!(
     abilities = &[spell!(
         &[Effect::RevealHandDiscard {
             filter: &Filter::Or(&[
-                Filter::And(&[
-                    Filter::CREATURE,
-                    Filter::HasSubtype(subtypes::creature::SPIRIT)
-                ]),
+                Filter::HasSubtype(subtypes::creature::SPIRIT),
                 Filter::And(&[
                     Filter::HasType(TypeSet::INSTANT),
                     Filter::HasSubtype(subtypes::spell::ARCANE)

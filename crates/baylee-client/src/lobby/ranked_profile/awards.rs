@@ -5,7 +5,7 @@
 //! that knows no such player. Neither says anything about the session: there
 //! are no awards to show then, and nothing else changes.
 
-use super::{Book, Inbox, LIFETIME, RETRY, central, delivered};
+use super::{Book, Inbox, central, delivered};
 use baylee_account::Error;
 use baylee_client_core::awards::{Awards, Medal, best};
 use std::sync::{Mutex, mpsc};
@@ -46,7 +46,7 @@ pub(super) struct Visited {
     pub held: Collection,
     /// No answer has come yet.
     pub first: bool,
-    due: f64,
+    pub(super) due: f64,
     inbox: Option<Inbox<Answer>>,
 }
 
@@ -69,7 +69,7 @@ impl Visited {
 /// Reads the awards of whoever's book lies open, unless it is the reader's
 /// own.
 pub(super) fn visit(book: &mut Book, handle: Option<&str>, now: f64) {
-    let handle = handle.filter(|h| super::valid_handle(h) && book.mine.as_deref() != Some(*h));
+    let handle = handle.filter(|h| super::valid_handle(h));
     let Some(handle) = handle else {
         return;
     };
@@ -95,7 +95,7 @@ pub(super) fn visit(book: &mut Book, handle: Option<&str>, now: f64) {
             book.revision = book.revision.wrapping_add(1);
         }
         visited.first = false;
-        visited.due = now + if visited.held.failed { RETRY } else { LIFETIME };
+        visited.due = f64::INFINITY;
     } else if now >= visited.due {
         let (tx, rx) = mpsc::sync_channel(1);
         let who = visited.handle.clone();

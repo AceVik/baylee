@@ -1,7 +1,6 @@
 //! The Decks chapter: the owner's shelf on the left page, with everything
 //! that cuts it down and brings decks to it, and the pointed deck large on
-//! the right with what can be done with it; for a visitor the best deck of
-//! each format.
+//! the right with what can be done with it. A visitor sees published covers.
 //!
 //! The chapter presses what the lobby already knows ([`DecksPress`]): the
 //! filters, the order and the undo live there, and the page reads them.
@@ -165,7 +164,7 @@ pub(super) fn groups<'a>(
     pen: &Pen,
 ) -> (Vec<Group<'a>>, usize) {
     if facts.whose == Whose::Other {
-        return (published(facts, on, pen), 0);
+        return (published(facts, on, pen), 1);
     }
     let shelf = &facts.shelf;
     let deck = on.and_then(|at| shelf.decks.get(at));
@@ -181,18 +180,17 @@ pub(super) fn groups<'a>(
     (all, 1)
 }
 
-/// A visitor's: the best deck of each format.
+/// A visitor's shelf holds just the printed covers.
 fn published<'a>(facts: &'a Facts, on: Option<usize>, pen: &Pen) -> Vec<Group<'a>> {
-    let mut left = Group::new(Side::Left, Phrase::BookBestDecks.text(pen.lang));
+    use super::facts::Status;
+    let mut left = Group::new(Side::Left, Phrase::BookTabDecks.text(pen.lang));
+    let state = facts.person.public.decks;
     if facts.decks.is_empty() {
-        // Without an answer nothing is claimed.
-        let person = &facts.person;
-        let said = match (&person.profile, person.failed) {
-            (Some(_), _) => Phrase::BookNoDeck,
-            (None, true) => Phrase::ProfileReadFailed,
-            (None, false) => Phrase::AdventLoading,
-        };
-        return vec![left.quiet(said)];
+        return vec![if state == Status::Ready {
+            left.quiet(Phrase::BookNoDeck)
+        } else {
+            super::visitor::status(left, state)
+        }];
     }
     let pointed = on.filter(|at| *at < facts.decks.len()).unwrap_or(0);
     for (at, deck) in facts.decks.iter().enumerate() {
@@ -208,15 +206,67 @@ fn published<'a>(facts: &'a Facts, on: Option<usize>, pen: &Pen) -> Vec<Group<'a
         });
     }
     let deck = &facts.decks[pointed];
+    let height = (pen.tall - 170.0).clamp(125.0, 460.0);
     let right = Group::bare(Side::Right)
-        .row(286.0, move |c, pen, row, w| {
-            let wide = (w * 0.74).min(pen.px(360.0));
-            picture(c, pen, row, deck, (0.0, pen.px(4.0), wide), w);
+        .row(height, move |c, pen, row, w| {
+            if deck.prints.is_empty() {
+                let wide = (w * 0.74).min(pen.px(height * 1.2));
+                picture(c, pen, row, deck, ((w - wide) * 0.5, pen.px(4.0), wide), w);
+                return;
+            }
+            let cell = if deck.prints.len() == 2 { w * 0.5 } else { w };
+            let wide = (cell - pen.px(12.0)).min(pen.px(height - 12.0) * 488.0 / 680.0);
+            let tall = wide * 680.0 / 488.0;
+            for (at, id) in deck.prints.iter().enumerate() {
+                let x = if at == 0 { 0.0 } else { cell };
+                let rect = (
+                    x + (cell - wide) * 0.5,
+                    (pen.px(height) - tall) * 0.5,
+                    wide,
+                    tall,
+                );
+                super::visitor::print(c, row, id, rect, true);
+                let hit = super::pen::boxed(c, row, rect);
+                pen.stop(
+                    c,
+                    hit,
+                    Lead::Print(Some(id.clone())),
+                    Point::plain(&deck.name),
+                );
+            }
         })
-        .row(136.0, move |c, pen, row, w| {
-            deck_words(c, pen, row, deck, (0.0, w));
+        .row(156.0, move |c, p, row, w| {
+            p.name(c, row, (Hand::Name, 26.0, p.ink), &deck.name, (0.0, 4.0, w));
+            p.name(
+                c,
+                row,
+                (Hand::Sans, 18.0, INK),
+                &deck.format,
+                (0.0, 42.0, w - p.px(116.0)),
+            );
+            colours(c, p, row, &deck.identity, (w - p.px(110.0), 43.0), 17.0);
+            if let Some(rating) = deck.rating {
+                let elo = Phrase::RankedElo.fill(p.lang, &[&p.lang.grouped(positive(rating.elo))]);
+                let line = format!(
+                    "{} · {elo}  {}",
+                    rank_name(rating.rank, p.lang),
+                    results(deck, p).unwrap_or_default()
+                );
+                p.name(c, row, (Hand::Strong, 18.0, INK), &line, (0.0, 77.0, w));
+            }
+            if let Some(day) = deck.last_day.and_then(|day| {
+                time::OffsetDateTime::from_unix_timestamp(i64::from(day) * 86400).ok()
+            }) {
+                let date = p.lang.month_day(day.date());
+                let label = format!(
+                    "{} · {date} {}",
+                    Phrase::BookLastPlayed.text(p.lang),
+                    day.year()
+                );
+                p.name(c, row, (Hand::Slant, 16.0, FADED), &label, (0.0, 110.0, w));
+            }
         });
-    vec![left, right]
+    vec![super::visitor::status(left, state), right]
 }
 
 fn press(press: DecksPress) -> Press {
@@ -401,13 +451,15 @@ fn collections<'a>(mut group: Group<'a>, all: &'a [Collection], pen: &Pen) -> Gr
                 n.to_string(),
                 (At::Right(end), y),
             );
-            pen.row(
+            let target = pen.row(
                 c,
                 row,
                 (0.0, 0.0, w, pen.px(high)),
                 Lead::Press(organizer::Action::Group(at).press()),
                 Point::plain(&format!("{name}, {n}")),
             );
+            c.entity(target)
+                .insert(crate::lobby::carry::Target::Folder(at));
         });
     }
     group
@@ -676,6 +728,35 @@ fn what_to_do<'a>(group: Group<'a>, facts: &Facts, shown: &Shown, pen: &Pen) -> 
         others.push(Word::new(name, Set::Way, Lead::Wear(deck)));
     }
     group = words::grid(group, pen, &others);
+    if facts.own() && !facts.person.key.is_empty() {
+        let show = facts.switches.get(&shown.id).copied().unwrap_or(true);
+        let state = if show {
+            Phrase::ManageIsOn
+        } else {
+            Phrase::ManageIsOff
+        };
+        let toggle = Word::new(
+            format!(
+                "{} · {}",
+                Phrase::BookShowCover.text(lang),
+                state.text(lang)
+            ),
+            Set::Choice(show),
+            Lead::Ask(super::Ask::Show(shown.id.clone(), !show)),
+        );
+        let preview = Word::new(
+            Phrase::BookPreview.text(lang),
+            Set::Way,
+            Lead::Ask(super::Ask::Preview),
+        );
+        group = lines(group, pen, vec![toggle, preview]);
+        group = prose(
+            group,
+            pen,
+            (Hand::Slant, 15.0, FADED),
+            Phrase::BookCoverScope.text(lang),
+        );
+    }
     if facts.shelf.undoing {
         return group;
     }
@@ -744,7 +825,17 @@ fn line(c: &mut Commands, pen: &Pen, row: Entity, w: f32, deck: &Deck, pointed: 
     }
     let x = pen.px(14.0);
     let wide = pen.px(112.0);
-    picture(c, pen, row, deck, (x, pen.px(8.0), wide), w - x);
+    if let Some(id) = deck.prints.first() {
+        super::visitor::print(
+            c,
+            row,
+            id,
+            (x + pen.px(20.0), pen.px(6.0), pen.px(70.0), pen.px(98.0)),
+            false,
+        );
+    } else {
+        picture(c, pen, row, deck, (x, pen.px(8.0), wide), w - x);
+    }
     let x = x + wide + pen.px(16.0);
     let figures = pen.least(120.0, 84.0);
     let room = w - x - figures;

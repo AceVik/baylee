@@ -549,7 +549,25 @@ pub(super) fn draw(
     if !(chair.low && kit.m.touch()) {
         frame::affordance(commands, portrait_slot, kit, game.yours);
     }
-    if !kit.m.touch() {
+    if !empty {
+        let mut preview = crate::lobby::ranked_profile::table::Preview::person(
+            person.clone().unwrap_or_else(|| name.clone()),
+            seat.guest || person.is_none(),
+        );
+        preview.deck.clone_from(&seat.deck);
+        preview.format.clone_from(&seat.format);
+        if seat.you && !seat.guest {
+            preview.room = Some((game.id.clone(), seat.seat));
+            if let Some(deck) = super::deck::local_deck(chair) {
+                preview.selected(deck);
+            }
+        }
+        preview.note = Some(format!(
+            "{tag} · {side} · {}",
+            Phrase::RoomSeatLife.fill(lang, &[&life.to_string()])
+        ));
+        commands.entity(inspect).insert(preview);
+    } else if !kit.m.touch() {
         commands
             .entity(inspect)
             .insert(crate::lobby::hint::HoverHint(hint));

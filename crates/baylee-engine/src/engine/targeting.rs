@@ -61,8 +61,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     /// Asks the next seat's target for a `TargetSpec::ObjectOfEachOpponent` or
-    /// `TargetConstraint::OnePerPlayer` prompt. Seats with no legal candidates
-    /// are skipped when `min_per_player == 0`.
+    /// `TargetConstraint::OnePerPlayer` prompt. The former skips seats
+    /// without legal candidates. The latter checks feasibility up front.
     ///
     /// `None` means a question is now pending; `Some` hands back the completed
     /// `PerOpponent` (with `gathered` targets and `groups`) once all seats have

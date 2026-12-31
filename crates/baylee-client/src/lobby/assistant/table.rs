@@ -228,7 +228,13 @@ pub(crate) fn settle(state: &mut LobbyState) {
     };
     let name = state.lobby.field(Field::RoomName);
     let changed = [
-        (Filled::Template, draft.template != marked.template),
+        (
+            Filled::Template,
+            draft.kind != marked.kind
+                || draft.rules != marked.rules
+                || draft.mixed != marked.mixed
+                || draft.modes != marked.modes,
+        ),
         (Filled::Players, draft.players != marked.players),
         (Filled::Life, draft.life != marked.life),
         (Filled::Mulligans, draft.mulligans != marked.mulligans),

@@ -70,7 +70,6 @@ CreateLife = 起始生命
 CreateMulligans = 免费 Mulligan
 CreateLoops = 循环
 TableLifeRange = 输入 1 至 999 点生命。
-TableMulliganRange = 输入 0 至 7 次免费 Mulligan。
 TableTimeFormat = 77 s、1:17 或 1 min 17 s · 输入 0 表示不限时
 TablePerDecision = 每次决定
 TableTimeRange = 输入 10 秒至 60 分钟，例如 1:17。输入 0 表示不限时。

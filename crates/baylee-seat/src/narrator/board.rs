@@ -161,6 +161,9 @@ fn held_choices(table: &Table<'_>, out: &mut String) {
             let who = table.player(choice.player);
             let verb = chosen_action_verb(choice.action);
             match choice.object {
+                Some(id) if choice.action == baylee_view::ChosenAction::ChangeControl => {
+                    format!("{who} to {verb} of {}", table.named(id))
+                }
                 Some(id) => format!("{who} to {verb} {}", table.named(id)),
                 None => format!("{who} to {verb} a card"),
             }
@@ -193,6 +196,7 @@ const fn chosen_action_verb(action: baylee_view::ChosenAction) -> &'static str {
         baylee_view::ChosenAction::Discard => "discard",
         baylee_view::ChosenAction::Destroy => "destroy",
         baylee_view::ChosenAction::ReturnToHand => "return to hand",
+        baylee_view::ChosenAction::ChangeControl => "give up control",
     }
 }
 

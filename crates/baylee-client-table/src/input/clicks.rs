@@ -325,6 +325,7 @@ pub fn close_the_menu_on_a_press_outside_it(
 /// The press of this frame, a mouse's or a finger's, and what lies under it.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Pressing<'w, 's> {
+    outer: Option<Res<'w, crate::outside::OuterKeys>>,
     buttons: Res<'w, ButtonInput<MouseButton>>,
     touches: Option<Res<'w, Touches>>,
     hovers: Res<'w, bevy::picking::hover::HoverMap>,
@@ -336,6 +337,9 @@ impl Pressing<'_, '_> {
     /// neither the thing hit nor what it stands in.
     #[must_use]
     pub fn outside(&self, spared: impl Fn(Entity) -> bool) -> bool {
+        if self.outer.as_ref().is_some_and(|o| o.profile) {
+            return false;
+        }
         let pressed = self.buttons.just_pressed(MouseButton::Left)
             || self
                 .touches
@@ -488,7 +492,9 @@ fn change_the_answer(
 ) -> bool {
     if let Some(card) = find_in_lineage(entity, &tray.taken, parents) {
         // That very card, whatever shares its line in the list.
-        if let Some(it) = duel.building() {
+        if !super::zone_keys::gather(duel, card.object)
+            && let Some(it) = duel.building()
+        {
             it.toggle(card.object);
         }
     } else if find_in_lineage(entity, &tray.folds, parents).is_some() {
@@ -541,18 +547,26 @@ pub(super) fn browser_click(
     }
     // The buttons on a line stand inside it and are asked first.
     if let Some(step) = find_in_lineage(entity, &tray.steps, parents) {
-        super::activation::step_the_line(duel, step.object, step.more);
+        if !super::zone_keys::gather(duel, step.object) {
+            super::activation::step_the_line(duel, step.object, step.more);
+        }
         return true;
     }
     if let Some(card) = find_in_lineage(entity, &tray.cards, parents) {
         duel.browser.stop_typing();
         duel.browser.point_out(card.object);
+        if super::zone_keys::gather(duel, card.object) {
+            return true;
+        }
         // A hidden card is read and never played: whoever is shown it holds
         // no seat.
         if duel.hidden_card(card.object).is_none() {
             // The keys go on from the card that was pressed. A look round the
             // piles leaves them to the table.
-            if duel.browser.answers_here(duel.interaction.as_ref()) {
+            if duel.browser.answers_here(duel.interaction.as_ref())
+                || duel.browser.compares()
+                || duel.browser.sides().is_some()
+            {
                 duel.browser.stand_on(Spot::Row(card.object));
             }
             press_card(duel, card.object, tray.again(Pressed::Card(card.object)));

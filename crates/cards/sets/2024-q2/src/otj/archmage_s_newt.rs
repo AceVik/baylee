@@ -14,7 +14,7 @@ card!(
     oracle_id = "75ffebc4-8db9-4de6-a330-e3f41cdccecc",
     scryfall_id = "a440bbd6-8e51-4db1-90d9-7fa9fc327ad5",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Archmage's Newt",
         mana_cost = mana!("{1}{U}"),

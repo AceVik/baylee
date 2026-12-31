@@ -10,14 +10,8 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TARGET1: Filter = Filter::Or(&[
-    Filter::And(&[
-        Filter::CREATURE,
-        Filter::HasSubtype(subtypes::creature::HALFLING),
-    ]),
-    Filter::And(&[
-        Filter::CREATURE,
-        Filter::HasSubtype(subtypes::creature::TREEFOLK),
-    ]),
+    Filter::HasSubtype(subtypes::creature::HALFLING),
+    Filter::HasSubtype(subtypes::creature::TREEFOLK),
 ]);
 
 card!(
@@ -27,7 +21,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Treebeard, Gracious Host",
         mana_cost = mana!("{2}{G}{W}"),

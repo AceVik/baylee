@@ -161,6 +161,12 @@ fn gateway(central: &Endpoint, origin: &str) -> Result<GatewayHttp, Error> {
 }
 
 errands! {
+    /// Played seasons of a public profile, by full handle.
+    Seasons: player_seasons(handle: String) -> Option<crate::book::PlayerSeasons>
+        = |central| crate::sdk::player_seasons(&crate::CentralHttp::new(central.clone()), &handle);
+    /// Cover metadata alone, with the public leaderboard identifiers.
+    Covers: player_decks(handle: String) -> Option<crate::book::PlayerDecks>
+        = |central| crate::sdk::player_decks(&crate::CentralHttp::new(central.clone()), &handle);
     /// Reads a public leaderboard, a season or a published profile.
     Ranked: ranked_read(request: ranked::Request) -> ranked::Response
         = |central| crate::account::ranked_read(central, request);

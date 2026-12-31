@@ -22,7 +22,6 @@ card!(
     ),],
     abilities = &[static_ability!(
         Filter::And(&[
-            Filter::CREATURE,
             Filter::HasSubtype(subtypes::creature::SQUIRREL),
             Filter::Another,
             Filter::ControlledByYou

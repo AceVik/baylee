@@ -15,7 +15,7 @@ card!(
     oracle_id = "98c389ed-b960-42e2-9c76-a062f77c9a78",
     scryfall_id = "ad2e18d4-986c-4a44-8f26-1b8689339cfb",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Teferi, Who Slows the Sunset",
         mana_cost = mana!("{2}{W}{U}"),
@@ -76,14 +76,7 @@ card!(
                             who: PlayerRel::EachOpponent
                         }
                     ),
-                    triggered!(
-                        Trigger::StepBegin {
-                            step: StepKind::Draw,
-                            whose: PlayerRel::Opponent
-                        },
-                        &[Effect::draw(1)],
-                        zone = TriggerZone::Command
-                    )
+                    static_ability!(Filter::Any, Modifier::DrawDuringOpponentsDrawSteps)
                 ]
             }]
         ),

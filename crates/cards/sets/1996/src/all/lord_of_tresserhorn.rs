@@ -31,13 +31,10 @@ card!(
                     amount: Amount::Fixed(2),
                     target: PlayerRel::You,
                 },
-                Effect::SacrificeFilter {
+                Effect::SacrificeAmountForPlayers {
                     who: PlayerRel::You,
                     filter: &Filter::CREATURE,
-                },
-                Effect::SacrificeFilter {
-                    who: PlayerRel::You,
-                    filter: &Filter::CREATURE,
+                    amount: Amount::Fixed(2),
                 },
                 Effect::DrawCardsFor {
                     amount: Amount::Fixed(2),

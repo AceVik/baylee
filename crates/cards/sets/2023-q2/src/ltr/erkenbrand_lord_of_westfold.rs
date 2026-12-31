@@ -9,7 +9,6 @@ use baylee_core::generated::subtypes;
 static TRIGGER1: Filter = Filter::Or(&[
     Filter::This,
     Filter::And(&[
-        Filter::CREATURE,
         Filter::HasSubtype(subtypes::creature::HUMAN),
         Filter::Another,
         Filter::ControlledByYou,
@@ -22,7 +21,7 @@ card!(
     scryfall_id = "38f81e68-cddd-47f4-b1d1-a297c3298c25",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Erkenbrand, Lord of Westfold",
         mana_cost = mana!("{3}{R}"),

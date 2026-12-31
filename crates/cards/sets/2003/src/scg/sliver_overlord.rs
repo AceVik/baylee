@@ -9,10 +9,7 @@ use baylee_core::generated::subtypes;
 
 static SEARCH1: Filter = Filter::HasSubtype(subtypes::creature::SLIVER);
 
-static TARGET2: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::SLIVER),
-]);
+static TARGET2: Filter = Filter::HasSubtype(subtypes::creature::SLIVER);
 
 card!(
     index = index::SLIVER_OVERLORD,

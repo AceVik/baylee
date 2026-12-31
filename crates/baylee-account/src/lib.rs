@@ -26,6 +26,8 @@ pub mod chat;
 #[cfg(feature = "asks")]
 pub mod clerk;
 pub mod client_record;
+#[cfg(feature = "asks")]
+pub mod covers;
 pub mod data;
 pub mod decks;
 #[cfg(feature = "http")]
@@ -36,7 +38,7 @@ pub use baylee_protocol::player_replays;
 #[cfg(any(feature = "asks", feature = "tower-host"))]
 pub use baylee_tower_api as tower_api;
 pub use central_api::{
-    Bearer, Endpoint, Error, SignedToken, Token, admin, advent, assistant, challenges,
+    Bearer, Endpoint, Error, SignedToken, Token, admin, advent, assistant, book, challenges,
     chat as chat_api, device, email, funding, gateway, groups, owner, picture, profile, ranked,
     social, terms, wire,
 };

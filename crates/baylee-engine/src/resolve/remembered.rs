@@ -233,6 +233,38 @@ pub(super) fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
     };
 }
 
+fn exiled_and_found(
+    state: &GameState,
+    res: &Resolution,
+    since: u64,
+    found: &[ObjectId],
+) -> Vec<ObjectId> {
+    let mut cards = Vec::new();
+    for entry in state
+        .journal
+        .entries()
+        .iter()
+        .filter(|e| e.seq > since && !e.aside)
+    {
+        if let GameEvent::ZoneChanged {
+            object,
+            from: Zone::Battlefield,
+            to: Zone::Exile,
+            cause: Cause::Effect,
+            ..
+        } = entry.event
+            && res.targets.contains(&object)
+            && state
+                .object(object)
+                .is_some_and(|o| o.zone == Zone::Exile && o.is_card())
+        {
+            push_unique(&mut cards, object);
+        }
+    }
+    cards.extend_from_slice(found);
+    cards
+}
+
 /// What every one of some instructions does, where they do one thing only.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Deed {
@@ -378,6 +410,18 @@ fn captured_ids(
     ids
 }
 
+fn departures_since(state: &GameState, since_seq: u64) -> Vec<(ObjectId, Departure)> {
+    let mut departures = Vec::new();
+    for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
+        if let GameEvent::ZoneChanged { object, .. } = entry.event
+            && let Some(dep) = entry.departure.as_deref()
+        {
+            departures.push((object, dep.clone()));
+        }
+    }
+    departures
+}
+
 #[allow(clippy::too_many_arguments)]
 fn harvest_captured(
     state: &mut GameState,
@@ -393,15 +437,7 @@ fn harvest_captured(
 ) -> (Arc<[RememberedObject]>, smallvec::SmallVec<[PlayerId; 4]>) {
     state.refresh_characteristics();
     let mut ids: Vec<ObjectId> = Vec::new();
-    let mut departures: Vec<(ObjectId, Departure)> = Vec::new();
-
-    for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-        if let GameEvent::ZoneChanged { object, .. } = entry.event
-            && let Some(dep) = entry.departure.as_deref()
-        {
-            departures.push((object, dep.clone()));
-        }
-    }
+    let departures = departures_since(state, since_seq);
 
     // COMPAT(rules_revision 9): a private find that took nothing used
     // to count the cards put back on the bottom (Adventure Awaits).
@@ -410,7 +446,18 @@ fn harvest_captured(
         || (state.rules_revision >= 9
             && explicit_ids.is_empty()
             && matches!(first, [Effect::LookAtTopFind { .. }]));
-    if explicit_ids.is_empty() && !explicit_empty {
+    // COMPAT(rules_revision 9): Sword of Hearth and Home used to blink
+    // immediately. "Both cards" now includes the permanent exiled from
+    // play and the library find. A card an Opposition Agent took from
+    // the library was never one of those two.
+    if state.rules_revision >= 9
+        && matches!(
+            first,
+            [Effect::Exile { .. }, Effect::SearchAndReveal { .. }]
+        )
+    {
+        ids = exiled_and_found(state, res, since_seq, explicit_ids);
+    } else if explicit_ids.is_empty() && !explicit_empty {
         ids = captured_ids(state, res, since_seq, first);
     } else {
         let awaited: Vec<ObjectId> = res
@@ -795,6 +842,26 @@ pub(super) fn exec_for_each_remembered(
             .map(super::wave3_ops::RepeatStep::Remembered)
             .collect();
         if steps.is_empty() {
+            return None;
+        }
+        // COMPAT(rules_revision 9): owners answered one yes/no question
+        // per attacker and each answer moved that permanent immediately.
+        if state.rules_revision >= 9
+            && matches!(
+                effects,
+                [Effect::OwnerPutsOnTopOrBottom {
+                    target: baylee_cards_dsl::TargetSpec::EventObject
+                }]
+            )
+        {
+            return super::library_ends::begin(state, res, &steps);
+        }
+        // COMPAT(rules_revision 9): earlier returns entered one at a time,
+        // so a Clone could copy a creature returning alongside it.
+        if state.rules_revision >= 9
+            && steps.len() > 1
+            && super::reanimation::return_remembered(state, res, effects, &steps)
+        {
             return None;
         }
         steps.reverse();

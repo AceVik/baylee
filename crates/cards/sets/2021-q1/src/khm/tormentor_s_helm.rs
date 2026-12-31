@@ -15,7 +15,7 @@ card!(
     oracle_id = "4f5f0988-0b1f-4f4b-bcee-cc76fa484d9e",
     scryfall_id = "2318d4f8-309e-4645-b6d1-46572edd6996",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tormentor's Helm",
         mana_cost = mana!("{R}"),
@@ -30,7 +30,7 @@ card!(
         ),
         triggered!(
             Trigger::ControlledBecomesBlocked(&TRIGGER1),
-            &[Effect::DealDamage {
+            &[Effect::EventObjectDealsDamage {
                 amount: Amount::Fixed(1),
                 target: TargetSpec::Player(PlayerRel::DefendingPlayer)
             }]

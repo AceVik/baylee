@@ -482,12 +482,13 @@ impl Tx<'_> {
 
         if api1 == "ChangeZone" && p1.peek("Origin") == Some("Graveyard,Hand,Library") {
             let tgt = self.try_lobotomy_single_zone(&mut p1, chain)?;
+            let any_number = self.oracle.to_ascii_lowercase().contains("any number");
             self.emit_lobotomy(
                 types,
                 excluded_types,
                 excluded_supertypes,
                 &tgt,
-                false,
+                any_number,
                 false,
                 chain,
             );
@@ -686,16 +687,18 @@ impl Tx<'_> {
         ));
         chain.effects.push("Effect::LookAtChosenHand".to_string());
 
-        let (zone_max, zone_mov, zone_unchosen) = if any_number {
-            (
-                "Amount::Fixed(u8::MAX as u32)",
-                "ChooseMove::Exile",
-                "ChooseMove::None",
-            )
-        } else {
-            ("Amount::Fixed(0)", "ChooseMove::None", "ChooseMove::Exile")
-        };
-        let zone_exile = |zone: &str| {
+        // CR 701.23b: even "all" lets a search of a hidden zone fail to
+        // find a card with the named quality. The graveyard is public.
+        let zone_exile = |zone: &str, optional: bool| {
+            let (zone_max, zone_mov, zone_unchosen) = if optional {
+                (
+                    "Amount::Fixed(255)",
+                    "ChooseMove::Exile",
+                    "ChooseMove::None",
+                )
+            } else {
+                ("Amount::Fixed(0)", "ChooseMove::None", "ChooseMove::Exile")
+            };
             format!(
                 "Effect::ChooseCardEx {{ chooser: PlayerRel::You, \
                  zone: {zone}, filter: &{filter_name}, \
@@ -703,8 +706,8 @@ impl Tx<'_> {
                  not_chosen_movement: {zone_unchosen}, then: &[], for_unchosen: &[] }}"
             )
         };
-        let gy_exile = zone_exile("ChooseZone::Graveyard(PlayerRel::Chosen)");
-        let hand_exile = zone_exile("ChooseZone::Hand(PlayerRel::Chosen)");
+        let gy_exile = zone_exile("ChooseZone::Graveyard(PlayerRel::Chosen)", any_number);
+        let hand_exile = zone_exile("ChooseZone::Hand(PlayerRel::Chosen)", true);
         let lib_search = format!(
             "Effect::SearchLibraryOf {{ library: PlayerRel::Chosen, owner_searches: false, \
              filter: &{filter_name}, mana_value: None, finds: &[Find::EXILE.any_number()], \

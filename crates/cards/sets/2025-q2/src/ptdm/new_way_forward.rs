@@ -10,7 +10,7 @@ card!(
     oracle_id = "429368e6-3de1-4a44-a062-86cbbb73e243",
     scryfall_id = "d9d48f9e-79f0-478c-9db0-ff7ac4a8f401",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "New Way Forward",
         mana_cost = mana!("{2}{U}{R}{W}"),
@@ -20,15 +20,22 @@ card!(
         target: TargetSpec::Player(PlayerRel::You),
         sources: &Filter::Any,
         combat_only: false,
-        then: DamageRider::sequence(&[
-            Effect::DealDamageToEventSourceOrController {
-                amount: Amount::ThisWay(ThisWay::DamagePrevented),
-                creature_source_takes_damage: false
-            },
-            Effect::DrawCardsFor {
-                who: PlayerRel::You,
-                amount: Amount::ThisWay(ThisWay::DamagePrevented)
-            }
-        ])
+        then: DamageRider::when_prevented(&[Effect::ReflexiveTrigger {
+            when: ReflexiveWhen::Always,
+            once: true,
+            condition: None,
+            targets: None,
+            remember: TriggerRemember::EventObject,
+            effects: &[
+                Effect::DealDamageToEventSourceOrController {
+                    amount: Amount::EventAmount,
+                    creature_source_takes_damage: false
+                },
+                Effect::DrawCardsFor {
+                    who: PlayerRel::You,
+                    amount: Amount::EventAmount
+                }
+            ]
+        }])
     }]),],
 );

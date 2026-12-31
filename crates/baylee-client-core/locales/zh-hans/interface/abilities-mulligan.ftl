@@ -145,3 +145,5 @@ ExertAttacker = 要耗竭此攻击生物吗？它于你的下一个重置步骤�
 ExertNamedAttacker = 要耗竭{ $card }吗？它于你的下一个重置步骤中不能重置。
 
 SearchAndShuffleAsk = 要搜寻你的牌库，然后洗牌吗？
+
+OrderBothEnds = 将每张牌置于你的牌库顶或牌库底。将每堆牌从上到下排序。

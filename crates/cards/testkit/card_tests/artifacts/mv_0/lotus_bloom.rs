@@ -17,7 +17,10 @@ fn lotus_bloom() -> CardIndex {
 #[test]
 fn lotus_bloom_suspends_three_turns_then_sacrifices_for_three_mana_of_one_color() {
     let p0 = PlayerId::new(0);
-    let mut engine = Duel::new(SEED, forest()).hand(0, &[lotus_bloom()]).start();
+    let mut engine = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
+        .hand(0, &[lotus_bloom()])
+        .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
 
@@ -47,6 +50,7 @@ fn lotus_bloom_suspends_three_turns_then_sacrifices_for_three_mana_of_one_color(
     for turn in [3, 5, 7] {
         pass_until(&mut engine, |e| e.state().turn.number >= turn);
     }
+    accept_free_cast(&mut engine, p0);
     pass_until(&mut engine, |e| {
         on_battlefield(e, p0, lotus_bloom()).is_some() && stack_is_empty(e)
     });

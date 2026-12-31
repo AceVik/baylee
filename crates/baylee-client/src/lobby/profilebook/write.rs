@@ -126,6 +126,7 @@ pub(super) fn write(
         .map(|next| ahead(&reading.facts, place, next, lang));
     let want = Furniture {
         order,
+        at_table: reading.over && state.as_ref().is_some_and(|s| s.connected),
         marks: reading.tabs(),
         chapter: reading.chapter(),
         foot: place.map_or((0, 1, None), |p| (p.leaf, p.leaves, next)),
@@ -250,7 +251,9 @@ fn furnish(
     paper::tabs(c, pen, marks, mount, (&what.marks, what.chapter), strip);
     paper::edge(c, edge, mount);
     paper::ribbon(c, ribbon, mount, what.metal, 0);
-    paper::close(c, pen, top, mount, 0);
+    if !what.at_table {
+        paper::close(c, pen, top, mount, 0);
+    }
     if small {
         paper::bar(c, pen, top, mount, (what.foot, what.back), 0);
     }

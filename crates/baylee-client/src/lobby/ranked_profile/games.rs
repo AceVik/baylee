@@ -68,6 +68,20 @@ impl Games {
         })
     }
 
+    /// A page of nothing but wins is a lower bound if the next page is missing.
+    pub(super) fn streak(&self, key: &str) -> Option<usize> {
+        use baylee_client_core::lobby::profilebook::story::Verdict;
+        if self.whose != key || !self.told || self.failed {
+            return None;
+        }
+        let wins = self
+            .known
+            .iter()
+            .take_while(|game| game.result == Verdict::Won)
+            .count();
+        (wins < self.known.len() || self.next.is_none()).then_some(wins)
+    }
+
     /// The first page is out of date.
     pub fn stale(&mut self) {
         self.due = 0.0;
@@ -188,12 +202,15 @@ pub(super) fn own(book: &mut Book, now: f64) {
 /// Reads the games of the player whose book lies over the page, unless it is
 /// the reader's own.
 pub(super) fn visit(book: &mut Book, handle: Option<&str>, now: f64) {
-    let handle = handle.filter(|h| valid_handle(h) && book.mine.as_deref() != Some(*h));
+    let handle = handle.filter(|h| valid_handle(h));
     let Some(handle) = handle else {
         return;
     };
     if book.visited_games.whose != handle {
         book.visited_games = Games::of(handle);
+    }
+    if book.visited_games.inbox.is_none() && book.visited_games.due > 0.0 {
+        return;
     }
     let who = handle.to_owned();
     let news = book.visited_games.run(now, |after, tx| {

@@ -12,15 +12,12 @@ static COUNTED1: Filter = Filter::And(&[
     Filter::ControlledByYou,
 ]);
 
-static UNTAP_ALL2: Filter =
-    Filter::And(&[Filter::CREATURE, Filter::ControlledByYou, Filter::Attacking]);
-
 card!(
     index = index::DESERT_WERE_WORM,
     oracle_id = "81c2913f-42b7-4cfa-adc0-b3416fbe2ec6",
     scryfall_id = "fc12c22a-11ff-4fb0-bc42-dd8490b8efb7",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Desert Were-Worm",
         mana_cost = mana!("{4}{R}{R}"),
@@ -42,7 +39,7 @@ card!(
             Trigger::FirstAttackWithTotalPower(12),
             &[
                 Effect::UntapAll {
-                    filter: &UNTAP_ALL2
+                    filter: &Filter::ATTACKING_CREATURE
                 },
                 Effect::AdditionalCombatPhase {
                     followed_by_main_phase: false

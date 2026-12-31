@@ -10,7 +10,7 @@ card!(
     index = index::BOARDED_WINDOW,
     oracle_id = "3e159175-78e5-40df-8fe9-e694938e7222",
     scryfall_id = "21827378-cd7b-4be7-9a1f-bbe82885496d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boarded Window",
         mana_cost = mana!("{3}"),
@@ -27,11 +27,10 @@ card!(
                 whose: PlayerRel::EachPlayer
             },
             &[Effect::ExileSource],
-            condition = Some(Condition::AmountCompare {
-                left: &Amount::LifeLostThisTurn(PlayerRel::You),
-                op: AmountCmp::AtLeast,
-                right: &Amount::Fixed(4)
-            })
+            condition = Some(Condition::AmountAtLeast(
+                Amount::DamageDealtToYouThisTurn,
+                4
+            ))
         ),
     ],
 );

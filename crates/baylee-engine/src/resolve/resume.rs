@@ -18,6 +18,9 @@ pub fn resume(state: &mut GameState, res: &mut Resolution, chosen: &[ObjectId]) 
     let flow = super::lane_effects2::answered(state, res, |state, res| {
         let given = || super::token_offer::Given::Objects(chosen.to_vec());
         super::token_offer::after_answer(state, res, given, |state, res| {
+            if let Some(question) = private_library::hand_order(state, res, chosen) {
+                return next_choice(state, res, state.journal.last_seq(), question);
+            }
             resume_inner(state, res, chosen)
         })
     });
@@ -40,6 +43,16 @@ pub(super) fn resume_inner(
     let since = state.journal.last_seq();
     let awaiting = res.awaiting.take().expect("resume without awaiting op");
     match awaiting {
+        AwaitingOp::JointPayment(payments) => {
+            if let Some(pending) = payments.cards(state, res, chosen) {
+                return next_choice(state, res, since, pending);
+            }
+        }
+        AwaitingOp::JointChoice(selection) => {
+            if let Some(pending) = selection.resume(state, res, chosen) {
+                return next_choice(state, res, since, pending);
+            }
+        }
         AwaitingOp::Vote(vote) => {
             if let Some(pending) = vote::resume(state, res, vote, chosen) {
                 return next_choice(state, res, since, pending);
@@ -1197,7 +1210,7 @@ pub(super) fn resume_inner(
             ) {
                 return next_choice(state, res, since, question);
             }
-            // Chosen cards go on top in chosen order (last chosen = top).
+            // The last card moved ends up on top.
             for &card in chosen {
                 let _ = state.move_object(
                     card,
@@ -1336,7 +1349,7 @@ pub(super) fn resume_inner(
             ) {
                 return next_choice(state, res, since, question);
             }
-            // Last named is the top card, as `PutBackOnTop` reads it.
+            // The last card moved ends up on top.
             for &card in chosen {
                 let _ = state.move_object(
                     card,
@@ -1391,10 +1404,35 @@ pub(super) fn resume_inner(
             movement,
             then,
         } => {
+            // COMPAT(rules_revision 9): older games moved the creature
+            // before asking for the land in a single "and/or" instruction.
+            if state.rules_revision >= 9
+                && let Some(question) = super::wave3_ops::also_choose_land(state, res, chosen)
+            {
+                return next_choice(state, res, since, question);
+            }
             if let Some(pending) =
                 super::wave3_ops::choose_card_finish(state, res, zone, movement, then, chosen)
             {
                 return Flow::Wait(pending);
+            }
+        }
+        AwaitingOp::AlsoChooseLand {
+            creature,
+            zone,
+            movement,
+        } => {
+            if !state.has_left(res.controller) {
+                let mut both = Vec::new();
+                if subjects::is_current(state, creature) {
+                    both.push(creature.object);
+                }
+                both.extend_from_slice(chosen);
+                if let Some(question) =
+                    super::wave3_ops::choose_card_finish(state, res, zone, movement, &[], &both)
+                {
+                    return next_choice(state, res, since, question);
+                }
             }
         }
         AwaitingOp::ChooseCardExOp(spec) => {
@@ -2412,6 +2450,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::SoulbondConfirmPair { .. }
         | AwaitingOp::ClashBottom { .. }
         | AwaitingOp::PutTargetsInLibraryOrder { .. }
+        | AwaitingOp::LibraryEnds(_)
         | AwaitingOp::RepeatProcess { .. }
         | AwaitingOp::PlayerMayPayDamageToYou { .. }
         | AwaitingOp::ConfirmCountedCost { .. }

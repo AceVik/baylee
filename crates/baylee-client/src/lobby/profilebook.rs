@@ -7,7 +7,7 @@
 //! ([`Kind::Over`]), or fills a small window one page at a time
 //! ([`Kind::Page`]).
 //!
-//! What only a native account knows is told by `ranked_profile` ([`Told`]),
+//! What the account knows is told by `ranked_profile` ([`Told`]),
 //! and asked of it ([`Ask`]).
 
 mod art;
@@ -27,10 +27,12 @@ pub(crate) mod samples;
 mod shelf;
 #[cfg(test)]
 mod tests;
+mod visitor;
+pub(super) use visitor::time_left;
 mod words;
 mod write;
 
-// Most of these names are for `ranked_profile`, which a browser leaves out.
+// Shared with `ranked_profile`, which reads the account.
 pub(crate) use facts::{Best, DeckRating, Listed, Machines, Moving, Person, Played, Pointed, Told};
 pub(crate) use meant::Meant;
 
@@ -95,11 +97,18 @@ pub(crate) enum Ask {
     Older,
     /// The book of the player with this handle.
     Player(String),
+    Preview,
+    Retry,
+    Watch(String),
+    Show(String, bool),
 }
 
 /// Where a press leads.
 #[derive(Component, Clone, PartialEq, Debug)]
 enum Lead {
+    Contact(crate::social::drawer::DrawerPress),
+    Season(usize),
+    Print(Option<String>),
     /// Nowhere: it says more at the page's foot.
     Note,
     /// To a chapter, the ladder's in this format.
@@ -305,6 +314,7 @@ enum Want {
 #[derive(Resource, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent facts of one book
 pub(crate) struct Reading {
+    zoom: Option<String>,
     mount: Option<Mount>,
     /// Whose it is, so that another player's opens at its first page.
     key: Option<String>,
@@ -362,6 +372,15 @@ pub(crate) struct Reading {
 pub(crate) struct StagedFacts(pub(crate) Option<Box<Facts>>);
 
 impl Reading {
+    pub(super) fn at_end_of_games(&self) -> bool {
+        self.in_front()
+            && self
+                .place()
+                .is_some_and(|p| p.chapter == Chapter::Games && p.leaf + 1 == p.leaves)
+    }
+    pub(super) fn leaf(&self) -> usize {
+        self.place().map_or(0, |p| p.leaf)
+    }
     /// Whether the book has the keys and the pointer.
     fn in_front(&self) -> bool {
         self.mount.is_some() && !self.covered
@@ -458,7 +477,10 @@ impl Reading {
     /// chapter's first leaf. Among its own pages the lobby answers
     /// (`home::come_back`).
     fn escape(&mut self, still: bool, asks: &mut MessageWriter<Ask>) {
-        if self.over && !self.back(still) {
+        if self.zoom.take().is_some() && !self.facts.aside {
+            return;
+        }
+        if self.over && (self.facts.aside || !self.back(still)) {
             asks.write(Ask::Close);
         }
     }
@@ -501,7 +523,20 @@ impl Reading {
 
     /// Does what a press on something in the book does.
     fn follow(&mut self, lead: &Lead, still: bool, asks: &mut MessageWriter<Ask>) {
+        if self.zoom.is_some() && !matches!(lead, Lead::Ask(Ask::Close)) {
+            self.zoom = None;
+            return;
+        }
         match lead {
+            Lead::Season(index) => {
+                if let Some(place) = self.places.iter().find(|p| {
+                    p.chapter == Chapter::Ranked
+                        && p.lines.first().is_some_and(|l| l.block == index * 2)
+                }) {
+                    self.turn_to(Chapter::Ranked, place.leaf, still);
+                }
+            }
+            Lead::Print(print) => self.zoom.clone_from(print),
             Lead::Note => {}
             Lead::Go(chapter, format) => {
                 if let Some(format) = format {
@@ -530,7 +565,7 @@ impl Reading {
                 self.about = self.columns() == 1;
             }
             // The lobby hears its own press; a book over a page makes way.
-            Lead::Press(_) | Lead::Wear(_) => {
+            Lead::Press(_) | Lead::Wear(_) | Lead::Contact(_) => {
                 if self.over {
                     asks.write(Ask::Close);
                 }
@@ -580,6 +615,8 @@ pub(super) fn install(app: &mut App) {
                 aim,
                 turn,
                 write::write,
+                visitor::zoom,
+                visitor::turn_strip,
                 veil,
                 rise,
                 point,
@@ -597,6 +634,7 @@ pub(super) fn install(app: &mut App) {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system: every one is an injection
 fn act(
     mut clicks: Clicks<Lead>,
+    hand: Option<Res<super::carry::Hand>>,
     mut activated: MessageReader<Activated>,
     mut touched: Clicks<Stop>,
     (fingers, buttons, ui): (
@@ -609,6 +647,11 @@ fn act(
     mut reading: ResMut<Reading>,
     mut asks: MessageWriter<Ask>,
 ) {
+    if hand.is_some_and(|h| h.active || h.cancelled) {
+        clicks.read();
+        touched.read();
+        return;
+    }
     let unit = ui.map_or(1.0, |ui| ui.0.max(f32::EPSILON));
     let swiped = fingers
         .iter()
@@ -819,6 +862,7 @@ struct Root {
 #[derive(Component, Clone, PartialEq, Debug)]
 struct Furniture {
     order: &'static str,
+    at_table: bool,
     marks: Vec<Chapter>,
     chapter: Chapter,
     foot: paper::Where,

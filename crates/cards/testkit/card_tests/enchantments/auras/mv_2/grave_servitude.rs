@@ -34,13 +34,12 @@ fn grave_servitude_grants_plus_three_minus_one_and_sets_color_to_black() {
     assert_eq!(chars.colors, ColorSet::from_slice(&[Color::Black]));
 }
 
-/// Flash is left off the card (its cleanup-step sacrifice cannot be said), so
-/// the Aura is a sorcery-speed spell: castable in my own main phase with the
-/// stack empty, not castable in the opponent's turn with the mana floating.
+/// Castable both at sorcery speed and on the opponent’s turn.
 #[test]
-fn grave_servitude_is_cast_at_sorcery_speed_only() {
+fn grave_servitude_can_be_cast_in_either_turn() {
     let table = || {
         let mut engine = Duel::new(SEED, swamp())
+            .at_revision(baylee_core::preset::RULES_REVISION)
             .battlefield(0, &[swamp(), swamp(), GRIZZLY_BEARS])
             .hand(0, &[grave_servitude()])
             .start();
@@ -69,7 +68,7 @@ fn grave_servitude_is_cast_at_sorcery_speed_only() {
     let card = in_hand(&engine, P0, grave_servitude()).unwrap();
     let legal = priority_offer(&engine);
     assert!(
-        !legal.castable.contains(&card) && !legal.payable.contains(&card),
-        "no flash, so not castable on the opponent's turn: {legal:?}"
+        legal.castable.contains(&card),
+        "castable on the opponent's turn: {legal:?}"
     );
 }

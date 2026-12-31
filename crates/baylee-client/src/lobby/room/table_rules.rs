@@ -111,7 +111,8 @@ pub(super) fn press(state: &mut LobbyState, tap: RulesTap) {
         None => state.rules_draft.as_mut(),
     };
     if let Some(draft) = draft {
-        draft.press_rules(&press, &lists);
+        draft.press_decks(&press, &lists);
+        crate::lobby::play::values::write(state, Field::TableLife);
     }
 }
 

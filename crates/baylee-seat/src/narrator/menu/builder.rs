@@ -2848,6 +2848,12 @@ impl Builder<'_, '_> {
                 "QUESTION: Put any number of these cards into {whose} graveyard and the rest \
                  on top of {whose} library, in any order."
             ),
+            ArrangePrompt::Order if matches!(piles, [top,bottom] if top.place==ArrangePlace::LibraryTop && bottom.place==ArrangePlace::LibraryBottom && top.min==0 && bottom.min==0) =>
+            {
+                format!(
+                    "QUESTION: Put each card on the top or bottom of {whose} library. Order each pile from the top down."
+                )
+            }
             ArrangePrompt::Order => "QUESTION: Put these cards in order.".into(),
             ArrangePrompt::DiscardToLibrary => format!(
                 "QUESTION: You are discarding {n} card(s). Library of Leng lets you put any \

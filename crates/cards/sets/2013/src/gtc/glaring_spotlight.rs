@@ -10,7 +10,7 @@ card!(
     index = index::GLARING_SPOTLIGHT,
     oracle_id = "21570481-190e-4cfa-a5fd-a0642e2af569",
     scryfall_id = "a6070239-54a7-49d4-bd3c-d5c4cda971db",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glaring Spotlight",
         mana_cost = mana!("{1}"),

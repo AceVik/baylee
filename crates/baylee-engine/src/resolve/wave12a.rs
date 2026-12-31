@@ -97,8 +97,15 @@ fn turn_over_until(
     exile_while_revealing: bool,
 ) -> (Vec<ObjectId>, Vec<ObjectId>) {
     let you = res.controller;
-    let context = res.rule_context();
-    let x = res.x;
+    // COMPAT(rules_revision 9): the old comparison lost the mana value
+    // of the spell that caused the trigger (Jodah, the Unifier).
+    let matches = |state: &GameState, obj: &GameObject| {
+        if state.rules_revision >= 9 {
+            matches_in_resolution(filter, state, obj, you, res, None)
+        } else {
+            eval::matches_for_x(filter, state, obj, you, res.rule_context(), res.x)
+        }
+    };
     let mut turned_over = Vec::new();
     let mut hits = Vec::new();
     if exile_while_revealing {
@@ -117,7 +124,7 @@ fn turn_over_until(
                 break;
             };
             turned_over.push(top);
-            if eval::matches_for_x(filter, state, obj, you, context, x) {
+            if matches(state, obj) {
                 hits.push(top);
                 if hits.len() == target_hits {
                     break;
@@ -136,10 +143,7 @@ fn turn_over_until(
         .collect();
     for card in snapshot {
         turned_over.push(card);
-        if state
-            .object(card)
-            .is_some_and(|o| eval::matches_for_x(filter, state, o, you, context, x))
-        {
+        if state.object(card).is_some_and(|o| matches(state, o)) {
             hits.push(card);
             if hits.len() == target_hits {
                 break;

@@ -119,3 +119,17 @@ fn griffin_canyon_untaps_a_tapped_griffin_and_pumps_it() {
     assert_eq!(pt(&engine, g), (3, 3), "and got +1/+1");
     assert!(is_tapped(&engine, c), "the cost tapped the Canyon");
 }
+
+#[test]
+fn no_bonus_for_a_griffin_animated_after_resolution() {
+    use baylee_core::generated::index;
+    use legends_kit::{self as lk, P0};
+    let core = index::FIRDOCH_CORE;
+    let canyon = index::GRIFFIN_CANYON;
+    let mut e = lk::game_now(SEED, &[core, canyon], &[], &[], &[]);
+    let griffin = lk::obj(&e, P0, core);
+    lk::use_ability(&mut e, P0, canyon, 1, &[griffin], &[]);
+    lk::float(&mut e, P0, &[(ManaColor::Green, 4)]);
+    lk::use_ability(&mut e, P0, core, 1, &[], &[]);
+    assert_eq!(pt(&e, griffin), (4, 4));
+}

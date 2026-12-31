@@ -15,7 +15,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::DEATHTOUCH.union(KeywordSet::EXPLOIT),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sidisi, Undead Vizier",
         mana_cost = mana!("{3}{B}{B}"),
@@ -31,7 +31,7 @@ card!(
             effects: &[Effect::SearchLibrary {
                 filter: &Filter::Any,
                 finds: &[Find::HAND],
-                optional: true
+                optional: false
             }]
         }]
     ),],

@@ -9,7 +9,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static COUNT1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::HUMAN),
     Filter::ControlledByYou,
 ]);
@@ -18,7 +17,7 @@ card!(
     index = index::HORN_OF_GONDOR,
     oracle_id = "88777fc0-286d-47fc-8e94-1e289b4964c4",
     scryfall_id = "b14eaeec-d7ce-462a-90d3-2ae5ff605fdb",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Horn of Gondor",
         mana_cost = mana!("{3}"),

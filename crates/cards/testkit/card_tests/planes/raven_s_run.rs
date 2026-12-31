@@ -15,9 +15,13 @@ fn raven_s_run() {
         assert!(keywords(&e, id).contains(KeywordSet::WITHER));
     }
     chaos(&mut e);
-    for id in ids {
-        target(&mut e, id);
-    }
+    target(&mut e, ids[0]);
+    target(&mut e, ids[1]);
+    let Pending::ChooseTargets { options, .. } = e.pending() else {
+        panic!("missing third target")
+    };
+    assert_eq!(options.as_slice(), &[ids[2]]);
+    target(&mut e, ids[2]);
     settle(&mut e);
     assert_eq!(counters_on(&e, ids[0], CounterKind::M1M1), 1);
     assert_eq!((yard(&e, P0), yard(&e, P1)), (1, 1));

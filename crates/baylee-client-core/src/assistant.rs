@@ -18,7 +18,8 @@ use crate::cardquery::{self, Key, Value};
 mod prints;
 pub mod zone;
 use crate::i18n::{Lang, Phrase};
-use crate::lobby::play::{ClockChoice, ClockPreset, TableDraft, Template, clock_label};
+use crate::lobby::play::{ClockChoice, ClockPreset, Decks, Kind, TableDraft, clock_label};
+use baylee_core::preset::TableMode;
 pub use central_api::assistant::room::{
     CardControl, Exchange, RoomAsk, RoomPlan, SeatControl, TableControl,
 };
@@ -361,7 +362,7 @@ pub fn deck_read(plan: &DeckPlan) -> baylee_deckio::Read {
 /// A field of the Create-table form the assistant may fill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Filled {
-    /// The template tile.
+    /// The type, the decks and the modes, which an answer says in one word.
     Template,
     /// The chairs.
     Players,
@@ -482,33 +483,34 @@ impl TableAsked {
         // What the player changed while the job ran is read off the form as
         // it stood before the answer, never off a field the answer moved.
         let before = draft.clone();
-        if let Some(template) = plan.template.map(template)
-            && before.template == asked.template
+        if let Some(template) = plan.template
+            && before.kind == asked.kind
+            && before.rules == asked.rules
+            && before.mixed == asked.mixed
         {
-            draft.pick(template);
+            take_template(draft, template);
             // Chairs and life the player set are theirs; what the template
             // says of them stands only where the player left them alone.
             if before.players != asked.players {
-                draft.players = before.players;
+                draft.seat(before.players);
             }
-            if before.life != asked.life {
+            if before.life != asked.life && draft.starts_at(before.life) {
                 draft.life = before.life;
             }
             filled.insert(Filled::Template);
         }
         if let Some(players) = plan.players
             && before.players == asked.players
-            && draft.template != Template::TwoHeadedGiant
+            && draft.kind.game(usize::from(players)).is_some()
         {
-            draft.players =
-                usize::from(players).clamp(crate::lobby::MIN_CHAIRS, crate::lobby::MAX_CHAIRS);
+            draft.seat(usize::from(players));
             filled.insert(Filled::Players);
         }
-        if let Some(life) = plan.life
+        if let Some(life) = plan.life.map(|life| i32::from(life.clamp(1, 999)))
             && before.life == asked.life
-            && draft.template != Template::TwoHeadedGiant
+            && draft.starts_at(life)
         {
-            draft.life = i32::from(life.clamp(1, 999));
+            draft.life = life;
             filled.insert(Filled::Life);
         }
         if let Some(mulligans) = plan.mulligans
@@ -565,13 +567,25 @@ fn choice(label: &str) -> String {
         .collect()
 }
 
-/// The form's template for the answer's.
-const fn template(template: TableTemplate) -> Template {
+/// What the answer's one word says of the type, the decks and the modes. An
+/// answer still names one template where the page asks three questions, since
+/// Central and older clients speak that word.
+fn take_template(draft: &mut TableDraft, template: TableTemplate) {
+    draft.play(Kind::FreeForAll);
+    draft.modes.switch(TableMode::FiveLands, false);
     match template {
-        TableTemplate::Commander => Template::Commander,
-        TableTemplate::Duel => Template::Duel,
-        TableTemplate::FiveLand => Template::FiveLand,
-        TableTemplate::Mixed => Template::Mixed,
+        TableTemplate::Commander => draft.bring(&Decks::Of("commander".into())),
+        TableTemplate::Mixed => draft.bring(&Decks::Mixed),
+        TableTemplate::Duel => {
+            draft.bring(&Decks::Host);
+            draft.life = 20;
+            draft.seat(crate::lobby::MIN_CHAIRS);
+        }
+        TableTemplate::FiveLand => {
+            draft.bring(&Decks::Host);
+            draft.life = 20;
+            draft.modes.switch(TableMode::FiveLands, true);
+        }
     }
 }
 

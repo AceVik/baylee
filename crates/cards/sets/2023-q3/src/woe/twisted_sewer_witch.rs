@@ -8,7 +8,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static REPEAT1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::RAT),
     Filter::ControlledByYou,
 ]);
@@ -18,7 +17,7 @@ card!(
     oracle_id = "99c9920a-f84b-4626-9fe5-d94cc62cd277",
     scryfall_id = "d6e3ddf7-582d-4923-be30-8428e52237e4",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Twisted Sewer-Witch",
         mana_cost = mana!("{3}{B}{B}"),

@@ -18,6 +18,13 @@ ways into the game. Made on 23.12.2026.
 | `table-plate.webp` (2720 x 500, q90) | `table/plate.png` | Rows 1036 to 1535 of the master with the six things gone: the master wherever the table shows, repaired wood only under them |
 | `things.webp` (1776 x 952, lossless), `things-soft.webp` (444 x 238, lossless) | `table/*.png`, `table/layers.json` | The shapes of the six things, of the cards alone and of the book's ribbon, and how far a point lies from their edges, written by `cargo tools art lobby-table` |
 
+`plane.webp` (640 x 360) is the picture of Planechase on the Create-table
+page: job f71dc17d of 30.12.2026 (Nano Banana 3, from words alone), scaled down.
+The words: a straight-down bird's-eye view from very high above of a forest,
+its most beautiful part as one horizontal band across the middle, the thirds
+above and below calm; painterly fantasy concept art, no people, no text, no
+symbols, no border, no horizon.
+
 `table/` holds the six things as they were cut out of the master (24.12.2026):
 their colours are the master's own pixels, only their alpha was made. The
 same tool writes `things.cells` of `baylee-client-core`, by which the pointer

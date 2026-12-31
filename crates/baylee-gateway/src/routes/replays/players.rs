@@ -325,7 +325,7 @@ fn room_seats(game: &Game, id: Uuid, names: &BTreeMap<Uuid, String>) -> Option<R
 fn ranked_seats(
     game: &Game,
     handle: &str,
-    rated: &crate::central::replays::Rated,
+    rated: &central_api::ranked::PublicPlayedMatch,
 ) -> Option<Roster> {
     use central_api::ranked::export::Verdict;
     let verdict = match game.winners.as_slice() {

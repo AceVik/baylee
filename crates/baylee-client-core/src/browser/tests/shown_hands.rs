@@ -27,12 +27,19 @@ fn shown_hands_are_browsable_but_do_not_grant_control_and_disappear_when_hidden(
         crate::decision::hand(&view).is_empty(),
         "visibility grants no control"
     );
+    browser.toggle_compare();
+    for row in &rows {
+        browser.compare_card(&view, row.id);
+    }
+    assert!(browser.compares());
     browser.set_filter("Bear");
     assert_eq!(
         browser.rows(&view, None, Names::projected())[0].name,
         "Shown Bear"
     );
     view.shared_hands.clear();
+    browser.saw_reveal(&view);
+    assert!(browser.compared().is_empty());
     assert!(!browser.zones(&view).contains(&zone));
     assert!(browser.rows(&view, None, Names::projected()).is_empty());
     assert_eq!(crate::decision::known_cards(&view).count(), 0);

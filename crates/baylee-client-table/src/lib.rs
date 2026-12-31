@@ -96,6 +96,7 @@ pub mod floormat;
 pub mod free;
 pub mod frontal;
 pub mod gpu;
+pub mod grasp;
 pub mod hand_order;
 /// What the harness's environment says below it.
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
@@ -1796,13 +1797,14 @@ fn send_changed_ability_orders(duel: &mut ResMut<Duel>, prefs: &prefs::Prefs) {
 /// Applies the standing orders and the autopilot: hands control back at
 /// the boundary, and never makes a real decision for the player.
 fn run_autopilot(
+    outside: Option<Res<outside::OuterKeys>>,
     mut duel: ResMut<Duel>,
     dice: Option<Res<dice::Show>>,
     prefs: Res<prefs::Prefs>,
     switches: hud::Resting,
     time: Option<Res<Time<Real>>>,
 ) {
-    if duel.link_note.is_some() || !duel.outbox.is_empty() {
+    if outside.is_some_and(|o| o.profile) || duel.link_note.is_some() || !duel.outbox.is_empty() {
         return;
     }
     send_changed_ability_orders(&mut duel, &prefs);

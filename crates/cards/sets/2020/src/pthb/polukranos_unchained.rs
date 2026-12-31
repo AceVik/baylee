@@ -17,7 +17,7 @@ card!(
     scryfall_id = "87858278-632c-4d82-b3a3-adfc6f2f4fc6",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Polukranos, Unchained",
         mana_cost = mana!("{2}{B}{G}"),
@@ -46,7 +46,10 @@ card!(
     abilities = &[
         static_ability!(
             Filter::This,
-            Modifier::CountersPreventDamage(CounterKind::P1P1)
+            Modifier::PreventDamageRemovingCounters {
+                kind: CounterKind::P1P1,
+                then: None
+            }
         ),
         activated!(
             cost!("{1}{B}{G}"),

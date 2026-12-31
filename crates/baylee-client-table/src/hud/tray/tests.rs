@@ -6,6 +6,7 @@ use baylee_core::ids::PlayerId;
 
 mod arranging;
 mod carrying;
+mod comparing;
 mod figures;
 mod foot;
 mod frame;
@@ -1199,7 +1200,7 @@ fn standing() -> Look {
         few: None,
         syntax_open: false,
         edges: (super::super::TOP_CLEAR, super::super::HAND_ZONE_H),
-        scroll: (0.0, 0.0),
+        scroll: ([0.0; 2], 0.0),
         clock: None,
     }
 }

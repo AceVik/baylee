@@ -317,6 +317,7 @@ fn pin(
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn slide(
     time: Res<Time>,
+    hand: Option<Res<crate::lobby::carry::Hand>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     ui: Option<Res<UiScale>>,
     mut drags: MessageReader<PointerDrag>,
@@ -345,6 +346,13 @@ fn slide(
     let room = (node.content_size().x - node.size().x).max(0.) * scale;
     let mut x = at.x;
     let mut rest = false;
+    if hand.is_some_and(|h| h.active || h.cancelled) {
+        drags.clear();
+        ends.clear();
+        wheels.clear();
+        *target = None;
+        return;
+    }
     for drag in drags.read().filter(|drag| inside(drag.entity)) {
         x -= drag.delta.x / ui.as_deref().map_or(1., |ui| ui.0);
         *target = None;
@@ -416,33 +424,44 @@ type Slots<'w, 's> = Query<
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn glide(
     mut commands: Commands,
+    hand: Option<Res<crate::lobby::carry::Hand>>,
+    mut carried: Local<bool>,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     state: Res<LobbyState>,
     assets: Option<Res<AssetServer>>,
     cards: Query<(&PackCard, &ComputedNode, &UiGlobalTransform), Without<Glide>>,
     slots: Slots,
-    mut flying: Query<(Entity, &mut Glide, &mut Node)>,
+    mut flying: Query<(Entity, &mut Glide, &mut UiTransform)>,
     mut left: Local<Option<(CardIndex, Rect)>>,
     mut last: Local<usize>,
     mut marked: Local<f32>,
 ) {
     let delta = time.delta_secs();
-    for (entity, mut glide, mut node) in &mut flying {
+    let still = prefs.is_some_and(|prefs| prefs.all().reduce_motion);
+    for (entity, mut glide, mut transform) in &mut flying {
         glide.age += delta;
-        let t = (glide.age / GLIDE).min(1.);
-        // Off at once, and to rest without a jolt.
-        let t = 1. - (1. - t).powi(3);
-        let at = |a: f32, b: f32| Val::Px(a + (b - a) * t);
-        node.left = at(glide.from.min.x, glide.to.min.x);
-        node.top = at(glide.from.min.y, glide.to.min.y);
-        node.width = at(glide.from.width(), glide.to.width());
-        node.height = at(glide.from.height(), glide.to.height());
-        if glide.age >= GLIDE {
+        if still || glide.age >= GLIDE {
             commands.entity(entity).try_despawn();
+            continue;
         }
+        let t = 1. - (1. - glide.age / GLIDE).powi(3);
+        let by = (glide.to.center() - glide.from.center()) * t;
+        transform.translation = Val2::px(by.x, by.y);
+        transform.scale = Vec2::ONE.lerp(glide.to.size() / glide.from.size(), t);
     }
     let pool = state.draft.view().map_or(0, |view| view.pool.len());
+    // A drag already sent its picture to the pool on release. Keep a
+    // delayed reply from sending a second picture from the pack.
+    if hand.is_some_and(|h| h.dropped == Some(crate::lobby::carry::Target::Pick)) {
+        *carried = true;
+        *left = None;
+    }
+    if *carried {
+        *last = pool;
+        *carried = state.draft.sending();
+        return;
+    }
     let slot = slots.iter().next();
     if pool == *last + 1
         && let Some(pick) = state.draft.journey.last().filter(|pick| !pick.house)
@@ -450,9 +469,8 @@ fn glide(
         && let Some((_, node, place)) = slot
         && state.draft.visible(&state)
     {
-        let still = prefs.is_some_and(|prefs| prefs.all().reduce_motion);
         let to = rect_of(node, place);
-        if still || to.width() < 1. {
+        if still || from.is_empty() || to.width() < 1. {
             *marked = MARKED;
         } else {
             let hover = crate::lobby::preview::hover_of_index(pick.card.get());
@@ -521,7 +539,12 @@ pub(super) fn install(app: &mut App) {
         .init_resource::<Pinned>()
         .add_systems(
             Update,
-            (load, put_down, pin, slide)
+            (
+                load,
+                put_down,
+                pin,
+                slide.after(crate::lobby::carry::Carried),
+            )
                 .chain()
                 .before(crate::lobby::shell::ui)
                 .run_if(in_state(crate::DuelPhase::Closed)),

@@ -7,7 +7,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TARGET1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::HUMAN),
     Filter::ControlledByYou,
 ]);
@@ -17,7 +16,7 @@ card!(
     oracle_id = "40f5f8b9-5c2c-41d4-8b83-55a2e51ced64",
     scryfall_id = "8c8ff0da-fbe3-4c95-bc39-c975c55b6aea",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Exuberant Wolfbear",
         mana_cost = mana!("{3}{G}"),

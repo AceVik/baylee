@@ -347,6 +347,31 @@ impl LobbyState {
         Some(url)
     }
 
+    /// Takes over what the gateway in use says it opens; an open page gives
+    /// up what is not among it.
+    pub(in crate::lobby) fn follow_hosts(&mut self) {
+        let hosts = match self.probes.get(&self.gateway) {
+            Some(Probe::Known(info)) => info.hosts.clone(),
+            Some(Probe::Older) => baylee_client_core::lobby::gateway_info::Hosts::default(),
+            // It said before what it opens, or it has not been asked.
+            _ => return,
+        };
+        if self.lobby.set_hosts(hosts)
+            && let Some((draft, _)) = self.play.sheet.as_mut()
+        {
+            draft.only(&self.lobby.hosts());
+        }
+    }
+
+    /// The harness's word for what the gateway in use said it opens: an opened
+    /// page asks for that again.
+    #[cfg(feature = "dev-control")]
+    pub(crate) fn say_it_hosts(&mut self, hosts: &baylee_client_core::lobby::gateway_info::Hosts) {
+        if let Some(Probe::Known(info)) = self.probes.get_mut(&self.gateway) {
+            info.hosts.clone_from(hosts);
+        }
+    }
+
     /// Files what an address said. Answers whether that saved a new address,
     /// which is when the settings file has to be written.
     pub(in crate::lobby) fn gateway_answered(&mut self, url: String, probe: Probe) -> bool {

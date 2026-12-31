@@ -3,6 +3,46 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+#[test]
+fn choose_the_counter_only_after_paying_and_passing_priority() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use legends_kit::{self as lk, P0};
+    for revision in [8, RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[dwarven_armorer(), index::GRIZZLY_BEARS],
+            &[],
+            &[forest()],
+            &[],
+        );
+        let bear = lk::obj(&e, P0, index::GRIZZLY_BEARS);
+        let discard = in_hand(&e, P0, forest()).unwrap();
+        lk::float(&mut e, P0, &[(ManaColor::Red, 1)]);
+        activate(&mut e, P0, dwarven_armorer(), 0);
+        lk::aim(&mut e, &[bear], &[]);
+        lk::choose(&mut e, &[discard]);
+        assert_eq!(lk::zone_of(&e, discard), Zone::Graveyard);
+        assert_eq!(pt(&e, bear), (2, 2));
+        lk::go_on(&mut e);
+        if revision >= 9 {
+            let toughness = baylee_cards_dsl::CounterKind::Plus {
+                power: 0,
+                toughness: 1,
+            };
+            assert!(
+                matches!(e.pending(),Pending::ChooseCounterKind{choices,..} if choices.len()==2 && choices.contains(&toughness))
+            );
+            e.apply(P0, PlayerAction::ChooseCounterKind(toughness))
+                .unwrap();
+            lk::settle(&mut e);
+            assert_eq!(pt(&e, bear), (2, 3));
+        } else {
+            assert_eq!(pt(&e, bear), (3, 2));
+        }
+    }
+}
+
 /// Dwarven Bloodboiler costs `{R}{R}{R}` and is a 2/2 Dwarf with an
 /// activated ability: "Tap an untapped Dwarf you control: Target creature
 /// gets +2/+0 until end of turn." The card's text line does not answer the

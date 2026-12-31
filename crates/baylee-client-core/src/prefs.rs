@@ -181,11 +181,13 @@ pub enum Action {
     RollPlanarDie,
     /// Stop at reveal offers in this game. Only the binding is a preference.
     KeepRevealReady,
+    /// Read the player at the cursor or the seat the camera visits.
+    PlayerBook,
 }
 
 impl Action {
     /// Every action, in the order a settings screen should list them.
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 61] = [
         Self::Primary,
         Self::Confirm,
         Self::ConfirmTargetBatch,
@@ -201,6 +203,7 @@ impl Action {
         Self::CursorDown,
         Self::CursorLeft,
         Self::CursorRight,
+        Self::PlayerBook,
         Self::FocusNextSeat,
         Self::FocusPrevSeat,
         Self::FocusHome,
@@ -291,6 +294,7 @@ impl Action {
             Self::TextPageDown => Phrase::ActTextPageDown,
             Self::RailUp => Phrase::ActRailUp,
             Self::RailDown => Phrase::ActRailDown,
+            Self::PlayerBook => Phrase::RankedPlayerProfile,
             Self::FocusNextSeat => Phrase::ActFocusNextSeat,
             Self::FocusPrevSeat => Phrase::ActFocusPrevSeat,
             Self::FocusHome => Phrase::ActFocusHome,
@@ -343,6 +347,7 @@ impl Action {
             | Self::CursorRight
             | Self::CursorUp
             | Self::CursorDown
+            | Self::PlayerBook
             | Self::FocusNextSeat
             | Self::FocusPrevSeat
             | Self::FocusHome
@@ -669,6 +674,7 @@ impl Keymap {
         );
         bind(Action::RailUp, vec![Chord::shift("KeyW")]);
         bind(Action::RailDown, vec![Chord::shift("KeyS")]);
+        bind(Action::PlayerBook, vec![Chord::key("F4")]);
         bind(Action::FocusNextSeat, vec![Chord::key("KeyF")]);
         bind(Action::FocusPrevSeat, vec![Chord::shift("KeyF")]);
         bind(Action::FocusHome, vec![Chord::key("KeyH")]);
@@ -762,6 +768,7 @@ impl Keymap {
         map.bindings.remove(&Action::AutoPassTurns);
         map.bindings.remove(&Action::AutoPassStack);
         map.bindings.remove(&Action::KeepRevealReady);
+        map.bindings.remove(&Action::PlayerBook);
         map
     }
 
@@ -1140,6 +1147,12 @@ pub struct Preferences {
     /// Per-deck match statistics (`deck_id` -> games played, wins, streaks),
     /// synced with the account in Baylee Central and over `GET`/`PUT /settings`.
     pub deck_stats: BTreeMap<String, DeckPlayStats>,
+    /// Per-deck cover choices. Keep explicit yeses so a later change
+    /// overwrites a previous no in the account's additive preferences.
+    #[serde(default)]
+    pub profile_covers: BTreeMap<String, bool>,
+    /// UTC days of completed games, by deck. A save is never a game.
+    pub deck_last_played: BTreeMap<String, u32>,
     /// Multi-format deck variants (`deck_id` -> saved format variants such as
     /// Commander vs. Highlander with their own banlist and card swaps), synced
     /// with the account in Baylee Central and over `GET`/`PUT /settings`.
@@ -2417,7 +2430,7 @@ mod tests {
     /// what they are bound to, and that the settings list names them.
     #[test]
     fn the_chat_actions_are_listed_grouped_and_bound_as_the_design_says() {
-        assert_eq!(Action::ALL.len(), 60);
+        assert_eq!(Action::ALL.len(), 61);
         let chat = [
             Action::ChatCommand,
             Action::ChatReply,

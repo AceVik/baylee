@@ -568,6 +568,7 @@ pub(super) fn poll(
                     {
                         keep_gateways(&state, settings);
                     }
+                    state.follow_hosts();
                 }
             }
         }
@@ -955,10 +956,7 @@ pub(super) fn softkeys(
         if state.lobby.typing_here() {
             let field = state.lobby.focus();
             #[cfg(any(target_os = "android", target_os = "ios"))]
-            if matches!(
-                field,
-                Field::TableLife | Field::TableMulligans | Field::TableTime
-            ) {
+            if matches!(field, Field::TableLife | Field::TableTime) {
                 keys.open_number(state.lobby.field(field), field == Field::TableTime);
                 return;
             }
@@ -1261,6 +1259,7 @@ pub(super) fn came_back(
     mailbox: Res<Mailbox>,
     duel: Option<Res<crate::Duel>>,
     mut prefs: Option<ResMut<crate::prefs::Prefs>>,
+    mut page: Option<ResMut<super::ranked_profile::Page>>,
 ) {
     // Drops the socket (or the in-process engine) with it: a stale host would
     // keep a dead table's messages queued behind the next game's.
@@ -1268,8 +1267,23 @@ pub(super) fn came_back(
     state.connected = false;
     // A replay left: another replay asked for from its end sheet (Watch
     // again, Watch from…), else back to the Replays tab, read again.
-    if matches!(state.lobby.screen(), Screen::Replay(_)) {
+    if let Screen::Replay(replay) = state.lobby.screen() {
+        let visitor = if let baylee_client_core::lobby::ReplayRef::Visitor { handle, leaf } =
+            &replay.source
+        {
+            Some((handle.clone(), *leaf))
+        } else {
+            None
+        };
         state.lobby.leave_replay();
+        if let Some((handle, leaf)) = visitor {
+            state.replays.public_tape = None;
+            state.replays.next = None;
+            if let Some(page) = page.as_mut() {
+                page.resume(&handle, leaf);
+            }
+            return;
+        }
         if let Some(next) = state.replays.next.take() {
             state.lobby.watch_replay(next);
         } else {

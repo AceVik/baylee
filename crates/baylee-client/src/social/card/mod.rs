@@ -340,7 +340,9 @@ fn hovers(
         if over.pointer.id.is_touch() {
             continue;
         }
-        if let Some((entity, subject)) = subject_of(over.entity, &links, &names, &parents) {
+        if let Some((entity, subject)) = subject_of(over.entity, &links, &names, &parents)
+            && subject.account
+        {
             hover.enter(entity, subject, over.pointer.position);
         }
     }

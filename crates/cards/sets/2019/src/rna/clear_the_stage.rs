@@ -16,7 +16,7 @@ card!(
     oracle_id = "77b6a3db-c098-4b06-bc7f-136eef892d30",
     scryfall_id = "0ac65975-6ff5-4863-b7b7-d7dbea213b50",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Clear the Stage",
         mana_cost = mana!("{4}{B}"),
@@ -32,8 +32,13 @@ card!(
             },
             Effect::WithSecondTarget(&[Effect::IfCondition {
                 condition: Condition::ControlCount(&CHECK1, 1),
-                then: &[Effect::GraveyardToHand {
-                    target: TargetSpec::CardInGraveyard(&Filter::CREATURE, PlayerRel::You)
+                then: &[Effect::IfTargetMatches {
+                    filter: &Filter::InZone(ZoneRef::Graveyard),
+                    then: &[Effect::MayDo {
+                        effects: &[Effect::GraveyardToHand {
+                            target: TargetSpec::CardInGraveyard(&Filter::CREATURE, PlayerRel::You)
+                        }]
+                    }]
                 }],
                 otherwise: &[]
             }])

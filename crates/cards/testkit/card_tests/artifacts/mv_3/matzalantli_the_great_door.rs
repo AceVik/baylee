@@ -7,6 +7,7 @@ use super::*;
 fn matzalantli_the_great_door_draws_and_discards_with_insufficient_permanent_types() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(302, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(
             0,
             &[
@@ -71,8 +72,8 @@ fn matzalantli_the_great_door_draws_and_discards_with_insufficient_permanent_typ
     assert_eq!((min, max), (1, 1), "must discard exactly one card");
     assert_eq!(
         prompt,
-        baylee_engine::choice::ChoicePrompt::Generic,
-        "prompt is ChoicePrompt::Generic"
+        baylee_engine::choice::ChoicePrompt::Discard,
+        "prompt is ChoicePrompt::Discard"
     );
     assert_eq!(
         options.len(),

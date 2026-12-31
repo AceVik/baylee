@@ -114,6 +114,7 @@ pub fn encode_card_face(def: &CardDef, face_idx: usize) -> CardDslFeatures {
             | EnterModifier::Devour { .. }
             | EnterModifier::Sunburst
             | EnterModifier::Tribute(_)
+            | EnterModifier::DrainAllCountersIntoSelf
             | EnterModifier::WithDiceRollCounters { .. } => {
                 s[83] = 1.0;
             }

@@ -132,7 +132,6 @@ crates/baylee-client/CLAUDE.md	inexact	docs/client.md §"Two lines, and a plate 
 crates/baylee-client/CLAUDE.md	inexact	docs/legal.md §"Tavern music and the vista loops"
 crates/baylee-client/CLAUDE.md	inexact	docs/legal.md §"The vista loops as AVIF, and their decoder"
 crates/baylee-client/CLAUDE.md	inexact	§"A payment window…"
-crates/baylee-client/CLAUDE.md	inexact	§"Another seat's reveal is held up"
 crates/baylee-client/CLAUDE.md	inexact	§"One payment draft"
 crates/baylee-client/CLAUDE.md	inexact	§"Paying a window: staged, then sent whole"
 crates/baylee-client/CLAUDE.md	inexact	§"Playing another player's turn"

@@ -38,11 +38,37 @@ card!(
         triggered!(
             Trigger::DealsCombatDamageToPlayer(&Filter::AttachedToBySource),
             &[
-                Effect::blink_to_you(TargetSpec::Object(&CREATURE_YOU_OWN)),
-                Effect::SearchLibrary {
-                    filter: &Filter::BASIC_LAND,
-                    finds: &[Find::BATTLEFIELD],
-                    optional: true,
+                Effect::CaptureAffected {
+                    first: &[
+                        Effect::exile(TargetSpec::Object(&CREATURE_YOU_OWN)),
+                        Effect::SearchAndReveal {
+                            library: PlayerRel::You,
+                            graveyard: false,
+                            filter: &Filter::BASIC_LAND,
+                            count: SearchCount::Of(1),
+                            distinct: SearchDistinct::Nothing,
+                            reveal: false,
+                        }
+                    ],
+                    then: &[Effect::ForEachRemembered {
+                        filter: &Filter::Any,
+                        effects: &[Effect::MoveAndModify {
+                            subject: MoveSubject::Target(TargetSpec::EventObject),
+                            expected_origin: None,
+                            blink: false,
+                            owner_control: false,
+                            tapped: false,
+                            face: None,
+                            counters: None,
+                            modifiers: &[],
+                            duration: Duration::Indefinitely,
+                            attach_source: false,
+                            when_source_leaves: None,
+                        }],
+                    }],
+                },
+                Effect::ShuffleLibrary {
+                    who: PlayerRel::You
                 },
             ],
             targets = Some(TargetReq::up_to_one(TargetSpec::Object(&CREATURE_YOU_OWN)))

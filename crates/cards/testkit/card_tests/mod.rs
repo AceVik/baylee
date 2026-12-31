@@ -261,6 +261,19 @@ pub fn lotleth_troll() -> CardIndex {
     card_index("61b1d7e5-6155-4204-b110-35a890551ec8")
 }
 
+/// Accept the free cast offered by suspend or rebound.
+#[track_caller]
+pub fn accept_free_cast(engine: &mut Engine<RegistryLookup>, seat: PlayerId) {
+    pass_until(engine, |e| {
+        matches!(e.pending(), Pending::YesNo {
+            player,
+            prompt: baylee_engine::choice::YesNoPrompt::CastWithoutPaying { .. },
+            ..
+        } if *player == seat)
+    });
+    engine.apply(seat, PlayerAction::YesNo(true)).unwrap();
+}
+
 /// Walks the game until a target question is asked and hands back the menu
 /// it published, **without** answering it.
 ///

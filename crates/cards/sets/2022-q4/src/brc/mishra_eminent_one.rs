@@ -18,7 +18,7 @@ card!(
     scryfall_id = "7f5b1daa-ec45-48de-9496-6ca5b491a0dc",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mishra, Eminent One",
         mana_cost = mana!("{2}{U}{B}{R}"),
@@ -39,6 +39,7 @@ card!(
             amount: Amount::Fixed(1),
             mods: &[
                 CopyMod::AddSubtype(subtypes::creature::CONSTRUCT),
+                CopyMod::AddType(TypeSet::ARTIFACT),
                 CopyMod::AddType(TypeSet::CREATURE),
                 CopyMod::SetPT(4, 4),
                 CopyMod::SetName("Mishra's Warform")

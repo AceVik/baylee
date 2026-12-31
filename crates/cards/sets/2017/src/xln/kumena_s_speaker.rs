@@ -12,7 +12,6 @@ static CHECK1: Filter = Filter::Or(&[
         Filter::ControlledByYou,
     ]),
     Filter::And(&[
-        Filter::CREATURE,
         Filter::HasSubtype(subtypes::creature::MERFOLK),
         Filter::Another,
         Filter::ControlledByYou,
@@ -24,7 +23,7 @@ card!(
     oracle_id = "68b26aeb-4952-4ca1-9b4a-82bdca16461b",
     scryfall_id = "52e96ddf-ac9e-4cc5-8c9a-afee421d99a6",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kumena's Speaker",
         mana_cost = mana!("{G}"),

@@ -95,7 +95,7 @@ The [cutover record](history/legacy-cutover-2026-11-19.md) and
 The native SDK sends `central_api::PROTOCOL_VERSION` in
 `Baylee-Central-Protocol`. Central accepts the versions in
 `PROTOCOL_VERSIONS`. The current caller uses 3. Version 2 omits AI
-opponent selection and associated fields (see `central:docs/ai-players.md`).
+opponent selection and associated fields (see `central:docs/play/ai-players.md`).
 
 The ranked relay speaks the game protocol to hosts. Change
 `GAME_PROTOCOL` in Central's `ranked_socket/upstream.rs` together with

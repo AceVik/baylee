@@ -18,6 +18,7 @@ fn mundungu() -> CardIndex {
 /// the tax prompt.
 fn counter_attempt(forests: usize) -> (Engine<RegistryLookup>, ObjectId) {
     let mut engine = Duel::new(SEED, island())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[island(), island(), swamp()])
         .battlefield(1, &vec![forest(); forests])
         .hand(0, &[mundungu()])
@@ -49,7 +50,7 @@ fn counter_attempt(forests: usize) -> (Engine<RegistryLookup>, ObjectId) {
         matches!(
             e.pending(),
             Pending::YesNo {
-                prompt: YesNoPrompt::PayTax { .. },
+                prompt: YesNoPrompt::PayManaAndLife { .. },
                 ..
             }
         )
@@ -57,24 +58,22 @@ fn counter_attempt(forests: usize) -> (Engine<RegistryLookup>, ObjectId) {
     (engine, spell)
 }
 
-/// `Mundungu` ({1}{U}{B}, 1/1 Creature — Human Wizard, `Coverage::Partial`)
-/// taps to counter target spell unless its controller pays `{1}`. The tax
-/// belongs to the spell's controller, who has nothing left to pay it with and
-/// declines: the spell is countered.
+/// The spell controller cannot pay the mana and declines the full price.
 #[test]
 fn mundungu_counters_target_spell_when_controller_cannot_pay_one() {
     let (mut engine, _spell) = counter_attempt(2);
 
     let Pending::YesNo {
         player,
-        prompt: YesNoPrompt::PayTax { mana },
+        prompt: YesNoPrompt::PayManaAndLife { cost, life },
         ..
     } = engine.pending().clone()
     else {
         unreachable!("the tax question was reached")
     };
     assert_eq!(player, P1, "the spell's controller is asked");
-    assert_eq!(mana, 1);
+    assert_eq!(cost, baylee_core::mana!("{1}"));
+    assert_eq!(life, 1);
     engine.apply(P1, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
@@ -82,8 +81,7 @@ fn mundungu_counters_target_spell_when_controller_cannot_pay_one() {
     assert!(in_graveyard(&engine, P1, GRIZZLY_BEARS).is_some());
 }
 
-/// The other side of "unless its controller pays {1}": with a mana left over
-/// the controller pays it and the spell resolves.
+/// The controller pays one mana and one life, and the spell resolves.
 #[test]
 fn mundungu_does_not_counter_a_spell_whose_controller_pays_one() {
     let (mut engine, _spell) = counter_attempt(3);
@@ -91,6 +89,7 @@ fn mundungu_does_not_counter_a_spell_whose_controller_pays_one() {
     engine.apply(P1, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
+    assert_eq!(legends_kit::life(&engine, P1), 19);
     assert!(
         on_battlefield(&engine, P1, GRIZZLY_BEARS).is_some(),
         "the {{1}} was paid and the Bears resolved"

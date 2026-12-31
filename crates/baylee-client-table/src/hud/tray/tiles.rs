@@ -81,7 +81,7 @@ pub(super) fn tiles_across(measure: f32) -> (usize, f32, f32) {
 /// picture's **own** rim and a glow behind it, focus a rail outside. The
 /// place in an order is a disc in the corner, how many there are a plate in
 /// the other.
-fn spawn_tile(
+pub(super) fn spawn_tile(
     commands: &mut Commands,
     line: &Line,
     ctx: &GridCtx<'_>,

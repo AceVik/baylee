@@ -21,10 +21,7 @@ card!(
         toughness = Some(6),
     ),],
     abilities = &[static_ability!(
-        Filter::And(&[
-            Filter::CREATURE,
-            Filter::HasSubtype(subtypes::creature::BEAST)
-        ]),
+        Filter::HasSubtype(subtypes::creature::BEAST),
         Modifier::AddKeyword(KeywordSet::CANT_BLOCK)
     ),],
 );

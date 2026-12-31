@@ -533,8 +533,13 @@ impl Lobby {
             LobbyEvent::Failed(why) => {
                 self.own_list.gives_up();
                 self.room_saving = false;
-                // Nothing opened, so the next seat is not that table's.
-                self.asked_for = None;
+                // Nothing opened, so the next seat is not that table's, and
+                // the next room this client hosts keeps its own rules.
+                if self.asked_for.take().is_some() {
+                    self.pending_setup = None;
+                    self.pending_rules = None;
+                    self.pending_sides.clear();
+                }
                 let returned = self.no_way_back();
                 // A refused deletion leaves the session good: the refusal is
                 // the confirmation's, and the typed password goes with it.

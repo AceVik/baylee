@@ -13,7 +13,7 @@
 //!   back and the rail shows no second (S4-3).
 
 mod activities;
-mod create;
+pub(super) mod create;
 mod create_assist;
 pub(super) mod discovery;
 mod hero;
@@ -31,7 +31,7 @@ use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::surfaces::{self, SheetWidth};
 use crate::shellkit::{Frame as ShellFrame, Role, px_fixed, tokens};
 use client_core::lobby::play::{
-    self as model, Chip, Outcome, TableDraft, TableFilter, TableSort, Template,
+    self as model, Chip, Kind, Outcome, TableDraft, TableFilter, TableSort,
 };
 use client_core::lobby::shelf;
 use client_core::lobby::strips::{self, Strip};
@@ -42,6 +42,7 @@ pub(super) use tables::{Summary, TableWindow, listed, way_in};
 
 /// What the Play screen remembers between rebuilds that the lobby's model
 /// does not. Presses write it; nothing else does.
+#[allow(clippy::struct_excessive_bools)] // each says that one part is open
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PlayUi {
     /// The table list's chips.
@@ -58,6 +59,17 @@ pub(crate) struct PlayUi {
     /// The stop that opened the Create-table sheet, so focus returns there
     /// when it closes.
     pub(crate) sheet_opener: Option<crate::shellkit::focus::Stop>,
+    /// Whether that page shows its details in rows.
+    pub(crate) details: bool,
+    /// The table this device opened last (`create::last`).
+    pub(crate) last_table: Option<model::LastTable>,
+    /// Whether a phone shows the table's name and password as fields.
+    pub(crate) naming: bool,
+    /// Pictures only: every type stands on the page, whatever a host names.
+    #[cfg(any(test, feature = "dev-control"))]
+    pub(crate) every_kind: bool,
+    /// Whether that page shows the assistant's prompt.
+    pub(crate) assist: bool,
     /// The deck picker sheet (Change deck) is up.
     pub(crate) picker: bool,
     /// Stable room identity while its password prompt is open.
@@ -93,6 +105,12 @@ impl Default for PlayUi {
             difficulty: 2,
             sheet: None,
             sheet_opener: None,
+            details: false,
+            last_table: None,
+            naming: false,
+            #[cfg(any(test, feature = "dev-control"))]
+            every_kind: false,
+            assist: false,
             picker: false,
             password_for: None,
             password_name: None,
@@ -165,19 +183,30 @@ pub(crate) enum PlayPress {
     Players(usize),
     /// The sheet's stepper (a phone's Players): one more or fewer.
     StepPlayers(bool),
-    /// Cycle through the possible team sizes for this many chairs.
-    HiddenSizes(bool),
-    /// Number of cards in the initial window.
-    HiddenWindow(bool),
-    /// Change the solo chair or the two sides' starting life.
-    Archenemy(client_core::lobby::play::ArchenemyControl, bool),
-    /// The sheet: a template.
-    Template(Template),
+    /// The page: what is played.
+    Kind(Kind),
+    /// The page: into how many teams.
+    Divide(usize),
+    /// The page: with which decks, by the place in `TableDraft::decks`.
+    Decks(usize),
+    /// The page: a mode, on or off.
+    Mode(baylee_core::preset::TableMode),
+    /// The page: its details in rows, or in one line.
+    Details,
+    /// The page: the assistant's prompt, shown or not.
+    Assistant,
+    /// The table opened last, with everything it had but its name.
+    Again,
+    /// Opens the table's name and password on a phone, and folds them again.
+    Naming,
+    /// What the type alone asks: one more or the next, or one less or the
+    /// last.
+    Turn(model::own::Own, bool),
+    /// What the type alone asks: the answer at this place.
+    Answer(model::own::Own, usize),
     /// The sheet: starting life up or down.
     Life(i32),
     LifePreset(i32),
-    /// The sheet: free mulligans up or down.
-    Mulligans(bool),
     MulliganPreset(u8),
     /// The sheet's clock stepper: the next slower clock in the gateway's
     /// list (`true`) or the next faster one.
@@ -825,11 +854,16 @@ pub(super) fn sheet_over(
 pub(super) fn open_sheet(
     state: &mut LobbyState,
     scrolled: &mut Scrolled,
-    draft: TableDraft,
+    mut draft: TableDraft,
     editing: bool,
     opener: crate::shellkit::focus::Stop,
 ) {
     scrolled.set(List::TableRules, 0.0);
+    state.follow_hosts();
+    draft.only(&state.lobby.hosts());
+    state.play.details = false;
+    state.play.naming = false;
+    state.play.assist = false;
     if !editing {
         let lang = state.lobby.lang();
         let who = state
@@ -864,7 +898,12 @@ pub(super) fn submit_sheet(state: &mut LobbyState, mailbox: &Mailbox) {
         state.room_setup_seat = None;
         state.room_card_edit = None;
         state.room_deck_seat = None;
-        state.lobby.open_table(&draft)
+        let request = state.lobby.open_table(&draft);
+        if request.is_some() {
+            let last = model::LastTable::of(&draft, &state.lobby.clocks());
+            state.play.last_table = Some(last);
+        }
+        request
     };
     if request.is_none() {
         state.play.sheet = Some((draft, editing));
@@ -902,7 +941,8 @@ impl PlayPress {
                     } else {
                         crate::shellkit::focus::Stop::new(orders::PLAY.name, "create")
                     };
-                    open_sheet(state, scrolled, TableDraft::default(), false, opener);
+                    let draft = state.lobby.new_table();
+                    open_sheet(state, scrolled, draft, false, opener);
                 }
             }
             PlayPress::House => state.play.page = StepPage::House,
@@ -1018,12 +1058,9 @@ impl PlayPress {
                     return;
                 };
                 let draft = game.giant.clone().unwrap_or_else(|| {
-                    let template = if game.chairs == 2 {
-                        Template::Duel
-                    } else {
-                        Template::Commander
-                    };
-                    TableDraft::of(template, game.chairs)
+                    let mut draft = state.lobby.new_table();
+                    draft.seat(game.chairs);
+                    draft
                 });
                 open_sheet(
                     state,
@@ -1039,9 +1076,9 @@ impl PlayPress {
             }
             PlayPress::Players(n) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut()
-                    && draft.template != Template::TwoHeadedGiant
+                    && draft.kind.game(n).is_some()
                 {
-                    draft.set_players(n);
+                    draft.seat(n);
                 }
             }
             PlayPress::StepPlayers(more) => {
@@ -1049,36 +1086,107 @@ impl PlayPress {
                     draft.step_players(more);
                 }
             }
-            PlayPress::HiddenSizes(more) => {
-                if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.step_division(more);
+            PlayPress::Kind(kind) if kind.row().packs.is_some() => {
+                // They have a page of their own; the password goes along.
+                let password = state.lobby.field(Field::RoomPassword).to_owned();
+                close_sheet(state);
+                let product = kind.row().packs.and_then(model::kinds::Packs::product);
+                for action in [
+                    super::drafting::Action::Open,
+                    super::drafting::Action::Product(product),
+                ] {
+                    action.handle(Cx {
+                        state,
+                        prefs,
+                        scrolled,
+                        mailbox,
+                        settings,
+                    });
                 }
+                state.lobby.set_field(Field::RoomPassword, &password);
             }
-            PlayPress::Archenemy(field, more) => {
+            PlayPress::Kind(kind) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.change_archenemy(field, more);
-                }
-            }
-            PlayPress::HiddenWindow(more) => {
-                if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.step_window(more);
-                }
-            }
-            PlayPress::Template(template) => {
-                if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.pick(template);
+                    draft.play(kind);
                 }
                 values::write(state, Field::TableLife);
+            }
+            PlayPress::Divide(teams) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    draft.divide(teams);
+                }
+            }
+            PlayPress::Decks(at) => {
+                let known = state.lobby.admittable_formats();
+                if let Some((draft, _)) = state.play.sheet.as_mut()
+                    && let Some((decks, _)) = draft.decks(&known).get(at)
+                {
+                    draft.bring(decks);
+                }
+                values::write(state, Field::TableLife);
+            }
+            PlayPress::Mode(mode) => {
+                let offered = state.lobby.hosts().adds(mode);
+                if let Some((draft, _)) = state.play.sheet.as_mut()
+                    && draft.takes(mode)
+                {
+                    let on = !draft.modes.has(mode);
+                    draft.modes.switch(mode, on && offered);
+                }
+            }
+            PlayPress::Details => {
+                state.play.details = !state.play.details;
+                if state.play.details {
+                    // They unfold at the end of what scrolls.
+                    scrolled.set(List::TableRules, 10_000.);
+                }
+            }
+            PlayPress::Again => {
+                if let Some(last) = &state.play.last_table {
+                    let draft = state.lobby.like_last(last);
+                    if let Some((now, false)) = state.play.sheet.as_mut() {
+                        *now = draft;
+                    }
+                }
+                values::write_all(state);
+            }
+            PlayPress::Naming => {
+                state.play.naming = !state.play.naming;
+                scrolled.set(List::TableRules, 0.);
+                if state.play.naming {
+                    state.lobby.focus_on(Field::RoomName);
+                } else {
+                    state.lobby.park_caret();
+                }
+            }
+            PlayPress::Turn(own, on) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    draft.turn(own, on);
+                }
+            }
+            PlayPress::Answer(own, at) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    draft.answer(own, at);
+                }
+            }
+            PlayPress::Assistant => {
+                state.play.assist = !state.play.assist;
+                scrolled.set(List::TableRules, 0.);
+                if state.play.assist {
+                    state.lobby.focus_on(Field::TableAssist);
+                } else {
+                    state.lobby.set_field(Field::TableAssist, "");
+                    state.lobby.park_caret();
+                }
             }
             PlayPress::MulliganPreset(value) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
                     draft.mulligans = value.min(7);
                 }
-                values::write(state, Field::TableMulligans);
             }
             PlayPress::Life(delta) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut()
-                    && draft.template != Template::TwoHeadedGiant
+                    && !draft.kind.shares_life()
                 {
                     draft.life = (draft.life + delta).clamp(1, 999);
                 }
@@ -1086,21 +1194,11 @@ impl PlayPress {
             }
             PlayPress::LifePreset(value) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut()
-                    && (draft.template != Template::TwoHeadedGiant || matches!(value, 30 | 60))
+                    && draft.starts_at(value)
                 {
-                    draft.life = value.clamp(1, 999);
+                    draft.life = value;
                 }
                 values::write(state, Field::TableLife);
-            }
-            PlayPress::Mulligans(more) => {
-                if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.mulligans = if more {
-                        (draft.mulligans + 1).min(7)
-                    } else {
-                        draft.mulligans.saturating_sub(1)
-                    };
-                }
-                values::write(state, Field::TableMulligans);
             }
             PlayPress::ClockPreset(index) => {
                 if state.can_play_online()
@@ -1204,7 +1302,6 @@ pub(super) fn close_sheet(state: &mut LobbyState) {
             | Field::RoomPassword
             | Field::TableLife
             | Field::TableTime
-            | Field::TableMulligans
             | Field::TableAssist
     ) {
         state.lobby.park_caret();
@@ -1352,7 +1449,7 @@ pub(super) fn remember(
                     .setup
                     .loop_policy
                     .unwrap_or(baylee_core::preset::LoopPolicy::Off),
-                ..TableDraft::of(Template::TwoHeadedGiant, 4)
+                ..TableDraft::of(Kind::Giant)
             }),
         name: listed.map_or_default(|g| g.name),
         house,

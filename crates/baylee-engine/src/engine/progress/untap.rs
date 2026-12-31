@@ -391,6 +391,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.state.is_active_player(obj.controller) || !obj.status.contains(Status::TAPPED) {
             return false;
         }
+        // COMPAT(rules_revision 9): only the active player's permanents
+        // used to check restrictions on this particular untap step.
+        if self.state.rules_revision >= 9
+            && crate::effects::keeps_tapped(
+                &self.state,
+                crate::effects::untap_holds(&self.state)
+                    .filter(|fx| fx.duration == baylee_cards_dsl::Duration::UntilYourNextUntapStep),
+                obj,
+                self.state.turn.active,
+            )
+        {
+            return false;
+        }
         self.state.effects.iter().any(|fx| {
             let baylee_cards_dsl::Modifier::UntapDuringUntapStep { who } = fx.modifier else {
                 return false;

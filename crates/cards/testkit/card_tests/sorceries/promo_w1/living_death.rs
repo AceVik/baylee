@@ -8,6 +8,24 @@ fn living_death() -> CardIndex {
     card_index("9e6a3df4-67a3-452e-a6ef-f04dbadb21ef")
 }
 
+#[test]
+fn clone_cannot_copy_another_returning_creature() {
+    use legends_kit::{self as lk, P0, P1};
+    let mut e = lk::game_now(
+        SEED,
+        &[],
+        &[],
+        &[living_death(), index::GRIZZLY_BEARS],
+        &[index::CLONE],
+    );
+    hand_to_graveyard(&mut e, P0, index::GRIZZLY_BEARS);
+    hand_to_graveyard(&mut e, P1, index::CLONE);
+    lk::float(&mut e, P0, &[(ManaColor::Black, 5)]);
+    lk::cast_at(&mut e, P0, living_death(), &[], &[]);
+    assert!(on_battlefield(&e, P0, index::GRIZZLY_BEARS).is_some());
+    assert!(in_graveyard(&e, P1, index::CLONE).is_some());
+}
+
 /// Living Death ({3}{B}{B}) exiles all creature cards from every graveyard,
 /// sacrifices all creatures on the battlefield, then returns only the cards
 /// exiled this way to the battlefield under their owners' control.

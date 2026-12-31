@@ -45,21 +45,9 @@ card!(
                     min: 1,
                     max: Amount::Fixed(1),
                     reveal_chosen: false,
-                    movement: ChooseMove::None,
+                    movement: ChooseMove::Battlefield { tapped: false },
                     not_chosen_movement: ChooseMove::None,
-                    then: &[Effect::MoveAndModify {
-                        subject: MoveSubject::Target(TargetSpec::EventObject),
-                        expected_origin: Some(ZoneRef::Exile),
-                        blink: false,
-                        owner_control: true,
-                        tapped: false,
-                        face: None,
-                        counters: None,
-                        modifiers: &[],
-                        duration: Duration::Indefinitely,
-                        attach_source: false,
-                        when_source_leaves: None
-                    }],
+                    then: &[],
                     for_unchosen: &[]
                 }],
                 unpaid: &[]

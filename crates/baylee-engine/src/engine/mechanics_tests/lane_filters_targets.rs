@@ -20,6 +20,7 @@ const WALKER: u32 = 99_826;
 const HERALD: u32 = 99_827;
 const COPIER: u32 = 99_605;
 const BALROG: u32 = 99_606;
+const ENVOY: u32 = 99_607;
 
 const ONE_OF_EACH: TargetReq =
     TargetReq::up_to(TargetSpec::ObjectOfEachOpponent(&Filter::CREATURE), 255);
@@ -36,6 +37,13 @@ static HERALD_TAPS: &[AbilityDef] = &[triggered!(
     Trigger::ETB,
     &[Effect::TapTarget],
     targets = Some(ONE_OF_EACH)
+)];
+static ENVOY_TAPS: &[AbilityDef] = &[triggered!(
+    Trigger::ETB,
+    &[Effect::TapTarget],
+    targets = Some(TargetReq::one(TargetSpec::ObjectOfEachOpponent(
+        &Filter::CREATURE
+    )))
 )];
 /// "When you do, for each opponent, …": a trigger a resolution creates.
 static BALROG_TAPS: &[AbilityDef] = &[triggered!(
@@ -90,6 +98,7 @@ fn cards() -> Vec<&'static CardDef> {
         plain(BEAR, creature_face("Bear", "{2}", 2, 2), &[]),
         plain(WALKER, walker, WALKER_TAPS),
         plain(HERALD, creature_face("Herald", "{0}", 1, 1), HERALD_TAPS),
+        plain(ENVOY, creature_face("Envoy", "{0}", 1, 1), ENVOY_TAPS),
         plain(BALROG, creature_face("Balrog", "{0}", 1, 1), BALROG_TAPS),
         plain(
             COPIER,
@@ -216,6 +225,74 @@ fn one_target_of_each_opponent_is_asked_opponent_by_opponent() {
                 "{by} at revision {revision}"
             );
         }
+    }
+}
+
+#[test]
+fn mandatory_targets_skip_only_opponents_without_candidates() {
+    for revision in [8, 9] {
+        let mut engine = bench(
+            829,
+            cards(),
+            [
+                Seat::default().holding(&[ENVOY]),
+                Seat::with(&[BEAR, BEAR]),
+                Seat::with(&[BEAR, BEAR]),
+                Seat::default(),
+            ],
+        );
+        engine.state.rules_revision = revision;
+        to_main(&mut engine, me());
+        let (left, right) = their_bears(&engine);
+        cast_from_hand(&mut engine, ENVOY);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseTargets { .. })
+        });
+        for options in [left, right] {
+            assert_eq!(
+                asked(&engine),
+                (options.clone(), u32::from(revision >= 9), 1)
+            );
+            aim(&mut engine, &options[..1]);
+        }
+        settle(&mut engine, me());
+        let tapped = objects(&engine, ZoneLocation::Battlefield, BEAR)
+            .into_iter()
+            .filter(|&id| is_tapped(&engine, id))
+            .count();
+        assert_eq!(tapped, 2);
+    }
+}
+
+#[test]
+fn mandatory_group_is_rebuilt_if_an_opponent_leaves_between_picks() {
+    for leaver in [1, 2] {
+        let mut engine = bench(
+            830,
+            cards(),
+            [
+                Seat::default().holding(&[ENVOY]),
+                Seat::with(&[BEAR, BEAR]),
+                Seat::with(&[BEAR, BEAR]),
+            ],
+        );
+        engine.state.rules_revision = 9;
+        to_main(&mut engine, me());
+        let (left, right) = their_bears(&engine);
+        cast_from_hand(&mut engine, ENVOY);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseTargets { .. })
+        });
+        aim(&mut engine, &left[..1]);
+        engine
+            .apply(PlayerId::new(leaver), PlayerAction::Concede)
+            .unwrap();
+        let remaining = if leaver == 1 { right } else { left };
+        assert_eq!(asked(&engine), (remaining.clone(), 1, 1));
+        aim(&mut engine, &remaining[1..]);
+        settle(&mut engine, me());
+        assert!(!is_tapped(&engine, remaining[0]));
+        assert!(is_tapped(&engine, remaining[1]));
     }
 }
 

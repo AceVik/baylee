@@ -14,18 +14,13 @@ static UNTAP_ALL1: Filter = Filter::And(&[
     Filter::ControlledByYou,
 ]);
 
-static COUNT2: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::MERFOLK),
-]);
-
 card!(
     index = index::DEEPWAY_NAVIGATOR,
     oracle_id = "812df594-75af-494f-be09-5f9633aca46a",
     scryfall_id = "d988e28b-fa60-4b60-8229-7a15932c784b",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deepway Navigator",
         mana_cost = mana!("{W}{U}"),
@@ -43,18 +38,11 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::MERFOLK),
                 Filter::ControlledByYou
             ]),
             Modifier::ModifyPT(1, 0),
-            condition = Some(Condition::AmountAtLeast(
-                Amount::CreaturesAttackedThisTurn {
-                    filter: &COUNT2,
-                    controller: PlayerRel::You
-                },
-                3
-            ))
+            condition = Some(Condition::AttackedWithAtLeast(3))
         ),
     ],
 );

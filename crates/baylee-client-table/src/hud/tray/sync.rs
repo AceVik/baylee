@@ -5,7 +5,7 @@ use super::*;
 
 /// The tray's scrolling list of rows.
 #[derive(Component)]
-pub struct TrayScroll;
+pub struct TrayScroll(pub(super) usize);
 
 /// The cards of the list in the order they are drawn, which is the order the
 /// keyboard walks them in.
@@ -15,6 +15,8 @@ pub struct TrayOrder {
     pub cards: Vec<ObjectId>,
     /// How many stand beside each other in a line.
     pub across: usize,
+    /// First card of the right list, where there are two.
+    pub right: Option<usize>,
     /// Every card the list holds, those behind a stack or a fold too.
     pub listed: Vec<ObjectId>,
 }
@@ -167,7 +169,7 @@ impl TrayRevision {
 #[allow(clippy::too_many_lines)] // One retained dialog lifecycle, including viewport preservation.
 pub fn sync_tray(
     mut commands: Commands,
-    duel: Res<crate::Duel>,
+    mut duel: ResMut<crate::Duel>,
     mut revision: ResMut<TrayRevision>,
     mut reveal: ResMut<TrayReveal>,
     tree: TrayTree,
@@ -193,7 +195,26 @@ pub fn sync_tray(
         // gate is left untouched, ready to build on the frame a root appears.
         return;
     };
+    let touch = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
+    let window =
+        super::scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280.0, 720.0));
+    let on_a_phone = touch && super::sheet_edges(window).1 < HAND_ZONE_H;
+    if duel.browser.is_open() {
+        use baylee_client_core::browser::frame::Dock;
+        let single = matches!(
+            stand::docked(&duel, &settings),
+            Some(Dock::Left | Dock::Right)
+        ) || duel
+            .interaction
+            .as_ref()
+            .is_some_and(baylee_client_core::Interaction::is_ordering);
+        duel.bypass_change_detection()
+            .browser
+            .fit_lists(on_a_phone, single);
+    }
     let browser = super::BrowserGate {
+        comparison: duel.browser.comparison().clone(),
+        sides: duel.browser.sides(),
         // What was answered without the player is not shown to them for the
         // moment its answer is on its way.
         sheet: if duel.triggers.goes_unseen() {
@@ -232,7 +253,6 @@ pub fn sync_tray(
     let nothing = crate::zonehelp::Offered::default();
     let offered = help.as_deref().map_or(&nothing, |help| &help.offered);
     let (advice, held) = helper::told(&duel, offered);
-    let touch = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
     let pad = hands.is_some_and(|hands| hands.pad().is_some());
     let refused = duel.last_error.clone().filter(|_| touch);
     let raw_syntax = syntax.is_some_and(|s| s.open);
@@ -317,7 +337,10 @@ pub fn sync_tray(
     }
     // Image handles become drawable in place; their arrival must not tear
     // down the list. Preserve the viewport on selection and snapshot updates.
-    let scroll_y = if revision.browser.sheet == browser.sheet
+    let mut scroll_y = [0.0; 2];
+    if revision.browser.sheet == browser.sheet
+        && revision.browser.sides == browser.sides
+        && revision.browser.comparison.stands() == browser.comparison.stands()
         && revision.browser.ticked == browser.ticked
         && revision.browser.peek == browser.peek
         && revision.browser.filter.text() == browser.filter.text()
@@ -325,10 +348,10 @@ pub fn sync_tray(
         && revision.browser.descending == browser.descending
         && revision.browser.view == browser.view
     {
-        tree.scroll.iter().next().map_or(0.0, |p| p.y)
-    } else {
-        0.0
-    };
+        for (list, p) in &tree.scroll {
+            scroll_y[list.0] = p.y;
+        }
+    }
     let rail_y = tree.rail.iter().next().map_or(0.0, |p| p.y);
     if revision.question != duel.aside.question {
         revision.question = duel.aside.question;
@@ -412,10 +435,7 @@ pub fn sync_tray(
     if tree.veil.is_empty() {
         spawn_tray_veil(&mut commands, root);
     }
-    let window =
-        super::scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280.0, 720.0));
     let ui = ui.as_deref().map_or(1.0, |ui| ui.0);
-    let on_a_phone = touch && super::sheet_edges(window).1 < HAND_ZONE_H;
     FINGER.set(Finger {
         side: match touch {
             _ if on_a_phone => phone::CONTROL,
@@ -526,7 +546,7 @@ pub fn sync_tray(
                 zoom: size.zoom,
                 ui,
                 touch,
-                scroll_y,
+                scroll_y: scroll_y[0],
                 held: drag.as_deref().and_then(triggers::drag::TriggerDrag::held),
             };
             (sheet, stand)

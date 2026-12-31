@@ -23,18 +23,17 @@ card!(
     abilities = &[activated!(
         cost!("{R}", TapSelf),
         &[
-            // "That artifact deals damage equal to its mana value to this
-            // creature": the artifact is the source. It is read while it is
-            // still on the battlefield, so it runs before the destroy; nothing
-            // can happen between the two halves of one resolution.
-            Effect::ForEachMatching {
-                filter: &Filter::Reference,
-                effects: &[Effect::EventObjectDealsDamage {
-                    amount: Amount::TargetCmc,
-                    target: TargetSpec::ThisObject,
-                }],
+            // Bind the artifact before destroying it. Its last battlefield
+            // characteristics supply the damage source and mana value (CR 608.2h).
+            Effect::ForEachTarget {
+                effects: &[
+                    Effect::destroy(TargetSpec::Object(&Filter::ARTIFACT)),
+                    Effect::EventObjectDealsDamage {
+                        amount: Amount::TargetCmc,
+                        target: TargetSpec::ThisObject,
+                    },
+                ],
             },
-            Effect::destroy(TargetSpec::Object(&Filter::ARTIFACT)),
         ],
         target = Some(TargetSpec::Object(&Filter::ARTIFACT)),
     )],

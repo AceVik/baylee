@@ -13,6 +13,8 @@ use baylee_client_core::ranks::api::{
 };
 
 mod chapters;
+#[cfg(feature = "dev-control")]
+mod public;
 
 const fn rank(league: League, division: u8) -> Rank {
     Rank {
@@ -285,6 +287,7 @@ pub(crate) fn own() -> Facts {
     Facts {
         whose: Whose::Own,
         library: Vec::new(),
+        switches: std::collections::BTreeMap::new(),
         connected: true,
         handle: "Wanderer#0042".into(),
         name: "Wanderer".into(),
@@ -292,6 +295,7 @@ pub(crate) fn own() -> Facts {
         since: Some((2025, time::Month::March)),
         person: Person {
             closed: false,
+            public: super::facts::Public::default(),
             unawarded: false,
             key: "Wanderer#0042".into(),
             awards: Some(awards(Some(&page), collected())),
@@ -555,7 +559,14 @@ pub(crate) fn named(name: &str) -> Option<Facts> {
         "many" => veteran(),
         "house" => templates(),
         "filed" => filed(),
-        "visitor" => visitor(),
+        "visitor" => public::book("Juniper", 6, 9),
+        "visitor-one" => public::book("Laurel", 1, 1),
+        "visitor-none" => public::book("Mistral", 0, 0),
+        "visitor-de" => public::book("WaldläuferinVomAbendstern", 6, 40),
+        "visitor-ru" => public::book("НинаИзЗачарованногоЛеса", 6, 40),
+        "visitor-ja" => public::book("夜明け", 1, 9),
+        "visitor-loading" => public::pending(false),
+        "visitor-failed" => public::pending(true),
         "unshown" => unshown(),
         "refused" => refused(),
         "new" => newcomer(),

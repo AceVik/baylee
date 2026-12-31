@@ -4483,7 +4483,7 @@ impl Tx<'_> {
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `ReduceCost.{key}`"));
         }
-        let base_filter = self.filter_expr(&valid_card)?;
+        let base_filter = self.spell_cost_filter(&valid_card)?;
         let filter = Self::conjoin_filters(
             base_filter,
             target_filter
@@ -5298,6 +5298,12 @@ impl Tx<'_> {
             })
             .collect::<Vec<_>>()
             .join(",")
+    }
+
+    /// A spell on the stack can be the instant or sorcery half of a
+    /// permanent card. Keep "permanent" in the prospective face test.
+    pub(super) fn spell_cost_filter(&self, valid: &str) -> Option<String> {
+        self.filter_expr_in_zone(valid, valid.starts_with("Permanent.AdventureCard"))
     }
 
     pub(super) fn strip_in_zone_graveyard(valid: &str) -> Option<String> {

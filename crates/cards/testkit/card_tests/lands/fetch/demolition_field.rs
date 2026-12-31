@@ -10,6 +10,7 @@ fn demolition_field_destroys_opponent_nonbasic_land() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(210, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[demolition_field(), forest(), forest()])
         .battlefield(1, &[badlands()])
         .start();
@@ -37,19 +38,8 @@ fn demolition_field_destroys_opponent_nonbasic_land() {
         .unwrap();
 
     assert!(in_graveyard(&engine, p0, demolition_field()).is_some());
-
-    for _ in 0..8 {
-        if matches!(engine.pending(), Pending::ChooseCards { .. }) {
-            break;
-        }
-        let Pending::Priority { player, .. } = engine.pending().clone() else {
-            panic!(
-                "unexpected while waiting for search: {:?}",
-                engine.pending()
-            );
-        };
-        engine.apply(player, PlayerAction::PassPriority).unwrap();
-    }
+    legends_kit::go_on(&mut engine);
+    legends_kit::may(&mut engine, p1, true);
 
     let Pending::ChooseCards {
         player,
@@ -73,6 +63,7 @@ fn demolition_field_destroys_opponent_nonbasic_land() {
         )
         .unwrap();
 
+    legends_kit::may(&mut engine, p0, true);
     let Pending::ChooseCards {
         player,
         min,

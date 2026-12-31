@@ -11,7 +11,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static COUNTERS1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::HUMAN),
     Filter::ControlledByYou,
 ]);
@@ -27,7 +26,7 @@ card!(
     scryfall_id = "ca1cedd8-98d3-408f-8de8-fa682ab0227c",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Karvanista, Loyal Lupari",

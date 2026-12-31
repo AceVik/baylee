@@ -325,10 +325,10 @@ fn copy_exceptions_resolve_their_definition_not_the_primary_face_index() {
     let baylee_cards_dsl::AbilityDef::CopyOnEnter { mods, .. } = effigy.abilities[0] else {
         panic!("copy clause")
     };
-    let baylee_cards_dsl::CopyMod::GrantAbility(blue) = mods[2] else {
+    let baylee_cards_dsl::CopyMod::GrantAbility(blue) = mods[1] else {
         panic!("quoted blue ability")
     };
-    let key = format!("a/{}/0/0/copy/2", effigy.index.get());
+    let key = format!("a/{}/0/0/copy/1", effigy.index.get());
     let expected = blue.tree(&mut forest);
     assert_eq!(forest.roots[&key], expected);
     assert_ne!(

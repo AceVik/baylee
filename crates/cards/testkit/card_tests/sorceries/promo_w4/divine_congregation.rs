@@ -19,6 +19,7 @@ fn divine_congregation_gains_two_per_target_players_creature_and_suspends() {
 
     // Case 1: cast from hand targeting opponent with 3 creatures -> +6 life.
     let mut cast = Duel::new(SEED, plains())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(
             0,
             &[plains(), plains(), plains(), plains(), index::GRIZZLY_BEARS],
@@ -49,6 +50,7 @@ fn divine_congregation_gains_two_per_target_players_creature_and_suspends() {
 
     // Case 2: suspend for {1}{W} with 5 time counters -> casts free on turn 11.
     let mut susp = Duel::new(SEED, plains())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[plains(), plains()])
         .battlefield(1, &[index::GRIZZLY_BEARS, index::HILL_GIANT])
         .hand(0, &[divine_congregation()])
@@ -67,6 +69,7 @@ fn divine_congregation_gains_two_per_target_players_creature_and_suspends() {
         assert!(walk_to_own_main(&mut susp, p0));
     }
 
+    accept_free_cast(&mut susp, p0);
     pass_until(&mut susp, |e| {
         matches!(e.pending(), Pending::ChoosePlayer { .. })
     });

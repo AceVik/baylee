@@ -15,7 +15,7 @@ card!(
     scryfall_id = "6896c311-5593-4437-b945-43ade9665e43",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Barrowin of Clan Undurr",
         mana_cost = mana!("{2}{W}{B}"),
@@ -29,13 +29,16 @@ card!(
         triggered!(Trigger::ETB, &[Effect::VentureIntoTheDungeon]),
         triggered!(
             Trigger::Attacks(&Filter::This),
-            &[Effect::ChooseFromYourGraveyard {
-                filter: &GRAVE_CHOICE1,
-                destination: SearchDest::Battlefield,
-                tapped: false,
-                optional: true
-            }],
-            condition = Some(Condition::CompletedADungeon(PlayerRel::You))
+            &[Effect::IfCondition {
+                condition: Condition::CompletedADungeon(PlayerRel::You),
+                then: &[Effect::ChooseFromYourGraveyard {
+                    filter: &GRAVE_CHOICE1,
+                    destination: SearchDest::Battlefield,
+                    tapped: false,
+                    optional: true
+                }],
+                otherwise: &[]
+            }]
         ),
     ],
 );

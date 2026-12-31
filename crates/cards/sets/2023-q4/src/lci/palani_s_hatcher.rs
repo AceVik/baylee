@@ -24,7 +24,7 @@ card!(
     oracle_id = "ce6b6869-e4d7-4156-b66d-57fc224e4b20",
     scryfall_id = "86ff73c7-428c-469c-b564-6aa9f4eeca14",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Palani's Hatcher",
         mana_cost = mana!("{3}{R}{G}"),
@@ -36,7 +36,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::DINOSAUR),
                 Filter::Another,
                 Filter::ControlledByYou

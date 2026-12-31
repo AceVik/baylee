@@ -80,3 +80,8 @@ fn chainer_buffs_nightmares_reanimates_as_black_nightmare_and_exiles_all_on_ltb(
         "non-Nightmare creature is unaffected"
     );
 }
+
+#[test]
+fn chainer_dementia_master_includes_a_kindred_artifact() {
+    super::legends_kit::kindred_static(baylee_core::generated::index::CHAINER_DEMENTIA_MASTER);
+}
