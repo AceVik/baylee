@@ -11,6 +11,8 @@ pub enum SeatFrame {
     Player(Option<RankArt>),
     /// A complete, symmetric panel without an adjoining deck tile.
     Card(RankArt),
+    /// The deck on a player card uses the same slow sweep as the outer frame.
+    Cover(Option<RankArt>),
     /// Decks without a confirmed rating use an uncoloured card mount.
     Deck(Option<RankArt>),
 }
@@ -45,9 +47,16 @@ fn design(frame: SeatFrame, still: bool, lineup: LineupTrim) -> Option<PalettePa
     let (art, mode) = match frame {
         SeatFrame::Card(art) => (Some(art), 1.),
         SeatFrame::Player(art) => (art, 2.),
-        SeatFrame::Deck(art) => (art, 3.),
+        SeatFrame::Deck(art) | SeatFrame::Cover(art) => (art, 3.),
     };
-    let trim = trim(art);
+    let mut trim = trim(art);
+    if matches!(frame, SeatFrame::Card(_) | SeatFrame::Cover(_)) {
+        trim.y = if !still && art.is_some_and(|a| a.tier >= 5) {
+            trim.y.max(8.)
+        } else {
+            0.
+        };
+    }
     if trim.x == 0. && matches!(frame, SeatFrame::Player(_)) {
         return None;
     }
@@ -66,13 +75,18 @@ fn design(frame: SeatFrame, still: bool, lineup: LineupTrim) -> Option<PalettePa
     })
 }
 
+/// Isolate the card sheen in frame-time samples with all other ambient motion held.
+#[cfg(feature = "dev-control")]
+#[derive(Component)]
+pub struct SampleGlint(pub bool);
+
 type Materials = HashMap<(SeatFrame, bool, LineupTrim), Handle<PaletteMaterial>>;
 
 pub(super) fn dress(
     mut commands: Commands,
     tiles: Query<(Entity, Ref<SeatFrame>, Option<&LineupTrim>)>,
-    atlas: Res<Engravings>,
-    mut materials: ResMut<Assets<PaletteMaterial>>,
+    #[cfg(feature = "dev-control")] sample: Query<&SampleGlint>,
+    (atlas, mut materials): (Res<Engravings>, ResMut<Assets<PaletteMaterial>>),
     mut cache: Local<Materials>,
     (prefs, quality): (Res<crate::prefs::Prefs>, Option<Res<crate::quality::InUse>>),
     mut previous: Local<Option<bool>>,
@@ -83,6 +97,8 @@ pub(super) fn dress(
         if !frame.is_changed() && !changed {
             continue;
         }
+        #[cfg(feature = "dev-control")]
+        let still = sample.get(entity).map_or(still, |pulse| !pulse.0);
         let lineup = lineup.copied().unwrap_or_default();
         let Some(params) = design(*frame, still, lineup) else {
             commands
@@ -105,6 +121,22 @@ pub(super) fn dress(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_gold_and_higher_card_frames_move_and_never_faster_than_eight_seconds() {
+        for tier in super::super::super::catalog::STYLES.iter().take(11) {
+            let art = RankArt::frame(tier.english, None, None).unwrap();
+            for frame in [SeatFrame::Card(art), SeatFrame::Cover(Some(art))] {
+                let period = |still| design(frame, still, LineupTrim::default()).unwrap().trim.y;
+                assert!(period(true).abs() < f32::EPSILON);
+                if art.tier >= 5 {
+                    assert!(period(false) >= 8.);
+                } else {
+                    assert!(period(false).abs() < f32::EPSILON);
+                }
+            }
+        }
+    }
 
     #[test]
     fn only_a_published_league_receives_an_engraving() {

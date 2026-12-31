@@ -86,7 +86,9 @@ BookGamesPlayed = Games
 BookWins = Wins
 BookBestStreak = Best streak
 PlayerCardAgainst = Against you
-PlayerCardStreak = Win streak
+PlayerCardBook = Book
+# Arguments: n
+PlayerCardStreak = { $n } straight
 # Arguments: n, total
 PlayerCardPlace = Place { $n } of { $total }
 # Arguments: games, wins, share

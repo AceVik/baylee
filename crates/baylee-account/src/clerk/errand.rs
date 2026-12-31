@@ -168,6 +168,12 @@ errands! {
     /// handle.
     Awards: player_awards(handle: String) -> PlayerAwards
         = |central| crate::account::player_awards(central, &handle);
+    /// Published standings, including current places by format.
+    PlayerSeasons: player_seasons(handle: String) -> Option<central_api::book::PlayerSeasons>
+        = |central| central_client::player_seasons(&crate::CentralHttp::new(central.clone()), &handle);
+    /// Published covers only, by the full public handle.
+    PlayerDecks: player_decks(handle: String) -> Option<central_api::book::PlayerDecks>
+        = |central| central_client::player_decks(&crate::CentralHttp::new(central.clone()), &handle);
     /// Reads a page of the ranked games a player's public profile shows.
     Games: player_games(handle: String, after: Option<GameCursor>) -> PlayerGames
         = |central| crate::account::player_games(central, &handle, after);

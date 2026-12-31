@@ -472,7 +472,7 @@ pub(super) fn fade_art(
 
 const ARTISTS_FILE: &str = "artists.json";
 
-mod artists;
+pub(super) mod artists;
 pub(super) mod palette;
 
 /// Reads cached `scryfall_id -> artist` credits from disk.
@@ -491,7 +491,7 @@ pub(super) fn prefetch_art(
     mut cache: ResMut<ArtCache>,
     mut portraits: Local<super::central::decks::portraits::Backfill>,
     mut asked: Local<Vec<String>>,
-    mut artists: Local<artists::Lookup>,
+    mut artists: ResMut<artists::Lookup>,
 ) {
     portraits.poll(&mut state);
     artists.poll(&mut state);

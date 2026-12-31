@@ -266,7 +266,7 @@ fn build(
         fonts,
         player,
         handle.as_deref().filter(|_| ai.is_none()),
-        64. * scale,
+        72. * scale,
         panel.plate.lost,
         ai.map_or(glyph::PERSON, crate::aibadge::glyph),
     );
@@ -278,11 +278,11 @@ fn build(
             duel.is_ai_account(player)
                 .then(|| Phrase::AiKindOther.text(lang).to_owned())
         });
-    let row = face::identity(commands, root, fonts, disc, called, detail, scale);
-    commands.entity(slot).insert(row);
+    let mut row = face::identity(commands, root, fonts, disc, called, detail, scale);
     if let Some(handle) = handle {
-        face::book(commands, root, fonts, handle, lang, scale);
+        row = row.with_button(face::book(commands, root, fonts, handle, lang, scale, true));
     }
+    commands.entity(slot).insert(row);
     let lines = foot::Lines::read(duel, &panel.plate, teams, lang, panel.turn, panel.waiting);
     foot::Foot::spawn(commands, root, fonts, lines, scale);
     ring::show(commands, root, fonts, &panel.plate, bearer, lang, scale);
@@ -443,8 +443,15 @@ fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
         .find(|(_, t)| t.0 == "Laurel")
         .unwrap()
         .0;
-    let tag = app.world().get::<Children>(name).unwrap()[0];
-    assert_eq!(app.world().get::<TextSpan>(tag).unwrap().0.trim(), "#1234");
+    let title = app.world().get::<ChildOf>(name).unwrap().parent();
+    let lines = app.world().get::<Children>(title).unwrap();
+    assert_eq!(lines[0], name);
+    let tag = lines[1];
+    assert_eq!(app.world().get::<Text>(tag).unwrap().0.trim(), "#1234");
+    assert_eq!(
+        app.world().get::<Node>(title).unwrap().flex_direction,
+        FlexDirection::Column
+    );
     assert_ne!(
         app.world().get::<TextColor>(name),
         app.world().get::<TextColor>(tag)

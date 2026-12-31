@@ -504,7 +504,7 @@ countdown and People only, and a result against the house. The gateway integrati
 the separate network path through Central and the assigned game host.
 
 A match with two hosts goes on with one when the other stays away
-(`central:docs/ranked.md` §"When one host stays away"). Its status is
+(`central:docs/gateways/ranked.md` §"When one host stays away"). Its status is
 `Playing` either way, so the worker asks Central who hosts whenever play begins
 or goes on after a pause, and every 30 seconds while there is one
 (`replication::Hosting`). With one, a notice at the table says what the sheet of
@@ -1599,12 +1599,22 @@ Follow the pointer onto the card to press its book button. A right click
 on the player also opens the book. Hold a name on a touch screen, or hold
 a plate to pin the card and use its book button.
 
-The public profile supplies the player's standing. The selected deck's
-own record supplies its frame. A name alone cannot identify another
-player's deck. The card adds medals and a current winning streak when
-the public answers arrive. It compares finished duels on this device
-by full handle. It leaves out unknown figures. A private profile adds
-no history to what the table already shows.
+The public profile supplies the player's standing, medals and winning
+streak. The selected deck's own record supplies its frame. The card
+matches a published cover by public deck version. Where the room has
+only a title and format, exactly one cover must match both. Away from
+a game the card can show the most recently played published cover.
+
+The table knows the commander's printing independently of Central.
+The card uses a credited Scryfall art crop for each commander, or the
+cover printing if there is no commander. The artists' names sit at
+the lower edge. The deck colours stay visible until the art arrives.
+The client never extracts an illustration from a full card image.
+
+Without a deck the social card is 280 units wide. A private profile
+still shows the portrait, name, known presence and available actions.
+The comparison uses finished duels on this device matched by full handle.
+At the table the live figures take the place of the social controls.
 
 ### The profile as a book
 

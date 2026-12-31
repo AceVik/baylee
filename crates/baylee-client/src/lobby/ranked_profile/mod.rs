@@ -75,10 +75,6 @@ pub(crate) struct BoardPortrait;
 
 type NeedsProfile = (Without<Guest>, Without<BoardPortrait>);
 
-/// Concise per-format standings on the social card that opens over every linked handle.
-#[derive(Component)]
-pub(crate) struct CompactRanks(pub String);
-
 #[derive(Message)]
 pub(crate) struct RefreshOwn;
 
@@ -151,6 +147,7 @@ struct Entry {
     profile: Option<Profile>,
     honours: Option<baylee_client_core::awards::Awards>,
     streak: Option<usize>,
+    covers: table::covers::Covers,
     retry_at: f64,
     failed: bool,
     /// Central shows no such profile: it is kept private, or there is none.
@@ -310,6 +307,7 @@ impl Book {
                 closed: false,
                 honours: None,
                 streak: None,
+                covers: default(),
                 profile: Some(profile),
                 retry_at: f64::INFINITY,
                 failed: false,
@@ -380,6 +378,11 @@ fn league_of(
 }
 
 pub(super) fn install(app: &mut App) {
+    #[cfg(feature = "dev-control")]
+    app.add_systems(
+        PostUpdate,
+        table::sample::roster.before(bevy::ui::UiSystems::Content),
+    );
     app.init_resource::<super::home::Rank>()
         .init_resource::<super::home::Worn>()
         .add_systems(
@@ -410,6 +413,19 @@ pub(super) fn install(app: &mut App) {
             .run_if(resource_exists::<crate::hud::UiFonts>)
             .run_if(resource_exists::<crate::settings::ClientSettings>),
     );
+    app.init_resource::<table::Rest>()
+        .init_resource::<super::thumbnails::artists::Lookup>()
+        .add_systems(
+            PostUpdate,
+            crate::hud::hint::seat::face::fit_names.after(bevy::ui::UiSystems::Layout),
+        )
+        .add_systems(Update, table::covers::paint)
+        .add_systems(
+            PostUpdate,
+            baylee_client_kit::elide::elide_cells
+                .after(bevy::ui::UiSystems::Layout)
+                .run_if(in_state(DuelPhase::Playing)),
+        );
     app.init_resource::<Book>()
         .init_resource::<Page>()
         .init_resource::<NewDiscs>()
@@ -438,7 +454,7 @@ pub(super) fn install(app: &mut App) {
         })
         .add_systems(
             PostUpdate,
-            (wear_figures, wear_frames, compact_ranks, ribbon::refresh)
+            (wear_figures, wear_frames, ribbon::refresh)
                 .before(crate::rank_art::Dress)
                 .before(bevy::ui::UiSystems::Prepare),
         );
@@ -562,8 +578,17 @@ fn read(
     mut page: ResMut<Page>,
     mut book: ResMut<Book>,
     discs: VisibleDiscs,
-    cards: Query<&crate::hud::hint::seat::face::BookLink>,
+    (cards, rest, previews): (
+        Query<&crate::hud::hint::seat::face::BookLink>,
+        Res<table::Rest>,
+        Query<&table::Preview>,
+    ),
 ) {
+    // Use the dwell to look up the cover, so the first frame already knows its width.
+    let key = rest
+        .over
+        .and_then(|e| previews.get(e).ok()?.key.as_deref())
+        .or_else(|| cards.single().ok().map(|l| l.0.as_str()));
     let before = book.revision;
     tick(
         time.elapsed_secs_f64(),
@@ -572,7 +597,7 @@ fn read(
         page.bypass_change_detection(),
         book.bypass_change_detection(),
         &discs,
-        cards.single().ok().map(|link| link.0.as_str()),
+        key,
     );
     if !page.visible()
         && let Ok(link) = cards.single()
@@ -600,6 +625,9 @@ fn read(
                 entry.streak = book.visited_games.streak(key);
             }
         }
+    }
+    if !state.central_terms_pending() && !page.visible() {
+        table::covers::read(book.bypass_change_detection(), key, time.elapsed_secs_f64());
     }
     if before != book.revision {
         book.set_changed();
@@ -811,6 +839,7 @@ fn receive(book: &mut Book, now: f64) {
             entry.profile = None;
             entry.honours = None;
             entry.streak = None;
+            entry.covers = default();
         }
         entry.failed = failed;
         entry.closed = revoked;
@@ -858,55 +887,6 @@ struct Worn(RankArt, Entity);
 
 #[derive(Resource, Default)]
 struct NewDiscs(Vec<Entity>);
-
-fn compact_ranks(
-    book: Res<Book>,
-    state: Res<LobbyState>,
-    mut seen: Local<Option<(u64, baylee_client_core::i18n::Lang)>>,
-    mut labels: Query<(Ref<CompactRanks>, &mut Text, &mut Node)>,
-) {
-    let lang = state.lobby.lang();
-    let key = (book.revision, lang);
-    let changed = *seen != Some(key);
-    *seen = Some(key);
-    for (label, mut text, mut node) in &mut labels {
-        if !changed && !label.is_added() {
-            continue;
-        }
-        let profile = book.known.get(&label.0).and_then(|e| e.profile.as_ref());
-        let lines = profile.map_or_default(|p| {
-            Format::ALL
-                .map(|format| {
-                    let standing = p
-                        .formats
-                        .iter()
-                        .find(|s| s.track == Track::Player && s.format == format);
-                    let name = standing.filter(|s| s.placement_games >= 10).map_or_else(
-                        || {
-                            baylee_client_core::i18n::Phrase::RankedPlacements.fill(
-                                lang,
-                                &[&standing.map_or(0, |s| s.placement_games).to_string()],
-                            )
-                        },
-                        |s| model::rank_name(s.rank, lang),
-                    );
-                    format!("{} · {}", model::format_name(format, lang), name)
-                })
-                .join("\n")
-        });
-        let display = if lines.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        };
-        if node.display != display {
-            node.display = display;
-        }
-        if text.0 != lines {
-            text.0 = lines;
-        }
-    }
-}
 
 type FramedDiscs<'w, 's> = Query<
     'w,

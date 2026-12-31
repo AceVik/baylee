@@ -704,49 +704,7 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
     if scene == "deck_warnings" {
         deck_warnings(&mut room);
     }
-    if scene == "modes" {
-        let mut table = TableDraft::of(Kind::Teams);
-        for mode in TableMode::ALL {
-            table.modes.switch(mode, true);
-        }
-        room.setup = table.setup();
-        for (seat, side) in room.seats.iter_mut().zip([1, 1, 2, 2]) {
-            seat.team = Some(side);
-            seat.deck = ROOM_DECKS[0].into();
-            seat.format = "commander".into();
-        }
-        // Everyone plays the host's list, which the room shows.
-        room.shared_deck = Some(baylee_core::deckrow::SharedDeck {
-            cards: vec!["1 Sol Ring".into(), "36 Mountain".into()],
-            commanders: vec!["Krenko, Mob Boss".into()],
-            ..default()
-        });
-    }
-    if scene == "filling" {
-        // Three of four have come, one of them the house's.
-        let mut table = TableDraft::with_decks("commander");
-        table.play(Kind::Giant);
-        for mode in [TableMode::Planechase, TableMode::FiveLands] {
-            table.modes.switch(mode, true);
-        }
-        room.name = "Riesenrunde".into();
-        room.setup = table.setup();
-        room.rules.format = Some("commander".into());
-        for ((seat, side), deck) in room.seats.iter_mut().zip(table.sides()).zip(ROOM_DECKS) {
-            seat.team = Some(side);
-            if seat.taken {
-                seat.deck = deck.into();
-                seat.format = "commander".into();
-                seat.ready = !seat.host;
-            }
-        }
-        let house = &mut room.seats[3];
-        house.kind = SeatKind::Ai;
-        house.taken = true;
-        house.deck = ROOM_DECKS[3].into();
-        house.format = "commander".into();
-        house.ready = true;
-    }
+    configure_table(&mut room, scene);
     if matches!(scene, "guest" | "deck_warnings") {
         room.yours = false;
         room.host.clone_from(&room.seats[1].player);
@@ -822,6 +780,52 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
         state.lobby.apply(LobbyEvent::HostedProfiles(Vec::new()));
     }
     true
+}
+
+fn configure_table(room: &mut GameSummary, scene: &str) {
+    if scene == "modes" {
+        let mut table = TableDraft::of(Kind::Teams);
+        for mode in TableMode::ALL {
+            table.modes.switch(mode, true);
+        }
+        room.setup = table.setup();
+        for (seat, side) in room.seats.iter_mut().zip([1, 1, 2, 2]) {
+            seat.team = Some(side);
+            seat.deck = ROOM_DECKS[0].into();
+            seat.format = "commander".into();
+        }
+        // Everyone plays the host's list, which the room shows.
+        room.shared_deck = Some(baylee_core::deckrow::SharedDeck {
+            cards: vec!["1 Sol Ring".into(), "36 Mountain".into()],
+            commanders: vec!["Krenko, Mob Boss".into()],
+            ..default()
+        });
+    }
+    if scene == "filling" {
+        // Three of four have come, one of them the house's.
+        let mut table = TableDraft::with_decks("commander");
+        table.play(Kind::Giant);
+        for mode in [TableMode::Planechase, TableMode::FiveLands] {
+            table.modes.switch(mode, true);
+        }
+        room.name = "Riesenrunde".into();
+        room.setup = table.setup();
+        room.rules.format = Some("commander".into());
+        for ((seat, side), deck) in room.seats.iter_mut().zip(table.sides()).zip(ROOM_DECKS) {
+            seat.team = Some(side);
+            if seat.taken {
+                seat.deck = deck.into();
+                seat.format = "commander".into();
+                seat.ready = !seat.host;
+            }
+        }
+        let house = &mut room.seats[3];
+        house.kind = SeatKind::Ai;
+        house.taken = true;
+        house.deck = ROOM_DECKS[3].into();
+        house.format = "commander".into();
+        house.ready = true;
+    }
 }
 
 /// The formats' lists, as a gateway answers `GET /bans`: European Highlander

@@ -788,6 +788,7 @@ fn sync(
                 } else if !partners.is_empty() {
                     let row = line(&mut commands);
                     for tag in partners {
+                        let person = machine.person(&tag);
                         let b = button(
                             &mut commands,
                             &fonts,
@@ -795,6 +796,7 @@ fn sync(
                             SheetPress::Safety(tag),
                             false,
                         );
+                        super::card::link(&mut commands, b, &person.handle, person.guest);
                         let b = stretch(&mut commands, b);
                         commands.entity(row).add_child(b);
                     }

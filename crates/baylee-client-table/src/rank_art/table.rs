@@ -10,6 +10,8 @@ use bevy::{
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
+#[cfg(feature = "dev-control")]
+pub use tiles::SampleGlint;
 pub use tiles::{LineupTrim, SeatFrame};
 
 /// Public player and deck decoration associated with a seat.
@@ -102,6 +104,28 @@ struct PaletteParams {
     signals: Vec4,
     /// Pointer warmth, press energy, selected target and keyboard aim.
     interaction: Vec4,
+}
+
+/// Credited art crops under the inset deck frame. The same image occupies
+/// both slots on a single-commander cover.
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+pub struct CoverArt {
+    /// Front art of a commander or the published cover.
+    #[texture(0)]
+    #[sampler(1)]
+    pub first: Handle<Image>,
+    /// Second commander.
+    #[texture(2)]
+    pub second: Handle<Image>,
+    /// Whether to divide the ground between partners.
+    #[uniform(3)]
+    pub split: f32,
+}
+
+impl UiMaterial for CoverArt {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://baylee_client_table/rank_art/cover_art.wesl".into()
+    }
 }
 
 impl UiMaterial for PaletteMaterial {
@@ -368,6 +392,8 @@ pub(crate) fn install(app: &mut App) {
         return;
     }
     embedded_asset!(app, "table_palette.wesl");
+    embedded_asset!(app, "cover_art.wesl");
+    app.add_plugins(UiMaterialPlugin::<CoverArt>::default());
     app.world()
         .resource::<bevy::asset::io::embedded::EmbeddedAssetRegistry>()
         .insert_asset(

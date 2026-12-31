@@ -10019,16 +10019,22 @@ the left side."*
   keeping the text upright and the life target on the correct end. The
   roster shows the reader's portrait on the left and other portraits on
   the right. Plates, chips and peeks omit the account tag. One shared
-  hover card (`hud::hint::seat`) shows the full name with its contrasting
-  tag. The player's league sets the four matching corners. The deck has
-  its own inset frame. The card opens after the hint delay beside the
-  plate or chip. It measures 460 × 264 at reading size and shrinks to fit
+  hover card (`hud::hint::seat`) keeps the tag below the name. A long
+  name shrinks to 80 percent before it ends in an ellipsis. Rest on the
+  name for the full text. The player's league sets the four matching
+  corners. The deck has its own inset frame. The card opens after the
+  hint delay beside the plate or chip. It measures 500 × 280 and fits
   a third of the window, clear of the hand and question drawer. The
   120 ms rise and fade respect reduced motion. A short gap between
   leaving the plate and reaching the paper keeps the book button in reach.
   The foot updates life, zone counts, counters, mana, time and public
   status in place. Commander damage is separate for each source. A secret
   role or team stays off the card even when the viewer knows it.
+  The two columns share a line for their badges, another for their
+  results and a thin bar for the share won. A streak begins at three.
+  The frame shader uses the renderer's clock from Gold on. A pass takes
+  at least eight seconds. Reduced motion stops it. The material asks
+  for no redraw.
   The rated match selects the format for player and deck Elo. Outside a
   rated match, a known profile supplies its highest player league. Each
   seat shows the chosen deck's public name and format. The current deck's
@@ -13497,24 +13503,15 @@ the chat window design). The renderer never builds a frame or an HTTP body.
     sequence), a real key's 32 hex digits (`":moving"` after them for one
     that moves) is fetched from the development Central's website; the rest
     of the path is the shipped one.
-- **A person's card.** The pointer resting 0.32 s on a name (a chat line's
-  `ChatName`, a friend's or a recent player's row, the account pill; any
-  node carrying `shellkit::avatar::PersonLink`) opens that person's card
-  (`social::card`): the disc on a band of their tint, the name and tag (a
-  nickname first, the handle under it), a friend's presence and place, how
-  the account stands to them ("Friends for 3 months", a request either
-  way, blocked, a guest) and when it last played with them (the recent
-  players list). `client-core::social::card` decides every line from what
-  the client already holds. The gateway tells nobody another player's games
-  or wins, so the one statistic is on the account's own card: its decks'
-  games and wins on this device. One node outside every retained tree, as
-  `lobby::hint` is; once a card stands the next name is handed it at once,
-  and a gap of 0.12 s between two rows does not take it down. It opens and
-  leaves on the HUD's curves (`hud::motion`) about the corner it hangs
-  from, the disc a beat after the card; `reduce_motion` cuts both. A row's
-  card stands beside the row, never over the next one. It is never
-  pickable, any press puts it away, and nothing is written once it stands.
-  Names are plain text on one line, cut at 28 characters.
+- **A person's card.** Rest on a name or portrait for 320 ms to see
+  [the player card](client-lobby.md#the-player-card). Chat, contacts,
+  group members and notices use `social::card::link`. Inline names use
+  the enclosing line's position. The frame stays up across gaps of
+  160 ms and while the pointer crosses to the controls. On the next
+  name it glides and the words crossfade over 90 ms. Reduced motion
+  shows the final position immediately. The social machine supplies
+  presence and the actions permitted for that person. The same check
+  as the contact menu decides whether to offer a seat or a place to watch.
 - **The window's glass.** The lobby chat window, the contacts drawer and
   the chat's sheets wear the client's one glass in its reading density
   (§"One glass for every container"): glass over the painting, where the

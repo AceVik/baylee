@@ -154,6 +154,8 @@ plain!(
     games::GameCursor,
     games::GamePage,
     games::PlayerGames,
+    central_api::book::PlayerDecks,
+    central_api::book::PlayerSeasons,
     crate::player_replays::PlayerReplays,
     EmailState,
     crate::funding::Funding,

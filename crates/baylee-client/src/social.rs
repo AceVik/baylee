@@ -978,7 +978,6 @@ pub(crate) fn install(app: &mut App) {
     keys::install(app);
     menu::install(app);
     drawer::install(app);
-    card::install(app);
     crate::notices::install(app);
     sheet::install(app);
     vault_ui::install(app);

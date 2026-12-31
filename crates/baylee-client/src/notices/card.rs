@@ -160,7 +160,7 @@ pub(super) fn draw(
         }
         _ => None,
     };
-    notice_card(
+    let card = notice_card(
         commands,
         kit,
         &NoticeHead {
@@ -172,7 +172,14 @@ pub(super) fn draw(
         body,
         (UiButton, NoticePress::Close(item.id)),
         actions,
-    )
+    );
+    if let (Some(machine), About::Chat(conv @ Conv::Dm { .. })) = (machine, &item.about)
+        && let Some(partner) = conv.partner(&machine.me().tag)
+    {
+        let person = machine.person(partner);
+        crate::social::card::link(commands, card, &person.handle, person.guest);
+    }
+    card
 }
 
 /// The Decks screen's Undo, which stands first with its action.
@@ -335,6 +342,7 @@ fn name(commands: &mut Commands, kit: Kit, to: Entity, shown: &str, who: Option<
         ))
         .id();
     if let Some(person) = who {
+        commands.entity(span).insert(Pickable::default());
         commands.entity(span).insert(rows::ChatName {
             handle: person.handle.clone(),
             tag: person.tag.clone(),

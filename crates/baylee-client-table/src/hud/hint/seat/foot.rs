@@ -131,10 +131,7 @@ impl Lines {
         let player = plate.player;
         let mut counts = vec![Item::new(glyph::HEART, plate.life)];
         for &fact in &plate.details {
-            if matches!(
-                fact,
-                Detail::Commander(_) | Detail::Exile(0) | Detail::Graveyard(0)
-            ) {
+            if matches!(fact, Detail::Commander(_)) {
                 continue;
             }
             if let Some(mark) = seatbar::attached::detail_glyph(fact) {
@@ -150,6 +147,7 @@ impl Lines {
                 }
             }
         }
+        let extra = counts.len().saturating_sub(5) + plate.pool.len();
         if let Some((time, _)) = duel.seat_clocks.label(player) {
             counts.push(Item::new(glyph::CLOCK, time.as_str()));
         }
@@ -158,8 +156,6 @@ impl Lines {
             state.push(Item::new(glyph::SHIELD, team));
         }
         for (shown, mark, phrase) in [
-            (turn, glyph::PLAY, Phrase::PlateTurn),
-            (waiting, glyph::HOURGLASS, Phrase::PlateWaiting),
             (plate.monarch, glyph::CROWN, Phrase::PlateMonarch),
             (plate.initiative, glyph::COMPASS, Phrase::PlateInitiative),
             (plate.lost, glyph::SKULL, Phrase::PlateLost),
@@ -179,11 +175,29 @@ impl Lines {
                 format!("{}{}", if m.restricted { "*" } else { "" }, m.count),
             )
         }));
-        let mut rows = vec![counts, state];
-        if let Some(view) = &duel.view {
-            rows.push(damage(view, player));
+        let mut hits = duel
+            .view
+            .as_ref()
+            .map_or_else(Vec::new, |view| damage(view, player));
+        let split = !hits.is_empty() || extra >= 5;
+        let mut rows = vec![];
+        if split {
+            let tail = counts.split_off(counts.len().min(5));
+            hits.splice(0..0, tail);
+            hits.append(&mut state);
+        } else {
+            counts.append(&mut state);
         }
-        rows.retain(|line| !line.is_empty());
+        if turn || waiting {
+            counts.push(Item::new(
+                if turn { glyph::PLAY } else { glyph::HOURGLASS },
+                "",
+            ));
+        }
+        rows.push(counts);
+        if !hits.is_empty() {
+            rows.push(hits);
+        }
         Self(rows)
     }
     fn same_marks(&self, next: &Self) -> bool {
@@ -214,9 +228,9 @@ impl Foot {
             .spawn((
                 Node {
                     width: percent(100),
-                    min_height: px(63. * scale),
+                    min_height: px(55. * scale),
                     flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::Center,
+                    padding: UiRect::top(px(7. * scale)),
                     border: UiRect::top(px(1.)),
                     row_gap: px(2. * scale),
                     ..default()
@@ -270,26 +284,26 @@ fn draw(
         let row = commands
             .spawn((
                 Node {
-                    width: px(if index == 0 { 253. } else { 350. } * scale),
-                    flex_wrap: FlexWrap::Wrap,
+                    width: px(if index == 0 { 248. } else { 460. } * scale),
+                    height: px(if index == 0 { 28. } else { 18. } * scale),
                     align_items: AlignItems::Center,
-                    column_gap: px(if index == 0 && line.len() < 6 {
-                        15.
-                    } else {
-                        8.
-                    } * scale),
+                    justify_content: JustifyContent::SpaceBetween,
                     ..default()
                 },
                 Pickable::IGNORE,
                 ChildOf(root),
             ))
             .id();
-        let size = if index == 0 { 12. } else { 10. };
+        let size = if index == 0 && line.len() < 7 {
+            11.5
+        } else {
+            10.
+        };
         for Item(mark, words) in line {
             let cell = commands
                 .spawn((
                     Node {
-                        column_gap: px(4. * scale),
+                        column_gap: px(2. * scale),
                         align_items: AlignItems::Center,
                         max_width: percent(100),
                         ..default()
@@ -324,6 +338,7 @@ fn draw(
                 commands
                     .spawn((
                         Text::new(words.clone()),
+                        TextLayout::no_wrap(),
                         tf_bold(fonts, size * scale),
                         TextColor(palette::DIALOG_INK),
                         Pickable::IGNORE,

@@ -27,7 +27,7 @@ struct Rating {
     elo: i32,
     /// How many of the ten placement games are played, where that is known.
     placements: Option<u8>,
-    record: Option<[u32; 2]>,
+    record: Option<[u32; 3]>,
 }
 
 impl From<&Standing> for Rating {
@@ -36,7 +36,7 @@ impl From<&Standing> for Rating {
             rank: s.rank,
             elo: s.elo,
             placements: Some(s.placement_games),
-            record: (s.games > 0).then_some([s.games, s.wins]),
+            record: (s.games > 0).then_some([s.wins, s.losses, s.draws]),
         }
     }
 }
@@ -46,6 +46,7 @@ pub(in crate::lobby) struct Record {
     player: Option<Rating>,
     deck: Option<Rating>,
     source: Option<PreviewSource>,
+    deck_id: Option<[u8; 32]>,
     season: Option<[u32; 3]>,
     award: Option<(Rank, Track, Format)>,
 }
@@ -80,6 +81,7 @@ impl Record {
         let mut view = Self::from_profile(profile, socket.map(|s| s.format), preview);
         if let Some(deck) = ranked.and_then(|d| d.standing) {
             view.deck = Some(Rating::from(deck));
+            view.deck_id = deck.deck;
             view.source = Some(PreviewSource::Recorded);
             view.season = (deck.games > 0).then_some([deck.wins, deck.losses, deck.draws]);
         }
@@ -107,6 +109,7 @@ impl Record {
             source: deck.is_some().then_some(PreviewSource::Recorded),
             deck,
             season: None,
+            deck_id: None,
             award: Self::from_profile(profile, None, None).award,
         }
     }
@@ -144,6 +147,7 @@ impl Record {
             deck,
             source: preview.map(|p| p.source),
             season: None,
+            deck_id: None,
             award,
         }
     }
@@ -171,15 +175,16 @@ pub(crate) fn install_links(app: &mut App) {
     app.init_resource::<super::Page>()
         .add_systems(Update, (doors::links, doors::open).chain());
 }
+pub(super) mod covers;
 pub(super) mod doors;
 mod draw;
 #[cfg(feature = "dev-control")]
 pub(crate) mod sample;
 mod visit;
+pub(crate) use visit::Preview;
 #[cfg(feature = "dev-control")]
 use visit::show;
-pub(crate) use visit::{Preview, Published};
-pub(super) use visit::{inspect, rise};
+pub(super) use visit::{Rest, inspect, rise};
 
 #[allow(clippy::too_many_arguments)]
 pub(in crate::lobby) fn mount(
@@ -220,7 +225,36 @@ pub(in crate::lobby) fn mount(
             .flat_map(|s| &s.commanders)
             .map(|c| c.name.clone())
             .collect();
+        let identities = commanders
+            .iter()
+            .filter_map(|name| baylee_cards::decks::by_name(name).and_then(baylee_cards::by_index))
+            .fold(baylee_core::color::ColorSet::EMPTY, |set, def| {
+                set.union(def.color_identity)
+            });
+        let identity = baylee_core::color::Color::ALL
+            .into_iter()
+            .filter(|c| identities.contains(*c))
+            .map(baylee_core::color::Color::symbol)
+            .collect();
+        let printings = duel
+            .as_ref()
+            .and_then(|d| d.view.as_ref()?.seats.iter().find(|s| s.player == row.0))
+            .into_iter()
+            .flat_map(|s| &s.commanders)
+            .filter_map(|c| {
+                Some(
+                    duel.as_ref()?
+                        .display_statics()?
+                        .print(c.card?.print)?
+                        .scryfall_id
+                        .clone(),
+                )
+            })
+            .take(2)
+            .collect();
         let mut card = Preview {
+            printings,
+            identity,
             key: key.map(str::to_owned),
             deck: name.clone(),
             format: format.clone(),
@@ -232,6 +266,7 @@ pub(in crate::lobby) fn mount(
             card.complete(book, state.as_deref(), host.as_deref());
         }
         if let Ok(row) = names.get(entity) {
+            row.table_width(&mut commands, reading.map_or(1., |r| r.0), card.has_deck());
             card.arrange(
                 &mut commands,
                 *row,
