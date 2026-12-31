@@ -464,7 +464,8 @@ impl std::hash::Hash for RuleContext {
         reference.hash(state);
         // Write nothing while unset so games that never use resolution-time
         // creature-type choices or event mana values keep their exact replay
-        // hashes (`docs/engine-internals.md` §"The replay contract").
+        // hashes (`docs/engine-internals/determinism.md` §"The replay
+        // contract").
         if let Some(subtype) = resolved_subtype {
             subtype.hash(state);
         }

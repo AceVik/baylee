@@ -404,8 +404,9 @@ fn the_model_a_plan_and_the_house_answer(core: &mut SeatCore) -> [Vec<Step>; 3] 
 
 /// In a debug build the bridge sends what its model said beside each answer
 /// the model thought about, before the answer itself, at a table with no
-/// teams at all: the AI log is open to the table (`docs/protocol.md` §"An
-/// AI seat's reasoning"). A plan's tap and the house's answer say nothing.
+/// teams at all: the AI log is open to the table (`docs/protocol/seats.md`
+/// §"An AI seat's reasoning"). A plan's tap and the house's answer say
+/// nothing.
 #[cfg(debug_assertions)]
 #[test]
 fn in_a_debug_build_the_model_s_reasoning_goes_out_beside_its_answer() {
@@ -850,8 +851,8 @@ fn sent(steps: &[Step]) -> Vec<String> {
 
 /// The seat says what answers it on every socket, before it says it is
 /// ready and so before its first answer; a swap is told at once, and
-/// declaring the same again sends nothing (`docs/protocol.md` §"Who
-/// answers a seat, as it says").
+/// declaring the same again sends nothing (`docs/protocol/seats.md`
+/// §"Who answers a seat, as it says").
 #[test]
 fn the_seat_declares_its_mind_before_its_ready_on_every_socket_and_on_a_swap() {
     let model = |id: &str| v1::SeatMind {

@@ -4,7 +4,8 @@
 //! A player's own gateway may have no card table, or an old one, and the duel
 //! is played elsewhere. Their client asks the official gateway here, so that
 //! a deck its host would refuse is refused before anybody is matched, with the
-//! host's reasons (`docs/protocol.md` §"Checking a deck before the queue").
+//! host's reasons (`docs/protocol/ranked.md` §"Checking a deck before the
+//! queue").
 //!
 //! For anybody, because a player has no session here: it answers about the
 //! deck it is sent and about nothing else, keeps nothing and logs nothing.

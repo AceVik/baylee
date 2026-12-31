@@ -1,5 +1,5 @@
 //! What administrators who follow the game unseen are sent beside the public
-//! table (`docs/protocol.md` §"What the administrator sees").
+//! table (`docs/protocol/watching.md` §"What the administrator sees").
 //!
 //! A way out of its own. [`EngineRunner::handle`], `pump_slice` and `timeout`
 //! return what the seats, the spectators and the record are told, and none of

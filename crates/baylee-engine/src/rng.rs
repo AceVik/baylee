@@ -7,7 +7,7 @@
 //!
 //! A role deal has a stream of its own. A mulligan's shuffle runs on the seat's own stream
 //! ([`GameRng::for_seat`]), because the mulligans are answered in whatever
-//! order they arrive; see `docs/engine-internals.md` §"The replay contract".
+//! order they arrive; see `docs/engine-internals/determinism.md` §"The replay contract".
 
 use rand_chacha::ChaCha8Rng;
 use rand_core::{Rng, SeedableRng};

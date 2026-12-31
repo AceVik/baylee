@@ -1,5 +1,5 @@
 //! Friends, chat devices, groups and undelivered chat messages (beta.8,
-//! `docs/protocol.md` §"Friends and chat (beta.8)").
+//! `docs/protocol/social.md` §"Friends and chat").
 //!
 //! Hand-written statements, as in [`crate::invites`] and [`crate::records`]:
 //! what is worth having here is that each decision (a request meeting the

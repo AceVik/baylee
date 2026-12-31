@@ -140,9 +140,9 @@ pub const fn loss_phrases(cause: LossCause) -> (Phrase, Phrase) {
 /// The house line follows the loss only where the view records one
 /// (`SeatView::house_answered`), and together they are a game lost to the
 /// clock: `loss.is_some() && house_answered == Some(HouseAnswer::Clock)`,
-/// the reading `docs/protocol.md` §"Why a seat lost, and who answered for
-/// it (#83)" gives. The field freezes at the loss, so it is the last
-/// decision *before* the seat went out.
+/// the reading `docs/protocol/clocks.md` §"Why a seat lost, and who
+/// answered for it" gives. The field freezes at the loss, so it is the
+/// last decision *before* the seat went out.
 #[must_use]
 pub fn loss_lines(lang: Lang, seat: &SeatView, name: Option<&str>) -> Vec<String> {
     let Some(loss) = seat.loss else {

@@ -1,6 +1,6 @@
-//! End-to-end tests for ban lists (`docs/protocol.md` §"Ban lists"): the
-//! routes on a real store, who may see what, a table's check and its
-//! reasons, and a running game's frozen version.
+//! End-to-end tests for ban lists (`docs/protocol/bans.md` §"Ban
+//! lists"): the routes on a real store, who may see what, a table's
+//! check and its reasons, and a running game's frozen version.
 //!
 //! The store's own questions are `baylee-db/tests/banlists.rs`, and what a
 //! list means is `baylee_cards::formats`. What only this can see is the

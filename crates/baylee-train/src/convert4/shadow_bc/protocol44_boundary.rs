@@ -8,10 +8,11 @@
 //! an answer the engine takes, and neither the house nor an encoder reads it:
 //! the records replay, and only these bindings differ. The conversion names
 //! the boundary instead of a mismatch, and stops, because such a label is
-//! converted by the runtime that wrote it (`docs/engine-internals.md`
-//! §"The protocol-44 boundary"). Protocol 44's other two fields, a division
-//! on the stack (`PlayerView::divided`) and a log line's step, are in no
-//! observation a label binds.
+//! converted by the runtime that wrote it
+//! (`docs/history/2026-11-12-engine-records.md` §"The protocol-44 boundary").
+//! Protocol 44's other two fields, a division on the stack
+//! (`PlayerView::divided`) and a log line's step, are in no observation a
+//! label binds.
 
 use baylee_engine::choice::Pending;
 

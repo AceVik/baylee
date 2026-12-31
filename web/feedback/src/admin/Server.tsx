@@ -1,8 +1,8 @@
-// The server (`/ui/api/admin/metrics`, docs/protocol.md §"The admin
-// console"): what the gateway's machine is doing, as tiles with the last
-// hour under each as a small line, and every engine process with its CPU
-// and memory. A field the host could not say (anything off `/proc` on a
-// developer's Mac) is a dash, never a zero.
+// The server (`/ui/api/admin/metrics`, docs/protocol/administration.md
+// §"The admin console"): what the gateway's machine is doing, as tiles
+// with the last hour under each as a small line, and every engine
+// process with its CPU and memory. A field the host could not say
+// (anything off `/proc` on a developer's Mac) is a dash, never a zero.
 
 import { useId } from "react";
 

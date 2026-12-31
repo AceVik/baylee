@@ -106,7 +106,7 @@ pub type DeckWork = Pin<Box<dyn Future<Output = anyhow::Result<Made>> + Send>>;
 /// What plays an AI account's seats.
 pub trait Pilot: Send + Sync {
     /// What the seat says plays it, for the game's record
-    /// (`docs/protocol.md` §"Who answers a seat, as it says").
+    /// (`docs/protocol/seats.md` §"Who answers a seat, as it says").
     fn declared(&self) -> SeatMind;
 
     /// The kind of mind Central's administrator set for the account: the

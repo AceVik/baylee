@@ -1,6 +1,7 @@
 // Where a card's picture is, on Scryfall's own image host.
 //
-// The admin's browser loads it straight from there (`docs/legal.md` §3,
+// The admin's browser loads it straight from there
+// (`docs/legal/images.md` §3,
 // #270): this service never fetches, stores or passes on a card image, so
 // it is neither a proxy nor a mirror of Scryfall's data. The page's CSP
 // names `cards.scryfall.io` as the one image host besides itself, and its

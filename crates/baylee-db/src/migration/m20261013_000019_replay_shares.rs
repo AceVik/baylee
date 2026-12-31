@@ -1,7 +1,7 @@
-//! Replays, the owner's changes of 13.10.2026 (`docs/protocol.md`
-//! §"Replays"): each seat's consent to show its hidden cards in a game's
-//! replays, the moment from which that consent defaults to yes, and the
-//! games an account archived.
+//! Replays, the owner's changes of 13.10.2026
+//! (`docs/protocol/replays.md` §"Replays"): each seat's consent to show
+//! its hidden cards in a game's replays, the moment from which that
+//! consent defaults to yes, and the games an account archived.
 //!
 //! Number 19 follows replays' 18; a lane that lands another 19 first
 //! renumbers this one.

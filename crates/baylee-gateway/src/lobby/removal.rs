@@ -1,5 +1,5 @@
 //! The host takes a seated player's chair back before the game
-//! (`docs/protocol.md` §"The host removes a player").
+//! (`docs/protocol/lobby.md` §"The host removes a player").
 //!
 //! Only at a room somebody hosts and only while it waits. A match Central
 //! made, a Tower run, a challenge, an Adventure encounter and a lab table

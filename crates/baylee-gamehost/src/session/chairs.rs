@@ -25,7 +25,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// the house, a script, or a language model and which. Written into the
     /// record when it differs from what the seat declared last, and shown
     /// to nobody: no view, roster or log line changes, and the game does not
-    /// move (`docs/protocol.md` §"Who answers a seat, as it says").
+    /// move (`docs/protocol/seats.md` §"Who answers a seat, as it says").
     ///
     /// Self-declared and unverified, so only its shape is checked
     /// ([`Mind::from_wire`]): nothing in it can be an address, a key or a

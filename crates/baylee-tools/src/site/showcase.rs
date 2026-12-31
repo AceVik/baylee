@@ -3,10 +3,10 @@
 //!
 //! Universes Beyond cards are welcome in the client but never appear in a
 //! picture we publish: the website, the README, a recording in this
-//! repository (owner, 18.12.2026; `docs/legal.md` §3, "Recordings of the
-//! game show its card images"). A row that names no printing is drawn in the
-//! registry's own, and that is often a crossover one: every basic land is
-//! Star Trek's or Marvel's, and Sol Ring, Lightning Bolt, Swords to
+//! repository (owner, 18.12.2026; `docs/legal/images.md` §3, "Recordings of
+//! the game show its card images"). A row that names no printing is drawn in
+//! the registry's own, and that is often a crossover one: every basic land
+//! is Star Trek's or Marvel's, and Sol Ring, Lightning Bolt, Swords to
 //! Plowshares and Giant Growth are Marvel's. So a published picture is dealt
 //! from these decks, each row pinned to a printing by its Scryfall id, and
 //! [`run`] holds every pin to Scryfall's bulk data: the printing is the

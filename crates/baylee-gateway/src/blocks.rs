@@ -1,6 +1,6 @@
-//! Blocked cards (owner, 12.10.2026; `docs/protocol.md` §"Blocked cards"):
-//! cards the operator took out of play on this gateway, for good or until
-//! a moment, through the admin console (`admin.rs`).
+//! Blocked cards (owner, 12.10.2026; `docs/protocol/orders.md` §"Blocked
+//! cards"): cards the operator took out of play on this gateway, for good
+//! or until a moment, through the admin console (`admin.rs`).
 //!
 //! A deck holding a blocked card, in its main deck, sideboard or command
 //! zone, is not played here: it is refused where a deck is chosen for a

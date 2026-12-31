@@ -1,5 +1,6 @@
 //! The banner over the table while another player's connection is lost
-//! (`docs/protocol.md` §"Leaving, and losing the connection").
+//! (`docs/protocol/seat-socket.md` §"Leaving, and losing the
+//! connection").
 //!
 //! [`baylee_view::PlayerView::lost`] says who is lost and how much of the
 //! table's wait is left, relative to the view, as

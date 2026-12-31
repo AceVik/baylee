@@ -1,6 +1,7 @@
-//! Replays (`docs/protocol.md` §"Replays"): `GET /replays` lists the hosted
-//! games an account sat at, and `POST /replays/{game}/tape` plays one again
-//! on this build and answers the tape one seat (or the public) was sent.
+//! Replays (`docs/protocol/replays.md` §"Replays"): `GET /replays` lists
+//! the hosted games an account sat at, and `POST /replays/{game}/tape`
+//! plays one again on this build and answers the tape one seat (or the
+//! public) was sent.
 //!
 //! Everything is real but the people: a gateway process, an agent that runs
 //! real engines in this process (a job is one of them), and the record a

@@ -98,8 +98,9 @@ where
                 {
                     return protected(ws, order, progress).await;
                 }
-                // Started for a replay job, not a game (`docs/protocol.md`
-                // §"Replays"): project the record, send the tape, exit.
+                // Started for a replay job, not a game
+                // (`docs/protocol/replays.md` §"Replays"): project the
+                // record, send the tape, exit.
                 if runner.session().is_none()
                     && let Some(v1::envelope::Msg::ProjectRecord(order)) = envelope.msg
                 {

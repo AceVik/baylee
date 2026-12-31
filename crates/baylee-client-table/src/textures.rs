@@ -354,11 +354,11 @@ impl CardTextures {
     ///
     /// Two answers, and which one comes out matters more than it sounds. The
     /// printed back is a picture like every other, fetched from Scryfall's
-    /// own shelf for it (`docs/legal.md` §3: fetched and cached, never
-    /// committed) — so for the first moments of a game it is not here yet,
-    /// and a material bound to a texture whose bytes have not arrived does
-    /// not prepare at all, which draws *no card*. Until it lands, the flat
-    /// colour stands in.
+    /// own shelf for it (`docs/legal/images.md` §3: fetched and cached,
+    /// never committed) — so for the first moments of a game it is not here
+    /// yet, and a material bound to a texture whose bytes have not arrived
+    /// does not prepare at all, which draws *no card*. Until it lands, the
+    /// flat colour stands in.
     #[must_use]
     pub fn card_back(&self) -> Handle<Image> {
         match self.handles.get(&BACK_KEY) {

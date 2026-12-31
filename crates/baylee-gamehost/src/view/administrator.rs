@@ -1,5 +1,5 @@
 //! What an administrator who follows a game unseen is shown beside the public
-//! table (`docs/protocol.md` §"What the administrator sees").
+//! table (`docs/protocol/watching.md` §"What the administrator sees").
 //!
 //! It is read off the state and handed to nobody but
 //! [`Session::administrator_envelope`](crate::session::Session::administrator_envelope).

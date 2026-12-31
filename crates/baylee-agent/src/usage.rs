@@ -1,5 +1,5 @@
 //! What this agent's machine and its engines use, for the gateway's admin
-//! console (`docs/protocol.md` §"The admin console").
+//! console (`docs/protocol/administration.md` §"The admin console").
 //!
 //! The gateway reads the engines of its own machine itself. For an agent on
 //! another machine nobody but the agent can: it owns the processes and knows
@@ -187,8 +187,8 @@ mod tests {
     }
 
     /// Two hundred engines cost the agent less than one percent of a core
-    /// (`docs/protocol.md` §"The admin console"): a round of [`EVERY`] has
-    /// fifty milliseconds of processor time for it.
+    /// (`docs/protocol/administration.md` §"The admin console"): a round
+    /// of [`EVERY`] has fifty milliseconds of processor time for it.
     #[cfg(target_os = "linux")]
     #[test]
     fn two_hundred_engines_are_read_in_under_a_hundredth_of_a_core() {

@@ -22,10 +22,10 @@
 //! client still learns a printing only when the rules say it may — it just
 //! finds the picture already local when it does.
 //!
-//! `docs/legal.md` §3 is the other half of the design: caching card images is
-//! encouraged, Scryfall's image hosts have no rate limit and this gateway keeps
-//! to ten requests a second anyway, and no image is ever committed to the repo.
-//! The limiter below is the whole gateway's, shared by
+//! `docs/legal/images.md` §3 is the other half of the design: caching card
+//! images is encouraged, Scryfall's image hosts have no rate limit and this
+//! gateway keeps to ten requests a second anyway, and no image is ever
+//! committed to the repo. The limiter below is the whole gateway's, shared by
 //! the warming task and by live requests, so the cap holds however many games
 //! are running.
 //!
@@ -63,9 +63,9 @@ const BACKS_ORIGIN: &str = "https://backs.scryfall.io";
 
 /// The smallest gap between two requests leaving for Scryfall.
 ///
-/// Ten requests a second, our own courtesy: `docs/legal.md` §3 has that limit on
-/// Scryfall's API, and none on the image hosts asked here. One gateway holds one
-/// of these, so the cap is the gateway's and not each game's.
+/// Ten requests a second, our own courtesy: `docs/legal/images.md` §3 has that
+/// limit on Scryfall's API, and none on the image hosts asked here. One gateway
+/// holds one of these, so the cap is the gateway's and not each game's.
 const MIN_GAP: Duration = Duration::from_millis(100);
 
 /// How long a client may consider a fetched image fresh.
@@ -504,7 +504,8 @@ mod tests {
     }
 
     /// The limiter is the gateway's, not each game's, or four tables starting
-    /// at once would leave at four times the rate `docs/legal.md` §3 allows.
+    /// at once would leave at four times the rate `docs/legal/images.md` §3
+    /// allows.
     #[tokio::test]
     async fn requests_leave_no_faster_than_the_rate_limit() {
         let cache = ArtCache::new(None);

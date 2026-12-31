@@ -1,6 +1,6 @@
 //! What the hosted program itself sends an administrator who follows its game
-//! unseen (`docs/protocol.md` §"What the administrator sees"): the real
-//! executable on a gateway's socket, not a driver mock.
+//! unseen (`docs/protocol/watching.md` §"What the administrator sees"): the
+//! real executable on a gateway's socket, not a driver mock.
 use baylee_cards_pool as _;
 use baylee_protocol::v1::{self, Envelope, envelope::Msg};
 use baylee_view::AdministratorReader;

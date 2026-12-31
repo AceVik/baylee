@@ -1,4 +1,4 @@
-//! End-to-end tests for blocked cards (`docs/protocol.md` §"Blocked
+//! End-to-end tests for blocked cards (`docs/protocol/orders.md` §"Blocked
 //! cards"): an admin takes a card of the pool out of play on this gateway,
 //! for good or until a moment, and a deck holding it is refused where it is
 //! chosen, where its player says ready and where a game is built, the house

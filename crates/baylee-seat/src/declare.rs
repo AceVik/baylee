@@ -1,9 +1,10 @@
 //! What the seat tells the table answers it (`v1::SeatMind`), for the
 //! game's record (#315): the kind of mind, and for a language model its
 //! provider, exact model and effort. Never how the model is reached: no
-//! address, no key, no profile name, no prompt (`docs/protocol.md` §"Who
-//! answers a seat, as it says"). The engine refuses a declaration by
-//! `baylee_protocol::mind::fault`, so each one built here is held to it.
+//! address, no key, no profile name, no prompt (`docs/protocol/seats.md`
+//! §"Who answers a seat, as it says"). The engine refuses a declaration
+//! by `baylee_protocol::mind::fault`, so each one built here is held to
+//! it.
 
 use crate::llm::Settings;
 use baylee_protocol::v1::{SeatMind, seat_mind::Kind};

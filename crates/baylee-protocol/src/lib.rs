@@ -222,12 +222,12 @@ fn refusal_against(who: &str, theirs: u32, side: &str, speaks: u32) -> Option<St
 ///
 /// Every dialer builds it here, so none can leave out the protocol it
 /// speaks: the gateway refuses a seat socket that does not say, before a
-/// frame of the game is sent (`docs/protocol.md` §"Which side checks the
-/// protocol (#271)").
+/// frame of the game is sent (`docs/protocol/connecting.md` §"Which side
+/// checks the protocol").
 ///
 /// It takes a **ticket** from [`WS_TICKET_PATH`], never the seat token: a
 /// URL is what proxies log, and a ticket is spent by the upgrade it opens
-/// (`docs/protocol.md` §"Opening a socket: tickets (#294)").
+/// (`docs/protocol/connecting.md` §"Opening a socket: tickets").
 #[must_use]
 pub fn seat_socket_path(game_id: &str, ticket: &str) -> String {
     format!("/games/{game_id}/ws?ticket={ticket}&protocol={PROTOCOL_VERSION}")
@@ -241,9 +241,10 @@ pub fn watch_socket_path(game_id: &str, ticket: &str) -> String {
 }
 
 /// [`watch_socket_path`] for an administrator who follows the game unseen and
-/// wants what the public stream leaves out as well (`docs/protocol.md` §"What
-/// the administrator sees"). Only the ticket decides: with a spectator's it
-/// changes nothing, and a gateway from before it passes over the word.
+/// wants what the public stream leaves out as well
+/// (`docs/protocol/watching.md` §"What the administrator sees"). Only the
+/// ticket decides: with a spectator's it changes nothing, and a gateway from
+/// before it passes over the word.
 #[must_use]
 pub fn administrator_socket_path(game_id: &str, ticket: &str) -> String {
     format!("{}&everything=true", watch_socket_path(game_id, ticket))
@@ -262,8 +263,9 @@ pub fn is_administrator_table(envelope: &[u8]) -> bool {
 
 /// Where a room's host asks for a chair ticket for its seat bridge:
 /// `POST`, `Authorization: Bearer <session>`, answered `{ticket,
-/// expires_in}` (`docs/protocol.md` §"A host's chair for a seat bridge").
-/// The ticket goes to the bridge on its stdin, never in an address.
+/// expires_in}` (`docs/protocol/chairs.md` §"A host's chair for a seat
+/// bridge"). The ticket goes to the bridge on its stdin, never in an
+/// address.
 #[must_use]
 pub fn chair_ticket_path(game_id: &str, seat: u32) -> String {
     format!("/lobby/games/{game_id}/chairs/{seat}/ticket")
@@ -564,7 +566,7 @@ mod tests {
         // decode.
         // 38: the sign-in by gateway token and a session token that rotates, which
         // an older client cannot speak; `HelloAck::refusal` says why a socket was
-        // refused (`docs/protocol.md` §"Refusals").
+        // refused (`docs/protocol/connecting.md` §"Refusals").
         // 39: a view goes as a `ViewFrame`, whole once and then what changed, which
         // a reader from before it cannot read at all.
         // 40: that frame and an action go in binary, which a reader of 39 cannot read.

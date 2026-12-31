@@ -1,5 +1,5 @@
-//! Deleting the signed-in account (#292): `docs/protocol.md` §"Deleting an
-//! account (#292)" is the gateway's half.
+//! Deleting the signed-in account (#292): `docs/protocol/accounts.md`
+//! §"Deleting an account" is the gateway's half.
 
 use super::*;
 

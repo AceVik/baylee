@@ -1,5 +1,5 @@
-//! An administrator follows a running game unseen (`docs/protocol.md`
-//! §"Watching as an administrator").
+//! An administrator follows a running game unseen
+//! (`docs/protocol/watching.md` §"Watching as an administrator").
 //!
 //! They are sent what a spectator is sent, the engine's public stream, and,
 //! when their socket asks for it, what the table hides (`hidden.rs`): the hands,

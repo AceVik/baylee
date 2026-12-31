@@ -8,8 +8,8 @@ use anyhow::Result;
 use std::{collections::BTreeSet, fs, path::Path};
 
 /// The Scryfall payload cache `validate` reads. Nobody's to commit
-/// (`docs/legal.md` §3), so a fresh checkout has none; its absence is said
-/// out loud rather than skipped in silence.
+/// (`docs/legal/images.md` §3), so a fresh checkout has none; its absence
+/// is said out loud rather than skipped in silence.
 const SCRYFALL_CACHE: &str = "data/scryfall-cache";
 
 /// Which tests the full gate runs. Everything else in it (fmt, clippy over

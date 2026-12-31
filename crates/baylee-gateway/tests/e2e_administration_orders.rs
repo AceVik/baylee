@@ -1,5 +1,5 @@
 //! The orders about the gateway itself, all through `POST /manage/orders`
-//! (`docs/protocol.md` §"More of the administration from the client"): what
+//! (`docs/protocol/orders.md` §"More of the administration from the client"): what
 //! holds for every word of the list, whatever it comes to. A word that is added is added
 //! to [`own`], and all of this is asked of it too.
 

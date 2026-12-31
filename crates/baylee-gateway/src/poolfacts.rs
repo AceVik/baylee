@@ -15,7 +15,7 @@
 //! This is the gateway's own derived status for the game's own pool, for a
 //! signed-in session as `/pool` is, and not a feed of Scryfall's fields: the
 //! terms say "You may not simply repackage, republish, or proxy Scryfall data"
-//! (`docs/legal.md` §3), so what no client feature reads is not in it.
+//! (`docs/legal/images.md` §3), so what no client feature reads is not in it.
 
 use crate::{ErrorBody, Shared};
 use anyhow::Context;

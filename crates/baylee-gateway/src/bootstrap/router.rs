@@ -28,8 +28,8 @@ fn lobby_tables() -> Router<Shared> {
         .route("/lobby/draft/{id}/standings", get(routes::draft::standings))
 }
 
-/// Replays (`docs/protocol.md` §"Replays"): the games an account sat at, and
-/// one of them played again as a tape.
+/// Replays (`docs/protocol/replays.md` §"Replays"): the games an account sat
+/// at, and one of them played again as a tape.
 fn replays() -> Router<Shared> {
     Router::new()
         .route("/replays", get(list_replays))

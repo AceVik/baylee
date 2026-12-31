@@ -1,7 +1,8 @@
-//! The terms of use an admin publishes in the console (`docs/protocol.md`
-//! §"Terms of use (WG-1)"): every version, immutable once published, the
-//! newest one in force. Acceptances are not here: a Central account's live on
-//! Baylee Central, a legacy account's in `account.terms_version`.
+//! The terms of use an admin publishes in the console
+//! (`docs/protocol/accounts.md` §"Terms of use"): every version, immutable
+//! once published, the newest one in force. Acceptances are not here: a
+//! Central account's live on Baylee Central, a legacy account's in
+//! `account.terms_version`.
 #![forbid(unsafe_code)]
 use sea_orm_migration::prelude::*;
 

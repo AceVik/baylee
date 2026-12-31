@@ -1,8 +1,8 @@
-//! Administration from the client (`docs/protocol.md` §"Administration from
-//! the client" and §"Watching as an administrator"): who comes in at
-//! `/manage`, what they are told and may do, and that nobody notices when they
-//! follow a game. Against a stub Central on loopback, which signs what Central
-//! signs.
+//! Administration from the client (`docs/protocol/orders.md` §"Administration
+//! from the client" and `docs/protocol/watching.md` §"Watching as an
+//! administrator"): who comes in at `/manage`, what they are told and may do,
+//! and that nobody notices when they follow a game. Against a stub Central on
+//! loopback, which signs what Central signs.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

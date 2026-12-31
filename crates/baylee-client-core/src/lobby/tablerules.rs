@@ -1,6 +1,6 @@
 //! What a table holds a deck to, as this player reads it and as its host
 //! changes it: the formats admitted, whose bans hold for each, and whether
-//! they must be kept or only warn (`docs/protocol.md` §"Ban lists").
+//! they must be kept or only warn (`docs/protocol/bans.md` §"Ban lists").
 //!
 //! The gateway decides; this says it in the player's words and turns a press
 //! into the choice that is sent. A gateway before 0.5.0 says it in two fields

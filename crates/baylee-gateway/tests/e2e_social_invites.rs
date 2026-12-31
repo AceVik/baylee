@@ -1,5 +1,5 @@
-//! End-to-end tests for table invites (`docs/protocol.md` §"Friends and chat
-//! (beta.8)"): a player at a table invites a friend to sit down at a waiting
+//! End-to-end tests for table invites (`docs/protocol/social.md` §"Friends
+//! and chat"): a player at a table invites a friend to sit down at a waiting
 //! room or to watch a running table, the invite stands in for the room's
 //! password once, and both sockets are told how it ended.
 //!

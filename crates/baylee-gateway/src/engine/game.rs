@@ -155,8 +155,8 @@ pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stra
                 })
                 .collect::<Vec<_>>();
             // An engine that says its build is of this release or later,
-            // and writes `seen` into the record (`docs/protocol.md`
-            // §"Replays").
+            // and writes `seen` into the record
+            // (`docs/protocol/replays.md` §"Replays").
             let opening = baylee_db::records::Opening {
                 build: Some(hello.build.clone()).filter(|b| !b.is_empty()),
                 checked: !hello.build.is_empty(),

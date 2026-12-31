@@ -1170,9 +1170,9 @@ pub struct DeckBuilder {
     /// `true` everywhere.
     show_in_sideboard: bool,
     /// The cards blocked on the gateway the pool came from, by registry
-    /// index (`GET /cards/blocked`, `docs/protocol.md` §"Blocked cards"):
-    /// marked, never hidden or refused here; the gateway refuses the deck.
-    /// Empty offline and from a gateway that does not say.
+    /// index (`GET /cards/blocked`, `docs/protocol/orders.md` §"Blocked
+    /// cards"): marked, never hidden or refused here; the gateway refuses
+    /// the deck. Empty offline and from a gateway that does not say.
     blocked: std::collections::BTreeMap<u32, crate::lobby::BlockedCard>,
     /// What the gateway the pool came from says about its cards beyond their
     /// text (`GET /pool/facts`, `docs/protocol.md` §"Pool facts"): what the

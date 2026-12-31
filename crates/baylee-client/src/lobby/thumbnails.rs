@@ -485,7 +485,7 @@ pub(crate) fn cached_artists() -> BTreeMap<String, String> {
 /// Queues every deck's picture once a deck list lands (§10 #5: the shelf
 /// and Play's hero are a press away from it), and resolves any missing
 /// artist credit from the local cache or Scryfall so `art_crop` + `Illustrator`
-/// can be shown (`docs/legal.md` §3).
+/// can be shown (`docs/legal/images.md` §3).
 pub(super) fn prefetch_art(
     mut state: ResMut<LobbyState>,
     mut cache: ResMut<ArtCache>,

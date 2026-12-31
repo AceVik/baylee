@@ -43,10 +43,10 @@
 //! # Computed, not shipped
 //!
 //! There is no leaf sprite, no snowflake texture and no light-shaft gradient
-//! anywhere in the repo. `docs/legal.md` §5 made that decision for sound, §2
-//! made it for the felt and the mats, and it is the same decision for the same
-//! reason: ornament is the easiest thing to borrow by accident, and arithmetic
-//! borrows nothing.
+//! anywhere in the repo. `docs/legal/media.md` §"Music, effects and voice"
+//! made that decision for sound, §2 made it for the felt and the mats, and it
+//! is the same decision for the same reason: ornament is the easiest thing to
+//! borrow by accident, and arithmetic borrows nothing.
 
 use baylee_core::generated::subtypes::land;
 use baylee_core::types::{SupertypeSet, TypeSet};

@@ -800,8 +800,8 @@ impl Interaction {
     }
 
     /// This question with what the host sent beside it: the printed ability
-    /// that asks, where one does (`docs/protocol.md` §"What a question is
-    /// about").
+    /// that asks, where one does (`docs/protocol/decisions.md` §"What a
+    /// question is about").
     #[must_use]
     pub fn about(self, note: Option<Box<DecisionNote>>) -> Self {
         Self { note, ..self }

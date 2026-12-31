@@ -2,9 +2,9 @@
 //!
 //! The one route that answers with something of the card feed and asks for no
 //! session. What it says is names, verdicts and days: facts, with their
-//! source beside them and nothing else of the feed (`docs/legal.md` §3). It
-//! is made once and kept until a list moves, and an address may ask it sixty
-//! times a minute.
+//! source beside them and nothing else of the feed (`docs/legal/images.md`
+//! §3). It is made once and kept until a list moves, and an address may ask
+//! it sixty times a minute.
 
 use super::{HIGHLANDER, council};
 use crate::banlists::card_of;

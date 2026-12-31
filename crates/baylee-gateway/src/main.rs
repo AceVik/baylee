@@ -490,8 +490,9 @@ struct ErrorBody {
     /// that sat a deck down, and only to the player whose deck it is.
     #[serde(skip_serializing_if = "Option::is_none")]
     refused: Option<Box<baylee_cardtext::DeckRefusal>>,
-    /// Why, for a client to say in its own words (`docs/protocol.md`
-    /// §"Refusals"): only on a refusal that has a stable reason.
+    /// Why, for a client to say in its own words
+    /// (`docs/protocol/connecting.md` §"Refusals"): only on a refusal
+    /// that has a stable reason.
     #[serde(skip_serializing_if = "Option::is_none")]
     refusal: Option<Box<WireRefusal>>,
 }

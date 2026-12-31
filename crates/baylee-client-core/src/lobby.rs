@@ -446,17 +446,18 @@ pub struct DeckSummary {
     /// A client-side estimate from the private deck, absent on gateway rows.
     #[serde(skip)]
     pub style: Option<shelf::portrait::Style>,
-    /// Its cards blocked on the gateway that listed it (`docs/protocol.md`
-    /// §"Blocked cards"): the gateway refuses the deck for its tables while
-    /// any is. Empty from an older gateway, and for a deck listed offline.
+    /// Its cards blocked on the gateway that listed it
+    /// (`docs/protocol/orders.md` §"Blocked cards"): the gateway refuses
+    /// the deck for its tables while any is. Empty from an older gateway,
+    /// and for a deck listed offline.
     #[serde(default)]
     pub blocked: Vec<BlockedCard>,
 }
 
 /// A card the gateway's operator took out of play there, as `GET
-/// /cards/blocked` and a deck row's `blocked` say it (`docs/protocol.md`
-/// §"Blocked cards"). Only the gateway acts on it; the client marks it, and
-/// a local game never looks.
+/// /cards/blocked` and a deck row's `blocked` say it
+/// (`docs/protocol/orders.md` §"Blocked cards"). Only the gateway acts on
+/// it; the client marks it, and a local game never looks.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct BlockedCard {
     /// The card's registry index.
@@ -1063,10 +1064,10 @@ pub enum LobbyRequest {
         token: String,
     },
     /// `POST /lobby/depart`: this player leaves every room and running
-    /// game they sit in, on purpose (`docs/protocol.md` §"Leaving, and
-    /// losing the connection"); the house takes a running chair at once.
-    /// Sent when a player leaves a table from its game menu (report 33).
-    /// Nothing comes back.
+    /// game they sit in, on purpose (`docs/protocol/seat-socket.md`
+    /// §"Leaving, and losing the connection"); the house takes a running
+    /// chair at once. Sent when a player leaves a table from its game
+    /// menu (report 33). Nothing comes back.
     Depart {
         /// The session that leaves.
         token: String,

@@ -22,10 +22,10 @@ use crate::ui::Ui;
 
 /// The one host besides the service's own that the page may load a picture
 /// from: Scryfall's image host, for a card a report names
-/// (`docs/legal.md` §3, #270). The admin's browser fetches it straight from
-/// there; this service never does, so it neither proxies nor republishes a
-/// card image. It is an image source only: `connect-src` stays `'self'`,
-/// so the page cannot call Scryfall's API.
+/// (`docs/legal/images.md` §3, #270). The admin's browser fetches it
+/// straight from there; this service never does, so it neither proxies nor
+/// republishes a card image. It is an image source only: `connect-src`
+/// stays `'self'`, so the page cannot call Scryfall's API.
 pub const SCRYFALL_IMAGES: &str = "https://cards.scryfall.io";
 
 /// The service's content security policy: its own origin for everything,

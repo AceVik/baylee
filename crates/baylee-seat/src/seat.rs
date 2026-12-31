@@ -502,8 +502,8 @@ impl SeatCore {
 
     /// The seat that tells the table `mind` answers it (`v1::SeatMind`),
     /// for the game's record: once on every socket, before it says it is
-    /// ready and so before its first answer (`docs/protocol.md` §"Who
-    /// answers a seat, as it says").
+    /// ready and so before its first answer (`docs/protocol/seats.md`
+    /// §"Who answers a seat, as it says").
     #[must_use]
     pub fn with_mind(mut self, mind: v1::SeatMind) -> Self {
         self.mind = Some(mind);
@@ -1475,7 +1475,7 @@ impl SeatCore {
     /// `None` in a release build, and when the mind said nothing.
     ///
     /// The AI log is a debugging and sparring tool, open to the whole table
-    /// and only in debug builds (`docs/protocol.md` §"An AI seat's
+    /// and only in debug builds (`docs/protocol/seats.md` §"An AI seat's
     /// reasoning"): a model's reasoning reads its whole view out loud, its
     /// hand included, so a release bridge never sends it, and a release
     /// engine drops one from a debug bridge. Each one counts against the

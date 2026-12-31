@@ -266,7 +266,7 @@ fn another_seat_s_reveal_reaches_the_table_as_it_happens_and_never_again() {
     assert_eq!(table.duel().log.len(), 4, "the missed line is in the log");
 }
 
-/// The AI log rides the same loop (`docs/protocol.md` §"An AI seat's
+/// The AI log rides the same loop (`docs/protocol/seats.md` §"An AI seat's
 /// reasoning"): in a debug build what an AI seat's mind said is queued for
 /// its panel, and its door stands from then on.
 #[cfg(debug_assertions)]

@@ -1,6 +1,6 @@
 //! What a row leaves each card's plate ([`LanePacking::plate_room`]), and
 //! the guard it is for: no plate, and no plate's shadow, lies on the print
-//! of a card drawn under it (`docs/legal.md` §3).
+//! of a card drawn under it (`docs/legal/images.md` §3).
 //!
 //! The row's own frame: `x` along the row from the lane's centre, `y` down
 //! the table towards the seat from the row's middle line, in table units. A

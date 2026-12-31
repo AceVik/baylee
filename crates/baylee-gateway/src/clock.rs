@@ -120,7 +120,7 @@ pub const PRESETS: &[Preset] = &[
 /// a whole gateway, and a room may still name its own
 /// (`reconnect_window_secs`). A seat with no other player left at the table
 /// is not waited for on any clock: the game pauses
-/// (`docs/protocol.md` §"Leaving, and losing the connection").
+/// (`docs/protocol/seat-socket.md` §"Leaving, and losing the connection").
 pub const DEFAULT_RECONNECT_SECS: u32 = 180;
 
 /// `BAYLEE_RECONNECT_SECS`, read at start: unset is

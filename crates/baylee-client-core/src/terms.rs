@@ -6,8 +6,8 @@
 //! the current version, for a guest coming back with a kept session, who
 //! never signs in). The client then shows the text in a sheet, enables
 //! *Accept and continue* only once the end has been reached, and posts the
-//! version it showed (`POST /account/terms`). `docs/protocol.md` §"Terms of
-//! use (WG-1)" is the wire.
+//! version it showed (`POST /account/terms`). `docs/protocol/accounts.md`
+//! §"Terms of use" is the wire.
 //!
 //! The text is asked for in the interface's language (`GET /terms?lang=`),
 //! and asked again when the player switches language while the sheet is up.

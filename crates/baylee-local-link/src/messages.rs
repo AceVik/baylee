@@ -25,7 +25,7 @@ pub enum HostMessage {
         Option<LogTail>,
     ),
     /// A choice addressed to this seat, and what it is about when the host
-    /// says so (`docs/protocol.md` §"What a question is about").
+    /// says so (`docs/protocol/decisions.md` §"What a question is about").
     Choice(Box<Pending>, Option<Box<DecisionNote>>),
     /// Something went wrong; the string is safe to show a player.
     Failed(String),
@@ -35,8 +35,8 @@ pub enum HostMessage {
     /// in the same game.
     Curtain,
     /// What an AI seat's mind said beside an answer: a debug engine sends it
-    /// to every other seat, a release engine to none (`docs/protocol.md`
-    /// §"An AI seat's reasoning").
+    /// to every other seat, a release engine to none
+    /// (`docs/protocol/seats.md` §"An AI seat's reasoning").
     AiLog(#[serde(with = "encoded_ai_log")] baylee_protocol::v1::AiLog),
     /// How many watch this table (`docs/protocol.md` §"Spectators").
     Spectators(u32),

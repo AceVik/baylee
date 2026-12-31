@@ -1,6 +1,6 @@
-//! Several decks for an AI's chair (`docs/protocol.md` §"Several decks for an
-//! AI's chair"): the host names a set, the table reads its names, and the
-//! start draws one of it.
+//! Several decks for an AI's chair (`docs/protocol/chairs.md` §"Several decks
+//! for an AI's chair"): the host names a set, the table reads its names, and
+//! the start draws one of it.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

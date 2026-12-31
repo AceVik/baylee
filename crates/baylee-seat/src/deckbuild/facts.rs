@@ -1,7 +1,7 @@
 //! The host's word on legality beyond the rules, kept beside an AI's decks:
 //! the catalog's table (`GET /pool/facts`, `docs/protocol.md` §"Pool facts")
-//! and the cards its operator blocked (`GET /cards/blocked`, §"Blocked
-//! cards").
+//! and the cards its operator blocked (`GET /cards/blocked`,
+//! `docs/protocol/orders.md` §"Blocked cards").
 //!
 //! A ranked host admits a deck only when its catalog has a verdict for
 //! every card (`baylee_cards::ranked::admit`), so a deck is checked here

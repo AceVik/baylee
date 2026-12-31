@@ -5,8 +5,9 @@ use crate::i18n::Phrase;
 use serde::{Deserialize, Serialize};
 
 /// How many pictures come down at once. Scryfall's image hosts have no rate
-/// limit (`docs/legal.md` §3), so this is courtesy and the player's bandwidth
-/// and no rate: within it a request starts as soon as the last one is done.
+/// limit (`docs/legal/images.md` §3), so this is courtesy and the player's
+/// bandwidth and no rate: within it a request starts as soon as the last one
+/// is done.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Pace {

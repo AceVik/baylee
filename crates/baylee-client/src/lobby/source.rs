@@ -98,7 +98,7 @@ pub(crate) const CHANGELOG_URL: &str = "https://github.com/AceVik/baylee/release
 pub(crate) const FAN_CONTENT_POLICY_URL: &str =
     "https://company.wizards.com/en/legal/fancontentpolicy";
 
-/// Scryfall's home page (`NOTICE`, `docs/legal.md` §3).
+/// Scryfall's home page (`NOTICE`, `docs/legal/images.md` §3).
 pub(crate) const SCRYFALL_URL: &str = baylee_client_core::images::SCRYFALL_SITE;
 
 /// Closed set of verified external HTTPS reference links opened from the front

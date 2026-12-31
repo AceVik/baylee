@@ -1,6 +1,6 @@
-//! The admin console's routes (`docs/protocol.md` §"The admin console"):
-//! how busy this gateway is, in aggregate numbers, who is on it, and what an
-//! admin may change.
+//! The admin console's routes (`docs/protocol/administration.md` §"The admin
+//! console"): how busy this gateway is, in aggregate numbers, who is on it,
+//! and what an admin may change.
 //!
 //! They are served on a listener of their own and nowhere else: never on
 //! the public port, which the reverse proxy forwards from the internet, and

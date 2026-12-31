@@ -220,7 +220,7 @@ fn name_cards(cards: &mut [PoolCard], names: &[baylee_catalog::LocalName], lang:
 /// prints in `flavor_names`, one another card prints as well in
 /// `shared_flavor_names`.
 ///
-/// Both are a way in and never a way the card is shown (`docs/protocol.md`
+/// Both are a way in and never a way the card is shown (`docs/protocol/lobby.md`
 /// §"From an account to a seat"): the row keeps its name and its picture. The catalog has
 /// already left out every flavor name that spells a real card's name, so
 /// nothing here can take a name away from the card that owns it; the

@@ -39,8 +39,8 @@ use tokio::time::{Instant, sleep_until, timeout_at};
 /// that has said nothing for 50 (a pong counts). The socket watches its
 /// session: the moment it is signed out, revoked or banned, it lapses, or the
 /// account is deleted, the socket closes with a refusal (close code 4000,
-/// `docs/protocol.md` §"Refusals"). Baylee Central being away ends nothing.
-/// An open lobby socket counts its account as online
+/// `docs/protocol/connecting.md` §"Refusals"). Baylee Central being away ends
+/// nothing. An open lobby socket counts its account as online
 /// (`GET /lobby/stats`) and keeps its waiting-room chairs. A frame over 1 KiB
 /// ends the connection. More than 512 frames at once, or 240 a second after
 /// that, close it with 1008 and `too many frames`, and its bytes are read at

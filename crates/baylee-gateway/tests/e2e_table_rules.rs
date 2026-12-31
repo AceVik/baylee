@@ -1,6 +1,7 @@
-//! End-to-end tests for what a host lets a table admit (`docs/protocol.md`
-//! §"Ban lists"): several formats, a list for one of them or for all, bans
-//! that must be kept or only warn, and what a client before 0.5.0 reads of it.
+//! End-to-end tests for what a host lets a table admit
+//! (`docs/protocol/bans.md` §"Ban lists"): several formats, a list for one of
+//! them or for all, bans that must be kept or only warn, and what a client
+//! before 0.5.0 reads of it.
 //!
 //! How a deck finds its format and its bans is the gateway's own unit tests
 //! (`lobby/rules/tests.rs`); what only this can see is that every door, the

@@ -1,10 +1,10 @@
 //! Mana symbols as glyphs of the `mana` font.
 //!
 //! This is the only door the client draws a mana symbol through, and
-//! `docs/legal.md` §2a is why there is exactly one: the font is OFL 1.1 and
-//! the symbols it draws are Wizards' trademarks, some of which — the
-//! planeswalker symbol, the guild and clan watermarks — that policy names as
-//! off limits outright. A glyph constant therefore lives here and nowhere
+//! `docs/legal/symbols.md` §2a is why there is exactly one: the font is
+//! OFL 1.1 and the symbols it draws are Wizards' trademarks, some of which —
+//! the planeswalker symbol, the guild and clan watermarks — that policy names
+//! as off limits outright. A glyph constant therefore lives here and nowhere
 //! else, so the set in use can be read off one page.
 //! It answers only *which glyph on which disc*, and
 //! nothing about how either is painted, so the whole table is testable without
@@ -69,7 +69,7 @@ mod glyph {
     pub const ENERGY: char = '\u{e907}';
     /// `{CHAOS}`, the planar die's chaos face: the swirl. Identified the
     /// same way. The planeswalker mark at `\u{e623}` is the one glyph of this
-    /// block `docs/legal.md` §2a forbids, and no door here names it.
+    /// block `docs/legal/symbols.md` §2a forbids, and no door here names it.
     pub const CHAOS: char = '\u{e61d}';
     /// The largest generic cost the font spells with one glyph.
     pub const LARGEST_GENERIC: u32 = 20;
@@ -313,8 +313,8 @@ impl Loyalty {
 ///
 /// This is the **fourth door** a Mana glyph enters the client through, beside
 /// [`glyph`], [`crate::cardrail::MARK_GLYPHS`] and [`crate::cardcrest::GLYPHS`],
-/// and it is a door for the reason `docs/legal.md` §2a gives: the font is
-/// open-licensed and the symbols on it are Wizards', so the set in use has to
+/// and it is a door for the reason `docs/legal/symbols.md` §2a gives: the font
+/// is open-licensed and the symbols on it are Wizards', so the set in use has to
 /// be readable off one page.
 ///
 /// **Held against the policy on 18.09.2026**, by reading the page rather than
@@ -1082,8 +1082,8 @@ mod tests {
     /// is asked where the file is; what can be asked here is that the three
     /// are three, that each is in the private-use block the Mana font maps,
     /// and that none of them is `E623` — the planeswalker symbol, which the
-    /// font draws, which `docs/legal.md` §2a names as off limits, and which
-    /// sits four codepoints from the badges that are not.
+    /// font draws, which `docs/legal/symbols.md` §2a names as off limits, and
+    /// which sits four codepoints from the badges that are not.
     #[test]
     fn each_tick_wears_its_own_badge_and_none_wears_the_walkers_mark() {
         let all = [Tick::Up, Tick::Down, Tick::Flat];

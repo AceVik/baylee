@@ -1,6 +1,6 @@
 //! Blocked cards: a card the operator has taken out of play on this
 //! gateway, for good or until a moment, with a reason (owner, 12.10.2026;
-//! `docs/protocol.md` §"Blocked cards").
+//! `docs/protocol/orders.md` §"Blocked cards").
 //!
 //! `card_block` is one row per block the admin console made. `card_index`
 //! is the card's `CardIndex` (the append-only ledger's number, which never

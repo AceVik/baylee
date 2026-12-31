@@ -1,6 +1,6 @@
 //! What a table holds a deck to, in the words both ends read: which formats
 //! its host admits, which bans stand for each, and whether they must be kept
-//! or only warn (`docs/protocol.md` §"Ban lists").
+//! or only warn (`docs/protocol/bans.md` §"Ban lists").
 //!
 //! [`RulesPick`] is what a host sends and [`TableTerms`] what everyone who
 //! sees the table reads. They are two shapes because a list travels as its id

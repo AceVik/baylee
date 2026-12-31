@@ -1,5 +1,5 @@
 //! A host's chair for a seat bridge: a language model at its table
-//! (`docs/protocol.md` §"A host's chair for a seat bridge").
+//! (`docs/protocol/chairs.md` §"A host's chair for a seat bridge").
 //!
 //! A seat bridge (`baylee-seat join`) used to sit down as a guest, so a
 //! gateway that takes no guests (auth mode `central`) or one whose guest cap

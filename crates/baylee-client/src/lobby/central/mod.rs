@@ -737,9 +737,10 @@ fn post_terms_required(mailbox: &Mailbox, epoch: u64) {
     }
 }
 
-/// Why an admission failed: what the gateway said (`docs/protocol.md`
-/// §"Refusals"), or as far as the status alone says, where a bare `403` is a
-/// gateway that takes no Central account.
+/// Why an admission failed: what the gateway said
+/// (`docs/protocol/connecting.md` §"Refusals"), or as far as the status
+/// alone says, where a bare `403` is a gateway that takes no Central
+/// account.
 fn refusal(lang: Lang, turned: baylee_account::Turned) -> String {
     if let Some(said) = baylee_protocol::refusal::Refusal::read(&turned.said) {
         return baylee_client_core::refusal::say(&said, lang);

@@ -1203,7 +1203,8 @@ pub struct Duel {
     pub ai_log_open: bool,
     /// Whether an AI seat's mind has said anything this game: the AI log's
     /// door stands in the tray only from then on. Never in a release build,
-    /// which has no AI log (`docs/protocol.md` §"An AI seat's reasoning").
+    /// which has no AI log (`docs/protocol/seats.md` §"An AI seat's
+    /// reasoning").
     pub ai_log_heard: bool,
     /// Whether this client only watches the table (`docs/protocol.md`
     /// §"Spectators"), as its host says.
@@ -1588,7 +1589,7 @@ fn poll_host(
                     reports.write(DuelReport::Finished);
                 }
             }
-            // Debug builds only (`docs/protocol.md` §"An AI seat's
+            // Debug builds only (`docs/protocol/seats.md` §"An AI seat's
             // reasoning"): a release engine sends none, and one that came
             // anyway is not queued, so a release client's door never stands.
             HostMessage::AiLog(ai_log) => {

@@ -1,9 +1,9 @@
 //! What a room holds a deck to, on the screen: its line in the rules, and the
 //! list for those at the table. The host's choice is `table_rules`.
 //!
-//! The gateway decides who may see what (`docs/protocol.md` §"Ban lists"): an
-//! own list has no name to someone not at the table, and a running game
-//! shows the version it froze.
+//! The gateway decides who may see what (`docs/protocol/bans.md` §"Ban
+//! lists"): an own list has no name to someone not at the table, and a
+//! running game shows the version it froze.
 
 #[allow(clippy::wildcard_imports)] // the room's own vocabulary
 use super::*;

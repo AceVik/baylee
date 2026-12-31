@@ -1,5 +1,5 @@
 //! The hidden cards of a game an administrator follows unseen
-//! (`docs/protocol.md` §"What the administrator sees").
+//! (`docs/protocol/watching.md` §"What the administrator sees").
 //!
 //! They come on the followed table's own socket in an envelope of their own,
 //! and only a host made by [`NetworkHost::followed`](super::NetworkHost::followed)

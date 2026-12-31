@@ -17,9 +17,9 @@
 //! look. **A new shell is a look there and an arm in `shell_ui.wesl`**, and
 //! the preview asks nothing else.
 //!
-//! **Nothing but the wave lies on the print** (`docs/legal.md` §3): from
-//! straight over the card a point's ray meets the face right under it, so
-//! the mask is the card's own outline, and every colour the shader returns
+//! **Nothing but the wave lies on the print** (`docs/legal/images.md` §3):
+//! from straight over the card a point's ray meets the face right under it,
+//! so the mask is the card's own outline, and every colour the shader returns
 //! but the wave's carries it (`every_colour_but_the_waves_carries_the_mask`).
 
 use baylee_client_core::cardrail::CARD_TALL;

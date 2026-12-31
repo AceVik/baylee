@@ -1,5 +1,5 @@
 //! A registered gateway's terms of use over real Central, gateway and
-//! PostgreSQL (`docs/protocol.md` §"Terms of use (WG-1)"): the gateway
+//! PostgreSQL (`docs/protocol/accounts.md` §"Terms of use"): the gateway
 //! publishes its default terms to Central, refuses a Central-bound session
 //! whose account has not accepted them, lets it go on once it accepted them
 //! at Central, and asks again after an admin published a new version.

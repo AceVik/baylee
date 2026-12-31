@@ -1,7 +1,7 @@
-//! Several decks for one chair (`docs/protocol.md` §"Several decks for an
-//! AI's chair") out of a private library: the shared shelf's go by id, the
-//! account's own are read on Central's worker and lent to the table, all in
-//! one request.
+//! Several decks for one chair (`docs/protocol/chairs.md` §"Several decks
+//! for an AI's chair") out of a private library: the shared shelf's go by
+//! id, the account's own are read on Central's worker and lent to the
+//! table, all in one request.
 use super::{build_with_deck, fail, fetch, play_fields, worn};
 use crate::lobby::{LobbyState, Mailbox, Phrase, Reply};
 use baylee_client_core::lobby::LobbyRequest;

@@ -1,7 +1,7 @@
 // The gateway's terms of use (nutzungsbedingungen.html). It asks the gateway
 // that serves this page for the terms in force, in the page's language
-// (GET /terms?lang=, same origin; docs/protocol.md §"Terms of use (WG-1)"),
-// and draws them with the Markdown subset the client draws
+// (GET /terms?lang=, same origin; docs/protocol/accounts.md §"Terms of
+// use"), and draws them with the Markdown subset the client draws
 // (crates/baylee-client-core/src/terms.rs): `#`/`##` headings, paragraphs,
 // **bold**, *italic*/_italic_, `-`/`*`/`+` and `1.` lists, `---` rules,
 // links as [text](url) and <url>, and here also a bare https:// address.

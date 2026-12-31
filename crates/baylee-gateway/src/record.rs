@@ -62,7 +62,8 @@ enum Entry {
     Challenge(central_api::challenges::Completion, oneshot::Sender<()>),
 }
 
-/// How a game ended, for the replay list (`docs/protocol.md` §"Replays").
+/// How a game ended, for the replay list (`docs/protocol/replays.md`
+/// §"Replays").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ending {
     /// Ordered human-seat evidence for a validated Adventure encounter only.

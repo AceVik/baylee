@@ -1,5 +1,5 @@
 //! Friends, presence and end-to-end encrypted chat (beta.8,
-//! `docs/protocol.md` §"Friends and chat (beta.8)").
+//! `docs/protocol/social.md` §"Friends and chat").
 //!
 //! The gateway carries sealed messages it cannot open: it checks shapes,
 //! sizes, membership and that a send wraps the message key for exactly the

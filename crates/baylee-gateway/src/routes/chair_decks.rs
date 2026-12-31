@@ -1,6 +1,7 @@
 //! The decks an AI's chair draws one of at the start: what the host names,
-//! and what the table may read of it (`docs/protocol.md` §"Several decks for
-//! an AI's chair"). The draw itself is `try_start`'s (`lobby/pool.rs`).
+//! and what the table may read of it (`docs/protocol/chairs.md` §"Several
+//! decks for an AI's chair"). The draw itself is `try_start`'s
+//! (`lobby/pool.rs`).
 //!
 //! Its own two routes rather than a field of `POST …/seats/{seat}` and one of
 //! the listing: a gateway without them answers `404` with no body, which is

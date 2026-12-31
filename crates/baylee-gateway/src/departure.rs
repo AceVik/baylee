@@ -1,5 +1,5 @@
-//! A player whose client went away (`docs/protocol.md` §"Leaving, and
-//! losing the connection").
+//! A player whose client went away (`docs/protocol/seat-socket.md`
+//! §"Leaving, and losing the connection").
 //!
 //! A waiting room has no engine to hold a chair, so the gateway does: when
 //! an account's last socket closes ([`crate::presence`]) a departure is

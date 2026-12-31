@@ -1347,8 +1347,8 @@ impl Lobby {
     /// `POST …/leave` would: the chair is emptied, a seat bridge it seated
     /// goes with it, and a room it hosted passes to whoever has been there
     /// longest or closes when nobody is left. A running game is not touched:
-    /// its chair is the engine's to hold (`docs/protocol.md` §"Leaving, and
-    /// losing the connection").
+    /// its chair is the engine's to hold (`docs/protocol/seat-socket.md`
+    /// §"Leaving, and losing the connection").
     ///
     /// Returns the ids of the rooms it stood up from.
     pub fn leave_waiting_rooms(&mut self, account_id: &str, now: u64) -> Vec<String> {

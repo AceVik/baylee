@@ -218,9 +218,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// was never theirs to choose. A Seam Rip with nothing of the opponent's
     /// to exile had its trigger offered for ordering beside an Eerie trigger
     /// and then vanish (BUGS.md #27, 07.12.2026). From rules revision 1
-    /// only, so a game recorded before it asks what it asked (docs/protocol.md
-    /// §"Rules revision"). Returns whether any went, so the caller reads the
-    /// queue's front again.
+    /// only, so a game recorded before it asks what it asked
+    /// (docs/protocol/rules-revision.md §"Rules revision"). Returns whether
+    /// any went, so the caller reads the queue's front again.
     pub(super) fn drop_triggers_without_target(&mut self) -> bool {
         // COMPAT(rules_revision 1): below it, a trigger without a legal target
         // is still offered for ordering.

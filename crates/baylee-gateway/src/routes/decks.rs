@@ -240,8 +240,8 @@ fn blocked_in(state: &Shared, deck: &Deck, now: time::OffsetDateTime) -> Vec<Blo
 
 /// `GET /cards/blocked`: every card blocked on this gateway now, for a
 /// signed-in session, as `{"blocked": [{"index", "name", "reason",
-/// "until"}]}` (`docs/protocol.md` §"Blocked cards"). The deck builder marks
-/// them; a local game ignores them.
+/// "until"}]}` (`docs/protocol/orders.md` §"Blocked cards"). The deck
+/// builder marks them; a local game ignores them.
 ///
 /// @route GET /cards/blocked
 /// @scope public

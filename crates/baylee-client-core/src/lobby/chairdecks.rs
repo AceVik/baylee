@@ -1,6 +1,6 @@
-//! The decks an AI's chair draws one of at the start (`docs/protocol.md`
-//! §"Several decks for an AI's chair"): what the table may read of them,
-//! and what the host sends.
+//! The decks an AI's chair draws one of at the start
+//! (`docs/protocol/chairs.md` §"Several decks for an AI's chair"): what
+//! the table may read of them, and what the host sends.
 //!
 //! The listing shows a set as one line of names. Which decks those are is a
 //! question of its own, asked once the line changes, and a gateway that does

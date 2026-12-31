@@ -1,5 +1,5 @@
 //! A reported chat message, and what the gateway keeps of chat in its
-//! log and its database (`docs/protocol.md` §"Friends and chat (beta.8)",
+//! log and its database (`docs/protocol/social.md` §"Friends and chat",
 //! §4.7). A recipient reveals one message to the feedback service through
 //! the gateway, which checks that the sending device signed it and that the
 //! revealed key opens it to the revealed body; a report that fails the check

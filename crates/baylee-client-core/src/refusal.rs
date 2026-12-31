@@ -1,5 +1,5 @@
-//! A server's refusal in this client's own words (`docs/protocol.md`
-//! §"Refusals").
+//! A server's refusal in this client's own words
+//! (`docs/protocol/connecting.md` §"Refusals").
 //!
 //! A server may be hostile, so it chooses a reason and never a sentence: a
 //! known reason reads as this client's text, and the only action offered is
@@ -57,7 +57,7 @@ pub fn say(refusal: &Refusal, lang: Lang) -> String {
 /// sentence this client knows is its own, in the player's language. Any other
 /// is a server's words, whoever wrote them: quoted as that server's, as one
 /// line, after this client's own sentence, and never as if it were this
-/// client speaking (`docs/protocol.md` §"Refusals").
+/// client speaking (`docs/protocol/connecting.md` §"Refusals").
 #[must_use]
 pub fn say_sentence(sentence: &str, lang: Lang) -> String {
     if let Some(known) = crate::i18n::known_server_message(lang, sentence) {

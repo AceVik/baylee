@@ -161,12 +161,12 @@ pub const MARK_ORDER: [KeywordBadge; 15] = [
 /// compiler can see it.
 ///
 /// This table, `manapip::glyph` and [`crate::cardcrest::GLYPHS`] are the only
-/// three doors a Mana glyph enters this client through, and `docs/legal.md`
-/// §2a is why there is one per purpose: the font is open-licensed, the
-/// symbols on it are Wizards' marks, and some of what the font draws — the
-/// planeswalker symbol, the guild and clan watermarks — that policy names as
-/// off limits outright. A set that can be read off one page is a set somebody
-/// can audit.
+/// three doors a Mana glyph enters this client through, and
+/// `docs/legal/symbols.md` §2a is why there is one per purpose: the font is
+/// open-licensed, the symbols on it are Wizards' marks, and some of what the
+/// font draws — the planeswalker symbol, the guild and clan watermarks — that
+/// policy names as off limits outright. A set that can be read off one page
+/// is a set somebody can audit.
 pub const MARK_GLYPHS: [char; MARK_ORDER.len()] = [
     '\u{e952}', // flying
     '\u{e950}', // first strike

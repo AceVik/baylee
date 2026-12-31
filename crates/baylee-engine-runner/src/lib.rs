@@ -156,9 +156,9 @@ pub struct EngineRunner<
     /// never on a clock (`docs/protocol.md` §"Spectators").
     spectators: u32,
     /// How many sockets watch that nobody at the table is told of
-    /// (`docs/protocol.md` §"Watching as an administrator"). They get the
-    /// public table; what [`Self::administrators_frames`] adds goes to those of
-    /// them who asked for it.
+    /// (`docs/protocol/watching.md` §"Watching as an administrator"). They get
+    /// the public table; what [`Self::administrators_frames`] adds goes to
+    /// those of them who asked for it.
     unseen: u32,
     /// What those of them were told who asked for everything, and since when
     /// each seat has been waited for.

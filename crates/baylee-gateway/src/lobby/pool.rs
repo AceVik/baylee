@@ -1,5 +1,6 @@
-//! Several decks for one chair (`docs/protocol.md` §"Several decks for an
-//! AI's chair"): the host names a set, and the start draws one of it.
+//! Several decks for one chair (`docs/protocol/chairs.md` §"Several decks
+//! for an AI's chair"): the host names a set, and the start draws one of
+//! it.
 //!
 //! While the room waits, a chair with a set has no deck, and
 //! [`LobbySeat::deck_name`] is the set's names; whoever reads the table then

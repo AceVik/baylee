@@ -254,9 +254,9 @@ pub struct TokenDef {
     ///
     /// It is rules data only in the sense that the rest of this struct is —
     /// the engine never reads it, and the picture is fetched at run time from
-    /// a third party like every other card image (`docs/legal.md` §3). Empty
-    /// means "no picture chosen", and a client draws the face instead rather
-    /// than issuing a request that cannot succeed.
+    /// a third party like every other card image (`docs/legal/images.md` §3).
+    /// Empty means "no picture chosen", and a client draws the face instead
+    /// rather than issuing a request that cannot succeed.
     pub scryfall_id: &'static str,
     /// Optional back face of a double-faced token (CR 111.10i, CR 701.53b,
     /// CR 701.27a, CR 712.7: Incubator // Phyrexian). `None` for single-faced

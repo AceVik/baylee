@@ -455,10 +455,11 @@ fn three_at_the_table() -> EngineRunner {
 }
 
 /// In a debug build the AI log is open to the table (the owner's
-/// decision, `docs/protocol.md` §"An AI seat's reasoning"): a seat's
-/// reasoning reaches every other attached seat, the other side and a
-/// teammate not shown the hand included, never back to the sender, and
-/// it names the seat that really sent it, whatever the sender wrote.
+/// decision, `docs/protocol/seats.md` §"An AI seat's reasoning"): a
+/// seat's reasoning reaches every other attached seat, the other side
+/// and a teammate not shown the hand included, never back to the
+/// sender, and it names the seat that really sent it, whatever the
+/// sender wrote.
 #[cfg(debug_assertions)]
 #[test]
 fn in_a_debug_build_a_seats_reasoning_reaches_every_other_seat_in_its_name() {

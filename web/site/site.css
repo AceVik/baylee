@@ -564,7 +564,7 @@ h1 .glow {
 .shots li:hover { transform: translateY(-5px); box-shadow: var(--shadow-lift); }
 .shot-link { display: block; position: relative; overflow: hidden; border-radius: 18px 18px 0 0; cursor: zoom-in; }
 /* The recordings show card images (Scryfall, © Wizards of the Coast): shown
-   whole, never filtered, zoomed past the frame or covered (docs/legal.md §3). */
+   whole, never filtered, zoomed past the frame or covered (docs/legal/images.md §3). */
 .shot-link img { aspect-ratio: 1200 / 703; object-fit: contain; width: 100%; }
 .shots figcaption { padding: 0.8rem 1rem 1rem; font-family: var(--sans); font-size: 0.92rem; color: var(--ink-soft); line-height: 1.45; }
 @media (max-width: 1000px) { .shots { grid-template-columns: repeat(2, 1fr); } }
@@ -855,7 +855,7 @@ html[data-js] .set:not(.shown) .pbar > span, html[data-js] .sets-overall:not(.sh
 .cgrid[data-filter="never"] .ctile:not([data-group="never"]) { display: none; }
 /* A card's picture is shown as Scryfall serves it: whole (contain), never
    blurred, dimmed, faded, desaturated or tinted, whatever its status, which
-   only the badge under it says (docs/legal.md §3; Scryfall's guidelines).
+   only the badge under it says (docs/legal/images.md §3; Scryfall's guidelines).
    No filter, opacity or blend on .ctile-pic, .cp-pic or their images:
    baylee-tools site checks holds this. */
 .ctile { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; border-radius: 8px; animation: tile-in 480ms var(--ease) backwards; }

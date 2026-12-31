@@ -1,5 +1,5 @@
 //! Why a gateway or Baylee Central refused, in a form a client understands
-//! (`docs/protocol.md` §"Refusals").
+//! (`docs/protocol/connecting.md` §"Refusals").
 //!
 //! A client says a known [`Reason`] in its own words and offers its own
 //! action. Everything here comes from a server that may be hostile, so what

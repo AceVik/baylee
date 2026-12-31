@@ -1,5 +1,6 @@
-//! Replays (beta.8, `docs/protocol.md` §"Replays"): what the list of a
-//! player's games shows, kept beside the record it was played from.
+//! Replays (beta.8, `docs/protocol/replays.md` §"Replays"): what the
+//! list of a player's games shows, kept beside the record it was played
+//! from.
 //!
 //! Number 18 follows social's 17; a lane that lands another 18 first
 //! renumbers this one. Nothing in it depends on another lane's.

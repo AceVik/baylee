@@ -1,6 +1,7 @@
 //! What the client holds for an administrator who follows a game unseen
-//! (`docs/protocol.md` §"What the administrator sees"): the hidden cards, the
-//! switch back to what a spectator sees, and where the hands stand.
+//! (`docs/protocol/watching.md` §"What the administrator sees"): the hidden
+//! cards, the switch back to what a spectator sees, and where the hands
+//! stand.
 //!
 //! Nothing here is put into the [`PlayerView`](baylee_view::PlayerView) the
 //! table is drawn from. Whatever draws a hidden card asks [`Administrator`]

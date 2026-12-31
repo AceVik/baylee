@@ -1,6 +1,7 @@
-//! What the admin console reads beyond counts (`docs/protocol.md` §"The
-//! admin console"): the accounts, one account with its decks and games, the
-//! handles of accounts the lobby holds, and the days of the last month.
+//! What the admin console reads beyond counts
+//! (`docs/protocol/administration.md` §"The admin console"): the accounts,
+//! one account with its decks and games, the handles of accounts the lobby
+//! holds, and the days of the last month.
 //!
 //! The owner asked to see who plays (09.10.2026), so unlike [`crate::stats`]
 //! these answer rows that name accounts. They still answer nothing secret

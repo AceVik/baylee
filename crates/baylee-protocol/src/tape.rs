@@ -1,5 +1,5 @@
 //! A replay's tape: the frames one perspective of a game is sent, as gzip
-//! JSON Lines (`docs/protocol.md` §"Replays").
+//! JSON Lines (`docs/protocol/replays.md` §"Replays").
 //!
 //! The engine-server writes one for a hosted game the gateway asks it to
 //! project, the client writes one in memory for a game it hosted against the
@@ -126,7 +126,7 @@ pub struct Header {
     /// Whether the drawn seat's own hidden cards are in the views (its hand,
     /// what it looked at, its face-down cards). `false`: the public table
     /// drawn from that seat, because it did not share them
-    /// (`docs/protocol.md` §"Replays"). Absent reads `true`.
+    /// (`docs/protocol/replays.md` §"Replays"). Absent reads `true`.
     #[serde(default = "shown", skip_serializing_if = "is_shown")]
     pub own: bool,
     /// The other seats whose hands are shown beside the drawn seat's (as

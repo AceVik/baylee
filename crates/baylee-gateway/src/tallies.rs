@@ -1,5 +1,6 @@
 //! Adds up the finished games, one after the other, for the administration's
-//! sums (`docs/protocol.md` §"More of the administration from the client").
+//! sums (`docs/protocol/orders.md` §"More of the administration from the
+//! client").
 //!
 //! A game's record is read once, in the background and never while somebody
 //! waits for an answer: who sat at each chair, how its connection held, which

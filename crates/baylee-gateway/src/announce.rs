@@ -1,5 +1,5 @@
 //! What the administration tells players without a game's help
-//! (`docs/protocol.md` §"What the administration tells players"):
+//! (`docs/protocol/orders.md` §"What the administration tells players"):
 //! announcements to everybody on this gateway, and lines to one table. Both
 //! are in the lobby's listing, which every client holds a socket for, at a
 //! table as well as in the lobby.

@@ -35,13 +35,14 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             Some(v1::envelope::Msg::SeatReady(_)) => self.seat_ready(player),
             Some(v1::envelope::Msg::AiLog(ai_log)) => self.reasoning(player, ai_log),
             // What answers the seat, as its client says, for the record
-            // only (`docs/protocol.md` §"Who answers a seat, as it says").
-            // Not a move: no view, pump or clock, and taken before the
-            // curtain as after. A refused one is dropped without a word:
-            // an `Error` on a seat's socket reads as its answer refused,
-            // and the client sends only what passes the same check. Its
-            // text is never logged, and that it was refused is no warning:
-            // whoever sits there could have it written without end.
+            // only (`docs/protocol/seats.md` §"Who answers a seat, as it
+            // says"). Not a move: no view, pump or clock, and taken before
+            // the curtain as after. A refused one is dropped without a
+            // word: an `Error` on a seat's socket reads as its answer
+            // refused, and the client sends only what passes the same
+            // check. Its text is never logged, and that it was refused is
+            // no warning: whoever sits there could have it written without
+            // end.
             Some(v1::envelope::Msg::SeatMind(said)) => {
                 if let Some(session) = self.session.as_mut()
                     && let Err(why) = session.declare_mind(player, &said)
@@ -119,7 +120,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
 
     /// Forwards what a seat's mind said (`v1::AiLog`) to every other
     /// attached seat in a debug build, and drops it in a release build
-    /// (`docs/protocol.md` §"An AI seat's reasoning").
+    /// (`docs/protocol/seats.md` §"An AI seat's reasoning").
     ///
     /// The AI log is a debugging and sparring tool, open to the whole table
     /// by the owner's decision: a model's reasoning reads its whole view out

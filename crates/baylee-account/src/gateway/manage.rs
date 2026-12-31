@@ -1,5 +1,5 @@
 //! A gateway's administration, as its administrator's client asks for it
-//! (`docs/protocol.md` §"Administration from the client").
+//! (`docs/protocol/orders.md` §"Administration from the client").
 //!
 //! The bearer is one of its own, in memory alone and wiped on drop. It opens
 //! nothing but `/manage/…` and dies when the page that asked for it closes.

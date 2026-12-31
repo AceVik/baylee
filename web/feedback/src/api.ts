@@ -219,7 +219,8 @@ export interface Me {
   gateway_admin?: boolean;
 }
 
-/** How many since three moments (`docs/protocol.md` §"The admin console"). */
+/** How many since three moments (`docs/protocol/administration.md` §"The
+/** admin console"). */
 export interface Since {
   today_utc: number;
   last_7d: number;
@@ -698,7 +699,8 @@ export interface BlockOrder {
   until?: string;
 }
 
-/** Who may seat a hosted profile (docs/protocol.md §"Who may seat which model"). */
+/** Who may seat a hosted profile (docs/protocol/seats.md §"Who may seat which
+/** model"). */
 export const LLM_POLICIES = ["registered", "listed", "nobody"] as const;
 export type LlmPolicy = (typeof LLM_POLICIES)[number];
 
@@ -774,7 +776,7 @@ export interface LlmDefinition {
   canary?: boolean;
   /**
    * Other API profiles of the same seat agent, one id or a list in the order they take over
-   * (docs/protocol.md §"A fallback profile").
+   * (docs/protocol/seats.md §"A fallback profile").
    */
   fallback?: string | string[];
   profile: Record<string, unknown>;

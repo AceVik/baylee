@@ -16,8 +16,8 @@
 //! of this game's own pool. No printing ids, collector numbers, artists,
 //! languages or dates, because no feature reads them here and Scryfall's terms
 //! say "You may not simply repackage, republish, or proxy Scryfall data"
-//! (`docs/legal.md` §3). [`PoolFactsBody::sets`] names a set because the
-//! dialog offers sets by name.
+//! (`docs/legal/images.md` §3). [`PoolFactsBody::sets`] names a set because
+//! the dialog offers sets by name.
 //!
 //! # Why the wire is shaped this way
 //!

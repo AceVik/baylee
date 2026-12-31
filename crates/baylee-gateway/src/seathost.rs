@@ -668,8 +668,9 @@ pub(crate) struct HostedSeat {
 pub(crate) const NOT_OPEN: &str = "that hosted model is not open to your account";
 
 /// The session's standing with every profile that has a stored policy
-/// (`docs/protocol.md` §"Who may seat which model"); a guest's is empty,
-/// since a guest is admitted to none. Read before any lock is taken.
+/// (`docs/protocol/seats.md` §"Who may seat which model"); a guest's is
+/// empty, since a guest is admitted to none. Read before any lock is
+/// taken.
 async fn standing(
     state: &crate::AppState,
     session: &crate::store::Session,

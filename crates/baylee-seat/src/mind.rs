@@ -263,8 +263,8 @@ pub struct Answer {
     pub model_time: Duration,
     /// Anything the mind wants in the transcript beside the answer: a
     /// sentence of reasoning, a provider's usage. Never sent to the table,
-    /// but in a debug build's AI log (`v1::AiLog`, `docs/protocol.md`
-    /// §"An AI seat's reasoning").
+    /// but in a debug build's AI log (`v1::AiLog`,
+    /// `docs/protocol/seats.md` §"An AI seat's reasoning").
     pub note: Option<String>,
     /// The mind's reasoning or thinking process, if any; the AI log's too.
     pub thinking: Option<String>,

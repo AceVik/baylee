@@ -86,10 +86,10 @@ const TRANSPORT_LIMIT: usize = 64 * 1024;
 /// its bytes are read at 256 KiB a second at most, 2 MiB at once, and more has
 /// to wait; a binary frame closes it with 1003. It also closes with 1008 when
 /// the first frame is not a `hello` and when a frame is not one of the client's
-/// frames; with a refusal (close code 4000, `docs/protocol.md` §"Refusals") the
-/// moment the session is signed out, revoked or banned, or it lapses, which
-/// Baylee Central being away never is; with 1013 when the database cannot be
-/// read; with 4001
+/// frames; with a refusal (close code 4000, `docs/protocol/connecting.md`
+/// §"Refusals") the moment the session is signed out, revoked or banned, or it
+/// lapses, which Baylee Central being away never is; with 1013 when the
+/// database cannot be read; with 4001
 /// when another socket says `hello` for the same device; with 4002 when a
 /// guest's device is replaced; with 4003 when the device is removed; with 4004
 /// when chat is switched off; and

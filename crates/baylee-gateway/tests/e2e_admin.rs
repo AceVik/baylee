@@ -1,7 +1,7 @@
-//! End-to-end tests for the admin console's routes (`docs/protocol.md`
-//! §"The admin console"): a real gateway with `BAYLEE_ADMIN_TOKEN`, its
-//! console on a loopback port of its own, asked the way the feedback
-//! service asks it.
+//! End-to-end tests for the admin console's routes
+//! (`docs/protocol/administration.md` §"The admin console"): a real
+//! gateway with `BAYLEE_ADMIN_TOKEN`, its console on a loopback port of
+//! its own, asked the way the feedback service asks it.
 //!
 //! What they hold: the console is nowhere on the public port; a missing and
 //! a wrong token get one answer; anything a browser marks is refused before
@@ -372,7 +372,7 @@ fn first_metrics(c: &Console) -> (String, serde_json::Value) {
 /// the metrics answer on every platform (`/proc` fields `null` where there
 /// is none) and name nobody; the sets partition the corpus, in release
 /// order, and one set lists its cards with a Scryfall id the browser builds
-/// a picture's address from itself (`docs/legal.md` §3).
+/// a picture's address from itself (`docs/legal/images.md` §3).
 #[test]
 fn metrics_and_set_progress_have_the_shapes_the_console_reads() {
     let c = console("admin_metrics", &[]);
@@ -990,10 +990,10 @@ fn the_operators_auth_mode_locks_the_console() {
     assert_eq!(http(c.gw.port, "POST", "/auth/guest", None, "{}").0, 200);
 }
 
-/// The terms of use in the console (`docs/protocol.md` §"Terms of use
-/// (WG-1)"): the default terms until an admin publishes a version; a
-/// published version is in force at once, never changes, and is listed with
-/// who published it. Without Baylee Central nothing confirms it there.
+/// The terms of use in the console (`docs/protocol/accounts.md` §"Terms of
+/// use"): the default terms until an admin publishes a version; a published
+/// version is in force at once, never changes, and is listed with who
+/// published it. Without Baylee Central nothing confirms it there.
 #[test]
 fn the_console_publishes_terms_of_use() {
     let c = console("terms", &[("BAYLEE_TERMS_PATH", String::new())]);
