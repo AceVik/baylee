@@ -103,83 +103,66 @@ fn head(machine: Option<&Social>, item: &Item<What>, lang: Lang) -> (char, Color
     }
 }
 
-/// The card of one notice.
-pub(super) fn draw(
+mod face;
+pub(crate) use face::disc;
+pub(super) use face::{Card, draw, fold, patch, show_reply, tick};
+
+fn sentence(
     commands: &mut Commands,
     kit: Kit,
     machine: Option<&Social>,
     item: &Item<What>,
 ) -> Entity {
     let lang = kit.language;
-    let (icon, accent, title) = head(machine, item, lang);
-    let sentence = match &item.what {
-        What::Social(toast) => social(commands, kit, machine, toast),
+    if kit.m.on_a_phones_glass() {
+        let preview = match &item.what {
+            What::Social(toast) => {
+                let body = machine
+                    .filter(|m| m.prefs().toast_text)
+                    .and_then(|m| m.toast_line(toast, lang))
+                    .map(|(_, b)| b.text);
+                body.unwrap_or_else(|| {
+                    let args: Vec<_> = toast.args.iter().map(String::as_str).collect();
+                    toast.phrase.fill(lang, &args)
+                })
+            }
+            What::Table(news) => news.sentence(lang),
+            What::Ranked => Phrase::RankedOpponentWaiting.text(lang).into(),
+            What::OneHost => Phrase::RankedSingleHost.text(lang).into(),
+            What::Said(_, said) | What::Announced(_, said) | What::ToTheTable(said) => said.clone(),
+        }
+        .replace(['\n', '\r'], " ");
+        let text = words(commands, kit, &preview);
+        commands.entity(text).insert((
+            TextLayout::no_wrap(),
+            baylee_client_kit::elide::ElideText::new(preview),
+        ));
+        return text;
+    }
+    match &item.what {
+        What::Social(toast) => {
+            if let Some((_, body)) = machine
+                .filter(|m| m.prefs().toast_text)
+                .and_then(|m| m.toast_line(toast, lang))
+            {
+                let sentence = words(commands, kit, "");
+                commands.entity(sentence).insert(Pickable {
+                    should_block_lower: false,
+                    is_hoverable: true,
+                });
+                quote(commands, kit, sentence, &body);
+                sentence
+            } else {
+                social(commands, kit, machine, toast)
+            }
+        }
         What::Table(news) => words(commands, kit, &news.sentence(lang)),
         What::Ranked => words(commands, kit, Phrase::RankedOpponentWaiting.text(lang)),
         What::OneHost => words(commands, kit, Phrase::RankedSingleHost.text(lang)),
         What::Said(Tone::Note | Tone::Refusal, said)
         | What::Announced(_, said)
         | What::ToTheTable(said) => words(commands, kit, said),
-    };
-    let ceiling = match &item.what {
-        What::Said(..) | What::Announced(..) | What::ToTheTable(_) | What::OneHost => {
-            SAID_MAX_HEIGHT
-        }
-        _ => WORDS_MAX_HEIGHT,
-    };
-    let body = commands
-        .spawn(Node {
-            width: Val::Percent(100.0),
-            min_width: px_fixed(0.0),
-            max_height: kit.m.px(ceiling),
-            overflow: Overflow::clip(),
-            ..default()
-        })
-        .add_child(sentence)
-        .id();
-    match &item.about {
-        About::MyTable => {
-            commands
-                .entity(body)
-                .insert(Press::Header(HeaderPress::Return));
-        }
-        About::Answer | About::Trouble | About::Ranked | About::Administration { .. } => {
-            commands.entity(body).insert(Pickable::IGNORE);
-        }
-        _ => {
-            commands.entity(body).insert((
-                UiButton,
-                NoticePress::Open(item.id),
-                BackgroundColor(Color::NONE),
-            ));
-        }
     }
-    let actions = match &item.what {
-        What::Social(toast) if !toast.actions.is_empty() => {
-            Some(buttons(commands, kit, item.id, toast))
-        }
-        _ => None,
-    };
-    let card = notice_card(
-        commands,
-        kit,
-        &NoticeHead {
-            icon,
-            accent,
-            title: &title,
-            count: item.count,
-        },
-        body,
-        (UiButton, NoticePress::Close(item.id)),
-        actions,
-    );
-    if let (Some(machine), About::Chat(conv @ Conv::Dm { .. })) = (machine, &item.about)
-        && let Some(partner) = conv.partner(&machine.me().tag)
-    {
-        let person = machine.person(partner);
-        crate::social::card::link(commands, card, &person.handle, person.guest);
-    }
-    card
 }
 
 /// The Decks screen's Undo, which stands first with its action.
@@ -217,7 +200,7 @@ fn buttons(commands: &mut Commands, kit: Kit, id: u64, toast: &ChatToast) -> Ent
             ..default()
         })
         .id();
-    for (index, (button, _)) in toast.actions.iter().enumerate() {
+    for (index, (button, _)) in toast.actions.iter().take(2).enumerate() {
         let phrase = match button {
             ToastButton::Accept => ChatPhrase::Accept,
             ToastButton::Decline => ChatPhrase::Decline,
@@ -230,7 +213,7 @@ fn buttons(commands: &mut Commands, kit: Kit, id: u64, toast: &ChatToast) -> Ent
         } else {
             Heavy::Ghost
         };
-        let control = controls::button_compact(
+        let control = controls::button_compact_wide(
             commands,
             kit,
             None,
@@ -239,6 +222,14 @@ fn buttons(commands: &mut Commands, kit: Kit, id: u64, toast: &ChatToast) -> Ent
             Live::Yes,
             (UiButton, NoticePress::Button(id, index)),
         );
+        commands
+            .entity(control)
+            .entry::<Node>()
+            .and_modify(|mut n| {
+                n.min_width = Val::ZERO;
+                n.flex_grow = 1.;
+                n.flex_basis = Val::ZERO;
+            });
         commands.entity(row).add_child(control);
     }
     row
@@ -248,6 +239,7 @@ fn words(commands: &mut Commands, kit: Kit, said: &str) -> Entity {
     commands
         .spawn((
             Text::new(said),
+            bevy::text::LineHeight::Px(kit.m.scaled(20.)),
             tf(kit.fonts, kit.m.small),
             TextColor(tokens::INK),
             TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),

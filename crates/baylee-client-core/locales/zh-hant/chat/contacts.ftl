@@ -1,0 +1,11 @@
+NoticeMore = 還有 { $count } 則
+NoticeEarlier = 更早
+NoticeReadAll = 全部標為已讀
+NoticeInGroup = { $player }（{ $group }）
+RequestHandle = 傳送邀請
+ContactIncoming = 收到邀請
+ContactSent = 邀請已送出
+ContactOptions = 更多選項
+NoticeNow = 剛剛
+ContactPlayingTurn = 正在玩{ $format } · 第 { $turn } 回合
+CentralBack = 已重新連線至 Baylee Central。

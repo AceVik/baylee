@@ -4,6 +4,12 @@ use super::super::tabs::{ChatTab, ChatView, TabFilter};
 use super::{Conv, ConvId, LineKind, Social, TableContext};
 
 impl Social {
+    /// Correction from the device clock to the clock that dates incoming chat.
+    #[must_use]
+    pub const fn message_clock_offset_ms(&self) -> i64 {
+        self.clock_offset
+    }
+
     /// The tabs, in drawn order: All, the lobby, the game's log while a game
     /// is open, the table and the team while there is one, the groups by the
     /// drawer's order, and the people written with, the newest first.

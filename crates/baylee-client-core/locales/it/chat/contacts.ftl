@@ -1,0 +1,11 @@
+NoticeMore = e altre { $count }
+NoticeEarlier = In precedenza
+NoticeReadAll = Segna tutto come letto
+NoticeInGroup = { $player } in { $group }
+RequestHandle = Invia richiesta
+ContactIncoming = Nuova richiesta
+ContactSent = Richiesta inviata
+ContactOptions = Altre opzioni
+NoticeNow = Ora
+ContactPlayingTurn = Gioca a { $format } · Turno { $turn }
+CentralBack = La connessione a Baylee Central è stata ripristinata.

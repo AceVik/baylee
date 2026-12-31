@@ -25,7 +25,7 @@ pub enum Density {
     /// the hearth's fire (`the_reading_glass_keeps_quiet_ink_over_the_fire`).
     Reading,
     /// Where the glass stands over other words with nothing dimming them:
-    /// a menu, a popover. All but opaque, so no line shows through a line.
+    /// a menu, a popover. Opaque so no line shows through a line.
     Solid,
 }
 
@@ -41,7 +41,7 @@ pub fn tints_of(look: &Look, density: Density) -> [Color; 3] {
     let thin = match density {
         Density::Clear => [0.60, 0.54, 0.64],
         Density::Reading => [0.93, 0.90, 0.93],
-        Density::Solid => [0.985, 0.98, 0.985],
+        Density::Solid => [1.0; 3],
     };
     std::array::from_fn(|i| look.glass[i].with_alpha(thin[i]))
 }

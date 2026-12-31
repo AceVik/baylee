@@ -246,21 +246,8 @@ fn a_long_list_draws_the_rows_around_where_it_is_scrolled_to() {
 /// window, so the list's length and scrollbar hold.
 #[test]
 fn the_rows_left_out_keep_the_lists_length() {
-    let mut app = app();
-    let mut commands = app.world_mut().commands();
-    let mut kids = Vec::new();
-    let mut window = RowWindow::new(10..12, 50.0);
-    let drawn = (0..30)
-        .filter(|_| window.takes_row(&mut commands, &mut kids))
-        .count();
-    window.close(&mut commands, &mut kids);
-    app.update();
-    assert_eq!(drawn, 2);
-    let heights: Vec<Val> = kids
-        .iter()
-        .map(|kid| app.world().get::<Node>(*kid).expect("a spacer").height)
-        .collect();
-    assert_eq!(heights, [Val::Px(500.0), Val::Px(900.0)]);
+    assert_eq!(spacers(&[50.; 30], 10..12), [500., 900.]);
+    assert_eq!(spacers(&[32., 56., 56., 32., 56.], 1..3), [32., 88.]);
 }
 
 /// The window moves in steps smaller than its reach above the view, so a

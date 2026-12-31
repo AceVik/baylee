@@ -2673,7 +2673,14 @@ mod stacking {
     #[test]
     fn no_chat_surface_takes_its_index_without_stacked() {
         let files = [
-            ("drawer", include_str!("drawer.rs")),
+            (
+                "drawer",
+                concat!(
+                    include_str!("drawer.rs"),
+                    include_str!("drawer/frame.rs"),
+                    include_str!("drawer/line.rs")
+                ),
+            ),
             ("menu", include_str!("menu.rs")),
             ("sheet", include_str!("sheet.rs")),
             (

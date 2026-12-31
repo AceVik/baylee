@@ -220,3 +220,119 @@ pub(crate) fn stand_over_the_update_card(
         }
     }
 }
+
+/// Keep a visible stack (which can be dragged), question and dialog controls
+/// usable even for urgent notices. All rectangles are in physical pixels.
+fn free_corner(lane: Rect, bounds: Rect, obstacles: &[Rect]) -> Option<Vec2> {
+    let fits = |offset: Vec2| {
+        let shifted = Rect::from_center_size(lane.center() + offset, lane.size());
+        bounds.contains(shifted.min)
+            && bounds.contains(shifted.max)
+            && !obstacles.iter().any(|o| !o.intersect(shifted).is_empty())
+    };
+    if fits(Vec2::ZERO) {
+        return Some(Vec2::ZERO);
+    }
+    let xs = [0., bounds.min.x - lane.min.x, bounds.max.x - lane.max.x];
+    let ys = [0., bounds.min.y - lane.min.y, bounds.max.y - lane.max.y];
+    let x = xs.into_iter().chain(
+        obstacles
+            .iter()
+            .flat_map(|o| [o.min.x - lane.max.x, o.max.x - lane.min.x]),
+    );
+    let y = ys.into_iter().chain(
+        obstacles
+            .iter()
+            .flat_map(|o| [o.min.y - lane.max.y, o.max.y - lane.min.y]),
+    );
+    x.flat_map(|left| y.clone().map(move |top| Vec2::new(left, top)))
+        .filter(|&delta| fits(delta))
+        .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
+}
+
+type Obstacle = Or<(
+    With<crate::hud::StackPanel>,
+    With<crate::hud::PromptButton>,
+    With<surfaces::ModalFoot>,
+    With<crate::social::drawer::Drawer>,
+)>;
+
+type Floating = Or<(With<ToastLane>, With<super::bubble::SpeechBubble>)>;
+
+pub(super) fn clear_controls(
+    mut notices: ResMut<Notices>,
+    windows: Query<&Window>,
+    obstacles: Query<(Entity, &ComputedNode, &InheritedVisibility), Obstacle>,
+    mut lanes: Query<(Entity, &ComputedNode, &mut Visibility, Has<ToastLane>), Floating>,
+    mut positions: Query<&mut UiGlobalTransform>,
+    children: Query<&Children>,
+) {
+    let state = notices.bypass_change_detection();
+    let last_lane = state.obscured.take();
+    let last_bubble = state.hidden_bubble.take();
+    if lanes.is_empty() {
+        return;
+    }
+    let Some(window) = windows.iter().next() else {
+        return;
+    };
+    let mut occupied: Vec<_> = obstacles
+        .iter()
+        .filter(|(_, n, v)| v.get() && n.size().min_element() > 0.)
+        .filter_map(|(e, n, _)| {
+            Some(Rect::from_center_size(positions.get(e).ok()?.translation, n.size()).inflate(4.))
+        })
+        .collect();
+    let table = state.place == super::Place::Table;
+    for (root, node, mut visibility, is_lane) in &mut lanes {
+        let (blocked, previous) = if is_lane {
+            (&mut state.obscured, last_lane)
+        } else {
+            (&mut state.hidden_bubble, last_bubble)
+        };
+        let Ok(at) = positions.get(root) else {
+            continue;
+        };
+        let lane = Rect::from_center_size(at.translation, node.size());
+        let mut bounds = Rect::from_corners(Vec2::ZERO, window.physical_size().as_vec2());
+        if table {
+            bounds.max.y -= crate::hud::HAND_ZONE_H / node.inverse_scale_factor();
+        }
+        let Some(delta) = free_corner(lane, bounds, &occupied) else {
+            *blocked = Some(root);
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        if previous == Some(root) {
+            visibility.set_if_neq(Visibility::Inherited);
+        }
+        occupied.push(Rect::from_center_size(lane.center() + delta, lane.size()).inflate(4.));
+        if delta == Vec2::ZERO {
+            continue;
+        }
+        let by = UiGlobalTransform::from_xy(delta.x, delta.y);
+        for child in std::iter::once(root).chain(children.iter_descendants(root)) {
+            if let Ok(mut pos) = positions.get_mut(child) {
+                *pos = by * *pos;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn around_the_stack_and_above_the_hand() {
+        let bounds = Rect::new(0., 0., 844., 255.);
+        let toast = Rect::new(282., 46., 562., 98.);
+        let stack = Rect::new(410., 0., 844., 255.);
+        let foot = Rect::new(0., 192., 844., 255.);
+        assert_eq!(free_corner(toast, bounds, &[foot]), Some(Vec2::ZERO));
+        assert_eq!(
+            free_corner(toast, bounds, &[stack, foot]),
+            Some(Vec2::new(-152., 0.))
+        );
+        assert_eq!(free_corner(toast, bounds, &[bounds]), None);
+    }
+}

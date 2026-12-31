@@ -279,6 +279,7 @@ fn chips(commands: &mut Commands, state: &LobbyState, kit: Kit, size: Size) -> V
                 count,
                 crate::social::header_count(count),
             );
+            crate::social::bar_icon(commands, kit, chip, icon, count);
             row.push(chip);
         }
     }
@@ -291,9 +292,9 @@ fn chips(commands: &mut Commands, state: &LobbyState, kit: Kit, size: Size) -> V
     );
     commands.entity(bell).insert(HeaderTrigger::Bell);
     let unread = state.bell.unread() + state.social_unread;
-    if unread > 0 && !state.lobby.offline() {
+    if !state.lobby.offline() {
         let words = kit_header::format_badge_count(unread);
-        header::badge(commands, kit, icon, (), words);
+        header::badge(commands, kit, icon, kit_header::BellCount, words);
     }
     let (settings, _) = round(
         commands,

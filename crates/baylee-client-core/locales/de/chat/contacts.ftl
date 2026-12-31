@@ -1,0 +1,11 @@
+NoticeMore = und { $count } weitere
+NoticeEarlier = Früher
+NoticeReadAll = Alle gelesen
+NoticeInGroup = { $player } in { $group }
+RequestHandle = Anfrage senden
+ContactIncoming = Möchte befreundet sein
+ContactSent = Anfrage gesendet
+ContactOptions = Weitere Optionen
+NoticeNow = Jetzt
+ContactPlayingTurn = Spielt { $format } · Runde { $turn }
+CentralBack = Baylee Central ist wieder erreichbar.

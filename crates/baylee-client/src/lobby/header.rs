@@ -288,6 +288,11 @@ pub(crate) fn own_handle(state: &LobbyState) -> Option<&str> {
         .filter(|h| !h.is_empty())
 }
 
+/// The bell's scroll, hover and buttons live through updates of the page.
+/// The shell keeps this subtree with the bar.
+#[derive(Component)]
+pub(super) struct BellMenu(pub(super) ShellMetrics, pub(super) Lang);
+
 /// Draws the header, its strips and its transient menus.
 pub(super) fn draw(
     commands: &mut Commands,
@@ -318,10 +323,9 @@ pub(super) fn draw(
     }
     // The builder wears a header of its own (`buildui::header`) with the
     // same tools, bell and account, and their popovers are these.
-    if let Some(menu) = state
-        .header_menu
-        .filter(|menu| *menu != HeaderMenu::CardFill && (wears_header(state) || builder))
-    {
+    if let Some(menu) = state.header_menu.filter(|menu| {
+        !matches!(menu, HeaderMenu::CardFill | HeaderMenu::Bell) && (wears_header(state) || builder)
+    }) {
         let popover = popover(commands, state, kit, menu, true);
         commands.entity(root).add_child(popover);
     }
@@ -452,7 +456,7 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
     // the lobby's change detection. Only the name and reach alter the bar.
     let gateway = activity::name(state);
     format!(
-        "{:?}|{:?}|{}|{}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
+        "{:?}|{:?}|{}|{}|{:?}|{}|{:?}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
         super::home::beam::upward(state).map(|(back, name, _)| (back, name)),
         state
             .covered
@@ -463,8 +467,6 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
         gateway,
         handle(state),
         seated(state).is_some(),
-        state.bell.unread(),
-        state.social_unread,
         state.can_enter_challenges(),
         state.can_use_contacts(),
         state.chat_header == Some(true),
@@ -725,9 +727,7 @@ pub(crate) fn tools(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ve
     tools
 }
 
-/// A social tool button in the header: its glyph, and for `HeaderCount::Chat`
-/// a notification-bell-style badge dot (`1`..`99+`), or for `Friends` the
-/// online count beside the icon.
+/// Chat and contacts carry their counts on the icon's shoulder.
 fn chat_tool(
     commands: &mut Commands,
     kit: crate::shellkit::controls::Kit,
@@ -736,7 +736,6 @@ fn chat_tool(
     count: crate::social::HeaderCount,
     action: Press,
 ) -> Entity {
-    let is_chat_badge = count == crate::social::HeaderCount::Chat;
     let face = commands
         .spawn((
             crate::shellkit::role::Role::Button,
@@ -788,25 +787,10 @@ fn chat_tool(
         commands.entity(face).add_child(label);
     }
     let initial = crate::social::header_count(count);
-    if is_chat_badge {
-        badge(commands, kit, icon, count, initial);
-    } else {
-        let n = commands
-            .spawn((
-                count,
-                Node {
-                    display: crate::social::HeaderCount::display(&initial),
-                    ..default()
-                },
-                Text::new(initial),
-                crate::hud::tf_bold(kit.fonts, kit.m.small),
-                TextColor(tokens::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(face).add_child(n);
-    }
-    crate::shellkit::controls::hit(commands, kit, face, action)
+    badge(commands, kit, icon, count, initial);
+    let button = crate::shellkit::controls::hit(commands, kit, face, action);
+    crate::social::bar_icon(commands, kit, button, icon, count);
+    button
 }
 
 /// The chat's count: a bell's badge on the icon's shoulder, standing out of
@@ -825,10 +809,11 @@ pub(super) fn badge(
             Node {
                 position_type: PositionType::Absolute,
                 top: px_fixed(-9.0),
-                left: Val::Percent(66.0),
-                min_width: px_fixed(18.0),
+                right: kit.m.px(-12.),
+                min_width: px_fixed(19.0),
                 min_height: px_fixed(18.0),
-                padding: UiRect::axes(px_fixed(5.0), px_fixed(0.0)),
+                padding: UiRect::horizontal(px_fixed(4.0)),
+                flex_shrink: 0.,
                 border: UiRect::all(px_fixed(1.0)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -857,7 +842,12 @@ pub(super) fn badge(
         .spawn((
             count,
             Text::new(initial),
-            crate::hud::tf_bold(kit.fonts, kit.m.small),
+            TextLayout::no_wrap(),
+            Node {
+                flex_shrink: 0.,
+                ..default()
+            },
+            crate::hud::tf_bold(kit.fonts, kit.m.scaled(10.5)),
             TextColor(tokens::OPAQUE),
             Pickable::IGNORE,
         ))
@@ -1579,6 +1569,9 @@ fn tell_the_update(state: &mut ResMut<LobbyState>, update: Option<&crate::update
             text,
             detail: None,
             about: client_core::notices::About::Update,
+            unread: 0,
+            at: None,
+            sender: None,
         })
     });
     if state.update_notice != line {
@@ -1712,6 +1705,7 @@ pub(super) fn install(app: &mut App) {
                 (
                     follow_the_account.after(super::systems::poll),
                     activity::refresh.after(super::shell::ui),
+                    bell::refresh.after(super::shell::ui).after(ring_the_bell),
                     ring_the_bell,
                     super::front::faces::animate_status_banners,
                     super::feed::follow_the_feed.after(super::feed::feed),

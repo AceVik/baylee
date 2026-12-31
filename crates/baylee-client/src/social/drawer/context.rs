@@ -465,7 +465,7 @@ pub(super) fn animate_context_menu(
         anim.0 = if reduce {
             1.0
         } else {
-            (anim.0 + dt * 11.0).min(1.0)
+            (anim.0 + dt * 5.0).min(1.0)
         };
         let eased = 1.0 - (1.0 - anim.0).powi(3);
         let s = 0.90 + 0.10 * eased;

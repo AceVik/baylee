@@ -146,14 +146,17 @@ pub(crate) fn register(
     {
         fonts.emoji = Some(server.load(EMOJI));
     }
-    // A public handle can appear in any locale. Load a matching bundled
-    // subset on demand, leaving the chosen locale first in the collection.
-    if fonts.current.is_none() && fonts.names.iter().any(Option::is_none) {
-        for ch in texts.iter().flat_map(|text| text.chars()) {
-            let (slot, lang) = match u32::from(ch) {
-                0x3040..=0x30ff | 0x4e00..=0x9fff => (0, Lang::Ja),
-                0xac00..=0xd7af => (1, Lang::Ko),
-                _ => continue,
+    // A name can stand in any locale. Load a matching bundled subset on
+    // demand, leaving the chosen locale first in the collection.
+    if fonts.names.iter().any(Option::is_none) {
+        let words = texts.iter().map(|text| &***text);
+        let own = fonts.current.as_ref().map(|(lang, _)| *lang);
+        for ch in words
+            .chain(spans.iter().map(|span| &***span))
+            .flat_map(str::chars)
+        {
+            let Some((slot, lang)) = name_face(ch, own) else {
+                continue;
             };
             if fonts.names[slot].is_none()
                 && let Some(path) = face(lang)
@@ -170,6 +173,19 @@ pub(crate) fn register(
     fonts.install(&mut cx, &assets);
     for mut label in &mut labels {
         label.set_changed();
+    }
+}
+
+/// The face a name's sign needs beside the one of the chosen language. The
+/// Chinese faces draw the ideographs and lack the kana.
+const fn name_face(ch: char, own: Option<Lang>) -> Option<(usize, Lang)> {
+    match (ch, own) {
+        ('\u{3040}'..='\u{30ff}', Some(Lang::Ja)) | ('\u{ac00}'..='\u{d7af}', Some(Lang::Ko)) => {
+            None
+        }
+        ('\u{3040}'..='\u{30ff}', _) | ('\u{4e00}'..='\u{9fff}', None) => Some((0, Lang::Ja)),
+        ('\u{ac00}'..='\u{d7af}', _) => Some((1, Lang::Ko)),
+        _ => None,
     }
 }
 
@@ -219,6 +235,22 @@ mod tests {
             app.world_mut().despawn(line);
         }
         assert!(!has_emoji("Ω Пример 手札 \u{e2ca} \u{f0c0} 1/2 #7 →"));
+    }
+
+    #[test]
+    fn a_name_in_another_script_asks_for_its_face_in_every_language() {
+        let faces = |name: &str, own| -> Vec<Lang> {
+            let mut all: Vec<_> = name.chars().filter_map(|ch| name_face(ch, own)).collect();
+            all.dedup();
+            all.into_iter().map(|(_, lang)| lang).collect()
+        };
+        assert_eq!(faces("夜明け", None), [Lang::Ja]);
+        assert_eq!(faces("夜明け", Some(Lang::ZhHans)), [Lang::Ja], "the kana");
+        assert_eq!(faces("星空", Some(Lang::ZhHans)), []);
+        assert_eq!(faces("夜明け", Some(Lang::Ja)), []);
+        assert_eq!(faces("하늘", Some(Lang::Ja)), [Lang::Ko]);
+        assert_eq!(faces("하늘", Some(Lang::Ko)), []);
+        assert_eq!(faces("Луна", None), []);
     }
 
     #[test]

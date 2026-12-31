@@ -398,8 +398,17 @@ pub fn wear_portraits(
         if worn.len() == 1 && faces.get(worn[0]) == Ok(&want) {
             continue;
         }
+        let letters = (!avatar.is_added() && matches!(want, AvatarFace::Picture(_)))
+            .then(|| {
+                worn.iter()
+                    .copied()
+                    .find(|e| faces.get(*e) == Ok(&AvatarFace::Letters))
+            })
+            .flatten();
         for old in worn {
-            commands.entity(old).try_despawn();
+            if Some(old) != letters {
+                commands.entity(old).try_despawn();
+            }
         }
         let handle = avatar.handle.clone();
         let size = avatar.size;
@@ -411,6 +420,10 @@ pub fn wear_portraits(
             let Some(fonts) = world.get_resource::<UiFonts>().cloned() else {
                 return;
             };
+            let animate = world.contains_resource::<Time>()
+                && !world
+                    .get_resource::<baylee_client_kit::motion::ReduceMotion>()
+                    .is_some_and(|p| p.0);
             let mut cmds = world.commands();
             if let AvatarFace::Figure(kind) = want {
                 // The ground is the figure's own, not the handle's.
@@ -421,7 +434,57 @@ pub fn wear_portraits(
             }
             let new = face(&mut cmds, &fonts, &handle, size, quiet, want);
             cmds.entity(disc).add_child(new);
+            if let Some(old) = letters {
+                if animate {
+                    let strength = if quiet { QUIET } else { 1. };
+                    cmds.entity(old)
+                        .try_remove::<AvatarFace>()
+                        .try_insert(Reveal {
+                            picture: new,
+                            elapsed: 0.,
+                            strength,
+                        });
+                    cmds.entity(new)
+                        .entry::<ImageNode>()
+                        .and_modify(|mut i| i.color.set_alpha(0.));
+                } else {
+                    cmds.entity(old).try_despawn();
+                }
+            }
         });
+    }
+}
+
+/// The picture is absolute over the same circle. Only the ink changes.
+#[derive(Component)]
+pub(super) struct Reveal {
+    picture: Entity,
+    elapsed: f32,
+    strength: f32,
+}
+
+pub(super) fn reveal(
+    mut commands: Commands,
+    time: Res<Time>,
+    still: Option<Res<baylee_client_kit::motion::ReduceMotion>>,
+    mut letters: Query<(Entity, &mut Reveal, &mut TextColor)>,
+    mut pictures: Query<&mut ImageNode>,
+) {
+    for (old, mut reveal, mut ink) in &mut letters {
+        reveal.elapsed += time.delta_secs();
+        let t = if still.as_ref().is_some_and(|p| p.0) {
+            1.
+        } else {
+            (reveal.elapsed / 0.12).min(1.)
+        };
+        if let Ok(mut picture) = pictures.get_mut(reveal.picture) {
+            picture.color.set_alpha(t * reveal.strength);
+            ink.0.set_alpha((1. - t) * reveal.strength);
+            if t < 1. {
+                continue;
+            }
+        }
+        commands.entity(old).try_despawn();
     }
 }
 

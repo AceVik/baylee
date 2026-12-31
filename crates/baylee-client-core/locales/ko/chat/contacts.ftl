@@ -1,0 +1,11 @@
+NoticeMore = 외 { $count }건
+NoticeEarlier = 이전
+NoticeReadAll = 모두 읽음으로 표시
+NoticeInGroup = { $player } · { $group }
+RequestHandle = 친구 요청 보내기
+ContactIncoming = 받은 요청
+ContactSent = 보낸 요청
+ContactOptions = 더 보기
+NoticeNow = 방금
+ContactPlayingTurn = { $format } 플레이 중 · { $turn }턴
+CentralBack = Baylee Central에 다시 연결되었습니다.

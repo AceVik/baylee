@@ -603,7 +603,7 @@ fn sync(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Reading),
+            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
             crate::shellkit::glass::rim(),
             crate::shellkit::surfaces::sheet_shadow(),
         ))

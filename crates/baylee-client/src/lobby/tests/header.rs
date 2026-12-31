@@ -1122,6 +1122,53 @@ fn the_bell_rings_when_somebody_sits_down() {
     assert!(labels(&mut app).iter().any(|l| l == TABLE_FULL));
 }
 
+/// Two events can have the same timestamp. A later one leaves the first
+/// line, its words and the list's scroll alive.
+#[test]
+fn the_open_bell_keeps_its_rows_across_a_listing_update() {
+    use baylee_client_core::lobby::strips::BellItem;
+    let mut app = seated();
+    let at = crate::wallclock::unix();
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .bell
+        .ring(BellItem::Filled, at);
+    press(&mut app, Press::Header(HeaderPress::Bell));
+    app.update();
+    let rows = |app: &mut App| {
+        let world = app.world_mut();
+        let mut texts = world.query::<(Entity, &Text)>();
+        texts
+            .iter(world)
+            .filter_map(|(id, t)| {
+                if t.0 != TABLE_FULL {
+                    return None;
+                }
+                let list = std::iter::successors(Some(id), |e| {
+                    world.get::<ChildOf>(*e).map(ChildOf::parent)
+                })
+                .find(|e| {
+                    world
+                        .get::<crate::shellkit::surfaces::SheetScroller>(*e)
+                        .is_some()
+                })?;
+                Some((id, list))
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = rows(&mut app);
+    assert_eq!(before.len(), 1);
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .bell
+        .ring(BellItem::Filled, at);
+    app.update();
+    app.update();
+    let after = rows(&mut app);
+    assert_eq!(after.len(), 2);
+    assert!(after.contains(&before[0]));
+}
+
 /// Presses and lets go of a key, and lets the screen follow it.
 fn key(app: &mut App, code: KeyCode, logical: Key) {
     app.world_mut()
@@ -1558,6 +1605,11 @@ fn a_toasts_cross_takes_that_toast_away() {
         "the status stands before its cross is pressed"
     );
     press_notice(&mut app, drawn[0].1);
+    // The old ink fades for 160 ms, but its targets go at once.
+    assert_eq!(crosses(&mut app), [drawn[1]]);
+    for _ in 0..11 {
+        app.update();
+    }
     let said = labels(&mut app);
     assert!(
         !said.iter().any(|l| l == "The house is warming up"),
