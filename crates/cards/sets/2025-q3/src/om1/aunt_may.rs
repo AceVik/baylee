@@ -20,7 +20,7 @@ card!(
     scryfall_id = "252c2564-c39d-476d-b7d0-43aee625fcaa",
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aunt May",
         mana_cost = mana!("{W}"),

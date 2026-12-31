@@ -595,7 +595,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                                 state,
                                 o,
                                 you,
-                                recipients.context(id),
+                                recipients.context(*id),
                             )
                         }
                     })
