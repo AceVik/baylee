@@ -17,10 +17,12 @@ StateDirectory=baylee-orders
 StateDirectoryMode=0700
 UMask=0022
 # It is root to ask systemd for three units and to hold two locks. Of the file
-# system it writes to its own directories and the admission hold, in /run.
+# system it writes to its own directories, /run and the place the guide gives the
+# admission hold. A hold elsewhere (BAYLEE_ADMISSION_HOLD in gateway.env) needs
+# its directory added here, or every restart is refused.
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/run
+ReadWritePaths=/run -/var/lib/baylee-deploy
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
