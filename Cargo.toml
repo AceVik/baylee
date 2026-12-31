@@ -17,7 +17,7 @@ members = [
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.5.4-beta.o1"
+version = "0.6.0-beta.o1"
 edition = "2024"
 # Central's reviewed native authentication SDK requires Rust 1.99.
 # CI reads this version rather than repeating a lower renderer-only floor.
