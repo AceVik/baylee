@@ -245,9 +245,9 @@ mod tests {
             "embedded://baylee_client_table/shaders/sky.wesl",
         ]
         .map(|path| shaders.add(Shader::from_wesl("@fragment fn fragment() {}", path)));
-        let finish = shaders.add(Shader::from_wesl(
+        let shared = shaders.add(Shader::from_wesl(
             "@fragment fn fragment() {}",
-            "embedded://baylee_client_table/shaders/shared.wesl",
+            "embedded://baylee_client_table/shaders/noise.wesl",
         ));
         app.update();
         assert_eq!(shelf.stock().hold().count(), others.len() + 1);
@@ -264,11 +264,11 @@ mod tests {
         );
 
         let mut given = Vec::new();
-        while !given.contains(&finish.id()) {
+        while !given.contains(&shared.id()) {
             shelf.stock().choose([None].into_iter());
             app.update();
             let now = told(&mut app);
-            assert_eq!(now.len(), 1, "the emblem's pipeline waits for ever");
+            assert_eq!(now.len(), 1, "its pipeline waits for ever");
             given.extend(now);
         }
         assert!(given.len() <= others.len(), "and nothing goes twice");
