@@ -33,7 +33,8 @@ pub(super) fn lay_out(page: &Path, root: &Path, ships: bool) -> Result<Start> {
         .args(["--target", account_page::WASM])
         .current_dir(root);
     if ships {
-        build.arg("--release");
+        // The game's, whose build has compiled most of it already.
+        build.args(["--profile", "web"]);
     }
     // For a developer's own Central; its release refuses such a page.
     if std::env::var_os("BAYLEE_ACCOUNT_LOCAL").is_some() {
@@ -42,7 +43,7 @@ pub(super) fn lay_out(page: &Path, root: &Path, ships: bool) -> Result<Start> {
     if !run::succeeds(&mut build) {
         bail!("the account's worker does not build");
     }
-    let kind = if ships { "release" } else { "debug" };
+    let kind = if ships { "web" } else { "debug" };
     let built = account_page::built_in()?
         .join(account_page::WASM)
         .join(kind);
