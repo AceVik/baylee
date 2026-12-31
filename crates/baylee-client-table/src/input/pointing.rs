@@ -107,6 +107,9 @@ pub fn pointer(
 ) {
     let whole = shift_held(keys.as_deref());
     for click in clicks.read() {
+        if outer.as_ref().is_some_and(|o| o.profile) {
+            continue;
+        }
         if duel.inspection.consumed(click.pointer.id) || touched.reading.blocked(click.pointer.id) {
             continue;
         }

@@ -24,6 +24,22 @@ fn find_source(
         .gateway_name()
         .unwrap_or_else(|| state.gateway.clone());
     match source {
+        ReplayRef::Visitor { .. } => state
+            .replays
+            .public_tape
+            .clone()
+            .map(|gzip| {
+                (
+                    crate::replay::ReplaySource::Tape { gzip },
+                    Perspectives {
+                        seat: false,
+                        public: true,
+                        all_hands: false,
+                    },
+                    gateway_name,
+                )
+            })
+            .ok_or_else(String::new),
         ReplayRef::Record(file) => kept
             .map(|bytes| {
                 let names = record_names(&bytes, lang);
@@ -159,4 +175,18 @@ fn unshared_seats(entry: &Entry) -> Vec<baylee_core::ids::PlayerId> {
         .filter(|p| !p.you && p.house.is_none() && !p.shared)
         .map(|p| baylee_core::ids::PlayerId::new(p.seat))
         .collect()
+}
+
+#[test]
+fn a_visitors_tape_offers_no_seat_or_shared_hands() {
+    let mut state = LobbyState::default();
+    let source = ReplayRef::Visitor {
+        handle: "Juniper#1234".into(),
+        leaf: 7,
+    };
+    assert!(find_source(&state, &source, Some(vec![1])).is_err());
+    state.replays.public_tape = Some(Arc::new(vec![2]));
+    let (found, offers, _) = find_source(&state, &source, Some(vec![1])).unwrap();
+    assert!(matches!(found, crate::replay::ReplaySource::Tape { gzip } if *gzip == [2]));
+    assert!(offers.public && !offers.seat && !offers.all_hands);
 }

@@ -123,3 +123,12 @@ BookProfileOf = Открыть книгу игрока { $name }
 BookClosed = Этот профиль не публичный.
 BookGamesClosed = Партии этого профиля не показаны.
 BookAwardsClosed = Награды этого профиля не показаны.
+
+BookShowCover = Показывать в профиле
+BookCoverScope = Другие видят обложку, но не карты в колоде.
+BookPreview = Как вас видят другие
+BookAgain = Повторить
+BookAgainstYou = Против вас
+BookBestEver = Лучшее место
+BookLastPlayed = Последняя игра
+BookReadError = Не удалось загрузить раздел.

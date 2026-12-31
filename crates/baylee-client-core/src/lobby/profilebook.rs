@@ -11,6 +11,7 @@ mod flow;
 mod reach;
 pub mod story;
 mod turn;
+pub mod visit;
 
 pub use chapter::{Chapter, Side};
 pub use flow::{Block, Flow, Leaf, Placed, flow};

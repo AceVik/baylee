@@ -1586,9 +1586,8 @@ shortest listing there is. Nothing but these two lists is read from it there.
 
 ## Player profiles and ranked portrait frames
 
-The native client opens a player's profile from the account menu, an occupied
-human seat, the portrait in a contacts row, a chat author's menu or a named
-leaderboard entry.
+The player card, a person's menu, a seat, a contacts row and a named
+leaderboard entry open the same book through `ranked_profile::Page::open`.
 
 ### The profile as a book
 
@@ -1664,7 +1663,10 @@ name have the colour of the player's league.
   `over::OVER` says which of the two it is, so code that leads to a page never
   has to think of the book. While it is open nothing under it answers a key or a
   press (`tests/book_pages.rs` walks every page). Another player's book lies
-  over whatever is open and is put away.
+  over whatever is open. At the table a strip gives the active player,
+  the clock, whether an answer is due from the reader and a way back.
+  The hand, keyboard and automatic passes wait. With ten seconds or less
+  for the reader's answer the book closes and leaves the question open.
   It opens once its paper has loaded (`art.rs`), so its ink is never read
   against the dark.
 - **What it says.** `profilebook::facts` gathers it as plain values, each an
@@ -1672,8 +1674,11 @@ name have the colour of the player's league.
   only a native account knows is told by `ranked_profile::tell` (`Told`), and
   the book asks that module for a format, a season or a sheet (`Ask`). Records
   over games, the Elo curve and the games against AIs are this device's own and
-  say so. A visitor's book shows what Central publishes and nothing of this
-  device.
+  say so. A visitor reads public results from Central and the signed-in
+  gateway. The two-player record counts the public duels in the loaded
+  games where the reader is named. A session remembers up to thirty visits
+  and asks again on opening after five minutes. A failed section can be
+  read again in place.
 - **How it is laid out.** A chapter is a list of groups of rows with fixed
   heights (`pen::Group`). `client-core`'s `lobby::profilebook::flow` puts them
   on the pages, and starts another leaf where a group no longer fits; the same
@@ -1716,11 +1721,19 @@ name have the colour of the player's league.
   and the opponent's own book. Below that stand the figures over all of them
   and the way to the seasons. A page that a
   gateway serves has no session at Central and shows the gateway's games only.
-- **A visitor's games** are the ranked ones Central shows of an account that
-  lets others see them (`player_games`), fifty at a time, over both pages. A
-  reply is shown only in the book it was asked for, and every name is cleaned
-  before it is written (`clean_name`). Free and private tables are never
-  listed, and the page says so.
+- **A visitor's rankings** open on the current played season. The edge index
+  leads to the others, newest first. Central supplies each standing and
+  any known position and field size. Only games confirmed for the current
+  season supply its curves. An unplayed season has no leaf.
+- **A visitor's decks** are covers. A printing opens large. The public
+  board key and format join a cover to its current record. The owner's
+  Decks page holds the switch beside each deck and opens a public preview.
+  The release switch for publishing is described in `docs/privacy.md`.
+- **A visitor's games** come from `player_replays` at the signed-in gateway.
+  The reader turns back through the months, newest first. A short or empty
+  answer can have a cursor. After five follow-ups without another game,
+  the next read waits for a press. Only a public opponent name opens a book.
+  Watch asks for the public tape and the viewer returns to the same leaf.
 - **What is not public.** Central answers `Rejected` alike for a private, an
   unknown and a deleted account and for a question it does not know, so the
   book never says which. A refused profile leaves the Overview with *This
@@ -1764,7 +1777,9 @@ name have the colour of the player's league.
   slides; with reduced motion the ink only fades. Each turn sounds once.
 - **By hand.** `/seed {"profile":"own"}` (`many` for a shelf of eighty decks and
   two hundred games, `house` for the house's decks, `filed` for the shelf's
-  collections, `visitor`, `unshown` and `refused` for one who shows little or
+  collections, `visitor` for six seasons, `visitor-one`, `visitor-none`,
+  `visitor-de`, `visitor-ru`, `visitor-ja`, `visitor-loading`, `visitor-failed`,
+  `unshown` and `refused` for one who shows little or
   nothing, `new`, `guest`, `offline`, `clear`) lays a sample book out for a
   picture and opens it.
 

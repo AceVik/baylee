@@ -399,7 +399,7 @@ pub fn sync_hand_tab(
 ) {
     // Down while the settings cover the table (`lobby::table_settings`).
     let up = phase.is_some_and(|p| !matches!(p.get(), DuelPhase::Closed))
-        && !outside.is_some_and(|o| o.settings_over_table);
+        && !outside.is_some_and(|o| o.settings_over_table || o.profile);
     // A hand that peeks is its own tab.
     let next = if up && on_a_phone(&windows, ui.as_deref()) && duel.hand_keeps <= 0.0 {
         let hidden = duel.administrator.as_ref().and_then(|a| a.shown());

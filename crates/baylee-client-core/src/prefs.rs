@@ -1140,6 +1140,12 @@ pub struct Preferences {
     /// Per-deck match statistics (`deck_id` -> games played, wins, streaks),
     /// synced with the account in Baylee Central and over `GET`/`PUT /settings`.
     pub deck_stats: BTreeMap<String, DeckPlayStats>,
+    /// Per-deck cover choices. Keep explicit yeses so a later change
+    /// overwrites a previous no in the account's additive preferences.
+    #[serde(default)]
+    pub profile_covers: BTreeMap<String, bool>,
+    /// UTC days of completed games, by deck. A save is never a game.
+    pub deck_last_played: BTreeMap<String, u32>,
     /// Multi-format deck variants (`deck_id` -> saved format variants such as
     /// Commander vs. Highlander with their own banlist and card swaps), synced
     /// with the account in Baylee Central and over `GET`/`PUT /settings`.

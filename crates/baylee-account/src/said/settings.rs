@@ -98,6 +98,15 @@ pub(crate) fn merge(
             } else {
                 merged.remove(key);
             }
+        } else if key == "profile_covers"
+            && before.is_none()
+            && let (Some(desired), Some(current)) = (desired, current)
+        {
+            // Both devices started on a document from before cover switches.
+            merged.insert(
+                key.clone(),
+                merge(&serde_json::json!({}), desired, current)?,
+            );
         } else if let (Some(before), Some(desired), Some(current)) = (before, desired, current) {
             merged.insert(key.clone(), merge(before, desired, current)?);
         } else {

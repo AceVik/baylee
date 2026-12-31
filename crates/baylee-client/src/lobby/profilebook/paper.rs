@@ -523,6 +523,12 @@ pub(super) fn portrait(c: &mut Commands, pen: &Pen, row: Entity, facts: &Facts, 
         ))
         .id();
     c.entity(hold).add_child(disc);
+    if known && !facts.own() {
+        c.entity(hold).insert((
+            Pickable::default(),
+            crate::shellkit::avatar::PersonLink::named(&facts.handle, false),
+        ));
+    }
     if super::pen::metal_of(facts).is_none() {
         // Without a rank the portrait lies in a plain brass ring.
         let (band, out) = (side * 0.032, side * 0.012);

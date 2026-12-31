@@ -38,11 +38,7 @@ pub(super) fn marks(facts: &Facts) -> Vec<Chapter> {
         Whose::Own => Chapter::tabs(true).to_vec(),
         Whose::Nobody => vec![Chapter::Overview, Chapter::Decks, Chapter::Games],
         Whose::Other if facts.person.closed => vec![Chapter::Overview],
-        Whose::Other => {
-            let mut all = Chapter::tabs(false).to_vec();
-            all.extend(facts.story.told.then_some(Chapter::Games));
-            all
-        }
+        Whose::Other => Chapter::tabs(false).to_vec(),
     }
 }
 
@@ -53,7 +49,8 @@ fn chapters(facts: &Facts) -> impl Iterator<Item = Chapter> {
 
 /// Whether the chapter is a list with what is pointed at beside it.
 pub(super) const fn listed(chapter: Chapter, whose: Whose) -> bool {
-    matches!(chapter, Chapter::Decks | Chapter::Games) && !matches!(whose, Whose::Other)
+    matches!(chapter, Chapter::Decks)
+        || matches!(chapter, Chapter::Games) && !matches!(whose, Whose::Other)
 }
 
 /// The groups of one chapter, and how many of them are its list.
@@ -65,9 +62,11 @@ pub(super) fn chapter<'a>(
 ) -> (Vec<Group<'a>>, usize) {
     let all = |groups: Vec<Group<'a>>| (groups, 0);
     match which {
+        Chapter::Ranked if facts.whose == Whose::Other => all(super::visitor::rankings(facts, pen)),
         Chapter::Ranked => all(ladder::groups(facts, pen)),
         Chapter::Decks => shelf::groups(facts, on, pen),
         Chapter::Awards => all(medals::groups(facts, pen)),
+        Chapter::Games if facts.whose == Whose::Other => all(super::visitor::games(facts, pen)),
         Chapter::Games => games::groups(facts, on, pen),
         Chapter::Overview | Chapter::Look => all(overview::groups(facts, pen)),
     }
@@ -113,7 +112,24 @@ pub(super) fn places(
                 Flow::Spread(high) if run => Flow::Pages(2, high),
                 how => how,
             };
-            let mut leaves = core::flow(&blocks(&groups), how);
+            let mut leaves = if facts.whose == Whose::Other
+                && which == Chapter::Ranked
+                && !facts.person.public.seasons.is_empty()
+            {
+                blocks(&groups)
+                    .chunks(2)
+                    .enumerate()
+                    .flat_map(|(i, pair)| {
+                        let mut leaves = core::flow(pair, how);
+                        for line in leaves.iter_mut().flatten() {
+                            line.block += i * 2;
+                        }
+                        leaves
+                    })
+                    .collect()
+            } else {
+                core::flow(&blocks(&groups), how)
+            };
             breathe(&mut leaves, how);
             leaves
                 .into_iter()
@@ -176,11 +192,14 @@ pub(super) fn breathe(leaves: &mut [Leaf], flow: Flow) {
 type Laid = (Vec<String>, Leaf, Option<usize>, bool);
 
 fn heads(groups: &[Group], lines: &Leaf) -> Vec<String> {
-    lines
+    let mut titles: Vec<_> = lines
         .iter()
         .filter(|line| line.row.is_none())
         .filter_map(|line| groups[line.block].head.clone())
-        .collect()
+        .collect();
+    // Both columns can begin with a continuation of the same month.
+    titles.dedup();
+    titles
 }
 
 /// The leaves of a chapter with a list.

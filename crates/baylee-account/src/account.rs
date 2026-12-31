@@ -35,6 +35,7 @@ pub use ranked::{RankedModelPlay, player_awards, player_games, ranked_read};
 
 /// Restored native account. All network operations are blocking and belong on a worker.
 pub struct Account {
+    pub(crate) older_central: bool,
     pub(crate) http: CentralHttp,
     pub(crate) session: Session,
     pub(crate) proof: proof::Proof,
@@ -171,6 +172,7 @@ impl Account {
         };
         let data = AccountData::unrestored();
         Ok(Self {
+            older_central: false,
             proof: proof::Proof::default(),
             http,
             session,
@@ -228,6 +230,7 @@ impl Account {
             }
         };
         let mut account = Self {
+            older_central: false,
             proof: proof::Proof::default(),
             http,
             session,
@@ -659,6 +662,13 @@ impl Account {
     /// # Errors
     /// Failure means remote revocation could not be confirmed; secrets still drop locally.
     pub fn logout(self) -> Result<(), Error> {
+        if crate::covers::PROFILE_COVERS_LIVE
+            && !self.older_central
+            && !self.is_ai_runner()
+            && !self.terms_open
+        {
+            let _ = self.withdraw_covers();
+        }
         self.session.logout(&self.http)
     }
 }
