@@ -254,6 +254,27 @@ fn typing(
             }
             continue;
         }
+        if command
+            && key.logical_key == Key::Tab
+            && ui.shown()
+            && matches!(ui.field, Field::History | Field::Composer)
+        {
+            if let Some(machine) = host.machine() {
+                let tabs = window::rail_order(machine, &ui.view, at_table);
+                let start = tabs.iter().position(|v| v == &ui.view).map_or(0, |i| i + 1);
+                if let Some(view) = tabs
+                    .iter()
+                    .cycle()
+                    .skip(start)
+                    .take(tabs.len())
+                    .find(|v| **v != ui.view && machine.view_unread(v).0 > 0)
+                {
+                    window::select(&mut host, ui, view.clone());
+                    ui.field = Field::Composer;
+                }
+            }
+            continue;
+        }
         if ui.field != Field::Composer {
             other_box(&mut host, ui, &key, command, shift);
             continue;
@@ -262,6 +283,30 @@ fn typing(
             ui.typing = false;
             ui.walking = true;
             return;
+        }
+        if key.logical_key == Key::ArrowUp
+            && !shift
+            && !command
+            && let Some(machine) = host.machine.as_mut()
+            && machine.composer().text().is_empty()
+            && machine.composer().suggestions().is_none()
+            && let Some(id) = machine.target_conv(machine.composer().target())
+            && let Some(conv) = machine.conversation(&id)
+            && let Some(text) = conv.lines.iter().rev().find_map(|line| {
+                use baylee_client_core::social::{LineKind, LineState};
+                if let LineKind::Message {
+                    body, mine: true, ..
+                } = &line.kind
+                    && line.state == LineState::Failed
+                {
+                    Some(body.text.clone())
+                } else {
+                    None
+                }
+            })
+        {
+            machine.composer_mut().typed(&text);
+            continue;
         }
         if let Some(composer_key) = composer_key(&key.logical_key, command, shift, alt) {
             let Some(machine) = host.machine.as_mut() else {
@@ -280,7 +325,7 @@ fn typing(
                 }
                 ComposerOutcome::SwitchTab(n) => {
                     if let Some(machine) = host.machine() {
-                        let tabs = machine.views(&ui.view, at_table);
+                        let tabs = window::rail_order(machine, &ui.view, at_table);
                         if let Some(view) = usize::from(n)
                             .checked_sub(1)
                             .and_then(|i| tabs.get(i).cloned())

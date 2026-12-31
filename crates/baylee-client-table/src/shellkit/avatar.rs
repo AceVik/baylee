@@ -355,6 +355,15 @@ pub fn disc_as(
     disc
 }
 
+/// The replacement shares the clipped plate with its letters while the
+/// picture comes in. Neither face changes the size of the disc.
+#[derive(Component)]
+pub struct PortraitFade {
+    letters: Entity,
+    t: f32,
+    strength: f32,
+}
+
 /// Gives every disc the face [`Portraits`] has for it: a disc drawn this
 /// frame, and every disc when the pictures change. One system for every
 /// place a person is drawn, so no builder has to know where pictures are
@@ -364,10 +373,21 @@ pub fn wear_portraits(
     mut commands: Commands,
     portraits: Res<Portraits>,
     fonts: Option<Res<UiFonts>>,
-    discs: Query<Ref<Avatar>>,
-    plates: Query<&Children>,
-    faces: Query<&AvatarFace>,
+    (discs, plates, faces): (Query<Ref<Avatar>>, Query<&Children>, Query<&AvatarFace>),
+    time: Option<Res<Time>>,
+    reduce: Option<Res<baylee_client_kit::motion::ReduceMotion>>,
+    mut fading: Query<(Entity, &mut PortraitFade, &mut ImageNode)>,
 ) {
+    let still = time.is_none() || baylee_client_kit::motion::ReduceMotion::on(reduce.as_deref());
+    let dt = time.as_ref().map_or(0., |t| t.delta_secs());
+    for (image, mut fade, mut picture) in &mut fading {
+        fade.t = baylee_client_kit::motion::step(fade.t, 0.12, dt, still);
+        picture.color.set_alpha(fade.strength * fade.t);
+        if fade.t >= 1. {
+            commands.entity(fade.letters).try_despawn();
+            commands.entity(image).try_remove::<PortraitFade>();
+        }
+    }
     // No faces to set letters in yet: the discs keep what they were drawn
     // with, and are looked at again when the pictures change.
     if fonts.is_none() {
@@ -398,8 +418,21 @@ pub fn wear_portraits(
         if worn.len() == 1 && faces.get(worn[0]) == Ok(&want) {
             continue;
         }
+        let letters = worn.first().copied().filter(|e| {
+            !still
+                && !avatar.is_added()
+                && matches!(want, AvatarFace::Picture(_))
+                && faces.get(*e) == Ok(&AvatarFace::Letters)
+        });
         for old in worn {
-            commands.entity(old).try_despawn();
+            if Some(old) == letters {
+                commands.entity(old).remove::<AvatarFace>();
+            } else {
+                if let Ok((_, fade, _)) = fading.get(old) {
+                    commands.entity(fade.letters).try_despawn();
+                }
+                commands.entity(old).try_despawn();
+            }
         }
         let handle = avatar.handle.clone();
         let size = avatar.size;
@@ -420,6 +453,16 @@ pub fn wear_portraits(
                 cmds.entity(disc).insert((ground, rim));
             }
             let new = face(&mut cmds, &fonts, &handle, size, quiet, want);
+            if let Some(letters) = letters {
+                cmds.entity(new)
+                    .insert(PortraitFade {
+                        letters,
+                        t: 0.,
+                        strength: if quiet { QUIET } else { 1. },
+                    })
+                    .entry::<ImageNode>()
+                    .and_modify(|mut picture| picture.color.set_alpha(0.));
+            }
             cmds.entity(disc).add_child(new);
         });
     }

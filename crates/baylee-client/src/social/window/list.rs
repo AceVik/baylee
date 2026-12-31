@@ -4,14 +4,51 @@
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
 
-/// Message identity first so acknowledgement changes can patch the same row.
-pub(super) type Signature = (String, String, u8, bool, bool, Option<Waiting>);
+use super::super::menu::Copyable;
+use baylee_client_core::social::{ChatLine, LineKind};
 
-/// What a line on its way says and asks.
-type Waiting = (
-    (ChatPhrase, Vec<String>),
-    Option<baylee_client_core::social::KeyAsk>,
-);
+#[derive(Clone, Hash, PartialEq, Eq)]
+pub(super) enum Key {
+    // Arrivals assigns every LineKey a unique stamp for this session.
+    // Reuse it instead of copying the conversation and id twice per diff.
+    Line(u64),
+    Log(u64, usize),
+    Day(time::Date, usize),
+    Unread,
+    Hidden,
+    Empty(String),
+}
+
+pub(super) struct Painted {
+    order: usize,
+    bubble: Option<Box<rows::Bubble>>,
+    content: Option<(RowStyle, bool, bool, bool)>,
+}
+
+struct Entry {
+    key: Key,
+    group: rows::Grouping,
+    stamp: u64,
+    order: usize,
+    index: usize,
+}
+
+fn day(at: u64) -> time::Date {
+    let utc = i64::try_from(at / 1000)
+        .ok()
+        .and_then(|s| time::OffsetDateTime::from_unix_timestamp(s).ok())
+        .unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    utc.to_offset(time::UtcOffset::local_offset_at(utc).unwrap_or(time::UtcOffset::UTC))
+        .date()
+}
+
+fn join(a: &ChatLine, b: &ChatLine) -> bool {
+    a.key.conv == b.key.conv
+        && !a.hidden
+        && !b.hidden
+        && a.at.abs_diff(b.at) <= 300_000
+        && matches!((&a.kind,&b.kind),(LineKind::Message{from:left,..},LineKind::Message{from:right,..}) if left.tag==right.tag)
+}
 
 /// Fills the list: the Log tab from the book (only what arrived, when only
 /// that changed), a chat tab from the machine, All by merging both in
@@ -104,7 +141,7 @@ pub(super) fn fill_list(
         }
         drawn.list_key = key;
         drawn.shown_view = Some(ui.view.clone());
-        drawn.chat_lines.clear();
+        drawn.chat = default();
         let lookup = logpanel::LogTexts(texts);
         let wording = logpanel::wording(duel, lang, &lookup);
         let lines = duel.log.lines(&wording);
@@ -154,8 +191,7 @@ pub(super) fn fill_list(
         );
         return;
     }
-    // A chat tab, or All: a line more on the same list is appended, and
-    // anything else draws it whole.
+    // A search changes membership, never the identity of a surviving line.
     let query = ui.history_find.as_ref().map_or("", |q| q.text().trim());
     let older = ui.older.as_ref();
     if let Some(page @ (Older::List | Older::Talks)) = older {
@@ -202,38 +238,11 @@ pub(super) fn fill_list(
         return;
     }
     drawn.chat_scan = Some(scan);
-    let mut chat = match older {
+    let chat = match older {
         Some(Older::Table(game)) => machine.table_lines(game, CHAT_ROWS, query),
         _ => machine.search_where(&filter, CHAT_ROWS, query),
     };
-    chat.retain(|(_, line)| ui.arrivals.chat.contains_key(&line.key));
-    let signature: Vec<_> = chat
-        .iter()
-        .map(|(c, l)| {
-            let original = l
-                .body()
-                .and_then(|b| b.attachment.as_ref())
-                .and_then(|a| a.original(machine, c))
-                .is_some();
-            (
-                c.to_string(),
-                l.key.id.clone(),
-                l.state as u8,
-                l.hidden,
-                original,
-                (l.state == baylee_client_core::social::LineState::Pending)
-                    .then(|| (machine.line_status(l), rows::question(machine, c, l))),
-            )
-        })
-        .collect();
-    let key = key_of(&(base, &signature));
-    if key == drawn.list_key {
-        return;
-    }
     let newest = drawn.newest;
-    let stamp_of = |line: &baylee_client_core::social::ChatLine| {
-        ui.arrivals.chat.get(&line.key).copied().unwrap_or(0)
-    };
     let style = RowStyle {
         room: if compact {
             rows::Room::Tight
@@ -243,160 +252,330 @@ pub(super) fn fill_list(
         prefix: all || tab == ChatTab::All,
         timestamps: filter.timestamps,
     };
-    let can_patch = same_list
-        && !with_log
-        && base == drawn.chat_base
-        && !drawn.chat_lines.is_empty()
-        && drawn.chat_rows.len() == drawn.chat_lines.len()
-        && signature.len() >= drawn.chat_lines.len()
-        && signature[..drawn.chat_lines.len()]
-            .iter()
-            .zip(&drawn.chat_lines)
-            .all(|(a, b)| a.0 == b.0 && a.1 == b.1)
-        && chat[drawn.chat_lines.len()..]
-            .iter()
-            .all(|(_, line)| stamp_of(line) > newest);
-    if can_patch {
-        let old_len = drawn.chat_lines.len();
-        for (i, ((conv, line), (next_sig, prev_sig))) in chat[..old_len]
-            .iter()
-            .zip(signature[..old_len].iter().zip(&drawn.chat_lines))
-            .enumerate()
+    if !same_list {
+        if drawn
+            .shown_view
+            .as_ref()
+            .is_some_and(|v| v.tab() != ChatTab::Log)
+            && drawn.shown_older.is_none()
         {
-            if next_sig != prev_sig {
-                let row = drawn.chat_rows[i];
-                let swatch = swatch_of(duel, line.from_tag());
-                let text = rows::plain_text(machine, conv, line);
-                commands
-                    .entity(row)
-                    .entry::<super::super::menu::Copyable>()
-                    .and_modify(move |mut copy| copy.text = text);
-                commands.entity(row).despawn_children();
-                rows::fill_row(
-                    commands, row, fonts, lang, machine, conv, line, &inks, style, swatch,
-                );
-            }
+            fade::turn_page(commands, list);
         }
-        let grew = chat.len() > old_len;
-        for (order, (conv, line)) in chat.iter().enumerate().skip(old_len) {
-            let swatch = swatch_of(duel, line.from_tag());
-            let row = rows::spawn_row(
-                commands, fonts, lang, machine, conv, line, &inks, style, swatch,
-            );
-            commands.entity(row).insert((
-                super::super::menu::Copyable::new(order, rows::plain_text(machine, conv, line)),
-                Arrive::default(),
-            ));
-            commands.entity(list).add_child(row);
-            drawn.chat_rows.push(row);
-            drawn.newest = drawn.newest.max(stamp_of(line));
-        }
-        drawn.list_key = key;
-        drawn.chat_lines = signature;
-        if grew
-            && let Ok((mut follow, _)) = lists.get_mut(list)
-            && !follow.stuck
-        {
-            follow.unseen = true;
-        }
-        return;
+        drawn.rows.reset();
+        drawn.chat = default();
+        commands.entity(list).despawn_children();
     }
-    let first_draw = drawn.list_key == 0;
-    drawn.list_key = key;
-    drawn.chat_base = base;
-    drawn.chat_lines = signature;
-    drawn.chat_rows.clear();
+    drawn.list_key = base;
     drawn.log_lines = 0;
     drawn.shown_view = Some(ui.view.clone());
     drawn.shown_older = older.cloned();
-    drawn.rows.reset();
-    commands.entity(list).despawn_children();
-    let mut entries: Vec<(u64, u8, usize, Entity)> = Vec::new();
-    let mut divider_before = None;
-    for (i, (conv, line)) in chat.iter().enumerate() {
-        let swatch = swatch_of(duel, line.from_tag());
-        let row = rows::spawn_row(
-            commands, fonts, lang, machine, conv, line, &inks, style, swatch,
-        );
-        drawn.chat_rows.push(row);
-        let stamp = stamp_of(line);
-        commands
-            .entity(row)
-            .insert(super::super::menu::Copyable::new(
-                0,
-                rows::plain_text(machine, conv, line),
-            ));
-        if marker == Some(&line.key) {
-            divider_before = Some(row);
+    let mut order = Vec::with_capacity(chat.len() + ALL_LOG_ROWS);
+    let mut names = std::collections::HashMap::new();
+    let mut labels = std::collections::HashMap::new();
+    for (i, (_, line)) in chat.iter().enumerate() {
+        let Some(&stamp) = ui.arrivals.chat.get(&line.key) else {
+            continue;
+        };
+        order.push((stamp, 1, i));
+        if let LineKind::Message { from, .. } = &line.kind
+            && !line.hidden
+            && let std::collections::hash_map::Entry::Vacant(slot) =
+                labels.entry((&from.tag, &from.handle))
+        {
+            let name = rows::short_name(&machine.shown_name(from));
+            slot.insert(name.clone());
+            let first = names.entry(name).or_insert(Some(from.tag.as_str()));
+            if *first != Some(from.tag.as_str()) {
+                *first = None;
+            }
         }
-        entries.push((stamp, 1, i, row));
     }
+    let mut logs = Vec::new();
+    let mut first_log = 0;
     if with_log && let Some(duel) = duel {
         let lookup = logpanel::LogTexts(texts);
         let wording = logpanel::wording(duel, lang, &lookup);
         let lines = duel.log.lines(&wording);
         let from = lines.len().saturating_sub(ALL_LOG_ROWS);
-        for (i, line) in lines.iter().enumerate().skip(from) {
-            // Phase captions are dropped on All; turn rules stay (§5).
-            let swatch = logpanel::subject_ink(&wording, line.subject);
-            let row = logpanel::spawn_line(
-                commands,
-                fonts,
-                lang,
-                line,
-                &logpanel::PANEL_INKS,
-                Some(swatch),
-            );
-            commands
-                .entity(row)
-                .insert(super::super::menu::Copyable::new(0, log_copy(line)));
-            entries.push((ui.arrivals.log_stamp(i), 0, i, row));
+        first_log = from;
+        for (i, line) in lines.into_iter().enumerate().skip(from) {
+            order.push((ui.arrivals.log_stamp(i), 0, i));
+            logs.push((logpanel::subject_ink(&wording, line.subject), line));
         }
     }
-    entries.sort_by_key(|(stamp, kind, index, _)| (*stamp, *kind, *index));
-    if entries.is_empty() && !hidden {
+    order.sort_unstable();
+    drawn.newest = order.last().map_or(0, |t| t.0);
+    let grew = same_list && drawn.newest > newest;
+    let mut entries = Vec::with_capacity(order.len() + 4);
+    let mut previous = None;
+    let mut previous_day = None;
+    let mut dates = std::collections::HashMap::with_capacity(chat.len());
+    let mut days = std::collections::HashMap::<_, usize>::new();
+    let item = |key, stamp, index, group| Entry {
+        key,
+        stamp,
+        index,
+        group,
+        order: 0,
+    };
+    if hidden {
+        entries.push(item(Key::Hidden, 0, 0, default()));
+    }
+    if order.is_empty() && !hidden {
         let sentence = if query.is_empty() {
             empty_sentence(machine, ui, tab, &filter, lang)
         } else {
             ChatPhrase::NoChatMatches.text(lang).to_owned()
         };
-        let empty = empty_line(commands, fonts, &sentence, &inks);
-        commands.entity(list).add_child(empty);
+        entries.push(item(Key::Empty(sentence), 0, 0, default()));
     }
-    // Rows newer than the list last showed arrive; a tab opened, or the
-    // first drawing, shows what it has standing still.
-    for (stamp, _, _, row) in &entries {
-        if same_list && !first_draw && *stamp > newest {
-            commands.entity(*row).try_insert(Arrive::default());
+    for (position, (stamp, kind, i)) in order.into_iter().enumerate() {
+        if kind == 0 {
+            entries.push(item(
+                Key::Log(key_of(&log_identity), i),
+                stamp,
+                i - first_log,
+                default(),
+            ));
+            previous = None;
+            continue;
         }
-    }
-    drawn.newest = entries.iter().map(|(stamp, ..)| *stamp).max().unwrap_or(0);
-    let mut kids: Vec<Entity> = entries.into_iter().map(|(_, _, _, e)| e).collect();
-    for (order, kid) in kids.iter().enumerate() {
-        commands
-            .entity(*kid)
-            .queue(move |mut entity: EntityWorldMut| {
-                if let Some(mut copy) = entity.get_mut::<super::super::menu::Copyable>() {
-                    copy.order = order;
-                }
+        let line = chat[i].1;
+        if !compact {
+            let date = *dates.entry(line.at).or_insert_with(|| {
+                drawn
+                    .dates
+                    .get(&line.at)
+                    .copied()
+                    .unwrap_or_else(|| day(line.at))
             });
+            if previous_day != Some(date) {
+                let serial = days.entry(date).or_default();
+                entries.push(item(Key::Day(date, *serial), 0, i, default()));
+                *serial += 1;
+                previous_day = Some(date);
+                previous = None;
+            }
+        }
+        if position > 0 && marker == Some(&line.key) {
+            entries.push(item(Key::Unread, 0, i, default()));
+            previous = None;
+        }
+        let joined = !compact && previous.is_some_and(|l| join(l, line));
+        if joined && let Some(last) = entries.last_mut() {
+            last.group.next = true;
+        }
+        let tag = matches!(&line.kind, LineKind::Message { from, .. }
+            if labels.get(&(&from.tag, &from.handle)).and_then(|name| names.get(name)) == Some(&None));
+        entries.push(item(
+            Key::Line(stamp),
+            stamp,
+            i,
+            rows::Grouping {
+                joined,
+                next: false,
+                tag,
+            },
+        ));
+        previous = Some(line);
     }
-    if let Some(at) = divider_before.and_then(|row| kids.iter().position(|k| *k == row))
-        && at > 0
-    {
-        kids.insert(at, unread_divider(commands, fonts, lang, &inks));
+    drawn.dates = dates;
+    let fresh = entries.iter().filter(|e| e.stamp > newest).count();
+    if !same_list {
+        drawn.recent.clear();
     }
-    if hidden {
-        kids.insert(0, filter::hidden_notice(commands, fonts, lang, tab, inks));
-    }
-    commands.entity(list).add_children(&kids);
-    if let Ok((mut follow, _)) = lists.get_mut(list) {
-        if first_draw || !same_list || follow.stuck {
-            follow.stuck = true;
+    let at_foot = lists.get(list).is_ok_and(|(follow, _)| follow.stuck);
+    let arrive = if grew && at_foot && query.is_empty() {
+        let now = super::super::now_ms();
+        drawn.recent.retain(|at| now.saturating_sub(*at) <= 300);
+        drawn.recent.extend(std::iter::repeat_n(now, fresh.min(4)));
+        while drawn.recent.len() > 4 {
+            drawn.recent.pop_front();
+        }
+        drawn.recent.len() <= 3
+    } else {
+        false
+    };
+    // The selection stores these positions. Dropping the oldest line or
+    // filtering the list must not transfer a selection to its neighbour.
+    // Log lines can share one receipt stamp, chat lines never do.
+    for e in &mut entries {
+        let rank = usize::try_from(e.stamp).unwrap_or(usize::MAX);
+        let within = if matches!(e.key, Key::Log(..)) {
+            e.index
         } else {
+            0
+        };
+        e.order = rank.saturating_mul(ALL_LOG_ROWS + 1).saturating_add(within);
+    }
+    let signature = |line: &ChatLine| {
+        (
+            style,
+            line.hidden,
+            line.body().is_some(),
+            line.body()
+                .and_then(|b| b.attachment.as_ref())
+                .and_then(|a| a.original(machine, &line.key.conv))
+                .is_some(),
+        )
+    };
+    let mount = |c: &mut Commands, e: &Entry| {
+        let mut saved = Painted {
+            order: e.order,
+            bubble: None,
+            content: None,
+        };
+        let row = match &e.key {
+            Key::Line(_) => {
+                let (conv, line) = chat[e.index];
+                let (row, bubble) = rows::spawn_row(
+                    c,
+                    fonts,
+                    lang,
+                    machine,
+                    conv,
+                    line,
+                    &inks,
+                    style,
+                    swatch_of(duel, line.from_tag()),
+                    e.group,
+                );
+                c.entity(row).insert(Copyable::new(
+                    e.order,
+                    rows::plain_text(machine, conv, line),
+                ));
+                saved.bubble = Some(Box::new(bubble));
+                saved.content = Some(signature(line));
+                row
+            }
+            Key::Log(..) => {
+                let (swatch, line) = &logs[e.index];
+                let row = logpanel::spawn_line(
+                    c,
+                    fonts,
+                    lang,
+                    line,
+                    &logpanel::PANEL_INKS,
+                    Some(*swatch),
+                );
+                c.entity(row).insert(Copyable::new(e.order, log_copy(line)));
+                row
+            }
+            Key::Unread => divider(c, fonts, ChatPhrase::UnreadMarker.text(lang), &inks, true),
+            Key::Day(date, _) => {
+                let text = if *date == day(super::super::now_ms()) {
+                    baylee_client_core::i18n::Phrase::HistoryToday
+                        .text(lang)
+                        .to_owned()
+                } else {
+                    lang.month_day(*date)
+                };
+                divider(c, fonts, &text, &inks, false)
+            }
+            Key::Hidden => filter::hidden_notice(c, fonts, lang, tab, inks),
+            Key::Empty(sentence) => empty_chat(c, fonts, machine, ui, lang, sentence, &inks),
+        };
+        if arrive && e.stamp > newest {
+            let mine = matches!(e.key, Key::Line(_))
+                && matches!(chat[e.index].1.kind, LineKind::Message { mine: true, .. });
+            let effect = Arrive(0., mine);
+            let start = effect.transform(1.);
+            c.entity(row)
+                .insert((effect, fade::Fade::enter(ARRIVE_SECS), start));
+        }
+        (row, saved)
+    };
+    keyed::sync(
+        commands,
+        list,
+        &mut drawn.chat,
+        entries.into_iter().map(|e| (e.key.clone(), e)),
+        mount,
+        |c, row, saved, e| {
+            if saved.order != e.order {
+                let order = e.order;
+                c.entity(row)
+                    .entry::<Copyable>()
+                    .and_modify(move |mut copy| copy.order = order);
+                saved.order = order;
+            }
+            if let Some(b) = &mut saved.bubble {
+                let (conv, l) = chat[e.index];
+                let next = signature(l);
+                if saved.content == Some(next) {
+                    b.patch(c, row, fonts, lang, machine, l, &inks, style, e.group);
+                } else {
+                    let text = rows::plain_text(machine, conv, l);
+                    c.entity(row)
+                        .entry::<Copyable>()
+                        .and_modify(move |mut copy| copy.text = text);
+                    b.refresh(
+                        c,
+                        row,
+                        fonts,
+                        lang,
+                        machine,
+                        l,
+                        &inks,
+                        style,
+                        swatch_of(duel, l.from_tag()),
+                        e.group,
+                    );
+                    saved.content = Some(next);
+                }
+            }
+        },
+        |c, row, _| {
+            c.entity(row).try_despawn();
+        },
+    );
+    if let Ok((mut follow, _)) = lists.get_mut(list) {
+        if !same_list {
+            drawn.below = 0;
+            follow.stuck = true;
+        } else if grew && !follow.stuck {
+            drawn.below = drawn.below.saturating_add(fresh);
             follow.unseen = true;
         }
     }
+}
+
+fn empty_chat(
+    c: &mut Commands,
+    fonts: &UiFonts,
+    m: &Social,
+    ui: &ChatUi,
+    lang: Lang,
+    text: &str,
+    inks: &Inks,
+) -> Entity {
+    let container = c
+        .spawn(Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            flex_grow: 1.,
+            row_gap: zpx(8.),
+            ..default()
+        })
+        .id();
+    if let Some(tab) = head::tabs(m, &ui.view, ui.at_table, lang)
+        .into_iter()
+        .find(|t| t.view == ui.view)
+    {
+        let disc = rail::face(c, fonts, &tab, inks, 56.);
+        let name = c
+            .spawn((
+                Text::new(tab.name),
+                tf_bold(fonts, z(14.)),
+                TextColor(inks.ink),
+            ))
+            .id();
+        c.entity(container).add_children(&[disc, name]);
+    }
+    let sentence = empty_line(c, fonts, text, inks);
+    c.entity(container).add_child(sentence);
+    container
 }
 
 /// A list in the place of the tab, of the older tables or of every
@@ -439,17 +618,26 @@ fn page_list(
     drawn.list_key = key;
     drawn.shown_view = Some(ui.view.clone());
     drawn.shown_older = Some(page.clone());
-    drawn.chat_lines.clear();
-    drawn.chat_rows.clear();
+    drawn.chat = default();
+
     drawn.log_lines = 0;
     drawn.rows.reset();
-    commands.entity(list).despawn_children();
-    let kids = if *page == Older::Talks {
-        older::talk_rows(commands, fonts, lang, &ui.view, &talks, inks)
-    } else {
-        older::list_rows(commands, fonts, lang, machine, ui, &tables, inks)
-    };
-    commands.entity(list).add_children(&kids);
+    if !same {
+        drawn.page = default();
+        commands.entity(list).despawn_children();
+    }
+    older::sync(
+        commands,
+        list,
+        &mut drawn.page,
+        fonts,
+        lang,
+        machine,
+        ui,
+        &tables,
+        &talks,
+        inks,
+    );
     // What the player looks for is among the first rows: it opens at its top.
     if !same && let Ok((mut follow, mut scroll)) = lists.get_mut(list) {
         follow.stuck = false;
@@ -460,16 +648,23 @@ fn page_list(
 
 /// The "New" divider (`ChatPhrase::UnreadMarker`): a rule each side of the
 /// word, in the accent, above the first line that was unread.
-fn unread_divider(commands: &mut Commands, fonts: &UiFonts, lang: Lang, inks: &Inks) -> Entity {
+fn divider(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    label: &str,
+    inks: &Inks,
+    unread: bool,
+) -> Entity {
+    let colour = if unread { inks.accent } else { inks.soft };
     let rule = |commands: &mut Commands| {
         commands
             .spawn((
                 Node {
                     flex_grow: 1.0,
-                    height: Val::Px(1.0),
+                    height: zpx(1.0),
                     ..default()
                 },
-                BackgroundColor(inks.accent.with_alpha(0.55)),
+                BackgroundColor(colour.with_alpha(0.35)),
                 Pickable::IGNORE,
             ))
             .id()
@@ -478,15 +673,14 @@ fn unread_divider(commands: &mut Commands, fonts: &UiFonts, lang: Lang, inks: &I
     let right = rule(commands);
     let word = commands
         .spawn((
-            Text::new(ChatPhrase::UnreadMarker.text(lang)),
+            Text::new(label),
             tf_bold(fonts, z(inks.pt - 2.0)),
-            TextColor(inks.accent),
+            TextColor(colour),
             Pickable::IGNORE,
         ))
         .id();
-    commands
+    let e = commands
         .spawn((
-            UnreadDivider,
             Node {
                 align_items: AlignItems::Center,
                 column_gap: zpx(8.0),
@@ -496,17 +690,36 @@ fn unread_divider(commands: &mut Commands, fonts: &UiFonts, lang: Lang, inks: &I
             Pickable::IGNORE,
         ))
         .add_children(&[left, word, right])
-        .id()
+        .id();
+    if unread {
+        commands
+            .entity(e)
+            .insert((UnreadDivider, fade::Reading::default()));
+    }
+    e
 }
 
-/// The divider [`unread_divider`] draws.
+/// The divider [`divider`] draws.
 #[derive(Component)]
 pub(crate) struct UnreadDivider;
 
 /// A row arriving: it rises into its place over [`ARRIVE_SECS`], on the
 /// list's transform only, so the scroll that follows the end stays exact.
 #[derive(Component, Default)]
-pub(crate) struct Arrive(pub(crate) f32);
+pub(crate) struct Arrive(pub(crate) f32, bool);
+
+impl Arrive {
+    fn transform(&self, left: f32) -> UiTransform {
+        // Shrinking around the centre moves each edge inward by 2%.
+        // Restore the edge on the sender's side while the row rises.
+        let side = if self.1 { 2. } else { -2. };
+        UiTransform {
+            scale: Vec2::splat(1. - 0.04 * left),
+            translation: Val2::new(percent(side * left), px(ARRIVE_FROM * left)),
+            ..default()
+        }
+    }
+}
 
 /// How long a row takes to arrive.
 pub(crate) const ARRIVE_SECS: f32 = 0.18;
@@ -527,12 +740,13 @@ pub(crate) fn arrive(
         arrive.0 = crate::hud::motion::step(arrive.0, ARRIVE_SECS, time.delta_secs(), still);
         if arrive.0 >= 1.0 {
             transform.translation = Val2::ZERO;
+            transform.scale = Vec2::ONE;
             commands.entity(row).try_remove::<Arrive>();
             continue;
         }
         // Ease-out cubic: most of the way at once, settling.
-        let left = (1.0 - arrive.0).powi(3);
-        transform.translation = Val2::new(Val::ZERO, Val::Px(ARRIVE_FROM * left));
+        let left = baylee_client_kit::glide::remaining(arrive.0);
+        *transform = arrive.transform(left);
     }
 }
 

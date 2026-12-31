@@ -28,10 +28,12 @@ pub mod feel;
 pub mod focus;
 pub mod fonts;
 pub mod glass;
+pub mod glide;
 /// The interface's marks from the shipped icon font, one `char` each.
 pub mod glyph;
 pub mod hands;
 pub mod hint;
+pub mod keyed;
 pub mod look;
 pub mod manaui;
 pub mod metrics;

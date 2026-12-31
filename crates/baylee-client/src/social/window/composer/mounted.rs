@@ -4,9 +4,10 @@
 use super::*;
 use bevy::ui::InteractionDisabled;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(in crate::social::window) struct Mounted {
     chrome: Option<u64>,
+    row: Option<Entity>,
     editor: Option<Editor>,
     menu: Option<(u64, Entity)>,
     context: Option<ContextBar>,
@@ -15,6 +16,7 @@ pub(in crate::social::window) struct Mounted {
 
 impl Mounted {
     #[allow(clippy::too_many_arguments)] // The state already available while painting a window.
+    #[allow(clippy::too_many_lines)] // Compare and patch the editor in one pass.
     pub(in crate::social::window) fn sync(
         &mut self,
         commands: &mut Commands,
@@ -38,17 +40,42 @@ impl Mounted {
             .panel()
             .1
             .and_then(|conv| machine.view_title(&ChatView::of(conv)));
-        let chrome = key_of(&(c.target(), group, own, lang as u8, machine.me().guest));
-        if self.chrome != Some(chrome) {
+        let chrome = key_of(&(c.target(), group, own, lang as u8, ui.tab()));
+        let guest = machine.me().guest && machine.target_conv(c.target()) == Some(Conv::Global);
+        if self.row.is_none() || guest != self.editor.is_none() {
+            if let Some(old) = self.row.take() {
+                commands.entity(old).try_despawn();
+            }
             let (row, editor) = mount(commands, fonts, lang, machine, frame);
-            commands.entity(parent).despawn_children().add_child(row);
-            *self = Self {
-                chrome: Some(chrome),
-                editor,
-                menu: None,
-                context: None,
-                sharing: None,
-            };
+            commands.entity(parent).add_child(row);
+            self.row = Some(row);
+            self.editor = editor;
+            self.chrome = None;
+        }
+        if self.chrome != Some(chrome)
+            && let Some(editor) = &mut self.editor
+        {
+            let (label, ink, _) = target_label(machine, c.target(), lang);
+            let show = ui.tab() == ChatTab::All;
+            display(commands, editor.chip, show);
+            display(commands, editor.sep, show);
+            let bg = ink.with_alpha(0.14);
+            commands.entity(editor.chip).insert((
+                BackgroundColor(bg),
+                Feel::new(bg),
+                crate::social::hint_bundle(label.clone()),
+            ));
+            let chip = editor.chip;
+            commands.queue(move |world: &mut World| {
+                if let Some(&first) = world.get::<Children>(chip).and_then(|kids| kids.first()) {
+                    world
+                        .entity_mut(first)
+                        .insert((Text::new(label), TextColor(ink)));
+                }
+            });
+            editor.active = None;
+            editor.draft.invalidate();
+            self.chrome = Some(chrome);
         }
         let inks = frame.inks();
         sharing::sync(
@@ -194,7 +221,7 @@ impl ContextBar {
             .spawn((
                 UiButton,
                 if search {
-                    ChatPress::Search
+                    ChatPress::DismissSearch
                 } else {
                     ChatPress::DismissQuote
                 },
@@ -278,8 +305,9 @@ impl ContextBar {
     }
 }
 
-#[derive(Debug)]
 pub(super) struct Editor {
+    chip: Entity,
+    sep: Entity,
     frame: Entity,
     field: Entity,
     send: Entity,
@@ -291,8 +319,17 @@ pub(super) struct Editor {
 }
 
 impl Editor {
-    pub(super) fn new(frame: Entity, field: Entity, send: Entity, icon: Entity) -> Self {
+    pub(super) fn new(
+        frame: Entity,
+        field: Entity,
+        send: Entity,
+        icon: Entity,
+        chip: Entity,
+        sep: Entity,
+    ) -> Self {
         Self {
+            chip,
+            sep,
             frame,
             field,
             send,

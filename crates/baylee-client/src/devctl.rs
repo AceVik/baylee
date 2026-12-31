@@ -91,6 +91,7 @@
 
 mod archetypes;
 mod changed;
+mod chat_film;
 mod filming;
 mod hand;
 mod heap;
@@ -505,6 +506,7 @@ fn stage_reveals(mut control: ResMut<DevControl>, duel: Option<ResMut<Duel>>) {
 #[allow(clippy::too_many_arguments)]
 fn seed_the_scenario(
     mut commands: Commands,
+    mut film: ResMut<chat_film::Film>,
     mut control: ResMut<DevControl>,
     host: Option<ResMut<crate::social::SocialHost>>,
     lobby: Option<ResMut<crate::lobby::LobbyState>>,
@@ -528,7 +530,9 @@ fn seed_the_scenario(
     }
     let (mut host, mut lobby, mut duel) = (host, lobby, duel);
     for job in std::mem::take(&mut control.seed_jobs) {
-        let answer = if job.path == "/images" {
+        let answer = if let Some(reply) = film.request(&job.body, host.as_deref_mut()) {
+            reply
+        } else if job.path == "/images" {
             if job.body.contains("start_over") {
                 images::start_over(
                     textures.as_deref_mut(),
@@ -1025,6 +1029,8 @@ impl Plugin for DevControlPlugin {
         perf::install(app);
         recording::install(app);
         filming::install(app);
+        app.init_resource::<chat_film::Film>()
+            .add_systems(Last, (chat_film::record, chat_film::sample).chain());
         hand::install(app);
         app.init_resource::<changed::Tally>()
             .add_systems(Last, changed::watch);

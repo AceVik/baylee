@@ -448,5 +448,14 @@ pub(super) fn filter_dialog(
         ))
         .id();
     commands.entity(buttons).add_children(&[reset, done]);
-    commands.entity(root).add_children(&[note, buttons, rim]);
+    let compact = head::text_button(
+        &mut commands,
+        &fonts,
+        ChatPhrase::CompactChat.text(lang),
+        ChatPress::Compact,
+        &inks,
+    );
+    commands
+        .entity(root)
+        .add_children(&[compact, note, buttons, rim]);
 }

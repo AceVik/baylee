@@ -7,7 +7,7 @@
 // - the window (`kind` 0): a rim of light just inside the panel's rounded
 //   edge, brightest along the top, and, for 0.9 s after a chat line
 //   arrives, a band that climbs the two sides from the foot, where new
-//   lines appear, to the head, washing a little way in;
+//   lines appear, to the head, within the rim;
 // - the field (`kind` 1): while the composer has the caret, its rim lights
 //   and a glint travels round it every 3.2 s; without the caret, a faint
 //   rim and nothing that moves.
@@ -77,10 +77,10 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
             let t = (globals.time - params.arrived) / ARRIVAL;
             if t > 0.0 && t < 1.0 {
                 // A band climbing from the foot to the head, fading as it goes,
-                // that lights the rim and washes the panel in from its sides.
+                // kept inside the rim so the tools never flash with a line.
                 let at = 1.0 - t;
                 let band = exp(-pow((in.uv.y - at) / 0.10, 2.0)) * (1.0 - t);
-                light += band * (0.72 * rim + 0.22 * exp(-depth / 26.0));
+                light += band * 0.88 * rim * (1.0 - smoothstep(2.0, 4.0, depth));
             }
         }
     } else {

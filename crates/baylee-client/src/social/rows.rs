@@ -1,9 +1,9 @@
-//! One row per chat line (the chat window design §5), on the log's anatomy:
-//! `[time][swatch][sentence]`, so a chat line and a log line read as one
-//! column. Every chat line carries its name; the colour says the channel
-//! and the prefix (All, Private) says it in words too.
+//! Chat content, links and delivery questions. The retained layout lives in bubble.
 
-use super::zoom::{fpx, z, zpx};
+mod bubble;
+pub(super) use bubble::{Bubble, Grouping, hover, spawn_row};
+
+use super::zoom::{z, zpx};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{
     self, ChatLine, ChatPhrase, ConvId, LineKey, LineKind, LineState, Social,
@@ -11,7 +11,7 @@ use baylee_client_core::social::{
 use baylee_protocol::social::Conv;
 use bevy::prelude::*;
 
-use crate::hud::logpanel::{SWATCH_GAP, SWATCH_W, TEXT_OWN_HEIGHT};
+use crate::hud::logpanel::TEXT_OWN_HEIGHT;
 use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
 use crate::shellkit::look::Hour;
 use crate::shellkit::tokens::{self, dusk};
@@ -145,6 +145,17 @@ pub(crate) struct ChatName {
     pub guest: bool,
 }
 
+/// All chat faces and names use the same card target.
+pub(super) fn person_link(c: &mut Commands, entity: Entity, handle: &str, guest: bool, row: bool) {
+    use crate::shellkit::avatar::PersonLink;
+    let link = if row {
+        PersonLink::row(handle, guest)
+    } else {
+        PersonLink::named(handle, guest)
+    };
+    c.entity(entity).insert(link);
+}
+
 /// A chat line's row: a right-press opens its menu.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ChatRow {
@@ -167,7 +178,7 @@ impl Room {
 }
 
 /// How the row is drawn on the tab it is drawn on.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RowStyle {
     /// How much room it has.
     pub room: Room,
@@ -310,7 +321,7 @@ type Asked = (Option<String>, [(ChatPhrase, LineAct); 2]);
 fn asked(machine: &Social, conv: &ConvId, line: &ChatLine, lang: Lang) -> Option<Asked> {
     if line.state == LineState::Failed {
         return Some((
-            None,
+            status_words(machine, line, lang).map(|p| p.0),
             [
                 (ChatPhrase::SendAgain, LineAct::Again),
                 (ChatPhrase::RemoveButton, LineAct::Remove),
@@ -346,46 +357,16 @@ pub(crate) fn question(machine: &Social, conv: &ConvId, line: &ChatLine) -> Opti
     (last.key == line.key).then_some(ask)
 }
 
-/// The question and its answers under `row`, and the entity the line itself
-/// is drawn in: `row`, while it asks nothing.
-#[allow(clippy::too_many_arguments)] // what every row builder here takes
-fn ask_under(
+fn answers(
     commands: &mut Commands,
-    row: Entity,
     fonts: &UiFonts,
     lang: Lang,
-    machine: &Social,
-    conv: &ConvId,
     line: &ChatLine,
     inks: &Inks,
     style: RowStyle,
+    asked: Asked,
 ) -> Entity {
-    let asked = asked(machine, conv, line, lang);
-    let column = asked.is_some();
-    commands
-        .entity(row)
-        .entry::<Node>()
-        .and_modify(move |mut node| {
-            node.flex_direction = if column {
-                FlexDirection::Column
-            } else {
-                FlexDirection::Row
-            };
-        });
-    let Some((question, answers)) = asked else {
-        return row;
-    };
-    let inner = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: zpx(SWATCH_GAP),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
+    let (question, answers) = asked;
     let bar = commands
         .spawn((
             Node {
@@ -422,8 +403,7 @@ fn ask_under(
         let button = super::window::line_button(commands, fonts, label.text(lang), press, inks);
         commands.entity(bar).add_child(button);
     }
-    commands.entity(row).add_children(&[inner, bar]);
-    inner
+    bar
 }
 
 /// An answer under a line ([`super::window::ChatPress::Line`]).
@@ -464,64 +444,8 @@ pub(crate) fn sender_colour(tag: &str, mine: bool, swatch: Option<Color>, inks: 
     PALETTE[hash % PALETTE.len()]
 }
 
-/// Spawns a chat line's row. `swatch` is the sender's seat colour at this
-/// table, when they hold a chair here.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn spawn_row(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    lang: Lang,
-    machine: &Social,
-    conv: &ConvId,
-    line: &ChatLine,
-    inks: &Inks,
-    style: RowStyle,
-    swatch: Option<Color>,
-) -> Entity {
-    let row = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: zpx(SWATCH_GAP),
-                flex_shrink: 0.0,
-                padding: UiRect::axes(zpx(6.0), zpx(if style.room.tight() { 2. } else { 6. })),
-                border_radius: BorderRadius::all(zpx(9.0)),
-                ..default()
-            },
-            ChatRow {
-                key: line.key.clone(),
-            },
-            crate::ui_button::OwnTouch,
-            Pickable {
-                should_block_lower: false,
-                is_hoverable: true,
-            },
-        ))
-        .id();
-    if line.mentions_me {
-        commands
-            .entity(row)
-            .insert(BackgroundColor(palette::ACTIVE.with_alpha(0.12)));
-    } else if matches!(line.kind, LineKind::Message { mine: true, .. }) {
-        commands
-            .entity(row)
-            .insert(BackgroundColor(inks.accent.with_alpha(0.09)));
-    } else if line.body().is_some() && !style.room.tight() {
-        commands
-            .entity(row)
-            .insert(BackgroundColor(inks.ink.with_alpha(0.035)));
-    }
-    fill_row(
-        commands, row, fonts, lang, machine, conv, line, inks, style, swatch,
-    );
-    row
-}
-
-/// Populates a chat line's row entity in-place so state transitions
-/// (`Pending` -> `Final`) never despawn the row entity or interrupt its
-/// arrival animation.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one row builder for every kind of line (§5)
-pub(crate) fn fill_row(
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+fn content(
     commands: &mut Commands,
     row: Entity,
     fonts: &UiFonts,
@@ -533,47 +457,14 @@ pub(crate) fn fill_row(
     style: RowStyle,
     swatch: Option<Color>,
 ) {
-    let row = ask_under(commands, row, fonts, lang, machine, conv, line, inks, style);
     let ink = channel_ink(conv, inks);
-    let bar_col = match &line.kind {
-        LineKind::Message { from, mine, .. } => Some(sender_colour(&from.tag, *mine, swatch, inks)),
-        LineKind::Unopened { from, .. } => Some(sender_colour(&from.tag, false, swatch, inks)),
-        _ => swatch,
-    };
-    if !line.hidden
-        && !style.room.tight()
-        && let LineKind::Message { from, .. } = &line.kind
-    {
-        let avatar = crate::shellkit::avatar::disc_as(commands, fonts, &from.handle, z(29.), false);
-        if from.guest {
-            commands
-                .entity(avatar)
-                .insert(crate::lobby::ranked_profile::Guest);
-        }
-        commands.entity(row).add_child(avatar);
-    } else if let Some(swatch_col) = bar_col {
-        let swatch_node = commands
-            .spawn((
-                Node {
-                    width: zpx(SWATCH_W),
-                    flex_shrink: 0.0,
-                    border_radius: BorderRadius::all(zpx(SWATCH_W / 2.0)),
-                    ..default()
-                },
-                BackgroundColor(swatch_col),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(row).add_child(swatch_node);
-    }
     let sentence = commands
         .spawn((
             Text::default(),
             tf(fonts, z(inks.pt)),
             TextColor(ink),
             Node {
-                flex_grow: 1.0,
-                min_width: zpx(0.0),
+                flex_shrink: 1.0,
                 overflow: TEXT_OWN_HEIGHT,
                 ..default()
             },
@@ -591,7 +482,7 @@ pub(crate) fn fill_row(
         commands.entity(sentence).add_child(id);
         id
     };
-    if style.timestamps {
+    if style.timestamps && style.room.tight() {
         span(
             commands,
             format!("{}   ", clock(line.at)),
@@ -643,77 +534,28 @@ pub(crate) fn fill_row(
                 );
                 return;
             }
-            let faded = if line.state == LineState::Pending {
-                0.72
-            } else {
-                1.0
-            };
-            let channel_col = ink.with_alpha(faded);
-            let body_col = match conv {
-                Conv::Global | Conv::Table { .. } => inks.ink.with_alpha(faded),
-                _ => channel_col,
-            };
-            let name_col = sender_colour(&from.tag, *mine, swatch, inks).with_alpha(faded);
+            let faded = 1.;
             let private = matches!(conv, Conv::Dm { .. });
-            if (style.prefix || private)
-                && let Some(prefix) = prefix(machine, conv, line, lang)
-            {
-                if private {
-                    let id = if let Some((dir, rest)) = prefix.split_once(' ') {
-                        span(
-                            commands,
-                            format!("{dir} "),
-                            tf(fonts, z(inks.pt * 0.82)),
-                            WHISPER_INK.with_alpha(0.58 * faded),
-                        );
-                        span(
-                            commands,
-                            format!("{rest} "),
-                            tf_bold(fonts, z(inks.pt)),
-                            name_col,
-                        )
-                    } else {
-                        span(
-                            commands,
-                            format!("{prefix} "),
-                            tf_bold(fonts, z(inks.pt)),
-                            name_col,
-                        )
-                    };
-                    if let Some(partner) = conv.partner(&machine.me().tag) {
-                        let person = machine.person(partner);
-                        commands.entity(id).insert((
-                            Pickable::default(),
-                            ChatName {
-                                handle: person.handle,
-                                tag: person.tag,
-                                guest: person.guest,
-                            },
-                        ));
-                    }
-                } else {
+            let body_col = inks.ink;
+            let name_col = sender_colour(&from.tag, *mine, swatch, inks);
+            if style.room.tight() {
+                if style.prefix
+                    && let Some(label) = prefix(machine, conv, line, lang)
+                {
                     span(
                         commands,
-                        format!("{prefix} "),
-                        tf(fonts, z(inks.pt * 0.80)),
-                        channel_col.with_alpha(0.62 * faded),
+                        format!("{label} "),
+                        tf(fonts, z(inks.pt * 0.8)),
+                        ink,
                     );
                 }
-            }
-            let name = machine.shown_name(from);
-            let name = if from.guest && !*mine {
-                ChatPhrase::GuestNamed.fill(lang, &[&name])
-            } else {
-                name
-            };
-            // A whisper's label names the partner already: `From Bob: text`.
-            if !private {
-                let label = if body.emote {
-                    format!("* {name} ")
-                } else {
-                    format!("{name}: ")
-                };
-                let id = span(commands, label, tf_bold(fonts, z(inks.pt)), name_col);
+                let name = short_name(&machine.shown_name(from));
+                let id = span(
+                    commands,
+                    format!("{name}: "),
+                    tf_bold(fonts, z(inks.pt)),
+                    name_col,
+                );
                 if !*mine {
                     commands.entity(id).insert((
                         Pickable::default(),
@@ -723,10 +565,8 @@ pub(crate) fn fill_row(
                             guest: from.guest,
                         },
                     ));
+                    person_link(commands, id, &from.handle, from.guest, false);
                 }
-            }
-            if !style.room.tight() {
-                span(commands, "\n".to_owned(), tf(fonts, z(inks.pt)), body_col);
             }
             if let Some(context) = body
                 .attachment
@@ -862,88 +702,10 @@ pub(crate) fn fill_row(
                     }
                 }
             }
-            if let Some((why, colour)) = status_words(machine, line, lang) {
-                let font = if line.state == LineState::Failed {
-                    tf_bold(fonts, z(inks.pt))
-                } else {
-                    tf_italic(fonts, z(inks.pt))
-                };
-                span(commands, format!(" · {why}"), font, colour);
-            }
-            if *mine {
-                let status = send_status(commands, fonts, lang, machine, line, inks);
-                commands.entity(row).add_child(status);
-            }
-            let menu = commands
-                .spawn((
-                    crate::ui_button::UiButton,
-                    super::menu::RowPress::Options(line.key.clone()),
-                    Node {
-                        width: fpx(24.),
-                        height: fpx(if style.room.tight() { 18. } else { 28. }),
-                        flex_shrink: 0.,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        border_radius: BorderRadius::all(zpx(7.)),
-                        ..default()
-                    },
-                    BackgroundColor(Color::NONE),
-                    crate::ambience::Feel::tinting_to(Color::NONE, inks.accent.with_alpha(0.18)),
-                    children![(
-                        Text::new(glyph::MORE.to_string()),
-                        icon_tf(fonts, z(12.)),
-                        TextColor(inks.soft),
-                        Pickable::IGNORE
-                    )],
-                ))
-                .id();
-            commands.entity(row).add_child(menu);
         }
     }
 }
 
-/// A fixed-width slot keeps the text wrap stable across acknowledgements.
-/// A single check means server acceptance only, including for offline peers.
-fn send_status(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    lang: Lang,
-    machine: &Social,
-    line: &ChatLine,
-    inks: &Inks,
-) -> Entity {
-    let (hint, args) = machine.line_status(line);
-    let (mark, color) = match line.state {
-        LineState::Pending => match hint {
-            ChatPhrase::ChatVerifyKeys => (glyph::LOCK, palette::CANDLE),
-            ChatPhrase::ChatAwaitKeys => (glyph::LOCK, inks.soft),
-            ChatPhrase::MessagePending => (glyph::CLOCK, inks.soft),
-            _ => (glyph::CLOCK, palette::CANDLE),
-        },
-        LineState::Final => (glyph::CHECK, TEAM_INK),
-        LineState::Failed => (glyph::CLOSE, palette::DANGER),
-    };
-    commands
-        .spawn((
-            Node {
-                width: zpx(16.0),
-                flex_shrink: 0.0,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            super::hint_bundle(notice_text(hint, &args, lang)),
-            children![(
-                Text::new(mark.to_string()),
-                icon_tf(fonts, z(10.0)),
-                TextColor(color),
-                Pickable::IGNORE,
-            )],
-        ))
-        .id()
-}
-
-/// A notice that is a refusal or an error, drawn in `DANGER` (§5).
 fn is_error(phrase: ChatPhrase) -> bool {
     matches!(
         phrase,

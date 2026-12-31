@@ -55,13 +55,13 @@ pub(super) fn install(app: &mut App) {
 /// or after.
 pub(super) fn wear(
     ui: Res<ChatUi>,
-    controls: Query<(Entity, &Walks, Has<Stop>)>,
+    controls: Query<(Entity, &Walks, Option<&Stop>)>,
     mut commands: Commands,
 ) {
     for (control, walks, worn) in &controls {
-        if ui.walking && !worn {
+        if ui.walking && worn != Some(&walks.0) {
             commands.entity(control).insert(walks.0);
-        } else if worn && !ui.walking {
+        } else if worn.is_some() && !ui.walking {
             commands.entity(control).remove::<(Stop, Outline)>();
         }
     }
@@ -156,6 +156,7 @@ pub(super) fn land(
 
 /// The list follows the cursor when the cursor moves, and lies still under
 /// the wheel otherwise.
+#[allow(clippy::type_complexity)] // The two independently scrollable keyboard lists.
 pub(super) fn keep_in_view(
     focus: Res<InputFocus>,
     rows: Query<(&Stop, &ChildOf, &ComputedNode, &bevy::ui::UiGlobalTransform), With<Walks>>,
@@ -165,12 +166,13 @@ pub(super) fn keep_in_view(
             &ComputedNode,
             &bevy::ui::UiGlobalTransform,
         ),
-        With<LogList>,
+        Or<(With<LogList>, With<super::rail::Conversations>)>,
     >,
     mut seen: Local<Option<Stop>>,
 ) {
     let row = focus.get().and_then(|at| rows.get(at).ok());
-    let Some((stop, parent, node, at)) = row.filter(|(stop, ..)| stop.id == "row") else {
+    let Some((stop, parent, node, at)) = row.filter(|(stop, ..)| matches!(stop.id, "row" | "tab"))
+    else {
         *seen = None;
         return;
     };

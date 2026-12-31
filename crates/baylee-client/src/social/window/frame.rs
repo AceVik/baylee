@@ -158,12 +158,12 @@ pub(super) fn sync_lobby_window(
         .map(|duel| window.y - crate::hud::hand_drawer::bar_top(window.y, duel) + 6.0);
     let size = if let Some(foot) = beside {
         crate::settings::ChatWindowSize {
-            width: (window.x * 0.56) / zoom.0,
+            width: window.x / zoom.0,
             height: (window.y - foot - 6.0) / zoom.0,
         }
     } else if sheet {
         crate::settings::ChatWindowSize {
-            width: avail_window.x / zoom.0,
+            width: window.x / zoom.0,
             height: (avail_window.y - header - 1.0) / zoom.0,
         }
     } else if let Some(room) = room {
@@ -201,10 +201,7 @@ pub(super) fn sync_lobby_window(
         Val::Auto
     };
     let want_w = if shown { zpx(size.width) } else { Val::Auto };
-    // A window put over the lobby's other panels stands on the solid glass,
-    // so no line of theirs shows through its own; on the painting, docked or
-    // at a table, it is the reading glass every panel wears.
-    let mut floats = false;
+
     let (left, right, bottom, radius, border) = if let Some(room) = room {
         (
             Val::Px(room.min.x),
@@ -216,7 +213,7 @@ pub(super) fn sync_lobby_window(
     } else if let Some(foot) = beside {
         (
             Val::Auto,
-            Val::Px(6.0),
+            Val::Px(0.0),
             Val::Px(foot),
             BorderRadius::all(Val::Px(frame.radius())),
             UiRect::all(zpx(1.0)),
@@ -251,8 +248,10 @@ pub(super) fn sync_lobby_window(
             avail_window,
             zoom.0,
         );
-        floats = full && !place::docked(place);
-        let left = if shown {
+        let floats = full && !place::docked(place);
+        let left = if sheet {
+            zpx(0.)
+        } else if shown {
             zpx(place.left)
         } else {
             pill_left(&captions, window.y).unwrap_or(zpx(196.0))
@@ -345,7 +344,7 @@ pub(super) fn sync_lobby_window(
                 BackgroundColor(Color::NONE),
                 crate::shellkit::glass::ground_of(
                     frame.inks().hour.look(),
-                    crate::shellkit::glass::Density::Reading,
+                    crate::shellkit::glass::Density::Solid,
                 ),
                 crate::shellkit::glass::rim_of(frame.inks().hour.look()),
                 elevation(),
@@ -425,50 +424,89 @@ pub(super) fn sync_lobby_window(
     }
     let ground = crate::shellkit::glass::ground_of(
         frame.inks().hour.look(),
-        if floats {
-            crate::shellkit::glass::Density::Solid
-        } else {
-            crate::shellkit::glass::Density::Reading
-        },
+        crate::shellkit::glass::Density::Solid,
     );
     if let Ok(mut worn) = grounds.get_mut(root)
         && *worn != ground
     {
         *worn = ground;
     }
-    let drawn = &mut windows.lobby;
-    if *shape != Some(now) || drawn.root != Some(root) {
-        *shape = Some(now);
+    let format = (
+        lang as u8,
+        zoom.0.to_bits(),
+        zoom.1.sheet,
+        key_of(&(&machine.me().gateway, &machine.me().tag)),
+    );
+    let drawn = &mut windows.bypass_change_detection().lobby;
+    let fold = shape.is_none_or(|old| old.1 != minimised);
+    let mount = drawn.root != Some(root)
+        || drawn.format != Some(format)
+        || shape.is_none_or(|old| old.0 != shown || old.4 != place_tag || !shown && old != now);
+    *shape = Some(now);
+    if mount {
         commands.entity(root).despawn_children();
-        *drawn = Drawn::default();
-        drawn.root = Some(root);
+        *drawn = Drawn {
+            root: Some(root),
+            format: Some(format),
+            ..default()
+        };
         if !shown {
             let pill = chat_pill(&mut commands, &fonts, lang, unread, urgent);
             commands.entity(root).add_child(pill);
             return;
         }
         let ids = skeleton(&mut commands, &fonts, frame, lang);
-        if minimised {
-            commands.entity(root).add_child(ids.head);
-            for id in [ids.sub, ids.note, ids.body, ids.composer, ids.light] {
-                commands.entity(id).try_despawn();
-            }
-            drawn.head = Some(ids.head);
-        } else {
-            commands.entity(root).add_children(&ids.all());
-            if room.is_none() && !sheet {
-                let handle = resize::handle_for(&mut commands, frame);
-                commands.entity(root).add_child(handle);
-            }
-            drawn.head = Some(ids.head);
-            drawn.sub = Some(ids.sub);
-            drawn.note = Some(ids.note);
-            drawn.list = Some(ids.list);
-            drawn.composer = Some(ids.composer);
+        let rail = commands
+            .spawn(Node {
+                width: zpx(if sheet || beside.is_some() { 52. } else { 56. }),
+                flex_shrink: 0.,
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .id();
+        let column = commands
+            .spawn(Node {
+                flex_grow: 1.,
+                min_width: px(0),
+                flex_direction: FlexDirection::Column,
+                border: UiRect::left(zpx(1.)),
+                ..default()
+            })
+            .insert(BorderColor::all(frame.inks().line))
+            .add_children(&[ids.head, ids.sub, ids.body, ids.composer])
+            .id();
+        commands.entity(ids.body).add_child(ids.note);
+        let row = commands
+            .spawn(Node {
+                width: percent(100),
+                flex_grow: 1.,
+                min_height: px(0),
+                ..default()
+            })
+            .add_children(&[rail, column])
+            .id();
+        commands.entity(root).add_children(&[row, ids.light]);
+        if room.is_none() && !sheet && beside.is_none() {
+            let handle = resize::handle_for(&mut commands, frame);
+            commands.entity(root).add_child(handle);
         }
+        drawn.head = Some(ids.head);
+        drawn.rail = Some(rail);
+        drawn.body = Some(ids.body);
+        drawn.sub = Some(ids.sub);
+        drawn.note = Some(ids.note);
+        drawn.list = Some(ids.list);
+        drawn.composer = Some(ids.composer);
     }
     if !shown {
         return;
+    }
+    if mount || fold {
+        for e in [drawn.rail, drawn.body].into_iter().flatten() {
+            display(&mut commands, e, !minimised);
+        }
     }
     if drawn.headless != untabbed
         && let Some(head) = drawn.head
@@ -594,10 +632,9 @@ pub(crate) fn pop_the_lobby_chat(
     }
 }
 
-/// The lobby panel's height in a window this tall (SOCIAL §11.4: 38 %,
-/// between 320 and 520).
-pub(crate) fn lobby_panel_height(window_h: f32) -> f32 {
-    (window_h * 0.38).clamp(320.0, 520.0)
+/// The saved size and the space available are applied by `lobby_panel_size`.
+pub(crate) fn lobby_panel_height(_: f32) -> f32 {
+    440.0
 }
 
 /// The lobby's chat pill: in the bottom-left corner, with a numbered badge
@@ -672,6 +709,33 @@ pub(super) fn chat_pill(
     pill
 }
 
+#[derive(Component)]
+pub(super) struct Below;
+
+pub(super) fn count_below(
+    mut labels: Query<&mut Text, With<Below>>,
+    lists: Query<&LogFollow, With<LogList>>,
+    mut windows: ResMut<Windows>,
+) {
+    let count = &mut windows.bypass_change_detection().lobby.below;
+    if lists.iter().all(|l| l.stuck) {
+        *count = 0;
+    }
+    for mut text in &mut labels {
+        if *count == 0 && text.0.is_empty() {
+            continue;
+        }
+        let label = match *count {
+            0 => String::new(),
+            1..=99 => count.to_string(),
+            _ => String::from("99+"),
+        };
+        if text.0 != label {
+            text.0 = label;
+        }
+    }
+}
+
 /// The four parts of a window, spawned empty.
 pub(super) struct Skeleton {
     pub(super) head: Entity,
@@ -682,19 +746,6 @@ pub(super) struct Skeleton {
     body: Entity,
     /// The window's light, over its parts (`glass`).
     light: Entity,
-}
-
-impl Skeleton {
-    fn all(&self) -> [Entity; 6] {
-        [
-            self.head,
-            self.sub,
-            self.note,
-            self.body,
-            self.composer,
-            self.light,
-        ]
-    }
 }
 
 #[allow(clippy::too_many_lines)] // one window's parts, top to bottom
@@ -714,24 +765,11 @@ pub(super) fn skeleton(
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Stretch,
-                // Leave the resize corner clear of the header's controls:
-                // top-left at a table, top-right in the lobby.
-                padding: UiRect::new(
-                    zpx(4.0
-                        + if frame == Frame::Table {
-                            resize::HANDLE
-                        } else {
-                            0.0
-                        }),
-                    zpx(3.0
-                        + if frame == Frame::Lobby {
-                            resize::HANDLE
-                        } else {
-                            0.0
-                        }),
-                    zpx(0.0),
-                    zpx(0.0),
-                ),
+                padding: UiRect::horizontal(zpx(if super::super::zoom::a_sheet() {
+                    4.
+                } else {
+                    8.
+                })),
                 border: UiRect::bottom(zpx(1.0)),
                 // The window's clip is a rectangle: the head rounds its own
                 // top to the window's inner corner (its radius less the
@@ -739,8 +777,9 @@ pub(super) fn skeleton(
                 border_radius: BorderRadius::top(Val::Px(frame.radius() - 1.0)),
                 ..default()
             },
-            // A head band as a sheet's is: no ground of its own, one rule.
-            BackgroundColor(Color::NONE),
+            // The glass lets a little of the scene through. Back the controls
+            // with its top tint so a change behind them cannot flash.
+            BackgroundColor(inks.hour.look().glass[0].with_alpha(1.)),
             BorderColor::all(inks.line),
         ))
         .id();
@@ -770,25 +809,21 @@ pub(super) fn skeleton(
             BorderColor::all(inks.line),
         ))
         .id();
-    // The encryption's quiet line under the tabs (owner, 13.10.): a press
-    // opens the sheet with the safety numbers.
     let note = commands
         .spawn((
             Part::Note,
-            UiButton,
-            ChatPress::Lock,
-            ZIndex(1),
+            ZIndex(5),
             Node {
                 display: Display::None,
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: zpx(6.0),
-                padding: UiRect::axes(zpx(logpanel::LOG_PAD), zpx(3.0)),
+                position_type: PositionType::Absolute,
+                top: px(0),
+                left: px(0),
+                right: px(0),
+                padding: UiRect::axes(zpx(12.), zpx(3.)),
+                justify_content: JustifyContent::Center,
                 ..default()
             },
-            BackgroundColor(Color::NONE),
-            Feel::new(Color::NONE),
+            BackgroundColor(inks.ground.with_alpha(0.98)),
         ))
         .id();
     let body = commands
@@ -797,16 +832,10 @@ pub(super) fn skeleton(
                 flex_direction: FlexDirection::Row,
                 flex_grow: 1.0,
                 min_height: zpx(0.0),
-                padding: UiRect::new(
-                    zpx(logpanel::LOG_PAD),
-                    zpx(logpanel::LOG_PAD),
-                    zpx(logpanel::LOG_PAD),
-                    zpx(0.0),
-                ),
-                column_gap: zpx(4.0),
+                padding: UiRect::axes(zpx(8.), zpx(4.)),
                 ..default()
             },
-            BackgroundColor(Color::NONE),
+            BackgroundColor(inks.ground.with_alpha(1.)),
         ))
         .id();
     let list = commands
@@ -821,12 +850,35 @@ pub(super) fn skeleton(
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
-                row_gap: zpx(logpanel::LOG_ROW_GAP),
+                padding: UiRect::axes(zpx(4.), zpx(8.)),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
         ))
         .id();
+    // Ease clipped letters into the ground while the first complete line
+    // stays clear. The scrollbar has its own right margin.
+    let shade = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(0),
+                left: zpx(8.),
+                right: zpx(16.),
+                height: zpx(26.),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ZIndex(1),
+            BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                inks.ground.with_alpha(1.).into(),
+                inks.ground.with_alpha(1.).into(),
+                inks.ground.with_alpha(0.97).into(),
+                inks.ground.with_alpha(0.).into(),
+            ])),
+        ))
+        .id();
+    commands.entity(body).add_child(shade);
     let track = logpanel::scrollbar(
         commands,
         list,
@@ -836,7 +888,62 @@ pub(super) fn skeleton(
     commands
         .entity(track)
         .insert((ChatScrollbar, Visibility::Hidden));
-    let pill = logpanel::new_lines_pill(commands, fonts, lang);
+    let pill = commands
+        .spawn((
+            logpanel::LogNewBelow,
+            UiButton,
+            ZIndex(6),
+            Node {
+                display: Display::None,
+                position_type: PositionType::Absolute,
+                right: zpx(16.),
+                bottom: zpx(12.),
+                width: zpx(36.),
+                height: zpx(36.),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::MAX,
+                border: UiRect::all(zpx(1.)),
+                ..default()
+            },
+            BackgroundColor(inks.ground.with_alpha(1.)),
+            Feel::new(inks.ground.with_alpha(1.)),
+            BorderColor::all(inks.accent),
+            super::super::hint_bundle(baylee_client_core::i18n::Phrase::GameLogLatest.text(lang)),
+            children![
+                (
+                    Text::new(glyph::CHEVRON_DOWN.to_string()),
+                    icon_tf(fonts, z(13.)),
+                    TextColor(inks.accent),
+                    Pickable::IGNORE
+                ),
+                (
+                    Below,
+                    Text::default(),
+                    tf_bold(fonts, z(10.)),
+                    TextColor(inks.accent),
+                    Pickable::IGNORE,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: zpx(-7.),
+                        right: zpx(-3.),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BackgroundColor(inks.ground.with_alpha(1.))
+                ),
+            ],
+        ))
+        .observe(
+            |mut click: On<bevy::picking::events::PointerClick>,
+             mut lists: Query<&mut LogFollow, With<LogList>>| {
+                click.propagate(false);
+                for mut follow in &mut lists {
+                    follow.stuck = true;
+                }
+            },
+        )
+        .id();
     let top_edge = commands
         .spawn((
             ChatScrollEdge { top: true },

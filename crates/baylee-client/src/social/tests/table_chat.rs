@@ -47,18 +47,10 @@ fn unread(rig: &Rig) -> u32 {
 fn said(rig: &mut Rig) -> String {
     let row = rig.rows()[0].0;
     let world = rig.app.world();
-    let children = |e: Entity| {
-        world
-            .get::<Children>(e)
-            .into_iter()
-            .flatten()
-            .copied()
-            .collect::<Vec<_>>()
-    };
-    children(row)
+    // The paragraph is inside the message bubble, beside the action pair.
+    rig.below(row)
         .into_iter()
-        .filter(|e| world.get::<Text>(*e).is_some())
-        .flat_map(children)
+        .rev()
         .filter_map(|e| world.get::<TextSpan>(e))
         .map(|span| span.0.as_str())
         .collect()

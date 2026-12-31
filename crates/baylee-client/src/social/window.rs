@@ -9,7 +9,7 @@
 //! tab, only the lines that arrived), the composer on its text. At rest
 //! nothing here writes.
 
-use super::zoom::{field_high, finger, fpx, least, rim, z, zpx};
+use super::zoom::{fpx, least, z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{
@@ -25,6 +25,7 @@ use crate::ambience::Feel;
 use crate::hud::logpanel::{self, LogFollow, LogList, PhaseRun};
 use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
 use crate::{ChatDoor, Duel, DuelPhase};
+use baylee_client_kit::keyed;
 pub(crate) use filter::FilterDialog;
 use filter::filter_dialog;
 #[cfg(test)]
@@ -35,7 +36,7 @@ use frame::{pop_the_lobby_chat, sync_lobby_window};
 pub(crate) use head::COUNT_PILL;
 pub(crate) use head::count_pill;
 pub(crate) use head::line_button;
-use head::{group_bar, head_parts};
+pub(super) use head::rail_order;
 // What the chat's tests read of a line's arrival.
 #[cfg(test)]
 pub(crate) use list::{ARRIVE_SECS, Arrive, UnreadDivider};
@@ -56,14 +57,14 @@ pub(crate) use tabs::{
 };
 use tabs::{doors, first_unread, keep_the_tab, panel_intent};
 
-/// The tab row's height in the chat window.
-const LOBBY_ROW_H: f32 = 34.0;
-/// The bar under the tab row: a group's, and what stands in a tab's place.
+/// The head's height on a desktop.
+const LOBBY_ROW_H: f32 = 48.0;
+/// The bar used while reading older tables.
 const SUB_H: f32 = 24.0;
 /// A head button.
-const HEAD_BTN: f32 = 22.0;
+const HEAD_BTN: f32 = 32.0;
 /// The lobby panel's width.
-const LOBBY_W: f32 = 560.0;
+const LOBBY_W: f32 = 640.0;
 /// How many chat lines a tab draws (older ones stay in the machine).
 const CHAT_ROWS: usize = 200;
 /// How many log lines the All tab merges in.
@@ -134,6 +135,10 @@ pub(crate) fn restack(
 pub(crate) enum ChatPress {
     /// A tab.
     Tab(ChatView),
+    Start,
+    FindPerson,
+    NewGroup,
+    Reply(baylee_client_core::social::LineKey),
     /// The cross of a person's tab.
     CloseTab(ConvId),
     /// The head's gear: this tab's filters.
@@ -141,12 +146,13 @@ pub(crate) enum ChatPress {
     Compact,
     Search,
     FocusSearch,
+    DismissSearch,
     SearchAll,
     DismissQuote,
     Share,
     ShareNext(bool),
     ShareConfirm,
-    /// The encryption line under the tabs: the encryption sheet.
+    /// The lock opens the encryption sheet.
     Lock,
     /// The head's cross.
     Close,
@@ -223,7 +229,8 @@ pub(crate) struct ChatScrollEdge {
 pub(crate) struct ChatSurface;
 
 /// What one frame of the window last drew, part by part.
-#[derive(Default, Debug)]
+#[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // Independent snapshot flags, each guarding a separate write.
 pub(crate) struct Drawn {
     /// The root it drew into.
     root: Option<Entity>,
@@ -234,9 +241,17 @@ pub(crate) struct Drawn {
     note: Option<Entity>,
     list: Option<Entity>,
     composer: Option<Entity>,
+    rail: Option<Entity>,
+    body: Option<Entity>,
+    chrome: Option<rail::Chrome>,
+    rest: rail::Rest,
+    format: Option<(u8, u32, bool, u64)>,
+    sub_rows: Vec<Entity>,
     head_key: u64,
     sub_key: u64,
-    note_key: u64,
+    sub_open: bool,
+    sub_armed: bool,
+    note_text: Option<(Entity, String)>,
     list_key: u64,
     editor: composer::Mounted,
     /// The composer is put away: an older table is shown.
@@ -247,11 +262,8 @@ pub(crate) struct Drawn {
     run: PhaseRun,
     /// The Log tab's bounded window of mounted rows.
     rows: logpanel::virtual_list::VirtualLog,
-    /// A chat tab's drawn lines, in the order asked, and everything else
-    /// the list was drawn from: a line more on the same list is appended.
-    chat_lines: Vec<list::Signature>,
-    chat_rows: Vec<Entity>,
-    chat_base: u64,
+    page: keyed::List<older::PageKey, older::Painted>,
+    chat: keyed::List<list::Key, list::Painted>,
     /// What we checked for the last chat draw, including lines stamped a frame
     /// after receipt. The box can change without querying the whole archive.
     chat_scan: Option<(u64, u64, usize)>,
@@ -261,6 +273,11 @@ pub(crate) struct Drawn {
     /// What it shows of the older tables.
     shown_older: Option<Older>,
     newest: u64,
+    /// Receipt times of the last four messages on the open page.
+    recent: std::collections::VecDeque<u64>,
+    /// Local day of each distinct timestamp on the current page.
+    dates: std::collections::HashMap<u64, time::Date>,
+    below: usize,
 }
 
 /// The drawn chat window.
@@ -288,7 +305,11 @@ impl Frame {
 
     fn row_h(self) -> f32 {
         let _ = self;
-        finger(LOBBY_ROW_H)
+        if super::zoom::a_sheet() {
+            40.0
+        } else {
+            LOBBY_ROW_H
+        }
     }
 
     /// The radius of the window's upper corners: the kit's panel radius in
@@ -306,6 +327,23 @@ impl Frame {
 pub(crate) fn install(app: &mut App) {
     crate::ui_button::install(app);
     stops::install(app);
+    app.add_systems(
+        PostUpdate,
+        composer::reveal_caret.after(bevy::ui::UiSystems::PostLayout),
+    );
+    app.add_systems(
+        PostUpdate,
+        fade::animate
+            .before(bevy::ui::UiSystems::Prepare)
+            .run_if(resource_exists::<UiFonts>),
+    );
+    app.add_systems(
+        PostUpdate,
+        movement::settle
+            .after(bevy::ui::UiSystems::Layout)
+            .before(bevy::ui::UiSystems::PostLayout)
+            .run_if(resource_exists::<UiFonts>),
+    );
     app.add_systems(
         PostUpdate,
         restack
@@ -335,6 +373,7 @@ pub(crate) fn install(app: &mut App) {
                 (
                     presses.after(crate::shellkit::focus::FocusSystems),
                     composer::composer_cursor_drag,
+                    presses::swipe,
                 )
                     .chain(),
                 panel_follows_the_window,
@@ -348,7 +387,11 @@ pub(crate) fn install(app: &mut App) {
                         .before(crate::hud::follow_the_log),
                     (stops::wear, stops::land, stops::keep_in_view).chain(),
                     place::round_the_foot,
-                    age_encryption_note,
+                    frame::count_below,
+                    (movement::beat, fade::age).chain(),
+                    rail::watch,
+                    rail::hover,
+                    rows::hover,
                     show_scrollbars_only_on_overflow,
                 )
                     .chain(),
@@ -375,6 +418,18 @@ pub(crate) fn install(app: &mut App) {
                 .chain()
                 .run_if(resource_exists::<UiFonts>),
         );
+}
+
+fn display(commands: &mut Commands, id: Entity, on: bool) {
+    commands
+        .entity(id)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            let want = if on { Display::Flex } else { Display::None };
+            if n.display != want {
+                n.display = want;
+            }
+        });
 }
 
 /// A cheap fingerprint of anything hashable, for the redraw keys.
@@ -427,31 +482,6 @@ fn lobby_card_links(
 /// Whether a computed list needs a vertical scrollbar.
 fn overflows(node: &ComputedNode) -> bool {
     node.content_size().y > node.size().y + 0.5
-}
-
-/// Automatically dismisses the E2E encryption banner (`Part::Note`) after a
-/// few seconds so it frees up vertical space for the chat history.
-fn age_encryption_note(
-    time: Option<Res<Time>>,
-    mut notes: Query<(&Part, &mut Node)>,
-    mut elapsed: Local<f32>,
-) {
-    let dt = time.map_or(0.0, |t| t.delta_secs()).clamp(0.0, 0.1);
-    for (part, mut node) in &mut notes {
-        if *part != Part::Note {
-            continue;
-        }
-        if node.is_changed() && node.display == Display::Flex {
-            *elapsed = 0.0;
-            continue;
-        }
-        if node.display == Display::Flex {
-            *elapsed += dt;
-            if *elapsed >= 5.0 {
-                node.display = Display::None;
-            }
-        }
-    }
 }
 
 /// Gives the track its space only when there is somewhere to scroll to, and
@@ -551,15 +581,18 @@ fn wheel_in_the_lobby(
 }
 
 mod composer;
+pub(crate) mod fade;
 mod filter;
 pub(super) mod frame;
 mod head;
 pub(crate) mod list;
+pub(crate) mod movement;
 pub(crate) mod older;
 mod paint;
 mod place;
 mod presses;
 pub(crate) mod preview;
+mod rail;
 mod reading;
 mod resize;
 mod room;

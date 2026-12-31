@@ -13168,9 +13168,9 @@ the player has blocked since: it fails, with the reason. What was begun in a tab
 stays with it when it is closed. A question about somebody's new key stands under the line that waits for
 it (`central-chat-sync.md` §"The rule of trust"). What keeps the chat from
 working at all (`social/standing.rs`: the session ended, no display name, terms,
-an update, no connection, the archive, the table's server) takes the place of
-the encryption line under the tabs, and of the chat's button while there is no
-chat to open. The log names each step and refusal, never a name, an id or a
+an update, no connection, the archive, the table's server) appears in a strip
+over the list. When there is no chat to open it takes the place of the chat
+button. The log names each step and refusal, never a name, an id or a
 word of a message.
 
 **Check chat** (Chat & privacy; `machine/check.rs`, `sheet/check.rs`) goes
@@ -13212,35 +13212,43 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   time, and drops phase captions. The tray carries a bubble left of the scroll with the unread
   count outside its corner (rose for a whisper or a mention). The scroll and
   `L` open the panel on Log; `Esc` never closes it.
-  In the lobby the same window docks bottom-left (default 560 × 38 % of the
-  height, 320–520), beside the friends drawer, minimises to its tab row or
-  hides to the chat pill. Its top-right corner resizes it upward and right;
-  the chosen size is saved per device and clamped to the available window. It grows from its corner and shrinks back before the pill
-  takes its place (`window::Pop`, `hud::motion`'s curve); a line more is
-  appended rather than the list redrawn, and a row newer than the list
-  showed rises 10 px into place (`window::Arrive`, 0.18 s). A line is drawn
-  only once `Arrivals` has stamped it (the socket is read after the stamps).
-  A tab opened on unread lines draws a "New" divider above the first,
-  noted before `Intent::Panel` reads the tab; every way of hiding the
-  window tells the machine `Intent::Panel(None)`. A lock line under the
-  tabs says the conversation is end-to-end encrypted and opens the safety
-  numbers. Whispers read `To Bob:` / `From Bob:`. A list scrolled more than
-  half its height up shows the log's pill as "Back to the latest".
-  `reduce_motion` ends every movement on its first frame.
-- **A tab of its own for each person** (owner, 25.12.2026; `ChatView`,
-  `machine/views.rs`, `window/tabs.rs`, `window/head.rs`). First All, Lobby, Log
-  (while a game is open), Table and Team where they are, then every group by
-  name, then every person, newest first, each with their picture, name and
-  unread count. The mixed tabs for all whispers and for groups are gone. All
+  In the lobby the same window docks bottom-left beside the friends drawer.
+  It starts at 640 × 440. The top right corner resizes it and the device keeps
+  the chosen size, clamped to at least 440 × 300 where space allows. It folds
+  to its head and closes to the chat pill. On a phone the sheet spans the
+  screen and rises above the keyboard. The head and composer take 48 and 56
+  units on a desktop, 40 and 44 on a phone.
+- **The list** (`window/list.rs`, `rows/bubble.rs`). A line stands once
+  `Arrivals` has stamped it. Its key keeps its row through a search, delivery
+  changes and new arrivals. Messages from one sender in one conversation
+  within five minutes share a heading. A day or unread divider breaks the
+  group. Incoming messages stand on the left, the player's on the right.
+  Hover brings up the clock, Reply and the line menu. A long press opens
+  the menu and a horizontal swipe starts a reply. Compact chat and the waiting
+  room keep the name on the line. The lock in a private conversation's
+  head opens the safety numbers. The New divider is recorded before
+  `Intent::Panel` reads the tab. Hiding the window tells the machine
+  `Intent::Panel(None)`. After four seconds in sight the divider fades
+  and holds its place. The round arrow counts new lines below the view.
+  The list follows its foot or keeps the row nearest its middle while
+  somebody reads further back. The measured positions are the ends of
+  180 ms glides. A switch fades between conversations over 90 ms and
+  remembers the scroll position. A portrait replaces its initials over
+  120 ms. Reduced motion goes straight to the end. The window opens
+  and closes from its corner on the HUD curve.
+- **A tab of its own for each person** (`ChatView`, `window/rail.rs`).
+  The rail is 56 units wide, 52 on a phone. All, Lobby, Table, Team and
+  Log stand at the top where available. Groups and people scroll below
+  the rule, newest first. While the pointer or keyboard cursor is on a
+  conversation, reordering waits for two seconds of rest. Online appears
+  immediately. Offline waits eight seconds. Counts sit on the discs. All
   shows every line with its sender and conversation and writes to nobody by
   itself: its box asks for a conversation, and `/w`, `/t`, `/g` send that one
   line. On every other tab a line goes to that tab's conversation and nowhere
-  else, and the box names it. A person's tab wears a cross while it is shown
-  (`Delete` on the keyboard) and comes back with the next message; closing it
-  deletes nothing. The tab shown and as many others as have room stand in the
-  row, people before groups; "All conversations" at its end lists every tab as a
-  page in the window (`Older::Talks`). A narrow row draws the fixed tabs by
-  their mark alone.
+  else, and the box names it. Hovering the selected person reveals a cross.
+  It closes that tab, as does `Delete` on the keyboard. The history stays
+  and the next message brings the tab back. The plus opens person search,
+  new group, friends, All conversations and Older tables where available.
 - **In the waiting room** (owner, 23.12.2026; `window/room.rs`). The same window
   stands open on the room's page, under the seats, on the table's own tab. The
   page only keeps the place free (`RoomSlot`, asked for through
@@ -13272,7 +13280,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   shut comes up at the bubble (§Notices).
 - **The older tables** (`window/older.rs`, `machine/tables.rs`). The Table tab
   is the current table's alone, stands only at a table with a chat, and starts
-  empty at each new one. The "Older tables" button in the chat's head, on every
+  empty at each new one. The "Older tables" item under the rail's plus, on every
   tab and wherever the chat stands, lists the tables before it, newest first,
   with day, opponents and format; one opens to read, and each, or all, can be
   deleted (the first press asks). Back leads to the tab it was opened from. The
@@ -13292,7 +13300,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   caret (`ChatUi::holds_keyboard`, told to the table as
   `outside::OuterKeys::chat` and asked by `KeyClaims`, `KitHolds`, the
   shell's walker and stack). A press outside the chat's surfaces
-  (`ChatSurface`) gives the keys back.
+  (`ChatSurface`) gives the keys back. In an empty composer Up recalls
+  the last failed message to this recipient. Ctrl/Cmd+Tab selects the next
+  unread conversation. Suggestions take precedence over recall.
 - **Presses act on release** (`social::released`): a panel that closes on a
   click is still standing when the pointer comes up, so the release cannot
   land on the lobby control under it.
@@ -13326,8 +13336,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   read. The window wears a rim of light just inside its rounded edge (on
   the edge itself the 1 px border covered it), brightest along the top, and
   for 0.9 s after a **chat** line arrives a band climbs its sides from the
-  foot, where new lines appear, washing a little way in (a game log line
-  arriving in the table's window moves its row and lights nothing). The
+  foot, where new lines appear. It stays in the outer four pixels so the
+  tools keep the same light. A game log line arriving in the table's
+  window moves its row and lights nothing. The
   composer's box lights its rim and carries a glint round it every 3.2 s
   while it has the caret; without the caret, a faint rim and nothing that
   moves. Two
@@ -13477,12 +13488,10 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   card stands beside the row, never over the next one. It is never
   pickable, any press puts it away, and nothing is written once it stands.
   Names are plain text on one line, cut at 28 characters.
-- **The window's glass.** The lobby chat window, the contacts drawer and
-  the chat's sheets wear the client's one glass in its reading density
-  (§"One glass for every container"): glass over the painting, where the
-  flat ground before it was a slab. The field a line is written in is
-  opaque, so nothing behind the window reads through the words being
-  typed.
+- **The window's glass.** The window wears the solid density of the client's
+  glass (§"One glass for every container"). The head keeps its top tint
+  opaque, and the reading area and field have their own opaque grounds.
+  The contacts drawer and sheets keep the reading density.
 - **The window moves** (owner, 26.11.2026: "es soll bitte auch
   dragable/moveable sein"). In the lobby the player drags the window by
   its head's free band (a tab or a tool is a press, never a grip; the
@@ -13535,9 +13544,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
     stands on the right edge.
   - *Head and foot.* The drawer's head is `surfaces::dialog_header`: the
     badge, "Friends" at the panel heading's size, the account's handle as
-    the second line, and `surfaces::sheet_close_button`. The window's tab row
-    and the drawer's head have no ground of their own, one rule under them;
-    the composer's band and the drawer's foot wear `surfaces::FOOT_WASH`.
+    the second line, and `surfaces::sheet_close_button`. The window's head
+    and the drawer's head each end in a single rule.
+    The composer's band and the drawer's foot wear `surfaces::FOOT_WASH`.
     Head, list and foot of the drawer share the kit's panel padding
     (`ShellMetrics::pad`).
   - *Buttons.* The drawer's actions (Accept, Decline, Status, Chat &

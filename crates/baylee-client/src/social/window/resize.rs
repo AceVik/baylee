@@ -8,10 +8,11 @@ use bevy::picking::hover::HoverMap;
 use bevy::picking::pointer::{PointerButton, PointerId};
 use bevy::window::{CursorIcon, PrimaryWindow, SystemCursorIcon};
 
-const MIN_W: f32 = 320.0;
-const MIN_H: f32 = 240.0;
+const MIN_W: f32 = 440.0;
+const MIN_H: f32 = 300.0;
 const MARGIN: f32 = 24.0;
-pub(super) const HANDLE: f32 = 18.0;
+// The corner extends down the outside gutter, clear of the Close button.
+const HANDLE: f32 = 8.0;
 
 /// The corner the player drags (top-right in the lobby, top-left at a table).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,7 +52,7 @@ pub(crate) fn lobby_panel_size(
     }
 }
 
-/// Draws a large, quiet corner target without spending a text glyph on it.
+/// Draws a quiet corner target without spending a text glyph on it.
 #[cfg(test)]
 pub(super) fn handle(commands: &mut Commands) -> Entity {
     handle_for(commands, Frame::Lobby)
@@ -91,7 +92,7 @@ pub(super) fn handle_for(commands: &mut Commands, frame: Frame) -> Entity {
                 right: if at_table { Val::Auto } else { zpx(0.0) },
                 top: zpx(0.0),
                 width: zpx(HANDLE),
-                height: zpx(HANDLE),
+                height: zpx(20.),
                 ..default()
             },
             Pickable::default(),
