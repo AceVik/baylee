@@ -12,6 +12,11 @@ pub(in crate::social::window) struct Mounted {
     menu: Option<(u64, Entity)>,
     context: Option<ContextBar>,
     sharing: Option<(u64, Entity)>,
+    /// A search has the room above a system's keyboard, and the box to write in
+    /// is put away.
+    pub(in crate::social::window) searches: bool,
+    /// Whether it is, as last drawn.
+    away: bool,
 }
 
 impl Mounted {
@@ -51,6 +56,13 @@ impl Mounted {
             self.row = Some(row);
             self.editor = editor;
             self.chrome = None;
+            self.away = false;
+        }
+        if self.away != self.searches
+            && let Some(row) = self.row
+        {
+            self.away = self.searches;
+            display(commands, row, !self.away);
         }
         if self.chrome != Some(chrome)
             && let Some(editor) = &mut self.editor

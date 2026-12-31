@@ -177,5 +177,6 @@ orders and tell it how the editor stands.
   the game says where it stands. The lobby's own form goes by itself
   (`lift_form`), and the chat's window stands on the keyboard
   (`SoftKeyboard::covers_the_chat`), without its head while a message is
-  written. When a press beside the field takes the caret from
+  written. A search puts the box to write in away as well, so that what it
+  found is seen. When a press beside the field takes the caret from
   it, the keyboard waits for the finger to lift.

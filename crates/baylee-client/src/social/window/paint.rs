@@ -103,9 +103,13 @@ pub(super) fn fill(
         drawn.sub_armed = armed;
     }
     if let Some(note) = drawn.note {
+        // While one searches over a phone's keyboard, the strip is for what was found.
         let words = trouble
             .map(super::super::standing::Trouble::phrase)
-            .or_else(|| backup.map(super::super::vault_access::SyncStatus::phrase))
+            .or_else(|| {
+                let backup = backup.filter(|_| !drawn.editor.searches);
+                backup.map(super::super::vault_access::SyncStatus::phrase)
+            })
             .filter(|_| ui.tab() != ChatTab::Log && ui.older.is_none())
             .map_or("", |p| p.text(lang));
         let (id, said) = drawn.note_text.get_or_insert_with(|| {

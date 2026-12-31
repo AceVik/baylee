@@ -488,3 +488,45 @@ fn the_window_stands_on_the_keyboard() {
     rig.frames(2);
     assert_eq!(stands(&mut rig), before);
 }
+
+/// Of the little that a phone's keyboard leaves, a search keeps its own row and
+/// gives the rest to what it found: the window's head and the box to write in are
+/// back with the keyboard gone.
+#[cfg(feature = "dev-control")]
+#[test]
+fn a_search_over_the_keyboard_leaves_the_room_to_what_it_found() {
+    use crate::softkeys::{Place, SoftKeyboard};
+    use baylee_client_core::lobby::FieldKind;
+    use baylee_client_core::textbuf::TextBuffer;
+
+    let mut rig = rig();
+    rig.app.world_mut().resource_mut::<ChatUi>().open = true;
+    rig.frames(3);
+    press(&mut rig, &ChatPress::Search);
+    rig.frames(2);
+    // What a control stands in, up to the window.
+    let seen = |rig: &mut Rig, wanted: &ChatPress| {
+        let at = controls(rig, wanted)[0];
+        let world = rig.app.world_mut();
+        let mut parents = world.query::<&ChildOf>();
+        let parents = parents.query(world);
+        std::iter::once(at)
+            .chain(parents.iter_ancestors(at))
+            .all(|it| (world.get::<Node>(it)).is_none_or(|node| node.display != Display::None))
+    };
+    let all = |rig: &mut Rig| {
+        [ChatPress::FocusSearch, ChatPress::Field, ChatPress::Gear].map(|it| seen(rig, &it))
+    };
+    assert_eq!(all(&mut rig), [true; 3]);
+
+    let mut soft = SoftKeyboard::default();
+    soft.pretend(300);
+    soft.serve(Place::ChatHistory, FieldKind::Name, &TextBuffer::new(""));
+    rig.app.insert_resource(soft);
+    rig.frames(2);
+    assert_eq!(all(&mut rig), [true, false, false]);
+
+    rig.app.insert_resource(SoftKeyboard::default());
+    rig.frames(2);
+    assert_eq!(all(&mut rig), [true; 3]);
+}

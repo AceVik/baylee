@@ -290,8 +290,9 @@ pub(super) fn sync_lobby_window(
         )
     };
     // While the system's keyboard writes for the chat the window stands on it,
-    // no taller than what is left under the header; the tabs make room for
-    // the lines above what is written.
+    // no taller than what is left under the header; its head makes room for the
+    // lines above what is written, and for the hits of a search the box to write
+    // in does as well.
     #[allow(clippy::cast_precision_loss)] // a screen's height
     let covered = windows_q.iter().next().zip(keys).map_or(0.0, |(w, keys)| {
         let pixels = w.scale_factor() * scale.as_deref().map_or(1.0, |s| s.0);
@@ -312,7 +313,8 @@ pub(super) fn sync_lobby_window(
     } else {
         (bottom, want_h)
     };
-    let untabbed = raised && ui.field == Field::Composer;
+    let searches = raised && ui.field == Field::History;
+    let untabbed = searches || raised && ui.field == Field::Composer;
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let opening_transform = {
         let s = if still { 1.0 } else { motion::opening(0.0) };
@@ -568,6 +570,7 @@ pub(super) fn sync_lobby_window(
         ui.follow = false;
     }
     drawn.still = still;
+    drawn.editor.searches = searches;
     fill(
         &mut commands,
         &fonts,
