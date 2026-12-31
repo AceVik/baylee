@@ -425,10 +425,10 @@ paths:
       description: |-
         What each paper format bans, restricts and has on trial, with
         the day each change was made where its source names one, else the day this
-        gateway first read it (`docs/protocol.md` §"The formats' lists and their
-        changes"). For anybody: no session, no cookie, the same answer for all.
-        Without a filled catalog it holds European Highlander alone. Answers `304`
-        where `If-None-Match` names the current `ETag`.
+        gateway first read it (`docs/protocol/bans.md` §"The formats' lists and
+        their changes (GET /bans)"). For anybody: no session, no cookie, the same
+        answer for all. Without a filled catalog it holds European Highlander
+        alone. Answers `304` where `If-None-Match` names the current `ETag`.
       operationId: bans
       tags:
       - Catalog
@@ -5363,9 +5363,9 @@ paths:
       description: |-
         Every format's verdict on each pool card the catalog knows,
         and the sets and rarities it was printed in, in one compact table
-        (`docs/protocol.md` §"Pool facts"). Answers `304` with no body when `have`
-        names the current `version`. Empty without a filled catalog. For a
-        signed-in session, a guest's included.
+        (`docs/protocol/catalog.md` §"Pool facts (GET /pool/facts)"). Answers
+        `304` with no body when `have` names the current `version`. Empty without
+        a filled catalog. For a signed-in session, a guest's included.
       operationId: pool_facts
       tags:
       - Catalog
@@ -12974,7 +12974,7 @@ components:
           type: array
           items:
             type: string
-          description: Main-deck lines (`N Card Name`, `docs/deck-format.md`).
+          description: Main-deck lines (`N Card Name`, `docs/play/deck-format.md`).
         commanders:
           type: array
           items:
@@ -14322,7 +14322,7 @@ components:
           type: array
           items:
             type: string
-          description: "Main-deck lines, 1–250 of them: `N Card Name`, a card named as this pool or Scryfall spells it, optionally with a printing, finish, language or note (`docs/deck-format.md`). At most 250 cards in all; how many copies a format takes is told, not refused."
+          description: "Main-deck lines, 1–250 of them: `N Card Name`, a card named as this pool or Scryfall spells it, optionally with a printing, finish, language or note (`docs/play/deck-format.md`). At most 250 cards in all; how many copies a format takes is told, not refused."
           minItems: 1
           maxItems: 250
         sideboard:
@@ -16126,7 +16126,7 @@ components:
           description: "Why a table's list turned a deck away: only on the `409` of a route that sat a deck down, and only to the player whose deck it is."
         refusal:
           $ref: "#/components/schemas/WireRefusal"
-          description: "Why, for a client to say in its own words (`docs/protocol.md` §\"Refusals\"): only on a refusal that has a stable reason."
+          description: "Why, for a client to say in its own words (`docs/protocol/connecting.md` §\"Refusals\"): only on a refusal that has a stable reason."
       required:
       - error
       description: "A refusal: one English sentence in `error`, and the parts a client words itself where a refusal has them."
@@ -16730,7 +16730,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: "Of those, games a restart of the gateway brings back: kept in its database, and their engine attached or awaited (`docs/proposals/games-survive-restarts.md`)."
+          description: "Of those, games a restart of the gateway brings back: kept in its database, and their engine attached or awaited (`docs/history/2026-12-30-proposals/games-survive-restarts.md`)."
         bridged:
           type: integer
           format: int64
@@ -16841,7 +16841,7 @@ components:
             the last 30 seconds, not used before.
           type: string
         order:
-          description: "The order, as the token's own claim `order` has it: its word and everything it is about, `{\"order\": \"set_limit\", \"limit\": …, \"to\": …}` (`docs/protocol.md` §\"More of the administration from the client\")."
+          description: "The order, as the token's own claim `order` has it: its word and everything it is about, `{\"order\": \"set_limit\", \"limit\": …, \"to\": …}` (`docs/protocol/orders.md` §\"More of the administration from the client\")."
           type: object
       required:
       - token
@@ -21267,8 +21267,8 @@ components:
         action:
           type: string
           description: >-
-            What, such as `limit.set` (`docs/protocol.md` §"More of the administration from
-            the client").
+            What, such as `limit.set` (`docs/protocol/orders.md` §"More of the
+            administration from the client").
         object:
           type:
           - string
@@ -25075,7 +25075,9 @@ components:
       description: How many games, and how many of them were won.
     WireRefusal:
       type: object
-      description: Why, for a client to say in its own words; docs/protocol.md "Refusals".
+      description: >-
+        Why, for a client to say in its own words; docs/protocol/connecting.md
+        "Refusals".
       properties:
         code:
           type: string

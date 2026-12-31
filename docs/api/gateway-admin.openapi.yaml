@@ -2,7 +2,7 @@ openapi: "3.1.0"
 info:
   title: Baylee gateway admin console
   version: 0.5.4-beta.o1
-  description: "A gateway's admin console: counts, accounts, card blocks, hosted models and the terms. It listens on its own loopback address only, never on the public port or the unix socket, and refuses a browser's request before it reads the token (`docs/protocol.md` §\"The admin console\")."
+  description: "A gateway's admin console: counts, accounts, card blocks, hosted models and the terms. It listens on its own loopback address only, never on the public port or the unix socket, and refuses a browser's request before it reads the token (`docs/protocol/administration.md` §\"The admin console\")."
   license:
     name: AGPL-3.0-only
     identifier: AGPL-3.0-only
@@ -4438,7 +4438,7 @@ components:
           description: "Why a table's list turned a deck away: only on the `409` of a route that sat a deck down, and only to the player whose deck it is."
         refusal:
           $ref: "#/components/schemas/WireRefusal"
-          description: "Why, for a client to say in its own words (`docs/protocol.md` §\"Refusals\"): only on a refusal that has a stable reason."
+          description: "Why, for a client to say in its own words (`docs/protocol/connecting.md` §\"Refusals\"): only on a refusal that has a stable reason."
       required:
       - error
       description: "A refusal: one English sentence in `error`, and the parts a client words itself where a refusal has them."
@@ -4468,7 +4468,7 @@ components:
           description: Its printed type line.
         mana_cost:
           type: string
-          description: Its mana cost (`docs/mana-notation.md`), empty for a land.
+          description: Its mana cost (`docs/engine/mana-notation.md`), empty for a land.
         coverage:
           type: string
           description: How far this build plays it.
@@ -6299,7 +6299,9 @@ components:
       description: One language of a version an admin publishes.
     WireRefusal:
       type: object
-      description: Why, for a client to say in its own words; docs/protocol.md "Refusals".
+      description: >-
+        Why, for a client to say in its own words; docs/protocol/connecting.md
+        "Refusals".
       properties:
         code:
           type: string

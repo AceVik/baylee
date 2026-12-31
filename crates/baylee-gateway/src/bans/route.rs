@@ -78,8 +78,9 @@ struct Origin {
 /// gateway first read it (`docs/protocol/bans.md` §"The formats' lists and
 /// their changes (GET /bans)"). For anybody: no session, no cookie, the same
 /// answer for all. Without a filled catalog it holds European Highlander
-/// alone. Answers `304` where `If-None-Match` names the current `ETag`. @tag
-/// Catalog @return 200: `$BansBody`
+/// alone. Answers `304` where `If-None-Match` names the current `ETag`.
+/// @tag Catalog
+/// @return 200: `$BansBody`
 /// @return-header 200 etag: String "The body's `version`, quoted"
 /// @return 304: "The lists are the ones the caller has"
 /// @return 429: `$ErrorBody` "More than sixty questions in a minute from this address (an IPv6 /64 counts as one)"
