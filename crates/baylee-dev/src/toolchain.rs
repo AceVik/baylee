@@ -151,20 +151,12 @@ mod tests {
     /// Every workflow and action installs the version `rust-toolchain.toml`
     /// pins. An install that names none gets the action's own default, the
     /// newest stable, with the job's components and targets added to that one
-    /// and the cache keyed by it, while cargo follows the file. One place
-    /// names another toolchain on purpose, and nothing else may.
+    /// and the cache keyed by it, while cargo follows the file. Nothing names
+    /// another toolchain by hand either, the job that sorts the changed paths
+    /// included: its classifier is a crate of this workspace.
     #[test]
     fn every_workflow_installs_the_pinned_toolchain() {
         let pinned = pinned(&fs::read_to_string(root().join(FILE)).unwrap()).unwrap();
-        let on_purpose = [
-            // Sorts the changed paths before any toolchain is installed; it
-            // compiles nothing that is tested or shipped (job `changes`).
-            (
-                "workflows/ci.yml",
-                "done < <(RUSTUP_TOOLCHAIN=stable cargo dev ci-changes <<<\"$files\")",
-            ),
-        ];
-        let mut used = vec![false; on_purpose.len()];
         let mut installs = 0;
         for (file, text) in workflows(&root()) {
             let lines: Vec<&str> = text.lines().collect();
@@ -174,10 +166,6 @@ mod tests {
                     continue;
                 }
                 let place = format!("{file}:{}: {line}", at + 1);
-                if let Some(i) = on_purpose.iter().position(|p| *p == (file.as_str(), line)) {
-                    used[i] = true;
-                    continue;
-                }
                 if line.contains("uses: dtolnay/rust-toolchain@") {
                     installs += 1;
                     assert!(
@@ -208,7 +196,21 @@ mod tests {
             }
         }
         assert!(installs > 20, "only {installs} installs were read");
-        assert_eq!(used, [true; 1], "an exception above is no longer in ci.yml");
+    }
+
+    /// The job every other waits for ends when its classifier fails. While its
+    /// answer was read through a process substitution, a compiler one version
+    /// too old left every answer empty and a version commit's run went green
+    /// with every job skipped (31.12.2026).
+    #[test]
+    fn a_failed_classifier_ends_the_run() {
+        let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).unwrap();
+        let (_, job) = ci.split_once("\n  changes:\n").unwrap();
+        let (job, _) = job.split_once("\n  fmt:\n").unwrap();
+        assert!(job.contains("shell: bash\n"), "`bash -eo pipefail`: {job}");
+        assert!(job.contains("classes=$(cargo dev ci-changes <<<\"$files\")\n"));
+        assert!(!job.contains("< <(cargo"), "{job}");
+        assert!(job.contains(": \"${code:?}\" \"${docs:?}\" \"${web:?}\" \"${ci:?}\"\n"));
     }
 
     /// Baylee always builds with the newest Rust, so the minimum in

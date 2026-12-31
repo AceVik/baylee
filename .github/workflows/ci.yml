@@ -125,6 +125,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      # The classifier is a crate of this workspace, so it needs the pinned
+      # version too: on 31.12.2026 the runner's own stable was one version
+      # behind and could not build it.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: 1.101.0
       - id: scope
         shell: bash
         env:
@@ -154,12 +160,14 @@ jobs:
           if [ -z "$files" ]; then
             code=true docs=true web=true ci=true
           else
+            # An assignment of its own: a classifier that fails ends the job
+            # here. Read through `< <(...)` its failure went unseen, every
+            # answer stayed empty and the run was green with nothing in it.
+            classes=$(cargo dev ci-changes <<<"$files")
             while IFS='=' read -r key value; do
               case $key in code) code=$value ;; docs) docs=$value ;; web) web=$value ;; ci) ci=$value ;; esac
-            # The runner's own stable toolchain: the pinned one is not
-            # installed here, and this job sits in front of every other. It
-            # only sorts paths; nothing it compiles is tested or shipped.
-            done < <(RUSTUP_TOOLCHAIN=stable cargo dev ci-changes <<<"$files")
+            done <<<"$classes"
+            : "${code:?}" "${docs:?}" "${web:?}" "${ci:?}"
           fi
           full=false
           case $EVENT in
