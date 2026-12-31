@@ -22,7 +22,9 @@ whose doc says it exists for exactly this). What it resolves through is
 carries the token's printed text, so a 4/4 Angel with flying may not wear the
 art of the 4/4 Angel with flying *and vigilance* that most sets print.
 
-**Where a token's picture comes from.** One door, `baylee_cards::tokens::picture`
+### Where a token's picture comes from
+
+One door, `baylee_cards::tokens::picture`
 (which `tokenart::of` is): a token's own `TokenDef::scryfall_id`, else, for a
 token a reader generated (whose `generated_tokens.rs` row only codegen writes
 and which therefore never carries one), the row
@@ -42,16 +44,16 @@ matched 60 of the 223 generated tokens; the rest keep their text face, which
 a wrong picture would be worse than. The local card catalog is not a source:
 it keeps no colours. The table's tests hold that every row still names a
 generated token by its own name, that every id is a canonical UUID, and
-that no two different tokens wear one printed card. See [token pictures](../legal.md#pictures-for-generated-tokens--17-november-2026)
-and [tokens with abilities](../legal.md#pictures-for-tokens-with-abilities--6-december-2026).
+that no two different tokens wear one printed card. See [token pictures](../history/2026-11-legal.md#pictures-for-generated-tokens--17-november-2026)
+and [tokens with abilities](../history/2026-12-legal.md#pictures-for-tokens-with-abilities--6-december-2026).
 
 Two consequences of putting the lookup on `TokenDef` rather than in the
 client. It is a `resolve` **parameter** and not a process-wide cell, because
 `baylee-client-core` does not link the card registry (the `manaplan` /
 `manasources` seam) and because a cell set on one path is already a known
-fault — `ART_BASE` is that, and `docs/observed-faults.md` entry 2 is where it
-is written down. And the same parameter shape then took the second source
-that has no printing.
+fault — `ART_BASE` is that, and `docs/dev/observed-faults.md` entry 2 is
+where it is written down. And the same parameter shape then took the second
+source that has no printing.
 
 **A copy is drawn as the card it copies**, and the view says two things at
 once for it. `PublicObject::card` is the *cardboard*: a copy effect assigns
@@ -89,7 +91,7 @@ What it does not do is pick the *printing*. There is none to pick: a printing
 is not a characteristic, so codegen's reference printing is as true a Llanowar
 Elves as any other. An exact printing would need the view to carry what the
 permanent copies, which is a `VIEW_VERSION` change and gamehost's to make —
-`docs/observed-faults.md` entry 16 is where that half stays open.
+`docs/dev/observed-faults.md` entry 16 is where that half stays open.
 
 ## Marking a copy
 

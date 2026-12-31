@@ -38,8 +38,9 @@ corners, a crescent moon with a halo, clouds with a silver rim near it, and a
 breath of aurora. A star has a size in points, so a small window shows fewer of
 them and not finer ones.
 
-**What it costs** is kept down by three rules, and `docs/perf-client.md`
-§"The sky behind the table" has the numbers:
+**What it costs** is kept down by three rules, and
+`docs/client/perf-client.md` §"The sky behind the table" has the
+numbers:
 
 - It is drawn after the opaque table in the same pass (`AlphaMode::Mask`,
   no `discard`, no depth written), so a covered pixel is not shaded.

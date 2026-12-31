@@ -1,4 +1,4 @@
-//! "Gegen KIs" (`docs/proposals/ai-players.md` §"For people"): a person's
+//! "Gegen KIs" (`docs/client-lobby/ranked.md` §"AI players"): a person's
 //! ranked record against AI players by kind, and the AIs they have beaten,
 //! with the game each was first beaten in.
 //!

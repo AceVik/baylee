@@ -88,9 +88,9 @@ fn the_primary_key_plays_the_land_under_the_cursor() {
 
 /// Every straight answer to a question, through the keyboard.
 ///
-/// Written to settle entry 36 of `docs/observed-faults.md`, which says a
-/// yes/no question is answerable only with the pointer. Half of that is
-/// wrong on its face: `Action::AnswerYes` and `AnswerNo` exist,
+/// Written to settle entry 36 of `docs/dev/observed-faults.md`, which
+/// says a yes/no question is answerable only with the pointer. Half of
+/// that is wrong on its face: `Action::AnswerYes` and `AnswerNo` exist,
 /// `Keymap::standard` binds them to `Y` and `N`, and
 /// `answer_the_question` reads both — so a live run in which `Y` did
 /// nothing was stopped by something else, and an entry naming the wrong

@@ -229,8 +229,8 @@ Declining a price says what follows ("Pay nothing: its controller draws a
 card"), which is why a player would pay.
 
 Which ability asks is in the note beside the question
-(`docs/protocol.md` §"What a question is about"), which the host's message
-carries to the table (`HostMessage::Choice`, `Interaction::note`,
+(`docs/protocol/decisions.md` §"What a question is about"), which the host's
+message carries to the table (`HostMessage::Choice`, `Interaction::note`,
 `choices::Search::asks`) as the language-model seat reads it, so both are
 told the same. Without a note it is read from the view: the ability on top of
 the stack where the asking object is its source (CR 608.1), a grant's rules

@@ -13,8 +13,8 @@ it through to a decision.
 
 **Reports** (`baylee_seat::reports`). Each one is filed as it is read, in
 the answer that carried it whether or not that answer could be taken. The
-model's fields are `docs/llm-protocol.md` §"Reports and lookups"; the
-seat adds what only it can verify (
+model's fields are `docs/protocol/llm-protocol.md` §"Reports and
+lookups"; the seat adds what only it can verify (
 `reports::Checked`, `reports::Moment`):
 
 - `decision`: the question the report was made at, as the seat showed it:
@@ -234,8 +234,9 @@ comes from the nearest source that has it, under its name:
    network.
 2. **gateway catalog**: for a card this build does not play, `GET
    /catalog/search` and `GET
-   /catalog/text` (`docs/protocol.md` §"Card text (GET /catalog/text)")
-   under the seat's own session; a chair without one skips it.
+   /catalog/text` (`docs/protocol/catalog.md` §"Card text (GET
+   /catalog/text)") under the seat's own session; a chair without one skips
+   it.
 3. **Scryfall**, only with `"lookup": "scryfall"`: the card's rulings (at
    most ten), and the text of a card neither of the others knows. A
    lookup asks `GET https://api.scryfall.com/cards/named?fuzzy=<name>` and

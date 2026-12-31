@@ -1,6 +1,6 @@
-//! A browser's sign-in at the stub (`docs/proposals/browser-sign-in.md`): the
-//! website's half, which hands out a code, and the three requests a gateway
-//! makes.
+//! A browser's sign-in at the stub
+//! (`docs/history/2026-12-30-proposals/browser-sign-in.md`): the website's
+//! half, which hands out a code, and the three requests a gateway makes.
 
 use super::{Answer, Shared, Stub, sid_of};
 use sha2::{Digest as _, Sha256};

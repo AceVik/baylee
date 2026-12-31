@@ -1,5 +1,5 @@
 //! A controller plugged into the client. Buttons are named by place
-//! (`docs/input.md`): `south`, `east`, `bumper-left`, `down` …
+//! (`docs/client/input.md`): `south`, `east`, `bumper-left`, `down` …
 use super::Client;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};

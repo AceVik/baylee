@@ -132,20 +132,20 @@ marked `record_origin: "client"`. A report carries a `game_id` or a
   alias for each submission.
 - `kind`, `text`, `game_id` and `client` as the player sent them.
 - `record`: when `game_id` names a game the reporter sat at, that game's
-  record (`docs/protocol.md` §"The game record (#315)") as
+  record (`docs/protocol/records.md` §"The game record") as
   `{complete, gzip_base64}`; otherwise `null`. A player never gets another
   table's record attached by naming it. It reaches the moment of the report.
   For a game that goes on, the gateway first asks the game's engine
   for what it has not sent yet and waits, at most 3 s, until that is stored
-  (`docs/protocol.md` §"The game record (#315)"), so played again the record
-  ends on the state the game was in when the report arrived. `complete` says
-  whether the game's end is in it, and is `false` for every report filed
-  while the game goes on; it does not say whether the record reaches the
-  report. Only an engine that did not answer in time leaves the record short
-  of the report, and the gateway logs that it went without: one of this
-  build that was merely slow has sent everything older than 30 s by itself,
-  and an older or a stuck one leaves the record where its last piece did.
-  With a `local_record`, that record instead, as the client sent it.
+  (`docs/protocol/records.md` §"The game record"), so played again the
+  record ends on the state the game was in when the report arrived.
+  `complete` says whether the game's end is in it, and is `false` for every
+  report filed while the game goes on; it does not say whether the record
+  reaches the report. Only an engine that did not answer in time leaves the
+  record short of the report, and the gateway logs that it went without: one
+  of this build that was merely slow has sent everything older than 30 s by
+  itself, and an older or a stuck one leaves the record where its last piece
+  did. With a `local_record`, that record instead, as the client sent it.
 - `record_origin`: `"gateway"` for a record the gateway kept, `"client"`
   for a `local_record`. A service from before this field ignores it and
   would file a client's record as the gateway's, so deploy the service
@@ -201,8 +201,8 @@ query of the stored `client`, can take them one by one.
 `POST /lobby/games/{id}/chair/report`
 
 A seat bridge sitting in a chair on its host's chair ticket
-(`docs/protocol.md` §"A host's chair for a seat bridge") has a seat token
-and no session. It sends its report with
+(`docs/protocol/chairs.md` §"A host's chair for a seat bridge") has a
+seat token and no session. It sends its report with
 `Authorization: Bearer <seat token>` in the format
 above, and the gateway passes it on exactly as it does a `POST /reports`,
 with these differences:
@@ -408,7 +408,7 @@ A chat message a player reports goes through its own gateway route, never
 message as it was delivered, its message key and the body it decrypted to;
 the gateway checks the sender's signature and that the key opens the
 ciphertext to exactly that body (`baylee_seal::verify_report`,
-`docs/protocol.md` §"Friends and chat (beta.8)"), then forwards to the
+`docs/protocol/social.md` §"Friends and chat"), then forwards to the
 intake as any report with `kind: "chat"`:
 
 - `text`: the reporter's note, then the message's text;

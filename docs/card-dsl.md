@@ -143,8 +143,8 @@ honest, all of them `codegen`'s:
 Until 10.11.2026 the cards were filed by type line instead
 (`creatures/artifacts/mv_2/baleful_strix.rs`, lands by a semantic level and
 the hand-kept `data/land-cycles.tsv`). That tree browsed well and compiled as
-one crate of twelve thousand files; `docs/cards.md` §"Where a card compiles"
-has the measurements that retired it.
+one crate of twelve thousand files; `docs/cards/cards.md` §"Where a card
+compiles" has the measurements that retired it.
 
 ## Only state what the card prints
 
@@ -216,15 +216,16 @@ both are load-bearing:
   resolves as another one.
 
   Where the number comes from, who may write it, and what it survives:
-  `docs/card-identity.md` is normative on all of it. The short of it is that
-  a `CardIndex` is an identity and not a position, assigned over every card
-  there is rather than over this pool, so implementing an old card inserts
-  nothing and a number is never handed to a second card. A card *names* that
-  identity — `index = index::MOX_OPAL`, never `index = 11391` — and the
-  macro's fragment specifier is `path`, so a bare number is refused by the
-  matcher before the type system is reached (`no rules expected 240`). That
-  is the same argument as `every_card_sits_at_the_index_it_claims` made one
-  step earlier: a digit typed wrong used to be a card that compiled.
+  `docs/cards/card-identity.md` is normative on all of it. The short of it
+  is that a `CardIndex` is an identity and not a position, assigned over
+  every card there is rather than over this pool, so implementing an old
+  card inserts nothing and a number is never handed to a second card. A card
+  *names* that identity — `index = index::MOX_OPAL`, never `index = 11391` —
+  and the macro's fragment specifier is `path`, so a bare number is refused
+  by the matcher before the type system is reached
+  (`no rules expected 240`). That is the same argument as
+  `every_card_sits_at_the_index_it_claims` made one step earlier: a digit
+  typed wrong used to be a card that compiled.
 - `CardDef::DEFAULT.coverage` is `Coverage::Unimplemented`, so a stub that
   was never finished cannot reach the deckbuilder as playable just because
   a line went missing. An implemented card writes
@@ -388,7 +389,8 @@ marker by hand.
 
 `xtask validate` reports the split (hand-owned, machine-owned, stubs), which
 is the number to watch; it moves with every batch, so it is read off the
-run, never off this page (`docs/set-progress.md` keeps the dated counts).
+run, never off this page (`docs/cards/set-progress.md` keeps the dated
+counts).
 
 It also holds a card against its **printing**: Scryfall's own payload in
 `data/scryfall-cache`, which is not tracked (`.gitignore`); `xtask
@@ -676,7 +678,7 @@ express at all yet.
   its format would refuse ("Rulebreaker"). `DeckRule::AnyIdentity` and
   `OneMoreColor` name cards by `CardPhrase` (types, a subtype, basic lands, a
   least mana value), `NoMaximumSize` stands alone. For deck construction only,
-  as `copies` is (`baylee_cards::formats`, `docs/banlists-and-formats.md`).
+  as `copies` is (`baylee_cards::formats`, `docs/play/banlists-and-formats.md`).
 - `Modifier::Rule(StaticRule)` is a static ability that changes one rule of the
   game for what it names and no characteristic (CR 604.1, 613.11): the legend
   rule off, blocking despite shadow or as though with reach against some
@@ -918,7 +920,8 @@ express at all yet.
   `cost!(TapSelf, RemoveCounterSelf { kind: CounterKind::Charge, n: 1 })` —
   which is the third shape the macro reads after "a word" and "a word with
   parentheses". The order of the parts is the printed order and is
-  load-bearing: `docs/cost-model.md` has the rule and the lint that holds it.
+  load-bearing: `docs/engine/cost-model.md` has the rule and the lint that
+  holds it.
 
   Activation X is announced before targets (CR 602.2b, 601.2b). Mana,
   energy, counter and counted-object costs share that value, and payment
@@ -1152,10 +1155,10 @@ permission to automatic mana planning; missing data defaults to exact colors.
   miracle, cascade). Triggers still trigger. Krosan Grip
 - `KeywordSet::BANDING` — banding (CR 702.22) is a bit; the engine asks the
   band as attackers are declared and who divides combat damage where a band
-  is involved (`docs/engine-internals.md` §"Bands, and who divides combat
-  damage"). Benalish Hero; granted like any keyword, Helm of Chatzuk's
-  `PumpTarget { keywords: KeywordSet::BANDING, .. }`. "Bands with other"
-  (702.22b) names a quality a bit cannot carry: the reader refuses
+  is involved (`docs/engine-internals/combat.md` §"Bands, and who divides
+  combat damage (CR 702.22)"). Benalish Hero; granted like any keyword, Helm of
+  Chatzuk's `PumpTarget { keywords: KeywordSet::BANDING, .. }`. "Bands with
+  other" (702.22b) names a quality a bit cannot carry: the reader refuses
   `K:Bands with Other`, and such a card stays unread
 - `AbilityDef::Suspend { counters }`
 
@@ -1866,8 +1869,8 @@ it carries a `&'static str` on purpose: CR 201.2 compares what an object is
 *called*, so a clone, a face-down permanent turned face up and a card a
 text-changing effect has renamed all answer by the name they carry now — a
 `CardIndex` would answer by the card they were printed as.
-`docs/card-identity.md` is normative on which handle may be stored where,
-and a name is the one that may not be.
+`docs/cards/card-identity.md` is normative on which handle may be stored
+where, and a name is the one that may not be.
 
 **Write them with `f!`, adjectives then noun.**
 
@@ -2339,7 +2342,7 @@ on resolution, never a target, Nesting Dovehawk).
 True Scriptures I): the controller is asked once per opponent, in turn order,
 each question offering only that player's permanents. A spell, an activated
 and a loyalty ability ask so from rules revision 6 on (`eval::asks_player_by_player`,
-`docs/protocol.md` §"Rules revision"); a trigger always has.
+`docs/protocol/rules-revision.md` §"Rules revision"); a trigger always has.
 A spell "with a single target" is `TargetSpec::Spell(&Filter::WithSingleTarget)`
 (CR 115.9a: every instance of "target" and every player counted, Misdirection).
 A spell or ability "that targets a [matching] permanent you control" uses
@@ -2398,8 +2401,8 @@ as it resolves, `combat_only` and `all_but: 1` make Forcefield's "combat
 damage … all but 1 of that damage", and `gain_life` is Reverse Damage's
 "you gain life equal to the damage prevented this way". `sources` is both
 what may be chosen and what the source must still be when it deals the
-damage. All of them last until the turn's cleanup; `docs/engine-internals.md`
-§"Prevention shields" says how they are spent.
+damage. All of them last until the turn's cleanup;
+`docs/engine-internals/damage.md` §"Prevention shields" says how they are spent.
 Source decisions use `Pending::ChooseDamageSource` and
 `PlayerAction::ChooseDamageSource`, with a fresh `SourceChoiceId` and exact
 `DamageSourceRef { object, version }` pairs. A plain object selection cannot
@@ -2476,7 +2479,7 @@ dealt to this creature instead": `from` is what the source must be, the
 affected filter is what takes the damage, and a condition on that ("as long
 as this creature is untapped") goes into the affected filter,
 `Filter::And(&[Filter::This, Filter::Untapped])`, so that it is read as the
-damage is dealt. `docs/engine-internals.md` §"Redirection" says how both
+damage is dealt. `docs/engine-internals/damage.md` §"Redirection" says how both
 apply.
 `Modifier::CountersPreventDamage(kind)` on `Filter::This` is Rock Hydra's
 "for each 1 damage that would be dealt to this creature, if it has a +1/+1
@@ -3842,9 +3845,9 @@ of land that this example otherwise fits both of: a fetchland pays a life and
 puts its dual in untapped, Evolving Wilds pays nothing but itself and puts a
 basic in tapped. This snippet said `BATTLEFIELD_TAPPED` under the heading
 "Fetchland" until four of the ten fetchlands in the pool had copied it
-(`docs/observed-faults.md` §54). `xtask validate` now reads every `finds:`
-list against the printed "onto the battlefield tapped", so the next one fails
-the gate rather than the game.
+(`docs/history/2026-12-30-observed-faults.md` §54). `xtask validate` now
+reads every `finds:` list against the printed "onto the battlefield tapped",
+so the next one fails the gate rather than the game.
 
 A search says *what* it looks for and *where* each find goes; the two rules
 every printed search also obeys are derived, not declared, so a card cannot
@@ -4318,8 +4321,7 @@ The wire offers `LegalActions::granted_actions`, each with a never-reused
 `GrantedActionId`, source/provenance, timing, cost and already-bound result.
 `TakeGrantedAction { id }` validates against the current offer. A grant whose
 mana cost the pool cannot pay is offered only while the payment window it would
-open has a way to make mana (`docs/engine-internals.md`, "Can this seat make
-mana?"). No client selects
+open has a way to make mana (see [payment windows](engine-internals/payments.md)). No client selects
 new recipients or implicitly pays life. Numeric limitation: plain and snow pool counters now use `u32`, with an exact
 `u64` total across colors. One recorded payment is bounded by `u32` total units;
 individual restricted/rider entries and the existing single mana-production
@@ -5079,12 +5081,12 @@ The verbs that go with it:
 
 ### Combat memory, damage this turn, attachments and control sets (wave 2)
 
-Engine side: `docs/engine-internals.md` §"What combat and damage leave behind
-(wave 2)" and §"The reference object". A relational filter reads the
-**reference object**: a resolution's first target, else its triggering
-event's object (the `about` object of an `Effect::AtEndOfCombat` delayed
-trigger), and, while a second target is chosen, the first target. Nowhere
-else does it match anything.
+Engine side: `docs/engine-internals/events.md` §"What combat and damage leave
+behind (wave 2)" and §"The reference object (RuleContext::reference)". A
+relational filter reads the **reference object**: a resolution's first
+target, else its triggering event's object (the `about` object of an
+`Effect::AtEndOfCombat` delayed trigger), and, while a second target is
+chosen, the first target. Nowhere else does it match anything.
 
 Filters:
 
@@ -5857,9 +5859,9 @@ of their choice unless they pay {1}": Fade Away), each player answers every
 payment first and then chooses each permanent owed, a permanent chosen is
 not offered again, a counted permanent that has left still counts, and
 everything chosen is sacrificed at once after the last player has chosen
-(`docs/engine-internals.md` §"For each permanent, its controller").
-Instructions that do not sacrifice act on the permanent itself and pass over
-one that has left before its turn (CR 400.7).
+(`docs/engine-internals/resolution.md` §"For each permanent, its controller
+(CR 608.2h, 101.4)"). Instructions that do not sacrifice act on the permanent
+itself and pass over one that has left before its turn (CR 400.7).
 `Effect::ForEachCreatureDamagedBySourceThatDiedThisTurn { effects }` instead
 iterates the exact still-present graveyard successors of creatures damaged
 by this source incarnation that died this turn. A card that left and returned
@@ -6909,7 +6911,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 - "Any number of target spells": a `TargetMax$` counting the stack (`Count$ValidStack <valid>`) is the whole target pool of a spell target, `TargetReq::up_to(TargetSpec::Spell(..), 255)` (*Mindbreak Trap*).
 - `Filter::XInManaCost` (CR 107.3): the printed mana cost has {X}, whatever X was announced as and also when the spell was cast without paying it: "whenever you cast a spell with {X} in its mana cost" (Zaxara, the Exemplary).
 - `Filter::LoyaltyAbility` (CR 606.2): a loyalty ability on the stack, beside `Filter::ActivatedAbilityFrom` for whose it is: "counter target loyalty ability of a planeswalker" (*Verdant Command*). The reader writes it when the printed text says so; the script names only the planeswalker.
-- `Filter::ManaFromSpentAtLeast(SpentManaSource, u8)` with `SpentManaSource::{Creature, Treasure}` (`CR 106.3`, `CR 601.2h`): a spell at least that many mana of which, spent to cast it, a source of that kind produced (the source of mana is the source of the ability that made it, CR 106.3; the engine takes its kind as the mana is made, `ManaProvenance::from_creature`, `from_treasure`, so a source sacrificed to make it still counts). Which floating units of one colour pay is not the player's choice: restricted units go first, then the ordinary ones in the order they were made (`docs/observed-faults.md` #86). Read off the spell's own payment, so it belongs in a cast trigger's filter, asked as the spell becomes cast; the intervening "if" asked again on resolution (CR 603.4) would read the same history, so it is not asked again: "whenever you cast a creature spell, if three or more mana from creatures was spent to cast it" is `Trigger::SpellCast(&Filter::And(&[Filter::YOUR_CREATURE, Filter::ManaFromSpentAtLeast(SpentManaSource::Creature, 3)]))` (*Inga and Esika*). A creature tapped for convoke spends no mana (`CR 702.51a`). The reader writes it for a cast trigger's `ValidSA$ Spell.ManaFrom{Creature,Treasure}[_n]` (one when unwritten); `Spell.ManaFromCard.StrictlySelf` keeps `Trigger::SpellCastUsingSourceMana`. The creature fact enters the provenance digest only from rules revision 3 (`COMPAT(rules_revision 3)`).
+- `Filter::ManaFromSpentAtLeast(SpentManaSource, u8)` with `SpentManaSource::{Creature, Treasure}` (`CR 106.3`, `CR 601.2h`): a spell at least that many mana of which, spent to cast it, a source of that kind produced (the source of mana is the source of the ability that made it, CR 106.3; the engine takes its kind as the mana is made, `ManaProvenance::from_creature`, `from_treasure`, so a source sacrificed to make it still counts). Which floating units of one colour pay is not the player's choice: restricted units go first, then the ordinary ones in the order they were made (`docs/dev/observed-faults.md` #86). Read off the spell's own payment, so it belongs in a cast trigger's filter, asked as the spell becomes cast; the intervening "if" asked again on resolution (CR 603.4) would read the same history, so it is not asked again: "whenever you cast a creature spell, if three or more mana from creatures was spent to cast it" is `Trigger::SpellCast(&Filter::And(&[Filter::YOUR_CREATURE, Filter::ManaFromSpentAtLeast(SpentManaSource::Creature, 3)]))` (*Inga and Esika*). A creature tapped for convoke spends no mana (`CR 702.51a`). The reader writes it for a cast trigger's `ValidSA$ Spell.ManaFrom{Creature,Treasure}[_n]` (one when unwritten); `Spell.ManaFromCard.StrictlySelf` keeps `Trigger::SpellCastUsingSourceMana`. The creature fact enters the provenance digest only from rules revision 3 (`COMPAT(rules_revision 3)`).
 
 ## First draws revealed, one player's any-color mana and cards found face down (19.12.2026)
 
@@ -7170,9 +7172,10 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   again from what the player said. The questions are `YesNoPrompt::MayDo`
   naming the replacing ability, and `TargetPrompt::CopyOf` with nothing or one.
   What a no and a yes come to, and where the offer stands among the other
-  replacements, is `DecisionContext::tokens_instead` (`docs/protocol.md` §"What
-  a question is about"). An answer counts for the offer it was given to: who
-  leaves instead of answering has answered nobody else's.
+  replacements, is `DecisionContext::tokens_instead`
+  (`docs/protocol/decisions.md` §"What a question is about"). An answer counts
+  for the offer it was given to: who leaves instead of answering has answered
+  nobody else's.
 - Tokens another replacement creates (a creature that dies is exiled and a
   Zombie created, a draw step's draw is replaced by a Bear) are owed
   (`token_offer::create_or_owe`) and created, with the offer, before anything

@@ -5,18 +5,18 @@
 //! bridge's credential alone.
 //!
 //! The body, its bounds and its allowance are the feedback service's own
-//! (`docs/feedback.md` §"Straight from a client"), so a client sends here
-//! what it sent there. A shipped client holds no secret, so the route asks
-//! for none and stands on its limits: every report it reads counts against
-//! its address (an IPv6 one by its /64) and against everyone, one refused
-//! for what it says too; a body over the route's bound is refused before it
-//! is counted, and one refused for the count is not counted. Everyone's
-//! count is a third of what Central files for one gateway in an hour, which
-//! the official gateway's signed-in players draw on too. The reporter is the
-//! service's HMAC of the device's random id; under the same key
-//! (`BAYLEE_DIRECT_REPORT_KEY` set to the service's `FEEDBACK_DIRECT_KEY`) a
-//! device's reports line up across the move. Neither the id nor the address
-//! is kept or logged.
+//! (`docs/feedback/service.md` §"Straight from a client"), so a client sends
+//! here what it sent there. A shipped client holds no secret, so the route
+//! asks for none and stands on its limits: every report it reads counts
+//! against its address (an IPv6 one by its /64) and against everyone, one
+//! refused for what it says too; a body over the route's bound is refused
+//! before it is counted, and one refused for the count is not counted.
+//! Everyone's count is a third of what Central files for one gateway in an
+//! hour, which the official gateway's signed-in players draw on too. The
+//! reporter is the service's HMAC of the device's random id; under the same
+//! key (`BAYLEE_DIRECT_REPORT_KEY` set to the service's
+//! `FEEDBACK_DIRECT_KEY`) a device's reports line up across the move.
+//! Neither the id nor the address is kept or logged.
 
 use axum::Json;
 use axum::body::Bytes;

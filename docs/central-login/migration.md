@@ -46,8 +46,8 @@ Export and link wait for Central's terms in force, as the gateway tickets
 before them did. A sign-in that finds them unaccepted therefore succeeds with
 the move held, and holds no password for it; the client shows those terms,
 and their acceptance finishes the move before any gateway admission
-(`docs/protocol.md` §"Terms of use (WG-1)"). A move that fails then ends the
-Central sign-in, as at sign-in; the next one resumes it.
+(`docs/protocol/accounts.md` §"Terms of use"). A move that fails then ends
+the Central sign-in, as at sign-in; the next one resumes it.
 
 The gateway keeps the account: its id, game data, replays, statistics and
 friends. Central names the legacy account to the official gateway's bridge,
@@ -72,11 +72,11 @@ device. The sole active account session resumes the account-derived personal cha
 identity. The official gateway's two addresses share an archive. Other
 gateways remain separate. Sign-in drops the password without scanning local
 vaults. Chat restores only the authenticated account archive and its encrypted
-local cache (see [password vault](../password-vault.md)).
+local cache (see [password vault](../accounts/password-vault.md)).
 Synchronization is asynchronous; delivery acknowledgements wait for a
 confirmed backup, so a new installation can replay outstanding messages. See
-[encrypted chat synchronization](../central-chat-sync.md) for the manifest
-protocol, recovery checks and remaining limits.
+[encrypted chat synchronization](../accounts/central-chat-sync.md) for the
+manifest protocol, recovery checks and remaining limits.
 
 The first snapshot format permits 192 KiB and 2,048 source rows. A complete
 operator-staged legacy deck export above 192 KiB and up to 8 MiB uses a small
@@ -145,11 +145,12 @@ Gateway admin SSO exchanges a purpose-bound Admin ticket at
 `/auth/central/admin` for a separate local bearer. That bearer works on the
 loopback admin listener, whose browser/header restrictions still apply, and on
 the smaller set of `/manage/…` routes the game client asks
-(`docs/protocol.md` §"Administration from the client"). On the official gateway
-Central's own administrators get such a token, and it opens `/manage/…` only:
-the official gateway's console takes none. Every admin request checks both the active Central session and current gateway
-admin membership. Removing a member invalidates existing admin bearers. The
-audit actor is the Central UUID, not an asserted header. The operator bootstrap
-token remains a separate administrative route; neither mode receives a Central
-account session token. The gateway-owning account must also be explicitly listed
-as an admin if it needs SSO administration.
+(`docs/protocol/orders.md` §"Administration from the client"). On the official
+gateway Central's own administrators get such a token, and it opens `/manage/…`
+only: the official gateway's console takes none. Every admin request checks both
+the active Central session and current gateway admin membership. Removing a
+member invalidates existing admin bearers. The audit actor is the Central UUID,
+not an asserted header. The operator bootstrap token remains a separate
+administrative route; neither mode receives a Central account session token. The
+gateway-owning account must also be explicitly listed as an admin if it needs
+SSO administration.

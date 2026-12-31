@@ -153,7 +153,7 @@ It does not say that
   takes `WAVE_TRAVEL` (2.8 s) and the next follows `WAVE_PERIOD` (4.2 s)
   after it, each card at its own moment from where it lies; with motion off
   it holds still most of the way out. It passes and leaves the print as it
-  was (`docs/legal.md` §3), beside the moonlight the
+  was (`docs/legal/images.md` §3), beside the moonlight the
   card's own print breathes while it is asleep (`veil::ASLEEP`, "A passing
   state lies on the print"). Two rules hold the shells:
   - **Exactly nothing of a border or its ring over its own print.** A

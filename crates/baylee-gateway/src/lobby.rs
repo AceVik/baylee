@@ -158,8 +158,8 @@ pub struct LobbySeat {
     pub hosted: Option<HostedChair>,
 }
 
-/// A hosted model ordered for a chair (`seathost.rs`, `docs/protocol.md`
-/// §"Hosted language-model seats").
+/// A hosted model ordered for a chair (`seathost.rs`,
+/// `docs/protocol/seats.md` §"Hosted language-model seats").
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HostedChair {
     /// The gateway's order, which its chair ticket and its seat agent know.
@@ -381,9 +381,9 @@ const SETTLES_WITHIN_SECS: u64 = 60;
 
 /// The list a room is held to, as the room holds it: its own copy, read from
 /// the store while the room waits and fixed as the game starts
-/// (`docs/banlists-and-formats.md`). A copy, so the owner deleting the list
-/// or closing the account takes nothing from a room, and so a list's cards
-/// reach those at the table without anyone reading the owner's list.
+/// (`docs/play/banlists-and-formats.md`). A copy, so the owner deleting the
+/// list or closing the account takes nothing from a room, and so a list's
+/// cards reach those at the table without anyone reading the owner's list.
 #[derive(Clone, Debug)]
 pub struct RoomList {
     /// The list's id in the store.
@@ -436,7 +436,8 @@ pub struct LobbyGame {
     /// The ordered writer is still committing this game's authoritative outcome.
     pub(crate) record_finalizing: bool,
     /// Where the game stands with the copy this gateway keeps across its
-    /// restart (`keep`, `docs/proposals/games-survive-restarts.md`).
+    /// restart (`keep`,
+    /// `docs/history/2026-12-30-proposals/games-survive-restarts.md`).
     pub(crate) kept: Kept,
     /// A restored game's preset as its record's header holds it, written by
     /// the engine build that plays it: what that engine is sent again, byte
@@ -559,8 +560,8 @@ pub struct LobbyGame {
     /// stuck for no reason anyone at the table could see.
     pub parent: Option<String>,
     /// Whether people who hold no chair may watch the table
-    /// (`docs/protocol.md` §"Spectators"). The host's choice; on unless
-    /// they say otherwise or lock the room.
+    /// (`docs/protocol/watching.md` §"Spectators (protocol 26)"). The
+    /// host's choice; on unless they say otherwise or lock the room.
     pub allow_spectators: bool,
     /// What the host said about it, if anything ([`Self::settle_spectators`]).
     pub(crate) spectators_said: Option<bool>,

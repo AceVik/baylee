@@ -317,7 +317,7 @@ the second one where the first names a single target and the second several.
 one first target divide among its second ones. New-target events and Ward use the same distinction.
 Historical target projections carry their own entitled identity and do not
 link a target arrow to a newer object. Integration acceptance is tracked in
-`docs/set-progress.md`.
+`docs/cards/set-progress.md`.
 
 Untargeted self-effects now carry an exact resolution subject. Direct
 `Filter::This` pumps/continuous effects and self regeneration, prevention,

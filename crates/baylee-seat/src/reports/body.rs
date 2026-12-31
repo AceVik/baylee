@@ -1,5 +1,5 @@
 //! The bug reports a game's reports make, as the gateway takes them
-//! (`docs/feedback.md` §"The gateway: `POST /reports`"): one a report
+//! (`docs/feedback/gateway.md` §"The gateway"): one a report
 //! ([`submissions`]), or all of them in one where a route takes one a game
 //! ([`bundle`]), or that one as a client signed in nowhere sends it
 //! straight to the official gateway ([`direct`]).
@@ -70,16 +70,16 @@ pub fn submissions(filed: &[Filed], log: Option<&SeatLog>) -> Vec<Value> {
 }
 
 /// A game's reports as one direct report (`POST /client/reports` on the
-/// official gateway, `docs/feedback.md` §"Straight from a client"), the
-/// way a ranked AI seat, which has no session at its host, sends them:
-/// [`bundle`]'s report in the body that route takes and no other field,
-/// `{kind, text, build, device, client}`. `client` holds what
-/// [`bundle`]'s does, the game's id among it, and `about` beside it (the
-/// AI account, its profile, the match, the host), all within the route's
-/// smaller bound ([`MAX_DIRECT_CLIENT_BYTES`]): the oldest lines of the
-/// log go first, then the last reports, as in [`bundle`]. There is no
-/// `game_id` beside `client` (the route takes none) and no record (the
-/// seat has none). `None` for no reports.
+/// official gateway, `docs/feedback/service.md` §"Straight from a
+/// client"), the way a ranked AI seat, which has no session at its host,
+/// sends them: [`bundle`]'s report in the body that route takes and no
+/// other field, `{kind, text, build, device, client}`. `client` holds
+/// what [`bundle`]'s does, the game's id among it, and `about` beside it
+/// (the AI account, its profile, the match, the host), all within the
+/// route's smaller bound ([`MAX_DIRECT_CLIENT_BYTES`]): the oldest lines
+/// of the log go first, then the last reports, as in [`bundle`]. There
+/// is no `game_id` beside `client` (the route takes none) and no record
+/// (the seat has none). `None` for no reports.
 #[must_use]
 pub fn direct(
     filed: &[Filed],

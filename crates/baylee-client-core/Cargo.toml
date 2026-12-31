@@ -79,7 +79,7 @@ baylee-draft.workspace = true
 fluent-syntax.workspace = true
 criterion.workspace = true
 
-# Per-call costs outside the renderer (`docs/perf-client.md`):
+# Per-call costs outside the renderer (`docs/client/perf-client.md`):
 # `cargo bench -p baylee-client-core --features test-support --bench client`.
 [[bench]]
 name = "client"

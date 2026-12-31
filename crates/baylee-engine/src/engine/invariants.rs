@@ -1,8 +1,8 @@
 //! What a fuzzer may ask of a running engine between two answers.
 //!
 //! Compiled for this crate's tests and under the non-default `fuzz` feature,
-//! never into a shipped build: `docs/verification-hooks.md` is the contract
-//! the fuzzer builds against.
+//! never into a shipped build: `docs/cards/verification-hooks.md` is the
+//! contract the fuzzer builds against.
 
 use super::Engine;
 use crate::state::{CardLookup, GameState};

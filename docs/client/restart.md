@@ -111,10 +111,10 @@ continue where you left off". Then:
   route). The engine held the chair meanwhile (`Deadline::StandIn`, the
   reconnect window, 180 s by default; the house stands in only after it,
   and only while another player is at the table: alone with the house the
-  game was paused; `docs/protocol.md` §"Leaving, and losing the connection"),
-  and the table says "Back at your table – your seat was held while you
-  restarted" for eight seconds, or, where the seat's own view says the
-  house stood in (the window had run out), that the house played for the
+  game was paused; `docs/protocol/seat-socket.md` §"Leaving, and losing the
+  connection"), and the table says "Back at your table – your seat was held
+  while you restarted" for eight seconds, or, where the seat's own view says
+  the house stood in (the window had run out), that the house played for the
   player meanwhile. The lobby's screen is not put back under a game. A
   waiting room comes back as the room.
 - **The lobby**: the hub's tab, the settings section and the builder with

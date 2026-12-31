@@ -1,6 +1,7 @@
 //! Disposable simulations forked from a running game, for one seat's
-//! lookahead in training and evaluation (`docs/engine-internals.md`
-//! §"Forking a simulation").
+//! lookahead in training and evaluation
+//! (`docs/engine-internals/simulation.md` §"Forking a simulation
+//! (training and evaluation)").
 //!
 //! A harness that already owns the real [`Engine`] — the evaluator runs its
 //! games in-process — can search from any ordinary priority decision by
@@ -13,10 +14,10 @@
 //! replaces everything that still names the real ones.
 //!
 //! A seat playing over the gateway has no engine to copy, and
-//! `docs/proposals/lookahead-design.md` is the design for that one. The host
-//! that owns the game does: `baylee-gamehost`'s house search
-//! (`session/foresight.rs`) forks the table for a house chair, within the
-//! level's bound and the host's (`docs/house-ai.md` §"Foresight"). It is
+//! `docs/history/2026-12-30-proposals/lookahead-design.md` is the design for
+//! that one. The host that owns the game does: `baylee-gamehost`'s house
+//! search (`session/foresight.rs`) forks the table for a house chair, within
+//! the level's bound and the host's (`docs/house-ai.md` §"Foresight"). It is
 //! compiled only under the `fork` feature (and in this crate's tests).
 
 mod driver;
@@ -316,8 +317,9 @@ impl<L: CardLookup + Clone, D: crate::engine::LoopDetection> Engine<L, D> {
     /// unchanged. It is about where the hidden cards are, not about history:
     /// a public card's version still counts its hidden moves, and under a
     /// prior the name table, the base cache and the effect table's counters
-    /// still count the real lists (`docs/engine-internals.md` §"Forking a
-    /// simulation"), which no rule reads.
+    /// still count the real lists (`docs/engine-internals/simulation.md`
+    /// §"Forking a simulation (training and evaluation)"), which no rule
+    /// reads.
     ///
     /// [`ObjectId`]: baylee_core::ids::ObjectId
     /// [`ObjectId::NO_SOURCE`]: baylee_core::ids::ObjectId::NO_SOURCE

@@ -1,4 +1,4 @@
-//! Keyboard focus on the shell's own controls (`KEYBOARD.md` §1).
+//! Keyboard focus on the shell's own controls (`docs/client/shell.md`).
 //!
 //! Every focusable control the kit draws carries a [`Stop`]: the name of
 //! the [`TabOrder`] table it belongs to and its place in it. The table is
@@ -40,7 +40,7 @@ use super::tokens;
 
 pub mod spatial;
 
-/// One screen's or sheet's focus order (`KEYBOARD.md` §1.3: the human copy
+/// One screen's or sheet's focus order (`docs/client/shell.md`: the human copy
 /// of these tables).
 #[derive(Debug)]
 pub struct TabOrder {

@@ -1,7 +1,7 @@
-//! The admin console's road through the service (`docs/feedback.md` §"The
-//! admin console"): `/ui/api/admin/…` against a stand-in gateway that
-//! records what reached it, over real HTTP, with a real PostgreSQL for the
-//! sessions and the audit.
+//! The admin console's road through the service
+//! (`docs/feedback/moderation.md` §"The admin console"): `/ui/api/admin/…`
+//! against a stand-in gateway that records what reached it, over real
+//! HTTP, with a real PostgreSQL for the sessions and the audit.
 //!
 //! What they hold: nothing reaches the gateway without a session; a change
 //! also wants the UI's CSRF proof; what reaches it carries the service's

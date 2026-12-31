@@ -10,9 +10,9 @@ against the format the table chose for it.
 
 ## Ban lists
 
-What a table holds a deck to (`docs/banlists-and-formats.md`). All of it is for
-a signed-in session, a guest's included, and it is new routes and additive
-fields: `PROTOCOL_VERSION` and `VIEW_VERSION` do not move.
+What a table holds a deck to (`docs/play/banlists-and-formats.md`). All of it
+is for a signed-in session, a guest's included, and it is new routes and
+additive fields: `PROTOCOL_VERSION` and `VIEW_VERSION` do not move.
 
 ```
 GET    /banlists                   the official lists and the caller's own

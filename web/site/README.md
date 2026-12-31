@@ -2,13 +2,13 @@
 
 **Since 10.12.2026 the page is slim** (owner): `index.html` is only the way
 into the administration (the sign-in at `https://feedback.baylee.app/`, with
-its TOTP second factor, `docs/feedback.md` §"Signing in and sessions") and
-the list of what the gateway keeps answering (`/source`, `/terms`, `/info`,
-the legal pages), with no script and nothing from another host; Baylee is
-presented at `https://baylee.app`. The Impressum, the privacy notice and
-the terms page stay, since shipped clients link them. What follows
-describes the earlier page, whose scripts and card status stay in the
-folder until they are removed.
+its TOTP second factor, `docs/feedback/moderation.md` §"Signing in and
+sessions") and the list of what the gateway keeps answering (`/source`,
+`/terms`, `/info`, the legal pages), with no script and nothing from another
+host; Baylee is presented at `https://baylee.app`. The Impressum, the
+privacy notice and the terms page stay, since shipped clients link them.
+What follows describes the earlier page, whose scripts and card status stay
+in the folder until they are removed.
 
 A static page: what Baylee is, what it can do today, where the cards stand,
 the open beta, self-hosting, the licence, and a download button that picks
@@ -70,25 +70,25 @@ yet; the page says "Untested"), `partial`, `unimplemented`, `absent` or
 Scryfall's set list, cached under `target/site-cache/` (`--no-fetch` reuses
 the names of the previous output).
 
-**Which card has a picture** (legal review, 13.10.2026; `docs/legal.md` §3):
-only a card in the pool (implemented, generated, partial, unimplemented) or on the
-never-built list, never one listed in a crossover set, and never a
-Universes Beyond printing: Scryfall's `promo_types` "universesbeyond" (any
-case), its `security_stamp` "triangle", or a set in `UB_SETS`, the test
-Baylee Central's card import makes. The stamp alone missed the newer Marvel
-and Avatar sets, the old set list missed Star Trek and Marvel: Darkhold
-Destiny (whose basics showed as Alpha's until 18.12.2026); `UB_SETS` now
-lists every crossover set with its tokens, promos and art series as a belt,
-and only the per-printing mark decides a mixed set like Secret Lair. A
-printing whose payload was not read has no picture. The tool shows, of the
-listed set's printing, the pool's own and any other English printing
-(preferring one that is not Universes Beyond), the first the rule allows;
-every other card is listed by name, and its entry carries no Scryfall
-printing id. Only Scryfall's bulk file (`--fetch-bulk`, or `--bulk PATH`)
-carries `promo_types` and each printing's page, so the committed data is
-made with it (the tool warns without one); codegen's per-card cache
-(`--card-cache`, default `data/scryfall-cache`) has neither. A pictured
-card also gets `uri` (its page on scryfall.com) and `artist`.
+**Which card has a picture** (legal review, 13.10.2026;
+`docs/legal/images.md` §3): only a card in the pool (implemented, generated,
+partial, unimplemented) or on the never-built list, never one listed in a
+crossover set, and never a Universes Beyond printing: Scryfall's
+`promo_types` "universesbeyond" (any case), its `security_stamp` "triangle",
+or a set in `UB_SETS`, the test Baylee Central's card import makes. The
+stamp alone missed the newer Marvel and Avatar sets, the old set list missed
+Star Trek and Marvel: Darkhold Destiny (whose basics showed as Alpha's
+until 18.12.2026); `UB_SETS` now lists every crossover set with its tokens,
+promos and art series as a belt, and only the per-printing mark decides a
+mixed set like Secret Lair. A printing whose payload was not read has no
+picture. The tool shows, of the listed set's printing, the pool's own and
+any other English printing (preferring one that is not Universes Beyond),
+the first the rule allows; every other card is listed by name, and its entry
+carries no Scryfall printing id. Only Scryfall's bulk file (`--fetch-bulk`,
+or `--bulk PATH`) carries `promo_types` and each printing's page, so the
+committed data is made with it (the tool warns without one); codegen's
+per-card cache (`--card-cache`, default `data/scryfall-cache`) has neither.
+A pictured card also gets `uri` (its page on scryfall.com) and `artist`.
 `baylee-tools site tests` holds the rule, the committed data included: no
 crossover set pictured, no printing a card file pins from a crossover set,
 and no picture without its page. Regenerate and redeploy the page when
@@ -152,32 +152,33 @@ under the bar). Every control is at least 44 px.
 ## The contact form
 
 `#contact` posts with `fetch` to the feedback service's
-`POST /site/contact` (`docs/feedback.md` §"The landing page's contact
-form"), whose address is the form's `data-endpoint`; a page served from
-`localhost`/`127.0.0.1` uses `data-endpoint-local` instead, so a local try
-reaches a service on this machine (`127.0.0.1:28780`, started with `FEEDBACK_CONTACT_ORIGINS=http://localhost:8000`).
-It sends the name and address only if given, the message, the page's
-language and an empty honeypot (`website`, hidden from people). Without
-JavaScript the form is replaced by a note pointing to Discord and GitHub:
-the page's CSP allows no form submission. The sentence beside it says what
-is kept and for how long (`docs/privacy.md` §"Contact messages").
+`POST /site/contact` (`docs/feedback/service.md` §"The landing page's
+contact form"), whose address is the form's `data-endpoint`; a page served
+from `localhost`/`127.0.0.1` uses `data-endpoint-local` instead, so a
+local try reaches a service on this machine (`127.0.0.1:28780`, started
+with `FEEDBACK_CONTACT_ORIGINS=http://localhost:8000`). It sends the name
+and address only if given, the message, the page's language and an empty
+honeypot (`website`, hidden from people). Without JavaScript the form is
+replaced by a note pointing to Discord and GitHub: the page's CSP allows
+no form submission. The sentence beside it says what is kept and for how
+long (`docs/privacy.md` §"Contact messages").
 
 No request leaves the origin but the ones to GitHub, the feedback service
 when a visitor sends the contact form, and, for an opened set, Scryfall's
 image host: the fonts (Faustina,
 Alegreya Sans; subsets of the client's own files, OFL 1.1, licences beside
-them in `fonts/`), the painting and the logo (ours, `docs/legal.md` §10)
-and the screenshots (recordings of the client; those at the table and in
-the deck builder show card images © Wizards of the Coast from Scryfall,
-credited under the pictures and in `img/README.md`) are in this folder. No
-analytics, no cookies.
+them in `fonts/`), the painting and the logo (ours, `docs/legal/media.md`
+§"Identity and artwork") and the screenshots (recordings of the client;
+those at the table and in the deck builder show card images © Wizards of
+the Coast from Scryfall, credited under the pictures and in
+`img/README.md`) are in this folder. No analytics, no cookies.
 
 ## The Impressum
 
-`impressum.html` is the legal notice (§ 5 DDG; `docs/legal.md` §4 says what
-it carries and why). The owner's name, address, e-mail address and
-telephone number are in no file of this repository, and nothing a crawler
-reads as text holds them:
+`impressum.html` is the legal notice (§ 5 DDG; `docs/legal/notices.md` §4
+says what it carries and why). The owner's name, address, e-mail address
+and telephone number are in no file of this repository, and nothing a
+crawler reads as text holds them:
 
 - the data is a private JSON on the owner's machine (`name`, `street`,
   `postcode`, `city`, `country_de`, `country_en`, `email`, `phone`);
@@ -195,9 +196,9 @@ reads as text holds them:
   (outside `/opt/baylee/web`, which a page update replaces), and the
   feedback service hands it out (`FEEDBACK_IMPRESSUM_BLOB`, read on each
   request) for a solved proof of work: `GET /site/impressum/challenge`, then
-  `POST /site/impressum` (`docs/feedback.md` §"The Impressum"). The site's
-  Caddy passes `/site/impressum…` on to the service, so the page asks its
-  own origin (`scripts/server/site.caddy`). A request that looks like a
+  `POST /site/impressum` (`docs/feedback/service.md` §"The Impressum"). The
+  site's Caddy passes `/site/impressum…` on to the service, so the page asks
+  its own origin (`scripts/server/site.caddy`). A request that looks like a
   robot gets a harder puzzle, never a refusal; only a robot beyond doubt,
   or an address that followed the page's honeypot link (`.hp`, hidden from
   people, to `/site/impressum/kontakt`), gets invented details;
@@ -241,7 +242,7 @@ only by pointing to the Impressum, and must change with the site: a new
 foreign host in the CSP, a cookie, an access log or a new form means a new
 sentence there (`baylee-tools site checks` holds the hosts and the
 cookies to it). `legal.js` is its language switch. A draft for the owner's
-lawyer (`docs/legal.md` §4).
+lawyer (`docs/legal/notices.md` §4).
 
 It covers the website only. What the gateway keeps while somebody plays is
 in the gateway's terms of use, § 16 (owner, 25.11.2026: a party's

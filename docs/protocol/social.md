@@ -16,7 +16,7 @@ The pinned `central-api::{social, chat, groups}` enums specify that transport. T
 browser uses the same API with its separate cookie-session gate. Durable inbox
 reads have a Central-only cursor and no destructive ACK. Personal key pins and
 confirmations are separate from game/gateway pins. See
-[Central chat synchronization](../central-chat-sync.md) for identity
+[Central chat synchronization](../accounts/central-chat-sync.md) for identity
 derivation, retained history, migration and quota boundaries. The gateway
 protocol below continues to serve legacy accounts, public/game chat, presence
 and table invitations.
@@ -155,7 +155,7 @@ Clients take a peer's devices from this directory: a new or changed device of a 
 the player never verified by hand is written to and read at once, and the conversation
 says so in one line. A contact verified by hand is written to again only after the
 player agreed to exactly the displayed set; the question stands under the waiting line.
-Reading goes on, marked (`docs/central-chat-sync.md` §"The rule of trust"). A device whose
+Reading goes on, marked (`docs/accounts/central-chat-sync.md` §"The rule of trust"). A device whose
 statement does not hold for the account's tag is left out by the gateway and by the
 client. A device that goes leaves fewer recipients and pauses nothing. Ambiguous or
 duplicated directories never replace known keys.
@@ -252,19 +252,19 @@ joined first; a group nobody is left in is deleted.
 
 **Table invites** live ten minutes in the gateway's memory. They are for
 players without a Central session: a client with one invites by a private
-message (`docs/central-chat-sync.md`), and the gateway sees only the join.
-`POST /lobby/games/{id}/join` takes an additive `invite: "<id>"`: a live
-`join` invite for the caller and this room stands in for the room's password
-and is spent by the join (`invite_gone {answer:"accepted"}` to both). Any
-join, with or without one named, also spends every other live `join` invite
-the caller holds to that room, each answered the same way. `watch` invites
-and invites to other rooms are left as they are. An invite also ends with
-what it stands on, as `invite_gone {answer:null}` to both ends: a room's
-`join` invites once it starts or is given up, those of a player who gives up
-their chair in it, on purpose or because their client stayed away, and every invite between two players, both ways, when
-their friendship ends or one blocks the other. A
-`watch` invite is only a pointer: watching uses the spectator door as
-always.
+message (`docs/accounts/central-chat-sync.md`), and the gateway sees only
+the join. `POST /lobby/games/{id}/join` takes an additive `invite: "<id>"`:
+a live `join` invite for the caller and this room stands in for the room's
+password and is spent by the join (`invite_gone {answer:"accepted"}` to
+both). Any join, with or without one named, also spends every other live
+`join` invite the caller holds to that room, each answered the same way.
+`watch` invites and invites to other rooms are left as they are. An invite
+also ends with what it stands on, as `invite_gone {answer:null}` to both
+ends: a room's `join` invites once it starts or is given up, those of a
+player who gives up their chair in it, on purpose or because their client
+stayed away, and every invite between two players, both ways, when their
+friendship ends or one blocks the other. A `watch` invite is only a pointer:
+watching uses the spectator door as always.
 
 An invite to a **draft** follows the rules of a `join` invite, with `Join` at
 `POST /lobby/draft` in place of the room's route. It is a message of its own,

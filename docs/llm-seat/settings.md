@@ -36,7 +36,7 @@ the profile: a file is played as written or not at all.
 | `answer` | `tools`, `json` or `json_schema` (the last two for OpenAI-compatible endpoints). `json` asks the endpoint for a JSON object (`response_format` `json_object`, which `DeepSeek` takes); `json_schema` for one held to the answer's schema (`json_schema`, for an endpoint that refuses a bare object, such as LM Studio). Either way the model is told the answer's fields in its instructions, and when an endpoint turns the one mode down, the error says to try the other. |
 | `session_api` | Optional boolean, disabled by default. OpenAI-compatible servers implementing the managed-session extension only; see below. The same profile works in a local bridge and a hosted seat agent. |
 | `max_tokens` | The most one reply may take (default 16000 Anthropic, 8000 OpenAI-compatible). Sent as `max_tokens`, except to `OpenAI`'s own API (`base_url` on `api.openai.com`), whose current models refuse it and take `max_completion_tokens` (`llm::openai::reply_limit`); DeepSeek, Google's OpenAI-compatible endpoint and local servers take `max_tokens`. |
-| `price` | `{"input": …, "output": …}`, US dollars per million tokens: the price of a model this build has none for, or a better one. It applies to the profile's own model only. A cache write is billed at 1.25× the input price for five minutes' entry and 2× for an hour's (the API path caches the game's constant head for an hour, `docs/llm-protocol.md` §"The cache"), a cache read at the input price unless the build knows better. |
+| `price` | `{"input": …, "output": …}`, US dollars per million tokens: the price of a model this build has none for, or a better one. It applies to the profile's own model only. A cache write is billed at 1.25× the input price for five minutes' entry and 2× for an hour's (the API path caches the game's constant head for an hour, `docs/protocol/llm-protocol.md` §"The cache"), a cache read at the input price unless the build knows better. |
 | `game_usd` | The most one game may spend in dollars (default $5); only for a model with a price. |
 | `game_tokens` | The most one game may spend in tokens, in and out (default 5,000,000); the limit of a model without a price. |
 | `game_calls` | The most calls one game may make; past it the house finishes the game (no limit by default). |
@@ -100,8 +100,9 @@ profile's address: the macOS Keychain, the Windows Credential Manager, the
 Secret Service on Linux. The shared `baylee-keyring` adapter retains the native
 Windows/macOS providers and uses MIT-licensed libsecret Rust bindings with the
 dynamically linked LGPL-2.1-or-later system library on Linux; entry names remain
-compatible. See [native credential storage](../native-credential-store.md) for
-the dependency inventory, session checks and isolated Linux tests.
+compatible. See [native credential
+storage](../accounts/native-credential-store.md) for the dependency inventory,
+session checks and isolated Linux tests.
 
 - **The entry.** Service `baylee-seat`, account `{key_env}@{host}` (with
   the port where the address names one, `llmseat::keys::KeyEntry`): the

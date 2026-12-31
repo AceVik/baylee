@@ -67,8 +67,8 @@ async fn database() -> anyhow::Result<sea_orm::DatabaseConnection> {
 }
 
 /// `export-reports`: the open reports as JSON Lines on standard output,
-/// for Central's `--import-reports-stdin` (`docs/feedback.md` §"The one-time
-/// copy to Central"); the counts on standard error.
+/// for Central's `--import-reports-stdin` (`docs/feedback/gateway.md` §"The
+/// one-time copy to Central"); the counts on standard error.
 async fn export_reports() -> anyhow::Result<()> {
     let db = database().await?;
     let stdout = std::io::stdout();

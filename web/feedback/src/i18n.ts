@@ -1,9 +1,9 @@
 // The UI's words, in Project Fluent: one file per language,
 // `locales/<lang>/feedback.ftl`, in which English decides which messages
-// exist (docs/translations.md). The page speaks the browser's language when
-// it is one of these, else English, and a message a language lacks reads in
-// English. Call sites name a message as `section.name`; the file spells the
-// same id `section-name`, because a Fluent id takes no dot.
+// exist (docs/client/translations.md). The page speaks the browser's
+// language when it is one of these, else English, and a message a language
+// lacks reads in English. Call sites name a message as `section.name`; the
+// file spells the same id `section-name`, because a Fluent id takes no dot.
 
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 import de from "../locales/de/feedback.ftl?raw";

@@ -1,6 +1,6 @@
 # The feedback service's public routes: `POST /client/reports`, where a
-# client signed in to no gateway reports (docs/feedback.md §"Straight from
-# a client"), `POST /site/contact`, the landing
+# client signed in to no gateway reports (docs/feedback/service.md
+# §"Straight from a client"), `POST /site/contact`, the landing
 # page's contact form (§"The landing page's contact form"), and
 # `POST /intake/reports`, a gateway's intake (§"Intake"; public for good,
 # owner 25.11.2026, #408).
@@ -59,10 +59,10 @@ handle @baylee_contact {
 # gateway's intake token before it reads the body, shuts out an address
 # after 20 wrong tokens in 15 minutes, holds each gateway to its budget an
 # hour and the intake to four bodies at once, two of one gateway
-# (docs/feedback.md §"Intake"), and stops a body past `MAX_INTAKE_BYTES` (a
-# 64 MiB record in base64, 2 MiB of client details and room: about
-# 88 MiB); the proxy's 512 MiB (owner, 31.10.2026) is a ceiling above that.
-# The limiter counts the client's address only with
+# (docs/feedback/service.md §"Intake"), and stops a body past
+# `MAX_INTAKE_BYTES` (a 64 MiB record in base64, 2 MiB of client details
+# and room: about 88 MiB); the proxy's 512 MiB (owner, 31.10.2026) is a
+# ceiling above that. The limiter counts the client's address only with
 # FEEDBACK_TRUSTED_PROXIES=127.0.0.1, as above.
 @baylee_intake path /intake/reports
 handle @baylee_intake {

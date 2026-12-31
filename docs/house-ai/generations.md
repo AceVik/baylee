@@ -80,7 +80,7 @@ asks `profile.plays(...)`. The generations so far:
     for each way (`LegalActions::cast_ways`): an Adventure's creature, a
     foretold card, a permission's card, a disturb face, each scored as the
     face the way puts on the stack. Before it such a card was cast only
-    where its mana already floated (`docs/observed-faults.md` 70, 72, 73).
+    where its mana already floated (`docs/dev/observed-faults.md` 70, 72, 73).
 11. `TARGET_SIDES`: a spell is aimed at the side it helps or hurts
     (`sides.rs`). This seat's own Aura goes on the creature its statics do
     the most for (a Holy Strength on its own creature, a Pacifism on an

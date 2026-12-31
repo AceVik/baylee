@@ -28,8 +28,9 @@ pub(crate) fn seat_frames<'a>(
     })
 }
 
-/// One frame for every spectator of the game (`docs/protocol.md`
-/// §"Spectators"): the gateway hands it to each watching socket.
+/// One frame for every spectator of the game
+/// (`docs/protocol/watching.md` §"Spectators (protocol 26)"): the
+/// gateway hands it to each watching socket.
 #[must_use]
 pub fn spectator_frame(envelope: &Envelope) -> Envelope {
     Envelope {

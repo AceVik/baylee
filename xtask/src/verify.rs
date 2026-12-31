@@ -12,11 +12,11 @@
 //! engine's rule tests (`--coverage`, [`crate::mechanics`]), the firing
 //! recorder's directory (`--ability-log`, [`crate::hooks`]) and the leave
 //! probe's (`--leave-log`); L5 runs one mutant per ability (`--mutate`). All
-//! follow `docs/verification-hooks.md`. Without `--leave-log` L4 is granted
-//! without its leave part, and the report says `leave_checked: false`. A card named in `--demote` (an
-//! open bug report) stops at L1 whatever its evidence. The trained AI trains
-//! on L4 cards; the population per level says which tests the pool is
-//! missing.
+//! follow `docs/cards/verification-hooks.md`. Without `--leave-log` L4 is
+//! granted without its leave part, and the report says
+//! `leave_checked: false`. A card named in `--demote` (an open bug report)
+//! stops at L1 whatever its evidence. The trained AI trains on L4 cards; the
+//! population per level says which tests the pool is missing.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -45,7 +45,7 @@ pub struct Args {
     #[arg(long)]
     coverage: Option<PathBuf>,
     /// The directory a run of the engine's tests with `BAYLEE_ABILITY_LOG`
-    /// wrote, for L4's firing part (`docs/verification-hooks.md`).
+    /// wrote, for L4's firing part (`docs/cards/verification-hooks.md`).
     #[arg(long)]
     ability_log: Option<PathBuf>,
     /// The directory the leave probe wrote `leave.jsonl` into

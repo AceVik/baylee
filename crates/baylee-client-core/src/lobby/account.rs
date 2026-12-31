@@ -238,9 +238,10 @@ impl Lobby {
         self.stats.as_ref()
     }
 
-    /// Watch a game being played (`docs/protocol.md` §"Spectators"): the
-    /// shell dials the watch socket with this account's session. Nothing
-    /// is asked of the gateway here; the ticket request is the ask.
+    /// Watch a game being played (`docs/protocol/watching.md`
+    /// §"Spectators (protocol 26)"): the shell dials the watch socket
+    /// with this account's session. Nothing is asked of the gateway
+    /// here; the ticket request is the ask.
     pub fn watch_table(&mut self, game_id: &str) -> bool {
         if self.busy || self.offline() || !matches!(self.screen, Screen::Table) {
             return false;

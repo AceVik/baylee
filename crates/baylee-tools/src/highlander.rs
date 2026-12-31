@@ -1,7 +1,8 @@
 //! The European Highlander council's page against the list this checkout
 //! compiles. A gateway puts a changed list into force by itself
-//! (`docs/banlists-and-formats.md` §"European Highlander"); this says when
-//! the list a new gateway starts from is behind. Only read, never installed.
+//! (`docs/play/banlists-and-formats.md` §"European Highlander"); this says
+//! when the list a new gateway starts from is behind. Only read, never
+//! installed.
 
 use anyhow::{Context, Result, anyhow, ensure};
 use baylee_banlists::council::{self, Group, List, Ruling, SOURCE};

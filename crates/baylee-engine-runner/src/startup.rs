@@ -9,11 +9,12 @@ use super::{
 const MAX_RESUMED_BYTES: u64 = 256 * 1024 * 1024;
 
 /// The session a stored record holds, for a game whose server restarted
-/// (`docs/proposals/games-survive-restarts.md`): unpacked within
-/// [`MAX_RESUMED_BYTES`], played again by [`Session::resume_for_execution`]
-/// on exactly the artifact that played it, and still going. A ranked duel of
-/// one host is resumed like any other; one mirrored on two hosts is played
-/// again from Central's journal and never comes here (`ranked`).
+/// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`): unpacked
+/// within [`MAX_RESUMED_BYTES`], played again by
+/// [`Session::resume_for_execution`] on exactly the artifact that played it,
+/// and still going. A ranked duel of one host is resumed like any other; one
+/// mirrored on two hosts is played again from Central's journal and never
+/// comes here (`ranked`).
 fn resumed<D: LoopDetection, R: SessionRegistry>(
     packed: &[u8],
     identity: &baylee_protocol::execution::Identity,

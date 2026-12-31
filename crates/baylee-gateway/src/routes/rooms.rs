@@ -126,8 +126,9 @@ pub(crate) struct CreateGameBody {
     /// @description Whether signed-in players who hold no chair may watch
     /// the game. When absent, they may unless the room has a password.
     /// @internal
-    /// Whether players who hold no chair may watch (`docs/protocol.md`
-    /// §"Spectators"). When absent, on unless the room has a password.
+    /// Whether players who hold no chair may watch
+    /// (`docs/protocol/watching.md` §"Spectators (protocol 26)"). When
+    /// absent, on unless the room has a password.
     #[serde(default)]
     allow_spectators: Option<bool>,
 }

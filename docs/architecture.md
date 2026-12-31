@@ -24,24 +24,24 @@ and [ranked results](overview/ranked.md).
 | To change… | Start here |
 | --- | --- |
 | A decision in the game | Core supplies IDs, costs and presets. The [engine](#engine) applies rules synchronously with a seeded random stream. The host builds each [seat's view](#hidden-information-and-seats). |
-| How a game runs | The game host owns the session. The engine runner turns inputs into frames. An engine server adds the network connection. A [LAN party](lan-party.md) uses a private pipe instead. |
-| A player interaction | Test the decision in client core without a renderer. The kit supplies shared controls, the table draws a duel and the client supplies the surrounding screens. See [a frame](overview/a-frame.md) and [input](input.md). |
+| How a game runs | The game host owns the session. The engine runner turns inputs into frames. An engine server adds the network connection. A [LAN party](play/lan-party.md) uses a private pipe instead. |
+| A player interaction | Test the decision in client core without a renderer. The kit supplies shared controls, the table draws a duel and the client supplies the surrounding screens. See [a frame](overview/a-frame.md) and [input](client/input.md). |
 | How a game is reached | Use the [protocol](protocol.md) for message shapes and the [gateway](#the-gateway-and-the-engine) for admission and forwarding. An agent starts engine processes. |
-| What a run earns | The [Tower](tower.md) authority owns the run and its store. Duel workers play the game. A result needs independent verification before it can settle. |
-| Where a character goes | The [Adventure coordinator](adventure.md#who-owns-what) writes character and party state to a separate database. Workers simulate zones. Encounters use the ordinary seat and view boundaries. |
+| What a run earns | The [Tower](play/tower.md) authority owns the run and its store. Duel workers play the game. A result needs independent verification before it can settle. |
+| Where a character goes | The [Adventure coordinator](play/adventure.md#who-owns-what) writes character and party state to a separate database. Workers simulate zones. Encounters use the ordinary seat and view boundaries. |
 
 Keep a card's rules separate from the printing the player sees. The engine
-works with [card identities](card-identity.md). The renderer can select
-different pictures and [translated text](translations.md) for the same rules.
+works with [card identities](cards/card-identity.md). The renderer can select
+different pictures and [translated text](client/translations.md) for the same rules.
 
 The kit and table compile separately so the compiler can work on them in
 parallel. A module in the table cannot depend on the client that calls it.
-See [build settings](perf-client.md#the-client-crates-codegen-units) and the
+See [build settings](client/perf-client.md#the-client-crates-codegen-units) and the
 [browser build](dev/commands.md) before adding a dependency.
 
 ### Programs and libraries
 
-The rows below come from [Cargo metadata](dev-tools.md#the-crate-table).
+The rows below come from [Cargo metadata](dev/tools.md#the-crate-table).
 Follow a name to its source. The [previous notes](history/2026-12-30-crate-notes.md)
 record the reasoning behind individual crate splits.
 
@@ -148,7 +148,7 @@ record the reasoning behind individual crate splits.
 
 ### Card sets
 
-These groups follow the card's first printing. See [where a card compiles](cards.md#where-a-card-compiles).
+These groups follow the card's first printing. See [where a card compiles](cards/cards.md#where-a-card-compiles).
 
 | Crate | Purpose |
 | --- | --- |
@@ -209,7 +209,7 @@ These groups follow the card's first printing. See [where a card compiles](cards
 
 ### Card tests
 
-[The test layout](cards.md#where-a-card-test-compiles) determines which crate runs a card's test.
+[The test layout](cards/cards.md#where-a-card-test-compiles) determines which crate runs a card's test.
 
 | Crate | Purpose |
 | --- | --- |
@@ -459,6 +459,6 @@ The [protocol](protocol.md) gives frame and chat limits and the
   preserves the `DuelHost` seam, records, restart hashes and static loop policy;
   a technical closure cannot enter deck or recent-game statistics.
   Local replay jobs share the same owner and stream bounded tape frames;
-  cancellation reaps their worker before returning. See `docs/client.md`
+  cancellation reaps their worker before returning. See `docs/client/hosts.md`
   §"Hosts" for these boundaries and experimental mobile limitations.
 - Gateway e2e tests spawn real gateways (own schema each, pool of two; CI has `postgres:18-alpine`) with the engine in-process (`EngineRunner`); `e2e_processes` is `#[ignore]`d and run by `cargo dev gate processes`, before every release.

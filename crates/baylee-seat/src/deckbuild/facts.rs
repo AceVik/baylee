@@ -1,7 +1,7 @@
 //! The host's word on legality beyond the rules, kept beside an AI's decks:
-//! the catalog's table (`GET /pool/facts`, `docs/protocol.md` §"Pool facts")
-//! and the cards its operator blocked (`GET /cards/blocked`,
-//! `docs/protocol/orders.md` §"Blocked cards").
+//! the catalog's table (`GET /pool/facts`, `docs/protocol/catalog.md` §"Pool
+//! facts (GET /pool/facts)") and the cards its operator blocked
+//! (`GET /cards/blocked`, `docs/protocol/orders.md` §"Blocked cards").
 //!
 //! A ranked host admits a deck only when its catalog has a verdict for
 //! every card (`baylee_cards::ranked::admit`), so a deck is checked here
@@ -29,7 +29,8 @@ pub const GUEST_NAME: &str = "KI-Decks";
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The most of an answer [`fetch`] reads: the table is under half a
-/// megabyte (`docs/banlists-and-formats.md`), and this leaves it room.
+/// megabyte (`docs/play/banlists-and-formats.md`), and this leaves it
+/// room.
 const MOST_BYTES: u64 = 16 * 1024 * 1024;
 
 /// What a host checks a deck against beyond the rules of its format.

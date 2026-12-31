@@ -108,7 +108,8 @@ Changing the embedded offline images requires a client release.
 
 ## Server deploys
 
-[Stage and switch](releasing/deploy.md) · [Deploy hooks](deploy-hooks.md)
+[Stage and switch](releasing/deploy.md) · [Deploy
+hooks](release/deploy-hooks.md)
 
 ### Orders from the game client
 

@@ -179,7 +179,7 @@ baylee-seat deck improve (the options of build) [--most 6] [--recent 20] [--game
   label, a note). The runner appends a line after each match, and `deck
   improve` reads it. An opponent is told to the model by its label only when
   that is an AI's (`KI-`, `LLM-`, `HOUSE-`, …); a person is "a person".
-- **The deck file** is Baylee text (`docs/deck-format.md`): `# name:`,
+- **The deck file** is Baylee text (`docs/play/deck-format.md`): `# name:`,
   `# format: <f>`, plain `N Name` rows, `CMD:` for a commander, no sideboard.
   It is one of the four formats `deck.rs` reads. Before a version is kept,
   its file is read back and checked again.
@@ -209,7 +209,7 @@ baylee-seat deck improve (the options of build) [--most 6] [--recent 20] [--game
   3. the facts' blocked cards in force now;
   4. `baylee_cards::ranked::admit` against the table (the format's shape,
      every card's verdict under its key `standard`, `highlander` (European
-     Highlander: `docs/banlists-and-formats.md`) or `commander`,
+     Highlander: `docs/play/banlists-and-formats.md`) or `commander`,
      rules-complete coverage, circled colours inside the commanders'
      identity);
   5. `ranked::Frozen::from_rows`, which is how the runner freezes what it

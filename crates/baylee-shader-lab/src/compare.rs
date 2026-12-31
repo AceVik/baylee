@@ -2,7 +2,7 @@
 
 use image::{Rgba, RgbaImage};
 
-/// The measures `docs/perf-client.md` is written in.
+/// The measures `docs/client/perf-client.md` is written in.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Apart {
     /// Root of the mean square difference, in 8-bit levels, over the three

@@ -6,9 +6,9 @@
 //! and the second nearest point are equally far. Asked naively that is nine
 //! cells a field, each with a point of two value noises, 36 noise lookups on
 //! every pixel. The points are a function of the integer cell alone, so they
-//! were taken out first, one texel a cell (`docs/perf-client.md`), which left
-//! eighteen texture reads a pixel: little on a desktop card, a good part of
-//! the table's time on a phone's.
+//! were taken out first, one texel a cell (`docs/client/perf-client.md`),
+//! which left eighteen texture reads a pixel: little on a desktop card, a
+//! good part of the table's time on a phone's.
 //!
 //! Which two of the nine are nearest is settled long before the pixel, too.
 //! Each cell is parted into [`PARTS`] by [`PARTS`], and a part keeps only the

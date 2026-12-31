@@ -990,7 +990,8 @@ pub struct SeatHandover {
 impl SeatHandover {
     /// The `seat` of a spectator's handover: no chair at all. Its
     /// `seat_token` is then the account's session, which buys the watch
-    /// socket's ticket (`docs/protocol.md` §"Spectators").
+    /// socket's ticket (`docs/protocol/watching.md` §"Spectators
+    /// (protocol 26)").
     pub const WATCH: u32 = u32::MAX;
 
     /// Whether this handover watches rather than sits.
@@ -1204,8 +1205,8 @@ pub enum LobbyRequest {
         /// The house AI's difficulty for [`GameMode::Ai`]; `None` is the
         /// gateway's (steady).
         ai: Option<String>,
-        /// Whether players without a chair may watch (`docs/protocol.md`
-        /// §"Spectators").
+        /// Whether players without a chair may watch
+        /// (`docs/protocol/watching.md` §"Spectators (protocol 26)").
         spectators: bool,
     },
     /// `POST /lobby/games/{id}/join`.
@@ -1641,7 +1642,8 @@ pub struct Lobby {
     deleting: Option<Deletion>,
     /// The gateway session was opened through Baylee Central: its account
     /// has no password here, so deleting its data here names none, and its
-    /// terms are accepted at Central (`docs/protocol.md` §"Terms of use").
+    /// terms are accepted at Central (`docs/protocol/accounts.md` §"Terms
+    /// of use").
     central_bound: bool,
     /// The password typed to confirm it.
     account_password: TextBuffer,

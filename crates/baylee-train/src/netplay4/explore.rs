@@ -1,7 +1,7 @@
 //! Rule proposals as recorded exploration in on-policy collection (`eval4
 //! --explore-rules GROUPS --explore-epsilon EPS`; the contract is
 //! [`baylee_train_ops::exploration`], `docs/trained-ai.md` §"Rule proposals
-//! as exploration").
+//! as exploration (eval4 --explore-rules)").
 //!
 //! At every decision the raw sampler answers for the learner, the explorer
 //! reads what the tactical layer with its groups answers on the same logits,

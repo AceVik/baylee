@@ -36,8 +36,9 @@ pub async fn parts_arrive(filed: &Filed, n: usize, secs: u64) {
     .unwrap_or_else(|_| panic!("{} of {n} parts arrived", filed.lock().parts.len()));
 }
 
-/// A stand-in for Central's intake (baylee-central `docs/reports.md`
-/// §"Intake"), with its checks: the gateway's own bearer and the exact
+/// A stand-in for Central's intake (baylee-central
+/// `central:docs/operations/reports.md` §"Intake: native listener, raw
+/// bodies"), with its checks: the gateway's own bearer and the exact
 /// content type, the metadata's ten fields, and a part only as announced
 /// (its declared length and SHA-256), once (`409` again). The [`Desk`]
 /// says when it refuses instead.

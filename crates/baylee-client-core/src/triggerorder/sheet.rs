@@ -1,10 +1,10 @@
 //! From the question in the view to what the sheet shows, and from what the
 //! player sent back to what they taught.
 //!
-//! `docs/protocol.md` §"The order of triggers": the rows are
-//! `PlayerView::trigger_order`, and an answer lists its handles top to
-//! bottom, the first resolving first, which is the order everything here
-//! already speaks in.
+//! `docs/protocol/decisions.md` §"The order of triggers (view 86)": the
+//! rows are `PlayerView::trigger_order`, and an answer lists its handles
+//! top to bottom, the first resolving first, which is the order
+//! everything here already speaks in.
 
 use super::book::{Book, Brought, Counted};
 use super::facts::{self, Facts, Follower, Reading};

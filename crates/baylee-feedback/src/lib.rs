@@ -745,10 +745,10 @@ pub(crate) async fn store(db: &DatabaseConnection, report: NewReport) -> Result<
     Ok(id)
 }
 
-/// What a gateway sends (`docs/feedback.md` §"Intake").
+/// What a gateway sends (`docs/feedback/service.md` §"Intake").
 ///
-/// @description A report a gateway passes on (`docs/feedback.md`
-/// §"The gateway").
+/// @description A report a gateway passes on
+/// (`docs/feedback/gateway.md` §"The gateway").
 /// @openapi
 #[derive(Deserialize)]
 struct Intake {

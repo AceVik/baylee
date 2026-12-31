@@ -92,8 +92,8 @@ numbers, and the **light on the felt** round the card says what is on offer.
   out of one atlas row. Use the familiar glyph to make each ability
   recognisable at a glance.
   `cardrail::MARK_GLYPHS` is one of the three doors those codepoints come
-  through, and `docs/legal.md` §2a is what makes that a rule rather than
-  tidiness.
+  through, and `docs/legal/symbols.md` §2a is what makes that a rule rather
+  than tidiness.
 
   Hexproof, indestructible and shroud were absent until #298, because the
   frame's paper said them — steel for indestructible, green wisps for
@@ -214,7 +214,7 @@ numbers, and the **light on the felt** round the card says what is on offer.
   every lane width, rows to sixty, tapped and staged patterns and piles;
   `the_plate_lies_on_nothing_its_card_says` keeps it off the name and cost,
   the type line, the strip, the printed box and the bottom border's words
-  (`docs/legal.md` §3), measured as `PRINTED_BOX` (0.745–0.945 by
+  (`docs/legal/images.md` §3), measured as `PRINTED_BOX` (0.745–0.945 by
   0.885–0.95 of the print) on the 112 Scryfall scans in the art cache. And
   it is there only when it says something the print cannot
   (`Corner::shows_plate`): a vanilla 2/2 under nothing has its own P/T box,

@@ -78,7 +78,7 @@ icon: an icon on a home screen names what it starts, and one placed before
 negative button listener. Only `baylee-quick` loads it, through the activity's
 class loader on API 30 or later. Its callbacks are dormant until the client
 links that crate. The play and development manifests declare `USE_BIOMETRIC`.
-All packages disable backup. The [device record](../native-credential-store.md#device-sign-in)
+All packages disable backup. The [device record](../accounts/native-credential-store.md#device-sign-in)
 also goes in Android's no-backup directory.
 
 **An Android app never calls `main`.** It loads `libbaylee_client_android.so`

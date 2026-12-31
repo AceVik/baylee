@@ -105,8 +105,8 @@ English. Before them, "is this row
 localised" was a screenshot and a reader of German.
 
 It was built, though, on a claim that turned out to be false — that a yes/no
-question has no keyboard answer at all, `docs/observed-faults.md` 36, since
-withdrawn. `Y` and `N` answer one. What did not answer was `POST /key
+question has no keyboard answer at all, `docs/dev/observed-faults.md` 36,
+since withdrawn. `Y` and `N` answer one. What did not answer was `POST /key
 {"name":"Y"}`: the harness spells a letter `KeyY`, and a refused key is a
 `200` with an error in it. The field is kept because it earns its place
 either way, and the story is kept because the next tool built to get past a

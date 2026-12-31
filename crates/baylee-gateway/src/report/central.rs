@@ -1,9 +1,10 @@
 //! A report filed with Baylee Central instead of the feedback service, when
 //! the operator says so (`BAYLEE_REPORTS_TO=central`; baylee-central
-//! `docs/reports.md` §"Intake"): the metadata first, under the gateway's own
-//! Central credential, then what is heavy as the gzip Central keeps and
-//! never unpacks: the `client` object, and the record of the game the report
-//! is about. The player is answered once the metadata is filed; the parts
+//! `central:docs/operations/reports.md` §"Intake: native listener, raw
+//! bodies"): the metadata first, under the gateway's own Central
+//! credential, then what is heavy as the gzip Central keeps and never
+//! unpacks: the `client` object, and the record of the game the report is
+//! about. The player is answered once the metadata is filed; the parts
 //! follow behind the answer ([`send_parts`]), so a slow upload never turns
 //! a filed report into one the client thinks was lost and sends again.
 //!

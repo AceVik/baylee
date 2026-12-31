@@ -21,8 +21,8 @@
 //!   explored) it plays the best, and leaves `N` only when the best is
 //!   better by more than the margin.
 //!
-//! Stage S1 (`docs/trained-ai.md` §"The tactician, stage S1") adds two modes
-//! that never read `R` in a row:
+//! Stage S1 (`docs/trained-ai.md` §"The tactician, stage S1") adds two modes that never read
+//! `R` in a row:
 //!
 //! - [`TacticianMode4::Imitate`] (bootstrap collection, [`imitate`]): the
 //!   tactical layer plays the seat as `--choice-guard tactical` with its rule

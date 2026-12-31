@@ -1206,8 +1206,9 @@ pub struct Duel {
     /// which has no AI log (`docs/protocol/seats.md` §"An AI seat's
     /// reasoning").
     pub ai_log_heard: bool,
-    /// Whether this client only watches the table (`docs/protocol.md`
-    /// §"Spectators"), as its host says.
+    /// Whether this client only watches the table
+    /// (`docs/protocol/watching.md` §"Spectators (protocol 26)"), as
+    /// its host says.
     pub watching: bool,
     /// Dismissed the choice to stay after elimination. This is purely local.
     /// The socket still belongs to this seat, not to an external spectator.

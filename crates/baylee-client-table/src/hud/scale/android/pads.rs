@@ -1,4 +1,4 @@
-//! Controllers on a phone (`docs/input.md`).
+//! Controllers on a phone (`docs/client/input.md`).
 //!
 //! winit hands on what Android says: a button as a key and, with the change in
 //! `vendor/winit`, a stick as an axis. Bevy passes the axes on only among

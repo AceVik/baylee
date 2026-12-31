@@ -199,7 +199,7 @@ fn nav(commands: &mut Commands, view: &View, kit: Kit, side: bool) -> Entity {
             controls::Live::Yes,
             // Esc is its key only where no header stands over the screen:
             // before sign-in, and over a table (`lobby::table_settings`);
-            // signed in, Settings' Esc is nothing (`KEYBOARD.md` §2.5) and
+            // signed in, Settings' Esc is nothing (`docs/client/shell.md`) and
             // the header leaves it.
             (state.settings_over_table()
                 || (state.lobby.token().is_none()

@@ -1,4 +1,4 @@
-//! Ban lists (owner, 4.11.2026; `docs/banlists-and-formats.md`).
+//! Ban lists (owner, 4.11.2026; `docs/play/banlists-and-formats.md`).
 //!
 //! `banlists` is one row per list: an official one (`builtin`, no owner),
 //! which the gateway keeps in step with the card feed and nobody edits, or a

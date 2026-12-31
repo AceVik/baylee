@@ -236,9 +236,10 @@ pub(super) async fn admitted(
     let account_id = match (bridge.legacy, claims.legacy_id.clone()) {
         // The official gateway: a moved account is the legacy account it
         // moved from, and nothing else. Central names the legacy account only
-        // once its move is closed (baylee-central `docs/native-login.md`
-        // §"Legacy login"); the first admission fixes the link here, ends the
-        // account's old sessions, and asks its sockets to sign in again.
+        // once its move is closed (baylee-central
+        // `central:docs/accounts/native-login.md` §"Legacy login"); the first
+        // admission fixes the link here, ends the account's old sessions, and
+        // asks its sockets to sign in again.
         (true, Some(legacy)) => {
             let adopted = match claims.legacy_deck_source {
                 Some(expected) => {

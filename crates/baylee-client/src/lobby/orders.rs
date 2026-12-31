@@ -1,5 +1,5 @@
-//! The Tab orders of Play, Decks, the room and their sheets (`KEYBOARD.md`
-//! §1.3, the human copy): one [`TabOrder`] per screen and sheet. The
+//! The Tab orders of Play, Decks, the room and their sheets
+//! (`docs/client/shell.md`): one [`TabOrder`] per screen and sheet. The
 //! screens put a [`Stop`] naming these on every focusable control they draw,
 //! and the kit's walker and its tests read the same tables (§9.5).
 //!

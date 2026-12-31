@@ -130,7 +130,8 @@ mod sources;
 mod trigger_modes;
 
 // The L4 firing recorder, `BAYLEE_ABILITY_LOG` (test binaries only: this
-// crate's and the card test crates'; `docs/verification-hooks.md`).
+// crate's and the card test crates';
+// `docs/cards/verification-hooks.md`).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod ability_log;
@@ -138,8 +139,9 @@ pub mod ability_log;
 // NOTE: the roadmap items (pipeline formalization, replacement registry,
 // legality precompute, cost model, unusual casting, copy machinery, format
 // modifiers, automation, dev mode, loop detection, scripted modifiers)
-// live in docs/mechanics-roadmap.md. They deliberately have no empty
-// module stubs here — a stub with a doc comment reads as shipped code.
+// live in docs/engine/mechanics-roadmap.md. They deliberately have no
+// empty module stubs here — a stub with a doc comment reads as shipped
+// code.
 
 mod constrained_payment;
 

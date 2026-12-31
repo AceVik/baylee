@@ -1,7 +1,7 @@
 //! An AI player fills a lonely person's ranked search and the two finish a
 //! ranked game on a verified host, through Central's relay
 //! (`docs/llm-seat.md` §"The ranked runner", baylee-central
-//! `docs/ai-players.md`).
+//! `central:docs/play/ai-players.md`).
 //!
 //! An administrator creates the AI on Central's website (no password),
 //! switches it on and issues a runner token for it; the runner

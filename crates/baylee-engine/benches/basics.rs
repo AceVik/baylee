@@ -1,6 +1,7 @@
 //! Baseline performance benchmarks, also exercised by CI without timing
 //! budgets. Run: `cargo bench -p baylee-engine --bench basics` and compare
-//! under controlled conditions as described in `docs/perf-baseline.md`.
+//! under controlled conditions as described in
+//! `docs/dev/perf-baseline.md`.
 #![allow(missing_docs)] // bench target: criterion's generated fns are self-describing
 
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).

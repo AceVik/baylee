@@ -429,8 +429,8 @@ impl Decision {
     /// Whether it carries an answer to its question beside `ask`: a pick,
     /// attacks, blocks, a prevention, a number, piles, a name or a
     /// concession. One that does is taken as it is; only one that does not
-    /// asks for its `lookup` (`docs/llm-protocol.md` §"Reports and
-    /// lookups").
+    /// asks for its `lookup` (`docs/protocol/llm-protocol.md` §"Reports
+    /// and lookups").
     #[must_use]
     pub fn answers(&self) -> bool {
         let given = |text: &Option<String>| text.as_deref().is_some_and(|t| !t.is_empty());

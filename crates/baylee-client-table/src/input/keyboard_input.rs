@@ -150,8 +150,9 @@ pub fn keyboard(
     // A frame with no key at all is a frame for none of the handlers below,
     // and they take the duel and the settings mutably: borrowed here, both
     // read as changed on every frame of a table at rest, and so did
-    // everything that watches them (`docs/perf-baseline.md`, 08.10.2026).
-    // The one thing a quiet frame still owes is the typing guard's memory.
+    // everything that watches them
+    // (`docs/dev/perf-baseline.md`, 08.10.2026). The one thing a quiet
+    // frame still owes is the typing guard's memory.
     if fired.quiet() && typed.is_empty() {
         *had_keyboard = duel.browser.is_typing();
         return;

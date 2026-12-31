@@ -319,7 +319,7 @@ fn freeze_trigger(state: &GameState, trigger: &mut PendingTrigger) {
 /// `AbilityDef::ModalTriggered` is a triggered ability — the modes are what
 /// it *does*, not whether it fires — and reading only `Triggered` here is
 /// what made five cards in the pool resolve to nothing at all (entry 34 in
-/// `docs/observed-faults.md`). Both collection loops ask through this
+/// `docs/dev/observed-faults.md`). Both collection loops ask through this
 /// function so the pair cannot drift again, and a struct rather than a
 /// tuple so that the next thing a trigger carries is one field here and no
 /// churn at the three places that read it.

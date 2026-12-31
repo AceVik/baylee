@@ -4,8 +4,8 @@
 //! - `POST /ui/api/logout`: ends it, here and in the database.
 //! - `GET /ui/api/me`: who is signed in.
 //! - `GET /ui/api/reports?…`: the list, with the token API's filters
-//!   (`crate::triage::Filter`, `docs/feedback.md` §"Triage"); `….csv` the
-//!   same as a spreadsheet.
+//!   (`crate::triage::Filter`, `docs/feedback/moderation.md` §"Triage");
+//!   `….csv` the same as a spreadsheet.
 //! - `GET /ui/api/reports/{id}` (with its notes), `…/record`, `…/audit`,
 //!   `…/neighbours?…` (the reports above and below it in a list).
 //! - `PATCH /ui/api/reports/{id}` (`crate::triage::Change`); `DELETE …`

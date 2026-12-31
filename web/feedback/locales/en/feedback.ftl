@@ -1,6 +1,6 @@
 ### The feedback service's web UI in English (web/feedback, docs/feedback.md).
 ### English decides which messages exist and which arguments each takes;
-### every other language translates them (docs/translations.md).
+### every other language translates them (docs/client/translations.md).
 
 nav-reports = Reports
 nav-admin = Admin

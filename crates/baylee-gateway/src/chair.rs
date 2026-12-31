@@ -694,7 +694,7 @@ pub(crate) struct ChairStatus {
 #[derive(Serialize)]
 pub(crate) struct ChairDeck {
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
-    /// @description Main-deck lines (`N Card Name`, `docs/deck-format.md`).
+    /// @description Main-deck lines (`N Card Name`, `docs/play/deck-format.md`).
     cards: Vec<String>,
     /// @description The deck's commanders, by name.
     commanders: Vec<String>,

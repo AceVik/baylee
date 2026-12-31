@@ -14,8 +14,8 @@
 //! decision checkpoint (`Engine::apply` takes one per answer) so pays for
 //! the few chunks an answer touched. The single shared vector this
 //! replaced was copied whole by the first write after every checkpoint,
-//! and nearly every answer writes (`docs/perf-baseline.md` §"The arena is
-//! copied a chunk at a time"). Iteration remains slot-ordered.
+//! and nearly every answer writes (`docs/dev/perf-baseline.md` §"The
+//! arena is copied a chunk at a time"). Iteration remains slot-ordered.
 
 use baylee_core::ids::ObjectId;
 use std::sync::Arc;
@@ -26,7 +26,7 @@ use std::sync::Arc;
 /// 100 self-play games (one 50.4 G instructions, two 50.1 G, four 52.1 G,
 /// eight 56.9 G); a 3 000-token board's clone pays for it, 8.0 µs against
 /// 4.5 µs at eight, beside the milliseconds an answer on such a board
-/// takes anyway (`docs/perf-baseline.md`).
+/// takes anyway (`docs/dev/perf-baseline.md`).
 const CHUNK_BITS: u32 = 1;
 const CHUNK: usize = 1 << CHUNK_BITS;
 const CHUNK_MASK: usize = CHUNK - 1;

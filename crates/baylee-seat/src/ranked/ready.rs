@@ -1,9 +1,9 @@
 //! The ready-made decks of the host this runner plays at, named to Central
-//! for the administration's choice (baylee-central `docs/ai-players.md`
-//! §11): each held to the host's own check first, so the choice holds only
-//! what an AI can really play. The house's runners do it, once a week and
-//! when the host's decks or its legality facts change; every other runner
-//! would only say the same again.
+//! for the administration's choice (baylee-central
+//! `central:docs/play/ai-setup.md` §11): each held to the host's own check
+//! first, so the choice holds only what an AI can really play. The house's
+//! runners do it, once a week and when the host's decks or its legality
+//! facts change; every other runner would only say the same again.
 
 use super::Player;
 use super::rack::cards;

@@ -70,7 +70,7 @@ fn validate_request(body: &CompleteRequest) -> Result<(), Failure> {
 
 /// Logs why a submission was turned away before its win was attested: the
 /// door, the status the player is answered with and the reason; never who
-/// asked (`docs/privacy.md` §"Server logs"). A host without `RUST_LOG` logs
+/// asked (`docs/privacy.md` §"Logs"). A host without `RUST_LOG` logs
 /// errors only, so these show where the operator asks for warnings.
 fn refused(year: u16, door: u8, status: StatusCode, why: &dyn std::fmt::Display) {
     tracing::warn!(year, door, status = status.as_u16(), %why, "advent: door not credited");

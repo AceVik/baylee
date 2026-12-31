@@ -37,8 +37,8 @@ secret back in under another spelling.
 `games.bridged` those with a chair a seat bridge or a hosted model sits
 in, and `games.engine_revisions` names the source revisions of the engine builds
 the running games play on, sorted: a deploy that keeps games
-(`docs/deploy-hooks.md`) goes on while every running game is kept and none
-is bridged, and keeps those builds installed.
+(`docs/release/deploy-hooks.md`) goes on while every running game is kept and
+none is bridged, and keeps those builds installed.
 
 **The status code carries exactly one question: the database.** `200` when
 `ping` succeeds, `503` when it does not, and nothing else moves it.

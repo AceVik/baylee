@@ -82,9 +82,9 @@ naming it to anyone else ("Bob#1a2b conceded"). Where the view records that
 the house answered the seat's last decision it adds a second line: "Your
 time ran out, and the house answered your last decision" for
 `HouseAnswer::Clock`, "You were not connected, …" for `StandIn`. Together
-the two are a game lost to the clock, the reading `docs/protocol.md` §"Why a
-seat lost, and who answered for it (#83)" gives: `house_answered` freezes at
-the loss, so it names the last decision before the seat went out. A seat
+the two are a game lost to the clock, the reading `docs/protocol/clocks.md`
+§"Why a seat lost, and who answered for it" gives: `house_answered` freezes
+at the loss, so it names the last decision before the seat went out. A seat
 still in the game gets nothing, whoever answered for it.
 
 Every line is in the past tense and claims only what the view records: the

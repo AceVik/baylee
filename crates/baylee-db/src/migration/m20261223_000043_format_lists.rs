@@ -1,4 +1,4 @@
-//! Ban lists read from their own page (`docs/banlists-and-formats.md`
+//! Ban lists read from their own page (`docs/play/banlists-and-formats.md`
 //! §"European Highlander"): the list in force, when it is read again, and
 //! every change a source made. What the card feed changes is in the catalog's
 //! `legality_changes`, which an ingest writes.

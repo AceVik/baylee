@@ -3,7 +3,7 @@
 //!
 //! The house decks before these were seeded one migration at a time, which
 //! is right for a handful the project wrote down by hand and wrong for a
-//! thousand lists a command writes (`docs/precons.md`). Those are synced
+//! thousand lists a command writes (`docs/play/precons.md`). Those are synced
 //! instead, as the gateway starts ([`crate::precons::sync`]), and what this
 //! migration adds is only what a sync needs to find its own rows again and to
 //! know it has nothing to do:

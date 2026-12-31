@@ -1,4 +1,4 @@
-//! The documentation check (`cargo tools docs`, `docs/dev-tools.md`
+//! The documentation check (`cargo tools docs`, `docs/dev/tools.md`
 //! §"Documentation"): every page and section that a document or a comment
 //! names exists. The gate's `docs` step and CI's `fmt` job run it.
 //!

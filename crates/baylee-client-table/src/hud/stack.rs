@@ -369,7 +369,7 @@ pub fn stack_text_keys(
 ///
 /// Every write is compared first: this runs every frame, and a box, a bar or
 /// a resource written at rest would relay out the HUD or wake what watches
-/// it (`docs/perf-client.md`).
+/// it (`docs/client/perf-client.md`).
 pub fn stack_text(
     mut scroll: ResMut<StackTextScroll>,
     added: Query<(Entity, &StackTextBox), Added<StackTextBox>>,

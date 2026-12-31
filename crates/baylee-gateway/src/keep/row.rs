@@ -148,7 +148,7 @@ pub(crate) struct Chair {
 /// gateway plays alone, whose engine was ordered. A ranked duel mirrored on
 /// two hosts is rebuilt from Central's journal (`ranked/replicate`); Tower
 /// runs and challenges recover by their own rules, and keep them
-/// (`docs/proposals/games-survive-restarts.md`).
+/// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`).
 pub(crate) fn keepable(game: &LobbyGame) -> bool {
     game.state == LobbyState::Playing
         && game.kept != Kept::Cut

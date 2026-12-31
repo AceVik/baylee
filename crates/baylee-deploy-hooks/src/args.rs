@@ -9,7 +9,8 @@ use std::ffi::OsString;
 use std::fmt;
 use std::time::Duration;
 
-/// When in a deploy the hooks run (`docs/deploy-hooks.md` §"The phases").
+/// When in a deploy the hooks run (`docs/release/deploy-hooks.md` §"The
+/// phases").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     /// Before the deploy changes anything installed or running.

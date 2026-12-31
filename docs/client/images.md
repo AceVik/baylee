@@ -8,14 +8,14 @@
 
 **Where the bytes come from is one process-wide setting.** By default the
 Scryfall CDN; when `GET /auth/config` says `art_cache`, the gateway's own
-mirror instead (`images::use_art_base`, and `docs/protocol.md` §"Card art (GET
-/art/…)" for the route). A setting rather than a parameter, deliberately: the
-places that turn a printing into a picture include pure helpers in the deck
-builder and the lobby preview that have no resource to read, and threading a
-base URL through all of them would spread the knowledge instead of containing
-it. It is told rather than guessed, because a gateway with the mirror off
-answers 404 for every printing and a client that assumed wrong would draw a
-table of constructed faces.
+mirror instead (`images::use_art_base`, and `docs/protocol/catalog.md` §"Card
+art (GET /art/…)" for the route). A setting rather than a parameter,
+deliberately: the places that turn a printing into a picture include pure
+helpers in the deck builder and the lobby preview that have no resource to
+read, and threading a base URL through all of them would spread the knowledge
+instead of containing it. It is told rather than guessed, because a gateway
+with the mirror off answers 404 for every printing and a client that assumed
+wrong would draw a table of constructed faces.
 
 The gateway is asked at sign-in, so a client launched straight into a game with
 a `SeatTicket` (`dev-table`) never asks
@@ -151,10 +151,10 @@ loopback, the fill's requests taking 150 ms and a wanted picture 30,
 seven 31.5 ms. Thirty wanted pictures at once beside a fill all reach the server
 within 13 ms of each other (`wanted_pictures_have_nothing_in_front_of_them`).
 
-*How fast.* `*.scryfall.io` has no rate limit (`docs/legal.md` §3), so the fill
-has none either, only a cap on requests in flight, out of courtesy and for the
-player's own line: 1, 2 or 3 by pace, 2 by default. Within it the next picture
-starts when the last is done.
+*How fast.* `*.scryfall.io` has no rate limit (`docs/legal/images.md` §3), so
+the fill has none either, only a cap on requests in flight, out of courtesy and
+for the player's own line: 1, 2 or 3 by pace, 2 by default. Within it the next
+picture starts when the last is done.
 
 *When a server objects.* `Retry-After`, seconds or a date, keeps the fill away for
 as long as it says, up to an hour. A retry or a settings change can check
@@ -253,12 +253,13 @@ panel showing another card. The opening's clock is a resource
 it had; a leaving preview's nodes are handed over by the rebuild
 (`PreviewLeave`) instead of being swept, and give up their bounds, their
 resize handle and the pointer. Only nodes move and only the shadow changes:
-nothing is drawn on the print and the print is never faded (`docs/legal.md`
-§3). With `reduce_motion` the preview stands and goes at once, and a preview
-at rest is written by nothing (`a_preview_at_rest_is_not_written`).
-For a double-faced card, including one in hand, Shift requests the reverse of
-the selected printing. Both faces retain that printing's language and finish.
-This inspection gesture does not change the card's state on the battlefield.
+nothing is drawn on the print and the print is never faded
+(`docs/legal/images.md` §3). With `reduce_motion` the preview stands and goes
+at once, and a preview at rest is written by nothing
+(`a_preview_at_rest_is_not_written`). For a double-faced card, including one
+in hand, Shift requests the reverse of the selected printing. Both faces
+retain that printing's language and finish. This inspection gesture does not
+change the card's state on the battlefield.
 
 **A card is shown the way it is read, and a picture is a picture of its
 card**. A rules face is not a picture: an Adventure cast

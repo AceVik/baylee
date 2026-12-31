@@ -33,7 +33,8 @@ use sha2::{Digest, Sha256};
 /// The engine's sources, relative to the repository root.
 pub const ENGINE_SRC: &str = "crates/baylee-engine/src";
 /// The card tests and their kits (`baylee-card-testkit`), out of the engine's
-/// sources since 10.11.2026 (`docs/cards.md` §"Where a card test compiles").
+/// sources since 10.11.2026 (`docs/cards/cards.md` §"Where a card test
+/// compiles").
 const CARD_TESTS_SRC: &str = "crates/cards/testkit";
 
 /// The ledger's constants, relative to the repository root.

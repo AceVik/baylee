@@ -1,8 +1,8 @@
 //! `GET /site/impressum/challenge`, `POST /site/impressum` and the honeypot
-//! `GET /site/impressum/kontakt` (`docs/feedback.md` §"The Impressum")
-//! against a real PostgreSQL, over real HTTP: the cross-origin rules, what a
-//! request looks like to the assessment, the honeypot's mark on an address,
-//! and a full proof of work answered once.
+//! `GET /site/impressum/kontakt` (`docs/feedback/service.md` §"The
+//! Impressum") against a real PostgreSQL, over real HTTP: the cross-origin
+//! rules, what a request looks like to the assessment, the honeypot's mark
+//! on an address, and a full proof of work answered once.
 //!
 //! Each test runs in a schema of its own, as `contact.rs` does; without
 //! `DATABASE_URL` they fail rather than skip. Only invented details are used.

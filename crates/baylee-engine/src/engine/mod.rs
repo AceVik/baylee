@@ -1786,7 +1786,8 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
     /// the activator, which it did after `seat`'s loyalty ability, a
     /// permanent `seat` turned face up, a door `seat` unlocked or a cast
     /// `seat` prepared, until the next activation was pressed
-    /// (`docs/engine-internals.md` §"Forking a simulation").
+    /// (`docs/engine-internals/simulation.md` §"Forking a simulation
+    /// (training and evaluation)").
     ///
     /// For a replay audit to tell a record written before that boundary,
     /// whose hashes differ from this build's by that field alone, from a
@@ -1819,8 +1820,8 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
     /// The hash a build from before the split boundary wrote for this
     /// position, which read every split card off the stack by its left half
     /// where this one reads both halves (CR 709.4,
-    /// `Characteristics::of_card`; `docs/engine-internals.md` §"A split card
-    /// is both of its halves").
+    /// `Characteristics::of_card`; `docs/engine-internals/casting.md` §"A
+    /// split card is both of its halves").
     ///
     /// For a replay audit to tell a record written before that boundary,
     /// whose hashes differ from this build's by those cards' characteristics
@@ -2781,7 +2782,8 @@ mod simulation;
 pub use simulation::{DeckKnowledge, ForkRefusal, PriorFault, PublicPrior};
 mod restricted_offer;
 mod spend_riders;
-// Fuzzer invariants (`fuzz` feature; `docs/verification-hooks.md`).
+// Fuzzer invariants (`fuzz` feature;
+// `docs/cards/verification-hooks.md`).
 #[cfg(any(test, feature = "fuzz"))]
 mod invariants;
 

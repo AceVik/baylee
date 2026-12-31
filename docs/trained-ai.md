@@ -1,11 +1,11 @@
 # The trained AI (`BayleeKI`)
 
-Star, Traitor, Hidden Teams, Archenemy and both [Emperor](emperor.md)
-range settings use the house for every decision, including opening
-choices, passes and draws. The live adapter reports these as house
-answers under `game_type`. The policy has no representation for these
-alliances. Traitor and Hidden Teams decisions are excluded from the live
-diagnostic journal.
+Star, Traitor, Hidden Teams, Archenemy and both
+[Emperor](play/emperor.md) range settings use the house for every
+decision, including opening choices, passes and draws. The live adapter
+reports these as house answers under `game_type`. The policy has no
+representation for these alliances. Traitor and Hidden Teams decisions
+are excluded from the live diagnostic journal.
 
 **Current work (27 October 2026):** BayleeAI v5 adds an explicit relational
 architecture (`model_version = 5`); archived v4 remains a separate loadable
@@ -322,8 +322,8 @@ after: eval records of `v6d-phase-d-run`/`-run2` (241) and `v6f-v5-benchmark`
 one game crosses (`run-haiku-bulk-b`, line 307: a legend-rule choice answered
 after the game was decided), from an older build that converts by its public
 table. The lists are in `~/baylee-data/v6/train/question-boundary-c55a8c6eb/`
-(`docs/engine-internals.md` §"The question boundary"). Datasets already
-converted stay valid as converted.
+(`docs/history/2026-11-12-engine-records.md` §"The question boundary
+(c55a8c6eb, a5eb549ca)"). Datasets already converted stay valid as converted.
 
 **The count boundary (445a4e276, 12.11.2026).** From 445a4e276 "for each
 creature, its controller sacrifices a permanent of their choice unless they
@@ -341,8 +341,9 @@ audit's reason. Over `~/baylee-data/v6` (12.11.2026) 24 records replayed
 exactly before and do not after, each from its first Fade Away: 21 of
 `v6t-campaign/distill/gate`, 2 of `v6s-league/gen4` and Carbon's seg2
 `attempt-000000033` (from input 258). The list is in
-`~/baylee-data/v6/train/count-boundary-445a4e276/` (`docs/engine-internals.md`
-§"The count boundary"). Datasets already converted stay valid as converted.
+`~/baylee-data/v6/train/count-boundary-445a4e276/`
+(`docs/history/2026-11-12-engine-records.md` §"The count boundary
+(445a4e276)"). Datasets already converted stay valid as converted.
 
 **The split boundary (7c879ff33, 12.11.2026).** From 7c879ff33 a split card
 whose halves are instants and sorceries is both of its halves everywhere but
@@ -368,9 +369,9 @@ its opening hash; 3,960 of them replayed exactly before and do not after:
 seg2 (attempts 16, 27, 29, 32, 36, 40, 49, 58, 60, 62 and 71). The other
 20,579 did not replay exactly on this build before the change either. The
 report and the 3,960 (`parted-exact-before.jsonl`) are in
-`~/baylee-data/v6/train/split-boundary-7c879ff33/` (`docs/engine-internals.md`
-§"A split card is both of its halves"). Datasets already converted stay valid
-as converted.
+`~/baylee-data/v6/train/split-boundary-7c879ff33/`
+(`docs/engine-internals/casting.md` §"A split card is both of its halves").
+Datasets already converted stay valid as converted.
 
 **The protocol-44 boundary (12.11.2026).** From protocol 44 a question names a
 suspend whose mana is still in the lands (`LegalActions::unpaid_suspend`). It
@@ -585,7 +586,8 @@ contract. Encoders 8 and 9 remain rejected before initialization or observation:
 the socket does not declare or supply their persistent announcement contract.
 The current wire has no neural `SeatMind` kind, so the visible `NET-` name and
 local report identify it without claiming to be an LLM. `seat4 ranked` plays
-Baylee AI's account in Ranked on the same adapter (§"Baylee AI in Ranked").
+Baylee AI's account in Ranked on the same adapter (§"Baylee AI in Ranked (seat4
+ranked)").
 
 `seat4 --raw-policy --temperature 0.7 --policy-seed 77 --decision-audits DIR`
 opts into stochastic version-2 neural sampling. Temperature must be zero or
@@ -1014,7 +1016,9 @@ PPO's ratio, but the parity audit would refuse every one of them, and widening i
 maximum would stop it catching decoding bugs. Admission stays FP32 until the audit
 becomes a bound on the distribution and one PPO update has run on FP16 rollouts.
 
-### Card catalog compatibility (`--catalog-superset`, `--catalog-drift`)
+### Card catalog compatibility
+
+`--catalog-superset`, `--catalog-drift`
 
 A structured export (v4, v5, relational v1/v2; `PlayerNet5` extends
 `PlayerNet4`, and encoders 7, 8 and 9 differ only in entity and global
@@ -1343,7 +1347,9 @@ different cards' rows lie 125 % apart, and the `i/` rows of two different cards
 differ by only 4.7 %: the index, read through the shared byte table, nearly
 collapses to one vector. Cards are told apart by their compiled rules.
 
-### The tactician, stage 1 (`eval4 --tactician-windows`)
+### The tactician
+
+Stage 1 (`eval4 --tactician-windows`)
 
 A head that learns from game outcomes where the tactical layer earns most of its
 +12.9 pp: declaring attackers, declaring blockers and choosing one target
@@ -1426,14 +1432,14 @@ deals): the layer earns nothing there, the head is not why.
 ### Deliberation over the answers (thinking revision 2)
 
 Off by default; design, cost and the measurement plan are in
-`docs/proposals/baylee-ai-thinking.md`. The legacy thinking steps move no
-answer (K = 0, 1, 4, 8 against K = 2 change the top answer in 1-2 % of r1's
-decisions): they never see a candidate and were never supervised per step.
-`Config5.thinking_revision = 2` adds a block that runs after the heads' first
-scores, over the 16 best answers: each step reads its previous proposal,
-compares the answers, looks at the board again and corrects the logits, and
-states a confidence in its top answer. Its correction starts at zero, so a net
-with the block attached plays as its source until trained.
+`docs/history/2026-12-30-proposals/baylee-ai-thinking.md`. The legacy thinking
+steps move no answer (K = 0, 1, 4, 8 against K = 2 change the top answer in
+1-2 % of r1's decisions): they never see a candidate and were never supervised
+per step. `Config5.thinking_revision = 2` adds a block that runs after the
+heads' first scores, over the 16 best answers: each step reads its previous
+proposal, compares the answers, looks at the board again and corrects the
+logits, and states a confidence in its top answer. Its correction starts at
+zero, so a net with the block attached plays as its source until trained.
 
 - Train: `train5.py --thinking-revision 2 --thinking-warmstart --init SOURCE
   --train-thinking-only --think-supervision --decision-chunk N` (N > 1; the
@@ -1473,7 +1479,9 @@ summary's `grouped_decode` (and each deal's) counts the priority questions with
 both groups, the answers changed, and of those pass to act and act to pass; a
 journal's menu carries the two masses. Whether it helps play is unmeasured.
 
-### The tactician, stage S1 (`eval4 --tactician-imitate`, `tactician_head_v2`)
+### The tactician, stage S1
+
+`eval4 --tactician-imitate`, `tactician_head_v2`
 
 The owner's decision of 10 November: a separately trained tactician that in the
 end plays alone, trunk and tactician, no rule. Its bootstrap, and only its
@@ -1921,10 +1929,10 @@ head and the normal run's margin, and a table of kinds by margin.
 The first thinking BayleeAI does beyond one forward pass, for **training and
 evaluation only**: it needs the real engine, so it runs where the evaluator
 hosts its games in-process and never for a seat over the gateway
-(`docs/proposals/lookahead-design.md` stays the design for that one).
-`netplay4::search` holds the algorithm; `Session::fork_for` (gamehost) and
-`Engine::fork_for` (`docs/engine-internals.md` §"Forking a simulation")
-make the worlds.
+(`docs/history/2026-12-30-proposals/lookahead-design.md` stays the design
+for that one). `netplay4::search` holds the algorithm; `Session::fork_for`
+(gamehost) and `Engine::fork_for` (`docs/engine-internals/simulation.md`
+§"Forking a simulation (training and evaluation)") make the worlds.
 
 **Roots.** Only the net's `Pending::Priority` in a main phase or combat whose
 answer is the policy's own (not forced, unsupported, guarded against a
@@ -1938,8 +1946,8 @@ under the engine's `ForkRefusal`, each by its own name in
 a hand it may inspect, a library top a static reveals) is kept in a fork,
 not dealt again. The fork exists only under the engine's `fork` feature, which
 `baylee-train/onnx` turns on through gamehost's `simulation`
-(`docs/engine-internals.md` §"Forking a simulation"), so every `eval4` build
-can search.
+(`docs/engine-internals/simulation.md` §"Forking a simulation (training and
+evaluation)"), so every `eval4` build can search.
 
 **Candidates.** K answers: the policy's own answer first, then the other
 legal answers of the same decision by the raw candidate logit of the same
@@ -1985,21 +1993,21 @@ whose answers include none.
 
 **Combat declarations as roots (v4, `--search-combat N`).** The engine forks
 at a declaration of attackers or blockers as at priority (the offer is
-public; `docs/engine-internals.md` §"Forking a simulation"). With N > 0 such
-a declaration is a root when the policy's declaration is its own: it is
-compared with up to N − 1 others built from it — no attack or no block, all
-in, the policy's attackers all at each defender (focus in a team game or on a
-planeswalker), and each creature's part changed alone (an attacker added or taken out
-at its defender; a blocker dropped or moved to another attacker it may
-block) — those world 0 refuses dropped before the rounds. The subset and
-pair heads give no ranking over declarations, so the policy's declaration
-has prior 1 and every other 0: under `prior` selection another declaration
-must beat its mean by c / (1 + n). A changed declaration is recorded as the
-search's answer; `convert4` encodes its mask from the recorded declaration.
-The contract is `belief_lookahead_v4`. Its worlds are dealt from the real
-decks like every search's, so it is an offline teacher only (owner, 6
-November: hidden cards as an offline target, never an input or in the
-shipped path).
+public; `docs/engine-internals/simulation.md` §"Forking a simulation
+(training and evaluation)"). With N > 0 such a declaration is a root when the
+policy's declaration is its own: it is compared with up to N − 1 others built
+from it — no attack or no block, all in, the policy's attackers all at each
+defender (focus in a team game or on a planeswalker), and each creature's
+part changed alone (an attacker added or taken out at its defender; a blocker
+dropped or moved to another attacker it may block) — those world 0 refuses
+dropped before the rounds. The subset and pair heads give no ranking over
+declarations, so the policy's declaration has prior 1 and every other 0:
+under `prior` selection another declaration must beat its mean by c / (1 +
+n). A changed declaration is recorded as the search's answer; `convert4`
+encodes its mask from the recorded declaration. The contract is
+`belief_lookahead_v4`. Its worlds are dealt from the real decks like every
+search's, so it is an offline teacher only (owner, 6 November: hidden cards
+as an offline target, never an input or in the shipped path).
 
 **Fair worlds, turn horizons, macro candidates (v5, `--search-fair`,
 `--search-turns N`, `--search-macros`).** Three switches, each off by
@@ -2382,8 +2390,8 @@ evaluator's known lists — an upper bound on what a seat without deck
 knowledge could do. What the seat can see now is kept (a hand a static
 reveals, a hand it may inspect, a library top a static reveals); what it
 knew earlier about a hidden card (a top it saw, a card revealed from a hand
-and kept there) is lost (`docs/engine-internals.md` §"Forking a
-simulation"). Only priority roots; attack and
+and kept there) is lost (`docs/engine-internals/simulation.md` §"Forking a
+simulation (training and evaluation)"). Only priority roots; attack and
 block declarations, targets and other questions are the policy's. The rest
 of the net's side plays as the house in a world. Every observation in a
 rollout costs a model step: one call at a time on a net with sessions of its
@@ -3475,7 +3483,7 @@ ranks what is missing by the house-deck and L3 cards that use it, and names the
 functions whose arms never ran. A static's layer counts as structure: its
 modifier decides it (`Modifier::layer`), and the modifier is the mechanic.
 
-L4's firing part and L5 read the engine's test hooks (`docs/verification-hooks.md`,
+L4's firing part and L5 read the engine's test hooks (`docs/cards/verification-hooks.md`,
 `xtask/src/hooks.rs`). `--ability-log <dir>` is a run of the engine's tests with
 `BAYLEE_ABILITY_LOG=<dir>`. A card's abilities have all fired when every entry of
 the pool inventory that a door logs appears in some test's file. An entry no door
@@ -3536,7 +3544,7 @@ rules. It needs no GPU.
 
 What it gains is the rules' share of a run. PGO took 27 to 32 % off the engine's own
 time on the build PC, and as much on two shapes the profile never saw
-(`docs/perf-baseline.md` §"What a build for one CPU gains"). Those numbers leave out
+(`docs/dev/perf-baseline.md` §"What a build for one CPU gains"). Those numbers leave out
 the net. A whole `eval4` run with the net against `sharp` gained about 2 % of its wall
 time and 7 % of its CPU time, because that run kept only two cores busy and the
 engine was not what limited it. The command prints how long the plain and the
@@ -3544,7 +3552,7 @@ profiled binaries took for the proof's games on one thread. That is a reading, n
 benchmark: measure the run the binary is for.
 
 **The selection.** Each binary is built as a training runtime builds it
-(§"Bringing a model onto a new catalog"): `eval4` with
+(§"Bringing a model onto a new catalog, step by step"): `eval4` with
 `-p baylee-train --features onnx-cuda --bin eval4`, and `convert4` with
 `-p baylee-train --bin convert4`, which links no ONNX Runtime. A binary has the same
 selection in all three of its builds: instrumented, profiled and plain. Otherwise
@@ -3710,7 +3718,7 @@ number, capped at that safe life; mana spent to prevent damage stops at the dama
 whole. Before 2026-11-19 every X and payment was answered with the most the menu allowed, so Toxic Deluge paid down to one life.
 
 They answer through the tactical layer, so their records are tactical records and stay out of training. In on-policy collection they
-may only propose exploration (`eval4 --explore-rules`, §"Rule proposals as exploration"): an answer played and recorded with its
+may only propose exploration (`eval4 --explore-rules`, §"Rule proposals as exploration (eval4 --explore-rules)"): an answer played and recorded with its
 behaviour probability, never a label. `eval4 --tactics-shadow` plays as the
 layer plays and counts per deal what each group alone would have changed. A deal a group does not touch is the same game with it on, so
 `phase_a4 group-plan` replays only the deals a group reaches (`eval4 --only-deals`) and `phase_a4 group-table` reads the whole paired

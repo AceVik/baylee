@@ -1,4 +1,4 @@
-//! Settings › Controls (`KEYBOARD.md` §5): the shell's shortcuts and the
+//! Settings › Controls (`docs/client/shell.md`): the shell's shortcuts and the
 //! table's keys, each with its key, a press that waits for the next key,
 //! and a reset where it differs from the default.
 //!

@@ -1,5 +1,6 @@
 //! An invitation to a table or a draft as a friend's message carries it
-//! (`docs/central-chat-sync.md` §"Inviting a friend to a table").
+//! (`docs/accounts/central-chat-sync.md` §"Inviting a friend to a
+//! table").
 //!
 //! Baylee Central keeps friendships and game gateways do not, so a gateway cannot
 //! tell whom a player may invite. The invitation is therefore a private message: only

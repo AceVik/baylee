@@ -375,14 +375,14 @@ specialized payloads. Its `boss`, `active_members`, `primary` and
 other side's primary declares blocks. The Giant field `active_partner`
 stays empty. Hosting and replay require engine link 6.
 
-Use `"game_type":{"Emperor":{"range":"wide"}}` for [Emperor](../emperor.md).
-It requires six seats. Omitting `range` defaults to `wide`. Only `official`
-requires the Comprehensive Rules draw policy and the card inventory.
-In view 121 the public `table.emperor` gives `limited`, each seat's reach
-and eligible neighbours, the current defender and the seats that drew.
-While `choosing_defender` is true the attacker chooses between two neighbours
-with `ChoosePlayer`. Deployment is a granted activated ability
-followed by `ChooseTargets`.
+Use `"game_type":{"Emperor":{"range":"wide"}}` for
+[Emperor](../play/emperor.md). It requires six seats. Omitting `range`
+defaults to `wide`. Only `official` requires the Comprehensive Rules draw
+policy and the card inventory. In view 121 the public `table.emperor` gives
+`limited`, each seat's reach and eligible neighbours, the current defender
+and the seats that drew. While `choosing_defender` is true the attacker
+chooses between two neighbours with `ChoosePlayer`. Deployment is a granted
+activated ability followed by `ChooseTargets`.
 
 View 120 introduced the same frames and patches for Star and Traitor. A specialized
 table carries `table` with its type, winners and, for Traitor, the Baron,
@@ -432,7 +432,7 @@ A table without modes omits the field.
 
 | Field | Mode |
 | --- | --- |
-| `planechase.sets` | [Planechase](../planechase.md) with one planar deck for the table, shuffled from the planes of these sets: at least one, each once. `First2009` is the one there is. |
+| `planechase.sets` | [Planechase](../play/planechase.md) with one planar deck for the table, shuffled from the planes of these sets: at least one, each once. `First2009` is the one there is. |
 | `five_lands` | Each player starts with one of each basic land on the battlefield, apart from their deck. |
 | `same_deck` | Each player shuffles a separate copy of the host's list. |
 

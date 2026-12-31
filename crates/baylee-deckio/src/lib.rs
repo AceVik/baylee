@@ -1,7 +1,7 @@
 //! Decks in and out of Baylee: one document model, a registry of formats, a
 //! registry of URL sources.
 //!
-//! `docs/deck-format.md` is the specification; this crate is it.
+//! `docs/play/deck-format.md` is the specification; this crate is it.
 //!
 //! # The shape
 //!

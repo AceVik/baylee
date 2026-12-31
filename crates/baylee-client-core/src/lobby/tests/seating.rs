@@ -655,8 +655,9 @@ fn a_restarted_house_game_sits_down_offline() {
     assert_eq!(*lobby.screen(), Screen::Seated(handover));
 }
 
-/// Watching a table (`docs/protocol.md` §"Spectators") seats the shell as a
-/// spectator: no chair, and the session as what buys the watch socket.
+/// Watching a table (`docs/protocol/watching.md` §"Spectators
+/// (protocol 26)") seats the shell as a spectator: no chair, and the
+/// session as what buys the watch socket.
 #[test]
 fn watching_a_table_hands_the_shell_a_spectators_ticket() {
     let mut lobby = seated_lobby();

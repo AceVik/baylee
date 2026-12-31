@@ -1494,7 +1494,7 @@ fn the_attachments_close_behind_their_count_and_stay_closed() {
     );
 }
 
-/// `KEYBOARD.md` W9 step 3: Ctrl/Cmd+Enter in the text asks to send (the
+/// `docs/client/report.md`: Ctrl/Cmd+Enter in the text asks to send (the
 /// confirmation comes up) without typing a line break, and Enter on the
 /// confirmation sends. Every Enter was a line break, so the form could not
 /// be sent from the keyboard (beta.6 QA).

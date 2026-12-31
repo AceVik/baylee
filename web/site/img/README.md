@@ -67,7 +67,8 @@ materials used are property of Wizards of the Coast." (`docs/legal.md`,
 "Recordings of the game show its card images"). The lobby, room,
 challenge, ranked, sleeves, table-entrance and Adventure pictures show no card.
 
-The logo, the painting and `og.jpg` are Baylee's own (`docs/legal.md` §10).
+The logo, the painting and `og.jpg` are Baylee's own (`docs/legal/media.md`
+§"Identity and artwork").
 
 `baylee-icon-20.png` is the icon
 (`crates/baylee-client/assets/brand/baylee-icon.png`) at 20×20, for forum

@@ -224,10 +224,10 @@ fn parked_attackers_and_scrolling_defenders_keep_the_original_cells() {
     }
 }
 
-/// The defect `docs/proposals/design.md` §2.2 calls "unreadable": both combat
-/// prompts were fully operable and drew nothing, because the sync loop
-/// asked `selected()` — a list that stays empty in the two combat modes,
-/// where the answer being built is a list of *pairs*.
+/// The defect `docs/history/2026-12-30-proposals/design.md` §2.2 calls
+/// "unreadable": both combat prompts were fully operable and drew nothing,
+/// because the sync loop asked `selected()` — a list that stays empty in the
+/// two combat modes, where the answer being built is a list of *pairs*.
 #[test]
 fn a_declared_attacker_is_marked_chosen_and_an_undeclared_one_is_not() {
     let mut i = Interaction::new(

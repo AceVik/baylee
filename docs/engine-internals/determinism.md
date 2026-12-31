@@ -63,7 +63,8 @@ Use the seeded [generator](../../crates/baylee-engine/src/rng.rs) only.
 Engine and core code must avoid clocks, system randomness, `algebraic_*`
 floating-point operations and iteration over a `HashMap` in hot paths.
 The same input must produce the same result on every platform.
-For timings and workloads see [engine performance](../perf-baseline.md).
+For timings and workloads see [engine
+performance](../dev/perf-baseline.md).
 
 ### The replay contract
 

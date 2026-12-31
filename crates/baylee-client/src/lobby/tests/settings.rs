@@ -906,7 +906,7 @@ fn a_preset_never_writes_an_account_field() {
     }
 }
 
-/// §17 WP5 (`KEYBOARD.md` §5): a shortcut's new key that another action
+/// §17 WP5 (`docs/client/shell.md`): a shortcut's new key that another action
 /// holds is refused with the holder named, nothing written; asked again,
 /// it is taken.
 #[test]
@@ -940,7 +940,7 @@ fn a_rebind_conflict_is_refused_with_its_reason_and_then_taken() {
     );
 }
 
-/// `KEYBOARD.md` §1.5 (W10 step 1): on the nav, letters are type-ahead —
+/// `docs/client/shell.md` (W10 step 1): on the nav, letters are type-ahead —
 /// `c` `o` shows Controls, and focus stands on its item.
 #[test]
 fn letters_on_the_nav_jump_to_the_section_they_begin() {
@@ -1113,7 +1113,7 @@ fn updates_says_check_automatically_once() {
     assert_eq!(count(Phrase::RowCheckUpdates), 0, "{shown:?}");
 }
 
-/// `KEYBOARD.md` §7.8: `/` and Ctrl/Cmd+F focus the settings search, and
+/// `docs/client/settings.md`: `/` and Ctrl/Cmd+F focus the settings search, and
 /// the key that opened it is not typed into it (§1.7). Both fired the
 /// shell's Search and nothing answered it on this screen (beta.6 QA).
 #[test]

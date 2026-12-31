@@ -150,8 +150,8 @@ Damage maths that heuristics routinely get wrong:
 - `docs/engine-internals.md` is normative on layers, events, SBAs and loop
   detection as implemented.
 - `docs/card-dsl.md` is the card-authoring contract.
-- `docs/mechanics-roadmap.md` §A lists what is already supported — check it
-  before scheduling something as new work.
+- `docs/engine/mechanics-roadmap.md` §A lists what is already supported —
+  check it before scheduling something as new work.
 - Engine tests live inline as `crates/baylee-engine/src/engine/*_tests.rs`.
   A new mechanic gets one test that *plays* it, not one that inspects state
   the mechanic happens to write.

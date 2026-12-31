@@ -5,10 +5,9 @@
 //! 1 (`BAYLEE_DEV_SCALE=1`), so a logical size is also the window's physical
 //! size and a 2560 × 1440 layout fits on a Retina screen.
 //!
-//! The presets sit on the shell's own breakpoints (`lobby::shell::Metrics::of`,
-//! `crates/baylee-client/CLAUDE.md` §"Lobby and rooms"): Compact below 760
-//! wide, Narrow below 1180, Wide above; Phone below 500 high; Vast past
-//! 1920 × 1080, where every shell size grows by `screen_scale`.
+//! Compare presets with the shell's `Frame::classify` breakpoints
+//! (`crates/baylee-client/CLAUDE.md` §"Lobby and decks"). Phone depends
+//! on raw height. For the other classes the text step scales the width.
 use std::fmt;
 
 /// A window size with a name a failure can be read by.

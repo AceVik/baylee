@@ -1,8 +1,8 @@
 //! The server package: the Linux x86-64 server programs the release
 //! pipeline builds for a tag, and what `baylee-deploy` installs in place of
 //! its own build where `BAYLEE_DEPLOY_FROM=release` (owner, 16.12.2026;
-//! `docs/releasing.md` §"The server package", `docs/deploy-hooks.md`
-//! §"Release packages").
+//! `docs/releasing.md` §"The server package",
+//! `docs/release/deploy-hooks.md` §"Release packages").
 //!
 //! Three release assets a tag:
 //!

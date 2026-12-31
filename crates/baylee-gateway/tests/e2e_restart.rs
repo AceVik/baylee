@@ -1,8 +1,9 @@
 //! A running game survives a restart of its gateway: stopped as a deploy
 //! stops it, or killed, the gateway starts again on the same database, a new
 //! engine picks the game up from its stored record, and the seat that dials
-//! back is asked what it was asked (`docs/proposals/games-survive-restarts.md`
-//! §"Step 3b").
+//! back is asked what it was asked
+//! (`docs/history/2026-12-30-proposals/games-survive-restarts.md` §"Step 3b:
+//! the gateway keeps its running games").
 //!
 //! Every check is made against the game as it stood before the restart, not
 //! against "a game": a gateway that quietly started a new game from the same
@@ -642,12 +643,13 @@ async fn seat_speaking(port: u16, game: &str, seat_token: &str, protocol: u32) -
 }
 
 /// A game an older engine build played goes on on that build after the
-/// gateway is replaced by a newer one (`docs/proposals/games-survive-restarts.md`
-/// §"Step 4"): the agent that keeps it is ordered exactly it, its engine is
-/// sent the record and the preset as that build wrote it, and the table
-/// speaks that build's protocol. A client of this gateway's protocol is told
-/// the table is older; one of the table's is let in and hears the engine.
-/// A new game meanwhile is put on this build.
+/// gateway is replaced by a newer one
+/// (`docs/history/2026-12-30-proposals/games-survive-restarts.md` §"Step 4: a
+/// game goes on on the build that began it"): the agent that keeps it is ordered
+/// exactly it, its engine is sent the record and the preset as that build wrote
+/// it, and the table speaks that build's protocol. A client of this gateway's
+/// protocol is told the table is older; one of the table's is let in and hears
+/// the engine. A new game meanwhile is put on this build.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[allow(clippy::too_many_lines)] // one game across a replacement, top to bottom
 async fn a_game_an_older_build_played_goes_on_there() {

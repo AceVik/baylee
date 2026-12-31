@@ -6,7 +6,7 @@
 //! millisecond, and neither says anything about a screen nobody opened. Here
 //! every shader stands alone on the card, drawn over and over until its cost
 //! is far above the clock's grain, beside a second copy of the sources
-//! (`docs/perf-client.md` §"One shader at a time").
+//! (`docs/client/perf-client.md` §"One shader at a time").
 //!
 //! - [`compose`]: a shader as the renderer gets it, composed by Bevy.
 //! - [`cost`]: the work it asks for, counted, which needs no graphics card

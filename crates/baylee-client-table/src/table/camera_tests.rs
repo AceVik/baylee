@@ -810,9 +810,9 @@ fn a_table_with_nobody_at_it_frames_nothing_rather_than_dividing_by_zero() {
     assert!(rig.distance.is_finite());
 }
 
-/// `docs/proposals/design.md` §1.1: the middle of the table is atmosphere, the mats
-/// are the game. The bound is measurable, so it is measured — and it goes
-/// both ways.
+/// `docs/history/2026-12-30-proposals/design.md` §1.1: the middle of the table is
+/// atmosphere, the mats are the game. The bound is measurable, so it is measured —
+/// and it goes both ways.
 ///
 /// This replaces the lamplight ring's version of the same rule, which the
 /// felt's own open middle has taken over from. That test is worth remembering

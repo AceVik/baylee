@@ -2,7 +2,7 @@
 //!
 //! Every text that came over the network is cut to its limit and free of control and
 //! direction characters before it is here. The sentence for each state is in
-//! `docs/lan-party.md`.
+//! `docs/play/lan-party.md`.
 
 use baylee_party_wire::host::{Heard, NetworkView, ShownCode};
 use baylee_party_wire::room::{PartyView, Refusal, TableView};

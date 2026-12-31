@@ -26,7 +26,7 @@ them, because an emblem never leaves. Subtypes are a 1024-bit bitmap (changeling
 one mask OR, not a scan), and the ids in it are **append-only**:
 `ALL_CREATURE_TYPES` is the mask a changeling gets and it is a generated
 list rather than a range, because a new creature type no longer sits next to
-the old ones. [The subtype ledger](../card-identity.md#what-is-not-card-identity) is normative.
+the old ones. [The subtype ledger](../cards/card-identity.md#what-is-not-card-identity) is normative.
 
 `AddSupertype` and `RemoveSupertype` alter only the named supertypes in layer
 4, including dependency ordering for effects that read those supertypes.
@@ -298,8 +298,8 @@ Phasing in is not entering (CR 702.26d), and some statics are registered
 only once (a copy's own, a token's), so they are kept rather than rebuilt.
 Its replacement rules are dropped by `sync_replacement_rules` and scanned
 back from its abilities when it phases in. Effects a resolution made are
-not parked. The leave probe (`docs/verification-hooks.md` §"L4: the leave
-probe") checks all of this per card.
+not parked. The leave probe (`docs/cards/verification-hooks.md` §"L4: the
+leave probe") checks all of this per card.
 
 The untap step syncs the table itself, right after it phases permanents in
 and out and before the active player untaps (CR 502.1, then 502.3): the

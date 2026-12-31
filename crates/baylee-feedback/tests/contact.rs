@@ -1,8 +1,8 @@
 //! `POST /site/contact` and the web UI's routes for the messages it keeps
-//! (`docs/feedback.md` §"The landing page's contact form") against a real
-//! PostgreSQL, over real HTTP: the cross-origin rules, the limits, what is
-//! stored, the allowance per address, the admin's list, status and delete
-//! with their audit, and the retention sweep.
+//! (`docs/feedback/service.md` §"The landing page's contact form") against
+//! a real PostgreSQL, over real HTTP: the cross-origin rules, the limits,
+//! what is stored, the allowance per address, the admin's list, status and
+//! delete with their audit, and the retention sweep.
 //!
 //! Each test runs in a schema of its own, as `direct.rs` and `ui.rs` do;
 //! without `DATABASE_URL` they fail rather than skip.

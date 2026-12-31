@@ -4,7 +4,7 @@
 //! Signed in, a report goes to that gateway with that session, exactly as
 //! before (`POST {gateway}/reports`). Signed in nowhere, a client that
 //! knows a feedback service sends it there itself (`POST
-//! {service}/client/reports`, `docs/feedback.md` §"Straight from a
+//! {service}/client/reports`, `docs/feedback/service.md` §"Straight from a
 //! client"): no session, no account, a random id this device made instead.
 //! Knowing none, it says so and sends nothing anywhere, least of all to a
 //! third party.

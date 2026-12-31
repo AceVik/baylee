@@ -1,5 +1,5 @@
-//! The front door by keys alone (WP1; `KEYBOARD.md` §1.3, §7.2, §8 W1/W2,
-//! §9.5, §9.6): the faces' Tab walks read from their `TabOrder` tables,
+//! The front door by keys alone (`docs/client/front.md`): the faces'
+//! Tab walks read from their `TabOrder` tables,
 //! the bridge between the kit's focus and the lobby's caret, Enter on a
 //! focused control, Esc going back a face.
 

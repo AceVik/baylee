@@ -7,7 +7,7 @@
 //! revealed to everyone. Continuously revealed hands are also public. No private
 //! hand (only counts), no library, no face-down
 //! card's identity, no question, no clock, nothing a choice put in front of
-//! one seat. `docs/protocol.md` §"Spectators".
+//! one seat. `docs/protocol/watching.md` §"Spectators (protocol 26)".
 
 use crate::combat::CombatView;
 use crate::objects::PublicObject;

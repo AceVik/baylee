@@ -175,7 +175,7 @@ fn json_writes_the_finish_in_its_own_words() {
 
 #[test]
 fn the_spec_example_reads() {
-    // `docs/deck-format.md` §"JSON format", with the zone words it names.
+    // `docs/play/deck-format.md` §"JSON", with the zone words it names.
     let text = r#"{"version":1,"name":"Bolt","format":"constructed","cards":[
         {"zone":"main","count":4,"scryfall_id":null,"set":null,"collector_number":null,"name":"Lightning Bolt","lang":null,"finish":null},
         {"zone":"side","count":1,"name":"Karakas","set":"EMA","collector_number":"240","lang":"de","finish":"foil"},

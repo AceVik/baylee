@@ -323,8 +323,8 @@ OfferADraw = Offer a draw
 # Concede
 Concede = Concede
 
-# A lobby row's button: watch a running table (`docs/protocol.md`
-# §"Spectators").
+# A lobby row's button: watch a running table
+# (`docs/protocol/watching.md` §"Spectators (protocol 26)").
 Watch = Watch
 
 # The game menu's way out for a spectator.

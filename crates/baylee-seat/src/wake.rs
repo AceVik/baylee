@@ -8,7 +8,7 @@
 //!
 //! # The rail
 //!
-//! [`MIND_STOPS`], the rail of the design (`docs/llm-protocol.md`
+//! [`MIND_STOPS`], the rail of the design (`docs/protocol/llm-protocol.md`
 //! §"Stops"): on its own turn the seat is woken in both main phases; on the
 //! other side's turn once their attackers are declared and at their end
 //! step; and on either side once blockers are declared, in a combat it has
@@ -60,7 +60,8 @@
 //!   opposing spell or ability as `react` says, and nothing else: never a
 //!   question, a declaration with something to declare, a payment owed, a
 //!   cleanup window or a hard stop. It ends at its boundary, at any wake,
-//!   and at the mind's next answer without it (`docs/llm-protocol.md` §"Plans");
+//!   and at the mind's next answer without it (`docs/protocol/llm-protocol.md`
+//!   §"Plans");
 //! - while the seat's own payment is under way, nothing is answered for it:
 //!   the next priority round with mana in the pool (passing would throw the
 //!   mana away) and whatever the activation asks on the way (which colour a

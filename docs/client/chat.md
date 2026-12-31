@@ -26,13 +26,13 @@ cannot be opened stands as one, with its sender and the reason, and is tried
 again when keys come, also after a restart. Nothing that waits goes to somebody
 the player has blocked since: it fails, with the reason. What was begun in a tab
 stays with it when it is closed. A question about somebody's new key stands under the line that waits for
-it (`central-chat-sync.md` §"The rule of trust"). What keeps the chat from
-working at all (`social/standing.rs`: the session ended, no display name, terms,
-an update, no connection, the archive, the table's server) appears in a strip
-over the list. When Central cannot be reached, the chat and contacts buttons carry a muted sign with the reason. A
-passing notice marks each loss and recovery. Pressing a button while
-chat is still starting asks for another attempt.
-The log names each step and refusal, never a name, an id or a
+it (`docs/accounts/central-chat-sync.md` §"The rule of trust"). What keeps the
+chat from working at all (`social/standing.rs`: the session ended, no display
+name, terms, an update, no connection, the archive, the table's server) appears
+in a strip over the list. When Central cannot be reached, the chat and contacts
+buttons carry a muted sign with the reason. A passing notice marks each loss and
+recovery. Pressing a button while chat is still starting asks for another
+attempt. The log names each step and refusal, never a name, an id or a
 word of a message.
 
 **Check chat** (Chat & privacy; `machine/check.rs`, `sheet/check.rs`) goes
@@ -63,7 +63,7 @@ recipient even if the contact disappears.
   own page Central keeps the history for the account, sealed. Normal
   startup never reads the OS keychain, and `BAYLEE_KEY_STORE=off` does not
   enable a plaintext chat fallback. The desktop migration removes old key
-  sources without reading them. See [password-vault.md](../password-vault.md) for the key
+  sources without reading them. See [docs/accounts/password-vault.md](../accounts/password-vault.md) for the key
   hierarchy, password changes/reset recovery, and migration. The sealed state
   file is written 2 s after its last change.
 
@@ -168,7 +168,7 @@ recipient even if the contact disappears.
   however many they are; past 1000 conversations the oldest tables' are on
   this device alone, and the list says so. A deleted one goes from the
   account's archive and the player's other devices as well
-  (`central-chat-sync.md`).
+  (`docs/accounts/central-chat-sync.md`).
 - **Per-tab filters** (`⚙`) ride in `Preferences.chat` (`ChatPrefs.tabs`), so
   they follow the account. A person's or a group's tab always shows its own
   lines: its filter only says whether notices and times are drawn, and no

@@ -1,6 +1,7 @@
 //! What a table's frames come to on the wire, per seat and per message kind,
 //! and what the same views would come to as patches
-//! (`docs/proposals/view-patches.md`, `docs/perf-baseline.md`).
+//! (`docs/history/2026-12-30-proposals/view-patches.md`,
+//! `docs/dev/perf-baseline.md`).
 //!
 //! Everything here reads frames as a socket receives them: a seat's view is the
 //! `StateDelta` it was sent, decoded, and not what a session could have told it.

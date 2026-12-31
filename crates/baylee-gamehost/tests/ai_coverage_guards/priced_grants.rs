@@ -93,7 +93,7 @@ fn no_granted_mana_ability_charges_more_than_the_tap() {
     // beside the tap), Minimus Containment and Vraska, Betrayal's Sting (the
     // Treasure's price) on real boards.
     // None of these grants can be planned by the AI today;
-    // docs/ai-coverage-todo.md records the price-aware planning debt.
+    // docs/ai/ai-coverage-todo.md records the price-aware planning debt.
     // Sort names so this is membership, independent of generated index order.
     // Keep exact equality: additions and removals must both be reviewed.
     priced.sort_unstable();

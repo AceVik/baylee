@@ -1,5 +1,6 @@
 //! `apply(old, diff(old, new)) == new` over recorded games, for every seat, on
-//! the frames a socket at that seat is sent (`docs/proposals/view-patches.md`).
+//! the frames a socket at that seat is sent
+//! (`docs/history/2026-12-30-proposals/view-patches.md`).
 //!
 //! `baylee-view` proves the same over views it generates; this is the proof on
 //! views a game made, and on what a patch may carry: nothing that is not in the

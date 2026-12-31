@@ -187,7 +187,7 @@ in `vista/loops/plane.rs` for the exact track check.
    [recipe](../../art/baylee/README.md)), whose names end in `.browser.webp`: the
    browser decodes those itself, outside the client's memory.
 
-See [client playback](../client.md#animated-event-sleeves-and-playmats)
+See [client playback](../client/media.md#animated-event-sleeves-and-playmats)
 for platform limits. Mobile and browser clients currently display the
 poster for private animated artwork. A browser follows the same three steps. It
 plays the movies its page was published with (`assets/loops`, laid out by
@@ -432,9 +432,9 @@ cargo tools site film target/site-film/hero/take --name hero --crop 1792x1050+0+
   loop's last picture compares with its first. `--cut N` ends the loop with a
   hard cut where the two pictures are most alike. `--fade N` dissolves, and
   only where no card is in the picture or none of them changes: no frame may
-  show a card dimmed, tinted or half transparent ([legal](../legal.md) §3).
-  `--skip` leaves single slots out, such as one in which a card stands half
-  outside the picture: look at every frame of a take, not at a sheet of
+  show a card dimmed, tinted or half transparent ([legal](../legal/images.md)
+  §3). `--skip` leaves single slots out, such as one in which a card stands
+  half outside the picture: look at every frame of a take, not at a sheet of
   twelve. `site join` puts two takes one after the other.
 - **The film set.** `/shell {"filming":"true"}` takes the tools out of the
   table's picture (the arrangement's pill, the report button, the hand's

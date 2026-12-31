@@ -162,9 +162,10 @@ interface Piece {
 
 /**
  * `text` as written, with each `[Card]` and `[@Player]` the client
- * resolved (`refs`, `docs/feedback.md` §"References in the text") drawn as
- * a chip in its place. A reference whose range does not say exactly what
- * the text says there is left as text: the text is what the player wrote.
+ * resolved (`refs`, `docs/feedback/moderation.md` §"References in the
+ * text") drawn as a chip in its place. A reference whose range does not
+ * say exactly what the text says there is left as text: the text is what
+ * the player wrote.
  */
 export function RefText({ text, refs, lang }: { text: string; refs: Refs | null; lang: Lang }) {
   if (refs === null) return <>{text}</>;

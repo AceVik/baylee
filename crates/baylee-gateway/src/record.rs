@@ -210,7 +210,8 @@ impl Store for Database {
 /// A write that fails is tried again, waiting [`RETRY_FIRST`] and doubling
 /// to [`RETRY_MAX`], for up to [`RETRY_FOR`]: a database that restarts is
 /// back within seconds, and a game resumed after a restart is only as whole
-/// as its stored record (`docs/proposals/games-survive-restarts.md`). Every
+/// as its stored record
+/// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`). Every
 /// write is idempotent (`baylee_db::records`), so a write that went through
 /// but whose answer was lost is not written twice. Only past that time does
 /// the writer stop, as it did at the first failure before.
@@ -470,10 +471,11 @@ pub(crate) const FLUSH_ON_STOP: std::time::Duration = std::time::Duration::from_
 /// (`FlushRecord`, #323), and this waits until each answer is stored, for
 /// `within` at most: what a gateway that is told to stop does before it
 /// stops, so that a game resumed after the restart misses nothing
-/// (`docs/proposals/games-survive-restarts.md`). Not asked: a Tower engine,
-/// which keeps its record with the Tower's authority and ends its duel on
-/// any other frame, and a ranked duel's protected engines, which move only
-/// by their certified journal. How many games answered in time.
+/// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`). Not
+/// asked: a Tower engine, which keeps its record with the Tower's authority
+/// and ends its duel on any other frame, and a ranked duel's protected
+/// engines, which move only by their certified journal. How many games
+/// answered in time.
 pub(crate) async fn flush_all(state: &crate::Shared, within: std::time::Duration) -> usize {
     let engines: Vec<(String, crate::lobby::EngineLink)> = {
         let lobby = state.lobby.lock();

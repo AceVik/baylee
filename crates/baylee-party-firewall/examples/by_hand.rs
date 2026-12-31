@@ -1,4 +1,5 @@
-//! The firewall step by hand, for `docs/lan-party.md` §"To try on Windows".
+//! The firewall step by hand, for `docs/play/lan-party.md` §"To try on
+//! Windows".
 //!
 //! `by_hand rule | lines | allow | forget [<program>]`. `lines` prints what Windows
 //! keeps about our port and the program, which is this one unless another is named.

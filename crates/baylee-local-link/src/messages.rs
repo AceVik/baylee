@@ -38,10 +38,12 @@ pub enum HostMessage {
     /// to every other seat, a release engine to none
     /// (`docs/protocol/seats.md` §"An AI seat's reasoning").
     AiLog(#[serde(with = "encoded_ai_log")] baylee_protocol::v1::AiLog),
-    /// How many watch this table (`docs/protocol.md` §"Spectators").
+    /// How many watch this table (`docs/protocol/watching.md`
+    /// §"Spectators (protocol 26)").
     Spectators(u32),
-    /// An admin ended the game (`docs/protocol.md` §"Acting on a game"),
-    /// and why: nobody won or lost. The last thing the table says.
+    /// An admin ended the game (`docs/protocol/administration.md`
+    /// §"Acting on a game"), and why: nobody won or lost. The last thing
+    /// the table says.
     Closed(String),
     /// A local engine was interrupted for a technical reason. No game result
     /// is inferred; the renderer supplies its own localized explanation.

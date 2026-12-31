@@ -1,6 +1,6 @@
 //! L4's firing part and L5, read from the engine's test hooks
-//! (`docs/verification-hooks.md`, which is normative for everything read
-//! here).
+//! (`docs/cards/verification-hooks.md`, which is normative for
+//! everything read here).
 //!
 //! - **Firing** (`--ability-log <dir>`): a run of the engine's tests with
 //!   `BAYLEE_ABILITY_LOG=<dir>` writes, per test, every `(card, index, kind)`
@@ -354,7 +354,7 @@ impl Verdict {
 }
 
 /// The test binaries that play cards: the engine's own and the card test crates'
-/// (`docs/cards.md`), built if they are not, each with the tests it holds.
+/// (`docs/cards/cards.md`), built if they are not, each with the tests it holds.
 struct TestBinaries {
     /// Each binary and the package directory cargo runs it in.
     binaries: Vec<(PathBuf, PathBuf)>,

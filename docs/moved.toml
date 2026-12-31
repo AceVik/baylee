@@ -12,34 +12,28 @@ to = [
     "docs/history/2026-09-card-batches.md",
     "docs/history/2026-08-card-batches.md",
 ]
-later = true
 
 [[moved]]
 from = "tools/trainer/HANDOVER.md"
 to = "docs/history/2026-09-30-trainer-handover.md"
-later = true
 
 [[moved]]
 from = "docs/observed-faults.md"
 section = "54"
 to = "docs/history/2026-12-30-observed-faults.md"
 heading = "54. Printed symbols were drawn as the letters they are written with — FIXED"
-later = true
 
 [[moved]]
 from = "docs/proposals/account-e2e-sync.md"
 to = "docs/history/2026-12-30-proposals/account-e2e-sync.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/adventure-life.md"
 to = "docs/history/2026-12-30-proposals/adventure-life.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/ai-players.md"
 to = "docs/history/2026-12-30-proposals/ai-players.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/baylee-ai-thinking.md"
@@ -49,117 +43,94 @@ later = true
 [[moved]]
 from = "docs/proposals/browser-sign-in.md"
 to = "docs/history/2026-12-30-proposals/browser-sign-in.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/central-session-tokens.md"
 to = "docs/history/2026-12-30-proposals/central-session-tokens.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/client-mcp.md"
 to = "docs/history/2026-12-30-proposals/client-mcp.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/client-quality-20261212.md"
 to = "docs/history/2026-12-30-proposals/client-quality-20261212.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/daily-weekly-challenges.md"
 to = "docs/history/2026-12-30-proposals/daily-weekly-challenges.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/deep-links.md"
 to = "docs/history/2026-12-30-proposals/deep-links.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/design.md"
 to = "docs/history/2026-12-30-proposals/design.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/game-log-design.md"
 to = "docs/history/2026-12-30-proposals/game-log-design.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/games-survive-restarts.md"
 to = "docs/history/2026-12-30-proposals/games-survive-restarts.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/hosted-mcp.md"
 to = "docs/history/2026-12-30-proposals/hosted-mcp.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/house-ai-strength.md"
 to = "docs/history/2026-12-30-proposals/house-ai-strength.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/legal-open-beta.md"
 to = "docs/history/2026-12-30-proposals/legal-open-beta.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/lobby-and-tower.md"
 to = "docs/history/2026-12-30-proposals/lobby-and-tower.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/lookahead-design.md"
 to = "docs/history/2026-12-30-proposals/lookahead-design.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/query-spec.md"
 to = "docs/history/2026-12-30-proposals/query-spec.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/ranked-replication.md"
 to = "docs/history/2026-12-30-proposals/ranked-replication.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/redesign-proposal.md"
 to = "docs/history/2026-12-30-proposals/redesign-proposal.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/tower-echoes-preparation.md"
 to = "docs/history/2026-12-30-proposals/tower-echoes-preparation.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/tower-echoes-readiness.md"
 to = "docs/history/2026-12-30-proposals/tower-echoes-readiness.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/tower-echoes-v2.md"
 to = "docs/history/2026-12-30-proposals/tower-echoes-v2.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/tower-echoes.md"
 to = "docs/history/2026-12-30-proposals/tower-echoes.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/tower-polish-20261116.md"
 to = "docs/history/2026-12-30-proposals/tower-polish-20261116.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/tower-run-redesign.md"
 to = "docs/history/2026-12-30-proposals/tower-run-redesign.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/trained-ai-v4.md"
@@ -169,17 +140,14 @@ later = true
 [[moved]]
 from = "docs/proposals/trained-ai-v5-refactor-training.md"
 to = "docs/history/2026-12-30-proposals/trained-ai-v5-refactor-training.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/trained-ai-v6-plan.md"
 to = "docs/history/2026-12-30-proposals/trained-ai-v6-plan.md"
-later = true
 
 [[moved]]
 from = "docs/proposals/view-patches.md"
 to = "docs/history/2026-12-30-proposals/view-patches.md"
-later = true
 
 # Keep section names in code usable while the split is merged.
 [[moved]]
@@ -187,2020 +155,1705 @@ from = "docs/feedback.md"
 section = "The Impressum: /site/impressum"
 to = "docs/feedback/service.md"
 heading = "The Impressum"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "The gateway: POST /reports"
 to = "docs/feedback/gateway.md"
 heading = "The gateway"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "The gateway"
 to = "docs/feedback/gateway.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "A local game's record"
 to = "docs/feedback/gateway.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "To Baylee Central instead"
 to = "docs/feedback/gateway.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "The one-time copy to Central"
 to = "docs/feedback/gateway.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "Intake"
 to = "docs/feedback/service.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "Offline now"
 to = "docs/feedback/service.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "Straight from a client"
 to = "docs/feedback/service.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "The Impressum"
 to = "docs/feedback/service.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "The landing page's contact form"
 to = "docs/feedback/service.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "What is kept"
 to = "docs/feedback/service.md"
 heading = "What is kept, and where"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "Hosted models"
 to = "docs/feedback/moderation.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "Reading"
 to = "docs/feedback/moderation.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "References in the text"
 to = "docs/feedback/moderation.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "Signing in and sessions"
 to = "docs/feedback/moderation.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "The admin console"
 to = "docs/feedback/moderation.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "The web UI"
 to = "docs/feedback/moderation.md"
-later = true
 
 [[moved]]
 from = "docs/feedback.md"
 section = "Triage"
 to = "docs/feedback/moderation.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A question about a card is a sheet"
 to = "docs/client/abilities.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "One renderer, two models"
 to = "docs/client/abilities.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The pool, and the land that always tapped for the wrong thing"
 to = "docs/client/abilities.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The arrangements (DESIGN-v8)"
 to = "docs/client/arrangements.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The assistant"
 to = "docs/client/assistant.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Every seat's bar"
 to = "docs/client/bar.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Where a bar is measured from"
 to = "docs/client/bar.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The bar's hinge says which turn and what the game is"
 to = "docs/client/bar.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "In the browser"
 to = "docs/client/browser.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Serving it at /play/"
 to = "docs/client/browser.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Baylee's own page"
 to = "docs/client/browser.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Playing it in a browser"
 to = "docs/client/browser.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The card surface"
 to = "docs/client/card.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The print fills the card"
 to = "docs/client/card.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Printing identity and animated finishes (September 2026)"
 heading = "Printing identity and animated finishes"
 to = "docs/client/card.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Which way to cast it is asked before anything is tapped"
 to = "docs/client/casting.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Friends and chat (beta.8)"
 heading = "Friends and chat"
 to = "docs/client/chat.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The Tower item overlay, and its levels"
 to = "docs/client/choices.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A choice you answer by picking, not by clicking the table"
 to = "docs/client/choices.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The clock a player is on"
 to = "docs/client/clock.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Combat and table panels (September 2026)"
 heading = "Combat and table panels"
 to = "docs/client/combat.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The contact status"
 to = "docs/client/contacts.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Inviting friends"
 to = "docs/client/contacts.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Playing another player's turn (CR 724)"
 heading = "Playing another player's turn"
 to = "docs/client/control.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Images and memory"
 to = "docs/client/copies.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The deck builder"
 to = "docs/client/decks.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Dice and coins on the table"
 to = "docs/client/dice.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Importing a deck: read, review, take"
 to = "docs/client/editor.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Taking a filter string apart"
 to = "docs/client/filter.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Opening it writes nothing back"
 to = "docs/client/filter.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "One caret, and the buttons carry the meanings"
 to = "docs/client/filter.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A row is drawn by what it holds"
 to = "docs/client/filter.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A choice row"
 to = "docs/client/filter.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "One drawing, two registers"
 to = "docs/client/filter.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The free table"
 to = "docs/client/free.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The front door stands in a scene"
 to = "docs/client/front.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The front door's faces, on the kit (WP1)"
 heading = "The front door's faces, on the kit"
 to = "docs/client/front.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Driving the client without its window"
 to = "docs/client/harness.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Editing a shader without stopping the game"
 to = "docs/client/harness.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Hosts"
 to = "docs/client/hosts.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "When the socket goes away"
 to = "docs/client/hosts.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The shelf's strips, its icons and its menu"
 to = "docs/client/ledge.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Dock extension and discard feedback (September 2026)"
 heading = "Dock extension and discard feedback"
 to = "docs/client/ledge.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The air over the table"
 to = "docs/client/light.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Reading the board"
 to = "docs/history/2026-12-31-weather.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The grade, and why it cannot dim the felt"
 to = "docs/history/2026-12-31-weather.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "One surface, under everything a card casts"
 to = "docs/history/2026-12-31-weather.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The lift ladder is the draw order, which it had never been"
 heading = "Which surface covers another"
 to = "docs/client/light.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A veil and a mark are priced differently"
 to = "docs/history/2026-12-31-weather.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The setting"
 to = "docs/history/2026-12-31-weather.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Links from the website"
 to = "docs/client/links.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Signing in from the website"
 to = "docs/client/links.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Taking up an invite from a link"
 to = "docs/client/links.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The lobby"
 to = "docs/client/lobby.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A language model in a chair"
 to = "docs/client/lobby.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The booster draft"
 to = "docs/client/lobby.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Stable table discovery (18.10.2026)"
 heading = "Stable table discovery"
 to = "docs/client/lobby.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The game log (#262)"
 heading = "The game log"
 to = "docs/client/log.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Wider, grouped, and saying what was chosen (beta.8)"
 heading = "Wider, grouped, and saying what was chosen"
 to = "docs/client/log.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Cards played from outside the game (23.12.2026)"
 heading = "Cards played from outside the game"
 to = "docs/client/log.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A choice for the hand whose rest goes to the graveyard (23.12.2026)"
 heading = "A choice for the hand whose rest goes to the graveyard"
 to = "docs/client/log.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Tapping lands for a spell"
 to = "docs/client/mana.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "An offer has to be one the engine will accept"
 to = "docs/client/mana.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A card in a pile is reached for too (#242)"
 heading = "A card in a pile is reached for too"
 to = "docs/client/mana.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Activated abilities can make their mana first"
 to = "docs/client/mana.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Animated event sleeves and playmats"
 to = "docs/client/media.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Motion"
 to = "docs/client/motion.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Where a card came from, and where it went"
 to = "docs/client/motion.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Notices"
 to = "docs/client/notices.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A wait is not a veil"
 to = "docs/client/notices.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Everyone decides their opening hand at once (#257)"
 heading = "Everyone decides their opening hand at once"
 to = "docs/client/opening.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The table opens for everyone at once (#256)"
 heading = "The table opens for everyone at once"
 to = "docs/client/opening.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Prepared startup and table entrances (26.09.2026)"
 heading = "Prepared startup and table entrances"
 to = "docs/client/opening.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A cast paid for while it is cast (LegalActions::payable, 08.10.2026)"
 heading = "A cast paid for while it is cast"
 to = "docs/client/payment.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Paying a window: staged, then sent whole (PayWindow, 13.10.2026)"
 heading = "Paying a window: staged, then sent whole"
 to = "docs/client/payment.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "One payment draft: correct the taps, then Pay (09.12.2026)"
 heading = "One payment draft: correct the taps, then Pay"
 to = "docs/client/payment.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Colour or 2 life (22.12.2026)"
 heading = "Colour or 2 life"
 to = "docs/client/payment.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The mana stream: how the player paid, for the Mana-AI (#574, 09.12.2026)"
 heading = "The mana stream: how the player paid, for the Mana-AI"
 to = "docs/client/payment.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "On a phone"
 to = "docs/client/phone.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Grouping and the token summary"
 to = "docs/client/piles.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The players' strip, and the bar's right end (#264)"
 heading = "The players' strip, and the bar's right end"
 to = "docs/client/players.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Two lines, and a plate at the mat's end (08.10.2026)"
 heading = "Two lines, and a plate at the mat's end"
 to = "docs/client/players.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Before the pointer speaks, the table has to be pickable"
 to = "docs/client/pointer.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The overlay lines up with itself"
 to = "docs/client/pointer.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "What takes a pointer's hit"
 to = "docs/client/pointer.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "One press of the finger is one click"
 to = "docs/client/pointer.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The pointer only speaks when it moves"
 to = "docs/client/pointer.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The question's sheet, and its fold (08.10.2026)"
 heading = "The question's sheet, and its fold"
 to = "docs/client/questions.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The Ring (CR 701.54, 23.12.2026)"
 heading = "The Ring"
 to = "docs/client/questions.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Dungeons (CR 309, 701.49, 23.12.2026)"
 heading = "Dungeons"
 to = "docs/client/questions.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A copy's new targets, one at a time (report 10, 13.10.2026)"
 heading = "A copy's new targets, one at a time"
 to = "docs/client/questions.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The creature type (08.10.2026)"
 heading = "The creature type"
 to = "docs/client/questions.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Recording real render frames"
 to = "docs/client/recording.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Replays"
 to = "docs/client/replay.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Reporting a problem (#309, #310)"
 heading = "Reporting a problem"
 to = "docs/client/report.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The report as one sheet (WP5)"
 heading = "The report as one sheet"
 to = "docs/client/report.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The report sheet on the kit, and its references (window B)"
 heading = "The report sheet on the kit, and its references"
 to = "docs/client/report.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Restarting into an update"
 to = "docs/client/restart.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The end of a game"
 to = "docs/client/result.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The verdict says who, the line under it says how"
 to = "docs/client/result.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Under both, why each seat went out (#83)"
 heading = "Under both, why each seat went out"
 to = "docs/client/result.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Two plugins, one composition"
 to = "docs/client/result.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "It settles on the veil's own number"
 to = "docs/client/result.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The bar stops whole"
 to = "docs/client/result.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Another seat's reveal is held up"
 to = "docs/client/reveals.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Who is answering for a chair"
 to = "docs/client/roles.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "What the shader actually draws"
 to = "docs/client/roles.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Dedicated waiting room (2026-09-26)"
 heading = "Dedicated waiting room"
 to = "docs/client/room.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Room card editor and full-width lobby (2026-09-26)"
 heading = "Room card editor and full-width lobby"
 to = "docs/client/room.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Compact gameplay annotations and offline lobby"
 to = "docs/client/room.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Compact room preparation (2026-10-02)"
 heading = "Compact room preparation"
 to = "docs/client/room.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A row stands in sections"
 to = "docs/client/rows.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A card lies under its host"
 to = "docs/client/rows.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A row that does not fit scrolls"
 to = "docs/client/rows.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Reading the battlefield and choosing objects"
 to = "docs/client/rows.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "One search, three lists"
 to = "docs/client/search.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Naming a card"
 to = "docs/client/search.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "What the search box understands"
 to = "docs/client/search.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Rarity, set and format"
 to = "docs/client/search.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Ban lists"
 to = "docs/client/search.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The ban lists' page"
 to = "docs/client/search.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Eight seats"
 to = "docs/client/seats.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Which ability is on the stack (and how a client names it)"
 heading = "Which ability is on the stack"
 to = "docs/client/sentences.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Token abilities after their source disappears"
 to = "docs/client/sentences.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Settings, and what belongs to whom"
 to = "docs/client/settings.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The settings screen's ten sections (WP5)"
 heading = "The settings screen's ten sections"
 to = "docs/client/settings.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The account page"
 to = "docs/client/settings.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The shell's own keys"
 to = "docs/client/shell.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "One glass for every container"
 to = "docs/client/shell.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The shell's header and strips"
 to = "docs/client/shell.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Minimum desktop layout canvas"
 to = "docs/client/shell.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The sky behind the table"
 to = "docs/client/sky.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The sounds are decided before anything can play them"
 to = "docs/client/sound.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Shared recordings for short effects"
 to = "docs/client/sound.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "One event, one cue"
 to = "docs/client/sound.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A cue is a flank, and it can be taken back"
 to = "docs/client/sound.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "What /state says"
 to = "docs/client/sound.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "One soundtrack follows the player"
 to = "docs/client/sound.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The stack panel draws it"
 to = "docs/client/stack.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "And the hover writes it out in full"
 to = "docs/client/stack.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "What the client can be started with"
 to = "docs/client/start.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Where a packaged desktop build finds its fonts"
 to = "docs/client/start.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Verification"
 to = "docs/client/start.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The twelve tiles stand in five phases"
 to = "docs/client/steps.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The turn goes round at a pace a person can follow (30.10.2026)"
 heading = "The turn goes round at a pace a person can follow"
 to = "docs/client/steps.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Table presentation (17 September 2026)"
 heading = "Table presentation"
 to = "docs/client/table.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The table itself"
 to = "docs/client/table.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "September 2026 material direction"
 heading = "Materials and light"
 to = "docs/client/table.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The centre inlay"
 to = "docs/client/table.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Two costs every generated surface pays"
 to = "docs/client/table.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The text face"
 to = "docs/client/text-face.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The order of a player's own triggers"
 to = "docs/client/triggers.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Answering a run of equal triggers"
 to = "docs/client/triggers.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "What the client remembers"
 to = "docs/client/triggers.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "What a search found before stands first"
 to = "docs/client/triggers.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Ordering triggers"
 to = "docs/client/triggers.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Two families"
 to = "docs/client/type.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The prompt slip is a sheet, and a sheet is a child"
 to = "docs/client/type.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Updating"
 to = "docs/client/update.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The wire view"
 to = "docs/client/view.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "2.5D"
 to = "docs/client/view.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "Embedding (the open-world plan)"
 heading = "Embedding"
 to = "docs/client/view.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "A card's own name is translated in one place"
 to = "docs/client/words.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "And the type line under it, which stayed English"
 to = "docs/client/words.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "While a question waits"
 to = "docs/client/zones.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The zone dialog"
 to = "docs/client/zones.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The frame"
 to = "docs/client/zones.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The list"
 to = "docs/client/zones.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The statistics"
 to = "docs/client/zones.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "The assistant beside the list"
 to = "docs/client/zones.md"
-later = true
 
 [[moved]]
 from = "docs/client.md"
 section = "What it is drawn from"
 to = "docs/client/zones.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "Accounts and decks"
 to = "docs/client-lobby/accounts.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "The choice of the gateway"
 to = "docs/client-lobby/accounts.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "Names, decks and what stays out"
 to = "docs/client-lobby/admin.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "What the administration says to players"
 to = "docs/client-lobby/admin.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "Tower Echoes run client"
 to = "docs/client-lobby/challenges.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "Global Daily and Weekly challenges"
 to = "docs/client-lobby/challenges.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "The signed-in home"
 to = "docs/client-lobby/collection.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "Personal gifts"
 to = "docs/client-lobby/events.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "LAN party"
 to = "docs/client-lobby/play.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "Player profiles and ranked portrait frames"
 to = "docs/client-lobby/profile.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "The profile as a book"
 to = "docs/client-lobby/profile.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "AI players"
 to = "docs/client-lobby/ranked.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "Teams"
 to = "docs/client-lobby/teams.md"
-later = true
 
 [[moved]]
 from = "docs/client-lobby.md"
 section = "Several decks for an AI"
 to = "docs/client-lobby/teams.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "What is installed, and where"
 to = "docs/mobile/android.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "Android"
 to = "docs/mobile/android.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "dev-control over the cable"
 to = "docs/mobile/android.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "Wireless debugging"
 to = "docs/mobile/android.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "A private iOS build"
 to = "docs/mobile/apple.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "iOS simulator"
 to = "docs/mobile/apple.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "The browser, as the fallback"
 to = "docs/mobile/apple.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "A test version, and saying so"
 to = "docs/mobile/package.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "Updates on Android"
 to = "docs/mobile/package.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "When memory is short"
 to = "docs/mobile/session.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "Links and files"
 to = "docs/mobile/session.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "Login and lobby motion"
 to = "docs/mobile/session.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "The table on a phone"
 to = "docs/mobile/touch.md"
-later = true
 
 [[moved]]
 from = "docs/mobile.md"
 section = "Android landscape layout and typing"
 to = "docs/mobile/touch.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "Mouse"
 to = "docs/keyboard-map/mouse.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "Inspecting the table without playing a card"
 to = "docs/keyboard-map/mouse.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "The end screen"
 to = "docs/keyboard-map/mouse.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "A replay"
 to = "docs/keyboard-map/mouse.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "Arming"
 to = "docs/keyboard-map/spells.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "The ability sheet"
 to = "docs/keyboard-map/spells.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "The cast chooser"
 to = "docs/keyboard-map/spells.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "Combat"
 to = "docs/keyboard-map/turn.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "Automation"
 to = "docs/keyboard-map/turn.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "The shelf's two switches: \"never ask me\" for priority alone"
 heading = "The shelf's two switches"
 to = "docs/keyboard-map/turn.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "The zone dialog"
 to = "docs/keyboard-map/zones.md"
-later = true
 
 [[moved]]
 from = "docs/keyboard-map.md"
 section = "The sheet a question opened"
 to = "docs/keyboard-map/zones.md"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "A player leaving the game (CR 800.4)"
 to = "docs/engine-internals/players.md"
 heading = "A player leaving the game (CR 800.4)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "A split card is both of its halves"
 to = "docs/engine-internals/casting.md"
 heading = "A split card is both of its halves"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "An upkeep payment is a triggered ability on the stack"
 to = "docs/engine-internals/triggers.md"
 heading = "An upkeep payment is a triggered ability on the stack (CR 702.30a, CR 603.7)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "Bands, and who divides combat damage"
 to = "docs/engine-internals/combat.md"
 heading = "Bands, and who divides combat damage (CR 702.22)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "For each permanent, its controller"
 to = "docs/engine-internals/resolution.md"
 heading = "For each permanent, its controller (CR 608.2h, 101.4)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "Forking a simulation (training and evaluation)"
 to = "docs/engine-internals/simulation.md"
 heading = "Forking a simulation (training and evaluation)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "Forking a simulation"
 to = "docs/engine-internals/simulation.md"
 heading = "Forking a simulation (training and evaluation)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "Phasing: the battlefield the rules see (CR 702.26b)"
 to = "docs/engine-internals/layers.md"
 heading = "Phasing: the battlefield the rules see (CR 702.26b)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "Prevention shields"
 to = "docs/engine-internals/damage.md"
 heading = "Prevention shields"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "Redirection"
 to = "docs/engine-internals/damage.md"
 heading = "Redirection"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "The cleanup step checks once, and may give priority (CR 514.3a)"
 to = "docs/engine-internals/triggers.md"
 heading = "The cleanup step checks once, and may give priority (CR 514.3a)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "The count boundary"
 to = "docs/history/2026-11-12-engine-records.md"
 heading = "The count boundary (445a4e276)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "The offer boundary"
 to = "docs/history/2026-11-12-engine-records.md"
 heading = "The offer boundary (e1d85f5d0)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "The protocol-44 boundary"
 to = "docs/history/2026-11-12-engine-records.md"
 heading = "The protocol-44 boundary"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "The question boundary"
 to = "docs/history/2026-11-12-engine-records.md"
 heading = "The question boundary (c55a8c6eb, a5eb549ca)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "The reference object"
 to = "docs/engine-internals/events.md"
 heading = "The reference object (RuleContext::reference)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "The replay contract"
 to = "docs/engine-internals/determinism.md"
 heading = "The replay contract"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "What combat and damage leave behind (wave 2)"
 to = "docs/engine-internals/events.md"
 heading = "What combat and damage leave behind (wave 2)"
-later = true
 
 [[moved]]
 from = "docs/engine-internals.md"
 section = "Can this seat make mana?"
 to = "docs/engine-internals/payments.md"
 heading = "\"Can this seat make mana?\" is asked of the window's list"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A Room's doors (view 42)"
 to = "docs/protocol/view-notes.md"
 heading = "A Room's doors (view 42)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A builder session is one entry"
 to = "docs/protocol/lobby.md"
 heading = "A builder session is one entry"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A clock-shaped field must not reach a rules decision"
 to = "docs/protocol/clocks.md"
 heading = "A clock-shaped field must not reach a rules decision"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A fallback profile"
 to = "docs/protocol/seats.md"
 heading = "A fallback profile"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A host's chair for a seat bridge"
 to = "docs/protocol/chairs.md"
 heading = "A host's chair for a seat bridge"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A mixed table"
 to = "docs/protocol/rooms.md"
 heading = "A mixed table"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A name is not a claim: Alice#af03"
 to = "docs/protocol/accounts.md"
 heading = "Display names and handles"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A person's own ranked games"
 to = "docs/protocol/replays.md"
 heading = "A person's own ranked games"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A suspend still to be paid for, a division on the stack, a log line's step (protocol 44)"
 to = "docs/protocol/payments.md"
 heading = "A suspend still to be paid for, a division on the stack, a log line's step (protocol 44)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A table an administrator closed"
 to = "docs/protocol/administration.md"
 heading = "A table an administrator closed"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A teammate's hand (view version 34, #265)"
 to = "docs/protocol/watching.md"
 heading = "A teammate's hand (view version 34)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "A teammate's hand"
 to = "docs/protocol/watching.md"
 heading = "A teammate's hand (view version 34)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "AI views and private scouting"
 to = "docs/protocol/seats.md"
 heading = "AI views and private scouting"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Accounts are Baylee Central's (the cutover)"
 to = "docs/protocol/accounts.md"
 heading = "Accounts are Baylee Central's"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Acting on a game (beta.8)"
 to = "docs/protocol/administration.md"
 heading = "Acting on a game"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Acting on a game"
 to = "docs/protocol/administration.md"
 heading = "Acting on a game"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Acting on an account (beta.8)"
 to = "docs/protocol/administration.md"
 heading = "Acting on an account"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Acting on an account"
 to = "docs/protocol/administration.md"
 heading = "Acting on an account"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Administration from the client"
 to = "docs/protocol/orders.md"
 heading = "Administration from the client"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Adventure relay"
 to = "docs/protocol/adventure.md"
 heading = "Adventure relay"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "An AI seat's reasoning"
 to = "docs/protocol/seats.md"
 heading = "An AI seat's reasoning"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "An update and the ranked matches that run"
 to = "docs/protocol/ranked.md"
 heading = "An update and the ranked matches that run"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Announced spell context for native training"
 to = "docs/protocol/payments.md"
 heading = "Announced spell context for native training"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Archiving a game"
 to = "docs/protocol/replays.md"
 heading = "Archiving a game"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Attacking a planeswalker (view version 3)"
 to = "docs/protocol/decisions.md"
 heading = "Attacking a planeswalker (view version 3)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Ban lists"
 to = "docs/protocol/bans.md"
 heading = "Ban lists"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Blocked cards"
 to = "docs/protocol/orders.md"
 heading = "Blocked cards"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Booster drafts"
 to = "docs/protocol/rooms.md"
 heading = "Booster drafts"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Capabilities, not a dev flag"
 to = "docs/protocol/seats.md"
 heading = "Capabilities, not a dev flag"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Card art (GET /art/…)"
 to = "docs/protocol/catalog.md"
 heading = "Card art (GET /art/…)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Card art"
 to = "docs/protocol/catalog.md"
 heading = "Card art (GET /art/…)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Card text (GET /catalog/text)"
 to = "docs/protocol/catalog.md"
 heading = "Card text (GET /catalog/text)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Card text"
 to = "docs/protocol/catalog.md"
 heading = "Card text (GET /catalog/text)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Casting before the mana is made (LegalActions::payable)"
 to = "docs/protocol/payments.md"
 heading = "Casting before the mana is made (LegalActions::payable)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Checking a deck before the queue"
 to = "docs/protocol/ranked.md"
 heading = "Checking a deck before the queue"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Choosing a card name (view 41)"
 to = "docs/protocol/view-notes.md"
 heading = "Choosing a card name (view 41)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Chosen colour, announced X, flashback and the table's seed (compatible view-90 additions)"
 to = "docs/protocol/view-notes.md"
 heading = "Chosen colour, announced X, flashback and the table's seed (compatible view-90 additions)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Chosen creature type (view 38)"
 to = "docs/protocol/view-notes.md"
 heading = "Chosen creature type (view 38)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Chosen opponent (compatible view-44 addition)"
 to = "docs/protocol/view-notes.md"
 heading = "Chosen opponent (compatible view-44 addition)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Class levels (protocol 65, view 108)"
 to = "docs/protocol/view-notes.md"
 heading = "Class levels (protocol 65, view 108)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Client preferences (/settings)"
 to = "docs/protocol/preferences.md"
 heading = "Client preferences (/settings)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Client preferences"
 to = "docs/protocol/preferences.md"
 heading = "Client preferences (/settings)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Closing a waiting table"
 to = "docs/protocol/administration.md"
 heading = "Closing a waiting table"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Colorless mana pays generic costs first (view 116)"
 to = "docs/protocol/payments.md"
 heading = "Colorless mana pays generic costs first (view 116)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Combat enumerates its own answers"
 to = "docs/protocol/decisions.md"
 heading = "Combat enumerates its own answers"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Commanders (view version 13)"
 to = "docs/protocol/views.md"
 heading = "Commanders (view version 13)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Composed ability origins (compatible addition)"
 to = "docs/protocol/view-notes.md"
 heading = "Composed ability origins (compatible addition)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Configurable waiting rooms (protocol 5)"
 to = "docs/protocol/rooms.md"
 heading = "Configurable waiting rooms (protocol 5)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Conversations and who is in them"
 to = "docs/protocol/social.md"
 heading = "Conversations and who is in them"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Dash (CastModeKind::Dash)"
 to = "docs/protocol/decisions.md"
 heading = "Dash (CastModeKind::Dash)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Deleting an account (#292)"
 to = "docs/protocol/accounts.md"
 heading = "Deleting an account"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Delivering: msg, ack"
 to = "docs/protocol/social.md"
 heading = "Delivering: msg, ack"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Engine control for a protected ranked assignment"
 to = "docs/protocol/ranked.md"
 heading = "Engine control for a protected ranked assignment"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Escape (CastModeKind::Escape)"
 to = "docs/protocol/decisions.md"
 heading = "Escape (CastModeKind::Escape)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Every seat is asked its mulligan at once (view version 32)"
 to = "docs/protocol/clocks.md"
 heading = "Every seat is asked its mulligan at once (view version 32)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Every seat's clock, at every seat (PlayerView::clocks, 08.10.2026)"
 to = "docs/protocol/clocks.md"
 heading = "Every seat's clock, at every seat"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Every seat's clock, at every seat"
 to = "docs/protocol/clocks.md"
 heading = "Every seat's clock, at every seat"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Experience counters (view 118)"
 to = "docs/protocol/view-notes.md"
 heading = "Experience counters (view 118)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Friends and chat (beta.8)"
 to = "docs/protocol/social.md"
 heading = "Friends and chat"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Friends and chat"
 to = "docs/protocol/social.md"
 heading = "Friends and chat"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "From an account to a seat"
 to = "docs/protocol/lobby.md"
 heading = "From an account to a seat"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "GET /replays?offset=0&limit=20&archived=false"
 to = "docs/protocol/replays.md"
 heading = "GET /replays?offset=0&limit=20&archived=false"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Game types"
 to = "docs/protocol/rooms.md"
 heading = "Game types"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Gateway operator MCP"
 to = "docs/protocol/administration.md"
 heading = "Gateway operator MCP"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Gateway-hosted ranked duels"
 to = "docs/protocol/ranked.md"
 heading = "Gateway-hosted ranked duels"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Granted mana (view version 11)"
 to = "docs/protocol/payments.md"
 heading = "Granted mana (view version 11)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
@@ -2214,91 +1867,78 @@ from = "docs/protocol.md"
 section = "Guarded answers on an ordinary seat socket"
 to = "docs/protocol/clocks.md"
 heading = "Guarded answers on an ordinary seat socket"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "HTTP routes (all Authorization: Bearer <session>)"
 to = "docs/protocol/social.md"
 heading = "HTTP routes"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Health"
 to = "docs/protocol/connecting.md"
 heading = "Is it up? (GET /health)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Holding admission during a deploy"
 to = "docs/protocol/hosting.md"
 heading = "Holding admission during a deploy"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Hosted language-model seats (beta.7)"
 to = "docs/protocol/seats.md"
 heading = "Hosted language-model seats"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Hosted language-model seats"
 to = "docs/protocol/seats.md"
 heading = "Hosted language-model seats"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "How busy it is: GET /lobby/stats (WG-0)"
 to = "docs/protocol/lobby.md"
 heading = "How busy it is: GET /lobby/stats"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "How long a seat has left (view version 25)"
 to = "docs/protocol/clocks.md"
 heading = "How long a seat has left (view version 25)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "How long a seat has left"
 to = "docs/protocol/clocks.md"
 heading = "How long a seat has left (view version 25)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "How long an answer is held"
 to = "docs/protocol/catalog.md"
 heading = "How long an answer is held"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Is it up? (GET /health)"
 to = "docs/protocol/connecting.md"
 heading = "Is it up? (GET /health)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Keeping cards during an equalization (protocol 10, view 45)"
 to = "docs/protocol/decisions.md"
 heading = "Keeping cards during an equalization (protocol 10, view 45)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "LAN party (no gateway)"
 to = "docs/protocol/hosting.md"
 heading = "LAN party (no gateway)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
@@ -2312,1246 +1952,1068 @@ from = "docs/protocol.md"
 section = "Leaving, and losing the connection"
 to = "docs/protocol/seat-socket.md"
 heading = "Leaving, and losing the connection"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Linking the gateway to Baylee Central"
 to = "docs/protocol/administration.md"
 heading = "Linking the gateway to Baylee Central"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Madness (view 90)"
 to = "docs/protocol/view-notes.md"
 heading = "Madness (view 90)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Mana costs as notation (protocol 8, view 43)"
 to = "docs/protocol/view-notes.md"
 heading = "Mana costs as notation (protocol 8, view 43)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Mana payments for training (#574)"
 to = "docs/protocol/records.md"
 heading = "Mana payments for training"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Mana payments for training"
 to = "docs/protocol/records.md"
 heading = "Mana payments for training"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Mana spending permissions (compatible view-45 addition)"
 to = "docs/protocol/view-notes.md"
 heading = "Mana spending permissions (compatible view-45 addition)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Modes, targets, phases and the kind of an ability (beta.8)"
 to = "docs/protocol/game-log.md"
 heading = "Modes, targets, phases and the kind of an ability"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Modes, targets, phases and the kind of an ability"
 to = "docs/protocol/game-log.md"
 heading = "Modes, targets, phases and the kind of an ability"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "More of the administration from the client"
 to = "docs/protocol/orders.md"
 heading = "More of the administration from the client"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Mutate and dungeon resolution choices (protocol 35, view 82)"
 to = "docs/protocol/decisions.md"
 heading = "Mutate and dungeon resolution choices (protocol 35, view 82)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Native live Tower transport"
 to = "docs/protocol/tower.md"
 heading = "Native live Tower transport"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Offering a local agent to the host"
 to = "docs/protocol/chairs.md"
 heading = "Offering a local agent to the host"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "On the same machine: the unix socket"
 to = "docs/protocol/hosting.md"
 heading = "On the same machine: the unix socket"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Once a socket is open"
 to = "docs/protocol/connecting.md"
 heading = "Once a socket is open"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Opening a socket: tickets (#294)"
 to = "docs/protocol/connecting.md"
 heading = "Opening a socket: tickets"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Optional spell costs and counter-kind choices (protocol 69, view 112)"
 to = "docs/protocol/view-notes.md"
 heading = "Optional spell costs and counter-kind choices (protocol 69, view 112)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Ordering one: POST /lobby/games/{id}/chairs/{seat}/hosted"
 to = "docs/protocol/seats.md"
 heading = "Ordering one: POST /lobby/games/{id}/chairs/{seat}/hosted"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "POST /replays/{game}/tape"
 to = "docs/protocol/replays.md"
 heading = "POST /replays/{game}/tape"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Paying a window in one action (PlayerAction::PayWindow, protocol 30)"
 to = "docs/protocol/payments.md"
 heading = "Paying a window in one action (PlayerAction::PayWindow, protocol 30)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Paying a window in one action"
 to = "docs/protocol/payments.md"
 heading = "Paying a window in one action (PlayerAction::PayWindow, protocol 30)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Permanents kept from untapping (view 115)"
 to = "docs/protocol/view-notes.md"
 heading = "Permanents kept from untapping (view 115)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Playing as a guest (#269)"
 to = "docs/protocol/accounts.md"
 heading = "Playing as a guest"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Playing as a guest"
 to = "docs/protocol/accounts.md"
 heading = "Playing as a guest"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Playing it again"
 to = "docs/protocol/lobby.md"
 heading = "Playing it again"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Playing the library top for life (view 91)"
 to = "docs/protocol/view-notes.md"
 heading = "Playing the library top for life (view 91)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Pool facts (GET /pool/facts)"
 to = "docs/protocol/catalog.md"
 heading = "Pool facts (GET /pool/facts)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Pool facts"
 to = "docs/protocol/catalog.md"
 heading = "Pool facts (GET /pool/facts)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Presence"
 to = "docs/protocol/social.md"
 heading = "Presence"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Printings (which art the client draws)"
 to = "docs/protocol/catalog.md"
 heading = "Printings (which art the client draws)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Priority holds (view version 9)"
 to = "docs/protocol/preferences.md"
 heading = "Priority holds (view version 9)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Private Tower engine frames (protocol 49)"
 to = "docs/protocol/tower.md"
 heading = "Private Tower engine frames (protocol 49)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Private Tower host API"
 to = "docs/protocol/tower.md"
 heading = "Private Tower host API"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Private hand inspection (protocol 9)"
 to = "docs/protocol/view-notes.md"
 heading = "Private hand inspection (protocol 9)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Public suspend state (view 39)"
 to = "docs/protocol/view-notes.md"
 heading = "Public suspend state (view 39)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Refusals"
 to = "docs/protocol/connecting.md"
 heading = "Refusals"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Replays"
 to = "docs/protocol/replays.md"
 heading = "Replays"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Reporting a message"
 to = "docs/protocol/social.md"
 heading = "Reporting a message"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Reserving a desktop MCP chair"
 to = "docs/protocol/chairs.md"
 heading = "Reserving a desktop MCP chair"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Rooms"
 to = "docs/protocol/rooms.md"
 heading = "Rooms"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Rules revision"
 to = "docs/protocol/rules-revision.md"
 heading = "Rules revision"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Running one"
 to = "docs/protocol/hosting.md"
 heading = "Running one"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Sending: send → sent or refused"
 to = "docs/protocol/social.md"
 heading = "Sending: send → sent or refused"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Separate Tower v2 player API"
 to = "docs/protocol/tower.md"
 heading = "Separate Tower v2 player API"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Several decks for an AI's chair"
 to = "docs/protocol/chairs.md"
 heading = "Several decks for an AI's chair"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Shared turns (view 117)"
 to = "docs/protocol/view-notes.md"
 heading = "Shared turns (view 117)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Sharing a seat's hidden cards"
 to = "docs/protocol/replays.md"
 heading = "Sharing a seat's hidden cards"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Sleeves and playmats"
 to = "docs/protocol/lobby.md"
 heading = "Sleeves and playmats"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Spectators (protocol 26)"
 to = "docs/protocol/watching.md"
 heading = "Spectators (protocol 26)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Spectators"
 to = "docs/protocol/watching.md"
 heading = "Spectators (protocol 26)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Spell cost planning (protocol 11)"
 to = "docs/protocol/decisions.md"
 heading = "Spell cost planning (protocol 11)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Spell cost reductions (compatible addition)"
 to = "docs/protocol/decisions.md"
 heading = "Spell cost reductions (compatible addition)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Standing answers"
 to = "docs/protocol/preferences.md"
 heading = "Standing answers"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Starting-card cosmetics and counters (protocol 6)"
 to = "docs/protocol/rooms.md"
 heading = "Starting-card cosmetics and counters (protocol 6)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Table modes"
 to = "docs/protocol/rooms.md"
 heading = "Table modes"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Taking back a cast (PlayerAction::CancelCast)"
 to = "docs/protocol/payments.md"
 heading = "Taking back a cast (PlayerAction::CancelCast)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Target context and bounded repeated answers (view 37)"
 to = "docs/protocol/decisions.md"
 heading = "Target context and bounded repeated answers (view 37)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Terms of use (WG-1)"
 to = "docs/protocol/accounts.md"
 heading = "Terms of use"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Terms of use"
 to = "docs/protocol/accounts.md"
 heading = "Terms of use"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The Ring and completed dungeons (view 118)"
 to = "docs/protocol/view-notes.md"
 heading = "The Ring and completed dungeons (view 118)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The Ring and completed dungeons"
 to = "docs/protocol/view-notes.md"
 heading = "The Ring and completed dungeons (view 118)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The admin console"
 to = "docs/protocol/administration.md"
 heading = "The admin console"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The console: /admin/llm/…"
 to = "docs/protocol/seats.md"
 heading = "The console: /admin/llm/…"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The curtain: prepare together, enter together (#256)"
 to = "docs/protocol/seat-socket.md"
 heading = "The curtain: prepare together, enter together"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The curtain"
 to = "docs/protocol/seat-socket.md"
 heading = "The curtain: prepare together, enter together"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The formats' lists and their changes (GET /bans)"
 to = "docs/protocol/bans.md"
 heading = "The formats' lists and their changes (GET /bans)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The formats' lists and their changes"
 to = "docs/protocol/bans.md"
 heading = "The formats' lists and their changes (GET /bans)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The game log (view version 33, #262)"
 to = "docs/protocol/game-log.md"
 heading = "The game log (view version 33)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The game log"
 to = "docs/protocol/game-log.md"
 heading = "The game log (view version 33)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The game record (#315)"
 to = "docs/protocol/records.md"
 heading = "The game record"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The game record"
 to = "docs/protocol/records.md"
 heading = "The game record"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The gateway runs no rules"
 to = "docs/protocol/hosting.md"
 heading = "What the gateway forwards"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The host removes a player"
 to = "docs/protocol/lobby.md"
 heading = "The host removes a player"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The house's search at a hosted table"
 to = "docs/protocol/seats.md"
 heading = "The house's search at a hosted table"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The job"
 to = "docs/protocol/replays.md"
 heading = "The job"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The lobby feed"
 to = "docs/protocol/lobby.md"
 heading = "The lobby feed"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The marks of a permanent (view 118)"
 to = "docs/protocol/view-notes.md"
 heading = "The marks of a permanent (view 118)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The opening payload, and a client that is not the server"
 to = "docs/protocol/views.md"
 heading = "The opening payload, and a client that is not the server"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The order of triggers (view 86)"
 to = "docs/protocol/decisions.md"
 heading = "The order of triggers (view 86)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The order of triggers"
 to = "docs/protocol/decisions.md"
 heading = "The order of triggers (view 86)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The permanent a life payment is for (protocol 45)"
 to = "docs/protocol/payments.md"
 heading = "The permanent a life payment is for (protocol 45)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The planar die and a planeswalk (views 119 and 121)"
 to = "docs/protocol/view-notes.md"
 heading = "The planar die and a planeswalk (views 119 and 121)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The seat agent's socket: GET /seathost/ws"
 to = "docs/protocol/seats.md"
 heading = "The seat agent's socket: GET /seathost/ws"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The socket: GET /social/ws"
 to = "docs/protocol/social.md"
 heading = "The socket: GET /social/ws"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The two limits, stated at join (view version 26)"
 to = "docs/protocol/clocks.md"
 heading = "The two limits, stated at join (view version 26)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "The two miracle questions (rules revision 1, view 116)"
 to = "docs/protocol/rules-revision.md"
 heading = "The two miracle questions (rules revision 1, view 116)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Token abilities on the stack"
 to = "docs/protocol/view-notes.md"
 heading = "Token abilities on the stack"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Unpaid activation hints"
 to = "docs/protocol/view-notes.md"
 heading = "Unpaid activation hints"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Usernames (#269)"
 to = "docs/protocol/accounts.md"
 heading = "Usernames"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Usernames"
 to = "docs/protocol/accounts.md"
 heading = "Usernames"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Views as patches (view 90, protocol 42)"
 to = "docs/protocol/views.md"
 heading = "Views as patches (view 90, protocol 42)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Views as patches"
 to = "docs/protocol/views.md"
 heading = "Views as patches (view 90, protocol 42)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Votes (protocol 37, view 83)"
 to = "docs/protocol/decisions.md"
 heading = "Votes (protocol 37, view 83)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Ward life payments (protocol 7)"
 to = "docs/protocol/view-notes.md"
 heading = "Ward life payments (protocol 7)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Warming a table"
 to = "docs/protocol/catalog.md"
 heading = "Warming a table"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Watching a public player's games"
 to = "docs/protocol/replays.md"
 heading = "Watching a public player's games"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Watching as an administrator"
 to = "docs/protocol/watching.md"
 heading = "Watching as an administrator"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What a buyback question carries"
 to = "docs/protocol/decisions.md"
 heading = "What a buyback question carries"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What a client's disk cache makes of this"
 to = "docs/protocol/catalog.md"
 heading = "What a client's disk cache makes of this"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What a line cannot name"
 to = "docs/protocol/game-log.md"
 heading = "What a line cannot name"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What a line may say to a seat"
 to = "docs/protocol/game-log.md"
 heading = "What a line may say to a seat"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What a number counts: ChooseNumber.reason"
 to = "docs/protocol/decisions.md"
 heading = "What a number counts: ChooseNumber.reason"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What a number counts"
 to = "docs/protocol/decisions.md"
 heading = "What a number counts: ChooseNumber.reason"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What a policy answered (view version 35)"
 to = "docs/protocol/preferences.md"
 heading = "What a policy answered (view version 35)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What a question holds an answer to"
 to = "docs/protocol/decisions.md"
 heading = "What a question holds an answer to"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What a question is about"
 to = "docs/protocol/decisions.md"
 heading = "What a question is about"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What a seat owes (view version 24)"
 to = "docs/protocol/payments.md"
 heading = "What a seat owes (view version 24)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What an ability on the stack says it does (view version 17)"
 to = "docs/protocol/views.md"
 heading = "What an ability on the stack says it does (view version 17)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What an ability on the stack says it does"
 to = "docs/protocol/views.md"
 heading = "What an ability on the stack says it does (view version 17)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What gets a line"
 to = "docs/protocol/game-log.md"
 heading = "What gets a line"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What restricted mana may pay for (protocol 43)"
 to = "docs/protocol/payments.md"
 heading = "What restricted mana may pay for (protocol 43)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What the administration tells players"
 to = "docs/protocol/orders.md"
 heading = "What the administration tells players"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What the administrator sees"
 to = "docs/protocol/watching.md"
 heading = "What the administrator sees"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What the clock answers"
 to = "docs/protocol/clocks.md"
 heading = "What the clock answers"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "What the gateway logs"
 to = "docs/protocol/social.md"
 heading = "What the gateway logs"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Where a resolved spell goes"
 to = "docs/protocol/decisions.md"
 heading = "Where a resolved spell goes"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Which clock a table plays at"
 to = "docs/protocol/clocks.md"
 heading = "Which clock a table plays at"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Which gateway is this? (GET /info)"
 to = "docs/protocol/connecting.md"
 heading = "Which gateway is this? (GET /info)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Which gateway is this? (`GET /info`)"
 to = "docs/protocol/connecting.md"
 heading = "Which gateway is this? (GET /info)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Which gateway is this?"
 to = "docs/protocol/connecting.md"
 heading = "Which gateway is this? (GET /info)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Which profiles a player sees: GET /lobby/llm-profiles"
 to = "docs/protocol/seats.md"
 heading = "Which profiles a player sees: GET /lobby/llm-profiles"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Which profiles a player sees"
 to = "docs/protocol/seats.md"
 heading = "Which profiles a player sees: GET /lobby/llm-profiles"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Which side checks the protocol (#271)"
 to = "docs/protocol/connecting.md"
 heading = "Which side checks the protocol"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Who a report can find"
 to = "docs/protocol/administration.md"
 heading = "Who a report can find"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Who answers a seat, as it says"
 to = "docs/protocol/seats.md"
 heading = "Who answers a seat, as it says"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Who granted it (view version 31)"
 to = "docs/protocol/payments.md"
 heading = "Who granted it (view version 31)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Who granted it"
 to = "docs/protocol/payments.md"
 heading = "Who granted it (view version 31)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Who may come in new (BAYLEE_REGISTRATION)"
 to = "docs/protocol/accounts.md"
 heading = "Who may come in new (BAYLEE_REGISTRATION)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Who may seat which model"
 to = "docs/protocol/seats.md"
 heading = "Who may seat which model"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Whose library a question is about (no wire change)"
 to = "docs/protocol/view-notes.md"
 heading = "Whose library a question is about (no wire change)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Why a seat lost, and who answered for it (#83)"
 to = "docs/protocol/clocks.md"
 heading = "Why a seat lost, and who answered for it"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Why the number is handed in rather than read"
 to = "docs/protocol/clocks.md"
 heading = "Why the number is handed in rather than read"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "v0 (M0)"
 to = "docs/history/2026-08-29-protocol.md"
 heading = "v0 (M0)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "v1 (M3, shipped 2026-08-29)"
 to = "docs/history/2026-08-29-protocol.md"
 heading = "v1 (M3, shipped 2026-08-29)"
-later = true
 
 [[moved]]
 from = "docs/protocol.md"
 section = "Colorless mana pays generic costs first"
 to = "docs/protocol/payments.md"
 heading = "Colorless mana pays generic costs first (view 116)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Tavern music and the vista loops · 10 November 2026"
 to = "docs/history/2026-11-legal.md"
 heading = "Tavern music and the vista loops · 10 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "The vista loops as AVIF, and their decoder · 12 November 2026"
 to = "docs/history/2026-11-legal.md"
 heading = "The vista loops as AVIF, and their decoder · 12 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Original Tower inventory portraits · 15 November 2026"
 to = "docs/history/2026-11-legal.md"
 heading = "Original Tower inventory portraits · 15 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "4K 60 fps vista loops and public-domain classical/tavern score overhaul · 16 November 2026"
 to = "docs/history/2026-11-legal.md"
 heading = "4K 60 fps vista loops and public-domain classical/tavern score overhaul · 16 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Pictures for generated tokens · 17 November 2026"
 to = "docs/history/2026-11-legal.md"
 heading = "Pictures for generated tokens · 17 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "New 4K vista loops · 18 November 2026"
 to = "docs/history/2026-11-legal.md"
 heading = "New 4K vista loops · 18 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Donations · 18 November 2026"
 to = "docs/history/2026-11-legal.md"
 heading = "Donations · 18 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Curated evaluation decks (2026-10-01)"
 to = "docs/history/2026-10-01-legal.md"
 heading = "Curated evaluation decks (2026-10-01)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Feedback interface corrections (2026-10-01)"
 to = "docs/history/2026-10-01-legal.md"
 heading = "Feedback interface corrections (2026-10-01)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Rules-implementation policy gap found during Alpha review (2026-10-02)"
 to = "docs/history/2026-10-01-legal.md"
 heading = "Rules-implementation policy gap found during Alpha review (2026-10-02)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Desktop installers (2026-10-06)"
 to = "docs/history/2026-10-01-legal.md"
 heading = "Desktop installers (2026-10-06)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "A rounder app icon (2026-10-08)"
 to = "docs/history/2026-10-01-legal.md"
 heading = "A rounder app icon (2026-10-08)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "The front door's notices (WP1, 2026-10-07)"
 to = "docs/history/2026-10-01-legal.md"
 heading = "The front door's notices (WP1, 2026-10-07)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Previous reviews"
 to = "docs/history/2026-10-11-legal.md"
 heading = "Previous reviews"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Performance and partial-card completion review (2026-10-11)"
 to = "docs/history/2026-10-11-legal.md"
 heading = "Performance and partial-card completion review (2026-10-11)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Counter rules and completed cards, batch 35 (2026-10-11)"
 to = "docs/history/2026-10-11-legal.md"
 heading = "Counter rules and completed cards, batch 35 (2026-10-11)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Speed display and generated-card test pilot (2026-10-15)"
 to = "docs/history/2026-10-11-legal.md"
 heading = "Speed display and generated-card test pilot (2026-10-15)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "2026-10-18 — Completing mutate, venture and Hanweir meld"
 to = "docs/history/2026-10-11-legal.md"
 heading = "2026-10-18 — Completing mutate, venture and Hanweir meld"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Lobby discovery refinement (18.10.2026)"
 to = "docs/history/2026-10-11-legal.md"
 heading = "Lobby discovery refinement (18.10.2026)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "2026-10-19 — Tour visibility at fractional Windows scale"
 to = "docs/history/2026-10-11-legal.md"
 heading = "2026-10-19 — Tour visibility at fractional Windows scale"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "2026-10-24 — Shared translucent navbar and compact deck controls"
 to = "docs/history/2026-10-11-legal.md"
 heading = "2026-10-24 — Shared translucent navbar and compact deck controls"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Baylee memorial · 26 October 2026"
 to = "docs/history/2026-10-11-legal.md"
 heading = "Baylee memorial · 26 October 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "LAN party · 23 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "LAN party · 23 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Starhaven · 17 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "Starhaven · 17 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Adventure worldbuilding · 16 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "Adventure worldbuilding · 16 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Sonnenhain · 13 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "Sonnenhain · 13 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "CJK interface fonts (12 December 2026)"
 to = "docs/history/2026-12-legal.md"
 heading = "CJK interface fonts (12 December 2026)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Names in Arabic and Hebrew"
 to = "docs/history/2026-12-legal.md"
 heading = "Names in Arabic and Hebrew"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Pictures for tokens with abilities · 6 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "Pictures for tokens with abilities · 6 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Token metadata refreshed · 17 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "Token metadata refreshed · 17 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Generated token & emblem printing identifiers · 1 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "Generated token & emblem printing identifiers · 1 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "The assistant's deck import reads pasted text, not deck sites · 2 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "The assistant's deck import reads pasted text, not deck sites · 2 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Public deck export files · 12 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "Public deck export files · 12 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "A patched copy of wgpu-hal · 29 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "A patched copy of wgpu-hal · 29 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "A patched copy of opus-decoder · 29 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "A patched copy of opus-decoder · 29 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "A patched copy of winit · 29 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "A patched copy of winit · 29 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Hardware playback of the vista loops · 17 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "Hardware playback of the vista loops · 17 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "The system's file dialog · 22 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "The system's file dialog · 22 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Vista loops from Higgsfield · 4 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "Vista loops from Higgsfield · 4 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "The lobby's painted home · 23 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "The lobby's painted home · 23 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "The plane on the Create-table page · 30 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "The plane on the Create-table page · 30 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "The holidays in the lobby · 24 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "The holidays in the lobby · 24 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "A controller's buttons · 28 December 2026"
 to = "docs/history/2026-12-legal.md"
 heading = "A controller's buttons · 28 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
@@ -3565,42 +3027,36 @@ from = "docs/legal.md"
 section = "Room and gateway interface review (2026-09-26)"
 to = "docs/history/2026-09-legal.md"
 heading = "Room and gateway interface review (2026-09-26)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Tavern music and the vista loops"
 to = "docs/history/2026-11-legal.md"
 heading = "Tavern music and the vista loops · 10 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "The vista loops as AVIF, and their decoder"
 to = "docs/history/2026-11-legal.md"
 heading = "The vista loops as AVIF, and their decoder · 12 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Original Tower inventory portraits"
 to = "docs/history/2026-11-legal.md"
 heading = "Original Tower inventory portraits · 15 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "4K 60 fps vista loops and public-domain classical/tavern score overhaul"
 to = "docs/history/2026-11-legal.md"
 heading = "4K 60 fps vista loops and public-domain classical/tavern score overhaul · 16 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Pictures for generated tokens"
 to = "docs/history/2026-11-legal.md"
 heading = "Pictures for generated tokens · 17 November 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
@@ -3614,119 +3070,102 @@ from = "docs/legal.md"
 section = "The front door's notices"
 to = "docs/history/2026-10-01-legal.md"
 heading = "The front door's notices (WP1, 2026-10-07)"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Baylee memorial"
 to = "docs/history/2026-10-11-legal.md"
 heading = "Baylee memorial · 26 October 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "LAN party"
 to = "docs/history/2026-12-legal.md"
 heading = "LAN party · 23 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Starhaven"
 to = "docs/history/2026-12-legal.md"
 heading = "Starhaven · 17 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Adventure worldbuilding"
 to = "docs/history/2026-12-legal.md"
 heading = "Adventure worldbuilding · 16 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Sonnenhain"
 to = "docs/history/2026-12-legal.md"
 heading = "Sonnenhain · 13 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Pictures for tokens with abilities"
 to = "docs/history/2026-12-legal.md"
 heading = "Pictures for tokens with abilities · 6 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Token metadata refreshed"
 to = "docs/history/2026-12-legal.md"
 heading = "Token metadata refreshed · 17 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Generated token & emblem printing identifiers"
 to = "docs/history/2026-12-legal.md"
 heading = "Generated token & emblem printing identifiers · 1 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "The assistant's deck import reads pasted text, not deck sites"
 to = "docs/history/2026-12-legal.md"
 heading = "The assistant's deck import reads pasted text, not deck sites · 2 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Public deck export files"
 to = "docs/history/2026-12-legal.md"
 heading = "Public deck export files · 12 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "A patched copy of wgpu-hal"
 to = "docs/history/2026-12-legal.md"
 heading = "A patched copy of wgpu-hal · 29 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "A patched copy of opus-decoder"
 to = "docs/history/2026-12-legal.md"
 heading = "A patched copy of opus-decoder · 29 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "A patched copy of winit"
 to = "docs/history/2026-12-legal.md"
 heading = "A patched copy of winit · 29 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Hardware playback of the vista loops"
 to = "docs/history/2026-12-legal.md"
 heading = "Hardware playback of the vista loops · 17 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "The system's file dialog"
 to = "docs/history/2026-12-legal.md"
 heading = "The system's file dialog · 22 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Vista loops from Higgsfield"
 to = "docs/history/2026-12-legal.md"
 heading = "Vista loops from Higgsfield · 4 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
@@ -3740,7 +3179,6 @@ from = "docs/legal.md"
 section = "The plane on the Create-table page"
 to = "docs/history/2026-12-legal.md"
 heading = "The plane on the Create-table page · 30 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
@@ -3754,21 +3192,18 @@ from = "docs/legal.md"
 section = "A controller's buttons"
 to = "docs/history/2026-12-legal.md"
 heading = "A controller's buttons · 28 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Dice, coins and the planar die"
 to = "docs/history/2026-12-legal.md"
 heading = "Dice, coins and the planar die · 30 December 2026"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "Owner decision: rules implementation as tolerated practice (2026-10-02)"
 to = "docs/legal.md"
 heading = "Implementing game mechanics"
-later = true
 
 
 [[moved]]
@@ -3776,7 +3211,6 @@ from = "docs/legal.md"
 section = "2a"
 to = "docs/legal/symbols.md"
 heading = "Symbols and the Mana font"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
@@ -3790,53 +3224,280 @@ from = "docs/legal.md"
 section = "4"
 to = "docs/legal/notices.md"
 heading = "Who gives which notice"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "5"
 to = "docs/legal/media.md"
 heading = "Music, effects and voice"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "6"
 to = "docs/legal/source.md"
 heading = "The network clause"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "7"
 to = "docs/legal/source.md"
 heading = "Card data"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "8"
 to = "docs/legal/source.md"
 heading = "The Scryfall cache"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "9"
 to = "docs/legal/source.md"
 heading = "The English Oracle"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "10"
 to = "docs/legal/media.md"
 heading = "Identity and artwork"
-later = true
 
 [[moved]]
 from = "docs/legal.md"
 section = "11"
 to = "docs/legal/source.md"
 heading = "Deck lists and draft"
+
+[[moved]]
+from = "docs/mana-notation.md"
+to = "docs/engine/mana-notation.md"
 later = true
+
+[[moved]]
+from = "docs/pending-constraints.md"
+to = "docs/engine/pending-constraints.md"
+
+[[moved]]
+from = "docs/cost-model.md"
+to = "docs/engine/cost-model.md"
+
+[[moved]]
+from = "docs/mechanics-roadmap.md"
+to = "docs/engine/mechanics-roadmap.md"
+later = true
+
+[[moved]]
+from = "docs/cards.md"
+to = "docs/cards/cards.md"
+later = true
+
+[[moved]]
+from = "docs/card-agent-brief.md"
+to = "docs/cards/card-agent-brief.md"
+later = true
+
+[[moved]]
+from = "docs/card-identity.md"
+to = "docs/cards/card-identity.md"
+later = true
+
+[[moved]]
+from = "docs/verification-hooks.md"
+to = "docs/cards/verification-hooks.md"
+later = true
+
+[[moved]]
+from = "docs/set-progress.md"
+to = "docs/cards/set-progress.md"
+
+[[moved]]
+from = "docs/generated-held-back.md"
+to = "docs/cards/generated-held-back.md"
+
+[[moved]]
+from = "docs/dev-tools.md"
+to = "docs/dev/tools.md"
+
+[[moved]]
+from = "docs/workstation-monitor.md"
+to = "docs/dev/workstation-monitor.md"
+
+[[moved]]
+from = "docs/observed-faults.md"
+to = "docs/dev/observed-faults.md"
+later = true
+
+[[moved]]
+from = "docs/perf-baseline.md"
+to = "docs/dev/perf-baseline.md"
+
+[[moved]]
+from = "docs/llm-protocol.md"
+to = "docs/protocol/llm-protocol.md"
+
+[[moved]]
+from = "docs/input.md"
+to = "docs/client/input.md"
+
+[[moved]]
+from = "docs/perf-client.md"
+to = "docs/client/perf-client.md"
+later = true
+
+[[moved]]
+from = "docs/client-mcp.md"
+to = "docs/client/client-mcp.md"
+later = true
+
+[[moved]]
+from = "docs/translations.md"
+to = "docs/client/translations.md"
+
+[[moved]]
+from = "docs/ai-coverage-todo.md"
+to = "docs/ai/ai-coverage-todo.md"
+later = true
+
+[[moved]]
+from = "docs/adventure.md"
+to = "docs/play/adventure.md"
+
+[[moved]]
+from = "docs/adventure-stories.md"
+to = "docs/play/adventure-stories.md"
+
+[[moved]]
+from = "docs/deck-format.md"
+to = "docs/play/deck-format.md"
+
+[[moved]]
+from = "docs/precons.md"
+to = "docs/play/precons.md"
+
+[[moved]]
+from = "docs/banlists-and-formats.md"
+to = "docs/play/banlists-and-formats.md"
+later = true
+
+[[moved]]
+from = "docs/challenges.md"
+to = "docs/play/challenges.md"
+
+[[moved]]
+from = "docs/emperor.md"
+to = "docs/play/emperor.md"
+
+[[moved]]
+from = "docs/tower.md"
+to = "docs/play/tower.md"
+
+[[moved]]
+from = "docs/tower-operations.md"
+to = "docs/play/tower-operations.md"
+later = true
+
+[[moved]]
+from = "docs/lan-party.md"
+to = "docs/play/lan-party.md"
+
+[[moved]]
+from = "docs/planechase.md"
+to = "docs/play/planechase.md"
+
+[[moved]]
+from = "docs/central-chat-sync.md"
+to = "docs/accounts/central-chat-sync.md"
+
+[[moved]]
+from = "docs/device-sign-in.md"
+to = "docs/accounts/device-sign-in.md"
+
+[[moved]]
+from = "docs/native-credential-store.md"
+to = "docs/accounts/native-credential-store.md"
+later = true
+
+[[moved]]
+from = "docs/native-transport-security.md"
+to = "docs/accounts/native-transport-security.md"
+
+[[moved]]
+from = "docs/password-vault.md"
+to = "docs/accounts/password-vault.md"
+
+[[moved]]
+from = "docs/deploy-hooks.md"
+to = "docs/release/deploy-hooks.md"
+later = true
+
+[[moved]]
+from = "docs/deck-format.md"
+section = "JSON format"
+to = "docs/play/deck-format.md"
+heading = "JSON"
+
+[[moved]]
+from = "docs/deck-format.md"
+section = "Text format"
+to = "docs/play/deck-format.md"
+heading = "Baylee text"
+
+[[moved]]
+from = "docs/client.md"
+section = "Where a token's picture comes from"
+to = "docs/client/copies.md"
+heading = "Where a token's picture comes from"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The assistant at the table"
+to = "docs/client/room.md"
+heading = "The assistant at the table"
+
+[[moved]]
+from = "docs/client.md"
+section = "One click is one press"
+to = "docs/client/front.md"
+heading = "One click is one press"
+
+[[moved]]
+from = "docs/client.md"
+section = "What a missing protection band does not say"
+to = "docs/client/card.md"
+heading = "What a missing protection band does not say"
+
+[[moved]]
+from = "docs/client.md"
+section = "The shelf's two switches"
+to = "docs/keyboard-map/turn.md"
+heading = "The shelf's two switches"
+
+[[moved]]
+from = "docs/trained-ai.md"
+section = "Card catalog compatibility (--catalog-superset, --catalog-drift)"
+to = "docs/trained-ai.md"
+heading = "Card catalog compatibility"
+
+[[moved]]
+from = "docs/trained-ai.md"
+section = "The tactician, stage 1 (eval4 --tactician-windows)"
+to = "docs/trained-ai.md"
+heading = "The tactician"
+
+[[moved]]
+from = "docs/trained-ai.md"
+section = "The tactician, stage S1 (eval4 --tactician-imitate, tactician_head_v2)"
+to = "docs/trained-ai.md"
+heading = "The tactician, stage S1"
+
+[[moved]]
+from = "crates/baylee-client/CLAUDE.md"
+section = "Lobby and rooms"
+to = "crates/baylee-client/CLAUDE.md"
+heading = "Lobby and decks"
+
+[[moved]]
+from = "crates/baylee-client/CLAUDE.md"
+section = "Frames and graphics settings"
+to = "crates/baylee-client/CLAUDE.md"
+heading = "Boundaries and frames"

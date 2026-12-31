@@ -1,8 +1,8 @@
 //! The decks an AI account offers: files on the runner's machine, since a
 //! runner session cannot read the account's library at Central (baylee-central
-//! `docs/ai-players.md` §2). Each is frozen once as the native client
-//! freezes a deck (notes dropped, the rows the commitment binds), so the
-//! deck the host deals is the one Central was offered and the one the mind
+//! `central:docs/play/ai-players.md` §2). Each is frozen once as the native
+//! client freezes a deck (notes dropped, the rows the commitment binds), so
+//! the deck the host deals is the one Central was offered and the one the mind
 //! is told it holds, and its commitment is computed exactly as a person's
 //! search computes it (`baylee_cards::ranked::registration`).
 //!

@@ -102,7 +102,8 @@ pub async fn depart(
         }
     }
     // A group its owner left passes to the member who joined first, and a
-    // group nobody is left in goes (`docs/protocol.md` §"Friends and chat").
+    // group nobody is left in goes (`docs/protocol/social.md` §"Friends and
+    // chat").
     if !gone.accounts.is_empty()
         && let Err(e) = baylee_db::social::reown(&state.db).await
     {

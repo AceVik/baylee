@@ -147,7 +147,7 @@ The six seats form two teams with individual turns. `is_emperor_game`
 governs formation, combat, deployment and team loss. `limits_range` selects
 official range. Only then does `Influence` freeze the living ring before
 each turn. Wide range uses the ordinary team result and loop paths.
-The [Emperor inventory](../emperor.md) lists the routes that limit an
+The [Emperor inventory](../play/emperor.md) lists the routes that limit an
 instruction to its controller's range and the families refused at setup.
 The combat step chooses one defender before priority. Deployment uses
 the regular grant, cost, stack and control layers.
@@ -213,8 +213,8 @@ player, even when the ability's controller is on the other team.
 
 The host can switch on [table modes](../protocol/rooms.md#table-modes) beside the
 game type. Their rules live in the engine. A game without
-[Planechase](../planechase.md) has no planar deck, draws no random numbers for
-it and writes nothing for it to the state hash.
+[Planechase](../play/planechase.md) has no planar deck, draws no random
+numbers for it and writes nothing for it to the state hash.
 
 ### One planar deck for the table
 
@@ -272,7 +272,7 @@ The counter stays full, so walking away restores the ordinary limit
 without giving either head a fresh land play. A sum of finite bonuses
 never grants unlimited plays.
 For the limit on triggered abilities and the size of the shared deck see
-[where the table departs from the rules](../planechase.md#where-a-table-departs-from-the-rules).
+[where the table departs from the rules](../play/planechase.md#where-a-table-departs-from-the-rules).
 
 ## A player leaving the game (CR 800.4)
 

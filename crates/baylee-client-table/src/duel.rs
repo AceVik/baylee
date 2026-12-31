@@ -1969,11 +1969,11 @@ impl Duel {
 
     /// The seat this table says "you" to, and `None` for someone who only watches.
     ///
-    /// A spectator is told the table from seat 0 (`docs/protocol.md` §"Spectators"), so
-    /// [`Self::seat`] answers for them too, and what is laid out from a seat should go on
-    /// asking it. What is *said* asks here: nobody at that table is the watcher. A replay
-    /// is watched as well, but from a seat it still reads as that seat; its public view
-    /// is the spectators'.
+    /// A spectator is told the table from seat 0 (`docs/protocol/watching.md`
+    /// §"Spectators (protocol 26)"), so [`Self::seat`] answers for them too, and what is
+    /// laid out from a seat should go on asking it. What is *said* asks here: nobody at
+    /// that table is the watcher. A replay is watched as well, but from a seat it still
+    /// reads as that seat; its public view is the spectators'.
     #[must_use]
     pub fn reader(&self) -> Option<PlayerId> {
         let public = self.replay.as_ref().map_or(self.watching, |replay| {

@@ -5,7 +5,7 @@ use super::*;
 fn the_ai_casts_both_commanders_with_independent_cast_counts() {
     // Freeform setup exercises the multi-commander engine path without
     // claiming these two cards form a legal Partner pair. Real pairing
-    // validation fixtures are tracked in docs/ai-coverage-todo.md.
+    // validation fixtures are tracked in docs/ai/ai-coverage-todo.md.
     let mut preset = position(
         &[],
         &["Forest", "Plains", "Island", "Swamp", "Plains", "Island"],

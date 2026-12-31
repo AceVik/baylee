@@ -1,5 +1,5 @@
 //! What an Android phone says of its controllers, as Bevy's own gamepad
-//! events (`docs/input.md`).
+//! events (`docs/client/input.md`).
 //!
 //! Android knows buttons as keys and everything else as axes, and one
 //! controller sends its triggers as the one, another as the other, and a third

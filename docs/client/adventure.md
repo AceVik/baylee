@@ -6,12 +6,13 @@
 
 **In short.** Choose a hero and follow the map to a task. Encounters open at the usual table. Only the realm confirms a move, a purchase or a change to your deck.
 
-On desktop the lobby also opens [Adventure](../adventure.md). The native
-client owns the authenticated world socket. `baylee-world-client-core`
-holds shared state, `baylee-client-world` renders the twelve regions and
-avatars, and `baylee-client-world-ui` produces player intents. A private
-encounter uses the ordinary duel client. Keep rules, prices, quest gates,
-movement authority and encounter settlement on the server.
+On desktop the lobby also opens [Adventure](../play/adventure.md). The
+native client owns the authenticated world socket.
+`baylee-world-client-core` holds shared state, `baylee-client-world`
+renders the twelve regions and avatars, and `baylee-client-world-ui`
+produces player intents. A private encounter uses the ordinary duel
+client. Keep rules, prices, quest gates, movement authority and encounter
+settlement on the server.
 
 The recorded Adventure score has one instrumental loop per region.
 Region changes blend tracks over 1.2 seconds. Each loop overlaps its own

@@ -25,7 +25,7 @@ use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-/// The gallery's focus order (`KEYBOARD.md` §1.3, §9.5): every control it
+/// The gallery's focus order (`docs/client/shell.md`): every control it
 /// draws, in reading order. A composite (the nav, the chips, the tabs, a
 /// radio group, a stepper, the menu) is one stop walked with the arrows.
 pub const GALLERY_ORDER: TabOrder = TabOrder {

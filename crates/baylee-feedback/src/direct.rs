@@ -1,5 +1,6 @@
 //! `POST /client/reports`: a report straight from a client that is signed
-//! in to no gateway (`docs/feedback.md` §"Straight from a client").
+//! in to no gateway (`docs/feedback/service.md` §"Straight from a
+//! client").
 //!
 //! A shipped client holds no secret, so this route has none to ask for. It
 //! stands on its limits instead: a small body, a bounded record that must
@@ -196,7 +197,8 @@ struct BuildIn {
     commit: Option<String>,
 }
 
-/// What a client sends (`docs/feedback.md` §"Straight from a client").
+/// What a client sends (`docs/feedback/service.md` §"Straight from a
+/// client").
 ///
 /// @description A report from a client signed in to no gateway; every
 /// field named, no other taken.

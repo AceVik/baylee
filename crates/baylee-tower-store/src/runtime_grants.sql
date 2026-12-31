@@ -8,9 +8,9 @@
 -- owner's (`--admin`): the runtime reads them and changes none, except a
 -- host's own advertised engine inventory. No runtime DELETE outside the echo
 -- pool, the execution watch and host availability; no TRUNCATE, REFERENCES,
--- TRIGGER or CREATE anywhere. `docs/tower-operations.md` §"Runtime grants"
--- lists the same per table; `tests/runtime_grants.rs` plays a whole duel's
--- path under exactly these grants and proves the refusals.
+-- TRIGGER or CREATE anywhere. `docs/play/tower-operations.md` §"Runtime
+-- grants" lists the same per table; `tests/runtime_grants.rs` plays a whole
+-- duel's path under exactly these grants and proves the refusals.
 REVOKE ALL ON ALL TABLES IN SCHEMA @tower FROM @runtime;
 REVOKE ALL ON SCHEMA @tower FROM @runtime;
 GRANT USAGE ON SCHEMA @tower TO @runtime;

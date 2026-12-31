@@ -112,8 +112,8 @@ impl TableDeck {
         }
     }
 
-    /// The deck as Baylee text (`docs/deck-format.md`), for a bridge's
-    /// `--deck`.
+    /// The deck as Baylee text (`docs/play/deck-format.md`), for a
+    /// bridge's `--deck`.
     pub(crate) fn text(&self) -> String {
         let rows = |key: &str| -> Vec<String> {
             self.body[key].as_array().map_or_default(|rows| {

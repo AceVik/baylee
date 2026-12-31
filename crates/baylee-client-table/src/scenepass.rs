@@ -9,7 +9,7 @@
 //! frame. On a Pixel 6 Pro one pass takes a sixth to a quarter less time, as
 //! long as the table's shaders do not hide the difference, and it is what lets
 //! the scene be smaller than the window, which saves far more
-//! (`docs/perf-client.md` §"The phone").
+//! (`docs/client/perf-client.md` §"The phone").
 //!
 //! So the table's camera runs a schedule of its own, [`TableScene`]:
 //!

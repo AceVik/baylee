@@ -215,7 +215,7 @@ pub(super) fn keyboard(
         return;
     }
     // A header popover is a menu: Esc closes it, and nothing under it
-    // takes the key (`KEYBOARD.md` §2.5).
+    // takes the key (`docs/client/shell.md`).
     if (state.header_menu.is_some() || state.front_menu) && codes.just_pressed(KeyCode::Escape) {
         keys.clear();
         state.header_menu = None;
@@ -249,7 +249,7 @@ pub(super) fn keyboard(
     // The account's deletion stands over the settings screen, and its
     // password box is the one thing there that is typed into: Enter sends,
     // Escape cancels.
-    // A shortcut listening (Settings › Controls, `KEYBOARD.md` §5): the
+    // A shortcut listening (Settings › Controls, `docs/client/shell.md`): the
     // next key is its chord — refused with the holder's name when another
     // live action has it, taken by the same key pressed again; Esc cancels.
     if let Some(action) = state.settings.capturing_shell() {
@@ -412,8 +412,8 @@ pub(super) fn keyboard(
         return;
     }
     // The Decks and Play screens' menus and sheets (WP2, WP3): Esc closes
-    // the innermost one and nothing behind it hears the key (`KEYBOARD.md`
-    // §2.5); a room is never left by Esc.
+    // the innermost one and nothing behind it hears the key (`docs/client/shell.md`).
+    // Esc never leaves a room.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if state.api.is_some() && state.lobby.refusal().is_none() {
         super::room::api::keys(&mut keys, &codes, &mut state, clipboard.as_deref_mut());
@@ -546,7 +546,7 @@ pub(super) fn keyboard(
 }
 
 /// The table screen's menus and sheets (WP2, WP3): `Esc` closes the
-/// innermost open thing, one per press (`KEYBOARD.md` §2.5). Answers
+/// innermost open thing, one per press (`docs/client/shell.md`). Answers
 /// whether the keys are the layer's (nothing under it hears them); the
 /// Create-table sheet keeps its two fields typing.
 fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>) -> bool {
@@ -919,7 +919,7 @@ fn text_field_keys(
             continue;
         }
         // The front door's Esc goes back a face whatever has the focus
-        // (`KEYBOARD.md` §7.2): the create and guest faces to sign in, sign
+        // (`docs/client/front.md`): the create and guest faces to sign in, sign
         // in to the gateways.
         if door && key.logical_key == Key::Escape && state.lobby.deleting_account().is_none() {
             back_at_the_door(state);
@@ -1053,7 +1053,7 @@ fn text_field_keys(
             Key::Enter if table && state.lobby.focus() == Field::TableAssist => {
                 super::assistant::table::send(state);
             }
-            // The Create-table sheet's default button (`KEYBOARD.md` §7.4).
+            // The Create-table sheet's default button (`docs/client-lobby/create.md`).
             Key::Enter if table && state.play.password_for.is_some() => {
                 if let Some(game) = state.play.password_for.clone() {
                     let request = state.lobby.join(&game);

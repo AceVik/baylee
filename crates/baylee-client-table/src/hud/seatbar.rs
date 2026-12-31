@@ -1338,9 +1338,9 @@ fn portrait(
 ///
 /// It is also the whole of where a seat's **role** is said, and the reason
 /// for that is arithmetic rather than taste. The design
-/// (`docs/proposals/game-log-design.md` §"The seat that stepped away") asked for a role
-/// line under the name, written for a strip of seat tabs that no longer
-/// exists; the plaque that replaced it is `HEADER_H` = 60 logical pixels tall
+/// (`docs/history/2026-12-30-proposals/game-log-design.md` §"The seat that stepped
+/// away") asked for a role line under the name, written for a strip of seat tabs that
+/// no longer exists; the plaque that replaced it is `HEADER_H` = 60 logical pixels tall
 /// and its two rows already spend 56 of them, and the plaque's size is what
 /// `Panel::Identity` is fitted to the mat's band with. A third row means a
 /// taller plaque means a band fit that two tests hold. So the role is a
@@ -1449,8 +1449,9 @@ fn name(
                 icon_tf(fonts, fits(10.0, height)),
                 // The bar's own glyph ink, the life heart's, and deliberately
                 // not the seat's accent: the accent is identity, and this is
-                // not a fact about who the player is. `docs/proposals/game-log-design.md`
-                // says `MUTED`, which is the panel register and not this one.
+                // not a fact about who the player is.
+                // `docs/history/2026-12-30-proposals/game-log-design.md` says `MUTED`,
+                // which is the panel register and not this one.
                 TextColor(palette::PARCHMENT_EDGE),
                 // It does not give way. The name does — see above — and with
                 // both halves of that in place the mark is at the cell's

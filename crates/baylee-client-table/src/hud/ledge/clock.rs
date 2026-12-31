@@ -128,7 +128,7 @@ pub fn count_down_the_decision(
         return;
     };
     // Compared and copied through a stack buffer: this runs every frame, and
-    // a clock at rest must allocate nothing (`docs/perf-client.md`).
+    // a clock at rest must allocate nothing (`docs/client/perf-client.md`).
     match duel
         .clock
         .shown()

@@ -255,8 +255,8 @@ leaves them out. An answer goes by the admin's own mail (the page's
 The landing page's Impressum (`web/site/impressum.html`) names the operator,
 a private person; the details are in no file of the repository and in
 nothing a crawler reads as text (`web/site/README.md` §"The Impressum",
-`docs/legal.md` §4). The service hands them out for a solved proof of work
-(`crates/baylee-feedback/src/impressum.rs`). The site's Caddy passes
+`docs/legal/notices.md` §4). The service hands them out for a solved proof
+of work (`crates/baylee-feedback/src/impressum.rs`). The site's Caddy passes
 `/site/impressum` and everything under it on to the service
 (`scripts/server/site.caddy`), so the page asks its own origin. Off (`503`)
 until `FEEDBACK_IMPRESSUM_KEY` (at least 32 characters, none of the

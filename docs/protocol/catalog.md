@@ -208,7 +208,7 @@ GET /pool/facts?have=<version>   304 with no body while that is the table
   the feed: a new format needs no release of anything. From 0.5.0 on
   `highlander` is among them where `vintage` is: European Highlander, which no
   feed has, with the council's list as this gateway holds it
-  (`docs/banlists-and-formats.md` §"European Highlander"). A reader without
+  (`docs/play/banlists-and-formats.md` §"European Highlander"). A reader without
   that column takes Vintage's verdict and the bans it was built with.
 - `sets` are the sets the pool was printed in, newest first.
 - `verdicts` are the distinct verdict strings, one letter per format in
@@ -240,8 +240,9 @@ without a restart.
 The table is built once per catalog stamp and kept as its bytes, read again as
 §"How long an answer is held" describes; it does not depend on the language.
 `crates/baylee-gateway/src/poolfacts.rs` has the mechanism. A verdict is a
-card's, merged over its printings (`docs/banlists-and-formats.md`). What the
-table leaves out of a printing is deliberate: [the Scryfall rules](../legal/images.md).
+card's, merged over its printings (`docs/play/banlists-and-formats.md`). What
+the table leaves out of a printing is deliberate: [the Scryfall
+rules](../legal/images.md).
 
 `PROTOCOL_VERSION` does not move: this is a new HTTP route, and an older client
 never asks it.
@@ -399,9 +400,9 @@ also answers the **back** face, because the builder's search is a substring
 match: a player who knows that card as the land it becomes types "Agadeem,
 the Undercrypt" and finds it, and nothing has to carry that name separately.
 A search may do this where a deck row may not — a row has to *resolve* to one
-card, so `Demonic Tutor` stays Demonic Tutor there (`docs/card-identity.md`),
-while a search *offers*, and showing every card that prints a name is what a
-search is for.
+card, so `Demonic Tutor` stays Demonic Tutor there
+(`docs/cards/card-identity.md`), while a search *offers*, and showing every
+card that prints a name is what a search is for.
 
 Two more flags say what is on a card's **sides**, and they are two because
 they are two questions. `has_back_image` is whether Scryfall serves a second
@@ -426,8 +427,8 @@ layout would then be wrong in the other direction.
 list stays short by naming cards, and a player who wants a particular piece of
 cardboard asks for it. The answer is every printing of that card the catalog
 knows — set, collector number, language, rarity, artist, frame effects, and
-`finishes`, which is the list `docs/deck-format.md`'s `*F*` / `*E*` may name.
-Newest set first.
+`finishes`, which is the list `docs/play/deck-format.md`'s `*F*` / `*E*` may
+name. Newest set first.
 
 Without a catalog it is **not** an error: the answer carries the one printing
 codegen recorded, in English, plain, and `from_catalog:false`. A picker that

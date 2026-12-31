@@ -1,5 +1,5 @@
 //! A fixed set of seeded games to measure the engine by, and to prove that a
-//! change played them the same (`docs/perf-baseline.md`).
+//! change played them the same (`docs/dev/perf-baseline.md`).
 //!
 //! ```text
 //! cargo build --profile selfplay -p baylee-perf --features simulation

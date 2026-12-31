@@ -499,9 +499,9 @@ struct Said<'a> {
     closed: Option<&'a crate::host::Closure>,
 }
 
-/// Who won, named, for a spectator (`docs/protocol.md` §"Spectators"):
-/// seat 0's verdict would tell them they had won or lost.
-/// `None` for a seat, whose verdict is its own.
+/// Who won, named, for a spectator (`docs/protocol/watching.md`
+/// §"Spectators (protocol 26)"): seat 0's verdict would tell them they
+/// had won or lost. `None` for a seat, whose verdict is its own.
 fn spectators_verdict(
     lang: Lang,
     result: baylee_engine::win::GameResult,

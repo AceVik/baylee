@@ -1,5 +1,5 @@
 //! The `?` overlay: every shell shortcut with its current key, searchable,
-//! and runnable from the list (`KEYBOARD.md` §4.1, §7.10).
+//! and runnable from the list (`docs/keyboard-map/defaults.md`).
 //!
 //! A sheet in the sheet band over a scrim, `modal` in its [`TabOrder`]
 //! (search → list → Edit keys… → Close), so Tab cycles inside it. It opens

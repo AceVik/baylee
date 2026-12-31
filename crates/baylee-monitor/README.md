@@ -3,7 +3,7 @@
 A small read-only Linux workstation monitor. One shared sampler, NVML and `amdgpu`
 telemetry detected at runtime, embedded responsive UI, live WebSocket snapshots. No
 database, JavaScript build, external assets or GPU inference. See
-`docs/workstation-monitor.md` in the repository for operation and metric semantics.
+`docs/dev/workstation-monitor.md` in the repository for operation and metric semantics.
 
 Build: `cargo build --profile tools -p baylee-monitor -j 2`.
 Run: `target/tools/baylee-monitor --bind 127.0.0.1:8787`.

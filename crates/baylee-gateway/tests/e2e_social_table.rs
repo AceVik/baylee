@@ -1,5 +1,5 @@
 //! Table and team conversations end to end (`docs/protocol/social.md`
-//! §"Friends and chat", §5.1): who is a member of `tbl:<game>` and
+//! §"Friends and chat"): who is a member of `tbl:<game>` and
 //! `team:<game>:<n>` is read from the lobby, never declared by a client, so
 //! it is the accounts in a chair and nobody else: not the house AI, not a
 //! seat bridge a host handed a chair to, not a spectator. The gateway pushes

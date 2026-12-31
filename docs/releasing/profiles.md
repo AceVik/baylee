@@ -205,4 +205,4 @@ frames a second where a GPU draws sixty. The compiler's report then has to show
 at most 5 % of the functions without counts, for the whole and for `baylee_client`
 alone, because a hash that differs empties that one crate and the whole's share
 would not show it. See [measurements](../history/2026-12-30-release-profiles.md)
-and [frame measurement](../perf-client.md) for the comparison method.
+and [frame measurement](../client/perf-client.md) for the comparison method.

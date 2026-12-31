@@ -131,8 +131,8 @@ card kept one slab under a card that had risen to stand on eleven
 (`board::group_objects`, eight Forests and three
 Llanowar Elves on a roomy board are a `×8` and a `×3`, not eleven cards in a
 line). It used to wait for a row to fan, because a second Forest swallowing
-the first without a count was `docs/observed-faults.md` 19; the badge and
-the slabs now say what that card did not.
+the first without a count was `docs/dev/observed-faults.md` 19; the badge
+and the slabs now say what that card did not.
 
 Three guards keep the merge honest:
 

@@ -1,4 +1,5 @@
-//! Signing in from the browser client (`docs/proposals/browser-sign-in.md`).
+//! Signing in from the browser client
+//! (`docs/history/2026-12-30-proposals/browser-sign-in.md`).
 //!
 //! The page is served by its gateway and plays there. A player signs in on
 //! baylee.app: the press here leaves the page, and `web/boot.js` meets the

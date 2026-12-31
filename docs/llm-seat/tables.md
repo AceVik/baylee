@@ -30,7 +30,7 @@ the engine shares reasoning at a Traitor table, even in a debug build.
 A forced reveal is public. Its one action wakes the model even through
 a plan or an `until`. The menu warns that passing priority forfeits it.
 
-At an [Emperor](../emperor.md) table the prompt names the emperor to
+At an [Emperor](../play/emperor.md) table the prompt names the emperor to
 protect and distinguishes table-wide reach from this turn's official range.
 It lists legal defenders separately. Deployment appears on the
 creature's activation menu. The next question offers its legal teammates.
@@ -49,10 +49,10 @@ Each controller pays for their own creatures.
 ## An agent over MCP
 
 For casual games the desktop also has an in-process
-[API chair](../client-mcp.md#bring-your-own-api-key). Its explicit key,
-model and endpoint selection are independent of bridge profiles and
-environment variables. Both types of chair can be offered for host
-approval.
+[API chair](../client/client-mcp.md#bring-your-own-api-key). Its
+explicit key, model and endpoint selection are independent of bridge
+profiles and environment variables. Both types of chair can be offered
+for host approval.
 
 Use MCP to pair an agent with Baylee. A bridge does not launch a CLI
 from a profile. Only the operator's trusted [ranked controller](ranked.md#ranked-mcp-controller)
@@ -60,7 +60,7 @@ can start the Codex client with the tools of one seat.
 
 - **At a desktop table.** The chair's menu offers **Pair an MCP agent**, and
   the agent host runs `baylee-client --mcp-seat PAIRING_ID` over stdio
-  ([the client's Game Seat MCP](../client-mcp.md)).
+  ([the client's Game Seat MCP](../client/client-mcp.md)).
 - **At a hosted casual table.** A hosted MCP seat, an enrollment for exactly
   one game and seat (design: [hosted
   MCP](../history/2026-12-30-proposals/hosted-mcp.md)).
@@ -80,9 +80,10 @@ seat unasked). The client's seat panel and chair sheet say which profiles
 ## A language model at your table
 
 What a model is offered for a card is every price its lands can pay, each with
-its taps: buyback and multikicker among them (`docs/llm-protocol.md`, "Prices
-above the printed one"). The narrator says what buyback does as it asks, and
-where more than one effect wants a resolved spell, what each answer does.
+its taps: buyback and multikicker among them (`docs/protocol/llm-protocol.md`,
+"Prices above the printed one"). The narrator says what buyback does as it
+asks, and where more than one effect wants a resolved spell, what each answer
+does.
 
 A model orders its own triggers (CR 603.3b). In Two-Headed Giant the captain
 orders the team's triggers and declares attackers and blockers for both
@@ -127,8 +128,8 @@ holds the processes).
     profile; until then they are the chair's.
   - **Deck**: the chair's deck, or its set, where the room lets the host
     choose. It opens the room's deck picker, which every chair shares
-    (`docs/client-lobby.md` §"Several decks for an AI"). A deck chosen there
-    is the chair's at once and stays when the model sits down.
+    (`docs/client-lobby/teams.md` §"Several decks for an AI"). A deck chosen
+    there is the chair's at once and stays when the model sits down.
 
   The sheet works on a draft (`llmseat::chair::ChairDraft`,
   `TableSeats::open_draft`): opening it and choosing in it plans nothing
@@ -150,7 +151,7 @@ holds the processes).
 
 - **How it gets in: the host's chair ticket.** A host signed in to an
   account first asks its gateway for a chair ticket for that chair
-  (`llmseat::door`; `docs/protocol.md` §"A host's chair for a seat
+  (`llmseat::door`; `docs/protocol/chairs.md` §"A host's chair for a seat
   bridge"), and starts the bridge with `--chair-ticket` and the ticket as
   the first line of its stdin: never an argument, never its environment,
   never a log. The bridge redeems it with its name (`LLM-…`) and its deck
@@ -256,7 +257,7 @@ draws no panel.
 A model the *gateway's operator* runs for any registered player, on any
 platform: the bridge runs beside a **seat agent** (`baylee-seathost`) on the
 operator's machine instead of on the host's, and the host only picks it in
-the room (`docs/protocol.md` §"Hosted language-model seats (beta.7)" has the
+the room (`docs/protocol/seats.md` §"Hosted language-model seats" has the
 routes and frames). Everything below the choice is the bridge as this
 document describes it.
 
@@ -351,8 +352,8 @@ document describes it.
   the profile is open; a guest is refused (`403`). Each profile id has a
   policy on the gateway, set in the admin console's Models page: every
   registered account, only the accounts on its list, or nobody
-  (`docs/protocol.md` §"Who may seat which model"). A profile no admin has
-  opened is open to nobody, except the one marked the default for
+  (`docs/protocol/seats.md` §"Who may seat which model"). A profile no
+  admin has opened is open to nobody, except the one marked the default for
   registered players. A player is listed only the profiles open to them,
   and the room shows no hosted entry when there is none. The policy is the
   ordered profile's alone: its fallback is the operator's choice and plays
@@ -378,11 +379,12 @@ the same caps (`BAYLEE_SEAT_CONFIG` passes through).
 
 ## What the game's record says played
 
-A game with a bridge at it is recorded like any other (`docs/protocol.md`
-§"The game record (#315)"), and the bridge tells the table what answers
-its seat, so the record says which model made which action
-(`docs/protocol.md` §"Who answers a seat, as it says"). It is the mind as
-chosen above, flags over profile over build (`baylee_seat::declare`):
+A game with a bridge at it is recorded like any other
+(`docs/protocol/records.md` §"The game record"), and the bridge tells the
+table what answers its seat, so the record says which model made which
+action (`docs/protocol/seats.md` §"Who answers a seat, as it says"). It
+is the mind as chosen above, flags over profile over build
+(`baylee_seat::declare`):
 
 - `--mind house` (or nothing named): `house` and its `--level`, a fair
   level or a frozen reference (`sharp-2026-11`); `seer` reads hidden cards,
@@ -429,7 +431,7 @@ player's interest where it likes, and never concedes for that player
 answers after the retries. `controlled` in the closing counts says how
 many such decisions there were, the transcript's `asked` line names the
 player (`controlled`), and how the model is told one is
-`docs/llm-protocol.md` §"A decision for a controlled player".
+`docs/protocol/llm-protocol.md` §"A decision for a controlled player".
 A mind taken off the table (`down_after`
 failures) leaves the socket, and the table's own stand-in, recorded as a
 `chair` line, plays until it is back. A limited mind is never taken off
@@ -451,6 +453,6 @@ client shows it in its AI log panel: a tool for watching a model play and
 for sparring against one. The reasoning reads the model's hand out loud,
 so this is hidden information shown on purpose. A release build has none
 of it: the bridge sends nothing, the engine drops what a debug bridge
-sends, and the client stands no panel (`docs/protocol.md` §"An AI seat's
-reasoning"). The full transcript stays with the bridge either way
+sends, and the client stands no panel (`docs/protocol/seats.md` §"An AI
+seat's reasoning"). The full transcript stays with the bridge either way
 (`--transcripts`).

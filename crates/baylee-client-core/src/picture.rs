@@ -1,11 +1,11 @@
 //! Cutting the square of a profile picture out of a photo: where the square
 //! is, how it moves, and what is sent.
 //!
-//! The rules are Baylee Central's (its `docs/profile-pictures.md`): a square
-//! PNG of 256 to 512 pixels, which Central keeps at 256. The client reads the
-//! file, turns it upright, cuts the square and encodes it anew, so nothing
-//! else that was in the file leaves the device, the place it was taken
-//! included.
+//! The rules are Baylee Central's (its
+//! `central:docs/accounts/profile-pictures.md`): a square PNG of 256 to 512
+//! pixels, which Central keeps at 256. The client reads the file, turns it
+//! upright, cuts the square and encodes it anew, so nothing else that was in
+//! the file leaves the device, the place it was taken included.
 
 /// The largest file read: a camera's photo is below this.
 pub const MAX_FILE: u64 = 25 * 1024 * 1024;

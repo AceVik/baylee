@@ -1,7 +1,8 @@
 //! Rule proposals as recorded exploration in on-policy collection
 //! (`eval4 --explore-rules GROUPS --explore-epsilon EPS`, `docs/trained-ai.md`
-//! §"Rule proposals as exploration"): the behaviour mixture's contract,
-//! shared by the collector's records, the converter's frames and admission.
+//! §"Rule proposals as exploration (eval4 --explore-rules)"): the behaviour
+//! mixture's contract, shared by the collector's records, the converter's
+//! frames and admission.
 //!
 //! At a learner decision the net samples its answer `N` from π (temperature
 //! 0.7) and the tactical layer answers `R` on the same logits, read on copies.

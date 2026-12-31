@@ -116,7 +116,7 @@ picker where there are none.
 process for a local table (`offline/sets.rs`). It is even and never uses the
 game's seed. Until the start everybody at the table, the host included,
 knows the set and nothing more. The gateway's rematch draws again from the
-same set (`docs/protocol.md` §"Several decks for an AI's chair").
+same set (`docs/protocol/chairs.md` §"Several decks for an AI's chair").
 
 **Remembered.** The client keeps each AI's last choice on this device
 (`ai-decks.json`: deck ids only, by server and account; nothing before the
@@ -165,7 +165,7 @@ whatever screen it came from (`confirm::draw_refusal`, `Lobby::refusal_lines`), 
 sentence a reason, in the same words the deck builder uses, and what to do about it.
 Own lists live on a gateway: an offline room (`lobby/offline/rules.rs`) has the same
 formats and the same switch, with the bans compiled into the client or none. The
-rules are `docs/banlists-and-formats.md`.
+rules are `docs/play/banlists-and-formats.md`.
 
 In casual rooms, a deck with format warnings carries a gold tab with the warning
 triangle on the leading edge of its field (`seat/reasons.rs`), and the deck list

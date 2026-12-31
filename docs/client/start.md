@@ -88,11 +88,12 @@ shown on frame N`, `arrival visible on frame N` and the watchdog warning.
 A browser's canvas and a phone's surface are the page's and the system's
 to show, and keep `visible` as bevy sets it. A minimised window
 draws no frames: Windows sends no occlusion for it but resizes it to
-nothing, which `quality::window_minimised` reads (`docs/perf-client.md`
-§"Windows"). The hidden window is never paced as minimised or occluded
-(`quality::pace`): Windows sends a hidden window no event at all, not even
-the redraw winit asks for, so a loop paused at 0 fps before first paint
-could sleep for good with the window hidden.
+nothing, which `quality::window_minimised` reads
+(`docs/client/perf-client.md` §"Windows"). The hidden window is never
+paced as minimised or occluded (`quality::pace`): Windows sends a hidden
+window no event at all, not even the redraw winit asks for, so a loop
+paused at 0 fps before first paint could sleep for good with the window
+hidden.
 
 ## The desktop icon and window name
 

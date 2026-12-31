@@ -1,6 +1,6 @@
-//! `POST /client/reports` (`docs/feedback.md` §"Straight from a client")
-//! against a real PostgreSQL, over real HTTP with the peer's address, behind
-//! a trusted proxy whose `X-Forwarded-For` names the client.
+//! `POST /client/reports` (`docs/feedback/service.md` §"Straight from a
+//! client") against a real PostgreSQL, over real HTTP with the peer's
+//! address, behind a trusted proxy whose `X-Forwarded-For` names the client.
 
 use std::fmt::Write as _;
 use std::io::Write as _;

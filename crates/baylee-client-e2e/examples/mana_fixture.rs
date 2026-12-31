@@ -1,7 +1,7 @@
 //! Plays one hosted game through the real client at a loopback gateway the
 //! caller started with a training key, so that the game's record and its
 //! mana stream can be exported as the Mana-AI's fixture (#574,
-//! `docs/protocol.md` §"Mana payments for training").
+//! `docs/protocol/records.md` §"Mana payments for training").
 //!
 //! The gateway is a `dev-table` build with a known board and hand for the
 //! guest's seat (`docs/dev/environment.md`):

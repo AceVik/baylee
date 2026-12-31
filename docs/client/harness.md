@@ -8,7 +8,7 @@
 
 ## Driving the client without its window
 
-The [client MCP guide](../client-mcp.md) covers the offline Game Seat companion
+The [client MCP guide](client-mcp.md) covers the offline Game Seat companion
 and the separate development-only MCP adapter for this harness.
 
 For native Central login tests, a `dev-control` build accepts
@@ -63,7 +63,7 @@ Use a fresh isolated configuration for each test client; never point agent
 runs at production gateways, crash reporting or feedback. Dev-control runs
 are silent unless `BAYLEE_DEV_SOUND=1` explicitly opts in. The native Rust
 helpers (`cargo run --profile tools -p baylee-tools -- shell …` and `recording …`) replace
-the Python drivers; see `docs/dev-tools.md` for the command mapping.
+the Python drivers; see `docs/dev/tools.md` for the command mapping.
 
 `/key` and `/text` inject Bevy input, bypassing the Windows message queue.
 They cannot reproduce an OS keyboard beep on their own. For such a report,
@@ -115,11 +115,11 @@ Gallery keyboard checks start in an offline or signed-in lobby. Shell panel
 contrast measurements exclude the separately rendered social controls;
 scroll checks aim around them rather than sending their wheel events to chat.
 
-The last six are for measuring, and `docs/perf-client.md` says how: `/perf`
-reports frame time, main-schedule time, entities, systems and allocations per
-frame (a `dev-control` build counts allocations through its own global
-allocator) over the window since the last reset; `/hide` takes every entity
-of one material away (`felt`, `mat`, `card`, `floor`, `shell`, `plate`,
+The last six are for measuring, and `docs/client/perf-client.md` says how:
+`/perf` reports frame time, main-schedule time, entities, systems and
+allocations per frame (a `dev-control` build counts allocations through its own
+global allocator) over the window since the last reset; `/hide` takes every
+entity of one material away (`felt`, `mat`, `card`, `floor`, `shell`, `plate`,
 `badge`, `marks`, `arrow`, `sky`, `vista`, `ambience`, `frontal`, `card_ui`,
 `shell_ui`, `chat_glass`), an interface material by the name of its type
 (`SnowMaterial`), or every box shadow (`shadow`), so one switch gives both a

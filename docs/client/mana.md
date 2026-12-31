@@ -54,7 +54,7 @@ colours), matches its pips again over the floating mana, what the plan taps
 anyway and the one offered, and keeps a trade that pays every pip and spends
 no less of the floating mana. The taps never grow and payability does not
 move. The frozen house plans without it (`manaplan::plan_frozen`,
-`docs/observed-faults.md` entry 75).
+`docs/dev/observed-faults.md` entry 75).
 
 The X question is capped by the same planner (`manaplan::greatest_x`), and a
 spell with convoke, improvise or delve is paid by its creatures, artifacts
@@ -88,12 +88,12 @@ taps: at most three converters, one matching a chain, a converter's mana paying
 only what stands after it, so nothing pays for itself. The steps run payers
 first, the conversion next and the plain taps last, because the engine spends
 a generic cost out of whatever floats, white first (colorless first at a table
-whose pool says `colorless_first`, protocol.md §"Colorless mana pays generic
-costs first (view 116)"), and the seat does not choose: a Slough tapped ahead
-of Shimmering Grotto loses its `{R}` to the Grotto's `{1}`. Each plan is walked
-through with the pool spent that way before it is answered, and one the walk
-leaves short is no plan. A step can answer two colours, for Mystic Gate's two
-picks.
+whose pool says `colorless_first`, docs/protocol/payments.md §"Colorless mana
+pays generic costs first (view 116)"), and the seat does not choose: a Slough
+tapped ahead of Shimmering Grotto loses its `{R}` to the Grotto's `{1}`. Each
+plan is walked through with the pool spent that way before it is answered, and
+one the walk leaves short is no plan. A step can answer two colours, for Mystic
+Gate's two picks.
 
 Among clean sources of one breadth, `manaplan::prioritize` decides what is
 kept, in three tiers that are never traded against each other: a creature
@@ -114,7 +114,7 @@ abilities aside; `baylee_ai::board_claims`), so the only Mountain
 Thornscape Apprentice's "`{R}`, `{T}`" needs is kept as a scarce colour of
 the hand is. Ranked by the hand alone, Sabertooth Nishoba's one plan tapped
 that Mountain and left a Forest standing (Carbon b6). The house
-ranks by its hand alone (`docs/observed-faults.md` entry 78).
+ranks by its hand alone (`docs/dev/observed-faults.md` entry 78).
 
 The client ranks a spell's sources by the hand **without that spell**
 (`manasources::sources_for_spell`): its own colours are the ones being paid
@@ -162,7 +162,7 @@ reading.
    every restricted tap the engine names for that payment
    (`LegalActions::restricted_taps`) and counts the restricted mana floating
    it names (`restricted_floating`), through `baylee_ai::spend`
-   (`docs/protocol.md` §"What restricted mana may pay for (protocol 43)"). The engine's own payment check
+   (`docs/protocol/payments.md` §"What restricted mana may pay for (protocol 43)"). The engine's own payment check
    remains authoritative. That mana is earmarked for the payment
    (`manaplan::Earmarked`, `plan_earmarked`): it pays the cost's symbols and
    never a paid mana ability's cost on the way, so Study Hall's black is

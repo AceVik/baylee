@@ -1,5 +1,5 @@
 # The assistant at the table: what it proposes for the room, line by line
-# (docs/client.md §"The assistant at the table").
+# (docs/client/room.md §"The assistant at the table").
 RoomStepsHint = Say what should change at the table. You see every change first and decide. The AI gets your words and the seats in numbers, and names only where you write them.
 RoomStepsPrompt = e.g. Seat the two teams alternately
 RoomStepsMore = What should be different?

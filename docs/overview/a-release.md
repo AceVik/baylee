@@ -100,6 +100,6 @@ changing the old one.
 | Built twice, and compared | `crates/baylee-pgo`, [releasing.md](../releasing.md), "Profile-guided builds" |
 | The tag builds nothing, signs, publishes | `.github/workflows/release.yml` |
 | Keys in the client and in the gateway | `TRUSTED_KEYS` in `crates/baylee-update/src/sign.rs`, `scripts/server/server-release-keys` |
-| How often the client looks | `crates/baylee-update/src/service.rs`, [client.md](../client.md), "Updating" |
+| How often the client looks | `crates/baylee-update/src/service.rs`, [client.md](../client/update.md), "Updating" |
 
 </details>

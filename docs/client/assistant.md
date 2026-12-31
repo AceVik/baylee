@@ -146,9 +146,9 @@ to both paths.
 **The import dialog.** The player may ask for an AI reading of prose, a
 partial list or a clean export under the list (`Importing::can_ask`).
 An edited review is protected. A GitHub file link first offers a direct
-public file download (`docs/deck-format.md` §"A pasted link"). A separate
-press sends the text to Central, up to 60,000 characters. The client
-recovers explicit finishes locally, matching card, copies, list and
+public file download (`docs/play/deck-format.md` §"A pasted link"). A
+separate press sends the text to Central, up to 60,000 characters. The
+client recovers explicit finishes locally, matching card, copies, list and
 printing where given, including foreign names known to the pool. It reports
 print, foil and etched copy counts. Every locally identified row must
 survive the second reading with its section, quantity and explicit printing.

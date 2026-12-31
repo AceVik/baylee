@@ -1,7 +1,7 @@
 //! What the client spends outside the renderer, per call: one second of the
 //! soundtrack, a busy table's view decoded from the wire, a felt's vein table, a
 //! table laid out for an arrangement (what every rebuild of the board pays).
-//! `docs/perf-client.md` has the numbers.
+//! `docs/client/perf-client.md` has the numbers.
 //!
 //! `cargo bench -p baylee-client-core --features test-support --bench client`
 #![allow(missing_docs)]

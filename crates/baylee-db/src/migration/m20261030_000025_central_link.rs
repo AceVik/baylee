@@ -1,9 +1,10 @@
 //! The gateway's link to Baylee Central by a token an admin pasted into the
-//! console (baylee-central `docs/gateway-registry.md` §"Gateway tokens"): at
-//! most one row, the token itself (the gateway presents it to Central, so it
-//! cannot be a digest here), the gateway's id and origin as Central named
-//! them when the token was set, and who set it. The operator's file
-//! (`BAYLEE_CENTRAL_CONFIG_FILE`) takes precedence and is never written here.
+//! console (baylee-central `central:docs/gateways/gateway-registry.md`
+//! §"Gateway tokens"): at most one row, the token itself (the gateway
+//! presents it to Central, so it cannot be a digest here), the gateway's id
+//! and origin as Central named them when the token was set, and who set it.
+//! The operator's file (`BAYLEE_CENTRAL_CONFIG_FILE`) takes precedence and
+//! is never written here.
 #![forbid(unsafe_code)]
 use sea_orm_migration::prelude::*;
 

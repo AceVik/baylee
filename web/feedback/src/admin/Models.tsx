@@ -1,7 +1,8 @@
-// The hosted language models (`/admin/models`, docs/feedback.md §"Hosted
-// models"): the connected seat agents, the profiles each runs and their
-// state, and the changes, each passed on to the gateway and answered as it
-// answers. A key is write-only: typed, sent, cleared, never shown again.
+// The hosted language models (`/admin/models`, docs/feedback/moderation.md
+// §"Hosted models"): the connected seat agents, the profiles each runs and
+// their state, and the changes, each passed on to the gateway and answered
+// as it answers. A key is write-only: typed, sent, cleared, never shown
+// again.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 

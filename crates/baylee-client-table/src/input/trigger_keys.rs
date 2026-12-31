@@ -1,6 +1,6 @@
 //! The keys that belong to the trigger sheet alone: a number puts the row
 //! taken up at that place, or walks to it, and a letter is the key the
-//! control's tooltip names. `docs/keyboard-map.md` §"The order of triggers".
+//! control's tooltip names. `docs/client/triggers.md` §"Ordering triggers".
 
 use super::Fired;
 use crate::Duel;

@@ -3,7 +3,7 @@
 //!
 //! A family says what a prompt draws for a button and which side confirms. It
 //! is never a maker's name: what a player reads and sees are letters, shapes
-//! and positions (`docs/legal.md`, `docs/input.md`).
+//! and positions (`docs/legal.md`, `docs/client/input.md`).
 
 /// The four sets of button pictures.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Default)]

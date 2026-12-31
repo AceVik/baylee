@@ -57,4 +57,4 @@ cargo run -p xtask -- dev-table --bridge house --play             # the house th
 The bridge writes what it asked and what the model answered to
 `target/seat-transcripts/`. The settings file, the caps and the providers are
 described in [docs/llm-seat.md](../llm-seat.md). An agent that speaks MCP can
-take a chair too: [docs/client-mcp.md](../client-mcp.md).
+take a chair too: [docs/client/client-mcp.md](../client/client-mcp.md).

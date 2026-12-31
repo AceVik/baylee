@@ -1,4 +1,4 @@
-//! The shell keyboard's acceptance on the gallery (`KEYBOARD.md` §9; the
+//! The shell keyboard's acceptance on the gallery (`docs/client/shell.md`; the
 //! shell design §17 WP0b-2): the Tab walk read from the `TabOrder` table,
 //! a modal sheet that cycles, no printable key firing while a field has
 //! focus, the text-size chords, focus given back on close, and the ring
@@ -424,7 +424,7 @@ fn at_a_table_only_a_modal_sheet_takes_focus() {
 }
 
 /// A chord is not an activation. `Cmd/Ctrl+Enter` is the room's Start
-/// (`KEYBOARD.md` W2 step 9); before this the focused stop took the same
+/// (`docs/client/shell.md`); before this the focused stop took the same
 /// Enter as its own press, so in a room whose focus stood on a seat's team
 /// chip the chord moved that chair to the next team and the table did not
 /// start (beta.6 QA). Plain Enter and Space still activate.

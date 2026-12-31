@@ -97,9 +97,9 @@ impl Coverage {
     /// Whether a deck holding this card plays as printed.
     ///
     /// `Generated` does: it is rules-complete and admitted to Ranked
-    /// (`docs/banlists-and-formats.md`), only untested. Just `Partial` and
-    /// `Unimplemented` are told they may not play as printed (report
-    /// 01a2638f).
+    /// (`docs/play/banlists-and-formats.md`), only untested. Just
+    /// `Partial` and `Unimplemented` are told they may not play as printed
+    /// (report 01a2638f).
     #[must_use]
     pub fn trustworthy(self) -> bool {
         matches!(self, Self::Implemented | Self::Generated)
@@ -1175,9 +1175,10 @@ pub struct DeckBuilder {
     /// the deck. Empty offline and from a gateway that does not say.
     blocked: std::collections::BTreeMap<u32, crate::lobby::BlockedCard>,
     /// What the gateway the pool came from says about its cards beyond their
-    /// text (`GET /pool/facts`, `docs/protocol.md` §"Pool facts"): what the
-    /// rarity, set and format keys read. `None` offline and from a gateway
-    /// with no catalog. An `Arc` because it is lent to a table.
+    /// text (`GET /pool/facts`, `docs/protocol/catalog.md` §"Pool facts (GET
+    /// /pool/facts)"): what the rarity, set and format keys read. `None`
+    /// offline and from a gateway with no catalog. An `Arc` because it is
+    /// lent to a table.
     pool_facts: Option<std::sync::Arc<crate::cardquery::PoolFacts>>,
     /// Whether the table has been asked for this session. See
     /// [`Self::ask_pool_facts`].

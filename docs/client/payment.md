@@ -98,7 +98,7 @@ on every land a player owns, all game.
 
 Stage the taps for a “pay or …” price too. A mistaken tap can cost
 life on a painland. The engine takes a window's whole payment as one all-or-nothing action
-(`docs/protocol.md` §"Paying a window in one action
+(`docs/protocol/payments.md` §"Paying a window in one action
 (PlayerAction::PayWindow, protocol 30)"), and the client stages the taps
 until the player confirms. One surface for every window that owes a fixed
 cost (`Duel::paying`): a spell's own (the `payable` road), an activation's,
@@ -350,12 +350,13 @@ choices a player makes here are in every hosted game's record as the
 ## The mana stream: how the player paid, for the Mana-AI
 
 At a hosted table the client writes what the record cannot say about each
-payment (`docs/protocol.md` §"Mana payments for training (#574)", contract
-`mana_payment_v1`): the suggestion as the draft first showed it, the
-sources as this client read them, the hand, every edit (`stage`, `strike`,
-`unstage`, the reset, granted mana staged), Pay with the taps the player
-had chosen, each action as it leaves, the engine's refusals, a cast taken
-back, and the times. Recording is always on for hosted payments.
+payment (`docs/protocol/records.md` §"Mana payments for training",
+contract `mana_payment_v1`): the suggestion as the draft first showed it,
+the sources as this client read them, the hand, every edit (`stage`,
+`strike`, `unstage`, the reset, granted mana staged), Pay with the taps
+the player had chosen, each action as it leaves, the engine's refusals, a
+cast taken back, and the times. Recording is always on for hosted
+payments.
 
 - **Where it is told.** `mana_hooks.rs` is the table's side:
   `refresh_owed_plan` opens a payment (`note_mana_shown`), the draft's edits

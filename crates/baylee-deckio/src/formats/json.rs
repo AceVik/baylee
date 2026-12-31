@@ -1,4 +1,4 @@
-//! The deck document as JSON (`docs/deck-format.md` §"JSON format").
+//! The deck document as JSON (`docs/play/deck-format.md` §"JSON").
 //!
 //! [`crate::Document`] through serde, pretty-printed, every field written —
 //! an absent one as `null` — so a file says plainly what it does not know.

@@ -1,12 +1,12 @@
 //! The networked games an update waits for.
 //!
 //! A table speaks the protocol of the engine that began it to its end
-//! (`docs/proposals/games-survive-restarts.md`), so a client that comes back
-//! speaking another is refused its own seat, and in a ranked match that is a
-//! forfeit. A client that installed an update while it had such a seat would
-//! come back like that. So the games this client sat at are kept beside the
-//! installation, where a client started again, one that was killed and another
-//! one on the same installation all read them.
+//! (`docs/history/2026-12-30-proposals/games-survive-restarts.md`), so a
+//! client that comes back speaking another is refused its own seat, and in a
+//! ranked match that is a forfeit. A client that installed an update while it
+//! had such a seat would come back like that. So the games this client sat at
+//! are kept beside the installation, where a client started again, one that
+//! was killed and another one on the same installation all read them.
 
 use super::release_of;
 use crate::lobby::gateway_info::GatewayInfo;

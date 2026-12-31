@@ -1,6 +1,7 @@
-//! Hosted language-model seats (`docs/protocol.md` §"Hosted language-model
-//! seats"): the seat agents connected to this gateway, the profiles they
-//! report, a host's order for one, and the console's view and changes.
+//! Hosted language-model seats (`docs/protocol/seats.md` §"Hosted
+//! language-model seats"): the seat agents connected to this gateway, the
+//! profiles they report, a host's order for one, and the console's view
+//! and changes.
 //!
 //! The gateway derives nothing here: a profile's state, games and spend are
 //! what its seat agent last reported, kept in memory and served. It decides
@@ -174,7 +175,8 @@ pub(crate) struct HostedProfile {
 
 impl Registry {
     /// Every profile, one row per id: available first, then the rest, each
-    /// group by label (`docs/protocol.md` §"Which profiles a player sees").
+    /// group by label (`docs/protocol/seats.md` §"Which profiles a player
+    /// sees: GET /lobby/llm-profiles").
     pub(crate) fn rows(&self) -> Vec<Row<'_>> {
         let mut by_id: BTreeMap<&str, Vec<(&str, &Reported)>> = BTreeMap::new();
         for (name, host) in &self.hosts {

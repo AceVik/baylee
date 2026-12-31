@@ -29,7 +29,8 @@ pub(crate) const WHATSAPP_URL: &str = "https://chat.whatsapp.com/JsWHl71rnPPGEG7
 pub(crate) const CENTRAL_WEBSITE_URL: &str = "https://baylee.app";
 
 /// Where a Baylee account is made: the website's registration page, which
-/// Central's sign-in form links to (baylee-central `docs/web-accounts.md`).
+/// Central's sign-in form links to (baylee-central
+/// `central:docs/accounts/web-accounts.md`).
 pub(crate) const CENTRAL_REGISTER_URL: &str = "https://baylee.app/register";
 
 /// Resolves the Central website origin for the current environment: strictly

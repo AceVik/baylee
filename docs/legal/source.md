@@ -81,7 +81,7 @@ where the notice belongs.
 
 11. **Preconstructed deck lists (MTGJSON).**
     `data/decks/precon/` holds the card lists of Wizards' retail decks
-    (theme, intro, commander, duel decks and the rest `docs/precons.md`
+    (theme, intro, commander, duel decks and the rest `docs/play/precons.md`
     names), written by `xtask decks-import` from MTGJSON's deck archive.
     MTGJSON's licence page
     (https://mtgjson.com/license/): “By using this website and its content
@@ -112,7 +112,7 @@ where the notice belongs.
     names are people's names — the World Championship and 1996 Pro Tour
     decks are sold under their players' names — and are kept as the product
     titles Wizards printed; no user or author of any deck site is stored.
-    Community sources are researched, not imported (`docs/precons.md`
+    Community sources are researched, not imported (`docs/play/precons.md`
     §"Community decks").
 
     **Booster draft.** The offline draft catalog uses

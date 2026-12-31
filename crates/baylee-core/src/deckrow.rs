@@ -1,6 +1,6 @@
 //! One line of a deck list, with the printing the owner chose.
 //!
-//! `docs/deck-format.md` specifies the text form; this is it:
+//! `docs/play/deck-format.md` specifies the text form; this is it:
 //!
 //! ```text
 //! 4 Lightning Bolt

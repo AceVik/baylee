@@ -1,4 +1,4 @@
-//! A LAN party as the client has it (`docs/lan-party.md`).
+//! A LAN party as the client has it (`docs/play/lan-party.md`).
 //!
 //! [`Lan`] is one party, hosted or joined. A screen draws [`Lan::page`], sends what
 //! the player presses to [`Lan::press`], and calls [`Lan::poll`] once a frame for as

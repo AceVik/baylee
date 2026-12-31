@@ -9,14 +9,15 @@
 ### The order of a player's own triggers
 
 Several of a seat's triggers going on the stack at once ask their order
-(`docs/protocol.md` §"The order of triggers (view 86)"). The question opens a
-sheet of its own in the zone dialog's place (`hud::tray::triggers`), the first
-to resolve at the top. `triggersheet::keep_up`
-lays the suggestion out as the question arrives, so a player who agrees only
-presses Enter, and Esc goes back to the suggestion, not to the offer. A sheet
-belongs to one question (`sheet::Question`: the turn, the stack under it, and each
-trigger with its handle, ability, twin, source and what it is about). The same
-question comes again with every view, and the next one may give out the same handles.
+(`docs/protocol/decisions.md` §"The order of triggers (view 86)"). The
+question opens a sheet of its own in the zone dialog's place
+(`hud::tray::triggers`), the first to resolve at the top.
+`triggersheet::keep_up` lays the suggestion out as the question arrives, so a
+player who agrees only presses Enter, and Esc goes back to the suggestion, not
+to the offer. A sheet belongs to one question (`sheet::Question`: the turn,
+the stack under it, and each trigger with its handle, ability, twin, source
+and what it is about). The same question comes again with every view, and the
+next one may give out the same handles.
 
 The triggers may be another player's, whom this one decides for
 (`Sheet::for_another`). In a controlled turn all of them are: they are read from that
@@ -291,17 +292,17 @@ ever. Nothing is picked for the player, and the filter works on both parts.
 
 ## Ordering triggers
 
-`docs/protocol.md` §"The order of triggers (view 86)" is the contract. The
-question is an arrangement like any other: the browser locks to the Stack tab
-and reads `PlayerView::trigger_order` as its rows (`Browser::rows`), one pile,
-the first row resolving first; how they are drawn is §"The order of a player's
-own triggers". Public token-ability identities take precedence over printed-card
-art, just as on the stack, including when the source no longer exists. Run items
-therefore use their shared icon, rarity frame and item detail hover in this
-dialog. The log shows up to four distinct public run-item portraits per
-sentence, with the same details, while preserving all names in the text.
-Equipment names do not open fabricated card previews. The virtual log still
-measures mounted row height. Opening an item's ordinary ability chooser keeps
-its visible portrait as the shared `AbilityAnchor`; a single offered ability
-remains keyboard-operable and uses the normal arm/confirm/current-legality path
-before spending anything.
+`docs/protocol/decisions.md` §"The order of triggers (view 86)" is the contract.
+The question is an arrangement like any other: the browser locks to the Stack
+tab and reads `PlayerView::trigger_order` as its rows (`Browser::rows`), one
+pile, the first row resolving first; how they are drawn is §"The order of a
+player's own triggers". Public token-ability identities take precedence over
+printed-card art, just as on the stack, including when the source no longer
+exists. Run items therefore use their shared icon, rarity frame and item detail
+hover in this dialog. The log shows up to four distinct public run-item
+portraits per sentence, with the same details, while preserving all names in the
+text. Equipment names do not open fabricated card previews. The virtual log
+still measures mounted row height. Opening an item's ordinary ability chooser
+keeps its visible portrait as the shared `AbilityAnchor`; a single offered
+ability remains keyboard-operable and uses the normal
+arm/confirm/current-legality path before spending anything.

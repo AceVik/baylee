@@ -21,15 +21,15 @@ plugin turns that into an `ehttp` call and feeds the outcome back as a
 gateway's routes is tested without a gateway.
 
 **Which gateway.** An address typed into the gateway form is not saved as
-typed. The client asks it `GET /info` first (`docs/protocol.md` §"Which gateway
-is this? (`GET /info`)"), and saves it only if a gateway answered: one that
-answers `/info`, or one from before that route that still answers
-`GET /auth/config`. If nothing answered, the address stays in the field with a
-refusal under it. Every saved address is asked again at startup and when it is
-chosen, and its card shows what it said (`docs/client-lobby/accounts.md` §"The
-choice of the gateway"). A version is spoken of only where it matters: when
-this client's protocol or view version differs, or when the gateway is too old
-to say, the card has a sentence with what to do in its numbers' place. The
+typed. The client asks it `GET /info` first (`docs/protocol/connecting.md`
+§"Which gateway is this? (`GET /info`)"), and saves it only if a gateway
+answered: one that answers `/info`, or one from before that route that still
+answers `GET /auth/config`. If nothing answered, the address stays in the field
+with a refusal under it. Every saved address is asked again at startup and when
+it is chosen, and its card shows what it said (`docs/client-lobby/accounts.md`
+§"The choice of the gateway"). A version is spoken of only where it matters:
+when this client's protocol or view version differs, or when the gateway is too
+old to say, the card has a sentence with what to do in its numbers' place. The
 verdict is a sentence and never a refusal: an incompatible gateway is still
 saved, and whether a game opens is decided by the view check on its first
 frame, as before. Everything a gateway sends here is untrusted, so
@@ -47,21 +47,21 @@ code, since it cannot read itself. Both are drawn, and the address opened,
 only when it passes `gateway_info::web_address` again at the door
 (`source::keep_the_code`, `source::open`), because a hostile gateway's
 answer is the thing being drawn; otherwise the line stays plain text.
-`docs/legal.md` §6 is the reason for the line.
+`docs/legal/source.md` §6 is the reason for the line.
 
 **The gateway's legal notice**: a gateway that names an
-Impressum in `/info` (`impressum`, `docs/protocol.md` §"Which gateway is
-this? (GET /info)") gets a link `Legal notice (Impressum) · <host>`
-(`Phrase::ImpressumLink`) on the front door's About sheet (under the
-source line), on the terms sheet (under its title) and in Settings →
-Network (beside the gateway's facts). The host is always in the words, so
-the player sees where it leads. It is kept only when it passes
-`gateway_info::legal_address` (`https://`, a host, no user before it, no
-whitespace, control or bidi character, at most 200 characters), and a
-press (`FrontPress::OpenImpressum`, `SettingsPress::OpenImpressum`) opens
-exactly that address through `lobby::source::open`, which asks
-`front::impressum_link` again. A gateway that names none, or has not
-answered, draws nothing.
+Impressum in `/info` (`impressum`, `docs/protocol/connecting.md` §"Which
+gateway is this? (GET /info)") gets a link
+`Legal notice (Impressum) · <host>` (`Phrase::ImpressumLink`) on the
+front door's About sheet (under the source line), on the terms sheet
+(under its title) and in Settings → Network (beside the gateway's facts).
+The host is always in the words, so the player sees where it leads. It is
+kept only when it passes `gateway_info::legal_address` (`https://`, a
+host, no user before it, no whitespace, control or bidi character, at
+most 200 characters), and a press (`FrontPress::OpenImpressum`,
+`SettingsPress::OpenImpressum`) opens exactly that address through
+`lobby::source::open`, which asks `front::impressum_link` again. A
+gateway that names none, or has not answered, draws nothing.
 
 **Framing and empty states.** The front-door composition uses vertical auto
 margins above the fixed legal footer on tablet and desktop. Spare height centres
@@ -85,8 +85,8 @@ room-submit control rather than repeating it in the empty listing.
 
 ## Joining without an account
 
-**Playing as a guest** (#269; `docs/protocol.md` §"Playing as a guest
-(#269)"). When the chosen gateway's `/auth/config` says `guests_enabled`,
+**Playing as a guest** (#269; `docs/protocol/accounts.md` §"Playing as a
+guest"). When the chosen gateway's `/auth/config` says `guests_enabled`,
 the sign-in face draws the guest's way in first, above the tabs and ruled
 off from them: a box for the name to play under (empty is the gateway's
 `Guest`) with "Play as guest" beside it, the gateway form's address row in
@@ -111,33 +111,34 @@ account's decks on the gateway.
 For the whole of a guest's visit the tables screen says what a guest is:
 deleted with its decks about thirty days after its last visit (29 to 30:
 the gateway renews a guest's session at most once a day, on any call made
-with its token, `docs/protocol.md` §"Playing as a guest (#269)"). Signing
-a guest out asks first, because nothing signs in as a guest again; on yes
-the kept guest is dropped and the session ended on the gateway, which
-deletes the guest. Every sign-out now ends its session on the gateway
-(`LobbyRequest::LogOut`, fire and forget: the lobby has already forgotten
-the token, and a gateway that did not hear it lets the session lapse). The client has no sleeve or mat
-upload yet; the gateway refuses one from a guest, and a control for it has
-to be hidden from a guest (`Lobby::guest`).
+with its token, `docs/protocol/accounts.md` §"Playing as a guest").
+Signing a guest out asks first, because nothing signs in as a guest again;
+on yes the kept guest is dropped and the session ended on the gateway,
+which deletes the guest. Every sign-out now ends its session on the
+gateway (`LobbyRequest::LogOut`, fire and forget: the lobby has already
+forgotten the token, and a gateway that did not hear it lets the session
+lapse). The client has no sleeve or mat upload yet; the gateway refuses
+one from a guest, and a control for it has to be hidden from a guest
+(`Lobby::guest`).
 
-**Deleting the account** (#292; `docs/protocol.md` §"Deleting an account
-(#292)"). The settings screen's header carries "Delete account" while an
+**Deleting the account** (#292; `docs/protocol/accounts.md` §"Deleting an
+account"). The settings screen's header carries "Delete account" while an
 account or a guest is signed in. It opens a confirmation over that screen,
 drawn from the lobby's own state (`Lobby::deleting_account`,
-`lobby::confirm::draw_deletion`) and not from `Destructive`, because it
-types into a field and answers the gateway. A registered account types its
-password again, into the confirmation's own box (`Field::AccountPassword`,
-never the sign-in form's), because a session left signed in on somebody
-else's machine is not enough; nothing is sent without it. A guest has no
-password and confirms on its session alone. The request is
-`DELETE /account` signed with the session and a JSON body, `{"password":…}`
-or `{}`, since the gateway refuses an empty one. A `204` forgets the session
-here as a sign-out does, drops a kept guest, and says "account deleted" at
-the front door. A wrong password (`403`) or too many tries (`429`) leaves the
-session good: the confirmation stays up with the gateway's words under the
-box, and what was typed is cleared. A `401` is the session already gone,
-as everywhere, and closes it. Enter sends and Escape cancels, which gives
-the caret back where it was.
+`lobby::confirm::draw_deletion`) and not from `Destructive`, because it types
+into a field and answers the gateway. A registered account types its password
+again, into the confirmation's own box (`Field::AccountPassword`, never the
+sign-in form's), because a session left signed in on somebody else's machine
+is not enough; nothing is sent without it. A guest has no password and
+confirms on its session alone. The request is `DELETE /account` signed with
+the session and a JSON body, `{"password":…}` or `{}`, since the gateway
+refuses an empty one. A `204` forgets the session here as a sign-out does,
+drops a kept guest, and says "account deleted" at the front door. A wrong
+password (`403`) or too many tries (`429`) leaves the session good: the
+confirmation stays up with the gateway's words under the box, and what was
+typed is cleared. A `401` is the session already gone, as everywhere, and
+closes it. Enter sends and Escape cancels, which gives the caret back where
+it was.
 
 ## Room listings
 
@@ -213,12 +214,12 @@ Each choice is one dropdown (`controls::select`; its rows are a menu drawn
 over the sheet by `menus::draw_select`, as wide as the select, scrolling
 past ten rows, the chosen row lit and in view), where the chair's card used
 to carry a chip per profile, model and effort. The client starts no agent CLI and looks for none: an
-agent pairs over MCP instead (`docs/client-mcp.md`). An adapter is added and
-its key kept in the sheet, without a visit to Settings. The sheet chooses on
-a draft (`client-core::llmseat::chair::ChairDraft`): nothing is planned and
-no process starts until *Seat*, and Cancel, the cross, the scrim or `Esc`
-forget it (`Esc` first leaves the key box, then closes an open menu, then
-the sheet). Nothing in the sheet moves the rows under it: what cannot be
+agent pairs over MCP instead (`docs/client/client-mcp.md`). An adapter is
+added and its key kept in the sheet, without a visit to Settings. The sheet
+chooses on a draft (`client-core::llmseat::chair::ChairDraft`): nothing is
+planned and no process starts until *Seat*, and Cancel, the cross, the scrim
+or `Esc` forget it (`Esc` first leaves the key box, then closes an open menu,
+then the sheet). Nothing in the sheet moves the rows under it: what cannot be
 chosen yet is drawn off in its place with its reason, and a line under a
 control keeps its height whether it has words or not.
 

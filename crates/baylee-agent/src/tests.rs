@@ -161,9 +161,9 @@ fn the_engine_is_told_where_to_dial_and_what_to_play() {
 }
 
 /// An engine of an older build, kept for the games it still plays
-/// (`docs/proposals/games-survive-restarts.md`), is installed beside the
-/// current one, taken in an order and started as an engine always was
-/// started. How it is started is part of the engine link
+/// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`), is
+/// installed beside the current one, taken in an order and started as an
+/// engine always was started. How it is started is part of the engine link
 /// (`baylee_protocol::ENGINE_LINK`): the arguments above, these variables and
 /// the probe's one argument only ever gain, or an agent could no longer start
 /// the build a game began on.

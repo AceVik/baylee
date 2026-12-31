@@ -1,4 +1,4 @@
-//! Adventure's realm coordinator and zone workers (`docs/adventure.md`
+//! Adventure's realm coordinator and zone workers (`docs/play/adventure.md`
 //! §"On the production server") on a server whose `baylee-realm` unit is
 //! installed: built with the release (or taken from its server package),
 //! staged with it, and installed to `/opt/baylee-world/bin` right after the

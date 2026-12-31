@@ -1,4 +1,4 @@
-//! The deck shelf (the shell design, `DESIGN-v5.md` §6): what a deck tile
+//! The deck shelf (the shell design, `docs/client/decks.md`): what a deck tile
 //! shows and in which order, decided without a window.
 //!
 //! - A deck's **picture** is its first commander, else its signature card

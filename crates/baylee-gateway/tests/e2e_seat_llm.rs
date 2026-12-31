@@ -481,7 +481,8 @@ fn latest_ask(request: &Value) -> String {
 
 /// The stand-in's answer: the shape it read, and the `decide` input. A
 /// question that picks one option says no answer line under the tool
-/// (`docs/llm-protocol.md` §"Boilerplate"): its id is the header's.
+/// (`docs/protocol/llm-protocol.md` §"Boilerplate"): its id is the
+/// header's.
 fn decide(question: &str, header_ask: &str) -> (&'static str, Value) {
     let line = question
         .lines()

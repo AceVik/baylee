@@ -72,9 +72,9 @@ every answer. The gateway stores it. A replay is that record played again.
 | Part | What it is |
 | --- | --- |
 | [Computer players](../house-ai.md) | The house AI plays from the view a person gets; only its level *Seer (unfair)* sees more. A [language model](../guide/language-models.md) can take a seat through a small bridge program. |
-| [The Tower](../tower.md) | A run of duels with a shop between them. A service of its own keeps your progress; gateways host the duels. |
+| [The Tower](../play/tower.md) | A run of duels with a shop between them. A service of its own keeps your progress; gateways host the duels. |
 | [Bug reports](../feedback.md) | A gateway passes them on to a feedback service or to Central. |
-| [Adventure](../adventure.md) | An early experiment on the desktop: a small world to walk through. Its fights are ordinary games. |
+| [Adventure](../play/adventure.md) | An early experiment on the desktop: a small world to walk through. Its fights are ordinary games. |
 | [Releases](a-release.md) | Client and gateway fetch new versions themselves and check the signature first. |
 
 ## Read on

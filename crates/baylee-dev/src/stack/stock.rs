@@ -1,4 +1,5 @@
-//! Daily and Weekly tasks for the stack's Central (`docs/challenges.md`).
+//! Daily and Weekly tasks for the stack's Central
+//! (`docs/play/challenges.md`).
 //!
 //! A fresh Central has no task, and a task is certified for one engine build,
 //! so every start publishes its own with the `challenge` publisher built from
@@ -115,7 +116,7 @@ impl Stock {
                 .arg(&self.proofs)
                 .args(pass.arguments(self.days))
                 // The publisher takes Central's bridge capability from its
-                // environment only (`docs/challenges.md`).
+                // environment only (`docs/play/challenges.md`).
                 .env("BAYLEE_CHALLENGE_BRIDGE_TOKEN", &self.bridge_hex),
             &self.logs_dir,
         )?;

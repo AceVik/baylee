@@ -1,5 +1,5 @@
 //! Watching a game again (`docs/client/replay.md` §"Replays";
-//! `.claude/b8/REPLAY-DESIGN.md` §7).
+//! `docs/client/replay.md`).
 //!
 //! A replay is a spectator's table driven by a tape instead of a socket:
 //! [`host::ReplayHost`] is a [`crate::host::DuelHost`] whose frames come off

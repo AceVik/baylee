@@ -1,6 +1,7 @@
-//! Every control of every screen by a direction alone (`docs/input.md`): what
-//! no step leads to, a controller cannot reach. Laid out with the shipped
-//! faces, at a desk and on the two telephones the pictures are taken at.
+//! Every control of every screen by a direction alone
+//! (`docs/client/input.md`): what no step leads to, a controller cannot
+//! reach. Laid out with the shipped faces, at a desk and on the two
+//! telephones the pictures are taken at.
 
 use std::collections::BTreeSet;
 

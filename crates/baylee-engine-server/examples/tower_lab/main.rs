@@ -1,6 +1,7 @@
 //! Tower Echoes measurement lab: native duels of this compiled Tower executor,
 //! with no database, network or credential. Reports go to stdout as JSON;
-//! progress goes to stderr. See `docs/tower-operations.md` §"Calibration".
+//! progress goes to stderr. See `docs/play/tower-operations.md`
+//! §"Calibration".
 #![forbid(unsafe_code)]
 
 use anyhow::{Context as _, Result, bail};

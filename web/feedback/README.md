@@ -3,11 +3,12 @@
 The page an admin triages player reports on, at
 `https://feedback.baylee.app/`. It is a React app built to static
 files that `baylee-feedback` serves itself from `FEEDBACK_WEB_DIR`, and it
-talks only to that service's `/ui/api/…` routes (`docs/feedback.md` §"The
-web UI"). Besides the reports it has a *Contact* page (`/contact`) for the
-messages from the landing page's contact form: read, answer by mail,
-mark done, delete (`docs/feedback.md` §"The landing page's contact
-form"). `cargo build` never needs node: without a build, or with
+talks only to that service's `/ui/api/…` routes
+(`docs/feedback/moderation.md` §"The web UI"). Besides the reports it has
+a *Contact* page (`/contact`) for the messages from the landing page's
+contact form: read, answer by mail, mark done, delete
+(`docs/feedback/service.md` §"The landing page's contact form").
+`cargo build` never needs node: without a build, or with
 `FEEDBACK_WEB_DIR` unset, the service simply serves no page.
 
 ```sh
@@ -89,9 +90,9 @@ allows. The one thing the
 page loads from anywhere else is the picture of a card: a card a report
 names, or a card on the set progress page, is fetched by the admin's
 browser straight from Scryfall's image host (`src/reports/scryfall.ts`,
-`docs/legal.md` §3), never through the service, which neither proxies nor
-caches it. The service's CSP (`default-src 'self'`, no inline script,
-images also as `data:` for a report's screenshot and from
+`docs/legal/images.md` §3), never through the service, which neither
+proxies nor caches it. The service's CSP (`default-src 'self'`, no inline
+script, images also as `data:` for a report's screenshot and from
 `cards.scryfall.io`, `connect-src 'self'` so nothing calls Scryfall's API)
 holds the page to that.
 
@@ -173,7 +174,7 @@ build only). All are compatible with AGPL-3.0; of the non-MIT ones only
   two words, a hue and the pseudonym's first four characters), the same in
   every row; clicking it filters by them. The alias is derived in the
   browser, never resolved to an account: the pseudonym exists so that this
-  service does not know who wrote a report (`docs/feedback.md` §"The
+  service does not know who wrote a report (`docs/feedback/gateway.md` §"The
   gateway"), and the UI keeps it that way.
 - A report (the drawer and the page `/r/{id}` show the same): what the
   player wrote with each card it names as a chip (its Scryfall page, its
@@ -204,8 +205,9 @@ build only). All are compatible with AGPL-3.0; of the non-MIT ones only
   toast); deleting for good, from the trash only, asks once more. Every
   change is in the report's history, under the admin's name.
 - Admin (`/admin/…`, shown when the service has a gateway's console,
-  `docs/feedback.md` §"The admin console"), a sidebar on a wide screen and
-  a tab bar under the thumb on a phone (its icons alone under 480 px):
+  `docs/feedback/moderation.md` §"The admin console"), a sidebar on a wide
+  screen and a tab bar under the thumb on a phone (its icons alone under 480
+  px):
   - Overview (`/admin`): headline tiles (online, games running, accounts,
     new today, games today, new reports, and "Offline now": the anonymous
     count of offline games this service hears beat, `/ui/api/admin/offline`), four 30-day bar charts (reports,
@@ -242,23 +244,23 @@ build only). All are compatible with AGPL-3.0; of the non-MIT ones only
     query string; a table on a desktop, cards on a phone. One account
     (`/admin/accounts/{id}`): its facts, where it is now, its decks and
     latest games, and the acts on it (beta.8, `src/admin/Moderation.tsx`,
-    `docs/feedback.md` §"The admin console"): reset its password (shown
-    once, with Copy), ban it (a reason and an end, or permanently) or lift
-    the ban, delete it (its handle typed to confirm). Each asks first; a
-    banned account is marked in the list and on its page.
+    `docs/feedback/moderation.md` §"The admin console"): reset its password
+    (shown once, with Copy), ban it (a reason and an end, or permanently) or
+    lift the ban, delete it (its handle typed to confirm). Each asks first;
+    a banned account is marked in the list and on its page.
   - Blocked cards (`/admin/cards`, `src/admin/Cards.tsx`): a card of the
     gateway's pool searched by name or index and blocked, without an end,
     for a day, a week, a month or until a moment picked, with a reason the
     players see, after a second question; the blocks in force, each lifted
     after a second question; the earlier ones, folded; the latest card
-    changes (`docs/protocol.md` §"Blocked cards").
+    changes (`docs/protocol/orders.md` §"Blocked cards").
   - Models (`/admin/models`, `src/admin/Models.tsx`, beta.7): the hosted
-    language models (`docs/feedback.md` §"Hosted models"): the connected
-    seat agents, each profile with its state, games, caps and spend, per
-    agent; a profile added, edited or removed on a seat agent, switched on
-    or off, probed, and its key set or forgotten (write-only: typed, sent,
-    cleared, never shown again). Each change is passed on to the gateway
-    and answered as it answers.
+    language models (`docs/feedback/moderation.md` §"Hosted models"): the
+    connected seat agents, each profile with its state, games, caps and
+    spend, per agent; a profile added, edited or removed on a seat agent,
+    switched on or off, probed, and its key set or forgotten (write-only:
+    typed, sent, cleared, never shown again). Each change is passed on to
+    the gateway and answered as it answers.
 
   The admin area and the reports (since beta.7) are in German when the
   browser asks for German, else English; the sign-in form is English only.
@@ -266,13 +268,14 @@ build only). All are compatible with AGPL-3.0; of the non-MIT ones only
 ## Its words
 
 The UI's words are Project Fluent files, `locales/<lang>/feedback.ftl`, one
-per language, held to the rules and the glossary of `docs/translations.md`.
-English decides which messages exist and which arguments each takes; another
-language only translates. `src/i18n.ts` parses each file once into a
-`FluentBundle` (without bidi isolation marks, which would reach the DOM) and
-keeps the call sites' API: `t(lang, "contact.summary", { open: 3 })` names
-the message `contact-summary`, because a Fluent id takes no dot, and a
-message a language lacks reads in English, a key English lacks as itself.
+per language, held to the rules and the glossary of
+`docs/client/translations.md`. English decides which messages exist and
+which arguments each takes; another language only translates. `src/i18n.ts`
+parses each file once into a `FluentBundle` (without bidi isolation marks,
+which would reach the DOM) and keeps the call sites' API:
+`t(lang, "contact.summary", { open: 3 })` names the message
+`contact-summary`, because a Fluent id takes no dot, and a message a
+language lacks reads in English, a key English lacks as itself.
 `src/i18n-keys.ts` lists every id as call sites spell it, so a misspelt key
 does not compile. A number passed as an argument is written as the language
 writes it (1,234, 1.234) and picks the plural form by CLDR's rules

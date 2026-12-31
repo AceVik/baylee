@@ -1,7 +1,7 @@
 //! Where the page's main thread spends its time: the browser's own sampling,
 //! read as what each function costs and what the longest stretches of work
 //! were made of. A build that keeps its names says which functions
-//! (`docs/dev-tools.md`).
+//! (`docs/dev/tools.md`).
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;

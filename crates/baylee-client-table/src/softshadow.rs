@@ -5,7 +5,7 @@
 //! beyond the box, and works out four slices of the blurred box for each pixel
 //! of it, those under the panel too. A panel here has three shadows and the
 //! lobby two dozen, which together paint the window 2.7 times over: on a Pixel
-//! 6 Pro they were half of every frame (`docs/perf-client.md`).
+//! 6 Pro they were half of every frame (`docs/client/perf-client.md`).
 //!
 //! So all shadows of a box are drawn together, laid over one another as the
 //! blending would have, and the formula is worked out at the corners of a grid

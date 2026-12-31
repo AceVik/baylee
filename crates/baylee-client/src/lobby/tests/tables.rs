@@ -1223,7 +1223,7 @@ fn a_table_that_is_full_offers_no_join() {
     assert!(!presses(&mut app).contains(&Press::Play(PlayPress::Join(0))));
 }
 
-/// `KEYBOARD.md` §1.7: the room opens with the ring's place on the first
+/// `docs/client/shell.md`: the room opens with the ring's place on the first
 /// seat (hidden until a key is pressed).
 #[test]
 fn the_room_opens_on_its_first_seat() {

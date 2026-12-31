@@ -11,12 +11,12 @@
 //! rest now, under its own scrollbar, and the row's height does not follow
 //! the hover, so the oscillation below cannot start from it.) The place that
 //! reads it at size is still the hover preview, because
-//! `docs/proposals/redesign-proposal.md` §8.2 already decided that the preview "is a
-//! description of the card and is the only place rules text is read at size".
-//! A second such place inside the panel would be two answers to one question,
-//! and it has a concrete failure besides: the panel is rebuilt on every hover
-//! change, so a row that grew under the pointer could push the pointer out of
-//! itself, which changes the hover, which rebuilds the row collapsed — a
+//! `docs/history/2026-12-30-proposals/redesign-proposal.md` §8.2 already decided
+//! that the preview "is a description of the card and is the only place rules text
+//! is read at size". A second such place inside the panel would be two answers to
+//! one question, and it has a concrete failure besides: the panel is rebuilt on
+//! every hover change, so a row that grew under the pointer could push the pointer
+//! out of itself, which changes the hover, which rebuilds the row collapsed — a
 //! two-frame oscillation the `grace` counter in `pointer_hover` would not
 //! suppress, because the pointer really has moved relative to the tree.
 //!

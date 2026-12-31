@@ -1,6 +1,7 @@
 ### The feedback service's web UI in German (web/feedback, docs/feedback.md).
-### The glossary in docs/translations.md is binding: Magic's own terms as the
-### German cards print them, the words admins say in English left English.
+### The glossary in docs/client/translations.md is binding: Magic's own terms
+### as the German cards print them, the words admins say in English left
+### English.
 
 nav-reports = Berichte
 nav-admin = Admin

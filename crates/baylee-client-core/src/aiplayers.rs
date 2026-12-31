@@ -1,4 +1,5 @@
-//! AI players in Ranked (`docs/proposals/ai-players.md`), as a person meets
+//! AI players in Ranked
+//! (`docs/history/2026-12-30-proposals/ai-players.md`), as a person meets
 //! them: whom a search accepts, the fill-in countdown, and the badge every
 //! AI wears wherever its name is drawn.
 //!

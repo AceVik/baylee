@@ -168,7 +168,7 @@ revision 7, so a record from before converts as it did.
 
 ## The planar die and a planeswalk (views 119 and 121)
 
-A table that plays [Planechase](../planechase.md) tells two lines more, both public:
+A table that plays [Planechase](../play/planechase.md) tells two lines more, both public:
 `LogEvent::PlanarDieRolled` names the player and the face (blank, chaos or
 planeswalk; a planar roll has no number, CR 901.9d), and `LogEvent::Planeswalked`
 the plane that is up now, with `first` for the one a game starts on, where

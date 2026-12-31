@@ -1,7 +1,7 @@
 //! The border a protected permanent wears, on a real table and round its
-//! hover preview (`docs/client.md` §"What a missing protection band does not
-//! say"): protection by its colours, ward, and what a Sword gives the
-//! creature that carries it.
+//! hover preview (`docs/client/card.md` §"What a missing protection band
+//! does not say"): protection by its colours, ward, and what a Sword gives
+//! the creature that carries it.
 //!
 //! The house game's dealt board reaches the client as any view does, and
 //! `/state` names the layers of the border that is drawn

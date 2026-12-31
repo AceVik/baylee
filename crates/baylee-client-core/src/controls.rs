@@ -1,5 +1,5 @@
 //! How this device is operated: what Settings › Controls stores beside the
-//! keys (`docs/input.md`).
+//! keys (`docs/client/input.md`).
 //!
 //! It is the device's and not the account's: which controller lies beside it
 //! and whether its screen takes fingers is a fact about the machine. Each

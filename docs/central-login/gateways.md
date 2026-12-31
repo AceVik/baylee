@@ -88,7 +88,7 @@ match the requested run; unrelated fields and Daily/Weekly context are refused.
 The native Echoes lobby uses this path for both entry and resumption.
 
 A page has no bearer to show and no way to the Tower but its socket
-(`Account::tower_socket`, `docs/protocol.md` §"Native live Tower transport"). There the
+(`Account::tower_socket`, `docs/protocol/tower.md` §"Native live Tower transport"). There the
 game asks the Tower itself where the run is, before and after the account has done the
 gateway's part (`Account::tower_seat`), and the same comparison decides
 (`TowerPlay::confirmed`).
@@ -144,7 +144,7 @@ neither SQL nor a round trip to Central for this check.
   account accepted; Central's own terms are a condition of issue. What an
   administrator does to one game takes a token for that act and that game, which
   lives a minute at most and opens no session (`GatewayActToken`,
-  `docs/protocol.md` §"Administration from the client"). It is good at no
+  `docs/protocol/orders.md` §"Administration from the client"). It is good at no
   other gateway and never at Central.
 - **Session token.** What the client presents from then on. It is known only to this
   gateway, by its digest, and renews without Central (`POST /auth/session/renew`).
@@ -200,7 +200,7 @@ watches it. A chair and a socket ticket remember the key, never a bearer. The ch
 before a frame reaches an engine or a view reaches a client reads that state, the clock
 and the chair, and waits on nothing, so no stale action reaches an engine. A ban, a
 sign-out, a deletion or a revocation ends the state once, and every socket closes at
-once in both directions, saying why (`docs/protocol.md` §"Refusals"). The client says
+once in both directions, saying why (`docs/protocol/connecting.md` §"Refusals"). The client says
 it in its own words, in the lobby and at a table, and a seat closed this way is not
 dialled again (`refusal::ends_the_session`). The chair then
 follows the rules for a seat left empty. The engine holds no tokens: it dials out, and

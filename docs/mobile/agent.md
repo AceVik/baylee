@@ -47,7 +47,7 @@ where the job will run, and SIGNERS is an absolute path:
    ```
 2. Write the signers file, a line `<name> <public key>` for every SSH key
    that may sign a release tag, in the format of the server's
-   ([deploy-hooks.md](../deploy-hooks.md#signed-release-tags)). It must be a
+   ([docs/release/deploy-hooks.md](../release/deploy-hooks.md#signed-release-tags)). It must be a
    regular file that only its owner can write (`chmod 600`).
 3. In Keychain Access, add a password item to the login keychain: service
    `app.baylee.android.release`, account `baylee-release`, the password of

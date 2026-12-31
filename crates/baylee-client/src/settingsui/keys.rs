@@ -1,5 +1,5 @@
 //! The settings screen's keys and the systems that read its controls back
-//! (`KEYBOARD.md` §1.3, §7.8): its `TabOrder`, the search field, the
+//! (`docs/client/settings.md`): its `TabOrder`, the search field, the
 //! sliders, the sidebar's arrows and type-ahead, and the display mode's
 //! 15-s trial.
 
@@ -18,7 +18,7 @@ use crate::shellkit::focus::{Remembered, Stop, TabOrder};
 
 use super::rows::Volume;
 
-/// The settings screen (`KEYBOARD.md` §1.3): the search field, the nav
+/// The settings screen (`docs/client/shell.md`): the search field, the nav
 /// (one stop, its sections walked with the arrows), Reset this section,
 /// the search's results, then each section's controls in the map's order.
 pub(crate) const SETTINGS: TabOrder = TabOrder {

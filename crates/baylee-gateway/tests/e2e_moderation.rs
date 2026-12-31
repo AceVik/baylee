@@ -1,7 +1,8 @@
 //! End-to-end tests for acting on an account or a game from the admin
-//! console (beta.8, `docs/protocol.md` §"Acting on an account" and §"Acting
-//! on a game"): a real gateway with `BAYLEE_ADMIN_TOKEN`, asked the way the
-//! feedback service asks it, and the public doors those acts close.
+//! console (beta.8, `docs/protocol/administration.md` §"Acting on an
+//! account" and §"Acting on a game"): a real gateway with
+//! `BAYLEE_ADMIN_TOKEN`, asked the way the feedback service asks it, and
+//! the public doors those acts close.
 //!
 //! What they hold: a ban signs a registered account's sessions out and
 //! refuses any session of it with its reason, a guest's included; lifting it

@@ -1163,7 +1163,7 @@ impl BuildPress {
 }
 
 /// Enter or Space on a focused builder control does what a press on it
-/// does (`KEYBOARD.md` §1.2): the Tab walk reaches every control, and this
+/// does (`docs/client/shell.md`): the Tab walk reaches every control, and this
 /// is how the keyboard then uses one. Not on the search, the name, or a
 /// list (their keys are `editing::builder_keys`'), not on the card sheet
 /// (whose Enter is Add), never on a disabled control.

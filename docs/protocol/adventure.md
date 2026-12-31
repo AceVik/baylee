@@ -275,7 +275,7 @@ submission. A stale selection cannot automatically buy another listing.
 
 The coordinator freezes the enemy's position and tier in the reservation
 alongside the authored reward. A confirmed victory credits gold and worn
-bonuses automatically. It saves [personal drops](../adventure.md#collecting-loot)
+bonuses automatically. It saves [personal drops](../play/adventure.md#collecting-loot)
 in each winning character's revision, together with the settlement receipt.
 The encounter UUID, character UUID and reward slot determine each roll and
 drop ID so a retry cannot reroll the prizes. The card pool uses the same
@@ -307,7 +307,7 @@ command.
 
 ### Heroes and the development realm
 
-[Realm content](../adventure.md) and the world wire have separate
+[Realm content](../play/adventure.md) and the world wire have separate
 versions. Neither determines the table's rules revision.
 
 * An empty account receives `Create`. A returning account receives a

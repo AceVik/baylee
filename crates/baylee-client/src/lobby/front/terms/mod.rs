@@ -1,4 +1,4 @@
-//! The terms sheet (WG-1, `DESIGN-v5` §11, `KEYBOARD.md` §7.9): asking the
+//! The terms sheet (WG-1, `DESIGN-v5` §11, `docs/client/front.md`): asking the
 //! gateway, the sheet itself, and its keys.
 //!
 //! The decisions are `baylee_client_core::terms`; this is the wire and the
@@ -712,7 +712,7 @@ pub(crate) fn read_the_terms(
     }
 }
 
-/// The sheet's keys (`KEYBOARD.md` §7.9): Space / `PageDown`, `PageUp`, ↑↓,
+/// The sheet's keys (`docs/client/front.md`): Space / `PageDown`, `PageUp`, ↑↓,
 /// Home and End scroll the text while it has focus (End enables Accept);
 /// Escape returns to reading (or Retry after a failed fetch), without
 /// accepting or signing out; Enter on a focused button is the walker's.

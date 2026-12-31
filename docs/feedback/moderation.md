@@ -42,7 +42,8 @@ its picture on hover; a player as a seat), lists them under the text, and
 leaves a bracket the client resolved to nothing, or whose range does not
 say what the text says there, as the text the player wrote. A card's
 picture is loaded by the admin's browser straight from Scryfall's image
-host, never through this service (`docs/legal.md` §3; §"Headers" below).
+host, never through this service (`docs/legal/images.md` §3; §"Headers"
+below).
 
 `scripts/server/feedback-direct.caddy` is the proxy's part: the service's
 public routes (this one, the contact form and for now the intake), each body
@@ -205,9 +206,9 @@ use a fresh pseudonym for each request.
 page speaks the browser's language when it has a file for it, else English;
 the sign-in form is English only. English decides which messages exist and
 which arguments each takes, and the UI's tests refuse a language that lacks
-a message or reads other arguments; `docs/translations.md` has the rules and
-the German glossary, `web/feedback/README.md` §"Its words" how the UI reads
-the files.
+a message or reads other arguments; `docs/client/translations.md` has the
+rules and the German glossary, `web/feedback/README.md` §"Its words" how the
+UI reads the files.
 
 ### Admins: `baylee-feedback admin …`
 
@@ -327,24 +328,24 @@ beta that list stood on the Beta keys page), **Live** (`/admin/live`: who is onl
 and where, every waiting and running table with its chairs, the agents,
 and the server's last hour: CPU, memory, disk, network, requests, sockets,
 uptime and each engine process on that machine, as `GET /admin/metrics`
-samples it, `docs/protocol.md` §"The admin console"; every 5 seconds),
-**Sets** (`/admin/sets`: how far the pool is through each set in release
-order, from the gateway's ledger and compiled pool; `/admin/sets/{code}`:
-one set's cards, each a chip to its Scryfall page with its picture on
-hover from Scryfall's host, as a report's card chips are, `docs/legal.md`
-§3), **Accounts** (`/admin/accounts`: searched, filtered and sorted in the
-query string; `/admin/accounts/{id}`: one account, its decks and latest
-games), **Blocked cards** (`/admin/cards`: a card of the gateway's pool
-found by name and blocked without an end or until a moment, with a reason
-the players are told; the blocks in force, each lifted; the earlier ones;
-`docs/protocol.md` §"Blocked cards") and
+samples it, `docs/protocol/administration.md` §"The admin console"; every 5
+seconds), **Sets** (`/admin/sets`: how far the pool is through each set in
+release order, from the gateway's ledger and compiled pool;
+`/admin/sets/{code}`: one set's cards, each a chip to its Scryfall page with
+its picture on hover from Scryfall's host, as a report's card chips are,
+`docs/legal/images.md` §3), **Accounts** (`/admin/accounts`: searched,
+filtered and sorted in the query string; `/admin/accounts/{id}`: one
+account, its decks and latest games), **Blocked cards** (`/admin/cards`: a
+card of the gateway's pool found by name and blocked without an end or until
+a moment, with a reason the players are told; the blocks in force, each
+lifted; the earlier ones; `docs/protocol/orders.md` §"Blocked cards") and
 **Baylee Central** (`/admin/central`: the gateway's link to Central, a token
 made on baylee.app pasted and removed, `docs/central-login.md` §"Linking a
 gateway with a token"), so the owner needs a shell for none of it.
 A sidebar on a wide screen, a tab bar at the bottom of a phone. The
 service passes each request on to the gateway's admin console
-(`docs/protocol.md` §"The admin console") with the gateway's token, which
-the browser never sees:
+(`docs/protocol/administration.md` §"The admin console") with the gateway's
+token, which the browser never sees:
 
 | route | what |
 | --- | --- |
@@ -353,7 +354,7 @@ the browser never sees:
 | `PUT /ui/api/admin/central/token` | `{"token"}`, read into that field and written out again: the gateway checks the token with Central, keeps it and uses it; an audit row without the token |
 | `DELETE /ui/api/admin/central/token` | the gateway forgets its pasted token and is unlinked |
 | `GET /ui/api/admin/live` | the gateway's `GET /admin/live` |
-| `GET /ui/api/admin/metrics` | the gateway's `GET /admin/metrics`: the last hour of server samples (`docs/protocol.md` §"The admin console") |
+| `GET /ui/api/admin/metrics` | the gateway's `GET /admin/metrics`: the last hour of server samples (`docs/protocol/administration.md` §"The admin console") |
 | `GET /ui/api/admin/sets` | the gateway's `GET /admin/sets`: how far the pool is through each set |
 | `GET /ui/api/admin/sets/{code}` | the gateway's `GET /admin/sets/{code}`, the code lower-cased; `400` unless it is one to eight letters and digits |
 | `GET /ui/api/admin/accounts` | the gateway's `GET /admin/accounts`; the query is read into `q`, `tag`, `kind`, `sort`, `online`, `offset`, `limit` and written out again (anything else `400`); `tag` is one exact tag, a chat report's sender |
@@ -431,8 +432,9 @@ the browser never sees:
 
 The **Models** pages: which seat agents are connected, which profiles each
 runs, their state, games, spend against caps, key kept or not; and the
-changes, passed on to the gateway's `/admin/llm/…` (`docs/protocol.md`
-§"Hosted language-model seats (beta.7)"), each as the gateway answers it:
+changes, passed on to the gateway's `/admin/llm/…`
+(`docs/protocol/seats.md` §"Hosted language-model seats"), each as the
+gateway answers it:
 
 | route | gateway route |
 | --- | --- |
@@ -466,7 +468,7 @@ The editor (add or edit a profile) has a box with a one-line hint for
 every value an admin sets, in four sections: the profile (label, vendor,
 enabled, canary); games and fallback (`max_games`, from which new games
 start on the fallback, and the fallback profile: none, or an API profile
-of the same seat agent and vendor; `docs/protocol.md` §"A fallback profile"); the budget per game
+of the same seat agent and vendor; `docs/protocol/seats.md` §"A fallback profile"); the budget per game
 (`game_usd`, `game_tokens`, `game_calls`, the price in and out, which are
 fields of the profile and are written into it); and the four caps of the
 profile's spend book. The rest of the profile (provider, model, address,
@@ -476,7 +478,7 @@ running keep what they started with"), and a refusal of the seat agent
 (`definition_fault`, `definitions_fault`) stands in the editor in its own
 words. Keys stay write-only, through *Key…*.
 
-**Who may seat each model** (`docs/protocol.md` §"Who
+**Who may seat each model** (`docs/protocol/seats.md` §"Who
 may seat which model"). Per profile id a policy, `registered`, `listed` or
 `nobody`, the default mark, and the list of accounts a `listed` profile
 admits:
@@ -521,8 +523,8 @@ connect-src 'self'; object-src 'none'; base-uri 'none'; form-action
 'self'; frame-ancestors 'none'` (`data:` images for a report's screenshot,
 which is a PNG in the report; `cards.scryfall.io` for the picture of a card
 a report names or a set lists, which the admin's browser fetches from
-Scryfall itself and this service never touches, `docs/legal.md` §3 — an
-image source only, as `connect-src` stays `'self'`), `X-Frame-Options:
+Scryfall itself and this service never touches, `docs/legal/images.md` §3 —
+an image source only, as `connect-src` stays `'self'`), `X-Frame-Options:
 DENY`, `Referrer-Policy: no-referrer` (so Scryfall sees a card id and
 nothing of a report),
 `X-Content-Type-Options: nosniff`, and same-origin opener and resource

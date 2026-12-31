@@ -1,11 +1,12 @@
 //! Echo and a pact's price across the real engine boundary: the view a seat
 //! is shown with one on the stack, and the house AI playing through it.
 //!
-//! The price is a triggered ability on the stack (`docs/engine-internals.md`
-//! §"An upkeep payment is a triggered ability on the stack"), so nothing short
-//! of a game proves that the view names it, that the agent holds its mana over
-//! it, answers the question it asks as it resolves, and pays in the window a
-//! yes opens.
+//! The price is a triggered ability on the stack
+//! (`docs/engine-internals/triggers.md` §"An upkeep payment is a triggered
+//! ability on the stack (CR 702.30a, CR 603.7)"), so nothing short of a game
+//! proves that the view names it, that the agent holds its mana over it,
+//! answers the question it asks as it resolves, and pays in the window a yes
+//! opens.
 
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).
 use baylee_ai::{AIProfile, HeuristicAgent, pending_player};

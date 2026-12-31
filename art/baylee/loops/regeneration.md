@@ -105,6 +105,7 @@ Measured on the untouched download, per clip:
 4. **The owner sees the source clip** before the 4K60 interpolation and the
    AVIF encode are spent on it.
 
-The legal frame is unchanged (`docs/legal.md` §"New 4K vista loops"): the
-owner's own paintings, the owner's own paid account, no stock catalogue, no
-Wizards card frame, back, symbol or text.
+The legal frame is unchanged (`docs/history/2026-11-legal.md` §"New 4K
+vista loops · 18 November 2026"): the owner's own paintings, the owner's
+own paid account, no stock catalogue, no Wizards card frame, back, symbol
+or text.

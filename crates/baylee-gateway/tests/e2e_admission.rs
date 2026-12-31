@@ -1,6 +1,7 @@
-//! The admission hold (`BAYLEE_ADMISSION_HOLD`, `docs/deploy-hooks.md`):
-//! while the file exists no new game starts, by any route and on any
-//! agent, games already running go on, and `/health` says which it is.
+//! The admission hold (`BAYLEE_ADMISSION_HOLD`,
+//! `docs/release/deploy-hooks.md`): while the file exists no new game
+//! starts, by any route and on any agent, games already running go on,
+//! and `/health` says which it is.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

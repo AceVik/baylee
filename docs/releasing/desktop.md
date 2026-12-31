@@ -127,7 +127,7 @@ then it is told, wrongly for it, that the client updates itself.
 
 ## Signing
 
-The client installs updates by itself (`docs/client.md` §"Updating"),
+The client installs updates by itself (`docs/client/update.md` §"Updating"),
 and only an archive whose Ed25519 signature verifies against a key compiled
 into it (`crates/baylee-update/src/sign.rs`, `TRUSTED_KEYS`). So every
 archive gets a `<archive>.sig` (base64 of the 64-byte signature) before it is
@@ -235,9 +235,9 @@ A hash of the canonical path of the original package isolates installations.
 Under macOS App Translocation that is the bundle the player unpacked, as the
 Security framework names it, not the randomised read-only mount it runs
 from, so in-place and translocated starts share one state
-(`launch::in_state_root_of`, `docs/client.md` §"Updating"). An AppImage,
-mounted at a fresh `/tmp/.mount_…` each start, is keyed by its image file
-(`$APPIMAGE`, believed only with `$APPDIR` around the launcher;
+(`launch::in_state_root_of`, `docs/client/update.md` §"Updating"). An
+AppImage, mounted at a fresh `/tmp/.mount_…` each start, is keyed by its
+image file (`$APPIMAGE`, believed only with `$APPDIR` around the launcher;
 `launch::appimage_of`), and installs updates where that file's folder is
 writable. The image file itself is never rewritten: updates are generations
 in the state directory, as for every package, because only the archive is
@@ -278,7 +278,7 @@ otherwise key a state of its own and take its own version for the package's. It
 stops there, and no runtime sees it. Arguments and stdin pass through untouched;
 the handoff of "Restart to update" crosses on stdin and nowhere else.
 `--help` and `--version` are the exception: the first stage asks the client that
-would start, and writes nothing (`launch::ask`; `docs/client.md` §"What the client
+would start, and writes nothing (`launch::ask`; `docs/client/start.md` §"What the client
 can be started with").
 
 The first stage holds no lock and leaves `activation.json` alone: `current.json`
@@ -308,8 +308,8 @@ a player gets this by installing a new package by hand once.
 The client in such a package is as old as its launcher, and it is what starts when
 an update's launcher fails. From 0.5.1 on it refuses an argument it does not know.
 So whatever a later release passes on a restart or with a link has to be one this
-client takes (`docs/client.md` §"What the client can be started with"), or that
-way out ends with 2 instead of a game.
+client takes (`docs/client/start.md` §"What the client can be started with"),
+or that way out ends with 2 instead of a game.
 
 The updater's target is fixed at compile time. Both historical x86 target
 names can install the common v2 build (`docs/releasing.md` §"The fallback build").
@@ -332,10 +332,10 @@ package is permanent, so a runtime must read a session from every
 older launcher. A directly started runtime also cannot auto-install; use the
 normal packaged launch path.
 
-"Restart to update" (`baylee_update::relaunch`, `docs/client.md` §"Restarting
-into an update") needs no launcher change: the runtime leaves its own
-executable behind as a helper that waits for the old runtime (the end of
-its stdin) and the old launcher (the lifetime lock) before it starts the
+"Restart to update" (`baylee_update::relaunch`, `docs/client/restart.md`
+§"Restarting into an update") needs no launcher change: the runtime leaves
+its own executable behind as a helper that waits for the old runtime (the end
+of its stdin) and the old launcher (the lifetime lock) before it starts the
 package's launcher, which an older launcher would otherwise refuse as a
 second instance; the launcher hands its stdin to the runtime, as every
 shipped one does.

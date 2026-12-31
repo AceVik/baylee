@@ -328,7 +328,8 @@ impl MigrationTrait for ChatKind {
     }
 }
 
-/// The seventh migration: triage (`docs/feedback.md` §"Triage").
+/// The seventh migration: triage (`docs/feedback/moderation.md`
+/// §"Triage").
 ///
 /// On the report: who looks after it (`assignee`, an admin's name), how
 /// urgent it is (`priority`), free `labels`, the report it duplicates
@@ -433,10 +434,10 @@ impl MigrationTrait for Triage {
 }
 
 /// The eighth migration: what sent a report, as a column of its own
-/// (`docs/feedback.md` §"Reading"). The list, its facets and the source
-/// filter read it instead of unpacking `client`, which holds up to 2 MiB
-/// (a screenshot, a log) out of line. Only a string counts: an empty one,
-/// a number or an object is no source.
+/// (`docs/feedback/moderation.md` §"Reading"). The list, its facets and
+/// the source filter read it instead of unpacking `client`, which holds
+/// up to 2 MiB (a screenshot, a log) out of line. Only a string counts:
+/// an empty one, a number or an object is no source.
 struct Source;
 
 impl MigrationName for Source {

@@ -1,13 +1,14 @@
 //! Linking the gateway to Baylee Central with a token its owner made on the
-//! website (baylee-central `docs/gateway-registry.md` §"Gateway tokens";
-//! `docs/central-login.md` §"Linking a gateway with a token"). An admin
-//! pastes it into the console; the gateway asks Central what the token is
-//! (`GatewayStatus`), keeps it in its database (it presents the token, so it
-//! cannot keep a digest), and uses it at once for its players' sign-ins and
-//! its directory heartbeat, for what the token's scopes allow. The operator's
-//! file (`BAYLEE_CENTRAL_CONFIG_FILE`) takes precedence: the console shows a
-//! link from it and cannot change it. The token never reaches a log or an
-//! answer; the console sees its last four characters.
+//! website (baylee-central `central:docs/gateways/gateway-registry.md`
+//! §"Gateway tokens"; `docs/central-login.md` §"Linking a gateway with a
+//! token"). An admin pastes it into the console; the gateway asks Central
+//! what the token is (`GatewayStatus`), keeps it in its database (it presents
+//! the token, so it cannot keep a digest), and uses it at once for its
+//! players' sign-ins and its directory heartbeat, for what the token's scopes
+//! allow. The operator's file (`BAYLEE_CENTRAL_CONFIG_FILE`) takes
+//! precedence: the console shows a link from it and cannot change it. The
+//! token never reaches a log or an answer; the console sees its last four
+//! characters.
 
 use std::sync::Arc;
 

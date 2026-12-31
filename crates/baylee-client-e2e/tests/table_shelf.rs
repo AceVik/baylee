@@ -1,6 +1,6 @@
 //! The shelf under the table: the two standing orders at its right end, the
-//! icons at both of them and what they say (`docs/client.md` §"The shelf's
-//! two switches", §"The shelf's icons have no words").
+//! icons at both of them and what they say (`docs/keyboard-map/turn.md`
+//! §"The shelf's two switches", `docs/client/ledge.md` §"The shelf's icons").
 //!
 //! Each test leaves the table's pictures and, beside each, the shelf cut out
 //! of it at 1:1 (`…-shelf.png`), for whoever judges its look.

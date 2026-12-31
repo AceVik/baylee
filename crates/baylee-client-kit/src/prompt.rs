@@ -1,4 +1,5 @@
-//! What to press, drawn for what is in the player's hand (`docs/input.md`).
+//! What to press, drawn for what is in the player's hand
+//! (`docs/client/input.md`).
 //!
 //! One widget for every such hint. It holds both answers, the key's cap and
 //! the controller's button, and [`show_prompts`] shows the one that fits

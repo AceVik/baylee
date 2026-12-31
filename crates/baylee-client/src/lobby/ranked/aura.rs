@@ -653,7 +653,7 @@ pub(super) fn install(app: &mut App) {
     // Before the UI's own sets and before the asset events are sent, so a
     // face dressed this frame, or touched this frame, is drawn with this
     // frame's light and not a frame later (`crates/baylee-client/CLAUDE.md`
-    // §"Frames and graphics settings").
+    // §"Boundaries and frames").
     app.add_plugins(UiMaterialPlugin::<RankedAuraMaterial>::default())
         .add_systems(
             PostUpdate,

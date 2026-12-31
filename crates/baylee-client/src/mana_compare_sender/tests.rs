@@ -192,7 +192,7 @@ fn held() -> (u32, usize) {
 }
 
 /// A ledger holding `n` samples (and `n` decisions): the contrary model on
-/// S0 (`MANA-CLIENT-TESTPLAN.md` §G), where two Forests tie at the top of M
+/// a tied payment (`docs/client/payment.md`), where two Forests top M
 /// and the planner's is not the net's.
 fn with_samples(n: usize) -> Ledger {
     use baylee_core::preset::{AIProfile, FormatId, SeatController};

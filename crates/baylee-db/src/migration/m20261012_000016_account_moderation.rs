@@ -1,5 +1,5 @@
 //! What an admin may set on an account from the console (beta.8,
-//! `docs/protocol.md` §"Acting on an account"):
+//! `docs/protocol/administration.md` §"Acting on an account"):
 //!
 //! - `must_change_password`: an admin reset the password, and the account
 //!   signs in with the one it was given only to choose its own

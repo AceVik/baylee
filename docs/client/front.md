@@ -68,11 +68,11 @@ is minimized or occluded. Menus run up to `MENU_ACTIVE_FPS` = 120 (capped to the
 monitor's refresh rate when known) for `MENU_SMOOTH_SECS` = 3 s after input,
 then at `MENU_FILM_FPS` = 60, the desktop loops' own rate (a faster menu drew each
 picture twice: a third of the GPU's time at the front door on a 120 Hz display,
-`docs/perf-client.md`), and after 120 s at 30 fps (visible windows never drop
-below 30 fps even when unfocused). A surface shows its matching 3840 × 2160 frame-0 still until the
-first frame is on the GPU, then the loop comes in over 0.6 s; an unseen loop
-parks at once and drops both its decoder and its ring buffers (`0` bytes held
-during duels) after 4 s.
+`docs/client/perf-client.md`), and after 120 s at 30 fps (visible windows never
+drop below 30 fps even when unfocused). A surface shows its matching 3840 × 2160
+frame-0 still until the first frame is on the GPU, then the loop comes in
+over 0.6 s; an unseen loop parks at once and drops both its decoder and its ring
+buffers (`0` bytes held during duels) after 4 s.
 
 A browser plays the same films in the same player: which film, its
 approval, clock, pause and fade are `vista::loops`, and only the reel under it
@@ -125,7 +125,7 @@ loader or driver paths can disable the Linux adapter. Hardware decode
 still involves a transfer of frame planes through host memory.
 
 Before, the client piped 3840 × 2160 RGBA from a player's own `ffmpeg`, which
-players do not have (`docs/perf-client.md` has both measurements).
+players do not have (`docs/client/perf-client.md` has both measurements).
 
 `vista.rs` retains two full-screen `UiMaterial` surfaces for front/interior.
 `shaders/vista.wesl` fits the world with cover coordinates and supplies slow
@@ -293,11 +293,11 @@ door stands and every 24 s after, writing nothing between pulses and
 nothing at all under `reduce_motion`; on the smaller
 classes the one-line colophon, whose notice and Source open the **About**
 sheet (every colophon sentence in full, the licence, the source as text,
-link and code, the third-party licences). See [the required notices](../legal.md#the-front-doors-notices-wp1-2026-10-07).
+link and code, the third-party licences). See [the required notices](../history/2026-10-01-legal.md#the-front-doors-notices-wp1-2026-10-07).
 Caps Lock is inferred from a letter's
 case against Shift and said under the password being typed.
 
-**Donations at the front door** (`front::donate`; [donation rules](../legal.md#donations--18-november-2026)): at the top left
+**Donations at the front door** (`front::donate`; [donation rules](../history/2026-11-legal.md#donations--18-november-2026)): at the top left
 of the sign-in screen, mirroring the corner cluster at the top right (where the public
 ladder's trophy now stands, out of the community's row), a button in the
 cluster's style with a rose heart. It draws the eye by light and colour only:
@@ -370,5 +370,5 @@ interface's language (`GET /terms?lang=`, `terms::url`), and asked again
 when the language is switched while the sheet is up (`Terms::relang`,
 `front::terms::follow_the_language`): the text on it stays until the new
 one comes, an answer to the language left behind is dropped, and the new
-text is read to its end again. `docs/protocol.md` §"Terms of use (WG-1)"
+text is read to its end again. `docs/protocol/accounts.md` §"Terms of use"
 has the wire.

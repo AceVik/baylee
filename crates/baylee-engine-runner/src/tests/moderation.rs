@@ -1,5 +1,6 @@
-//! An admin ending a game (`docs/protocol.md` §"Acting on a game"):
-//! `CloseGame` tells every seat why, ends the record and the game.
+//! An admin ending a game (`docs/protocol/administration.md` §"Acting
+//! on a game"): `CloseGame` tells every seat why, ends the record and
+//! the game.
 
 use super::*;
 

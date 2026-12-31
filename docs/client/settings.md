@@ -13,7 +13,7 @@ screen*?
 
 `baylee_client_core::prefs::Preferences` is the player's — the keymap, the
 phase rail, and the `AutoRules` switches. It follows the account: the client
-`PUT`s it to the gateway (`docs/protocol.md` §"Client preferences
+`PUT`s it to the gateway (`docs/protocol/preferences.md` §"Client preferences
 (/settings)"), which keeps it as an opaque blob because knowing what a keymap
 is would mean linking the client's brain. `crate::prefs::Prefs` holds it, and
 every change goes through `Prefs::edit`, a borrow that marks the value dirty
