@@ -260,7 +260,17 @@ the beam needs no platform test.
 **Pages.** A page comes up over the home, which stays behind it, moved in
 towards the object that was pressed and without its words. Escape leads back
 one step at a time, from a page of Play's to the step, from a page of the
-book's to the book, and from there to the home, and the focus stands again on the thing the page was opened from.
+book's to the book, and from there to the home, and the focus stands again on
+the thing the page was opened from.
+
+No page is gone between two frames. What was seen last is laid over the page
+that comes and fades there within a quarter of a second (`shell/parting.rs`):
+one step smaller on a way back, towards the object it came out of, while the
+camera draws back from it; one step larger on a way on. A sheet over a page
+comes and goes the same way and moves nothing. The top line stands still. The
+picture is the frame the graphics card has anyway, so it costs one copy, and
+it covers the long frame that builds the next page. Where motion is reduced
+there is none, and the way from the home into a page is the camera's own.
 
 **Sounds.** A thing sounds as it is pressed (`home/sounds.rs`,
 `sound::bank::thing`), from what is recorded already: cards for Play, brass for

@@ -45,6 +45,7 @@ mod legality;
 #[cfg(not(target_arch = "wasm32"))]
 mod links;
 mod perf;
+mod parting;
 mod play_lane;
 mod printings;
 mod ranked;

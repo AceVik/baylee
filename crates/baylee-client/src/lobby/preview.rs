@@ -65,6 +65,18 @@ pub(in crate::lobby) struct Hovered {
     apex: Option<Vec2>,
 }
 
+impl Hovered {
+    /// Nothing is under the pointer any more: what was is gone, or covered.
+    pub(in crate::lobby) fn leave(&mut self) {
+        self.source = None;
+        self.under = Under::Nothing;
+        self.apex = None;
+        if self.card.take().is_some() {
+            self.epoch = self.epoch.wrapping_add(1);
+        }
+    }
+}
+
 #[cfg(test)]
 impl Hovered {
     pub(in crate::lobby) fn card(&self) -> Option<&HoverCard> {
@@ -179,12 +191,7 @@ pub(super) fn hovers(
     if covered(&state) || hand.is_some_and(|h| h.active) {
         overs.clear();
         outs.clear();
-        hovered.source = None;
-        hovered.under = Under::Nothing;
-        hovered.apex = None;
-        if hovered.card.take().is_some() {
-            hovered.epoch = hovered.epoch.wrapping_add(1);
-        }
+        hovered.leave();
         return;
     }
     let is_preview = |entity: Entity| lineage(entity, &parents).any(|e| previews.contains(e));
@@ -517,6 +524,10 @@ pub(super) fn preview(
     reading: Reading,
     import: Query<&ComputedNode, With<ImportSheet>>,
     ui: Option<Res<UiScale>>,
+    (parting, heat): (
+        Option<Res<super::shell::parting::Parting>>,
+        Option<Res<super::home::light::Heat>>,
+    ),
 ) {
     let canvas = windows
         .iter()
@@ -541,6 +552,12 @@ pub(super) fn preview(
         }
         return;
     };
+    // The page this card is on is still coming up, and nobody pointed at it.
+    if parting.is_some_and(|parting| parting.lies())
+        || heat.is_some_and(|heat| heat.over_the_page().is_some())
+    {
+        return;
+    }
     let text = reading.face(card);
     if text.is_none() && card.url.is_none() {
         for (entity, mut p) in &mut existing {

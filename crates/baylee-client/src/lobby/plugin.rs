@@ -161,6 +161,7 @@ impl Plugin for LobbyPlugin {
         room::reasons::install(app);
         assistant::install(app);
         lan::install(app);
+        shell::parting::last::install(app);
         install_builder(app);
         #[cfg(target_arch = "wasm32")]
         app.add_systems(Startup, websign::enter.after(ask_about_saved_gateways))
@@ -219,6 +220,7 @@ impl Plugin for LobbyPlugin {
             .init_resource::<focusing::Kept>()
             .init_resource::<UiRebuilds>()
             .init_resource::<shell::ScreenTransition>()
+            .init_resource::<shell::parting::Parting>()
             .insert_resource(LobbyState::new())
             .init_resource::<hint::Hinted>()
             .init_resource::<front::FrontMotion>()
@@ -289,7 +291,14 @@ impl Plugin for LobbyPlugin {
                         front::show_scene.before(crate::vista::paint),
                         // A switch the rebuild stands up starts its slide
                         // on the frame it appears, and not from its end.
-                        ui.before(crate::shellkit::controls::animate_toggles),
+                        // The page one leaves is kept before the next is
+                        // built, and goes from then on.
+                        (
+                            shell::parting::leave,
+                            shell::parting::go,
+                            ui.before(crate::shellkit::controls::animate_toggles),
+                        )
+                            .chain(),
                         // The control a rebuild stands up under the pointer
                         // is warm on the frame it appears.
                         crate::ambience::warm_the_new,

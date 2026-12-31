@@ -29,6 +29,8 @@ const FADES: f32 = 0.25;
 const DULLS: f32 = 0.55;
 const CAMERA_IN: f32 = 0.26;
 const CAMERA_OUT: f32 = 0.16;
+/// The same out of a page whose picture goes meanwhile.
+const CAMERA_BACK: f32 = 0.34;
 const WORDS_IN: f32 = 0.2;
 const WORDS_OUT: f32 = 0.12;
 /// The stage's layer while it lies over a page: under the top line, which
@@ -276,6 +278,17 @@ impl Heat {
         }
     }
 
+    /// The thing the page in front was opened from, or the middle of the table:
+    /// per cent of the master.
+    pub(in crate::lobby) fn came_out_of(&self) -> (f32, f32) {
+        self.left
+            .filter(|thing| thing.view() == View::Home)
+            .map_or(ELSEWHERE, |thing| {
+                let light = thing.light();
+                (light.x, light.y)
+            })
+    }
+
     /// Which painting still lies over the home, and how much of it.
     pub(in crate::lobby) fn over_the_home(&self) -> Option<(View, f32)> {
         Some((self.over, self.back.now())).filter(|(_, much)| *much > 0.0)
@@ -396,6 +409,7 @@ pub(super) fn feel(
     time: Res<Time>,
     reduce: Option<Res<ReduceMotion>>,
     in_use: Option<Res<crate::quality::InUse>>,
+    parting: Option<Res<crate::lobby::shell::parting::Parting>>,
     home: Res<Home>,
     said: Res<Said>,
     state: Res<LobbyState>,
@@ -414,7 +428,8 @@ pub(super) fn feel(
         .then(|| places::focused(focus.as_deref(), &stops))
         .flatten()
         .map(|(_, thing)| thing);
-    let seconds = passed(&time);
+    let parting = parting.as_deref();
+    let seconds = parting.map_or_else(|| passed(&time), |parting| parting.passed(passed(&time)));
     for thing in Thing::ALL {
         let touch = heat.touch(thing, &home, &said, quiet);
         let i = thing.index();
@@ -438,7 +453,8 @@ pub(super) fn feel(
     }
     heat.follow_the_tables(said.0.tables, home.front && !still, seconds);
     let read = pictures.is_none_or(|pictures| pictures.read(home.view));
-    heat.follow_the_page(&home, &state, read, still, seconds);
+    let lies = parting.is_some_and(crate::lobby::shell::parting::Parting::lies);
+    heat.follow_the_page(&home, &state, (read, lies), still, seconds);
     heat.pass(seconds);
 }
 
@@ -470,12 +486,13 @@ impl Heat {
     /// far the camera is in, and which words are there.
     ///
     /// A painting that is not `read` yet is waited for: the table one comes
-    /// from stands until then.
+    /// from stands until then. While the picture of the page one leaves `lies`
+    /// over everything, the painting behind that page is in it.
     fn follow_the_page(
         &mut self,
         home: &Home,
         state: &LobbyState,
-        read: bool,
+        (read, lies): (bool, bool),
         still: bool,
         seconds: f32,
     ) {
@@ -492,14 +509,22 @@ impl Heat {
             // home.
             self.over = self.drawn;
             self.drawn = View::Home;
-            self.back = Tween::at(1.0);
-            self.back.send(0.0, took(STEP_BACK), Curve::Out);
+            if lies {
+                // One steps back from the thing one went in to.
+                self.about = self.came_out_of();
+                self.camera = Tween::at(1.0);
+            } else {
+                self.back = Tween::at(1.0);
+                self.back.send(0.0, took(STEP_BACK), Curve::Out);
+            }
         }
         // Play's step comes up out of the home's table like a page, and a page
         // of its own comes up out of it.
         let stands = home.step || home.book;
         let closer = home.view != self.drawn;
-        let opened = closer || (self.was_table && !stands);
+        // Under the picture of the page one leaves it does so at once: the bare
+        // painting was seen between the two of them.
+        let opened = closer || (self.was_table && !stands && !lies);
         self.page = match self.page {
             Some(age) if paged && !still && closer && !read => Some((age + seconds).min(PAGE_WAIT)),
             Some(age) if paged && !still && age < PAGE_WAIT + PAGE_IN => Some(age + seconds),
@@ -538,7 +563,8 @@ impl Heat {
             let to = if still { 0.0 } else { 1.0 };
             self.camera.send(to, took(CAMERA_IN), Curve::In);
         } else {
-            self.camera.send(0.0, took(CAMERA_OUT), Curve::Out);
+            let out = if lies { CAMERA_BACK } else { CAMERA_OUT };
+            self.camera.send(0.0, took(out), Curve::Out);
         }
         // The cards go along to the page they were pressed for, and lie in
         // their box again when nobody sees it.

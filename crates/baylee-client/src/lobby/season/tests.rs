@@ -617,6 +617,27 @@ fn no_frost_is_before_the_guest_book() {
     assert_eq!(count::<Pane>(&mut app), 0);
 }
 
+/// Nor does the countdown hang in its pages. It hung over the names of the decks.
+#[test]
+fn no_countdown_is_in_the_guest_book() {
+    let mut app = lobby((1920.0, 1080.0), "2026-12-31T20:00:00");
+    app.world_mut().resource_mut::<Holidays>().frame = true;
+    pass(&mut app, 3.0);
+    assert_eq!(count::<Hangs>(&mut app), 1);
+    let book = |app: &mut App, open: bool| {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        if open {
+            state.read_book(baylee_client_core::lobby::profilebook::Chapter::Decks);
+        } else {
+            state.shut_the_book();
+        }
+        pass(app, 3.0);
+        count::<Hangs>(app)
+    };
+    assert_eq!(book(&mut app, true), 0);
+    assert_eq!(book(&mut app, false), 1, "and it is back in the tavern");
+}
+
 /// Every light of December's tables lies on what was painted there: a flame
 /// where it is bright, a ball on glass, a flash on a painted highlight.
 #[test]

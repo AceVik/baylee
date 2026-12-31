@@ -350,12 +350,25 @@ pub(super) static OVER: &[Over] = &[
     },
 ];
 
+/// What only hangs on the page, or is it.
+const ON_IT: [&str; 5] = ["header_menu", "languages", "menu", "book", "page"];
+
 /// Whether a sheet lies over the lobby's page: what is on the page is out of
 /// reach meanwhile. A menu only hangs on it.
 pub(super) fn covers_the_page(state: &LobbyState) -> bool {
-    const ON_IT: [&str; 5] = ["header_menu", "languages", "menu", "book", "page"];
     OVER.iter()
         .any(|over| !ON_IT.contains(&over.name) && (over.up)(state))
+}
+
+/// The sheets that are up, a bit for each: what opens over a page and leaves
+/// it where it is. A menu that hangs on the page is none.
+pub(super) fn sheets(state: &LobbyState) -> u64 {
+    const PAGES: [&str; 3] = ["tower", "draft", "settings"];
+    OVER.iter()
+        .zip(0u32..)
+        .filter(|(over, _)| !PAGES.contains(&over.name) && !ON_IT.contains(&over.name))
+        .filter(|(over, _)| (over.up)(state))
+        .fold(0, |all, (_, at)| all | 1 << at)
 }
 
 /// The pages that are up, a bit for each: the player's own book closes when

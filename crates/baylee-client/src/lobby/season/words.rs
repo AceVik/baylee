@@ -157,7 +157,9 @@ fn count(
     let there = holidays
         .as_ref()
         .filter(|holidays| holidays.seen && holidays.counting.here() > 0.0);
-    let (Some(holidays), Some(room), Some(fonts)) = (there, around.room(), &around.fonts) else {
+    // Its pages lie where it would hang.
+    let room = around.room().filter(|room| room.view != View::Book);
+    let (Some(holidays), Some(room), Some(fonts)) = (there, room, &around.fonts) else {
         for (entity, ..) in &hangs {
             commands.entity(entity).try_despawn();
         }

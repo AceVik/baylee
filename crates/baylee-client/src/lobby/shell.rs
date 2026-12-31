@@ -128,6 +128,7 @@ pub(crate) struct UiRebuilds {
     pub(crate) frame: u64,
 }
 
+pub(crate) mod parting;
 mod transition;
 pub(crate) use transition::{PageBody, ScreenTransition, animate_screen_transition};
 
@@ -290,6 +291,7 @@ pub(super) fn spawn_camera(
         // UI glyphs and rounded borders already carry coverage antialiasing.
         // Avoid a multisample resolve across two full-screen shader surfaces.
         Msaa::Off,
+        parting::last::Remembered,
     ));
     // Spawned here rather than in `ui`, and this is the whole reason it is a
     // separate entity: the node tree is despawned and rebuilt on every state

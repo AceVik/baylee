@@ -128,7 +128,8 @@ picture; `soft_shadow` gives Bevy's own shadow shader back (`softshadow.rs`).
 `/scene` draws the table in our one pass or in Bevy's two and at a part of the
 window's size (`scenepass.rs`), and `/layers` counts how often the interface
 paints each pixel and names what lies over a point. `home` puts the lobby
-of panels in the painted home's place, in the same window and run.
+of panels in the painted home's place, in the same window and run, and
+`parting` lets a page one leaves be gone at once (`lobby/shell/parting.rs`).
 `/perf` names each render pass's GPU time and shaded fragments under `gpu` when
 the client was started with `BAYLEE_DEV_GPU=1`.
 

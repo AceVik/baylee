@@ -16,7 +16,7 @@ mod facts;
 mod hand;
 mod invitation;
 mod lan;
-mod light;
+pub(super) mod light;
 mod paper;
 mod places;
 pub(super) mod scene;
@@ -209,7 +209,12 @@ pub(crate) fn view_of(state: &LobbyState) -> View {
 /// Whether a table's waiting room is what is seen: everybody sits down at the
 /// table from close, wherever they came from.
 fn in_the_room(state: &LobbyState) -> bool {
-    state.covered && !state.room_away && strips::in_the_room(&state.lobby, false)
+    state.covered && in_a_room(state)
+}
+
+/// Whether a table's waiting room is the page in front, in whichever window.
+pub(super) fn in_a_room(state: &LobbyState) -> bool {
+    !state.room_away && strips::in_the_room(&state.lobby, false)
 }
 
 /// Whether Escape leaves the page in front for the home: one of the lobby's
@@ -356,7 +361,9 @@ pub(super) fn install(app: &mut App) {
                     sheet::ink,
                 )
                     .chain(),
-                light::feel,
+                // How far everything has got depends on whether the page one came
+                // from still lies over it.
+                light::feel.after(super::shell::parting::leave),
                 (
                     light::move_in,
                     light::colour,

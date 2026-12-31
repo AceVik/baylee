@@ -755,6 +755,7 @@ pub(super) fn set_executor(schedules: &mut Schedules, single: bool) -> String {
 /// `/hide {"what":"home"}`: the lobby of panels in the painted home's place.
 /// `/hide {"what":"rest"}`: everything on its table is drawn as a layer of
 /// its own though nothing touches it, which must look like the painting.
+/// `/hide {"what":"parting"}`: a page one leaves is gone at once.
 fn send_the_home_away(hidden: Res<Hidden>, mut commands: Commands) {
     // `"soft_shadow"`: ours hidden is Bevy's own shader shown.
     commands.insert_resource(baylee_client_table::softshadow::AsBevy(
@@ -764,6 +765,11 @@ fn send_the_home_away(hidden: Res<Hidden>, mut commands: Commands) {
         commands.insert_resource(crate::lobby::home::Restless);
     } else {
         commands.remove_resource::<crate::lobby::home::Restless>();
+    }
+    if hidden.0.contains("parting") {
+        commands.insert_resource(crate::lobby::AtOnce);
+    } else {
+        commands.remove_resource::<crate::lobby::AtOnce>();
     }
     if hidden.0.contains("home") {
         commands.insert_resource(crate::lobby::home::Away);
