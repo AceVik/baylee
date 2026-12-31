@@ -487,8 +487,14 @@ pub(super) fn ui(
     // and the display mode's trial.
     kit_inputs: KitInputs,
     // The frame drawn, and what the history sheet over the builder was
-    // drawn from (see below), and whether a rebuild waits for a page to stand.
-    mut drawn: Local<(Option<Frame>, Option<String>, bool)>,
+    // drawn from (see below), whether a rebuild waits for a page to stand,
+    // and which page was built last.
+    mut drawn: Local<(
+        Option<Frame>,
+        Option<String>,
+        bool,
+        Option<(parting::Front, u64)>,
+    )>,
     mut kit_drawn: Local<Option<KitDrawn>>,
     mut builder_drawn: Local<Option<crate::buildui::Retained>>,
     mut rebuilds: ResMut<UiRebuilds>,
@@ -670,15 +676,22 @@ pub(super) fn ui(
         rebuilds.sections += u64::from(redrawn);
         return;
     }
-    // The lists a page reads again as it opens answer while it still comes up.
+    // The lists a page reads again as it opens answer while it still comes up,
+    // and to build it again for that was seen as a jerk: it waits until the
+    // page stands. What a press has changed does not wait.
+    let front = parting
+        .as_deref()
+        .map(|parting| (parting.front(), state.taken));
     drawn.2 = !root.is_empty()
+        && drawn.3 == front
         && drawn.0 == Some(metrics.frame)
         && kit_same
-        && (parting.is_some_and(|parting| parting.moves_what_stands())
-            || heat.is_some_and(|heat| heat.brings_a_page()));
+        && (parting.is_some_and(|parting| parting.lies())
+            || heat.is_some_and(|heat| heat.over_the_page().is_some()));
     if drawn.2 {
         return;
     }
+    drawn.3 = front;
     rebuilds.total += 1;
     rebuilds.state += u64::from(state.is_changed());
     rebuilds.prefs += u64::from(prefs.is_changed());

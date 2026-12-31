@@ -631,7 +631,20 @@ fn no_countdown_is_in_the_guest_book() {
         } else {
             state.shut_the_book();
         }
-        pass(app, 3.0);
+        // It leaves with the room's painting, which lies over the pages by then.
+        let mut faint = 1.0_f32;
+        for _ in 0..180 {
+            pass(app, 1.0 / 60.0);
+            let world = app.world_mut();
+            let raised = world.resource::<home::Heat>().over_the_page();
+            let mut hangs = world.query_filtered::<(&GlobalZIndex, &ImageNode), With<Hangs>>();
+            if let (Some(left), Ok((layer, image))) = (raised, hangs.single(world)) {
+                assert_eq!(*layer, home::OVER_THE_RAISED);
+                assert!(image.color.alpha() <= left + 0.35, "{left}");
+                faint = faint.min(image.color.alpha());
+            }
+        }
+        assert!(!open || faint < 0.5, "{faint}");
         count::<Hangs>(app)
     };
     assert_eq!(book(&mut app, true), 0);

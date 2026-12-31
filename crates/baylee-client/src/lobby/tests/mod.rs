@@ -44,8 +44,8 @@ mod lan;
 mod legality;
 #[cfg(not(target_arch = "wasm32"))]
 mod links;
-mod perf;
 mod parting;
+mod perf;
 mod play_lane;
 mod printings;
 mod ranked;
@@ -277,6 +277,26 @@ pub(in crate::lobby) fn settle(app: &mut App) {
             motion.settle(world.resource::<LobbyState>());
         });
     app.update();
+}
+
+/// Lets the page in front come up, so that it is drawn from what the lobby
+/// knows by then.
+pub(in crate::lobby) fn stand(app: &mut App) {
+    let began = std::time::Instant::now();
+    loop {
+        let world = app.world();
+        let lies = world
+            .get_resource::<super::shell::parting::Parting>()
+            .is_some_and(super::shell::parting::Parting::lies);
+        let over = world
+            .get_resource::<super::home::Heat>()
+            .is_some_and(|heat| heat.over_the_page().is_some());
+        app.update();
+        if !lies && !over {
+            return;
+        }
+        assert!(began.elapsed().as_secs() < 20, "the page never stands");
+    }
 }
 
 /// The presses a player can make: every control drawn, less the kit's

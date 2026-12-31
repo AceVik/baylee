@@ -51,7 +51,7 @@ const LIES: (GlobalZIndex, ZIndex) = (GlobalZIndex(tokens::z::POPOVER - 1), ZInd
 /// The page in front, as far as leaving it is concerned: what opens on a page
 /// is none, nor is what is written on it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Page {
+pub(in crate::lobby) enum Page {
     /// The front door, and the choice of a gateway in it.
     Door,
     /// The home, painted or not.
@@ -133,6 +133,9 @@ impl Page {
     }
 }
 
+/// A page, and which sheets lie over it.
+pub(in crate::lobby) type Front = (Option<Page>, u64);
+
 /// A page on its way out.
 #[derive(Clone, Copy, Debug)]
 struct Going {
@@ -185,10 +188,9 @@ impl Parting {
         self.going.is_some()
     }
 
-    /// Whether a page moves that has been built: to build it again would be
-    /// seen as a jerk, and what it is built again for can wait until it stands.
-    pub(super) fn moves_what_stands(&self) -> bool {
-        self.going.is_some_and(|going| going.frames > 0)
+    /// The page in front, and the sheets over it.
+    pub(super) const fn front(&self) -> Front {
+        (self.page, self.sheets)
     }
 
     /// How much time a frame may move what comes up under the picture by:

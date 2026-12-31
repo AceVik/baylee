@@ -503,6 +503,7 @@ fn a_busy_lobby_keeps_the_way_back() {
         for _ in 0..8 {
             app.update();
         }
+        stand(&mut app);
         if let Some(why) = missed(&mut app, at) {
             wrong.push(format!("{at:?}: {why}"));
         }

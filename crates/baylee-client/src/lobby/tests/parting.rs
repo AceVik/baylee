@@ -4,6 +4,7 @@
 use super::way_back::{At, Page, go, lobby};
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::lobby::header::HeaderPress;
 use crate::lobby::home::light::Heat;
 use crate::lobby::shell::parting::{Ink, Moves, Parting, Picture, last::Wanted};
 use crate::prefs::Prefs;
@@ -143,8 +144,9 @@ fn nor_is_a_page_out_of_the_home() {
     let before = built(&app);
     turn(&mut app, |state| state.hub = Hub::Ranked);
     assert_eq!(built(&app), before + 1, "it is built at once");
-    app.update();
+    // The very next frame has the answer already where the lists are at hand.
     app.world_mut().resource_mut::<LobbyState>().set_changed();
+    app.update();
     let mut frames = 0;
     while app.world().resource::<Heat>().over_the_page().is_some() {
         assert_eq!(built(&app), before + 1, "while it comes up");
@@ -154,6 +156,22 @@ fn nor_is_a_page_out_of_the_home() {
     assert!(frames > 3, "{frames}");
     app.update();
     assert_eq!(built(&app), before + 2, "and what has changed is not lost");
+}
+
+/// What the player asks for on a page that still comes up is there at once.
+#[test]
+fn what_a_press_changes_does_not_wait() {
+    let mut app = with_pictures((1280.0, 720.0));
+    go(&mut app, Page::Decks);
+    for _ in 0..40 {
+        app.update();
+    }
+    turn(&mut app, HOME);
+    let before = app.world().resource::<UiRebuilds>().total;
+    press(&mut app, Press::Header(HeaderPress::Bell));
+    app.update();
+    assert_eq!(lying(&mut app), 1, "the decks are still going");
+    assert!(app.world().resource::<UiRebuilds>().total > before);
 }
 
 /// Nobody waits for another page, though.

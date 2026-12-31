@@ -48,7 +48,9 @@ pub(super) struct Number;
 pub(super) struct Under;
 
 pub(super) fn install(app: &mut App) {
-    app.add_systems(Update, count);
+    // In the very frame the painting is lifted over a page: a frame later the
+    // countdown was gone under it and there again.
+    app.add_systems(Update, count.after(crate::lobby::home::light::feel));
 }
 
 /// What stands in the frame: how long it still is, and after that the year
@@ -112,6 +114,12 @@ impl Around<'_, '_> {
             top: fit.map_or(TOP, |fit| fit.beam),
         };
         (room.window.0 > 1.0 && room.window.1 > 1.0).then_some(room)
+    }
+
+    /// How much of what hangs in the room is there while the room's painting
+    /// lies over a page that comes up: it leaves with the painting.
+    fn left(&self) -> Option<f32> {
+        self.heat.as_ref()?.over_the_page()
     }
 
     pub(super) fn still(&self) -> bool {
@@ -178,6 +186,8 @@ fn count(
     let here = holidays.counting.here();
     let clock = (!around.still()).then(|| time.elapsed_secs_wrapped());
     let at = swung(goal, room.between(large), here, clock);
+    let left = around.left();
+    let here = here * left.unwrap_or(1.0);
     // Each of the last seconds comes a little larger than it stays.
     let beat = UiTransform::from_scale(Vec2::splat(match countdown {
         Some(Countdown::Seconds(_)) if !around.still() => {
@@ -187,8 +197,12 @@ fn count(
         }
         _ => 1.0,
     }));
-    let over = layer(around.scenery.as_deref());
-    let order = within(around.heat.as_deref(), 0);
+    let over = if left.is_some() {
+        crate::lobby::home::OVER_THE_RAISED
+    } else {
+        layer(around.scenery.as_deref())
+    };
+    let order = within(around.heat.as_deref(), i32::from(left.is_some()));
     let ink = WARM.with_alpha(here);
     let word = says(countdown, season.year, lang);
     let size = number(countdown, goal.width());

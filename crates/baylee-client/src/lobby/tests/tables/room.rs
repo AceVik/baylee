@@ -129,7 +129,7 @@ fn choosing() -> App {
     }));
     state.menu = Some(ShellMenu::SeatAi(1));
     app.update();
-    app.update();
+    stand(&mut app);
     app
 }
 

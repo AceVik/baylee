@@ -35,6 +35,7 @@ pub(crate) use facts::Staged;
 pub(super) use facts::kinds;
 pub(super) use facts::{Rank, Worn};
 pub(super) use light::Heat;
+pub(super) use light::OVER as OVER_THE_RAISED;
 pub(super) use places::Ways;
 pub(super) use scene::OVER_THE_PAINTING;
 pub(crate) use sounds::opened_from;

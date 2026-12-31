@@ -35,7 +35,7 @@ const WORDS_IN: f32 = 0.2;
 const WORDS_OUT: f32 = 0.12;
 /// The stage's layer while it lies over a page: under the top line, which
 /// stands still (`shellkit::tokens::z`).
-const OVER: GlobalZIndex = GlobalZIndex(1);
+pub(in crate::lobby) const OVER: GlobalZIndex = GlobalZIndex(1);
 /// Where the camera moves in for a page that lies on the table nowhere: the
 /// middle of the table, per cent of the master.
 const ELSEWHERE: (f32, f32) = (50.0, 84.0);
@@ -53,6 +53,9 @@ const SITS: f32 = 0.45;
 /// was built in it, must not swallow a movement: after it everything goes on
 /// from where it was seen last.
 const LONGEST: f32 = 0.05;
+/// Nor, this soon after a page was opened, for more than this: the frames that
+/// build and first draw it are the longest there are, and the camera leapt.
+const YOUNG: (f32, f32) = (0.05, 1.0 / 60.0);
 /// How much a word near the flame brightens with it.
 const WARMTH: f32 = 0.06;
 /// A page waits for the camera and then comes up through the table.
@@ -357,11 +360,6 @@ impl Heat {
             .map(|age| 1.0 - ((age - PAGE_WAIT) / PAGE_IN).clamp(0.0, 1.0))
     }
 
-    /// Whether a page that has been built still comes up behind the painting.
-    pub(in crate::lobby) fn brings_a_page(&self) -> bool {
-        self.page.is_some_and(|age| age > 0.0)
-    }
-
     /// The painting the stage itself shows: while Play's step comes up, the
     /// one it comes out of.
     pub(in crate::lobby) const fn drawn(&self) -> View {
@@ -410,7 +408,7 @@ fn came_from(state: &LobbyState) -> Place {
 /// Reads what has the pointer (`hand::follow`), the focus and the page in
 /// front, and lets everything on the table move on by a frame.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
-pub(super) fn feel(
+pub(in crate::lobby) fn feel(
     time: Res<Time>,
     reduce: Option<Res<ReduceMotion>>,
     in_use: Option<Res<crate::quality::InUse>>,
@@ -435,6 +433,11 @@ pub(super) fn feel(
         .map(|(_, thing)| thing);
     let parting = parting.as_deref();
     let seconds = parting.map_or_else(|| passed(&time), |parting| parting.passed(passed(&time)));
+    let seconds = if heat.page.is_some_and(|age| age < YOUNG.0) {
+        seconds.min(YOUNG.1)
+    } else {
+        seconds
+    };
     for thing in Thing::ALL {
         let touch = heat.touch(thing, &home, &said, quiet);
         let i = thing.index();

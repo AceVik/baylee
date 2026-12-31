@@ -361,6 +361,9 @@ pub struct LobbyState {
     /// from it to another screen (M-7): the seated strip shows, and Return
     /// brings the room back.
     pub(crate) room_away: bool,
+    /// How many presses it has taken: what one of them changes is shown at
+    /// once, also on a page that still comes up (`shell::ui`).
+    pub(crate) taken: u64,
     /// A press on the way back to the table that could not be carried out at
     /// once ([`over::go_on`] does the rest).
     pub(crate) returning: over::Returning,
@@ -855,6 +858,7 @@ impl LobbyState {
             echoes: echoes::Ui::default(),
             undo: None,
             room_away: false,
+            taken: 0,
             returning: over::Returning::No,
             returning_to: None,
             covered: false,
