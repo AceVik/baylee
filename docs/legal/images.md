@@ -343,16 +343,12 @@ seat's card lookups read this build's compiled Oracle first and its
 gateway's catalog under its own session second; only a profile with
 `"lookup": "scryfall"` asks `api.scryfall.com`, for a card's rulings and
 for a card neither knows. The seat sends one request at a time, waiting
-100 ms after each response. Processes sharing a cache directory take
-turns under a lock. A successful lookup stays in the user's local cache
+500 ms after each response. That keeps to the two requests a second
+allowed for `/cards/named`, which a lookup asks first. Processes sharing
+a cache directory take turns under a lock. A successful lookup stays in the user's local cache
 for a week for those seats alone. There is no mirror or proxy.
 The seat identifies itself (`User-Agent: baylee-seat/<version>`, `Accept:
 application/json;q=0.9,*/*;q=0.8`). A request carries the card's name
 and nothing about the game or the player; the rulings' address is
 followed only on `api.scryfall.com`. The text a model is told names
 Scryfall as its source. See [the lookup review](../history/2026-10-11-legal.md#card-lookups--31-october).
-
-**Rate limit to check.** The [seat](../../crates/baylee-seat/src/lookup/scryfall.rs)
-uses the same 100 ms delay for `/cards/named`. That delay alone cannot
-enforce the limit of two requests a second for this route. The limit
-in [the API terms](#fetches-attribution-and-storage) still applies.

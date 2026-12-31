@@ -243,7 +243,8 @@ comes from the nearest source that has it, under its name:
    `api.scryfall.com`; no redirect is followed. The requests carry the
    card's name and nothing else, under `User-Agent: baylee-seat/<version>`
    and `Accept: application/json;q=0.9,*/*;q=0.8`, one at a time and
-   100 ms apart (`docs/legal.md` §3: at most ten a second) for every
+   500 ms apart (`docs/legal/images.md` §3: at most two a second for a
+   card by name) for every
    seat of the machine: within a process under a lock in memory, and
    across the processes that keep the same cache directory (a collector's
    seats) under an exclusive lock on `scryfall/.requests.lock` there,
