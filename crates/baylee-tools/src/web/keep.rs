@@ -79,7 +79,13 @@ fn rekeyed(dist: &Path, real: &str) -> Result<HashMap<PathBuf, Vec<u8>>> {
     let hash = |bytes: &[u8]| format!("sha384-{}", STANDARD.encode(sha2::Sha384::digest(bytes)));
     let module = std::fs::read_dir(dist)?
         .filter_map(|entry| Some(entry.ok()?.path()))
-        .find(|path| path.to_string_lossy().ends_with("_bg.wasm"))
+        // The account's worker has a module of its own beside the game's.
+        .find(|path| {
+            path.file_name().is_some_and(|name| {
+                let name = name.to_string_lossy();
+                name.starts_with("baylee-client-") && name.ends_with("_bg.wasm")
+            })
+        })
         .context("the build has no module")?;
     let mut code = std::fs::read(&module)?;
     let was = hash(&code);
@@ -397,7 +403,8 @@ mod tests {
         let dist = tempfile::tempdir().unwrap();
         let real = "ab".repeat(32);
         let module = format!("\0asm..{real}..");
-        let path = dist.path().join("client_bg.wasm");
+        let path = dist.path().join("baylee-client-0_bg.wasm");
+        std::fs::write(dist.path().join("account-0_bg.wasm"), "the worker").unwrap();
         std::fs::write(&path, &module).unwrap();
         let hash = |bytes: &[u8]| {
             use sha2::Digest as _;
