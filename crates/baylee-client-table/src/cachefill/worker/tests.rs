@@ -556,12 +556,13 @@ fn timed(
 }
 
 /// Measured: what a running batch adds to a wanted picture. The batch's
-/// requests take 150 ms here and a wanted picture's 30, so a wanted picture
-/// queued behind the batch would show at once. Run with `--nocapture` for the
-/// numbers `docs/client.md` quotes.
+/// requests take 750 ms here and a wanted picture's 30. A wanted picture
+/// queued behind the batch waits for most of such a request, and a busy
+/// machine adds far less than half of one. Run with `--nocapture` for the
+/// numbers.
 #[test]
 fn a_running_batch_adds_almost_nothing_to_a_wanted_picture() {
-    let slow = Duration::from_millis(150);
+    let slow = Duration::from_millis(750);
     let quick = Duration::from_millis(30);
     let dir = scratch("latency");
     let server = Server::start(move |path, _| {
@@ -600,7 +601,7 @@ fn a_running_batch_adds_almost_nothing_to_a_wanted_picture() {
     );
     assert!(filled > 10, "the batch was running: {filled}");
     assert!(
-        during < idle + Duration::from_millis(100),
+        during < idle + slow / 2,
         "a running batch cost a wanted picture {:?} (idle {idle:?})",
         during.saturating_sub(idle)
     );

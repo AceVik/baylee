@@ -294,7 +294,15 @@ pub(in crate::lobby) fn draw(
     } else {
         kit.m.head
     };
-    let most = if wide { percent(44) } else { Val::Auto };
+    // On a touch screen the gesture instructions share the heading row.
+    // Keep the text column independent of its own changing ellipsis.
+    let most = if wide && kit.m.touch() {
+        percent(25)
+    } else if wide {
+        percent(44)
+    } else {
+        Val::Auto
+    };
     let named = table_name(commands, kit, name, size, Val::Auto);
     let heading = commands
         .spawn((
@@ -303,6 +311,11 @@ pub(in crate::lobby) fn draw(
                 flex_shrink: 1.0,
                 min_width: px(0),
                 max_width: most,
+                width: if wide && kit.m.touch() {
+                    most
+                } else {
+                    Val::Auto
+                },
                 ..default()
             },
             Pickable::IGNORE,

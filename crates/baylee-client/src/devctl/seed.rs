@@ -38,7 +38,11 @@ struct Seed {
     plane_open: Option<bool>,
     /// Advance the passage by one measured interval while the scene is paused.
     plane_step_ms: Option<u16>,
+    /// Stop reading the offline table at the next wait for the house.
+    hold_house_turn: Option<bool>,
     friends: usize,
+    /// An invitation from a seeded friend to a waiting table on the local stack.
+    table_invitation: Option<String>,
     /// Alternate presence snapshots for the offline contacts film.
     friend_away: bool,
     /// Named people for the offline contacts gallery.
@@ -362,7 +366,18 @@ pub(super) fn apply_visual_overrides(
     }
 }
 
-fn stage_scene(seed: &Seed, duel: Option<&mut Duel>) -> Result<(), &'static str> {
+fn stage_scene(
+    seed: &Seed,
+    mut duel: Option<&mut Duel>,
+    offline: bool,
+) -> Result<(), &'static str> {
+    if let Some(hold) = seed.hold_house_turn {
+        let table = duel
+            .as_deref_mut()
+            .filter(|_| offline)
+            .ok_or("expected an offline table")?;
+        table.hold_house_turn = hold;
+    }
     if let Some(spec) = seed.arrival_preview.as_deref()
         && !matches!(spec, "clear" | "login:reveal")
         && crate::arrival::DevPreviewMode::parse(spec).is_none()
@@ -423,7 +438,8 @@ pub(super) fn answer(
     let Ok(seed) = serde_json::from_str::<Seed>(body) else {
         return "{\"error\":\"not a seed\"}".to_string();
     };
-    if let Err(message) = stage_scene(&seed, duel.as_deref_mut()) {
+    let offline = lobby.as_deref().is_some_and(|state| state.lobby.offline());
+    if let Err(message) = stage_scene(&seed, duel.as_deref_mut(), offline) {
         return serde_json::json!({"error":message}).to_string();
     }
     tell(lobby.as_deref_mut(), seed.maintenance);
@@ -434,7 +450,7 @@ pub(super) fn answer(
     }
     let mut social = 0;
     if (seed.chat_preview || seed.chat_album)
-        && !(lobby.as_deref().is_some_and(|lobby| lobby.lobby.offline())
+        && !(offline
             && host.as_deref().is_some_and(|host| {
                 host.machine()
                     .is_none_or(|machine| machine.me().gateway.is_empty())
@@ -442,7 +458,16 @@ pub(super) fn answer(
     {
         return "{\"error\":\"chat preview requires offline mode\"}".to_owned();
     }
+    let invitation = seed.table_invitation.as_deref().and_then(|id| {
+        lobby
+            .as_deref()
+            .and_then(|state| table_invitation(state, id))
+    });
+    if seed.table_invitation.is_some() && invitation.is_none() {
+        return r#"{"error":"expected an open table on the local stack"}"#.to_owned();
+    }
     if seed.friends > 0
+        || invitation.is_some()
         || seed.lines > 0
         || !seed.said.is_empty()
         || seed.chat_preview
@@ -464,14 +489,17 @@ pub(super) fn answer(
         let Some(machine) = host.machine.as_mut() else {
             return "{\"error\":\"no social session\"}".to_string();
         };
+        if invitation.is_some() && !machine.me().gateway.is_empty() {
+            return r#"{"error":"expected the seeded social session"}"#.to_owned();
+        }
         social = seed_the_machine(machine, &seed);
         if let Some(table) = &seed.table {
             let table = table.context(&machine.me().handle);
             let _ = machine.on_table(Some(table.clone()));
             host.staged_table = Some(table);
         }
-        social += seed.arrivals.len();
-        file_the_arrivals(host, &seed);
+        social += seed.arrivals.len() + usize::from(invitation.is_some());
+        file_the_arrivals(host, &seed, invitation);
     }
     let away = if let Some(seat) = seed.away {
         let Some(duel) = duel.as_deref_mut() else {
@@ -619,6 +647,40 @@ fn still() -> Vec<u8> {
     bytes.into_inner()
 }
 
+fn table_invitation(state: &LobbyState, id: &str) -> Option<baylee_protocol::social::TableInvite> {
+    use baylee_protocol::social::{InviteKind, TableBrief, TableInvite};
+    let address = state.gateway.strip_prefix("http://")?.trim_end_matches('/');
+    let socket = address.parse::<std::net::SocketAddr>().ok()?;
+    if !socket.ip().is_loopback() {
+        return None;
+    }
+    let game = state
+        .lobby
+        .games()
+        .iter()
+        .find(|game| game.id == id && game.state == "waiting" && !game.locked)?;
+    Some(TableInvite {
+        id: uuid::Uuid::now_v7().to_string(),
+        from: friend(0).person,
+        game: game.id.clone(),
+        kind: InviteKind::Join,
+        table: TableBrief {
+            name: game.name.clone(),
+            seats: game.seats.len().try_into().ok()?,
+            taken: game
+                .seats
+                .iter()
+                .filter(|s| s.taken)
+                .count()
+                .try_into()
+                .ok()?,
+            state: game.state.clone(),
+            locked: game.locked,
+        },
+        expires_in: 120,
+    })
+}
+
 fn me_person(machine: &Social) -> Person {
     Person {
         tag: machine.me().tag.clone(),
@@ -704,9 +766,20 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
 }
 
 /// Files the arrivals and carries out what they raise.
-fn file_the_arrivals(host: &mut SocialHost, seed: &Seed) {
+fn file_the_arrivals(
+    host: &mut SocialHost,
+    seed: &Seed,
+    invitation: Option<baylee_protocol::social::TableInvite>,
+) {
     if let Some(machine) = host.machine.as_mut() {
-        let effects = seed_the_arrivals(machine, seed);
+        let mut effects = seed_the_arrivals(machine, seed);
+        if let Some(invitation) = invitation {
+            effects.extend(machine.on_frame(
+                Down::Invite(invitation),
+                crate::social::now_ms(),
+                &mut crate::social::OsEntropy,
+            ));
+        }
         host.carry_out(effects);
     }
 }

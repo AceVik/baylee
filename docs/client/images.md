@@ -145,10 +145,10 @@ as it always went: no queue, no pace, no slot. It only tells the fill it is on
 its way (`Courier::wanted`). The fill starts nothing while one runs and for
 750 ms after the last, and a fill request already running gives way between two
 16 kB reads of its body and goes back to the head of the queue. Measured on
-loopback, the fill's requests taking 150 ms and a wanted picture 30,
-`a_running_batch_adds_almost_nothing_to_a_wanted_picture`: a wanted picture took
-31.9 ms with nothing running and 31.5 ms beside a running batch, the worst of
-seven 31.5 ms. Thirty wanted pictures at once beside a fill all reach the server
+loopback, the fill's requests taking 750 ms and a wanted picture 30,
+`a_running_batch_adds_almost_nothing_to_a_wanted_picture`: on a Mac at work a
+wanted picture took 49 ms with nothing running and 56 ms beside a running batch,
+the worst of seven 61 ms. Thirty wanted pictures at once beside a fill all reach the server
 within 13 ms of each other (`wanted_pictures_have_nothing_in_front_of_them`).
 
 *How fast.* `*.scryfall.io` has no rate limit (`docs/legal/images.md` §3), so

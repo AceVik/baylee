@@ -97,6 +97,15 @@ its hands, libraries, sideboards and face-down cards (§ 6.3, § 16.6;
 than the day a version with these sentences is in force. The default terms one
 folder up keep their sentence: it is true while the setting is off, its default.
 
+On 31.12.2026 the draft gained what a public profile shows of finished games
+(§ 9.7, § 16.3), that a running casual game is also in the database until it
+ends, and the year the gateway keeps what administrators did (§ 16.3); shown
+to the owner before it is published. To stay under the 64 KiB, sentences that
+only repeated another one or the law went, in both languages: that backups
+serve recovery, that a new browser sign-in replaces the last, that the Baylee
+account stays (§ 4.7 says it), the statutory rule in § 17.3 and one reference. `[STICHTAG]`/`[CUT-OFF]` is 14.10.2026, the day in
+`replay_share_cutoff`; `[DATUM]` is the day the gateway serves 0.6.0.
+
 The landing page shows whatever version is in force, read from the gateway
 (`web/site/nutzungsbedingungen.html`, `web/site/README.md` §"The terms of
 use").

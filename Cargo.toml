@@ -419,6 +419,18 @@ lto = "thin"
 codegen-units = 1
 panic = "abort"
 
+# What the browser client is built with (`data-cargo-profile-release` in
+# `crates/baylee-client/index.html`). A visitor loads all of it before the
+# first picture, so the lobby, whose code runs on a click, is built for size:
+# 170.6 instead of 181.5 MB, 48.0 instead of 49.9 over the wire (31.12.2026;
+# the budget is in `crates/baylee-ops/src/webclient.rs`). The table and the
+# engine stay built for speed.
+[profile.web]
+inherits = "release"
+
+[profile.web.package.baylee-client]
+opt-level = "s"
+
 # What a published binary is built with (`.github/workflows/release.yml`).
 # `release` plus line tables, so a player's crash report keeps file and line,
 # and no strip; file size is no concern. Thin, not fat, LTO: fat linked the

@@ -382,7 +382,7 @@ fn from_packs(commands: &mut Commands, kit: Kit, packs: &[&KindRow]) -> Entity {
         orders::item(commands, link, &orders::CREATE, "packs", at);
         commands.entity(line).add_child(link);
     }
-    at_the_end(commands, kit, line);
+    at_the_end(commands, line);
     line
 }
 
@@ -468,19 +468,14 @@ fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option
     Some(line)
 }
 
-/// Lays `node` at the right end of a question's line, whose height it does
-/// not change.
-fn at_the_end(commands: &mut Commands, kit: Kit, node: Entity) {
-    let over = if kit.m.touch() { 0. } else { -12. };
+/// Keep the link's whole hit area in the heading, clear of the answers below.
+fn at_the_end(commands: &mut Commands, node: Entity) {
     commands
         .entity(node)
         .entry::<Node>()
         .and_modify(move |mut n| {
             n.width = Val::Auto;
-            n.margin = UiRect {
-                left: Val::Auto,
-                ..UiRect::vertical(px_fixed(over))
-            };
+            n.margin.left = Val::Auto;
         });
 }
 
@@ -648,7 +643,7 @@ pub(super) fn decks(
             Phrase::DecksMore.text(lang),
             Press::Room(crate::lobby::room::RoomPress::OpenLists),
         );
-        at_the_end(commands, kit, more);
+        at_the_end(commands, more);
         orders::stop(commands, more, &orders::CREATE, "decks-more");
         head.push(more);
     }

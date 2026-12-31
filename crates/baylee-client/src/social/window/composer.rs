@@ -74,6 +74,8 @@ fn mount(
     // lies inside its border.
     let phone = super::super::zoom::a_sheet();
     let control = 40.;
+    // Keep a single line easy to tap inside the phone's 40-unit frame.
+    let field_padding = if phone { 8. } else { 4. };
     let chip = commands
         .spawn((
             UiButton,
@@ -198,7 +200,7 @@ fn mount(
             Node {
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
-                padding: UiRect::axes(zpx(4.), zpx(4.)),
+                padding: UiRect::axes(zpx(4.), zpx(field_padding)),
                 width: percent(100),
                 flex_shrink: 0.,
                 ..default()
@@ -232,7 +234,7 @@ fn mount(
             Node {
                 flex_grow: 1.,
                 min_width: px(0),
-                max_height: zpx(inks.pt * crate::hud::UI_SCALE * 6. + 8.),
+                max_height: zpx(inks.pt * crate::hud::UI_SCALE * 6. + 2. * field_padding),
                 overflow: Overflow::scroll_y(),
                 flex_direction: FlexDirection::Column,
                 ..default()

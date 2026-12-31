@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use baylee_client_core::settings_map::Section;
 use bevy::camera::RenderTargetInfo;
 use bevy::ecs::system::RunSystemOnce;
+use bevy::time::TimeUpdateStrategy;
 
 use super::*;
 use crate::shellkit::InputClass;
@@ -51,6 +52,10 @@ pub(super) fn front_door((wide, high, class): Shape) -> App {
         ..default()
     };
     app.insert_resource(fonts);
+    // A quick machine and a busy one see the same picture.
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(100),
+    ));
     let size = Vec2::new(wide, high);
     app.add_systems(PreUpdate, move |mut cameras: Query<&mut Camera>| {
         for mut camera in &mut cameras {
@@ -78,7 +83,9 @@ fn laid_out(window: Shape) -> App {
 
 /// The stops of what is on show that some other one cannot be walked to from.
 fn cut_off(app: &mut App) -> Vec<String> {
-    for _ in 0..4 {
+    // The gateways' cards take up to 0.4 s to stand, and move for at most
+    // 50 ms of a frame.
+    for _ in 0..9 {
         app.update();
     }
     let graph = app.world_mut().run_system_once(leads).expect("the steps");
@@ -108,10 +115,24 @@ fn cut_off(app: &mut App) -> Vec<String> {
         seen
     };
     let (there, back) = (reached(0, false), reached(0, true));
-    (0..graph.len())
+    let cut: Vec<String> = (0..graph.len())
         .filter(|at| !there.contains(at) || !back.contains(at))
         .map(named)
-        .collect()
+        .collect();
+    if !cut.is_empty() {
+        // Said with the failure, or nobody can tell what stood in the way.
+        for (at, (stop, _)) in graph.iter().enumerate() {
+            let led: Vec<_> = to(at).into_iter().map(named).collect();
+            println!("{} leads to {}", named(at), led.join(" "));
+            let mut boxes = app
+                .world_mut()
+                .query::<(&Stop, &ComputedNode, &UiGlobalTransform)>();
+            for (_, node, place) in boxes.iter(app.world()).filter(|(s, ..)| *s == stop) {
+                println!("    {} at {}", node.size(), place.translation);
+            }
+        }
+    }
+    cut
 }
 
 /// The form stands over whatever leaves the column at its left, and a version is

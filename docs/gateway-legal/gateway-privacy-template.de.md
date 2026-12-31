@@ -34,7 +34,10 @@ des Gateways]**.
 - **Spielaufzeichnungen:** jede hier gespielte Partie mit allen Aktionen und
   Karten, daneben welches Konto auf welchem Platz saß und ob du deine
   verdeckten Karten im Replay zeigst. Für Replays und Fehlersuche. *Art. 6
-  Abs. 1 lit. b DSGVO*
+  Abs. 1 lit. b DSGVO* Bei öffentlichem Profil sehen andere beendete
+  Ranglistenpartien und offene Partien aus Zuschauersicht. *Art. 6 Abs. 1
+  lit. f DSGVO* Eine laufende freie Partie steht bis zu ihrem Ende auch in
+  der Datenbank, damit sie einen Neustart übersteht.
 - **Annahme der Bedingungen:** welche Fassung du wann angenommen hast; der
   Nachweis liegt in deinem Konto bei Baylee Central. *Art. 6 Abs. 1 lit. b
   und c DSGVO*

@@ -584,6 +584,7 @@ pub fn sync_ledge(
         }
     }
     if let Some(rail) = rail {
+        super::rail::reach_the_corner(&mut commands, rail.back);
         super::rail::reach_the_corner(&mut commands, rail.send);
     }
 }

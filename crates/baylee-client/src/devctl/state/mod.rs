@@ -40,6 +40,8 @@ type ChatControl = (
     Option<&'static crate::notices::NoticePress>,
     Option<&'static crate::social::menu::RowPress>,
     Option<&'static crate::social::vault_ui::Press>,
+    Option<&'static crate::social::rows::ChatName>,
+    Option<&'static crate::hud::hint::seat::face::BookLink>,
     &'static ComputedNode,
     &'static UiGlobalTransform,
     &'static InheritedVisibility,
@@ -96,6 +98,8 @@ type ChatControlFilter = Or<(
     With<crate::notices::NoticePress>,
     With<crate::social::menu::RowPress>,
     With<crate::social::vault_ui::Press>,
+    With<crate::social::rows::ChatName>,
+    With<crate::hud::hint::seat::face::BookLink>,
 )>;
 
 /// Nodes that have received an actual calendar image or a scoped cosmetic preview.
@@ -491,6 +495,7 @@ pub(super) struct Believed<'w, 's> {
             &'static crate::hud::PromptButton,
             &'static bevy::ui::ComputedNode,
             &'static bevy::ui::UiGlobalTransform,
+            Option<&'static crate::ui_button::Reaches>,
         ),
     >,
     abilities: Query<
@@ -686,6 +691,7 @@ fn hands_json(believed: &Believed) -> String {
         "layout": class.as_deref().map(|class| format!("{class:?}").to_lowercase()),
         "in_hand": hands.as_deref().map(|hands| hands.name()),
         "pad": family,
+        "ripe": pads.as_deref().is_some_and(crate::pad::Pads::ripe),
         "skip": pads.as_deref().and_then(crate::pad::Pads::filling),
         // Where the ring stands at the table, and the answer it stands on.
         "zone": reached.map(|at| at.zone.name()),
@@ -1120,26 +1126,30 @@ fn chat_json(believed: &Believed) -> String {
     let rows: Vec<serde_json::Value> = controls
         .iter()
         .filter(|(.., seen)| seen.get())
-        .map(|(chat, drawer, sheet, toast, row, vault, node, place, _)| {
-            let press = chat
-                .map(|p| format!("{p:?}"))
-                .or_else(|| drawer.map(|p| format!("{p:?}")))
-                .or_else(|| sheet.map(|p| format!("{p:?}")))
-                .or_else(|| toast.map(|p| format!("{p:?}")))
-                .or_else(|| row.map(|p| format!("{p:?}")))
-                .or_else(|| vault.map(|p| format!("Vault{p:?}")))
-                .unwrap_or_default();
-            let scale = node.inverse_scale_factor * believed.ui();
-            let size = node.size() * scale;
-            let mid = place.translation * scale;
-            serde_json::json!({
-                "press": press,
-                "x": mid.x,
-                "y": mid.y,
-                "w": size.x,
-                "h": size.y,
-            })
-        })
+        .map(
+            |(chat, drawer, sheet, toast, row, vault, author, book, node, place, _)| {
+                let press = chat
+                    .map(|p| format!("{p:?}"))
+                    .or_else(|| drawer.map(|p| format!("{p:?}")))
+                    .or_else(|| sheet.map(|p| format!("{p:?}")))
+                    .or_else(|| toast.map(|p| format!("{p:?}")))
+                    .or_else(|| row.map(|p| format!("{p:?}")))
+                    .or_else(|| vault.map(|p| format!("Vault{p:?}")))
+                    .or_else(|| author.map(|name| format!("Author({})", name.handle)))
+                    .or_else(|| book.map(|link| format!("Book({})", link.0)))
+                    .unwrap_or_default();
+                let scale = node.inverse_scale_factor * believed.ui();
+                let size = node.size() * scale;
+                let mid = place.translation * scale;
+                serde_json::json!({
+                    "press": press,
+                    "x": mid.x,
+                    "y": mid.y,
+                    "w": size.x,
+                    "h": size.y,
+                })
+            },
+        )
         .collect();
     value["controls"] = serde_json::Value::Array(rows);
     value["links"] = serde_json::json!({
@@ -1744,6 +1754,8 @@ fn arrangement_json(believed: &Believed, duel: &Duel) -> String {
         "seats": measured.seats,
         "frame": class.name(),
         "moving": glide.moving > 0 || orbiting || duel.regroup.is_some(),
+        // A flyer keeps drifting after the boards have settled.
+        "board_moving": glide.grounded > 0 || orbiting || duel.regroup.is_some(),
         "cards_moving": glide.moving,
         "settled_frames": glide.settled_frames,
         "menu": duel.arrangement_menu,
@@ -2167,13 +2179,13 @@ fn buttons_json(believed: &Believed) -> String {
                 h = size.y,
             ));
         };
-    for (button, node, place) in &believed.prompts {
+    for (button, node, place, reach) in &believed.prompts {
         push(
             "prompt",
             format!("{:?}", button.action),
             node,
             place.translation,
-            String::new(),
+            reach.map_or_else(String::new, |r| format!(",\"reach\":{}", r.0)),
         );
     }
     for (button, node, place) in &believed.abilities {
