@@ -302,6 +302,13 @@ fn leaving_the_screen_waits_for_the_deletion_s_own_answer() {
         let late = |app: &App| app.world().resource::<LobbyState>().late_mail.len();
         assert_eq!(late(&app), usize::from(!in_time));
 
+        // What a gateway that is not there answered in the meantime would be
+        // said over it.
+        mailbox
+            .0
+            .lock()
+            .unwrap()
+            .retain(|reply| matches!(reply, Reply::LibrarySession(..)));
         app.world_mut()
             .resource_mut::<LobbyState>()
             .lobby
