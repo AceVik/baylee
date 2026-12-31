@@ -131,15 +131,16 @@ number. When trample still applies, the sheet identifies the player,
 planeswalker or battle it attacks. On the final blocker it previews the exact
 overflow for the chosen amount. "Assign the rest automatically" takes lethal
 from the question when supplied and respects its bounds (`CombatAuto`,
-`docs/protocol.md` §"What a number counts: ChooseNumber.reason").
+`docs/protocol/decisions.md` §"What a number counts: ChooseNumber.reason").
 
-A resolved spell two "instead"s want asks where it goes (`docs/protocol.md`,
-"Where a resolved spell goes"): "Where does the spell go?" over one row per
-ending, each saying what it does ("Back to your hand (buyback)", "Exile it, cast
-it free next upkeep (rebound)"; `Phrase::SpellEnding*`). It is a
-`Prompt::CastMode`, drawn on the decision sheet like the other resolution
-choices and not beside a card (`hud::sheet::casts_beside_card`), because no card
-in hand or on the table is being cast.
+A resolved spell two "instead"s want asks where it goes
+(`docs/protocol/decisions.md`, "Where a resolved spell goes"): "Where does the
+spell go?" over one row per ending, each saying what it does ("Back to your hand
+(buyback)", "Exile it, cast it free next upkeep (rebound)";
+`Phrase::SpellEnding*`). It is a `Prompt::CastMode`, drawn on the decision sheet
+like the other resolution choices and not beside a card
+(`hud::sheet::casts_beside_card`), because no card in hand or on the table is
+being cast.
 
 Buyback is the sheet's yes-or-no, with the whole price in the question:
 "Buyback: {3}? The spell comes back to your hand as it resolves.", or "pay 3

@@ -1,5 +1,5 @@
 //! `POST /client/alive`: how many people are playing offline right now
-//! (`docs/feedback.md` §"Offline now"), anonymously.
+//! (`docs/feedback/service.md` §"Offline now"), anonymously.
 //!
 //! A client whose player opted in (the default, "Send anonymous usage
 //! count") says, while a game it hosts itself runs, that the game is still

@@ -1,13 +1,14 @@
 //! Combat declarations as roots ([`SearchConfig4::with_combat`], v4).
 //!
 //! The engine forks at a declaration of attackers or blockers as at
-//! priority (`docs/engine-internals.md` §"Forking a simulation"): the offer
-//! is public. A v4 search takes such a declaration as a root when the
-//! policy's own answer is its own (not forced, not a fallback), and
-//! compares the policy's declaration with a handful of others built from
-//! it: none, all in (attacks), and each creature's part changed alone.
-//! What the engine refuses in a world is dropped before the rounds, so a
-//! declaration a requirement forbids costs nothing.
+//! priority (`docs/engine-internals/simulation.md` §"Forking a simulation
+//! (training and evaluation)"): the offer is public. A v4 search takes such
+//! a declaration as a root when the policy's own answer is its own (not
+//! forced, not a fallback), and compares the policy's declaration with a
+//! handful of others built from it: none, all in (attacks), and each
+//! creature's part changed alone. What the engine refuses in a world is
+//! dropped before the rounds, so a declaration a requirement forbids costs
+//! nothing.
 //!
 //! The policy's subset and pair heads give no ranking over declarations,
 //! so every other candidate's prior is zero and the policy's one: under

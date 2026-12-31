@@ -143,9 +143,9 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
         // A face field added after a catalog was frozen says nothing where a
         // card prints nothing: written as `None` it would change every face
         // in the pool, and an export would drift on all of it for two cards'
-        // worth of keyword (`docs/trained-ai.md`, "Card catalog compatibility").
-        // Every face field added from now on belongs in this list;
-        // `a_plain_face_keeps_its_41_children` fails until it is.
+        // worth of keyword (`docs/trained-ai.md`, "Card catalog compatibility"). Every face field added from
+        // now on belongs in this list; `a_plain_face_keeps_its_41_children`
+        // fails until it is.
         if label == "FaceDef"
             && [
                 "buyback",

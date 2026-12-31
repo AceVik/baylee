@@ -78,7 +78,7 @@ more than mana at no mana of its own (Karakas: `CardDef::use_beyond_mana`,
 handed to `manaplan::prioritize`), then the colours its hand needs. The
 client and the language-model seat also count what the abilities on their
 board wait for (`baylee_ai::board_claims`); the house does not, in every
-generation (`docs/observed-faults.md` entry 78).
+generation (`docs/dev/observed-faults.md` entry 78).
 Command-zone commanders participate in these plans, including their public
 cast-count tax, and so does a graveyard card the view says the seat may
 flash back, at the price it names (`PublicObject::flashback`): the
@@ -395,7 +395,7 @@ for one only once it has a creature.
 ## The order of its triggers
 
 At a table the house is asked what order its triggers go on the stack in, like
-any seat (CR 603.3b, `docs/protocol.md` §"The order of triggers (view 86)"). It has no
+any seat (CR 603.3b, `docs/protocol/decisions.md` §"The order of triggers (view 86)"). It has no
 opinion and answers with the order offered, which is the timestamps' order, so it
 plays as it did before there was a question. So does a stand-in in a player's
 chair, and a clock that runs out on a player.

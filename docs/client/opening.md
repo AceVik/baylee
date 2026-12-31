@@ -15,8 +15,8 @@ view carries it from `VIEW_VERSION` 32: `PlayerView::deciding` is the seats
 still deciding, empty from turn 1 on, and while it is not empty `awaiting` is
 per view — this seat while it decides, nobody once it has kept — and
 `decision_remaining_ms` is this seat's own remainder or nothing
-(docs/protocol.md §"How long a seat has left (view version 25)"). Three
-readers follow.
+(docs/protocol/clocks.md §"How long a seat has left (view version 25)").
+Three readers follow.
 
 - **Who the table waits on is one predicate.** `board::is_awaited(view,
   player)` reads `deciding` while it is not empty and `awaiting` otherwise.
@@ -47,8 +47,8 @@ wait only appears at a table of two or more players.
 ### The table opens for everyone at once
 
 A networked table does not start until every seat has drawn it
-(docs/protocol.md §"The curtain: prepare together, enter together
-(#256)"). The client's half:
+(docs/protocol/seat-socket.md §"The curtain: prepare together, enter
+together"). The client's half:
 
 - **It prepares the lineup behind the cover.** The room, local deck and
   Ranked handover let the client start layout and load art early. The
@@ -119,7 +119,7 @@ arrive or produce its established constructed-face fallback. GPU image/mesh
 preparation and pipeline completion are acknowledged from `RenderApp`, tagged
 with a scene generation and checked across three submitted frames. Only then
 is `SeatReady` sent. Server timing and the strict multiplayer barrier are
-specified in `docs/protocol.md` under “The curtain: prepare together, enter together (#256)”.
+specified in `docs/protocol/seat-socket.md` under “The curtain: prepare together, enter together”.
 
 The original `loading.wesl` draws a suspended brass instrument, etched rings,
 converging particles and three readiness lights. The shared portal accelerates

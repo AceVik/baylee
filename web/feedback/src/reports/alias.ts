@@ -1,14 +1,14 @@
 // A reporter's pseudonym as something an admin can tell apart at a glance.
 //
 // The pseudonym is an HMAC of the account id under a key only the gateway
-// holds (`docs/feedback.md` §"The gateway"): the service cannot read the
-// account from it, and that is the point. This UI does not ask the gateway
-// to turn it back into a name either, because the service's promise is
-// that it never knows who wrote a report (`docs/privacy.md`). What it does
-// instead is derive a stable alias and a hue from the hash itself, so the
-// same reporter reads the same way in every row and a second one reads
-// differently, and nothing more about them can be read from it than from
-// the hex.
+// holds (`docs/feedback/gateway.md` §"The gateway"): the service cannot
+// read the account from it, and that is the point. This UI does not ask
+// the gateway to turn it back into a name either, because the service's
+// promise is that it never knows who wrote a report (`docs/privacy.md`).
+// What it does instead is derive a stable alias and a hue from the hash
+// itself, so the same reporter reads the same way in every row and a
+// second one reads differently, and nothing more about them can be read
+// from it than from the hex.
 
 const ADJECTIVES = [
   "Amber", "Bold", "Brisk", "Calm", "Clever", "Cool", "Crisp", "Dapper",

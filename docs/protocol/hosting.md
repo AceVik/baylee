@@ -11,7 +11,7 @@ engine process serves one game or one [replay job](replays.md#the-job).
 ## LAN party (no gateway)
 
 People on one network play without a gateway. Its messages are not this
-protocol's: `docs/lan-party.md` is normative for them and
+protocol's: `docs/play/lan-party.md` is normative for them and
 `crates/baylee-party-wire` holds the types. What is the same is a seat: a table
 of a LAN party speaks to a seated client in the `Envelope`s of a gateway's seat
 socket, views and questions included, and holds it to the same frame limits
@@ -198,10 +198,10 @@ being updated: …", and nothing is left half-started. Games already running
 go on; rooms still open, fill and get ready. `/health` says `admission:
 "held"`. The file is looked at on every start (one `stat`), so it needs no
 signal, and it outlives the gateway's restart, which is the point: a deploy
-with deploy hooks (`docs/deploy-hooks.md`) places it before it drains every
-agent's games, and lifts it only after its last hook has passed, so the new
-gateway admits nothing before then either. A file that cannot be looked at
-(anything but "not found") counts as held. A game the gateway started just
+with deploy hooks (`docs/release/deploy-hooks.md`) places it before it drains
+every agent's games, and lifts it only after its last hook has passed, so the
+new gateway admits nothing before then either. A file that cannot be looked
+at (anything but "not found") counts as held. A game the gateway started just
 before the file appeared is already counted in `games.running` when the
 hold is visible: the lobby marks a game playing before it asks for an engine,
 and the check comes with the asking.

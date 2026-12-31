@@ -70,8 +70,9 @@ pub struct SeatTicket {
     /// The seat token issued by `POST /lobby/games` or `.../join`; for a
     /// spectator, the account's session.
     pub seat_token: String,
-    /// Whether this ticket watches rather than sits (`docs/protocol.md`
-    /// §"Spectators"): `/games/{id}/watch`, bought with the session.
+    /// Whether this ticket watches rather than sits
+    /// (`docs/protocol/watching.md` §"Spectators (protocol 26)"):
+    /// `/games/{id}/watch`, bought with the session.
     pub watch: bool,
 }
 

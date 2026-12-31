@@ -72,8 +72,8 @@ pub enum Filter {
     /// `&str` and not a `CardIndex`: CR 201.2 compares what an object is
     /// *called*, so a clone, a face-down turned face up and a card whose
     /// name a text-changing effect has rewritten all answer by the name they
-    /// carry now. `docs/card-identity.md` is normative on which handle may
-    /// be stored where, and a name is the one that may not.
+    /// carry now. `docs/cards/card-identity.md` is normative on which handle
+    /// may be stored where, and a name is the one that may not.
     Named(&'static str),
     /// Has the name chosen for the source permanent.
     NamedBySource,

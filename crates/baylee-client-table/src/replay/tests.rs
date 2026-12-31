@@ -1,5 +1,4 @@
-//! The replay host and the way `poll_host` plays it (`.claude/b8/REPLAY-DESIGN.md`
-//! §13, "Lanes C and D").
+//! The replay host and the way `poll_host` plays it (`docs/client/replay.md`).
 //!
 //! The game is real: a house-played duel run in this process by a
 //! [`LocalHost`], its record projected as a kept record is. The host under

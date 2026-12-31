@@ -1,11 +1,11 @@
 //! The shell's own keymap: the second keymap beside the table's (the shell
-//! design, §2.6; `.claude/ux-b6/KEYBOARD.md` is normative for keys).
+//! design, §2.6; `docs/keyboard-map.md` is normative for keys).
 //!
 //! The table's `Keymap` (`prefs.rs`) already holds `C`, `Tab` and most
 //! letters as table actions, so the shell cannot share it. This one differs
 //! in three ways the shell needs:
 //!
-//! - **Bound by character or by code** (`KEYBOARD.md` §3.1). `/`, `?`, `+`
+//! - **Bound by character or by code** (`docs/client/shell.md`). `/`, `?`, `+`
 //!   and letters are bound by the character the key *produces*, so the
 //!   German `Shift+7` is `/`; arrows, digits, F-keys by the physical code.
 //! - **`command`, not `ctrl` or `meta`** (§2.6.4): ⌘ on macOS, Ctrl
@@ -26,7 +26,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::i18n::Phrase;
 
 /// Where an action lives: the layer of the context stack that owns it
-/// (`KEYBOARD.md` §2.1).
+/// (`docs/client/shell.md`).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub enum Context {
     /// Every shell screen.
@@ -206,7 +206,7 @@ impl ShellAction {
         }
     }
 
-    /// Whether it fires while a text field has focus (`KEYBOARD.md` §2.3:
+    /// Whether it fires while a text field has focus (`docs/client/shell.md`:
     /// only chords that edit no text pass a field).
     #[must_use]
     pub fn passes_field(self, chord: &ShellChord) -> bool {
@@ -227,7 +227,7 @@ impl ShellAction {
         )
     }
 
-    /// The default chords (`KEYBOARD.md` §7.1).
+    /// The default chords (`docs/keyboard-map/defaults.md`).
     #[must_use]
     pub fn defaults(self) -> Vec<ShellChord> {
         use ShellChord as C;
@@ -260,7 +260,7 @@ impl ShellAction {
 }
 
 /// One key combination, bound by the character it produces or by the
-/// physical key (`KEYBOARD.md` §3.1, §5.4).
+/// physical key (`docs/client/shell.md`).
 ///
 /// Stored in the table's `Chord` shape plus two optional fields old readers
 /// ignore: `"char"` in place of `"key"` for a character binding, and
@@ -348,7 +348,7 @@ impl ShellChord {
     }
 
     /// The chord a key press binds (Settings › Controls' capture,
-    /// `KEYBOARD.md` §5): a printable character by the character it
+    /// `docs/client/shell.md`): a printable character by the character it
     /// produced (`/` is `Shift+7` on a German keyboard), a digit by its key
     /// (AZERTY digits need Shift), anything else by its key with the
     /// modifiers held. `None` for a modifier pressed alone.
@@ -385,7 +385,7 @@ impl ShellChord {
         Some(chord)
     }
 
-    /// Whether `press` is this chord on this platform (`KEYBOARD.md` §3.2).
+    /// Whether `press` is this chord on this platform (`docs/client/shell.md`).
     ///
     /// A code chord's modifiers must match exactly (`W` and `⇧W` are two
     /// chords). A character chord ignores Shift — `?` is Shift+/ on US and
@@ -436,7 +436,7 @@ impl ShellChord {
     }
 
     /// Whether this chord produces a printable character and nothing more:
-    /// what a focused text field owns (`KEYBOARD.md` §2.3).
+    /// what a focused text field owns (`docs/client/shell.md`).
     #[must_use]
     pub fn is_printable(&self) -> bool {
         if self.cmd || self.alt {
@@ -450,7 +450,7 @@ impl ShellChord {
     }
 
     /// Whether this chord is one of the fixed keys no shell action may take
-    /// (`KEYBOARD.md` §5.3).
+    /// (`docs/client/shell.md`).
     #[must_use]
     pub fn is_fixed(&self) -> bool {
         if self.ch.as_deref() == Some("/") && self.cmd {
@@ -484,7 +484,7 @@ impl ShellChord {
             || (key == "F10" && self.shift)
     }
 
-    /// The chord as a key cap reads it (`KEYBOARD.md` §3.3): the produced
+    /// The chord as a key cap reads it (`docs/client/shell.md`): the produced
     /// character, never a code name the layout does not print, after the
     /// modifiers as **words** — `Cmd+` on macOS, `Ctrl+` elsewhere, `Alt+`,
     /// `Shift+` — as the table's keymap writes them (`Chord::display`): the
@@ -557,8 +557,8 @@ pub struct KeyPress {
     pub repeat: bool,
 }
 
-/// What the session has seen keys produce, for the hints (`KEYBOARD.md`
-/// §3.3): `BracketLeft` reads `Ü` on a German Mac once it has been seen.
+/// What the session has seen keys produce, for the hints (`docs/client/shell.md`).
+/// `BracketLeft` reads `Ü` on a German Mac once it has been seen.
 /// Winit offers no layout lookup, so the pairs are learnt as they are typed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Learnt(BTreeMap<String, String>);
@@ -585,7 +585,7 @@ impl Learnt {
 }
 
 /// The shell's keymap: every action's chords, stored with the account
-/// (`Preferences.shell_keys`, `KEYBOARD.md` §5.4).
+/// (`Preferences.shell_keys`, `docs/client/shell.md`).
 ///
 /// Stored as one object keyed by each action's kebab-case name — the
 /// table's keymap's shape — not as a struct around it.
@@ -659,7 +659,7 @@ impl<'de> Deserialize<'de> for ShellKeymap {
     }
 }
 
-/// Why a rebind did not happen (`KEYBOARD.md` §5.2).
+/// Why a rebind did not happen (`docs/client/shell.md`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Refused {
     /// A fixed key (§5.3): never bindable.
@@ -688,8 +688,8 @@ impl ShellKeymap {
     }
 
     /// The action, live together with `context`, that holds `chord`: the
-    /// co-live set is the global layer plus one screen (`KEYBOARD.md`
-    /// §2.6.1), so `c` may mean one thing on Play and another on Decks.
+    /// co-live set is the global layer plus one screen (`docs/client/shell.md`),
+    /// so `c` may mean one thing on Play and another on Decks.
     #[must_use]
     pub fn holder_of(&self, context: Context, chord: &ShellChord) -> Option<ShellAction> {
         self.binds.iter().find_map(|(action, chords)| {
@@ -738,7 +738,7 @@ impl ShellKeymap {
         Ok(())
     }
 
-    /// The key cap an action shows (`KEYBOARD.md` §3.3, §4.2): its first
+    /// The key cap an action shows (`docs/client/shell.md`): its first
     /// chord that works on this platform — except that a macOS-only code
     /// chord whose key the session has seen type a character wins, so Back
     /// reads `Alt+←` until `BracketLeft` has typed `ü`, then `Cmd+Ü`. `None` for
@@ -768,7 +768,7 @@ impl ShellKeymap {
     }
 }
 
-/// What has the keys right now, innermost first (`KEYBOARD.md` §2.1).
+/// What has the keys right now, innermost first (`docs/client/shell.md`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -791,7 +791,7 @@ pub struct Stack {
     pub typeahead: bool,
 }
 
-/// The action `press` is, given what is open (`KEYBOARD.md` §2.2), or
+/// The action `press` is, given what is open (`docs/client/shell.md`), or
 /// `None`: the key belongs to the field, the menu, the composite or nobody.
 #[must_use]
 pub fn resolve(
@@ -927,7 +927,7 @@ mod tests {
         }
     }
 
-    /// `KEYBOARD.md` §9.4: the German layout, as a unit test.
+    /// `docs/client/shell.md`: the German layout, as a unit test.
     #[test]
     fn a_character_binding_follows_the_layout() {
         let map = ShellKeymap::standard();

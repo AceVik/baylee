@@ -1005,7 +1005,8 @@ fn seat_views(state: &GameState, house_answered: &[Option<HouseAnswer>]) -> Vec<
 /// viewer that controls it; nobody controls anything as this id.
 pub const SPECTATOR: PlayerId = PlayerId::new(u8::MAX);
 
-/// The table as a spectator sees it (`docs/protocol.md` §"Spectators").
+/// The table as a spectator sees it (`docs/protocol/watching.md`
+/// §"Spectators (protocol 26)").
 ///
 /// Its own builder rather than [`player_view`] for some seat: the type has
 /// no field a private hand, a question or a looked-at card could travel in, and

@@ -1,7 +1,8 @@
-//! Filing a bug or crash report with Central (baylee-central `docs/reports.md`
-//! §"Intake: native listener, raw bodies"): the metadata as JSON on
-//! `POST /v1/reports`, then each part it announced as the raw gzip on
-//! `PUT /v1/reports/{id}/client` and `/record`, within the hour.
+//! Filing a bug or crash report with Central (baylee-central
+//! `central:docs/operations/reports.md` §"Intake: native listener, raw
+//! bodies"): the metadata as JSON on `POST /v1/reports`, then each part it
+//! announced as the raw gzip on `PUT /v1/reports/{id}/client` and `/record`,
+//! within the hour.
 //!
 //! The shapes mirror `central_api::reports::ReportIntake` (Central #58),
 //! which the pinned `central-api` predates; Central reads them with

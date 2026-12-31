@@ -139,11 +139,12 @@ pub fn with_game_types(path: &str) -> String {
 /// [`PROTOCOL_VERSION`], which is what a table says to its seats.
 ///
 /// A gateway keeps playing a game on the engine build that started it, after
-/// that build is no longer the newest (`docs/proposals/games-survive-restarts.md`),
-/// so the link only ever gains: a field, a message, a case, never a change of
-/// one there is. The revision goes up by one when the link gains something a
-/// gateway has to know an engine can do before it asks; what it has gained
-/// stands in `tests/engine_link.rs`, which refuses any other change.
+/// that build is no longer the newest
+/// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`), so the link
+/// only ever gains: a field, a message, a case, never a change of one there is. The
+/// revision goes up by one when the link gains something a gateway has to know an
+/// engine can do before it asks; what it has gained stands in
+/// `tests/engine_link.rs`, which refuses any other change.
 ///
 /// - 0: an engine from before the revision was said.
 /// - 1: picks a game up from its stored record (`GameSetup.resume_record`)
@@ -234,7 +235,8 @@ pub fn seat_socket_path(game_id: &str, ticket: &str) -> String {
 }
 
 /// A spectator's socket on `game_id`, opened with a ticket for
-/// `{"socket":"watch","game":"<id>"}` (`docs/protocol.md` §"Spectators").
+/// `{"socket":"watch","game":"<id>"}` (`docs/protocol/watching.md`
+/// §"Spectators (protocol 26)").
 #[must_use]
 pub fn watch_socket_path(game_id: &str, ticket: &str) -> String {
     format!("/games/{game_id}/watch?ticket={ticket}&protocol={PROTOCOL_VERSION}")

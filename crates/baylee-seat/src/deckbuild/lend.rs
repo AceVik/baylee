@@ -1,6 +1,7 @@
 //! A lent deck: one made without a model, for the pilots that cannot
 //! build (the fair house levels, the trained net), deterministic given its
-//! seed and the facts (`docs/proposals/ai-players.md` §"Decks").
+//! seed and the facts (`docs/history/2026-12-30-proposals/ai-players.md`
+//! §"Decks").
 //!
 //! The deck generator (`baylee_cards::deckgen::build_synergistic`) builds
 //! from the format's pool ([`super::pool::Pool`]) in the format's shape,
@@ -10,9 +11,10 @@
 //! longer, for its training variety). The archetype goes round with the
 //! seed, so seeds in a row lend different kinds of deck.
 //!
-//! The precons (`docs/precons.md`) are not drawn on: of the 89 this build
-//! plays, none is a hundred-card singleton or Commander deck, and the
-//! sixty-card ones are lists of the 1990s, which no Standard host admits.
+//! The precons (`docs/play/precons.md`) are not drawn on: of the 89 this
+//! build plays, none is a hundred-card singleton or Commander deck, and
+//! the sixty-card ones are lists of the 1990s, which no Standard host
+//! admits.
 
 use super::check::{Checker, Rows, Verdict};
 use super::pool::{Pool, letters};

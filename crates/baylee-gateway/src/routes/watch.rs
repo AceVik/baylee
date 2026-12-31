@@ -1,5 +1,5 @@
-//! `/games/{id}/watch`: a spectator's socket (`docs/protocol.md`
-//! §"Spectators").
+//! `/games/{id}/watch`: a spectator's socket
+//! (`docs/protocol/watching.md` §"Spectators (protocol 26)").
 //!
 //! One stream per game, the engine's public view, handed to every watching
 //! socket without being decoded. Nothing a spectator sends reaches the

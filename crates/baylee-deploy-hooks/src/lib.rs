@@ -1,4 +1,4 @@
-//! The deploy-hook dispatcher (`docs/deploy-hooks.md`).
+//! The deploy-hook dispatcher (`docs/release/deploy-hooks.md`).
 //!
 //! `baylee-deploy` (crate baylee-ops) calls `sudo -n run-deploy-hooks PHASE
 //! COMMIT` at three points of a server deploy. This runs every hook in

@@ -15,7 +15,7 @@ Give the author the text, the corresponding input to the reader, an example
 that uses the same rule and the relevant part of the [card language](../card-dsl.md).
 Keep the example small enough to see which choices belong to this card.
 
-Use the [card brief](../card-agent-brief.md) for the batch order, tests,
+Use the [card brief](card-agent-brief.md) for the batch order, tests,
 commit trailers and independent review. Read the newest three entries in
 the [batch notes](#batch-notes) first. Check each card, including a card
 that looks like a copy of the one before it.
@@ -35,7 +35,7 @@ Ask for a test that would fail on a particular wrong reading.
 
 For examples, see the engine's `activation_target_tests` and
 `target_incarnation_tests` in `crates/baylee-engine/src/engine/`.
-For evidence beyond a single test see [verification hooks](../verification-hooks.md).
+For evidence beyond a single test see [verification hooks](verification-hooks.md).
 
 ## Batch notes
 

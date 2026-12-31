@@ -93,7 +93,7 @@ model` with a handle; `docs/protocol.md`), the opened tape carries it in
 `Origin::ai_seats`, and the seat wears the spark, for the gateway does not
 know the kind. A game recorded before 0.5.0 says nothing, except a ranked
 one: there Central says whether the opponent was an AI's account
-(`docs/protocol.md` §"A person's own ranked games"). Ranked tables have no watchers; at a watched room `is_ai`
+(`docs/protocol/replays.md` §"A person's own ranked games"). Ranked tables have no watchers; at a watched room `is_ai`
 marks its AI chairs.
 
 Delegated models carry the spark before their name in the room, loading

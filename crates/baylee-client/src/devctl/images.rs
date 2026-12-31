@@ -1,8 +1,9 @@
 //! `/images`: what the image assets hold on the GPU, largest first.
 //!
 //! The render world's own targets are not assets: a view's colour, depth and
-//! multisample textures follow from the window, and `docs/perf-client.md` adds
-//! them up. This is the rest, for telling a texture budget from a render target.
+//! multisample textures follow from the window, and `docs/client/perf-client.md`
+//! adds them up. This is the rest, for telling a texture budget from a render
+//! target.
 
 use bevy::prelude::*;
 

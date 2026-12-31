@@ -5,7 +5,7 @@
 //! (an Adventure's creature, CR 716.3d; a foretold card, CR 702.143a; a
 //! disturb face, CR 702.146a). Each board is played by the level at
 //! generation 9 as well, which leaves the card where it is: the gap the
-//! generation closes (`docs/observed-faults.md` 70, 72 and 73).
+//! generation closes (`docs/dev/observed-faults.md` 70, 72 and 73).
 
 use baylee_ai::AIProfile;
 use baylee_core::ids::ObjectId;

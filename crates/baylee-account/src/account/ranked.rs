@@ -152,8 +152,8 @@ impl Account {
     }
 
     /// An AI runner's operation on this account (baylee-central
-    /// `docs/ai-players.md` §4): its standing offers, or its settings and
-    /// live matches.
+    /// `central:docs/play/ai-matches.md` §4): its standing offers, or its
+    /// settings and live matches.
     ///
     /// # Errors
     /// A person's account, offers while switched off or beyond one per
@@ -163,9 +163,9 @@ impl Account {
     }
 
     /// Asks Central's carousel for a match between this AI account and
-    /// another AI in `format` now (baylee-central `docs/ai-players.md` §7):
-    /// the seat it made, which `Work` lists from then on too, or why none
-    /// was made.
+    /// another AI in `format` now (baylee-central
+    /// `central:docs/play/ai-matches.md` §7): the seat it made, which
+    /// `Work` lists from then on too, or why none was made.
     ///
     /// # Errors
     /// A person's account, a seat against a person, and mismatched replies.

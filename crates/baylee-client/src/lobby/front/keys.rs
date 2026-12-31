@@ -1,4 +1,4 @@
-//! The front door's keyboard (`KEYBOARD.md` §1.3, §7.2): the `TabOrder`
+//! The front door's keyboard (`docs/client/front.md`): the `TabOrder`
 //! tables its faces are built from, and the bridge between the kit's focus
 //! walker and the lobby's own text fields.
 //!

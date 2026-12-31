@@ -342,7 +342,8 @@ async fn pump_engine(
                         let _ = outbox.send(as_current_view(envelope));
                     }
                     // The public table, to every spectator at once
-                    // (`docs/protocol.md` §"Spectators").
+                    // (`docs/protocol/watching.md` §"Spectators
+                    // (protocol 26)").
                     Incoming::Msg(v1::envelope::Msg::SpectatorFrame(frame)) => {
                         let Some(envelope) = for_the_table(game_id, frame.envelope) else {
                             continue;

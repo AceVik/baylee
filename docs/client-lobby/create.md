@@ -64,8 +64,8 @@ answers of its own, and draws the table they come to beside them.
 ## What the host can offer
 
 The page offers the types and the modes that the gateway in use names in
-`GET /info` (`game_types`, `table_modes`, [protocol](../protocol.md) §"Table
-modes"), and offline what this build plays (`Hosts` in
+`GET /info` (`game_types`, `table_modes`, [protocol](../protocol/rooms.md)
+§"Table modes"), and offline what this build plays (`Hosts` in
 `client_core::lobby::gateway_info`). A gateway that names no types hosts the
 ordinary ones. What is not named is not shown. Which packs a gateway opens is
 in its list of sets, so the page asks for that list as it opens (`Desk::opens`):

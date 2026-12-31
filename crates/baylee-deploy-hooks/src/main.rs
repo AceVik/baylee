@@ -1,5 +1,5 @@
 //! `run-deploy-hooks PHASE COMMIT`: runs the server's deploy hooks for one
-//! phase (`docs/deploy-hooks.md`). Installed root-owned `0755` at
+//! phase (`docs/release/deploy-hooks.md`). Installed root-owned `0755` at
 //! `/usr/local/lib/baylee/run-deploy-hooks` by `baylee-deploy`, and called
 //! by it through `sudo -n`. Reads no environment and takes no option.
 

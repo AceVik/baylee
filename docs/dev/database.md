@@ -26,7 +26,7 @@ RUST_LOG=baylee_catalog=info cargo run -p baylee-catalog -- refresh  # daily: ev
 
 - `compose.yaml` pins `name: baylee` so worktrees share one container; keep it (`COMPOSE_PROJECT_NAME`/`-p` still override).
 - `baylee-db` is the gateway's store (accounts: guests, the projections of Baylee Central's accounts, and the accounts from before Central, which keep their game data here; sessions, decks, confirmations, preferences, upload owners; entities + migrator); no `DATABASE_URL`, no gateway. No account has a password here: migration 32 (`m20261119_000032_drop_account_password`) dropped `account.password_hash`. It destroys the hashes, and it steps back only on a database without a local account (neither a guest nor Central's), since the older schema holds one to a password (`docs/central-login.md` §"Cutover"). A leftover `gateway-store.json` is imported into an empty DB (its `automation` map and its password hashes are dropped), then moved aside.
-- Migration 44 is what the administration reads from the client (`baylee_db::manage`, `docs/protocol.md` §"More of the administration from the client"): `game_record.kind` and `.format` (of a game from before it where a ledger names it: `ranked_run`, `challenge_run`, `world_encounter`; a Tower fight has a row of its own, `tower_game`, written when it ends), `account.last_here` (a day), `account_ban` (every ban, beside the one on the account's row) and `announcement`. Neither it nor 45 reads or writes a row of `game_record` or `account`, which a gateway would wait for as it starts: what was there before is filled in behind the running gateway by small steps (`baylee_db::manage::fill`, `administration_fill`; `crates/baylee-gateway/src/fill.rs`), the two indexes of `game_record` with `CONCURRENTLY`, and is `NULL` and read as unknown until then. A gateway stopped meanwhile goes on where it was.
+- Migration 44 is what the administration reads from the client (`baylee_db::manage`, `docs/protocol/orders.md` §"More of the administration from the client"): `game_record.kind` and `.format` (of a game from before it where a ledger names it: `ranked_run`, `challenge_run`, `world_encounter`; a Tower fight has a row of its own, `tower_game`, written when it ends), `account.last_here` (a day), `account_ban` (every ban, beside the one on the account's row) and `announcement`. Neither it nor 45 reads or writes a row of `game_record` or `account`, which a gateway would wait for as it starts: what was there before is filled in behind the running gateway by small steps (`baylee_db::manage::fill`, `administration_fill`; `crates/baylee-gateway/src/fill.rs`), the two indexes of `game_record` with `CONCURRENTLY`, and is `NULL` and read as unknown until then. A gateway stopped meanwhile goes on where it was.
 - Migration 45 is what the administration's sums are added up from (`baylee_db::manage::tallies`, `crates/baylee-gateway/src/tallies.rs`): `game_record.tallied` marks a game whose record was read, with a partial index over those that were not; `game_tally` and `game_tally_seat` hold what one record adds up to and go with the game, `card_day` a day's sums of each card, `game_reported` the games somebody reported, `answer_hour` the answer times by the hour, `people_day` who came back, and `counted_since` since when each is counted. Stepping back drops the counts; the ones from the records are added up again after the next step forward.
 - Migration 47 records the last removal of the Central link in `central_unlinked`. This [prevents an old file from restoring a link](../central-login/gateways.md#linking-a-gateway-with-a-token) after a restart.
 - Migration 48 adds the administration tables: `audit` (every administrator's order from the client, written before it is carried out; a year), `setting` (what an administrator set, by key; a key without a row is as the environment or the program has it), `machine_quarter` (a figure for each quarter of an hour), `fault_day` (what went wrong, by day and build) and `log_line` (the gateway's own warnings and errors). All are new tables, so the release before still reads its database.
@@ -37,7 +37,7 @@ RUST_LOG=baylee_catalog=info cargo run -p baylee-catalog -- refresh  # daily: ev
 - Never put name and rules-text matches in one predicate: union the tiers, resolve the printing after `LIMIT`. Names use bigrams, not `pg_trgm`.
 - Flavor names (`card_faces.flavor_name`, the in-world name on a Universes Beyond or Secret Lair print) reach the search projection and, through `Catalog::flavor_names`, `/pool`'s `flavor_names` / `shared_flavor_names`, read once per `data_version` beside the localized names. That query decides over the whole catalog: a flavor name that `catalog_norm`-folds to any face's Oracle name is left out (an alias never shadows a real name), and one two cards print is `shared`. Nothing is stored for it, so no projection rebuild and no re-ingest is needed for it.
 - `card_legalities` is one row per card, the printings' verdicts merged: each format keeps the strongest word (`rows::VERDICT_ORDER`), because Old School answers per printing. An import collects them in `card_legalities_next` and puts them in place in one transaction at its end (`verdicts.rs`), so no reader ever sees an empty or half table and a lifted ban does not stand. A feed with fewer than 95 % of the known cards, with fewer than 40 % of a paper format's playable ones, or with more than 60 bans changed at once is refused: the old verdicts stay, `catalog_meta` keeps the reason for `GET /admin/stats` and the command exits with 1. A person who looked at it takes it with `--accept`. `Catalog::pool_records` reads it and each card's distinct `(set, rarity)` pairs for `GET /pool/facts`; the gateway keeps that table per `data_version`.
-- `refresh` reads the English feed alone, once a day by a timer: it writes the printings the catalog lacks and every card's verdicts, and leaves the rest. Where the feed is the one read last it asks for nothing more. Pictures' and text's changes, and other languages, come with `ingest`. Both take Scryfall's bulk files only (`docs/legal.md` §3).
+- `refresh` reads the English feed alone, once a day by a timer: it writes the printings the catalog lacks and every card's verdicts, and leaves the rest. Where the feed is the one read last it asks for nothing more. Pictures' and text's changes, and other languages, come with `ingest`. Both take Scryfall's bulk files only (`docs/legal/images.md` §3).
 - **The gateway fills and keeps the table by itself**: `crates/baylee-gateway/src/cardtable.rs` starts `baylee_catalog::keep` behind the running gateway, and it needs no setting, timer or command. An empty table (no row in `card_legalities`) is filled from the English bulk file at once, about 80 MB, and refreshed once a day. A table something else keeps fresh (the server's timer) is left alone until its last reading is 36 hours old. A failed attempt waits 5 minutes, then three times as long each time, up to 12 hours; the wait is in `catalog_meta` (`keep_*`), so a restart does not shorten it. An import that is interrupted leaves the old table, and the next one starts again. `BAYLEE_CATALOG_UPDATES=off` stops it (`docs/dev/environment.md`). Other languages still come with `ingest` alone.
 - One import runs at a time per database: `baylee_catalog::lock`, a PostgreSQL advisory lock named after the schema, held by the gateway, by `ingest` and by `refresh`. The commands wait for it; a gateway looks again a minute later.
 - Neither way of filling the table needs a restart: readers go by `data_version`.
@@ -116,8 +116,8 @@ tests exercise it.
 
 ## Mana streams
 
-`mana_stream` and `mana_line` (migration 37, #574, `docs/protocol.md`
-§"Mana payments for training (#574)") keep each seat's mana stream beside its
+`mana_stream` and `mana_line` (migration 37, #574, `docs/protocol/records.md`
+§"Mana payments for training") keep each seat's mana stream beside its
 game's record: one `mana_stream` row a seat with the head the gateway
 wrote and, in a column of its own, the player's pseudonymous key, and the
 stream's lines in `mana_line` by index. A batch is kept in one transaction
@@ -142,7 +142,7 @@ the terms version.
 
 ## Adventure
 
-The [development realm](../adventure.md) owns a separate PostgreSQL 18
+The [development realm](../play/adventure.md) owns a separate PostgreSQL 18
 database (`baylee_realm_dev` in the local stack). Its coordinator installs
 the versioned `baylee_realm` schema. The gateway's migration 39 stores
 only the encounter-to-game correlation and party size in `world_encounter`.
@@ -178,7 +178,8 @@ external account/request IDs must also be UUIDv7. Offline administration checks
 effective membership in the schema owner's SQL role; ordinary table grants and
 application tokens do not grant this capability. The runtime role holds only
 `crates/baylee-tower-store/src/runtime_grants.sql`, renewed by the owner after each
-migration; see [Tower operations](../tower-operations.md) §"Runtime grants".
+migration; see [Tower operations](../play/tower-operations.md) §"Runtime
+grants".
 
 Owner mutations lock the account before its run. Request digest, original result,
 wallet/inventory and revision commit together. Same key with different contents

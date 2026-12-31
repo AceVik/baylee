@@ -1,5 +1,5 @@
 //! A card a language model looks up before it answers
-//! (`docs/llm-protocol.md` §"Reports and lookups").
+//! (`docs/protocol/llm-protocol.md` §"Reports and lookups").
 //!
 //! An answer of only `ask` and `lookup` asks for a card's text, and the
 //! seat asks the same question again with it. The text comes from the
@@ -9,8 +9,9 @@
 //!    plays, and so every card at the table. No network.
 //! 2. the gateway's catalog, under the seat's own session
 //!    ([`Library::seat_at`]: `GET /catalog/search`, then
-//!    `GET /catalog/text`, `docs/protocol.md` §"Card text"), for a card
-//!    this build does not play. Never asked on anybody else's behalf.
+//!    `GET /catalog/text`, `docs/protocol/catalog.md` §"Card text (GET
+//!    /catalog/text)"), for a card this build does not play. Never asked
+//!    on anybody else's behalf.
 //! 3. Scryfall ([`scryfall`]), only for a profile with `lookup:
 //!    "scryfall"`: a card's rulings, and the text of a card neither of the
 //!    others knows. Only the card's name is sent.

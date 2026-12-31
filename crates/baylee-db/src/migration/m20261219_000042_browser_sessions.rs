@@ -1,7 +1,8 @@
-//! The browser client's sign-ins (`docs/proposals/browser-sign-in.md`): what
-//! lets a page that was reloaded, or whose gateway restarted, get a bearer
-//! again. Digests of the cookie's two halves and never the cookie, so a copy
-//! of the table signs nobody in.
+//! The browser client's sign-ins
+//! (`docs/history/2026-12-30-proposals/browser-sign-in.md`): what lets a
+//! page that was reloaded, or whose gateway restarted, get a bearer again.
+//! Digests of the cookie's two halves and never the cookie, so a copy of the
+//! table signs nobody in.
 
 use sea_orm_migration::prelude::*;
 

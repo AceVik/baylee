@@ -226,9 +226,8 @@ impl Arrangement {
         }
     }
 
-    /// Whether the menu tags it *experimentell*: a measurement its package
-    /// promised did not hold (DESIGN-v8 §7.1; WA10,
-    /// `.claude/ux-table/mocks/real/real8-measures.md`). Every built arm
+    /// Whether the menu tags it *experimentell*: a measured layout
+    /// misses its target (`docs/client/arrangements.md`). Every built arm
     /// keeps invariant 4 where it is offered (the offers narrowed where it
     /// did not: the Turntable to four seats, six on a vast window); the arc
     /// rail's own promise — three boards abreast at a duel's size — did not

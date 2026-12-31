@@ -1,5 +1,6 @@
 //! The one badge an AI player wears wherever its name is drawn (owner,
-//! 26.11.2026: "AI players always labelled"; `docs/proposals/ai-players.md`
+//! 26.11.2026: "AI players always labelled";
+//!             `docs/history/2026-12-30-proposals/ai-players.md`
 //! §"Who plays"): the mark of its kind and its label, said aloud as "AI
 //! player: …". An AI player is a full player with its own name, so the
 //! badge stands beside that name, never instead of it.

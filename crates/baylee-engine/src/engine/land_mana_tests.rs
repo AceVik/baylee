@@ -22,8 +22,8 @@
 //! definition itself, and that was a circle: a land whose mana ability was
 //! taken away promised nothing and was offered nothing, and the sweep agreed
 //! with it. The mutation switch (`BAYLEE_MUTATE`, L5 in
-//! `docs/verification-hooks.md`) reported 328 lands surviving the loss of
-//! their mana; Karakas, Mishra's Factory and Dwarven Ruins, each with its
+//! `docs/cards/verification-hooks.md`) reported 328 lands surviving the loss
+//! of their mana; Karakas, Mishra's Factory and Dwarven Ruins, each with its
 //! `{T}: Add …` replaced by `AbilityDef::Unimplemented`, pass the old sweep
 //! and fail this one, and so do Fellwar Stone and Llanowar Elves.
 //!

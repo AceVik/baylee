@@ -1,6 +1,6 @@
 //! The mana stream: how the player paid for things, written for the
-//! Mana-AI (#574, `baylee_protocol::mana`, `docs/protocol.md` §"Mana
-//! payments for training").
+//! Mana-AI (#574, `baylee_protocol::mana`, `docs/protocol/records.md`
+//! §"Mana payments for training").
 //!
 //! The table tells the [`ManaStream`] what happens to a payment as it
 //! happens: the suggestion shown, the player's edits, Pay, each action that

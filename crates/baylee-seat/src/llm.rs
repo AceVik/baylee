@@ -1,4 +1,4 @@
-//! A language model behind an API, as a mind (`llm-seat.md` §4.4–§4.6, §8).
+//! A language model behind an API, as a mind (`docs/llm-seat/settings.md`).
 //!
 //! [`ApiMind`] tells each real decision as one message ([`crate::narrator`]),
 //! sends it to the model with two tools, `decide` and `concede`, and reads

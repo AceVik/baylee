@@ -1,4 +1,5 @@
-//! Mana symbols, costs, and pools. Canonical notation: `docs/mana-notation.md`.
+//! Mana symbols, costs, and pools. Canonical notation:
+//! `docs/engine/mana-notation.md`.
 //!
 //! Costs parse at compile time via [`crate::mana!`] or at runtime via
 //! [`ManaCost::try_parse`]. Payment solving lives in the engine; this module
@@ -191,11 +192,11 @@ const KINDS: usize = 42;
 const _: () = assert!(KINDS <= 64);
 
 /// Where each kind starts in [`KIND_SYMBOLS`], which is the canonical order a
-/// cost is written in (`docs/mana-notation.md`): the variables, then generic
-/// mana (not a kind, written at [`GENERIC_AT`]), the silver-bordered two,
-/// WUBRG, hybrid, `{2/C}`, Phyrexian, hybrid Phyrexian, snow and colourless.
-/// A colour's symbol sits at its `Color` discriminant past its start, a
-/// hybrid pair's at its place in [`PAIRS`].
+/// cost is written in (`docs/engine/mana-notation.md`): the variables, then
+/// generic mana (not a kind, written at [`GENERIC_AT`]), the silver-bordered
+/// two, WUBRG, hybrid, `{2/C}`, Phyrexian, hybrid Phyrexian, snow and
+/// colourless. A colour's symbol sits at its `Color` discriminant past its
+/// start, a hybrid pair's at its place in [`PAIRS`].
 const VARIABLES: usize = 0;
 const HALF: usize = 3;
 const INFINITE: usize = 4;

@@ -1,5 +1,5 @@
 //! Preconstructed decks: the retail products' lists as Baylee text, and which
-//! of them this pool can play (`docs/precons.md`).
+//! of them this pool can play (`docs/play/precons.md`).
 //!
 //! Two commands and one rule.
 //!
@@ -84,7 +84,7 @@ pub const MTGJSON: Source = Source {
 };
 
 /// Every source there is. Community sources are researched, not read
-/// (`docs/precons.md` §"Community decks").
+/// (`docs/play/precons.md` §"Community decks").
 pub const SOURCES: &[&Source] = &[&MTGJSON];
 
 // -------------------------------------------------------------- deck types
@@ -102,7 +102,7 @@ pub enum Verdict {
 ///
 /// A type not in this list is reported and not imported: a new product line
 /// gets a decision, not a default. The reasons are the ones
-/// `docs/precons.md` gives.
+/// `docs/play/precons.md` gives.
 pub const TYPES: &[(&str, Verdict)] = &[
     ("Theme Deck", Verdict::Import),
     ("Intro Pack", Verdict::Import),
@@ -1009,9 +1009,9 @@ pub fn statuses(dir: &Path, working: &Working) -> anyhow::Result<Vec<Status>> {
 /// them, for a regenerated file. What is missing is printed by
 /// `decks-status` and `deck-check` instead, where it is read.
 ///
-/// The table is the training's contract (`docs/precons.md` §"For training")
-/// and keeps its shape: which decks are offered to players is the gateway's
-/// embedded list ([`render_embed`]), never a column here.
+/// The table is the training's contract (`docs/play/precons.md` §"For
+/// training") and keeps its shape: which decks are offered to players is
+/// the gateway's embedded list ([`render_embed`]), never a column here.
 #[must_use]
 pub fn render_status(rows: &[Status]) -> String {
     let mut out = String::from("deck\tset\ttype\treleased\tname\tcards\tplayable\n");

@@ -421,8 +421,9 @@ pub(crate) fn resolve_script_index(
     Ok(script_index)
 }
 
-/// Nontraditional / non-deck card types excluded by `docs/mechanics-roadmap.md` §C4/§E1
-/// (`Vanguard`, `Plane`, `Scheme`, `Conspiracy`, `Phenomenon`, `Dungeon`, `Attraction`, `Stickers`).
+/// Nontraditional / non-deck card types excluded by `docs/engine/mechanics-roadmap.md`
+/// §C4/§E1 (`Vanguard`, `Plane`, `Scheme`, `Conspiracy`, `Phenomenon`, `Dungeon`,
+/// `Attraction`, `Stickers`).
 pub(crate) fn is_non_deck_card_type(type_line: &str) -> bool {
     let mut has_planeswalker = false;
     let mut has_dungeon = false;

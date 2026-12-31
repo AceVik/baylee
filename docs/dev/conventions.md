@@ -7,7 +7,7 @@ working in the repository.
 
 **In short.** Check the [repository map](../../AGENTS.md) before editing.
 Keep tests repeatable and follow the [legal guardrails](../legal.md).
-Card work also follows [the card rules](../cards.md).
+Card work also follows [the card rules](../cards/cards.md).
 
 - **Agent test cleanup (owner, 19.10.2026):** whenever an agent starts a client
   for testing (including dev-control/passive clients), it must close that

@@ -3,7 +3,7 @@
 //!
 //! The wire shapes of `GET /replays` live here ([`ReplayPage`]) and are the
 //! one definition both ends use: the gateway's test deserialises them, the
-//! client reads them (`.claude/b8/REPLAY-DESIGN.md` §12, E0).
+//! client reads them (`docs/client/replay.md`).
 
 use serde::{Deserialize, Serialize};
 

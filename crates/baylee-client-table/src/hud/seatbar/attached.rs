@@ -158,7 +158,8 @@ pub struct PlateTab {
 /// Every write is guarded on what the node already holds, through the
 /// `Mut`s themselves: a `Node` merely borrowed mutably reads as changed, and
 /// a changed `Node` relays out the whole UI — which this did for every panel
-/// on every frame of a table at rest (`docs/perf-baseline.md`, 08.10.2026).
+/// on every frame of a table at rest
+/// (`docs/dev/perf-baseline.md`, 08.10.2026).
 pub(super) fn place(
     duel: &Duel,
     lens: Option<&crate::table::Lens>,

@@ -103,9 +103,9 @@ pub struct Bounds {
 
 impl Bounds {
     /// A profile picture from Central, as Central bounds what it serves
-    /// (Central's `docs/dependency-proposal/profile-picture.md` §11): 256 ×
-    /// 256, at most 100 frames and 512 KiB. The ten seconds are Central's
-    /// bound on the animations it takes in.
+    /// (Central's `central:docs/decisions/picture-animation.md`
+    /// §11): 256 × 256, at most 100 frames and 512 KiB. The ten seconds are
+    /// Central's bound on the animations it takes in.
     pub const PICTURE: Self = Self {
         max_bytes: 512 * 1024,
         max_side: 256,

@@ -31,8 +31,9 @@
 //!
 //! `BAYLEE_REPORTS_TO=central` files them with Baylee Central instead, under
 //! the gateway's own Central link (`central.rs`), in the shape Central takes
-//! (`central.rs` here, baylee-central `docs/reports.md`); a reported chat
-//! message still goes to the service, which Central does not take.
+//! (`central.rs` here, baylee-central `central:docs/operations/reports.md`);
+//! a reported chat message still goes to the service, which Central does not
+//! take.
 
 use std::time::Duration;
 

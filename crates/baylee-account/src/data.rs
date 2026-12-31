@@ -74,7 +74,8 @@ pub struct LegacyData {
 impl AccountData {
     /// The document of a session that restores none: an AI runner's, whose
     /// account has no master key to open its document with (baylee-central
-    /// `docs/ai-players.md` §2). Nothing in it is ever written back.
+    /// `central:docs/play/ai-players.md` §2). Nothing in it is ever
+    /// written back.
     #[must_use]
     pub fn unrestored() -> Self {
         Self {
@@ -195,9 +196,9 @@ mod tests {
     }
 
     /// The document the website seals at registration (baylee-central
-    /// `docs/web-accounts.md` §"The initial account document"), byte for byte:
-    /// a freshly registered account restores it, lists the official gateway
-    /// and starts from default preferences.
+    /// `central:docs/accounts/web-accounts.md` §"The initial account
+    /// document"), byte for byte: a freshly registered account restores it,
+    /// lists the official gateway and starts from default preferences.
     #[test]
     fn the_website_s_initial_document_restores() {
         let sealed = br#"{"version":1,"gateways":["https://baylee.acevik.de"],"preferences":{},"legacy":null,"chat":{"devices":[],"installations":[]}}"#;

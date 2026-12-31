@@ -53,7 +53,7 @@ the order offered, in the view of the seat that answers and nowhere else:
   trigger (`source` is `NO_SOURCE`) has neither. `handle` and `source` hold for
   one question and one game.
 - **What it does** is the sentence `item.text` and `item.rules` place
-  (`docs/client.md` §"Which ability is on the stack (and how a client names it)"), and the compiled ability
+  (`docs/client/sentences.md` §"Which ability is on the stack"), and the compiled ability
   `item.ability` names, which a client has locally.
 - **Interchangeable rows.** A question is asked only when two rows differ. Two
   rows share `twin` when they do the same thing about the same thing and swapping
@@ -262,7 +262,7 @@ so no extra change to `PROTOCOL_VERSION` or `VIEW_VERSION` is needed
 for these protocol 8 fields. What `apply` still
 refuses, and why no field states it (a card not in the seat's own hand, a
 name the pool does not print, another seat's answer), is surveyed in
-`docs/pending-constraints.md`.
+`docs/engine/pending-constraints.md`.
 
 ### Dash (`CastModeKind::Dash`)
 

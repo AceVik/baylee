@@ -254,14 +254,9 @@ fn dye(weave: f32) -> Vec4 {
 
 /// How far the **top two** corners of the controls bar are rounded.
 ///
-/// The owner asked for it on 14.09.2026 — "gib der Actions-Bar oben rechts und
-/// links dem Border kleinen radius" — which reverses this file's shader header
-/// and `ax-design.md` §3.3. Their argument was that an edge running the full
-/// width of the window has no corners to round; what it missed is that the top
-/// edge is the only one of the four that is an edge at all. The other three
-/// run off the frame, so rounding these two says the thing the design was
-/// after in the first place: the cloth is a surface laid against the bottom of
-/// the window, not a band painted across it.
+/// Only the top edge of the actions bar is visible. Rounding its two
+/// corners makes the cloth look like a surface laid against the window
+/// (`docs/client/ledge.md`). The other edges run off the frame.
 ///
 /// **Both** surfaces carry it, not the rail alone. The skirt starts at the
 /// same top edge and runs behind the rail, so a radius on one of them would
@@ -309,9 +304,7 @@ const _: () = assert!(FOOT >= SKIRT);
 
 /// How dense the rail is, and how far that breathes on the 7-second clock.
 ///
-/// The rail is no longer opaque — the owner asked for "a little bit
-/// transparent" on 14.09.2026, which reverses `ax-design.md` §3.3 — and the
-/// transparency is only affordable because the skirt now runs *behind* it.
+/// The rail can be translucent because the skirt runs behind it.
 /// Over the bare sky a rail at 0.96 already takes the quietest ink on it from
 /// 4.69 : 1 to 3.70, under the 4.5 a reader needs; over the skirt, 0.86 keeps
 /// it at 4.86 at the worst pose the two clocks can make.

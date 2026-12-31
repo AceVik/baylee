@@ -6,7 +6,7 @@
 //! gateway answers these shapes, a client draws them, and this crate depends
 //! on serde and nothing else. Legality is the gateway's question and never a
 //! rule of the game, so none of it is in the engine
-//! (`docs/banlists-and-formats.md`).
+//! (`docs/play/banlists-and-formats.md`).
 //!
 //! A card is its registry index here, as in [`crate::PoolFactsBody`], and a
 //! list keys on the oracle id, because a list outlives a build and names

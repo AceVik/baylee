@@ -485,7 +485,8 @@ pub fn pointer(
         }
     }
 
-    // The tap nobody heard, sent here — `docs/observed-faults.md` 35.
+    // The tap nobody heard, sent here —
+    // `docs/dev/observed-faults.md` 35.
     //
     // Bevy raises a `PointerClick` only when the press and the release land
     // on the same **entity**, and this hand row is rebuilt on every hover

@@ -247,7 +247,7 @@ LogEntry.step:               Option<Step>             // public, beside LogEntry
   it through `baylee_ai::suspend_plans`, the client through its own sources
   (`mana_run::suspend_mana_for`), each as an activation's cost, so mana that
   may be spent only on spells never pays it. The house never suspends
-  (`docs/observed-faults.md` 74).
+  (`docs/dev/observed-faults.md` 74).
 - **`divided`** is how each spell or ability on the stack that divides its
   damage among its targets divides it, as announced when it was cast or put on
   the stack (CR 601.2d, 603.3d): the stack object, and each target, by the same

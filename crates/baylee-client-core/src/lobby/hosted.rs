@@ -1,4 +1,4 @@
-//! A hosted model in a room's chair (`docs/protocol.md` §"Hosted
+//! A hosted model in a room's chair (`docs/protocol/seats.md` §"Hosted
 //! language-model seats"): a language model the gateway's operator runs on
 //! a seat agent, which a registered host orders for an open chair from any
 //! platform. This module decides what the room offers and says; the shell

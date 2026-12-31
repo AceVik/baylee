@@ -73,8 +73,8 @@
 //! POST /reveal   {"count":3}   (another seat reveals this seat's first 3 hand cards: the sheet only)
 //! ```
 //!
-//! The last eight measure rather than drive: `docs/perf-client.md` has what
-//! they found and how a measurement is taken with them.
+//! The last eight measure rather than drive: `docs/client/perf-client.md`
+//! has what they found and how a measurement is taken with them.
 //!
 //! The last three are one tool. Almost everything worth photographing here is
 //! over before a screenshot can be asked for — a card's exit lives 0.55 s —
@@ -1980,10 +1980,10 @@ fn modifier_code(name: &str) -> Option<KeyCode> {
 /// stored keymap has to survive being read by; a caller writing a script by
 /// hand reaches for the letter. A refused key answers `200` with an error in
 /// it, so `{"name":"Y"}` looked exactly like a key that reached the client and
-/// did nothing — which is how `docs/observed-faults.md` came to carry an entry
-/// claiming a yes/no question has no keyboard answer at all, since withdrawn.
-/// The alias fixes the trap rather than that one morning: a harness that
-/// refuses the obvious spelling of a key will be handed it again.
+/// did nothing — which is how `docs/dev/observed-faults.md` came to carry an
+/// entry claiming a yes/no question has no keyboard answer at all, since
+/// withdrawn. The alias fixes the trap rather than that one morning: a harness
+/// that refuses the obvious spelling of a key will be handed it again.
 fn harness_alias(name: &str) -> Option<KeyCode> {
     let mut chars = name.chars();
     let only = chars.next()?;
@@ -2083,7 +2083,7 @@ fn press_chord(
     let release = flag(body, "release");
     // `"char"` names the character the key produces, so a script can play
     // a layout: `{"name":"Digit7","char":"/"}` with Shift held is the German
-    // `/` (`KEYBOARD.md` §9.4). Without it the name's own character.
+    // `/` (`docs/dev/e2e.md`). Without it the name's own character.
     let produced = field(body, "char").map(str::to_string);
     let logical = produced
         .as_ref()
@@ -2204,10 +2204,10 @@ fn aim_cursor(
 /// to fall through to the bare-move return and answer `{"ok":true,
 /// "clicked":false}` — a `200` that reads like a press that happened, on a
 /// route whose whole purpose is photographing what lives between a press and
-/// a release. It cost a live proof of `docs/observed-faults.md` 51 one whole
-/// gesture, which is the second time this harness has answered a caller's
-/// obvious spelling with something that looks like the client doing nothing;
-/// `harness_alias` is the first.
+/// a release. It cost a live proof of `docs/dev/observed-faults.md` 51 one
+/// whole gesture, which is the second time this harness has answered a
+/// caller's obvious spelling with something that looks like the client doing
+/// nothing; `harness_alias` is the first.
 fn button_deed(body: &str) -> Result<Option<ButtonDeed>, String> {
     let hold = flag(body, "hold");
     let let_go = flag(body, "release");

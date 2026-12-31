@@ -148,7 +148,7 @@ chunks it wrote and not for every object in the game. The checkpoint keeps the
 event journal's *length*, not the journal: it only grows, and a restore cuts
 it back, as `GameState::roll_back` does for a canceled payment. Names, retained
 damage sources and the base cache are shared by a clone the same way. Measured
-costs are in `docs/perf-baseline.md`.
+costs are in `docs/dev/perf-baseline.md`.
 
 ### Attachments (CR 704.5m, 704.5n, 704.5p)
 

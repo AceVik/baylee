@@ -1,5 +1,6 @@
-//! What a gateway says about itself (`GET /info`, `docs/protocol.md`
-//! §"Which gateway is this? (`GET /info`)"), and what this client makes of it.
+//! What a gateway says about itself (`GET /info`,
+//! `docs/protocol/connecting.md` §"Which gateway is this? (`GET /info`)"), and
+//! what this client makes of it.
 //!
 //! Asked before an address is saved, so that a mistyped address is caught
 //! while the player is still looking at it, and asked again of every saved

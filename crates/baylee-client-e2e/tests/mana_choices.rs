@@ -1,7 +1,7 @@
 //! Two things a payment must not do at the real table: spend life the player
-//! did not choose (`docs/client.md` §"Colour or 2 life"), and ask twice about
-//! one ability that several permanents granted (§"Equal granted abilities
-//! are one row").
+//! did not choose (`docs/client/payment.md` §"Colour or 2 life"), and ask twice about
+//! one ability that several permanents granted (`docs/client/abilities.md`
+//! §"Mana at the top of the sheet").
 
 use std::time::Duration;
 

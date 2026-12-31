@@ -3,14 +3,15 @@
 //! # Keyed by card, not by printing
 //!
 //! Text is a property of the card and not of a printing
-//! (`docs/protocol.md` §"Card text"): the gateway serves one printing per
-//! card and language, picked by `baylee_cardtext::pick`, with the card's other
-//! wordings in that language beside it (`candidates`). A
-//! printing id was therefore never the key, and it could not be one: a copy's
-//! abilities are printed on a card the copy is not, so a table keyed by the
-//! copy's printing had nothing to say about them. Keyed by card, a Spark
-//! Double showing Sheoldred reads Sheoldred's German, and a second game
-//! reuses the first game's text because a card says the same in every game.
+//! (`docs/protocol/catalog.md` §"Card text (GET /catalog/text)"): the gateway
+//! serves one printing per card and language, picked by
+//! `baylee_cardtext::pick`, with the card's other wordings in that language
+//! beside it (`candidates`). A printing id was therefore never the key, and it
+//! could not be one: a copy's abilities are printed on a card the copy is not,
+//! so a table keyed by the copy's printing had nothing to say about them.
+//! Keyed by card, a Spark Double showing Sheoldred reads Sheoldred's German,
+//! and a second game reuses the first game's text because a card says the same
+//! in every game.
 //!
 //! # What is asked, and when
 //!
@@ -183,9 +184,10 @@ struct Filed {
 }
 
 /// Each face's sentences in the player's language, by Oracle line, from the
-/// served printing first and then its candidates (`docs/protocol.md`
-/// §"Card text"). Every printing is placed against the **compiled** Oracle,
-/// the text the line table was counted in.
+/// served printing first and then its candidates
+/// (`docs/protocol/catalog.md` §"Card text (GET /catalog/text)"). Every
+/// printing is placed against the **compiled** Oracle, the text the line
+/// table was counted in.
 fn chosen_lines(card: CardIndex, entry: &CardTextEntry) -> Vec<Vec<Option<String>>> {
     (0..entry.faces.len())
         .map(|face| {

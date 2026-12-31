@@ -88,8 +88,8 @@ impl Account {
     }
 }
 
-/// A ban an admin set on an account (beta.8, `docs/protocol.md` §"Acting on
-/// an account").
+/// A ban an admin set on an account (beta.8,
+/// `docs/protocol/administration.md` §"Acting on an account").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ban {
     /// Why, in the admin's words: what the player is shown.
@@ -1100,7 +1100,7 @@ pub async fn accept_terms(db: &DatabaseConnection, account_id: &str, version: &s
 // ----------------------------------------------- an admin's acts (beta.8)
 
 /// Every session of `account`, signed out: a ban revokes them
-/// (`docs/protocol.md` §"Acting on an account").
+/// (`docs/protocol/administration.md` §"Acting on an account").
 async fn drop_sessions_of<C: ConnectionTrait>(db: &C, account: Uuid) -> Result<u64> {
     Ok(Sessions::delete_many()
         .filter(session_token::Column::AccountId.eq(account))

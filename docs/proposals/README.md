@@ -15,11 +15,11 @@ measurements and options that did not become part of the product.
 
 | Question | What already works |
 | --- | --- |
-| [How should mixed-level parties share decks?](adventure-format.md) | [Expedition Commander](../adventure.md#expedition-commander) |
-| [Which items belong in the Tower market?](tower-echoes-market.md) | [Tower runs](../tower.md) |
+| [How should mixed-level parties share decks?](adventure-format.md) | [Expedition Commander](../play/adventure.md#expedition-commander) |
+| [Which items belong in the Tower market?](tower-echoes-market.md) | [Tower runs](../play/tower.md) |
 | [Can a player keep a private replay across devices?](central-private-library-plan.md) | [Account decks](../central-login.md) |
 | [How should a media key change?](signed-media.md) | [Signed catalogues](../dev/media.md) |
-| [How can a change in rule numbering be checked?](card-tests-split.md) | [Separate card tests](../cards.md#where-a-card-test-compiles) |
+| [How can a change in rule numbering be checked?](card-tests-split.md) | [Separate card tests](../cards/cards.md#where-a-card-test-compiles) |
 | [What should the next trained model learn?](baylee-ai-v6.md) | [Training and evaluation](../trained-ai.md) |
 
 ## Following an older design

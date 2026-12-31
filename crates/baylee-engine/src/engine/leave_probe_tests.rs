@@ -1,6 +1,7 @@
 //! The leave-the-battlefield probe: does a permanent's ability stop when
 //! the permanent is no longer in play? (Verification rung L4 for the cards a
-//! trainer plays with; `docs/verification-hooks.md` §"L4: the leave probe".)
+//! trainer plays with; `docs/cards/verification-hooks.md` §"L4: the leave
+//! probe".)
 //!
 //! Every card of the pool whose front face is a permanent and whose coverage
 //! is `Implemented` is seated under seat 0 on a small, symmetric board and

@@ -1,5 +1,5 @@
 //! A language model's changes of its own decks at Central (baylee-central
-//! `docs/ai-players.md` §11), each between two matches:
+//! `central:docs/play/ai-setup.md` §11), each between two matches:
 //!
 //! - a **repair**: the host's check refuses a version because the format's
 //!   ban list changed. The model is asked once, before the deck is offered

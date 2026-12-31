@@ -133,7 +133,7 @@ outside the pool gets `that card exists but this server cannot play it`.
 An unknown name gets `unknown card` or, for the commander field,
 `unknown commander`. The deck is refused in either case. See
 [the lookup](../../crates/baylee-gateway/src/routes/deck_lines.rs) and
-[the rules for names and two-faced cards](../card-identity.md).
+[the rules for names and two-faced cards](../cards/card-identity.md).
 
 ### Deck kinds and history
 
@@ -152,11 +152,12 @@ other deck (§"Sleeves and playmats").
 
 **A precon the build no longer plays is withdrawn, not deleted.** The
 `preconstructed` decks are synced from the lists the build plays as the
-gateway starts (`docs/precons.md` §"House decks"). One that leaves those
-lists keeps its row with `offered = false`: `GET /decks/shared` no longer
-lists it, `POST /decks/{id}/copy` answers **410**, and `GET /decks/{id}`
-still reads it, so the copies taken of it still name what they came from.
-It comes back as the same deck when the build plays it again.
+gateway starts (`docs/play/precons.md` §"House decks"). One that leaves
+those lists keeps its row with `offered = false`: `GET /decks/shared` no
+longer lists it, `POST /decks/{id}/copy` answers **410**, and
+`GET /decks/{id}` still reads it, so the copies taken of it still name
+what they came from. It comes back as the same deck when the build plays
+it again.
 
 **A deck's history is what it no longer holds.** The deck row is the
 present and carries `version`; `deck_version` holds only states that have
@@ -413,9 +414,9 @@ added field, not a new message, so `PROTOCOL_VERSION` does not move.
 A page also carries `version`, the release this gateway runs, and `release`,
 a newer one it knows of (absent when it knows none; no gateway looks for one
 yet). Both are optional and only a hint: a client older than what it reads
-there looks for its own update (`docs/client.md` §"Updating"), and takes
-nothing about that update from the gateway. The answers of the routes that
-change a room carry neither.
+there looks for its own update (`docs/client/update.md` §"Updating"), and
+takes nothing about that update from the gateway. The answers of the routes
+that change a room carry neither.
 
 Every listing, pushed or asked for, also carries `stats`, the three numbers
 of `GET /lobby/stats` below, so the lobby header needs no second request. A

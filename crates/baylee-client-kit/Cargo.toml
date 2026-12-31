@@ -13,7 +13,7 @@ workspace = true
 # renderer's own crate instead of inside it. No `dev-control` feature: the
 # client's profile is trained on a harness build and shipped on a plain one,
 # and only a crate whose features are the same in both keeps its names
-# (`docs/perf-client.md` §"The client crate's codegen units").
+# (`docs/client/perf-client.md` §"The client crate's codegen units").
 [dependencies]
 # The client's headless half; the palette takes the dial's inks from it.
 baylee-client-core.workspace = true

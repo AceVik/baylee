@@ -375,7 +375,7 @@ impl DeckBuilder {
 
 /// The deck as the builder keeps it on the device until it is saved: the
 /// deck being edited (none for a new one), its name, its rows in the stored
-/// form (`docs/deck-format.md`) and its commanders by name.
+/// form (`docs/play/deck-format.md`) and its commanders by name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Draft {
     /// The deck this is a draft of; `None` for a deck never saved.

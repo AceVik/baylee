@@ -1,6 +1,7 @@
 # Set Report — *Ice Age* (`ice`, Batches 1–4)
 
-[Documentation](../README.md) › [Card coverage](../set-progress.md)
+[Documentation](../README.md) › [Card
+coverage](../cards/set-progress.md)
 
 **What this is.** A record of the first four batches of *Ice Age* cards.
 **For** reviewers tracing a decision about a card in those batches.

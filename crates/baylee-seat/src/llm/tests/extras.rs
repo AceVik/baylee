@@ -1,6 +1,6 @@
-//! Reports and lookups (`docs/llm-protocol.md` §"Reports and lookups"):
-//! what the prompt and the schema say of them, and how the mind acts on
-//! them.
+//! Reports and lookups (`docs/protocol/llm-protocol.md` §"Reports and
+//! lookups"): what the prompt and the schema say of them, and how the
+//! mind acts on them.
 
 use super::*;
 use crate::lookup::scryfall::Scryfall;

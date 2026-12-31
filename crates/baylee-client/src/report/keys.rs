@@ -102,7 +102,7 @@ pub(super) fn typing(
             Key::ArrowRight => text.move_caret(reach, Dir::Right, shift),
             Key::Home => text.move_caret(Step::Line, Dir::Left, shift),
             Key::End => text.move_caret(Step::Line, Dir::Right, shift),
-            // Ctrl/Cmd+Enter sends (`KEYBOARD.md` W9 step 3); Enter alone
+            // Ctrl/Cmd+Enter sends (`docs/client/report.md`); Enter alone
             // is a line break.
             Key::Enter if command => {
                 desk.send_by_key = Some(DeskPress::Send);

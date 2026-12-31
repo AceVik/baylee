@@ -3,9 +3,9 @@
 //! A write marks a component or resource changed even when the value is the
 //! one it held, and a changed `Node` relays out the whole interface, a
 //! changed material is uploaded again. At rest nothing should be written; the
-//! second and third client rounds (`docs/perf-client.md`) found writers that
-//! had crept back with a system in `Last` written by hand each time. This is
-//! that system, kept:
+//! second and third client rounds (`docs/client/perf-client.md`) found
+//! writers that had crept back with a system in `Last` written by hand each
+//! time. This is that system, kept:
 //!
 //! - `/changed {"frames":N}` arms it for the next `N` frames (at most 600);
 //! - `/changed {}` answers what it saw, as plain text: per component (and

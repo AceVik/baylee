@@ -1,6 +1,6 @@
 //! Belief-consistent lookahead over Playernet v4, for training and
 //! evaluation harnesses that host their games in-process
-//! (`docs/trained-ai.md` §"Lookahead search").
+//! (`docs/trained-ai.md` §"Lookahead search (eval4 --search K,P,H)").
 //!
 //! At a priority decision in a main phase or combat, the policy's own
 //! answer and its next best legal answers are each tried in worlds forked
@@ -91,7 +91,7 @@ pub enum Selection4 {
 /// seven with a pass: the value head prefers the pass there consistently,
 /// and with greedy rollouts and leaves inside the turn the worlds often
 /// vary not at all (a standard error of 0), so only the margin was left to
-/// guard (`docs/trained-ai.md` §"Lookahead search").
+/// guard (`docs/trained-ai.md` §"Lookahead search (eval4 --search K,P,H)").
 impl Default for Selection4 {
     fn default() -> Self {
         Self::Prior { c: 1.0 }
@@ -448,8 +448,8 @@ impl SearchConfig4 {
     /// an ability at each of up to `targets` of its targets: when the
     /// seat's next question after it is a single target, the candidate
     /// becomes one per target the policy ranks there, its own first
-    /// (`docs/trained-ai.md` §"Lookahead search"). `0` (the default) leaves
-    /// targets to the policy, as v2 does.
+    /// (`docs/trained-ai.md` §"Lookahead search (eval4 --search K,P,H)").
+    /// `0` (the default) leaves targets to the policy, as v2 does.
     ///
     /// # Errors
     /// When `targets` is past [`Self::MAX_TARGETS`].

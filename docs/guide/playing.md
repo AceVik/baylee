@@ -75,15 +75,15 @@ In the deck builder you search the card pool (if you like, only cards that
 play exactly as printed), set main deck, sideboard and commander, watch the
 mana curve, and pick a printing for each card. A deck can be imported from and
 exported to text: Baylee's own, JSON, YAML and Moxfield's text export
-([docs/deck-format.md](../deck-format.md)). The builder checks the deck
-against its format, ban list included, and warns when a card does not play as
-printed yet. The gateway keeps every version of an online deck, and a
+([docs/play/deck-format.md](../play/deck-format.md)). The builder checks the
+deck against its format, ban list included, and warns when a card does not
+play as printed yet. The gateway keeps every version of an online deck, and a
 registered account can give a deck its own sleeve and playmat. A card the
 gateway's operator has blocked is marked, with the reason.
 
 The **ban lists** stand in the client with their history. European Highlander
 follows the list of its own council and updates itself
-([docs/banlists-and-formats.md](../banlists-and-formats.md)).
+([docs/play/banlists-and-formats.md](../play/banlists-and-formats.md)).
 
 ## Tables
 
@@ -181,7 +181,8 @@ Good to know:
 - **Linux** asks nothing. If a firewall is on, open TCP port 28799.
 - A phone or the browser cannot take part.
 
-How it works, and how it is protected: [docs/lan-party.md](../lan-party.md).
+How it works, and how it is protected:
+[docs/play/lan-party.md](../play/lan-party.md).
 
 ## Friends and chat
 

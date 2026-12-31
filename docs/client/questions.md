@@ -64,10 +64,10 @@ the card):
 ### The Ring
 
 The Ring is an emblem a player keeps; nothing on the table was it. The view
-says three facts of every seat (docs/protocol.md §"The Ring and completed
-dungeons (view 118)"): how often the Ring tempted its player, which
-creature bears it, and how many dungeons they completed. The client shows
-them in five places, for every player alike:
+says three facts of every seat (docs/protocol/view-notes.md §"The Ring and
+completed dungeons (view 118)"): how often the Ring tempted its player,
+which creature bears it, and how many dungeons they completed. The client
+shows them in five places, for every player alike:
 
 - **The plate and the chip**: the last item of the second line
   (`seatplate::Detail::Ring`), the Ring and the level, from the first

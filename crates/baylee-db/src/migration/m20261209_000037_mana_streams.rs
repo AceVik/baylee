@@ -1,6 +1,6 @@
-//! The mana streams of recorded games (#574, `docs/protocol.md` §"Mana
-//! payments for training"): per game and seat, how its player paid for
-//! things, as the game client wrote it.
+//! The mana streams of recorded games (#574, `docs/protocol/records.md`
+//! §"Mana payments for training"): per game and seat, how its player
+//! paid for things, as the game client wrote it.
 //!
 //! `mana_stream` is one row a seat: the head the gateway wrote (the client,
 //! the games played before, the seat's kind, the terms it was kept under)

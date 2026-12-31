@@ -6,7 +6,7 @@ portrait setting from a text prompt with the generated wing (`wing.png`, the
 SHA-256 below) as their only input image, for its style. The shipped files are
 the tool's outputs byte for byte, and each carries OpenAI's C2PA content
 credentials. Keep the art and derived media out
-of training. How the HUD uses them is in [the Adventure guide](../../../docs/adventure.md).
+of training. How the HUD uses them is in [the Adventure guide](../../../docs/play/adventure.md).
 
 | Client asset | SHA-256 | Generated (UTC) | Generation |
 | --- | --- | --- | --- |

@@ -67,9 +67,10 @@ impl TrainingBinary {
     }
 
     /// The selection a training runtime builds it with
-    /// (`docs/trained-ai.md` §"Bringing a model onto a new catalog"), the same
-    /// in its instrumented, profiled and plain builds: a feature changes its
-    /// crate's hash, and with it the name of every function in that crate.
+    /// (`docs/trained-ai.md` §"Bringing a model onto a new catalog, step by
+    /// step"), the same in its instrumented, profiled and plain builds: a
+    /// feature changes its crate's hash, and with it the name of every
+    /// function in that crate.
     #[must_use]
     pub fn cargo_args(self) -> Vec<String> {
         let mut args = vec!["-p", PACKAGE, "--bin", self.name()];

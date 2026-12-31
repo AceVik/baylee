@@ -5,10 +5,11 @@ description: Drive, photograph and record the Bevy desktop client through its lo
 
 # Driving and recording the client
 
-Read `docs/client.md` §"Driving the client without its window" for the full
-protocol and §"Recording real render frames" for capture limits. The harness
-is in `crates/baylee-client/src/devctl.rs`, compiled only with `dev-control`.
-There are two ways in, over the same loopback port:
+Read `docs/client/harness.md` §"Driving the client without its window" for
+the full protocol and `docs/client/recording.md` §"Recording real render
+frames" for capture limits. The harness is in
+`crates/baylee-client/src/devctl.rs`, compiled only with `dev-control`. There
+are two ways in, over the same loopback port:
 
 - **The HTTP harness** (`curl`, `cargo tools shell devctl <route>`, the
   e2e framework's `Devctl`): every route below. Use it whenever a shell is
@@ -102,8 +103,7 @@ dumps and screenshots.
 ## Test boards
 
 A `dev-control` client deals a position into every local game it starts
-(the house duel and offline rooms; `host::deal_the_dev_board`, `docs/client.md`
-§"The position is dealt, not played into"):
+(the house duel and offline rooms; `host::deal_the_dev_board`, `docs/client/fixtures.md`):
 
 | Variable | Deals |
 | --- | --- |
@@ -220,18 +220,18 @@ POST /recording/stop {"cancel":true}
 ```
 
 The measuring routes (`/perf`, `/hide`, `/changed`, `/allocs`, `/executor`,
-`/msaa`, `/scene`, `/layers`) are `docs/perf-client.md`'s; `/music`, `/replay`, `/shell`,
+`/msaa`, `/scene`, `/layers`) are `docs/client/perf-client.md`'s; `/music`, `/replay`, `/shell`,
 `/reveal` and `/advent` stage the screens `docs/client.md` names them for.
 
 ## The Dev MCP adapter
 
 A `dev-control` build serves the harness as an MCP server over stdio:
 `baylee-client --mcp-dev PORT` (`crates/baylee-client-mcp/src/dev.rs`,
-`docs/client-mcp.md` §"Use the Dev MCP fixture"). It is a second process of
-the same binary that talks to the running client's loopback port, and it
-refuses to start when nothing answers there ("No development fixture
-answered on that loopback port."): start the client first, then register
-or reconnect the server, with the port fixed in the registration:
+`docs/client/client-mcp.md` §"Use the Dev MCP fixture"). It is a second
+process of the same binary that talks to the running client's loopback
+port, and it refuses to start when nothing answers there ("No development
+fixture answered on that loopback port."): start the client first, then
+register or reconnect the server, with the port fixed in the registration:
 
 ```bash
 claude mcp add --transport stdio baylee-dev -- /tmp/baylee-qa/run1/bin/baylee-client --mcp-dev 28771
@@ -379,8 +379,8 @@ Pause, photograph twice (identical), change a known colour, photograph
 clear-colour reference for black/incorrect surfaces. Bound pixel assertions
 on both sides and inspect the actual render. `/state.shelves` explains
 projected ledge geometry; compare the model's coordinates with measured ink.
-Use `/perf` and the process/frame measurements in `docs/perf-client.md` for
-performance claims; screenshot differences do not measure rendering cost.
+Use `/perf` and the process/frame measurements in `docs/client/perf-client.md`
+for performance claims; screenshot differences do not measure rendering cost.
 
 A check worth repeating belongs in an end-to-end test (`cargo dev e2e`,
 `crates/baylee-client-e2e`, `docs/dev/e2e.md`), which starts, drives and

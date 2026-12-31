@@ -50,14 +50,14 @@ keychain (service `baylee-macos-runner`) and handed to each `gh` child alone.
 ## Server deploy (`baylee-deploy`) and the server package (`baylee-server-package`)
 
 Read from the environment first, then from `/etc/baylee/deploy.env` (root's,
-readable by the deploy user, no secrets; `docs/deploy-hooks.md`):
+readable by the deploy user, no secrets; `docs/release/deploy-hooks.md`):
 
 - `BAYLEE_DEPLOY_FROM`: `source` (default) builds a tag on the server;
   `release` takes the tag's signed server package, verified against
-  `/etc/baylee/server-release-keys` (`docs/deploy-hooks.md` §"Release
-  packages"). Any other value stops every deploy.
+  `/etc/baylee/server-release-keys` (`docs/release/deploy-hooks.md`
+  §"Release packages"). Any other value stops every deploy.
 - `BAYLEE_DEPLOY_KEEP_GAMES=1`: keep running games across a deploy (see
-  `docs/deploy-hooks.md` §"Keeping games across a deploy").
+  `docs/release/deploy-hooks.md` §"Keeping games across a deploy").
 - `BAYLEE_DEPLOY_TOWER_ENGINE`: the Tower cohort's pinned engine ([Tower settings](../environment.md)).
 - `BAYLEE_DEPLOY_ROOM_GRACE` (the environment only, not `deploy.env`):
   minutes a waiting room alone may hold a deploy (60).

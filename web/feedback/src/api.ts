@@ -1,6 +1,7 @@
-// The service's `/ui/api` routes (docs/feedback.md §"The web UI"). Every
-// request is same-origin and carries the session cookie; every change also
-// carries `X-Baylee-CSRF: 1`, which a form on another site cannot send.
+// The service's `/ui/api` routes (docs/feedback/moderation.md §"The web
+// UI"). Every request is same-origin and carries the session cookie; every
+// change also carries `X-Baylee-CSRF: 1`, which a form on another site
+// cannot send.
 
 export const KINDS = ["bug", "improvement", "feedback", "crash", "other", "chat"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -529,7 +530,8 @@ export interface AccountRow {
   ban?: AccountBan | null;
 }
 
-/** A ban in force on an account (`docs/protocol.md` §"Acting on an account"). */
+/** A ban in force on an account (`docs/protocol/administration.md` §"Acting on
+ * an account"). */
 export interface AccountBan {
   reason: string;
   /** RFC 3339, UTC; null for good. */
@@ -766,7 +768,8 @@ export interface LlmCaps {
   month_tokens?: number;
 }
 
-/** What the gateway takes to write a profile (docs/protocol.md §"Hosted language-model seats"). */
+/** What the gateway takes to write a profile (docs/protocol/seats.md §"Hosted language-model
+ * seats"). */
 export interface LlmDefinition {
   label: string;
   vendor: string;

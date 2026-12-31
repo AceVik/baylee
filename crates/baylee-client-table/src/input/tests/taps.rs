@@ -5,12 +5,12 @@ use super::*;
 
 /// A tap the tree ate still plays the card.
 ///
-/// `docs/observed-faults.md` 35. Bevy raises a `PointerClick` only when
-/// the press and the release land on the same **entity**, and the hand
-/// row is rebuilt on every hover change and on every arriving view — so
-/// a finger that is down across one of those comes up on a node born
-/// after the press and no click is ever raised. The card sank, came back
-/// and played nothing.
+/// `docs/dev/observed-faults.md` 35. Bevy raises a `PointerClick` only
+/// when the press and the release land on the same **entity**, and the
+/// hand row is rebuilt on every hover change and on every arriving view
+/// — so a finger that is down across one of those comes up on a node
+/// born after the press and no click is ever raised. The card sank, came
+/// back and played nothing.
 #[test]
 fn a_tap_that_spans_a_rebuild_still_plays_the_card() {
     let mut app = hand_app();

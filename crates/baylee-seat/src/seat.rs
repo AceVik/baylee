@@ -132,9 +132,9 @@ pub enum Labelled {
     Chair,
     /// The account the seat plays as carries the label: an AI account,
     /// which Central badges as one wherever it names it (baylee-central
-    /// `docs/ai-players.md` §6): a ranked host names its chairs itself
-    /// (`Seat A`, `Seat B`), and no name of the seat's choosing reaches the
-    /// table.
+    /// `central:docs/play/ai-matches.md` §6): a ranked host names its chairs
+    /// itself (`Seat A`, `Seat B`), and no name of the seat's choosing
+    /// reaches the table.
     Account,
 }
 

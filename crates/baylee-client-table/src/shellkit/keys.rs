@@ -1,4 +1,4 @@
-//! The shell's second keymap, wired (`KEYBOARD.md` §2, §3, §7.1).
+//! The shell's second keymap, wired (`docs/keyboard-map/defaults.md`).
 //!
 //! `baylee_client_core::shellkeys` decides: the keymap, the chord matching
 //! by character or by code, and the pure resolver over the context stack.
@@ -83,7 +83,7 @@ impl ShellLog {
     }
 }
 
-/// What this session has seen keys produce (`KEYBOARD.md` §3.3): a code
+/// What this session has seen keys produce (`docs/client/shell.md`): a code
 /// chord's key cap shows the learnt character (`Cmd+Ü` for Back on a German
 /// Mac once `BracketLeft` has typed `ü`).
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
@@ -379,7 +379,7 @@ mod tests {
     }
 
     /// At the table the resolver does not run at all: the table's keymap is
-    /// alone (`KEYBOARD.md` §9.8).
+    /// alone (`docs/client/shell.md`).
     #[test]
     fn at_the_table_the_resolver_reads_nothing() {
         let mut app = app();

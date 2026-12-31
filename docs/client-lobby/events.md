@@ -8,12 +8,13 @@
 
 ## Adventure
 
-On desktop, Play offers [Adventure](../adventure.md) after a gateway confirms
-an online realm and a compatible protocol in `GET /world/status`. Guests and
-account holders use their current session. Offline play, a pending table
-seat and a ranked search keep the entry out of the way. A late discovery
-reply belongs only to its original gateway and login. Where Play carries the
-Daily and Weekly tasks, the Adventure tile stands below them; `orders::PLAY` follows.
+On desktop, Play offers [Adventure](../play/adventure.md) after a gateway
+confirms an online realm and a compatible protocol in `GET /world/status`.
+Guests and account holders use their current session. Offline play, a pending
+table seat and a ranked search keep the entry out of the way. A late
+discovery reply belongs only to its original gateway and login. Where Play
+carries the Daily and Weekly tasks, the Adventure tile stands below them;
+`orders::PLAY` follows.
 
 The Adventure button and its gateway shortcut carry a **Pre-alpha** badge.
 When the realm is available, the caption describes the early prototype
@@ -49,11 +50,12 @@ For registered Central players an HTTP 401 on the socket upgrade requests
 an early bearer renewal at most once every fifteen seconds. Guests keep
 the normal retry schedule. Server error bodies are never shown.
 
-Adventure chat follows the [world protocol](../protocol.md#adventure-relay).
-The gateway enforces local blocks. For Central, the client waits for the
-contact list and checks public tags against blocks and ignores. Guest
-sessions can chat on a gateway with social features enabled. The personal
-log is derived from snapshots and notices, without a separate chat socket.
+Adventure chat follows the [world
+protocol](../protocol/adventure.md#adventure-relay). The gateway enforces
+local blocks. For Central, the client waits for the contact list and checks
+public tags against blocks and ignores. Guest sessions can chat on a gateway
+with social features enabled. The personal log is derived from snapshots and
+notices, without a separate chat socket.
 
 For diagnosis, the desktop log records local connection failure categories
 and retry delays. A development client with `dev-control` also exposes its

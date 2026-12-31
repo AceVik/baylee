@@ -125,7 +125,8 @@ RankedPreviewRecorded = This exact deck version keeps its recorded rating.
 # Arguments: changed, compared, loss
 RankedPreviewInherited = { $changed } of { $compared } copies changed · edit deduction { $loss } Elo
 
-# The ranked desk's choice of whom a search accepts (docs/proposals/ai-players.md).
+# The ranked desk's choice of whom a search accepts
+# (docs/history/2026-12-30-proposals/ai-players.md).
 RankedOpponents = Opponents
 # The choice that keeps AI players out of a search.
 RankedOpponentsPeople = Humans only

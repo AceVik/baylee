@@ -1,6 +1,6 @@
 //! What a language-model seat reports of the rules or the engine
-//! (`docs/llm-protocol.md` §"Reports and lookups", `docs/llm-seat.md`
-//! §"Reports and lookups").
+//! (`docs/protocol/llm-protocol.md` §"Reports and lookups",
+//! `docs/llm-seat.md` §"Reports and lookups").
 //!
 //! Any answer may carry a `report` beside its decision ([`Report`]): the
 //! kind of error, how much it changes the game, how sure the model is, the

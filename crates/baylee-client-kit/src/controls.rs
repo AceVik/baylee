@@ -213,7 +213,7 @@ pub fn cap_gap(kit: Kit) -> f32 {
     kit.m.scaled(10.0).max(8.0)
 }
 
-/// A key cap, drawn only under a pointer (`KEYBOARD.md` §4.2: no key caps
+/// A key cap, drawn only under a pointer (`docs/client/shell.md`: no key caps
 /// under Touch), and the button in its place while a controller is in hand
 /// ([`prompt::on_pad`] says which). `None` where neither could be shown.
 pub fn key_cap(commands: &mut Commands, kit: Kit, keys: &str) -> Option<Entity> {

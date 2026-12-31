@@ -1,7 +1,6 @@
-//! The lobby's chat surfaces grow with the shell past 1920 × 1080 (the
-//! shell's `screen_scale` and text step, `docs/client.md` §"Lobby and
-//! rooms"); at the table Bevy's `UiScale` grows the HUD and the chat with
-//! it, so there the zoom is 1.
+//! The lobby's chat surfaces grow with the shell past 1920 × 1080 (see
+//! `docs/client/shell.md` on `screen_scale` and the text step). At the table
+//! Bevy's `UiScale` grows the HUD and the chat together, so the zoom is 1.
 //!
 //! Every size the chat's builders write goes through [`zpx`] and every font
 //! size through [`z`], which read the zoom the builder set for itself

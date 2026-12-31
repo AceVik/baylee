@@ -13,8 +13,8 @@ administers this gateway a press opens a page over the lobby instead of the
 popover (`lobby/manage/`). Whether they do is Central's
 answer: once per sign-in and gateway the account's worker asks for an `admin`
 gateway token (`Account::administers`), and only then is there a page. What it
-asks and what the gateway allows is `docs/protocol.md` §"Administration from the
-client"; the page hides and shows, the gateway decides.
+asks and what the gateway allows is `docs/protocol/orders.md` §"Administration
+from the client"; the page hides and shows, the gateway decides.
 
 - **The head** says which gateway it is about, as what one looks (as an
   administrator of Baylee Central, or of this gateway) and how old the oldest
@@ -175,8 +175,8 @@ for the right (`manage::followed`). The table joins no table chat and tells
 Central no table. Leaving it returns to the page.
 
 **What the followed table shows** is a spectator's table and,
-over it, what only an administrator is sent (`docs/protocol.md` §"What the
-administrator sees"):
+over it, what only an administrator is sent (`docs/protocol/watching.md`
+§"What the administrator sees"):
 
 - **Every hand, face up**, in the room under the shelf where a player's own hand
   stands and a spectator's table keeps folded (`hud/administrator.rs`): a place
@@ -216,7 +216,7 @@ the window.
 
 Whoever sat at a table an administrator closed is back in the lobby with a
 passing line: which table, and the reason (`Lobby::hear_of_the_closed`,
-`docs/protocol.md` §"A table an administrator closed").
+`docs/protocol/administration.md` §"A table an administrator closed").
 
 The page is not in the browser yet: the gateway refuses anything a web page
 sends there. The browser shows the popover.
@@ -255,14 +255,15 @@ Everything the page shows carries `Name#Tag`:
 
 ### What the administration says to players
 
-What the gateway's listing carries (`docs/protocol.md` §"What the administration
-tells players") is a card in the lane of notices, once per `id`, in the lobby
-and at a table (`notices.rs`). A note waits while the player is asked something;
-a warning, a maintenance and a line to the player's own table do not, and they
-sound. A card whose announcement was taken back goes with it. A table has room
-for one card: the others wait their whole time and come up in turn. The text is
-drawn as it is: no markup, no link. What the gateway says itself with a
-maintenance is drawn in the reader's language (`Announcement::said`).
+What the gateway's listing carries (`docs/protocol/orders.md` §"What the
+administration tells players") is a card in the lane of notices, once per `id`,
+in the lobby and at a table (`notices.rs`). A note waits while the player is
+asked something; a warning, a maintenance and a line to the player's own table
+do not, and they sound. A card whose announcement was taken back goes with it. A
+table has room for one card: the others wait their whole time and come up in
+turn. The text is drawn as it is: no markup, no link. What the gateway says
+itself with a maintenance is drawn in the reader's language
+(`Announcement::said`).
 
 A maintenance also has a small plate at the top (`notices/countdown.rs`) that
 counts down to its start, says when it has come and goes when the gateway no

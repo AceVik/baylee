@@ -3,7 +3,7 @@
 //! wrapper as the website makes it (through the identity service's browser
 //! entry, which the browser listener calls after its own checks), the native
 //! sign-in, and the bridge gateway making the account a projection
-//! (baylee-central `docs/web-accounts.md`).
+//! (baylee-central `central:docs/accounts/web-accounts.md`).
 use super::{Endpoint, common};
 use baylee_account::{
     Account,

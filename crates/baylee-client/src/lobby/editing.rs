@@ -38,7 +38,7 @@ pub(super) fn land_form_paste(state: &mut ResMut<LobbyState>, paste: &mut Option
     }
 }
 
-/// The builder's keys (`KEYBOARD.md` §7.7): typing into the box that has
+/// The builder's keys (`docs/client/editor.md`): typing into the box that has
 /// the caret, or walking a list; Esc closes the innermost thing or clears
 /// the search and never leaves the builder. Save, Import, Export, `/` and
 /// Back are the shell keymap's (`shortcuts::press_for`), and Tab is the
@@ -250,7 +250,7 @@ pub(super) fn escape_key(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled
     }
 }
 
-/// Esc in the builder (`KEYBOARD.md` §2.5, §7.7): the innermost thing that
+/// Esc in the builder (`docs/client/editor.md`): the innermost thing that
 /// is open closes, else a renaming ends, else the search clears — and with
 /// nothing left, nothing: Esc never leaves the builder.
 fn escape(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled) {

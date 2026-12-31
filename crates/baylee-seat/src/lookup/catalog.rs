@@ -1,6 +1,7 @@
 //! A card looked up in the gateway's catalog under the seat's own session
-//! (`docs/protocol.md` §"Card text"): `GET /catalog/search` for the card,
-//! then `GET /catalog/text` for its faces. Blocking.
+//! (`docs/protocol/catalog.md` §"Card text (GET /catalog/text)"):
+//! `GET /catalog/search` for the card, then `GET /catalog/text` for its
+//! faces. Blocking.
 
 use super::{Gateway, fold};
 use serde_json::Value;

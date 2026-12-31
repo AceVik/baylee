@@ -1,7 +1,7 @@
 //! What a fair seat supposes the other players hide: a weighted list of
 //! cards per player, built from the seat's own view and nothing else
-//! (`DeckKnowledge::Prior`, `docs/engine-internals.md` §"Forking a
-//! simulation").
+//! (`DeckKnowledge::Prior`, `docs/engine-internals/simulation.md`
+//! §"Forking a simulation (training and evaluation)").
 //!
 //! The supposition is that a deck goes on as it began. A constructed deck
 //! repeats its cards, so the cards a player has shown (on the battlefield,

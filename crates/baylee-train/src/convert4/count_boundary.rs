@@ -5,16 +5,17 @@
 //! a `ForEachMatching` whose instructions sacrifice) counts the creatures as
 //! it begins, asks the active player's payments and sacrifices before any
 //! other player's, and sacrifices everything chosen at once
-//! (`docs/engine-internals.md` §"For each permanent, its controller"). A
-//! build before it asked creature by creature in battlefield order and
-//! sacrificed each choice at once. The count is in the snapshot hash while
-//! it is open, so a record written before the boundary parts from a later
-//! build as such an instruction begins to resolve, and the later build asks
-//! other players other questions from there: the game itself goes another
-//! way. Such a record is converted by the runtime that wrote it, so the
-//! audit names the boundary instead of a divergence.
-//! `engine::recorded_lockstep_tests` (with `BAYLEE_LOCKSTEP_BEFORE=for-each`)
-//! finds the records a set holds that cross it.
+//! (`docs/engine-internals/resolution.md` §"For each permanent, its
+//! controller (CR 608.2h, 101.4)"). A build before it asked creature by
+//! creature in battlefield order and sacrificed each choice at once. The
+//! count is in the snapshot hash while it is open, so a record written before
+//! the boundary parts from a later build as such an instruction begins to
+//! resolve, and the later build asks other players other questions from
+//! there: the game itself goes another way. Such a record is converted by the
+//! runtime that wrote it, so the audit names the boundary instead of a
+//! divergence. `engine::recorded_lockstep_tests` (with
+//! `BAYLEE_LOCKSTEP_BEFORE=for-each`) finds the records a set holds that
+//! cross it.
 
 use super::{Line, PlayerId};
 use baylee_engine::engine::Engine;

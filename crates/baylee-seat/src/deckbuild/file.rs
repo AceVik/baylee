@@ -1,6 +1,7 @@
-//! A deck as its file holds it: Baylee text (`docs/deck-format.md`), one
-//! of the four formats a player exports and [`crate::deck::Deck`] reads,
-//! with the deck's name and format in its head and plain `N Name` rows.
+//! A deck as its file holds it: Baylee text
+//! (`docs/play/deck-format.md`), one of the four formats a player
+//! exports and [`crate::deck::Deck`] reads, with the deck's name and
+//! format in its head and plain `N Name` rows.
 
 use super::check::Rows;
 use baylee_account::ranked::Format;

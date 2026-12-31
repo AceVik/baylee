@@ -1,15 +1,15 @@
 //! The L4 firing recorder: `BAYLEE_ABILITY_LOG=<dir>` makes every test of
 //! this crate write down which card abilities it saw fire.
 //!
-//! The card-verification ladder (`docs/verification-hooks.md`, the contract
-//! the consumer builds against) credits a card with L4 when every ability it
-//! prints has actually fired in some test. This module is how the engine
-//! says so: one JSON line per ability that fired, deduplicated per test, in
-//! `<dir>/<test name>.jsonl`.
+//! The card-verification ladder (`docs/cards/verification-hooks.md`, the
+//! contract the consumer builds against) credits a card with L4 when every
+//! ability it prints has actually fired in some test. This module is how the
+//! engine says so: one JSON line per ability that fired, deduplicated per
+//! test, in `<dir>/<test name>.jsonl`.
 //!
 //! `cfg(any(test, feature = "test-support"))` — the module and every call
 //! into it are absent from any build that is not a test binary: this crate's
-//! own, or a card test crate's (`docs/cards.md` §"Where a card test
+//! own, or a card test crate's (`docs/cards/cards.md` §"Where a card test
 //! compiles"), which learns the pool through [`POOL`]. It is inert unless the
 //! variable is set, and it only ever *reads* the game:
 //! nothing here writes engine state, the journal or anything a hash sees.
@@ -76,8 +76,8 @@ impl Kind {
     }
 
     /// The kind an entry of a card's ability list fires as, or `None` for
-    /// the variants no door here logs (`docs/verification-hooks.md` names
-    /// them).
+    /// the variants no door here logs (`docs/cards/verification-hooks.md`
+    /// names them).
     #[doc(hidden)]
     pub const fn of(ability: &AbilityDef) -> Option<Self> {
         Some(match ability {

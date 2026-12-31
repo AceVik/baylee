@@ -47,7 +47,9 @@ pub const CEILING: u64 = AIProfile::EXPERT_WORK;
 
 /// The wall guard's default: a searched answer that has not finished in this
 /// many milliseconds is given up. `expert`'s slowest measured search took
-/// 1.3 s of CPU time (`docs/proposals/house-ai-strength.md` §7.10); this
+/// 1.3 s of CPU time
+///     (`docs/history/2026-12-30-proposals/house-ai-strength.md` §7.10);
+///     this
 /// leaves a slower core or a busy one more than twice that.
 pub const WALL_MS: u32 = 3_000;
 

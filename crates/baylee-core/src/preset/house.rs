@@ -280,7 +280,7 @@ pub const RETURN_SECS: u32 = 300;
 ///   the action to take. Before, it triggered again, asked for its targets
 ///   and did nothing, for whoever controlled it.
 ///   72 cards played in part and 74 stubs take the reader's full version
-///   (`docs/set-progress.md`, 22. and 23.12.2026); earlier games keep their
+///   (`docs/cards/set-progress.md`, 22. and 23.12.2026); earlier games keep their
 ///   old definitions.
 ///   A delayed "sacrifice it" on 27 cards is done only by the player who
 ///   controls the ability, and only while they control the permanent (CR

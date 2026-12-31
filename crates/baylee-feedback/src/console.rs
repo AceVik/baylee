@@ -1,7 +1,8 @@
-//! The admin pages' road to a gateway's admin console (`docs/feedback.md`
-//! §"The admin console"): `/ui/api/admin/…`, for a signed-in admin only,
-//! passed on to the gateway's `/admin/…` routes with the gateway's
-//! `BAYLEE_ADMIN_TOKEN`, which never leaves this service.
+//! The admin pages' road to a gateway's admin console
+//! (`docs/feedback/moderation.md` §"The admin console"):
+//! `/ui/api/admin/…`, for a signed-in admin only, passed on to the
+//! gateway's `/admin/…` routes with the gateway's `BAYLEE_ADMIN_TOKEN`,
+//! which never leaves this service.
 //!
 //! - `GET /ui/api/admin/stats`: the gateway's numbers, as it sends them.
 //! - `GET /ui/api/admin/live`: who is online and the tables open now.
@@ -1011,7 +1012,7 @@ async fn llm_profiles(
 }
 
 /// A hosted profile's definition, all the gateway takes: read into these
-/// fields and written out again (`docs/protocol.md` §"Hosted
+/// fields and written out again (`docs/protocol/seats.md` §"Hosted
 /// language-model seats").
 ///
 /// @description A hosted profile's definition, as the gateway takes it

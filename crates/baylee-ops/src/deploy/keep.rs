@@ -1,6 +1,6 @@
 //! A deploy that keeps the running games instead of waiting for them to end
-//! (`docs/deploy-hooks.md` §"Keeping games across a deploy",
-//! `docs/proposals/games-survive-restarts.md`). Off unless
+//! (`docs/release/deploy-hooks.md` §"Keeping games across a deploy",
+//! `docs/history/2026-12-30-proposals/games-survive-restarts.md`). Off unless
 //! `BAYLEE_DEPLOY_KEEP_GAMES=1` stands in `/etc/baylee/deploy.env` and the
 //! agent's unit reads the list of engines this writes.
 //!

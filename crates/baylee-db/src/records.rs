@@ -292,7 +292,8 @@ pub async fn append(
 /// The pieces of `game_id`'s record as stored, in order, one gzip stream,
 /// with how many there are; `None` for a game with no record. For the
 /// gateway's own keeping of the record (compacting a finished one, resuming
-/// one after a restart: `docs/proposals/games-survive-restarts.md`), never
+/// one after a restart:
+/// `docs/history/2026-12-30-proposals/games-survive-restarts.md`), never
 /// for a player.
 ///
 /// # Errors

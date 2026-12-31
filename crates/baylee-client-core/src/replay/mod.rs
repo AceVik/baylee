@@ -1,4 +1,4 @@
-//! Watching a game again (`.claude/b8/REPLAY-DESIGN.md` §6): the tape a
+//! Watching a game again (`docs/client/replay.md`): the tape a
 //! replay plays, its timeline, the transport that walks it, and the list of
 //! games there are to watch.
 //!

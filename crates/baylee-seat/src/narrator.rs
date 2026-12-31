@@ -1,7 +1,7 @@
 //! The narrator: one decision, told in English, for a mind that reads.
 //!
-//! A language model is handed each real decision as one message (`llm-seat.md`
-//! §5.1): the header (question, turn, step, whose turn, the time to answer),
+//! A language model is handed each real decision as one message (`docs/protocol/llm-protocol.md`
+//! §"The format"): the header (question, turn, step, whose turn, the time to answer),
 //! the seats, the board, the hand and the stack, what happened since the
 //! last decision, the text of cards the conversation has not shown yet, and
 //! the question with its numbered options. The board is whole at the first

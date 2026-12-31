@@ -1,9 +1,9 @@
 //! What a language model's seat says to Central while its match runs
-//! (baylee-central `docs/ai-players.md` §13 and §14): that another model or
-//! the house finishes the match, and the faults of the program the model
-//! noticed. Nothing here is ever waited for in the game's way: a message is
-//! queued, and a task of its own sends it, again and again while Central
-//! does not answer.
+//! (baylee-central `central:docs/play/ai-setup.md` §13 and §"14. Faults an
+//! AI noticed"): that another model or the house finishes the match, and
+//! the faults of the program the model noticed. Nothing here is ever waited
+//! for in the game's way: a message is queued, and a task of its own sends
+//! it, again and again while Central does not answer.
 
 use super::Player;
 use baylee_account::Error;

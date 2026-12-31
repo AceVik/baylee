@@ -81,7 +81,7 @@ fn entry(card: CardIndex) -> DeckEntry {
 /// spawns itself has no name at all. The pool sweeps cut their work into one
 /// scoped thread per core, and what those threads fire belongs to the sweep:
 /// `BAYLEE_ABILITY_LOG` files each ability under the thread's name
-/// (`docs/verification-hooks.md`), so a sweep spawns through here.
+/// (`docs/cards/verification-hooks.md`), so a sweep spawns through here.
 ///
 /// # Panics
 /// When the thread cannot be started, as `Scope::spawn` does.

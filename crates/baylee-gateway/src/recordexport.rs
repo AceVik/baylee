@@ -1,7 +1,7 @@
 //! The anonymised export of game records, for training and balancing
 //! (`baylee-gateway records export --out <dir>`; `docs/privacy.md`
-//! §"Game records and reports", "Training and balancing use only the
-//! anonymised export").
+//! §"Game records and reports (#315, #307, #308)", "Training and
+//! balancing use only the anonymised export").
 //!
 //! A stored record already names nobody (seats are numbers, #315); what
 //! ties it to a person is outside it: the game's id, which is the join to
@@ -247,7 +247,7 @@ fn names_in_stream(value: &Value, name: &str) -> bool {
     false
 }
 
-/// The mana streams of one exported game (`docs/protocol.md` §"Mana
+/// The mana streams of one exported game (`docs/protocol/records.md` §"Mana
 /// payments for training"), one file a seat, as `(seat, JSON Lines)`: the
 /// head first, its `game` the export's file `stem` (the export keeps no
 /// game id), then the stream's lines as they were kept. A stream in which a

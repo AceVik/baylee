@@ -6,8 +6,8 @@
 **For** client, authority and gateway developers.
 
 **In short.** The player talks to the Tower authority. A host runs
-a game under a separate grant. [Operator commands](../tower-operations.md)
-stay offline.
+a game under a separate grant. [Operator
+commands](../play/tower-operations.md) stay offline.
 
 ## Separate Tower v2 player API
 
@@ -16,7 +16,7 @@ The executable's stdin-only `--admin` / `--check-admin` commands accept a closed
 operation set under schema-owner SQL authority; neither a player credential nor
 any application operator role can open an administrative route. The exact input,
 idempotency and revocation rules are in [Tower
-operations](../tower-operations.md).
+operations](../play/tower-operations.md).
 
 The global Baylee Tower authority exposes `POST /v2/player` independently of a
 gateway. Its reusable contract is `baylee-tower-api`, version `8` in the required

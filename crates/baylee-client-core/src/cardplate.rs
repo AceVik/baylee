@@ -224,7 +224,8 @@ fn chapter(counters: &[CounterEntry]) -> Option<u16> {
 /// was never built — nothing in the client reads [`CounterEntry`] but this
 /// function and `crate::cue`, and both fold `Plus`/`Minus` and walk past the
 /// rest. So a Wizard Class at level 2 is drawn exactly as one at level 1.
-/// `docs/observed-faults.md` 58 is the measurement and the three routes out.
+/// `docs/dev/observed-faults.md` 58 is the measurement and the three routes
+/// out.
 #[must_use]
 pub fn counter_swing(counters: &[CounterEntry]) -> Option<(i16, i16)> {
     let mut power = 0i32;

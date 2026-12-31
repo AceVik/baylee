@@ -65,4 +65,4 @@ Die Brücke schreibt, was sie gefragt und was das Modell geantwortet hat,
 nach `target/seat-transcripts/`. Die Einstellungsdatei, die Grenzen und die
 Anbieter beschreibt [docs/llm-seat.md](../llm-seat.md) (englisch). Auch ein
 Agent, der MCP spricht, kann einen Platz nehmen:
-[docs/client-mcp.md](../client-mcp.md) (englisch).
+[docs/client/client-mcp.md](../client/client-mcp.md) (englisch).

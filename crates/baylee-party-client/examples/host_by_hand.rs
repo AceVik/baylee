@@ -1,4 +1,5 @@
-//! A host's page as text, for `docs/lan-party.md` §"To try on Windows".
+//! A host's page as text, for `docs/play/lan-party.md` §"To try on
+//! Windows".
 //!
 //! It is what the client does, without its screen: the same questions to Windows, the
 //! same program, which has to lie beside this one. It says every page once and takes a

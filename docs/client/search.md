@@ -125,15 +125,16 @@ and is still written back out so a player can see what was refused.
 | `restricted:vintage`  | the format allows one copy |
 
 None of these is in a pool row or a view. They read the gateway's table
-(`docs/protocol.md` §"Pool facts (GET /pool/facts)"), which the lobby asks for
-beside the pool, once a session (`lobby::poolfacts`, off the one-request chain
-as the blocks are), and a table reaches for by itself when something there
-wants it, because a player may sit down without ever opening the deck builder.
-A copy stays on this machine, one per gateway, as a named document of the
-settings store; the next session names its version, and the copy is used only
-when the gateway answers `304`. `DeckBuilder::pool_facts` holds it, forgotten
-with the pool at sign-out, and `lobby::lend_the_pool` lends it to the `Duel`.
-So all three lists answer the same keys, through `Surface::with_pool_facts`.
+(`docs/protocol/catalog.md` §"Pool facts (GET /pool/facts)"), which the lobby
+asks for beside the pool, once a session (`lobby::poolfacts`, off the
+one-request chain as the blocks are), and a table reaches for by itself when
+something there wants it, because a player may sit down without ever opening
+the deck builder. A copy stays on this machine, one per gateway, as a named
+document of the settings store; the next session names its version, and the
+copy is used only when the gateway answers `304`. `DeckBuilder::pool_facts`
+holds it, forgotten with the pool at sign-out, and `lobby::lend_the_pool`
+lends it to the `Duel`. So all three lists answer the same keys, through
+`Surface::with_pool_facts`.
 
 **A query is asked of one printing at a time, and a card answers if some
 printing does.** So `r:rare s:m21` is a card that was rare *in M21*, not one
@@ -201,7 +202,7 @@ nothing on it, so a name there is a name nobody knows.
 
 ### The ban lists' page
 
-The page shows what `GET /bans` says (`docs/protocol.md` §"The formats' lists and their changes (GET /bans)"): the paper formats as chips, a search, where the list is from and when
+The page shows what `GET /bans` says (`docs/protocol/bans.md` §"The formats' lists and their changes (GET /bans)"): the paper formats as chips, a search, where the list is from and when
 it was last read, the newest six changes of the format, and its cards on trial, banned,
 banned as commanders and restricted, each with its reason and days where they are
 known. `client_core::bans` turns the answer into words, `client_core::lobby::bans` holds

@@ -1,7 +1,8 @@
 //! What an administrator asks Baylee Central for from the game client: a token
 //! for one order at a gateway, and, for Central's own administrators, Central's
-//! answers and changes (Central's `docs/administration.md` §"From the game
-//! client"; the page's side is `baylee_client_core::manage`).
+//! answers and changes (Central's `central:docs/administration.md` §"From the
+//! game client (25 December 2026)"; the page's side is
+//! `baylee_client_core::manage`).
 
 use central_api::admin::client::{Ask, Change};
 use central_api::wire::GatewayOrder;

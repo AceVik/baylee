@@ -1,7 +1,8 @@
-//! Triage (`docs/feedback.md` §"Triage") over the UI's routes: filters with
-//! several values, sorting, facets under the filter, revisions, duplicates,
-//! the trash and its sweep, notes, bulk changes, what an admin opened,
-//! saved views, crash groups, neighbours and the CSV export.
+//! Triage (`docs/feedback/moderation.md` §"Triage") over the UI's routes:
+//! filters with several values, sorting, facets under the filter,
+//! revisions, duplicates, the trash and its sweep, notes, bulk changes,
+//! what an admin opened, saved views, crash groups, neighbours and the CSV
+//! export.
 
 use sea_orm::{ConnectionTrait as _, DbBackend, Statement};
 use serde_json::{Value, json};

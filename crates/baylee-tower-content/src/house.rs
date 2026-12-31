@@ -1,9 +1,9 @@
 //! The house's stand-in builds for a development or demonstration cohort.
 //!
 //! A cohort needs a fallback build per stage and archetype before any player
-//! has left a ghost there (`docs/tower-operations.md` §`publish_house`). A
-//! production cohort publishes reviewed builds; this ladder is what the local
-//! stack and the gateway's held demo publish, written once.
+//! has left a ghost there (`docs/play/tower-operations.md` §`publish_house`).
+//! A production cohort publishes reviewed builds; this ladder is what the
+//! local stack and the gateway's held demo publish, written once.
 use baylee_tower::{
     cards::Collection,
     v2::{

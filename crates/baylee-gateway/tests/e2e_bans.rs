@@ -1,8 +1,9 @@
-//! End-to-end test for `GET /bans` (`docs/protocol.md` §"The formats' lists
-//! and their changes"): the one answer about the card feed that anybody may
-//! have. What it says of a list is `bans/route.rs`'s own test; what only this
-//! can see is that no session is asked for, that a kept answer is named by
-//! its tag, that a changed catalog shows, and that an address is limited.
+//! End-to-end test for `GET /bans` (`docs/protocol/bans.md` §"The formats'
+//! lists and their changes (GET /bans)"): the one answer about the card feed
+//! that anybody may have. What it says of a list is `bans/route.rs`'s own
+//! test; what only this can see is that no session is asked for, that a kept
+//! answer is named by its tag, that a changed catalog shows, and that an
+//! address is limited.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

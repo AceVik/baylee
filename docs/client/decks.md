@@ -62,7 +62,7 @@ table list, over a chip (`players::GuestBadge`) and after a name in the chat
 (`GuestTag`, `GuestNamed`). Adding and whispering are not offered, and
 `GuestNoContact` stands in their place, in a line's menu and among the recent
 players. Never on the reader's own seat. The fact comes from the gateway
-(`docs/protocol.md` §"Playing as a guest (#269)").
+(`docs/protocol/accounts.md` §"Playing as a guest").
 
 **A deck wears the rank it earned**. `DeckPlayStats::rank_tier` gives a tier
 `0..=11`, and the tile says it three times in one colour: the title, the badge
@@ -94,7 +94,7 @@ fixed, the unused ones collapsed and the rest centred
 least width and grows, and Sort, New deck and Import wrap as one group to
 the row's right end.
 
-**A card blocked on the gateway is marked, never hidden** (`docs/protocol.md` §"Blocked cards"). Beside the pool the lobby asks `GET
+**A card blocked on the gateway is marked, never hidden** (`docs/protocol/orders.md` §"Blocked cards"). Beside the pool the lobby asks `GET
 /cards/blocked` (`http::ask_aside`, never offline) into
 `DeckBuilder::blocked`: a pool row says "blocked here", a deck row's name is
 drawn in the danger ink, and the card sheet gives the operator's reason and
@@ -177,8 +177,8 @@ what a search is for.
 in-world name a Universes Beyond or Secret Lair print carries instead of the
 card's own ("Volcano of Roku's Island" is Valakut, the Molten Pinnacle on
 TLE 61) arrives in `flavor_names`, and one that another card prints too in
-`shared_flavor_names` (`docs/protocol.md` §"From an account to a seat", on
-`/pool`). It is in no language, so every client's search reads both
+`shared_flavor_names` (`docs/protocol/lobby.md` §"From an account to a seat",
+on `/pool`). It is in no language, so every client's search reads both
 (`Facts::flavor_names`), and the row it finds is still drawn by its Oracle
 name and the registry's own printing, never the flavor name. A pasted deck line
 resolves through `flavor_names` last (`DeckBuilder::named`, `Named::Flavor`),
@@ -250,7 +250,7 @@ implemented, and for a deck of no format 60 cards and a sideboard of 15 — is
 written in the panel and never stops anything. If the button is live, the deck
 saves.
 
-**The deck says how it stands, after every edit** (`docs/banlists-and-formats.md`).
+**The deck says how it stands, after every edit** (`docs/play/banlists-and-formats.md`).
 The foot of the deck side carries the overview `DeckBuilder::overview` builds: a mark
 and a headline ("Legal for Commander", "Not legal for Commander: 3 problems", "Can't
 say whether this is legal for Modern"), the count against what the format takes

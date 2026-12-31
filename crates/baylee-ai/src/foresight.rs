@@ -560,10 +560,10 @@ impl HeuristicAgent {
 /// against 0.693 for calling every position even.
 ///
 /// These fourteen counts stand after a round that tried to better them
-/// (`docs/proposals/house-ai-strength.md` §6a): weights fitted on the
-/// searching house's own games, 49 features, weights that change with the
-/// turn and boosted trees call a game better, down to 0.526, and none of
-/// them wins the search a game more.
+/// (`docs/history/2026-12-30-proposals/house-ai-strength.md` §6a):
+/// weights fitted on the searching house's own games, 49 features,
+/// weights that change with the turn and boosted trees call a game
+/// better, down to 0.526, and none of them wins the search a game more.
 pub const LEAF: [f64; FEATURES] = [
     0.11003, // life_low
     0.13678, // life_mid

@@ -83,7 +83,7 @@ around it (probes, kept questions, a clock of its own, `Session::fork_for`)
 are gamehost's `simulation`, which only the training crates enable.
 
 **What is searched.** Three questions, the ones the engine can fork
-(`docs/engine-internals.md` §"Forking a simulation (training and evaluation)"): priority with nothing
+(`docs/engine-internals/simulation.md` §"Forking a simulation (training and evaluation)"): priority with nothing
 begun (in the seat's own main phase with an empty stack; elsewhere only
 where the level means to act, or an opponent's spell or ability is on top
 of the stack), an attack, and a block. The candidates come from the

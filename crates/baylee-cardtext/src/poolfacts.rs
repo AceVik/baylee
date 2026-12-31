@@ -1,13 +1,14 @@
 //! What a client may know about a pool card beyond its text: what each format
 //! says about it, and the sets and rarities it was printed in.
 //!
-//! `GET /pool/facts` (`docs/protocol.md` §"Pool facts") sends this for the whole
-//! pool, and a client filters and later validates against it locally. It is
-//! here for the reason [`crate::CardTextEntry`] is: both ends read one shape,
-//! and this crate depends on serde and nothing else, so the gateway, a wasm
-//! client and `baylee_cards::formats` can all link it. The engine does not:
-//! legality is the gateway's question and never a rule of the game
-//! (`docs/banlists-and-formats.md`).
+//! `GET /pool/facts` (`docs/protocol/catalog.md` §"Pool facts (GET
+//! /pool/facts)") sends this for the whole pool, and a client filters and later
+//! validates against it locally. It is here for the reason
+//! [`crate::CardTextEntry`] is: both ends read one shape, and this crate depends
+//! on serde and nothing else, so the gateway, a wasm client and
+//! `baylee_cards::formats` can all link it. The engine does not: legality is the
+//! gateway's question and never a rule of the game
+//! (`docs/play/banlists-and-formats.md`).
 //!
 //! # What it holds, and what it leaves out
 //!

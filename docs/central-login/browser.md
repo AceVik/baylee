@@ -124,7 +124,7 @@ answers by the same requests as a desktop, and its memory must not hold the sess
 
 Pair a device through the website. See `central:docs/accounts/web-accounts.md`
 and `central:docs/security/crypto-protocol.md` for Central's side. The client
-uses `central-client::pairing` and [the client interface](../client.md#signing-in-from-the-website).
+uses `central-client::pairing` and [the client interface](../client/links.md#signing-in-from-the-website).
 
 **The key check, after every password sign-in.** `Account::login` calls the
 SDK's `ensure_key_check` right after the OPAQUE sign-in and before the
@@ -348,10 +348,11 @@ opens the Tower and nothing else. Another page that asks gets no socket at all.
    block in this checkout.
 
 From then on the deployer does both by itself. A deploy hook writes the line anew
-(`docs/deploy-hooks.md` §"The gateways Baylee's own page may reach"). And where
-`/etc/caddy/sites/play-app.caddy` is installed, the deploy timer asks for the page over
-HTTP/2, in its first run after a deploy and then once an hour, and holds it to the block
-of the deployed release and to the line in the file. A page without its policy, or with
-another one, stands in the deploy's log and fails that run of `baylee-deploy.service`,
-again each hour until it is mended. No game and no deploy waits for it. `cargo tools web
-site` asks at once.
+(`docs/release/deploy-hooks.md` §"The gateways Baylee's own page may reach").
+And where `/etc/caddy/sites/play-app.caddy` is installed, the deploy timer asks
+for the page over HTTP/2, in its first run after a deploy and then once an
+hour, and holds it to the block of the deployed release and to the line in the
+file. A page without its policy, or with another one, stands in the deploy's
+log and fails that run of `baylee-deploy.service`, again each hour until it is
+mended. No game and no deploy waits for it. `cargo tools web site` asks at
+once.

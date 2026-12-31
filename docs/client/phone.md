@@ -98,7 +98,7 @@ In the apps the finger's half is the same code (`softkeys/fields.rs`), and what
 is moved is not a canvas but every root of the interface (`raise.rs`).
 
 `cargo tools web type` holds this against Chromium with a finger, composed text
-and a keyboard that covers half of 844 × 390 (`docs/dev-tools.md`).
+and a keyboard that covers half of 844 × 390 (`docs/dev/tools.md`).
 
 `index.html` carries the rest: `touch-action: none` so a swipe is the game's
 and not the page's, `overscroll-behavior: none` against iOS rubber-banding, no

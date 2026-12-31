@@ -27,7 +27,7 @@ pub const MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 /// Whether a party may be heard on a network on this system: the one place to say no for
 /// a system where it is not tried yet. The program refuses a party there
 /// ([`Failure::System`]), and the client offers none. Windows was the last
-/// (`docs/lan-party.md` §"To try on Windows").
+/// (`docs/play/lan-party.md` §"To try on Windows").
 pub const HEARD_ON_NETWORKS: bool = true;
 
 /// How far the party is heard.

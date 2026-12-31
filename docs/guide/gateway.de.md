@@ -161,7 +161,7 @@ Laufen Gateway und Agent auf demselben Rechner, können sie statt über TCP
 über einen **Unix-Socket** sprechen: `BAYLEE_UNIX_SOCKET=/run/baylee/gateway.sock`
 für das Gateway und `BAYLEE_GATEWAY=unix:/run/baylee/gateway.sock` für den
 Agenten. Siehe
-[die Anleitung zum Unix-Socket](../protocol.md#on-the-same-machine-the-unix-socket).
+[die Anleitung zum Unix-Socket](../protocol/hosting.md#on-the-same-machine-the-unix-socket).
 
 Stelle `baylee-engine-server` nie allein ins Netz: Ohne die Argumente des
 Gateways ist es ein Entwicklungswerkzeug ohne Anmeldung.
@@ -306,4 +306,4 @@ Seiten. Seine Modelle, ihre Schlüssel und ihre Ausgabengrenzen liegen auf
 dem Rechner des Sitz-Agenten; die Admin-Konsole richtet sie ein und
 entscheidet, wer welches Modell setzen darf. Einzelheiten stehen in
 [Gehostete Modelle](../llm-seat/tables.md#a-hosted-seat) und
-[Protokoll](../protocol.md#hosted-language-model-seats-beta7).
+[Protokoll](../protocol/seats.md#hosted-language-model-seats).

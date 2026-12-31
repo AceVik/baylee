@@ -97,7 +97,8 @@ struct Args {
     /// `DEEP,THRESHOLD`: a decision whose first pass (at `--thinking-steps`)
     /// states a confidence below THRESHOLD is thought through again at DEEP
     /// deliberation steps. Needs a model with the deliberation block; off
-    /// unless asked (`docs/proposals/baylee-ai-thinking.md`).
+    /// unless asked
+    /// (`docs/history/2026-12-30-proposals/baylee-ai-thinking.md`).
     #[arg(long)]
     think_adaptive: Option<String>,
     /// Completed games before exiting; zero keeps hosting new rooms.

@@ -586,7 +586,7 @@ pub struct TrayView {
 /// is what it *sends*: Confirm sends the answer that is assembled and this
 /// one sends the **empty** answer, clearing the selection first so a player
 /// who ticked a card and then changed their mind does not have that card sent
-/// under it (`docs/proposals/redesign-proposal.md` §6).
+/// under it (`docs/history/2026-12-30-proposals/redesign-proposal.md` §6).
 ///
 /// It was `TrayCancel`, under a button reading "Cancel", and both were wrong
 /// the same way: there is no cancel on the wire, so this button *answers the

@@ -1,9 +1,10 @@
 //! The decks Central holds for an AI account (baylee-central
-//! `docs/ai-players.md` §11). An administrator keeps them on the website,
-//! where nobody knows a card; the runner fetches each version, holds it to
-//! the check a host makes ([`crate::deckbuild::check`]) and reports what it
-//! says. The versions in the draw that passed are what the account offers,
-//! all of them: Central draws one for each match.
+//! `central:docs/play/ai-setup.md` §11). An administrator keeps them on
+//! the website, where nobody knows a card; the runner fetches each
+//! version, holds it to the check a host makes
+//! ([`crate::deckbuild::check`]) and reports what it says. The versions in
+//! the draw that passed are what the account offers, all of them: Central
+//! draws one for each match.
 //!
 //! A version once fetched stays, so a match made with it is played with it
 //! however the setup changed since.

@@ -1,5 +1,5 @@
 //! What a replay's status says of the seats it can be drawn from, and
-//! whether the hand shows (`.claude/b8/REPLAY-DESIGN.md` §18.3): the picker's
+//! whether the hand shows (`docs/client/replay.md`): the picker's
 //! choices and their order, the cycle `V` walks, which perspective hides its
 //! hand, what each is called, and the bar's fold-away hand over them.
 //!

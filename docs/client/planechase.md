@@ -6,9 +6,9 @@
 
 **In short.** Open the strip above the table to read the plane. When a roll is offered the strip shows its price. A throw can start a journey only when the game reports the result.
 
-In [Planechase](../planechase.md) the slab shows the world under the glass.
-`felt.wesl` centres a 16∶9 landscape under the dial and crops it to the
-table. A smooth shoulder scales all three linear channels together. It
+In [Planechase](../play/planechase.md) the slab shows the world under the
+glass. `felt.wesl` centres a 16∶9 landscape under the dial and crops it to
+the table. A smooth shoulder scales all three linear channels together. It
 leaves black at zero and brings the lanes down further than the middle.
 Step and turn letters have a dark ground of their own. The sky takes its
 two lights from the horizon. A planeswalk opens from the dial in 1.2 seconds.

@@ -1,5 +1,4 @@
-//! The report sheet, drawn over whatever screen is up, and its keys (window
-//! B, `windows-b6/DESIGN.md` §B.3).
+//! The report sheet, drawn over whatever screen is up, and its keys (`docs/client/report.md`).
 //!
 //! One tree under [`DeskRoot`], rebuilt whenever what it shows changes (a
 //! keystroke, an answer, the suggestions); a tick or a kind is redrawn in
@@ -51,7 +50,7 @@ use footer::form_foot;
 pub(crate) use footer::send_keys;
 pub(super) use footer::{lock_while_sending, sync_footer};
 
-/// The sheet's focus order (`KEYBOARD.md` §7.11, "Report sheet"): the kind,
+/// The sheet's focus order (`docs/client/report.md`): the kind,
 /// the text (focused first: the form's one purpose), the disclosure and its
 /// rows while open, the footer. `copy` is drawn only where a report can go
 /// nowhere.

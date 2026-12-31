@@ -1,5 +1,6 @@
 //! `GET /bans`: what each paper format bans, restricts or has on trial, and
-//! what changed (`docs/protocol.md` §"The formats' lists and their changes").
+//! what changed (`docs/protocol/bans.md` §"The formats' lists and their
+//! changes (GET /bans)").
 //!
 //! The gateway writes it and everybody reads it: the client's page of ban
 //! lists, the website and the runner of the language models. Names, verdicts

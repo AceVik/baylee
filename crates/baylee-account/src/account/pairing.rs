@@ -1,6 +1,7 @@
 //! Signing in from the website without the password: the client's half of a
 //! pairing (`docs/central-login.md` §"Signing in from the website", the
-//! contract in `docs/proposals/deep-links.md` §"Pairing, browser → client").
+//! contract in `docs/history/2026-12-30-proposals/deep-links.md` §"Pairing,
+//! browser → client (owner's item 2)").
 //!
 //! A `baylee://pair` link brings the pairing's handle and the page's
 //! one-time secret. [`Account::claim_pairing`] claims it with a key pair and

@@ -1,7 +1,8 @@
 //! Running games the gateway keeps across its own restart
-//! (`docs/proposals/games-survive-restarts.md` §"Step 3b"): one row a game,
-//! the gateway's own JSON at its own version, of a game whose record is
-//! started and not complete.
+//! (`docs/history/2026-12-30-proposals/games-survive-restarts.md` §"Step
+//! 3b: the gateway keeps its running games"): one row a game, the gateway's
+//! own JSON at its own version, of a game whose record is started and not
+//! complete.
 //!
 //! Hand-written statements, as for the records beside them: the gateway
 //! writes a game's whole row each time and reads every row once, as it

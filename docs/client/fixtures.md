@@ -103,7 +103,7 @@ input frame. This tests the client from the window event onward. The
 operating system's gesture recognition still needs a device test.
 
 `POST /pad` plays a controller the same way, as raw gamepad events
-(`docs/input.md` §"Testing it").
+(`docs/client/input.md` §"Testing it").
 
 **Coordinates are logical pixels, screenshots are physical.** `/health` reports
 `width`, `height` and `scale` so the ratio between the two is read rather than

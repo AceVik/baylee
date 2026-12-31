@@ -132,8 +132,9 @@ impl ReplayCheck {
 }
 
 /// Replays a record from another build against its `seen` digests, the
-/// build-stable public table written after every input (`docs/protocol.md`
-/// §"The game record"). Every input must carry one and match it.
+/// build-stable public table written after every input
+/// (`docs/protocol/records.md` §"The game record"). Every input must carry
+/// one and match it.
 fn replay_seen_across_builds<D: baylee_engine::engine::LoopDetection>(
     record: &[u8],
 ) -> Result<baylee_engine::engine::Engine<baylee_gamehost::RegistryLookup, D>, String> {

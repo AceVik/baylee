@@ -290,15 +290,16 @@ message StateDelta {
   // A baylee_view::ViewFrame: the whole view, or what changed since the last
   // one, read by a baylee_view::ViewReader; for a spectator the public view
   // drawn from seat 0. Empty on a frame that only
-  // carries more of a long log. docs/protocol.md, "Views as patches".
+  // carries more of a long log. docs/protocol/views.md, "Views as patches
+  // (view 90, protocol 42)".
   bytes view_frame = 3;
   // baylee_core::wire-encoded baylee_view::LogTail: this seat's game log since the
   // last tail it was sent, beside the view and never inside it (#262). Empty
   // when there is nothing new. A tail holds at most baylee_view::LOG_TAIL_CAP
   // entries; when more are waiting, several frames go out in one go, the first
   // with the view and the others with the next part of the log and the same
-  // seq. A client reads log from every frame. docs/protocol.md, "The game
-  // log".
+  // seq. A client reads log from every frame. docs/protocol/game-log.md, "The game
+  // log (view version 33)".
   bytes log = 4;
 }
 
@@ -308,8 +309,8 @@ message StateDelta {
 // engine applied for this seat, by its socket, its clock, the house or a
 // stand-in. Never to a spectator, and never from a table that keeps no
 // record. It is how a client names the record line an action of its
-// became, the join of the mana stream (docs/protocol.md, "Mana payments for
-// training", #574). A client from before it passes over it.
+// became, the join of the mana stream (docs/protocol/records.md, "Mana
+// payments for training", #574). A client from before it passes over it.
 message SeatInputs {
   repeated AppliedInput applied = 1;
 }
@@ -485,10 +486,10 @@ message GameSetup {
   // Frozen execution identity; must match the receiving executable.
   bytes execution = 6;
   // A game picked up again after its server restarted
-  // (`docs/proposals/games-survive-restarts.md`): its record as the gateway
-  // stored it, the pieces in order as one gzip stream, which the engine plays
-  // again input by input and goes on from. Only a record this very artifact
-  // played resumes. Empty for a new game.
+  // (`docs/history/2026-12-30-proposals/games-survive-restarts.md`): its
+  // record as the gateway stored it, the pieces in order as one gzip stream,
+  // which the engine plays again input by input and goes on from. Only a
+  // record this very artifact played resumes. Empty for a new game.
   bytes resume_record = 7;
   // With `resume_record`: how many pieces of the record are stored, the `seq`
   // of the engine's next `GameRecordChunk`.
@@ -714,15 +715,15 @@ message FlushRecord {
   // The gateway is stopping: once it has answered, the engine moves nothing
   // more (no answer taken, no clock, no house move, no curtain) until its
   // link closes, so the record it sent is the whole game a restart resumes
-  // (`docs/proposals/games-survive-restarts.md`).
+  // (`docs/history/2026-12-30-proposals/games-survive-restarts.md`).
   bool hold = 3;
 }
 
 // Gateway → engine: an admin ends this game from the console
-// (docs/protocol.md §"Acting on a game"). The engine tells every seat and
-// spectator `GameClosed` with the reason, sends the rest of the record as its
-// last piece and then `GameEnded` with no winners, as it does for a game
-// that ended by its rules. Never forwarded to a seat.
+// (docs/protocol/administration.md §"Acting on a game"). The engine tells
+// every seat and spectator `GameClosed` with the reason, sends the rest of
+// the record as its last piece and then `GameEnded` with no winners, as it
+// does for a game that ended by its rules. Never forwarded to a seat.
 message CloseGame {
   string game_id = 1;
   // The admin's words, shown to the players.
@@ -858,13 +859,15 @@ message Envelope {
     // into the game's record and shown to nobody. An engine from before it
     // drops it; no client is ever sent one.
     SeatMind seat_mind = 34;
-    // Spectators (docs/protocol.md §"Spectators", protocol 26).
+    // Spectators (docs/protocol/watching.md §"Spectators
+    // (protocol 26)", protocol 26).
     SpectatorsChanged spectators_changed = 35;
     SpectatorFrame spectator_frame = 36;
     Spectators spectators = 37;
-    // An admin ends a running game (docs/protocol.md §"Acting on a game").
-    // Gateway → engine only. An engine from before it passes over it, and
-    // the gateway then ends the game itself after a short wait.
+    // An admin ends a running game (docs/protocol/administration.md
+    // §"Acting on a game"). Gateway → engine only. An engine from before
+    // it passes over it, and the gateway then ends the game itself after a
+    // short wait.
     CloseGame close_game = 38;
     // Engine → seat (inside a SeatFrame) and spectator: the game was ended
     // from outside its rules, and why. The last frame a seat is sent. A

@@ -33,9 +33,8 @@
 //! had it.** `baylee-view` has no field to leak through: a library is a
 //! count, another seat's hand is a count, a face-down permanent's `card` is
 //! `None` for anyone not entitled to look. That is the platform's own rule
-//! (`docs/protocol.md`, "hidden information is unrepresentable, not
-//! omitted"), and it is what makes a report of the *whole* `PlayerView`
-//! safe to attach without reading it first. Nothing has to be filtered out,
+//! (`docs/architecture.md` §"Hidden information and seats"), so the *whole*
+//! `PlayerView` is safe to attach without reading it first. Nothing has to be filtered out,
 //! because nothing was ever put in.
 //!
 //! **Other players' names are replaced where they enter.** A name is in one

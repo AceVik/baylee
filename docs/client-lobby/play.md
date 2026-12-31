@@ -8,11 +8,12 @@
 
 ## LAN party
 
-People on one network play together without an account (`docs/lan-party.md` is
-the contract; `crates/baylee-client/src/lobby/lan/` is the screen). It belongs
-to offline play and ends with it: the party is a field of `Offline`, and
-dropping it leaves or ends it. There is one party and, today, one table a host
-opens by themselves; a guest sees every table of the party they came to.
+People on one network play together without an account
+(`docs/play/lan-party.md` is the contract;
+`crates/baylee-client/src/lobby/lan/` is the screen). It belongs to offline
+play and ends with it: the party is a field of `Offline`, and dropping it
+leaves or ends it. There is one party and, today, one table a host opens by
+themselves; a guest sees every table of the party they came to.
 
 **The sheet** (`lan/draw.rs`) is the only new surface. The paper on Play's step
 opens it while offline (`home/lan.rs`), the account's menu does at every window
@@ -131,4 +132,4 @@ button asks at once. Confirming Leave gives up the seat to a house drafter;
 once the draft is over it only closes the table. A
 gateway restart ends every draft, and the page says that it is gone. See
 [draft lifetime and privacy](../privacy.md) and [commands and
-timeouts](../protocol.md#booster-drafts).
+timeouts](../protocol/rooms.md#booster-drafts).

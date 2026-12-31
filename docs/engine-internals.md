@@ -69,8 +69,9 @@ for the part of the engine that carries out a rule.
 | How to repeat a game | [Seeds, loops and recorded hashes](engine-internals/determinism.md) |
 | How to try a move privately | [Forking a simulation](engine-internals/simulation.md) |
 
-See also [mana notation](mana-notation.md), [the cost model](cost-model.md)
-and [constraints on answers](pending-constraints.md).
+See also [mana notation](engine/mana-notation.md), [the cost
+model](engine/cost-model.md) and [constraints on
+answers](engine/pending-constraints.md).
 
 ### Star
 
@@ -88,10 +89,11 @@ and [constraints on answers](pending-constraints.md).
 
 1. Check the [replay contract](engine-internals/determinism.md#the-replay-contract)
    and the [rules revision](protocol/rules-revision.md#rules-revision). For a card, follow
-   [the card procedure](cards.md#a-fix-that-changes-how-a-card-plays).
+   [the card procedure](cards/cards.md#a-fix-that-changes-how-a-card-plays).
 2. If a question changes, follow it through [the protocol](protocol.md)
    to the client and each computer player. Each must be able to answer it.
-3. Exercise the rule in a game. The [verification hooks](verification-hooks.md)
-   check properties that a single play cannot show.
+3. Exercise the rule in a game. The [verification
+   hooks](cards/verification-hooks.md) check properties that a single play
+   cannot show.
 
 For older training data, see [record conversion boundaries](history/2026-11-12-engine-records.md).

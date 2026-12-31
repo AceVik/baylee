@@ -8,7 +8,9 @@
 **In short.** Find the surface first. Each page starts with its behaviour
 and gives the rules behind it. For the other screens see
 [the lobby](../client-lobby.md), [controls](../keyboard-map.md) and
-[phones](../mobile.md).
+[phones](../mobile.md). See also [touch and controllers](input.md),
+[translations](translations.md), [MCP](client-mcp.md) and
+[frame measurements](perf-client.md).
 
 ## At a table
 

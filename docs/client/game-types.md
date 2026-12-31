@@ -27,8 +27,8 @@ Each nonempty opening hand gets a chance to act or pass. The automatic
 pass for empty priority windows is off at this table, so a pause cannot
 identify a hand with a response. Explicit passes and stops still work.
 
-In [Emperor](../emperor.md) each row has a crown between two shields. The
-seat bar marks legal defenders while you choose attackers. Seat hints
+In [Emperor](../play/emperor.md) each row has a crown between two shields.
+The seat bar marks legal defenders while you choose attackers. Seat hints
 explain wide or official range. Select a ready creature to find deployment,
 confirm the activation, then choose a teammate. Mouse, touch and controller
 use the same ability and target choices.

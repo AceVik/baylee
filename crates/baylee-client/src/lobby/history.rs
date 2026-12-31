@@ -1,4 +1,4 @@
-//! A deck's history (`.claude/ux-b6/windows-b6/DESIGN.md` §C.3): one sheet
+//! A deck's history (`docs/client/decks.md`): one sheet
 //! from both doors — a tile's ⋯ › History… on Decks and the builder's
 //! History — versions left with their time and what each save changed,
 //! the classified changes right (`baylee_core::deckdiff`, the classifier the

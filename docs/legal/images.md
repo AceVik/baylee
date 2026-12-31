@@ -100,9 +100,10 @@ card outside the pool is not. It answers a
 signed-in session only, as `/pool` does. A client keeps a copy for its
 own use, by version, as it keeps card text. A new field needs this look
 again before it is added (`crates/baylee-cardtext/src/poolfacts.rs`).
-The official ban lists (`GET /banlists`, `docs/banlists-and-formats.md`)
-say no more than this table does: the pool's cards a format bans or
-restricts, for the same signed-in sessions, and no card outside the pool.
+The official ban lists (`GET /banlists`,
+`docs/play/banlists-and-formats.md`) say no more than this table does:
+the pool's cards a format bans or restricts, for the same signed-in
+sessions, and no card outside the pool.
 
 **`GET /bans` is public, and says facts with their source**. The
 website and the client show a ban or a trial with its end date.
@@ -263,7 +264,7 @@ a card, each by the owner's decision:
   print either. Over the card no card of its row
   reaches it, and it stays upright when its card taps; beside the card
   the gap after a merged card is held whole. A row too tight for that
-  and a legible fan (at least a third of each card showing) scrolls
+  and a [legible fan](../client/rows.md#a-row-that-does-not-fit-scrolls) scrolls
   sideways instead, in all three rows: it shows a run of whole cards,
   draws nothing of the rest, and has a scrollbar saying there is more
   (`cardplate::nothing_of_the_badge_reaches_past_the_printed_border`,
@@ -311,8 +312,8 @@ exception the owner accepted) and light that passes over the whole card
 and leaves nothing behind — the table's lamp pool, the one-second arrival
 sweep and the zone-change doors.
 `cardmat::nothing_but_the_finish_is_drawn_on_the_print` holds both
-card shaders to that; `docs/client.md` §"The print fills the card" has
-the rest.
+card shaders to that; `docs/client/card.md` §"The print fills the card"
+has the rest.
 
 ### Temporary changes of state
 

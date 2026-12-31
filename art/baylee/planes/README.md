@@ -13,7 +13,7 @@ Under [Higgsfield's terms](https://higgsfield.ai/terms-of-use-agreement)
 §4.4 the provider claims no ownership of inputs or outputs. No exclusive
 rights are claimed here. Keep the outputs and data derived from them out
 of AI training (§5.2(iv)). The provider gives no guarantee of originality
-(§13.2). See [the review of the vista loops](../../../docs/legal.md#vista-loops-from-higgsfield--4-december-2026).
+(§13.2). See [the review of the vista loops](../../../docs/history/2026-12-legal.md#vista-loops-from-higgsfield--4-december-2026).
 
 ## From the originals to the public files
 

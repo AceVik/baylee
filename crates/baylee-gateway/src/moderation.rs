@@ -1,6 +1,6 @@
 //! Acting on an account or a game from the admin console (beta.8,
-//! `docs/protocol.md` §"Acting on an account" and §"Acting on a game"), and
-//! the doors those acts close on the public side.
+//! `docs/protocol/administration.md` §"Acting on an account" and §"Acting
+//! on a game"), and the doors those acts close on the public side.
 //!
 //! - **A ban** (`PUT …/ban`, lifted with `DELETE …/ban`): a reason and an
 //!   end, or none for good. An account's sessions are signed out and its

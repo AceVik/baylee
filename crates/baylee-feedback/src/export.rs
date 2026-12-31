@@ -1,7 +1,7 @@
 //! `baylee-feedback export-reports`: the open reports, their notes and their
 //! triage history as JSON Lines, for the one-time copy into Baylee Central
-//! (`docs/feedback.md` §"The one-time copy to Central", baylee-central
-//! `central-service --import-reports-stdin`).
+//! (`docs/feedback/gateway.md` §"The one-time copy to Central",
+//! baylee-central `central-service --import-reports-stdin`).
 //!
 //! One report a line, oldest first, read one at a time so a record of
 //! 64 MiB is held once, its gzip as hex (Central reads that without a

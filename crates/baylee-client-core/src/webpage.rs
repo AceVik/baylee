@@ -1,5 +1,6 @@
 //! The browser client's page: what its address may say, and the half of the
-//! sign-in that is worked out here (`docs/proposals/browser-sign-in.md`).
+//! sign-in that is worked out here
+//! (`docs/history/2026-12-30-proposals/browser-sign-in.md`).
 //!
 //! The page is served by a gateway at its own `/play/` and plays there. An
 //! address is something a stranger can hand a player, so on a served page

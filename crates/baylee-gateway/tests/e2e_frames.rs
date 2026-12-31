@@ -1,6 +1,7 @@
 //! Every frame of a player's socket counts, whatever it is a piece of
-//! (`docs/protocol.md` §"A teammate's hand"): its bytes are read at a pace, and
-//! too many frames close it. The seat's own frame count is `e2e_seat_rate`.
+//! (`docs/protocol/watching.md` §"A teammate's hand (view version 34)"): its
+//! bytes are read at a pace, and too many frames close it. The seat's own frame
+//! count is `e2e_seat_rate`.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

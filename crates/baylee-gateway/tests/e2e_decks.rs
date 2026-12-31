@@ -236,8 +236,9 @@ fn the_gateway_refuses_exactly_what_the_builder_calls_blocking() {
     }
 
     // How many copies is the format's question, and a save is never refused
-    // for it (`docs/banlists-and-formats.md`): a deck is stored and told, and
-    // `formats::validate` counts per card over every row and printing.
+    // for it (`docs/play/banlists-and-formats.md`): a deck is stored and
+    // told, and `formats::validate` counts per card over every row and
+    // printing.
     for body in [
         r#"{"name":"Mono-forest","cards":["40 Forest"],"sideboard":[],"commander":null}"#,
         r#"{"name":"Split","cards":["2 Baleful Strix","2 Baleful Strix *F*"],"sideboard":[],"commander":null}"#,
@@ -972,10 +973,10 @@ fn the_house_decks_belong_to_nobody_and_anybody_may_take_a_copy() {
     );
 }
 
-/// A precon the build stopped playing is withdrawn (`docs/precons.md`): the
-/// listing no longer offers it and a copy of it is refused, while the deck
-/// itself stays readable for the copies already taken of it. One that is
-/// offered is taken like a house deck.
+/// A precon the build stopped playing is withdrawn
+/// (`docs/play/precons.md`): the listing no longer offers it and a copy of
+/// it is refused, while the deck itself stays readable for the copies
+/// already taken of it. One that is offered is taken like a house deck.
 #[test]
 fn a_withdrawn_precon_is_not_offered_and_not_copied() {
     let gateway = spawn_gateway("withdrawn");

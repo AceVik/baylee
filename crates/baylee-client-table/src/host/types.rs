@@ -88,8 +88,9 @@ pub trait DuelHost: Send + Sync + 'static {
     /// The seat this client plays.
     fn seat(&self) -> PlayerId;
 
-    /// Whether this client only watches (`docs/protocol.md`
-    /// §"Spectators"): it holds no chair and answers nothing.
+    /// Whether this client only watches (`docs/protocol/watching.md`
+    /// §"Spectators (protocol 26)"): it holds no chair and answers
+    /// nothing.
     fn watching(&self) -> bool {
         false
     }

@@ -1,5 +1,5 @@
-//! Ban lists (`docs/banlists-and-formats.md`): the official ones, kept in
-//! step with the card feed, and a player's own.
+//! Ban lists (`docs/play/banlists-and-formats.md`): the official ones,
+//! kept in step with the card feed, and a player's own.
 //!
 //! Hand-written statements, as in [`crate::card_blocks`]; every question that
 //! could reach another account's list is asked with the account in it, so a

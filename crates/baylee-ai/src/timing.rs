@@ -5,7 +5,8 @@
 //! creature ranked first, a Plummet in its own draw step. And `steady`
 //! kept two mana up for that Titanic Growth instead of casting a creature,
 //! only to throw the card away in the next upkeep: the ablation without the
-//! hold-up beat the level with it (`docs/proposals/house-ai-strength.md`).
+//! hold-up beat the level with it
+//! (`docs/history/2026-12-30-proposals/house-ai-strength.md`).
 //!
 //! A level that manages its open mana ([`HoldUp`] other than `None`, which
 //! the profile already describes as "how carefully an AI manages open mana

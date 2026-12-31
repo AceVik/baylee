@@ -1,6 +1,7 @@
-//! The browser client's sign-in (`docs/proposals/browser-sign-in.md`), from the
-//! code baylee.app sent the page back with to the session and its end. Against
-//! a stub Central on loopback; the browser is the few lines at the top.
+//! The browser client's sign-in
+//! (`docs/history/2026-12-30-proposals/browser-sign-in.md`), from the code
+//! baylee.app sent the page back with to the session and its end. Against a
+//! stub Central on loopback; the browser is the few lines at the top.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

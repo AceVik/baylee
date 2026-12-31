@@ -48,7 +48,7 @@ can send its password to Central over an encrypted connection.
 The **signed pass** identifies the account to that gateway. It can include
 a display name, tag and which gateway terms you accepted. The gateway checks
 the signature, intended destination, purpose, time limits and revocation.
-The pass gives it no key to your [private chat archive](../central-chat-sync.md).
+The pass gives it no key to your [private chat archive](../accounts/central-chat-sync.md).
 
 The gateway session is for ordinary requests. To open a live connection,
 the client trades its session for a short-lived **ticket**. A lobby ticket
@@ -65,8 +65,8 @@ opens the lobby once. A seat ticket belongs to one seat of one game.
   browser signs in to Central and opens the account key locally.
 
 [Account reference](../central-login.md) ·
-[Local storage](../native-credential-store.md) ·
-[Transport](../native-transport-security.md)
+[Local storage](../accounts/native-credential-store.md) ·
+[Transport](../accounts/native-transport-security.md)
 
 <details>
 <summary>Where each statement is checked</summary>

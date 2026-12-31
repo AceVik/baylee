@@ -372,7 +372,7 @@ impl Lobby {
     }
 
     /// Sends a report straight to the official gateway, as a client signed
-    /// in nowhere does (`POST /client/reports`, `docs/feedback.md`
+    /// in nowhere does (`POST /client/reports`, `docs/feedback/service.md`
     /// §"Straight from a client"): no session, `body` sealed already. The
     /// status and, where it says them, the report's id or why not.
     ///

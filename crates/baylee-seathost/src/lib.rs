@@ -1,6 +1,6 @@
 //! A seat agent (`baylee-seathost`): hosted language-model profiles on the
 //! operator's machine, one `baylee-seat` bridge per hosted chair
-//! (`docs/llm-seat.md` §"A hosted seat", `docs/protocol.md` §"Hosted
+//! (`docs/llm-seat.md` §"A hosted seat", `docs/protocol/seats.md` §"Hosted
 //! language-model seats").
 //!
 //! It dials the gateway's `/seathost/ws` as an engine agent dials

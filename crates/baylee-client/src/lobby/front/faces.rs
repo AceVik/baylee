@@ -1131,7 +1131,7 @@ pub(super) fn sign_in(
             )
         });
     // Central's sign-in has no sign-up of its own yet: an account is made on
-    // the website (baylee-central `docs/web-accounts.md`).
+    // the website (baylee-central `central:docs/accounts/web-accounts.md`).
     let register = is_central_login_face(state).then(|| {
         super::door::register_cta(
             commands,

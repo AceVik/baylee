@@ -18,10 +18,10 @@ use crate::palette;
 /// reason the stack sentence draws marks and not discs — and the only serif
 /// whose hairlines survived this client's 12 px 1× raster.
 ///
-/// This replaces Inter in every role, so it **overrides `docs/proposals/design.md`
-/// §1.2**, which says three cuts are shipped, there is no fourth, and Inter
-/// carries all of them. Both families are OFL 1.1 with no Reserved Font
-/// Name; see `NOTICE` and `assets/fonts/licenses/`.
+/// This replaces Inter in every role, so it **overrides
+/// `docs/history/2026-12-30-proposals/design.md` §1.2**, which says three cuts are
+/// shipped, there is no fourth, and Inter carries all of them. Both families are
+/// OFL 1.1 with no Reserved Font Name; see `NOTICE` and `assets/fonts/licenses/`.
 #[derive(Resource, Clone)]
 // A test's fonts are default handles: nothing it asserts is a glyph's shape.
 // Unconditional since the type left the renderer: the renderer's tests build

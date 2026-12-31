@@ -1,4 +1,4 @@
-# The documentation check (docs/dev-tools.md), run as `cargo tools docs`.
+# The documentation check (docs/dev/tools.md), run as `cargo tools docs`.
 #
 # A workspace of its own, outside the main one: the crate that does the work is
 # Baylee Central's, under that repository's licence (central:LICENSE.md §2.3, to

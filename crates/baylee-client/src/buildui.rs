@@ -1,6 +1,5 @@
-//! The deck builder screen (the shell design, `.claude/ux-b6/DESIGN-v5.md`
-//! §7): the pool on the left, the deck on the right, one save state in the
-//! header.
+//! The deck builder screen (`docs/client/editor.md`). The pool is on the
+//! left, the deck on the right, with one save state in the header.
 //!
 //! Split out of `lobby.rs` for the same reason as `settingsui.rs` — it is a
 //! screen, not a lobby. Everything that *decides* is in
@@ -71,11 +70,11 @@ pub(crate) use rows::PoolRowAt;
 
 // ------------------------------------------------------------------ state
 
-/// The focus table every builder control names (`KEYBOARD.md` §1.3, the
+/// The focus table every builder control names (`docs/client/shell.md`, the
 /// builder's row): the header, the pool's toolbar and list, the deck side.
 pub(crate) const BUILDER: &str = "builder";
 
-/// The builder's Tab order (`KEYBOARD.md` §1.3).
+/// The builder's Tab order (`docs/client/shell.md`).
 pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
     name: BUILDER,
     stops: &[
@@ -268,7 +267,7 @@ pub(crate) enum SaveState {
 
 /// Where the keyboard is in the builder: typing into one of the deck
 /// builder's boxes, on a row of a list, or on a control the Tab walk
-/// reached (`KEYBOARD.md` §7.7).
+/// reached (`docs/client/editor.md`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum Nav {
     /// Typing into `DeckBuilder::focus()`'s box.
@@ -392,8 +391,7 @@ pub(crate) fn tower_sell_signature(state: &LobbyState) -> (u64, bool, u32) {
 
 impl BuildUi {
     /// The view of a builder just opened: the pool, the main deck, the caret
-    /// in the search (`KEYBOARD.md` W4: "builder with an empty deck, focus in
-    /// pool search").
+    /// in the search (`docs/client/editor.md`).
     #[must_use]
     pub(crate) fn opened() -> Self {
         Self::default()

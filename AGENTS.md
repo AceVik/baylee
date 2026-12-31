@@ -38,7 +38,7 @@ unofficial, non-commercial fan project.
   to commit and push current WIP state on an agent branch (`agy/*`, `codex/*`,
   `claude/*`) for handoff, commit and push immediately without blocking on the
   full gates. A change lands after the local gates, not after CI
-  (`docs/dev/commands.md`, `docs/releasing.md` §"CI").
+  (`docs/dev/commands.md`, `docs/releasing/ci.md` §"CI").
 - **Work does not lie around (owner, 19.11.2026; all agents).** After each
   finished piece, at least once a day, and before a session ends or its quota
   runs low: commit, rebase onto `origin/main` and push the branch, half-done
@@ -58,7 +58,7 @@ unofficial, non-commercial fan project.
   engine hash included; a new variant of a hashed enum goes at the end.
   Every such old-behaviour branch is marked `COMPAT(rules_revision N)` or
   `COMPAT(<switch>)` (owner, 08.12.2026) so all of them can be found and
-  removed together (`docs/protocol.md` §"Rules revision", `docs/cards.md`
+  removed together (`docs/protocol/rules-revision.md` §"Rules revision", `docs/cards/cards.md`
   §"A fix that changes how a card plays", `docs/engine-internals.md`).
 - **One client on every platform (owner, 22.12.2026).** Desktop, browser and
   Android run the same code: a new feature takes the same path on all of them,
@@ -69,8 +69,8 @@ unofficial, non-commercial fan project.
   `// PLATFORM-TODO(browser): <what is missing and what would unite it>`.
   `cargo tools platform` counts these places and a test lets the number only
   sink (`docs/client.md` §"One client on every platform").
-- **Hidden information is unrepresentable** in a view, and the gateway runs
-  no rules (`docs/architecture.md`, `docs/protocol.md`).
+- **Hidden information is unrepresentable** in a view.
+  No game runs in the gateway, and it decodes no seat's frames (`docs/architecture.md`, `docs/protocol.md`).
 - **Security beats speed.** The protocol, the gateway and, through forwarding,
   the engine server face the internet: no vulnerability of medium severity or
   worse may exist there, and remote code execution least of all. In the client
@@ -93,13 +93,13 @@ unofficial, non-commercial fan project.
   compiles against it), and every seat reads and answers it. A change that
   leaves one of them guessing is not done.
 - **Never run full `codegen` without the corpus**: it rewrites every
-  machine-owned card as a stub (`docs/cards.md`).
+  machine-owned card as a stub (`docs/cards/cards.md`).
 - **Card work** goes in release order, fixes the reader before a card, plays
   every card in its own test, and marks a batch `Card-Author:` /
-  `Review: pending` for a review by another model (`docs/card-agent-brief.md`,
-  `docs/cards.md`).
+  `Review: pending` for a review by another model (`docs/cards/card-agent-brief.md`,
+  `docs/cards/cards.md`).
 - **Secrets** never go into a file, an argument, a URL or a log; API keys
-  come from the owner (`docs/dev/environment.md`, `docs/llm-seat.md`).
+  come from the owner (`docs/dev/environment.md`, `docs/llm-seat/settings.md`).
 - **Media updates** follow [the media runbook](docs/dev/media.md). Once the
   client trusts the media key, compatible sleeves, playmats and online
   login/lobby loops ship through a signed catalog revision without an app
@@ -132,41 +132,62 @@ unofficial, non-commercial fan project.
 
 ## Where things are
 
+[Documentation](docs/README.md) · [Baylee in pictures](docs/overview/README.md) · [Dictionary](docs/dictionary.md) · [Player and operator guides](docs/README.md#for-players) · [Deutsch](docs/README.de.md)
+
+### Working here
+
+| Task | Read |
+| --- | --- |
+| Build, run the stack, test, gate or land | [First hour](docs/dev/first-hour.md), [commands](docs/dev/commands.md), [conventions](docs/dev/conventions.md) |
+| Configure a process or PostgreSQL | [Environment by process](docs/dev/environment.md), [database and catalog](docs/dev/database.md) |
+| Use `cargo tools` or monitor a workstation | [Development tools](docs/dev/tools.md), [Baylee Pulse](docs/dev/workstation-monitor.md) |
+| Reproduce a fault or measure a change | [Open faults](docs/dev/observed-faults.md), [engine and servers](docs/dev/perf-baseline.md), [client](docs/client/perf-client.md) |
+| Write or move a page | [Style](docs/dev/style.md), [check and fix references](docs/dev/tools.md#documentation), [moves](docs/moved.toml) |
+| Find a plan, measurement or handover | [Proposals](docs/proposals/README.md), [history](docs/history/) |
+
+### Rules, cards and computer players
+
 | Subject | Read |
 | --- | --- |
-| The front door for people, Baylee in pictures, how a page is written | `docs/README.md`, `docs/overview/`, `docs/dev/style.md` |
-| Commands: build, test, gate, land, xtask, run | `docs/dev/commands.md` |
-| Every environment variable, by process | `docs/dev/environment.md` |
-| PostgreSQL, the gateway's store, the card catalog | `docs/dev/database.md` |
-| How code is written and committed here | `docs/dev/conventions.md` |
-| Guides for players and for gateway operators, English and German: installing, playing, language models, a gateway of your own (the README links them) | `docs/guide/` |
-| Development and release tools (`cargo dev`, `cargo tools`) | `docs/dev-tools.md` |
-| Local PC/GPU monitoring dashboard (Baylee Pulse) | `docs/workstation-monitor.md` |
-| Crates, engine, hidden information and seats, the gateway | `docs/architecture.md` |
-| Adventure, realm, zone workers, world content and troubleshooting | `docs/adventure.md` |
-| Words that mean one thing here | `docs/dictionary.md` |
-| The engine's internals (normative) | `docs/engine-internals.md`, `docs/mana-notation.md`, `docs/pending-constraints.md`, `docs/cost-model.md` |
-| Verification hooks, performance baselines | `docs/verification-hooks.md`, `docs/perf-baseline.md`, `docs/perf-client.md` |
-| Live faults and the mechanics still to build | `docs/observed-faults.md`, `docs/mechanics-roadmap.md` |
-| Cards: codegen, layout, ownership, writing one | `docs/cards.md`, `docs/card-agent-brief.md`, `docs/card-dsl.md`, `docs/card-identity.md` |
-| Card batches: progress, held back, learnings | `docs/set-progress.md`, `docs/generated-held-back.md`, `docs/llm-learnings.md` |
-| Decks, precons, formats | `docs/deck-format.md`, `docs/precons.md`, `docs/banlists-and-formats.md` |
-| Global ranked duels, standings, Elo simulations and artwork | `docs/protocol.md` §"Gateway-hosted ranked duels", `docs/client-lobby.md` §"Ranked play", `tools/league-lab/README.md`, `art/baylee/ranks/README.md` |
-| Daily/Weekly packages, certification and calendar stock | `docs/challenges.md` |
-| The house AI, the trained AI, language-model seats | `docs/house-ai.md`, `docs/trained-ai.md`, `docs/ai-coverage-todo.md`, `docs/llm-seat.md`, `docs/llm-protocol.md` |
-| Training operations, current run pointers, research findings and agent takeover | `docs/training-runbook.md` |
-| The wire protocol and every server route (normative) | `docs/protocol.md` |
-| The same routes and sockets as OpenAPI and AsyncAPI, generated (`cargo dev api`, `cargo dev api serve`) | `docs/api/`, `docs/dev/commands.md` |
-| Bug reports, the feedback service and its UI | `docs/feedback.md`, `web/feedback/README.md` |
-| Baylee Central: sign-in, chat sync, credentials | `docs/central-login.md`, `docs/central-chat-sync.md`, `docs/native-credential-store.md`, `docs/native-transport-security.md`, `docs/password-vault.md` |
-| What is kept about people, and for how long | `docs/privacy.md` |
-| Licences, assets, the Fan Content Policy, Scryfall | `docs/legal.md`, `NOTICE`, `docs/gateway-legal/` |
-| The client (normative) and its standing rules | `docs/client.md`, `crates/baylee-client/CLAUDE.md`, `crates/baylee-client-table/CLAUDE.md` |
-| The client's end-to-end tests (`cargo dev e2e`) | `docs/dev/e2e.md` |
-| The interface's words, translations (Fluent files) | `crates/baylee-client-core/locales/`, `docs/client.md` §"The interface's own words" |
-| The client's lobby, keys, mobile | `docs/client-lobby.md`, `docs/keyboard-map.md`, `docs/mobile.md` |
-| Touch, mouse and controller: what is in hand, prompts, a button's meaning | `docs/input.md` |
-| Releases, CI, deploys | `docs/releasing.md`, `docs/deploy-hooks.md` |
-| Signed media, Central cosmetics, login and lobby movies, offline stills; pictures for publication (showcase decks, no Universes Beyond) | [docs/dev/media.md](docs/dev/media.md) |
-| Designs not built yet | `docs/proposals/` |
-| Dated reports, handovers, measurements | `docs/history/` |
+| Crates, hosts, seats and hidden information | [Architecture](docs/architecture.md), [what a seat receives](docs/overview/hidden-information.md) |
+| How the engine runs a game | [Normative engine reference](docs/engine-internals.md), [rules by subject](docs/engine-internals/README.md), [missing mechanics](docs/engine/mechanics-roadmap.md) |
+| Mana, costs and legal answers | [Notation](docs/engine/mana-notation.md), [cost model](docs/engine/cost-model.md), [pending choices](docs/engine/pending-constraints.md) |
+| Replaying an older game | [Rules revision](docs/protocol/rules-revision.md), [determinism](docs/engine-internals/determinism.md), [records](docs/protocol/records.md) |
+| Writing and reviewing a card | [Batch brief](docs/cards/card-agent-brief.md), [codegen and layout](docs/cards/cards.md), [card language](docs/card-dsl.md), [identity and ownership](docs/cards/card-identity.md) |
+| Card tests, coverage and exclusions | [Verification hooks](docs/cards/verification-hooks.md), [set progress](docs/cards/set-progress.md), [held back](docs/cards/generated-held-back.md), [review notes](docs/cards/learnings.md) |
+| House decisions and tests for new mechanics | [House AI](docs/house-ai.md), [coverage checklist](docs/ai/ai-coverage-todo.md) |
+| Training, evaluation and handover | [Trained AI](docs/trained-ai.md), [training runbook](docs/training-runbook.md) |
+| Language-model seats and agents | [Profiles and keys](docs/llm-seat.md), [messages](docs/protocol/llm-protocol.md), [client MCP](docs/client/client-mcp.md) |
+
+### Client and controls
+
+| Subject | Read |
+| --- | --- |
+| Client behaviour and standing rules | [Normative client reference](docs/client.md), [by subject](docs/client/README.md), [client rules](crates/baylee-client/CLAUDE.md), [table rules](crates/baylee-client-table/CLAUDE.md) |
+| Sign-in screen, lobby, rooms and deck builder | [Lobby](docs/client-lobby.md), [rooms](docs/client/room.md), [decks](docs/client/decks.md), [editing](docs/client/editor.md) |
+| Touch, mouse, keys, controllers and phones | [Input](docs/client/input.md), [keyboard map](docs/keyboard-map.md), [mobile](docs/mobile.md) |
+| Interface words and translations | [Message rules](docs/client/words.md), [translation guide](docs/client/translations.md), [Fluent files](crates/baylee-client-core/locales/) |
+| Testing what a player sees and presses | [End-to-end tests](docs/dev/e2e.md), [fixtures](docs/client/fixtures.md) |
+| Sleeves, mats, login and lobby movies, offline stills and publication images | [Signed media and showcase rules](docs/dev/media.md) |
+
+### Ways to play
+
+| Subject | Read |
+| --- | --- |
+| Decks, precons, formats and bans | [Deck files](docs/play/deck-format.md), [precons](docs/play/precons.md), [formats and ban lists](docs/play/banlists-and-formats.md) |
+| Ranked duels, standings, Elo and artwork | [Hosting and results](docs/protocol/ranked.md), [ranked lobby](docs/client-lobby/ranked.md), [simulations](tools/league-lab/README.md), [ranks](art/baylee/ranks/README.md) |
+| Daily and weekly tasks, certification and Tower | [Challenges](docs/play/challenges.md), [Tower](docs/play/tower.md), [Tower operations](docs/play/tower-operations.md) |
+| Multiplayer rules and local games | [Emperor](docs/play/emperor.md), [Planechase](docs/play/planechase.md), [LAN party](docs/play/lan-party.md) |
+| Adventure, realm, zone workers and content | [World and troubleshooting](docs/play/adventure.md), [stories and dialogue](docs/play/adventure-stories.md) |
+
+### Services, accounts and releases
+
+| Subject | Read |
+| --- | --- |
+| Wire protocol and server routes | [Normative protocol](docs/protocol.md), [by task](docs/protocol/README.md), [OpenAPI and AsyncAPI](docs/api/), [`cargo dev api`](docs/dev/commands.md) |
+| Account sign-in, device access and chat | [Central login](docs/central-login.md), [device sign-in](docs/accounts/device-sign-in.md), [chat sync](docs/accounts/central-chat-sync.md) |
+| Credentials, connections and local storage | [Credential store](docs/accounts/native-credential-store.md), [transport security](docs/accounts/native-transport-security.md), [password vault](docs/accounts/password-vault.md) |
+| Bug reports and moderation | [Feedback service](docs/feedback.md), [web interface](web/feedback/README.md) |
+| Privacy, retention and security reports | [Privacy](docs/privacy.md), [report a vulnerability](SECURITY.md) |
+| Licences, assets, Fan Content Policy, Scryfall and terms | [Legal guardrails](docs/legal.md), [notices](NOTICE), [gateway texts](docs/gateway-legal/), [client terms](docs/terms-placeholder.md) |
+| Release, CI and deploy | [Release procedure](docs/releasing.md), [CI](docs/releasing/ci.md), [deploying](docs/releasing/deploy.md), [deploy hooks](docs/release/deploy-hooks.md) |

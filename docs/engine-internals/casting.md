@@ -130,7 +130,7 @@ are cleared there (CR 400.7). Off the battlefield a Room is still its left
 face: the combined characteristics of CR 709.4, which the next paragraph
 gives every other split card, are not modelled for a Room, whose pinned
 house games (Walk-In Closet in Weltenbaum) would move with its mana value
-in hand (`docs/observed-faults.md` entry 80). With both doors open the
+in hand (`docs/dev/observed-faults.md` entry 80). With both doors open the
 list's printed face is the left one, so an ability of the right half has no
 stack-text line in that state
 (Forgotten Cellar's trigger after an unlock from the Closet shows its card,

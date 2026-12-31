@@ -1,4 +1,4 @@
-//! `baylee-deploy` with deploy hooks (`docs/deploy-hooks.md`):
+//! `baylee-deploy` with deploy hooks (`docs/release/deploy-hooks.md`):
 //! when the dispatcher is called for which phase, what has and has not
 //! changed on the server by then, and what a hook's "not ready" or failure
 //! leaves behind, run after run, as the timer would.

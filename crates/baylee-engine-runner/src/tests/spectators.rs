@@ -1,7 +1,8 @@
 use super::administrators::Administrator;
 use super::*;
 
-// ---- spectators (`docs/protocol.md` §"Spectators")
+// ---- spectators (`docs/protocol/watching.md` §"Spectators
+// (protocol 26)")
 
 fn spectators(runner: &mut EngineRunner, count: u32, joined: bool) -> Vec<Envelope> {
     audience(runner, count, 0, joined)

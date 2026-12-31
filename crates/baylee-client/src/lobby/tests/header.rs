@@ -1227,7 +1227,7 @@ fn the_ways_to_the_packs_are_followed_by_enter_alone() {
     assert!(state.draft.opened_page());
 }
 
-/// `KEYBOARD.md` W2 steps 3-6: in the Create-table sheet the arrows choose
+/// `docs/client-lobby/create.md`: in the Create-table sheet the arrows choose
 /// along a radio group (players, template), and Enter on a choice is
 /// Open table.
 #[test]

@@ -1,4 +1,4 @@
-//! The shell keymap over the lobby (`KEYBOARD.md` §2, §7.1): a key typed
+//! The shell keymap over the lobby (`docs/keyboard-map/defaults.md`): a key typed
 //! into the lobby's own fields fires nothing, the command chords pass them,
 //! and `1 2 3` move between the screens where no field types.
 
@@ -126,7 +126,7 @@ fn the_overlay_holds_the_lobbys_keys() {
 }
 
 /// With no field typing on Play, `/` puts the caret in the search box and
-/// is not typed there (`KEYBOARD.md` §1.7: the key that opened something is
+/// is not typed there (`docs/client/shell.md`: the key that opened something is
 /// not typed into it); the next key is.
 #[test]
 fn slash_moves_into_the_search_without_typing_itself() {

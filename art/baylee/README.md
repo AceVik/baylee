@@ -20,7 +20,7 @@ layers. Both new logos include sleeping Baylee. No external game art was used.
 | `zones/head-*.webp` | The six pictures behind the head of the zone dialog, [record](zones/README.md) |
 | `../../baylee-client-table/src/vista/stills/*.phone.webp` | The same two pictures at 1920 × 1080 for phones, whose film is 1280 × 720: `cwebp -q 90 -m 6 -sharp_yuv -metadata none -resize 1920 1080` of the two PNGs. Compiled into the library in their place; `a_phones_stills_are_the_desktops_pictures` compares them |
 | `scenes/lobby/*.webp` | The lobby's painted home: the tavern still carried on by a round table, [record](lobby/README.md) |
-| `art/baylee/loops/world-source.mp4`, `tavern-source.mp4` | The untouched AI-generated clips (18.11.2026; `docs/legal.md` §"New 4K vista loops"), both 3840 × 2160 at 24 fps, H.264, about 10 s, made with the owner's Artlist AI toolkit account from the owner's two paintings (`login_img.jpeg`, `lobby_img.jpeg`), which were first enlarged to 4K there with an image model (shown as "Nano Banana Pro"): the gate got glowing runes and wind-borne leaves; the tavern's playing cards got frames and backs of their own, so none shows a Wizards card frame or a real card. `world-source.mp4` (image-to-video, shown as "Omni 1.2", start frame only; SHA-256 `f6a79755…ab1ef0`) is tagged SMPTE 170M but its samples are BT.709. `tavern-source.mp4` (shown as "Kling 3.0", the painting as both start and end frame; SHA-256 `3a610f14…7228a7`) is untagged and BT.601, limited range. Not packaged |
+| `art/baylee/loops/world-source.mp4`, `tavern-source.mp4` | The untouched AI-generated clips (18.11.2026; `docs/history/2026-11-legal.md` §"New 4K vista loops · 18 November 2026"), both 3840 × 2160 at 24 fps, H.264, about 10 s, made with the owner's Artlist AI toolkit account from the owner's two paintings (`login_img.jpeg`, `lobby_img.jpeg`), which were first enlarged to 4K there with an image model (shown as "Nano Banana Pro"): the gate got glowing runes and wind-borne leaves; the tavern's playing cards got frames and backs of their own, so none shows a Wizards card frame or a real card. `world-source.mp4` (image-to-video, shown as "Omni 1.2", start frame only; SHA-256 `f6a79755…ab1ef0`) is tagged SMPTE 170M but its samples are BT.709. `tavern-source.mp4` (shown as "Kling 3.0", the painting as both start and end frame; SHA-256 `3a610f14…7228a7`) is untagged and BT.601, limited range. Not packaged |
 | `art/baylee/loops/world-loop.mp4`, `tavern-loop.mp4` (the masters) | Seamless loops at `60/1` fps, BT.709 `tv`, no audio, made from the sources with `ffmpeg 9.0.2` and Topaz Video AI's `tvai_fi` (`apo-8`). **World** (`510` frames / `8.50 s`): source frames `36..=239` (`204` frames, read as BT.709) closed by a smoothstep cross-fade of the last `36` frames into frames `0..=35` (`blend=all_expr='A*(1-w)+B*w'`, `w = (N/36)^2*(3-2*N/36)`), so the wrap is one frame step like any other; padded with `4` frames of itself at either end, converted to RGB48 by the system `ffmpeg` (`scale=…:flags=accurate_rnd+full_chroma_int+bicubic`; Topaz's own conversion shifts colour), interpolated `tvai_fi=model=apo-8:slowmo=1:rdt=-0.01:fps=60`, trimmed to frames `10..520`, converted back to BT.709 `tv`; the committed master is `libx264 -preset slow -crf 17` of that. **Tavern** (`750` frames / `12.50 s`): source frames `1..=240` (frame `0` repeats frame `1`; the clip ends on its start pose), padded with `8` frames at either end, read as BT.601, slowed by a fifth and interpolated in one pass (`tvai_fi=model=apo-8:slowmo=1.25:rdt=-0.01:fps=60`), trimmed to frames `25..775`, sharpened `unsharp=5:5:0.6:5:5:0` towards the painting (`36.2 dB` → `41.9 dB` against the still), `libx264 -preset slow -crf 14`. Not packaged |
 | `crates/baylee-client-table/src/vista/loops/world.avif`, `tavern.avif` | The current login and lobby loops. Both are 3840 × 2160, exact 60 fps (`480` frames / `8.00 s` each), opaque, 8-bit limited-range BT.709. |
 | `world.mp4`, `tavern.mp4`, `world-mobile.mp4`, `tavern-mobile.mp4` beside their AVIFs | Optional HEVC renditions of the same scenes for native hardware playback. [Encoding recipe and measurements](loops/HEVC.md). |
@@ -59,21 +59,20 @@ Reworked from owner-approved 4K keyframes generated via Higgsfield and native
 `lobby_kling4_4k.mp4`, plus Kling 4.0 return bridge for the portal wrap). The
 keyframes are image-model edits on Higgsfield (shown as "GPT Image 2.6" and
 "Seedream 5.5") that keep the composition of the earlier stills, which came
-from the owner's two paintings; see `docs/legal.md` §"Vista loops from
-Higgsfield". The untouched Kling 4.0 downloads are not committed (like the
-30 November sources): `login_kling4_4k.mp4` (Higgsfield job
-`2ea20f74-2a94-4af4-8576-f0818ef1359e`, SHA-256
+from the owner's two paintings; see `docs/history/2026-12-legal.md` §"Vista
+loops from Higgsfield · 4 December 2026". The untouched Kling 4.0 downloads are
+not committed (like the 30 November sources): `login_kling4_4k.mp4` (Higgsfield
+job `2ea20f74-2a94-4af4-8576-f0818ef1359e`, SHA-256
 `318d7866149c6f83c931dfbe6e0cf84f8130a63a8a9cb850e399ac18432929bd`) and
 `lobby_kling4_4k.mp4` (job `57dc4fbb-ad53-41d8-9210-355601cddf29`, SHA-256
-`d531092827abceca70f51a02598232c955f2f0e84c393692d3f1201843bd24da`). Both
-24 fps cyclic masters (`192` frames, portal wrap bridged via three Topaz
-`apo-8` optical-flow frames) are interpolated to exact `480` frames @ `60/1` fps
+`d531092827abceca70f51a02598232c955f2f0e84c393692d3f1201843bd24da`). Both 24 fps
+cyclic masters (`192` frames, portal wrap bridged via three Topaz `apo-8`
+optical-flow frames) are interpolated to exact `480` frames @ `60/1` fps
 (`8.00 s`) with 8-frame cyclic wrap padding via Topaz Video AI
 (`tvai_fi=model=apo-8:slowmo=1:rdt=-0.01:fps=60`) and encoded without audio
 using SVT-AV1 4.3.0 (`-preset 4 -g 600 -loop 0`, `crf 21` / `17.67 MiB` for
 `world.avif` and `crf 16` / `16.19 MiB` for `tavern.avif`;
-`pred-struct=1:hierarchical-levels=0:tile-rows=1:tile-columns=2:aq-mode=2:sharpness=2:enable-tf=0:enable-restoration=0:enable-cdef=1:film-grain=0:film-grain-denoise=0:use-fixed-qindex-offsets=1:key-frame-qindex-offset=0:lp=6`).
-`scenes/baylees-world.png` and `scenes/tavern-lobby.png` are Frame-0 RGB24
+`pred-struct=1:hierarchical-levels=0:tile-rows=1:tile-columns=2:aq-mode=2:sharpness=2:enable-tf=0:enable-restoration=0:enable-cdef=1:film-grain=0:film-grain-denoise=0:use-fixed-qindex-offsets=1:key-frame-qindex-offset=0:lp=6`). `scenes/baylees-world.png` and `scenes/tavern-lobby.png` are Frame-0 RGB24
 PNG extractions from the final AVIF sequences. Both scenes run at `1.0×`
 wall-clock tempo without pointer camera lean.
 
@@ -120,9 +119,10 @@ material. The memorial's own piano performance left the client on 22.12.2026.
 AI-generated instrumental music, made on 17–18 November 2026 with the owner's
 own paid account on Artlist's AI toolkit (the model shown there as "Lyria 3
 Pro") from text prompts written for this project; not Artlist catalog music.
-Provenance and terms: `docs/legal.md` §5 ("The recorded soundtrack"). The
-client embeds the `.opus` files (`client-core::music::recorded`) and plays
-them; nothing else is played. The nine of that date:
+Provenance and terms: `docs/legal/media.md` §"Music, effects and voice" ("The
+recorded soundtrack"). The client embeds the `.opus` files
+(`client-core::music::recorded`) and plays them; nothing else is played. The
+nine of that date:
 
 | File | Master / preparation |
 | --- | --- |
@@ -150,7 +150,8 @@ Opus pre-skip; `music::recorded::tests` holds them to the sample).
 Nineteen pieces of 24 December 2026, with `lobby.opus` the lobby's three lists. Which list each is in,
 and after which, is a table in `crates/baylee-client-core/src/music/track.rs`:
 a piece joins or leaves a list with its line there and its file here. Terms:
-`docs/legal.md` §"The holidays in the lobby".
+`docs/history/2026-12-legal.md` §"The holidays in the lobby · 24 December
+2026".
 
 **The carols** are arrangements of our own for guitar, strings, winds, harp and
 bells, a different one for each verse. `score/source/carols/<name>.tune` is the

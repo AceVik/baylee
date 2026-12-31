@@ -1,4 +1,4 @@
-//! The builder's keyboard model on screen (`KEYBOARD.md` §1.3, §7.7): the
+//! The builder's keyboard model on screen (`docs/client/editor.md`): the
 //! kit's focus (`InputFocus`, moved by Tab and a pointer) and the builder's
 //! own [`Nav`] (moved by `/`, the arrows, F2) kept as one; the cursor's row
 //! lit and scrolled into view; a menu placed under its opener.

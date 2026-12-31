@@ -302,9 +302,9 @@ async fn open_database(
     tracing::info!(url = %baylee_db::redacted(&url), pool, "database ready");
 
     // The precons this build plays, offered beside the house decks
-    // (`docs/precons.md` §"House decks"). Not fatal, as the import below is
-    // not: a sync that fails leaves the offer as the last one left it, and
-    // every account and deck is still there to serve.
+    // (`docs/play/precons.md` §"House decks"). Not fatal, as the import
+    // below is not: a sync that fails leaves the offer as the last one left
+    // it, and every account and deck is still there to serve.
     match baylee_db::precons::sync(&db, baylee_db::precons::OFFERED).await {
         Ok(done) if done.unchanged => {
             tracing::info!(offered = done.offered, "precons unchanged");

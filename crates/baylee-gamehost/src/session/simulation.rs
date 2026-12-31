@@ -3,12 +3,12 @@
 //! their games in-process.
 //!
 //! [`Session::forked`] wraps the engine's own fork (`Engine::fork_for`,
-//! `docs/engine-internals.md` §"Forking a simulation") in a
-//! [`SimulationSession`]: the same chairs and the same house, answering
-//! through the same views ([`super::table`]), and nothing a hosted table
-//! keeps for the people at it — no record, no log, no envelopes, no clocks,
-//! no spectators. It is never a seat's path over the gateway, which has no
-//! engine to fork.
+//! `docs/engine-internals/simulation.md` §"Forking a simulation (training
+//! and evaluation)") in a [`SimulationSession`]: the same chairs and the
+//! same house, answering through the same views ([`super::table`]), and
+//! nothing a hosted table keeps for the people at it — no record, no log,
+//! no envelopes, no clocks, no spectators. It is never a seat's path over
+//! the gateway, which has no engine to fork.
 //!
 //! Under the `foresight` feature, which the hosting builds enable, only the
 //! house's search makes and plays one. What a harness drives a fork with by
@@ -143,7 +143,7 @@ pub(super) struct ForkTiming {
 /// boards from 0, 8, 16, 24 and 32 permanents and stack objects. A line
 /// through the two ends, which prices the middle boards a little high:
 /// 30 µs and 3.2 µs a permanent at 0.08 µs a unit
-/// (`docs/proposals/house-ai-strength.md` §7).
+/// (`docs/history/2026-12-30-proposals/house-ai-strength.md` §7).
 pub(super) const fn answer_work(board: u64) -> u64 {
     375 + 40 * board
 }

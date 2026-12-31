@@ -1,6 +1,7 @@
 //! A language model as a ranked pilot (`docs/llm-seat.md` §"The ranked
 //! runner", §"A fallback profile"; the owner's decisions of 26.11.2026 in
-//! `docs/proposals/ai-players.md` §"Speed and stand-ins inside the AI").
+//! `docs/history/2026-12-30-proposals/ai-players.md` §"Speed and
+//! stand-ins inside the AI").
 //!
 //! A language-model AI account is one model at one effort, reached on a
 //! chain of access paths: the settings file's profile (`--profile`) first,

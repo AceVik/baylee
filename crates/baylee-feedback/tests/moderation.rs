@@ -1,8 +1,8 @@
-//! Acting on an account or a game through the admin pages (`docs/feedback.md`
-//! §"The admin console", beta.8): `/ui/api/admin/accounts/{id}/…` and
-//! `/ui/api/admin/games/{id}/close` against a stand-in gateway that records
-//! what reached it, over real HTTP, with a real PostgreSQL for the sessions
-//! and the audit.
+//! Acting on an account or a game through the admin pages
+//! (`docs/feedback/moderation.md` §"The admin console", beta.8):
+//! `/ui/api/admin/accounts/{id}/…` and `/ui/api/admin/games/{id}/close`
+//! against a stand-in gateway that records what reached it, over real HTTP,
+//! with a real PostgreSQL for the sessions and the audit.
 //!
 //! What they hold: nothing is passed on without a session, and a change
 //! wants the UI's CSRF proof; ids are ids, and a body carries only the

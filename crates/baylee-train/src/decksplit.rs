@@ -21,7 +21,7 @@ use crate::housedeck::HouseDeck;
 pub const NEAR: f64 = 0.8;
 
 /// A deck's identity across builds: its main deck and commanders, as sorted
-/// card indices (indices are never reused, `docs/card-identity.md`).
+/// card indices (indices are never reused, `docs/cards/card-identity.md`).
 pub type Cards = Vec<u32>;
 
 /// The cards of `deck`.

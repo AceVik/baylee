@@ -44,12 +44,13 @@
 # The Impressum's details (web/site/impressum.html): the feedback service
 # hands them out for a solved proof of work and answers a honeypot, all
 # under /site/impressum/ (crates/baylee-feedback/src/impressum.rs,
-# docs/feedback.md §"The Impressum"). Passed on from here, so the page asks
-# its own origin and the service sees `Sec-Fetch-Site: same-origin`. Ahead
-# of the page's handle below: Caddy keeps named matchers in file order, and
-# /site/impressum.html is not under /site/impressum/, so the two never meet.
-# The service needs FEEDBACK_TRUSTED_PROXIES=127.0.0.1 (it has it for the
-# contact form) to count the visitor's address and not Caddy's.
+# docs/feedback/service.md §"The Impressum"). Passed on from here, so the
+# page asks its own origin and the service sees
+# `Sec-Fetch-Site: same-origin`. Ahead of the page's handle below: Caddy
+# keeps named matchers in file order, and /site/impressum.html is not under
+# /site/impressum/, so the two never meet. The service needs
+# FEEDBACK_TRUSTED_PROXIES=127.0.0.1 (it has it for the contact form) to
+# count the visitor's address and not Caddy's.
 @baylee_impressum path /site/impressum /site/impressum/*
 handle @baylee_impressum {
 	request_body {
@@ -98,8 +99,8 @@ handle @baylee_site {
 	# Scryfall's image host when a visitor opens a set in the card status
 	# (docs/legal/images.md §3; never Scryfall's API, nothing re-hosted),
 	# and the feedback service's POST /site/contact for the contact form
-	# (fetch; docs/feedback.md §"The landing page's contact form"). No
-	# inline style or script, nothing else from any other host; the
+	# (fetch; docs/feedback/service.md §"The landing page's contact form").
+	# No inline style or script, nothing else from any other host; the
 	# downloads are links the browser follows, which no CSP directive
 	# governs. The gateway's /info and /health are 'self'.
 	header {

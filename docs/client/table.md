@@ -33,7 +33,7 @@ the march, the water's caustics and the finer half of every current are left
 out and the channels are drawn as from straight above at every angle: `Low` is
 where a software rasteriser
 starts, and `Medium` and `High` keep the carved table
-(`docs/perf-client.md` §"The flat path at effects Low").
+(`docs/client/perf-client.md` §"The flat path at effects Low").
 Water ripples and caustics travel faster than the molten
 crust, each at **one** speed for the whole bed (a speed that differs across
 it, multiplied by the time, shears the pattern without end: after ten minutes

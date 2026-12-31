@@ -45,7 +45,7 @@ use plan::{Added, Plan};
 
 /// One ability, the same in every game: what a player's teaching is filed
 /// under, as their standing answers are. Never an object: an object lives
-/// in one game (`docs/card-identity.md`).
+/// in one game (`docs/cards/card-identity.md`).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum TriggerKey {
     /// An ability a card prints.

@@ -35,7 +35,7 @@ the game or reading perspective changes.
 
 The host sends a seat its log beside the view, never inside it. Every
 `StateDelta` carries a `LogTail`, the lines this socket has not been sent
-(`docs/protocol.md` §"The game log (view version 33, #262)").
+(`docs/protocol/game-log.md` §"The game log (view version 33)").
 `baylee-client-core/src/gamelog.rs` is the client's half and needs no
 renderer. `LogBook` keeps the lines and writes them in the reader's language;
 the panel and the end screen draw what it writes.
@@ -280,8 +280,8 @@ Known limits, each a later view version:
   before the first line of each later phase (`PhaseRun`); the beginning
   phase has the turn's heading, and a phase where nothing happened has
   nothing. The end screen groups the same way.
-- **Modes and targets** (`LogEvent::Aimed`, docs/protocol.md §"Modes,
-  targets, phases and the kind of an ability (beta.8)"): right under the
+- **Modes and targets** (`LogEvent::Aimed`, docs/protocol/game-log.md
+  §"Modes, targets, phases and the kind of an ability"): right under the
   cast or the ability it belongs to, the line carries on without naming it
   again (`LogLine::follows`): no time, a "→" in the quieter ink, then
   `mode: “…”` and/or `targeting X and Bo`. Elsewhere (a trigger's targets

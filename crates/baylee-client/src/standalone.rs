@@ -360,7 +360,7 @@ fn primary_window() -> Window {
     // Hidden during monitor placement and initial setup (`opening`):
     // bevy shows a window at its default size and maximizes it
     // on the first frame, so a slow first frame stood as a white,
-    // small window on Windows (3.7 s, `docs/perf-client.md`
+    // small window on Windows (3.7 s, `docs/client/perf-client.md`
     // §"Windows"). A browser's canvas and a phone's surface are
     // the page's and the system's to show.
     window.visible = !HIDDEN_UNTIL_DRAWN;

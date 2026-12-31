@@ -3,10 +3,10 @@
 //! A [`GameStatic`] goes whole on arrival and when its roster moves. What moves
 //! in a game is its print table, a few printings at a time as a seat is shown
 //! cards, and sending all of it each time was 39 to 47 % of a game's bytes once
-//! views went as patches (`docs/perf-baseline.md`). The rule is the view's: what
-//! is sent is computed from the seat's finished payload, so a seat is told only
-//! what its own payload says, and a reader that cannot place a frame asks for a
-//! whole one, once ([`crate::ViewReader`]).
+//! views went as patches (`docs/dev/perf-baseline.md`). The rule is the view's:
+//! what is sent is computed from the seat's finished payload, so a seat is told
+//! only what its own payload says, and a reader that cannot place a frame asks
+//! for a whole one, once ([`crate::ViewReader`]).
 
 use serde::{Deserialize, Serialize};
 

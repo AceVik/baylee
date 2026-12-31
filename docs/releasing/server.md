@@ -135,7 +135,7 @@ server then waits for it, or builds the tag itself by hand.
 
 To take the package, set `BAYLEE_DEPLOY_FROM=release`. For a source build
 use `baylee-deploy stage <tag> --from-source`. See
-`docs/deploy-hooks.md` §"Release packages".
+`docs/release/deploy-hooks.md` §"Release packages".
 
 ### The joint test
 
@@ -238,9 +238,9 @@ that asks of every release from now on:
   any more, after 24 hours it is installed all the same, and the tables it
   touches read so a quarter of an hour before. Nobody loses by that end: a
   Daily or Weekly attempt becomes void after two minutes
-  (`docs/challenges.md`), and a Tower run is taken up again from its kept
+  (`docs/play/challenges.md`), and a Tower run is taken up again from its kept
   record, or waits in quarantine where the new release cannot play it, and no
-  life is spent (`docs/tower.md`).
+  life is spent (`docs/play/tower.md`).
 
 ### What operators need in the release notes
 
@@ -300,7 +300,7 @@ The owner does this once, on their own machine, before the first tag with
    A required reviewer there makes every signing wait for an approval; that
    holds the server package, not the clients.
 4. On the server, the same public key in `/etc/baylee/server-release-keys`
-   (`docs/deploy-hooks.md` §"Release packages").
+   (`docs/release/deploy-hooks.md` §"Release packages").
 5. The seed backed up offline. A lost seed is replaced, never recovered:
    rotate as below.
 6. `SERVER_PACKAGES: 'on'` in `release.yml` and in `ci.yml` (a test holds

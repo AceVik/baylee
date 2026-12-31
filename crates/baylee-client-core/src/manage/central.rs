@@ -1,5 +1,6 @@
 //! What Baylee Central answers an administrator of its own who asks from the
-//! game client (Central's `docs/administration.md` §"From the game client").
+//! game client (Central's `central:docs/administration.md` §"From the game
+//! client (25 December 2026)").
 //!
 //! The page asks with [`central_api::admin::client::Ask`] through
 //! `central_client::Session::administration`, changes something with

@@ -1,7 +1,8 @@
-// The landing page's contact messages (`/contact`, docs/feedback.md
-// §"The landing page's contact form"): the list, newest first, filtered by
-// status in the query string, and one message at `/contact/{id}` to read,
-// answer by e-mail, mark done or reopen, and delete, with what was done.
+// The landing page's contact messages (`/contact`,
+// docs/feedback/service.md §"The landing page's contact form"): the list,
+// newest first, filtered by status in the query string, and one message at
+// `/contact/{id}` to read, answer by e-mail, mark done or reopen, and
+// delete, with what was done.
 
 import { useCallback, useEffect, useState } from "react";
 

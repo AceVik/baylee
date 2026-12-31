@@ -1,5 +1,5 @@
 //! What the room's assistant proposes, worked out against the room as it is
-//! (`docs/client.md` §"The assistant at the table").
+//! (`docs/client/room.md` §"The assistant at the table").
 //!
 //! Central answers a host's words with a closed list of steps and nothing
 //! else. Here every step is held to the room again and becomes lines a host

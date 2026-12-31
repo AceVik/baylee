@@ -48,7 +48,7 @@ menu and Ranked takes its row alone; a yes keeps its connection for the first
 visit. The lane reads the same for a guest and an account, who only has more in
 it: finding or opening a table first, then a season's plaque, Ranked (beside it
 the Tower), the Daily and the Weekly, the Adventure, and last Booster draft as
-a small entry (`play/activities/tests.rs`). [Planechase](../planechase.md) has no
+a small entry (`play/activities/tests.rs`). [Planechase](../play/planechase.md) has no
 entry: it is a mode of a table. In a window too narrow for the tables beside the lane they stand over it, and the
 row that finds and opens a table is the head of their list. Tab walks the page
 as it is read in either case (`orders::PLAY`, `orders::PLAY_TABLES_FIRST`,

@@ -28,7 +28,7 @@ gateway's ceiling), so nothing beside them moves as the digits change.
 **Every player's plate carries its own clock**, at every
 seat: a clock icon (Font Awesome's `clock`, `glyph::CLOCK`) and the time that
 seat has left, in a small pill beside the plate. It is fed by
-`PlayerView::clocks` ([seat clocks](../protocol.md#every-seats-clock-at-every-seat-playerviewclocks-08102026)), counted between views by
+`PlayerView::clocks` ([seat clocks](../protocol/clocks.md#every-seats-clock-at-every-seat)), counted between views by
 `decisionclock::SeatClocks` (no sound: the sound is this seat's own, rung by
 `DecisionClock`), and drawn by `hud/seatbar/plateclock.rs`, which is **not
 part of the plate**: it reads the plates' anchor for what stands beside them

@@ -1,5 +1,5 @@
 //! The AI account at Baylee Central, through its runner's sessions
-//! (baylee-central `docs/ai-players.md` §2).
+//! (baylee-central `central:docs/play/ai-players.md` §2).
 //!
 //! The runner token ([`RunnerToken`]) is traded for an ordinary native
 //! session of the account ([`Account::ai_runner`]): no password, no master

@@ -11,12 +11,12 @@ the pointers, because line numbers move.
 ## Desktop API chairs
 
 The person supplying a model chooses its HTTPS endpoint and authorizes
-the [API chair](client-mcp.md#bring-your-own-api-key). This includes local
-rules games. On seating, the desktop asks for a display name. For agent-built
-decks it also sends public room rules and template names, and may send the
-agent's proposed list and validation result once to correct a rejected list.
-The host's private library is excluded. During play the desktop sends that
-seat's narrator text (including visible
+the [API chair](client/client-mcp.md#bring-your-own-api-key). This includes
+local rules games. On seating, the desktop asks for a display name. For
+agent-built decks it also sends public room rules and template names, and may
+send the agent's proposed list and validation result once to correct a
+rejected list. The host's private library is excluded. During play the
+desktop sends that seat's narrator text (including visible
 cards, the seat's own hand and legal choices), model and generation settings
 to the endpoint. Provider retention and billing apply. The gateway receives
 ordinary seat actions and deck setup. It never needs the API token.
@@ -82,7 +82,7 @@ Competitive Ranked games publish the participating account's public handle, leag
 **A deck is checked before it is queued.** The client sends the deck chosen for
 ranked play (format and card rows, no name, no account) to the official
 gateway of the account's Central, which answers whether it is legal
-(`POST /ranked/check`, `docs/protocol.md` §"Checking a deck before the
+(`POST /ranked/check`, `docs/protocol/ranked.md` §"Checking a deck before the
 queue"). It is asked without a session, the deck is neither stored nor logged,
 and the address counts for the minute's limit only. A player whose home gateway
 is another one so reaches the official one with their address, as they do for
@@ -115,16 +115,17 @@ and only for a deck still in the library. A deck whose rating was never
 requested is not sent. The rating and private identifier stay off the
 casual gateway's public seat list.
 
-**AI opponents** (`docs/proposals/ai-players.md`, protocol 3). A ranked search
-says whom it accepts: people only, the local AIs (the house levels and Baylee
-AI) or all AIs (also language models). The client asks before an account's
-first search, with nothing preselected, sends the answer only as the replica
-join's `ai` field, which Central keeps beside the ticket, and keeps it on the
-device per Central account (`client-settings.json`, `ranked_opponents`, keyed
-by the account's public id). Against a house level or Baylee AI the game stays
-on the operator's machines. **Only when the person chose "All AIs"** can a
-language model take the other seat, and its seat bridge then sends the model's
-provider what its own seat sees, as for every language-model seat
+**AI opponents** (`docs/history/2026-12-30-proposals/ai-players.md`,
+protocol 3). A ranked search says whom it accepts: people only, the local AIs
+(the house levels and Baylee AI) or all AIs (also language models). The client
+asks before an account's first search, with nothing preselected, sends the
+answer only as the replica join's `ai` field, which Central keeps beside the
+ticket, and keeps it on the device per Central account
+(`client-settings.json`, `ranked_opponents`, keyed by the account's public
+id). Against a house level or Baylee AI the game stays on the operator's
+machines. **Only when the person chose "All AIs"** can a language model take
+the other seat, and its seat bridge then sends the model's provider what its
+own seat sees, as for every language-model seat
 ([below](#language-model-seats)): the board, the person's moves and the cards
 they show, under the pseudonyms `P1…Pn`, never a name, handle, tag, account or
 game id. The desk says this in one line beside the choice, and the choice can
@@ -156,12 +157,12 @@ They are pseudonymised: what remains is tied to the account's random
 identifier, which after the deletion belongs to no account, and the account's
 display name and tag leave the leaderboard by the next day, when the
 award courier learns of the deletion from Central's `account_gone`
-([Tower operations](tower-operations.md) §"Deleted accounts"). Not built yet,
-and promised for the season's end: deleting a season's data when it ends. On an
-individual request the operator removes one account's Tower data with
+([Tower operations](play/tower-operations.md) §"Deleted accounts"). Not built
+yet, and promised for the season's end: deleting a season's data when it ends.
+On an individual request the operator removes one account's Tower data with
 `erase_accounts`; the account's random identifier then remains only inside other
 players' committed duel packages, as the opponent they met, until the season's
-data goes. See [Tower operations](tower-operations.md) for versioning and
+data goes. See [Tower operations](play/tower-operations.md) for versioning and
 retention limits.
 
 ## At a glance
@@ -177,19 +178,20 @@ keeps message plaintext in memory and only encrypted peer trust in localStorage.
 Central also keeps the contact status an account chose (online, AFK or
 offline) until it is changed, and holds in memory, while a push socket is
 open, whether the client says it is playing, at a table or idle; that is
-never stored (Central's `docs/push-socket.md` §"Status"). Since 19.11.2026 a
-table's name and gateway pass through Central too: while the player shares
-its table (the gateway's "show my table to friends", `share_table`, on by
-default) and the table has no password, the client tells Central, with that
-report, the gateway's address, the game id there, the table's name, its seats
-and how many are taken. Central holds it in memory with the report, passes it
-only to the friends that are shown the account (never while it chose
-offline, never across a block), and forgets it with the socket; it is never
-stored or logged (Central's `docs/push-socket.md` §"Tables"). A friend's
-client keeps it in memory while its own socket stands.
+never stored (Central's `central:docs/website/push-socket.md` §"Status").
+Since 19.11.2026 a table's name and gateway pass through Central too: while the
+player shares its table (the gateway's "show my table to friends",
+`share_table`, on by default) and the table has no password, the client tells
+Central, with that report, the gateway's address, the game id there, the table's
+name, its seats and how many are taken. Central holds it in memory with the
+report, passes it only to the friends that are shown the account (never while it
+chose offline, never across a block), and forgets it with the socket; it is
+never stored or logged (Central's `central:docs/website/push-socket.md`
+§"Tables"). A friend's client keeps it in memory while its own socket stands.
 The following gateway rows continue to describe legacy accounts and game chat;
 old gateway data is preserved during the transition. See
-[Central chat synchronization](central-chat-sync.md) for cutover limits.
+[Central chat synchronization](accounts/central-chat-sync.md) for cutover
+limits.
 
 On native devices a Central account can recover a damaged local chat cache
 from an authenticated backup. The client preserves the damaged files under
@@ -244,7 +246,7 @@ from sync and normal history pruning and remain until removed locally.
 | Undelivered messages (encrypted; the gateway can't read them) and who they're for | Postgres `chat_message`, `chat_delivery` | until delivered, at most `BAYLEE_SOCIAL_KEEP_DAYS` (14 unless set, 1 to 30; 1 day to a guest) | delivery, the sweep, the sender's or recipient's deletion |
 | Whisper and request settings, "show my table to friends" | Postgres `account` (`whispers_from`, `requests_open`, `share_table`) | until changed | the account's deletion |
 | Presence (status, where, which social sockets are open, since when somebody has been here), table invites, chat rate limits | gateway memory | while connected, 10 minutes for an invite | disconnecting, a restart |
-| Chat keys | registered native accounts: password-encrypted `vault/<scope>/password.vault` beside settings; guests/browser tabs: memory only ([design and recovery](password-vault.md)) | encrypted envelope until the player removes it; device revocation archives it; memory until sign-out/process or tab exit | the player; explicit legacy imports preserve their source key file/OS entry |
+| Chat keys | registered native accounts: password-encrypted `vault/<scope>/password.vault` beside settings; guests/browser tabs: memory only ([design and recovery](accounts/password-vault.md)) | encrypted envelope until the player removes it; device revocation archives it; memory until sign-out/process or tab exit | the player; explicit legacy imports preserve their source key file/OS entry |
 | A table's password that came with a friend's invitation | the client's memory | at most 10 minutes | the answer, the end of the ten minutes, closing the client |
 | Chat history and state (encrypted) | registered native accounts: `vault/<scope>/chat/` beside settings; guests/browser tabs: memory only; legacy `chat/` sources remain after import | 30 days by default (the player chooses off, 7, 30 or 365), bounded by memory-session lifetime for guests/browser tabs | the client's pruning, or the player; legacy import sources require explicit removal |
 | Who sat at an older table (their handles) and its format, for the list of older tables (encrypted) | registered native accounts: `vault/<scope>/chat/tables.bin` on this device only, never in the account's archive; guests/browser tabs: memory only | as long as something of that table's chat is kept | the client's pruning; the player (Delete this chat, Delete all, "Forget this device") |
@@ -280,17 +282,18 @@ from sync and normal history pruning and remain until removed locally.
 
 ## LAN party
 
-A LAN party is only between the players' own computers (`docs/lan-party.md`). We
-learn nothing of it, and it needs no account. The game runs on the host's computer: the
-host could look at every hand, sees the network addresses of their guests while the
-party runs, and keeps the records of the last 20 games. Everybody in the same network
-sees the name of the party and of its host.
+A LAN party is only between the players' own computers
+(`docs/play/lan-party.md`). We learn nothing of it, and it needs no account. The
+game runs on the host's computer: the host could look at every hand, sees the
+network addresses of their guests while the party runs, and keeps the records of
+the last 20 games. Everybody in the same network sees the name of the party and
+of its host.
 
 ## Friends and chat (beta.8)
 
 **What the gateway can't read.** Message text, card links and mentions are
 end-to-end encrypted on the sender's device for the recipients' devices
-(`docs/protocol.md` §"Friends and chat (beta.8)"). The gateway stores the
+(`docs/protocol/social.md` §"Friends and chat"). The gateway stores the
 ciphertext until each device has it, at most `BAYLEE_SOCIAL_KEEP_DAYS` (14
 unless set, 1 to 30; 1 day to a guest), and holds no key that opens it.
 
@@ -337,13 +340,14 @@ out deletes it, and the client deletes its local chat folder and keys.
 
 ## Adventure development realm
 
-The opt-in [Adventure relay](protocol.md#adventure-relay) links a native
-player session to a separately operated realm. The coordinator receives
-the public display name, a connection UUID and an owner pseudonym. The
-gateway hashes the signed Central UUID or the gateway-local account UUID
-in [separate domains](../crates/baylee-world-protocol/src/owner.rs).
-This identifier persists across sessions. Anyone who knows the source UUID
-and domain can recompute it. Treat it as personal data.
+The opt-in [Adventure relay](protocol/adventure.md#adventure-relay) links
+a native player session to a separately operated realm. The coordinator
+receives the public display name, a connection UUID and an owner
+pseudonym. The gateway hashes the signed Central UUID or the gateway-local
+account UUID in [separate
+domains](../crates/baylee-world-protocol/src/owner.rs). This identifier
+persists across sessions. Anyone who knows the source UUID and domain can
+recompute it. Treat it as personal data.
 
 Other players can see a character ID, character name, appearance,
 equipped items and position. The authenticated chat identity remains
@@ -385,7 +389,7 @@ movement targets. They receive no account identifiers, display names or
 session keys. For each of up to five characters the realm saves a name,
 appearance, position, three deck configurations, possessions, progress,
 IDs of speakers previously met, a personal story and a revision. It does
-not save a transcript of conversations. See [personal stories](adventure-stories.md)
+not save a transcript of conversations. See [personal stories](play/adventure-stories.md)
 for the optional local model, the separately enabled DeepSeek service and
 the offline fallback. Remote writing sends the final recipient ID, up to
 six fictional NPC profiles and IDs, per-NPC meeting flags, gold and the
@@ -435,16 +439,16 @@ session) the session id the endpoint issued, whose label is a random UUID
 and the seat number; no agent CLI is started. The room shows the vendor on the chair before anyone says
 ready. A hosted profile may name a fallback profile that plays on when its
 model is rate limited, or plays a new game whole while the profile is not available
-(`docs/protocol.md` §"A fallback profile"): another model, possibly another
-address, but always of the same vendor, which the seat agent enforces, so
-the vendor the room showed is still where the game data goes. It is sent
-the same seat view, under the same pseudonyms, and the game's record names
-the fallback's model from the answer it took over. The gateway keeps only what the seat agents
-report about their profiles, in memory; the seat agent keeps its profiles,
-one spend book per profile (when, which model, what was reserved and
-spent) and its keys on its own machine. A key the console sets passes
-through the feedback service and the gateway in memory only, for that
-request, and is answered back by nothing.
+(`docs/protocol/seats.md` §"A fallback profile"): another model, possibly
+another address, but always of the same vendor, which the seat agent
+enforces, so the vendor the room showed is still where the game data goes. It
+is sent the same seat view, under the same pseudonyms, and the game's record
+names the fallback's model from the answer it took over. The gateway keeps
+only what the seat agents report about their profiles, in memory; the seat
+agent keeps its profiles, one spend book per profile (when, which model, what
+was reserved and spent) and its keys on its own machine. A key the console
+sets passes through the feedback service and the gateway in memory only, for
+that request, and is answered back by nothing.
 
 A model's reports of rules or engine errors (31.10.2026, `docs/llm-seat.md`
 §"Reports and lookups") are written to the bridge's `reports.jsonl` as
@@ -497,7 +501,7 @@ profile that says so, to Scryfall.
 ### Who may seat each model (owner, 13.10.2026)
 
 The operator decides per hosted profile which players may seat it
-(`docs/protocol.md` §"Who may seat which model"): every registered
+(`docs/protocol/seats.md` §"Who may seat which model"): every registered
 account, only the accounts on the profile's list, or nobody.
 
 - **Kept:** per profile id its policy, whether it is the default for
@@ -524,16 +528,17 @@ account, only the accounts on the profile's list, or nobody.
   It is read per request and kept nowhere; reads are not audited, like the
   account search's.
 - **Logs and audit:** each change is a line on `baylee_gateway::audit` and
-  a `feedback_audit` row (kept indefinitely, §"Reports and crash reports"),
-  naming the admin, the profile id, the policy, and the account ids added
-  or taken off; never a username, display name or handle.
+  a `feedback_audit` row (kept indefinitely, §"Reports and crash reports
+  (#309, #310, #314)"), naming the admin, the profile id, the policy, and
+  the account ids added or taken off; never a username, display name or
+  handle.
 
 ## The assistant
 
-The client's assistant (`docs/client.md` §"The assistant") is Baylee
-Central's: the client sends what the player asks for to Central under the
-player's Central session, and Central asks the language model the operator
-configured. What goes out, by place:
+The client's assistant (`docs/client/assistant.md` §"The assistant") is
+Baylee Central's: the client sends what the player asks for to Central
+under the player's Central session, and Central asks the language model
+the operator configured. What goes out, by place:
 
 - **Game log** sends the question and at most 100 visible events through
   the selected turn. The client formats these without roster names, chat,
@@ -567,7 +572,7 @@ configured. What goes out, by place:
   nor the AI receives the file URL.
 
 Each carries the client's language and the chosen tier, nothing else. The
-client adds no account identifiers (Central's `docs/assistant.md` §6): no account id,
+client adds no account identifiers (Central's `central:docs/website/assistant-settings.md` §6): no account id,
 name, tag or address, no `user` or metadata field. Central keeps a job in
 memory until it is read, at most two minutes after it finished, and the
 daily counts per account in memory too (a restart forgets them); it logs a
@@ -696,9 +701,9 @@ migration still hold the table until they age out.
 
 ## The admin console's numbers
 
-`GET /admin/stats` (`docs/protocol.md` §"The admin console"), on a loopback
-listener of the gateway's own and shown to the feedback service's signed-in
-admins on its Overview.
+`GET /admin/stats` (`docs/protocol/administration.md` §"The admin
+console"), on a loopback listener of the gateway's own and shown to the
+feedback service's signed-in admins on its Overview.
 
 - **What it reveals:** counts and sums only: accounts (all, with an
   address, confirmed, admitted by a key, made today and in the last 7 and
@@ -714,7 +719,8 @@ admins on its Overview.
 - **Kept:** nowhere. The numbers are counted from the tables and memory
   above at each request; neither the gateway nor the feedback service
   stores them. The service's audit keeps who made or revoked which key id
-  through the console, and when (`docs/feedback.md` §"What is kept").
+  through the console, and when (`docs/feedback/service.md` §"What is
+  kept, and where").
 - **Logs:** the gateway logs each change made through the console on
   `baylee_gateway::audit`: the admin's name (an operator's, not a
   player's), the action and key ids; never a key, the token, or a key's
@@ -746,10 +752,10 @@ service's UI).
 
 ## What an administrator sees from the game client
 
-`/manage/…` on the gateway's public port (owner, 22.12.2026; `docs/protocol.md`
-§"Administration from the client"), for the accounts that administer this
-gateway: Baylee Central's administrators on the official one, the owner's list
-at Central on any other.
+`/manage/…` on the gateway's public port (owner, 22.12.2026;
+`docs/protocol/orders.md` §"Administration from the client"), for the accounts
+that administer this gateway: Baylee Central's administrators on the official
+one, the owner's list at Central on any other.
 
 - **What it reveals:** the numbers of `/admin/stats`, and who is online: the
   handle, whether it is a guest, since when they have been here, and where (the
@@ -783,8 +789,8 @@ at Central on any other.
   game's id, never the reason. Reading and watching are not logged (owner,
   18.12.2026).
 
-Since 25.12.2026 the page also shows (`docs/protocol.md` §"More of the
-administration from the client"):
+Since 25.12.2026 the page also shows (`docs/protocol/orders.md` §"More
+of the administration from the client"):
 
 - **Accounts:** handle, whether a guest, since when, the UTC **day** they were
   here last, how many games and decks, the latest ten games with who else sat
@@ -816,8 +822,8 @@ administration from the client"):
 ## What an admin may do to an account (beta.8)
 
 From the feedback service's admin pages, through the gateway's loopback
-console (`docs/protocol.md` §"Acting on an account"): ban or lift a ban,
-delete an account, end a running game. The admins are
+console (`docs/protocol/administration.md` §"Acting on an account"): ban
+or lift a ban, delete an account, end a running game. The admins are
 the operator's own, signed in at the feedback service; no player can do
 any of it to another.
 
@@ -918,7 +924,7 @@ own.
   that is not the caller's answers as if it did not exist, on every route,
   and it can be neither read nor copied. Nothing on any route says whose a
   list is, not even at the table it is used at.
-- **At a table** the room holds a copy in memory (§"Lobby tables"): its name, its
+- **At a table** the room holds a copy in memory (§"Lobby tables (memory)"): its name, its
   cards and its version, not its owner. Those at the table read all of it;
   anyone else who can see the table sees that it has a list, whether it is
   official, and nothing more. A deck it turns away reads the cards it was turned
@@ -926,8 +932,8 @@ own.
 - **Kept:** indefinitely.
 - **Removed:** `DELETE /banlists/{id}`, or by cascade with the account. A room
   already holding the list keeps its copy until the room is gone, which is at
-  most the times §"Lobby tables" states, and a running game keeps the version it
-  started under for as long as the game.
+  most the times §"Lobby tables (memory)" states, and a running game keeps the
+  version it started under for as long as the game.
 
 ## Settings
 
@@ -995,9 +1001,9 @@ ordinary game record and recovery policy below.
 - **Held:**
   - per seat: the account id, a hash of the seat token, the deck's name
     and a full copy of the deck, ready and team; for a host's seat bridge
-    (`docs/protocol.md` §"A host's chair for a seat bridge") instead of an
-    account id the host's account id and the name the bridge sat under,
-    and its deck only here, never as a deck row;
+    (`docs/protocol/chairs.md` §"A host's chair for a seat bridge") instead
+    of an account id the host's account id and the name the bridge sat
+    under, and its deck only here, never as a deck row;
   - per table: the host's account id, the room name, a hash of the room
     password, the game's preset, the format the host named, and a copy of
     the ban list it picked, without its owner (§"Ban lists").
@@ -1022,15 +1028,15 @@ ordinary game record and recovery policy below.
     rematch room still points at it;
   - a restart loses all of it but the running games below.
 - **Running games across a restart** (`crates/baylee-gateway/src/keep/`,
-  `docs/proposals/games-survive-restarts.md`): a running casual game is
-  also written to gateway Postgres `running_game`, one row a game: the
-  table's fields above (host, name, password hash, format, ban list copy)
-  and per chair the account id, the seat token's hash, the key of the
-  session the chair is bound to, the deck, team and seat bridge. It is
-  written from the game's first stored record piece, at most five seconds
-  behind memory, and removed when the game ends (with the record's last
-  piece, in the same statement), when a restart cannot resume it, and with
-  its record. Ranked duels, Tower runs and challenges have no row. A
+  `docs/history/2026-12-30-proposals/games-survive-restarts.md`): a running
+  casual game is also written to gateway Postgres `running_game`, one row a
+  game: the table's fields above (host, name, password hash, format, ban
+  list copy) and per chair the account id, the seat token's hash, the key
+  of the session the chair is bound to, the deck, team and seat bridge. It
+  is written from the game's first stored record piece, at most five
+  seconds behind memory, and removed when the game ends (with the record's
+  last piece, in the same statement), when a restart cannot resume it, and
+  with its record. Ranked duels, Tower runs and challenges have no row. A
   restart reads the rows back; a chair of an account deleted meanwhile is
   emptied first. A chair's session key is never a bearer: it is `central:`
   and the `sid` of the Central session that took the chair, and a local
@@ -1070,7 +1076,7 @@ ordinary game record and recovery policy below.
   address in memory as the direct reports' is, and never written down. The
   count itself is a map from each game's random value to when it was last
   heard, in memory, emptied 150 s after a game's last beat
-  (`docs/feedback.md` §"Offline now").
+  (`docs/feedback/service.md` §"Offline now").
 
 ## Games (agent and engine)
 
@@ -1094,8 +1100,7 @@ ordinary game record and recovery policy below.
 ## Backups
 
 The production server is backed up by `baylee-backup`, a separate private
-program (repository `AceVik/baylee-backup`; its `docs/backup.md` is the
-full account). Nothing in this repository writes a backup: `baylee-reboot` and
+program documented in the private `AceVik/baylee-backup` repository. Nothing in this repository writes a backup: `baylee-reboot` and
 `baylee-orders` do nothing while one runs (`/run/baylee-backup/run.lock`), and an
 administrator can have it started before its time (`docs/releasing.md` §"Orders
 from the game client").
@@ -1172,7 +1177,7 @@ from the game client").
   memory, and warnings and errors in `log_line` for 7 days. Where a supervisor
   runs the agent, what the agent and its engines log is among them, without what
   would name a person, an address or a key
-  (`docs/protocol.md` §"More of the administration from the client").
+  (`docs/protocol/orders.md` §"More of the administration from the client").
 - **What is personal in them:** game ids, seat numbers, an agent's operator
   label, counts (for example "idle guests deleted"), and the id of a picture
   whose file could not be removed. No routine log line names a username,
@@ -1274,13 +1279,13 @@ hashes, which stay in the file only.
   - `resume.json`, only between "Restart to update" (a ready update, desktop
     only) and the next start, which reads and deletes it whatever it
     holds; ignored when older than ten minutes or not handed over by that
-    restart (`client-core::resume`, `docs/client.md` §"Restarting into an
-    update"). It says where the player was: the chosen gateway's address,
-    the username (or that it was a guest), the lobby's screen, the hub tab,
-    the open settings section, the id of the deck open in the builder, a
-    waiting room's game id, a hosted game's id and seat number, or a house
-    game's record file name, seat names and engine hash, and how the table
-    was being looked at (arrangement, visited seat, drawer, fold, zone
+    restart (`client-core::resume`, `docs/client/restart.md` §"Restarting
+    into an update"). It says where the player was: the chosen gateway's
+    address, the username (or that it was a guest), the lobby's screen, the
+    hub tab, the open settings section, the id of the deck open in the
+    builder, a waiting room's game id, a hosted game's id and seat number, or
+    a house game's record file name, seat names and engine hash, and how the
+    table was being looked at (arrangement, visited seat, drawer, fold, zone
     browser). **No secret**: no session, seat token or password. The
     session crosses the restart only through pipes (relaunch helper,
     launcher, new client's stdin), never a file, an argument, the
@@ -1290,7 +1295,7 @@ hashes, which stay in the file only.
   - `offline-decks.json`;
   - `seen-gifts.json`, one SHA-256 digest per personal gift this device
     showed to an account; it names neither the account nor the gift
-    (`docs/client-lobby.md` §"Personal gifts");
+    (`docs/client-lobby/events.md` §"Personal gifts");
   - a card-text cache per language.
 
   Each is written `0600` on unix (`write_at`, tested). A registered
@@ -1363,9 +1368,10 @@ hashes, which stay in the file only.
     and a language;
   - Scryfall sees the device's IP address, as any host does; in a browser
     every card image comes from Scryfall and never from the gateway's
-    mirror (`docs/protocol.md` §"Card art"), so playing at `/play/` shows
-    Scryfall the player's IP address straight from their browser; the page
-    sends `Referrer-Policy: no-referrer`, so not which page asked;
+    mirror (`docs/protocol/catalog.md` §"Card art (GET /art/…)"), so playing at
+    `/play/` shows Scryfall the player's IP address straight from their
+    browser; the page sends `Referrer-Policy: no-referrer`, so not which page
+    asked;
   - a session is sent to the gateway it belongs to and to no other host
     (`artreader::authorization`, `cardtext::text_request`).
   - **Animated scenery:** before sign-in, a missing or damaged
@@ -1435,7 +1441,7 @@ Kept apart from the table above so the two strands' rows merge cleanly.
 | Direct report through the official gateway (where its reports go to Central and `BAYLEE_DIRECT_REPORT_KEY` is set): the same, `channel = 'direct'`, the device's pseudonym under that key | Baylee Central's `reports` and `report_parts`, as a gateway's report | as a report in Central (row above for Central) | Central's sweep, or an administrator's purge |
 | A client's record of a game it hosted (`record_origin = 'client'`, unverified) | `feedback_report.record` | with the report | with the report |
 | Report (kind, text, game id, the client's `client` object, the record of a game its reporter sat at, or whose chair its host's seat bridge played) | the feedback service's own Postgres, `feedback_report` | until an admin deletes it; deleted in the UI it goes into the trash and is purged 30 days later | `DELETE /reports/{id}` on the service (final), or the UI's trash and its purge |
-| Report filed with Baylee Central where the gateway is switched there (`BAYLEE_REPORTS_TO=central`): kind, text, game id, the client's build and a crash's message and place, the pseudonym, the gateway's name, address and build; the `client` object and the record as the gzip the gateway sent | Baylee Central's Postgres, `reports` and `report_parts` (baylee-central `docs/reports.md`, its `docs/privacy.md`) | 90 days after it is done, 30 days in the trash, three years at most; its history (who changed what, never its words) stays | Central's sweep, or an administrator's purge from the trash |
+| Report filed with Baylee Central where the gateway is switched there (`BAYLEE_REPORTS_TO=central`): kind, text, game id, the client's build and a crash's message and place, the pseudonym, the gateway's name, address and build; the `client` object and the record as the gzip the gateway sent | Baylee Central's Postgres, `reports` and `report_parts` (baylee-central `central:docs/operations/reports.md`, its `docs/privacy.md`) | 90 days after it is done, 30 days in the trash, three years at most; its history (who changed what, never its words) stays | Central's sweep, or an administrator's purge from the trash |
 | The one-time copy of the feedback service's open reports to Central (`baylee-feedback export-reports` into `central-service --import-reports-stdin`): each report as in the row above, its notes with their authors' names and its history with the actors' names (the service's admins), its ids and times kept | Baylee Central's `reports`, `report_parts`, `report_notes` (under the administrator who ran the copy, the author's name before the text) and `report_audit` (the actor's name in the line) | as a report in Central; its history as Central keeps any | as a report in Central. The copy passes through a pipe and is written to no file |
 | Reporter pseudonym | `feedback_report.reporter` | with the report | with the report |
 | Feedback admin (name, Argon2id password hash, since when) | the feedback service's `feedback_admin` | until removed | `baylee-feedback admin remove`, on the server only |
@@ -1454,9 +1460,9 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   numbered seats, with their decks and every card they held.
 - **No seat or lobby route reads a record.** Two readers a route reaches:
   `POST /reports`, which attaches a game's record only when the reporter sat
-  at that game (`docs/protocol.md` §"The game record"; for a host's seat
-  bridge reporting on its seat token, only the game that token opens), and
-  a replay job,
+  at that game (`docs/protocol/records.md` §"The game record"; for a host's
+  seat bridge reporting on its seat token, only the game that token opens),
+  and a replay job,
   which hands it only to an engine (below: a replay is a projection, never
   the record). The other is the operator's export below, which no route
   reaches. The operator has full access to every record (the database, the
@@ -1495,7 +1501,7 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   its content (the seed, the hashes), and that record to who sat there
   through `game_record_seat`, which replays keep (owner, 13.10.2026).
   Opting a player out of training is not built
-  (`tools/trainer/HANDOVER.md`).
+  (`docs/history/2026-09-30-trainer-handover.md`).
 - **The mana streams (#574) are pseudonymous, not anonymous.** The owner
   decided on 09.12.2026 that the game client writes one for every hosted
   game it plays, always, with no switch to turn it off: the terms of use
@@ -1526,9 +1532,9 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   service's `FEEDBACK_DIRECT_KEY`, and the address it came from is counted
   in memory for an hour and kept nowhere.
 - **What reaches Central**, where the gateway is switched there
-  (`docs/feedback.md` §"To Baylee Central instead"), is the same list, with
-  the client's build and a crash's message and place read out of its
-  `client` object for Central's list, and that object and the record sent
+  (`docs/feedback/gateway.md` §"To Baylee Central instead"), is the same
+  list, with the client's build and a crash's message and place read out of
+  its `client` object for Central's list, and that object and the record sent
   as gzip Central stores without unpacking. The pseudonym's key stays the
   gateway's. For administrator notifications, Central checks the live
   session the official gateway sends when filing a report and stores
@@ -1560,12 +1566,12 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   or the service; the admin reads it over on GitHub before submitting. The
   audit names the admin who changed a report; it names no player. Its
   Overview shows a gateway's numbers (counts only, above) and its keys.
-- **Replays** (`docs/protocol.md` §"Replays") read a record only to hand it
-  to an engine on the engine link, which plays it again and sends back a
-  projection: what one seat (or a spectator) was shown, never the record. A
-  replay is a projection, never the record. The seated routes require a
-  seat the account played. No tape is stored, on the gateway or on a
-  device, and the job's log names no account. `GET /replays` shows a seated
+- **Replays** (`docs/protocol/replays.md` §"Replays") read a record only to
+  hand it to an engine on the engine link, which plays it again and sends
+  back a projection: what one seat (or a spectator) was shown, never the
+  record. A replay is a projection, never the record. The seated routes
+  require a seat the account played. No tape is stored, on the gateway or on
+  a device, and the job's log names no account. `GET /replays` shows a seated
   account the current handles of the people it sat with, as the table
   showed them, and a former player's seat as "Former player" once that
   account is gone.
@@ -1592,8 +1598,8 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   that unticked it, or all hands, holds only the public table for that
   seat, enforced on the gateway's side. A shared seat shows its whole seat
   view (its hand, its deck list as printings, what it looked at, its
-  face-down cards, its log; `docs/protocol.md` §"Replays", "What a shown
-  seat reveals"); in *all hands* the other shared seats show their hand
+  face-down cards, its log; `docs/protocol/replays.md` §"Replays", "What a
+  shown seat reveals"); in *all hands* the other shared seats show their hand
   only. A player's own seat is always shown
   to that player. A player archives a game in the Replays list
   (`replay_archived`; still watchable from the archived list); the record
@@ -1607,8 +1613,7 @@ Kept apart from the table above so the two strands' rows merge cleanly.
 - **Records are never deleted** (owner, 13.10.2026): they train the house
   AI and balance decks. A player who deletes their account is anonymised in
   every record (their seat link is cut); the game stays, with the seat's
-  sharing choice. The terms of use say so (draft for the owner:
-  `.claude/b8/TERMS-REPLAYS-DRAFT.md`).
+  sharing choice. See the [gateway terms on game records and replays](gateway-legal/gateway-terms.en.md#5-game-records-and-replays).
 
 ## Reports and crash reports (#309, #310, #314)
 
@@ -1757,7 +1762,7 @@ report once it has it is theirs to describe.
 The landing page at the gateway's host (`web/site`, `#contact`) has a form
 that posts, from the visitor's browser, to the feedback service's
 `POST /site/contact` (`crates/baylee-feedback/src/contact.rs`,
-`docs/feedback.md` §"The landing page's contact form").
+`docs/feedback/service.md` §"The landing page's contact form").
 
 | What | Where | Kept | Removed by |
 | --- | --- | --- | --- |
@@ -1782,7 +1787,7 @@ that posts, from the visitor's browser, to the feedback service's
 
 The landing page's Impressum (`web/site/impressum.html`) gets its details
 from the feedback service for a solved proof of work
-(`docs/feedback.md` §"The Impressum: `/site/impressum`").
+(`docs/feedback/service.md` §"The Impressum").
 
 | What | Where | Kept | Removed by |
 | --- | --- | --- | --- |
@@ -1842,5 +1847,5 @@ to weigh, not conclusions.
 7. **The assistant's provider** (§"The assistant") receives what a player
    asks and what they paste. Central's privacy text must name the provider
    as a recipient before the operator switches the assistant on in
-   production (Central's `docs/assistant.md` §6; an owner decision, like
-   the provider itself).
+   production (Central's `central:docs/website/assistant-settings.md` §6; an owner decision,
+   like the provider itself).

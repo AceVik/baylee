@@ -107,6 +107,6 @@ A picture has an `alt` text that says in full sentences what it shows.
 ## Pointing at a page from code
 
 Write the path and, where it helps, the section's exact title:
-`docs/protocol.md §"Rules revision"`. When you move or rename a page or a
-section, find every place that names it (`rg 'docs/protocol\.md'`) and change
-it in the same commit.
+`docs/protocol/rules-revision.md §"Rules revision"`. When you move or rename
+a page or a section, find every place that names it
+(`rg 'docs/protocol/rules-revision\.md'`) and change it in the same commit.

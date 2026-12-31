@@ -39,7 +39,8 @@ pub enum Socket<'a> {
         game_id: &'a str,
     },
     /// A spectator's socket (`/games/{game_id}/watch`), bought with the
-    /// session (`docs/protocol.md` §"Spectators").
+    /// session (`docs/protocol/watching.md` §"Spectators
+    /// (protocol 26)").
     Watch {
         /// The game.
         game_id: &'a str,

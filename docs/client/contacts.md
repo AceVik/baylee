@@ -115,7 +115,7 @@ doing (Central's `central:docs/website/push-socket.md` §"Status"; types in
   and the answer are the same. An accepted draft invite goes through
   `ChatJoins` to the draft's page (`drafting::join_invited`). With a Central
   session it is a friend's private message
-  (`docs/central-chat-sync.md`, "Inviting a friend to a table"), and
+  (`docs/accounts/central-chat-sync.md`, "Inviting a friend to a table"), and
   `social::Door` says what opens the table: nothing, a gateway's invite, the
   password that came with it, or the question for one.
 - **Do not disturb is no status** (a mute switch). It is

@@ -67,8 +67,8 @@ both seats together with their receipts. Your receipt shows what counted.
 A game abandoned for technical reasons leaves the ratings alone.
 
 [Ranked in the lobby](../client-lobby.md#ranked-play) ·
-[Transport](../native-transport-security.md) ·
-[Host protocol](../protocol.md#gateway-hosted-ranked-duels)
+[Transport](../accounts/native-transport-security.md) ·
+[Host protocol](../protocol/ranked.md#gateway-hosted-ranked-duels)
 
 <details>
 <summary>Where each statement is checked</summary>

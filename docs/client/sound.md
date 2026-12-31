@@ -111,16 +111,17 @@ keeps its volume and its mute and plays the soundtrack
 (`music::MusicLevel`).
 
 Every scene plays a recording (`client-core::music::recorded`; provenance in
-`docs/legal.md` §5): the sign-in screen the title theme, the lobby and the
-deck builder the lobby bed, a game on the table the combat bed, a Tower run's
-screens outside a duel (overview, shop, reward and every page while a run is
-open: `Place::Tower`) the Tower's bed, each Adventure region its own, and the
-three results their endings, played once and then silent until the scene
-changes. The loading screen fades the bed out. Beds loop: the head starts
-under the tail (title 6 s, Tower 5 s, lobby and combat 4 s). At most two bed
-voices sound; a scene change cross-fades with equal power over 1.2 s, an
-ending comes in over 0.25 s, and coming back to a bed that is still fading
-out fades it back up from where it stands in the music, without a restart.
+`docs/legal/media.md` §"Music, effects and voice"): the sign-in screen the
+title theme, the lobby and the deck builder the lobby bed, a game on the
+table the combat bed, a Tower run's screens outside a duel (overview, shop,
+reward and every page while a run is open: `Place::Tower`) the Tower's bed,
+each Adventure region its own, and the three results their endings, played
+once and then silent until the scene changes. The loading screen fades the
+bed out. Beds loop: the head starts under the tail (title 6 s, Tower 5 s,
+lobby and combat 4 s). At most two bed voices sound; a scene change
+cross-fades with equal power over 1.2 s, an ending comes in over 0.25 s, and
+coming back to a bed that is still fading out fades it back up from where it
+stands in the music, without a restart.
 
 The lobby and the deck builder have three lists of their own
 (`music::track::LISTS`): the ordinary one of four pieces, nine for

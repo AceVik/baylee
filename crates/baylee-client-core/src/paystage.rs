@@ -1,6 +1,6 @@
 //! A payment window's taps, staged on this side of the wire until the player
-//! confirms them (`PlayerAction::PayWindow`, `docs/protocol.md` §"Paying a
-//! window in one action").
+//! confirms them (`PlayerAction::PayWindow`, `docs/protocol/payments.md`
+//! §"Paying a window in one action (PlayerAction::PayWindow, protocol 30)").
 //!
 //! A CR 605.3a window — a spell's own cost, an activation's, a tax, a pact,
 //! ward — used to be paid one mana ability per round trip, and every tap was

@@ -142,7 +142,7 @@ if (linked) {
 })();
 
 // The way back from baylee.app to a gateway's page
-// (docs/proposals/browser-sign-in.md): the code is traded
+// (docs/history/2026-12-30-proposals/browser-sign-in.md): the code is traded
 // for the gateway's session, which is a cookie no script can read. The client
 // asks for its bearer once it runs. Here and not in the client, because
 // a code is good for a minute and the first download may take longer.

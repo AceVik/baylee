@@ -20,14 +20,17 @@
 //! **GitHub's limit.** Without a sign-in GitHub answers sixty requests an hour
 //! for an address, and a `304` counts as one: only a request with an
 //! `Authorization` header gets it for nothing (GitHub, "Best practices for
-//! using the REST API", §"Use conditional requests"; "Rate limits for the REST
-//! API"). Players behind one address share the sixty, so whatever was named,
+//! using the REST API", under [Use conditional requests][conditional], and
+//! "Rate limits for the REST API"). Players behind one address share the
+//! sixty, so whatever was named,
 //! found or broken, [`Pace::most`] is all a client asks by itself in an hour:
 //! six of them stay below the limit in the worst one, with some left for a
 //! start and a press on "Check for updates".
 //!
 //! Everything takes the time it is told, so a test runs a whole day through
 //! it without waiting.
+//!
+//! [conditional]: https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests
 
 use crate::version;
 use semver::Version;

@@ -61,8 +61,8 @@ the text: `crates/cards/src/generated_lines.rs` says, per card and per
 from the card's text in its player's language, and a loyalty ability draws as
 what it does instead of as `+1`. The text is the card's and not a printing's:
 no player chooses a printing for it, and the line comes from whichever
-printing in that language yields it (below, and `docs/protocol.md` §"Card text
-(GET /catalog/text)").
+printing in that language yields it (below, and `docs/protocol/catalog.md`
+§"Card text (GET /catalog/text)").
 
 Three things about it are load-bearing. It is **generated**, because the
 answer is read out of the English oracle text against the compiled ability
@@ -143,14 +143,14 @@ the card prints no sentence for draws the ability's symbols there.
 Chromatic Lantern prints nothing about the `{T}` it was given; the Lantern
 prints it, in the sentence saying lands "have" it (CR 113.10). The view names
 that sentence per grant (`PublicObject::grants`, view version 31,
-docs/protocol.md §"Who granted it (view version 31)"), and the row draws the
-grantor's name over it (`abilities::grant_words`): *Chromatische Laterne*
-over *Länder, die du kontrollierst, haben „{T}: Erzeuge ein Mana beliebiger
-Farbe."*, through `cardtext::said` like every other sentence, so it is the
-player's language where the grantor's text has arrived and the compiled
-English before. Both lines and not just the sentence, because the row is on
-the land and the sentence is about lands: without the name, nothing on the
-row says which permanent to look at. The cost column stays empty. The
+docs/protocol/payments.md §"Who granted it (view version 31)"), and the row
+draws the grantor's name over it (`abilities::grant_words`): *Chromatische
+Laterne* over *Länder, die du kontrollierst, haben „{T}: Erzeuge ein Mana
+beliebiger Farbe."*, through `cardtext::said` like every other sentence, so
+it is the player's language where the grantor's text has arrived and the
+compiled English before. Both lines and not just the sentence, because the
+row is on the land and the sentence is about lands: without the name, nothing
+on the row says which permanent to look at. The cost column stays empty. The
 engine's cost is the granted ability's and the sentence's head is the
 grantor's, so no head is cut and the sentence is drawn whole.
 `AbilityOption::label` is the grantor face's English name (the fallback line,
@@ -218,16 +218,16 @@ only, #270), about the cards the seat's view names
 (`PlayerView::cards`: the hand, each public object's card and the card whose
 rules it has, each stack ability's card), each card once per language, one
 request out at a time, at most 500 ids in it. The key is the card and not the
-printing because text belongs to the card (`docs/protocol.md` §"Card text
-(GET /catalog/text)"): the gateway picks one printing per card and language
-(`baylee_cardtext::pick`), and a copy's abilities are printed on the copied
-card, which the copy's own printing says nothing about. `PlayerView::cards`
-walks the same objects `prints` does, so a seat asks about no card it has not
-been shown: a face-down permanent names none, and another seat's hand is a
-count. Under English nothing is asked at all, because the compiled Oracle is
-the English. A gateway that does not answer, or answers `400` because it
-predates `oracle_ids`, is not asked again until the language or the game
-changes.
+printing because text belongs to the card (`docs/protocol/catalog.md` §"Card
+text (GET /catalog/text)"): the gateway picks one printing per card and
+language (`baylee_cardtext::pick`), and a copy's abilities are printed on the
+copied card, which the copy's own printing says nothing about.
+`PlayerView::cards` walks the same objects `prints` does, so a seat asks
+about no card it has not been shown: a face-down permanent names none, and
+another seat's hand is a count. Under English nothing is asked at all,
+because the compiled Oracle is the English. A gateway that does not answer,
+or answers `400` because it predates `oracle_ids`, is not asked again until
+the language or the game changes.
 
 A face or a row never waits on that request. `CardTexts::face` falls to
 `cardtext::english` (the registry's name and cost, `pool::type_line`,

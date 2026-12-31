@@ -1,5 +1,5 @@
 //! A fault the model noticed, as Central takes it (baylee-central
-//! `docs/ai-players.md` §14): from the `report` of an answer
+//! `central:docs/play/ai-setup.md` §14): from the `report` of an answer
 //! ([`crate::reports`]) or from the MCP worker's `report_bug`. The model's
 //! words stay data: they are cut to what Central keeps and never read.
 

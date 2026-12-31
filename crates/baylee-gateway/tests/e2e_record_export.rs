@@ -1,9 +1,9 @@
 //! The anonymised export of game records for training and balancing
 //! (`baylee-gateway records export`, `docs/privacy.md` §"Game records and
-//! reports"): a game played over the real sockets is exported with
-//! nothing in it that ties it to the account that played it — no account
-//! id, username, display name, handle, game id, token or time — and still
-//! replays, seats, decks and all.
+//! reports (#315, #307, #308)"): a game played over the real sockets is
+//! exported with nothing in it that ties it to the account that played it
+//! — no account id, username, display name, handle, game id, token or
+//! time — and still replays, seats, decks and all.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

@@ -117,10 +117,11 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // stays open between them — nothing here closes it — which is the
         // whole reason it is not a child of the shelf: the arming press
         // rebuilds the shelf's columns.
-        // A spectator concedes nothing: it leaves (`docs/protocol.md`
-        // §"Spectators"), in one press, since nothing is lost by it.
-        // Answered by `leave_click`, which reads its own arming; a click
-        // routed here (a test, a later door) arms it.
+        // A spectator concedes nothing: it leaves
+        // (`docs/protocol/watching.md` §"Spectators (protocol 26)"), in
+        // one press, since nothing is lost by it. Answered by
+        // `leave_click`, which reads its own arming; a click routed here
+        // (a test, a later door) arms it.
         MenuAction::LeaveGame => leave_click(duel, false),
         MenuAction::KeepWatching => {
             if duel.offer_to_watch() {

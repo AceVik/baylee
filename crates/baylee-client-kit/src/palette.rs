@@ -146,10 +146,10 @@ pub const SLIP_GHOST: Color = Color::srgb(0.832, 0.779, 0.639);
 
 // ------------------------------------------------------ a dialog's own
 //
-// `docs/proposals/redesign-proposal.md` §1.3 draws the line and §6 applies it:
-// **parchment is a sheet you read from, a panel is a place you work.**
-// The prompt slip and the ability sheet are read; the zone browser has a
-// checkbox, a tally and a Confirm in it, and that is work. So it is a
+// `docs/history/2026-12-30-proposals/redesign-proposal.md` §1.3 draws the line
+// and §6 applies it: **parchment is a sheet you read from, a panel is a place
+// you work.** The prompt slip and the ability sheet are read; the zone browser
+// has a checkbox, a tally and a Confirm in it, and that is work. So it is a
 // panel — and a *warm* one, because the table it lies on is candlelit and
 // [`PANEL`]'s cool near-black is the one surface in this client that was
 // never on it.
@@ -167,10 +167,8 @@ pub const DIALOG_SOFT: Color = Color::srgb(0.557, 0.514, 0.424);
 /// The same quiet ink, on the **actions row**, which is no longer opaque.
 ///
 /// [`DIALOG_SOFT`] reads 4.69 : 1 on an opaque [`DIALOG`] — 0.19 of
-/// headroom over the 4.5 prose needs, which is all it ever had. The owner
-/// asked for the row to be "a little bit transparent" on 14.09.2026
-/// (`ax-design.md` §3.3 had said opaque, with a reason, and this reverses
-/// it), and the row is composited over the sky: at a density of 0.92 the
+/// headroom over the 4.5 prose needs. The actions row is translucent
+/// (`docs/client/ledge.md`). Composited over the sky at a density of 0.92 the
 /// same ink falls to 4.07 : 1 at the cloth's worst pose, and the sentence
 /// standing on the row stops being readable.
 ///

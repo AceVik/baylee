@@ -1,7 +1,7 @@
 //! What a search's played worlds teach: each candidate's fork advantage over
 //! the policy's own answer, the choice the worlds make on each half of them,
 //! and the item of a root's payable menu each candidate stands for
-//! (`docs/trained-ai.md` §"Lookahead search").
+//! (`docs/trained-ai.md` §"Lookahead search (eval4 --search K,P,H)").
 //!
 //! One definition for every reader: the tool that judges a run's search
 //! (`fork_advantage4`), the converter that writes a student's labels

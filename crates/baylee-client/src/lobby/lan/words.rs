@@ -1,5 +1,5 @@
 //! What each state of a LAN party says. The sentences are
-//! `docs/lan-party.md`'s.
+//! `docs/play/lan-party.md`'s.
 
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_party_client::host::Heard;

@@ -238,7 +238,7 @@ mod tests {
 
     /// Looking changes nothing and asks nobody. Changing does, so what comes of a
     /// question is tested with played answers (`tests.rs`) and once by hand
-    /// (`docs/lan-party.md`).
+    /// (`docs/play/lan-party.md`).
     #[test]
     fn the_system_s_own_program_and_the_firewall_s_list_are_found() {
         assert!(netsh(&system_folder().unwrap()).is_file());

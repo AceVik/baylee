@@ -1,15 +1,15 @@
 //! The admission hold (`BAYLEE_ADMISSION_HOLD`): a file whose existence
 //! stops every new game, whichever agent would run it.
 //!
-//! A server deploy with deploy hooks (`docs/deploy-hooks.md`) has to wait
-//! until no game is running anywhere before it replaces the gateway, and
-//! stopping this machine's agent does not stop an agent elsewhere from being
-//! ordered a new one. So the deployer (as root) creates the file, and while
-//! it exists [`crate::engine::start_engine`] orders no engine: a new game, a
-//! room's start and a rematch all answer `503`. Games already running go
-//! on. `/health` says `admission`: `held`, `open`, or `unmanaged` when no
-//! path is set, which is how the deployer checks that the gateway it talks
-//! to honours the file before it relies on it.
+//! A server deploy with deploy hooks (`docs/release/deploy-hooks.md`) has to
+//! wait until no game is running anywhere before it replaces the gateway,
+//! and stopping this machine's agent does not stop an agent elsewhere from
+//! being ordered a new one. So the deployer (as root) creates the file, and
+//! while it exists [`crate::engine::start_engine`] orders no engine: a new
+//! game, a room's start and a rematch all answer `503`. Games already
+//! running go on. `/health` says `admission`: `held`, `open`, or `unmanaged`
+//! when no path is set, which is how the deployer checks that the gateway it
+//! talks to honours the file before it relies on it.
 //!
 //! Read on every start rather than watched: one `stat` per game started
 //! costs nothing, and a file survives the gateway's own restart, which is

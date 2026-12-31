@@ -65,11 +65,11 @@ deck is not a legal deck and the builder should not need to be told twice.
 
 **Mana costs are symbols.** `crates/baylee-client-core/src/manapip.rs` turns a
 `ManaCost` into a list of pips — renderer-free and tested as a table — and
-`manaui.rs` draws them with the OFL-licensed Mana font (`docs/legal.md` §2a,
-which is where the licence and the trademark are kept apart — the font file is
-not a WotC asset, the symbol it draws is a WotC mark used on sufferance, and
-the glyphs that policy names outright are not used at all). The font gives a
-monochrome mark only, so the coloured
+`manaui.rs` draws them with the OFL-licensed Mana font
+(`docs/legal/symbols.md` §2a, which is where the licence and the trademark are
+kept apart — the font file is not a WotC asset, the symbol it draws is a WotC
+mark used on sufferance, and the glyphs that policy names outright are not
+used at all). The font gives a monochrome mark only, so the coloured
 disc behind it is the client's, which is also what makes hybrids drawable: a
 hybrid has no single glyph, so the pip is one disc with two glyphs clipped to
 opposite halves. Generic costs run out of glyphs at 20 and fall back to digits
@@ -211,7 +211,7 @@ at a row never changes the imported choices.
 
 The import dialog (`buildui/transfer/import.rs`, every
 decision in `client-core::deckbuilder::transfer` and `transfer::review`,
-the rules in `docs/deck-format.md` §"Import into the builder") is one large
+the rules in `docs/play/deck-format.md` §"Import into the builder") is one large
 sheet with three faces. Before the report it stands as tall as the window
 lets it (`surfaces::sheet_box_filled`, at most 940 units) and its list's
 frame takes what everything else leaves, so there is one list to scroll and

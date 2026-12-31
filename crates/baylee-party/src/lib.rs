@@ -9,7 +9,7 @@
 //! happens from its standard output. It ends when that client does. What only
 //! the host may do exists nowhere but on that pipe.
 //!
-//! What a guest and a client see is in `docs/lan-party.md`.
+//! What a guest and a client see is in `docs/play/lan-party.md`.
 
 #![forbid(unsafe_code)]
 

@@ -1,6 +1,6 @@
 //! `POST /site/contact`: a message from the landing page's contact form
-//! (`web/site`, `docs/feedback.md` §"The landing page's contact form"), and
-//! the web UI's routes that read and keep them.
+//! (`web/site`, `docs/feedback/service.md` §"The landing page's contact
+//! form"), and the web UI's routes that read and keep them.
 //!
 //! The page is served from another origin than this service, so the form
 //! posts across origins. Only the origins in `FEEDBACK_CONTACT_ORIGINS` are

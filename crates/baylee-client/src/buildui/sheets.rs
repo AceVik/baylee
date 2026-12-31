@@ -5,7 +5,7 @@
 //! A menu is spawned hidden and placed under its opener on the next frame
 //! (`focus::place_menus`), flipped up at the window's foot; a press outside
 //! it closes it. A sheet stands over a scrim and is modal: Tab cycles inside
-//! it, Esc closes it (`KEYBOARD.md` §2.5).
+//! it, Esc closes it (`docs/client/shell.md`).
 
 #[allow(clippy::wildcard_imports)] // the builder's own vocabulary
 use super::*;

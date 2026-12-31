@@ -30,8 +30,8 @@ not qualify a preset.
 
 The engine reads every card through `RevisedLookup`: a card whose fix is
 written for a later revision is the old definition there
-(`crates/cards/src/legacy/`, docs/cards.md §"A fix that changes how a card
-plays").
+(`crates/cards/src/legacy/`, docs/cards/cards.md §"A fix that changes how
+a card plays").
 
 ### Revision 1
 

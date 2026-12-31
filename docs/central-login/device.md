@@ -3,8 +3,9 @@
 The installed client offers device sign-in only where the system can
 protect a key and the configured Central understands device sign-in. See
 [the lobby](../client-lobby.md#device-sign-in) for the controls and
-[native credential storage](../native-credential-store.md#device-sign-in)
-for the record. The browser has its own sign-in.
+[native credential
+storage](../accounts/native-credential-store.md#device-sign-in) for the
+record. The browser has its own sign-in.
 
 ## Enrolment and restore
 

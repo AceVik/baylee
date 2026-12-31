@@ -78,7 +78,7 @@ Every gateway answers it from its own table with the host's own check:
  "unknown": [], "incomplete": null, "reason": "Sol Ring is banned in ..."}
 ```
 
-`problems` are those of `docs/banlists-and-formats.md` §"Built: the check" in registry
+`problems` are those of `docs/play/banlists-and-formats.md` §"Built: the check" in registry
 indices, `unknown` the
 cards without a verdict, `incomplete` the first card whose rules are not all
 there, and `reason` an English sentence for a reader that knows none of them.

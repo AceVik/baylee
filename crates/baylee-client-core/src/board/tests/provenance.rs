@@ -297,7 +297,7 @@ fn a_copy_offers_the_card_underneath_it() {
 
 /// A permanent copying a *token* is a copy, and is drawn as the chit.
 ///
-/// The case entry 16 of `docs/observed-faults.md` was still getting
+/// The case entry 16 of `docs/dev/observed-faults.md` was still getting
 /// wrong. Both the mark and the picture were found by handing the
 /// projected name to a lookup that only knew cards, so a Clone on a
 /// Soldier answered the same `None` a permanent copying nothing answers:

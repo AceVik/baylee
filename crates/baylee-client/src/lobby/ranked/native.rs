@@ -211,8 +211,8 @@ pub(crate) struct Worker {
     pub(crate) ai: AiOpponents,
     /// Whom the ticket this worker minted accepts, by its key: a retry sends
     /// the same, since Central refuses a key whose choice moved (Central
-    /// `docs/ai-players.md` §3). A ticket found at launch has none, and
-    /// nothing says its kind.
+    /// `central:docs/play/ai-matches.md` §3). A ticket found at launch has none,
+    /// and nothing says its kind.
     ticket_ai: Option<(Id, AiOpponents)>,
     /// A search moving to another choice: Central has no way to change a
     /// ticket's, so it is cancelled and joined again under a new key while
@@ -1463,7 +1463,8 @@ fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
                 } else if let Some(at) = worker.fill_in_at() {
                     // Fill-in happens inside this account's own poll, so
                     // near the time it asks on the second (Central
-                    // `docs/ai-players.md` §3: every 2 to 3 seconds).
+                    // `central:docs/play/ai-matches.md` §3: every 2 to 3
+                    // seconds).
                     let left = at.saturating_sub(worker.central_now());
                     let wait = if left > 0 { left.min(3) } else { 2 };
                     worker.next = Some(now + Duration::from_secs(wait.unsigned_abs()));

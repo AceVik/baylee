@@ -7,8 +7,9 @@
 //! (the build, the Fan Content Policy's notice word for word, Scryfall's
 //! credit, the source link) and the QR code; on the smaller classes the
 //! one-line colophon, whose notice opens the About sheet with the full
-//! text one press away (`docs/legal.md` §"The front door's notices").
-//! No text stands on the painting without a mist plate (§2.2).
+//! text one press away (`docs/history/2026-10-01-legal.md` §"The front
+//! door's notices (WP1, 2026-10-07)"). No text stands on the painting
+//! without a mist plate (§2.2).
 
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::super::*;

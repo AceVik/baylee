@@ -46,7 +46,7 @@ pub fn mmss(secs: u32) -> String {
 
 /// [`mmss`] without an allocation: what a writer that runs every frame
 /// compares against and copies from, so a clock at rest allocates nothing
-/// (the rest-frame allocation count, `docs/perf-client.md`).
+/// (the rest-frame allocation count, `docs/client/perf-client.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClockText {
     /// The ASCII bytes, `len` of them: `u32::MAX` seconds is

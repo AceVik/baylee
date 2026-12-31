@@ -1,6 +1,6 @@
 //! `legacy-copy`: a card's definition from before a fix, kept for the rules
-//! revisions below it (`docs/cards.md` §"A fix that changes how a card
-//! plays").
+//! revisions below it (`docs/cards/cards.md` §"A fix that changes how a
+//! card plays").
 //!
 //! A full codegen run can change dozens of cards at once. Each needs the
 //! file it replaced, verbatim below a module comment, in

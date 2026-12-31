@@ -1,5 +1,5 @@
 //! The seat agent's link to the gateway (`GET /seathost/ws`,
-//! `docs/protocol.md` §"Hosted language-model seats").
+//! `docs/protocol/seats.md` §"Hosted language-model seats").
 //!
 //! JSON text frames, one [`Frame`] each, tagged by `"type"`. Not `Envelope`
 //! entries: this is a control plane between two builds of one workspace
@@ -462,7 +462,8 @@ const fn yes() -> bool {
     true
 }
 
-/// A profile's state (`docs/protocol.md` §"Hosted language-model seats").
+/// A profile's state (`docs/protocol/seats.md` §"Hosted language-model
+/// seats").
 ///
 /// @description A profile's state: `available`, `busy` (at its games'
 /// bound, or its seat agent at capacity), `probing` (its check is running),

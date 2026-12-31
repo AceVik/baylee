@@ -7,7 +7,7 @@ Adventure designers and playtesters.
 
 **In short.** A character already has a commander and a level-dependent deck
 size. Test loan decks and special dungeon rules separately from that
-[format](../adventure.md#expedition-commander).
+[format](../play/adventure.md#expedition-commander).
 
 Try the same encounter with two heroes far apart in level. Can the newer
 hero still take a meaningful turn? Would a temporary deck help without

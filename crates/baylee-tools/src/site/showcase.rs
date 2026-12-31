@@ -116,7 +116,7 @@ impl Deck {
 }
 
 /// Reads a deck in the house-deck format (`baylee_cards::decks::house_deck`,
-/// `docs/precons.md` §"House decks"): a `[deck:Name]` header, one
+/// `docs/play/precons.md` §"House decks"): a `[deck:Name]` header, one
 /// `baylee_core::deckrow` row per line, then optional `[sideboard]` rows and
 /// `[commander]` lines, where a commander is a bare card name named by a row
 /// of the deck as well. `#` starts a comment.

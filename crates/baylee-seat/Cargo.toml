@@ -18,8 +18,8 @@ path = "tests/integration.rs"
 [dependencies]
 # A language model's key in the OS credential store (`keys::OsKeys`): the
 # Keychain, the Credential Manager, the Secret Service (libsecret on Linux;
-# see docs/native-credential-store.md). The client hands this program a key
-# over a pipe (`docs/llm-seat.md` §"Where a key is kept").
+# see docs/accounts/native-credential-store.md). The client hands this
+# program a key over a pipe (`docs/llm-seat.md` §"Where a key is kept").
 keyring = { package = "baylee-keyring", path = "../baylee-keyring" }
 # Its programs look cards up, so they hold the pool (`baylee-cards-pool`).
 baylee-cards-pool.workspace = true

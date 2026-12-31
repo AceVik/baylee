@@ -1,8 +1,7 @@
 //! Export the public typed rules independently of recorded matches, or check
 //! whether this build's catalog is a superset of the one a model was
-//! exported with (`docs/trained-ai.md` §"Card catalog compatibility"), or
-//! write what each face is, costs and does, the targets of the card stage
-//! (`cardstructure::labels`).
+//! exported with (`docs/trained-ai.md` §"Card catalog compatibility"), or write what each face is,
+//! costs and does, the targets of the card stage (`cardstructure::labels`).
 
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).
 use baylee_cards_pool as _;

@@ -155,7 +155,7 @@ When gateway and agent run on one machine, they can talk over a **unix
 socket** instead of TCP. Set `BAYLEE_UNIX_SOCKET=/run/baylee/gateway.sock`
 for the gateway and `BAYLEE_GATEWAY=unix:/run/baylee/gateway.sock` for the
 agent. See
-[the Unix socket instructions](../protocol.md#on-the-same-machine-the-unix-socket).
+[the Unix socket instructions](../protocol/hosting.md#on-the-same-machine-the-unix-socket).
 
 Never expose `baylee-engine-server` on its own: without the gateway's
 arguments it is an unauthenticated development harness.
@@ -292,4 +292,4 @@ beside the gateway, with `BAYLEE_SEATHOST_TOKEN` set on both. Its models,
 their keys and their spending caps live on the seat agent's machine; the
 admin console sets them up and decides who may seat which model.
 See [hosted seats](../llm-seat/tables.md#a-hosted-seat) and
-[the protocol](../protocol.md#hosted-language-model-seats-beta7).
+[the protocol](../protocol/seats.md#hosted-language-model-seats).

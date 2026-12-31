@@ -1002,9 +1002,10 @@ jobs:
       - run: cargo dev gate shipped-features
 
   # Benches run so they never silently rot; the numbers land in the job log
-  # for comparison against docs/perf-baseline.md (manual check — runner timing
-  # is too noisy for a hard 10% gate). No `linux-deps`: the engine links no
-  # audio, input or display library, and that step is where three jobs hung.
+  # for comparison against docs/dev/perf-baseline.md (manual check — runner
+  # timing is too noisy for a hard 10% gate). No `linux-deps`: the engine
+  # links no audio, input or display library, and that step is where three
+  # jobs hung.
   bench:
     needs: changes
     if: needs.changes.outputs.full == 'true'

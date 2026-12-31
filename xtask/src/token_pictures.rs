@@ -1,5 +1,5 @@
 //! `xtask token-pictures`: choose a printed token card for each generated
-//! token, by exact match only (`docs/client.md` §"Where a token's picture
+//! token, by exact match only (`docs/client/copies.md` §"Where a token's picture
 //! comes from").
 //!
 //! A token a reader wrote out of the card-script reference has no printing;

@@ -10,10 +10,10 @@
 //! hash parts from the record at the answer before a removed damage-order
 //! question and meets it again after the record's answers to it, and it is
 //! over where the record still answers. Such a record is converted by the
-//! runtime that wrote it (`docs/engine-internals.md` §"The question
-//! boundary"), so the audit names the boundary instead of a divergence.
-//! `engine::recorded_lockstep_tests` finds the records a set holds that
-//! cross it.
+//! runtime that wrote it (`docs/history/2026-11-12-engine-records.md` §"The
+//! question boundary (c55a8c6eb, a5eb549ca)"), so the audit names the
+//! boundary instead of a divergence. `engine::recorded_lockstep_tests` finds
+//! the records a set holds that cross it.
 
 use super::{Line, PlayerId};
 use baylee_engine::choice::{Pending, PlayerAction};

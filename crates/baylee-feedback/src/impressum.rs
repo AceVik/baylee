@@ -1,6 +1,7 @@
 //! The landing page's Impressum (`web/site/impressum.html`,
-//! `docs/feedback.md` §"The Impressum"): the blob with the operator's
-//! details, handed out for a solved proof of work, and a honeypot.
+//! `docs/feedback/service.md` §"The Impressum"): the blob with the
+//! operator's details, handed out for a solved proof of work, and a
+//! honeypot.
 //!
 //! - `GET /site/impressum/challenge?s=<bits>`: a signed puzzle. Its
 //!   difficulty rises with what the request looks like ([`assess`]); `s`

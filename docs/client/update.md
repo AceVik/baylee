@@ -39,9 +39,9 @@ six clients stay at 48. A press on "Check for updates" is always heard.
 restarts into a new version minutes to an hour before the client's packages
 are published (`docs/releasing.md`), so a client that hears of it is early.
 Every page of the lobby names the gateway's `version` and, where it knows of
-one, a newer `release` (`docs/protocol.md` §"The lobby feed"); the client
-holds that socket in the lobby and at a table, and it opens again after every
-restart. An older gateway's version is read from `/info`.
+one, a newer `release` (`docs/protocol/lobby.md` §"The lobby feed"); the
+client holds that socket in the lobby and at a table, and it opens again
+after every restart. An older gateway's version is read from `/info`.
 `lobby::versions` hands each new word to the updater as a **hint**.
 
 A hint newer than this build, that no release found so far answers, starts an

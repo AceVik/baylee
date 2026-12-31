@@ -61,7 +61,7 @@ neither the gate nor CI runs them.
 
 Run `cargo dev lan-network` on a Linux machine at the commit to be released. It
 reaches a LAN party from other addresses, which neither the gate nor CI does
-(`docs/lan-party.md` §"What the tests reach").
+(`docs/play/lan-party.md` §"What the tests reach").
 
 Run `cargo dev central chat --old-client <path>` at the commit to be released.
 It lets real clients write to each other over a real Central and gateway:
@@ -78,8 +78,8 @@ the gate nor CI runs it, and no release goes out while it fails.
    step refuses stale ones) and measure the card status
    (`cargo tools site card-status --fetch-bulk`, which rewrites
    `web/site/data`; only Scryfall's bulk file says which printings are
-   Universes Beyond, `docs/legal.md` §3, and the site tests refuse data made
-   without it), all in
+   Universes Beyond, `docs/legal/images.md` §3, and the site tests refuse
+   data made without it), all in
    one commit (`chore(release): <version>`), and push it. The website
    (Central's `web/`) reads the card status of the newest release from that
    release's tag, as it reads the downloads from its assets, so the numbers a
@@ -143,7 +143,7 @@ first package by hand (its runbook, "The first installation"), and only then can
 tag here publish.
 
 The deploy hook on the server checks the same revision once more before the
-gateway is replaced (`docs/deploy-hooks.md`).
+gateway is replaced (`docs/release/deploy-hooks.md`).
 
 ### After the tag
 

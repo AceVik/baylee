@@ -1,5 +1,5 @@
-//! Spectators (`docs/protocol.md` §"Spectators"): the public table, told to
-//! nobody in particular.
+//! Spectators (`docs/protocol/watching.md` §"Spectators (protocol 26)"):
+//! the public table, told to nobody in particular.
 //!
 //! Every spectator of a game is shown the same thing, so the host keeps one
 //! cursor and one print table for all of them and the engine sends one

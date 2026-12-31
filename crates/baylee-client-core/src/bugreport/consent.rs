@@ -84,7 +84,7 @@ pub enum CrashConsent {
 }
 
 /// Whether the form offers to attach the record of a game this device
-/// hosted (`docs/feedback.md`, "A local game's record").
+/// hosted (`docs/feedback/gateway.md`, "A local game's record").
 ///
 /// Two answers, and neither of them is "send": a record leaves the machine
 /// only on a box ticked for the one report it goes with, unticked again at

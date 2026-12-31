@@ -14,7 +14,7 @@
 //      pointer over a panel, the ring a click leaves, the screenshots large;
 //      all of it transform and opacity, and none under prefers-reduced-motion;
 //   5. the contact form, sent with fetch to the feedback service
-//      (docs/feedback.md §"The landing page's contact form").
+//      (docs/feedback/service.md §"The landing page's contact form").
 //
 // Nothing here identifies the visitor to anyone. No token, no cookie. The
 // page's CSP allows no inline script, so everything lives in this file.
@@ -736,7 +736,7 @@
   })();
 
   // ------------------------------------------------------------ the contact form
-  // Sent with fetch as JSON to the feedback service (docs/feedback.md
+  // Sent with fetch as JSON to the feedback service (docs/feedback/service.md
   // §"The landing page's contact form"), whose address is the form's
   // data-endpoint; a page served from this machine for a try uses the
   // local service instead. Nothing is kept in the browser.

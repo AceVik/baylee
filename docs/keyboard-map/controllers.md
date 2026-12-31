@@ -29,8 +29,8 @@ answer also has a short guard against a Send meant for the previous one.
 
 The two sides of the face buttons can exchange Accept and Back. Show the
 chosen layout in the prompt. After mouse input a missing focus ring is a
-reason to establish focus before using it. See [input and prompts](../input.md)
-for the full button table, timing and exceptions.
+reason to establish focus before using it. See [input and
+prompts](../client/input.md) for the full button table, timing and exceptions.
 
 [The reader](../../crates/baylee-client-core/src/padmap/reader.rs) turns
 axes and buttons into presses and holds. [The mapping](../../crates/baylee-client-core/src/padmap.rs)

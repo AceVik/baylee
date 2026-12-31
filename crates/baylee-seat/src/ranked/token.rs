@@ -1,7 +1,8 @@
-//! The AI runner token (baylee-central `docs/ai-players.md` §2): what the
-//! runner holds instead of a password. An administrator issues one per
-//! runner machine on Central's website, bound to the AI accounts it may
-//! play; Central trades it for an ordinary native session of one of them.
+//! The AI runner token (baylee-central `central:docs/play/ai-players.md`
+//! §2): what the runner holds instead of a password. An administrator
+//! issues one per runner machine on Central's website, bound to the AI
+//! accounts it may play; Central trades it for an ordinary native
+//! session of one of them.
 //!
 //! It comes from the operator, never from an argument, a URL, the
 //! environment or a log: a file only the runner's service may read (its

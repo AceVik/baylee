@@ -422,7 +422,8 @@ pub(crate) async fn health(State(state): State<Shared>) -> (StatusCode, Json<Hea
         )
     };
     let players_online = state.presence.count_with(&bridging);
-    // What a deploy that keeps games asks (`docs/deploy-hooks.md`).
+    // What a deploy that keeps games asks
+    // (`docs/release/deploy-hooks.md`).
     let crate::keep::Restart {
         kept: games_kept,
         bridged: games_bridged,
@@ -547,7 +548,7 @@ pub(crate) struct Games {
     local_running: usize,
     /// @description Of those, games a restart of the gateway brings back:
     /// kept in its database, and their engine attached or awaited
-    /// (`docs/proposals/games-survive-restarts.md`).
+    /// (`docs/history/2026-12-30-proposals/games-survive-restarts.md`).
     kept: usize,
     /// @description Of the running games, those with a chair a seat bridge or
     /// a hosted model sits in.

@@ -1,4 +1,5 @@
-//! The import dialog (`docs/deck-format.md` §"Import into the builder").
+//! The import dialog (`docs/play/deck-format.md` §"Import into the
+//! builder").
 //!
 //! One sheet with three faces, by where the import stands
 //! (`transfer::Stage`):

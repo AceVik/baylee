@@ -177,7 +177,8 @@ pub(crate) enum Cmd {
     /// killed), for the pool and every house deck (`xtask/src/verify.rs`).
     Verify(verify::Args),
     /// Import the retail precons from MTGJSON as Baylee text under
-    /// `data/decks/precon/`, then write their status (`docs/precons.md`).
+    /// `data/decks/precon/`, then write their status
+    /// (`docs/play/precons.md`).
     ///
     /// Cards are matched on oracle id through the ledger and written under
     /// the ledger's name; a card the ledger does not know is written as the
@@ -217,7 +218,8 @@ pub(crate) enum Cmd {
     },
     /// Hold every precon file against the pool: write
     /// `data/decks/precon/STATUS.tsv` and the gateway's embedded list of the
-    /// offered ones, or with `--check` only compare (`docs/precons.md`).
+    /// offered ones, or with `--check` only compare
+    /// (`docs/play/precons.md`).
     DecksStatus {
         /// Compare instead of writing; fail if either file is stale.
         #[arg(long)]
@@ -231,7 +233,8 @@ pub(crate) enum Cmd {
     /// Keep cards' definitions from before a fix for the rules revisions
     /// below it: a verbatim copy of each file at `--from` in
     /// `crates/cards/src/legacy/r<held>_<slug>.rs` and its row in
-    /// `legacy::ROWS` (`docs/cards.md` §"A fix that changes how a card plays").
+    /// `legacy::ROWS` (`docs/cards/cards.md` §"A fix that changes how a card
+    /// plays").
     LegacyCopy {
         /// The git revision whose files are the old definitions.
         #[arg(long)]

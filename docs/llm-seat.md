@@ -7,8 +7,8 @@ and tell who answered. **For** players, bridge developers and operators.
 
 **In short.** The seat bridge (`baylee-seat join`) connects as a player.
 A profile chooses the provider, model and budget. Keep the key out of the
-file. The [decision protocol](llm-protocol.md) explains what the model
-sees and which answers the bridge can accept.
+file. The [decision protocol](protocol/llm-protocol.md) explains what the
+model sees and which answers the bridge can accept.
 
 ## The file
 

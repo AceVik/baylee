@@ -24,15 +24,16 @@
 //! back ([`Line::Connection`]), and what a seat says about its own hand
 //! ([`Line::Setting`], #265). Replay passes over both; resume applies them
 //! with the chair changes, so every seat is shown what it was shown
-//! (`docs/proposals/games-survive-restarts.md`). Inputs and those lines also
-//! note how many log lines had been sent (`sealed`), because only unsent
-//! lines fold into a repeat, and a resumed log has to fold as this one did.
+//! (`docs/history/2026-12-30-proposals/games-survive-restarts.md`). Inputs
+//! and those lines also note how many log lines had been sent (`sealed`),
+//! because only unsent lines fold into a repeat, and a resumed log has to
+//! fold as this one did.
 //!
 //! The record is omniscient: it holds every seat's deck order and every
 //! answer. It names no one. Seats are numbers and the preset carries card
 //! indices and printings, never the seat names a table was described with.
 //! It is for the gateway's store and the feedback service, never for a seat
-//! (`docs/protocol.md` §"The game record").
+//! (`docs/protocol/records.md` §"The game record").
 //!
 //! Beside each hash the header and every input carry [`seen`]: a digest of
 //! the public table that means the same on every build, which is what a
@@ -258,8 +259,8 @@ pub struct Replayed<
     pub checked: Checked,
 }
 
-/// Which of a record's digests a replay was held to (`docs/protocol.md`
-/// §"The game record").
+/// Which of a record's digests a replay was held to
+/// (`docs/protocol/records.md` §"The game record").
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Checked {
     /// Every engine hash the record wrote, exactly: the whole state at

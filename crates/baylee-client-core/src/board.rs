@@ -1651,7 +1651,7 @@ impl Registry<'_> {
 ///
 /// The one judgement, made once, that the picture, the mark and the card
 /// underneath are all built on. No view field says "this is a copy" —
-/// `docs/observed-faults.md` entry 16 is that — so the test is a
+/// `docs/dev/observed-faults.md` entry 16 is that — so the test is a
 /// disagreement: what the registry says the projected name is, against what
 /// the object actually is.
 ///
@@ -2358,15 +2358,15 @@ fn build_pod(
 /// Identical permanents pile on any row, cards as well as tokens (the owner,
 /// 25.09: eight Forests and three Llanowar Elves lying singly on a roomy row
 /// were not what he asked for). It used to take a row that had to fan:
-/// `docs/observed-faults.md` 19 was a second Forest vanishing into a count
-/// and coming back out when one of the two tapped, the board rearranging
-/// itself every time a land paid for something. That is now what a pile
-/// is for, and said out loud: the key splits a pile by every difference a
-/// player reads (`ObjectSummaryKey`: tapped, summoning sick, counters,
-/// damage, attached, power and toughness, controller and the rest), so a
-/// tapped Forest stands as a pile of its own beside the untapped ones, and a
-/// Soldier given a +1/+1 counter leaves its pile for one of Soldiers that
-/// each carry one.
+/// `docs/dev/observed-faults.md` 19 was a second Forest vanishing into a
+/// count and coming back out when one of the two tapped, the board
+/// rearranging itself every time a land paid for something. That is now what
+/// a pile is for, and said out loud: the key splits a pile by every
+/// difference a player reads (`ObjectSummaryKey`: tapped, summoning sick,
+/// counters, damage, attached, power and toughness, controller and the
+/// rest), so a tapped Forest stands as a pile of its own beside the untapped
+/// ones, and a Soldier given a +1/+1 counter leaves its pile for one of
+/// Soldiers that each carry one.
 fn group_objects(
     kind: LaneKind,
     objects: &[&PublicObject],

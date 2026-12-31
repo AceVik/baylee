@@ -1,9 +1,9 @@
 -- The runtime role's privileges, exactly those its startup check requires
--- (docs/operations.md §"Provisioning"). Idempotent: the installer
--- (crates/central-deploy) runs it after every migration. A migration that adds a
--- table adds its grant here. The installer applies it as central_migrator, never
--- as a superuser, and takes SQL only: it refuses the file if a backslash is
--- anywhere in it, here in a comment too.
+-- (central:docs/operations.md §"Provisioning (once, as a database superuser)").
+-- Idempotent: the installer (crates/central-deploy) runs it after every
+-- migration. A migration that adds a table adds its grant here. The installer
+-- applies it as central_migrator, never as a superuser, and takes SQL only: it
+-- refuses the file if a backslash is anywhere in it, here in a comment too.
 GRANT USAGE ON SCHEMA central_identity TO central_runtime;
 GRANT SELECT, INSERT ON central_identity.pending_accounts TO central_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.accounts, central_identity.sessions,
@@ -11,27 +11,31 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.accounts, central_ident
 GRANT SELECT, INSERT ON central_identity.migration_archives TO central_runtime;
 GRANT SELECT, INSERT, UPDATE ON central_identity.gateways TO central_runtime;
 -- Administrators approve, enable and disable gateways on the website
--- (docs/administration.md §"Gateways"); an approval is never deleted.
+-- (central:docs/administration.md §"Gateways, tokens and tags
+-- (30.10.2026)"); an approval is never deleted.
 REVOKE INSERT ON central_identity.gateway_approvals FROM central_runtime;
 GRANT SELECT, INSERT (gateway_id, enabled), UPDATE (enabled, ranked_verified) ON central_identity.gateway_approvals TO central_runtime;
--- Gateway tokens (docs/gateway-registry.md §"Gateway tokens"): stored by
--- digest; afterwards only their revocation and last use change.
+-- Gateway tokens (central:docs/gateways/gateway-registry.md §"Gateway
+-- tokens"): stored by digest; afterwards only their revocation and last
+-- use change.
 GRANT SELECT, INSERT, UPDATE (revoked_at, last_used_at) ON central_identity.gateway_tokens TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.gateway_admins TO central_runtime;
--- Session tokens (docs/gateway-registry.md §"Session tokens"): a session as each gateway
--- knows it, and each gateway's revocations, which the runtime can add and age out but
--- never rewrite.
+-- Session tokens (central:docs/gateways/gateway-registry.md §"Session tokens"): a
+-- session as each gateway knows it, and each gateway's revocations, which the runtime
+-- can add and age out but never rewrite.
 GRANT SELECT, INSERT, UPDATE ON central_identity.gateway_streams TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.gateway_sids, central_identity.gateway_revocations TO central_runtime;
 GRANT UPDATE (ranked_proof_until) ON central_identity.gateway_sids TO central_runtime;
 GRANT SELECT, INSERT ON central_identity.gateway_terms, central_identity.gateway_terms_texts,
   central_identity.terms_acceptances TO central_runtime;
 -- Registration open or closed: read by every registration, changed by an
--- administrator (docs/registration-abuse.md); the row itself stays.
+-- administrator (central:docs/accounts/registration-abuse.md); the row
+-- itself stays.
 GRANT SELECT, UPDATE (open, changed_at, changed_by) ON central_identity.registration TO central_runtime;
--- Administrators' decisions are the runtime's (docs/administration.md): it
--- grants and removes roles, and writes the audit, which it can neither rewrite
--- nor delete; the operator's sweep deletes events after three years.
+-- Administrators' decisions are the runtime's
+-- (central:docs/administration.md): it grants and removes roles, and writes
+-- the audit, which it can neither rewrite nor delete; the operator's sweep
+-- deletes events after three years.
 GRANT SELECT, INSERT, DELETE ON central_identity.account_roles TO central_runtime;
 GRANT SELECT, INSERT ON central_identity.audit_events TO central_runtime;
 -- Account-owned contacts: immutable blocks and bounded per-account budgets.
@@ -55,27 +59,30 @@ GRANT UPDATE (key, avif, png, sequence, sha256, side, set_at) ON central_identit
 -- Pairings (Baylee's deep links): the runtime starts, claims, approves and
 -- redeems them, and deletes each when it is used or over.
 GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.pairings TO central_runtime;
--- A browser's sign-in at a gateway (docs/web-accounts.md, migration 000072):
--- the runtime stores a code's digest and deletes it at the first redeem, and
--- starts, renews and ends play sessions; it changes no other column of either.
--- Both tables are new, so the previous release's role check does not see them.
+-- A browser's sign-in at a gateway (central:docs/accounts/web-accounts.md,
+-- migration 000072): the runtime stores a code's digest and deletes it at the
+-- first redeem, and starts, renews and ends play sessions; it changes no other
+-- column of either. Both tables are new, so the previous release's role check
+-- does not see them.
 GRANT SELECT, INSERT, DELETE ON central_identity.play_codes, central_identity.play_sessions TO central_runtime;
 GRANT UPDATE (expires_at, website_session) ON central_identity.play_sessions TO central_runtime;
--- Signing in from Baylee's own page (docs/page-sign-in.md, migration 000084):
--- the runtime stores a code's digest, seals it once and deletes it at the first
--- redeem, issues and spends socket tickets, and notes which ranked tickets the
--- page has. All three tables are new too.
+-- Signing in from Baylee's own page (central:docs/accounts/page-sign-in.md,
+-- migration 000084): the runtime stores a code's digest, seals it once and
+-- deletes it at the first redeem, issues and spends socket tickets, and notes
+-- which ranked tickets the page has. All three tables are new too.
 GRANT SELECT, INSERT, DELETE ON central_identity.page_codes, central_identity.socket_tickets,
   central_identity.ranked_page_tickets TO central_runtime;
 GRANT UPDATE (sealed, session_digest) ON central_identity.page_codes TO central_runtime;
--- Signing in with a device's own key (docs/device-sign-in.md, migration 000087):
--- the runtime adds a device, notes when it last signed in and removes it; it never
--- changes a key, a half or whose the device is. The table is new.
+-- Signing in with a device's own key (docs/accounts/device-sign-in.md,
+-- migration 000087): the runtime adds a device, notes when it last signed in and
+-- removes it; it never changes a key, a half or whose the device is. The table is
+-- new.
 GRANT SELECT, INSERT, DELETE ON central_identity.sign_in_devices TO central_runtime;
 GRANT UPDATE (last_used_at) ON central_identity.sign_in_devices TO central_runtime;
--- Reports (docs/reports.md): the runtime files them and their parts once,
--- triages them by column, and deletes them (the trash's purge and the
--- sweep); it never changes a report's words, a part or the history.
+-- Reports (central:docs/operations/reports.md): the runtime files them
+-- and their parts once, triages them by column, and deletes them (the
+-- trash's purge and the sweep); it never changes a report's words, a part
+-- or the history.
 GRANT SELECT, INSERT, DELETE ON central_identity.reports TO central_runtime;
 GRANT UPDATE (status, issue_number, assignee, priority, labels, duplicate_of, revision,
   done_at, deleted_at, updated_at) ON central_identity.reports TO central_runtime;
@@ -84,17 +91,18 @@ GRANT SELECT, INSERT, DELETE ON central_identity.report_parts, central_identity.
 GRANT SELECT, INSERT ON central_identity.report_audit TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.report_views TO central_runtime;
 GRANT UPDATE (query) ON central_identity.report_views TO central_runtime;
--- Report tokens (docs/reports.md, "Report tokens"): stored by digest, with
--- the rights they keep; afterwards only their revocation and last use change,
--- and none is deleted.
+-- Report tokens (central:docs/operations/report-tokens.md, "Report tokens"):
+-- stored by digest, with the rights they keep; afterwards only their
+-- revocation and last use change, and none is deleted.
 GRANT SELECT, INSERT (name, digest, file, read, triage, purge, created_by, created_at, expires_at),
   UPDATE (revoked_at, revoked_by, last_used_at) ON central_identity.report_tokens TO central_runtime;
--- The legacy store (docs/operations.md §"The legacy store"): its own role,
--- which reads its accounts, deletes a row when its move closes and counts the
--- lockout, and nothing else; the runtime role gets nothing in the schema.
--- The import, the deadline and the sweep stay the migrator's. Only where the
--- operator made the role: a deployment without it serves no legacy sign-in,
--- and a service configured for one refuses to start (its role check).
+-- The legacy store (central:docs/operations.md §"The legacy store"): its own
+-- role, which reads its accounts, deletes a row when its move closes and
+-- counts the lockout, and nothing else; the runtime role gets nothing in the
+-- schema. The import, the deadline and the sweep stay the migrator's. Only
+-- where the operator made the role: a deployment without it serves no legacy
+-- sign-in, and a service configured for one refuses to start (its role
+-- check).
 DO $legacy$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'central_legacy') THEN
     GRANT USAGE ON SCHEMA central_legacy TO central_legacy;
@@ -108,16 +116,18 @@ END $legacy$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.notification_preferences, central_identity.push_subscriptions, central_identity.push_jobs TO central_runtime;
 GRANT SELECT, INSERT ON central_identity.push_releases TO central_runtime;
 GRANT EXECUTE ON FUNCTION central_identity.queue_push(uuid,smallint), central_identity.push_event() TO central_runtime;
--- An account's optional e-mail address (docs/email.md): the runtime names,
--- confirms, replaces and removes it, and keeps on its row what a reset code
--- by mail needs. The operator's sweep deletes addresses whose code is over.
+-- An account's optional e-mail address (central:docs/accounts/email.md):
+-- the runtime names, confirms, replaces and removes it, and keeps on its
+-- row what a reset code by mail needs. The operator's sweep deletes
+-- addresses whose code is over.
 GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.account_emails,
   central_identity.account_email_pending TO central_runtime;
--- Profile pictures (docs/profile-pictures.md): the runtime sets, replaces
--- and deletes an account's picture (never its account), files picture
--- reports and decides them by column but never deletes one, keeps the
--- person's notice and block, and counts uploads. The operator's sweep
--- deletes decided reports a year after their decision.
+-- Profile pictures (central:docs/accounts/profile-pictures.md): the
+-- runtime sets, replaces and deletes an account's picture (never its
+-- account), files picture reports and decides them by column but never
+-- deletes one, keeps the person's notice and block, and counts uploads.
+-- The operator's sweep deletes decided reports a year after their
+-- decision.
 GRANT SELECT, INSERT, DELETE ON central_identity.pictures TO central_runtime;
 GRANT UPDATE (key, avif, png, sequence, sha256, side, set_at) ON central_identity.pictures TO central_runtime;
 GRANT SELECT, INSERT ON central_identity.picture_reports TO central_runtime;
@@ -144,30 +154,34 @@ GRANT UPDATE (withdrawn) ON central_identity.challenges TO central_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.challenge_participation,
     central_identity.challenge_attempts, central_identity.challenge_completions TO central_runtime;
 
--- Donations (docs/operations.md §"Donations", migration 000032): the runtime
--- adds a row once and converts one that came without a rate, and reads the
--- sums and the day the count began. It never changes an amount and never
--- deletes a row or writes a sum: the operator's sweep folds rows older than
--- 40 days into the sums under the migrator's login.
+-- Donations (central:docs/operations.md §"Donations", migration 000032): the
+-- runtime adds a row once and converts one that came without a rate, and
+-- reads the sums and the day the count began. It never changes an amount and
+-- never deletes a row or writes a sum: the operator's sweep folds rows older
+-- than 40 days into the sums under the migrator's login.
 GRANT SELECT, INSERT ON central_identity.donations TO central_runtime;
 GRANT UPDATE (euro_cents) ON central_identity.donations TO central_runtime;
 GRANT SELECT ON central_identity.donation_sums, central_identity.donation_count TO central_runtime;
--- The administration's activity counts (migration 000069, docs/administration.md
--- "Statistics"): the operator's sweep writes them, the runtime only reads.
+-- The administration's activity counts (migration 000069,
+-- central:docs/administration.md "Statistics (18 December 2026)"): the
+-- operator's sweep writes them, the runtime only reads.
 GRANT SELECT ON central_identity.activity_days, central_identity.activity_weeks TO central_runtime;
--- Chat messages of a day, taken and refused (docs/administration.md §"From the
--- game client"): the runtime only ever adds to them.
+-- Chat messages of a day, taken and refused (central:docs/administration.md
+-- §"From the game client (25 December 2026)"): the runtime only ever adds
+-- to them.
 GRANT SELECT, INSERT, UPDATE (messages) ON central_identity.chat_days TO central_runtime;
 -- How long a match's players had waited, written with the match (same section).
 GRANT SELECT, INSERT ON central_identity.ranked_waits TO central_runtime;
 -- The installer's word that no new match is made (migration 000083): only read.
 GRANT SELECT ON central_identity.ranked_pause TO central_runtime;
 -- Whom an administrator keeps out of ranked matches, until when and why (migration
--- 000085, docs/administration.md §"From the game client").
+-- 000085, central:docs/administration.md §"From the game client (25
+-- December 2026)").
 GRANT SELECT, INSERT, DELETE, UPDATE (set_at, until, reason)
   ON central_identity.ranked_bars TO central_runtime;
--- The country counts (migration 000070, docs/administration.md "Countries"): the
--- runtime adds to a month's count and changes nothing else; the sweep deletes.
+-- The country counts (migration 000070, central:docs/administration.md
+-- "Countries (18 December 2026)"): the runtime adds to a month's count and
+-- changes nothing else; the sweep deletes.
 GRANT SELECT, INSERT (month, country, event, count), UPDATE (count)
   ON central_identity.country_counts TO central_runtime;
 
@@ -220,11 +234,12 @@ GRANT SELECT, INSERT ON central_identity.ranked_receipts TO central_runtime;
 GRANT SELECT, INSERT, UPDATE (published_on, finalized) ON central_identity.ranked_publications TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.ranked_champions TO central_runtime;
 GRANT SELECT, INSERT, UPDATE (place) ON central_identity.ranked_badge_peaks TO central_runtime;
--- AI players (docs/ai-players.md): an administrator or the operator creates,
--- changes and switches them; the kind, the profile and who created one never
--- change, and no row is deleted but with its account (by cascade, as the
--- table's owner), so a played AI stays one. A runner renews its offers; a
--- person's consent and how a match was made are written once.
+-- AI players (central:docs/play/ai-players.md): an administrator or the
+-- operator creates, changes and switches them; the kind, the profile and
+-- who created one never change, and no row is deleted but with its account
+-- (by cascade, as the table's owner), so a played AI stays one. A runner
+-- renews its offers; a person's consent and how a match was made are
+-- written once.
 GRANT SELECT, INSERT, UPDATE (label, enabled, max_games, daily_games, changed_at, changed_by)
   ON central_identity.ai_players TO central_runtime;
 REVOKE DELETE ON central_identity.ai_players FROM central_runtime;
@@ -240,11 +255,12 @@ GRANT SELECT, INSERT ON central_identity.ranked_ticket_ai, central_identity.ai_m
 -- An AI's carousel search (migration 000058): begun and asked again by the
 -- AI itself, never deleted but with the AI.
 GRANT SELECT, INSERT, UPDATE (since, asked_at) ON central_identity.ai_searches TO central_runtime;
--- How an AI plays (docs/ai-players.md sections 11 and 12): its setup, decks,
--- prompts and the ratings set by hand. Versions, prompts and rating changes
--- are written once; of a version only the runner's check changes. A removed
--- deck stays, so none of these is deleted but with its AI. What an offer
--- holds, the minds and the ready-made decks are replaced by the runner.
+-- How an AI plays (central:docs/play/ai-players.md sections 11 and 12):
+-- its setup, decks, prompts and the ratings set by hand. Versions, prompts
+-- and rating changes are written once; of a version only the runner's
+-- check changes. A removed deck stays, so none of these is deleted but
+-- with its AI. What an offer holds, the minds and the ready-made decks are
+-- replaced by the runner.
 GRANT SELECT, INSERT, UPDATE (revision, cards_per_day, colours, card_sets, forbidden, read_revision,
   read_at, problem, problem_at) ON central_identity.ai_setups TO central_runtime;
 GRANT SELECT, INSERT, UPDATE (name, version, in_draw, removed_at) ON central_identity.ai_decks TO central_runtime;
@@ -253,9 +269,9 @@ GRANT SELECT, INSERT, UPDATE (checked_at, commitment, earlier, problems)
 GRANT SELECT, INSERT ON central_identity.ai_guidance, central_identity.ai_rating_changes TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.ai_offer_decks, central_identity.ai_minds TO central_runtime;
 GRANT SELECT, INSERT, DELETE, UPDATE (name, cards, seen_at) ON central_identity.ai_templates TO central_runtime;
--- League AIs (docs/ai-players.md section 13, migration 000080): an
--- administrator keeps the models, the leagues' places, what a provider may be
--- used for and who holds a place; the leagues and providers themselves are
+-- League AIs (central:docs/play/ai-players.md section 13, migration 000080):
+-- an administrator keeps the models, the leagues' places, what a provider may
+-- be used for and who holds a place; the leagues and providers themselves are
 -- the migration's, their ready decks the operator's. When a model or its
 -- effort changed, who else finished a match and what AIs noticed is written
 -- once; how the ways to a model stand is the runner's to replace. What a deck
@@ -278,9 +294,10 @@ GRANT SELECT, INSERT, DELETE, UPDATE (after_loss, after_drop)
   ON central_identity.ai_exchange_rules TO central_runtime;
 GRANT SELECT, INSERT, UPDATE (wanted, ideas) ON central_identity.ai_names TO central_runtime;
 GRANT SELECT, INSERT, UPDATE (report_id) ON central_identity.ai_faults TO central_runtime;
--- AI runner tokens (docs/ai-players.md section 2): stored by digest with the
--- accounts they list; afterwards only their revocation and last use change,
--- and none is deleted. Each exchange is kept 90 days and then pruned.
+-- AI runner tokens (central:docs/play/ai-players.md section 2): stored by
+-- digest with the accounts they list; afterwards only their revocation and
+-- last use change, and none is deleted. Each exchange is kept 90 days and
+-- then pruned.
 GRANT SELECT, INSERT (name, digest, created_by, created_at, expires_at),
   UPDATE (revoked_at, revoked_by, last_used_at) ON central_identity.ai_runner_tokens TO central_runtime;
 GRANT SELECT, INSERT ON central_identity.ai_runner_accounts TO central_runtime;

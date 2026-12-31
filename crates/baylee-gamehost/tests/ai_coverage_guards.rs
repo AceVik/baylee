@@ -1,4 +1,4 @@
-//! The coverage table in `docs/ai-coverage-todo.md`, as tripwires.
+//! The coverage table in `docs/ai/ai-coverage-todo.md`, as tripwires.
 //!
 //! That table lists the AI tests this pool cannot carry yet, one row per
 //! mechanic. As prose it is a second truth beside the code: nobody reads it

@@ -1,5 +1,5 @@
 //! Nothing personal in a tracked file: no path into somebody's home and no
-//! address at a private mail provider (`docs/dev-tools.md` §"Documentation").
+//! address at a private mail provider (`docs/dev/tools.md` §"Documentation").
 //! It knows nobody's name; a finding says where and what kind, never what.
 
 use std::path::Path;

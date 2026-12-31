@@ -1,7 +1,7 @@
-// Acting on an account or a game (beta.8, `docs/feedback.md` §"The admin
-// console"): ban and lift a ban, delete an account (typed to confirm), and
-// end a running game. Every act asks first, in a dialog, and goes through the
-// service, which logs it with the admin. There is no password to reset:
+// Acting on an account or a game (beta.8, `docs/feedback/moderation.md` §"The
+// admin console"): ban and lift a ban, delete an account (typed to confirm),
+// and end a running game. Every act asks first, in a dialog, and goes through
+// the service, which logs it with the admin. There is no password to reset:
 // accounts sign in at Baylee Central (`docs/central-login.md`).
 
 import { useEffect, useRef, useState, type FormEvent } from "react";

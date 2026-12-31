@@ -1,5 +1,6 @@
 //! Decks an AI player keeps for itself (`docs/llm-seat.md` §"Deck
-//! building", `docs/proposals/ai-players.md` §"Decks").
+//! building", `docs/history/2026-12-30-proposals/ai-players.md`
+//! §"Decks").
 //!
 //! An AI account at Central has no library its runner may read, so its
 //! decks are files on the runner's machine, one directory per AI, every

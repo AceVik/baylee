@@ -7,6 +7,7 @@
 
 **In short.** Start with [one game on the wire](../protocol.md#one-game-on-the-wire).
 For the exact HTTP and socket schemas, see the [generated API](../api/).
+For the messages a language model reads, see [the seat protocol](llm-protocol.md).
 
 - **Get in.** [Connect](connecting.md), [sign in](accounts.md), use
   [the lobby](lobby.md), check [the catalog](catalog.md) and
