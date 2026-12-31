@@ -584,6 +584,16 @@ fn spawn_capsule(
     capsule
 }
 
+// The hand below the row owns touches that fall past the switch.
+// Give the switch itself the full hit area in that direction.
+fn switch_height(controls: Controls) -> f32 {
+    if controls.phone {
+        crate::shellkit::phone::units(40.)
+    } else {
+        SWITCH_H.max(controls.hit)
+    }
+}
+
 /// A Phyrexian symbol as the switch it is. On its mana it shows the disc on
 /// a plate and, faint, the 2 life it could take instead; on life it shows
 /// the heart and what goes, and no mana symbol at all, so which of two
@@ -598,7 +608,7 @@ fn spawn_switch(
     size: f32,
     controls: Controls,
 ) -> Entity {
-    let height = SWITCH_H.max(controls.hit);
+    let height = switch_height(controls);
     let mut control = commands.spawn((
         Node {
             width: px(switch_width(size).max(controls.hit)),

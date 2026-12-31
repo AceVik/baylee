@@ -631,6 +631,11 @@ pub(super) fn spawn_sheet(
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
+            // The scroll stop is the sum of the row heights. Snapping each
+            // row separately can cut the last one on a scaled phone canvas.
+            bevy::ui::LayoutConfig {
+                use_rounding: false,
+            },
             crate::hud::Scrolls,
             // Another page stands in the rows' place, and takes their room.
             if drawn.sheet.desk.page == Page::Rows {

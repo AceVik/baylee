@@ -212,6 +212,14 @@ fn spawn_sorting(commands: &mut Commands, d: &Drawing<'_>) -> [Entity; 2] {
         },
         8.0,
     );
+    let side = FINGER.get().side;
+    commands
+        .entity(direction)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.min_width = px(side);
+            node.justify_content = JustifyContent::Center;
+        });
     [key, direction]
 }
 

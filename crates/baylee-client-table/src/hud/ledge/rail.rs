@@ -112,14 +112,14 @@ impl Rail {
 /// Font Awesome Free's `circle-info`, in the shipped cmap.
 const CIRCLE_INFO: char = '\u{f05a}';
 
-/// How many points the answer that sends takes a finger's press from.
+/// How many points the final answer at either thumb takes a press from.
 pub(super) const SENDER: f32 = 56.0;
 
-/// Gives the last answer, the one that sends, a longer reach than its
-/// neighbours have. What it looks like stays as it is.
-pub(super) fn reach_the_corner(commands: &mut Commands, send: Entity) {
+/// At the bottom edge half the extra reach falls outside the glass.
+/// Keep the decline button as easy to press there as the one that sends.
+pub(super) fn reach_the_corner(commands: &mut Commands, end: Entity) {
     commands.queue(move |world: &mut World| {
-        let answers = world.get::<Children>(send);
+        let answers = world.get::<Children>(end);
         let Some(last) = answers.and_then(|answers| answers.last().copied()) else {
             return;
         };

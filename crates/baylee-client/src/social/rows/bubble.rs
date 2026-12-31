@@ -491,11 +491,21 @@ fn mount(
                 name = ChatPhrase::GuestNamed.fill(lang, &[&name]);
             }
             let sender = c
+                .spawn(Node {
+                    min_width: crate::social::zoom::least(),
+                    min_height: crate::social::zoom::least(),
+                    align_items: AlignItems::Center,
+                    overflow: Overflow::clip(),
+                    ..default()
+                })
+                .id();
+            let words = c
                 .spawn((
                     Text::new(name),
                     tf_bold(fonts, z(inks.pt * 0.92)),
                     TextColor(sender_colour(&from.tag, mine, swatch, inks)),
                     TextLayout::no_wrap(),
+                    Pickable::IGNORE,
                     Node {
                         min_width: px(0),
                         overflow: Overflow::clip(),
@@ -503,6 +513,7 @@ fn mount(
                     },
                 ))
                 .id();
+            c.entity(sender).add_child(words);
             c.entity(header).add_child(sender);
             {
                 let tag = c

@@ -185,7 +185,8 @@ impl Pads {
     }
 
     /// Whether the question hears the send button by now.
-    pub(crate) const fn ripe(&self) -> bool {
+    #[must_use]
+    pub const fn ripe(&self) -> bool {
         self.ripe
     }
 

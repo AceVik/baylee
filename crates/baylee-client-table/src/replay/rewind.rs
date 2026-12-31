@@ -26,6 +26,8 @@ impl Duel {
         *self = Duel {
             #[cfg(feature = "dev-control")]
             past: std::mem::take(&mut self.past),
+            #[cfg(feature = "dev-control")]
+            hold_house_turn: false,
             // ---- forgotten: the question and every answer being built.
             // A replay asks nothing; a jump from the end takes the end's
             // `GameOver` down with the interaction that held it.

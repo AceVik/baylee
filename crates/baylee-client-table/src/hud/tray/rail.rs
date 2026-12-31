@@ -165,7 +165,7 @@ fn spawn_seat(
         .id();
     let name = elided(
         commands,
-        tf_bold(d.fonts, if narrow { 9.5 } else { 11.0 }),
+        tf_bold(d.fonts, super::letters(if narrow { 9.5 } else { 11.0 })),
         &who,
         palette::DIALOG_SOFT,
     );

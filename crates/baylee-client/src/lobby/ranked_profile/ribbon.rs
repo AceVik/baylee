@@ -52,7 +52,7 @@ pub(in crate::lobby) fn ribbon(
         .spawn((
             Node {
                 display: Display::None,
-                max_width: percent(100),
+                width: percent(100),
                 min_width: px(0),
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(5.),
@@ -69,7 +69,21 @@ pub(in crate::lobby) fn ribbon(
             OpenProfile(handle.into()),
         ))
         .id();
-    commands.entity(root).add_children(&[badge, caption]);
+    // Elide against the space left after the badge and its gap.
+    let words = commands
+        .spawn((
+            Node {
+                min_width: px(0),
+                flex_basis: px(0),
+                flex_grow: 1.,
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(words).add_child(caption);
+    commands.entity(root).add_children(&[badge, words]);
     root
 }
 

@@ -602,6 +602,9 @@ pub struct Duel {
     /// What a filmed scene stages over the host's views (`staged`).
     #[cfg(feature = "dev-control")]
     pub past: staged::Past,
+    /// Keep a waiting view on screen while the harness photographs the shelf.
+    #[cfg(feature = "dev-control")]
+    pub hold_house_turn: bool,
     /// The names the table shows for its participants.
     pub participant_names: participant_names::Names,
     /// What the client remembers of the player's answers, and the runs of
@@ -1472,6 +1475,16 @@ fn poll_host(
         return;
     };
     if *phase.get() == DuelPhase::Closed {
+        return;
+    }
+    #[cfg(feature = "dev-control")]
+    if duel.hold_house_turn
+        && duel.interaction.is_none()
+        && duel
+            .view
+            .as_ref()
+            .is_some_and(|view| view.active != view.seat && view.awaiting != Some(view.seat))
+    {
         return;
     }
     let host = &mut host.bypass_change_detection().0;

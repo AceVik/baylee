@@ -531,7 +531,9 @@ pub fn move_the_rows(
             continue;
         };
         let before = drag.seen.iter().find(|seen| seen.object == row.object);
-        let measured = node.size().y * node.inverse_scale_factor();
+        // Scrolling can round a row up on one frame and down on the next.
+        // The stop belongs to the layout before rounding to glass pixels.
+        let measured = node.unrounded_size().y * node.inverse_scale_factor();
         let height = if measured > 0.0 {
             measured
         } else {

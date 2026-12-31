@@ -408,8 +408,10 @@ pub fn sync_hand_tab(
             None => duel.view.as_ref().map_or(0, |v| v.hand.len()),
         };
         HandTabRevision {
-            // Whoever watches after they lost has no hand to open.
-            shown: !duel.my_seat_eliminated() || hidden.is_some(),
+            // An empty drawer has nothing to open. Its tab would take a
+            // press just above the button that sends the answer.
+            shown: hidden.is_some()
+                || (!duel.my_seat_eliminated() && (!empty_hand(&duel) || duel.hand_drawer_open())),
             cards,
             castable: duel.castable_in_hand(),
             open: duel.hand_drawer_open(),
