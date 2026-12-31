@@ -30,7 +30,10 @@ legal notice]**.
   50 messages in memory until it restarts. *Art. 6(1)(b) GDPR*
 - **Game records:** every game played here with all actions and cards,
   beside it which account sat in which seat and whether you show your hidden
-  cards in replays. For replays and finding bugs. *Art. 6(1)(b) GDPR*
+  cards in replays. For replays and finding bugs. *Art. 6(1)(b) GDPR* With a
+  public profile, others can watch finished ranked and open games as a
+  spectator. *Art. 6(1)(f) GDPR* A running casual game is also in the database
+  until it ends, so that it survives a restart.
 - **Acceptance of the terms:** which version you accepted and when; the
   record is kept in your Baylee Central account. *Art. 6(1)(b) and (c) GDPR*
 - **Reports and moderation:** reported content (for a reported chat message,

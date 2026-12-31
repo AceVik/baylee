@@ -1,5 +1,5 @@
-<!-- version: 2026-12-29 -->
-<!-- updated: 2026-12-29 -->
+<!-- version: 2026-12-31 -->
+<!-- updated: 2026-12-31 -->
 
 # Nutzungsbedingungen dieses Gateways
 
@@ -79,6 +79,11 @@ daran. Lade nur hoch, was du verwenden darfst.
 4. Der Betreiber darf Aufzeichnungen anonymisiert, also ohne Konto,
    Partie-ID und Zeitpunkt, verwenden, um die Spiel-KI zu trainieren und
    Decks auszubalancieren. Er verkauft sie nicht und gibt sie nicht weiter.
+5. Ist dein Profil bei Baylee Central öffentlich, können angemeldete Spieler
+   darüber deine beendeten Ranglistenpartien und offenen Partien mit
+   Zuschauern ansehen, so wie ein Zuschauer sie sah. Das gilt für Partien,
+   die nach der Einführung dieser Funktion auf diesem Gateway begonnen haben.
+   Spieler ohne öffentliches Profil nennt die Liste nicht.
 
 ## 6. Fehlerberichte, Meldungen und Moderation
 

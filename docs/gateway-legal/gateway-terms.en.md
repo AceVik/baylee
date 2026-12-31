@@ -1,5 +1,5 @@
-<!-- version: 2026-12-29 -->
-<!-- updated: 2026-12-29 -->
+<!-- version: 2026-12-31 -->
+<!-- updated: 2026-12-31 -->
 
 # Terms of use of this gateway
 
@@ -75,6 +75,11 @@ all rights to them. Upload only what you may use.
 4. The operator may use records anonymised, that is without account, game
    ID or time, to train the game's AI and to balance decks. It neither sells
    them nor passes them on.
+5. If your profile at Baylee Central is public, signed-in players can use it
+   to watch your finished ranked games and your finished open games with
+   spectators, as a spectator saw them. This covers games that began on this
+   gateway after the feature arrived. The list does not name players without
+   a public profile.
 
 ## 6. Bug reports, reports and moderation
 
