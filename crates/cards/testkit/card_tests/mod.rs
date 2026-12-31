@@ -30,6 +30,7 @@
 pub mod aura_kit;
 pub mod battle_damage_kit;
 pub mod blocking_rule;
+pub mod counter_trigger;
 pub mod dealt_damage;
 pub mod departure;
 pub mod draw_kit;

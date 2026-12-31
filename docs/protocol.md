@@ -1116,6 +1116,15 @@ Vessel names a target before its controller chooses the counters on
 resolution. Whippoorwill lets the creature die and exiles its card
 from the graveyard when the delayed trigger resolves.
 
+In revision 9 a trigger puts counters on “that creature” or doubles
+its counters only if it is still the same object (CR 400.7). Below 9
+a creature that left and returned could get the old trigger's counters
+too. Skyclave Apparition counts only cards still in exile with that
+incarnation's linked ability when the leave trigger resolves. Each
+distinct owner creates one Illusion. X is the sum of the mana values
+across all owners (CR 607.2a, 607.3). Below 9 only the first card linked
+by the source's arena id counted, even across a blink.
+
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
 `stack_hold_tracks_objects`), carries a comment starting

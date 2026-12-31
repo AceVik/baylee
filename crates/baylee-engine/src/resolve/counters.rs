@@ -18,6 +18,48 @@ pub(super) fn same_placement(before: &Effect, now: &Effect) -> bool {
     }
 }
 
+/// Who takes counters. "That creature" names one incarnation (CR 400.7),
+/// even inside a compound filter such as "if it's a Spider".
+struct Recipients {
+    context: crate::text_changes::RuleContext,
+    /// The permanent under the event object's id that is not that object
+    /// any more. Everything else still compares with the event's object as
+    /// it last existed (its power, its name, who controlled it).
+    successor: Option<ObjectId>,
+}
+
+impl Recipients {
+    fn of(state: &GameState, res: &Resolution, filter: &baylee_cards_dsl::Filter) -> Option<Self> {
+        // COMPAT(rules_revision 1): "this" used to follow the arena id.
+        if state.rules_revision >= 1 && matches!(filter, baylee_cards_dsl::Filter::This) {
+            subjects::source_to_affect(state, res)?;
+        }
+        // COMPAT(rules_revision 9): the event's id used to suffice too.
+        // An object target takes precedence. An effect that moved its own
+        // subject can still find the successor it made (CR 400.7j).
+        let successor = res
+            .event_object
+            .filter(|_| state.rules_revision >= 9 && res.targets.is_empty())
+            .filter(|_| {
+                subjects::event(state, res)
+                    .is_none_or(|event| !subjects::on_battlefield(state, event))
+            });
+        Some(Self {
+            context: res.rule_context(),
+            successor,
+        })
+    }
+
+    /// The context one permanent is matched in.
+    fn context(&self, candidate: ObjectId) -> crate::text_changes::RuleContext {
+        let mut context = self.context;
+        if self.successor == Some(candidate) {
+            context.reference = None;
+        }
+        context
+    }
+}
+
 /// An amount as a **signed** P/T modifier.
 ///
 /// The one place a pump's direction is decided, because it was three: the
@@ -538,17 +580,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             kind,
             amount,
         } => {
-            // A self-named instruction refers to the ability's incarnation,
-            // even if a different permanent now uses the same arena id
-            // (CR 400.7).
-            // COMPAT(rules_revision 1): below it the object under the id
-            // took the counters, whichever incarnation it was.
-            if state.rules_revision >= 1
-                && matches!(filter, baylee_cards_dsl::Filter::This)
-                && subjects::source_to_affect(state, res).is_none()
-            {
-                return None;
-            }
+            let recipients = Recipients::of(state, res, filter)?;
             let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
             let targeted = crate::target_side::asks_the_targeted_player(filter);
             let objects: Vec<ObjectId> = state
@@ -558,7 +590,13 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                         if targeted {
                             super::matches_in_resolution(filter, state, o, you, res, None)
                         } else {
-                            eval::matches_with_context(filter, state, o, you, res.rule_context())
+                            eval::matches_with_context(
+                                filter,
+                                state,
+                                o,
+                                you,
+                                recipients.context(id),
+                            )
                         }
                     })
                 })
@@ -590,13 +628,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::DoubleCountersFilter { filter, kind } => {
-            // COMPAT(rules_revision 1): as for `AddCounterFilter` above.
-            if state.rules_revision >= 1
-                && matches!(filter, baylee_cards_dsl::Filter::This)
-                && subjects::source_to_affect(state, res).is_none()
-            {
-                return None;
-            }
+            let recipients = Recipients::of(state, res, filter)?;
             // Each count is read before any counter lands, and each
             // permanent gets as many as it had (CR 701.10e) — a doubler in
             // play doubles what arrives, not what was there. A phased-out
@@ -605,7 +637,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 .battlefield_seen()
                 .filter_map(|id| {
                     let o = state.object(id)?;
-                    eval::matches_with_context(filter, state, o, you, res.rule_context())
+                    eval::matches_with_context(filter, state, o, you, recipients.context(id))
                         .then(|| (id, o.counters.get(kind)))
                 })
                 .filter(|(_, n)| *n > 0)
@@ -1555,6 +1587,48 @@ mod pump_tests {
         );
 
         assert!(state.effects.is_empty());
+    }
+
+    #[test]
+    fn doubling_uses_the_live_target_or_the_exact_event_object() {
+        use baylee_cards_dsl::CounterKind;
+        use baylee_core::preset::RULES_REVISION;
+
+        let kind = CounterKind::P1P1;
+        for (revision, expected) in [(RULES_REVISION, 2), (8, 4)] {
+            let mut state = state();
+            state.rules_revision = revision;
+            let creature = permanent(&mut state, me(), "attacker");
+            let source = permanent(&mut state, me(), "observer");
+            let identity = state.source_identity(creature).unwrap();
+            let mut res = resolution(source, &[]);
+            res.event_object = Some(creature);
+            res.subject.set_event_identity(Some((identity, 1)));
+            for zone in [ZoneLocation::Exile(me()), ZoneLocation::Battlefield] {
+                state
+                    .move_object(
+                        creature,
+                        zone,
+                        ZonePosition::Top,
+                        crate::event::Cause::Effect,
+                    )
+                    .unwrap();
+            }
+            state.object_mut(creature).unwrap().counters.add(kind, 2);
+            let double = Effect::DoubleCountersFilter {
+                filter: &Filter::Reference,
+                kind,
+            };
+            exec(&mut state, &mut res, double);
+            assert_eq!(state.object(creature).unwrap().counters.get(kind), expected);
+
+            let target = permanent(&mut state, me(), "target");
+            state.object_mut(target).unwrap().counters.add(kind, 1);
+            res.targets.push(target);
+            res.targeted = true;
+            exec(&mut state, &mut res, double);
+            assert_eq!(state.object(target).unwrap().counters.get(kind), 2);
+        }
     }
 
     #[test]

@@ -77,7 +77,7 @@ static WEREWOLF_BACK: &[AbilityDef] = &[
 
 /// A transforming double-faced card. Its back face is reached only by
 /// turning over, so each caller marks it not castable from a hand.
-fn double_faced(index: u32, front: FaceDef, back: FaceDef) -> &'static CardDef {
+pub(super) fn double_faced(index: u32, front: FaceDef, back: FaceDef) -> &'static CardDef {
     Box::leak(Box::new(CardDef {
         index: CardIndex::new(index),
         oracle_id: "test",

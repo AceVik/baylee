@@ -236,6 +236,7 @@ mod quakebringer;
 mod rabid_elephant;
 mod rabid_wolverines;
 mod radiant_archangel;
+mod railway_brawler;
 mod rashida_scalebane;
 mod rashka_the_slayer;
 mod ravaging_horde;

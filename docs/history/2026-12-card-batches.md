@@ -13,6 +13,56 @@ and transcripts) record how things were done until the owner's rule of
 over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
 cards, readers and review stays valid.
 
+## 2026-12-31 — Counters on the same creature
+
+Stop after Cloudshift and the new entry trigger, with the old trigger
+still on the stack. Railway Brawler has already put two counters on
+Grizzly Bears. Four after both triggers means the first one followed
+the card across two changes of zone. Shelinda still needs the old
+creature's power for the comparison. Grow it before it leaves to tell
+the two readings apart. Aunt May puts the reference inside a subtype
+test. Big Mother Mouser comes back with two counters of its own to
+show whether the attack trigger can double them.
+
+The revision 9 search covered both `AddCounterFilter` and
+`DoubleCountersFilter`. The following cards share the code that finds
+a trigger's recipient. A separate target, an object chosen on resolution and a group
+already checked by incarnation do not by themselves show the fault.
+
+**Placement**
+
+- **A–D** · Anointer of Valor · Armory of Iroas · Aunt May ·
+  Aurification · Aveline de Grandpré · Basri, Devoted Paladin ·
+  Black Panther, Claws of Bast · Bone Sabres · Captain America, Team Leader ·
+  Case of the Pilfered Proof · Cazur, Ruthless Stalker · Curse of Predation ·
+  Dovin, Grand Arbiter · Duchess, Wayward Tavernkeep · Durable Handicraft
+- **E–L** · Emeria Captain · Experiment Twelve · Exsanguinator Cavalry ·
+  Ferocity · First Day of Class · Gleam of Battle · Good-Fortune Unicorn ·
+  Greatsword of Tyr · Ichorplate Golem · Infinite Authority ·
+  Janice Rand, Essential Aide · Jiang Yanggu, Alone · Juniper Order Ranger ·
+  Keleth, Sunmane Familiar · Love on the Battlefield
+- **M–R** · Marcus, Mutant Mayor · Martyr's Soul · Mighty Emergence ·
+  Miles "Tails" Prower · Miriam, Herd Whisperer · Momentum Rumbler ·
+  Necropolis Regent · Obelisk Spider · Olivia, Mobilized for War ·
+  Ordeal of Erebos · Ordeal of Heliod · Ordeal of Nylea · Ordeal of
+  Purphoros · Ordeal of Thassa · Pip-Boy 3000 · Quagmire Lamprey ·
+  Quilled Greatwurm · Railway Brawler · Rakish Heir · Rite of Passage
+- **S–X** · Salt Road Ambushers · Serra Redeemer · Shaman of the Great Hunt ·
+  She-Hulk, Wallbreaker · Shelinda, Yevon Acolyte · Sigil Captain ·
+  Sphere Grid · Stensia Masquerade · Sumala Sentry · Support Mission ·
+  Surrak and Goreclaw · Sword of Hours · Temporal Distortion · The Great
+  Henge · The Last Ronin · The Naked Time · The Revelations of Ezio ·
+  White Widow, Yelena Belova · X-23, Deadly Weapon
+
+**Doubling** · Aragorn, Hornburg Hero · Big Mother Mouser · Byrke, Long
+Ear of the Law · Fractal Harness · Level Up · Seismic Tutelage · Sword of
+Hours
+
+Skyclave Apparition is the only card in the pool with
+`CreateTokenFromLinked`. Panharmonicon and Donate separate the number
+of linked cards from the number of owners. Moving a card out of exile
+in response to the leave trigger settles when to count it.
+
 ## 2026-12-30 — Play through the next decision
 
 Observe the board at the first priority after a permanent enters.
