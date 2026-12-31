@@ -368,8 +368,10 @@ fn a_row_of_buttons_is_walked_and_answered_from_the_keyboard() {
             (KeyCode::KeyS, KeyCode::Enter),
             (KeyCode::ArrowUp, KeyCode::Enter),
         ] {
-            let mut duel = Duel::default();
-            duel.view = Some(view.clone());
+            let mut duel = Duel {
+                view: Some(view.clone()),
+                ..Default::default()
+            };
             duel.receive_choice(question.clone());
             let key = |duel: &mut Duel, code| {
                 let keys = press(code);
@@ -379,7 +381,7 @@ fn a_row_of_buttons_is_walked_and_answered_from_the_keyboard() {
             assert!(duel.outbox().is_empty(), "the first press only lights one");
             assert!(key(&mut duel, on), "{question:?} {on:?}");
             assert!(key(&mut duel, confirm));
-            assert_eq!(duel.outbox(), [answer.clone()]);
+            assert_eq!(duel.outbox(), std::slice::from_ref(&answer));
         }
     }
 }

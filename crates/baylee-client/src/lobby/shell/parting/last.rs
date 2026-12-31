@@ -97,12 +97,12 @@ pub(super) fn empty(window: &Window) -> Image {
     image
 }
 
+/// A camera that has just come and is not remembered yet.
+type NewCamera = (Added<Camera>, Without<Remembered>);
+
 /// The camera of a table is remembered like the lobby's own: whoever draws
 /// into the window.
-fn know(
-    mut commands: Commands,
-    cameras: Query<(Entity, &RenderTarget), (Added<Camera>, Without<Remembered>)>,
-) {
+fn know(mut commands: Commands, cameras: Query<(Entity, &RenderTarget), NewCamera>) {
     for (camera, target) in &cameras {
         if matches!(target, RenderTarget::Window(_)) {
             commands.entity(camera).try_insert(Remembered);

@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn the_time_behind_a_lock_counts_for_one_frame() {
         let mut app = app();
-        let mut journey = app.world_mut().resource_mut::<Journey>().into();
+        let mut journey = app.world_mut().resource_mut::<Journey>();
         assert!(!waited(&mut journey, 3600.0), "an hour in a pocket");
         for _ in 0..123 {
             assert!(!waited(&mut journey, 1.0));

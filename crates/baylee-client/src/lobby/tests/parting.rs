@@ -211,7 +211,10 @@ fn a_sheet_goes_where_it_lies() {
     for page in [Page::Memorial, Page::Bans, Page::About] {
         go(&mut app, page);
         let (shown, scale) = seen(&mut app).expect("it comes up");
-        assert!(shown < 1.0 && scale == 1.0, "{page:?}: {shown} {scale}");
+        assert!(
+            shown < 1.0 && (scale - 1.0).abs() < f32::EPSILON,
+            "{page:?}: {shown} {scale}"
+        );
         for _ in 0..20 {
             app.update();
         }

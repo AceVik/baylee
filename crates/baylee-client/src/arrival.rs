@@ -455,7 +455,7 @@ fn prepare(
     }
     let now = time.elapsed_secs_f64();
     let since = *journey.since.get_or_insert(now);
-    if again::waited(&mut journey.reborrow().into(), time.delta_secs_f64()) {
+    if again::waited(&mut journey.reborrow(), time.delta_secs_f64()) {
         journey.fail_local(Phrase::ArrivalTimeout);
         return;
     }

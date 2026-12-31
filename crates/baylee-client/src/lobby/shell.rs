@@ -450,6 +450,24 @@ type LobbyRoots<'w, 's> = (
     >,
 );
 
+/// What the lobby is laid out in, and what lies behind and over it.
+type Surroundings<'w, 's> = (
+    Query<'w, 's, &'static Window>,
+    Option<Res<'w, UiScale>>,
+    Option<Res<'w, super::home::Home>>,
+    Option<Res<'w, super::home::light::Heat>>,
+    Option<Res<'w, parting::Parting>>,
+);
+
+/// The frame drawn, what the history sheet over the builder was drawn from,
+/// whether a rebuild waits for a page to stand, and which page was built last.
+type Drawn = (
+    Option<Frame>,
+    Option<String>,
+    bool,
+    Option<(parting::Front, u64)>,
+);
+
 /// Rebuilds the node tree when the lobby changed, or when the window crossed
 /// into a different frame.
 ///
@@ -463,16 +481,10 @@ pub(super) fn ui(
     state: Res<LobbyState>,
     scrolled_to: Res<Scrolled>,
     fonts: Option<Res<UiFonts>>,
-    (windows, ui, beam, heat, parting): (
-        Query<&Window>,
-        Option<Res<UiScale>>,
-        Option<Res<super::home::Home>>,
-        Option<Res<super::home::light::Heat>>,
-        Option<Res<parting::Parting>>,
-    ),
+    (windows, ui, beam, heat, parting): Surroundings,
     roots: LobbyRoots<'_, '_>,
     // Only the printing picker draws a remote image, and a headless test has
-    // no asset server {2014} nor should it reach the CDN to build a tree.
+    // no asset server, nor should it reach the CDN to build a tree.
     (assets, cloud): (
         Option<Res<AssetServer>>,
         Option<Res<super::memorial::CloudArt>>,
@@ -486,15 +498,7 @@ pub(super) fn ui(
     // And the settings screen's graphics rows (WP5): what is in force,
     // and the display mode's trial.
     kit_inputs: KitInputs,
-    // The frame drawn, and what the history sheet over the builder was
-    // drawn from (see below), whether a rebuild waits for a page to stand,
-    // and which page was built last.
-    mut drawn: Local<(
-        Option<Frame>,
-        Option<String>,
-        bool,
-        Option<(parting::Front, u64)>,
-    )>,
+    mut drawn: Local<Drawn>,
     mut kit_drawn: Local<Option<KitDrawn>>,
     mut builder_drawn: Local<Option<crate::buildui::Retained>>,
     mut rebuilds: ResMut<UiRebuilds>,

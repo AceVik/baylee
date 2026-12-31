@@ -246,6 +246,13 @@ pub(crate) struct Moves;
 #[derive(Component)]
 pub(crate) struct Ink;
 
+/// What the page in front is drawn over.
+type Behind<'w> = (
+    Option<Res<'w, Home>>,
+    Option<Res<'w, Pictures>>,
+    Option<Res<'w, Heat>>,
+);
+
 /// The page in front has changed: what was seen last stays, to go from here.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(in crate::lobby) fn leave(
@@ -253,7 +260,7 @@ pub(in crate::lobby) fn leave(
     time: Res<Time>,
     state: Res<LobbyState>,
     reduce: Option<Res<ReduceMotion>>,
-    (home, pictures, heat): (Option<Res<Home>>, Option<Res<Pictures>>, Option<Res<Heat>>),
+    (home, pictures, heat): Behind,
     (at_once, trip): (Option<Res<AtOnce>>, Option<Res<Trip>>),
     windows: Query<&Window, With<PrimaryWindow>>,
     headers: Query<&ComputedNode, With<RetainedHeader>>,

@@ -133,6 +133,18 @@ impl Around<'_, '_> {
     }
 }
 
+/// Each of the last seconds comes a little larger than it stays.
+fn beat(countdown: Option<Countdown>, next: f64, still: bool) -> UiTransform {
+    UiTransform::from_scale(Vec2::splat(match countdown {
+        Some(Countdown::Seconds(_)) if !still => {
+            #[allow(clippy::cast_possible_truncation)] // under a minute
+            let left = next as f32;
+            1.0 + BEAT.0 * (-(left.ceil() - left) * BEAT.1).exp()
+        }
+        _ => 1.0,
+    }))
+}
+
 /// Hangs the countdown up, moves it, and says how long it still is.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 // a Bevy system: every one is an injection
@@ -188,15 +200,7 @@ fn count(
     let at = swung(goal, room.between(large), here, clock);
     let left = around.left();
     let here = here * left.unwrap_or(1.0);
-    // Each of the last seconds comes a little larger than it stays.
-    let beat = UiTransform::from_scale(Vec2::splat(match countdown {
-        Some(Countdown::Seconds(_)) if !around.still() => {
-            #[allow(clippy::cast_possible_truncation)] // under a minute
-            let left = season.next.0 as f32;
-            1.0 + BEAT.0 * (-(left.ceil() - left) * BEAT.1).exp()
-        }
-        _ => 1.0,
-    }));
+    let beat = beat(countdown, season.next.0, around.still());
     let over = if left.is_some() {
         crate::lobby::home::OVER_THE_RAISED
     } else {
