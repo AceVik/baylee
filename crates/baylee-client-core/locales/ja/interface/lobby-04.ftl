@@ -73,3 +73,4 @@ InviteLinkUnknown = この招待リンクは使用できません。
 InviteLinkSignIn = フレンド招待を承認するにはBayleeアカウントにサインインしてください。
 InviteLinkAlready = { $player }とはすでにフレンドです。
 InviteLinkFailed = 現在この招待を承認できません。後ほど再試行してください。
+RoomDeckEmperor = このデッキには皇帝戦の公式の影響範囲では使えないカードが含まれています。

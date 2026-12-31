@@ -44,7 +44,7 @@ DeckMakeup =
         [one] outra mágica
        *[other] outras mágicas
     }
-DeckEmptyHint = vazio – clique em um card à esquerda para adicioná-lo
+DeckEmptyHint = vazio – selecione um card à esquerda para adicioná-lo
 DeckNeedsName = O deck precisa de um nome.
 DeckNameTooLong = Esse nome é longo demais (no máximo 64 caracteres).
 DeckIsEmpty = O deck está vazio.

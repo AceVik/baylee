@@ -38,7 +38,7 @@ EchoesRunCommander = Commander
 EchoesRunLibrary = Library
 EchoesRunSideboard = Sideboard
 EchoesRunTableItems = Run items
-EchoesRunTableHint = Hover for details. Click an available item to choose its ability. Only your own potion stock is visible.
+EchoesRunTableHint = Select an available item to choose its ability. Only you can see your potion supply.
 
 # The same for a finger, which hovers over nothing.
 EchoesRunTableTouch = Hold an item for details. Tap an available one to choose its ability. Only your own potion stock is visible.

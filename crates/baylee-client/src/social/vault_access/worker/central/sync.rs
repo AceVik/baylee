@@ -273,8 +273,7 @@ mod tests {
     use super::*;
     use baylee_account::chat::DeviceKey;
     use std::sync::mpsc;
-    #[test]
-    fn local_write_failure_blocks_publication_and_delivery_ack() {
+    fn fixture(handle: Handle) -> (Arc<SyncState>, std::path::PathBuf, impl Drop) {
         struct Cleanup(std::path::PathBuf);
         impl Drop for Cleanup {
             fn drop(&mut self) {
@@ -285,7 +284,7 @@ mod tests {
             .canonicalize()
             .unwrap()
             .join(format!("baylee-chat-failed-write-{}", uuid::Uuid::now_v7()));
-        let _cleanup = Cleanup(root.clone());
+        let cleanup = Cleanup(root.clone());
         std::fs::create_dir(&root).unwrap();
         let context = Arc::new(
             Place::at(
@@ -305,7 +304,60 @@ mod tests {
             history: None,
         };
         let local = Local::at(root.join("test-chat"));
-        let state = SyncState::new(context, local, device, Handle::unavailable_for_test());
+        (
+            SyncState::new(context, local, device, handle),
+            root,
+            cleanup,
+        )
+    }
+
+    #[test]
+    fn a_quiet_frame_after_the_interval_submits_one_dirty_archive() {
+        let (handle, jobs) = Handle::queued_for_test();
+        let (state, _, _cleanup) = fixture(handle);
+        let mut disk = SyncDisk(state.clone());
+        disk.append("history/0123456789abcdef.log", b"one line")
+            .unwrap();
+        *state.last_attempt.lock().unwrap() = Instant::now().checked_sub(Duration::from_secs(5));
+        let mut host = crate::social::SocialHost::default();
+        host.vault.sync = Some(state.clone());
+        let mut lobby =
+            crate::lobby::LobbyState::from_settings(crate::settings::ClientSettings::default());
+        super::super::super::follow(&mut host, &mut lobby);
+        assert!(jobs.try_recv().is_ok());
+        super::super::super::follow(&mut host, &mut lobby);
+        assert!(jobs.try_recv().is_err());
+        state.uploaded.store(state.generation(), Ordering::Release);
+    }
+
+    #[test]
+    fn the_last_frame_submits_a_dirty_archive_without_another_edit() {
+        use bevy::prelude::App;
+        use bevy::window::AppLifecycle;
+        let (handle, jobs) = Handle::queued_for_test();
+        let (state, _, _cleanup) = fixture(handle);
+        let mut disk = SyncDisk(state.clone());
+        *state.last_attempt.lock().unwrap() = Some(Instant::now());
+        disk.append("history/0123456789abcdef.log", b"one line")
+            .unwrap();
+        state.queue(false);
+        assert!(jobs.try_recv().is_err());
+        let mut app = App::new();
+        let mut host = crate::social::SocialHost::default();
+        host.vault.sync = Some(state.clone());
+        app.insert_resource(host);
+        crate::leaving::on_leaving(&mut app, crate::social::put_away);
+        app.world_mut().write_message(AppLifecycle::WillSuspend);
+        app.update();
+        assert!(jobs.try_recv().is_ok());
+        assert_eq!(state.acknowledged(), Some(1));
+        state.pending.store(false, Ordering::Release);
+        state.uploaded.store(state.generation(), Ordering::Release);
+    }
+
+    #[test]
+    fn local_write_failure_blocks_publication_and_delivery_ack() {
+        let (state, root, _cleanup) = fixture(Handle::unavailable_for_test());
         let mut disk = SyncDisk(state.clone());
         assert_eq!(state.acknowledged(), Some(1));
         let batch = state.begin_batch().unwrap();

@@ -155,6 +155,36 @@ impl Native {
 }
 
 impl Sealer for Native {
+    fn device_name(&self) -> Option<String> {
+        self.call(|env| {
+            let resolver = env
+                .call_method(
+                    &self.activity,
+                    "getContentResolver",
+                    "()Landroid/content/ContentResolver;",
+                    &[],
+                )?
+                .l()?;
+            let key = env.new_string("device_name")?;
+            let name = env
+                .call_static_method(
+                    "android/provider/Settings$Global",
+                    "getString",
+                    "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;",
+                    &[Object(&resolver), Object(&key)],
+                )?
+                .l()?;
+            if name.is_null() {
+                return Ok(None);
+            }
+            let name = JString::from(name);
+            let text: String = env.get_string(&name)?.into();
+            Ok(Some(text))
+        })
+        .ok()
+        .flatten()
+    }
+
     fn available(&self) -> std::result::Result<(), Unavailable> {
         match self.call(|env| self.status(env)) {
             Ok(None) => Ok(()),

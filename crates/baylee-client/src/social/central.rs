@@ -19,7 +19,7 @@ mod retries;
 mod status;
 mod worker;
 pub(super) use gateway::{gateway_http, gateway_news};
-pub(super) use poll::tick;
+pub(super) use poll::{dispatch, tick};
 pub(super) use status::choose;
 
 /// What a job came back with, and how far Central's clock is ahead of ours.
@@ -57,7 +57,10 @@ pub(super) struct Bridge {
     welcomed: bool,
     cursor: u64,
     generation: u64,
+    /// Next inbox poll. A queued send has no reason to wait for this read.
     next: u64,
+    /// After a failed job or a full worker queue all requests must wait.
+    retry_at: u64,
     /// When a live push socket that pushed nothing is read anyway
     /// (`poll::LIVE_POLL_MS` after the last read), while `next` waits on it.
     live_poll_at: u64,
@@ -113,6 +116,7 @@ impl Bridge {
             cursor: 0,
             generation: 0,
             next: 0,
+            retry_at: 0,
             live_poll_at: 0,
             metadata_at: 0,
             backoff: 2000,

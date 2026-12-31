@@ -16,6 +16,46 @@ fn news(app: &mut App, change: impl FnOnce(&mut Vec<GameSeat>)) {
     state.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
 }
 
+#[test]
+fn a_taken_chair_with_no_public_name_has_a_caption() {
+    let mut app = llm_deck_room(false, true);
+    news(&mut app, |seats| {
+        seats[1] = GameSeat {
+            seat: 1,
+            taken: true,
+            ..Default::default()
+        };
+    });
+    app.update();
+    app.update();
+    let lang = app.world().resource::<LobbyState>().lobby.lang();
+    assert!(labels(&mut app).contains(&Phrase::SeatNumbered.fill(lang, &["2"])));
+}
+
+#[test]
+fn editing_an_open_room_explains_why_a_seat_cannot_be_removed() {
+    let mut app = llm_deck_room(false, true);
+    news(&mut app, |seats| {
+        seats.push(GameSeat {
+            seat: 2,
+            taken: true,
+            ..Default::default()
+        });
+    });
+    app.update();
+    press(&mut app, Press::Room(RoomPress::EditRules));
+    app.update();
+    let lang = app.world().resource::<LobbyState>().lobby.lang();
+    let controls = presses(&mut app);
+    assert!(!controls.contains(&Press::Play(PlayPress::Players(2))));
+    assert!(controls.contains(&Press::Play(PlayPress::Players(3))));
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|label| label == Phrase::SeatsOccupied.text(lang))
+    );
+}
+
 fn warned(seat: &mut GameSeat, problems: Vec<Problem>) {
     seat.deck = "Visitor".into();
     seat.deck_warning = Some(DeckWarning {

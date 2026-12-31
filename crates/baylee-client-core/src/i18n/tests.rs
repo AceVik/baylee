@@ -1,5 +1,36 @@
 use super::*;
 
+#[test]
+fn adventure_and_echoes_hints_work_without_a_mouse() {
+    for lang in Lang::ALL {
+        for phrase in [
+            Phrase::WorldWalk,
+            Phrase::WorldNeutralTip,
+            Phrase::WorldBagHelp,
+            Phrase::WorldBagWear,
+            Phrase::WorldBagRemove,
+            Phrase::WorldBagPickup,
+            Phrase::WorldBagUseSupplyHint,
+            Phrase::EchoesRunTableHint,
+            Phrase::EchoesRunEquipmentHint,
+        ] {
+            let words = phrase.text(lang).to_lowercase();
+            for pointer in [
+                "clic",
+                "klick",
+                "щелк",
+                "щёлк",
+                "クリック",
+                "클릭",
+                "点击",
+                "點擊",
+            ] {
+                assert!(!words.contains(pointer), "{lang:?}: {words}");
+            }
+        }
+    }
+}
+
 /// A translation belongs beside its English message, not merely somewhere
 /// in the same concatenated table. Each fragment must parse independently.
 #[test]

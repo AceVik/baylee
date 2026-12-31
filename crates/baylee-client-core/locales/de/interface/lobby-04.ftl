@@ -75,3 +75,4 @@ InviteLinkUnknown = Dieser Einladungslink funktioniert nicht.
 InviteLinkSignIn = Melde dich mit deinem Baylee-Konto an, um eine Freundeseinladung anzunehmen.
 InviteLinkAlready = Du und { $player } seid schon Freunde.
 InviteLinkFailed = Die Einladung ließ sich gerade nicht annehmen. Versuch es später noch mal.
+RoomDeckEmperor = Dieses Deck enthält Karten, die bei Kaiser mit offizieller Reichweite nicht erlaubt sind.

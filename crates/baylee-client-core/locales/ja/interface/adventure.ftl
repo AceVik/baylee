@@ -70,7 +70,7 @@ WorldCompleted = クエスト完了
 WorldRotate = 回転
 WorldProposed = 対戦の準備はいいですか？
 WorldLead = 対戦はリーダーだけが開始できます。
-WorldWalk = クリックで移動。相手を選んで話しかけます。
+WorldWalk = 行き先を選ぶと移動します。人物を選ぶと話しかけます。
 WorldTrade = 交換
 # Arguments: name
 WorldWith = { $name } と交換
@@ -202,7 +202,7 @@ WorldHeight = 身長
 WorldFullness = 体の厚み
 WorldNeutralEnemy = 中立
 WorldAggressiveEnemy = 敵対的
-WorldNeutralTip = クリックすると決闘を挑めます。
+WorldNeutralTip = この相手を選ぶと決闘を挑めます。
 WorldAggressiveTip = 見つかると追いかけてきます。接触すると決闘が始まります。
 
 WorldMenu = ゲームメニュー

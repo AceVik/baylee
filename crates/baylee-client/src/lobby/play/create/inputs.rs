@@ -29,6 +29,14 @@ const CLOCK: Input = Input {
     steps: [PlayPress::StepClock(false), PlayPress::StepClock(true)],
 };
 pub(super) fn invalid(state: &LobbyState) -> Option<Phrase> {
+    if state
+        .play
+        .sheet
+        .as_ref()
+        .is_some_and(|(draft, _)| draft.players < minimum(state))
+    {
+        return Some(Phrase::SeatsOccupied);
+    }
     [LIFE, CLOCK]
         .iter()
         .find(|i| !values::valid(state, i.field))

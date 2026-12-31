@@ -184,6 +184,10 @@ fn provider(_: windows::core::Error) -> Error {
 }
 
 impl Sealer for Native {
+    fn device_name(&self) -> Option<String> {
+        std::env::var("COMPUTERNAME").ok()
+    }
+
     fn available(&self) -> Result<(), Unavailable> {
         gate()?;
         let _apartment = Apartment::enter().map_err(|_| Unavailable::NoBiometrics)?;

@@ -32,6 +32,7 @@ getrandom = { workspace = true, features = ["wasm_js"] }
 rustix = { workspace = true, features = ["process"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+rustix = { workspace = true, features = ["system"] }
 ring = { version = "0.17", features = ["std"] }
 
 [target.'cfg(target_os = "android")'.dependencies]

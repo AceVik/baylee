@@ -63,6 +63,12 @@ fn method(os: &str) -> Option<(DevicePlatform, Phrase)> {
     }
 }
 
+fn enrolment_label(fallback: &str, machine: Option<&str>) -> String {
+    machine
+        .and_then(baylee_account::device::label_from)
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
 fn enabled(automatic: bool, controlled: bool) -> bool {
     DEVICE_SIGN_IN && !automatic && !controlled
 }
@@ -202,7 +208,7 @@ impl Desk {
         let local = self.local.clone();
         let sender = self.channel();
         let platform = self.platform;
-        let label = self.label.text(lang).to_owned();
+        let fallback = crate::lobby::quick::platform_name(platform, lang);
         let id = handle.public_id;
         let closed = self.scope.clone();
         handle.submit(async move |clerk| {
@@ -211,6 +217,7 @@ impl Desk {
             }
             let result = match action {
                 Some(Act::Enable) => {
+                    let label = enrolment_label(fallback, local.device_name().as_deref());
                     clerk.enable_device(&local, platform, &label, |b| ask(&sender, b, &closed))
                 }
                 Some(Act::Remove(id)) => clerk.remove_device(&local, id),

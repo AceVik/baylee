@@ -4,6 +4,37 @@ use crate::lobby::{
     quick::{self, View},
 };
 
+#[test]
+fn enrolment_takes_the_system_name_within_centrals_limit() {
+    let method = Phrase::QuickTouch.text(baylee_client_core::i18n::Lang::En);
+    assert_eq!(enrolment_label(method, Some("  Study  ")), "Study");
+    let name = enrolment_label(method, Some(&"東".repeat(90)));
+    assert!(baylee_account::device::label(&name).is_ok());
+    assert_ne!(name, method);
+}
+
+#[test]
+fn legacy_and_duplicate_device_labels_are_numbered_in_enrolment_order() {
+    use baylee_account::device::DeviceInfo;
+    use baylee_client_core::i18n::Lang;
+    let mut view = View::default();
+    for (id, label) in [(3, "Study"), (1, "Study"), (2, "Touch ID")] {
+        view.devices.push(DeviceInfo {
+            id: [id; 16],
+            platform: DevicePlatform::Windows,
+            label: label.to_owned(),
+            added_at: 1,
+            last_used_at: None,
+        });
+    }
+    let names = view
+        .devices
+        .iter()
+        .map(|row| view.device_label(row, Lang::En))
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["Study 2", "Study 1", "Windows 1"]);
+}
+
 fn form() -> LobbyState {
     let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
     central::enable(&mut state);

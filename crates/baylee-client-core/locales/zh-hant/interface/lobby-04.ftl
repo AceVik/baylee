@@ -73,3 +73,4 @@ InviteLinkUnknown = 此邀請 Link 無效。
 InviteLinkSignIn = 請登入你的 Baylee Account 以接受好友邀請。
 InviteLinkAlready = 你和 { $player } 已經是好友。
 InviteLinkFailed = 目前無法接受邀請。請稍後重試。
+RoomDeckEmperor = 此套牌包含在皇帝賽官方影響範圍下禁用的牌。

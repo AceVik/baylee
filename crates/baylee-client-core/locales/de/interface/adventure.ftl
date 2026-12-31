@@ -73,7 +73,7 @@ WorldCompleted = Auftrag erfüllt
 WorldRotate = Drehen
 WorldProposed = Bereit für ein Duell?
 WorldLead = Nur die Gruppenleitung kann ein Duell starten.
-WorldWalk = Klicke zum Laufen. Wähle jemanden zum Reden aus.
+WorldWalk = Wähle ein Ziel, um dorthin zu gehen, oder eine Person, um mit ihr zu reden.
 WorldTrade = Tauschen
 # Arguments: name
 WorldWith = Tausch mit { $name }
@@ -208,7 +208,7 @@ WorldHeight = Größe
 WorldFullness = Körperfülle
 WorldNeutralEnemy = Neutral
 WorldAggressiveEnemy = Aggressiv
-WorldNeutralTip = Klicke den Gegner an, um ihn zum Duell zu fordern.
+WorldNeutralTip = Wähle diesen Gegner aus, um ihn zum Duell zu fordern.
 WorldAggressiveTip = Verfolgt dich auf Sicht. Bei Kontakt beginnt das Duell.
 
 WorldMenu = Spielmenü

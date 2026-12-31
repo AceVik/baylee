@@ -3,10 +3,13 @@
 ## Device sign-in
 
 After the first password sign-in on a supported device, the lobby
-offers to turn on Touch ID on a Mac or Fingerprint or face on Android.
+offers to turn on Touch ID on a Mac, Windows Hello on Windows or
+Fingerprint or face on Android.
 Not now puts the offer away for good. The switch is always under
 Settings → Account when the device and Central support it. The list
-there shows when each device was added or last used. Remove one there,
+there shows the system name at enrolment and when each device was
+added or last used. Identical names and unnamed devices are numbered.
+Central accepts a name at enrolment only. Remove one there,
 or remove all. The switch controls only this device.
 
 The sign-in form keeps the password box. A saved name adds a button

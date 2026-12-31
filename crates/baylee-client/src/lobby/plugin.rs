@@ -4,6 +4,23 @@ use super::destination::{Destination, LobbyShown};
 use super::*;
 
 impl Plugin for LobbyPlugin {
+    // Ordering the lobby's systems dominates the first Update. Every plugin
+    // has finished registering them here, before the arrival clock starts.
+    // Initialize the schedules without running any of the player's systems.
+    fn cleanup(&self, app: &mut App) {
+        fn prepare(world: &mut World, schedule: &mut Schedule) {
+            schedule.initialize(world).unwrap_or_else(|error| {
+                panic!(
+                    "could not prepare {:?}: {}",
+                    schedule.label(),
+                    error.to_string(schedule.graph(), world)
+                )
+            });
+        }
+        app.world_mut().schedule_scope(Update, prepare);
+        app.world_mut().schedule_scope(PostUpdate, prepare);
+    }
+
     #[allow(clippy::too_many_lines)] // one plugin: every system the lobby runs, in order
     fn build(&self, app: &mut App) {
         // A press on any of these outlives a redraw of what it landed on.

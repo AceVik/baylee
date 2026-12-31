@@ -74,3 +74,4 @@ InviteLinkUnknown = Este link de convite não funciona.
 InviteLinkSignIn = Entre com sua conta Baylee para aceitar um convite de amizade.
 InviteLinkAlready = Você e { $player } já são amigos.
 InviteLinkFailed = Não foi possível aceitar o convite agora. Tente novamente mais tarde.
+RoomDeckEmperor = Este deck contém cards proibidos com o alcance oficial de Imperador.

@@ -76,7 +76,7 @@ WorldCompleted = Quest complete
 WorldRotate = Rotate
 WorldProposed = Ready for a duel?
 WorldLead = Only your party leader can start a duel.
-WorldWalk = Click to move. Select someone to talk.
+WorldWalk = Choose a destination to move. Select someone to talk.
 WorldTrade = Trade
 # Arguments: name
 WorldWith = Trade with { $name }
@@ -211,7 +211,7 @@ WorldHeight = Height
 WorldFullness = Body fullness
 WorldNeutralEnemy = Neutral
 WorldAggressiveEnemy = Aggressive
-WorldNeutralTip = Click this opponent to challenge them to a duel.
+WorldNeutralTip = Select this opponent to challenge them to a duel.
 WorldAggressiveTip = Gives chase on sight. Contact starts a duel.
 
 WorldMenu = Game menu

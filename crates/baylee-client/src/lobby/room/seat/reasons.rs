@@ -157,7 +157,12 @@ fn sheet(commands: &mut Commands, chair: Chair, label: &str) -> Entity {
     let lang = kit.lang();
     let game = &state.lobby.games()[index];
     // At a table that only warns a deck with something against it plays.
-    let strict = game.rules.all().strict || seat.off_list;
+    let strict = game.rules.all().strict
+        || seat.off_list
+        || seat
+            .deck_warning
+            .as_ref()
+            .is_some_and(|report| report.emperor);
     let format = seat
         .deck_warning
         .as_ref()
@@ -167,10 +172,9 @@ fn sheet(commands: &mut Commands, chair: Chair, label: &str) -> Entity {
         title = format!("{} · {title}", seat.deck);
     }
     if strict
-        && seat
-            .deck_warning
-            .as_ref()
-            .is_some_and(|report| !report.problems.is_empty() || !report.hidden.is_empty())
+        && seat.deck_warning.as_ref().is_some_and(|report| {
+            report.emperor || !report.problems.is_empty() || !report.hidden.is_empty()
+        })
     {
         title.push_str(" · ");
         title.push_str(Phrase::DeckTileIllegal.text(lang));
@@ -299,6 +303,9 @@ fn reasons(
         list.as_deref()
             .unwrap_or_else(|| Phrase::CheckList.text(lang)),
     );
+    if report.emperor {
+        lines.insert(0, Phrase::RoomDeckEmperor.text(lang).into());
+    }
     if !report.hidden.is_empty() {
         let kinds = report
             .hidden

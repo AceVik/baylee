@@ -194,6 +194,13 @@ fn answer(status: u16, body: &str) -> ehttp::Response {
 /// A headless app wired exactly as the plugin wires a real one. No
 /// renderer, so this exercises the systems and the node tree, not pixels.
 pub(in crate::lobby) fn headless() -> App {
+    let mut app = before_first_frame();
+    app.update();
+    settle(&mut app);
+    app
+}
+
+fn before_first_frame() -> App {
     let mut app = App::new();
     // Node carries InheritedVisibility; propagate it just as the real client
     // does so keyboard tests exercise visible controls instead of hidden defaults.
@@ -251,8 +258,6 @@ pub(in crate::lobby) fn headless() -> App {
             Probe::Asking,
         );
     }
-    app.update();
-    settle(&mut app);
     app
 }
 

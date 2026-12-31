@@ -793,6 +793,9 @@ impl Lobby {
     /// seat's own life or board stays, and so do teams the host arranged by
     /// hand, unless the type, the division or the chairs are others now.
     pub fn apply_table(&mut self, table: &TableDraft) -> Option<LobbyRequest> {
+        if table.players < self.room_minimum() {
+            return None;
+        }
         let before = self.room_as_draft()?;
         let divided = |draft: &TableDraft| (draft.kind, draft.teams, draft.players);
         let sides = match (before.kind, table.kind) {

@@ -343,6 +343,9 @@ pub struct DeckWarning {
     /// @description The gateway has no catalog verdicts for this format.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub catalog_missing: bool,
+    /// @description At least one deck in this seat is barred at Emperor's official range.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub emperor: bool,
     /// @description Reasons with card details withheld, once per category.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden: Vec<HiddenViolation>,
@@ -359,6 +362,7 @@ impl DeckWarning {
             problems: report.problems,
             unchecked,
             catalog_missing: report.unchecked.statuses,
+            emperor: false,
             hidden: Vec::new(),
         })
     }
@@ -367,7 +371,8 @@ impl DeckWarning {
     /// missing is no word against it: it holds for every deck of the format.
     #[must_use]
     pub fn against_the_deck(&self) -> bool {
-        !self.problems.is_empty()
+        self.emperor
+            || !self.problems.is_empty()
             || !self.hidden.is_empty()
             || self.unchecked && !self.catalog_missing
     }

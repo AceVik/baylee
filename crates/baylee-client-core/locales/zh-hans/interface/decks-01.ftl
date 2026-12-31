@@ -41,7 +41,7 @@ DeckMakeup =
     } · { $spells } { $spells ->
        *[other] 张其他咒语
     }
-DeckEmptyHint = 空 – 点击左侧卡牌添加
+DeckEmptyHint = 空 – 选择左侧卡牌添加
 DeckNeedsName = Deck 需要名称。
 DeckNameTooLong = 名称过长（最多 64 个字符）。
 DeckIsEmpty = Deck 为空。

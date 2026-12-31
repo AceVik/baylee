@@ -1344,6 +1344,18 @@ fn a_format_change_retains_public_reasons_and_removes_private_names() {
         app.update();
         labels(app).join("\n")
     };
+    let emperor = show(
+        &mut app,
+        DeckWarning {
+            format: "freeform".into(),
+            emperor: true,
+            ..DeckWarning::default()
+        },
+    );
+    assert!(
+        emperor.contains(Phrase::RoomDeckEmperor.text(Lang::En)),
+        "{emperor}"
+    );
     let visible = show(
         &mut app,
         DeckWarning {

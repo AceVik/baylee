@@ -69,3 +69,4 @@ WatchCaption = Espectadores
 SaidClock = { $time } para decidir
 WatchOpen = con espectadores
 WatchShut = sin espectadores
+SeatsOccupied = No se pueden quitar los asientos ocupados.

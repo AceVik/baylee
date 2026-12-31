@@ -92,7 +92,21 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
                 generation: bridge.generation,
             });
         }
-    } else if bridge.next != u64::MAX && now < bridge.next {
+    }
+    dispatch(host, now);
+}
+
+/// Submit ready work even when the last input arrived after the frame's
+/// regular poll. A live flight and failure backoff still take precedence.
+pub(in crate::social) fn dispatch(host: &mut SocialHost, now: u64) {
+    let Some(bridge) = host.central.as_mut() else {
+        return;
+    };
+    if bridge.flight.is_some()
+        || now < bridge.retry_at
+        || !bridge.handle.is_active()
+        || bridge.refreshed_profile.is_some()
+    {
         return;
     }
     let Some(job) = bridge.jobs.front().cloned() else {
@@ -112,7 +126,7 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
             receive: Mutex::new(receive),
         });
     } else {
-        bridge.next = now + 1000;
+        bridge.retry_at = now.saturating_add(1000);
     }
 }
 
@@ -250,6 +264,7 @@ fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: 
         Ok(reply) => {
             bridge.backoff = 2000;
             bridge.next = 0;
+            bridge.retry_at = 0;
             bridge.outage = None;
             match reply {
                 Reply::Connected { registration } => {
@@ -345,6 +360,7 @@ fn failed(host: &mut SocialHost, job: Job, error: Error, now: u64) {
     };
 
     bridge.next = now + bridge.backoff;
+    bridge.retry_at = bridge.next;
     bridge.backoff = (bridge.backoff * 2).min(30_000);
     match error {
         Error::Unavailable => bridge.outage = Some(Trouble::Unreachable),

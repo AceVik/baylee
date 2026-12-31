@@ -74,3 +74,4 @@ InviteLinkUnknown = Ce lien d’invitation ne fonctionne pas.
 InviteLinkSignIn = Connectez-vous avec votre compte Baylee pour accepter une invitation d’ami.
 InviteLinkAlready = Vous et { $player } êtes déjà amis.
 InviteLinkFailed = L’invitation n’a pas pu être acceptée pour le moment. Réessayez plus tard.
+RoomDeckEmperor = Ce deck contient des cartes interdites avec la portée officielle de l’Empereur.

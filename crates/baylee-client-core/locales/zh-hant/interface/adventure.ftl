@@ -70,7 +70,7 @@ WorldCompleted = 任務完成
 WorldRotate = 旋轉
 WorldProposed = 準備好決鬥了嗎？
 WorldLead = 只有隊長才能發起決鬥。
-WorldWalk = 點擊移動，選擇人物交談。
+WorldWalk = 選擇目的地即可移動。選擇人物即可交談。
 WorldTrade = 交換
 # Arguments: name
 WorldWith = 與{ $name }交換
@@ -202,7 +202,7 @@ WorldHeight = 身高
 WorldFullness = 胖瘦
 WorldNeutralEnemy = 中立
 WorldAggressiveEnemy = 敵對
-WorldNeutralTip = 點擊對手即可發起決鬥。
+WorldNeutralTip = 選擇此對手即可發起決鬥。
 WorldAggressiveTip = 發現你就會追趕，接觸時開始決鬥。
 
 WorldMenu = 遊戲選單
