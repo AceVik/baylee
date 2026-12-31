@@ -70,6 +70,9 @@ pub(super) fn follow(
     let fresh = reading.key.as_deref() != Some(key.as_str());
     if fresh {
         take_up(reading, state, key, over);
+        if over && let Some(leaf) = told.bookmark {
+            reading.start = (Chapter::Games, leaf);
+        }
     }
     if reading.mount.is_none() {
         reading.want = Some(Want::Open);
@@ -95,10 +98,19 @@ pub(super) fn follow(
     if let Some(lists) = due(reading, open, now, (fresh, anew, changed)) {
         let version = super::super::header::version_news(update.as_deref())
             .map(crate::update::Shown::version);
-        let next = staged.0.as_deref().cloned().unwrap_or_else(|| {
+        let mut next = staged.0.as_deref().cloned().unwrap_or_else(|| {
             let prefs = prefs.as_deref();
             gather(state, &told, prefs, version, (lists, &reading.facts))
         });
+        if next.whose == facts::Whose::Other {
+            // The viewer can only take over from an unseated lobby.
+            next.aside = state.connected
+                || state.lobby.awaiting().is_some()
+                || !matches!(
+                    state.lobby.screen(),
+                    baylee_client_core::lobby::Screen::Table
+                );
+        }
         if next != reading.facts || fresh {
             reading.version += 1;
         }
@@ -123,12 +135,16 @@ fn lies(
     let scale = ui.map_or(1.0, |ui| ui.0);
     let dense = window.scale_factor() * scale;
     let page = || {
-        let safe = edges.map_or(Vec2::ZERO, |edges| edges.margin(window, scale));
+        let mut safe = edges.map_or(Vec2::ZERO, |edges| edges.margin(window, scale));
+        if state.connected && over {
+            safe.y += 21.0 / scale;
+        }
         let space = crate::hud::scale::desktop_dimensions(window, ui);
         Mount::filling(space, safe, dense, scale.clamp(0.05, 1.0))
     };
     if over {
-        let fit = super::super::home::fit_of(window, ui).filter(|_| state.covered);
+        let fit =
+            super::super::home::fit_of(window, ui).filter(|_| state.covered || state.connected);
         return Some(fit.map_or_else(page, |fit| Mount::spread(Kind::Over, &fit, dense)));
     }
     if let Some(fit) = home.and_then(super::super::home::Home::open_book) {

@@ -123,3 +123,12 @@ BookProfileOf = { $name }의 책 열기
 BookClosed = 공개되지 않은 프로필입니다.
 BookGamesClosed = 이 프로필의 게임은 공개되지 않습니다.
 BookAwardsClosed = 이 프로필의 업적은 공개되지 않습니다.
+
+BookShowCover = 프로필에 표시
+BookCoverScope = 다른 사람에게는 표지만 보이며 덱의 카드는 공개되지 않습니다.
+BookPreview = 다른 사람에게 보이는 내 프로필
+BookAgain = 다시 시도
+BookAgainstYou = 나와의 전적
+BookBestEver = 역대 최고 순위
+BookLastPlayed = 마지막 플레이
+BookReadError = 이 부분을 불러오지 못했습니다.

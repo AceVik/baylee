@@ -41,11 +41,11 @@ impl Chapter {
         Self::Look,
     ];
 
-    /// The bookmarks: six for the book's owner, four for a visitor.
+    /// The bookmarks: six for the book's owner, five for a visitor.
     #[must_use]
     pub const fn tabs(owner: bool) -> &'static [Self] {
         let all: &'static [Self] = &Self::ALL;
-        if owner { all } else { all.split_at(4).0 }
+        if owner { all } else { all.split_at(5).0 }
     }
 
     /// Its stable name.

@@ -15,7 +15,7 @@ card!(
     oracle_id = "0ba134d8-ee7d-48ec-8dc6-57942b8e9261",
     scryfall_id = "efbb7256-9337-4183-8bda-a419f3f2c501",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Liliana of the Veil",
         mana_cost = mana!("{1}{B}{B}"),

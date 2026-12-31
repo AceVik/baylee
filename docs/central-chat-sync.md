@@ -301,7 +301,7 @@ table a friend sits at: game gateways no longer know friendships, so a
 client that shares its table (the gateway's `share_table`, no password)
 names it with its report, and Central passes it to the friends that are
 shown the account in a `table` frame of the push socket (Central's
-`central:docs/push-socket.md` §"Tables"). A friend's client offers to join it only
+`central:docs/website/push-socket.md` §"Tables"). A friend's client offers to join it only
 at the gateway it is signed in to itself, through the lobby's own join. It cannot overwrite Central contacts/groups or acknowledge a personal
 send. Gateway registration retries independently, and outstanding game sends are
 bounded. Old gateway group deliveries addressed to the current identity can be

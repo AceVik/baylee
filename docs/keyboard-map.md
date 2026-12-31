@@ -55,6 +55,12 @@ so that a hand coming out of the search loses no deck. `Esc` goes from a later
 leaf to its chapter's first, from there out of the book, and first of all puts
 away a sheet that lies over it.
 
+In another player's book `1` to `5` open Overview, Rankings, Decks, Awards
+and Games. Use the arrows and `Enter` to choose a season, a cover or a
+public recording. `Esc` puts away an enlarged print. At a running table
+`Esc` returns straight to play. While the book lies over the table the
+game receives no keystrokes or presses.
+
 | Action | Default | Status |
 |---|---|---|
 | The click (card under cursor → phase toggle → pass). In the zone dialog it takes the card (§"The zone dialog") | `Enter` | implemented |

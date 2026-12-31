@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f5c4e00d-128a-4ddb-9e1b-3ee93121b262",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::EXPLOIT,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mindleech Ghoul",
         mana_cost = mana!("{1}{B}"),

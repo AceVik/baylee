@@ -23,7 +23,7 @@ default = []
 # What the game puts to the account, and the types it is answered with. No key, no
 # session, no connection: a page's game is built with this alone, and the rest
 # runs in a worker of its own (`docs/central-login.md`).
-asks = ["dep:web-time", "dep:baylee-tower-api", "dep:image", "dep:baylee-media"]
+asks = ["dep:web-time", "dep:baylee-tower-api", "dep:image", "dep:baylee-media", "dep:baylee-core"]
 # The blocking transport to Central and the gateways.
 http = ["dep:ureq", "dep:httpdate"]
 # The account itself.

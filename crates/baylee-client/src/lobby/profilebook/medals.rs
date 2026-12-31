@@ -324,7 +324,7 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
             });
         }
     }
-    all.push(ranked);
+    all.push(super::visitor::status(ranked, facts.person.public.awards));
     if closed {
         all.push(Group::bare(Side::Right).quiet(Phrase::BookAwardsClosed));
         return all;

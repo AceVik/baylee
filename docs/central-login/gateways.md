@@ -252,7 +252,7 @@ A self-hosted gateway links to Baylee Central without an
 operator file: its owner registers the gateway's origin on baylee.app
 (`/account/gateways`) and makes a **gateway token** there; an administrator
 of Central approves the gateway for the public list only (a token signs
-players in while the gateway awaits that, and not once it is disabled) (`central:docs/gateway-registry.md`
+players in while the gateway awaits that, and not once it is disabled) (`central:docs/gateways/gateway-registry.md`
 §"Gateway tokens"): named, scoped (`sso` signs players in, `listing` keeps the
 directory entry, `ranked` authorizes ranked host operations), expiring within a year, revocable, shown once, stored at
 Central as its digest. An admin pastes it into the gateway's console

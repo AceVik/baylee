@@ -7474,6 +7474,14 @@ BrowseGatherTwo
 BrowseCompareWith
 BrowseCompareMore
 BrowseCompareRemove
+BookShowCover
+BookCoverScope
+BookPreview
+BookAgain
+BookAgainstYou
+BookBestEver
+BookLastPlayed
+BookReadError
 ChoiceToGiveControl
 LogCardsChosenControlYou
 LogCardsChosenControl

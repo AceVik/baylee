@@ -27,6 +27,9 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
     all.extend(season(facts, pen));
     all.extend(numbers(facts, pen));
     all.extend(records(facts, pen));
+    if facts.whose == Whose::Other {
+        all.push(super::visitor::highlights(facts));
+    }
     all.extend(honours(facts, pen));
     if facts.whose == Whose::Other {
         all.extend(best_decks(facts, pen));
@@ -343,6 +346,14 @@ fn season<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     let lang = pen.lang;
     let head = Phrase::BookThisSeason.text(lang);
     let Some(profile) = &facts.person.profile else {
+        if facts.whose == Whose::Other {
+            let status = if facts.person.failed {
+                super::facts::Status::Failed
+            } else {
+                super::facts::Status::Reading
+            };
+            return Some(super::visitor::status(Group::new(Side::Left, head), status));
+        }
         let quiet = if facts.person.failed {
             Phrase::ProfileReadFailed
         } else {
@@ -352,6 +363,9 @@ fn season<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
         return Some(Group::new(Side::Left, head).quiet(quiet));
     };
     let mut group = Group::new(Side::Left, format!("{head} \u{b7} {}", profile.season.name));
+    if facts.whose == Whose::Other && facts.person.failed {
+        group = super::visitor::status(group, super::facts::Status::Failed);
+    }
     let rows: Vec<&Standing> = Format::ALL
         .iter()
         .filter_map(|format| {
@@ -859,11 +873,17 @@ pub(super) fn signed(delta: i32) -> String {
 
 /// What a visitor sees of the decks: the best of each format.
 fn best_decks<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
-    let profile = facts.person.profile.as_ref()?;
-    let decks: Vec<&Standing> = profile
-        .formats
+    let public = &facts.person.public;
+    let decks: Vec<_> = Format::ALL
         .iter()
-        .filter(|s| s.track == Track::Deck && s.games > 0)
+        .filter_map(|format| {
+            public
+                .covers
+                .iter()
+                .filter_map(|cover| cover.standing(&public.seasons))
+                .filter(|s| s.format == *format && s.games > 0)
+                .max_by_key(|s| (s.rank.league, s.elo))
+        })
         .collect();
     if decks.is_empty() {
         return None;

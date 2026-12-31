@@ -13,7 +13,7 @@ card!(
     scryfall_id = "bba250e8-1ceb-40f5-95f1-fb00a2a723eb",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::TRAMPLE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Park Heights Pegasus",
         mana_cost = mana!("{G}{W}"),

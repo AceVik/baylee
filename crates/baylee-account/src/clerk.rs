@@ -366,6 +366,11 @@ questions! {
         ReserveDeckId: reserve_deck_id() -> Result<Uuid, Error> = |account| account.reserve_deck_id();
         /// [`Account::list_decks`].
         ListDecks: list_decks() -> Result<Vec<DeckSummary>, Error> = |account| account.list_decks();
+        /// Read the revisions selected in the latest account preferences.
+        CoverHeads: cover_heads() -> Result<Option<Vec<(Uuid,u64)>>, Error> = |account| account.cover_heads();
+        /// Publish only covers still selected at those revisions.
+        Publish: publish_covers(heads: Vec<(Uuid,u64)>, covers: Vec<crate::book::DeckCover>)
+            -> Result<bool, Error> = |account| account.publish_covers(&heads, &covers);
         /// [`Account::load_deck`].
         LoadDeck: load_deck(id: Uuid) -> Result<DeckSnapshot, Error> = |account| account.load_deck(id);
         /// [`Account::deck_version`].

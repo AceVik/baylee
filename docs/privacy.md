@@ -57,6 +57,22 @@ local copy is removed. The client never uploads these preferences or this
 history. Looking up season standings, leaderboard positions and replay
 availability uses existing account requests.
 
+The client reads a public book only through public profile answers and
+the current gateway's public games. A recording there always uses the
+public perspective, even for a participant. Only names the gateway returns
+are linked. The visitor cache lasts for the session and holds at most thirty
+players. No visitor can open a deck's contents.
+
+**Cover publication is off.** `PROFILE_COVERS_LIVE` must stay false until
+the public notice changes. The per-deck choice (shown by default) and last
+played day live inside encrypted account preferences. When enabled, the
+client and league AI runner can replace up to 100 covers at Central. Each
+entry carries a deck ID, optional ranked fingerprint, title, format, colours,
+commander or cover printing IDs and the last played UTC day if known.
+Only Central sees the private ID and fingerprint. Card rows, notes, tags
+and folders stay out of these requests. Making the profile private removes
+the covers at Central. Signing out requests withdrawal before revocation.
+
 Competitive Ranked games publish the participating account's public handle, league, division and seasonal results. Deck leaderboard rows use an opaque ID. Central stores the match and seat identities, confirmed result, rating changes, timestamps and card-identity digests with copy counts for version restoration and edit calculation. Those digests can be compared with the known card catalogue. The assigned host receives the selected playable deck. The private deck library uses Central's client-encrypted account objects. Personal chat keys and account vault keys stay on the client. A ranked account's private queue and rating rows are removed by account-deletion foreign-key cascades.
 
 **A deck is checked before it is queued.** The client sends the deck chosen for

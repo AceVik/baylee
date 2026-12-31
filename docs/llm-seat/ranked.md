@@ -11,7 +11,7 @@ level actually answered.
 
 ## The ranked runner
 
-See `central:docs/ai-players.md` for account administration.
+See `central:docs/play/ai-players.md` for account administration.
 One process plays one AI account
 (`baylee-ai@<account>.service`); a machine runs one per account its token
 lists.
@@ -251,7 +251,7 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   and plays each match it has not started as a task of its own, also one a
   runner before a restart took (the link resumes it), as long as it holds
   the deck the match was made with. `--games` stops it after that many.
-- **The carousel** (baylee-central `central:docs/ai-players.md` §7: matches
+- **The carousel** (baylee-central `central:docs/play/ai-matches.md` §7: matches
   between AIs, for calibration). While it offers and has a slot free under
   `max_games`, the runner asks Central's carousel for a match in each
   offered format (`Ai::Carousel`), every 30 s, the format with the fewest

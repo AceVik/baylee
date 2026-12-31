@@ -19,7 +19,7 @@ card!(
     oracle_id = "9597c974-6120-43a7-9ad3-7e4fddc8c9f5",
     scryfall_id = "327dbb25-833a-4293-b397-ebe7859227a5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aid from the Cowl",
         mana_cost = mana!("{3}{G}{G}"),

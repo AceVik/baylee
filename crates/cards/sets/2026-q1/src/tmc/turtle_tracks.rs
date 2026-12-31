@@ -12,7 +12,7 @@ card!(
     oracle_id = "4921dac2-4adf-4ac4-b1f4-d53385afd802",
     scryfall_id = "b7e2ece7-8182-4ad8-a266-bffcb4be4522",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Turtle Tracks",
         mana_cost = mana!("{2}{G}"),

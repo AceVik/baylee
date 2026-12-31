@@ -123,3 +123,12 @@ BookProfileOf = { $name }の本を開く
 BookClosed = このプロフィールは公開されていません。
 BookGamesClosed = このプロフィールの対戦は公開されていません。
 BookAwardsClosed = このプロフィールの称号は公開されていません。
+
+BookShowCover = プロフィールに表示
+BookCoverScope = 他の人に見えるのは表紙だけで、デッキの中身は公開されません。
+BookPreview = 他の人からの見え方を確認
+BookAgain = 再試行
+BookAgainstYou = あなたとの対戦
+BookBestEver = 歴代最高順位
+BookLastPlayed = 最後の対戦
+BookReadError = 読み込めませんでした。

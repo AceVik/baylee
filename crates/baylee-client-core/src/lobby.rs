@@ -101,6 +101,13 @@ pub enum ReplayRef {
     Path(std::path::PathBuf),
     /// The record of the game just played here, held in memory by the shell.
     Memory,
+    /// Spectator tape fetched for a visitor, with the return bookmark.
+    Visitor {
+        /// The public profile that offered it.
+        handle: String,
+        /// Which Games leaf to return to.
+        leaf: usize,
+    },
 }
 
 impl Default for Screen {
