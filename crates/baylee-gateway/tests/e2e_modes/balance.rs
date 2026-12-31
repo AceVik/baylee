@@ -1,4 +1,5 @@
-//! Same lists and default totals as the small Archenemy games in gamehost.
+//! Offline house games. By default use the same lists and totals as the
+//! small Archenemy games in gamehost. For a seeded sample see `life`.
 use super::cases::{Case, Kind};
 use baylee_cards::decks::{DeckCard, LoadedDeck, apply_room_setup, preset_for_all};
 use baylee_core::{
@@ -11,6 +12,8 @@ use baylee_engine::{
 };
 use baylee_gamehost::Session;
 use std::collections::BTreeMap;
+
+mod life;
 
 pub(super) fn bears() -> LoadedDeck {
     LoadedDeck {
@@ -32,17 +35,24 @@ fn play<D: LoopDetection>(case: Case, seed: u64) -> String {
     let mut session = Session::<D>::with_detection(&preset).unwrap();
     session.pump_at_most(40_000);
     assert_eq!(session.house_refusals(), 0, "{case:?} seed {seed}");
-    let Pending::GameOver(result) = *session.pending() else {
+    outcome(case, &session).unwrap_or_else(|| {
         panic!(
             "{case:?} seed {seed} stopped on turn {}",
             session.state().turn.number
         );
+    })
+}
+
+fn outcome<D: LoopDetection>(case: Case, session: &Session<D>) -> Option<String> {
+    let Pending::GameOver(result) = *session.pending() else {
+        return None;
     };
     let winners = session.winning_seats(result);
     let Some(first) = winners.first() else {
-        return "draw".into();
+        return Some("draw".into());
     };
-    match case.kind.game() {
+    Some(match case.kind.game() {
+        GameType::Duel => first.get().to_string(),
         GameType::Traitor => {
             let baron = session.state().traitor_table().unwrap().baron;
             if winners.contains(&baron) {
@@ -62,12 +72,15 @@ fn play<D: LoopDetection>(case: Case, seed: u64) -> String {
             .collect::<Vec<_>>()
             .join("+"),
         _ => unreachable!(),
-    }
+    })
 }
 
 #[test]
 #[ignore = "200 equal-deck games per row, no servers"]
 fn equal_decks() {
+    if let Ok(lists) = std::env::var("BAYLEE_BALANCE_DECKS") {
+        return life::measure(&lists);
+    }
     let rows = [
         (Kind::Room(GameType::Archenemy), 3),
         (Kind::Room(GameType::Archenemy), 4),
