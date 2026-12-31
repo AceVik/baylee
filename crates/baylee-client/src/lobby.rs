@@ -1469,6 +1469,7 @@ pub(crate) mod settings_press;
 mod shell;
 #[cfg(feature = "dev-control")]
 pub(crate) use shell::parting::AtOnce;
+pub(crate) use shell::parting::entry;
 pub(crate) mod shortcuts;
 pub(crate) mod source;
 /// Profile pictures come from the website's origin (`portraits`).

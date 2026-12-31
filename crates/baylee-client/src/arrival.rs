@@ -148,7 +148,7 @@ impl UiMaterial for PassageMaterial {
 }
 
 #[derive(Component)]
-struct Cover;
+pub(crate) struct Cover;
 #[derive(Component)]
 struct LineupVeil;
 #[derive(Component)]
@@ -203,6 +203,11 @@ pub(crate) fn install(app: &mut App) {
             paint,
             fit_a_phone,
             lineup::motion::animate,
+            // What was seen before the cover goes from over it.
+            crate::lobby::entry::pass,
+            // A picture added after them reaches the graphics card a frame too
+            // late to be copied into.
+            crate::lobby::entry::enter.before(bevy::asset::AssetEventSystems),
         )
             .chain()
             .before(crate::rank_art::Dress)

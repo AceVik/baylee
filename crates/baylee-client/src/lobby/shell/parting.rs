@@ -16,6 +16,7 @@
 //! (`lobby::entrance`): there no picture is laid.
 
 use super::LobbyScreen;
+use crate::arrival::return_trip::Trip;
 use crate::lobby::header::RetainedHeader;
 use crate::lobby::home::{self, Home, light::Heat, scene::Pictures};
 use crate::lobby::over;
@@ -28,6 +29,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use std::cmp::Ordering;
 
+pub(crate) mod entry;
 pub(in crate::lobby) mod last;
 
 /// A page is gone after this many seconds.
@@ -156,6 +158,20 @@ struct Going {
 }
 
 impl Going {
+    /// Lets it go for so long, once what comes under it is `there`, and says
+    /// whether it is gone.
+    fn passes(&mut self, seconds: f32, there: bool) -> bool {
+        self.frames = self.frames.saturating_add(1);
+        self.waits = self
+            .waits
+            .map(|left| left - seconds)
+            .filter(|left| *left > 0.0 && (!there || self.frames < STANDS.0));
+        if self.waits.is_none() {
+            self.age += seconds;
+        }
+        self.age >= self.goes
+    }
+
     /// How much of it is there.
     fn shown(&self) -> f32 {
         (1.0 - self.age / self.goes).clamp(0.0, 1.0).powi(2)
@@ -224,11 +240,11 @@ pub(in crate::lobby) struct Picture;
 /// still on every page. It is cut before it moves, so that the picture's own
 /// top line stays out of it.
 #[derive(Component)]
-pub(in crate::lobby) struct Moves;
+pub(crate) struct Moves;
 
 /// What is drawn of it.
 #[derive(Component)]
-pub(in crate::lobby) struct Ink;
+pub(crate) struct Ink;
 
 /// The page in front has changed: what was seen last stays, to go from here.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
@@ -237,12 +253,8 @@ pub(in crate::lobby) fn leave(
     time: Res<Time>,
     state: Res<LobbyState>,
     reduce: Option<Res<ReduceMotion>>,
-    (home, pictures, heat, at_once): (
-        Option<Res<Home>>,
-        Option<Res<Pictures>>,
-        Option<Res<Heat>>,
-        Option<Res<AtOnce>>,
-    ),
+    (home, pictures, heat): (Option<Res<Home>>, Option<Res<Pictures>>, Option<Res<Heat>>),
+    (at_once, trip): (Option<Res<AtOnce>>, Option<Res<Trip>>),
     windows: Query<&Window, With<PrimaryWindow>>,
     headers: Query<&ComputedNode, With<RetainedHeader>>,
     lying: Query<Entity, With<Picture>>,
@@ -256,18 +268,12 @@ pub(in crate::lobby) fn leave(
     let painted = home.as_ref().is_none_or(|home| {
         home.fit.is_none() || pictures.is_none_or(|pictures| pictures.read(home.view))
     });
-    if let Some(going) = &mut parting.going {
-        going.frames = going.frames.saturating_add(1);
-        going.waits = going
-            .waits
-            .map(|left| left - seconds)
-            .filter(|left| *left > 0.0 && (!painted || going.frames < STANDS.0));
-        if going.waits.is_none() {
-            going.age += seconds;
-        }
-        if going.age >= going.goes {
-            parting.going = None;
-        }
+    if parting
+        .going
+        .as_mut()
+        .is_some_and(|going| going.passes(seconds, painted))
+    {
+        parting.going = None;
     }
     let mut wanted = wanted;
     let (page, sheets) = if state.is_changed() || parting.away {
@@ -278,6 +284,8 @@ pub(in crate::lobby) fn leave(
     let (before, under) = (parting.page, parting.sheets);
     if (before, under) != (page, sheets) {
         (parting.page, parting.sheets) = (page, sheets);
+        // A chair is taken: what is seen from here on is the table's.
+        parting.away |= before.is_some() && page.is_none();
         for picture in &lying {
             commands.entity(picture).try_despawn();
         }
@@ -293,6 +301,8 @@ pub(in crate::lobby) fn leave(
                 || before.leaves_a_picture(page, state.covered))
             && !ReduceMotion::on(reduce.as_deref())
             && at_once.is_none()
+            // The verdict's own way home covers the change.
+            && !(table && trip.is_some_and(|trip| trip.covers()))
             && let Ok(window) = windows.single()
             && let (Some(mut images), Some(wanted)) = (images, wanted.as_mut())
         {
@@ -328,7 +338,8 @@ pub(in crate::lobby) fn leave(
             });
             let picture = images.add(last::empty(window));
             wanted.ask(picture.clone());
-            lay(&mut commands, &picture, line);
+            let whole = lay(&mut commands, &picture, line);
+            commands.entity(whole).insert((Picture, LobbyScreen, LIES));
             // The card under the pointer is in the picture, and its page gone.
             for preview in &previews {
                 commands.entity(preview).try_despawn();
@@ -364,7 +375,7 @@ fn top_line(header: &ComputedNode) -> f32 {
 }
 
 /// Lays the picture over the window, in two: the top line, and the rest.
-fn lay(commands: &mut Commands, picture: &Handle<Image>, line: f32) {
+fn lay(commands: &mut Commands, picture: &Handle<Image>, line: f32) -> Entity {
     let whole = |top: f32| {
         (
             Ink,
@@ -395,15 +406,7 @@ fn lay(commands: &mut Commands, picture: &Handle<Image>, line: f32) {
             Pickable::IGNORE,
         )
     };
-    let root = commands
-        .spawn((
-            Picture,
-            LobbyScreen,
-            home::again::full(),
-            LIES,
-            Pickable::IGNORE,
-        ))
-        .id();
+    let root = commands.spawn((home::again::full(), Pickable::IGNORE)).id();
     if line > 0.0 {
         let still = commands
             .spawn((part(px(0), px(line), Val::Auto), ChildOf(root)))
@@ -414,6 +417,7 @@ fn lay(commands: &mut Commands, picture: &Handle<Image>, line: f32) {
         .spawn((Moves, part(px(line), Val::Auto, px(0)), ChildOf(root)))
         .id();
     commands.spawn((whole(line), ChildOf(body)));
+    root
 }
 
 /// Lets the picture go: less of it in every frame, and a little smaller.

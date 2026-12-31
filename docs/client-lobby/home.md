@@ -270,8 +270,15 @@ camera draws back from it; one step larger on a way on. A sheet over a page
 comes and goes the same way and moves nothing. The top line stands still. The
 picture is the frame the graphics card has anyway, so it costs one copy, and
 it covers the long frame that builds the next page. A page that has been built
-is not built again before it stands: what its lists answer meanwhile waits. Where motion is reduced
+is not built again before it stands: what its lists answer meanwhile waits,
+and only what the player presses is shown at once. Where motion is reduced
 there is none, and the way from the home into a page is the camera's own.
+
+A table is a page as well, all of the window. Its last picture lies over the
+lobby one comes back to until the painting there can be shown, a second and a
+half at the most, and the lobby's passes into the arrival of the table it
+leads to (`shell/parting/entry.rs`). The way home from a verdict has its own
+cover (`arrival/return_trip.rs`), and nothing lies under that.
 
 **Sounds.** A thing sounds as it is pressed (`home/sounds.rs`,
 `sound::bank::thing`), from what is recorded already: cards for Play, brass for

@@ -5,8 +5,20 @@ use crate::{elimination::Bursts, hud::motion, prefs::Prefs};
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 #[derive(Resource, Default)]
-struct Trip {
+pub(crate) struct Trip {
     leg: Leg,
+}
+
+impl Trip {
+    /// Whether it lies over the window, so that nobody sees the table go.
+    pub(crate) fn covers(&self) -> bool {
+        self.leg != Leg::Idle
+    }
+
+    #[cfg(test)]
+    pub(crate) fn arriving() -> Self {
+        Self { leg: Leg::Switch }
+    }
 }
 
 #[derive(Default, Debug, PartialEq, Clone, Copy)]

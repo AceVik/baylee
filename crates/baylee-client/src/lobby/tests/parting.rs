@@ -7,7 +7,9 @@ use super::*;
 use crate::lobby::header::HeaderPress;
 use crate::lobby::home::light::Heat;
 use crate::lobby::home::scene::Pictures;
-use crate::lobby::shell::parting::{Ink, Moves, Parting, Picture, go_away, last::Wanted};
+use crate::lobby::shell::parting::{
+    AtOnce, Ink, Moves, Parting, Picture, entry, go_away, last::Wanted,
+};
 use crate::prefs::Prefs;
 
 /// A lobby that could show a picture: a test has no graphics card, so what is
@@ -127,6 +129,61 @@ fn a_table_goes_over_the_lobby_it_leads_back_to() {
     for _ in 0..10 {
         app.update();
         assert_eq!(lying(&mut app), 0, "and once is enough");
+    }
+}
+
+/// After a verdict the way home is flown, and nothing lies under it.
+#[test]
+fn no_table_lies_under_the_way_home() {
+    let mut app = with_pictures((1280.0, 720.0));
+    app.insert_resource(crate::arrival::return_trip::Trip::arriving());
+    app.world_mut().run_system_cached(go_away).unwrap();
+    for _ in 0..5 {
+        app.update();
+        assert_eq!(lying(&mut app), 0);
+    }
+}
+
+/// The lobby passes into the arrival of a table, and nothing of it is left on
+/// the table. A cover that stays lays none again.
+#[test]
+fn the_lobby_goes_over_the_table_it_leads_to() {
+    use crate::arrival::{Cover, Destination, Journey};
+    for (to, pictures) in [(Destination::Table, 1), (Destination::Login, 0)] {
+        let mut app = with_pictures((1280.0, 720.0));
+        app.insert_resource(Journey::default());
+        let cover = app.world_mut().spawn((Cover, Visibility::Hidden)).id();
+        app.add_systems(PostUpdate, (entry::pass, entry::enter).chain());
+        let over = |app: &mut App| {
+            let mut entries = app.world_mut().query::<&entry::Entry>();
+            entries.iter(app.world()).count()
+        };
+        app.update();
+        assert_eq!(over(&mut app), 0, "nothing covers the lobby");
+        app.world_mut().resource_mut::<Journey>().destination = to;
+        app.world_mut()
+            .entity_mut(cover)
+            .insert(Visibility::Visible);
+        app.update();
+        assert_eq!(over(&mut app), pictures, "{to:?}");
+        assert_eq!(lying(&mut app), 0, "it is none of the lobby's own");
+        let mut frames = 0;
+        while over(&mut app) > 0 {
+            app.update();
+            frames += 1;
+            assert!(frames < 60, "it is gone in the end");
+        }
+        assert!(pictures == 0 || frames > 8, "{frames}");
+        app.update();
+        assert_eq!(over(&mut app), 0);
+        app.insert_resource(AtOnce);
+        app.world_mut().entity_mut(cover).insert(Visibility::Hidden);
+        app.update();
+        app.world_mut()
+            .entity_mut(cover)
+            .insert(Visibility::Visible);
+        app.update();
+        assert_eq!(over(&mut app), 0, "nor is any where none is wanted");
     }
 }
 

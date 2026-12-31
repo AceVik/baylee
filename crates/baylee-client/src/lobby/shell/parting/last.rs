@@ -28,7 +28,7 @@ pub(in crate::lobby) struct Remembered;
 /// The picture the last frame is asked into, and how often one was asked for.
 #[derive(Resource, ExtractResource, Clone, Default)]
 #[extract_app(RenderApp)]
-pub(in crate::lobby) struct Wanted {
+pub(crate) struct Wanted {
     picture: Handle<Image>,
     asked: u32,
 }
