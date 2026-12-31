@@ -17,7 +17,7 @@ card!(
     scryfall_id = "7849b360-afad-4f50-b455-3d118f7bfcd0",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Varchild, Betrayer of Kjeldor",
         mana_cost = mana!("{2}{R}"),
@@ -45,7 +45,6 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::SURVIVOR),
                 Filter::ControlledByOpponent
             ]),

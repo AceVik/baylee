@@ -9,7 +9,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static CHECK1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::PIRATE),
     Filter::Another,
     Filter::Not(&Filter::IsToken),
@@ -22,7 +21,7 @@ card!(
     scryfall_id = "7374d12c-6a0a-457a-b7b8-5aaf3c11e009",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::MENACE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fathom Fleet Captain",
         mana_cost = mana!("{1}{B}"),

@@ -20,7 +20,7 @@ card!(
     oracle_id = "f62250c6-0832-46c8-a800-806589504f5f",
     scryfall_id = "62807f83-b219-4769-afdd-2870deeb93c0",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Titan of Littjara",
         mana_cost = mana!("{4}{U}{U}"),

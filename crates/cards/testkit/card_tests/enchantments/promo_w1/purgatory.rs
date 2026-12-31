@@ -7,6 +7,50 @@ fn purgatory() -> CardIndex {
     card_index("2fb8e100-58a1-4dc6-bc38-ad7f115e3e46")
 }
 
+#[test]
+fn a_new_controller_returns_the_exiled_creature_under_their_control() {
+    use baylee_core::{generated::index, preset::RULES_REVISION};
+    use legends_kit::{self as lk, P0, P1};
+    for revision in [8, RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[island(); 4],
+            &[purgatory(), index::GRIZZLY_BEARS],
+            &[index::STEAL_ENCHANTMENT, index::LIGHTNING_BOLT],
+            &[],
+        );
+        let bear = lk::obj(&e, P1, index::GRIZZLY_BEARS);
+        let enchantment = lk::obj(&e, P1, purgatory());
+        lk::float(&mut e, P0, &[(ManaColor::Red, 1), (ManaColor::Blue, 2)]);
+        lk::cast_at(&mut e, P0, index::LIGHTNING_BOLT, &[bear], &[]);
+        assert_eq!(lk::zone_of(&e, bear), Zone::Exile);
+        lk::cast_at(&mut e, P0, index::STEAL_ENCHANTMENT, &[enchantment], &[]);
+        assert_eq!(lk::obj(&e, P0, purgatory()), enchantment);
+        pass_until(
+            &mut e,
+            |e| matches!(e.pending(),Pending::YesNo{player,..} if *player==P0),
+        );
+        e.apply(P0, PlayerAction::YesNo(true)).unwrap();
+        if e.payment_window().is_some() {
+            tap_all_mana(&mut e, P0);
+            if e.payment_window().is_some() {
+                lk::pass_once(&mut e);
+            }
+        }
+        if matches!(e.pending(), Pending::ChooseCards { .. }) {
+            lk::choose(&mut e, &[bear]);
+        }
+        lk::settle(&mut e);
+        assert_eq!(lk::life(&e, P0), 18);
+        assert_eq!(lk::zone_of(&e, bear), Zone::Battlefield);
+        assert_eq!(
+            e.state().object(bear).unwrap().controller,
+            if revision >= 9 { P0 } else { P1 }
+        );
+    }
+}
+
 fn barbed_batterfist() -> CardIndex {
     card_index("93c2b91d-7d4e-483c-a11f-4a525f881503")
 }

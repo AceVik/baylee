@@ -31,6 +31,31 @@ impl TrailingSub {
 }
 
 impl Tx<'_> {
+    /// Two players, two instructions (CR 608.2c). The target stays on the
+    /// ability even when its discard is the second instruction.
+    pub(super) fn order_draw_and_discard(&self, effects: &mut [String]) {
+        let [first, second] = effects else { return };
+        let discard = |effect: &str| effect.starts_with("Effect::DiscardForPlayers {");
+        let draw = |effect: &str| effect.starts_with("Effect::draw(");
+        let draw_first = draw(first) && discard(second);
+        if !(draw_first || discard(first) && draw(second)) {
+            return;
+        }
+        let Some(said) = self.rule_sentence() else {
+            return;
+        };
+        let Some((before, after)) = said.split_once(" and ") else {
+            return;
+        };
+        if (draw_first && before.contains("discards ") && after.starts_with("you draw "))
+            || (!draw_first
+                && before.contains("you draw ")
+                && after.starts_with("target opponent discards "))
+        {
+            effects.swap(0, 1);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // 1. Draw helpers
     // -------------------------------------------------------------------------

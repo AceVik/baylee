@@ -166,3 +166,5 @@ ExertAttacker = ¿Espolear a esta criatura atacante? No se enderezará durante t
 ExertNamedAttacker = ¿Espolear a { $card }? No se enderezará durante tu próximo paso de enderezar.
 
 SearchAndShuffleAsk = ¿Buscar en tu biblioteca y barajarla después?
+
+OrderBothEnds = Pon cada carta en la parte superior o inferior de tu biblioteca. Ordena cada montón de arriba abajo.

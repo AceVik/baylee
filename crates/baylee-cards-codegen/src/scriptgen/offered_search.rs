@@ -67,10 +67,6 @@ fn offer_searches(text: &str, up_to: bool) -> String {
         out.push_str(&text[rest..at]);
         rest = end;
         let search = &text[at..end];
-        if is_offered(text, at) {
-            out.push_str(search);
-            continue;
-        }
         // A yes is the whole "may": the search it leads to is not offered
         // again. For a stated quality it may still find less, or nothing (CR
         // 701.23b); for any cards only where the face says "up to".
@@ -79,6 +75,10 @@ fn offer_searches(text: &str, up_to: bool) -> String {
         } else {
             search.replace("optional: true", "optional: false")
         };
+        if is_offered(text, at) {
+            out.push_str(&search);
+            continue;
+        }
         let searcher = search
             .split_once("library: ")
             .and_then(|(_, rel)| rel.split_once(','))

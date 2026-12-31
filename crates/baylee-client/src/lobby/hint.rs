@@ -402,7 +402,6 @@ pub(super) fn hint_panel(
     )>,
     mut word_colors: Query<&mut TextColor, With<HintPanelWords>>,
     hints: Query<&HoverHint>,
-    standings: Query<&super::ranked::StandingPreview>,
     nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
     windows: Query<&Window>,
     fonts: Option<Res<UiFonts>>,
@@ -455,15 +454,6 @@ pub(super) fn hint_panel(
     });
     let ui_scale = ui.as_deref().map_or(1.0, |scale| scale.0);
     let at = hinted.at / ui_scale;
-    if let Some(standing) = hinted.source.and_then(|source| standings.get(source).ok()) {
-        let panel = standing.draw(&mut commands, fonts, at, canvas);
-        commands.entity(panel).insert(HintPanel {
-            epoch: hinted.epoch,
-            progress: 1.0,
-            above: false,
-        });
-        return;
-    }
     let metrics = Metrics::of(canvas.x);
     let width = HINT_WIDTH.min(canvas.x - 16.0).max(80.0);
 

@@ -22,7 +22,7 @@ card!(
     oracle_id = "d499e473-aed8-4c8b-8cf0-a43bcc5f40cf",
     scryfall_id = "d76fd397-64ea-4dca-b901-86ce101cb70e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aurora Shifter",
         mana_cost = mana!("{1}{U}"),

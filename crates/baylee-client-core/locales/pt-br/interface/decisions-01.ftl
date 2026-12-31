@@ -158,3 +158,5 @@ NounCardsToTop =
         [one] card para colocar no topo do grimório
        *[other] cards para colocar no topo do grimório
     }
+
+ChoiceToGiveControl = { $player } cede o controle de { $object }

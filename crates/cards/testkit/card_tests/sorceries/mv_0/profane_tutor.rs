@@ -18,6 +18,7 @@ use super::*;
 fn a_suspended_card_that_resolved_and_was_exiled_again_is_not_cast_again() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(71, island())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .hand(0, &[profane_tutor(), bojuka_bog()])
         .battlefield(0, &[swamp(), swamp()])
         .start();
@@ -43,6 +44,7 @@ fn a_suspended_card_that_resolved_and_was_exiled_again_is_not_cast_again() {
 
     // Two of p0's upkeeps take the two counters off, and the last one casts
     // it: the search is the Tutor resolving.
+    accept_free_cast(&mut engine, p0);
     let searching = |e: &Engine<RegistryLookup>| {
         matches!(e.pending(), Pending::ChooseCards { player, prompt, .. }
             if *player == p0 && *prompt != ChoicePrompt::LeaveTapped)

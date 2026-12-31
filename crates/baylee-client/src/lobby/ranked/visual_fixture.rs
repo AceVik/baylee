@@ -675,35 +675,8 @@ pub(crate) fn typed_tables(state: &mut LobbyState) -> bool {
     true
 }
 
-/// Seats the fixture's account as the host of a waiting room with one guest
-/// and two open chairs: the room page and its chair sheets, with no gateway
-/// behind them. Only after [`populate`].
-pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
-    if !enabled() || !fixture_session(state) {
-        return false;
-    }
-    let id = Uuid::now_v7().to_string();
-    let mut room = GameSummary {
-        id: id.clone(),
-        name: "Abendrunde".into(),
-        places: Some(baylee_protocol::seating::SeatLayout::default()),
-        host: Some("Laurel#0001".into()),
-        yours: true,
-        state: "waiting".into(),
-        seats: vec![
-            seat(0, Some("Laurel#0001"), true),
-            seat(1, Some("Mistral#0042"), false),
-            seat(2, None, false),
-            seat(3, None, false),
-        ],
-        ..default()
-    };
-    if scene == "two" {
-        room.seats.truncate(2);
-    }
-    if scene == "deck_warnings" {
-        deck_warnings(&mut room);
-    }
+/// The rooms whose kind of game or modes a picture shows.
+fn room_rules(room: &mut GameSummary, scene: &str) {
     if scene == "modes" {
         let mut table = TableDraft::of(Kind::Teams);
         for mode in TableMode::ALL {
@@ -747,12 +720,10 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
         house.format = "commander".into();
         house.ready = true;
     }
-    if matches!(scene, "guest" | "deck_warnings") {
-        room.yours = false;
-        room.host.clone_from(&room.seats[1].player);
-        room.seats[0].host = false;
-        room.seats[1].host = true;
-    }
+}
+
+/// The rooms whose chairs a picture shows: an offered swap, or eight people.
+fn room_chairs(room: &mut GameSummary, scene: &str) {
     if matches!(scene, "swap" | "incoming") {
         use baylee_core::preset::{RoomSeatSetup, StartingCounter};
         room.setup.seats = vec![
@@ -802,6 +773,45 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
             })
             .collect();
     }
+}
+
+/// Seats the fixture's account as the host of a waiting room with one guest
+/// and two open chairs: the room page and its chair sheets, with no gateway
+/// behind them. Only after [`populate`].
+pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
+    if !enabled() || !fixture_session(state) {
+        return false;
+    }
+    let id = Uuid::now_v7().to_string();
+    let mut room = GameSummary {
+        id: id.clone(),
+        name: "Abendrunde".into(),
+        places: Some(baylee_protocol::seating::SeatLayout::default()),
+        host: Some("Laurel#0001".into()),
+        yours: true,
+        state: "waiting".into(),
+        seats: vec![
+            seat(0, Some("Laurel#0001"), true),
+            seat(1, Some("Mistral#0042"), false),
+            seat(2, None, false),
+            seat(3, None, false),
+        ],
+        ..default()
+    };
+    if scene == "two" {
+        room.seats.truncate(2);
+    }
+    if scene == "deck_warnings" {
+        deck_warnings(&mut room);
+    }
+    room_rules(&mut room, scene);
+    if matches!(scene, "guest" | "deck_warnings") {
+        room.yours = false;
+        room.host.clone_from(&room.seats[1].player);
+        room.seats[0].host = false;
+        room.seats[1].host = true;
+    }
+    room_chairs(&mut room, scene);
     state.lobby.apply(LobbyEvent::Seated(
         baylee_client_core::lobby::SeatHandover {
             game_id: id,

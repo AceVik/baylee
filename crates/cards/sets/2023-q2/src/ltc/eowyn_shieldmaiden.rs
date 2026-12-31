@@ -8,10 +8,7 @@ use crate::generated_tokens;
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static COUNT1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::HUMAN),
-]);
+static COUNT1: Filter = Filter::HasSubtype(subtypes::creature::HUMAN);
 
 static CHECK2: Filter = Filter::And(&[
     Filter::HasSubtype(subtypes::creature::HUMAN),
@@ -25,7 +22,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Éowyn, Shieldmaiden",
         mana_cost = mana!("{2}{U}{R}{W}"),

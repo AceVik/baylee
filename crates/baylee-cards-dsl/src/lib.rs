@@ -1381,6 +1381,9 @@ pub enum EnterModifier {
         /// Number of faces on each die (`4`, `6`, `20`, etc.).
         sides: u8,
     },
+    /// Remove all counters from permanents as this enters. It enters with
+    /// one +1/+1 counter per counter actually removed (CR 614.12).
+    DrainAllCountersIntoSelf,
 }
 
 impl EnterModifier {

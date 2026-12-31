@@ -8,10 +8,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static TARGET1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::VAMPIRE),
-]);
+static TARGET1: Filter = Filter::HasSubtype(subtypes::creature::VAMPIRE);
 
 card!(
     index = index::OLIVIA_VOLDAREN,
@@ -20,7 +17,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Olivia Voldaren",
         mana_cost = mana!("{2}{B}{R}"),

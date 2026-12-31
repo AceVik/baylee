@@ -556,7 +556,8 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // in a planeswalk line.
     // 122: the Archenemy payload occupies the specialized table's fourth field.
     // A revealed line carries the zone and the public card it came from.
-    const RECORDED: (u32, u64) = (122, 17_963_079_677_505_377_674);
+    // A held card can be chosen for a change of control.
+    const RECORDED: (u32, u64) = (122, 10_222_100_986_019_298_125);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

@@ -6,10 +6,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static TARGET1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::SPIRIT),
-]);
+static TARGET1: Filter = Filter::HasSubtype(subtypes::creature::SPIRIT);
 
 card!(
     index = index::REND_SPIRIT,

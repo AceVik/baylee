@@ -2,8 +2,7 @@
 //! Oracle: Flying
 //! Oracle: As this creature enters, remove all counters from all permanents. This creature enters with a +1/+1 counter on it for each counter removed this way.
 //! Set: CMA #71 — Commander Anthology | Scryfall ID: 1625be56-a8e9-44f3-a213-b758bffd447f | Oracle ID: 97d61346-bd53-4eb8-a920-6ae0382eb20d
-// IMPLEMENTED — drains all counters on the battlefield into +1/+1
-// counters on itself (ETB trigger approximates the as-it-enters timing).
+// IMPLEMENTED
 
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes::creature;
@@ -19,12 +18,9 @@ card!(
         subtypes = &[creature::VAMPIRE],
         power = Some(1),
         toughness = Some(1),
+        enter_modifiers = &[EnterModifier::DrainAllCountersIntoSelf],
     )],
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
     coverage = Coverage::Implemented,
-    abilities = &[triggered!(
-        Trigger::ETB,
-        &[Effect::DrainAllCountersIntoSelf]
-    )],
 );

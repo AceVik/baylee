@@ -15,7 +15,6 @@ static TARGET1: Filter = Filter::And(&[
 ]);
 
 static COND2: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::ControlledByYou,
     Filter::HasSubtype(subtypes::creature::MUTANT),
 ]);
@@ -25,7 +24,7 @@ card!(
     oracle_id = "1eb22223-edd4-42bf-a127-e16191cbd1c1",
     scryfall_id = "33bf267b-f41c-447a-aa35-0c01aad8a489",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vault 87: Forced Evolution",
         mana_cost = mana!("{3}{G}{U}"),

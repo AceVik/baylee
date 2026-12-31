@@ -34,6 +34,7 @@ mod goblin_shrine;
 mod granite_grip;
 mod historian_s_wisdom;
 mod hobble;
+mod ichthyomorphosis;
 mod infinite_authority;
 mod journey_to_eternity;
 mod krovikan_fetish;

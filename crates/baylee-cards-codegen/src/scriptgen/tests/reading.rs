@@ -1597,10 +1597,8 @@ fn echo_keyword_defined_graveyard_controller_and_each_end_step_oracle_read() {
          Oracle:When Yavimaya Elder dies, you may search your library for up to two basic land cards, reveal them, put them into your hand, then shuffle.",
     );
     assert!(
-        elder
-            .abilities
-            .join("")
-            .contains("finds: &[Find::HAND, Find::HAND], optional: true"),
+        elder.abilities[0].contains("Effect::MayDo { effects: &[Effect::SearchLibrary")
+            && elder.abilities[0].contains("finds: &[Find::HAND, Find::HAND], optional: false"),
         "{:?}",
         elder.abilities
     );

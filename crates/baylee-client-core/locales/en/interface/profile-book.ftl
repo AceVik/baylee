@@ -85,6 +85,12 @@ BookEloCurve = Elo this season
 BookGamesPlayed = Games
 BookWins = Wins
 BookBestStreak = Best streak
+PlayerCardAgainst = Against you
+PlayerCardStreak = Win streak
+# Arguments: n, total
+PlayerCardPlace = Place { $n } of { $total }
+# Arguments: games, wins, share
+PlayerCardFigures = Games { $games } · Wins { $wins } · { $share }%
 BookHighestElo = Highest Elo
 BookLargestGain = Largest gain
 BookAisBeaten = AIs beaten

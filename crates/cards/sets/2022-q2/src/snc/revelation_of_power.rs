@@ -10,7 +10,7 @@ card!(
     oracle_id = "287f60a6-e83b-487b-add9-2048a06dcca1",
     scryfall_id = "7e010b11-8f3e-4792-afe4-0a376650b6c4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Revelation of Power",
         mana_cost = mana!("{1}{W}"),
@@ -24,15 +24,14 @@ card!(
                 keywords: KeywordSet::EMPTY,
                 duration: Duration::UntilEndOfTurn
             },
-            Effect::IfCondition {
-                condition: Condition::BattlefieldCount(&Filter::HasAnyCounter, 1),
+            Effect::IfTargetMatches {
+                filter: &Filter::HasAnyCounter,
                 then: &[Effect::PumpTarget {
                     power: Amount::Fixed(0),
                     toughness: Amount::Fixed(0),
                     keywords: KeywordSet::FLYING.union(KeywordSet::LIFELINK),
                     duration: Duration::UntilEndOfTurn
-                }],
-                otherwise: &[]
+                }]
             }
         ],
         targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))

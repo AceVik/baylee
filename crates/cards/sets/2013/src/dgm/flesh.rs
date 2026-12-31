@@ -16,23 +16,23 @@ card!(
     scryfall_id = "02b40fe4-901a-4832-8d52-a6bb5cc07b63",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::Red]),
     fuse = true,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Flesh",
             mana_cost = mana!("{3}{B}{G}"),
             types = TypeSet::SORCERY,
             abilities = &[spell!(
-                &[
-                    Effect::exile(TargetSpec::CardInGraveyard(
+                &[Effect::CaptureAffected {
+                    first: &[Effect::exile(TargetSpec::CardInGraveyard(
                         &Filter::CREATURE,
                         PlayerRel::EachPlayer
-                    )),
-                    Effect::WithSecondTarget(&[Effect::AddCounter {
+                    ))],
+                    then: &[Effect::WithSecondTarget(&[Effect::AddCounter {
                         kind: CounterKind::P1P1,
-                        amount: Amount::TargetPower
-                    }])
-                ],
+                        amount: Amount::RememberedPower
+                    }])]
+                }],
                 targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(
                     &Filter::CREATURE,
                     PlayerRel::EachPlayer

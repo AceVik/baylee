@@ -40,6 +40,20 @@ pub(crate) use prints::{Area, Beside, Pinned};
 
 use bevy::prelude::*;
 
+pub(super) use pack::cell;
+
+pub(super) fn held_card(
+    state: &super::LobbyState,
+    slot: Slot,
+) -> Option<baylee_client_core::PoolCard> {
+    pack::data(state, *state.draft.picking()?.pack.get(slot.index)?)
+}
+
+pub(super) fn print(c: &mut Commands, node: Entity, url: String) {
+    c.entity(node).insert(prints::Print(url));
+    prints::at_once(c, node);
+}
+
 /// The pod, card and title a press still refers to, even after a refresh.
 pub(super) fn offered(state: &super::LobbyState, slot: Slot) -> Option<(String, u32, String)> {
     let desk = &state.draft;

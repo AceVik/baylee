@@ -631,7 +631,7 @@ impl Tx<'_> {
             return None;
         }
         Some(
-            "DamageRider::sequence(&[Effect::DealDamageToEventSourceOrController { amount: Amount::ThisWay(ThisWay::DamagePrevented), creature_source_takes_damage: false }, Effect::DrawCardsFor { who: PlayerRel::You, amount: Amount::ThisWay(ThisWay::DamagePrevented) }])",
+            "DamageRider::when_prevented(&[Effect::ReflexiveTrigger { when: ReflexiveWhen::Always, once: true, condition: None, targets: None, remember: TriggerRemember::EventObject, effects: &[Effect::DealDamageToEventSourceOrController { amount: Amount::EventAmount, creature_source_takes_damage: false }, Effect::DrawCardsFor { who: PlayerRel::You, amount: Amount::EventAmount }] }])",
         )
     }
 
@@ -1022,6 +1022,15 @@ impl Tx<'_> {
             "EnchantedBy" | "EquippedBy" | "AttachedBy" => "Filter::AttachedToBySource".to_string(),
             "!EnchantedBy" | "!EquippedBy" | "!AttachedBy" => {
                 "Filter::Not(&Filter::AttachedToBySource)".to_string()
+            }
+            // "Attached to CARDNAME" keeps the named host even when
+            // several other creatures receive the bonus.
+            "Attached"
+                if self.rule_sentence().is_some_and(|s| {
+                    s.contains("for each aura and equipment attached to cardname")
+                }) =>
+            {
+                "Filter::AttachedTo(&Filter::This)".to_string()
             }
             "Attached" => "Filter::AttachedToSource".to_string(),
             // "A creature with the greatest power among creatures on the
@@ -2083,7 +2092,22 @@ impl Tx<'_> {
         trace::reading(Reader::Target, valid, || self.target_spec_inner(valid, api))
     }
 
+    fn spell_sets_discard_value(&self, valid: &str, api: &str) -> bool {
+        api == "Counter"
+            && valid == "Card"
+            && self
+                .svars
+                .get("X")
+                .is_some_and(|x| x.trim() == "Targeted$CardManaCost")
+            && self
+                .rule_sentence()
+                .is_some_and(|s| s.contains("counter target spell with mana value x"))
+    }
+
     fn target_spec_inner(&mut self, valid: &str, api: &str) -> Option<String> {
+        if self.spell_sets_discard_value(valid, api) {
+            return Some("TargetSpec::Spell(&Filter::CmcExactlyX)".to_string());
+        }
         // "Target player" and "target opponent" are both a *choice*, and
         // they are different choices: `Player(PlayerRel::Opponent)` would be
         // every opponent and no choice at all. When the corpus script writes
@@ -2096,14 +2120,13 @@ impl Tx<'_> {
             }
             return Some("TargetSpec::AnyPlayer".to_string());
         }
-        if valid == "Opponent" || valid == "Player.Opponent" {
-            return Some("TargetSpec::AnyOpponent".to_string());
-        }
-        if valid == "Player.attackedWithCreaturesThisTurn" {
-            return Some("TargetSpec::PlayerWhoAttackedThisTurn".to_string());
-        }
-        if valid == "Player.Opponent+Active" {
-            return Some("TargetSpec::ActiveOpponent".to_string());
+        match valid {
+            "Opponent" | "Player.Opponent" => return Some("TargetSpec::AnyOpponent".to_string()),
+            "Player.attackedWithCreaturesThisTurn" => {
+                return Some("TargetSpec::PlayerWhoAttackedThisTurn".to_string());
+            }
+            "Player.Opponent+Active" => return Some("TargetSpec::ActiveOpponent".to_string()),
+            _ => {}
         }
         if matches!(
             valid,

@@ -6002,6 +6002,10 @@ BookEloCurve
 BookGamesPlayed
 BookWins
 BookBestStreak
+PlayerCardAgainst
+PlayerCardStreak
+PlayerCardPlace
+PlayerCardFigures
 BookHighestElo
 BookLargestGain
 BookAisBeaten
@@ -7476,3 +7480,7 @@ BookAgainstYou
 BookBestEver
 BookLastPlayed
 BookReadError
+ChoiceToGiveControl
+LogCardsChosenControlYou
+LogCardsChosenControl
+OrderBothEnds

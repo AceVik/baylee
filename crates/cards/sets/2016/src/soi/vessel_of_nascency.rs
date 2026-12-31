@@ -18,7 +18,7 @@ card!(
     oracle_id = "e33dec01-c114-436a-befc-dab4e806c10b",
     scryfall_id = "9d502ecf-b3a5-4657-8718-104e8f0ab9af",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vessel of Nascency",
         mana_cost = mana!("{G}"),
@@ -26,17 +26,11 @@ card!(
     ),],
     abilities = &[activated!(
         cost!("{1}{G}", SacrificeSelf),
-        &[Effect::PeekAndReveal {
-            library: PlayerRel::You,
-            count: Amount::Fixed(4),
-            reveal_all: true,
-            reveal_chosen: false,
+        &[Effect::RevealTopFind {
+            found: Find::HAND,
+            count: 4,
             filter: &DIG1,
-            min_pick: 1,
-            max_pick: 1,
-            picked: PeekPickDest::Hand,
-            rest: PeekRestDest::Graveyard,
-            if_picked: &[]
+            otherwise: SearchDest::Graveyard
         }]
     ),],
 );

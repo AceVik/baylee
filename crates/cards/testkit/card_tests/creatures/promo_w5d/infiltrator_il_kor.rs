@@ -9,6 +9,7 @@ fn infiltrator_il_kor() -> CardIndex {
 fn infiltrator_il_kor_suspends_two_turns_then_attacks_with_haste_and_shadow() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, island())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[island(), island()])
         .battlefield(1, &[grizzly_bears()])
         .hand(0, &[infiltrator_il_kor()])
@@ -25,6 +26,7 @@ fn infiltrator_il_kor_suspends_two_turns_then_attacks_with_haste_and_shadow() {
     assert_eq!(engine.state().object(card).unwrap().zone, Zone::Exile);
     assert_eq!(counters_on(&engine, card, CounterKind::Time), 2);
 
+    accept_free_cast(&mut engine, p0);
     pass_until(&mut engine, |e| {
         e.state().turn.number >= 5
             && on_battlefield(e, p0, infiltrator_il_kor()).is_some()

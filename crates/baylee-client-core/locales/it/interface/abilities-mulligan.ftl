@@ -166,3 +166,5 @@ ExertAttacker = Stremare questa creatura attaccante? Non STAPperà durante la tu
 ExertNamedAttacker = Stremare { $card }? Non STAPperà durante la tua prossima sottofase di STAP.
 
 SearchAndShuffleAsk = Vuoi passare in rassegna il tuo grimorio e poi rimescolarlo?
+
+OrderBothEnds = Metti ogni carta in cima o in fondo al tuo grimorio. Ordina ogni pila dall’alto verso il basso.

@@ -347,8 +347,9 @@ page refreshes 15 seconds after the last result. An unchanged page keeps
 its rows. A failed background read keeps the last result and retries
 after 30 seconds. Changing a filter takes priority over an outstanding
 read. A changed page boundary invalidates later cursors and the page count.
-Each row opens its player's public profile. Hovering over a row previews the
-rank, Elo, placement progress and public record beside the pointer.
+Each row opens its player's public profile. Hovering over a row shows the
+player card with the standing for that track. A position includes the total
+only when the last page establishes it.
 An unnamed account stays anonymous in the profile.
 
 ### AI players
@@ -503,7 +504,7 @@ countdown and People only, and a result against the house. The gateway integrati
 the separate network path through Central and the assigned game host.
 
 A match with two hosts goes on with one when the other stays away
-(`central:docs/ranked.md` §"When one host stays away"). Its status is
+(`central:docs/gateways/ranked.md` §"When one host stays away"). Its status is
 `Playing` either way, so the worker asks Central who hosts whenever play begins
 or goes on after a pause, and every 30 seconds while there is one
 (`replication::Hosting`). With one, a notice at the table says what the sheet of
@@ -619,7 +620,8 @@ Every card of the pack is on the page at once; a phone shows them in one row
 that moves sideways. The head says which pack and pick it is, who gets the
 pack next and how long there is. Choose a card, then take it with the button,
 Enter, a double click or a second tap. Dragging a card onto the pool or the
-compact Pool button chooses and takes it in one gesture. A pack that has
+compact Pool button chooses and takes it in one gesture. The picture goes
+once to the last pick or the button, even if the answer is late. A pack that has
 already moved on cancels the gesture. The own pool stands beside the pack,
 or behind the Pool button where there is no room; a tap or Enter shows a card
 of it large. The large picture of a card of the pack stands over the pool and
@@ -770,7 +772,8 @@ A release during the refresh waits for the response and is cancelled if
 the room, host, source seat or team assignments changed.
 
 Before play the host can also drag an occupied place on the seat map or in
-the seating list onto another place. This uses the same assignment and lock
+the seating list onto another place. The portrait comes along with the
+player's name and the seat number. This uses the same assignment and lock
 as the seating controls, including a swap when both places are occupied.
 A changed seating revision cancels the move. The create form only sets up
 the chairs. Players take places in the waiting room.
@@ -1589,6 +1592,21 @@ shortest listing there is. Nothing but these two lists is read from it there.
 The player card, a person's menu, a seat, a contacts row and a named
 leaderboard entry open the same book through `ranked_profile::Page::open`.
 
+### The player card
+
+A seat, a contact, a chat author and a leaderboard row share the card
+with the table's plates and chips. Rest the pointer there to read it.
+Follow the pointer onto the card to press its book button. A right click
+on the player also opens the book. Hold a name on a touch screen, or hold
+a plate to pin the card and use its book button.
+
+The public profile supplies the player's standing. The selected deck's
+own record supplies its frame. A name alone cannot identify another
+player's deck. The card adds medals and a current winning streak when
+the public answers arrive. It compares finished duels on this device
+by full handle. It leaves out unknown figures. A private profile adds
+no history to what the table already shows.
+
 ### The profile as a book
 
 A profile is an open book (`lobby/profilebook`). Its bookmarks are the
@@ -2080,8 +2098,9 @@ unsaved edits. Historical dates identify when a version was superseded.
 
 On **My decks**, the star marks a favourite and the copy button creates a
 separate deck. The folder button edits a private folder and up to eight tags.
-Drag one of your decks onto an existing folder to file it while keeping
-its tags. The strip also offers Unfiled for a deck in a folder.
+Drag a deck by its row to file it while keeping its tags. Its cover follows
+the pointer. Folders off the page appear at the page number or in place of
+the bookmarks. A deck already in a folder can also go to Unfiled.
 Search accepts folder names and tags, including an exact `#tag` query.
 Collections combine a folder, a tag or a live condition with the current
 filters. The winning collection requires at least three games and a win
@@ -2113,9 +2132,11 @@ with four new requests per frame and a bounded 256-image reuse cache.
 
 Catalog rows expose explicit main-deck and sideboard additions. Deck rows keep
 quantity, printing and zone-transfer actions together. Drag a search result
-to Main, Sideboard or Commander. Drag a deck row to move one copy, or return
-it to the catalog or Remove to take it out. Dropping a commander on Main
-removes the role and keeps the card. The counts change on release. A printing edit preserves
+to Main, Sideboard or Commander. The tabs and the open list light up in
+place. The header offers any destination out of sight. Drag a deck row to
+move one copy, or return it to the catalog to remove it. Dropping a
+commander on Main removes the role and keeps the card. The counts change
+on release. A printing edit preserves
 all copies and notes in that row and records the exact image identity. If a gateway
 has no catalog, the client can retrieve printing and finish metadata from Scryfall;
 unavailable finishes are disabled. Deck name and search share the account fields'

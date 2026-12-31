@@ -7,17 +7,14 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static TARGET1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::DINOSAUR),
-]);
+static TARGET1: Filter = Filter::HasSubtype(subtypes::creature::DINOSAUR);
 
 card!(
     index = index::OTEPEC_HUNTMASTER,
     oracle_id = "41623eab-38b5-4058-8de2-e6b8706de7a2",
     scryfall_id = "00a87f71-8dbe-44e1-b69b-a03f6ab62055",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Otepec Huntmaster",
         mana_cost = mana!("{1}{R}"),

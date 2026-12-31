@@ -79,6 +79,8 @@ pub enum ChosenAction {
     Destroy,
     /// Chosen to be returned to its owner's hand once all players have chosen.
     ReturnToHand,
+    /// Chosen to change controllers after everyone has chosen.
+    ChangeControl,
 }
 
 /// A single game event.

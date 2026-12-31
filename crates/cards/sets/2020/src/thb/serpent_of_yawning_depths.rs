@@ -31,22 +31,18 @@ card!(
     abilities = &[static_ability!(
         Filter::Or(&[
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::KRAKEN),
                 Filter::ControlledByYou
             ]),
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::LEVIATHAN),
                 Filter::ControlledByYou
             ]),
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::OCTOPUS),
                 Filter::ControlledByYou
             ]),
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::SERPENT),
                 Filter::ControlledByYou
             ])

@@ -7,10 +7,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static KNIGHT_CREATURE: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::KNIGHT),
-]);
+static KNIGHT: Filter = Filter::HasSubtype(subtypes::creature::KNIGHT);
 
 card!(
     index = index::KNIGHT_OF_THE_MISTS,
@@ -34,10 +31,10 @@ card!(
             player: PlayerRel::You,
             cost: mana!("{U}"),
             effect: &Effect::Destroy {
-                target: TargetSpec::Object(&KNIGHT_CREATURE),
+                target: TargetSpec::Object(&KNIGHT),
                 no_regen: true,
             },
         }],
-        targets = Some(TargetReq::one(TargetSpec::Object(&KNIGHT_CREATURE))),
+        targets = Some(TargetReq::one(TargetSpec::Object(&KNIGHT))),
     ),],
 );

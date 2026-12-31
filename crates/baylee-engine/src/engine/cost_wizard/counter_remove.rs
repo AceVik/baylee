@@ -24,6 +24,13 @@ struct CounterDemand {
     kind: Option<CounterKind>,
     filter: &'static Filter,
     exclude_source: bool,
+    reference: Option<ObjectId>,
+}
+
+/// "From a permanent" binds the rest of this cost part to the first
+/// permanent chosen. "From among permanents" leaves the groups independent.
+fn from_one(filter: &Filter) -> bool {
+    matches!(filter, Filter::And(parts) if parts.contains(&Filter::Reference))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,6 +104,7 @@ fn collect_demands_from(
                 kind,
                 filter,
                 exclude_source: source_moved_before(parts, idx),
+                reference: None,
             });
         }
     }
@@ -184,6 +192,14 @@ fn bucket_matches(
     if demand.kind.is_some_and(|wanted| wanted != ck) {
         return false;
     }
+    let context = if from_one(demand.filter) {
+        RuleContext {
+            reference: Some(demand.reference.unwrap_or(id)),
+            ..context
+        }
+    } else {
+        context
+    };
     state
         .object(id)
         .is_some_and(|o| eval::matches_with_context(demand.filter, state, o, player, context))
@@ -206,6 +222,35 @@ fn assign_demands(
         return assign_demands(env, demands, next, next_needed, 0, buckets);
     }
     let demand = &demands[demand_idx];
+    if from_one(demand.filter) && demand.reference.is_none() {
+        // The buckets of one permanent are adjacent, one per counter kind.
+        // Test a whole permanent at a time before committing the first pick.
+        if demand_idx + 1 == demands.len() {
+            return buckets[start_bucket..]
+                .chunk_by(|a, b| a.0 == b.0)
+                .any(|group| {
+                    group
+                        .iter()
+                        .filter(|&&(id, ck, _)| {
+                            bucket_matches(env.state, env.player, env.context, demand, id, ck)
+                        })
+                        .fold(0_u32, |n, &(_, _, amt)| n.saturating_add(amt))
+                        >= rem_needed
+                });
+        }
+        let mut bound = SmallVec::<[CounterDemand; 4]>::from_slice(demands);
+        for i in start_bucket..buckets.len() {
+            let id = buckets[i].0;
+            if i > start_bucket && buckets[i - 1].0 == id {
+                continue;
+            }
+            bound[demand_idx].reference = Some(id);
+            if assign_demands(env, &bound, demand_idx, rem_needed, i, buckets) {
+                return true;
+            }
+        }
+        return false;
+    }
     // Fast check: total matching capacity across remaining buckets must cover `rem_needed`.
     let mut cap = 0_u32;
     for &(id, ck, amt) in &buckets[start_bucket..] {
@@ -344,7 +389,12 @@ fn legal_next_pairs(
 ) -> Option<(&'static Filter, PickChoices)> {
     let pick_idx = already_picked.len();
     let (part_idx, kind_req, filter) = nth_pick_spec(parts, x, pick_idx)?;
-    let remaining_demands = collect_demands_from(parts, x, pick_idx + 1);
+    let mut remaining_demands = collect_demands_from(parts, x, pick_idx + 1);
+    let same_part = |n| nth_pick_spec(parts, x, n).is_some_and(|(i, _, _)| i == part_idx);
+    let reference = already_picked
+        .last()
+        .filter(|_| same_part(pick_idx - 1))
+        .map(|p| p.0);
     let mut buckets = available_buckets(
         state,
         player,
@@ -359,6 +409,7 @@ fn legal_next_pairs(
         kind: kind_req,
         filter,
         exclude_source: source_moved_before(parts, part_idx),
+        reference,
     };
     let env = CounterEnv {
         state,
@@ -372,6 +423,9 @@ fn legal_next_pairs(
             continue;
         }
         buckets[b_idx].2 -= 1;
+        if from_one(filter) && same_part(pick_idx + 1) {
+            remaining_demands[0].reference = Some(id);
+        }
         let ok = if remaining_demands.is_empty() {
             true
         } else {
@@ -491,6 +545,14 @@ pub(crate) fn pay_counter_removals(
     if needed == 0 {
         return Ok(());
     }
+    let context = if from_one(filter) {
+        RuleContext {
+            reference: removals.as_slice().first().map(|p| p.0),
+            ..context
+        }
+    } else {
+        context
+    };
     let mut grouped: SmallVec<[(ObjectId, CounterKind, u16); 4]> = SmallVec::new();
     for _ in 0..needed {
         let &(obj_id, ck) = removals

@@ -7,7 +7,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static PUMP_ALL1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::CITIZEN),
     Filter::ControlledByYou,
 ]);
@@ -17,7 +16,7 @@ card!(
     oracle_id = "b3606b80-8d1b-4417-8902-a7ccf6b97cbb",
     scryfall_id = "2b4a5122-6922-4ab5-aa43-94cf2d7f9c8a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Take to the Streets",
         mana_cost = mana!("{4}{G}"),

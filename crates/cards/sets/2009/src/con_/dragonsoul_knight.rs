@@ -33,7 +33,7 @@ card!(
         &[
             Effect::continuous(
                 &Filter::This,
-                Modifier::AddSubtype(subtypes::creature::DRAGON),
+                Modifier::ReplaceCreatureTypes(subtypes::creature::DRAGON),
                 Duration::UntilEndOfTurn
             ),
             Effect::continuous(

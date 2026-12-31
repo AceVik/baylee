@@ -16,7 +16,7 @@ card!(
     scryfall_id = "bf736399-af74-4f52-9159-67ea67d0cf83",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Avengers Assemble!",
         mana_cost = mana!("{4}{W}"),
@@ -25,7 +25,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::HERO),
                 Filter::ControlledByYou
             ]),

@@ -68,6 +68,20 @@ impl Games {
         })
     }
 
+    /// A page of nothing but wins is a lower bound if the next page is missing.
+    pub(super) fn streak(&self, key: &str) -> Option<usize> {
+        use baylee_client_core::lobby::profilebook::story::Verdict;
+        if self.whose != key || !self.told || self.failed {
+            return None;
+        }
+        let wins = self
+            .known
+            .iter()
+            .take_while(|game| game.result == Verdict::Won)
+            .count();
+        (wins < self.known.len() || self.next.is_none()).then_some(wins)
+    }
+
     /// The first page is out of date.
     pub fn stale(&mut self) {
         self.due = 0.0;

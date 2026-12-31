@@ -11,6 +11,7 @@ fn necrogen_mists_card() -> CardIndex {
 fn necrogen_mists_discards_one_card_from_each_players_hand_on_their_upkeep() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut game = Duel::new(SEED, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[swamp(), swamp(), swamp()])
         .hand(
             0,
@@ -25,7 +26,7 @@ fn necrogen_mists_discards_one_card_from_each_players_hand_on_their_upkeep() {
 
     pass_until(
         &mut game,
-        |e| matches!(e.pending(), Pending::ChooseCards { player, prompt: ChoicePrompt::Generic, .. } if *player == p1),
+        |e| matches!(e.pending(), Pending::ChooseCards { player, prompt: ChoicePrompt::Discard, .. } if *player == p1),
     );
     let Pending::ChooseCards {
         options, min, max, ..
@@ -62,7 +63,7 @@ fn necrogen_mists_discards_one_card_from_each_players_hand_on_their_upkeep() {
 
     pass_until(
         &mut game,
-        |e| matches!(e.pending(), Pending::ChooseCards { player, prompt: ChoicePrompt::Generic, .. } if *player == p0),
+        |e| matches!(e.pending(), Pending::ChooseCards { player, prompt: ChoicePrompt::Discard, .. } if *player == p0),
     );
     let Pending::ChooseCards {
         options, min, max, ..

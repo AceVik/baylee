@@ -627,29 +627,8 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::DrainAllCountersIntoSelf => {
-            let mut drained: u16 = 0;
-            for id in state.battlefield_view() {
-                let held: Vec<_> = state
-                    .object(id)
-                    .map_or_default(|o| o.counters.iter().collect());
-                for (kind, n) in held {
-                    drained = drained.saturating_add(crate::replacement::remove_counters_by(
-                        state,
-                        id,
-                        kind,
-                        n,
-                        Some(res.controller),
-                    ));
-                }
-            }
-            // The drain half above is removal and stays where it is. The
-            // placement half is a resolving ability's effect putting
-            // counters on a permanent, which is the first case CR 614.16
-            // names, so it goes through the door that applies the
-            // multiplying replacements — a Thief of Blood under a Doubling
-            // Season arrives twice the size. Writing `counters.add` here
-            // also skipped the journal entry, so nothing downstream could
-            // see the counters land.
+            // COMPAT(rules_revision 9): Thief of Blood used to trigger after entry.
+            let drained = crate::entry::drain_all_counters(state, res.controller);
             if drained > 0 {
                 crate::replacement::put_counters_by(
                     state,

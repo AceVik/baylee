@@ -11,7 +11,7 @@ card!(
     oracle_id = "dd7f46c2-98f7-46e6-92ce-51fa95d2f0c8",
     scryfall_id = "1eb7cb72-24f7-433b-9858-26009189daaa",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Surging Dementia",
         mana_cost = mana!("{1}{B}"),

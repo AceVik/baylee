@@ -90,3 +90,8 @@ fn thelonite_hermit_morphs_makes_four_saprolings_and_pumps_all_saprolings() {
         assert_eq!(pt(&e, tok), (2, 2), "Saprolings get +1/+1 from Hermit");
     }
 }
+
+#[test]
+fn thelonite_hermit_includes_a_kindred_artifact() {
+    super::legends_kit::kindred_static(baylee_core::generated::index::THELONITE_HERMIT);
+}

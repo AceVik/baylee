@@ -59,6 +59,7 @@ mod portent;
 mod prismatic_ending;
 mod prophecy;
 mod psychic_purge;
+mod psychic_spear;
 mod raise_dead;
 mod raze;
 mod reanimate;

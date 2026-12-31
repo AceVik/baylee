@@ -16,7 +16,7 @@ card!(
     scryfall_id = "3f5acc0d-33a6-476f-95ca-a1ad788334dd",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red, Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Beluna Grandsquall",
@@ -28,7 +28,18 @@ card!(
             toughness = Some(4),
             keywords = KeywordSet::TRAMPLE,
             abilities = &[static_ability!(
-                Filter::And(&[Filter::HasAdventure, Filter::ControlledByYou]),
+                Filter::And(&[
+                    Filter::HasType(
+                        TypeSet::ARTIFACT
+                            .union(TypeSet::BATTLE)
+                            .union(TypeSet::CREATURE)
+                            .union(TypeSet::ENCHANTMENT)
+                            .union(TypeSet::LAND)
+                            .union(TypeSet::PLANESWALKER)
+                    ),
+                    Filter::HasAdventure,
+                    Filter::ControlledByYou
+                ]),
                 Modifier::SpellsCostLess(1)
             ),],
         ),

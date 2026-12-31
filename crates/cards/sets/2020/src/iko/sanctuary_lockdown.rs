@@ -17,7 +17,7 @@ card!(
     oracle_id = "66793ddf-aca3-44cb-8742-4eee178f31c6",
     scryfall_id = "1387b7be-f69e-4919-9070-a89654c656f3",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sanctuary Lockdown",
         mana_cost = mana!("{2}{W}"),
@@ -26,7 +26,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::HUMAN),
                 Filter::ControlledByYou
             ]),

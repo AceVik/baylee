@@ -8,6 +8,7 @@ use baylee_cards_dsl::prelude::*;
 
 static SOURCE1: Filter = Filter::And(&[
     Filter::InZone(ZoneRef::Battlefield),
+    Filter::CREATURE,
     Filter::MatchesChosenTypeOfSource,
 ]);
 

@@ -11,7 +11,7 @@ card!(
     oracle_id = "7c3171da-7a95-4f8e-ba30-c31af21c1828",
     scryfall_id = "8170c05b-826c-4879-b202-29eec6f955ea",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Goblin Flectomancer",
         mana_cost = mana!("{U}{R}{R}"),
@@ -23,7 +23,7 @@ card!(
     abilities = &[activated!(
         cost!(SacrificeSelf),
         &[Effect::MayDo {
-            effects: &[Effect::ChooseNewTargets]
+            effects: &[Effect::ChangeTarget { to: &Filter::Any }]
         }],
         target = Some(TargetSpec::Spell(&Filter::INSTANT_OR_SORCERY))
     ),],

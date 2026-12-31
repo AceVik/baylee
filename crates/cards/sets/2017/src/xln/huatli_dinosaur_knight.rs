@@ -9,7 +9,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TARGET1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::DINOSAUR),
     Filter::ControlledByYou,
 ]);
@@ -17,7 +16,6 @@ static TARGET1: Filter = Filter::And(&[
 static TARGET2: Filter = Filter::And(&[Filter::CREATURE, Filter::Not(&Filter::ControlledByYou)]);
 
 static PUMP_ALL3: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::DINOSAUR),
     Filter::ControlledByYou,
 ]);

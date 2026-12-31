@@ -13,7 +13,7 @@ card!(
     oracle_id = "bddb2064-afdb-4184-ae4a-633745e64a3c",
     scryfall_id = "897d594d-b5b0-43dc-b877-b483942416ce",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "At Knifepoint",
         mana_cost = mana!("{1}{B}{R}"),
@@ -22,7 +22,6 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::Or(&[
                     Filter::HasSubtype(subtypes::creature::ASSASSIN),
                     Filter::HasSubtype(subtypes::creature::MERCENARY),

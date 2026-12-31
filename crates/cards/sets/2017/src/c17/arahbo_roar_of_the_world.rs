@@ -8,14 +8,12 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TARGET1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::CAT),
     Filter::ControlledByYou,
     Filter::Another,
 ]);
 
 static TRIGGER2: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::CAT),
     Filter::Another,
     Filter::ControlledByYou,
@@ -27,7 +25,7 @@ card!(
     scryfall_id = "81dc3d00-97cd-4549-b5a4-15a1e08767f5",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arahbo, Roar of the World",
         mana_cost = mana!("{3}{G}{W}"),

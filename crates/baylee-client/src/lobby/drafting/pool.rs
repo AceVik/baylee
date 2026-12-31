@@ -81,7 +81,7 @@ fn fill(c: &mut Commands, side: Entity, page: Page, view: &DraftView, table: &'s
     let kit = page.kit;
     let desk = &page.state.draft;
     last(c, side, page, table);
-    label(
+    let count = label(
         c,
         side,
         page,
@@ -89,6 +89,7 @@ fn fill(c: &mut Commands, side: Entity, page: Page, view: &DraftView, table: &'s
         kit.m.text,
         tokens::INK,
     );
+    c.entity(count).insert(crate::lobby::carry::PoolCount);
     let counts = Counts::of(&view.pool);
     hues(c, side, page, &counts);
     curve(c, side, page, &counts);
@@ -170,6 +171,7 @@ fn last(c: &mut Commands, side: Entity, page: Page, table: &'static TabOrder) {
     let desk = &page.state.draft;
     let kit = page.kit;
     let line = row(c, side, page, false);
+    c.entity(line).insert(crate::lobby::carry::Latest);
     c.entity(line)
         .entry::<Node>()
         .and_modify(|mut n| n.min_height = px_fixed(LAST / RATIO));

@@ -68,3 +68,6 @@ HandRequestedByTeammate = { $player } 님이 내 손을 보여 달라고 요청�
 HandSharingActiveWithTeammate = { $player } 님과 손 공유 중
 HandShareAllContinuous = 모든 팀원과 손 공유 (게임 전체)
 HandShareAllOnce = 모든 팀원에게 현재 손 보여주기 (한 번)
+
+LogCardsChosenControlYou = { $you_subject }은 { $cards }의 조종권을 넘기기로 했습니다
+LogCardsChosenControl = { $player } 님이 { $cards }의 조종권을 넘기기로 했습니다

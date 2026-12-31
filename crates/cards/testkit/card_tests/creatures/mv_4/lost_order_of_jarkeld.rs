@@ -40,12 +40,14 @@ fn choose_opponent(engine: &mut Engine<RegistryLookup>, opponent: PlayerId) {
 #[test]
 fn lost_order_of_jarkeld_chooses_only_an_opponent_and_starts_at_one_without_their_creatures() {
     let mut engine = Duel::new(SEED, plains())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[llanowar_elves(), llanowar_elves()])
         .battlefield(1, &[plains(), sol_ring()])
         .hand(0, &[lost_order_of_jarkeld()])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, P0);
+    let order = in_hand(&engine, P0, lost_order_of_jarkeld()).unwrap();
     cast(&mut engine, P0, lost_order_of_jarkeld());
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChoosePlayer { .. })
@@ -54,7 +56,7 @@ fn lost_order_of_jarkeld_chooses_only_an_opponent_and_starts_at_one_without_thei
         unreachable!()
     };
     assert_eq!(options, vec![P1]);
-    let order = on_battlefield(&engine, P0, lost_order_of_jarkeld()).unwrap();
+    assert_eq!(legends_kit::zone_of(&engine, order), Zone::Stack);
     assert_eq!(
         engine.state().object(order).unwrap().chosen_opponent(),
         None

@@ -12,7 +12,7 @@ card!(
     oracle_id = "4ede153c-89cb-4121-bf23-a1d213d6f238",
     scryfall_id = "be1434e1-a0d6-4028-918b-1e2d17d3a227",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crush of Tentacles",
         mana_cost = mana!("{4}{U}{U}"),
@@ -25,7 +25,7 @@ card!(
             opponents_only: false
         },
         Effect::IfCondition {
-            condition: Condition::Surge,
+            condition: Condition::AltCostPaid,
             then: &[Effect::CreateToken {
                 token: &generated_tokens::OCTOPUS_8_8_BLUE
             }],

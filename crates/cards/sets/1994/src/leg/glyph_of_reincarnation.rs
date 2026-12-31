@@ -10,11 +10,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-/// "Target Wall creature."
-static WALL: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::WALL),
-]);
+static WALL: Filter = Filter::HasSubtype(subtypes::creature::WALL);
 
 /// "All creatures that were blocked by target Wall this turn."
 static BLOCKED_BY_IT: Filter = Filter::And(&[Filter::CREATURE, Filter::BlockedByReferenceThisTurn]);

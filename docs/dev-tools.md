@@ -49,7 +49,7 @@ names nobody, and says where a finding is without repeating it. Write `~/…`,
 - **A page or section moves:** move it, write one rule into
   `docs/moved.toml`, run `cargo tools docs fix`, read the diff, and commit all
   of it together.
-- **A page of Central's** is written `central:docs/ranked.md` and looked up in
+- **A page of Central's** is written `central:docs/gateways/ranked.md` and looked up in
   the Central revision Baylee is pinned to.
 - **The faults from before** stand in `docs/check-known.txt`, which only gets
   shorter. After putting one right, run `cargo tools docs known`.

@@ -18,6 +18,7 @@ fn wheel_of_fate_is_red_uncastable_from_hand_and_wheels_after_suspend_four() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, mountain())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[mountain(), mountain()])
         .hand(0, &[wheel_of_fate(), plains()])
         .hand(1, &[island(), forest()])
@@ -60,6 +61,7 @@ fn wheel_of_fate_is_red_uncastable_from_hand_and_wheels_after_suspend_four() {
     }
 
     // Turns 3, 5, 7, 9 are P0's four upkeeps; on turn 9 upkeep Wheel of Fate resolves.
+    accept_free_cast(&mut engine, p0);
     pass_until(&mut engine, |e| {
         e.state().turn.number == 9
             && e.state().object(card).unwrap().zone == Zone::Graveyard

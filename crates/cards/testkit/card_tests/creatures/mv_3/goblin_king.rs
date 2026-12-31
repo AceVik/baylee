@@ -30,3 +30,8 @@ fn goblin_king_pumps_other_goblins_and_grants_mountainwalk() {
     assert_eq!(pt(&engine, elf), (1, 1), "not a Goblin: untouched");
     assert!(!keywords(&engine, elf).contains(KeywordSet::MOUNTAINWALK));
 }
+
+#[test]
+fn goblin_king_includes_a_kindred_artifact() {
+    super::legends_kit::kindred_static(baylee_core::generated::index::GOBLIN_KING);
+}

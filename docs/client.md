@@ -10020,10 +10020,15 @@ the left side."*
   roster shows the reader's portrait on the left and other portraits on
   the right. Plates, chips and peeks omit the account tag. One shared
   hover card (`hud::hint::seat`) shows the full name with its contrasting
-  inline #tag, seat state, counters and mana, with social information when
-  available. Its four corners use the player's engraving. It opens and
-  closes on the HUD's zoom curves, respects reduced motion and lets the
-  pointer pass through to the seat.
+  tag. The player's league sets the four matching corners. The deck has
+  its own inset frame. The card opens after the hint delay beside the
+  plate or chip. It measures 460 × 264 at reading size and shrinks to fit
+  a third of the window, clear of the hand and question drawer. The
+  120 ms rise and fade respect reduced motion. A short gap between
+  leaving the plate and reaching the paper keeps the book button in reach.
+  The foot updates life, zone counts, counters, mana, time and public
+  status in place. Commander damage is separate for each source. A secret
+  role or team stays off the card even when the viewer knows it.
   The rated match selects the format for player and deck Elo. Outside a
   rated match, a known profile supplies its highest player league. Each
   seat shows the chosen deck's public name and format. The current deck's
@@ -10182,7 +10187,8 @@ The owner's six requests for the table, and what each became:
   380 ms to pin the same player card the desktop shows on hover. The
   release leaves the card open, including while aiming. Swiping, pinching
   or changing the game view during a press cancels its action. The card
-  fits between camera cutouts. Its arrows cycle through seats, the dots
+  opens along the right edge between camera cutouts. Its arrows cycle
+  through seats, the dots
   show the current position, and Close or a tap on the full-window shade
   dismisses the card without activating the table beneath. The display
   follows the player across widget rebuilds and clears on leaving play.
@@ -11418,10 +11424,17 @@ before the dialog is drawn anew (`press_the_cards`), which may fall into the
 frame of the press. The dialog, the trigger sheet and the lobby share
 `baylee_client_table::grasp` for the grip, touch hold and edge scrolling.
 
-In the lobby (`lobby::carry`) the name follows the pointer without a flight
-on release. The destination lights up in gold or shows a refusal in red
-with its reason. In the builder and the deck book a strip of destinations
-keeps even a hidden pane or folder in reach. Carry to its ends to scroll it.
+In the lobby (`lobby::carry`) the pointer lifts the card, the deck cover
+or the player's portrait. A card keeps its size when its picture replaces
+the drawn face. A label below says where it will go. The destination lights
+up, the other choices glow faintly and a place that refuses it dims and
+says why. Red means removal. Only destinations out of sight need a strip.
+It takes the place of the builder's header or the book's page number or
+bookmarks for the duration of the drag. Carry to its ends to scroll it.
+
+On release the picture glides to its place and the count beats once.
+A refused drop glides back. Only transforms change during the flight.
+Reduced motion ends the flight and beat at once.
 The grip remembers the card, pack, seat or deck through a redraw. On release
 it checks the subject and destination again and gives the usual presses to
 `clicks`. Escape, a second finger, a lost window focus or a release outside

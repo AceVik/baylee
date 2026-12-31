@@ -59,3 +59,44 @@ fn circle_of_solace_prevents_next_damage_from_chosen_creature_type_only() {
     lk::through_combat(&mut e);
     assert_eq!(lk::life(&e, p0), 15);
 }
+
+#[test]
+fn circle_of_solace_includes_a_kindred_artifact() {
+    #[allow(clippy::wildcard_imports)]
+    use super::*;
+    use baylee_core::generated::index;
+    use legends_kit::{self as lk, P0};
+    let card = index::CIRCLE_OF_SOLACE;
+    let core = index::FIRDOCH_CORE;
+    let mut e = lk::game_now(SEED, &[core, index::LLANOWAR_ELVES], &[], &[card], &[]);
+
+    lk::float(&mut e, P0, &[(ManaColor::White, 4)]);
+    lk::cast_until_asked(&mut e, P0, card);
+    e.apply(
+        P0,
+        PlayerAction::ChooseSubtype(baylee_core::generated::subtypes::creature::ELF),
+    )
+    .unwrap();
+    lk::settle(&mut e);
+    let id = lk::obj(&e, P0, card);
+    let state = e.state();
+    let rules = state.object(id).unwrap().printed_abilities(&RegistryLookup);
+    let baylee_cards_dsl::AbilityDef::Activated {
+        effects: [baylee_cards_dsl::Effect::PreventNextFromMatchingSources { sources, .. }],
+        ..
+    } = &rules[0]
+    else {
+        panic!("expected a damage shield")
+    };
+    let protects = |source| {
+        baylee_engine::eval::matches(
+            sources,
+            state,
+            state.object(lk::obj(&e, P0, source)).unwrap(),
+            P0,
+            id,
+        )
+    };
+    assert!(protects(index::LLANOWAR_ELVES));
+    assert!(!protects(core));
+}

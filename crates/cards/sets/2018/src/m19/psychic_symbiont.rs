@@ -25,11 +25,11 @@ card!(
     abilities = &[triggered!(
         Trigger::ETB,
         &[
-            Effect::draw(1),
             Effect::DiscardForPlayers {
                 who: PlayerRel::Chosen,
                 count: 1
-            }
+            },
+            Effect::draw(1)
         ],
         targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
     ),],

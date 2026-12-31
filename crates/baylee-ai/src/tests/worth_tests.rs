@@ -1095,6 +1095,87 @@ fn waiting(id: u32, source: &PublicObject, index: u32) -> PublicObject {
     ability
 }
 
+#[test]
+fn destroying_an_artifact_also_counts_the_damage_back() {
+    let tinkerer = body(1, "Goblin Tinkerer", 1, 2);
+    let mut tome = card(2, THEM, "Jayemdae Tome", TypeSet::ARTIFACT);
+    tome.mana_value = 4;
+    let v = view(0, &[20, 20], vec![tinkerer, tome]);
+    let index = baylee_cards::decks::by_name("Goblin Tinkerer").unwrap();
+    let AbilityDef::Activated { effects, .. } =
+        &baylee_cards::by_index(index).unwrap().abilities_for_face(0)[0]
+    else {
+        panic!()
+    };
+    let value = |effects: &[baylee_cards_dsl::Effect]| {
+        agent()
+            .effects_worth(&v, Origin::of(&v, obj(1)), effects, Aim::Object(obj(2)), 0)
+            .unwrap()
+    };
+    let destroy = baylee_cards_dsl::Effect::destroy(baylee_cards_dsl::TargetSpec::Object(
+        &baylee_cards_dsl::Filter::ARTIFACT,
+    ));
+    assert!(value(effects) < value(&[destroy]));
+}
+
+#[test]
+fn land_destruction_and_lost_untaps_are_valued_on_the_affected_side() {
+    use baylee_cards_dsl::Effect;
+    for (seat, good) in [(ME, false), (THEM, true)] {
+        let mut bear = card(2, seat, "Grizzly Bears", TypeSet::CREATURE);
+        bear.status = ObjectStatus::TAPPED;
+        bear.power = Some(2);
+        let v = view(0, &[20, 20], vec![land(1, seat), bear]);
+        for (effects, aim) in [
+            (
+                &[Effect::DestroyLandsWithoutCreatureRegeneration],
+                Aim::Source,
+            ),
+            (
+                &[Effect::CreaturesDontUntapDuringTargetPlayersNextUntap],
+                Aim::Player(seat),
+            ),
+        ] {
+            let worth = agent()
+                .effects_worth(
+                    &v,
+                    Origin {
+                        id: obj(3),
+                        object: None,
+                    },
+                    effects,
+                    aim,
+                    0,
+                )
+                .unwrap();
+            assert_ne!(worth, 0);
+            assert_eq!(worth > 0, good);
+        }
+    }
+}
+
+#[test]
+fn destroying_an_ability_source_counts_only_the_permanent_still_in_play() {
+    let tome = card(1, THEM, "Jayemdae Tome", TypeSet::ARTIFACT);
+    let mut v = view(0, &[20, 20], vec![tome.clone()]);
+    v.stack.push(waiting(2, &tome, 0));
+    let worth = |v: &PlayerView| {
+        agent().effects_worth(
+            v,
+            Origin {
+                id: obj(3),
+                object: None,
+            },
+            &[baylee_cards_dsl::Effect::DestroyTargetedAbilitySource],
+            Aim::Object(obj(2)),
+            0,
+        )
+    };
+    assert!(worth(&v).is_some_and(|n| n > 0));
+    v.battlefield.clear();
+    assert_eq!(worth(&v), Some(0));
+}
+
 /// Flowstone Hellion's `{0}: +1/+0 -1/-0` is the lethal attack on an
 /// empty stack. With one activation already waiting it is passed: the view
 /// shows nothing of an ability before it resolves, so a second one would

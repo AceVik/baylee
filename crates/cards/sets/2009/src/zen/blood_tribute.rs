@@ -17,7 +17,7 @@ card!(
     oracle_id = "aa2da79c-b36c-4120-8d7d-f5571e87e45e",
     scryfall_id = "361912f4-5205-44a5-b21e-17402526c1fd",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blood Tribute",
         mana_cost = mana!("{4}{B}{B}"),
@@ -38,10 +38,7 @@ card!(
             },
             Effect::IfKicked {
                 then: &[Effect::GainLife {
-                    amount: Amount::Half {
-                        base: &Amount::LifeTotal(PlayerRel::Chosen),
-                        round_up: true
-                    }
+                    amount: Amount::ThisWay(ThisWay::LifeLost)
                 }],
                 otherwise: &[]
             }

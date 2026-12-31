@@ -24,13 +24,11 @@ card!(
         static_ability!(
             Filter::Or(&[
                 Filter::And(&[
-                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::ZOMBIE),
                     Filter::Another,
                     Filter::ControlledByYou
                 ]),
                 Filter::And(&[
-                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::SKELETON),
                     Filter::ControlledByYou
                 ])
@@ -40,13 +38,11 @@ card!(
         static_ability!(
             Filter::Or(&[
                 Filter::And(&[
-                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::ZOMBIE),
                     Filter::Another,
                     Filter::ControlledByYou
                 ]),
                 Filter::And(&[
-                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::SKELETON),
                     Filter::ControlledByYou
                 ])

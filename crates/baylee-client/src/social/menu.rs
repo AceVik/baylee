@@ -365,6 +365,11 @@ fn clicks_on_lines(
         };
         match button {
             PointerButton::Secondary => {
+                if lineage(click.entity, &names, &parents).is_some_and(|name| {
+                    !name.guest && crate::shellkit::avatar::valid_handle(&name.handle)
+                }) {
+                    continue;
+                }
                 if let Some(row) = lineage(click.entity, &rows, &parents) {
                     ui.row_menu = Some(row.key);
                     at.0 = click.pointer.position;

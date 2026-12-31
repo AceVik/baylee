@@ -9,7 +9,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static PUMP_ALL1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::GOBLIN),
     Filter::ControlledByYou,
 ]);
@@ -19,7 +18,7 @@ card!(
     oracle_id = "e74c4001-d958-4d2b-b57d-c3601f01580c",
     scryfall_id = "ba41ec1b-e631-4882-b897-df26e26ada04",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Battle Cry Goblin",
         mana_cost = mana!("{1}{R}"),

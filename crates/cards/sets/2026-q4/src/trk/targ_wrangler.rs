@@ -19,7 +19,7 @@ card!(
     scryfall_id = "eabc4252-cf58-48c3-9483-7862450e03d0",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::MENACE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Targ Wrangler",
         mana_cost = mana!("{2}{R}"),

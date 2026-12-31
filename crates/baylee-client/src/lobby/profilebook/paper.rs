@@ -258,7 +258,6 @@ pub(super) fn tabs(
     (all, open): (&[Chapter], Chapter),
     strip: f32,
 ) {
-    let z = 0;
     if mount.kind != Kind::Page {
         for (at, chapter) in all.iter().copied().enumerate() {
             let Some(tongue) = tab(at, all.len(), chapter == open) else {
@@ -284,13 +283,13 @@ pub(super) fn tabs(
                 root,
                 (node, sewn, mount.dense),
                 (at, chapter, chapter == open),
-                z,
+                0,
             );
         }
         return;
     }
-    let at = |points: f32| points * mount.point;
     // The leather the tongues lie on, down to where the paper begins.
+    let at = |points: f32| points * mount.point;
     let high = at(super::TABS_HIGH);
     c.spawn((
         ChildOf(root),
@@ -303,13 +302,14 @@ pub(super) fn tabs(
             ..default()
         },
         BackgroundColor(LEATHER_DARK),
-        ZIndex(z - 1),
+        ZIndex(-1),
         Pickable::IGNORE,
     ));
     let row = c
         .spawn((
             ChildOf(root),
             super::TabRow::default(),
+            crate::lobby::carry::Dock,
             Node {
                 position_type: PositionType::Absolute,
                 left: px(mount.rim.x0),
@@ -324,7 +324,7 @@ pub(super) fn tabs(
             },
             ScrollPosition(Vec2::new(strip, 0.0)),
             baylee_client_kit::scroll::WheelScrolls,
-            ZIndex(z),
+            ZIndex(0),
         ))
         .id();
     for (n, chapter) in all.iter().copied().enumerate() {
@@ -357,7 +357,7 @@ pub(super) fn tabs(
             Color::srgba(0.05, 0.02, 0.0, 0.0).into(),
             Color::srgba(0.05, 0.02, 0.0, 0.5).into(),
         ])),
-        ZIndex(z + 1),
+        ZIndex(1),
         Pickable::IGNORE,
     ));
 }
@@ -776,6 +776,8 @@ pub(super) fn foot(c: &mut Commands, on: Entity, side: Side, area: &Area, small:
         // On a small page a note lies over the foot's own words.
         c.entity(foot)
             .insert(GlobalZIndex(crate::social::window::G_PANEL + 88));
+    } else if side == Side::Left {
+        c.entity(foot).insert(crate::lobby::carry::Dock);
     }
 }
 

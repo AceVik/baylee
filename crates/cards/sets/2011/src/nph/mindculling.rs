@@ -18,11 +18,11 @@ card!(
     ),],
     abilities = &[spell!(
         &[
+            Effect::draw(2),
             Effect::DiscardForPlayers {
                 who: PlayerRel::Chosen,
                 count: 2
-            },
-            Effect::draw(2)
+            }
         ],
         targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
     ),],

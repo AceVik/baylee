@@ -152,6 +152,7 @@ mod mindless_automaton;
 mod mobile_fort;
 mod molten_tail_masticore;
 mod needlebug;
+mod paragon_of_modernity;
 mod patagia_golem;
 mod peace_strider;
 mod pierce_strider;

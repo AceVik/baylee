@@ -16,7 +16,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::PartnerWith(index::PAKO_ARCANE_RETRIEVER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Haldan, Avid Arcanist",
         mana_cost = mana!("{2}{U}"),

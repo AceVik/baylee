@@ -11,6 +11,7 @@ use super::*;
 fn sylvan_library_keeps_both_cards_for_eight_life() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(403, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[sylvan_library()])
         .start();
     keep_mulligans(&mut engine);
@@ -43,12 +44,12 @@ fn sylvan_library_keeps_both_cards_for_eight_life() {
     );
 }
 
-/// Both put back, in the order named, and no life paid: the last named is
-/// the top card, as every put-back in this engine reads it.
+/// Both put back, in the order arranged, and no life paid.
 #[test]
 fn sylvan_library_puts_both_back_on_top_for_nothing() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(403, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[sylvan_library()])
         .start();
     keep_mulligans(&mut engine);
@@ -61,6 +62,7 @@ fn sylvan_library_puts_both_back_on_top_for_nothing() {
             },
         )
         .unwrap();
+    assert_eq!(legends_kit::arrange(&mut engine, &chosen), p0);
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(engine.state().players[0].life, 20);
     assert_eq!(
@@ -68,7 +70,7 @@ fn sylvan_library_puts_both_back_on_top_for_nothing() {
         hand_before
     );
     let library = engine.state().zones.list(ZoneLocation::Library(p0));
-    assert_eq!(&library[library.len() - 2..], &[chosen[0], chosen[1]]);
+    assert_eq!(&library[library.len() - 2..], &[chosen[1], chosen[0]]);
 }
 
 /// Five life pays for one card and not two (CR 119.4): at least one of the
@@ -77,6 +79,7 @@ fn sylvan_library_puts_both_back_on_top_for_nothing() {
 fn sylvan_library_sends_back_what_the_life_total_cannot_pay_for() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(403, forest())
+        .at_revision(baylee_core::preset::RULES_REVISION)
         .battlefield(0, &[sylvan_library()])
         .life(0, 5)
         .start();

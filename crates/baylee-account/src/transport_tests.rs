@@ -208,6 +208,25 @@ fn a_visitors_routes_encode_the_handle_and_accept_an_older_gateway() {
     );
 }
 
+/// A page may show nothing and still lead on: everything it read was private
+/// or kept away. It may not lead back to where it began.
+#[test]
+fn an_empty_page_of_games_leads_on_but_never_back_to_itself() {
+    let (after, next) = (uuid::Uuid::now_v7(), uuid::Uuid::from_u128(7));
+    let page = |id| Reply::json(200, format!(r#"{{"games":[],"next":"{id}"}}"#));
+    let server = Server::new(vec![page(next), page(after), page(after)]);
+    let gateway = server.gateway();
+    let list = |after| gateway.player_replays("visitor", "Public#abcd", after, 25);
+    let empty = |id: uuid::Uuid| crate::player_replays::PlayerReplays {
+        games: Vec::new(),
+        next: Some(id.to_string()),
+    };
+    assert_eq!(list(Some(after)), Ok(Some(empty(next))));
+    assert_eq!(list(Some(after)), Err(Error::Rejected));
+    assert_eq!(list(None), Ok(Some(empty(after))));
+    server.seen();
+}
+
 #[test]
 fn the_key_set_is_fetched_without_credentials_and_returned_as_sent() {
     let server = Server::new(vec![Reply::new(200).of_type(JWKS, "{\"keys\":[]}")]);

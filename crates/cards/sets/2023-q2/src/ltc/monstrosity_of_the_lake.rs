@@ -15,7 +15,7 @@ card!(
     scryfall_id = "d72aa8fc-6808-4865-879e-417a300c40de",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Monstrosity of the Lake",
         mana_cost = mana!("{4}{U}"),
@@ -40,15 +40,18 @@ card!(
             &[Effect::PlayerMayPayThen {
                 player: PlayerRel::You,
                 mana: Amount::Fixed(5),
-                effects: &[Effect::CaptureAffected {
-                    first: &[Effect::TapAll {
-                        filter: &Filter::OPPONENT_CREATURE
-                    }],
-                    then: &[Effect::AddCounterFilter {
-                        filter: &Filter::IsRemembered,
-                        kind: CounterKind::Stun,
-                        amount: Amount::Fixed(1)
-                    }]
+                effects: &[Effect::CaptureMatching {
+                    filter: &Filter::OPPONENT_CREATURE,
+                    then: &[
+                        Effect::TapAll {
+                            filter: &Filter::OPPONENT_CREATURE
+                        },
+                        Effect::AddCounterFilter {
+                            filter: &Filter::IsRemembered,
+                            kind: CounterKind::Stun,
+                            amount: Amount::Fixed(1)
+                        }
+                    ]
                 }]
             }]
         ),

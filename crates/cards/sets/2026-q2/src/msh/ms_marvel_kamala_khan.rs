@@ -15,7 +15,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::VIGILANCE.union(KeywordSet::REACH),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ms. Marvel, Kamala Khan",
         mana_cost = mana!("{2}{U}"),
@@ -43,7 +43,10 @@ card!(
                 Effect::draw(1),
                 Effect::continuous(
                     &Filter::This,
-                    Modifier::SetPowerToCount(PtCount::CardsInHand(PlayerRel::You)),
+                    Modifier::GrantStatic {
+                        filter: &Filter::This,
+                        modifier: &Modifier::SetPowerToCount(PtCount::CardsInHand(PlayerRel::You))
+                    },
                     Duration::UntilEndOfTurn
                 )
             ]

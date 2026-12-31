@@ -3269,8 +3269,19 @@ impl Tx<'_> {
             tagged_clauses.push((false, clause.to_string()));
         }
         if let Some(clause) = valid_player_cond {
-            tagged_clauses.push((false, clause.to_string()));
+            // The monarch identifies whose end step began. A change of
+            // monarch cannot change which step began (CR 603.4).
+            if clause == "Condition::IsMonarch(PlayerRel::ActivePlayer)"
+                && self
+                    .rule_sentence()
+                    .is_some_and(|text| text.starts_with("at the beginning of the monarch's "))
+            {
+                always_trigger_only_clauses.push(clause.to_string());
+            } else {
+                tagged_clauses.push((false, clause.to_string()));
+            }
         }
+        let mut resolving_only = None;
         if p.peek("CheckSVar").is_some() {
             let var = p.peek("CheckSVar").map(str::to_string).unwrap();
             let cmp = p
@@ -3301,7 +3312,22 @@ impl Tx<'_> {
             {
                 p.take("CheckSVar");
                 p.take("SVarCompare");
-                tagged_clauses.push((true, clause));
+                let said = self.rule_sentence().unwrap_or_default();
+                if mode == "SpellCast"
+                    && cmp == "EQ1"
+                    && said.starts_with("whenever the first ")
+                    && said.contains(" spell of a turn is cast,")
+                {
+                    always_trigger_only_clauses.push(clause);
+                } else if clause == "Condition::CompletedADungeon(PlayerRel::You)"
+                    && said.ends_with(" if you've completed a dungeon.")
+                {
+                    // This "if" ends the instruction. It does not intervene
+                    // between the trigger and the instruction (CR 603.4).
+                    resolving_only = Some(clause);
+                } else {
+                    tagged_clauses.push((true, clause));
+                }
             }
         }
         if let Some(cond_raw) = p.peek("Condition")
@@ -3439,7 +3465,16 @@ impl Tx<'_> {
                 (Some("You"), None | Some(true)) => {
                     let offers =
                         self.oracle.is_empty() || self.oracle.to_ascii_lowercase().contains("may");
-                    (offers, None)
+                    // A later permission to play the chosen card says
+                    // nothing about declining the exile or the choice.
+                    let permission = self.rule_sentence().is_some_and(|text| {
+                        text.split_once("you may ").is_some_and(|(earlier, later)| {
+                            earlier.contains("exile the top ")
+                                && earlier.contains(". choose one of them.")
+                                && later.starts_with("play that card")
+                        })
+                    });
+                    (offers && !permission, None)
                 }
                 (Some(other), Some(false)) => {
                     return self.deny(format!(
@@ -3885,6 +3920,18 @@ impl Tx<'_> {
         if chain.effects.is_empty() {
             return self.deny("a trigger that reads as no effect at all".to_string());
         }
+        // The delayed trigger is mandatory. The choice is whether to
+        // return its remembered card when that trigger resolves.
+        if may && self.oracle.contains(
+            "you may return that card to its owner's hand at the beginning of the next end step",
+        ) && let [delayed] = chain.effects.as_mut_slice()
+            && delayed.starts_with("Effect::RegisterDelayedTrigger")
+            && let Some((head, body)) = delayed.rsplit_once("effects: &[")
+            && body.starts_with("Effect::GraveyardToHand")
+        {
+            *delayed = format!("{head}effects: &[Effect::MayDo {{ effects: &[{body}] }}");
+            may = false;
+        }
         let chain_asks = chain.target_up_to.is_some()
             || chain.target_up_to_x
             || chain.effects.iter().any(|e| {
@@ -4094,6 +4141,26 @@ impl Tx<'_> {
             None if once_each_turn => {
                 format!("Effect::MayDoOnceEachTurn {{ effects: &[{effects}] }}")
             }
+            // Each opponent's card is a separate "may". Choose the subset
+            // at resolution, after any illegal targets have dropped out.
+            None if may
+                && may_decider.is_none()
+                && targets.contains("TargetConstraint::OnePerPlayer")
+                && effects.starts_with("Effect::GraveyardToBattlefield {")
+                && effects.ends_with("owner_control: false, counters: None }")
+                && self.rule_sentence().is_some_and(|s| {
+                    s.contains("for each opponent, you may put up to one target creature card")
+                }) =>
+            {
+                "Effect::RememberTargetsThen { then: &[Effect::ChooseCardEx { \
+                    chooser: PlayerRel::You, zone: ChooseZone::Remembered, \
+                    filter: &Filter::InZone(ZoneRef::Graveyard), min: 0, \
+                    max: Amount::RememberedCount, reveal_chosen: false, \
+                    movement: ChooseMove::Battlefield { tapped: false }, \
+                    not_chosen_movement: ChooseMove::None, then: &[], for_unchosen: &[] \
+                }] }"
+                    .to_string()
+            }
             None if may && !asks_already => match may_decider {
                 Some(decider_rel) => {
                     format!("Effect::MayDoFor {{ player: {decider_rel}, effects: &[{effects}] }}")
@@ -4101,6 +4168,13 @@ impl Tx<'_> {
                 None => format!("Effect::MayDo {{ effects: &[{effects}] }}"),
             },
             None => effects,
+        };
+        let effects = if let Some(test) = resolving_only {
+            format!(
+                "Effect::IfCondition {{ condition: {test}, then: &[{effects}], otherwise: &[] }}"
+            )
+        } else {
+            effects
         };
         let tail = format!("&[{effects}]{zone}{once_per_turn}{targets}{second}{condition})");
         let ability = format!("triggered!({trigger}, {tail}");
@@ -4611,6 +4685,21 @@ impl Tx<'_> {
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `DelayedTrigger.{key}`"));
         }
+        // The copy count belongs to the spell that made the delayed trigger.
+        // The spell that fires it may have a different X of its own.
+        let (effects, remember) = if mode == "SpellCast"
+            && remember == "TriggerRemember::None"
+            && effects.starts_with("Effect::CopySpellOrAbility {")
+            && effects.contains("amount: Amount::X,")
+            && self.svars.get("X").is_some_and(|x| x == "Count$xPaid")
+        {
+            (
+                effects.replacen("amount: Amount::X,", "amount: Amount::EventAmount,", 1),
+                "TriggerRemember::Counting(&Amount::X)",
+            )
+        } else {
+            (effects, remember)
+        };
         let targets_expr = targets.map_or_else(|| "None".to_string(), |req| format!("Some({req})"));
         Some(format!(
             "Effect::RegisterDelayedTrigger {{ when: DelayedTriggerWhen::OnTrigger {{ \
@@ -7118,6 +7207,20 @@ impl Tx<'_> {
     fn read_emblem_ability(&mut self, body: &str, kind: EmblemKind) -> Option<()> {
         match kind {
             EmblemKind::Trigger => {
+                if body.contains("Static$ True")
+                    && body.contains("Phase$ Draw")
+                    && body.contains("ValidPlayer$ Opponent")
+                    && self
+                        .oracle
+                        .to_lowercase()
+                        .contains("you draw a card during each opponent's draw step.")
+                {
+                    self.body.abilities.push(
+                        "static_ability!(Filter::Any, Modifier::DrawDuringOpponentsDrawSteps)"
+                            .into(),
+                    );
+                    return Some(());
+                }
                 if body.contains("TriggerZones$") {
                     let normalized = body
                         .split('|')

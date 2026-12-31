@@ -148,6 +148,7 @@ fn sweeper(effects: &'static [Effect]) -> bool {
         if matches!(
             effect,
             Effect::DestroyAll { .. }
+                | Effect::DestroyLandsWithoutCreatureRegeneration
                 | Effect::ReturnAllToHand { .. }
                 | Effect::PutAllInLibrary { .. }
                 | Effect::DealDamageEach { .. }

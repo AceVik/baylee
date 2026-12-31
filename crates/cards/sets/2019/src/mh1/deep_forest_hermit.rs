@@ -14,7 +14,7 @@ card!(
     oracle_id = "80e9a42e-f4f4-4bfc-91a2-ad124737dca2",
     scryfall_id = "3287775f-7bec-4e8f-bb8d-daf5ce92e4a8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deep Forest Hermit",
         mana_cost = mana!("{3}{G}{G}"),
@@ -48,7 +48,6 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
-                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::SQUIRREL),
                 Filter::ControlledByYou
             ]),

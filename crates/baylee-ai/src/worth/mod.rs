@@ -2161,6 +2161,38 @@ impl HeuristicAgent {
     ) -> Option<i64> {
         let Evaluation { origin, aim, x, .. } = *evaluation;
         let me = view.seat;
+        // The target deals its damage even if it survived destruction.
+        // Its mana value and the recipient are known before it leaves.
+        if let Effect::ForEachTarget {
+            effects:
+                [
+                    Effect::Destroy {
+                        target: TargetSpec::Object(_),
+                        ..
+                    },
+                    Effect::EventObjectDealsDamage {
+                        amount: Amount::TargetCmc,
+                        target: TargetSpec::ThisObject,
+                    },
+                ],
+        } = effect
+        {
+            let Aim::Object(id) = aim else { return Some(0) };
+            let target = view.object(id)?;
+            let removed = if has(target, KeywordSet::INDESTRUCTIBLE) {
+                0
+            } else {
+                self.removal(view, target)
+            };
+            let damage = i64::from(target.mana_value);
+            return Some(
+                removed
+                    + origin
+                        .object
+                        .filter(|_| damage > 0)
+                        .map_or(0, |source| self.damage_object(view, source, damage)),
+            );
+        }
         if !self
             .profile
             .plays(crate::AIProfile::TOKEN_AND_EXILE_CHOICES)
@@ -2519,8 +2551,15 @@ impl HeuristicAgent {
             // Where they go is priced by what follows the search.
             return Some(i64::from(count.most()).min(4) * 90);
         }
-        if let Effect::SearchLibraryDistinctNames { count, find, .. } = effect {
-            let n = self.count(view, origin, *count, aim, x)?.clamp(0, 4);
+        let finds = match effect {
+            Effect::SearchLibraryDistinctNames { count, find, .. } => {
+                Some((self.count(view, origin, *count, aim, x)?.clamp(0, 4), *find))
+            }
+            // Only one of the revealed cards can be kept.
+            Effect::RevealTopFind { found, count, .. } => Some((i64::from(*count > 0), found)),
+            _ => None,
+        };
+        if let Some((n, find)) = finds {
             let per_card = match find.dest {
                 baylee_cards_dsl::SearchDest::Battlefield => 420,
                 baylee_cards_dsl::SearchDest::Hand => 320,
@@ -3239,6 +3278,25 @@ impl HeuristicAgent {
                 }
             }
             Effect::CreateEmblem { .. } | Effect::Paradigm => 1_000,
+            Effect::DestroyLandsWithoutCreatureRegeneration => view.battlefield.iter()
+                .filter(|o| o.types.contains(TypeSet::LAND) && !has(o, KeywordSet::INDESTRUCTIBLE))
+                .map(|o|self.removal(view,o)).sum(),
+            Effect::CreaturesDontUntapDuringTargetPlayersNextUntap
+            | Effect::TargetPlayersCreaturesDontUntapNextUntap => {
+                let Aim::Player(player) = aim else { return Some(0) };
+                view.battlefield.iter().filter(|o|o.controller == player && creature(o)
+                    && o.status.contains(ObjectStatus::TAPPED))
+                    .map(|o| -self.untap_worth(view,o)).sum()
+            }
+            Effect::DestroyTargetedAbilitySource => {
+                let source = subject.and_then(|ability| match ability.stack_item {
+                    Some(baylee_view::StackItem::Ability { source, .. }) =>
+                        view.battlefield.iter().find(|object| object.id == source),
+                    _ => None,
+                });
+                source.filter(|o| !has(o, KeywordSet::INDESTRUCTIBLE))
+                    .map_or(0, |o| self.removal(view, o))
+            }
             Effect::Destroy { target, .. } => {
                 let object = if matches!(target, TargetSpec::ThisObject) {
                     origin.object
@@ -3306,6 +3364,14 @@ impl HeuristicAgent {
             }
             // Back from a graveyard under this seat's control: the body and
             // what it does on the way in.
+            Effect::RememberTargetsThen {
+                then: [Effect::ChooseCardEx {
+                    zone: baylee_cards_dsl::ChooseZone::Remembered,
+                    movement: baylee_cards_dsl::ChooseMove::Battlefield { .. },
+                    chooser: PlayerRel::You,
+                    ..
+                }],
+            } => subject.map_or(0, |o| Self::permanent_worth(view, o) + self.etb_worth(view, o)),
             Effect::GraveyardToBattlefield { owner_control, .. }
             | Effect::GraveyardToBattlefieldModified { owner_control, .. } => {
                 subject.map_or(0, |o| {

@@ -12,7 +12,7 @@ use baylee_client_core::lobby::DeckSummary;
 use bevy::prelude::*;
 use uuid::Uuid;
 
-const THEMES: [&str; 6] = ["", "WR", "UB", "GU", "BR", "GW"];
+pub(super) const THEMES: [&str; 6] = ["", "WR", "UB", "GU", "BR", "GW"];
 const PER_PAGE: usize = 6;
 
 pub(super) fn button(

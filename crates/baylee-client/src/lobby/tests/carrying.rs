@@ -8,7 +8,7 @@ use bevy::picking::{
 use bevy::time::TimeUpdateStrategy;
 use std::time::Duration;
 
-fn editor() -> App {
+pub(in crate::lobby) fn editor() -> App {
     let mut app = headless();
     in_a_window(&mut app);
     sized(&mut app, 1440.);
@@ -25,7 +25,7 @@ fn editor() -> App {
     app
 }
 
-fn down(app: &mut App, pointer: PointerId) -> Entity {
+pub(in crate::lobby) fn down(app: &mut App, pointer: PointerId) -> Entity {
     grip(app, pointer, BuildPress::Inspect(0))
 }
 
@@ -37,6 +37,11 @@ fn grip(app: &mut App, pointer: PointerId, source: BuildPress) -> Entity {
 }
 
 pub(in crate::lobby) fn start(app: &mut App, row: Entity, pointer: PointerId) {
+    press_on(app, row, pointer);
+    app.update();
+}
+
+fn press_on(app: &mut App, row: Entity, pointer: PointerId) {
     let mut event = aimed(
         row,
         crate::test_pointer::Press {
@@ -47,7 +52,24 @@ pub(in crate::lobby) fn start(app: &mut App, row: Entity, pointer: PointerId) {
     );
     event.pointer.id = pointer;
     app.world_mut().write_message(event);
+}
+
+#[test]
+fn the_background_picked_behind_a_row_cannot_take_its_grip() {
+    let mut app = editor();
+    let at = middle(&mut app);
+    let row = app
+        .world_mut()
+        .spawn(Press::Build(BuildPress::Inspect(0)))
+        .id();
+    let background = app.world_mut().spawn_empty().id();
+    press_on(&mut app, row, PointerId::Mouse);
+    press_on(&mut app, background, PointerId::Mouse);
     app.update();
+    step(&mut app, PointerId::Mouse, at, false);
+    assert!(app.world().resource::<carry::Hand>().active);
+    step(&mut app, PointerId::Mouse, at, true);
+    assert_eq!(deck(&app).count_of(0, Zone::Side), 1);
 }
 
 pub(in crate::lobby) fn step(app: &mut App, pointer: PointerId, pos: Vec2, up: bool) {
@@ -74,9 +96,20 @@ fn deck(app: &App) -> &baylee_client_core::deckbuilder::DeckBuilder {
     app.world().resource::<LobbyState>().lobby.builder()
 }
 
-pub(in crate::lobby) fn middle(app: &App) -> Vec2 {
+/// The compact toolbar's measured space in a test without a layout pass.
+pub(in crate::lobby) fn middle(app: &mut App) -> Vec2 {
     let scale = app.world().get_resource::<UiScale>().map_or(1., |ui| ui.0);
-    Vec2::new(720., 900. - 47. * scale)
+    let at = Vec2::new(720., 80. * scale);
+    app.world_mut().spawn((
+        carry::Dock,
+        ComputedNode {
+            size: Vec2::new(800., 58.) * scale,
+            inverse_scale_factor: 1. / scale,
+            ..default()
+        },
+        bevy::ui::UiGlobalTransform::from_translation(at),
+    ));
+    at
 }
 
 #[test]
@@ -91,7 +124,7 @@ fn a_row_moves_one_copy_and_the_command_role_follows_the_card() {
         .set_pool(cards, true);
     app.update();
     let scale = app.world().get_resource::<UiScale>().map_or(1., |ui| ui.0);
-    let centre = middle(&app);
+    let centre = middle(&mut app);
     let drag = |app: &mut App, source, offset| {
         grip(app, PointerId::Mouse, source);
         let to = centre + Vec2::new(offset * scale, 0.);
@@ -124,7 +157,7 @@ fn a_row_moves_one_copy_and_the_command_role_follows_the_card() {
 fn replacing_the_catalog_never_moves_the_new_card_at_the_old_slot() {
     let mut app = editor();
     down(&mut app, PointerId::Mouse);
-    let at = middle(&app);
+    let at = middle(&mut app);
     step(&mut app, PointerId::Mouse, at, false);
     let mut cards = pool_cards();
     cards.reverse();
@@ -141,7 +174,7 @@ fn replacing_the_catalog_never_moves_the_new_card_at_the_old_slot() {
 fn the_sideboard_drop_is_one_press_even_if_the_source_unmounts() {
     let mut app = editor();
     let row = down(&mut app, PointerId::Mouse);
-    let at = middle(&app);
+    let at = middle(&mut app);
     step(&mut app, PointerId::Mouse, Vec2::X * 6., false);
     assert!(!app.world().resource::<carry::Hand>().active);
     step(&mut app, PointerId::Mouse, at, false);
@@ -176,7 +209,7 @@ fn moving_before_a_hold_only_scrolls_even_after_a_pause() {
         for _ in 0..8 {
             app.update();
         }
-        let at = middle(&app);
+        let at = middle(&mut app);
         step(&mut app, pointer, at, false);
         assert_eq!(app.world().resource::<carry::Hand>().active, rest);
         step(&mut app, pointer, at, true);
@@ -189,7 +222,7 @@ fn escape_outside_and_a_refused_leader_consume_the_release() {
     for case in 0..3 {
         let mut app = editor();
         let row = down(&mut app, PointerId::Mouse);
-        let mut at = middle(&app);
+        let mut at = middle(&mut app);
         if case == 1 {
             at = Vec2::new(1., 1.);
         }

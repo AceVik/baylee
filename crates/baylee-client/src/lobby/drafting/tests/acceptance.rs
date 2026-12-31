@@ -161,7 +161,7 @@ fn a_drafted_card_returns_to_the_pool_and_comes_back_as_one_copy() {
         .unwrap();
     let slot = row.slot;
     let before = deck.count_of(slot, Zone::Main);
-    let target = carrying::middle(&app);
+    let target = carrying::middle(&mut app);
     for (from, expected) in [
         (BuildPress::InspectRow(at), before - 1),
         (BuildPress::Inspect(slot), before),

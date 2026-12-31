@@ -2026,9 +2026,11 @@ impl Tx<'_> {
             && rp.exhausted()
         {
             let trailing = self.wave28_zones_consume_tail_cleanup(next);
-            let eff = "Effect::ForEachRemembered { filter: &Filter::InZone(ZoneRef::Library), \
-                       effects: &[Effect::DrawCards { amount: Amount::Fixed(1) }] }"
-                .to_string();
+            let fallback = Self::not_cast_from("LibraryYou");
+            let eff = format!(
+                "Effect::IfCondition {{ condition: {fallback}, \
+                then: &[Effect::draw(1)], otherwise: &[] }}"
+            );
             return Some((Some(eff), trailing));
         }
 
