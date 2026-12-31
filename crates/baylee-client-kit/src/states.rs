@@ -28,7 +28,6 @@ pub fn hint(commands: &mut Commands, kit: Kit, glyph: char, sentence: &str) -> E
             Role::Panel,
             Node {
                 width: percent(100),
-                max_width: kit.m.px(500.0),
                 min_width: px_fixed(0.0),
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(12.0),
