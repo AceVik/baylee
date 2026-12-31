@@ -48,6 +48,10 @@ fn chooses(app: &mut App, gateways: &[(&str, Probe)]) {
         state.probes.insert((*url).to_owned(), probe.clone());
     }
     to_gateway_face(app);
+    // The cards come in one after the other, by the clock, and the ring goes
+    // on none that is not there yet. A machine that draws these frames in a
+    // few milliseconds pressed its keys before the fourth card stood.
+    looked_at(app);
 }
 
 /// The choice with so many gateways, as [`super::steering`] walks it.
