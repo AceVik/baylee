@@ -63,17 +63,17 @@ public perspective, even for a participant. Only names the gateway returns
 are linked. The visitor cache lasts for the session and holds at most thirty
 players. No visitor can open a deck's contents.
 
-**Cover publication is off.** `PROFILE_COVERS_LIVE` must stay false until
-the public notice changes. The per-deck choice (shown by default) and last
-played day live inside encrypted account preferences. When enabled, the
-client and league AI runner can replace up to 100 covers at Central. Each
+**A public profile shows deck covers.** Central's privacy notice of
+2026-12-31 names them (`PROFILE_COVERS_LIVE`). The per-deck choice (shown by
+default) and last played day live inside encrypted account preferences. The
+client and league AI runner replace up to 100 covers at Central. Each
 entry carries a deck ID, optional ranked fingerprint, title, format, colours,
 commander or cover printing IDs and the last played UTC day if known.
 Only Central sees the private ID and fingerprint. Card rows, notes, tags
 and folders stay out of these requests. Switching off a deck removes its
 cover. Making the profile private or deleting the account removes all its
 covers at Central. Signing out leaves the profile and its covers unchanged.
-When publication is enabled, a signed-in client checks Central's cover
+A signed-in client checks Central's cover
 revision every five minutes and when the owner opens the book. A change
 on another device makes it read the saved choices and deck revisions again.
 

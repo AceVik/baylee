@@ -130,7 +130,9 @@ fn words_fit(shelf: &mut Shelf, entity: Entity) -> bool {
 #[test]
 fn everything_on_a_phones_bar_is_a_fingers_and_nothing_lies_over_it() {
     for size in PHONES {
-        for (what, question) in [("a mulligan", decision()), ("priority", priority(0))] {
+        // A question that can be declined has an answer at either thumb.
+        for (what, question, ends) in [("a mulligan", decision(), 2), ("priority", priority(0), 1)]
+        {
             let mut shelf = glass(size);
             shelf.ask(question);
             for lang in Lang::ALL {
@@ -160,8 +162,8 @@ fn everything_on_a_phones_bar_is_a_fingers_and_nothing_lies_over_it() {
                     }
                 }
                 // The answer that sends stands under the right thumb.
-                let sends = shelf.all::<crate::ui_button::Reaches>();
-                assert_eq!(sends.len(), 1, "{what} at {size} in {lang:?}");
+                let far = shelf.all::<crate::ui_button::Reaches>();
+                assert_eq!(far.len(), ends, "{what} at {size} in {lang:?}");
                 assert!(
                     size.x as f32 - sender <= 16.0,
                     "{what} at {size} in {lang:?}: the last answer ends at {sender}"
@@ -173,8 +175,10 @@ fn everything_on_a_phones_bar_is_a_fingers_and_nothing_lies_over_it() {
                     let missed = missed(&mut shelf, one, HIT);
                     assert_eq!(missed, None, "{what} at {size}: a finger by {at:?}");
                 }
-                let missed = missed(&mut shelf, sends[0], rail::SENDER);
-                assert_eq!(missed, None, "{what} at {size}: the answer that sends");
+                for end in far {
+                    let missed = missed(&mut shelf, end, rail::SENDER);
+                    assert_eq!(missed, None, "{what} at {size}: the answer at a thumb");
+                }
             }
         }
     }

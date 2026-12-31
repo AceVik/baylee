@@ -377,7 +377,7 @@ fn from_packs(commands: &mut Commands, kit: Kit, packs: &[&KindRow]) -> Entity {
         .id();
     for (at, row) in packs.iter().enumerate() {
         let press = Press::Play(PlayPress::Kind(row.kind));
-        let link = crate::buildui::link(commands, kit, row.name.text(lang), press);
+        let link = end_link(commands, kit, row.name.text(lang), press);
         controls::attach_tooltip(commands, link, kit, row.about.text(lang));
         orders::item(commands, link, &orders::CREATE, "packs", at);
         commands.entity(line).add_child(link);
@@ -468,7 +468,24 @@ fn own_settings(commands: &mut Commands, kit: Kit, draft: &TableDraft) -> Option
     Some(line)
 }
 
-/// Keep the link's whole hit area in the heading, clear of the answers below.
+/// A link in a question's line. A finger gets its whole reach there. For a
+/// mouse the link is as high as it looks, so the line keeps its height and
+/// the answers below keep their reach.
+fn end_link(commands: &mut Commands, kit: Kit, text: &str, press: Press) -> Entity {
+    let link = crate::buildui::link(commands, kit, text, press);
+    if !kit.m.touch() {
+        commands
+            .entity(link)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.min_height = Val::Auto;
+                n.margin = UiRect::vertical(px_fixed(-2.));
+            });
+    }
+    link
+}
+
+/// Lays `node` at the right end of a question's line.
 fn at_the_end(commands: &mut Commands, node: Entity) {
     commands
         .entity(node)
@@ -637,7 +654,7 @@ pub(super) fn decks(
     );
     if draft.kind != Kind::Giant {
         // Two-Headed Giant says itself what its decks are.
-        let more = crate::buildui::link(
+        let more = end_link(
             commands,
             kit,
             Phrase::DecksMore.text(lang),

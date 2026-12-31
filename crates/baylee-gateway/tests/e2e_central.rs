@@ -704,6 +704,7 @@ fn restored_account(
     assert_eq!(second.data().preferences["device_two"], 2);
     chat::second_device(&mut first, &mut second, chat);
     private_decks::second_device(&mut first, &mut second, deck);
+    private_decks::covers(&mut second, &CentralHttp::new(endpoint.clone()));
     let admitted = second.admit(origin).unwrap();
     let token = admitted.token.as_str();
     assert_eq!(common::http(port, "GET", "/me", Some(token), "").0, 200);

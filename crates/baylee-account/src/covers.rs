@@ -3,8 +3,9 @@
 use crate::book::{Cover, DeckCover, valid_covers};
 use uuid::Uuid;
 
-/// Enable only together with the revised public privacy notice.
-pub const PROFILE_COVERS_LIVE: bool = false;
+/// On since Central's privacy notice of 2026-12-31 names the covers. The
+/// website serves that notice before a program with this switch ships.
+pub const PROFILE_COVERS_LIVE: bool = true;
 
 /// Select print ids from the deck's portrait. Neither a row nor a card
 /// name can be serialized through the result.
@@ -240,9 +241,9 @@ mod worker {
         }
 
         #[test]
-        fn no_request_before_the_notice_or_after_a_refusal() {
+        fn no_request_with_the_switch_off_or_after_a_refusal() {
             assert_eq!(
-                reconcile(PROFILE_COVERS_LIVE, (), |()| panic!(), |(), _| panic!()),
+                reconcile(false, (), |()| panic!(), |(), _| panic!()),
                 Ok(None)
             );
             assert_eq!(

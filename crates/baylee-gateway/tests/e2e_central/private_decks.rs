@@ -1,5 +1,5 @@
 //! A real gateway export, Central's encrypted objects and two successive native logins.
-use super::{Account, common};
+use super::{Account, CentralHttp, common};
 use uuid::Uuid;
 #[path = "private_decks/large.rs"]
 mod large;
@@ -135,4 +135,69 @@ pub(super) fn second_device(first: &mut Account, second: &mut Account, (id, anch
             .iter()
             .all(|deck| deck.id != id)
     );
+}
+
+/// What a visitor reads at Central of the shelf left over here: a cover for
+/// each deck its owner shows, and nothing once the profile is private.
+pub(super) fn covers(account: &mut Account, http: &CentralHttp) {
+    let handle = account.profile_handle().unwrap();
+    let seen = || {
+        baylee_account::sdk::player_decks(http, &handle)
+            .unwrap()
+            .map(|player| {
+                let mut names: Vec<_> = player.covers.into_iter().map(|c| c.cover.name).collect();
+                names.sort_unstable();
+                names
+            })
+    };
+    let publish = |account: &mut Account| {
+        let heads = account.cover_heads().unwrap()?;
+        let covers: Vec<_> = heads
+            .iter()
+            .map(|(id, _)| {
+                let draft = account.load_deck(*id).unwrap().draft;
+                let portrait = baylee_core::deckdigest::Digest::default();
+                baylee_account::covers::entry(*id, &draft.name, &draft.format, &portrait, None)
+                    .unwrap()
+            })
+            .collect();
+        account.publish_covers(&heads, &covers).unwrap()
+    };
+    account.show_public_page(false).unwrap();
+    assert_eq!(account.cover_heads().unwrap(), None);
+    publish(account);
+    assert_eq!(seen(), None, "a private profile shows no shelf");
+
+    account.show_public_page(true).unwrap();
+    let mut all: Vec<_> = account
+        .list_decks()
+        .unwrap()
+        .into_iter()
+        .map(|deck| deck.name)
+        .collect();
+    all.sort_unstable();
+    all.truncate(baylee_account::book::MAX_COVERS);
+    assert!(all.contains(&"Before Central".to_owned()));
+    let first = publish(account).unwrap();
+    assert_eq!(seen().unwrap(), all);
+
+    let hidden = account
+        .list_decks()
+        .unwrap()
+        .into_iter()
+        .find(|deck| deck.name == "Before Central")
+        .unwrap();
+    let mut switches = serde_json::Map::new();
+    switches.insert(hidden.id.to_string(), false.into());
+    account
+        .save(
+            Some(serde_json::json!({ "profile_covers": switches })),
+            None,
+        )
+        .unwrap();
+    assert!(publish(account).unwrap() > first);
+    assert!(!seen().unwrap().contains(&hidden.name));
+
+    account.show_public_page(false).unwrap();
+    assert_eq!(seen(), None);
 }
