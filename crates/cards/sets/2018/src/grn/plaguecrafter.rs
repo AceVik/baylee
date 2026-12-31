@@ -11,7 +11,7 @@ card!(
     oracle_id = "2e3ee458-fa3f-4452-ab95-5a7fb5a0483b",
     scryfall_id = "97505837-e0e2-4f7b-8581-01942e886bb8",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Plaguecrafter",
         mana_cost = mana!("{2}{B}"),

@@ -21,7 +21,7 @@ card!(
         Color::White
     ]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rukarumel, Biologist",
         mana_cost = mana!("{W}{U}{B}{R}{G}"),

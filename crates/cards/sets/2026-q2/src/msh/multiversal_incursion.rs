@@ -16,7 +16,7 @@ card!(
     oracle_id = "d3678fce-6897-4f2c-bf50-243facb6581b",
     scryfall_id = "8a505f6f-933c-4644-838f-897f5e4133b0",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Multiversal Incursion",
         mana_cost = mana!("{5}{U}{U}"),

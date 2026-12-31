@@ -11,7 +11,7 @@ card!(
     oracle_id = "803971e6-67f3-4fda-aeb6-69ef8ea4b54e",
     scryfall_id = "bdb3efe7-7b12-4503-83e9-7977eb099db5",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Turtles in Time",
         mana_cost = mana!("{5}{U}{U}"),

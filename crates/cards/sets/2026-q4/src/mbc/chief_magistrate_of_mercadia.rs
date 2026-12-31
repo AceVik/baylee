@@ -17,7 +17,7 @@ card!(
     scryfall_id = "1aa3f1d6-92e5-4da2-a0e3-2c4df5619e1d",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chief Magistrate of Mercadia",
         mana_cost = mana!("{4}{R}{W}"),

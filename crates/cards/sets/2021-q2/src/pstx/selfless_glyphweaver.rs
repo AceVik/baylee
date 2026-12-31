@@ -14,7 +14,7 @@ card!(
     oracle_id = "4507d35a-f7f3-4abe-b06b-90c5331b533a",
     scryfall_id = "8982ff88-8595-4363-8cde-6e87fb57a2d8",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Selfless Glyphweaver",

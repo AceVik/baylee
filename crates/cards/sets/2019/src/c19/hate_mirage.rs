@@ -12,7 +12,7 @@ card!(
     oracle_id = "2db23ceb-448b-45d6-a931-d72e8ccdb541",
     scryfall_id = "9e58b2ad-0c5e-468e-983a-45d412454a67",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hate Mirage",
         mana_cost = mana!("{3}{R}"),

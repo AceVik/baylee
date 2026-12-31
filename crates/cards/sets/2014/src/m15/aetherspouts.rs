@@ -10,7 +10,7 @@ card!(
     oracle_id = "48369aec-a991-4bef-8554-01c84302b063",
     scryfall_id = "b5cb6da6-d43b-4ad1-bb77-9eeb6d15240c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aetherspouts",
         mana_cost = mana!("{3}{U}{U}"),

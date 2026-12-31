@@ -11,7 +11,7 @@ card!(
     oracle_id = "83cf1169-5853-4332-b897-7b17d72d76ab",
     scryfall_id = "85c863ef-b266-410d-87b3-ced791f99966",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Twinflame",
         mana_cost = mana!("{1}{R}"),

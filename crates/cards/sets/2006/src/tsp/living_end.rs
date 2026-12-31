@@ -11,7 +11,7 @@ card!(
     oracle_id = "3939fbe0-3be4-41ef-828d-c93f2cb33b4f",
     scryfall_id = "b1eede29-17a4-437f-a5c2-e24cccbc6a33",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Living End",
         types = TypeSet::SORCERY,

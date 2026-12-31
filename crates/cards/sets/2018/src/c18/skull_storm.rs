@@ -11,7 +11,7 @@ card!(
     oracle_id = "6f34d70e-7a3a-43f7-b2c9-f89519804d3c",
     scryfall_id = "05e95b4c-1b59-4eec-8392-794b35202aad",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skull Storm",
         mana_cost = mana!("{7}{B}{B}"),

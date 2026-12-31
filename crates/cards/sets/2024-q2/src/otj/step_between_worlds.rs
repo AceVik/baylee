@@ -11,7 +11,7 @@ card!(
     oracle_id = "48b43d53-9a8a-47a2-8610-a54d276d7be7",
     scryfall_id = "70ea2054-3d22-42ce-ab50-501ef09c2128",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Step Between Worlds",
         mana_cost = mana!("{3}{U}{U}"),

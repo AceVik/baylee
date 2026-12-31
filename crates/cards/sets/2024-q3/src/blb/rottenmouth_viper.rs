@@ -14,7 +14,7 @@ card!(
     oracle_id = "2c75623c-59f4-4449-ab43-9d1225185ad9",
     scryfall_id = "735e79b1-a3a9-4ddf-8bbc-f756c8a0452b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rottenmouth Viper",
         mana_cost = mana!("{5}{B}"),

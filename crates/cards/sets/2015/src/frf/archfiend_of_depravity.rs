@@ -15,7 +15,7 @@ card!(
     scryfall_id = "0ec85db7-c8ec-4730-b692-c140977436aa",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Archfiend of Depravity",
         mana_cost = mana!("{3}{B}{B}"),

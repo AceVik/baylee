@@ -11,7 +11,7 @@ card!(
     oracle_id = "76ee013d-5293-4432-b425-649a2e82bd74",
     scryfall_id = "861e8c51-0cda-497a-b289-a9f678f0e328",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crop Sigil",
         mana_cost = mana!("{G}"),

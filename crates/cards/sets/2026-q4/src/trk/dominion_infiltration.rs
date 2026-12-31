@@ -10,7 +10,7 @@ card!(
     oracle_id = "30597aff-ebb6-4927-b350-fe559fb92c8f",
     scryfall_id = "38b7cc7c-e6f0-4460-83c0-0bcd1ab5b4cf",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dominion Infiltration",
         mana_cost = mana!("{X}{R}{R}{R}"),

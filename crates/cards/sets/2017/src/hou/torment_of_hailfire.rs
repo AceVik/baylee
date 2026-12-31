@@ -12,7 +12,7 @@ card!(
     oracle_id = "30a0a6c2-1fbb-4784-ab96-22611d57e62c",
     scryfall_id = "f69d77d1-5980-436c-bf48-790939b069aa",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Torment of Hailfire",
         mana_cost = mana!("{X}{B}{B}"),

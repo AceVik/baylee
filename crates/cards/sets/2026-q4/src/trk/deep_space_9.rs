@@ -21,7 +21,7 @@ card!(
     index = index::DEEP_SPACE_9,
     oracle_id = "14442f5b-0bad-4c58-b268-d775787571d8",
     scryfall_id = "76b039c5-e0a1-410a-954b-52f304e31f7f",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deep Space 9",
         mana_cost = mana!("{9}"),

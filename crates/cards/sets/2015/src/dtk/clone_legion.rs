@@ -13,7 +13,7 @@ card!(
     oracle_id = "690bd111-5b32-4156-b650-9afad3d6ef3d",
     scryfall_id = "f5ebe939-fef3-4085-808c-41ff97e83a7e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Clone Legion",
         mana_cost = mana!("{7}{U}{U}"),

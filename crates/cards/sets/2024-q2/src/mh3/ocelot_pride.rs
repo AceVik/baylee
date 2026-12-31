@@ -23,7 +23,7 @@ card!(
     keywords = KeywordSet::FIRST_STRIKE
         .union(KeywordSet::LIFELINK)
         .union(KeywordSet::ASCEND),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ocelot Pride",
         mana_cost = mana!("{W}"),

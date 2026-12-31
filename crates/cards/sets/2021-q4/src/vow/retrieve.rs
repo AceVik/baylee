@@ -22,7 +22,7 @@ card!(
     oracle_id = "157a4cba-b2e6-4c42-b7dc-62db19625c9c",
     scryfall_id = "9e997f78-22a2-4b66-ac10-1adc9a72ce3b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Retrieve",
         mana_cost = mana!("{2}{G}"),

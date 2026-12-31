@@ -21,7 +21,7 @@ card!(
     oracle_id = "77dd6ce0-91fc-4e71-99ff-47cdf3359067",
     scryfall_id = "5044eedb-f7d9-4b65-aa5b-fb494d00facd",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Yuna's Decision",
         mana_cost = mana!("{3}{G}"),

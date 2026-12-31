@@ -36,7 +36,7 @@ card!(
         Color::White
     ]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jenson Carthalion, Druid Exile",
         mana_cost = mana!("{G}{W}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "14104a52-c4e8-4755-8196-7fa5c5a35f36",
     scryfall_id = "4a38e37b-d458-402a-8b36-13a0e0a115ce",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Duneblast",
         mana_cost = mana!("{4}{W}{B}{G}"),

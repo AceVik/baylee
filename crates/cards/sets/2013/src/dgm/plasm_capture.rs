@@ -10,7 +10,7 @@ card!(
     oracle_id = "3673219d-d2b5-43ad-b0c8-58b583491158",
     scryfall_id = "11ee15d5-1c93-4c30-911f-32e2aabf020e",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Plasm Capture",
         mana_cost = mana!("{G}{G}{U}{U}"),

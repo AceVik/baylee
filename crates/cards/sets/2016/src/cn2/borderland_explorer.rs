@@ -11,7 +11,7 @@ card!(
     oracle_id = "65bc4f8a-3226-4648-862b-3f62736ff1ae",
     scryfall_id = "b89b4fc3-19eb-436b-9ce9-5c71d96ea9b1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Borderland Explorer",
         mana_cost = mana!("{1}{G}"),

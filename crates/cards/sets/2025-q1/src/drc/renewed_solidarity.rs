@@ -19,7 +19,7 @@ card!(
     oracle_id = "bea3ff6e-7649-4e51-b2ad-763f9ac2d4b8",
     scryfall_id = "9a72b230-dbb0-4d38-ba7a-fb0bd03b6c47",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Renewed Solidarity",
         mana_cost = mana!("{2}{W}"),

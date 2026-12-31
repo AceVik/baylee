@@ -19,7 +19,7 @@ card!(
     oracle_id = "8b1e453a-35a6-4dff-bd37-498f34d0470e",
     scryfall_id = "4ec18bf7-bd80-408d-acc4-ffaaf7ef6b5b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "The Long Reach of Night",

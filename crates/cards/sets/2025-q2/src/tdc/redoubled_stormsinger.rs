@@ -20,7 +20,7 @@ card!(
     scryfall_id = "fc5fcb5e-091e-4f47-9c74-9e187a9e0e5d",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Redoubled Stormsinger",
         mana_cost = mana!("{2}{R}"),

@@ -21,7 +21,7 @@ card!(
     scryfall_id = "f429617d-7134-4749-af8c-398eee68565d",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sludge Titan",
         mana_cost = mana!("{4}{B/G}{B/G}"),

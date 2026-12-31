@@ -38,7 +38,7 @@ card!(
     oracle_id = "6a871d70-a46d-4357-8c7d-876f7a004eb7",
     scryfall_id = "d3481424-444e-4f13-881e-339e9c353988",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mirror-Style Master",
         mana_cost = mana!("{4}{R}{R}"),

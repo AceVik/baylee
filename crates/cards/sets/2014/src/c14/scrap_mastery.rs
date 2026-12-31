@@ -10,7 +10,7 @@ card!(
     oracle_id = "62dac700-49f7-4745-af67-37d2a81dcebc",
     scryfall_id = "bc6d966e-fa6b-4eb4-b854-7425f5553518",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scrap Mastery",
         mana_cost = mana!("{3}{R}{R}"),

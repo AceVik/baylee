@@ -31,7 +31,7 @@ card!(
     oracle_id = "b545e26f-2034-409c-80cc-51b72e75e6e4",
     scryfall_id = "cc339d3b-9c89-4679-bc83-8399d9a864c7",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thwart the Grave",
         mana_cost = mana!("{4}{B}{B}"),

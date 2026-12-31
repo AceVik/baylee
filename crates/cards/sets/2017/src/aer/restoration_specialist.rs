@@ -11,7 +11,7 @@ card!(
     oracle_id = "36f71d49-0f64-4b5d-b1ee-bb0af5e9db9a",
     scryfall_id = "63682db3-1a56-4d8e-a9b7-04465a577518",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Restoration Specialist",
         mana_cost = mana!("{1}{W}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "fa0a4765-5799-4464-88b6-6d1b15889eb5",
     scryfall_id = "d885b5af-f77f-481c-be6c-bfc1980638c4",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bellowing Mauler",
         mana_cost = mana!("{4}{B}"),

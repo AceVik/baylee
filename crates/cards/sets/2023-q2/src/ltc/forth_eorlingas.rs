@@ -12,7 +12,7 @@ card!(
     oracle_id = "35807c14-4647-482f-9ba1-6d640fd5e8d8",
     scryfall_id = "06c053d3-028e-4961-93a5-5b7bb5a8601c",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Forth Eorlingas!",
         mana_cost = mana!("{X}{R}{W}"),

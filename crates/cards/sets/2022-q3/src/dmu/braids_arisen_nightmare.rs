@@ -20,7 +20,7 @@ card!(
     scryfall_id = "f96223d0-04c4-40c2-87a9-0c6bc74adddb",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Braids, Arisen Nightmare",
         mana_cost = mana!("{1}{B}{B}"),

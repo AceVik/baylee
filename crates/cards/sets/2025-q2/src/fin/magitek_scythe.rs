@@ -12,7 +12,7 @@ card!(
     index = index::MAGITEK_SCYTHE,
     oracle_id = "0d5bbde7-6f33-4708-b3ab-34d4528af649",
     scryfall_id = "8b691d42-3498-4d47-9a46-f7c376df8886",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Magitek Scythe",
         mana_cost = mana!("{4}"),

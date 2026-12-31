@@ -10,7 +10,7 @@ card!(
     oracle_id = "3bb16720-18dc-44b7-adb0-c9b7adda9ebe",
     scryfall_id = "8b3376c4-369a-4d63-bd48-966bcfb0c9b9",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Creeping Dread",
         mana_cost = mana!("{3}{B}"),

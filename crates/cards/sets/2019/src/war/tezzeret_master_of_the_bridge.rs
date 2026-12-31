@@ -14,7 +14,7 @@ card!(
     oracle_id = "d097991c-41df-47de-a439-57a0693b9581",
     scryfall_id = "9ee1eea2-961f-445d-b035-6baed454f289",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tezzeret, Master of the Bridge",
         mana_cost = mana!("{4}{U}{B}"),

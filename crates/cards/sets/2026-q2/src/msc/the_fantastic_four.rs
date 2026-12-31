@@ -32,7 +32,7 @@ card!(
     scryfall_id = "d78cb67a-ed8a-4e76-8506-04c274318b56",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red, Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "The Fantastic Four",
         mana_cost = mana!("{R}{G}{W}{U}"),

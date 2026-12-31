@@ -12,7 +12,7 @@ card!(
     oracle_id = "c1c62704-1f20-48cf-8588-47e7fca85f7b",
     scryfall_id = "939450d7-1107-4645-ad23-68749b1ec4c2",
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Paragon of Modernity",
         mana_cost = mana!("{4}"),

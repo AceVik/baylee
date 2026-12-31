@@ -14,7 +14,7 @@ card!(
     oracle_id = "1c0a72dc-4756-4d60-b6b4-4c2c69699efd",
     scryfall_id = "a051b622-fa1d-4694-aef7-0fcdd7bff8d2",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pull from the Deep",
         mana_cost = mana!("{2}{U}{U}"),

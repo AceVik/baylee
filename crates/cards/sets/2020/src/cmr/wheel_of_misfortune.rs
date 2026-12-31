@@ -10,7 +10,7 @@ card!(
     oracle_id = "10aff3f6-8347-4e1b-b8e7-c204c9e46657",
     scryfall_id = "74177b51-a300-49d9-8ea7-557b19cf80c7",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wheel of Misfortune",
         mana_cost = mana!("{2}{R}"),

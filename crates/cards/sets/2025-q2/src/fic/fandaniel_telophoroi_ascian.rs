@@ -18,7 +18,7 @@ card!(
     scryfall_id = "08c9bf6c-fc52-4565-96d1-951a314e59e5",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fandaniel, Telophoroi Ascian",
         mana_cost = mana!("{4}{B}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "d04c6375-25dd-4882-b8b3-a3b0d3081f32",
     scryfall_id = "a2daec58-78ed-4da5-b3b0-b04f12b0acbd",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Doppelgang",
         mana_cost = mana!("{X}{X}{X}{G}{U}"),
