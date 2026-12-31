@@ -225,7 +225,7 @@ blocking.workspace = true
 # The updater (#326): a desktop build checks GitHub for a newer release and
 # replaces itself on exit; an Android one checks and links to the download
 # page. Not in a browser, whose page is the update, nor on iOS
-# (`docs/client.md` §"Updating").
+# (`docs/client/update.md` §"Updating").
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]
 baylee-update.workspace = true
 

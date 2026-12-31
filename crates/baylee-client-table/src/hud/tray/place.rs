@@ -38,9 +38,9 @@ pub fn band_in(window: Vec2) -> (f32, f32) {
 /// evenly, keeping that centre; a panel the player put elsewhere (`panel`,
 /// band coordinates) it steps aside from by the least that clears it, and
 /// only where neither side has the room does it stay centred over it
-/// (reports 01a266f2, 01a2667b; docs/client.md §"Combat and table panels
-/// (September 2026)"). A sheet opened by hand can use the entire band left
-/// of the stack and recover a position chosen by the player.
+/// (reports 01a266f2, 01a2667b; docs/client/combat.md §"Combat and table
+/// panels"). A sheet opened by hand can use the entire band left of the
+/// stack and recover a position chosen by the player.
 ///
 /// It is no higher than `most`, which is what the cards in it need; a docked
 /// one and a phone's keep their edge.

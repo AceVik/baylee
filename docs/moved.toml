@@ -298,3 +298,1311 @@ from = "docs/feedback.md"
 section = "Triage"
 to = "docs/feedback/moderation.md"
 later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A question about a card is a sheet"
+to = "docs/client/abilities.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "One renderer, two models"
+to = "docs/client/abilities.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The pool, and the land that always tapped for the wrong thing"
+to = "docs/client/abilities.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The arrangements (DESIGN-v8)"
+to = "docs/client/arrangements.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The assistant"
+to = "docs/client/assistant.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Every seat's bar"
+to = "docs/client/bar.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Where a bar is measured from"
+to = "docs/client/bar.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The bar's hinge says which turn and what the game is"
+to = "docs/client/bar.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "In the browser"
+to = "docs/client/browser.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Serving it at /play/"
+to = "docs/client/browser.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Baylee's own page"
+to = "docs/client/browser.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Playing it in a browser"
+to = "docs/client/browser.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The card surface"
+to = "docs/client/card.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The print fills the card"
+to = "docs/client/card.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Printing identity and animated finishes (September 2026)"
+heading = "Printing identity and animated finishes"
+to = "docs/client/card.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Which way to cast it is asked before anything is tapped"
+to = "docs/client/casting.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Friends and chat (beta.8)"
+heading = "Friends and chat"
+to = "docs/client/chat.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The Tower item overlay, and its levels"
+to = "docs/client/choices.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A choice you answer by picking, not by clicking the table"
+to = "docs/client/choices.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The clock a player is on"
+to = "docs/client/clock.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Combat and table panels (September 2026)"
+heading = "Combat and table panels"
+to = "docs/client/combat.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The contact status"
+to = "docs/client/contacts.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Inviting friends"
+to = "docs/client/contacts.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Playing another player's turn (CR 724)"
+heading = "Playing another player's turn"
+to = "docs/client/control.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Images and memory"
+to = "docs/client/copies.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The deck builder"
+to = "docs/client/decks.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Dice and coins on the table"
+to = "docs/client/dice.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Importing a deck: read, review, take"
+to = "docs/client/editor.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Taking a filter string apart"
+to = "docs/client/filter.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Opening it writes nothing back"
+to = "docs/client/filter.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "One caret, and the buttons carry the meanings"
+to = "docs/client/filter.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A row is drawn by what it holds"
+to = "docs/client/filter.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A choice row"
+to = "docs/client/filter.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "One drawing, two registers"
+to = "docs/client/filter.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The free table"
+to = "docs/client/free.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The front door stands in a scene"
+to = "docs/client/front.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The front door's faces, on the kit (WP1)"
+heading = "The front door's faces, on the kit"
+to = "docs/client/front.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Driving the client without its window"
+to = "docs/client/harness.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Editing a shader without stopping the game"
+to = "docs/client/harness.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Hosts"
+to = "docs/client/hosts.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "When the socket goes away"
+to = "docs/client/hosts.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The shelf's strips, its icons and its menu"
+to = "docs/client/ledge.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Dock extension and discard feedback (September 2026)"
+heading = "Dock extension and discard feedback"
+to = "docs/client/ledge.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The air over the table"
+to = "docs/client/light.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Reading the board"
+to = "docs/history/2026-12-31-weather.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The grade, and why it cannot dim the felt"
+to = "docs/history/2026-12-31-weather.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "One surface, under everything a card casts"
+to = "docs/history/2026-12-31-weather.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The lift ladder is the draw order, which it had never been"
+heading = "Which surface covers another"
+to = "docs/client/light.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A veil and a mark are priced differently"
+to = "docs/history/2026-12-31-weather.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The setting"
+to = "docs/history/2026-12-31-weather.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Links from the website"
+to = "docs/client/links.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Signing in from the website"
+to = "docs/client/links.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Taking up an invite from a link"
+to = "docs/client/links.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The lobby"
+to = "docs/client/lobby.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A language model in a chair"
+to = "docs/client/lobby.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The booster draft"
+to = "docs/client/lobby.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Stable table discovery (18.10.2026)"
+heading = "Stable table discovery"
+to = "docs/client/lobby.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The game log (#262)"
+heading = "The game log"
+to = "docs/client/log.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Wider, grouped, and saying what was chosen (beta.8)"
+heading = "Wider, grouped, and saying what was chosen"
+to = "docs/client/log.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Cards played from outside the game (23.12.2026)"
+heading = "Cards played from outside the game"
+to = "docs/client/log.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A choice for the hand whose rest goes to the graveyard (23.12.2026)"
+heading = "A choice for the hand whose rest goes to the graveyard"
+to = "docs/client/log.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Tapping lands for a spell"
+to = "docs/client/mana.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "An offer has to be one the engine will accept"
+to = "docs/client/mana.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A card in a pile is reached for too (#242)"
+heading = "A card in a pile is reached for too"
+to = "docs/client/mana.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Activated abilities can make their mana first"
+to = "docs/client/mana.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Animated event sleeves and playmats"
+to = "docs/client/media.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Motion"
+to = "docs/client/motion.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Where a card came from, and where it went"
+to = "docs/client/motion.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Notices"
+to = "docs/client/notices.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A wait is not a veil"
+to = "docs/client/notices.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Everyone decides their opening hand at once (#257)"
+heading = "Everyone decides their opening hand at once"
+to = "docs/client/opening.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The table opens for everyone at once (#256)"
+heading = "The table opens for everyone at once"
+to = "docs/client/opening.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Prepared startup and table entrances (26.09.2026)"
+heading = "Prepared startup and table entrances"
+to = "docs/client/opening.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A cast paid for while it is cast (LegalActions::payable, 08.10.2026)"
+heading = "A cast paid for while it is cast"
+to = "docs/client/payment.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Paying a window: staged, then sent whole (PayWindow, 13.10.2026)"
+heading = "Paying a window: staged, then sent whole"
+to = "docs/client/payment.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "One payment draft: correct the taps, then Pay (09.12.2026)"
+heading = "One payment draft: correct the taps, then Pay"
+to = "docs/client/payment.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Colour or 2 life (22.12.2026)"
+heading = "Colour or 2 life"
+to = "docs/client/payment.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The mana stream: how the player paid, for the Mana-AI (#574, 09.12.2026)"
+heading = "The mana stream: how the player paid, for the Mana-AI"
+to = "docs/client/payment.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "On a phone"
+to = "docs/client/phone.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Grouping and the token summary"
+to = "docs/client/piles.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The players' strip, and the bar's right end (#264)"
+heading = "The players' strip, and the bar's right end"
+to = "docs/client/players.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Two lines, and a plate at the mat's end (08.10.2026)"
+heading = "Two lines, and a plate at the mat's end"
+to = "docs/client/players.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Before the pointer speaks, the table has to be pickable"
+to = "docs/client/pointer.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The overlay lines up with itself"
+to = "docs/client/pointer.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "What takes a pointer's hit"
+to = "docs/client/pointer.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "One press of the finger is one click"
+to = "docs/client/pointer.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The pointer only speaks when it moves"
+to = "docs/client/pointer.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The question's sheet, and its fold (08.10.2026)"
+heading = "The question's sheet, and its fold"
+to = "docs/client/questions.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The Ring (CR 701.54, 23.12.2026)"
+heading = "The Ring"
+to = "docs/client/questions.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Dungeons (CR 309, 701.49, 23.12.2026)"
+heading = "Dungeons"
+to = "docs/client/questions.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A copy's new targets, one at a time (report 10, 13.10.2026)"
+heading = "A copy's new targets, one at a time"
+to = "docs/client/questions.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The creature type (08.10.2026)"
+heading = "The creature type"
+to = "docs/client/questions.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Recording real render frames"
+to = "docs/client/recording.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Replays"
+to = "docs/client/replay.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Reporting a problem (#309, #310)"
+heading = "Reporting a problem"
+to = "docs/client/report.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The report as one sheet (WP5)"
+heading = "The report as one sheet"
+to = "docs/client/report.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The report sheet on the kit, and its references (window B)"
+heading = "The report sheet on the kit, and its references"
+to = "docs/client/report.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Restarting into an update"
+to = "docs/client/restart.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The end of a game"
+to = "docs/client/result.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The verdict says who, the line under it says how"
+to = "docs/client/result.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Under both, why each seat went out (#83)"
+heading = "Under both, why each seat went out"
+to = "docs/client/result.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Two plugins, one composition"
+to = "docs/client/result.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "It settles on the veil's own number"
+to = "docs/client/result.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The bar stops whole"
+to = "docs/client/result.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Another seat's reveal is held up"
+to = "docs/client/reveals.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Who is answering for a chair"
+to = "docs/client/roles.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "What the shader actually draws"
+to = "docs/client/roles.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Dedicated waiting room (2026-09-26)"
+heading = "Dedicated waiting room"
+to = "docs/client/room.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Room card editor and full-width lobby (2026-09-26)"
+heading = "Room card editor and full-width lobby"
+to = "docs/client/room.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Compact gameplay annotations and offline lobby"
+to = "docs/client/room.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Compact room preparation (2026-10-02)"
+heading = "Compact room preparation"
+to = "docs/client/room.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A row stands in sections"
+to = "docs/client/rows.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A card lies under its host"
+to = "docs/client/rows.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A row that does not fit scrolls"
+to = "docs/client/rows.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Reading the battlefield and choosing objects"
+to = "docs/client/rows.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "One search, three lists"
+to = "docs/client/search.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Naming a card"
+to = "docs/client/search.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "What the search box understands"
+to = "docs/client/search.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Rarity, set and format"
+to = "docs/client/search.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Ban lists"
+to = "docs/client/search.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The ban lists' page"
+to = "docs/client/search.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Eight seats"
+to = "docs/client/seats.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Which ability is on the stack (and how a client names it)"
+heading = "Which ability is on the stack"
+to = "docs/client/sentences.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Token abilities after their source disappears"
+to = "docs/client/sentences.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Settings, and what belongs to whom"
+to = "docs/client/settings.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The settings screen's ten sections (WP5)"
+heading = "The settings screen's ten sections"
+to = "docs/client/settings.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The account page"
+to = "docs/client/settings.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The shell's own keys"
+to = "docs/client/shell.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "One glass for every container"
+to = "docs/client/shell.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The shell's header and strips"
+to = "docs/client/shell.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Minimum desktop layout canvas"
+to = "docs/client/shell.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The sky behind the table"
+to = "docs/client/sky.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The sounds are decided before anything can play them"
+to = "docs/client/sound.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Shared recordings for short effects"
+to = "docs/client/sound.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "One event, one cue"
+to = "docs/client/sound.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A cue is a flank, and it can be taken back"
+to = "docs/client/sound.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "What /state says"
+to = "docs/client/sound.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "One soundtrack follows the player"
+to = "docs/client/sound.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The stack panel draws it"
+to = "docs/client/stack.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "And the hover writes it out in full"
+to = "docs/client/stack.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "What the client can be started with"
+to = "docs/client/start.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Where a packaged desktop build finds its fonts"
+to = "docs/client/start.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Verification"
+to = "docs/client/start.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The twelve tiles stand in five phases"
+to = "docs/client/steps.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The turn goes round at a pace a person can follow (30.10.2026)"
+heading = "The turn goes round at a pace a person can follow"
+to = "docs/client/steps.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Table presentation (17 September 2026)"
+heading = "Table presentation"
+to = "docs/client/table.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The table itself"
+to = "docs/client/table.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "September 2026 material direction"
+heading = "Materials and light"
+to = "docs/client/table.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The centre inlay"
+to = "docs/client/table.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Two costs every generated surface pays"
+to = "docs/client/table.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The text face"
+to = "docs/client/text-face.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The order of a player's own triggers"
+to = "docs/client/triggers.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Answering a run of equal triggers"
+to = "docs/client/triggers.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "What the client remembers"
+to = "docs/client/triggers.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "What a search found before stands first"
+to = "docs/client/triggers.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Ordering triggers"
+to = "docs/client/triggers.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Two families"
+to = "docs/client/type.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The prompt slip is a sheet, and a sheet is a child"
+to = "docs/client/type.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Updating"
+to = "docs/client/update.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The wire view"
+to = "docs/client/view.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "2.5D"
+to = "docs/client/view.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "Embedding (the open-world plan)"
+heading = "Embedding"
+to = "docs/client/view.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "A card's own name is translated in one place"
+to = "docs/client/words.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "And the type line under it, which stayed English"
+to = "docs/client/words.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "While a question waits"
+to = "docs/client/zones.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The zone dialog"
+to = "docs/client/zones.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The frame"
+to = "docs/client/zones.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The list"
+to = "docs/client/zones.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The statistics"
+to = "docs/client/zones.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "The assistant beside the list"
+to = "docs/client/zones.md"
+later = true
+
+[[moved]]
+from = "docs/client.md"
+section = "What it is drawn from"
+to = "docs/client/zones.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "Accounts and decks"
+to = "docs/client-lobby/accounts.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "The choice of the gateway"
+to = "docs/client-lobby/accounts.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "Names, decks and what stays out"
+to = "docs/client-lobby/admin.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "What the administration says to players"
+to = "docs/client-lobby/admin.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "Tower Echoes run client"
+to = "docs/client-lobby/challenges.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "Global Daily and Weekly challenges"
+to = "docs/client-lobby/challenges.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "The signed-in home"
+to = "docs/client-lobby/collection.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "Personal gifts"
+to = "docs/client-lobby/events.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "LAN party"
+to = "docs/client-lobby/play.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "Player profiles and ranked portrait frames"
+to = "docs/client-lobby/profile.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "The profile as a book"
+to = "docs/client-lobby/profile.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "AI players"
+to = "docs/client-lobby/ranked.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "Teams"
+to = "docs/client-lobby/teams.md"
+later = true
+
+[[moved]]
+from = "docs/client-lobby.md"
+section = "Several decks for an AI"
+to = "docs/client-lobby/teams.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "What is installed, and where"
+to = "docs/mobile/android.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "Android"
+to = "docs/mobile/android.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "dev-control over the cable"
+to = "docs/mobile/android.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "Wireless debugging"
+to = "docs/mobile/android.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "A private iOS build"
+to = "docs/mobile/apple.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "iOS simulator"
+to = "docs/mobile/apple.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "The browser, as the fallback"
+to = "docs/mobile/apple.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "A test version, and saying so"
+to = "docs/mobile/package.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "Updates on Android"
+to = "docs/mobile/package.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "When memory is short"
+to = "docs/mobile/session.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "Links and files"
+to = "docs/mobile/session.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "Login and lobby motion"
+to = "docs/mobile/session.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "The table on a phone"
+to = "docs/mobile/touch.md"
+later = true
+
+[[moved]]
+from = "docs/mobile.md"
+section = "Android landscape layout and typing"
+to = "docs/mobile/touch.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "Mouse"
+to = "docs/keyboard-map/mouse.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "Inspecting the table without playing a card"
+to = "docs/keyboard-map/mouse.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "The end screen"
+to = "docs/keyboard-map/mouse.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "A replay"
+to = "docs/keyboard-map/mouse.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "Arming"
+to = "docs/keyboard-map/spells.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "The ability sheet"
+to = "docs/keyboard-map/spells.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "The cast chooser"
+to = "docs/keyboard-map/spells.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "Combat"
+to = "docs/keyboard-map/turn.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "Automation"
+to = "docs/keyboard-map/turn.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "The shelf's two switches: \"never ask me\" for priority alone"
+heading = "The shelf's two switches"
+to = "docs/keyboard-map/turn.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "The zone dialog"
+to = "docs/keyboard-map/zones.md"
+later = true
+
+[[moved]]
+from = "docs/keyboard-map.md"
+section = "The sheet a question opened"
+to = "docs/keyboard-map/zones.md"
+later = true

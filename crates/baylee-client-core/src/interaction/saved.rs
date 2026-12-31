@@ -1,5 +1,5 @@
 //! A half-built answer as it is written down, and read back into the same
-//! question (`docs/client.md` §"While a question waits").
+//! question (`docs/client/zones.md` §"While a question waits").
 //!
 //! What is read back goes through the same edits a player makes, each held
 //! to what the question offers. An answer that does not come out as it was

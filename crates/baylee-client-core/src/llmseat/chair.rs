@@ -6,8 +6,8 @@
 //! only *Seat* hands the draft to [`super::seating::Seating`], so a host
 //! can try an adapter, a model and an effort without a bridge being started
 //! again at every choice. The deck is the chair's and not the draft's: the
-//! room's own picker chooses it (`docs/client-lobby.md` §"Several decks for
-//! an AI").
+//! room's own picker chooses it (`docs/client-lobby/teams.md` §"Several
+//! decks for an AI").
 
 use super::seating::{ChairModel, Planned, Preset};
 use super::{Profile, SeatSettings};

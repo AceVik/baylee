@@ -11,8 +11,6 @@ art/baylee/README.md	inexact	docs/legal.md §"New 4K vista loops"
 art/baylee/README.md	inexact	docs/legal.md §"The holidays in the lobby"
 art/baylee/README.md	inexact	docs/legal.md §"Vista loops from Higgsfield"
 art/baylee/loops/regeneration.md	inexact	docs/legal.md §"New 4K vista loops"
-art/baylee/table/dungeon/README.md	inexact	docs/client.md §"Dungeons"
-art/baylee/table/ring/README.md	inexact	docs/client.md §"The Ring"
 crates/baylee-account/src/account.rs	page	docs/ai-players.md §2
 crates/baylee-account/src/account.rs	page	docs/operations.md §"Sessions"
 crates/baylee-account/src/account.rs	section	docs/password-vault.md §"The account key"
@@ -78,20 +76,11 @@ crates/baylee-client-core/src/shellkeys.rs	page	KEYBOARD.md §5.4
 crates/baylee-client-core/src/shellkeys.rs	page	KEYBOARD.md §7.1
 crates/baylee-client-core/src/shellkeys.rs	page	KEYBOARD.md §9.4
 crates/baylee-client-core/src/social/keys.rs	inexact	docs/protocol.md §"Friends and chat"
-crates/baylee-client-core/src/social/machine/check.rs	inexact	docs/client.md §"Friends and chat"
-crates/baylee-client-core/src/social/machine/outbox.rs	inexact	docs/client.md §"Friends and chat"
-crates/baylee-client-core/src/social/machine/unopened.rs	inexact	docs/client.md §"Friends and chat"
-crates/baylee-client-core/src/social/steps.rs	inexact	docs/client.md §"Friends and chat"
-crates/baylee-client-core/src/social/tests/delivery.rs	inexact	docs/client.md §"Friends and chat"
 crates/baylee-client-core/src/textface.rs	page	DESIGN-v5.md §8
 crates/baylee-client-core/src/triggerorder/sheet.rs	inexact	docs/protocol.md §"The order of triggers"
 crates/baylee-client-core/src/wsticket.rs	inexact	docs/protocol.md §"Spectators"
 crates/baylee-client-e2e/examples/mana_fixture.rs	inexact	docs/protocol.md §"Mana payments for training"
-crates/baylee-client-e2e/tests/journeys.rs	inexact	docs/client.md §"The Ring"
-crates/baylee-client-e2e/tests/journeys.rs	inexact	§"Dungeons"
-crates/baylee-client-e2e/tests/mana_choices.rs	inexact	docs/client.md §"Colour or 2 life"
 crates/baylee-client-e2e/tests/mana_choices.rs	section	§"Equal granted abilities are one row"
-crates/baylee-client-e2e/tests/payment_draft.rs	inexact	docs/client.md §"One payment draft"
 crates/baylee-client-e2e/tests/protection_borders.rs	section	docs/client.md §"What a missing protection band does not say"
 crates/baylee-client-e2e/tests/redrawn_press.rs	section	docs/client.md §"One click is one press"
 crates/baylee-client-e2e/tests/table_shelf.rs	section	docs/client.md §"The shelf's two switches"
@@ -102,11 +91,8 @@ crates/baylee-client-table/src/cardtext.rs	inexact	docs/protocol.md §"Card text
 crates/baylee-client-table/src/duel.rs	inexact	docs/protocol.md §"Spectators"
 crates/baylee-client-table/src/frontal.rs	page	ax-design.md §3.3
 crates/baylee-client-table/src/host/types.rs	inexact	docs/protocol.md §"Spectators"
-crates/baylee-client-table/src/hud/dungeonmap.rs	inexact	docs/client.md §"Dungeons"
-crates/baylee-client-table/src/hud/dungeonmap/seal.rs	inexact	docs/client.md §"Dungeons"
 crates/baylee-client-table/src/hud/finish.rs	inexact	docs/protocol.md §"Spectators"
 crates/baylee-client-table/src/hud/ledge/replay_bar.rs	page	.claude/b8/REPLAY-DESIGN.md §7.2
-crates/baylee-client-table/src/hud/ringmark.rs	inexact	docs/client.md §"The Ring"
 crates/baylee-client-table/src/hud/spectators.rs	inexact	docs/protocol.md §"Spectators"
 crates/baylee-client-table/src/input/clicks.rs	inexact	docs/protocol.md §"Spectators"
 crates/baylee-client-table/src/input/trigger_keys.rs	section	docs/keyboard-map.md §"The order of triggers"
@@ -126,25 +112,16 @@ crates/baylee-client-table/src/shellkit/keys.rs	page	KEYBOARD.md §2
 crates/baylee-client-table/src/shellkit/keys.rs	page	KEYBOARD.md §3.3
 crates/baylee-client-table/src/shellkit/keys.rs	page	KEYBOARD.md §9.8
 crates/baylee-client-table/src/shellkit/overlay.rs	page	KEYBOARD.md §4.1
-crates/baylee-client/CLAUDE.md	inexact	docs/client.md §"The players' strip, and the bar's right end"
-crates/baylee-client/CLAUDE.md	inexact	docs/client.md §"The question's sheet, and its fold"
-crates/baylee-client/CLAUDE.md	inexact	docs/client.md §"Two lines, and a plate at the mat's end"
 crates/baylee-client/CLAUDE.md	inexact	docs/legal.md §"Tavern music and the vista loops"
 crates/baylee-client/CLAUDE.md	inexact	docs/legal.md §"The vista loops as AVIF, and their decoder"
 crates/baylee-client/CLAUDE.md	inexact	§"A payment window…"
-crates/baylee-client/CLAUDE.md	inexact	§"One payment draft"
-crates/baylee-client/CLAUDE.md	inexact	§"Paying a window: staged, then sent whole"
-crates/baylee-client/CLAUDE.md	inexact	§"Playing another player's turn"
 crates/baylee-client/CLAUDE.md	inexact	§"The rim says it…"
-crates/baylee-client/CLAUDE.md	inexact	§"The turn goes round at a pace a person can follow"
 crates/baylee-client/CLAUDE.md	inexact	§"What the banner may claim…"
-crates/baylee-client/CLAUDE.md	inexact	§"Which ability is on the stack"
 crates/baylee-client/CLAUDE.md	page	.claude/ux-b6/DESIGN-v5.md §2.7
 crates/baylee-client/CLAUDE.md	section	docs/client.md §"One click is one press"
 crates/baylee-client/CLAUDE.md	section	docs/client.md §"What a missing protection band does not say"
 crates/baylee-client/CLAUDE.md	section	docs/protocol.md §"A builder session is one entry"
 crates/baylee-client/CLAUDE.md	section	§"A creature pressed before its defender"
-crates/baylee-client/CLAUDE.md	section	§"The cache fills itself…"
 crates/baylee-client/src/buildui.rs	page	.claude/ux-b6/DESIGN-v5.md §7
 crates/baylee-client/src/buildui.rs	page	KEYBOARD.md §1.3
 crates/baylee-client/src/buildui.rs	page	KEYBOARD.md §7.7
@@ -201,8 +178,6 @@ crates/baylee-client/src/report/form.rs	page	windows-b6/DESIGN.md §B.3
 crates/baylee-client/src/settingsui/bindings.rs	page	KEYBOARD.md §5
 crates/baylee-client/src/settingsui/keys.rs	page	KEYBOARD.md §1.3
 crates/baylee-client/src/settingsui/mod.rs	page	KEYBOARD.md §2.5
-crates/baylee-client/src/social/live/old.rs	inexact	docs/client.md §"Friends and chat"
-crates/baylee-client/src/social/sheet/check.rs	inexact	docs/client.md §"Friends and chat"
 crates/baylee-client/src/social/zoom.rs	section	docs/client.md §"Lobby and rooms"
 crates/baylee-db/src/mana.rs	inexact	docs/protocol.md §"Mana payments for training"
 crates/baylee-db/src/migration/m20261012_000016_account_moderation.rs	inexact	docs/protocol.md §"Acting on an account"
@@ -232,7 +207,6 @@ crates/baylee-gamehost/src/record/seen.rs	inexact	docs/protocol.md §"The game r
 crates/baylee-gamehost/src/session/simulation.rs	inexact	docs/engine-internals.md §"Forking a simulation"
 crates/baylee-gamehost/src/session/spectators.rs	inexact	docs/protocol.md §"Spectators"
 crates/baylee-gamehost/src/view.rs	inexact	docs/protocol.md §"Spectators"
-crates/baylee-gamehost/src/view/stack.rs	inexact	docs/client.md §"Which ability is on the stack"
 crates/baylee-gamehost/tests/ai_upkeep_payments.rs	inexact	docs/engine-internals.md §"An upkeep payment is a triggered ability on the stack"
 crates/baylee-gateway/src/account.rs	inexact	docs/protocol.md §"Friends and chat"
 crates/baylee-gateway/src/admin.rs	inexact	docs/protocol.md §"Hosted language-model seats"
@@ -240,7 +214,6 @@ crates/baylee-gateway/src/art.rs	inexact	docs/protocol.md §"Card art"
 crates/baylee-gateway/src/bans/mod.rs	inexact	docs/protocol.md §"The formats' lists and their changes"
 crates/baylee-gateway/src/bans/mod.rs	section	§"The lists' changes"
 crates/baylee-gateway/src/bans/route.rs	inexact	docs/protocol.md §"The formats' lists and their changes"
-crates/baylee-gateway/src/central.rs	inexact	docs/client.md §"Friends and chat"
 crates/baylee-gateway/src/central.rs	page	docs/gateway-registry.md §"Activity and the public figures"
 crates/baylee-gateway/src/central.rs	page	docs/gateway-registry.md §"Discovery, heartbeats and administrators"
 crates/baylee-gateway/src/central.rs	page	docs/gateway-registry.md §"Gateway tokens"
@@ -379,72 +352,11 @@ docs/card-dsl.md	inexact	docs/engine-internals.md §"For each permanent, its con
 docs/card-dsl.md	inexact	§"The reference object"
 docs/card-dsl.md	section	docs/engine-internals.md §"Prevention shields"
 docs/card-dsl.md	section	docs/engine-internals.md §"Redirection"
-docs/cards.md	inexact	docs/client.md §"Which ability is on the stack"
-docs/client.md	inexact	docs/keyboard-map.md §"The shelf's two switches"
-docs/client.md	inexact	docs/legal.md §"Donations"
-docs/client.md	inexact	docs/legal.md §"Pictures for generated tokens"
-docs/client.md	inexact	docs/legal.md §"The front door's notices"
-docs/client.md	inexact	docs/protocol.md "The curtain"
-docs/client.md	inexact	docs/protocol.md §"Card art"
-docs/client.md	inexact	docs/protocol.md §"Card text"
-docs/client.md	inexact	docs/protocol.md §"Client preferences"
-docs/client.md	inexact	docs/protocol.md §"Every seat's clock, at every seat"
-docs/client.md	inexact	docs/protocol.md §"How long a seat has left"
-docs/client.md	inexact	docs/protocol.md §"Mana payments for training"
-docs/client.md	inexact	docs/protocol.md §"Modes, targets, phases and the kind of an ability"
-docs/client.md	inexact	docs/protocol.md §"Paying a window in one action"
-docs/client.md	inexact	docs/protocol.md §"Playing as a guest"
-docs/client.md	inexact	docs/protocol.md §"Pool facts"
-docs/client.md	inexact	docs/protocol.md §"The Ring and completed dungeons"
-docs/client.md	inexact	docs/protocol.md §"The curtain"
-docs/client.md	inexact	docs/protocol.md §"The formats' lists and their changes"
-docs/client.md	inexact	docs/protocol.md §"The order of triggers"
-docs/client.md	inexact	docs/protocol.md §"What a number counts"
-docs/client.md	inexact	docs/protocol.md §"Which gateway is this?"
-docs/client.md	inexact	docs/protocol.md §"Who granted it"
-docs/client.md	inexact	protocol.md §"Colorless mana pays generic costs first"
-docs/client.md	inexact	§"Colour or 2 life"
-docs/client.md	inexact	§"One payment draft"
-docs/client.md	inexact	§"Paying a window: staged, then sent whole"
-docs/client.md	inexact	§"Pictures for tokens with abilities"
-docs/client.md	inexact	§"Playing another player's turn"
-docs/client.md	inexact	§"Table presentation"
-docs/client.md	inexact	§"The Ring"
-docs/client.md	inexact	§"The players' strip, and the bar's right end"
-docs/client.md	inexact	§"The settings screen's ten sections"
-docs/client.md	inexact	§"The turn goes round at a pace a person can follow"
-docs/client.md	inexact	§"Two lines, and a plate at the mat's end"
-docs/client.md	inexact	§"Which ability is on the stack"
-docs/client.md	inexact	§"Wider, grouped, and saying what was chosen"
-docs/client.md	page	.claude/b8/REPLAY-DESIGN.md
-docs/client.md	page	.claude/ux-b6/DESIGN-v5.md §12
-docs/client.md	page	.claude/ux-b6/DESIGN-v5.md §9
-docs/client.md	page	.claude/ux-table/mocks/real/real8-measures.md
-docs/client.md	page	KEYBOARD.md §5
-docs/client.md	page	KEYBOARD.md §7.11
-docs/client.md	page	KEYBOARD.md §7.7
-docs/client.md	page	docs/assistant.md
-docs/client.md	page	docs/push-socket.md §"Status"
-docs/client.md	page	docs/push-socket.md §"Tables"
-docs/client.md	page	docs/web-accounts.md §"Pairing"
-docs/client.md	page	windows-b6/DESIGN.md §B.3
-docs/client.md	section	docs/protocol.md §"What the clock answers"
-docs/client.md	section	§"Frames and graphics settings"
-docs/client.md	section	§"Playing as a guest"
-docs/client.md	section	§"The shelf's two switches"
-docs/client.md	section	§"Use conditional requests"
-docs/client.md	section	§"What restricted mana may pay for"
 docs/engine-internals.md	inexact	docs/protocol.md §"The order of triggers"
 docs/engine-internals.md	inexact	§"Damage, prevention and redirection"
 docs/engine-internals.md	inexact	§"Ending the game by effect"
 docs/engine-internals.md	inexact	§"For each permanent, its controller"
 docs/engine-internals.md	section	docs/card-identity.md §"`SubtypeId`"
-docs/keyboard-map.md	inexact	docs/client.md §"Colour or 2 life"
-docs/keyboard-map.md	inexact	docs/client.md §"One payment draft"
-docs/keyboard-map.md	inexact	docs/client.md §"Playing another player's turn"
-docs/keyboard-map.md	inexact	docs/client.md §"Which ability is on the stack"
-docs/keyboard-map.md	section	docs/client.md §"The question itself is a sheet"
-docs/keyboard-map.md	section	docs/client.md §"The shelf's two switches"
 docs/legal.md	inexact	art/baylee/README.md §"The lobby's playlists"
 docs/legal.md	inexact	docs/protocol.md §"Card art"
 docs/legal.md	inexact	docs/protocol.md §"Usernames"
@@ -457,7 +369,6 @@ docs/legal.md	inexact	§"The holidays in the lobby"
 docs/legal.md	line	CLAUDE.md:179
 docs/legal.md	page	.claude/ux-b6/DESIGN-v5.md §3
 docs/legal.md	page	docs/assets-sunlight.md
-docs/legal.md	section	docs/client.md §"Profile pictures"
 docs/privacy.md	inexact	docs/protocol.md §"Acting on an account"
 docs/privacy.md	inexact	docs/protocol.md §"Card art"
 docs/privacy.md	inexact	docs/protocol.md §"The game record"
@@ -469,8 +380,6 @@ docs/privacy.md	page	docs/backup.md
 docs/privacy.md	page	docs/push-socket.md §"Status"
 docs/privacy.md	page	docs/push-socket.md §"Tables"
 docs/privacy.md	page	docs/reports.md
-docs/privacy.md	section	docs/client.md §"Profile pictures"
-docs/protocol.md	inexact	docs/client.md §"Which ability is on the stack"
 docs/protocol.md	inexact	docs/dev/environment.md §"Engine server"
 docs/protocol.md	inexact	§"Accounts are Baylee Central's"
 docs/protocol.md	inexact	§"Acting on a game"

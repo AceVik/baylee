@@ -695,8 +695,8 @@ fn choice_words(commands: &mut Commands, fonts: &UiFonts, it: &RowLook<'_>) -> V
 /// It is a *quotation* and not a control: the only thing offered is the ✕,
 /// because `a or b` minus `a` is `b` — a different question — and a dialog
 /// that let one half of an `or` be edited would be answering a question
-/// nobody asked. `docs/client.md` §"Taking a filter string apart" has the
-/// whole reasoning.
+/// nobody asked. `docs/client/filter.md` §"Taking a filter string apart"
+/// has the whole reasoning.
 fn as_typed(
     commands: &mut Commands,
     fonts: &UiFonts,

@@ -3,7 +3,7 @@
 //! Until 24.12.2026 an argument the client did not know was passed over and the game
 //! started, with the player's own profile: `--help` opened a window. So what is known is
 //! written down here in one place, and everything else is refused by name
-//! (`docs/client.md` §"What the client can be started with").
+//! (`docs/client/start.md` §"What the client can be started with").
 //!
 //! A platform may add an argument of its own, and nobody would see why the game did not
 //! start. Those are passed over ([`of_the_platform`]).

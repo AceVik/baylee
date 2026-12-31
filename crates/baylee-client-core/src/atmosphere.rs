@@ -38,7 +38,7 @@
 //! **Underneath.** Nothing this module decides is drawn over a card. The
 //! renderer puts it on one quad above the felt and below the contact shadows,
 //! which is a claim about geometry and therefore one that cannot quietly stop
-//! being true. See `docs/client.md` §"The air over the table".
+//! being true. See `docs/client/light.md` §"The air over the table".
 //!
 //! # Computed, not shipped
 //!

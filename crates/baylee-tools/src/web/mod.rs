@@ -1,6 +1,6 @@
 //! The browser client as a player meets it: the built page in a real browser,
-//! behind the headers Caddy puts on it (`docs/client.md` §"Serving it at
-//! /play/").
+//! behind the headers Caddy puts on it (`docs/client/browser.md` §"Serving it
+//! at /play/").
 
 mod chrome;
 mod drive;

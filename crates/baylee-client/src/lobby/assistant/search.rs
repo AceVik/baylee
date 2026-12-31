@@ -1,8 +1,8 @@
-//! The assistant over the deck builder's search (`docs/client.md` §"The
-//! assistant"): words into a filter for the box. The wand beside the search
-//! opens a popover with the prompt; the answer, read again by this client's
-//! own parser, replaces the box's filter, and one press puts back what the
-//! box held when the player asked.
+//! The assistant over the deck builder's search (`docs/client/assistant.md`
+//! §"The assistant"): words into a filter for the box. The wand beside the
+//! search opens a popover with the prompt; the answer, read again by this
+//! client's own parser, replaces the box's filter, and one press puts back
+//! what the box held when the player asked.
 
 use super::super::LobbyState;
 use baylee_client_core::BuildField;

@@ -866,9 +866,10 @@ impl Plugin for DuelPlugin {
                     .chain()
                     .in_set(DuelSet::Sync),
             )
-            // A replay (`docs/client.md` §"Replays"): its keys and the bar's
-            // presses go to the host with the clock's tick, after the host is
-            // drained; the bar follows the status the next drain writes.
+            // A replay (`docs/client/replay.md` §"Replays"): its keys and the
+            // bar's presses go to the host with the clock's tick, after the
+            // host is drained; the bar follows the status the next drain
+            // writes.
             .init_resource::<hud::replay_bar::ReplayAsks>()
             .init_resource::<hud::replay_bar::ScrubDrag>()
             .init_resource::<hud::replay_bar::ReplayBarRevision>()

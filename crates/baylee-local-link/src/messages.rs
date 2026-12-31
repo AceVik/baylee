@@ -46,7 +46,7 @@ pub enum HostMessage {
     /// A local engine was interrupted for a technical reason. No game result
     /// is inferred; the renderer supplies its own localized explanation.
     Interrupted,
-    /// A replay moved other than one step on (`docs/client.md`
+    /// A replay moved other than one step on (`docs/client/replay.md`
     /// §"Replays"): what follows is the table at another moment, told from
     /// its first log line. The client forgets the view it holds and the log
     /// book, takes down the end, places the next board without a glide and

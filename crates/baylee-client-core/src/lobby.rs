@@ -64,7 +64,7 @@ pub enum Screen {
     Build,
     /// A seat was granted. The shell connects a host and leaves the lobby.
     Seated(SeatHandover),
-    /// Watching a game again (`docs/client.md` §"Replays"). The shell
+    /// Watching a game again (`docs/client/replay.md` §"Replays"). The shell
     /// installs a replay host and leaves the lobby; leaving the replay comes
     /// back to the Replays tab. Never [`Screen::Seated`]: the seated strip,
     /// reclaiming a chair and "Play again" would all misfire on a replay.
@@ -873,7 +873,8 @@ pub struct GameListing {
     #[serde(default)]
     pub lines: Vec<crate::manage::notices::TableLine>,
     /// The version the gateway runs. Only a reason to look for an update
-    /// (`docs/client.md` §"Updating"); an older gateway says nothing.
+    /// (`docs/client/update.md` §"Updating"); an older gateway says
+    /// nothing.
     #[serde(default)]
     pub version: Option<String>,
     /// A newer release than its own that the gateway knows of.

@@ -105,11 +105,11 @@ pub fn mode_sheet_digit(duel: &mut Duel, digit: u32) -> bool {
 /// consumed the frame.
 ///
 /// `Space` ticks the row the cursor is on and `Enter` sends what is ticked
-/// (`docs/keyboard-map.md` §"The cast chooser"); in the zone dialog, the
-/// other surface here that ticks, `Enter` takes a card. The cursor walks every row, the cast row included, so the
-/// activate key and `Space` on it cast too. `Esc` puts this client's own
-/// chooser away; the engine's own cannot be put away, and its `Esc` goes on
-/// to the rest of the table.
+/// (`docs/keyboard-map/spells.md` §"The cast chooser"); in the zone dialog,
+/// the other surface here that ticks, `Enter` takes a card. The cursor
+/// walks every row, the cast row included, so the activate key and `Space`
+/// on it cast too. `Esc` puts this client's own chooser away; the engine's
+/// own cannot be put away, and its `Esc` goes on to the rest of the table.
 pub fn mode_sheet_keys(fired: Fired, duel: &mut Duel) -> bool {
     let Some(sheet) = crate::modesheet::standing(duel) else {
         return false;

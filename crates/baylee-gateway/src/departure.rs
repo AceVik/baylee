@@ -21,10 +21,10 @@ use crate::{
 /// away without saying so, in seconds (`BAYLEE_ROOM_GRACE_SECS`).
 ///
 /// A minute: long enough for a restart into an update, which walks back to
-/// the room it left (`docs/client.md` §"Restarting into an update"), and for
-/// a dropped Wi-Fi; short enough that a room whose host closed the lid is
-/// gone before anyone wonders why it never starts. The same number as the
-/// minute a client restarting into an update has always been given.
+/// the room it left (`docs/client/restart.md` §"Restarting into an update"),
+/// and for a dropped Wi-Fi; short enough that a room whose host closed the
+/// lid is gone before anyone wonders why it never starts. The same number as
+/// the minute a client restarting into an update has always been given.
 pub(crate) const ROOM_GRACE_SECS: u32 = 60;
 
 /// `account_id`'s socket closed: if it was the last, arm its departure.

@@ -2466,10 +2466,10 @@ fn shelves_json(shelves: Option<&crate::hud::Shelves>, designated: bool, ui: f32
     format!("[{}]", rows.join(","))
 }
 
-/// `/state.replay`: where a replay stands (`docs/client.md` §"Replays"):
-/// the step, how many, whether it plays, how fast, whose table, the step's
-/// check, why the tape stops, what it still waits for; `null` at a live
-/// table.
+/// `/state.replay`: where a replay stands (`docs/client/replay.md`
+/// §"Replays"): the step, how many, whether it plays, how fast, whose
+/// table, the step's check, why the tape stops, what it still waits for;
+/// `null` at a live table.
 fn replay_json(duel: &crate::Duel) -> String {
     let Some(status) = duel.replay.as_ref() else {
         return "null".to_string();

@@ -1,6 +1,7 @@
-//! The assistant in the deck builder's import dialog (`docs/client.md`
-//! §"The assistant"): only explicitly submitted text goes to Central.
-//! Downloading a public export and requesting an interpretation are separate.
+//! The assistant in the deck builder's import dialog
+//! (`docs/client/assistant.md` §"The assistant"): only explicitly submitted
+//! text goes to Central. Downloading a public export and requesting an
+//! interpretation are separate.
 
 use super::super::{LobbyState, Screen};
 use baylee_client_core::assistant::{self as core, Task};

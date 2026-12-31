@@ -4,7 +4,8 @@
 # everything under /play is these files, everything else is the gateway
 # (which answers 404 there, crates/baylee-gateway/tests/e2e_play.rs).
 # `baylee-deploy` builds the client and installs it to /opt/baylee/web/play
-# with the gateway; docs/client.md §"Serving it at /play/" has the rest.
+# with the gateway; docs/client/browser.md §"Serving it at /play/" has the
+# rest.
 #
 # Install (once, as root):
 #

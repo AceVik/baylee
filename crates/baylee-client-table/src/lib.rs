@@ -1320,7 +1320,7 @@ pub struct Duel {
     /// a disconnected player cannot make, so the notice would have outlived
     /// the disconnection it described.
     pub link_note: Option<LinkNote>,
-    /// Where the replay this table plays stands (`docs/client.md`
+    /// Where the replay this table plays stands (`docs/client/replay.md`
     /// §"Replays"), as its host last said; `None` at a live table. Written
     /// by `poll_host` only when it differs: the transport bar reads it.
     pub replay: Option<replay::ReplayStatus>,
@@ -1661,8 +1661,9 @@ fn poll_host(
 
 /// A replay moved other than one step on (`HostMessage::Jump`): the next
 /// frames are another moment, told from the log's first line
-/// (`docs/client.md` §"Replays"). The duel forgets what the frames told it,
-/// a finished table plays again, and the next board is placed, not glided.
+/// (`docs/client/replay.md` §"Replays"). The duel forgets what the frames
+/// told it, a finished table plays again, and the next board is placed, not
+/// glided.
 fn jump(
     duel: &mut Duel,
     phase: &State<DuelPhase>,

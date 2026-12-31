@@ -1,5 +1,5 @@
 //! The zone dialog: every pile the table cannot show, to be looked through or
-//! to answer a question from (`docs/client.md` §"The zone dialog").
+//! to answer a question from (`docs/client/zones.md` §"The zone dialog").
 //!
 //! What it shows and what a press means is decided in
 //! [`baylee_client_core::browser`]; this draws it. It opens by itself for a

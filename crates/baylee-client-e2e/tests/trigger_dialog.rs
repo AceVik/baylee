@@ -1,6 +1,6 @@
 //! The dialog in which a player sorts their own triggers
-//! (`docs/client.md` §"The order of a player's own triggers"), photographed
-//! in every state it can be in, for whoever judges its look.
+//! (`docs/client/triggers.md` §"The order of a player's own triggers"),
+//! photographed in every state it can be in, for whoever judges its look.
 //!
 //! What a board asks is set up by cards that all watch the same thing: a
 //! creature that enters, or a land.

@@ -66,8 +66,9 @@ pub enum Transfer {
 pub enum Reader {
     /// The format that recognised the text.
     Format(FormatId),
-    /// The assistant, through Baylee Central (`docs/client.md` §"The
-    /// assistant"), at the player's request.
+    /// The assistant, through Baylee Central
+    /// (`docs/client/assistant.md` §"The assistant"), at the player's
+    /// request.
     Assistant,
 }
 

@@ -1,7 +1,8 @@
 //! The assistant at Baylee Central (baylee-central `docs/assistant.md`,
-//! `docs/client.md` §"The assistant"): Central asks a model; the client
-//! sends the player's words and shows the checked answer. Each call is one
-//! short exchange on the account worker; the client paces the polling.
+//! `docs/client/assistant.md` §"The assistant"): Central asks a model; the
+//! client sends the player's words and shows the checked answer. Each call
+//! is one short exchange on the account worker; the client paces the
+//! polling.
 //!
 //! The SDK holds every answer to its ask before it returns one, so a filter
 //! with a key the search does not know, a table outside its bounds or a

@@ -1,5 +1,5 @@
-//! What the lobby does with a `baylee:` link (`docs/client.md` §"Links from
-//! the website"). The link waits in [`crate::links::Arrived`] until the
+//! What the lobby does with a `baylee:` link (`docs/client/links.md` §"Links
+//! from the website"). The link waits in [`crate::links::Arrived`] until the
 //! lobby is at rest: never in a game (the lobby's systems do not run there),
 //! never over a question already open, never while a request is under way.
 //!

@@ -1,5 +1,6 @@
 //! Generates the interface's phrase enums from the English Fluent files
-//! (`locales/en/*/*.ftl`, `docs/client.md` §"The interface's own words").
+//! (`locales/en/*/*.ftl`, `docs/client/words.md` §"The interface's own
+//! words").
 //!
 //! Each directory is one table: its `###` comment is the enum's doc, each message
 //! a variant named by its id with its `#` comment as the variant's doc, and

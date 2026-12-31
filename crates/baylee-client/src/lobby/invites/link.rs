@@ -1,6 +1,7 @@
-//! A friend invite from a link (`baylee://invite/<code>`, `docs/client.md`
-//! §"Taking up an invite from a link"): the player opened someone's invite
-//! on the website, or anywhere, and the client takes it up.
+//! A friend invite from a link (`baylee://invite/<code>`,
+//! `docs/client/links.md` §"Taking up an invite from a link"): the player
+//! opened someone's invite on the website, or anywhere, and the client
+//! takes it up.
 //!
 //! Never on arrival. Signed in at Baylee Central, the lobby asks Central
 //! who made the invite (its public preview, the one the invite's page

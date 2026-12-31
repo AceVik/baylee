@@ -2,7 +2,7 @@
 //! the top saying how many watch, and to a spectator that it is watching;
 //! and the spectator's way out. An administrator who follows the game unseen
 //! reads there that the view is theirs, beside the switch to a spectator's
-//! (`docs/client-lobby.md` §"Administration").
+//! (`docs/client-lobby/admin.md` §"Administration").
 
 use super::{
     DetachedHud, MenuAction, MenuButton, UiFonts, btn_radius, glyph, icon_tf, palette, tf, tf_bold,

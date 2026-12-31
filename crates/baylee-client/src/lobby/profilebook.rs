@@ -1,5 +1,5 @@
-//! A player's profile as an open book (`docs/client-lobby.md` §"The profile
-//! as a book").
+//! A player's profile as an open book (`docs/client-lobby/profile.md` §"The
+//! profile as a book").
 //!
 //! The chapters are written once, as groups of rows ([`pen`]), and laid out
 //! by the pure flow of `client-core`'s `lobby::profilebook`. The book lies in

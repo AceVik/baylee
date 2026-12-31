@@ -70,7 +70,8 @@ fn output(command: &mut Command) -> Result<String> {
 
 /// The launcher logs `assets from <dir>` once the client is up; that line is
 /// how a smoke test sees which folder the started client reads
-/// (`docs/client.md` §"Where a packaged desktop build finds its fonts").
+/// (`docs/client/start.md` §"Where a packaged desktop build finds its
+/// fonts").
 ///
 /// The verdict is the whole log, read once more after the wait. On 28.11.2026
 /// the release VMs froze for 240 s while the client was starting (the host's

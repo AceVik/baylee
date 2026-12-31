@@ -1,5 +1,5 @@
 //! Starting the client again once it has quit: "Restart now" when an update
-//! is ready (`docs/client.md` §"Restarting into an update").
+//! is ready (`docs/client/restart.md` §"Restarting into an update").
 //!
 //! The update is installed as the program ends (`launch::activate`, from the
 //! runtime's exit), and only a launcher started *after* that selects it. A

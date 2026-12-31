@@ -1,8 +1,8 @@
-//! The assistant in the client (`docs/client.md` §"The assistant"): the
-//! player's words go to Baylee Central, which asks a model, and the checked
-//! answer lands where the player reviews it, with one press back to what was
-//! there before. Central does the work; the client sends and shows
-//! (owner, 2.12.2026).
+//! The assistant in the client (`docs/client/assistant.md` §"The
+//! assistant"): the player's words go to Baylee Central, which asks a model,
+//! and the checked answer lands where the player reviews it, with one press
+//! back to what was there before. Central does the work; the client sends
+//! and shows (owner, 2.12.2026).
 //!
 //! Three places of the lobby ask: the deck builder's search ([`search`], a filter for
 //! the box), the Create-table form ([`table`], its settings) and the import

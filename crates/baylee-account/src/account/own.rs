@@ -1,7 +1,7 @@
 //! The signed-in account's own page: what Central keeps about it that the
-//! player sees and changes in the client (`docs/client.md` §"The account
-//! page"). Passwords, the recovery key, the private details and the account's
-//! gateways stay on the website.
+//! player sees and changes in the client (`docs/client/settings.md` §"The
+//! account page"). Passwords, the recovery key, the private details and the
+//! account's gateways stay on the website.
 //!
 //! Every part is asked on its own ([`Part`]): a Central from before
 //! 22.12.2026 answers all but the address on its website alone, and one part

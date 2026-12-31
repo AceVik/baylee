@@ -1,6 +1,7 @@
 //! The formats' ban lists as a player reads them (`GET /bans`,
-//! `docs/client.md` §"The ban lists' page"): one format's cards by what is
-//! said of them, what changed lately, and why the deck builder marks a card.
+//! `docs/client/search.md` §"The ban lists' page"): one format's cards by
+//! what is said of them, what changed lately, and why the deck builder marks
+//! a card.
 //!
 //! What it says of a day is what the gateway knows of it. A day the source
 //! names is "since"; the day a gateway first read a change is "seen on", and

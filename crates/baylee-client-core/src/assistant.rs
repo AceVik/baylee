@@ -1,8 +1,8 @@
-//! The assistant (`docs/client.md` §"The assistant"; Baylee Central's
-//! `docs/assistant.md`): the player says in words what they want, Central
-//! asks a model, and the client shows the checked answer where the player
-//! reviews it before anything happens: a filter in the search box, or a
-//! table's settings in the Create-table form.
+//! The assistant (`docs/client/assistant.md` §"The assistant"; Baylee
+//! Central's `docs/assistant.md`): the player says in words what they
+//! want, Central asks a model, and the client shows the checked answer
+//! where the player reviews it before anything happens: a filter in the
+//! search box, or a table's settings in the Create-table form.
 //!
 //! Central does the work; the client only sends the player's words and
 //! shows the answer (owner, 2.12.2026). This holds what the client knows of

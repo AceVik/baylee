@@ -1,5 +1,5 @@
 //! A recorded game picked up again where its record ends: the client's own
-//! table after the client restarted (an update, `docs/client.md`
+//! table after the client restarted (an update, `docs/client/restart.md`
 //! §"Restarting into an update").
 //!
 //! [`replay`](crate::record::replay) builds a bare engine; a table needs the

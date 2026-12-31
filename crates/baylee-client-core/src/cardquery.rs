@@ -61,10 +61,10 @@ pub use eval::{
 };
 pub use lists::{ListShelf, ShelfList};
 
-/// What the search box's syntax help offers (`docs/client.md` §"What the
-/// search box understands"): an example a press inserts, and what it means.
-/// The deck builder's pool and the tray's search show it; the tray keeps
-/// only the examples its [`Surface`] can answer.
+/// What the search box's syntax help offers (`docs/client/search.md` §"What
+/// the search box understands"): an example a press inserts, and what it
+/// means. The deck builder's pool and the tray's search show it; the tray
+/// keeps only the examples its [`Surface`] can answer.
 pub const SYNTAX: [(&str, Phrase); 17] = [
     ("t:creature", Phrase::BuildSyntaxType),
     ("o:draw", Phrase::BuildSyntaxText),

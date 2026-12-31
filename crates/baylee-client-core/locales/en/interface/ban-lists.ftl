@@ -1,4 +1,4 @@
-## The page of ban lists (docs/client.md §"The ban lists' page")
+## The page of ban lists (docs/client/search.md §"The ban lists' page")
 
 # The page of ban lists, and the button that opens it.
 BansTitle = Ban lists
