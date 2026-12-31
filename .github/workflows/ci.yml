@@ -518,11 +518,35 @@ jobs:
       - if: vars.CI_WORKSPACE_CACHE != 'off'
         run: cargo dev ci-cache prepare tests-optimized-${{ matrix.group }}
       - uses: taiki-e/install-action@edd1279e3248d9222de8fec207326dd445618e0b # nextest branch: installs nextest
+      # The client's library, the same library as a test and the table's tests
+      # compile side by side at opt-level 3, and since 0.6.0 that is about what
+      # the runner's 16 GB hold: two of three cold builds ended in the same
+      # minute, "the runner has received a shutdown signal" and no error of the
+      # compiler's (runs 52975311388 and 52990504620, 31.12.2026). Swap on the
+      # runner's own disk carries the peak. Written with `dd`, not reserved with
+      # `fallocate`: on some hosts a machine that swaps to a reserved file stops
+      # for good (actions/runner-images#15576).
+      - if: matrix.group == 'client'
+        name: Swap for the client's build
+        continue-on-error: true
+        run: |
+          df -h / /mnt
+          sudo dd if=/dev/zero of=/mnt/swap-build bs=1M count=16384 oflag=direct status=none
+          sudo chmod 600 /mnt/swap-build
+          sudo mkswap /mnt/swap-build
+          sudo swapon /mnt/swap-build
+          swapon --show
+          free -m
       - name: Build the suite
         run: >-
           cargo dev ci-cache build tests-optimized-${{ matrix.group }} --profile ci-release
           --group ${{ matrix.group }} --
           --locked --lib --bins --tests --examples
+      - if: always() && matrix.group == 'client'
+        name: Say what the build took of the memory
+        run: |
+          free -m
+          grep -E '^(pswpin|pswpout|oom_kill) ' /proc/vmstat
       - if: vars.CI_WORKSPACE_CACHE != 'off' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
