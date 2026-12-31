@@ -189,7 +189,7 @@ pub fn keyboard(
         || (duel.granted_menu.open && sheet_digits(&mut typed, &mut duel))
         || crate::hud::granted_keys(fired, &mut duel)
         || damage_keys(fired, &mut duel)
-        || pile_keys(fired, &mut duel)
+        || row_keys(fired, &mut duel)
         || super::dungeon::keys(fired, &mut duel)
         // And once more for the ability sheet, whose rows are sent by the
         // digit drawn on each of them.
@@ -570,36 +570,47 @@ pub(super) fn damage_keys(fired: Fired, duel: &mut Duel) -> bool {
     true
 }
 
-/// A pile choice (Fact or Fiction's pile, a Raging River label) from the
-/// keyboard: the cursor keys walk the rows, and the confirm key and Enter
-/// light the first row when none is lit and send the lit one when one is.
+/// A question whose answers are a row of buttons, from the keyboard: a pile
+/// (Fact or Fiction's, a Raging River label), a colour, a player, a card type
+/// or a kind of counter. The cursor keys and the arrows walk them, and the
+/// confirm key and Enter light the first when none is lit and send the lit one
+/// when one is.
 ///
-/// Played live, neither key did anything here: the sheet's rows answered a
-/// click only, Space said why it was holding back, and Enter reached the
-/// card under the pointer. Lighting before sending, rather than sending the
-/// first pile, because the question arrives in the middle of a run of
-/// priority passes on the same key — the reason the card dialog's confirm
-/// key shows instead of sends (`zone_keys`).
-pub(super) fn pile_keys(fired: Fired, duel: &mut Duel) -> bool {
-    let Some(i) = duel
-        .building()
-        .filter(|i| i.is_mine() && matches!(i.prompt(), Prompt::ChoosePile { .. }))
-    else {
+/// Played live, neither key did anything here: the buttons answered a click
+/// only, Space said why it was holding back, and Enter reached the card under
+/// the pointer. Lighting before sending, rather than sending the first one,
+/// because the question arrives in the middle of a run of priority passes on
+/// the same key — the reason the card dialog's confirm key shows instead of
+/// sends (`zone_keys`).
+pub(super) fn row_keys(fired: Fired, duel: &mut Duel) -> bool {
+    // A question laid aside is read again before it is answered.
+    if duel.browser.is_typing() || duel.decision_fold.is_folded(duel.decision_seq()) {
+        return false;
+    }
+    let Some(i) = duel.building().filter(|i| i.is_mine()) else {
         return false;
     };
-    let Prompt::ChoosePile { piles, .. } = i.prompt() else {
-        return false;
+    let count = match i.prompt() {
+        Prompt::ChoosePile { piles, .. } => piles.len(),
+        Prompt::ChooseColor { options } => options.len(),
+        Prompt::ChoosePlayer { options } => options.len(),
+        Prompt::ChooseCardType { options } => options.len(),
+        Prompt::ChooseCounterKind { choices } => choices.len(),
+        _ => 0,
     };
-    let count = piles.len();
     if count == 0 {
         return false;
     }
-    let step = i32::from(fired.has(Action::CursorDown) || fired.has(Action::CursorRight))
-        - i32::from(fired.has(Action::CursorUp) || fired.has(Action::CursorLeft));
-    if step != 0 {
+    let forward = fired.has(Action::CursorDown)
+        || fired.has(Action::CursorRight)
+        || fired.has(Action::NumberUp);
+    let back = fired.has(Action::CursorUp)
+        || fired.has(Action::CursorLeft)
+        || fired.has(Action::NumberDown);
+    if forward != back {
         let next = match i.chosen_index() {
             None => 0,
-            Some(at) if step > 0 => (at + 1) % count,
+            Some(at) if forward => (at + 1) % count,
             Some(at) => at.checked_sub(1).unwrap_or(count - 1),
         };
         i.choose_index(next);

@@ -111,7 +111,7 @@ fn held_elsewhere(duel: &Duel) -> bool {
 
 /// The keys on a map: the cursor keys walk the asked rooms or dungeons and
 /// the confirm keys send the taken one, taking the first where none is
-/// (`pile_keys` says why a confirm key does not send at once). On a map
+/// (`row_keys` says why a confirm key does not send at once). On a map
 /// opened to look, the cursor keys walk its rooms to read them. A letter
 /// typed into the pile's filter is a letter whichever map stands: a question
 /// that comes in the middle of a word must not be answered by its rest.

@@ -304,7 +304,7 @@ fn a_river_label_is_pointed_at_and_answered_from_the_keyboard() {
     let keymap = baylee_client_core::prefs::Keymap::standard();
     let key = |duel: &mut Duel, code| {
         let keys = press(code);
-        crate::input::pile_keys(crate::keys::Fired::of(&keys, &keymap), duel)
+        crate::input::row_keys(crate::keys::Fired::of(&keys, &keymap), duel)
     };
     assert!(key(&mut duel, bevy::prelude::KeyCode::Space));
     assert!(
@@ -324,4 +324,62 @@ fn a_river_label_is_pointed_at_and_answered_from_the_keyboard() {
         label: Some(next),
     });
     assert_eq!(duel.hovered, Some(next));
+}
+
+/// Every other question that is a row of buttons is answered by the same keys:
+/// a colour, a player, a card type and a kind of counter. A draft's game stood
+/// still at a colour for whoever played it without a pointer.
+#[test]
+fn a_row_of_buttons_is_walked_and_answered_from_the_keyboard() {
+    use baylee_core::mana::ManaColor;
+    use baylee_core::types::TypeSet;
+    use bevy::prelude::KeyCode;
+    let view = baylee_client_core::test_support::ViewBuilder::new(3).build();
+    let seat = view.seat;
+    let others = vec![PlayerId::new(1), PlayerId::new(2)];
+    let types = vec![TypeSet::ARTIFACT, TypeSet::CREATURE];
+    let asked = [
+        (
+            Pending::ChooseColor {
+                player: seat,
+                options: vec![ManaColor::White, ManaColor::Red],
+            },
+            PlayerAction::ChooseColor(ManaColor::Red),
+        ),
+        (
+            Pending::ChoosePlayer {
+                player: seat,
+                options: others.clone(),
+            },
+            PlayerAction::ChoosePlayer(others[1]),
+        ),
+        (
+            Pending::ChooseCardType {
+                player: seat,
+                options: types.clone(),
+            },
+            PlayerAction::ChooseCardType(types[1]),
+        ),
+    ];
+    let keymap = baylee_client_core::prefs::Keymap::standard();
+    for (question, answer) in asked {
+        for (on, confirm) in [
+            (KeyCode::KeyD, KeyCode::Space),
+            (KeyCode::KeyS, KeyCode::Enter),
+            (KeyCode::ArrowUp, KeyCode::Enter),
+        ] {
+            let mut duel = Duel::default();
+            duel.view = Some(view.clone());
+            duel.receive_choice(question.clone());
+            let key = |duel: &mut Duel, code| {
+                let keys = press(code);
+                crate::input::row_keys(crate::keys::Fired::of(&keys, &keymap), duel)
+            };
+            assert!(key(&mut duel, confirm), "{question:?}");
+            assert!(duel.outbox().is_empty(), "the first press only lights one");
+            assert!(key(&mut duel, on), "{question:?} {on:?}");
+            assert!(key(&mut duel, confirm));
+            assert_eq!(duel.outbox(), [answer.clone()]);
+        }
+    }
 }
