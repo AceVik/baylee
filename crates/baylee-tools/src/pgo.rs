@@ -451,6 +451,7 @@ fn host() -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::{ClientArgs, can_run, client_args};
+    use std::collections::{BTreeMap, BTreeSet};
 
     #[test]
     fn the_client_takes_a_target_and_either_publish_or_ship() {
@@ -519,5 +520,86 @@ mod tests {
             let error = can_run(host, triple).unwrap_err().to_string();
             assert!(error.contains("cannot train one"), "{error}");
         }
+    }
+
+    /// The libraries under the desktop client by name, each with its features and
+    /// the libraries it stands on, as Cargo resolves the build that trains
+    /// (`harness`) or the one that ships.
+    fn resolved(harness: bool) -> BTreeMap<String, (String, BTreeSet<String>)> {
+        let mut tree = std::process::Command::new(env!("CARGO"));
+        tree.args(["tree", "--locked", "--workspace", "-e", "normal"])
+            .args(["--prefix", "depth", "--format", "|{p}|{f}"])
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+        if harness {
+            tree.args(["--features", "dev-control"]);
+        }
+        let out = tree.output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let mut all = BTreeMap::<String, (String, BTreeSet<String>)>::new();
+        let mut above: Vec<String> = Vec::new();
+        for line in String::from_utf8(out.stdout).unwrap().lines() {
+            let mut parts = line.splitn(3, '|');
+            let (Some(depth), Some(package), Some(features)) =
+                (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            let name = package.split(" (").next().unwrap().to_owned();
+            above.truncate(depth.parse().unwrap());
+            if let Some(upper) = above.last() {
+                all.get_mut(upper).unwrap().1.insert(name.clone());
+            }
+            let features = features.trim_end_matches(" (*)").to_owned();
+            all.entry(name.clone()).or_default().0 = features;
+            above.push(name);
+        }
+        all
+    }
+
+    /// What the harness switches on renames a crate and every library above it.
+    /// One the wrapper does not pin loses all its counts in the build that ships,
+    /// and the whole's share hides it until the next one comes on top (0.6.0:
+    /// `baylee-quick` took the account and the seat with it).
+    #[test]
+    fn every_library_the_harness_renames_is_pinned() {
+        let (ships, trains) = (resolved(false), resolved(true));
+        let client = ships
+            .keys()
+            .find(|name| name.starts_with("baylee-client v"))
+            .unwrap();
+        let mut under = BTreeSet::new();
+        let mut next = vec![client];
+        while let Some(name) = next.pop() {
+            if under.insert(name) {
+                next.extend(&ships[name].1);
+            }
+        }
+        let mut renamed: BTreeSet<&String> = under
+            .iter()
+            .copied()
+            .filter(|name| trains[*name].0 != ships[*name].0)
+            .collect();
+        assert!(renamed.contains(client), "the harness is a feature of it");
+        loop {
+            let above: Vec<&String> = under
+                .iter()
+                .copied()
+                .filter(|name| !renamed.contains(name))
+                .filter(|name| trains[*name].1.iter().any(|below| renamed.contains(below)))
+                .collect();
+            if above.is_empty() {
+                break;
+            }
+            renamed.extend(above);
+        }
+        let renamed: Vec<String> = renamed
+            .iter()
+            .map(|name| name.split(' ').next().unwrap().replace('-', "_"))
+            .collect();
+        assert_eq!(renamed, baylee_pgo::PINNED_CRATES);
     }
 }

@@ -70,16 +70,23 @@ pub const PROVEN_ON: [&str; 3] = ["house", "frames", "decide"];
 /// run. A selection that differs between the two builds leaves 14 156, 95 %, across every crate.
 pub const MOST_UNMATCHED_PERCENT: usize = 25;
 
-/// The desktop harness changes Cargo's metadata for the shell and each
-/// dependency it enables `dev-control` on. The world UI also depends on the
-/// world renderer, so its metadata changes even without a feature of its own.
-/// Give each library one distinct identity across training and shipping.
-const PINNED_CRATES: [&str; 5] = [
+/// The libraries the desktop harness renames. `dev-control` changes Cargo's
+/// metadata for each crate it switches a feature on in, and with it for every
+/// library above that crate, whether that one has a feature of its own or not:
+/// the world UI stands on the world renderer, the account and the seat on
+/// `baylee-quick`. Give each library one distinct identity across training and
+/// shipping. A test of `baylee-tools` (`every_library_the_harness_renames_is_pinned`)
+/// holds the list to what Cargo resolves.
+pub const PINNED_CRATES: [&str; 9] = [
+    "baylee_account",
     "baylee_client",
-    "baylee_client_table",
     "baylee_client_mcp",
+    "baylee_client_table",
     "baylee_client_world",
     "baylee_client_world_ui",
+    "baylee_party_client",
+    "baylee_quick",
+    "baylee_seat",
 ];
 
 /// The renderer's own crates, and how a function of each reads in a mangled

@@ -185,12 +185,15 @@ frame's time is in `bevy` and `wgpu` as much as in this workspace; a build scrip
 a macro gets none.
 
 Training needs the harness and what ships must not have it. A feature changes its
-crate's hash, and with it every name in that crate. The shell forwards
-`dev-control` to the table, MCP and world libraries. The world UI depends on
-the world library and inherits a different hash too. The wrapper gives each
-of these five libraries its own stable `-C metadata` in both builds
-(`PINNED_CRATES`). Recheck this list when moving renderer code or changing
-the feature graph. The shipped
+crate's hash, and with it every name in that crate, and the hash of every library
+that stands on it. The shell forwards `dev-control` to the table, MCP, world, LAN
+party and quick sign-in libraries. The world UI, the account and the seat have no
+such feature and inherit a different hash all the same. The wrapper gives each of
+these nine libraries its own stable `-C metadata` in both builds
+(`PINNED_CRATES`). `every_library_the_harness_renames_is_pinned` asks Cargo for
+both builds and fails when the list is no longer what it answers: until 0.6.0 the
+list was kept by hand, and `baylee-quick` cost the account and the seat their
+counts. The shipped
 binary holds none of the harness (`strings` finds neither `BAYLEE_DEV_CONTROL` nor
 `BAYLEE_DEV_SEED`).
 
