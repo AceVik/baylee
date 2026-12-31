@@ -262,8 +262,10 @@ impl Phone {
     /// The form for a table has several fields, and controls between them.
     fn a_table_is_named(&mut self) -> Result<()> {
         self.touch("224 220")?;
+        // A phone keeps the name behind the pen.
+        self.touch("90 78")?;
         self.is_drawn()?;
-        self.tap_field("400 253", "input")?;
+        self.tap_field("560 100", "input")?;
         self.page.obey(&["type ä1", "sleep 0.5"])?;
         let name = self.field()?.text;
         ensure!(name.ends_with("ä1"), "the table's name is {name:?}");
