@@ -516,41 +516,47 @@ mod tests {
     }
     #[test]
     fn merged_cards_choose_their_relative_library_order_at_either_end() {
-        for position in [ZonePosition::Top, ZonePosition::Bottom] {
-            let (mut state, res) = table();
-            let root = res.source;
-            let name = state.names.intern("Merged component");
-            let card = state.object(root).unwrap().card;
-            let part = state.create_bare(P0, ObjectKind::Card, name, ZoneLocation::Command(P0));
-            state.object_mut(part).unwrap().card = card;
-            state
-                .object_mut(part)
-                .unwrap()
-                .riders
-                .push(crate::object::Rider::MergedInto(root));
-            state
-                .object_mut(root)
-                .unwrap()
-                .riders
-                .push(crate::object::Rider::MergedComponent(part));
-            state
-                .move_object(
-                    root,
-                    ZoneLocation::Library(P0),
-                    position,
-                    crate::event::Cause::Effect,
-                )
-                .unwrap();
-            let Pending::Arrange { cards, .. } = pending(&mut state).expect("merged order") else {
-                panic!("arrange")
-            };
-            assert_eq!(cards.len(), 2);
-            answer(&mut state, &[part, root]);
-            let library = state.zones.list(ZoneLocation::Library(P0));
-            let root_at = library.iter().position(|id| *id == root).unwrap();
-            let part_at = library.iter().position(|id| *id == part).unwrap();
-            assert_eq!(part_at, root_at + 1, "chosen top-first order");
-            assert!(pending(&mut state).is_none());
+        for revision in 0..=baylee_core::preset::RULES_REVISION {
+            for position in [ZonePosition::Top, ZonePosition::Bottom] {
+                let (mut state, res) = table();
+                state.rules_revision = revision;
+                let root = res.source;
+                let name = state.names.intern("Merged component");
+                let card = state.object(root).unwrap().card;
+                let part = state.create_bare(P0, ObjectKind::Card, name, ZoneLocation::Command(P0));
+                state.object_mut(part).unwrap().card = card;
+                state
+                    .object_mut(part)
+                    .unwrap()
+                    .riders
+                    .push(crate::object::Rider::MergedInto(root));
+                state
+                    .object_mut(root)
+                    .unwrap()
+                    .riders
+                    .push(crate::object::Rider::MergedComponent(part));
+                state
+                    .move_object(
+                        root,
+                        ZoneLocation::Library(P0),
+                        position,
+                        crate::event::Cause::Effect,
+                    )
+                    .unwrap();
+                let Pending::Arrange { cards, .. } = pending(&mut state).expect("merged order")
+                else {
+                    panic!("arrange")
+                };
+                assert_eq!(cards.len(), 2);
+                let before = state.journal.last_seq();
+                answer(&mut state, &[part, root]);
+                assert_eq!(state.journal.last_seq(), before);
+                let library = state.zones.list(ZoneLocation::Library(P0));
+                let root_at = library.iter().position(|id| *id == root).unwrap();
+                let part_at = library.iter().position(|id| *id == part).unwrap();
+                assert_eq!(part_at, root_at + 1, "chosen top-first order");
+                assert!(pending(&mut state).is_none());
+            }
         }
     }
 }

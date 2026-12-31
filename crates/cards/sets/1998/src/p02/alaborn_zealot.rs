@@ -11,7 +11,7 @@ card!(
     oracle_id = "0d0d97dd-2653-4d37-b475-ac3b50c5ee53",
     scryfall_id = "a5eba273-0b83-42a7-b8b0-9e0cd6a7aa6f",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Alaborn Zealot",
         mana_cost = mana!("{W}"),

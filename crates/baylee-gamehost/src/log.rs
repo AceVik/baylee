@@ -22,7 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use baylee_core::ids::{AbilityRef, ObjectId, PlayerId, SeatSet};
-use baylee_engine::event::{Cause, DamageTarget, GameEvent, LibraryPlace};
+use baylee_engine::event::{Cause, DamageTarget, GameEvent, JournalEntry, LibraryPlace};
 use baylee_engine::object::{GameObject, ObjectKind};
 use baylee_engine::state::GameState;
 use baylee_engine::zone::{Zone, ZoneLocation};
@@ -315,6 +315,98 @@ impl Aim {
     }
 }
 
+/// The entries of a batch as the log tells them, each with its place in the
+/// journal, which itself stays as it is.
+///
+/// Cards that go into a library together may be put there in any order, and
+/// only their owner knows it (CR 401.4), so they are told by handle. What
+/// happens to others in between would cut their row in two and give the order
+/// away after all: a commander that goes home instead (CR 903.9b), a permanent
+/// that is exiled as it leaves, a card that comes back because its host left
+/// (CR 610.3). Those are told after the library moves.
+fn log_order(entries: &[JournalEntry]) -> Vec<(usize, &JournalEntry)> {
+    let mut told: Vec<_> = entries.iter().enumerate().collect();
+    let mut rest = 0;
+    while let Some(first) = (rest..told.len()).find(|&at| into_library(told[at].1)) {
+        // What each object did, so that a second move of one ends the row.
+        let mut moved = BTreeMap::new();
+        let mut end = first;
+        for (at, (_, entry)) in told.iter().enumerate().skip(first) {
+            let Some((rank, _)) = beside_library(entry, &mut moved) else {
+                break;
+            };
+            // Returns behind the last library move belong to the row: they
+            // follow their hosts.
+            if rank != Rank::Leaves {
+                end = at + 1;
+            }
+        }
+        let row = &mut told[first..end];
+        if row.iter().filter(|(_, entry)| into_library(entry)).count() > 1 {
+            moved.clear();
+            row.sort_by_cached_key(|(_, entry)| beside_library(entry, &mut moved));
+        }
+        rest = end;
+    }
+    told
+}
+
+fn into_library(entry: &JournalEntry) -> bool {
+    matches!(
+        entry.event,
+        GameEvent::ZoneChanged {
+            to: Zone::Library,
+            ..
+        }
+    )
+}
+
+/// When a move beside others into a library is told.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Rank {
+    /// Into the library.
+    Library,
+    /// Somewhere else instead.
+    Leaves,
+    /// Back, because its host left.
+    Returns,
+}
+
+/// Where `entry` stands in a row of moves into a library and which object it
+/// is about; `None` if it is no part of the row.
+fn beside_library(
+    entry: &JournalEntry,
+    moved: &mut BTreeMap<ObjectId, Rank>,
+) -> Option<(Rank, ObjectId)> {
+    let (rank, object) = match &entry.event {
+        GameEvent::ZoneChanged {
+            object, from, to, ..
+        } => {
+            let rank = match (from, to) {
+                (_, Zone::Library) => Rank::Library,
+                (Zone::Library | Zone::Stack, _) | (_, Zone::Stack) => return None,
+                (Zone::Exile, _) => Rank::Returns,
+                _ => Rank::Leaves,
+            };
+            if moved.insert(*object, rank).is_some() {
+                return None;
+            }
+            return Some((rank, *object));
+        }
+        // What a moved card shows or gets where it arrived.
+        GameEvent::Revealed { cards, .. } => {
+            let object = cards.first()?;
+            (moved.get(object)?, object)
+        }
+        GameEvent::BecameAttached { object, .. }
+        | GameEvent::ControllerChanged { object, .. }
+        | GameEvent::CounterChanged { object, .. }
+        | GameEvent::ObjectTapped { object, .. } => (moved.get(object)?, object),
+        _ => return None,
+    };
+    Some((*rank, *object))
+}
+
 impl GameLog {
     /// A log of `state`'s game, with everything its journal already holds.
     #[must_use]
@@ -466,7 +558,7 @@ impl GameLog {
         // the cast that follows its move and says where it came from.
         let mut came: BTreeMap<ObjectId, Zone> = BTreeMap::new();
         let fresh = entries.get(self.read..).unwrap_or_default();
-        for (index, entry) in fresh.iter().enumerate() {
+        for (index, entry) in log_order(fresh) {
             if let GameEvent::ZoneChanged { object, from, .. } = &entry.event {
                 came.insert(*object, *from);
             }
@@ -945,6 +1037,20 @@ impl GameLog {
             }
             GameEvent::Revealed { player, cards } => {
                 shown.extend(cards.iter().copied());
+                // A selection from a public zone can also be the order in
+                // which those cards are put away. Keep the order of cards
+                // revealed from the top of a library.
+                let mut ordered;
+                let cards = if cards.len() > 1
+                    && reveal_context.origin != Some(LogZone::Library)
+                    && cards.iter().all(|&id| state.object(id).is_some_and(|o| o.zone == Zone::Library))
+                {
+                    ordered = cards.clone();
+                    ordered.sort_unstable();
+                    &ordered
+                } else {
+                    cards
+                };
                 let cards: Vec<LogObject> =
                     cards.iter().map(|id| self.refer(state, *id).0).collect();
                 let sees = vec![Sees::Everyone; cards.len()];

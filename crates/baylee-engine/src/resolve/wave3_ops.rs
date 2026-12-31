@@ -459,6 +459,12 @@ pub(super) fn exec_for_each_player(
         };
         seats.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
         seats.truncate(cap);
+        // COMPAT(rules_revision 9): a later player's land could copy an
+        // earlier player's land from the very same instruction.
+        if state.rules_revision >= 9 && super::wave12a::reveal_together(state, res, &seats, effects)
+        {
+            return None;
+        }
         seats.reverse();
         if seats.is_empty() {
             return None;

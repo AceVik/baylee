@@ -81,6 +81,50 @@ pub(super) fn reveal_until_then(
     pending
 }
 
+/// Each player reveals the top N, puts the matches onto the battlefield
+/// and exiles the rest. The lands enter in the same event (CR 614.13).
+pub(super) fn reveal_together(
+    state: &mut GameState,
+    res: &Resolution,
+    seats: &[PlayerId],
+    effects: &[Effect],
+) -> bool {
+    let [
+        Effect::RevealUntilThen {
+            library: PlayerRel::EventPlayer,
+            filter,
+            count: Amount::Fixed(n),
+            max_revealed: Some(Amount::Fixed(limit)),
+            exile_while_revealing: false,
+            found: found @ RevealUntilFound::Battlefield { .. },
+            rest: RevealUntilRest::Exile,
+            then: [],
+        },
+    ] = effects
+    else {
+        return false;
+    };
+    if n != limit {
+        return false;
+    }
+    let count = usize::try_from(*n).expect("a printed card count fits usize");
+    let revealed: Vec<_> = seats
+        .iter()
+        .map(|&player| {
+            let (cards, hits) = turn_over_until(state, res, player, filter, count, count, false);
+            (player, cards, hits)
+        })
+        .collect();
+    for (player, cards, hits) in revealed {
+        for &card in &hits {
+            place_found_card(state, res, player, card, false, *found);
+        }
+        let remaining = cards.into_iter().filter(|id| !hits.contains(id)).collect();
+        move_rest_to_owner_zone(state, player, remaining, ZoneLocation::Exile);
+    }
+    true
+}
+
 fn clear_found_bindings(res: &mut Resolution) {
     res.subject.found.clear();
     res.event_object = None;
@@ -429,6 +473,28 @@ pub(super) fn repeat_each_object(
         let steps = build_object_steps(state, res, zone, filter, only_found);
         if steps.is_empty() {
             return None;
+        }
+        // COMPAT(rules_revision 9): each iteration refreshed the battlefield
+        // and applied the replacements for just that object.
+        if state.rules_revision >= 9 && steps.len() > 1 {
+            let originals = steps.iter().rev().filter_map(|step| match step {
+                super::wave3_ops::RepeatStep::ObjectInZone { identity, .. } => Some(*identity),
+                _ => None,
+            });
+            if let [
+                Effect::Destroy {
+                    target: TargetSpec::EventObject,
+                    no_regen,
+                },
+            ] = then
+            {
+                let doomed = originals.map(|r| r.object).collect::<Vec<_>>();
+                sba::destroy_all(state, &doomed, *no_regen);
+                return None;
+            }
+            if super::tokens::copy_iteration(state, res, then, originals) {
+                return None;
+            }
         }
         res.subject
             .repeat_frames

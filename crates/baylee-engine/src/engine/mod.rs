@@ -2894,6 +2894,8 @@ mod for_each_count_tests;
 #[cfg(test)]
 mod graveyard_order_tests;
 #[cfg(test)]
+mod joint_tests;
+#[cfg(test)]
 mod pile_block_tests;
 #[cfg(test)]
 mod remove_from_combat_tests;

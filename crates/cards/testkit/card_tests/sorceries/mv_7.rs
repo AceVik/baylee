@@ -10,6 +10,7 @@ mod bloodsoaked_insight;
 mod cinder_storm;
 mod duneblast;
 mod emeria_s_call;
+mod face_yourself;
 mod flesh;
 mod kamahl_s_sledge;
 mod return_of_the_nightstalkers;

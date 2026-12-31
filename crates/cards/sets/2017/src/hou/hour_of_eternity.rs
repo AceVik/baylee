@@ -11,7 +11,7 @@ card!(
     oracle_id = "6fbaac3b-37ec-4815-a4ea-544c547e90b1",
     scryfall_id = "ca15361f-6bf7-46e7-b83c-308c55fc393f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hour of Eternity",
         mana_cost = mana!("{X}{X}{U}{U}{U}"),

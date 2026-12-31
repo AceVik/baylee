@@ -4,6 +4,34 @@ use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::generated::index;
 
+#[test]
+fn vesuva_cannot_copy_the_other_players_new_land() {
+    use baylee_core::preset::RULES_REVISION;
+    for revision in [8, RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[index::SWAMP],
+            &[],
+            &[index::CLEAR_THE_LAND, index::ISLAND],
+            &[index::VESUVA],
+        );
+        let swamp = lk::obj(&e, lk::P0, index::SWAMP);
+        let island = lk::put_on_top(&mut e, lk::P0, index::ISLAND);
+        let vesuva = lk::put_on_top(&mut e, lk::P1, index::VESUVA);
+        lk::float(&mut e, lk::P0, &[(ManaColor::Green, 3)]);
+        lk::cast_until_asked(&mut e, lk::P0, index::CLEAR_THE_LAND);
+        let Pending::ChooseTargets { options, .. } = e.pending() else {
+            panic!("expected a land choice, got {:?}", e.pending())
+        };
+        assert!(options.contains(&swamp));
+        assert_eq!(options.contains(&island), revision < 9);
+        lk::aim(&mut e, &[swamp], &[]);
+        lk::settle(&mut e);
+        assert!(lk::tapped(&e, vesuva));
+    }
+}
+
 /// "Each player reveals the top five cards of their library, puts all land
 /// cards revealed this way onto the battlefield tapped, and exiles the rest."
 #[test]

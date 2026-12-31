@@ -42,7 +42,13 @@ card!(
                 Filter::ControlledByYou
             ]),
             Modifier::ModifyPT(1, 0),
-            condition = Some(Condition::AttackedWithAtLeast(3))
+            condition = Some(Condition::AmountAtLeast(
+                Amount::CreaturesAttackedThisTurn {
+                    filter: &Filter::HasSubtype(subtypes::creature::MERFOLK),
+                    controller: PlayerRel::You
+                },
+                3
+            ))
         ),
     ],
 );

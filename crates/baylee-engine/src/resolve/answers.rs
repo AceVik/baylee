@@ -1985,11 +1985,12 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
         let Some(AwaitingOp::JointPayment(payments)) = res.awaiting.take() else {
             unreachable!()
         };
+        // A decline can close the same joint instruction as a card pick.
+        let since = state.journal.last_seq();
         let flow = if let Some(pending) = payments.mode(state, res, index) {
-            Flow::Wait(pending)
+            next_choice(state, res, since, pending)
         } else {
-            res.pc += 1;
-            run(state, res)
+            finish_choice(state, res, since)
         };
         subjects::flush(state, res);
         return flow;

@@ -4,7 +4,7 @@
 
 use super::{CardScript, is_creature_type, printed, printed_with_the_noun};
 
-fn plural(noun: &str) -> String {
+pub(in crate::scriptgen) fn plural(noun: &str) -> String {
     match noun {
         "elf" => "elves".into(),
         "wolf" => "wolves".into(),
@@ -14,7 +14,7 @@ fn plural(noun: &str) -> String {
         "ally" => "allies".into(),
         "hero" => "heroes".into(),
         "octopus" => "octopuses".into(),
-        "sheep" | "fish" | "samurai" | "ninja" => noun.into(),
+        "sheep" | "fish" | "samurai" | "ninja" | "merfolk" => noun.into(),
         _ => format!("{noun}s"),
     }
 }

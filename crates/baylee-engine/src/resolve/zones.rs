@@ -371,7 +371,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 }
                 _ => unreachable!("the return-all family"),
             };
-            let all: Vec<ObjectId> = state
+            let mut all: Vec<ObjectId> = state
                 .battlefield_seen()
                 .filter(|id| {
                     state.object(*id).is_some_and(|o| {
@@ -383,6 +383,23 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                     })
                 })
                 .collect();
+            // COMPAT(rules_revision 9): the Auras went first, even before
+            // the creature's owner could make a commander choice (CR 903.9b).
+            let with_target = state.rules_revision >= 9
+                && matches!(op, Effect::ReturnAllToHand { .. })
+                && matches!(
+                    res.effects.get(res.pc + 1),
+                    Some(Effect::ReturnToHand {
+                        target: TargetSpec::Object(_)
+                    })
+                );
+            if with_target {
+                for &id in &res.targets {
+                    if !all.contains(&id) {
+                        all.push(id);
+                    }
+                }
+            }
             let moves: Vec<(ObjectId, ZoneLocation)> = all
                 .iter()
                 .map(|&id| {
@@ -399,6 +416,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             // and a mutation added before it would break this silently.
             if let Some(pending) = ask_commander_replace(state, res, &moves) {
                 return Some(pending);
+            }
+            if with_target {
+                res.pc += 1;
             }
             for (id, to) in moves {
                 if let Some(obj) = state.object_mut(id) {
@@ -510,7 +530,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 .filter(|o| o.zone == crate::zone::Zone::Battlefield)
                 .map(|o| o.characteristics().name)
                 .filter(|n| *n != crate::state::NAMELESS)?;
-            let others: Vec<ObjectId> = state
+            let mut others: Vec<ObjectId> = state
                 .battlefield_seen()
                 .filter(|&id| {
                     id != named
@@ -519,6 +539,14 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                         })
                 })
                 .collect();
+            // COMPAT(rules_revision 9): the named target was destroyed
+            // separately, after the replacements of its namesakes expired.
+            if state.rules_revision >= 9
+                && res.effects.get(res.pc + 1) == Some(&Effect::destroy(target))
+            {
+                others.push(named);
+                res.pc += 1;
+            }
             // COMPAT(rules_revision 6): below it they went one by one.
             if state.rules_revision >= 6 {
                 sba::destroy_all(state, &others, false);

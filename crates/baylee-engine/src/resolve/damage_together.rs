@@ -29,6 +29,13 @@ pub fn program(state: &GameState, effects: &'static [Effect]) -> Vec<Effect> {
     if state.rules_revision < 6 {
         return flatten(effects);
     }
+    // COMPAT(rules_revision 9): these other sentences were each several
+    // events. Inspect a single printed list before modes are concatenated.
+    if state.rules_revision >= 9
+        && let Some(program) = super::one_event::program(effects)
+    {
+        return program;
+    }
     let mut out = Vec::with_capacity(effects.len());
     fold(effects, &mut out);
     out

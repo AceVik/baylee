@@ -116,6 +116,7 @@ mod staff_of_domination;
 mod staff_of_the_ages;
 mod standing_stones;
 mod starting_column;
+mod sword_of_sinew_and_steel;
 mod tangle_wire;
 mod the_black_arrow;
 mod the_everflowing_well;

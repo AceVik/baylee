@@ -11,7 +11,7 @@ card!(
     oracle_id = "54b1a496-1f8e-4581-8260-bad57b25c6e3",
     scryfall_id = "8854cc80-6201-4066-80c8-97c0fdc9baa8",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Loyal Sentry",
         mana_cost = mana!("{W}"),

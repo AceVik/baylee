@@ -14,7 +14,7 @@ card!(
     oracle_id = "6eaa343d-0097-4f05-80ab-deb016d4e15e",
     scryfall_id = "782e5600-ac63-4f90-acbe-49c04d2840ee",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shreds of Sanity",
         mana_cost = mana!("{2}{R}"),

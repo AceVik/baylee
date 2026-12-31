@@ -11,7 +11,7 @@ card!(
     oracle_id = "2313eef6-5414-462c-bf2f-f3283786735f",
     scryfall_id = "7fc30e31-4796-4e98-992c-a56cd51ad3c9",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Void Stalker",
         mana_cost = mana!("{1}{U}"),
@@ -22,13 +22,7 @@ card!(
     ),],
     abilities = &[activated!(
         cost!("{2}{U}", TapSelf),
-        &[
-            Effect::PutSourceOnTopOfLibrary,
-            Effect::ShuffleLibrary {
-                who: PlayerRel::OwnerOfSource
-            },
-            Effect::ShuffleTargetsIntoOwnersLibraries
-        ],
+        &[Effect::ShuffleSourceAndTargetsIntoOwnersLibraries],
         target = Some(TargetSpec::Object(&Filter::CREATURE))
     ),],
 );

@@ -75,15 +75,34 @@ impl Tx<'_> {
     /// "[Three] or more creatures attacked this turn" counts everybody's, "you
     /// attacked with [three] or more creatures this turn" only yours. The
     /// scripts count the same for both.
-    pub(super) fn lane_faults_attackers(&self, least: impl std::fmt::Display) -> String {
+    pub(super) fn lane_faults_attackers(&self, least: impl std::fmt::Display) -> Option<String> {
         if self.zones_prints(&["creatures attacked this turn"]) {
-            format!(
+            return Some(format!(
                 "Condition::AmountAtLeast(Amount::CreaturesAttackedThisTurn {{ \
                  filter: &Filter::Any, controller: PlayerRel::EachPlayer }}, {least})"
-            )
-        } else {
-            format!("Condition::AttackedWithAtLeast({least})")
+            ));
         }
+        // The script counts all attackers even when the printing names a
+        // subtype. Never broaden a noun we cannot read to “creatures”.
+        let oracle = self.oracle.to_ascii_lowercase();
+        if let Some((_, attack)) = oracle.split_once("you attacked with ")
+            && let Some((_, subject)) = attack.split_once(" or more ")
+            && let Some((noun, _)) = subject.split_once(" this turn")
+            && noun != "creatures"
+        {
+            let name =
+                self.cats.creature.iter().find(|name| {
+                    super::printed_creature::plural(&name.to_ascii_lowercase()) == noun
+                })?;
+            let subtype = self
+                .cats
+                .const_path_of(baylee_core::types::SubtypeKind::Creature, name)?;
+            return Some(format!(
+                "Condition::AmountAtLeast(Amount::CreaturesAttackedThisTurn {{ \
+                 filter: &Filter::HasSubtype({subtype}), controller: PlayerRel::You }}, {least})"
+            ));
+        }
+        Some(format!("Condition::AttackedWithAtLeast({least})"))
     }
 
     /// "Its controller creates a [token]": the turn's own player, who had it

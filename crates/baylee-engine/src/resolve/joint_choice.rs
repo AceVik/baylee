@@ -25,11 +25,11 @@ pub struct Selection {
     after: After,
 }
 
-#[derive(Clone, Copy, Debug, Hash)]
+#[derive(Clone, Debug, Hash)]
 enum After {
     Unpaid(&'static [Effect]),
     Paid(&'static [Effect]),
-    Sacrifice,
+    Sacrifice(Vec<(PlayerId, DamageSourceRef)>),
     CompareTypes(u16),
 }
 
@@ -118,7 +118,12 @@ impl Selection {
                         who: PlayerRel::EventPlayer,
                         filter: sacrifice,
                     },
-            } => (*sacrifice, ChosenAction::Discard, true, After::Sacrifice),
+            } => (
+                *sacrifice,
+                ChosenAction::Discard,
+                true,
+                After::Sacrifice(Vec::new()),
+            ),
             Effect::PlayerMayPayCostOr {
                 player: PlayerRel::EventPlayer,
                 cost: CostPart::Sacrifice(filter),
@@ -249,7 +254,7 @@ impl Selection {
                     total: None,
                 });
             }
-            self.at += 1;
+            self.next_player(false);
         }
         if self.action == ChosenAction::ChangeControl {
             let changes: Vec<_> = self
@@ -278,11 +283,32 @@ impl Selection {
             {
                 return Some(question);
             }
-            self.discard(state, res, &cards)
+            let paid = self.discard(state, res, &cards);
+            if let After::Sacrifice(held) = &self.after {
+                chosen::sacrifice_held(state, res, held, res.controller);
+                return None;
+            }
+            paid
         } else {
             chosen::sacrifice_held(state, res, &self.chosen, res.controller)
         };
         self.finish(state, res, &paid)
+    }
+
+    // “Sacrifice unless you discard” gives each player one decision.
+    // A decline (or an empty hand) still needs that player's sacrifice
+    // before the next player chooses. Both moves wait for the last answer.
+    fn next_player(&mut self, picked: bool) {
+        if matches!(self.after, After::Sacrifice(_)) {
+            if self.action == ChosenAction::Discard && !picked {
+                self.action = ChosenAction::Sacrifice;
+                self.optional = false;
+                return;
+            }
+            self.action = ChosenAction::Discard;
+            self.optional = true;
+        }
+        self.at += 1;
     }
 
     fn finish(
@@ -302,14 +328,6 @@ impl Selection {
         });
         if self.players.is_empty() {
             return None;
-        }
-        if matches!(self.after, After::Sacrifice) {
-            self.action = ChosenAction::Sacrifice;
-            self.optional = false;
-            self.chosen.clear();
-            self.at = 0;
-            self.after = After::Unpaid(&[]);
-            return self.advance(state, res);
         }
         let (After::Paid(effects) | After::Unpaid(effects)) = self.after else {
             return None;
@@ -371,19 +389,28 @@ impl Selection {
             return self.advance(state, res);
         };
         let options = self.options(state, res, player);
-        if let Some(&id) = answer.first().filter(|id| options.contains(id)) {
+        let pick = answer.first().filter(|id| options.contains(id));
+        if let Some(&id) = pick {
             if let Some(identity) = state.source_identity(id) {
-                self.chosen.push((player, identity));
+                if self.action == ChosenAction::Sacrifice
+                    && let After::Sacrifice(held) = &mut self.after
+                {
+                    held.push((player, identity));
+                } else {
+                    self.chosen.push((player, identity));
+                }
             }
             state.journal.record(GameEvent::CardsChosen {
                 player,
                 cards: vec![id],
                 action: self.action,
             });
-        } else if !self.optional && !options.is_empty() && !answer.is_empty() {
+        } else if !self.optional && !options.is_empty() {
+            // A concession may empty the offer and return another legal
+            // permanent to the chooser at the same time (CR 800.4a).
             return self.advance(state, res);
         }
-        self.at += 1;
+        self.next_player(pick.is_some());
         self.advance(state, res)
     }
 
@@ -443,7 +470,9 @@ impl Selection {
     }
 
     pub(super) fn battlefield_picks(&self) -> &[(PlayerId, DamageSourceRef)] {
-        if self.action == ChosenAction::Discard {
+        if let After::Sacrifice(held) = &self.after {
+            held
+        } else if self.action == ChosenAction::Discard {
             &[]
         } else {
             &self.chosen
@@ -451,17 +480,24 @@ impl Selection {
     }
 
     pub(super) fn held_choices(&self, state: &GameState) -> Vec<super::HeldChoice> {
-        if self.action != ChosenAction::Discard {
+        let mut held = if let After::Sacrifice(held) = &self.after {
+            chosen::held_choices(state, held, ChosenAction::Sacrifice)
+        } else if self.action != ChosenAction::Discard {
             return chosen::held_choices(state, &self.chosen, self.action);
-        }
-        self.chosen
-            .iter()
-            .filter(|&&(p, r)| Self::in_hand(state, p, r))
-            .map(|&(player, _)| super::HeldChoice {
-                player,
-                object: None,
-                action: ChosenAction::Discard,
-            })
-            .collect()
+        } else {
+            Vec::new()
+        };
+        held.extend(
+            self.chosen
+                .iter()
+                .filter(|&&(p, r)| Self::in_hand(state, p, r))
+                .map(|&(player, _)| super::HeldChoice {
+                    player,
+                    object: None,
+                    action: ChosenAction::Discard,
+                }),
+        );
+        held.sort_by_key(|pick| state.apnap_distance(pick.player));
+        held
     }
 }

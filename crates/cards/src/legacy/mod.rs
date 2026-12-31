@@ -774,6 +774,7 @@ mod r8_vault_87_forced_evolution;
 mod r8_vessel_of_nascency;
 mod r8_veteran_survivor;
 mod r8_vihaan_goldwaker;
+mod r8_void_stalker;
 mod r8_walking_desecration;
 mod r8_watchdog;
 mod r8_weight_of_conscience;
@@ -4431,6 +4432,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::VISAGE_OF_BOLAS,
         fixed_in: 6,
         old: &r5_visage_of_bolas::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::VOID_STALKER,
+        fixed_in: 9,
+        old: &r8_void_stalker::CARD,
     },
     Row {
         card: baylee_core::generated::index::VOLATILE_FAULT,
