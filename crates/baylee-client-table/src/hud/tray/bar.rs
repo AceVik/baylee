@@ -1,5 +1,5 @@
-//! The bar a question leaves while it is put aside (`docs/client.md` §"While
-//! a question waits").
+//! The bar a question leaves while it is put aside (`docs/client/zones.md`
+//! §"While a question waits").
 //!
 //! It stands at one fixed place over everything of the table's and says what
 //! the game waits for: the question, the card that asks it, how much of the

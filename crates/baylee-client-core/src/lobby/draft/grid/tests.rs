@@ -11,8 +11,8 @@ fn grid(count: usize, width: f32, height: f32, gap: f32) -> (usize, usize, f32, 
     }
 }
 
-/// The design's table (`docs/client-lobby.md` §"Booster draft"), within its
-/// four pixels.
+/// The design's table (`docs/client-lobby/play.md` §"Booster draft"),
+/// within its four pixels.
 #[test]
 fn a_pack_has_the_sizes_of_the_design() {
     for (area, count, columns, rows, width, height) in [

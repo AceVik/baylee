@@ -1,6 +1,6 @@
 //! Restarting into an update and coming back to exactly where the player
-//! was (beta.6, the owner, 09.10.2026; `docs/client.md` §"Restarting into an
-//! update").
+//! was (beta.6, the owner, 09.10.2026; `docs/client/restart.md` §"Restarting
+//! into an update").
 //!
 //! Two halves cross the restart, and only one of them touches the disk:
 //!

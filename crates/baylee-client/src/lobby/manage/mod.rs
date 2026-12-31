@@ -1,4 +1,4 @@
-//! A gateway administrator's page (`docs/client-lobby.md`
+//! A gateway administrator's page (`docs/client-lobby/admin.md`
 //! §"Administration"): who is here, which games run and what they use, asked
 //! of the gateway one is connected to. The header's gateway opens it for the
 //! people Baylee Central calls this gateway's administrators, and only the

@@ -193,8 +193,8 @@ impl LobbyState {
     /// to the device's own gateways (`central::leave`).
     pub(in crate::lobby) fn leave_gateway(&mut self) {
         // A served page reaches its own gateway and no other
-        // (`docs/client.md` §"Serving it at /play/"): there is no list to go
-        // back to.
+        // (`docs/client/browser.md` §"Serving it at /play/"): there is no
+        // list to go back to.
         #[cfg(target_arch = "wasm32")]
         if self.web.page {
             return;

@@ -1,4 +1,4 @@
-//! What a gateway administrator's page shows (`docs/client-lobby.md`
+//! What a gateway administrator's page shows (`docs/client-lobby/admin.md`
 //! §"Administration"): the gateway's answers as they are read
 //! ([`answers`]), an hour of its measurements ([`history`]), and the rows a
 //! table is made of, searched and sorted ([`rows`]).

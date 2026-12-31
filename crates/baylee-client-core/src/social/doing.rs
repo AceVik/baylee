@@ -1,5 +1,5 @@
 //! What the client says it is doing, for Baylee Central's friends
-//! (`docs/client.md` §"The contact status").
+//! (`docs/client/contacts.md` §"The contact status").
 //!
 //! Two things can be said: sitting in a game that is running, and sitting at
 //! a table whose game has not begun. Watching a game, a replay, the deck
@@ -30,13 +30,13 @@ pub fn doing(screen: &Screen, finished: bool, waiting: bool) -> Option<Activity>
 }
 
 /// The table this client may tell Baylee Central its player sits at
-/// (`docs/client.md` §"The contact status"): the game it plays, or the table
-/// it waits at, as the lobby `lobby` lists it at the gateway `gateway` (the
-/// session's address). `None` wherever there is nothing it may name: no
-/// activity ([`doing`]), a game in this process against the house AI, a game
-/// the listing does not hold (so whether it has a password is not known), a
-/// table with a password, or one it cannot name within Central's bounds
-/// ([`Table::valid`]).
+/// (`docs/client/contacts.md` §"The contact status"): the game it plays, or
+/// the table it waits at, as the lobby `lobby` lists it at the gateway
+/// `gateway` (the session's address). `None` wherever there is nothing it
+/// may name: no activity ([`doing`]), a game in this process against the
+/// house AI, a game the listing does not hold (so whether it has a password
+/// is not known), a table with a password, or one it cannot name within
+/// Central's bounds ([`Table::valid`]).
 ///
 /// Whether the player shares its table at all is the gateway's setting
 /// (`share_table`), which the caller checks before it sends this anywhere.

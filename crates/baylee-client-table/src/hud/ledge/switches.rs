@@ -11,7 +11,7 @@
 //! (`prefs::AutoRules::skip_opponent_turns` and `pass_stack`), the same two
 //! the settings list under *Automation* and the keymap has a row for, so a
 //! press here and one there are one write. What they pass and what they never
-//! answer is `automation::auto_answer`'s, and `docs/keyboard-map.md`
+//! answer is `automation::auto_answer`'s, and `docs/keyboard-map/turn.md`
 //! §Automation says why that is safe to leave on.
 //!
 //! A mouse is answered on the **press**, and the press is read before the

@@ -933,13 +933,13 @@ pub struct AutoRules {
     pub skip_empty_blocks: bool,
     /// Pass priority whenever anything is on the stack, on any turn.
     ///
-    /// The shelf's second switch (owner, 15.12.2026; `docs/keyboard-map.md`
-    /// §Automation): a window with a spell or an ability on the stack is
-    /// passed, whoever's it is, so the seat is asked only where it has to
-    /// decide something. Priority only, like every rule here: a target, a
-    /// mode, a "may", a block or a discard is still asked. Last, so a client
-    /// from before it reads the blob as it always did (`#[serde(default)]`)
-    /// and, saving, drops it, as with a hard stop.
+    /// The shelf's second switch (owner, 15.12.2026;
+    /// `docs/keyboard-map/turn.md` §Automation): a window with a spell or an
+    /// ability on the stack is passed, whoever's it is, so the seat is asked
+    /// only where it has to decide something. Priority only, like every rule
+    /// here: a target, a mode, a "may", a block or a discard is still asked.
+    /// Last, so a client from before it reads the blob as it always did
+    /// (`#[serde(default)]`) and, saving, drops it, as with a hard stop.
     pub pass_stack: bool,
 }
 

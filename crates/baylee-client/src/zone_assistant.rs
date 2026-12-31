@@ -1,5 +1,5 @@
 //! The zone dialog's asks, carried on the account's worker
-//! (`docs/client.md` §"The zone dialog").
+//! (`docs/client/zones.md` §"The zone dialog").
 //!
 //! The dialog lives in the table's crate and knows no account
 //! ([`crate::zonehelp`]). This tells it what Central offers, sends what it

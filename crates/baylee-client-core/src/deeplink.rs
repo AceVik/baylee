@@ -1,5 +1,5 @@
 //! What a `baylee:` link may ask of the client, read strictly
-//! (`docs/client.md` §"Links from the website").
+//! (`docs/client/links.md` §"Links from the website").
 //!
 //! A link is the website's, or any page's: whoever wrote it, the client
 //! reads it as a stranger's words. So a link carries no text for the client
@@ -32,11 +32,11 @@
 //! secrets when dropped and never prints them.
 //!
 //! The invite link carries the other secret: the single-use code of a
-//! friend invite (`docs/client.md` §"Taking up an invite from a link"),
-//! exactly 22 characters of canonical URL-safe base64 as Central writes it
-//! (`central_api::social::valid_friend_invite_code`), read as written and
-//! never percent-decoded. [`InviteLink`] wipes it when dropped and never
-//! prints it.
+//! friend invite (`docs/client/links.md` §"Taking up an invite from a
+//! link"), exactly 22 characters of canonical URL-safe base64 as Central
+//! writes it (`central_api::social::valid_friend_invite_code`), read as
+//! written and never percent-decoded. [`InviteLink`] wipes it when dropped
+//! and never prints it.
 
 use std::collections::VecDeque;
 use std::time::Duration;

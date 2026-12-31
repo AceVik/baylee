@@ -1,4 +1,4 @@
-//! Watching a game again (`docs/client.md` §"Replays";
+//! Watching a game again (`docs/client/replay.md` §"Replays";
 //! `.claude/b8/REPLAY-DESIGN.md` §7).
 //!
 //! A replay is a spectator's table driven by a tape instead of a socket:

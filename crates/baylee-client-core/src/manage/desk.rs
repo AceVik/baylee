@@ -1,4 +1,4 @@
-//! The administration's page without its pixels (`docs/client-lobby.md`
+//! The administration's page without its pixels (`docs/client-lobby/admin.md`
 //! §"Administration"): which section is in front, what of the answers it
 //! shows and in which words, what a press does to it, and the question before
 //! an order.

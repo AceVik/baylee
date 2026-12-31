@@ -226,8 +226,8 @@ pub struct Social {
     contacts: Contacts,
     convs: Vec<Conversation>,
     link: Link,
-    /// How the player chose to be shown to friends (`docs/client.md`
-    /// §"The contact status").
+    /// How the player chose to be shown to friends
+    /// (`docs/client/contacts.md` §"The contact status").
     choice: Choice,
     /// Do not disturb, on this device only: friends are shown nothing of it.
     quiet: bool,

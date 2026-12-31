@@ -1,8 +1,8 @@
-//! Friend invites at Baylee Central (`docs/client.md` §"Inviting friends"):
-//! a single-use link the account hands to someone, who becomes its friend by
-//! opening it. Central keeps only a digest of each code, so the code comes
-//! back once, when the invite is made ([`CreatedInvite`]), and never in the
-//! list.
+//! Friend invites at Baylee Central (`docs/client/contacts.md` §"Inviting
+//! friends"): a single-use link the account hands to someone, who becomes
+//! its friend by opening it. Central keeps only a digest of each code, so
+//! the code comes back once, when the invite is made ([`CreatedInvite`]),
+//! and never in the list.
 //!
 //! Every answer is checked before the client draws it: Central lists at most
 //! 100 invites, each text within Central's own bounds, and a code is a

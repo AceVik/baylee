@@ -465,8 +465,8 @@ fn press_of(app: &mut App, wanted: &DrawerPress) -> Entity {
 }
 
 /// The status is chosen from a menu of three, and do not disturb is a switch
-/// beside them that is no fourth choice (`docs/client.md` §"The contact
-/// status").
+/// beside them that is no fourth choice (`docs/client/contacts.md` §"The
+/// contact status").
 #[test]
 fn the_status_menu_offers_three_choices_and_a_switch_of_this_devices() {
     use baylee_client_core::social::presence::Choice;

@@ -1,11 +1,11 @@
 //! Runs of equal triggers and what the client remembers
-//! (`docs/client.md` §"Answering a run of equal triggers" and §"What the
-//! client remembers"), at the real table: two Tuktuk Scrappers ("you may
-//! destroy target artifact …") and a Hagra Diabolist ("you may have target
-//! player lose life …") watch two Allies enter at once, so each of the three
-//! asks twice. What the player presses is counted: every trigger took two
-//! presses before (13 here), now the six take seven, and two once an answer
-//! is remembered.
+//! (`docs/client/triggers.md` §"Answering a run of equal triggers" and
+//! §"What the client remembers"), at the real table: two Tuktuk Scrappers
+//! ("you may destroy target artifact …") and a Hagra Diabolist ("you may
+//! have target player lose life …") watch two Allies enter at once, so each
+//! of the three asks twice. What the player presses is counted: every
+//! trigger took two presses before (13 here), now the six take seven, and
+//! two once an answer is remembered.
 
 use std::time::Duration;
 

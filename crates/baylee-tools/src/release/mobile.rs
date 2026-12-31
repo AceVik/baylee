@@ -6,9 +6,9 @@
 //! started at the tag, takes it from there, signs it with the Android key,
 //! checks the result against the build's record and the tag's commit here
 //! ([`stage`]), signs it like an archive and adds it to that release
-//! (`docs/mobile.md` §"The Android package of a release"). A package signed by
-//! the owner's hand goes the same way ([`handoff::upload`]) and is not signed
-//! again. iOS has no part in it.
+//! (`docs/mobile/package.md` §"The Android package of a release"). A package
+//! signed by the owner's hand goes the same way ([`handoff::upload`]) and is
+//! not signed again. iOS has no part in it.
 
 use super::artifacts::{checksum, digest};
 use anyhow::{Context, Result, ensure};

@@ -1,6 +1,6 @@
-//! The player's account page (`docs/client.md` §"The account page"): what it
-//! reads from Baylee Central, the picture being cut, and what its controls
-//! do. The page itself is drawn by `settingsui::account`.
+//! The player's account page (`docs/client/settings.md` §"The account
+//! page"): what it reads from Baylee Central, the picture being cut, and
+//! what its controls do. The page itself is drawn by `settingsui::account`.
 //!
 //! Only a native build signs in at Central. A page in the browser has no
 //! session there, so its account page opens the website for all of it, as

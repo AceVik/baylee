@@ -165,9 +165,9 @@ GatewaySaved = Saved { $url }.
 # Arguments: url
 GatewayNotFound = No Baylee gateway answered at { $url }. Check the address, or try again once it is up.
 
-# A `baylee:` link proposes a gateway (`docs/client.md` §"Links from the
-# website"): the question over the lobby. `$url` is the address in full, as
-# it would be saved.
+# A `baylee:` link proposes a gateway (`docs/client/links.md` §"Links from
+# the website"): the question over the lobby. `$url` is the address in
+# full, as it would be saved.
 # Arguments: url
 LinkGatewayQuestion = Add { $url } to your gateways?
 
@@ -198,9 +198,9 @@ LinkGatewayKnown = { $url } is already in your gateways.
 # A link proposed a gateway, and the account's list is full.
 LinkGatewayListFull = Your account holds as many gateways as it can. Remove one before you add another.
 
-# A `baylee://pair` link (`docs/client.md` §"Signing in from the website"):
-# the panel's title while Baylee asks Baylee Central, and after the
-# player's yes.
+# A `baylee://pair` link (`docs/client/links.md` §"Signing in from the
+# website"): the panel's title while Baylee asks Baylee Central, and after
+# the player's yes.
 PairTitle = Signing in from baylee.app
 
 # Under that title, while the link's sign-in is claimed at Baylee Central.

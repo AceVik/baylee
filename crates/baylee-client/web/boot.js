@@ -3,7 +3,7 @@
 // with the hashed names of the wasm-bindgen module and the wasm on it. It is a
 // file and not trunk's inline loader so that the page carries no inline
 // script at all, and `scripts/server/play.caddy`'s Content-Security-Policy can
-// say `script-src 'self'` (docs/client.md §"Serving it at /play/").
+// say `script-src 'self'` (docs/client/browser.md §"Serving it at /play/").
 import { speakPlainWgsl } from "./wgsl.js";
 
 speakPlainWgsl();

@@ -2,7 +2,7 @@
 //! without a release: `POST /shell {"update":{…}}` feeds the face the
 //! [`Report`]s the updater's thread would send, and `receive` takes them by
 //! the thread's own path, so what the harness photographs is what a player
-//! sees (`docs/client.md` §"Updating").
+//! sees (`docs/client/update.md` §"Updating").
 //!
 //! - `{"stage":"offered","version":"0.1.0-beta.9","size":150000000,"notes":"…"}`:
 //!   release details & notes for the card's "What's new" and "Details" folds

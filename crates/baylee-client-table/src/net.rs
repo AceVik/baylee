@@ -217,13 +217,14 @@ pub fn request_ticket(gateway: &str, bearer: &str, socket: TicketSocket) -> Pend
 }
 
 /// Buys the ticket of each dial of a socket that neither a seat token nor the
-/// session opens (a game followed unseen, `docs/client-lobby.md`
+/// session opens (a game followed unseen, `docs/client-lobby/admin.md`
 /// §"Administration"). Asked once per dial, on the frame loop, so it answers
 /// later.
 pub type Tickets = Arc<dyn Fn() -> PendingTicket + Send + Sync>;
 
 /// A game an administrator follows without anybody at the table being told
-/// (`docs/client-lobby.md` §"Administration"), while its table stands.
+/// (`docs/client-lobby/admin.md` §"Administration"), while its table
+/// stands.
 pub struct Unseen {
     /// Which game.
     pub game: String,

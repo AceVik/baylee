@@ -844,8 +844,8 @@ pub struct Situation {
 /// `pass_stack` passes any window with something on the stack, on either
 /// side's turn, and outranks the hard stop and the opposing stack that hold
 /// every other pass; together with `skip_opponent_turns` it is the shelf's
-/// pair of switches (`docs/keyboard-map.md` §Automation), and the pair asks
-/// a seat only for its own turn's empty windows, its red steps and its
+/// pair of switches (`docs/keyboard-map/turn.md` §Automation), and the pair
+/// asks a seat only for its own turn's empty windows, its red steps and its
 /// decisions.
 ///
 /// One line that is deliberately *not* here: `skip_opponent_turns` passes

@@ -7,7 +7,8 @@
 //! that a release is coming ([`UpdateRequest::Hint`]), unless the player
 //! switched that off, and downloads, verifies and unpacks a newer release beside the
 //! installation. When the program ends (the `Drop` of its resource), a
-//! staged update replaces it. `docs/client.md` §"Updating" is the whole story.
+//! staged update replaces it. `docs/client/update.md` §"Updating" is the whole
+//! story.
 //!
 //! All of that starts as early as the client can ([`begin`]): before its
 //! window, renderer and lobby are built, so the first check has left long

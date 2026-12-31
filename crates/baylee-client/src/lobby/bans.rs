@@ -1,6 +1,7 @@
-//! The page of ban lists over the lobby (`docs/client.md` §"The ban lists'
-//! page"): the formats, what changed in one and its cards by what is said of
-//! them. `client-core`'s `lobby::bans` says the words; this asks and draws.
+//! The page of ban lists over the lobby (`docs/client/search.md` §"The ban
+//! lists' page"): the formats, what changed in one and its cards by what is
+//! said of them. `client-core`'s `lobby::bans` says the words; this asks and
+//! draws.
 //!
 //! It is opened from the deck check and from a table's choice of list, and
 //! takes their place while it stands: closing it brings them back.

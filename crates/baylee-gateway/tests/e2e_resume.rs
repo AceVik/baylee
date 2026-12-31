@@ -1,10 +1,10 @@
 //! A client restarted into an update comes back to its table (beta.6,
-//! `docs/client.md` §"Restarting into an update"): the old client's socket
-//! closes mid-game, the engine holds the chair, and the new client — which
-//! has the account's session and nothing else, the seat's secret having died
-//! with the old process — asks for its own chair, is handed a fresh ticket
-//! for it, and opens the same game where it was. Nobody else's session gets
-//! that chair, and the old secret opens nothing any more.
+//! `docs/client/restart.md` §"Restarting into an update"): the old client's
+//! socket closes mid-game, the engine holds the chair, and the new client —
+//! which has the account's session and nothing else, the seat's secret
+//! having died with the old process — asks for its own chair, is handed a
+//! fresh ticket for it, and opens the same game where it was. Nobody else's
+//! session gets that chair, and the old secret opens nothing any more.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

@@ -44,7 +44,8 @@ pub use crate::notices::About;
 pub use attachment::{Attachment, Reaction};
 pub use baylee_seal::Entropy;
 /// Baylee Central's status types: what a person chose, what the client is
-/// doing, and how a friend is shown (`docs/client.md` §"The contact status").
+/// doing, and how a friend is shown (`docs/client/contacts.md` §"The contact
+/// status").
 pub use central_api::presence;
 pub use commands::{Command, CommandFault, GroupRef, Target};
 pub use compose::{
@@ -514,7 +515,7 @@ pub enum Intent {
     },
     /// Sit down at the table a friend waits at, through the lobby's own
     /// join: only a table at this client's gateway that has a chair free
-    /// (`docs/client.md` §"The contact status").
+    /// (`docs/client/contacts.md` §"The contact status").
     Join {
         /// Whom.
         tag: String,

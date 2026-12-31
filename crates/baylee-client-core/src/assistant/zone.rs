@@ -1,5 +1,5 @@
 //! What the assistant is told of a list of cards, and what its answer means
-//! there (`docs/client.md` §"The zone dialog").
+//! there (`docs/client/zones.md` §"The zone dialog").
 //!
 //! The ask is built from the seat's own view and nothing else, so it holds
 //! what the player sees and no more. Cards go as the catalogue's own entries,
@@ -245,8 +245,8 @@ impl Table<'_> {
     }
 
     /// What is asked about a choice: the offer, the own hand and the board
-    /// come along. Only where no other person plays (`docs/client.md`
-    /// §"The assistant beside the list").
+    /// come along. Only where no other person plays
+    /// (`docs/client/zones.md` §"The assistant beside the list").
     #[must_use]
     pub fn advise(self, prompt: &str) -> Asked {
         let mut cards = Cards::of(self);

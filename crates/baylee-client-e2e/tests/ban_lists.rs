@@ -1,6 +1,6 @@
 //! The page of ban lists as a player uses it, on made-up answers of a
-//! gateway (`docs/client.md` §"The ban lists' page"). Pictures at a desktop's
-//! window, a small one and a phone's.
+//! gateway (`docs/client/search.md` §"The ban lists' page"). Pictures at a
+//! desktop's window, a small one and a phone's.
 use baylee_client_e2e::prelude::*;
 
 const OPEN: &str = "Shared(Bans(Open))";

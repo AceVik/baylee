@@ -4,8 +4,8 @@
 //! because Central listed it for the signed-in account, and its picture is
 //! fetched through that account. What this device keeps is which gifts it has
 //! already shown to which account, so a gift is shown once per account and
-//! device and never because of something kept here (`docs/client-lobby.md`
-//! §"Personal gifts").
+//! device and never because of something kept here
+//! (`docs/client-lobby/events.md` §"Personal gifts").
 //!
 //! The picture is fetched first and the viewer opens on it, on an idle lobby
 //! screen. A gift whose picture cannot be fetched never opens an empty

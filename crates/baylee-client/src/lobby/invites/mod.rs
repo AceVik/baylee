@@ -1,4 +1,5 @@
-//! Inviting friends (`docs/client.md` §"Inviting friends"; the owner,
+//! Inviting friends (`docs/client/contacts.md` §"Inviting friends"; the
+//! owner,
 //! 26.11.2026: Baylee Central's friend invites in the client): the sheet
 //! the contacts drawer's "Invite a friend…" opens in the lobby, and an
 //! invite a `baylee:` link brings ([`link`]).

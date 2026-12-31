@@ -4,7 +4,7 @@
 //! means one thing in the dialog and another behind it: a key that passes at
 //! the table must not send an answer here by a slip. They are fixed and no
 //! actions of the key map, for a letter is always the search box's
-//! (`docs/keyboard-map.md` §"The zone dialog").
+//! (`docs/keyboard-map/zones.md` §"The zone dialog").
 //!
 //! In front of a question every key is the dialog's. A look round the piles
 //! holds nothing up: once the search box has let the keyboard go, the keys are

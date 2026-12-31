@@ -1,6 +1,6 @@
 //! What the client remembers of a player's answers to their triggers, and
-//! when it may give one of them again (`docs/client.md` §"What the client
-//! remembers").
+//! when it may give one of them again (`docs/client/triggers.md` §"What
+//! the client remembers").
 //!
 //! One store for every kind of answer an ability asks for: yes, no, "don't"
 //! where a target is optional, the target itself, and "pass while it is on

@@ -1,5 +1,5 @@
-//! Dice and coins on the real table (`docs/client.md` §"Dice and coins on the table"):
-//! the roll for who goes first, and what cards throw. No throw may lie on a
+//! Dice and coins on the real table (`docs/client/dice.md` §"Dice and coins on the
+//! table"): the roll for who goes first, and what cards throw. No throw may lie on a
 //! card, cover an answer or hold the game up.
 
 use std::time::Duration;

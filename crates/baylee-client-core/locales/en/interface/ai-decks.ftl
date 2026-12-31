@@ -1,5 +1,5 @@
 # Several decks for an AI's chair, one of them drawn at the start
-# (docs/client-lobby.md §"Several decks for an AI").
+# (docs/client-lobby/teams.md §"Several decks for an AI").
 AiDecksTitle = Choose decks
 AiDecksFixed = One fixed deck
 AiDecksRandom = Random from several
