@@ -13257,39 +13257,49 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   time, and drops phase captions. The tray carries a bubble left of the scroll with the unread
   count outside its corner (rose for a whisper or a mention). The scroll and
   `L` open the panel on Log; `Esc` never closes it.
-  In the lobby the same window docks bottom-left beside the friends drawer.
+  At the table the window fits above the hand and answer controls and
+  beside the stack. On a phone it uses the full height of that space
+  on the left, with the rail across the top. In the lobby the window
+  docks 12 units from the left and bottom edges.
   It starts at 640 × 440. The top right corner resizes it and the device keeps
   the chosen size, clamped to at least 440 × 300 where space allows. It folds
   to its head and closes to the chat pill. On a phone the sheet spans the
-  screen and rises above the keyboard. The head and composer take 48 and 56
-  units on a desktop, 40 and 44 on a phone.
+  screen below the header and rises above the keyboard. The head and
+  composer take 48 and 56 units on a desktop, 40 and 44 on a phone.
 - **The list** (`window/list.rs`, `rows/bubble.rs`). A line stands once
   `Arrivals` has stamped it. Its key keeps its row through a search, delivery
   changes and new arrivals. Messages from one sender in one conversation
   within five minutes share a heading. A day or unread divider breaks the
   group. Incoming messages stand on the left, the player's on the right.
-  Hover brings up the clock, Reply and the line menu. A long press opens
-  the menu and a horizontal swipe starts a reply. Compact chat and the waiting
+  The player's heading has just the time. The delivery mark has its own
+  place from the first frame. Hover or a long press brings up Reply,
+  Copy and the line menu in a space beside the bubble. A horizontal
+  swipe starts a reply. Compact chat and the waiting
   room keep the name on the line. The lock in a private conversation's
   head opens the safety numbers. The New divider is recorded before
   `Intent::Panel` reads the tab. Hiding the window tells the machine
   `Intent::Panel(None)`. After four seconds in sight the divider fades
-  and holds its place. The round arrow counts new lines below the view.
+  and holds its place. The down arrow counts new lines below the view.
   The list follows its foot or keeps the row nearest its middle while
-  somebody reads further back. The measured positions are the ends of
-  180 ms glides. A switch fades between conversations over 90 ms and
-  remembers the scroll position. A portrait replaces its initials over
-  120 ms. Reduced motion goes straight to the end. The window opens
+  somebody reads further back. It starts with the latest 200 lines and
+  brings in another 50 near the top, up to 500. The scroll thumb fades
+  after scrolling or pointing. At the foot, an incoming line rises 8
+  units and fades in over 180 ms while earlier lines glide up. The
+  player's message rises from the composer over 240 ms. A switch fades
+  between conversations over 90 ms and remembers the scroll position.
+  A portrait replaces its initials over 120 ms. Reduced motion goes
+  straight to the end. The window opens
   and closes from its corner on the HUD curve.
 - **A tab of its own for each person** (`ChatView`, `window/rail.rs`).
   The rail is 56 units wide, 52 on a phone. All, Lobby, Table, Team and
   Log stand at the top where available. Groups and people scroll below
   the rule, newest first. While the pointer or keyboard cursor is on a
   conversation, reordering waits for two seconds of rest. Online appears
-  immediately. Offline waits eight seconds. Counts sit on the discs. All
-  shows every line with its sender and conversation and writes to nobody by
-  itself: its box asks for a conversation, and `/w`, `/t`, `/g` send that one
-  line. On every other tab a line goes to that tab's conversation and nowhere
+  immediately. Offline waits eight seconds. Counts sit in gold pills on
+  the discs. All shows every line with its sender and conversation and
+  writes to nobody by itself. Its box asks for a conversation, and
+  `/w`, `/t`, `/g` send that one line. On every other tab a line goes
+  to that tab's conversation and nowhere
   else, and the box names it. Hovering the selected person reveals a cross.
   It closes that tab, as does `Delete` on the keyboard. The history stays
   and the next message brings the tab back. The plus opens person search,
@@ -13373,29 +13383,12 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   encryption notice stands the first time the chat opens on a device, and
   from every lock; Chat & privacy holds the server settings, history length,
   this account's devices and Forget this device.
-- **Light** (owner, 29.10.2026: a more attractive chat input and window,
-  with light shader animations): one small UI material
-  (`chatglass`, which the chat cues and the table's glass panels wear too;
-  `shaders/chat_glass.wesl`, uniforms only) laid as light
-  over the window and the composer's box, never over the middle of what is
-  read. The window wears a rim of light just inside its rounded edge (on
-  the edge itself the 1 px border covered it), brightest along the top, and
-  for 0.9 s after a **chat** line arrives a band climbs its sides from the
-  foot, where new lines appear. It stays in the outer four pixels so the
-  tools keep the same light. A game log line arriving in the table's
-  window moves its row and lights nothing. The
-  composer's box lights its rim and carries a glint round it every 3.2 s
-  while it has the caret; without the caret, a faint rim and nothing that
-  moves. Two
-  materials serve every surface, written only when the caret comes or goes,
-  `reduce_motion` changes or a chat line arrives; the band and the glint
-  move on `globals.time`, so a resting chat writes nothing
-  (`a_resting_chat_writes_no_light`), and `reduce_motion` holds the glint
-  still and draws no band. Its cost is under what a GPU trace tells apart:
-  the lobby with the window open and the glint running drew 2.54 and
-  3.68 ms of fragment work a frame with it and 3.59 and 3.56 ms without
-  (`/hide chat_glass`, two interleaved rounds of Metal System Trace at
-  Retina, 30.10.2026), the rounds differing more than the switch.
+- **Surface.** One fine border surrounds the window. An opaque ground
+  behind the list keeps the table and lobby out of the text. The composer
+  holds the share and send buttons inside its border. That border takes
+  the accent only while the field has the caret. Search and the lists
+  for `@` and `#` use the same colours. The glass material on the cues
+  and table panels stays outside the window.
 - **What counts as unread** (owner, 15.12.2026). The public lobby channel adds
   to no count (header bubble, pill, tab, bell) unless the line mentions this
   player (`Body::mentions_tag`): whispers, team, groups and table chat do.

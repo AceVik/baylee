@@ -22,7 +22,7 @@ impl Run {
     fn paint(&self, c: &mut Commands, id: Entity, fonts: &UiFonts, inks: Inks) {
         let normal = tf(fonts, z(inks.pt));
         let (font, ink) = match self.kind {
-            Kind::Placeholder => (tf_italic(fonts, z(inks.pt)), inks.soft),
+            Kind::Placeholder => (tf(fonts, z(inks.pt)), inks.soft),
             Kind::Caret => (normal, inks.accent),
             Kind::Selected => (normal, Color::WHITE),
             Kind::Normal if self.link.is_some() => (

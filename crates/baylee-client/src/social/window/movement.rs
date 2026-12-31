@@ -25,6 +25,42 @@ pub(super) fn beat(
     }
 }
 
+/// The new bubble rises only eight pixels. Its previous neighbour may
+/// still be gliding through the rest of that space. Reveal the new ink
+/// only as that neighbour clears it. Bevy renews the clip on every layout.
+pub(super) fn reveal(
+    arrivals: Query<(Entity, &ChildOf), With<list::Arrive>>,
+    children: Query<&Children>,
+    bounds: Query<Bounds>,
+    mut clips: Query<&mut bevy::ui::CalculatedClip>,
+) {
+    for (row, parent) in &arrivals {
+        let list = parent.parent();
+        let Ok(rows) = children.get(list) else {
+            continue;
+        };
+        let Some(pair) = rows.windows(2).find(|pair| pair[1] == row) else {
+            continue;
+        };
+        let (Ok((node, at)), Ok((size, here)), Ok((area, centre))) =
+            (bounds.get(pair[0]), bounds.get(row), bounds.get(list))
+        else {
+            continue;
+        };
+        let bottom = at.translation.y + node.size().y * 0.5;
+        if bottom <= here.translation.y - size.size().y * 0.5 {
+            continue;
+        }
+        let mut visible = Rect::from_center_size(Vec2::ZERO, area.size());
+        visible.min.y = (bottom - centre.translation.y).clamp(visible.min.y, visible.max.y);
+        for id in std::iter::once(row).chain(children.iter_descendants(row)) {
+            if let Ok(mut clip) = clips.get_mut(id) {
+                *clip = clip.with_rect(visible, centre);
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Tracks {
     cells: HashMap<Entity, Track>,
@@ -66,14 +102,14 @@ impl Track {
 
 /// Bevy has already propagated `UiTransform` for this frame. Translate the
 /// measured subtree together so the hit regions, clips and ink agree.
-fn translate(c: &mut Commands, e: Entity, dy: f32) {
-    if dy.abs() < 0.001 {
+fn translate(c: &mut Commands, e: Entity, by: Vec2) {
+    if by.length() < 0.001 {
         return;
     }
     c.queue(move |world: &mut World| {
         let mut tree = vec![e];
         let mut i = 0;
-        let delta = UiGlobalTransform::from_xy(0., dy);
+        let delta = UiGlobalTransform::from_xy(by.x, by.y);
         while let Some(&node) = tree.get(i) {
             if let Some(mut at) = world.get_mut::<UiGlobalTransform>(node) {
                 *at = delta * *at;
@@ -103,8 +139,8 @@ pub(super) fn settle(
     mut lists: Query<(Bounds, &Children, &mut ScrollPosition, &mut LogFollow), With<LogList>>,
     bounds: Query<Bounds>,
     cells: Query<(Entity, &rail::Cell)>,
-    mut bars: Query<(Entity, &mut UiTransform), With<rail::Bar>>,
-    arrivals: Query<&UiTransform, (With<list::Arrive>, Without<rail::Bar>)>,
+    mut bars: Query<(Entity, &mut UiTransform, &rail::Bar)>,
+    mut arrivals: Query<(&UiTransform, &mut list::Arrive), Without<rail::Bar>>,
     roots: Query<&frame::Pop>,
 ) {
     let drawn = &windows.lobby;
@@ -125,13 +161,15 @@ pub(super) fn settle(
         && let Ok((area, center)) = bounds.get(rail)
     {
         let scale = area.inverse_scale_factor();
-        let top = center.translation.y - area.size().y * 0.5;
+        let across = bars.iter().any(|(_, _, bar)| bar.0);
+        let axis = if across { Vec2::X } else { Vec2::Y };
+        let top = axis.dot(center.translation - area.size() * 0.5);
         state.cells.retain(|e, _| cells.contains(*e));
         for (e, cell) in &cells {
             let Ok((size, at)) = bounds.get(e) else {
                 continue;
             };
-            let end = at.translation.y - top;
+            let end = axis.dot(at.translation) - top;
             let track = state.cells.entry(e).or_insert_with(|| Track {
                 end,
                 glide: default(),
@@ -144,24 +182,28 @@ pub(super) fn settle(
             } else if moving && !track.glide.moving() {
                 commands.entity(e).remove::<Destination>();
             }
-            translate(&mut commands, e, offset);
+            translate(&mut commands, e, axis * offset);
             if cell.selected
-                && let Some((bar, mut transform)) = bars.iter_mut().next()
+                && let Some((bar, mut transform, _)) = bars.iter_mut().next()
             {
                 let t = state.bar.get_or_insert_with(|| Track {
                     end,
                     glide: default(),
                 });
-                let y =
-                    (end + t.offset(end, dt, still)) * scale - size.size().y * scale * 16. / 52.;
-                let new = Val2::px(0., y);
+                let half = axis.dot(size.size()) * scale * 16. / if across { 48. } else { 52. };
+                let pos = (end + t.offset(end, dt, still)) * scale - half;
+                let new = Val2::px(axis.x * pos, axis.y * pos);
                 if transform.translation != new {
-                    let old = match transform.translation.y {
-                        Val::Px(y) => y,
+                    let old = match if across {
+                        transform.translation.x
+                    } else {
+                        transform.translation.y
+                    } {
+                        Val::Px(value) => value,
                         _ => 0.,
                     };
                     transform.translation = new;
-                    translate(&mut commands, bar, (y - old) / scale);
+                    translate(&mut commands, bar, axis * ((pos - old) / scale));
                 }
             }
         }
@@ -195,9 +237,11 @@ pub(super) fn settle(
     }
     let user = !switched && (state.scroll - scroll.y).abs() > 0.5 && !follow.stuck;
     let current = area.scroll_position.y;
-    let y = |e: Entity| -> Option<f32> {
+    let y = |e: Entity,
+             arrivals: &Query<(&UiTransform, &mut list::Arrive), Without<rail::Bar>>|
+     -> Option<f32> {
         let (_, at) = bounds.get(e).ok()?;
-        let rise = arrivals.get(e).map_or(0., |t| match t.translation.y {
+        let rise = arrivals.get(e).map_or(0., |(t, _)| match t.translation.y {
             Val::Px(y) => y / scale,
             _ => 0.,
         });
@@ -209,7 +253,7 @@ pub(super) fn settle(
         state.saved.get(&ui.view).map_or(current, |s| s.0 / scale)
     } else if !user
         && let Some((id, old)) = state.anchor
-        && let Some(new) = y(id)
+        && let Some(new) = y(id, &arrivals)
     {
         current + new - old
     } else {
@@ -228,7 +272,7 @@ pub(super) fn settle(
     let mut anchor: Option<(Entity, f32)> = None;
     state.rows.retain(|e, _| bounds.contains(*e));
     for e in children.iter() {
-        let Some(y) = y(e) else { continue };
+        let Some(y) = y(e, &arrivals) else { continue };
         let end = y + delta;
         if anchor.is_none_or(|(_, old)| end.abs() < old.abs()) {
             anchor = Some((e, end));
@@ -237,7 +281,7 @@ pub(super) fn settle(
             end,
             glide: default(),
         });
-        let instant = still || user || !follow.stuck || switched;
+        let instant = still || user || switched;
         let moving = track.glide.moving();
         let changed = (end - track.end).abs() > 0.01;
         let offset = track.offset(end, dt, instant);
@@ -246,7 +290,18 @@ pub(super) fn settle(
         } else if moving && !track.glide.moving() {
             commands.entity(e).remove::<Destination>();
         }
-        translate(&mut commands, e, delta + offset);
+        let mut correction = delta + offset;
+        if let Ok((_, mut arrival)) = arrivals.get_mut(e)
+            && arrival.mine
+            && arrival.progress == 0.
+            && let Some(field) = drawn.composer
+            && let Ok((_, at)) = bounds.get(field)
+        {
+            let from = (at.translation.y - center.translation.y - end) * scale;
+            correction += (from - arrival.rise) / scale;
+            arrival.rise = from;
+        }
+        translate(&mut commands, e, Vec2::Y * correction);
     }
     state.anchor = anchor;
     let at = (next, follow.stuck);

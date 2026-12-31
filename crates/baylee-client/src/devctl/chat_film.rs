@@ -22,7 +22,7 @@ pub(super) struct Film {
     curves: BTreeMap<Entity, (f32, f32, f32)>,
     glides: usize,
     faults: Vec<Value>,
-    pending: Option<u32>,
+    pending: Option<(u32, String)>,
     maximum: f32,
     wheel: f32,
     visible: usize,
@@ -64,11 +64,7 @@ impl Film {
                 self.pixels.running = false;
                 return Some(json!({"pending":self.pixels.pending}).to_string());
             }
-            "stop" => {
-                let report = json!({"frames": self.frame, "samples": self.samples, "glides":self.glides, "ink":self.visible,"captures":self.pixels.captures,"changed_pixels":self.pixels.changes,"tooltip_pixels":self.pixels.tooltip, "anchor_px":self.drift, "wheel_px": self.wheel, "max_px": self.maximum, "faults": self.faults});
-                *self = Self::default();
-                return Some(report.to_string());
-            }
+            "stop" => return Some(self.stop()),
             "offline" | "online" => {
                 let status = if event == "online" {
                     Shown::Online
@@ -89,17 +85,42 @@ impl Film {
             }
             "send" => {
                 machine.composer_mut().set_target(Target::Global);
-                machine.composer_mut().typed("Line — noch ein Platz?");
+                if machine.composer().text().is_empty() {
+                    machine.composer_mut().typed("Ich bringe die Würfel mit.");
+                }
                 self.pending = machine
                     .act(Intent::Submit, now, &mut rng)
                     .iter()
                     .find_map(|e| match e {
-                        Effect::Up(Up::Global { req, .. }) => Some(*req),
+                        Effect::Up(Up::Global { req, id, .. }) => Some((*req, id.clone())),
                         _ => None,
                     });
             }
+            "accepted" => {
+                let Some((req, id)) = self.pending.take() else {
+                    return Some(json!({"error":"no pending line"}).to_string());
+                };
+                let _ = machine.on_frame(Down::Sent { req, id, at: now }, now, &mut rng);
+            }
+            "incoming" => {
+                let _ = machine.on_frame(
+                    Down::Global {
+                        id: uuid::Uuid::now_v7().to_string(),
+                        at: now,
+                        from: baylee_protocol::social::Sender {
+                            tag: "1000".into(),
+                            handle: "Juniper#1000".into(),
+                            guest: false,
+                            device: "seed".into(),
+                        },
+                        body: json!({"text":"Der Tisch am Fenster ist frei!"}).to_string(),
+                    },
+                    now,
+                    &mut rng,
+                );
+            }
             "refused" => {
-                let Some(req) = self.pending.take() else {
+                let Some((req, _)) = self.pending.take() else {
                     return Some(json!({"error":"no pending line"}).to_string());
                 };
                 let _ = machine.on_frame(
@@ -118,6 +139,18 @@ impl Film {
         }
         event.clone_into(&mut self.event);
         Some(json!({"ok":true}).to_string())
+    }
+
+    fn stop(&mut self) -> String {
+        let report = json!({
+            "frames": self.frame, "samples": self.samples, "glides": self.glides,
+            "ink": self.visible, "captures": self.pixels.captures,
+            "changed_pixels": self.pixels.changes, "tooltip_pixels": self.pixels.tooltip,
+            "anchor_px": self.drift, "wheel_px": self.wheel, "max_px": self.maximum,
+            "faults": self.faults
+        });
+        *self = Self::default();
+        report.to_string()
     }
 
     fn fault(&mut self, key: &str, reason: &str, distance: f32) {
@@ -155,7 +188,7 @@ impl Pixels {
         // Count that band separately while the pointer presses Search.
         // Compare all of the title strip even during that press.
         let mut strip = Vec::with_capacity(192 * 32 * 4);
-        for line in data.chunks_exact(w * 4).skip(h - 431).take(32) {
+        for line in data.chunks_exact(w * 4).skip(h - 443).take(32) {
             strip.extend_from_slice(&line[78 * 4..206 * 4]);
             strip.extend_from_slice(&line[579 * 4..643 * 4]);
         }
@@ -242,7 +275,7 @@ pub(super) fn record(
     let mut next = BTreeMap::new();
     let mut take = |key: String, (entity, node, at, children): Geometry| {
         let rise = arrivals.get(entity).map_or(0., |a| {
-            10. * (1. - a.0).powi(3) / node.inverse_scale_factor()
+            a.rise * (1. - a.progress).powi(3) / node.inverse_scale_factor()
         });
         let y = at.translation.y
             - if key.starts_with("line:") {

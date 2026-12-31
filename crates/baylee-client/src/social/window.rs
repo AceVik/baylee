@@ -1,6 +1,6 @@
 //! The one chat window (the chat window design §1–§3, §8): at the table in
 //! the log's panel (its frame, size and surface; the log one of its tabs),
-//! in the lobby docked bottom-right on the kit's panel. Inside either frame
+//! in the lobby docked bottom-left on the kit's panel. Inside either frame
 //! the tab row, the bar under it, the list and the composer are the same
 //! code.
 //!
@@ -139,6 +139,7 @@ pub(crate) enum ChatPress {
     FindPerson,
     NewGroup,
     Reply(baylee_client_core::social::LineKey),
+    Copy(baylee_client_core::social::LineKey),
     /// The cross of a person's tab.
     CloseTab(ConvId),
     /// The head's gear: this tab's filters.
@@ -217,10 +218,13 @@ pub(crate) struct LobbyChat;
 #[derive(Component)]
 pub(crate) struct ChatScrollbar;
 
-/// Top or bottom scroll overflow edge indicator on the chat message list.
-#[derive(Component, Clone, Copy)]
-pub(crate) struct ChatScrollEdge {
-    pub(crate) top: bool,
+/// The native drag target stays mounted while its ink fades.
+#[derive(Component)]
+struct Thumb {
+    list: Entity,
+    ink: Color,
+    last: Option<f32>,
+    hold: f32,
 }
 
 /// Marks a node of the chat's own (the panel, the drawer, a sheet): a
@@ -264,6 +268,9 @@ pub(crate) struct Drawn {
     rows: logpanel::virtual_list::VirtualLog,
     page: keyed::List<older::PageKey, older::Painted>,
     chat: keyed::List<list::Key, list::Painted>,
+    /// Grow the mounted history in pages as its top comes into view.
+    history: usize,
+    still: bool,
     /// What we checked for the last chat draw, including lines stamped a frame
     /// after receipt. The box can change without querying the whole archive.
     chat_scan: Option<(u64, u64, usize)>,
@@ -329,11 +336,12 @@ pub(crate) fn install(app: &mut App) {
     stops::install(app);
     app.add_systems(
         PostUpdate,
-        composer::reveal_caret.after(bevy::ui::UiSystems::PostLayout),
+        (composer::reveal_caret, movement::reveal).after(bevy::ui::UiSystems::PostLayout),
     );
     app.add_systems(
         PostUpdate,
-        fade::animate
+        (frame::float_in, fade::animate)
+            .chain()
             .before(bevy::ui::UiSystems::Prepare)
             .run_if(resource_exists::<UiFonts>),
     );
@@ -393,6 +401,7 @@ pub(crate) fn install(app: &mut App) {
                     rail::hover,
                     rows::hover,
                     show_scrollbars_only_on_overflow,
+                    fade_thumb,
                 )
                     .chain(),
                 follow_in_the_lobby
@@ -484,49 +493,63 @@ fn overflows(node: &ComputedNode) -> bool {
     node.content_size().y > node.size().y + 0.5
 }
 
-/// Gives the track its space only when there is somewhere to scroll to, and
-/// shows the top/bottom scroll overflow indicators when more messages lie
-/// above or below the viewport.
-#[allow(clippy::type_complexity)]
+/// The track always reserves its width, even over an empty conversation.
 fn show_scrollbars_only_on_overflow(
-    lists: Query<(&ComputedNode, Option<&ScrollPosition>), With<LogList>>,
-    children_q: Query<&Children>,
-    parents: Query<&ChildOf>,
-    mut tracks: Query<(Entity, &mut Visibility), (With<ChatScrollbar>, Without<ChatScrollEdge>)>,
-    mut edges: Query<(Entity, &ChatScrollEdge, &mut Node), Without<ChatScrollbar>>,
+    lists: Query<&ComputedNode, With<LogList>>,
+    children: Query<&Children>,
+    mut tracks: Query<(&ChildOf, &mut Visibility), With<ChatScrollbar>>,
 ) {
-    let body_list = |entity: Entity| -> Option<(&ComputedNode, Option<&ScrollPosition>)> {
-        let parent = parents.get(entity).ok()?.parent();
-        if let Ok(found) = lists.get(parent) {
-            return Some(found);
-        }
-        let kids = children_q.get(parent).ok()?;
-        kids.iter().find_map(|c| lists.get(c).ok())
-    };
-    for (entity, mut vis) in &mut tracks {
-        let overflow = body_list(entity).is_some_and(|(node, _)| overflows(node));
-        vis.set_if_neq(if overflow {
+    for (parent, mut vis) in &mut tracks {
+        let root = parent.parent();
+        let list = lists.get(root).ok().or_else(|| {
+            children
+                .get(root)
+                .ok()?
+                .iter()
+                .find_map(|e| lists.get(e).ok())
+        });
+        vis.set_if_neq(if list.is_some_and(overflows) {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
     }
-    for (entity, edge, mut node) in &mut edges {
-        let show = body_list(entity).is_some_and(|(list_node, scroll)| {
-            let scroll_y = scroll.map_or(0.0, |s| s.y);
-            let scale = list_node.inverse_scale_factor();
-            let max_scroll = (list_node.content_size().y - list_node.size().y).max(0.0) * scale;
-            if max_scroll <= 1.5 {
-                false
-            } else if edge.top {
-                scroll_y > 1.5
-            } else {
-                scroll_y < max_scroll - 1.5
-            }
+}
+
+fn fade_thumb(
+    time: Res<Time>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    cursors: Query<&RelativeCursorPosition>,
+    scrolls: Query<(&ScrollPosition, &LogFollow)>,
+    mut thumbs: Query<(&ChildOf, &mut Thumb, &mut BackgroundColor)>,
+) {
+    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    for (track, mut thumb, mut bg) in &mut thumbs {
+        let Ok((pos, follow)) = scrolls.get(thumb.list) else {
+            continue;
+        };
+        let over = [thumb.list, track.parent()].iter().any(|e| {
+            cursors
+                .get(*e)
+                .is_ok_and(RelativeCursorPosition::cursor_over)
         });
-        let display = if show { Display::Flex } else { Display::None };
-        if node.display != display {
-            node.display = display;
+        let moved = thumb.last.is_some_and(|old| (old - pos.y).abs() > 0.5) && !follow.stuck;
+        if thumb.last != Some(pos.y) {
+            thumb.last = Some(pos.y);
+        }
+        let hold = if over || moved {
+            0.7
+        } else {
+            (thumb.hold - time.delta_secs()).max(0.)
+        };
+        if (hold - thumb.hold).abs() > f32::EPSILON {
+            thumb.hold = hold;
+            let alpha = if still {
+                f32::from(hold > 0.)
+            } else {
+                (hold / 0.18).min(1.)
+            };
+            bg.set_if_neq(BackgroundColor(thumb.ink.with_alpha(0.58 * alpha)));
         }
     }
 }

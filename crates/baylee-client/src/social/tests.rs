@@ -2044,7 +2044,7 @@ mod pane {
             .world()
             .get::<Arrive>(new)
             .expect("still arriving")
-            .0;
+            .progress;
         assert!(arrive > 0.0 && arrive < 1.0, "arrive is {arrive}");
         let Val::Px(down) = rig
             .app
@@ -2073,6 +2073,42 @@ mod pane {
             "it is not at its place"
         );
         assert_eq!(rig.rows()[..2], before[..], "and the old rows still stand");
+    }
+
+    #[test]
+    fn arrival_ink_and_rise_share_a_clock_at_twenty_frames_a_second() {
+        let mut rig = Rig::new(false);
+        rig.bob_says("first");
+        rig.open(ChatTab::Private);
+        rig.frames(30);
+        rig.app
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                50,
+            )));
+        rig.bob_says("second");
+        rig.frames(1);
+        let row = rig.rows()[1].0;
+        let world = rig.app.world_mut();
+        let ink = world
+            .query::<(Entity, &TextSpan)>()
+            .iter(world)
+            .find_map(|(e, span)| (span.0 == "second").then_some(e))
+            .expect("message");
+        for ms in [0., 50., 100., 150., 200.] {
+            let world = rig.app.world();
+            let transform = world.get::<UiTransform>(row).expect("row");
+            let Val::Px(y) = transform.translation.y else {
+                panic!("logical offset")
+            };
+            let remaining = (1.0_f32 - ms / 180.).max(0.).powi(3);
+            assert!((y - 8. * remaining).abs() < 0.001);
+            let alpha = world.get::<TextColor>(ink).expect("colour").0.alpha();
+            assert!(
+                (alpha - (1. - remaining)).abs() < 0.01,
+                "{alpha} at {ms} ms"
+            );
+            rig.frames(1);
+        }
     }
 
     /// One update from receipt through the command flush with a full chat.
@@ -2129,11 +2165,9 @@ mod pane {
         rig.frames(1);
         let new = rig.rows()[1].0;
         assert!(
-            rig.app.world().get::<Arrive>(new).is_some(),
-            "it was marked"
+            rig.app.world().get::<Arrive>(new).is_none(),
+            "a reduced-motion row never starts to rise"
         );
-        rig.frames(1);
-        assert!(rig.app.world().get::<Arrive>(new).is_none(), "and let go");
         assert_eq!(
             rig.app
                 .world()
@@ -2848,7 +2882,7 @@ mod lane {
         let Val::Px(tall) = rig.app.world().get::<Node>(root).unwrap().height else {
             panic!("an open window has a height");
         };
-        assert_eq!(where_is(&rig, lane).1, Val::Px(tall + 16.0));
+        assert_eq!(where_is(&rig, lane).1, Val::Px(tall + 12.0 + 16.0));
 
         rig.ui().minimised = true;
         rig.frames(3);

@@ -149,3 +149,4 @@ CheckKeysBroken = This computer's chat keys don't work. Sign out and sign in aga
 # Arguments: player
 UnopenedAhead = A message from { $player } can't be shown yet: it is dated in the future. Check this computer's clock.
 StartConversation = Start a conversation
+NewMessagesBelow = New messages

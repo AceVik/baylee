@@ -85,12 +85,12 @@ const CROSS: f32 = 18.0;
 pub(super) fn channel(tab: ChatTab, inks: &Inks) -> (char, Color) {
     match tab {
         ChatTab::Global => (glyph::CHAT, rows::GLOBAL_INK),
-        ChatTab::Table => (glyph::CHAIR, inks.accent),
+        ChatTab::Table => (glyph::CHAIR, inks.ink),
         ChatTab::Team => (glyph::SHIELD, rows::TEAM_INK),
         ChatTab::Private => (glyph::ENVELOPE, rows::WHISPER_INK),
         ChatTab::Group => (glyph::FRIENDS, rows::GROUP_INK),
-        ChatTab::Log => (glyph::LOG, inks.accent),
-        ChatTab::All => (glyph::BARS, inks.accent),
+        ChatTab::Log => (glyph::LOG, inks.soft),
+        ChatTab::All => (glyph::BARS, inks.soft),
     }
 }
 
@@ -188,25 +188,20 @@ pub(crate) const COUNT_PILL: f32 = 18.0;
 /// The dark rim around a count's pill.
 const COUNT_RIM: Color = Color::srgba(0.05, 0.035, 0.022, 0.92);
 
-/// An unread count's pill: `CANDLE` ground, rose for a whisper or a
-/// mention, `99+` at most (§3.2).
+/// An unread count's pill, `99+` at most (§3.2).
 pub(crate) fn count_pill(
     commands: &mut Commands,
     fonts: &UiFonts,
     count: u32,
-    urgent: bool,
-    inks: &Inks,
+    _urgent: bool,
+    _inks: &Inks,
 ) -> Entity {
     let text = if count > 99 {
         "99+".to_string()
     } else {
         count.to_string()
     };
-    let ground = if urgent {
-        rows::WHISPER_INK
-    } else {
-        inks.accent
-    };
+    let ground = crate::shellkit::tokens::GOLD;
     commands
         .spawn((
             Node {
@@ -226,7 +221,7 @@ pub(crate) fn count_pill(
             children![(
                 Text::new(text),
                 tf_bold(fonts, z(11.0)),
-                TextColor(palette::DIALOG),
+                TextColor(crate::shellkit::tokens::INK_ON_LIGHT),
                 Pickable::IGNORE,
             )],
         ))

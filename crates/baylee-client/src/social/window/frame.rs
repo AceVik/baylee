@@ -75,9 +75,17 @@ pub(super) fn sync_lobby_window(
         (With<LobbyChat>, Without<logpanel::virtual_list::LogSpacer>),
     >,
     mut lists: Query<(&mut LogFollow, &mut ScrollPosition), With<LogList>>,
-    (nodes, captions): (
+    (nodes, captions, obstacles): (
         Query<&ComputedNode>,
         Query<(&ComputedNode, &UiGlobalTransform), With<crate::lobby::memorial::MemorialCaption>>,
+        Query<
+            (
+                &ComputedNode,
+                &UiGlobalTransform,
+                Has<crate::hud::StackPanel>,
+            ),
+            Or<(With<crate::hud::StackPanel>, With<crate::hud::DrawerRoot>)>,
+        >,
     ),
     mut spacers: Query<&mut Node, With<logpanel::virtual_list::LogSpacer>>,
     mut shape: Local<Option<LobbyShape>>,
@@ -150,21 +158,43 @@ pub(super) fn sync_lobby_window(
     // down and as wide as the glass.
     let sheet = zoom.1.sheet && frame == Frame::Lobby && !minimised;
     let header = kit.map_or(0.0, |kit| kit.0.header);
-    // At a phone's table it is a sheet at the right, from the top down to the
-    // bar, whose question stays in sight.
-    let beside = duel
-        .as_ref()
-        .filter(|_| zoom.1.sheet && at_table)
-        .map(|duel| window.y - crate::hud::hand_drawer::bar_top(window.y, duel) + 6.0);
-    let size = if let Some(foot) = beside {
+    let across = zoom.1.sheet && at_table;
+    let table = at_table.then(|| {
+        let obstacles = obstacles.iter().filter_map(|(node, at, stack)| {
+            let scale = node.inverse_scale_factor();
+            (node.size().min_element() > 0.).then(|| {
+                (
+                    Rect::from_center_size(at.translation * scale, node.size() * scale),
+                    stack,
+                )
+            })
+        });
+        place::table_room(window, drawer_room, across, duel.as_deref(), obstacles)
+    });
+    let size = if let Some(area) = table {
+        let wanted = lobby_panel_size(
+            sizing
+                .resized
+                .or(settings.as_deref().and_then(|s| s.chat_window)),
+            avail_window,
+            zoom.0,
+        );
         crate::settings::ChatWindowSize {
-            width: window.x / zoom.0,
-            height: (window.y - foot - 6.0) / zoom.0,
+            width: if across {
+                area.width() / zoom.0
+            } else {
+                wanted.width.min(area.width() / zoom.0)
+            },
+            height: if across {
+                area.height() / zoom.0
+            } else {
+                wanted.height.min(area.height() / zoom.0)
+            },
         }
     } else if sheet {
         crate::settings::ChatWindowSize {
             width: window.x / zoom.0,
-            height: (avail_window.y - header - 1.0) / zoom.0,
+            height: (avail_window.y - header - 4.0) / zoom.0,
         }
     } else if let Some(room) = room {
         crate::settings::ChatWindowSize {
@@ -210,30 +240,16 @@ pub(super) fn sync_lobby_window(
             BorderRadius::all(Val::Px(frame.radius())),
             UiRect::all(zpx(1.0)),
         )
-    } else if let Some(foot) = beside {
+    } else if let Some(area) = table {
         (
-            Val::Auto,
-            Val::Px(0.0),
-            Val::Px(foot),
+            if across { px(area.min.x) } else { Val::Auto },
+            if across {
+                Val::Auto
+            } else {
+                px(window.x - area.max.x)
+            },
+            px(window.y - area.max.y),
             BorderRadius::all(Val::Px(frame.radius())),
-            UiRect::all(zpx(1.0)),
-        )
-    } else if at_table {
-        let table_node = logpanel::root_node();
-        let base_right = match table_node.right {
-            Val::Px(r) => r,
-            _ => 12.0,
-        };
-        let shifted_right = if drawer_room > 0.0 {
-            (base_right + drawer_room).min((window.x - size.width * zoom.0 - 8.0).max(base_right))
-        } else {
-            base_right
-        };
-        (
-            Val::Auto,
-            Val::Px(shifted_right),
-            table_node.bottom,
-            table_node.border_radius,
             UiRect::all(zpx(1.0)),
         )
     } else {
@@ -248,7 +264,7 @@ pub(super) fn sync_lobby_window(
             avail_window,
             zoom.0,
         );
-        let floats = full && !place::docked(place);
+        let floats = shown && !sheet;
         let left = if sheet {
             zpx(0.)
         } else if shown {
@@ -260,7 +276,7 @@ pub(super) fn sync_lobby_window(
             left,
             Val::Auto,
             zpx(if floats { place.bottom } else { 0.0 }),
-            // Docked on the window's foot only the upper corners are round.
+            // A phone sheet alone reaches the foot.
             if floats {
                 BorderRadius::all(Val::Px(Frame::Lobby.radius()))
             } else {
@@ -287,7 +303,7 @@ pub(super) fn sync_lobby_window(
             Val::Px(foot) => foot.max(covered),
             _ => covered,
         };
-        let room = window.y - foot - if sheet { header + 1.0 } else { 8.0 };
+        let room = window.y - foot - if sheet { header + 4.0 } else { 8.0 };
         let height = match want_h {
             Val::Px(height) => height.min(room),
             _ => room,
@@ -302,7 +318,7 @@ pub(super) fn sync_lobby_window(
         let s = if still { 1.0 } else { motion::opening(0.0) };
         UiTransform {
             scale: Vec2::splat(s),
-            translation: if at_table {
+            translation: if at_table && !across {
                 motion::from_bottom_right(s)
             } else {
                 motion::from_bottom_left(s)
@@ -458,9 +474,18 @@ pub(super) fn sync_lobby_window(
         let ids = skeleton(&mut commands, &fonts, frame, lang);
         let rail = commands
             .spawn(Node {
-                width: zpx(if sheet || beside.is_some() { 52. } else { 56. }),
+                width: if across {
+                    percent(100)
+                } else {
+                    zpx(if sheet { 52. } else { 56. })
+                },
+                height: if across { zpx(48.) } else { Val::Auto },
                 flex_shrink: 0.,
-                flex_direction: FlexDirection::Column,
+                flex_direction: if across {
+                    FlexDirection::Row
+                } else {
+                    FlexDirection::Column
+                },
                 align_items: AlignItems::Center,
                 overflow: Overflow::clip(),
                 ..default()
@@ -471,7 +496,12 @@ pub(super) fn sync_lobby_window(
                 flex_grow: 1.,
                 min_width: px(0),
                 flex_direction: FlexDirection::Column,
-                border: UiRect::left(zpx(1.)),
+                min_height: px(0),
+                border: if across {
+                    UiRect::top(zpx(1.))
+                } else {
+                    UiRect::left(zpx(1.))
+                },
                 ..default()
             })
             .insert(BorderColor::all(frame.inks().line))
@@ -481,14 +511,19 @@ pub(super) fn sync_lobby_window(
         let row = commands
             .spawn(Node {
                 width: percent(100),
+                flex_direction: if across {
+                    FlexDirection::Column
+                } else {
+                    FlexDirection::Row
+                },
                 flex_grow: 1.,
                 min_height: px(0),
                 ..default()
             })
             .add_children(&[rail, column])
             .id();
-        commands.entity(root).add_children(&[row, ids.light]);
-        if room.is_none() && !sheet && beside.is_none() {
+        commands.entity(root).add_child(row);
+        if room.is_none() && !sheet && !across {
             let handle = resize::handle_for(&mut commands, frame);
             commands.entity(root).add_child(handle);
         }
@@ -532,6 +567,7 @@ pub(super) fn sync_lobby_window(
         follow.stuck = true;
         ui.follow = false;
     }
+    drawn.still = still;
     fill(
         &mut commands,
         &fonts,
@@ -594,6 +630,7 @@ pub(crate) fn pop_the_lobby_chat(
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     phase: Option<Res<State<DuelPhase>>>,
+    zoom: Res<super::super::zoom::Zoom>,
     mut roots: Query<(&mut Pop, &mut UiTransform)>,
 ) {
     use crate::hud::motion;
@@ -624,7 +661,7 @@ pub(crate) fn pop_the_lobby_chat(
             scale
         };
         transform.scale = Vec2::splat(scale);
-        transform.translation = if at_table {
+        transform.translation = if at_table && !zoom.1.sheet {
             motion::from_bottom_right(scale)
         } else {
             motion::from_bottom_left(scale)
@@ -709,11 +746,56 @@ pub(super) fn chat_pill(
     pill
 }
 
+#[derive(Component, Default)]
+pub(super) struct Floating {
+    shown: bool,
+    unseen: bool,
+    t: f32,
+}
+
+pub(super) fn float_in(
+    mut commands: Commands,
+    time: Res<Time>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    lists: Query<&LogFollow, With<LogList>>,
+    mut pills: Query<(
+        Entity,
+        &Node,
+        &mut Floating,
+        &mut UiTransform,
+        Has<fade::Fade>,
+    )>,
+) {
+    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let unseen = lists.iter().any(|f| f.unseen);
+    for (e, node, mut pill, mut at, fading) in &mut pills {
+        let visible = node.display != Display::None;
+        // The small return arrow can already be up before the first
+        // new line below the fold gives it a label.
+        let first = unseen && !pill.unseen;
+        if unseen != pill.unseen {
+            pill.unseen = unseen;
+        }
+        if visible != pill.shown || (visible && first) {
+            pill.shown = visible;
+            pill.t = if still { 1. } else { 0. };
+            if visible && !still && !fading {
+                commands.entity(e).insert(fade::Fade::enter(0.18));
+            }
+        } else if visible && pill.t < 1. {
+            pill.t = crate::hud::motion::step(pill.t, 0.18, time.delta_secs(), still);
+        } else {
+            continue;
+        }
+        at.translation = Val2::px(0., 8. * baylee_client_kit::glide::remaining(pill.t));
+    }
+}
+
 #[derive(Component)]
 pub(super) struct Below;
 
 pub(super) fn count_below(
-    mut labels: Query<&mut Text, With<Below>>,
+    mut labels: Query<(&mut Text, &mut Node), With<Below>>,
     lists: Query<&LogFollow, With<LogList>>,
     mut windows: ResMut<Windows>,
 ) {
@@ -721,7 +803,7 @@ pub(super) fn count_below(
     if lists.iter().all(|l| l.stuck) {
         *count = 0;
     }
-    for mut text in &mut labels {
+    for (mut text, mut style) in &mut labels {
         if *count == 0 && text.0.is_empty() {
             continue;
         }
@@ -731,6 +813,11 @@ pub(super) fn count_below(
             _ => String::from("99+"),
         };
         if text.0 != label {
+            style.display = if label.is_empty() {
+                Display::None
+            } else {
+                Display::Flex
+            };
             text.0 = label;
         }
     }
@@ -744,8 +831,6 @@ pub(super) struct Skeleton {
     list: Entity,
     pub(super) composer: Entity,
     body: Entity,
-    /// The window's light, over its parts (`glass`).
-    light: Entity,
 }
 
 #[allow(clippy::too_many_lines)] // one window's parts, top to bottom
@@ -842,6 +927,7 @@ pub(super) fn skeleton(
         .spawn((
             Part::List,
             LogList,
+            RelativeCursorPosition::default(),
             logpanel::Borrowed,
             LogFollow::default(),
             crate::hud::Scrolls,
@@ -850,7 +936,10 @@ pub(super) fn skeleton(
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
-                padding: UiRect::axes(zpx(4.), zpx(8.)),
+                padding: UiRect {
+                    top: px(0.),
+                    ..UiRect::axes(zpx(4.), zpx(8.))
+                },
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
@@ -865,7 +954,7 @@ pub(super) fn skeleton(
                 top: px(0),
                 left: zpx(8.),
                 right: zpx(16.),
-                height: zpx(26.),
+                height: zpx(10.),
                 ..default()
             },
             Pickable::IGNORE,
@@ -879,18 +968,34 @@ pub(super) fn skeleton(
         ))
         .id();
     commands.entity(body).add_child(shade);
-    let track = logpanel::scrollbar(
+    let (track, thumb) = logpanel::scrollbar_parts(
         commands,
         list,
-        (inks.edge.with_alpha(0.32), inks.accent.with_alpha(0.84)),
+        (Color::NONE, Color::NONE),
         logpanel::at_rest,
     );
     commands
         .entity(track)
-        .insert((ChatScrollbar, Visibility::Hidden));
+        .insert((
+            ChatScrollbar,
+            Visibility::Hidden,
+            RelativeCursorPosition::default(),
+        ))
+        .entry::<Node>()
+        .and_modify({
+            let width = zpx(4.);
+            move |mut node| node.width = width
+        });
+    commands.entity(thumb).insert(Thumb {
+        list,
+        ink: inks.soft,
+        last: None,
+        hold: 0.,
+    });
     let pill = commands
         .spawn((
             logpanel::LogNewBelow,
+            Floating::default(),
             UiButton,
             ZIndex(6),
             Node {
@@ -898,8 +1003,10 @@ pub(super) fn skeleton(
                 position_type: PositionType::Absolute,
                 right: zpx(16.),
                 bottom: zpx(12.),
-                width: zpx(36.),
-                height: zpx(36.),
+                min_width: fpx(36.),
+                height: fpx(36.),
+                padding: UiRect::horizontal(zpx(10.)),
+                column_gap: zpx(5.),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::MAX,
@@ -907,10 +1014,16 @@ pub(super) fn skeleton(
                 ..default()
             },
             BackgroundColor(inks.ground.with_alpha(1.)),
-            Feel::new(inks.ground.with_alpha(1.)),
             BorderColor::all(inks.accent),
             super::super::hint_bundle(baylee_client_core::i18n::Phrase::GameLogLatest.text(lang)),
             children![
+                (
+                    logpanel::LogPillWords { unseen: true },
+                    Text::new(ChatPhrase::NewMessagesBelow.text(lang)),
+                    tf_bold(fonts, z(11.)),
+                    TextColor(inks.ink),
+                    Pickable::IGNORE,
+                ),
                 (
                     Text::new(glyph::CHEVRON_DOWN.to_string()),
                     icon_tf(fonts, z(13.)),
@@ -920,17 +1033,21 @@ pub(super) fn skeleton(
                 (
                     Below,
                     Text::default(),
-                    tf_bold(fonts, z(10.)),
-                    TextColor(inks.accent),
+                    tf_bold(fonts, z(11.)),
+                    TextColor(crate::shellkit::tokens::INK_ON_LIGHT),
                     Pickable::IGNORE,
                     Node {
+                        display: Display::None,
                         position_type: PositionType::Absolute,
-                        top: zpx(-7.),
-                        right: zpx(-3.),
+                        top: zpx(-6.),
+                        right: zpx(-6.),
+                        padding: UiRect::horizontal(zpx(5.)),
+                        min_width: zpx(head::COUNT_PILL),
+                        height: zpx(head::COUNT_PILL),
                         border_radius: BorderRadius::MAX,
                         ..default()
                     },
-                    BackgroundColor(inks.ground.with_alpha(1.))
+                    BackgroundColor(crate::shellkit::tokens::GOLD)
                 ),
             ],
         ))
@@ -944,83 +1061,7 @@ pub(super) fn skeleton(
             },
         )
         .id();
-    let top_edge = commands
-        .spawn((
-            ChatScrollEdge { top: true },
-            ZIndex(3),
-            Node {
-                display: Display::None,
-                position_type: PositionType::Absolute,
-                top: zpx(0.0),
-                left: zpx(0.0),
-                right: zpx(0.0),
-                height: zpx(5.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::FlexStart,
-                border: UiRect::top(zpx(1.5)),
-                ..default()
-            },
-            BackgroundColor(inks.ground.with_alpha(0.92)),
-            BorderColor::all(inks.accent.with_alpha(0.60)),
-            BoxShadow(vec![
-                ShadowStyle {
-                    color: Color::srgba(0.0, 0.0, 0.0, 0.42),
-                    x_offset: zpx(0.0),
-                    y_offset: zpx(2.0),
-                    spread_radius: zpx(0.0),
-                    blur_radius: zpx(5.0),
-                },
-                ShadowStyle {
-                    color: inks.accent.with_alpha(0.28),
-                    x_offset: zpx(0.0),
-                    y_offset: zpx(3.0),
-                    spread_radius: zpx(0.0),
-                    blur_radius: zpx(8.0),
-                },
-            ]),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let bottom_edge = commands
-        .spawn((
-            ChatScrollEdge { top: false },
-            ZIndex(3),
-            Node {
-                display: Display::None,
-                position_type: PositionType::Absolute,
-                bottom: zpx(0.0),
-                left: zpx(0.0),
-                right: zpx(0.0),
-                height: zpx(5.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::FlexEnd,
-                border: UiRect::bottom(zpx(1.5)),
-                ..default()
-            },
-            BackgroundColor(inks.ground.with_alpha(0.92)),
-            BorderColor::all(inks.accent.with_alpha(0.60)),
-            BoxShadow(vec![
-                ShadowStyle {
-                    color: Color::srgba(0.0, 0.0, 0.0, 0.42),
-                    x_offset: zpx(0.0),
-                    y_offset: zpx(-2.0),
-                    spread_radius: zpx(0.0),
-                    blur_radius: zpx(5.0),
-                },
-                ShadowStyle {
-                    color: inks.accent.with_alpha(0.28),
-                    x_offset: zpx(0.0),
-                    y_offset: zpx(-3.0),
-                    spread_radius: zpx(0.0),
-                    blur_radius: zpx(8.0),
-                },
-            ]),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands
-        .entity(body)
-        .add_children(&[list, track, pill, top_edge, bottom_edge]);
+    commands.entity(body).add_children(&[list, track, pill]);
     let composer = commands
         .spawn((
             Part::Composer,
@@ -1036,13 +1077,6 @@ pub(super) fn skeleton(
             BorderColor::all(inks.line),
         ))
         .id();
-    let light = commands
-        .spawn(super::super::glass::layer(
-            inks.hour,
-            super::super::glass::Glass::Window,
-            Val::Px(frame.radius()),
-        ))
-        .id();
     Skeleton {
         head,
         sub,
@@ -1050,6 +1084,5 @@ pub(super) fn skeleton(
         list,
         composer,
         body,
-        light,
     }
 }

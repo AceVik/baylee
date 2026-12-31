@@ -83,6 +83,11 @@ Noto Emoji (https://github.com/google/fonts/tree/main/ofl/notoemoji),
 Copyright 2013 Google LLC, the variable font set at weight 500 and without its
 hinting, under the SIL Open Font License 1.1
 (assets/fonts/licenses/OFL-NotoEmoji.txt), which draws the emoji players write.
+DejaVu Sans (https://dejavu-fonts.github.io/) supplies Arabic and Hebrew
+glyphs. Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Bitstream
+Vera is a trademark of Bitstream, Inc. Copyright (c) 2006 by Tavmjong Bah.
+All Rights Reserved. DejaVu changes are in public domain. The permission
+notices are in assets/fonts/licenses/DejaVu.txt.
 Font Awesome Free 6.7.2 by Fonticons, Inc. (https://fontawesome.com), whose
 font files are licensed under the SIL Open Font License 1.1 with Reserved
 Font Name "Font Awesome" (assets/fonts/licenses/OFL-FontAwesome.txt; CC BY

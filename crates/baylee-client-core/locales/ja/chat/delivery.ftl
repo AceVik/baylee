@@ -45,3 +45,4 @@ CheckAsksYou = 新しい鍵についての回答待ちです。メッセージ�
 CheckKeysBroken = このコンピューターのチャットの鍵が機能しません。一度サインアウトして、もう一度サインインしてください。
 UnopenedAhead = { $player }からのメッセージはまだ表示できません。日時が未来になっています。このコンピューターの時計を確認してください。
 StartConversation = 会話を始める
+NewMessagesBelow = 新しいメッセージ

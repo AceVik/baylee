@@ -45,3 +45,4 @@ CheckAsksYou = 等待你对新密钥的答复：写一条消息，对话中会�
 CheckKeysBroken = 此电脑的聊天密钥无法使用。请退出后重新登录。
 UnopenedAhead = 来自 { $player } 的一条消息暂时无法显示：它的日期在未来。请检查这台电脑的时钟。
 StartConversation = 开始对话
+NewMessagesBelow = 新消息

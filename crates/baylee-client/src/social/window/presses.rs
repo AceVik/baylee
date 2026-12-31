@@ -101,6 +101,13 @@ pub(super) fn presses(
                 ui.field = Field::Find;
             }
             ChatPress::Reply(key) => reply(&mut host, ui, key),
+            ChatPress::Copy(key) => {
+                host.copy = host.machine().and_then(|m| {
+                    let line = m.conversation(&key.conv)?.line(&key.id)?;
+                    (!line.hidden && line.body().is_some())
+                        .then(|| rows::plain_text(m, &key.conv, line))
+                });
+            }
             ChatPress::Share => {
                 if ui.share.take().is_none()
                     && let (Some(machine), Some(lobby)) = (host.machine(), lobby.as_deref())

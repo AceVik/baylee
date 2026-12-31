@@ -217,7 +217,39 @@ impl ContextBar {
             let writable = crate::shellkit::pointer::Writable;
             commands.entity(main).insert(writable);
         }
-        let close = commands
+        let close = Self::close(commands, fonts, inks, search);
+        let root = commands
+            .spawn((
+                Node {
+                    flex_shrink: 0.,
+                    height: zpx(40.),
+                    margin: UiRect::axes(zpx(8.), zpx(2.)),
+                    border: UiRect::all(zpx(1.)),
+                    padding: UiRect::left(zpx(9.)),
+                    border_radius: BorderRadius::all(zpx(7.)),
+                    ..default()
+                },
+                BackgroundColor(inks.field),
+                BorderColor::all(inks.line),
+            ))
+            .add_children(&[main, close])
+            .id();
+        if search {
+            let scope = Self::scope_button(commands, fonts, lang, inks, all);
+            commands.entity(root).insert_child(1, scope);
+        }
+        commands.entity(parent).insert_child(0, root);
+        Self {
+            root,
+            label,
+            text: String::new(),
+            search,
+            all,
+        }
+    }
+
+    fn close(commands: &mut Commands, fonts: &UiFonts, inks: Inks, search: bool) -> Entity {
+        commands
             .spawn((
                 UiButton,
                 if search {
@@ -243,32 +275,7 @@ impl ContextBar {
                     Pickable::IGNORE
                 )],
             ))
-            .id();
-        let root = commands
-            .spawn((
-                Node {
-                    flex_shrink: 0.,
-                    margin: UiRect::axes(zpx(5.), zpx(2.)),
-                    padding: UiRect::left(zpx(9.)),
-                    border_radius: BorderRadius::all(zpx(7.)),
-                    ..default()
-                },
-                BackgroundColor(inks.accent.with_alpha(0.07)),
-            ))
-            .add_children(&[main, close])
-            .id();
-        if search {
-            let scope = Self::scope_button(commands, fonts, lang, inks, all);
-            commands.entity(root).insert_child(1, scope);
-        }
-        commands.entity(parent).insert_child(0, root);
-        Self {
-            root,
-            label,
-            text: String::new(),
-            search,
-            all,
-        }
+            .id()
     }
 
     fn scope_button(
@@ -369,7 +376,7 @@ impl Editor {
         if self.active != Some(active) {
             self.active = Some(active);
             if active {
-                let bg = inks.accent.with_alpha(0.18);
+                let bg = Color::NONE;
                 commands
                     .entity(self.send)
                     .remove::<(
@@ -377,7 +384,11 @@ impl Editor {
                         crate::lobby::HoverHint,
                         crate::hud::Hint,
                     )>()
-                    .insert((BackgroundColor(bg), ChatPress::Send, Feel::new(bg)));
+                    .insert((
+                        BackgroundColor(bg),
+                        ChatPress::Send,
+                        Feel::tinting_to(bg, inks.accent.with_alpha(0.13)),
+                    ));
                 commands.entity(self.icon).insert(TextColor(inks.accent));
             } else {
                 commands
@@ -420,7 +431,9 @@ impl Editor {
                         Pickable::IGNORE,
                     ))
                     .id();
-                commands.entity(self.frame).insert_child(3, id);
+                commands
+                    .entity(self.frame)
+                    .insert_child(if machine.me().guest { 3 } else { 4 }, id);
                 id
             },
             |(_, id)| id,

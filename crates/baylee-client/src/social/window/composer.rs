@@ -150,7 +150,7 @@ fn mount(
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: zpx(4.0),
-                padding: UiRect::axes(zpx(6.), zpx(2.)),
+                padding: UiRect::ZERO,
                 border: UiRect::all(zpx(1.0)),
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
                 overflow: Overflow::clip(),
@@ -227,13 +227,6 @@ fn mount(
         ))
         .add_child(icon)
         .id();
-    let light = commands
-        .spawn(crate::social::glass::layer(
-            inks.hour,
-            crate::social::glass::Glass::Field,
-            Val::Px(crate::shellkit::tokens::RADIUS_CONTROL),
-        ))
-        .id();
     let viewport = commands
         .spawn((
             Node {
@@ -248,9 +241,6 @@ fn mount(
         ))
         .add_child(field)
         .id();
-    commands
-        .entity(frame)
-        .add_children(&[chip, sep, viewport, light]);
     if !machine.me().guest {
         let add = commands
             .spawn((
@@ -276,9 +266,12 @@ fn mount(
                 )],
             ))
             .id();
-        commands.entity(row).add_child(add);
+        commands.entity(frame).add_child(add);
     }
-    commands.entity(row).add_children(&[frame, send]);
+    commands
+        .entity(frame)
+        .add_children(&[chip, sep, viewport, send]);
+    commands.entity(row).add_child(frame);
     (
         row,
         Some(mounted::Editor::new(frame, field, send, icon, chip, sep)),
@@ -295,10 +288,14 @@ fn suggestions(
     let pop = commands
         .spawn((
             ChatSurface,
+            crate::hud::Scrolls,
+            ScrollPosition::default(),
             Pickable::default(),
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Percent(100.0),
+                max_height: Val::Vh(44.),
+                overflow: Overflow::scroll_y(),
                 left: zpx(10.0),
                 width: zpx(320.0),
                 max_width: Val::Percent(93.0),
@@ -309,7 +306,7 @@ fn suggestions(
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_PANEL)),
                 ..default()
             },
-            BackgroundColor(Color::NONE),
+            BackgroundColor(inks.ground.with_alpha(1.0)),
             crate::shellkit::glass::ground_of(
                 inks.hour.look(),
                 crate::shellkit::glass::Density::Solid,
@@ -326,7 +323,9 @@ fn suggestions(
                 UiButton,
                 ChatPress::Suggestion((*label).to_owned()),
                 Node {
-                    min_height: least(),
+                    height: zpx(40.),
+                    flex_shrink: 0.,
+                    overflow: Overflow::clip(),
                     align_items: AlignItems::Center,
                     padding: UiRect::axes(zpx(8.0), zpx(3.0)),
                     border_radius: BorderRadius::all(Val::Px(
@@ -336,7 +335,8 @@ fn suggestions(
                 },
                 BackgroundColor(if lit { inks.lit } else { Color::NONE }),
                 children![(
-                    Text::new(format!("{}{label}", if lit { "\u{25b8} " } else { "  " })),
+                    Text::new(*label),
+                    TextLayout::no_wrap(),
                     tf(fonts, z(12.0)),
                     TextColor(if lit { inks.ink } else { inks.soft }),
                     Pickable::IGNORE,

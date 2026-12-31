@@ -45,3 +45,4 @@ CheckAsksYou = Attend votre réponse sur sa nouvelle clé : écrivez-lui et la c
 CheckKeysBroken = Les clés de chat de cet ordinateur ne fonctionnent pas. Déconnectez-vous puis reconnectez-vous.
 UnopenedAhead = Un message de { $player } ne peut pas encore être affiché : il est daté dans le futur. Vérifiez l’horloge de cet ordinateur.
 StartConversation = Démarrer une conversation
+NewMessagesBelow = Nouveaux messages

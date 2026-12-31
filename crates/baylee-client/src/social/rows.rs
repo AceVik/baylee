@@ -46,8 +46,6 @@ pub(crate) struct Inks {
     pub accent: Color,
     /// A line's size.
     pub pt: f32,
-    /// The edge of the chat's pills and of the light rules inside it.
-    pub edge: Color,
     /// A field's ground, opaque: what is typed is read on it alone.
     pub field: Color,
     /// The family its glass is of.
@@ -64,7 +62,6 @@ pub(crate) const TABLE_INKS: Inks = Inks {
     link: palette::CANDLE,
     accent: dusk::ACCENT,
     pt: crate::hud::logpanel::LOG_LINE_PT,
-    edge: Color::srgba(0.40, 0.54, 0.62, 0.38),
     field: Color::srgb(0.015, 0.036, 0.054),
     hour: Hour::Dusk,
 };
@@ -85,7 +82,6 @@ pub(crate) const LOBBY_INKS: Inks = Inks {
     link: palette::CANDLE,
     accent: tokens::ACCENT,
     pt: crate::hud::logpanel::LOG_LINE_PT,
-    edge: GLASS_EDGE,
     field: Color::srgb(0.050, 0.034, 0.021),
     hour: Hour::Tavern,
 };
@@ -463,6 +459,7 @@ fn content(
             Text::default(),
             tf(fonts, z(inks.pt)),
             TextColor(ink),
+            TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
             Node {
                 flex_shrink: 1.0,
                 overflow: TEXT_OWN_HEIGHT,

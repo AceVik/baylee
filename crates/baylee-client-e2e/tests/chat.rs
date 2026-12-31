@@ -22,11 +22,73 @@ fn open(client: &mut Client, lines: usize) -> Result<()> {
     Ok(())
 }
 
-// The head's four tools occupy x 515..643, y 469..501 on LAPTOP.
+/// Same display, history and wheel travel on either side of a layout change.
+#[test]
+#[ignore = "measures a running offline client"]
+fn chat_scroll_500() {
+    e2e::run_with(Launch::new().lang("de"), |client| {
+        open(client, 490)?;
+        client.resize(Viewport::new("desk", 1366, 768))?;
+        client.hover(at(258., 540.))?;
+        client.settled()?;
+        let reset = |client: &Client| client.devctl().post("perf", &json!({"reset":true}));
+        reset(client)?;
+        std::thread::sleep(Duration::from_secs(4));
+        let idle = reset(client)?;
+        for dy in [-6., 6.] {
+            for _ in 0..12 {
+                client.devctl().post("scroll", &json!({"y":dy}))?;
+            }
+        }
+        let wheel = reset(client)?;
+        eprintln!("idle {idle}\nwheel {wheel}");
+        std::fs::write(
+            client.dir().join("frames.json"),
+            serde_json::to_vec_pretty(&json!({"idle":idle, "wheel":wheel}))?,
+        )?;
+        // Cross the page boundaries outside the timed interval. The first
+        // message must be reachable through the list without a search.
+        let first = |screen: &Screen| {
+            screen.nodes().iter().enumerate().any(|(i, node)| {
+                !node.hidden
+                    && node
+                        .text
+                        .as_deref()
+                        .is_some_and(|s| s.starts_with("Line 0:"))
+                    && screen.clipped_by(i).is_none()
+            })
+        };
+        for _ in 0..10 {
+            client.scroll(at(258., 540.), -1000.)?;
+            client.settled()?;
+            if first(&client.screen()?) {
+                break;
+            }
+        }
+        let oldest = client.wait_until("first of 500 messages", first)?;
+        client.keep("oldest", &oldest);
+        client.screenshot("oldest")?;
+        reset(client)?;
+        for dy in [6., -6.] {
+            for _ in 0..12 {
+                client.devctl().post("scroll", &json!({"y":dy}))?;
+            }
+        }
+        let all = reset(client)?;
+        eprintln!("all rows {all}");
+        std::fs::write(
+            client.dir().join("all-rows.json"),
+            serde_json::to_vec_pretty(&all)?,
+        )?;
+        Ok(())
+    });
+}
+
+// The head's four tools occupy x 515..643, y 457..489 on LAPTOP.
 // Keep this independent of the reported geometry to catch a shifted head.
 fn tools(client: &mut Client, name: &str) -> Result<image::RgbaImage> {
     let image = image::open(client.screenshot(name)?)?;
-    Ok(image.crop_imm(515, 469, 128, 32).into_rgba8())
+    Ok(image.crop_imm(515, 457, 128, 32).into_rgba8())
 }
 
 #[test]
@@ -175,50 +237,8 @@ fn check_film(report: &Value, pixels: usize) -> Result<()> {
     Ok(())
 }
 
-fn pictures(lang: &str) {
-    e2e::run_with(Launch::new().lang(lang), |client| {
-        open(client, 0)?;
-        client.devctl().post("seed", &json!({"chat_preview":true,"arrivals":[
-            {"kind":"whisper","text":"Hallo!"},{"kind":"group","text":"Kommst du?"},
-            {"kind":"lobby","text":"Ich bringe Kekse mit."},{"kind":"lobby","text":"Bis gleich!"}
-        ]}))?;
-        client.devctl().post("seed", &json!({"chat_film":"send"}))?;
-        client.devctl().post("seed", &json!({"chat_film":"stop"}))?;
-        let mut overview = image::RgbaImage::new(864, 5 * 468);
-        for (index, viewport) in [
-            Viewport::FULL_HD,
-            Viewport::LAPTOP,
-            Viewport::new("desk", 1366, 768),
-            Viewport::PHONE,
-            Viewport::new("wide-phone", 915, 412),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if viewport == Viewport::PHONE {
-                client.wait_for(
-                    "the notices to leave the head",
-                    Duration::from_secs(60),
-                    |screen| screen.notice_cross().is_none(),
-                )?;
-                client.devctl().post("shell", &json!({"input":"touch"}))?;
-            }
-            if viewport == Viewport::LAPTOP {
-                client.click(press("Field"))?;
-                client.type_text(match lang {
-                    "ja" => "私も参加します！",
-                    "ru" => "Я тоже сыграю!",
-                    _ => "Ich bin dabei!",
-                })?;
-                client.wait_until("the active send button", |s| s.control("Send").is_some())?;
-            }
-            client.resize(viewport)?;
-            picture(client, viewport, &mut overview, index)?;
-        }
-        overview.save(client.dir().join("overview.png"))?;
-        Ok(())
-    });
-}
+#[path = "chat/gallery.rs"]
+mod gallery;
 
 fn retina(lang: &str) {
     e2e::run_with(
@@ -227,7 +247,8 @@ fn retina(lang: &str) {
             .viewport(Viewport::FULL_HD)
             .env("BAYLEE_DEV_SCALE", "2"),
         |client| {
-            open(client, 0)?;
+            gallery::album(client)?;
+            client.hover(at(735., 120.))?;
             let mut overview = image::RgbaImage::new(864, 468);
             picture(client, Viewport::UHD, &mut overview, 0)?;
             overview.save(client.dir().join("retina.png"))?;
@@ -284,17 +305,17 @@ fn picture(
 #[test]
 #[ignore = "photographs the offline chat"]
 fn chat_plates_de() {
-    pictures("de");
+    gallery::pictures("de");
 }
 #[test]
 #[ignore = "photographs the offline chat"]
 fn chat_plates_ru() {
-    pictures("ru");
+    gallery::pictures("ru");
 }
 #[test]
 #[ignore = "photographs the offline chat"]
 fn chat_plates_ja() {
-    pictures("ja");
+    gallery::pictures("ja");
 }
 
 #[test]

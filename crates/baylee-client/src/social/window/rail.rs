@@ -104,6 +104,7 @@ pub(super) fn face(c: &mut Commands, fonts: &UiFonts, tab: &Tab, inks: &Inks, si
         return crate::shellkit::avatar::disc(c, fonts, name, z(side));
     }
     let (mark, ink) = head::channel(tab.view.tab(), inks);
+    let bare = tab.view.tab() == ChatTab::All;
     c.spawn((
         Node {
             width: zpx(side),
@@ -115,8 +116,16 @@ pub(super) fn face(c: &mut Commands, fonts: &UiFonts, tab: &Tab, inks: &Inks, si
             border: UiRect::all(zpx(1.)),
             ..default()
         },
-        BackgroundColor(ink.with_alpha(0.09)),
-        BorderColor::all(ink.with_alpha(0.23)),
+        BackgroundColor(if bare {
+            Color::NONE
+        } else {
+            inks.ink.with_alpha(0.08)
+        }),
+        BorderColor::all(if bare {
+            Color::NONE
+        } else {
+            inks.soft.with_alpha(0.32)
+        }),
         Pickable::IGNORE,
         children![(
             Text::new(mark.to_string()),
@@ -164,6 +173,7 @@ pub(super) fn spawn(
     p: &Place,
 ) -> (Entity, Mounted) {
     let tab = p.tab;
+    let across = super::super::zoom::a_sheet() && inks.hour == crate::shellkit::look::Hour::Dusk;
     let ground = if p.selected {
         inks.accent.with_alpha(0.12)
     } else {
@@ -175,8 +185,8 @@ pub(super) fn spawn(
             ChatPress::Tab(tab.view.clone()),
             RelativeCursorPosition::default(),
             Node {
-                width: percent(100),
-                height: zpx(52.),
+                width: if across { zpx(48.) } else { percent(100) },
+                height: zpx(if across { 48. } else { 52. }),
                 flex_shrink: 0.,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -215,8 +225,8 @@ pub(super) fn spawn(
     let count = c
         .spawn((
             Text::new(badge(tab.unread)),
-            tf_bold(fonts, z(10.)),
-            TextColor(palette::DIALOG),
+            tf_bold(fonts, z(11.)),
+            TextColor(crate::shellkit::tokens::INK_ON_LIGHT),
             Pickable::IGNORE,
         ))
         .id();
@@ -237,11 +247,7 @@ pub(super) fn spawn(
                 ..default()
             },
             BorderColor::all(inks.ground),
-            BackgroundColor(if tab.urgent {
-                rows::WHISPER_INK
-            } else {
-                inks.accent
-            }),
+            BackgroundColor(crate::shellkit::tokens::GOLD),
             Pickable::IGNORE,
         ))
         .add_child(count)
@@ -336,13 +342,6 @@ fn patch(c: &mut Commands, id: Entity, old: &mut Mounted, p: &Place, inks: &Inks
             display(c, old.badge, tab.unread > 0);
         }
     }
-    if old.tab.urgent != tab.urgent {
-        c.entity(old.badge).insert(BackgroundColor(if tab.urgent {
-            rows::WHISPER_INK
-        } else {
-            inks.accent
-        }));
-    }
     old.tab.clone_from(tab);
 }
 
@@ -373,7 +372,7 @@ pub(super) struct Chrome {
 }
 
 #[derive(Component)]
-pub(super) struct Bar;
+pub(super) struct Bar(pub bool);
 
 pub(super) fn start_menu(
     c: &mut Commands,
@@ -447,10 +446,16 @@ pub(super) fn mount(
     guest: bool,
 ) -> Chrome {
     let inks = frame.inks();
+    let across = super::super::zoom::a_sheet() && frame == Frame::Table;
+    let direction = if across {
+        FlexDirection::Row
+    } else {
+        FlexDirection::Column
+    };
     let fixed = c
         .spawn(Node {
-            width: percent(100),
-            flex_direction: FlexDirection::Column,
+            width: if across { Val::Auto } else { percent(100) },
+            flex_direction: direction,
             flex_shrink: 0.,
             ..default()
         })
@@ -458,8 +463,8 @@ pub(super) fn mount(
     let rule = c
         .spawn((
             Node {
-                width: zpx(32.),
-                height: zpx(1.),
+                width: zpx(if across { 1. } else { 32. }),
+                height: zpx(if across { 32. } else { 1. }),
                 flex_shrink: 0.,
                 ..default()
             },
@@ -474,11 +479,16 @@ pub(super) fn mount(
             ScrollPosition::default(),
             RelativeCursorPosition::default(),
             Node {
-                width: percent(100),
+                width: if across { Val::Auto } else { percent(100) },
+                min_width: px(0),
                 flex_grow: 1.,
                 min_height: px(0),
-                flex_direction: FlexDirection::Column,
-                overflow: Overflow::scroll_y(),
+                flex_direction: direction,
+                overflow: if across {
+                    Overflow::scroll_x()
+                } else {
+                    Overflow::scroll_y()
+                },
                 ..default()
             },
         ))
@@ -504,10 +514,34 @@ pub(super) fn mount(
     c.entity(plus).entry::<Node>().and_modify(move |mut n| {
         n.width = side;
         n.height = side;
+        n.border_radius = BorderRadius::MAX;
     });
+    // Short tangents leave a broken rim around Start. All are inert.
+    for i in 0..16_u8 {
+        let angle = f32::from(i) * std::f32::consts::TAU / 16.;
+        let (sin, cos) = angle.sin_cos();
+        let dash = c
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: zpx(18. + sin * 18.5),
+                    top: zpx(19.5 - cos * 18.5),
+                    width: zpx(4.),
+                    height: zpx(1.),
+                    ..default()
+                },
+                UiTransform::from_rotation(Rot2::radians(angle)),
+                BackgroundColor(inks.soft.with_alpha(0.72)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        c.entity(plus).add_child(dash);
+    }
     let foot = c
         .spawn(Node {
             height: super::composer::row_height(),
+            width: if across { zpx(48.) } else { Val::Auto },
+            justify_content: JustifyContent::Center,
             flex_shrink: 0.,
             align_items: AlignItems::Center,
             ..default()
@@ -516,13 +550,13 @@ pub(super) fn mount(
         .id();
     let bar = c
         .spawn((
-            Bar,
+            Bar(across),
             Node {
                 position_type: PositionType::Absolute,
                 left: px(0),
                 top: px(0),
-                width: zpx(3.),
-                height: zpx(32.),
+                width: zpx(if across { 32. } else { 3. }),
+                height: zpx(if across { 3. } else { 32. }),
                 border_radius: BorderRadius::all(zpx(2.)),
                 ..default()
             },
@@ -753,12 +787,6 @@ impl Chrome {
         if n != old || (n > 0 && tab.urgent != urgent) {
             self.folded_count = (pill, n, tab.urgent);
             display(c, pill, n > 0);
-            let ink = if tab.urgent {
-                rows::WHISPER_INK
-            } else {
-                inks.accent
-            };
-            c.entity(pill).insert(BackgroundColor(ink));
             c.queue(move |world: &mut World| {
                 if let Some(&label) = world
                     .get::<Children>(pill)

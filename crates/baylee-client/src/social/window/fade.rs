@@ -192,12 +192,12 @@ pub(super) fn animate(
     mut commands: Commands,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
-    mut fades: Query<(Entity, &mut Fade)>,
+    mut fades: Query<(Entity, &mut Fade, Option<&list::Arrive>)>,
     kids: Query<&Children>,
     mut colours: Query<Colours>,
 ) {
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    for (root, mut fade) in &mut fades {
+    for (root, mut fade, arrival) in &mut fades {
         if fade.ink.is_empty() {
             for e in std::iter::once(root).chain(kids.iter_descendants(root)) {
                 if let Ok((text, ground, image, border)) = colours.get(e)
@@ -216,6 +216,9 @@ pub(super) fn animate(
         fade.elapsed += time.delta_secs();
         let t = if still {
             1.
+        } else if let Some(arrival) = arrival {
+            // Start the ink and the rise on the same frame, even at low frame rates.
+            1. - baylee_client_kit::glide::remaining(arrival.progress)
         } else {
             (fade.elapsed / fade.duration).clamp(0., 1.)
         };

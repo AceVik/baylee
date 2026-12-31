@@ -5,7 +5,7 @@
 use super::*;
 
 use super::super::menu::Copyable;
-use baylee_client_core::social::{ChatLine, LineKind};
+use baylee_client_core::social::{ChatLine, LineKind, convs::LINES_KEPT};
 
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub(super) enum Key {
@@ -124,8 +124,8 @@ pub(super) fn fill_list(
                 spacers,
                 &mut |order, line, fresh, row| {
                     row.insert(super::super::menu::Copyable::new(order, log_copy(line)));
-                    if fresh {
-                        row.insert(Arrive::default());
+                    if fresh && !drawn.still {
+                        row.insert(Arrive::new(false));
                     }
                 },
             );
@@ -234,13 +234,25 @@ pub(super) fn fill_list(
     let scan = (base, machine.revision(), ui.arrivals.chat.len());
     let same_list =
         drawn.shown_view.as_ref() == Some(&ui.view) && drawn.shown_older.as_ref() == older;
+    if !same_list {
+        drawn.history = CHAT_ROWS;
+    } else if drawn.history < LINES_KEPT
+        && drawn.chat.entities().len() >= drawn.history
+        && let Ok((follow, scroll)) = lists.get(list)
+        && !follow.stuck
+        && let Ok(bounds) = nodes.get(list)
+        && scroll.y < bounds.size().y * bounds.inverse_scale_factor() * 2.
+    {
+        drawn.history = (drawn.history + 50).min(LINES_KEPT);
+        drawn.chat_scan = None;
+    }
     if same_list && drawn.chat_scan == Some(scan) {
         return;
     }
     drawn.chat_scan = Some(scan);
     let chat = match older {
-        Some(Older::Table(game)) => machine.table_lines(game, CHAT_ROWS, query),
-        _ => machine.search_where(&filter, CHAT_ROWS, query),
+        Some(Older::Table(game)) => machine.table_lines(game, drawn.history, query),
+        _ => machine.search_where(&filter, drawn.history, query),
     };
     let newest = drawn.newest;
     let style = RowStyle {
@@ -385,7 +397,7 @@ pub(super) fn fill_list(
         drawn.recent.clear();
     }
     let at_foot = lists.get(list).is_ok_and(|(follow, _)| follow.stuck);
-    let arrive = if grew && at_foot && query.is_empty() {
+    let arrive = if !drawn.still && grew && at_foot && query.is_empty() {
         let now = super::super::now_ms();
         drawn.recent.retain(|at| now.saturating_sub(*at) <= 300);
         drawn.recent.extend(std::iter::repeat_n(now, fresh.min(4)));
@@ -473,15 +485,16 @@ pub(super) fn fill_list(
                 divider(c, fonts, &text, &inks, false)
             }
             Key::Hidden => filter::hidden_notice(c, fonts, lang, tab, inks),
-            Key::Empty(sentence) => empty_chat(c, fonts, machine, ui, lang, sentence, &inks),
+            Key::Empty(sentence) => empty_line(c, fonts, sentence, &inks),
         };
         if arrive && e.stamp > newest {
             let mine = matches!(e.key, Key::Line(_))
                 && matches!(chat[e.index].1.kind, LineKind::Message { mine: true, .. });
-            let effect = Arrive(0., mine);
+            let effect = Arrive::new(mine);
+            let duration = effect.duration();
             let start = effect.transform(1.);
             c.entity(row)
-                .insert((effect, fade::Fade::enter(ARRIVE_SECS), start));
+                .insert((effect, fade::Fade::enter(duration), start));
         }
         (row, saved)
     };
@@ -538,44 +551,6 @@ pub(super) fn fill_list(
             follow.unseen = true;
         }
     }
-}
-
-fn empty_chat(
-    c: &mut Commands,
-    fonts: &UiFonts,
-    m: &Social,
-    ui: &ChatUi,
-    lang: Lang,
-    text: &str,
-    inks: &Inks,
-) -> Entity {
-    let container = c
-        .spawn(Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            flex_grow: 1.,
-            row_gap: zpx(8.),
-            ..default()
-        })
-        .id();
-    if let Some(tab) = head::tabs(m, &ui.view, ui.at_table, lang)
-        .into_iter()
-        .find(|t| t.view == ui.view)
-    {
-        let disc = rail::face(c, fonts, &tab, inks, 56.);
-        let name = c
-            .spawn((
-                Text::new(tab.name),
-                tf_bold(fonts, z(14.)),
-                TextColor(inks.ink),
-            ))
-            .id();
-        c.entity(container).add_children(&[disc, name]);
-    }
-    let sentence = empty_line(c, fonts, text, inks);
-    c.entity(container).add_child(sentence);
-    container
 }
 
 /// A list in the place of the tab, of the older tables or of every
@@ -684,7 +659,7 @@ fn divider(
             Node {
                 align_items: AlignItems::Center,
                 column_gap: zpx(8.0),
-                margin: UiRect::vertical(zpx(4.0)),
+                margin: UiRect::top(zpx(12.0)),
                 ..default()
             },
             Pickable::IGNORE,
@@ -703,19 +678,35 @@ fn divider(
 #[derive(Component)]
 pub(crate) struct UnreadDivider;
 
-/// A row arriving: it rises into its place over [`ARRIVE_SECS`], on the
-/// list's transform only, so the scroll that follows the end stays exact.
-#[derive(Component, Default)]
-pub(crate) struct Arrive(pub(crate) f32, bool);
+/// The row is always laid out at its destination. On the first frame
+/// the measured distance from the composer replaces the default rise.
+#[derive(Component)]
+pub(crate) struct Arrive {
+    pub(crate) progress: f32,
+    pub(crate) rise: f32,
+    pub(super) mine: bool,
+}
 
 impl Arrive {
+    fn new(mine: bool) -> Self {
+        Self {
+            progress: 0.,
+            rise: ARRIVE_FROM,
+            mine,
+        }
+    }
+
+    fn duration(&self) -> f32 {
+        if self.mine { 0.24 } else { ARRIVE_SECS }
+    }
+
     fn transform(&self, left: f32) -> UiTransform {
         // Shrinking around the centre moves each edge inward by 2%.
         // Restore the edge on the sender's side while the row rises.
-        let side = if self.1 { 2. } else { -2. };
+        let side = if self.mine { 2. } else { -2. };
         UiTransform {
             scale: Vec2::splat(1. - 0.04 * left),
-            translation: Val2::new(percent(side * left), px(ARRIVE_FROM * left)),
+            translation: Val2::new(percent(side * left), px(self.rise * left)),
             ..default()
         }
     }
@@ -725,7 +716,7 @@ impl Arrive {
 pub(crate) const ARRIVE_SECS: f32 = 0.18;
 
 /// How far below its place a row starts, in logical pixels.
-const ARRIVE_FROM: f32 = 10.0;
+const ARRIVE_FROM: f32 = 8.0;
 
 /// Moves each arriving row a frame on and lets it go at its place
 /// (`reduce_motion`: there at once).
@@ -737,15 +728,16 @@ pub(crate) fn arrive(
 ) {
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     for (row, mut arrive, mut transform) in &mut rows {
-        arrive.0 = crate::hud::motion::step(arrive.0, ARRIVE_SECS, time.delta_secs(), still);
-        if arrive.0 >= 1.0 {
+        arrive.progress =
+            crate::hud::motion::step(arrive.progress, arrive.duration(), time.delta_secs(), still);
+        if arrive.progress >= 1.0 {
             transform.translation = Val2::ZERO;
             transform.scale = Vec2::ONE;
             commands.entity(row).try_remove::<Arrive>();
             continue;
         }
         // Ease-out cubic: most of the way at once, settling.
-        let left = baylee_client_kit::glide::remaining(arrive.0);
+        let left = baylee_client_kit::glide::remaining(arrive.progress);
         *transform = arrive.transform(left);
     }
 }
@@ -833,10 +825,11 @@ fn empty_line(commands: &mut Commands, fonts: &UiFonts, text: &str, inks: &Inks)
     commands
         .spawn((
             Text::new(text.to_string()),
-            tf_italic(fonts, z(inks.pt)),
+            tf(fonts, z(inks.pt)),
+            TextLayout::new(Justify::Center, LineBreak::WordOrCharacter),
             TextColor(inks.soft),
             Node {
-                margin: UiRect::top(zpx(8.0)),
+                margin: UiRect::all(Val::Auto),
                 ..default()
             },
             Pickable::IGNORE,
