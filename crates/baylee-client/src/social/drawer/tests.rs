@@ -207,6 +207,25 @@ fn a_friends_options_open_at_the_touch_point_without_a_mouse() {
     assert_eq!(app.world().resource::<DrawerMenuAt>().0, Vec2::splat(10.));
 }
 
+/// A phone's chat is as wide as its screen, and the drawer lies over it: whoever
+/// whispers from there writes next. On a desk both have room.
+#[test]
+fn a_whisper_from_the_drawer_uncovers_a_phones_chat() {
+    use crate::social::zoom::{Hand, Zoom};
+    for sheet in [true, false] {
+        let mut app = app_with_machine();
+        app.insert_resource(Zoom(1., Hand { least: 0., sheet }));
+        app.world_mut().resource_mut::<ChatUi>().drawer = true;
+        let whisper = control(&mut app, DrawerPress::Whisper("BC23".into()));
+        let button = PointerButton::Primary;
+        point(&mut app, Some(whisper), &[PointerAction::Press(button)]);
+        point(&mut app, Some(whisper), &[PointerAction::Release(button)]);
+        let ui = app.world().resource::<ChatUi>();
+        assert!(ui.typing && ui.field == Field::Composer);
+        assert_eq!(ui.drawer, !sheet);
+    }
+}
+
 #[test]
 fn a_second_press_of_the_same_control_clicks_again() {
     let mut app = app();

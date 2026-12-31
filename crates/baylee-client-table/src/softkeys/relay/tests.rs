@@ -336,6 +336,35 @@ fn a_box_that_a_tap_opens_to_be_written_in_brings_the_keyboard() {
 }
 
 #[test]
+fn a_box_that_a_button_opens_stands_above_the_keyboard() {
+    // A phone on its side, of which a keyboard leaves 189 points.
+    const HEIGHT: f32 = 484.0;
+    const COVERED: f32 = 295.0;
+    let whole = Rect::new(720.0, 60.0, 1040.0, 100.0);
+    let boxed = Rect::new(720.0, 219.0, 900.0, 259.0);
+    let mut phone = Phone::new(Place::ChatEntry, FieldKind::Name);
+    phone.relay.height = HEIGHT;
+    phone.relay.fields.are(vec![whole], None);
+    phone.place = None;
+    phone.tap((1000.0, 80.0), 80.0);
+    phone.place = Some(Place::ChatEntry);
+    phone.frames(2);
+    assert!(phone.up);
+    // The drawer lays its box out a frame later than it says that it has it.
+    phone.relay.stand(vec![whole], None, COVERED);
+    phone.relay.stand(vec![whole, boxed], Some(boxed), COVERED);
+    let foot = f64::from(boxed.max.y) - phone.relay.lift;
+    assert!(foot <= f64::from(HEIGHT - COVERED), "its foot is at {foot}");
+    // The chat's message stands on the keyboard by itself, and no other field
+    // that has a caret of its own moves the view for it.
+    phone.place = Some(Place::Chat);
+    phone.tap((800.0, 80.0), 80.0);
+    phone.frames(2);
+    phone.relay.stand(vec![whole, boxed], Some(boxed), COVERED);
+    assert_eq!(phone.relay.lift, 0.0);
+}
+
+#[test]
 fn the_keyboard_goes_when_the_finger_does() {
     let mut phone = chat();
     phone.tap(FIELD, 80.0);

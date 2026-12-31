@@ -27,7 +27,7 @@
 
 use baylee_client_core::lobby::FieldKind;
 use baylee_client_core::textbuf::TextBuffer;
-use bevy::prelude::{App, DetectChangesMut as _, First, Rect, ResMut, Resource};
+use bevy::prelude::{App, DetectChangesMut as _, First, Rect, ResMut, Resource, Vec2};
 
 /// A keyboard that lies over the window, and what the view has to do about it. A
 /// page moves its canvas itself, and a desktop has no such keyboard.
@@ -163,6 +163,8 @@ pub struct SoftKeyboard {
     inner: Inner,
     /// A keyboard's height the test harness pretends, in physical pixels.
     pretended: u32,
+    /// Where the test harness pretends that a finger tapped beside every field.
+    tapped: Option<Vec2>,
     owner: Option<Owner>,
     /// Who had the input when a field stood over it, or asked for it since; the
     /// latter gets it in any case.
@@ -297,6 +299,12 @@ impl SoftKeyboard {
         self.pretended = height;
     }
 
+    /// Lets a test tap beside every field, on whatever else is at `point`.
+    #[cfg(feature = "dev-control")]
+    pub fn pretend_tap(&mut self, point: Vec2) {
+        self.tapped = Some(point);
+    }
+
     /// Says that a field which reads keys has the caret, and what it holds: once
     /// a frame, after it has read them. It loses the input by saying nothing.
     pub fn serve(&mut self, place: Place, kind: FieldKind, field: &TextBuffer) {
@@ -337,20 +345,29 @@ impl SoftKeyboard {
     /// Where the fields on the screen are, in the window's pixels: a page may
     /// raise a phone's keyboard only while the finger's own event is handled, and
     /// has to know then whether it lifted off a field. `caret` is the one an
-    /// owner's caret stands in, if that is known.
+    /// owner's caret stands in, or that of the chat's question, if that is known.
     pub fn fields_are(&mut self, fields: Vec<Rect>, caret: Option<Rect>) {
         self.inner.fields_are(fields, caret);
     }
 
     /// Where a finger tapped beside every field, in the window's pixels, while
     /// the keyboard was up.
-    pub fn tapped_beside(&mut self) -> Option<bevy::prelude::Vec2> {
-        self.inner.tapped_beside()
+    pub fn tapped_beside(&mut self) -> Option<Vec2> {
+        self.tapped.take().or_else(|| self.inner.tapped_beside())
     }
 
     /// Puts the keyboard away and leaves the caret where it is.
     pub fn rest(&mut self) {
+        self.pretended = 0;
         self.inner.rest();
+    }
+
+    /// Makes room for an answer the player waits for. A keyboard that covers
+    /// nothing is none on the screen, and whoever types on a real one types on.
+    pub fn uncover(&mut self) {
+        if self.inner.covered().max(self.pretended) > 0 {
+            self.rest();
+        }
     }
 
     /// Physical pixels that a keyboard over a field of the lobby covers: its form

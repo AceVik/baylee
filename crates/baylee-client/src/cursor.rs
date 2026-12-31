@@ -25,10 +25,12 @@ use bevy::prelude::*;
 use bevy::window::{CursorIcon, PrimaryWindow};
 
 use crate::ambience::Feel;
+use crate::lobby::LobbyState;
 use crate::shellkit::controls::{Disabled, Slider};
 use crate::shellkit::pointer::{Clickable, Grabbable, Shape, Writable};
 use crate::shellkit::role::Role;
-use crate::softkeys::SoftKeyboard;
+use crate::social::drawer::DrawerPress;
+use crate::softkeys::{Place, SoftKeyboard};
 
 /// What a node is to the pointer, read off its components.
 #[derive(bevy::ecs::query::QueryData)]
@@ -39,6 +41,7 @@ pub(crate) struct Marks {
     feel: Has<Feel>,
     clickable: Has<Clickable>,
     writable: Has<Writable>,
+    drawer: Option<&'static DrawerPress>,
     row: Option<&'static crate::filterui::FilterAct>,
     grabbable: Has<Grabbable>,
     slider: Has<Slider>,
@@ -77,6 +80,23 @@ pub(crate) type TableButtons = Or<(
 )>;
 
 impl MarksItem<'_, '_> {
+    /// Whether it is the field with the caret, as far as somebody has to be told:
+    /// the lobby's forms have several, and Enter leads from one to the next; the
+    /// chat's question is opened by a menu or a button, and no finger was on it.
+    fn has_the_caret(&self, served: Option<Place>, lobby: Option<&LobbyState>) -> bool {
+        use crate::lobby::{BuildPress, Press, SharedPress};
+        if served == Some(Place::ChatEntry) {
+            return self.drawer == Some(&DrawerPress::Entry);
+        }
+        lobby.is_some_and(|state| match self.press {
+            Some(Press::Shared(SharedPress::Focus(field))) => *field == state.lobby.focus(),
+            Some(Press::Build(BuildPress::FocusBuild(field))) => {
+                *field == state.lobby.builder().focus()
+            }
+            _ => false,
+        })
+    }
+
     /// What this node alone says the pointer is over, if anything.
     fn shape(&self) -> Option<Shape> {
         if self.off {
@@ -219,13 +239,11 @@ impl PlacedItem<'_, '_> {
 }
 
 /// Tells the page where the fields are while a finger is at work
-/// ([`SoftKeyboard::fields_are`]), and puts the keyboard away when it taps
-/// beside everything: a control keeps it, as "Send" does.
+/// ([`SoftKeyboard::fields_are`]).
 fn fields_under_a_finger(
     soft: Option<ResMut<SoftKeyboard>>,
     marks: Query<(Marks, Placed)>,
-    tables: Query<Placed, TableButtons>,
-    lobby: Option<Res<crate::lobby::LobbyState>>,
+    lobby: Option<Res<LobbyState>>,
 ) {
     let Some(mut soft) = soft else {
         return;
@@ -234,24 +252,14 @@ fn fields_under_a_finger(
     if !soft.wants_fields() {
         return;
     }
-    // The lobby's forms have several, and Enter leads from one to the next.
-    let has_the_caret = |press: Option<&crate::lobby::Press>| {
-        use crate::lobby::{BuildPress, Press, SharedPress};
-        lobby.as_ref().is_some_and(|state| match press {
-            Some(Press::Shared(SharedPress::Focus(field))) => *field == state.lobby.focus(),
-            Some(Press::Build(BuildPress::FocusBuild(field))) => {
-                *field == state.lobby.builder().focus()
-            }
-            _ => false,
-        })
-    };
+    let served = soft.served().map(|field| field.place);
     let (mut fields, mut covers) = (Vec::new(), Vec::new());
     for (marks, placed) in &marks {
         let place = placed.stack.0;
         if matches!(marks.role, Some(Role::Opaque)) {
             covers.extend(placed.seen().map(|rect| (rect, place)));
         } else if marks.shape() == Some(Shape::Text) {
-            let caret = has_the_caret(marks.press);
+            let caret = marks.has_the_caret(served, lobby.as_deref());
             fields.extend(placed.seen().map(|rect| (rect, place, caret)));
         }
     }
@@ -266,26 +274,52 @@ fn fields_under_a_finger(
         .find(|(.., caret)| *caret)
         .map(|field| field.0);
     soft.fields_are(fields.into_iter().map(|field| field.0).collect(), caret);
-    if let Some(point) = soft.tapped_beside() {
-        // What lies behind a sheet is not what the finger was on.
-        let sheet = (covers.iter().filter(|(cover, _)| cover.contains(point)))
-            .map(|(_, place)| *place)
-            .max();
-        let under = |placed: PlacedItem| {
-            Some(placed.stack.0) > sheet && placed.seen().is_some_and(|rect| rect.contains(point))
-        };
-        let control = marks
-            .iter()
-            .any(|(marks, placed)| marks.shape() == Some(Shape::Hand) && under(placed));
-        if !control && !tables.iter().any(under) {
-            soft.rest();
-        }
+}
+
+/// Puts the keyboard away when a finger taps beside everything: a control keeps
+/// it, as "Send" does. The finger saw what was drawn last, and so this asks before
+/// the press is answered: "Send" goes dead with the words it sends, and a
+/// suggestion that is taken is gone.
+fn a_tap_beside_everything(
+    soft: Option<ResMut<SoftKeyboard>>,
+    marks: Query<(Marks, Placed)>,
+    tables: Query<Placed, TableButtons>,
+) {
+    let Some(mut soft) = soft else {
+        return;
+    };
+    let soft = soft.bypass_change_detection();
+    let Some(point) = soft.tapped_beside() else {
+        return;
+    };
+    // What lies behind a sheet is not what the finger was on.
+    let sheet = marks
+        .iter()
+        .filter(|(marks, _)| matches!(marks.role, Some(Role::Opaque)))
+        .filter(|(_, placed)| placed.seen().is_some_and(|rect| rect.contains(point)))
+        .map(|(_, placed)| placed.stack.0)
+        .max();
+    let under = |placed: PlacedItem| {
+        Some(placed.stack.0) > sheet && placed.seen().is_some_and(|rect| rect.contains(point))
+    };
+    let control = marks
+        .iter()
+        .any(|(marks, placed)| marks.shape() == Some(Shape::Hand) && under(placed));
+    if !control && !tables.iter().any(under) {
+        soft.rest();
     }
 }
 
 /// Follows the pointer over the whole client.
 pub(crate) fn install(app: &mut App) {
     app.init_resource::<crate::table::HoveredOffer>()
+        .add_systems(
+            PreUpdate,
+            // The finger lifts before `InputSystems`, its press is a click in `Hover`.
+            a_tap_beside_everything
+                .after(bevy::input::InputSystems)
+                .before(bevy::picking::PickingSystems::Hover),
+        )
         .add_systems(
             PostUpdate,
             (
@@ -387,6 +421,30 @@ mod tests {
             .entity_mut(button)
             .insert(bevy::ui::InteractionDisabled);
         assert_eq!(shape_of(&mut app, label), Shape::Arrow);
+    }
+
+    /// Where the chat asks for a name, that box has the caret and no form of the
+    /// lobby's behind it; the chat's other boxes were tapped, and none is told.
+    #[test]
+    fn the_chats_question_is_the_field_with_the_caret() {
+        let mut lobby = LobbyState::new();
+        let _ = lobby.lobby.play_offline();
+        let here = Press::Shared(SharedPress::Focus(lobby.lobby.focus()));
+        let mut world = World::new();
+        let form = world.spawn((Role::Field, here)).id();
+        let [asks, finds] = [DrawerPress::Entry, DrawerPress::Find]
+            .map(|press| world.spawn((UiButton, Writable, press)).id());
+        let mut marks = world.query::<Marks>();
+        let mut has = |served, field| {
+            let marks = marks.get(&world, field).unwrap();
+            marks.has_the_caret(served, Some(&lobby))
+        };
+        assert!(has(Some(Place::ChatEntry), asks));
+        assert!(!has(Some(Place::ChatEntry), form) && !has(Some(Place::ChatEntry), finds));
+        for served in [None, Some(Place::Chat), Some(Place::ChatFind)] {
+            assert!(has(served, form), "{served:?}");
+            assert!(!has(served, asks) && !has(served, finds), "{served:?}");
+        }
     }
 
     /// The window's pointer is written when the shape changes and not again

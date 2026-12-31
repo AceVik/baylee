@@ -159,15 +159,23 @@ orders and tell it how the editor stands.
 - **Keys that reach the game directly** (a real keyboard's, a soft one's digits
   and deletes on Android) are read by the field itself and arrive in the
   editor by being written back. Only for the lobby's fields does
-  `forward_keypad` pass them on.
+  `forward_keypad` pass them on. Android names such a key by the sign it makes,
+  so a real Enter is a line break too, and the chat reads it as Enter
+  (`social/keys.rs`).
 - **Back puts the keyboard away and leaves the caret**, and so does a tap beside
   everything. The next tap on the field brings it again. Without a keyboard
-  Back is Escape, as anywhere.
+  Back is Escape, as anywhere. A tap is judged by what was drawn when the finger
+  lifted, before its press is answered: "Send" keeps the keyboard, though it
+  goes dead with the words it sends.
+- **A question to an assistant puts it away** (`SoftKeyboard::uncover`), so that
+  the answer can be read. The chat, where one writes on, keeps it.
 - **A finger that rests on a field for half a second pastes**, in the lobby's
   fields too. The system may say that the clipboard was read.
 - **Everything over the table goes up** by what the tapped field lacks above the
-  keyboard (`raise.rs`), and nothing moves while a finger is on the screen.
-  The lobby's own form goes by itself (`lift_form`), and the chat's window
-  stands on the keyboard (`SoftKeyboard::covers_the_chat`), without its tabs
-  while a message is written. When a press beside the field takes the caret from
+  keyboard (`raise.rs`), and nothing moves while a finger is on the screen. The
+  chat's question for a name was opened by a menu or a button and not tapped, so
+  the game says where it stands. The lobby's own form goes by itself
+  (`lift_form`), and the chat's window stands on the keyboard
+  (`SoftKeyboard::covers_the_chat`), without its head while a message is
+  written. When a press beside the field takes the caret from
   it, the keyboard waits for the finger to lift.

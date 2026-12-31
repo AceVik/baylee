@@ -222,6 +222,8 @@ fn header(
         .spawn((
             Node {
                 align_items: AlignItems::Baseline,
+                // Where the name leaves the tag no room it goes below.
+                flex_wrap: FlexWrap::Wrap,
                 column_gap: zpx(5.),
                 min_width: Val::ZERO,
                 overflow: Overflow::clip(),

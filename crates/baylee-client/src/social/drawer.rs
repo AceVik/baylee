@@ -767,13 +767,14 @@ fn presses(
                 .map(|tap| tap.pointer.position)
         })
         .or_else(|| windows.iter().next().and_then(Window::cursor_position));
-    let zoom_factor = zoom.map_or(1.0, |z| z.0);
+    let zoom = zoom.map_or_default(|zoom| *zoom);
     let logical_w = windows.iter().next().map_or(1280.0, |w| {
         crate::hud::scale::desktop_space(w, scale.as_deref()).x
     });
     // On narrow viewports where drawer and chat cannot fit
-    // side-by-side, opening a conversation steps the drawer aside cleanly.
-    let narrow_for_both = logical_w < (WIDTH + 344.0) * zoom_factor;
+    // side-by-side, opening a conversation steps the drawer aside cleanly. A
+    // phone's chat is as wide as the screen, however wide that is.
+    let narrow_for_both = logical_w < (WIDTH + 344.0) * zoom.0 || zoom.1.sheet;
     for press in clicked {
         match press {
             DrawerPress::Toggle => ui.drawer = !ui.drawer,
@@ -1440,13 +1441,13 @@ mod layout_tests {
     use baylee_client_core::textbuf::TextBuffer;
     use bevy::ecs::system::RunSystemOnce;
 
-    #[test]
-    fn friends_search_places_a_request_in_a_row_below_the_field() {
+    /// The drawer of somebody who searches for `find`, laid out at `zoom`.
+    fn laid_out((name, tag): (&str, &str), find: &str, zoom: crate::social::zoom::Zoom) -> App {
         let (mut app, fonts) = crate::face::testing::layout_app();
         let (machine, _) = Social::start(
             Me {
-                tag: "AB12".into(),
-                handle: "Alice#AB12".into(),
+                tag: tag.into(),
+                handle: format!("{name}#{tag}"),
                 guest: false,
                 gateway: "https://example.test".into(),
             },
@@ -1457,7 +1458,7 @@ mod layout_tests {
             &mut crate::social::OsEntropy,
         );
         app.insert_resource(fonts)
-            .init_resource::<crate::social::zoom::Zoom>()
+            .insert_resource(zoom)
             .init_resource::<ChatUi>()
             .insert_resource(SocialHost {
                 machine: Some(machine),
@@ -1466,13 +1467,49 @@ mod layout_tests {
         {
             let mut ui = app.world_mut().resource_mut::<ChatUi>();
             ui.drawer = true;
-            ui.find = TextBuffer::new("Bob#4321");
+            ui.find = TextBuffer::new(find);
         }
         app.world_mut().run_system_once(sync_drawer).unwrap();
         for _ in 0..4 {
             app.update();
         }
+        app
+    }
 
+    /// Between the face and a finger's three buttons there is room for a short
+    /// name and its tag; a longer name has the line to itself.
+    #[test]
+    fn the_name_in_the_head_is_never_under_its_tag() {
+        use crate::social::zoom::{Hand, Zoom};
+        let hand = Hand {
+            least: 44.,
+            sheet: true,
+        };
+        for (name, below) in [("Al", false), ("DevAdmin", true)] {
+            let mut app = laid_out((name, "22f4"), "", Zoom(1., hand));
+            let world = app.world_mut();
+            let mut all = world.query::<(
+                &Text,
+                &bevy::text::TextLayoutInfo,
+                &ComputedNode,
+                &bevy::ui::UiGlobalTransform,
+            )>();
+            // Where the words stand, which may be wider than their node.
+            let [name, tag] = [name, "#22f4"].map(|words| {
+                let (_, drawn, node, at) = (all.iter(world))
+                    .find(|(text, ..)| text.0 == words)
+                    .expect(words);
+                let from = at.translation - node.size() / 2.;
+                Rect::from_corners(from, from + drawn.size)
+            });
+            assert!(name.intersect(tag).is_empty(), "{name:?} under {tag:?}");
+            assert_eq!(tag.min.y >= name.max.y, below, "{name:?}, {tag:?}");
+        }
+    }
+
+    #[test]
+    fn friends_search_places_a_request_in_a_row_below_the_field() {
+        let mut app = laid_out(("Alice", "AB12"), "Bob#4321", default());
         let world = app.world_mut();
         let find_ent = world
             .query::<(Entity, &DrawerPress)>()

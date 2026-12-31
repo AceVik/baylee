@@ -882,8 +882,16 @@ pub(super) fn sync_gateways(
     let Some(handle) = &central.handle else {
         return;
     };
-    // Central refuses writes until its own terms are accepted.
-    if central.sync_failed || central.terms_pending {
+    // Central refuses writes until its own terms are accepted, and the
+    // preferences ask on their own: what was refused till then has not failed
+    // and goes again.
+    if central.terms_pending {
+        if prefs.central_save_failed {
+            prefs.central_save_failed = false;
+        }
+        return;
+    }
+    if central.sync_failed {
         return;
     }
     if prefs.central_save_failed {
@@ -1301,14 +1309,21 @@ mod tests {
             state.gateways,
             "the gateway joined the account's list"
         );
+        // The preferences were sent all the same, and refused.
+        prefs.central_save_failed = true;
         let mut world = bevy::prelude::World::new();
         world.insert_resource(state);
         world.insert_resource(prefs);
         world.run_system_once(sync_gateways).unwrap();
         assert!(jobs.try_recv().is_err(), "which is not written yet");
+        assert!(
+            !world.resource::<crate::prefs::Prefs>().central_save_failed,
+            "they go again"
+        );
         let mut state = world.resource_mut::<LobbyState>();
         terms_accepted(&mut state);
         assert!(!terms_pending(&state));
+        assert!(!state.central.as_ref().unwrap().sync_failed);
         readmit(&mut state, &mailbox);
         assert!(jobs.try_recv().is_ok(), "accepted, the gateway is entered");
 

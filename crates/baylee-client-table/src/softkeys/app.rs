@@ -99,23 +99,15 @@ impl Inner {
     pub(super) fn fields_are(&mut self, fields: Vec<Rect>, caret: Option<Rect>) {
         #[allow(clippy::cast_precision_loss)] // part of a screen
         let (scale, covered) = (self.relay.scale, self.covered() as f32);
-        let left = self.relay.height - covered / scale;
-        let fields_at = &mut self.relay.fields;
         #[allow(clippy::cast_possible_truncation)] // part of a screen
-        let lifted = Vec2::new(0.0, fields_at.lifted as f32);
+        let lifted = Vec2::new(0.0, self.relay.fields.lifted as f32);
         let unmoved =
             |it: Rect| Rect::from_corners(it.min / scale + lifted, it.max / scale + lifted);
-        fields_at.are(
+        self.relay.stand(
             fields.into_iter().map(unmoved).collect(),
             caret.map(unmoved),
+            covered / scale,
         );
-        // The lobby closes the input itself when a sheet covers its field.
-        fields_at.follow(false, covered > 0.0);
-        self.relay.lift = if covered > 0.0 && left > 0.0 {
-            fields_at.up(0.0, f64::from(left))
-        } else {
-            0.0
-        };
     }
 
     pub(super) fn tapped_beside(&mut self) -> Option<Vec2> {

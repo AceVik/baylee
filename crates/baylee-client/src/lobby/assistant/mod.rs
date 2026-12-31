@@ -26,10 +26,12 @@ pub(crate) use io::finish;
 
 use baylee_client_core::assistant::{Assistant, Task, Tier, TierOffer};
 use baylee_client_core::deckbuilder::BuildField;
+use bevy::prelude::{DetectChangesMut as _, IntoScheduleConfigs as _, ResMut, Update};
 
 use super::LobbyState;
 use super::press::Cx;
 use crate::buildui::Nav;
+use crate::softkeys::SoftKeyboard;
 use baylee_client_core::i18n::{Lang, Phrase};
 
 /// The assistant's state in the lobby.
@@ -62,6 +64,8 @@ pub(crate) struct Assist {
     pub(crate) since: Option<f64>,
     /// The app's clock as the last frame read it.
     pub(crate) now: f64,
+    /// A question just left, and its answer comes where a phone's keyboard is.
+    pub(crate) asks: bool,
     io: io::Io,
 }
 
@@ -160,6 +164,7 @@ impl Assist {
             self.told = provider;
         }
         self.since = Some(self.now);
+        self.asks = true;
         true
     }
 
@@ -236,6 +241,17 @@ pub(super) fn install(app: &mut bevy::prelude::App) {
     crate::log_assistant::install(app);
     crate::zone_assistant::install(app);
     io::install(app);
+    app.add_systems(Update, uncover.after(super::clicks));
+}
+
+/// Puts a phone's keyboard away when a question leaves, so that its answer can be
+/// read. The chat, where one writes on, keeps it.
+fn uncover(mut state: ResMut<LobbyState>, soft: Option<ResMut<SoftKeyboard>>) {
+    if std::mem::take(&mut state.bypass_change_detection().assist.asks)
+        && let Some(mut soft) = soft
+    {
+        soft.uncover();
+    }
 }
 
 /// A control of the assistant's, over the builder's search or in the

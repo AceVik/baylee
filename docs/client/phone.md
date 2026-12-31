@@ -82,7 +82,8 @@ that, so what is typed before the next frame is not lost; if the game does not
 take the field within half a second, the focus goes again. A tap beside every
 field puts the keyboard away. One on a control does so in the lobby, where the
 ring leaves the field with it; in a chat and in a game it does not: "Send" and
-the suggestions keep it. Enter and Tab lead on to the next field with the
+the suggestions keep it. A question to an assistant puts it away, so that the
+answer can be read. Enter and Tab lead on to the next field with the
 keyboard up, and to a control without it. A caret that comes to a field by
 itself, as a new screen gives one, raises no keyboard and puts one that is up
 away; a sheet over a field of the lobby does the same (only there the game tells

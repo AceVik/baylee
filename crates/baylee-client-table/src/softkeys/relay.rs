@@ -12,7 +12,7 @@ use super::strokes::{Queue, Unit, same, strokes};
 use super::{FieldKind, Place, Served};
 use baylee_client_core::textbuf::TextBuffer;
 use bevy::input::keyboard::KeyboardInput;
-use bevy::prelude::Entity;
+use bevy::prelude::{Entity, Rect};
 
 /// Frames a field may forget to say that it has the caret.
 const GRACE: u8 = 3;
@@ -109,6 +109,24 @@ impl Relay {
             self.finger = ANSWER;
         }
         self.paste = self.fields.tapped(x, y, now, up) == Some(true);
+    }
+
+    /// Where the fields are now, and with that how far up the view should be. The
+    /// keyboard takes `covered` of the screen's points from its foot.
+    ///
+    /// The view follows the field that was tapped, except for the chat's question:
+    /// a menu or a button opens that one, and `caret` is where it stands.
+    pub fn stand(&mut self, fields: Vec<Rect>, caret: Option<Rect>, covered: f32) {
+        self.fields.are(fields, caret);
+        let asks = (self.stage.as_ref()).is_some_and(|stage| stage.place == Place::ChatEntry);
+        // The lobby closes the input itself when a sheet covers its field.
+        self.fields.follow(asks, covered > 0.0);
+        let left = self.height - covered;
+        self.lift = if covered > 0.0 && left > 0.0 {
+            self.fields.up(0.0, f64::from(left))
+        } else {
+            0.0
+        };
     }
 
     /// What the frame asks of the editor, once every field has said whether it
