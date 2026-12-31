@@ -510,7 +510,7 @@ fn players(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
 }
 
 #[allow(clippy::too_many_lines)]
-pub(super) fn board_row(
+pub(in crate::lobby) fn board_row(
     commands: &mut Commands,
     parent: Entity,
     kit: Kit,
@@ -579,10 +579,13 @@ pub(super) fn board_row(
             FeelShadow,
             Sheen,
             Name::new(hover_profile_preview(row, lang)),
-            crate::lobby::ranked_profile::table::Preview::standing(row, position, total, lang),
-            Pickable::default(),
         ))
         .id();
+    crate::social::card::attach(
+        commands,
+        band,
+        crate::lobby::ranked_profile::table::Preview::standing(row, position, total, lang),
+    );
     if is_self {
         commands.entity(band).insert((
             SelfBoardRow(standing.deck),

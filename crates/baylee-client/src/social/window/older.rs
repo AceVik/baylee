@@ -470,6 +470,9 @@ pub(super) fn talk_rows(
             ))
             .add_children(&[face, words])
             .id();
+        if let Some(handle) = &tab.face {
+            crate::social::card::link(commands, row, handle, false);
+        }
         if tab.unread > 0 {
             let pill = head::count_pill(commands, fonts, tab.unread, tab.urgent, inks);
             commands.entity(row).add_child(pill);

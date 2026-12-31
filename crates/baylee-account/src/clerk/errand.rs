@@ -161,12 +161,6 @@ fn gateway(central: &Endpoint, origin: &str) -> Result<GatewayHttp, Error> {
 }
 
 errands! {
-    /// Played seasons of a public profile, by full handle.
-    Seasons: player_seasons(handle: String) -> Option<crate::book::PlayerSeasons>
-        = |central| crate::sdk::player_seasons(&crate::CentralHttp::new(central.clone()), &handle);
-    /// Cover metadata alone, with the public leaderboard identifiers.
-    Covers: player_decks(handle: String) -> Option<crate::book::PlayerDecks>
-        = |central| crate::sdk::player_decks(&crate::CentralHttp::new(central.clone()), &handle);
     /// Reads a public leaderboard, a season or a published profile.
     Ranked: ranked_read(request: ranked::Request) -> ranked::Response
         = |central| crate::account::ranked_read(central, request);
@@ -174,6 +168,12 @@ errands! {
     /// handle.
     Awards: player_awards(handle: String) -> PlayerAwards
         = |central| crate::account::player_awards(central, &handle);
+    /// Published standings, including current places by format.
+    PlayerSeasons: player_seasons(handle: String) -> Option<central_api::book::PlayerSeasons>
+        = |central| central_client::player_seasons(&crate::CentralHttp::new(central.clone()), &handle);
+    /// Published covers only, by the full public handle.
+    PlayerDecks: player_decks(handle: String) -> Option<central_api::book::PlayerDecks>
+        = |central| central_client::player_decks(&crate::CentralHttp::new(central.clone()), &handle);
     /// Reads a page of the ranked games a player's public profile shows.
     Games: player_games(handle: String, after: Option<GameCursor>) -> PlayerGames
         = |central| crate::account::player_games(central, &handle, after);

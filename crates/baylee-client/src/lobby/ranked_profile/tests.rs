@@ -144,7 +144,7 @@ fn seat_details_pair_current_ratings_with_the_highest_earned_badge() {
     );
     let mut says = |app: &App, value: &str| words.iter(app.world()).any(|t| t.0.contains(value));
     assert!(says(&app, "2130") && says(&app, "1745") && !says(&app, "1920"));
-    assert!(says(&app, "Standard · Ridge"));
+    assert!(says(&app, "Standard") && says(&app, "Ridge"));
     app.world_mut().resource_mut::<table::Records>().0[0] = record(None);
     app.update();
     assert!(!says(&app, "1920") && !says(&app, "Best deck") && !says(&app, "1745"));

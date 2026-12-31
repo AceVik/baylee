@@ -4,9 +4,17 @@ use super::{Lang, Pickable, UiFonts, palette, tf, tf_bold};
 use bevy::prelude::*;
 
 /// Width at the desktop reading scale.
-pub const WIDTH: f32 = 460.;
+pub const WIDTH: f32 = 500.;
+/// A contact without a deck.
+pub const NARROW: f32 = 280.;
+/// Shared left and right guides of the player's column.
+pub const LEFT: f32 = 20.;
+/// End of the player's figures, medal count and bar.
+pub const RIGHT: f32 = 234.;
+/// Centre of the controls and first line of live facts.
+pub const FOOT: f32 = 236.;
 /// Height before the touch controls.
-pub const HEIGHT: f32 = 264.;
+pub const HEIGHT: f32 = 280.;
 /// Opaque backing underneath every league tint.
 pub const GROUND: Color = Color::srgb(0.035, 0.058, 0.093);
 /// Discriminators stay secondary to the name.
@@ -48,6 +56,17 @@ pub fn reveal(
     commands
         .entity(entity)
         .insert(BackgroundColor(GROUND.with_alpha(progress)));
+    fade_ink(commands, entity, progress, children, inks);
+}
+
+/// A handover fades words without changing the persistent frame.
+pub fn fade_ink(
+    commands: &mut Commands,
+    entity: Entity,
+    progress: f32,
+    children: &Query<&Children>,
+    inks: &mut Query<(&mut TextColor, Option<&OriginalInk>)>,
+) {
     for child in children.iter_descendants(entity) {
         if let Ok((mut ink, original)) = inks.get_mut(child) {
             let full = original.map_or(ink.0, |i| i.0);
@@ -75,15 +94,15 @@ pub fn paper(scale: f32, pinned: bool) -> impl Bundle {
         Node {
             position_type: PositionType::Absolute,
             width: px(WIDTH * scale),
-            min_height: px((if pinned { 326. } else { HEIGHT }) * scale),
+            min_height: px((if pinned { 346. } else { HEIGHT }) * scale),
             border_radius: BorderRadius::all(px(crate::shellkit::tokens::RADIUS_PANEL * scale)),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             padding: UiRect::new(
-                px(15. * scale),
-                px(15. * scale),
-                px(186. * scale),
-                px(9. * scale),
+                px(LEFT * scale),
+                px(LEFT * scale),
+                px(214. * scale),
+                px(10. * scale),
             ),
             ..default()
         },
@@ -98,6 +117,7 @@ pub fn layer(commands: &mut Commands, parent: Entity, scale: f32) -> Entity {
     commands
         .spawn((
             Node {
+                width: percent(100),
                 height: percent(100),
                 ..area(0., 0., WIDTH, HEIGHT, scale)
             },
@@ -109,18 +129,86 @@ pub fn layer(commands: &mut Commands, parent: Entity, scale: f32) -> Entity {
 
 /// Kept beside the record so the portrait can move when the first reply arrives.
 #[derive(Component, Clone, Copy)]
-pub struct NameRow(pub Entity);
+pub struct NameRow(pub Entity, Entity, Option<Entity>);
 
 impl NameRow {
-    /// Centre the name when there is no record beneath it or deck beside it.
+    /// Remember the button so an unknown deck leaves no empty setting.
+    pub(super) fn with_button(mut self, button: Entity) -> Self {
+        self.2 = Some(button);
+        self
+    }
+
+    /// The table measures the outer node after public facts are attached.
+    pub fn table_width(self, commands: &mut Commands, scale: f32, wide: bool) {
+        commands
+            .entity(self.1)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.width = px((if wide { WIDTH } else { NARROW }) * scale);
+            });
+        if let Some(book) = self.2 {
+            commands
+                .entity(book)
+                .entry::<Node>()
+                .and_modify(move |mut n| {
+                    n.left = px((if wide { 384. } else { 164. }) * scale);
+                    n.top = px(((if wide { FOOT } else { 194. })
+                        - if scale > 1. { 20. } else { 15. })
+                        * scale);
+                });
+        }
+    }
+}
+
+impl NameRow {
+    /// Keep a full line for the tag. A sparse contact has only the portrait and foot.
     pub fn arrange(self, commands: &mut Commands, scale: f32, has_deck: bool, has_record: bool) {
         commands
             .entity(self.0)
             .entry::<Node>()
             .and_modify(move |mut row| {
-                row.left = px(if has_deck || has_record { 16. } else { 125. } * scale);
-                row.top = px(if has_record { 13. } else { 62. } * scale);
+                row.top = px(if !has_record && has_deck { 65. } else { 18. } * scale);
             });
+    }
+}
+
+/// Measure the full name first. Only the smallest type can acquire an ellipsis.
+#[derive(Component)]
+pub struct FullName {
+    size: f32,
+    full: String,
+}
+
+/// Shrink in one step after layout, before letting the kit measure a shorter line.
+pub fn fit_names(
+    mut commands: Commands,
+    mut names: Query<
+        (
+            Entity,
+            &FullName,
+            &ChildOf,
+            &bevy::text::TextLayoutInfo,
+            &mut TextFont,
+        ),
+        Changed<bevy::text::TextLayoutInfo>,
+    >,
+    boxes: Query<&ComputedNode>,
+) {
+    for (entity, name, parent, layout, mut font) in &mut names {
+        let Ok(bounds) = boxes.get(parent.parent()) else {
+            continue;
+        };
+        if bounds.size().x <= 0. || layout.size.x <= 0. {
+            continue;
+        }
+        if layout.size.x > bounds.size().x {
+            let ratio = (bounds.size().x / layout.size.x).max(0.8);
+            font.font_size = bevy::text::FontSize::Px(name.size * ratio);
+            commands
+                .entity(entity)
+                .insert(baylee_client_kit::elide::ElideText::new(&name.full));
+        }
+        commands.entity(entity).remove::<FullName>();
     }
 }
 
@@ -138,7 +226,7 @@ pub fn identity(
         .spawn((
             Node {
                 column_gap: px(9. * scale),
-                ..area(16., 13., 213., 68., scale)
+                ..area(LEFT, 18., RIGHT - LEFT, 72., scale)
             },
             Pickable::IGNORE,
             ChildOf(parent),
@@ -149,7 +237,7 @@ pub fn identity(
     let title = commands
         .spawn((
             Node {
-                width: px(140. * scale),
+                width: px((RIGHT - LEFT - 81.) * scale),
                 height: px(66. * scale),
                 justify_content: JustifyContent::Center,
                 flex_direction: FlexDirection::Column,
@@ -160,33 +248,40 @@ pub fn identity(
             ChildOf(line),
         ))
         .id();
-    let wide = name
-        .chars()
-        .any(|c| matches!(u32::from(c),0x3000..=0x9fff|0xac00..=0xd7af));
-    let size = match name.chars().count() {
-        0..=7 if wide => 14.,
-        _ if wide => 10.5,
-        0..=10 => 18.,
-        11..=18 => 14.,
-        _ => 11.,
-    };
+    let size = 16. * scale;
+    let font = tf_bold(fonts, size);
     let text = commands
         .spawn((
-            Text::new(name),
-            tf_bold(fonts, size * scale),
-            TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),
+            FullName {
+                full: name.clone(),
+                size: size * baylee_client_kit::fonts::UI_SCALE,
+            },
+            Text::new(&name),
+            font,
+            TextLayout::no_wrap(),
             TextColor(palette::DIALOG_INK),
+            Node {
+                flex_shrink: 0.,
+                ..default()
+            },
             Pickable::IGNORE,
             ChildOf(title),
         ))
         .id();
+    commands.entity(text).insert((
+        baylee_client_kit::hint::HoverHint(name.clone()),
+        super::super::Hint(name.clone()),
+        bevy::picking::hover::PickingInteraction::default(),
+        Pickable::default(),
+    ));
     if let Some(tag) = tag {
         commands.spawn((
-            TextSpan::new(format!("\n{tag}")),
-            tf(fonts, 10.5 * scale),
+            Text::new(tag),
+            tf(fonts, 11. * scale),
+            TextLayout::no_wrap(),
             TextColor(TAG),
             Pickable::IGNORE,
-            ChildOf(text),
+            ChildOf(title),
         ));
     }
     if let Some(detail) = detail {
@@ -216,7 +311,7 @@ pub fn identity(
             ChildOf(sub),
         ));
     }
-    NameRow(line)
+    NameRow(line, parent, None)
 }
 
 /// A link to the same player in the visitor’s book.
@@ -227,7 +322,8 @@ pub fn book(
     handle: String,
     lang: Lang,
     scale: f32,
-) {
+    handle_is_shortcut: bool,
+) -> Entity {
     let label = super::Phrase::RankedPlayerProfile.text(lang);
     let mut spoken = accesskit::Node::new(accesskit::Role::Button);
     spoken.set_label(label.to_owned());
@@ -242,7 +338,13 @@ pub fn book(
                 border: UiRect::all(px(1)),
                 justify_content: JustifyContent::Center,
                 column_gap: px(5. * scale),
-                ..area(378., 214., 66., 35., scale)
+                ..area(
+                    384.,
+                    FOOT - if scale > 1. { 20. } else { 15. },
+                    96.,
+                    if scale > 1. { 40. } else { 30. },
+                    scale,
+                )
             },
             BorderColor::all(palette::CANDLE.with_alpha(0.52)),
             BackgroundColor(palette::CANDLE.with_alpha(0.11)),
@@ -283,12 +385,30 @@ pub fn book(
             ChildOf(pages),
         ));
     }
-    commands.spawn((
-        Shortcut,
-        Text::default(),
-        tf_bold(fonts, 11. * scale),
-        TextColor(palette::DIALOG_INK),
-        Pickable::IGNORE,
-        ChildOf(button),
-    ));
+    if handle_is_shortcut {
+        commands.spawn((
+            Text::new(super::Phrase::PlayerCardBook.text(lang)),
+            TextLayout::no_wrap(),
+            tf_bold(fonts, 10. * scale),
+            TextColor(palette::DIALOG_INK),
+            Pickable::IGNORE,
+            ChildOf(button),
+        ));
+        commands.spawn((
+            Node {
+                border: UiRect::all(px(1.)),
+                border_radius: BorderRadius::all(px(3. * scale)),
+                padding: UiRect::horizontal(px(3. * scale)),
+                ..default()
+            },
+            BorderColor::all(MUTED.with_alpha(0.6)),
+            Shortcut,
+            Text::default(),
+            tf_bold(fonts, 10. * scale),
+            TextColor(palette::DIALOG_INK),
+            Pickable::IGNORE,
+            ChildOf(button),
+        ));
+    }
+    button
 }

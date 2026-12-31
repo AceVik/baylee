@@ -88,7 +88,7 @@ game receives no keystrokes or presses.
 | The whole merged card at once: declare, block or pick every permanent it stands for, as far as the choice takes (the pointer's `⇧`-click) | `⇧E` | implemented |
 | Visit the next seat in ring order — the camera stands behind a teammate's seat and across from an opponent's (`VisitCamera::Auto`), no card moves (past the last: home) | `F` | implemented |
 | Visit the previous seat in ring order | `⇧F` | implemented |
-| Open the book of the player on the card, aimed at or visited | `F4` or hold the left trigger and press View | implemented |
+| Open the book from a player card in chat, contacts, the lobby or at the table, or for the seat aimed at or visited | `F4` or hold the left trigger and press View | implemented |
 | Back to my seat (also `Esc` when nothing else is open, my own chip, the visited chip again) | `H` | implemented |
 | While I control other players (Mindslaver, CR 724.5): play from the next chair — my own, then each player I control, round past the end; its hand, mana and questions are shown (`CyclePerspective`; also a press on the controlled player's chip, and mine to come back; a chair chosen so holds until the next decision; `docs/client.md` §"Playing another player's turn") | `U` | implemented |
 | Choose the table's arrangement (DESIGN-v8): the menu under the top-left pill; while it is up every key is the menu's — `↑` `↓` (or `W` `S`) walk the rows, `Enter`/`Space` choose, `1`–`9` choose a row, `Esc` or `P` shut it | `P`, the pill, or the game menu's row | implemented |

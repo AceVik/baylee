@@ -27,12 +27,18 @@ fn fit(owner: Rect, size: Vec2, area: Rect) -> Option<(Vec2, f32)> {
     let hi = area.max - Vec2::splat(EDGE);
     let mut best = None;
     let mut scale = 0.;
-    for (start, end) in [
-        (lo.with_y(owner.max.y + GAP), hi),
-        (lo, hi.with_y(owner.min.y - GAP)),
-        (lo.with_x(owner.max.x + GAP), hi),
-        (lo, hi.with_x(owner.min.x - GAP)),
-    ] {
+    let above = (lo, hi.with_y(owner.min.y - GAP));
+    let right = (lo.with_x(owner.max.x + GAP), hi);
+    let left = (lo, hi.with_x(owner.min.x - GAP));
+    let below = (lo.with_y(owner.max.y + GAP), hi);
+    // A chip on the lower strip needs the play area above it. At a board in
+    // mid-table prefer the sides, leaving the pointed player's cards visible.
+    let sides = if owner.min.y >= area.max.y - 112. {
+        [above, right, left, below]
+    } else {
+        [right, left, below, above]
+    };
+    for (start, end) in sides {
         let min = start.max(lo);
         let max = end.min(hi);
         let available = ((max - min) / size).min_element().min(1.);
@@ -268,6 +274,17 @@ mod tests {
             assert!(card.min.y >= EDGE - 0.01 && card.max.y <= canvas.y - EDGE + 0.01);
             assert!((scale - (696. / height).min(1.)).abs() < 0.001);
         }
+    }
+
+    #[test]
+    fn a_plate_in_the_middle_leaves_the_board_above_it_visible() {
+        let safe = Rect::new(0., 0., 1920., 960.);
+        let plate = Rect::new(870., 530., 1050., 590.);
+        let size = Vec2::new(500., 280.);
+        let (centre, k) = beside(plate, size, safe, None).unwrap();
+        let card = Rect::from_center_size(centre, k * size);
+        assert!(card.min.x >= plate.max.x + GAP || card.max.x <= plate.min.x - GAP);
+        assert!(card.size().abs_diff_eq(size, 0.01));
     }
 
     #[test]

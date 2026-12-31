@@ -545,6 +545,7 @@ pub(crate) fn fill_row(
         && let LineKind::Message { from, .. } = &line.kind
     {
         let avatar = crate::shellkit::avatar::disc_as(commands, fonts, &from.handle, z(29.), false);
+        super::card::link(commands, avatar, &from.handle, from.guest);
         if from.guest {
             commands
                 .entity(avatar)
@@ -714,7 +715,9 @@ pub(crate) fn fill_row(
                     format!("{name}: ")
                 };
                 let id = span(commands, label, tf_bold(fonts, z(inks.pt)), name_col);
-                if !*mine {
+                if *mine {
+                    super::card::link(commands, id, &from.handle, from.guest);
+                } else {
                     commands.entity(id).insert((
                         Pickable::default(),
                         ChatName {

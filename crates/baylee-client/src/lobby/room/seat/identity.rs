@@ -559,17 +559,19 @@ pub(super) fn draw(
         );
         preview.deck.clone_from(&seat.deck);
         preview.format.clone_from(&seat.format);
-        if seat.you && !seat.guest {
-            preview.room = Some((game.id.clone(), seat.seat));
-            if let Some(deck) = super::deck::local_deck(chair) {
-                preview.selected(deck);
-            }
+        preview.social = true;
+        preview.room = Some((game.id.clone(), seat.seat));
+        if seat.you
+            && !seat.guest
+            && let Some(deck) = super::deck::local_deck(chair)
+        {
+            preview.selected(deck);
         }
         preview.note = Some(format!(
             "{tag} · {side} · {}",
             Phrase::RoomSeatLife.fill(lang, &[&life.to_string()])
         ));
-        commands.entity(inspect).insert(preview);
+        crate::social::card::attach(commands, inspect, preview);
     } else if !kit.m.touch() {
         commands
             .entity(inspect)

@@ -59,19 +59,44 @@ fn request(id: &str) -> Receiver<Reply> {
     receive
 }
 
-#[derive(Default)]
+#[derive(Default, bevy::prelude::Resource)]
 pub(in crate::lobby) struct Lookup {
     artists: Option<BTreeMap<String, String>>,
-    pending: Option<(String, Receiver<Reply>)>,
+    pending: Option<(String, std::sync::Mutex<Receiver<Reply>>)>,
     wait: Option<(Instant, Duration)>,
     tried: BTreeSet<String>,
     retried: BTreeSet<String>,
 }
 
 impl Lookup {
+    pub(in crate::lobby) fn missing(&self, id: &str) -> bool {
+        self.tried.contains(id)
+            && self
+                .pending
+                .as_ref()
+                .is_none_or(|(waiting, _)| waiting != id)
+            && self.artists.as_ref().is_none_or(|a| !a.contains_key(id))
+    }
+
+    /// Share the shelf's queue and rate limit with the player card.
+    pub(in crate::lobby) fn credit(&mut self, id: &str) -> Option<String> {
+        if let Some(name) = self.artists.get_or_insert_with(cached_artists).get(id) {
+            return Some(name.clone());
+        }
+        if !cfg!(test)
+            && self.pending.is_none()
+            && self.wait.is_none()
+            && id.len() == 36
+            && uuid::Uuid::parse_str(id).is_ok_and(|value| !value.is_nil())
+            && self.tried.insert(id.to_owned())
+        {
+            self.pending = Some((id.to_owned(), request(id).into()));
+        }
+        None
+    }
     /// A cooldown expiring is itself a reason to look for more work. This
     /// keeps going even when a failed request left the lobby unchanged.
-    fn ready(&mut self) -> bool {
+    pub(in crate::lobby) fn ready(&mut self) -> bool {
         if self
             .wait
             .is_some_and(|(started, delay)| started.elapsed() >= delay)
@@ -79,12 +104,16 @@ impl Lookup {
             self.wait = None;
             return true;
         }
-        let Some((id, receiver)) = &self.pending else {
+        let Some((id, receiver)) = &mut self.pending else {
             return false;
         };
         let mut delay = GAP;
         let mut found = false;
-        match receiver.try_recv() {
+        match receiver
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .try_recv()
+        {
             Err(TryRecvError::Empty) => return false,
             Ok(Reply::Retry(wait)) => {
                 delay = wait;
@@ -136,7 +165,7 @@ impl Lookup {
             && let Some(id) = missing
         {
             self.tried.insert(id.clone());
-            self.pending = Some((id.clone(), request(&id)));
+            self.pending = Some((id.clone(), request(&id).into()));
         }
     }
 }
@@ -160,7 +189,7 @@ mod tests {
     fn empty_result_does_not_stall_remaining_artwork() {
         let (send, receive) = mpsc::sync_channel(1);
         let mut queue = Lookup {
-            pending: Some(("test".into(), receive)),
+            pending: Some(("test".into(), receive.into())),
             ..Default::default()
         };
         send.send(Reply::Missing).unwrap();

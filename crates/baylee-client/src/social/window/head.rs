@@ -291,6 +291,7 @@ fn tab_chip(
     let own = tab.view.own();
     let compact = own.is_none() && labels == Labels::Active;
     if let Some(face) = &tab.face {
+        crate::social::card::link(commands, button, face, false);
         let face = crate::shellkit::avatar::disc(commands, fonts, face, z(FACE));
         commands.entity(button).add_child(face);
     } else if own.is_some() || labels != Labels::Names {

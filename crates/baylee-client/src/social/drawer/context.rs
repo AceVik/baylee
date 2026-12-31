@@ -87,6 +87,7 @@ pub(super) fn sync_context_menu(
     for root in &roots {
         commands.entity(root).try_despawn();
     }
+    let mut members = Vec::new();
     let header_title: String;
     let header_sub: String;
     let header_col: Color;
@@ -148,7 +149,15 @@ pub(super) fn sync_context_menu(
                     .map(|p| format!("{} {}", p.handle, ChatPhrase::InvitedMark.text(lang))),
             )
             .collect();
-        header_sub = names.join(", ");
+        members.extend(
+            group
+                .members
+                .iter()
+                .map(|m| &m.person)
+                .chain(&group.invited)
+                .zip(names),
+        );
+        header_sub = String::new();
         let owner = group
             .members
             .iter()
@@ -328,6 +337,30 @@ pub(super) fn sync_context_menu(
             ],
         ))
         .id();
+    if !members.is_empty() {
+        let line = commands
+            .spawn((
+                Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: zpx(4.),
+                    ..default()
+                },
+                ChildOf(header),
+            ))
+            .id();
+        for (person, name) in members {
+            let member = commands
+                .spawn((
+                    Text::new(name),
+                    tf(&fonts, z(10.)),
+                    TextColor(tokens::MUTED),
+                    Pickable::default(),
+                    ChildOf(line),
+                ))
+                .id();
+            super::super::card::link(&mut commands, member, &person.handle, person.guest);
+        }
+    }
     commands.entity(root).add_child(header);
     for entry in entries {
         match entry {

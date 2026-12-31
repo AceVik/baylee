@@ -49,6 +49,12 @@ fn the_small_ink_clears_the_brightest_points_of_both_washes() {
             let mount = RankArt::deck_frame(deck, None, None).unwrap();
             let tile = base * (1. - DECK_WASH) + light(mount.gem()) * DECK_WASH;
             for ink in [lettering(mount), face::MUTED, palette::DIALOG_INK] {
+                // White at the upper right is the maximum of the cover shader.
+                let white = (0.037 + 0.061) / (1. + 0.085);
+                assert!(
+                    (light(ink) + 0.05) / (white + 0.05) >= 4.5,
+                    "{deck} over white"
+                );
                 assert!(
                     (light(ink) + 0.05) / (tile + 0.05) >= 4.5,
                     "{player} {deck} {ink:?}"
@@ -85,4 +91,67 @@ fn a_closed_or_pending_profile_adds_no_badges_or_figures() {
         assert_eq!(world.query::<&Text>().iter(&world).count(), 0);
     }
     assert!(Preview::person(key.into(), true).key.is_none());
+}
+
+#[test]
+fn two_columns_share_badge_baselines_and_player_guides() {
+    use super::{Rating, Record, Track};
+    use baylee_account::ranked::{League, PreviewSource, Rank};
+    assert_eq!((face::LEFT, face::RIGHT), (20., 234.));
+    for league in [League::Gold, League::Master, League::Champion] {
+        let rating = Rating {
+            rank: Rank {
+                league,
+                division: None,
+                champion_place: None,
+            },
+            elo: 1750,
+            placements: Some(10),
+            record: Some([28, 12, 2]),
+        };
+        let mut world = World::new();
+        let root = world.spawn_empty().id();
+        let card = Preview {
+            record: Some(Record {
+                player: Some(rating),
+                deck: Some(rating),
+                source: Some(PreviewSource::Recorded),
+                ..default()
+            }),
+            ..default()
+        };
+        draw::record(
+            &mut world.commands(),
+            root,
+            &UiFonts::default(),
+            Lang::De,
+            1.,
+            &card,
+            None,
+        );
+        world.flush();
+        for (x, track) in [(20., Track::Player), (264., Track::Deck)] {
+            assert!(
+                world
+                    .query::<(&Node, &RankArt)>()
+                    .iter(&world)
+                    .any(|(node, art)| node.left == px(x)
+                        && node.top == px(96.)
+                        && node.width == px(44.)
+                        && Some(*art) == super::model::badge(rating.rank, track))
+            );
+            assert!(
+                world
+                    .query::<&Node>()
+                    .iter(&world)
+                    .any(|n| n.left == px(x + 51.) && n.top == px(96.))
+            );
+        }
+        assert!(
+            world
+                .query::<&Node>()
+                .iter(&world)
+                .any(|n| n.left == px(20.) && n.width == px(214.) && n.top == px(165.))
+        );
+    }
 }

@@ -599,7 +599,13 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
     // Ids never repeat across requests, or the machine drops a repeat.
     for arrival in &seed.arrivals {
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let from = seated(machine, &arrival.kind).unwrap_or_else(|| friend(0).person);
+        let from = seated(machine, &arrival.kind).unwrap_or_else(|| {
+            if seed.chat_preview {
+                machine.person("1000")
+            } else {
+                friend(0).person
+            }
+        });
         let text = if arrival.mention {
             format!("[@{}] {}", me.handle, arrival.text)
         } else {

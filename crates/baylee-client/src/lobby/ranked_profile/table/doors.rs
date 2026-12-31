@@ -1,7 +1,7 @@
 //! A book always opens by the public address the control already has.
 use super::super::{Page, valid_handle};
 use super::{Preview, face};
-use crate::shellkit::{avatar::PersonLink, header::HeaderTrigger};
+use crate::shellkit::avatar::PersonLink;
 use crate::social::rows::ChatName;
 use crate::ui_button::{Clicks, TouchHelp};
 use baylee_client_core::{interaction::Pick, prefs::Action};
@@ -12,19 +12,13 @@ use bevy::prelude::*;
 pub(in crate::lobby::ranked_profile) fn links(
     mut commands: Commands,
     names: Query<(Entity, &ChatName), Changed<ChatName>>,
-    people: Query<(Entity, &PersonLink, Option<&HeaderTrigger>), Changed<PersonLink>>,
+    people: Query<(Entity, &PersonLink), Changed<PersonLink>>,
 ) {
     for (entity, name) in &names {
-        commands
-            .entity(entity)
-            .insert(Preview::person(name.handle.clone(), name.guest));
+        crate::social::card::link(&mut commands, entity, &name.handle, name.guest);
     }
-    for (entity, link, header) in &people {
-        if header != Some(&HeaderTrigger::Account) {
-            commands
-                .entity(entity)
-                .insert(Preview::person(link.handle.clone(), link.guest));
-        }
+    for (entity, person) in &people {
+        crate::social::card::link(&mut commands, entity, &person.handle, person.guest);
     }
 }
 
