@@ -18,6 +18,7 @@ baylee_client/shaders/loading                          2230    0
 baylee_client_table/itemart/ui                         1010    0
 baylee_client_table/itemart/world                      1010    0
 baylee_client_table/rank_art/corona                    1590    2
+baylee_client_table/rank_art/cover_art                  190    2
 baylee_client_table/rank_art/finish                     560    1
 baylee_client_table/rank_art/surface                    530    1
 baylee_client_table/rank_art/table_palette              560    1
@@ -39,7 +40,7 @@ baylee_client_table/shaders/event_preview               200    1
 baylee_client_table/shaders/felt                       9690   21
 baylee_client_table/shaders/felt+advent                9700   21
 baylee_client_table/shaders/felt+adventure             9280   21
-baylee_client_table/shaders/felt+plane                 6920    7
+baylee_client_table/shaders/felt+plane                 6910    7
 baylee_client_table/shaders/felt+ranked               10860   21
 baylee_client_table/shaders/finale                      270    0
 baylee_client_table/shaders/floor                       380    0
