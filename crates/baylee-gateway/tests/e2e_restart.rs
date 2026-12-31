@@ -187,7 +187,7 @@ pub(super) async fn stored_at(gw: &Gateway, game: &str, hash: u64) {
     panic!("the record never reached the game's last answer");
 }
 
-fn kept(gw: &Gateway, game: &str) -> i64 {
+pub(super) fn kept(gw: &Gateway, game: &str) -> i64 {
     gw.scalar(&format!(
         "SELECT count(*) FROM running_game WHERE game_id = '{game}'"
     ))

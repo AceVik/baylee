@@ -322,28 +322,6 @@ impl LobbySeat {
         self.team = team;
     }
 
-    /// The decks here that are `account_id`'s stop naming it: the house plays
-    /// its guest's own deck outside Commander, and an AI or a bridge what its
-    /// host lent. The chair plays on with the cards.
-    fn forget_owner(&mut self, account_id: &str) {
-        let unname = |deck: &mut crate::store::Deck| {
-            GONE_OWNER.clone_into(&mut deck.account_id);
-            deck.description = None;
-            deck.origin = None;
-        };
-        let decks = self.deck.iter_mut().chain(self.brought.as_deref_mut());
-        decks
-            .filter(|deck| deck.account_id == account_id)
-            .for_each(unname);
-        for one in &mut self.pool {
-            if one.deck.account_id == account_id {
-                let mut deck = crate::store::Deck::clone(&one.deck);
-                unname(&mut deck);
-                one.deck = deck.into();
-            }
-        }
-    }
-
     /// The same chair at the next table: who was in it, what they brought,
     /// and which side they played for.
     ///
@@ -396,10 +374,6 @@ pub type EngineLink = mpsc::UnboundedSender<Envelope>;
 /// [`LobbyGame::outboxes`] held 256 for every seat together, so a duel's
 /// seat had about this many of its own.
 pub const OUTBOX_DEPTH: usize = 128;
-
-/// Whose a deck at a table is once its owner's account is gone. Not empty: a
-/// deck of nobody's is the shared shelf's, whose lists everyone may read.
-const GONE_OWNER: &str = "gone";
 
 /// How long after a game's end its record may still be on its way to the
 /// store ([`Lobby::unsettled`]).
@@ -1353,7 +1327,7 @@ impl Lobby {
                     chair.vacate();
                     sat = true;
                 } else {
-                    chair.forget_owner(account_id);
+                    sat |= chair.forget_deck_owner(account_id);
                 }
             }
             if game.hosted_by(account_id) {
@@ -2793,9 +2767,10 @@ mod tests {
 
         let chair = &lobby.games["g"].seats[1];
         let left = chair.deck.as_ref().expect("the house plays on");
-        assert_eq!((&*left.account_id, &left.description), (GONE_OWNER, &None));
+        assert_eq!((&*left.account_id, &left.description), ("", &None));
+        assert_eq!(left.kind, crate::routes::SUBMITTED, "no deck of the shelf");
         let owners: Vec<&str> = chair.pool.iter().map(|d| &*d.deck.account_id).collect();
-        assert_eq!(owners, [GONE_OWNER, "stays"]);
+        assert_eq!(owners, ["", "stays"]);
     }
 
     /// An engine names the seats whose part in the game is over; one that

@@ -240,7 +240,7 @@ fn error_of(answer: &Value) -> &str {
 /// Asserts a `409` that names the deck, the card and the reason.
 fn assert_refused(answer: &(u16, Value), deck: &str, card: &str, reason: &str) {
     let (status, body) = answer;
-    assert_eq!(*status, 409, "{body}");
+    assert_eq!(*status, 409, "expected refusal for {deck} holding {card}");
     let said = error_of(body);
     assert!(
         said.starts_with(&format!("the deck \u{201c}{deck}\u{201d} holds {card}, ")),
@@ -1076,14 +1076,25 @@ async fn the_house_deck_is_checked_for_an_ai_chair_and_the_one_tap_game() {
         "the chair stayed open: {listing}"
     );
 
-    // The one-tap game against the house is refused for the same reason.
+    // Only Commander faces Victory in a one-tap game. Other formats
+    // mirror the player's list, so the block on Victory cannot apply.
+    let one_tap_deck = crate::common::commander_deck(port, &host);
     let one_tap = post(
         port,
         &host,
         "/lobby/games",
-        &json!({ "deck_id": deck, "mode": "ai" }),
+        &json!({ "deck_id": one_tap_deck, "mode": "ai" }),
     );
     assert_refused(&one_tap, "Victory", "Cyclonic Rift", REASON);
+    let other = login(port, "mirror-player", "Mirror");
+    let mirror = save_deck(port, &other, &lands("Mirror"));
+    let (status, _) = post(
+        port,
+        &other,
+        "/lobby/games",
+        &json!({ "deck_id": mirror, "mode": "ai" }),
+    );
+    assert_eq!(status, 200);
 
     // Lifted, both go through.
     lift(&c, blocked["id"].as_str().unwrap());

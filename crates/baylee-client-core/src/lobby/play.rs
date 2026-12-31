@@ -444,12 +444,24 @@ pub(crate) fn format_of<'a>(
     match setup.format {
         TableFormat::Mixed => Some(MIXED),
         TableFormat::Host => host.or_else(|| {
-            // A room from before the mode says it with five permanents a seat.
-            let lands = setup.modes.five_lands
-                || !setup.seats.is_empty() && setup.seats.iter().all(|s| s.permanents.len() == 5);
-            (setup.starting_life == 20 && chairs == 2 && !lands).then_some(DUEL)
+            (setup.starting_life == 20 && chairs == 2 && !five_land_start(setup, chairs))
+                .then_some(DUEL)
         }),
     }
+}
+
+const FIVE_BASICS: [&str; 5] = ["Forest", "Island", "Mountain", "Plains", "Swamp"];
+
+/// Whether every seat starts with the five basics: by the mode, or on its
+/// board as a client from before the mode put them. Five other permanents, or
+/// basics with counters, are a board of the host's own.
+fn five_land_start(setup: &RoomSetup, chairs: usize) -> bool {
+    setup.modes.five_lands
+        || (setup.seats.len() == chairs
+            && setup
+                .seats
+                .iter()
+                .all(|s| s.permanents == FIVE_BASICS && s.counters.iter().all(Vec::is_empty)))
 }
 
 /// The format every deck of a table is held to; `None` where it takes any.
@@ -782,6 +794,10 @@ impl Lobby {
             game.map_or(0, teams_of),
             game.map_or_default(|game| game.rules.pick()),
         );
+        // What the board said, the switch says from now on.
+        if five_land_start(setup, draft.update.chairs) {
+            table.modes.five_lands = true;
+        }
         table.you = game
             .and_then(|game| game.seats.iter().position(|seat| seat.you))
             .unwrap_or(0);
@@ -807,7 +823,14 @@ impl Lobby {
         };
         let draft = self.room_edit.as_mut().filter(|d| d.host)?;
         let update = &mut draft.update;
-        let seats = std::mem::take(&mut update.setup.seats);
+        let on_boards = five_land_start(&update.setup, update.chairs);
+        let mut seats = std::mem::take(&mut update.setup.seats);
+        if on_boards && !update.setup.modes.five_lands {
+            for seat in &mut seats {
+                seat.permanents.clear();
+                seat.counters.clear();
+            }
+        }
         update.chairs = table.players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS);
         update.setup = table.setup();
         update.setup.seats = seats;

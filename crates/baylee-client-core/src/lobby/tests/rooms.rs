@@ -362,6 +362,48 @@ fn a_room_can_be_opened_before_choosing_a_deck() {
     );
 }
 
+/// A client from before the mode put the five basics on each seat's board.
+#[test]
+fn editing_a_room_with_the_lands_on_its_boards_deals_each_basic_once() {
+    use baylee_core::preset::TableMode;
+    let basics = ["Forest", "Island", "Mountain", "Plains", "Swamp"].map(str::to_string);
+    let seat = RoomSeatSetup {
+        permanents: basics.to_vec(),
+        ..RoomSeatSetup::default()
+    };
+    let apply = |on: bool| {
+        let mut lobby = seated_lobby();
+        lobby.host(GameMode::Open);
+        lobby.apply(LobbyEvent::Seated(SeatHandover {
+            game_id: "room".into(),
+            seat: 0,
+            seat_token: "fixture".into(),
+            local: false,
+        }));
+        lobby.apply(LobbyEvent::Games(GameListing::of(vec![GameSummary {
+            id: "room".into(),
+            yours: true,
+            state: "waiting".into(),
+            seats: vec![GameSeat::default(); 3],
+            setup: RoomSetup {
+                seats: vec![seat.clone(); 3],
+                ..RoomSetup::default()
+            },
+            ..GameSummary::default()
+        }])));
+        let mut draft = lobby.room_as_draft().unwrap();
+        assert!(draft.modes.five_lands, "the page shows the switch on");
+        draft.modes.switch(TableMode::FiveLands, on);
+        let Some(LobbyRequest::ConfigureRoom { update, .. }) = lobby.apply_table(&draft) else {
+            panic!("the host's rules as one update")
+        };
+        assert!(update.setup.seats.iter().all(|s| s.permanents.is_empty()));
+        update.setup.modes.five_lands
+    };
+    assert!(apply(true));
+    assert!(!apply(false));
+}
+
 #[test]
 fn table_sheet_and_templates_keep_the_explicit_loop_policy() {
     use baylee_core::preset::LoopPolicy;

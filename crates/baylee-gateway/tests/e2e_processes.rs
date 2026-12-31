@@ -26,7 +26,7 @@ use prost::Message;
 
 /// An agent process, torn down with the test. Killing it kills the engines it
 /// started: they are spawned with `kill_on_drop`.
-struct Agent(std::process::Child);
+pub(crate) struct Agent(pub(crate) std::process::Child);
 
 impl Drop for Agent {
     fn drop(&mut self) {
@@ -36,7 +36,7 @@ impl Drop for Agent {
 }
 
 /// A binary beside the gateway's, if it was built.
-fn sibling(name: &str) -> Option<std::path::PathBuf> {
+pub(crate) fn sibling(name: &str) -> Option<std::path::PathBuf> {
     let path = std::path::Path::new(env!("CARGO_BIN_EXE_baylee-gateway"))
         .parent()?
         .join(name);
@@ -86,7 +86,7 @@ fn turnkey(label: &str, state: &std::path::Path) -> common::Gateway {
 }
 
 /// Every process `of` started, and what those started, by `ps`.
-fn descendants(of: u32) -> Vec<u32> {
+pub(crate) fn descendants(of: u32) -> Vec<u32> {
     let all = std::process::Command::new("ps")
         .args(["-A", "-o", "pid=,ppid="])
         .output()
@@ -125,7 +125,7 @@ fn may_read(id: u32, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn signal(name: &str, ids: &[u32]) -> bool {
+pub(crate) fn signal(name: &str, ids: &[u32]) -> bool {
     std::process::Command::new("kill")
         .arg(name)
         .args(ids.iter().map(ToString::to_string))

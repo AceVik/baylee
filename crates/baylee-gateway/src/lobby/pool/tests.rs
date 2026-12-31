@@ -139,6 +139,37 @@ fn the_next_table_has_the_set_and_no_draw() {
 }
 
 #[test]
+fn a_deleted_owner_leaves_only_the_rooms_copies() {
+    let mut game = table();
+    game.seats[0] = ai(0, &["mirror"]);
+    let mut other = deck("e", "freeform");
+    other.account_id = "another".into();
+    game.seats[2].give_set(vec![deck("d", "freeform"), other.clone()]);
+    game.deal(&game.draw_decks(|_| 1));
+    let mut lobby = crate::lobby::Lobby::default();
+    lobby.games.insert(game.id.clone(), game);
+    assert!(lobby.forget_account("host", 10));
+    assert!(!lobby.forget_account("host", 11));
+    let seats = &lobby.games["table"].seats;
+    for seat in seats {
+        for copy in seat
+            .deck
+            .iter()
+            .chain(seat.pool.iter().map(|one| &*one.deck))
+        {
+            if copy.id != other.id {
+                assert!(copy.account_id.is_empty());
+                assert_eq!(copy.kind, crate::routes::SUBMITTED);
+                assert_eq!(copy.cards, ["60 Forest"]);
+            }
+        }
+    }
+    assert_ne!(seats[0].deck.as_ref().unwrap().id, "mirror");
+    assert_eq!(seats[1].deck.as_ref().unwrap(), &*seats[1].pool[1].deck);
+    assert_eq!(seats[2].deck.as_ref(), Some(&other));
+}
+
+#[test]
 fn a_rematch_plays_the_set_as_it_is_saved_now() {
     let mut game = table();
     let mut lent = deck("a", "freeform");

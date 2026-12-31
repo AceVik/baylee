@@ -192,6 +192,41 @@ impl LobbySeat {
         }
     }
 
+    /// A mirror or a set can outlive the account that supplied it. Keep
+    /// the cards for the rematch as a private room copy. Clearing just
+    /// the owner would advertise the old deck id as a shared deck.
+    pub(super) fn forget_deck_owner(&mut self, account: &str) -> bool {
+        let detach = |deck: &mut Deck| {
+            deck.account_id.clear();
+            deck.id = crate::auth::new_id();
+            crate::routes::SUBMITTED.clone_into(&mut deck.kind);
+            deck.offered = false;
+            deck.description = None;
+            deck.origin = None;
+            deck.sleeve = None;
+            deck.playmat = None;
+        };
+        let mut changed = false;
+        for one in &mut self.pool {
+            if one.deck.account_id == account {
+                let mut copy = Deck::clone(&one.deck);
+                detach(&mut copy);
+                if self.deck.as_ref().is_some_and(|d| d.id == one.deck.id) {
+                    self.deck = Some(copy.clone());
+                }
+                one.deck = copy.into();
+                changed = true;
+            }
+        }
+        for deck in self.deck.iter_mut().chain(self.brought.as_deref_mut()) {
+            if deck.account_id == account {
+                detach(deck);
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// Empties the chair and leaves the host's set on it, waiting for the
     /// next AI it seats there.
     pub(crate) fn vacate_beside_the_set(&mut self) {

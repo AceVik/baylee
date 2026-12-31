@@ -1035,9 +1035,13 @@ ordinary game record and recovery policy below.
   game and no chair comes back from a backup.
 - **Removed early:** a deleted account's chairs are emptied at every table,
   waiting, running or over (`Lobby::forget_account`), and so are the
-  chairs its seat bridges sat in; its seat and lobby sockets close. A
-  running game plays on with the house in that chair. A host who leaves a
-  waiting room takes its bridges' chairs with it.
+  chairs its seat bridges sat in. Its seat and lobby sockets close. A
+  running game plays on with the house in the emptied chair. A host who
+  leaves a waiting room takes its bridges' chairs with it.
+  A deck it supplied to another chair, including a mirror for the house,
+  stays as a private room copy for the rematch. It loses its account and
+  library ids, description, origin, sleeve and playmat. A restart checks
+  the decks' owners even if the room has changed hands.
 - **Counted, not shown:** `GET /lobby/stats` (WG-0) answers a signed-in
   session three numbers — players online, tables waiting, games running —
   and no ids. "Online" is the accounts with a lobby socket open (held in
