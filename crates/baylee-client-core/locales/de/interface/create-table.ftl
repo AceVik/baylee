@@ -69,3 +69,4 @@ WatchCaption = Zuschauer
 SaidClock = { $time } Bedenkzeit
 WatchOpen = Zuschauen erlaubt
 WatchShut = ohne Zuschauer
+SeatsOccupied = Besetzte Plätze müssen am Tisch bleiben.

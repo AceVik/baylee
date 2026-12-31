@@ -389,8 +389,8 @@ not a broader legal approval.
    04.11.2026; `docs/client.md`, "The cache fills itself"). A desktop client
    keeps every fully implemented card's pictures in the player's own cache
    directory ahead of need. It asks `cards.scryfall.io` and `backs.scryfall.io`
-   directly, signed in or not, and never a gateway and never
-   `api.scryfall.com`. It has no rate to keep and takes at most three at once
+   directly, once the player is signed in and as long as the switch is on (it is
+   by default), and never a gateway and never `api.scryfall.com`. It has no rate to keep and takes at most three at once
    out of courtesy; it honours a 429 and `Retry-After`, backs off on a 5xx and
    stops after eight failures in a row. A picture is filed by what it shows and
    not by the host that served it, so the copy is one copy per device. It goes

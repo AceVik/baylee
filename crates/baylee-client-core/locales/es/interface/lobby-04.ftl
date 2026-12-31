@@ -74,3 +74,4 @@ InviteLinkUnknown = Este enlace de invitación no funciona.
 InviteLinkSignIn = Inicia sesión con tu cuenta de Baylee para aceptar una invitación de amistad.
 InviteLinkAlready = { $player } y tú ya sois amigos.
 InviteLinkFailed = No se pudo aceptar la invitación ahora. Inténtalo más tarde.
+RoomDeckEmperor = Este mazo contiene cartas prohibidas con el alcance oficial de Emperador.

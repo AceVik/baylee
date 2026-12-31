@@ -69,3 +69,4 @@ WatchCaption = 관전
 SaidClock = 생각할 시간 { $time }
 WatchOpen = 관전 가능
 WatchShut = 관전 불가
+SeatsOccupied = 플레이어가 앉은 자리는 없앨 수 없습니다.

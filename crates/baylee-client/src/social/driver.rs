@@ -74,7 +74,7 @@ fn wanted_session(lobby: &LobbyState) -> Option<Session> {
 /// clock, the debounced state file.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // a Bevy system: each input in turn
 pub(super) fn drive(
-    time: Res<Time>,
+    time: Res<Time<Real>>,
     mut lobby: ResMut<LobbyState>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     mut host: ResMut<SocialHost>,

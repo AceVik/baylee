@@ -50,6 +50,12 @@ extern "C" fn cancelled(ptr: *const c_void) -> bool {
 pub struct Native;
 
 impl Sealer for Native {
+    fn device_name(&self) -> Option<String> {
+        let system = rustix::system::uname();
+        let name = system.nodename().to_str().ok()?;
+        Some(name.strip_suffix(".local").unwrap_or(name).to_owned())
+    }
+
     fn available(&self) -> std::result::Result<(), Unavailable> {
         let mut flags = 0;
         // SAFETY: the sole output is a writable 32-bit word.

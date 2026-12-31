@@ -225,3 +225,4 @@ WatchOpen = watching allowed
 
 # Nobody may watch, in the folded line of details.
 WatchShut = no spectators
+SeatsOccupied = Occupied seats must stay at the table.

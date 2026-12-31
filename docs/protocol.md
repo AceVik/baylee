@@ -7699,6 +7699,9 @@ It checks again on deck selection, room format changes and readiness.
 command zone. `unchecked` signals incomplete catalog or shape coverage
 without sending any unchecked card identities. When the entire format
 column is unavailable, the response also sets `catalog_missing: true`.
+With Emperor's official range, `emperor: true` means a card in the deck,
+command zone or sideboard prevents the start. The warning names no card
+and applies even when the room allows format violations.
 
 Under a list its host wrote, the public warning holds a deck to the format's
 size and pool alone: that list stands in for the format's bans, and what it

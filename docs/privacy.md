@@ -1273,12 +1273,16 @@ hashes, which stay in the file only.
   account's session is held in memory only. A kept guest's entry goes at
   sign-out and when the gateway says the guest has ended. The art cache
   (`artreader`) holds only images, with default permissions. A desktop
-  client also fills it in the background (`docs/client.md`, on by default,
-  off in Settings › Network & Gateway), straight from Scryfall's image
-  hosts, signed in or not and also before any sign-in: each request names a
+  client also fills it in the background after the sign-in
+  (`docs/client.md`, on by default, off in Settings › Network & Gateway),
+  straight from Scryfall's image hosts, never at the front door and never
+  offline: each request names a
   printing and nothing about the player, and shows no session. So Scryfall
   sees that device's IP address ask for every card's picture, which a client
   on a gateway's mirror did not show it before. Nothing here is kept about it.
+  Enabling device sign-in sends Central the system's device name, which
+  may contain a person's name, or the platform if the name is unavailable.
+  It appears in the account's device list until the entry is removed.
   A desktop client signed in to Baylee Central also keeps the profile
   pictures it showed (`docs/client.md` §"Profile pictures"): the raw files as
   Central served them, in the cache directory's `pictures/`, named by the

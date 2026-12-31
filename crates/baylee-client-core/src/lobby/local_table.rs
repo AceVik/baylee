@@ -90,14 +90,44 @@ pub fn deck_warning(
         match &mut whole {
             None => whole = Some(one),
             Some(warning) if warning.format == one.format => {
+                warning.emperor |= one.emperor;
                 warning.unchecked |= one.unchecked;
                 warning.catalog_missing |= one.catalog_missing;
                 add(&mut warning.problems, one.problems);
             }
-            Some(_) => {}
+            Some(warning) => warning.emperor |= one.emperor,
         }
     }
     whole
+}
+
+#[test]
+fn official_range_warns_even_when_the_barred_card_is_in_the_sideboard() {
+    use baylee_core::preset::{EmperorRange, EmperorSettings, SpecialGameType};
+    let refused = baylee_cards::all()
+        .find(|card| baylee_engine::emperor::unsupported(card).is_some())
+        .unwrap();
+    let sideboard = [format!("1 {}", refused.name())];
+    let cards = ["60 Forest".into()];
+    let chairs = [Chair {
+        decks: vec![Rows {
+            format: FREEFORM,
+            cards: &cards,
+            sideboard: &sideboard,
+            commanders: &[],
+        }],
+        team: None,
+    }];
+    let warns = |range| {
+        let setup = RoomSetup {
+            game_type: Some(SpecialGameType::Emperor(EmperorSettings { range })),
+            ..RoomSetup::default()
+        };
+        deck_warning(&setup, &RulesPick::default(), &chairs, None, 0)
+            .is_some_and(|warning| warning.against_the_deck())
+    };
+    assert!(!warns(EmperorRange::Wide));
+    assert!(warns(EmperorRange::Official));
 }
 
 /// Adds what is not said yet.
@@ -148,7 +178,31 @@ fn warning_of(
         &mut report.problems,
         team_problems(setup, chairs, at, deck, format),
     );
-    DeckWarning::from_report(format, report)
+    let mut warning = DeckWarning::from_report(format, report);
+    if setup
+        .game_type
+        .as_ref()
+        .is_some_and(baylee_core::preset::SpecialGameType::limits_range)
+        && let Some(loaded) = deck.deck()
+        && baylee_engine::emperor::unavailable(
+            loaded
+                .main
+                .iter()
+                .chain(&loaded.commanders)
+                .chain(&loaded.sideboard)
+                .map(|card| card.index),
+            baylee_cards::by_index,
+        )
+        .is_some()
+    {
+        warning
+            .get_or_insert_with(|| DeckWarning {
+                format: format.to_owned(),
+                ..DeckWarning::default()
+            })
+            .emperor = true;
+    }
+    warning
 }
 
 /// What a deck breaks together with a teammate's: beside each one the partner

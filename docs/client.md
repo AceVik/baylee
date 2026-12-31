@@ -3814,7 +3814,7 @@ art bands load on demand. Objects without a known printing keep their
 locally drawn face.
 
 *It goes straight to Scryfall*: `cards.scryfall.io` and `backs.scryfall.io`,
-signed in or not, and so also at the front door. No fill traffic reaches a
+only after sign-in and while online. No fill traffic reaches a
 gateway, the fill shows no session, and its URLs are built from ids the client
 holds, so there is no call to `api.scryfall.com` either. That works because the
 name of a cached picture does not depend on the host: `cachefill::plan_with_extras` builds
@@ -3876,7 +3876,9 @@ thread, reusing the synced file. A persistent write failure stops the fill.
 *What the player sees*: Settings › Network & Gateway, device rows
 (`ClientSettings::card_fill`). The switch, on by default on a desktop, because
 the owner asked for it, a picture costs the player nothing a draw would not, it
-rests during a game and it stops at its budget; off keeps what is there. A
+rests during a game and it stops at its budget; off keeps what is there.
+Nothing is filled before the sign-in or offline; there the shelf, the builder
+and the table fetch only what they show. A
 browser caches for itself and a phone's data plan is not spent behind its
 owner's back, so neither is offered it. Under the switch the state and its
 reason, a bar, cards done of this round's, bytes, time at work, the current speed

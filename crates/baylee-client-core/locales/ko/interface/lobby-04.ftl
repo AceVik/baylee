@@ -73,3 +73,4 @@ InviteLinkUnknown = 이 초대 Link는 작동하지 않습니다.
 InviteLinkSignIn = 친구 초대를 수락하려면 Baylee Account로 로그인하세요.
 InviteLinkAlready = 이미 { $player } 님과 친구입니다.
 InviteLinkFailed = 지금 초대를 수락하지 못했습니다. 나중에 다시 시도하세요.
+RoomDeckEmperor = 이 덱에는 황제전의 공식 영향 범위에서 사용할 수 없는 카드가 있습니다.

@@ -74,23 +74,7 @@ fn kit_of(fonts: &UiFonts, metrics: crate::lobby::Metrics, lang: Lang) -> Kit<'_
     }
 }
 
-/// The export dialog, over the whole builder or a deck's history: the deck
-/// and the format being shown.
-#[allow(clippy::too_many_arguments)] // where it is drawn, and what it shows
-pub(crate) fn export_dialog(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    metrics: crate::lobby::Metrics,
-    lang: Lang,
-    deck: &DeckBuilder,
-    exporting: &Exporting,
-    scrolled: &Scrolled,
-) -> Entity {
-    let kit = kit_of(fonts, metrics, lang);
-    let mut body = Vec::new();
-    let mut footer = Vec::new();
-
-    let written = deck.export(exporting.format);
+fn format_chips(commands: &mut Commands, kit: Kit, selected: FormatId) -> Entity {
     let chips = commands
         .spawn((
             Node {
@@ -107,23 +91,51 @@ pub(crate) fn export_dialog(
         let chip = controls::chip(
             commands,
             kit,
-            format_label(format, lang),
-            format == exporting.format,
+            format_label(format, kit.lang()),
+            format == selected,
             None,
             false,
             Press::Build(BuildPress::ExportFormat(format)),
         );
         commands.entity(chips).add_child(chip);
     }
-    body.push(chips);
-    body.push(text_box(commands, kit, &written.text, None));
-    said(commands, kit, &mut body, &deck.export_lines(&written, lang));
-    body.push(surfaces::prose(
-        commands,
-        kit,
-        Phrase::ExportKeys.text(lang),
-        true,
-    ));
+    chips
+}
+
+/// The export dialog, over the whole builder or a deck's history: the deck
+/// and the format being shown.
+#[allow(clippy::too_many_arguments)] // where it is drawn, and what it shows
+pub(crate) fn export_dialog(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    metrics: crate::lobby::Metrics,
+    lang: Lang,
+    deck: &DeckBuilder,
+    exporting: &Exporting,
+    scrolled: &Scrolled,
+) -> Entity {
+    let kit = kit_of(fonts, metrics, lang);
+    let mut body = vec![format_chips(commands, kit, exporting.format)];
+    let mut footer = Vec::new();
+    let written = deck.export(exporting.format);
+    let has_text = !written.text.trim().is_empty();
+    if has_text {
+        body.push(text_box(commands, kit, &written.text));
+        said(commands, kit, &mut body, &deck.export_lines(&written, lang));
+        body.push(surfaces::prose(
+            commands,
+            kit,
+            Phrase::ExportKeys.text(lang),
+            true,
+        ));
+    } else {
+        body.push(surfaces::prose(
+            commands,
+            kit,
+            Phrase::DeckIsEmpty.text(lang),
+            true,
+        ));
+    }
 
     footer.push(controls::button(
         commands,
@@ -134,7 +146,7 @@ pub(crate) fn export_dialog(
         Some("Esc"),
         Press::Build(BuildPress::TransferClose),
     ));
-    if can_save_files() {
+    if has_text && can_save_files() {
         footer.push(controls::button_with_icon(
             commands,
             kit,
@@ -146,16 +158,18 @@ pub(crate) fn export_dialog(
             Press::Build(BuildPress::ExportSave),
         ));
     }
-    footer.push(controls::button_with_icon(
-        commands,
-        kit,
-        '\u{f0c5}',
-        Phrase::CopyToClipboard.text(lang),
-        Weight::Primary,
-        Live::Yes,
-        None,
-        Press::Build(BuildPress::ExportCopy),
-    ));
+    if has_text {
+        footer.push(controls::button_with_icon(
+            commands,
+            kit,
+            '\u{f0c5}',
+            Phrase::CopyToClipboard.text(lang),
+            Weight::Primary,
+            Live::Yes,
+            None,
+            Press::Build(BuildPress::ExportCopy),
+        ));
+    }
 
     let surface = surfaces::sheet_box_headed_listed(
         commands,
@@ -196,11 +210,11 @@ fn cut_to_lines(text: &str, most: usize) -> String {
     shown
 }
 
-/// A framed block of text: the paste, or the export. At most
+/// The framed text of a nonempty export. At most
 /// [`PREVIEW_LINES`] of it; the count of the rest after that. Keeps its text
 /// inside the border with an on-demand scrollbar when the preview is taller
 /// than the box.
-fn text_box(commands: &mut Commands, kit: Kit, text: &str, empty: Option<&str>) -> Entity {
+fn text_box(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
     let frame = commands
         .spawn((
             Node {
@@ -237,16 +251,12 @@ fn text_box(commands: &mut Commands, kit: Kit, text: &str, empty: Option<&str>) 
             ScrollPosition::default(),
         ))
         .id();
-    let (shown, ink) = if text.trim().is_empty() {
-        (empty.unwrap_or_default().to_string(), tokens::MUTED)
-    } else {
-        (cut_to_lines(text, PREVIEW_LINES), tokens::INK)
-    };
+    let shown = cut_to_lines(text, PREVIEW_LINES);
     let body = commands
         .spawn((
             Text::new(shown),
             tf(kit.fonts, kit.m.small),
-            TextColor(ink),
+            TextColor(tokens::INK),
             Node {
                 width: Val::Percent(100.0),
                 flex_shrink: 0.0,

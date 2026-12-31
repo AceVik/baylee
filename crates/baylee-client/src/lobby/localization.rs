@@ -74,6 +74,7 @@ pub(super) fn update(
         local.revision = state.lobby.builder().pool_revision();
     }
     if cfg!(test)
+        || !matches!(state.lobby.screen(), super::Screen::Build)
         || lang == "en"
         || local.pending.is_some()
         || time.elapsed_secs_f64() < local.next_request
@@ -110,7 +111,7 @@ pub(super) fn update(
     let answer: Answer = default();
     let callback = Arc::clone(&answer);
     local.pending = Some(answer);
-    local.next_request = time.elapsed_secs_f64() + 0.3;
+    local.next_request = time.elapsed_secs_f64() + 0.5;
     crate::transport::fetch(request, move |response| {
         // The gateway's own rule over Scryfall's rows, as the game's door
         // reads them, filed under the printing the deck builder asked about.

@@ -12,6 +12,18 @@ fn rebuilt(app: &App) -> u64 {
     app.world().resource::<UiRebuilds>().total
 }
 
+#[test]
+fn the_first_frame_runs_the_already_built_lobby_schedules() {
+    let mut app = before_first_frame();
+    app.finish();
+    app.cleanup();
+    assert!(app.get_schedule(Update).unwrap().systems().is_ok());
+    assert!(app.get_schedule(PostUpdate).unwrap().systems().is_ok());
+    assert_eq!(rebuilt(&app), 0);
+    app.update();
+    assert_eq!(rebuilt(&app), 1);
+}
+
 /// The lobby signed in with a deck, on the table screen, drawn.
 fn signed_in() -> App {
     let mut app = headless();

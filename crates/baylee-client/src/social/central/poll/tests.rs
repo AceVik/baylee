@@ -422,6 +422,45 @@ fn a_socket_lost_mid_read_leaves_no_contacts_read_waiting_for_ever() {
 }
 
 #[test]
+fn an_outgoing_line_does_not_wait_for_an_inbox_poll_or_another_frame() {
+    for leaving in [false, true] {
+        let mut host = host();
+        let (handle, sent) = crate::lobby::central::Handle::queued_for_test();
+        let bridge = host.central.as_mut().unwrap();
+        bridge.handle = handle;
+        bridge.jobs.clear();
+        bridge.ready = true;
+        bridge.welcomed = true;
+        let now = crate::social::now_ms();
+        bridge.next = now + 2000;
+        assert!(bridge.queue(Job::Send {
+            req: 1,
+            conv: "dm:0007:0009".into(),
+            tags: vec!["0007".into(), "0009".into()],
+            sealed: wire::Sealed {
+                hdr: "synthetic".into(),
+                n: String::new(),
+                ct: String::new(),
+                epk: String::new(),
+                sig: String::new(),
+                wraps: vec![],
+            },
+        }));
+        if leaving {
+            host.put_away();
+        } else {
+            tick(&mut host, now);
+        }
+        let bridge = host.central.as_ref().unwrap();
+        assert!(matches!(
+            bridge.flight.as_ref().map(|flight| &flight.job),
+            Some(Job::Send { .. })
+        ));
+        assert!(sent.try_recv().is_ok());
+    }
+}
+
+#[test]
 fn while_the_socket_is_live_a_queued_job_leaves_at_once_and_a_failure_still_waits() {
     let mut host = host();
     let (handle, sent) = crate::lobby::central::Handle::queued_for_test();

@@ -5731,6 +5731,8 @@ DungeonOffered
 DungeonEnter
 RoomDeckStillPlays
 RoomDeckWarned
+SeatsOccupied
+RoomDeckEmperor
 OftenSearchedWith
 ForgetDeckSearches
 RoomRulesPartly

@@ -5,7 +5,7 @@ use super::*;
 /// `client`: the dev-control client against the integration fixture. It
 /// signs in, sees exactly the restored gateway list, signs out (access gone),
 /// signs in again and is admitted to the gateway with a one-use ticket. The
-/// client runs on monitor `monitor` (the additional left display) and every
+/// client runs on the selected monitor and every
 /// owned process and port is proven gone afterwards.
 pub fn client(monitor: &str, challenges: bool, seasonal: bool, hold_seconds: u64) -> Result<i32> {
     let (index, panel) = display(monitor)?;
@@ -118,16 +118,19 @@ fn display(monitor: &str) -> Result<(u32, Option<baylee_client_e2e::monitor::Bui
     let requested = Monitor::parse(monitor)?;
     ensure!(
         matches!(requested, Monitor::BuiltIn | Monitor::Index(_)),
-        "select builtin or a non-primary display index"
+        "select builtin or a display index"
     );
     let (selector, panel) = requested.resolve()?;
     let selector = selector.context("a test display is required")?;
     let index: u32 = selector.parse()?;
-    ensure!(
-        panel.is_some() || index > 0,
-        "select an additional monitor or builtin"
-    );
     Ok((index, panel))
+}
+
+#[test]
+fn explicit_display_indices_include_zero() {
+    assert_eq!(display("0").unwrap(), (0, None));
+    assert_eq!(display("2").unwrap(), (2, None));
+    assert!(display("default").is_err());
 }
 
 fn fixture_origins(ready: &Path) -> Result<(String, String)> {
@@ -310,8 +313,8 @@ fn scenario(
         .collect();
     ensure!(
         chosen.len() == 1
-            && panel.map_or(monitor > 0, |p| chosen[0]["width"] == p.width
-                && chosen[0]["height"] == p.height),
+            && panel
+                .is_none_or(|p| chosen[0]["width"] == p.width && chosen[0]["height"] == p.height),
         "the client did not confirm the selected monitor's native geometry"
     );
     if panel.is_some() {

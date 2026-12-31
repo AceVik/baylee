@@ -69,6 +69,12 @@ pub struct List {
 }
 
 impl Local {
+    /// The system name for a new entry in the owner's device list.
+    #[must_use]
+    pub fn device_name(&self) -> Option<String> {
+        self.system.device_name()
+    }
+
     /// Connect to the native provider without showing a prompt.
     ///
     /// # Errors

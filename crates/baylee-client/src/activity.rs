@@ -23,7 +23,10 @@ use jni::{
     objects::{JObject, JString, JValue},
     sys::jint,
 };
-use std::time::Duration;
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 
 /// `ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN`: the client left the screen,
 /// which it knows by itself and which says nothing about memory.
@@ -37,6 +40,13 @@ pub extern "system" fn Java_app_baylee_client_BayleeActivity_onCreate<'local>(
     saved: JObject<'local>,
 ) {
     env.with_env(|env| {
+        // CLEAR_TASK can create the replacement before onDestroy. Entering
+        // NativeActivity twice would start a second event loop and panic.
+        static STARTED: AtomicBool = AtomicBool::new(false);
+        if STARTED.swap(true, Ordering::Relaxed) {
+            end_process(env);
+            return Ok(());
+        }
         // Android brings a client it ended back with the intent of its
         // first start; the player followed that link long ago.
         if saved.is_null() {
@@ -82,22 +92,7 @@ pub extern "system" fn Java_app_baylee_client_BayleeActivity_onDestroy<'local>(
     activity: JObject<'local>,
 ) {
     env.with_env(|env| {
-        if !crate::leaving::wait_until_put_away(LAST_FRAME) {
-            bevy::log::warn!("activity: over before the game's last frame");
-        }
-        quietly(env, |env| {
-            let process = jni_str!("android/os/Process");
-            let own = env
-                .call_static_method(process, jni_str!("myPid"), jni_sig!("()I"), &[])?
-                .i()?;
-            env.call_static_method(
-                process,
-                jni_str!("killProcess"),
-                jni_sig!("(I)V"),
-                &[JValue::Int(own)],
-            )?;
-            Ok(())
-        });
+        end_process(env);
         env.call_nonvirtual_method(
             &activity,
             jni_str!("android/app/NativeActivity"),
@@ -108,6 +103,25 @@ pub extern "system" fn Java_app_baylee_client_BayleeActivity_onDestroy<'local>(
         Ok::<_, jni::errors::Error>(())
     })
     .resolve::<LogErrorAndDefault>();
+}
+
+fn end_process(env: &mut Env<'_>) {
+    if !crate::leaving::wait_until_put_away(LAST_FRAME) {
+        bevy::log::warn!("activity: over before the game's last frame");
+    }
+    quietly(env, |env| {
+        let process = jni_str!("android/os/Process");
+        let own = env
+            .call_static_method(process, jni_str!("myPid"), jni_sig!("()I"), &[])?
+            .i()?;
+        env.call_static_method(
+            process,
+            jni_str!("killProcess"),
+            jni_sig!("(I)V"),
+            &[JValue::Int(own)],
+        )?;
+        Ok(())
+    });
 }
 
 /// The client runs, and was opened again: from its icon or by a link.

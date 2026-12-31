@@ -5,8 +5,8 @@ use crate::shellkit::{
     controls::{self, Kit, Live, Weight},
     px_fixed, tokens,
 };
-use baylee_account::device::DeviceInfo;
-use baylee_client_core::i18n::Phrase;
+use baylee_account::device::{DeviceInfo, DevicePlatform};
+use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::*;
 use std::sync::{
     Arc,
@@ -44,7 +44,44 @@ impl LobbyState {
     }
 }
 
+pub(crate) fn platform_name(platform: DevicePlatform, lang: Lang) -> &'static str {
+    match platform {
+        DevicePlatform::Android => "Android",
+        DevicePlatform::Macos => "Mac",
+        DevicePlatform::Windows => "Windows",
+        DevicePlatform::Other => Phrase::QuickHere.text(lang),
+    }
+}
+
+fn name(row: &DeviceInfo, lang: Lang) -> &str {
+    if row.label.is_empty()
+        || [Phrase::QuickTouch, Phrase::QuickHello, Phrase::QuickFace]
+            .iter()
+            .any(|phrase| row.label == phrase.text(lang))
+    {
+        platform_name(row.platform, lang)
+    } else {
+        &row.label
+    }
+}
+
 impl View {
+    pub(crate) fn device_label(&self, row: &DeviceInfo, lang: Lang) -> String {
+        let label = name(row, lang);
+        let same = self
+            .devices
+            .iter()
+            .filter(|other| name(other, lang) == label);
+        if label == platform_name(row.platform, lang) || same.clone().nth(1).is_some() {
+            let before = same
+                .filter(|other| (other.added_at, other.id) < (row.added_at, row.id))
+                .count();
+            format!("{label} {}", before + 1)
+        } else {
+            label.to_owned()
+        }
+    }
+
     pub(crate) fn selected(&self, name: &str) -> bool {
         self.names.iter().any(|saved| saved == name)
     }
