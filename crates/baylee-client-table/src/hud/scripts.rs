@@ -15,6 +15,26 @@ const PICKER: [&str; 2] = [
     "fonts/NotoSans-picker-hangul.ttf",
 ];
 
+// A Han character can belong to any of three different subsets.
+const NAMES: [Lang; 4] = [Lang::Ja, Lang::Ko, Lang::ZhHans, Lang::ZhHant];
+
+fn name_faces(chars: impl Iterator<Item = char>) -> [bool; NAMES.len()] {
+    let mut needed = [false; NAMES.len()];
+    for ch in chars {
+        match u32::from(ch) {
+            0x3040..=0x30ff => needed[0] = true,
+            0x1100..=0x11ff | 0x3130..=0x318f | 0xac00..=0xd7af => needed[1] = true,
+            0x3400..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x323af => {
+                needed[0] = true;
+                needed[2] = true;
+                needed[3] = true;
+            }
+            _ => (),
+        }
+    }
+    needed
+}
+
 const EMOJI: &str = "fonts/NotoEmoji.ttf";
 
 /// Whether `text` holds a character only [`EMOJI`] draws. The interface's own
@@ -39,7 +59,7 @@ fn face(lang: Lang) -> Option<&'static str> {
 pub(crate) struct Fallbacks {
     picker: Option<[Handle<Font>; 2]>,
     current: Option<(Lang, Handle<Font>)>,
-    names: [Option<Handle<Font>>; 2],
+    names: [Option<Handle<Font>>; NAMES.len()],
     emoji: Option<Handle<Font>>,
 }
 
@@ -55,7 +75,7 @@ impl Fallbacks {
     fn install(&self, cx: &mut FontCx, assets: &Assets<Font>) {
         // Use Bevy's per-asset aliases. Picker and UI subsets can share
         // a family name but have different character maps.
-        let mut families = [None; 5];
+        let mut families = [None; NAMES.len() + PICKER.len() + 1];
         let handles = self
             .current
             .iter()
@@ -111,7 +131,7 @@ pub(crate) fn speak(app: &mut App, lang: Lang) {
     let fonts = Fallbacks {
         picker: Some(PICKER.map(&mut read)),
         current: face(lang).map(|path| (lang, read(path))),
-        names: [None, None],
+        names: default(),
         emoji: Some(read(EMOJI)),
     };
     app.update();
@@ -127,6 +147,15 @@ pub(crate) fn speak(app: &mut App, lang: Lang) {
 
 /// The words that were written since the last frame.
 type Written<'w, 's, T> = Query<'w, 's, &'static T, Changed<T>>;
+
+fn written_names(texts: &Written<Text>, spans: &Written<TextSpan>) -> [bool; NAMES.len()] {
+    name_faces(
+        texts
+            .iter()
+            .flat_map(|text| text.chars())
+            .chain(spans.iter().flat_map(|span| span.chars())),
+    )
+}
 
 pub(crate) fn register(
     settings: Res<ClientSettings>,
@@ -148,17 +177,14 @@ pub(crate) fn register(
     }
     // A public handle can appear in any locale. Load a matching bundled
     // subset on demand, leaving the chosen locale first in the collection.
-    if fonts.current.is_none() && fonts.names.iter().any(Option::is_none) {
-        for ch in texts.iter().flat_map(|text| text.chars()) {
-            let (slot, lang) = match u32::from(ch) {
-                0x3040..=0x30ff | 0x4e00..=0x9fff => (0, Lang::Ja),
-                0xac00..=0xd7af => (1, Lang::Ko),
-                _ => continue,
-            };
-            if fonts.names[slot].is_none()
+    if fonts.names.iter().any(Option::is_none) {
+        let needed = written_names(&texts, &spans);
+        for ((slot, lang), needed) in fonts.names.iter_mut().zip(NAMES).zip(needed) {
+            if needed
+                && slot.is_none()
                 && let Some(path) = face(lang)
             {
-                fonts.names[slot] = Some(server.load(path));
+                *slot = Some(server.load(path));
             }
         }
     }
@@ -185,6 +211,40 @@ mod tests {
                 .join(path),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn foreign_names_in_german_include_changed_spans() {
+        use bevy::ecs::system::RunSystemOnce as _;
+        let mut world = World::new();
+        let line = world.spawn(Text::new("Gegen ")).id();
+        let span = world.spawn((TextSpan::new("夜明け"), ChildOf(line))).id();
+        for (name, script) in [
+            ("夜明け", Some(Lang::Ja)),
+            ("하늘", Some(Lang::Ko)),
+            ("星空", Some(Lang::ZhHans)),
+            ("Нина", None),
+        ] {
+            world.get_mut::<TextSpan>(span).unwrap().0 = name.to_owned();
+            let needed = world
+                .run_system_once(|texts: Written<Text>, spans: Written<TextSpan>| {
+                    written_names(&texts, &spans)
+                })
+                .unwrap();
+            assert!(face(Lang::De).is_none());
+            let path = if let Some(lang) = script {
+                assert!(NAMES.into_iter().zip(needed).any(|(l, on)| l == lang && on));
+                face(lang).unwrap()
+            } else {
+                assert!(!needed.contains(&true));
+                "fonts/AlegreyaSans-Bold.ttf"
+            };
+            let data = bytes(path);
+            let map = swash::FontRef::from_index(&data, 0).unwrap().charmap();
+            for ch in name.chars() {
+                assert_ne!(map.map(ch), 0, "{ch} in {path}");
+            }
+        }
     }
 
     /// Set as the client sets it, each is one sign of the emoji's face: a skin
@@ -248,7 +308,7 @@ mod tests {
             Fallbacks {
                 picker: Some(PICKER.map(&mut add)),
                 current: Some((Lang::ZhHans, add(face(Lang::ZhHans).unwrap()))),
-                names: [None, None],
+                names: default(),
                 emoji: None,
             }
         };

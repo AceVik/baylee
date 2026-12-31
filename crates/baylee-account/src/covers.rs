@@ -80,23 +80,33 @@ mod worker {
         mut account: T,
         mut read: impl FnMut(&mut T) -> Result<Option<DeckCovers>, Error>,
         mut write: impl FnMut(&mut T, &DeckCovers) -> Result<Option<u64>, Error>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<u64>, Error> {
         if !live {
-            return Ok(false);
+            return Ok(None);
         }
         for attempt in 0..2 {
             let Some(current) = read(&mut account)? else {
-                return Ok(false);
+                return Ok(None);
             };
             match write(&mut account, &current) {
                 Err(Error::Conflict) if attempt == 0 => (),
-                other => return other.map(|rev| rev.is_some()),
+                other => return other,
             }
         }
         Err(Error::Conflict)
     }
 
     impl Account {
+        pub(crate) fn cover_revision(&self) -> Result<Option<u64>, Error> {
+            if !PROFILE_COVERS_LIVE || self.older_central {
+                return Ok(None);
+            }
+            Ok(self
+                .session
+                .own_deck_covers(&self.http)?
+                .map(|list| list.revision))
+        }
+
         fn latest_prefs(&mut self) -> Result<serde_json::Value, Error> {
             self.session.refresh(&self.http)?;
             Ok(AccountData::read(self.session.document())?.preferences)
@@ -126,19 +136,20 @@ mod worker {
 
         /// Publish the complete selection. A conflict re-reads both the
         /// revision and the human's switches, never just the revision.
+        /// Returns the confirmed revision, or None without a cover service.
         /// # Errors
         /// Invalid metadata, a changed shelf, failed transport or second conflict.
         pub fn publish_covers(
             &mut self,
             heads: &[(Uuid, u64)],
             covers: &[DeckCover],
-        ) -> Result<bool, Error> {
+        ) -> Result<Option<u64>, Error> {
             if !PROFILE_COVERS_LIVE || self.older_central {
-                return Ok(false);
+                return Ok(None);
             }
             let ai = self.is_ai_runner();
             if !ai && !self.session.public_page(&self.http)? {
-                return Ok(true);
+                return self.cover_revision();
             }
             let supported = reconcile(
                 PROFILE_COVERS_LIVE,
@@ -176,22 +187,8 @@ mod worker {
                     a.session.put_deck_covers(&a.http, current.revision, &next)
                 },
             )?;
-            self.older_central = !supported;
+            self.older_central = supported.is_none();
             Ok(supported)
-        }
-
-        pub(crate) fn withdraw_covers(&self) -> Result<bool, Error> {
-            reconcile(
-                PROFILE_COVERS_LIVE,
-                self,
-                |a| a.session.own_deck_covers(&a.http),
-                |a, current| {
-                    if current.covers.is_empty() {
-                        return Ok(Some(current.revision));
-                    }
-                    a.session.put_deck_covers(&a.http, current.revision, &[])
-                },
-            )
         }
     }
 
@@ -246,11 +243,11 @@ mod worker {
         fn no_request_before_the_notice_or_after_a_refusal() {
             assert_eq!(
                 reconcile(PROFILE_COVERS_LIVE, (), |()| panic!(), |(), _| panic!()),
-                Ok(false)
+                Ok(None)
             );
             assert_eq!(
                 reconcile(true, (), |()| Ok(None), |(), _| panic!()),
-                Ok(false)
+                Ok(None)
             );
         }
 

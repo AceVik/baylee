@@ -659,6 +659,22 @@ fn table_handles<'a>(
         )
 }
 
+fn refresh(page: &mut Page, book: &mut Book, now: f64) {
+    if page.refresh {
+        if let Some(entry) = page.handle.as_ref().and_then(|h| book.known.get_mut(h))
+            && (entry.failed || page.handle == book.mine || entry.retry_at <= now)
+        {
+            entry.retry_at = 0.0;
+        }
+        if page.handle == book.mine {
+            book.private_fresh_at = 0.0;
+            book.games.stale();
+        }
+        book.next_poll = 0.0;
+        page.refresh = false;
+    }
+}
+
 fn tick(
     now: f64,
     state: &LobbyState,
@@ -680,19 +696,7 @@ fn tick(
     {
         page.close();
     }
-    if page.refresh {
-        if let Some(entry) = page.handle.as_ref().and_then(|h| book.known.get_mut(h))
-            && (entry.failed || page.handle == book.mine || entry.retry_at <= now)
-        {
-            entry.retry_at = 0.0;
-        }
-        if page.handle == book.mine {
-            book.private_fresh_at = 0.0;
-            book.games.stale();
-        }
-        book.next_poll = 0.0;
-        page.refresh = false;
-    }
+    refresh(page, book, now);
     receive(book, now);
     let terms_pending = state.central_terms_pending();
     if !terms_pending

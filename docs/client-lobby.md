@@ -1693,10 +1693,18 @@ name have the colour of the player's league.
   the book asks that module for a format, a season or a sheet (`Ask`). Records
   over games, the Elo curve and the games against AIs are this device's own and
   say so. A visitor reads public results from Central and the signed-in
-  gateway. The two-player record counts the public duels in the loaded
-  games where the reader is named. A session remembers up to thirty visits
+  gateway. The two-player record appears only after the last page of
+  public games has arrived. It counts duels with the reader named in the
+  other seat and stays out of the reader's own book and its preview.
+  A session remembers up to thirty visits
   and asks again on opening after five minutes. A failed section can be
   read again in place.
+- **Rankings.** Each played season has its own spread. The index gives
+  the months the season covers. A curve shows the confirmed games available
+  for that format in the current season. Its dates and highest point belong
+  to those games. The season totals below come from the full standings.
+  A deck can appear among the best only with a published cover and an
+  exact match on its public board key and format.
 - **How it is laid out.** A chapter is a list of groups of rows with fixed
   heights (`pen::Group`). `client-core`'s `lobby::profilebook::flow` puts them
   on the pages, and starts another leaf where a group no longer fits; the same

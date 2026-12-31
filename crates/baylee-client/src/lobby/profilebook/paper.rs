@@ -722,13 +722,31 @@ fn first_of(names: &[String], room: f32, pen: &Pen) -> String {
 
 /// A corner of the page turned up where the next leaf waits.
 fn corner(c: &mut Commands, root: Entity, mount: &Mount, z: i32) {
+    // The fold sits inside the 44-point next button, including its very tip.
+    let reach = 40.0 * mount.point;
     let side = 22.0 * mount.point;
+    let hit = c
+        .spawn((
+            ChildOf(root),
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(mount.rim.x1),
+                bottom: px(mount.rim.y1),
+                width: px(reach),
+                height: px(reach),
+                ..default()
+            },
+            ZIndex(z),
+            crate::ui_button::UiButton,
+            Lead::Leaf(1),
+        ))
+        .id();
     c.spawn((
-        ChildOf(root),
+        ChildOf(hit),
         Node {
             position_type: PositionType::Absolute,
-            right: px(mount.rim.x1),
-            bottom: px(mount.rim.y1),
+            right: px(0),
+            bottom: px(0),
             width: px(side),
             height: px(side),
             ..default()

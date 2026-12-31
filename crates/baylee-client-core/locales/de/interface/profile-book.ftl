@@ -136,3 +136,7 @@ BookAgainstYou = Gegen dich
 BookBestEver = Beste Platzierung
 BookLastPlayed = Zuletzt gespielt
 BookReadError = Dieser Teil konnte nicht geladen werden.
+BookPlaces = Platzierung
+BookNoRecording = Keine Aufzeichnung
+BookNoCovers = Keine öffentlichen Decks.
+BookNoPlace = Noch keine Platzierung.

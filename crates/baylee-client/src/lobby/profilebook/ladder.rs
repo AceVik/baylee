@@ -132,13 +132,7 @@ fn tabs(c: &mut Commands, pen: &Pen, row: Entity, open: Format) {
 /// The rank of one format, with the way to the next.
 fn large(c: &mut Commands, pen: &Pen, row: Entity, w: f32, (s, facts): (&Standing, &Facts)) {
     let side = pen.px(176.0);
-    pen.insignia(
-        c,
-        row,
-        (side * 0.5, side * 0.5 + pen.px(6.0), side),
-        s.rank,
-        false,
-    );
+    pen.standing(c, row, (side * 0.5, side * 0.5 + pen.px(6.0), side), s);
     let x = side + pen.px(22.0);
     let room = w - x;
     if s.placement_games < 10 {

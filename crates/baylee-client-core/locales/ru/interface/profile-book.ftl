@@ -136,3 +136,7 @@ BookAgainstYou = Против вас
 BookBestEver = Лучшее место
 BookLastPlayed = Последняя игра
 BookReadError = Не удалось загрузить раздел.
+BookPlaces = Место в рейтинге
+BookNoRecording = Нет записи
+BookNoCovers = Нет открытых колод.
+BookNoPlace = Места в рейтинге пока нет.

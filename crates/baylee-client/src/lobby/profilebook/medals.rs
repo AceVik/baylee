@@ -2,10 +2,10 @@
 //! quiet, and the three that are closest.
 
 use super::facts::{Facts, Whose};
-use super::pen::{At, FADED, Group, Hand, INK, PAPER, Pen, breadth};
+use super::pen::{At, FADED, Group, Hand, INK, PAPER, Pen};
 use super::{Lead, Note, Point};
 use crate::insignia::{Insignia, Motif};
-use baylee_client_core::awards::{self, Group as Kind, Medal, MedalKind};
+use baylee_client_core::awards::{self, Group as Kind, Medal};
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::profilebook::Side;
 use baylee_client_core::ranks::api::{Award, AwardKind, League, Standing, Track};
@@ -68,6 +68,45 @@ const DISC: f32 = 0.55;
 /// How high a medal with its name, its count and its line is.
 pub(super) const CELL: f32 = 146.0;
 
+/// Allow two lines, breaking at a word or a hyphen. Only condense a
+/// caption when its longer half would cross into the next column.
+fn caption_width(pen: &Pen, name: &str, size: f32) -> f32 {
+    let width = |s: &str| pen.breadth_of(s.trim(), size);
+    name.match_indices([' ', '-'])
+        .map(|(i, _)| name.split_at(i + 1))
+        .map(|(left, right)| width(left).max(width(right)))
+        .fold(width(name), f32::min)
+}
+
+fn caption(
+    c: &mut Commands,
+    pen: &Pen,
+    row: Entity,
+    name: &str,
+    (letters, ink): (f32, Color),
+    (from, y, to): (f32, f32, f32),
+) {
+    let mid = f32::midpoint(from, to);
+    let room = (to - from - pen.px(6.0)).max(1.0);
+    let width = caption_width(pen, name, letters).max(room);
+    c.spawn((
+        ChildOf(row),
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(mid - width * 0.5),
+            top: px(pen.px(y)),
+            width: px(width),
+            ..default()
+        },
+        Text::new(name),
+        pen.face(Hand::Bold, name, letters),
+        TextColor(ink),
+        UiTransform::from_scale(Vec2::new(room / width, 1.0)),
+        TextLayout::new(Justify::Center, bevy::text::LineBreak::WordBoundary),
+        Pickable::IGNORE,
+    ));
+}
+
 /// One medal in its cell: the drawing, its name, its count and, where asked,
 /// the line to the next step.
 pub(super) fn cell(
@@ -84,29 +123,35 @@ pub(super) fn cell(
     let top = pen.px(side * 0.5 + 2.0);
     drawing(c, pen, row, medal, (mid, top, pen.px(side)));
     let name = awards::name(medal.kind).text(pen.lang);
-    pen.under(
-        c,
-        row,
-        (Hand::Strong, letters, ink),
-        name,
-        (from, side + 6.0, to),
-    );
+    let extra = if line {
+        caption(c, pen, row, name, (letters, ink), (from, side + 3.0, to));
+        16.0
+    } else {
+        pen.under(
+            c,
+            row,
+            (Hand::Strong, letters, ink),
+            name,
+            (from, side + 6.0, to),
+        );
+        0.0
+    };
     let count = awards::progress(medal, pen.lang);
     pen.under(
         c,
         row,
         (Hand::Sans, 14.0, FADED),
         &count,
-        (from, side + 28.0, to),
+        (from, side + extra + 28.0, to),
     );
     if line && let Some(share) = awards::share(medal) {
         let w = pen.px(64.0);
-        pen.progress(c, row, (mid - w * 0.5, side + 48.0, w), share);
+        pen.progress(c, row, (mid - w * 0.5, side + extra + 48.0, w), share);
     }
     pen.field(
         c,
         row,
-        (from, 0.0, to - from, pen.px(side + 54.0)),
+        (from, 0.0, to - from, pen.px(side + extra + 54.0)),
         Lead::Note,
         note(medal, pen),
     );
@@ -116,6 +161,7 @@ pub(super) fn cell(
 pub(super) struct Rung {
     rank: baylee_client_core::ranks::api::Rank,
     deck: bool,
+    placement: Option<(u8, baylee_client_core::ranks::api::Format)>,
     /// Where it was earned, in a sentence.
     how: String,
     earned: bool,
@@ -131,6 +177,8 @@ impl Rung {
         };
         Self {
             rank: standing.rank,
+            placement: (standing.placement_games < 10)
+                .then_some((standing.placement_games, standing.format)),
             deck,
             how: how.fill(pen.lang, &[format_name(standing.format, pen.lang)]),
             earned: standing.rank.league != League::Unranked,
@@ -155,6 +203,7 @@ impl Rung {
             );
         Self {
             rank: award.rank,
+            placement: None,
             deck: award.track == Track::Deck,
             how: how.fill(pen.lang, &[season, format_name(award.format, pen.lang)]),
             earned: true,
@@ -169,14 +218,14 @@ impl Rung {
         (from, to, side): (f32, f32, f32),
     ) {
         let mid = f32::midpoint(from, to);
-        pen.insignia(
-            c,
-            row,
-            (mid, pen.px(side * 0.5 + 2.0), pen.px(side)),
-            self.rank,
-            self.deck,
-        );
-        let name = rank_name(self.rank, pen.lang);
+        let at = (mid, pen.px(side * 0.5 + 2.0), pen.px(side));
+        let name = if let Some((count, format)) = self.placement {
+            pen.placement_ring(c, row, at, count);
+            format_name(format, pen.lang).to_owned()
+        } else {
+            pen.insignia(c, row, at, self.rank, self.deck);
+            rank_name(self.rank, pen.lang)
+        };
         let track = if self.deck {
             Phrase::AwardOfDeck
         } else {
@@ -185,13 +234,12 @@ impl Rung {
         .text(pen.lang);
         let ink = if self.earned { INK } else { FADED };
         let letters = pen.fitting(std::iter::once(name.as_str()), to - from, 16.0);
-        pen.under(
-            c,
-            row,
-            (Hand::Strong, letters, ink),
-            &name,
-            (from, side + 6.0, to),
-        );
+        let label = (from, side + 6.0, to);
+        if self.placement.is_some() {
+            caption(c, pen, row, &name, (letters, ink), label);
+        } else {
+            pen.under(c, row, (Hand::Strong, letters, ink), &name, label);
+        }
         pen.under(
             c,
             row,
@@ -293,13 +341,41 @@ fn of(earned: usize, total: usize, pen: &Pen) -> String {
 /// The chapter.
 pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
     let mut all = Vec::new();
+    let across = 6;
     let rungs = rungs(facts, pen);
     let earned = rungs.iter().filter(|r| r.earned).count();
     let closed = facts.whose == Whose::Other && facts.person.unawarded;
-    if closed && earned == 0 {
-        return vec![Group::bare(Side::Left).quiet(Phrase::BookAwardsClosed)];
-    }
     let mut ranked = Group::new(Side::Left, Phrase::AwardGroupRanked.text(pen.lang));
+    if facts.whose == Whose::Other && facts.person.awards.is_none() {
+        match facts.person.public.awards {
+            super::facts::Status::Failed => return vec![super::visitor::failed(ranked, pen)],
+            super::facts::Status::Reading => {
+                return vec![super::visitor::strokes(ranked, 126.0, 2)];
+            }
+            super::facts::Status::Ready => (),
+        }
+    }
+    if facts.whose == Whose::Other
+        && ((closed && earned == 0)
+            || (rungs.is_empty()
+                && facts.person.profile.is_some()
+                && facts
+                    .person
+                    .awards
+                    .as_ref()
+                    .is_some_and(|a| a.medals.is_empty())))
+    {
+        let group = Group::new(Side::Left, Phrase::BookTabAwards.text(pen.lang));
+        return vec![super::visitor::empty(
+            group,
+            pen,
+            if closed {
+                Phrase::BookAwardsClosed
+            } else {
+                Phrase::ProfileNoAwards
+            },
+        )];
+    }
     if rungs.is_empty() {
         // Without an answer nothing is claimed.
         ranked = match (&facts.person.profile, facts.person.failed) {
@@ -309,8 +385,6 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
         };
     } else {
         ranked = ranked.aside(of(earned, rungs.len(), pen), None);
-        // Letters that do not shrink need wider cells.
-        let across = if pen.touch { 4 } else { 6 };
         let mut rungs = rungs.into_iter().peekable();
         while rungs.peek().is_some() {
             let line: Vec<Rung> = rungs.by_ref().take(across).collect();
@@ -341,48 +415,22 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
         let earned = medals.iter().filter(|m| m.earned()).count();
         let mut group = Group::new(side, awards::group_name(kind).text(pen.lang))
             .aside(of(earned, medals.len(), pen), None);
-        if let [medal] = medals
-            && medal.kind == MedalKind::Advent
-        {
-            group = group.row(118.0, move |c, pen, row, w| alone(c, pen, row, w, medal));
-            all.push(group);
-            continue;
-        }
-        let across = if kind == Kind::Challenges && !pen.touch {
-            5
-        } else {
-            3
-        };
         for line in medals.chunks(across) {
-            let names = medals.iter().map(|m| awards::name(m.kind).text(pen.lang));
-            let most = names
-                .max_by(|a, b| breadth(a).total_cmp(&breadth(b)))
-                .unwrap_or("");
             group = group.row(CELL, move |c, pen, row, w| {
-                // On a narrow page the cells keep
-                // their width, and fewer stand in a line.
-                #[allow(clippy::cast_precision_loss)] // five at most
-                let pitch = (w / across as f32)
-                    .max(pen.px(if across == 5 { 90.0 } else { 150.0 }))
-                    .min(w / line.len() as f32);
-                let letters = pen.fitting(std::iter::once(most), pitch - pen.px(4.0), 17.0);
-                // Where the letters are as small as they get, a longer name
-                // gets the wider cell.
-                let tight = pen.breadth_of(most, letters) > pitch;
-                let wide = |medal: &Medal| breadth(awards::name(medal.kind).text(pen.lang)) + 0.6;
-                let all: f32 = line.iter().map(wide).sum();
-                #[allow(clippy::cast_precision_loss)]
-                let room = pitch * line.len() as f32;
+                let pitch = w / 6.0;
                 let mut from = 0.0;
                 for medal in line {
-                    let to = from
-                        + if tight {
-                            room * wide(medal) / all
-                        } else {
-                            pitch
-                        };
-                    cell(c, pen, row, medal, (from, to, 84.0), (letters, true));
-                    from = to;
+                    let name = awards::name(medal.kind).text(pen.lang);
+                    let letters = pen.fitting(std::iter::once(name), pitch - pen.px(4.0), 16.0);
+                    cell(
+                        c,
+                        pen,
+                        row,
+                        medal,
+                        (from, from + pitch, 66.0),
+                        (letters, true),
+                    );
+                    from += pitch;
                 }
             });
         }
@@ -393,42 +441,6 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
         }
     }
     all
-}
-
-/// The group with one medal: larger, with its sentence.
-fn alone(c: &mut Commands, pen: &Pen, row: Entity, w: f32, medal: &Medal) {
-    let side = 108.0;
-    let ink = if medal.earned() { INK } else { FADED };
-    drawing(
-        c,
-        pen,
-        row,
-        medal,
-        (pen.px(68.0), pen.px(58.0), pen.px(side)),
-    );
-    let x = pen.px(152.0);
-    let room = w - x;
-    let name = awards::name(medal.kind).text(pen.lang);
-    pen.name(c, row, (Hand::Name, 26.0, ink), name, (x, 4.0, room));
-    let mut under = awards::progress(medal, pen.lang);
-    if let Some(tier) = medal.tier {
-        under = format!("{} \u{b7} {under}", awards::metal(tier).text(pen.lang));
-    }
-    pen.name(c, row, (Hand::Sans, 16.0, FADED), &under, (x, 38.0, room));
-    pen.long(
-        c,
-        row,
-        (Hand::Serif, 15.0, ink),
-        &awards::how(medal, pen.lang),
-        (x, 62.0, room),
-    );
-    pen.field(
-        c,
-        row,
-        (0.0, 0.0, w, pen.px(114.0)),
-        Lead::Note,
-        note(medal, pen),
-    );
 }
 
 /// "Next": the three closest to their next step.

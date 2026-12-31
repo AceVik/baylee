@@ -1,6 +1,6 @@
 //! The first chapter: who this is, and what stands out.
 
-use super::facts::{Deck, Facts, Whose};
+use super::facts::{Deck, Facts, Status, Whose};
 use super::pen::{At, FADED, Group, HAIR, Hand, INK, Pen, RED, share};
 use super::{Lead, Point, medals};
 use crate::lobby::play::PlayPress;
@@ -14,21 +14,35 @@ use baylee_client_table::rank_art::RankArt;
 use bevy::prelude::*;
 
 pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
-    let mut all = vec![Group::bare(Side::Left).row(HEADER, |c, pen, row, w| {
-        owner(c, pen, row, w, facts);
+    if facts.whose == Whose::Other
+        && facts.person.failed
+        && !facts.person.closed
+        && facts.person.profile.is_none()
+    {
+        return vec![super::visitor::failed(
+            Group::new(Side::Left, &facts.name),
+            pen,
+        )];
+    }
+    let header = Group::bare(Side::Left);
+    if facts.whose == Whose::Other && facts.person.closed {
+        return vec![
+            header.message(Phrase::BookClosed, HEADER, |c, pen, row, w, line| {
+                owner(c, pen, row, w, facts, Some(line));
+            }),
+        ];
+    }
+    let mut all = vec![header.row(HEADER, |c, pen, row, w| {
+        owner(c, pen, row, w, facts, None);
     })];
     if facts.whose == Whose::Nobody {
         all.push(nobody(facts));
-    }
-    if facts.whose == Whose::Other && facts.person.closed {
-        all.push(Group::bare(Side::Left).quiet(Phrase::BookClosed));
-        return all;
     }
     all.extend(season(facts, pen));
     all.extend(numbers(facts, pen));
     all.extend(records(facts, pen));
     if facts.whose == Whose::Other {
-        all.push(super::visitor::highlights(facts));
+        all.push(super::visitor::highlights(facts, pen));
     }
     all.extend(honours(facts, pen));
     if facts.whose == Whose::Other {
@@ -42,7 +56,7 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
 }
 
 /// The portrait in its frame, the name, the rank, and the player's story.
-fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
+fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts, message: Option<Phrase>) {
     let side = pen.px(176.0);
     super::paper::portrait(c, pen, row, facts, side);
     let x = side + pen.px(18.0);
@@ -97,6 +111,16 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
             under,
             (At::Right(0.0), 36.0),
         );
+    }
+    if let Some(line) = message {
+        pen.long(
+            c,
+            row,
+            (Hand::Slant, 18.0, INK),
+            line.text(pen.lang),
+            (x, 74.0, room),
+        );
+        return;
     }
     if let Some(best) = facts.standing() {
         let format = format_name(best.format, pen.lang);
@@ -347,12 +371,11 @@ fn season<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     let head = Phrase::BookThisSeason.text(lang);
     let Some(profile) = &facts.person.profile else {
         if facts.whose == Whose::Other {
-            let status = if facts.person.failed {
-                super::facts::Status::Failed
-            } else {
-                super::facts::Status::Reading
-            };
-            return Some(super::visitor::status(Group::new(Side::Left, head), status));
+            return Some(super::visitor::strokes(
+                Group::new(Side::Left, head),
+                70.0,
+                3,
+            ));
         }
         let quiet = if facts.person.failed {
             Phrase::ProfileReadFailed
@@ -400,15 +423,8 @@ fn season<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
 
 /// One ladder: insignia, format, rank, the games as a bar, Elo and record.
 pub(super) fn ladder_line(c: &mut Commands, pen: &Pen, row: Entity, w: f32, s: &Standing) {
-    let deck = s.track == Track::Deck;
     let placed = s.placement_games >= 10;
-    pen.insignia(
-        c,
-        row,
-        (pen.px(30.0), pen.px(36.0), pen.px(58.0)),
-        s.rank,
-        deck,
-    );
+    pen.standing(c, row, (pen.px(30.0), pen.px(36.0), pen.px(58.0)), s);
     let x = pen.px(76.0);
     let bar = w * 0.42;
     pen.name(
@@ -604,6 +620,13 @@ fn honours<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     let lang = pen.lang;
     let count = medals::count(facts);
     let mut group = Group::new(Side::Right, Phrase::BookTabAwards.text(lang));
+    if facts.whose == Whose::Other && facts.person.awards.is_none() {
+        match facts.person.public.awards {
+            Status::Reading => return Some(super::visitor::strokes(group, 166.0, 1)),
+            Status::Failed => return Some(super::visitor::status(group, Status::Failed)),
+            Status::Ready => (),
+        }
+    }
     if count == 0 {
         // Nothing is claimed before the first answer.
         let known = facts.person.profile.is_some();
@@ -880,21 +903,59 @@ fn best_decks<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
             public
                 .covers
                 .iter()
-                .filter_map(|cover| cover.standing(&public.seasons))
-                .filter(|s| s.format == *format && s.games > 0)
-                .max_by_key(|s| (s.rank.league, s.elo))
+                .filter_map(|cover| Some((cover, cover.standing(&public.seasons)?)))
+                .filter(|(_, s)| s.format == *format && s.games > 0)
+                .max_by_key(|(_, s)| (s.rank.league, s.elo))
         })
         .collect();
+    let heading = Group::new(Side::Right, Phrase::BookBestDecks.text(pen.lang));
     if decks.is_empty() {
-        return None;
+        return (public.decks == Status::Reading || public.ranks == Status::Reading)
+            .then(|| super::visitor::strokes(heading, 80.0, 2));
     }
-    let mut group = Group::new(Side::Right, Phrase::BookBestDecks.text(pen.lang)).aside(
+    let mut group = heading.aside(
         Phrase::BookAll.text(pen.lang).to_owned(),
         Some(Lead::Go(Chapter::Decks, None)),
     );
-    for standing in decks {
-        group = group.row(70.0, move |c, pen, row, w| {
-            ladder_line(c, pen, row, w, standing);
+    for (cover, standing) in decks {
+        group = group.row(80.0, move |c, pen, row, w| {
+            let x = if let Some(id) = cover.prints.first() {
+                super::visitor::print(
+                    c,
+                    row,
+                    id,
+                    (pen.px(3.0), pen.px(7.0), pen.px(46.0), pen.px(64.0)),
+                    false,
+                );
+                pen.px(66.0)
+            } else {
+                0.0
+            };
+            let room = w - x - pen.px(76.0);
+            pen.name(
+                c,
+                row,
+                (Hand::Strong, 22.0, INK),
+                &cover.name,
+                (x, 8.0, room),
+            );
+            let rank = if standing.placement_games < 10 {
+                placement(standing, pen.lang)
+            } else {
+                rank_name(standing.rank, pen.lang)
+            };
+            let label = format!(
+                "{} · {rank} · {}",
+                format_name(standing.format, pen.lang),
+                pen.lang.grouped(positive(standing.elo))
+            );
+            pen.name(c, row, (Hand::Sans, 17.0, FADED), &label, (x, 40.0, room));
+            pen.standing(
+                c,
+                row,
+                (w - pen.px(34.0), pen.px(40.0), pen.px(66.0)),
+                standing,
+            );
         });
     }
     Some(group)
