@@ -788,20 +788,20 @@ administration from the client"):
 
 - **Accounts:** handle, whether a guest, since when, the UTC **day** they were
   here last, how many games and decks, the latest ten games with who else sat
-  there, their bans with the reason, and since 0.5.5, where the operator set
+  there, their bans with the reason, and since 0.6.0, where the operator set
   `BAYLEE_ADMIN_WATCH_EVERYTHING=on`, the decks they keep at this gateway, by name
   and card. No sign-in name, address or e-mail, and no search by one. A deck kept
   at Central is encrypted there and never here.
 - **Finished games:** kind, format, when, how long, how it ended, and the handles
-  at the table; since 0.5.5 also which level or model an AI's chair had, and
+  at the table; since 0.6.0 also which level or model an AI's chair had, and
   every chair's colours and commander and, with that same setting, its deck
   list, out of the game's record. A ranked chair has no name here: an
   administrator of Central is told it by Central, in their own client, with
   rating and rank, under the same switch of Central's as above, and the gateway
   does not learn it. No action, no chat.
 - **Sums** over a period: commanders, colours and cards from five decks on, and
-  since 0.5.5 those of a single deck where that same setting is on.
-- **The gateway's log and errors** (0.5.5): its last 20,000 lines in memory, and
+  since 0.6.0 those of a single deck where that same setting is on.
+- **The gateway's log and errors** (0.6.0): its last 20,000 lines in memory, and
   its warnings and errors for 7 days in the store. They are the lines of our own
   programs without the audit's; a field that would name a person, an address or a
   key is left out, and what looks like one inside the words, or like a file's

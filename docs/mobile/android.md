@@ -72,7 +72,7 @@ thread, before the game is up and while it sleeps, so a body leaves what it
 was told in a static and does no more. The old name,
 `android.app.NativeActivity`, is still there as an `activity-alias` with the
 icon: an icon on a home screen names what it starts, and one placed before
-0.5.5 would vanish with the name.
+0.6.0 would vanish with the name.
 
 `BayleeBiometric` extends the system prompt callback and implements the
 negative button listener. Only `baylee-quick` loads it, through the activity's

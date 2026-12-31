@@ -115,7 +115,7 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   that nothing is known yet while the server's helper has not looked. How long the
   database usually takes and how long at worst are two charts, each on its own scale.
 - **What Central's administrators order there** (`desk/central_orders.rs`,
-  0.5.5) stands where its subject does: an account's page signs it out everywhere,
+  0.6.0) stands where its subject does: an account's page signs it out everywhere,
   excludes it from ranked matches for 1 day to a year with a reason its player
   reads, and lets it in again; an AI player's page sets its games a day; the list
   of gateways takes ranked matches away from one and says beforehand how many run
@@ -243,7 +243,7 @@ Everything the page shows carries `Name#Tag`:
   the game's record is added up.
 - **A finished game** opens (`Detail::Game`): how it ended, who sat there with
   which colours and commander, and every deck, card by card. A game whose record
-  is gone, and a gateway from before 0.5.5, show it without the decks.
+  is gone, and a gateway from before 0.6.0, show it without the decks.
 - **A player's page** lists the decks they keep at the gateway, and each opens.
   Their ranked games are read at Central by the name and tag, which both have
   the same.

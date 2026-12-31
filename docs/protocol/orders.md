@@ -60,7 +60,7 @@ this gateway. Ten such acts a minute (`429`). Bodies are at most
 
 | route | answer |
 | --- | --- |
-| `GET /manage/overview` | `{"role", "orders", "stats"}`: as what the caller looks (`central` or `gateway`), what may be ordered here (`all`, `play` or `off`, below, "What an operator lets be ordered"; absent before 0.5.5: `play`) and the numbers of `GET /admin/stats` |
+| `GET /manage/overview` | `{"role", "orders", "stats"}`: as what the caller looks (`central` or `gateway`), what may be ordered here (`all`, `play` or `off`, below, "What an operator lets be ordered"; absent before 0.6.0: `play`) and the numbers of `GET /admin/stats` |
 | `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
 | `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
 | `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as `administration.md` §"Acting on a game" says, or closes it as `administration.md` §"Closing a waiting table" does; `202`; `404`, `409` as there, and `409` for a table the caller has a chair in, an Adventure encounter and a Tower run |
@@ -169,7 +169,7 @@ server cannot do it yet, and everything else works.
 
 ### Gateway orders
 
-**The orders about the gateway itself** (0.5.5) all go through one address,
+**The orders about the gateway itself** (0.6.0) all go through one address,
 `POST /manage/orders` with `{"token", "order"}`, where `order` is word for word
 the token's own claim: `{"order": "set_limit", "limit": "guests", "to": 40}`. So
 there is nothing in the body Central did not sign, a token for 40 sets no 400,
@@ -405,7 +405,7 @@ lost. The sums are kept for 90 days.
   waiting. After seven seconds the sum before it is answered, whose `at` says of
   when it is; where there is none, `503` with `Retry-After`: it is still being
   counted. `500`: it could not be counted, and the log says why. A client from
-  before 0.5.5 takes both for a gateway without an answer and asks again.
+  before 0.6.0 takes both for a gateway without an answer and asks again.
 - **One sum has a limit in all**: its transaction ends after 90 seconds and the
   task after 100. One that failed is not counted again for ten times as long as it
   took, ten minutes at the most, and answers `500` meanwhile.

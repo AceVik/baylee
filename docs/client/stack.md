@@ -68,7 +68,7 @@ marked stop), and the standing answers stand under the list, shown only while
 they fit whole beside a top row (`StackControls`), never cut in half. So at
 640 × 360 with the drawer open the top entry is whole: name, targets, the
 sentence and its bar (`phone_stack_tests`).
-Since 0.5.5 it folds by itself to its head, which then has the top spell's
+Since 0.6.0 it folds by itself to its head, which then has the top spell's
 name, while everything on the stack is the reader's own, and opens for what
 another player adds (`StackFold::fold_by_itself`): it lies over the one board
 a phone shows. What the player does with the arrow stands until the top

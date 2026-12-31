@@ -308,7 +308,7 @@ against whom, and what it does not.
 
 **The gateways answer any page.** Every public route of a gateway sends
 `Access-Control-Allow-Origin: *`, and has for long: a gateway's own page and a
-development page need it. It stays so in 0.5.5, and this is what follows:
+development page need it. It stays so in 0.6.0, and this is what follows:
 
 - Any page a player visits can talk to any gateway that browser can reach, one on the
   visitor's own network included, exactly as any program on that machine could. It
@@ -316,7 +316,7 @@ development page need it. It stays so in 0.5.5, and this is what follows:
   in, a guest's seat. Limits count by address, so such a page uses up its visitor's.
 - A page may send a bearer, a JSON body and the word that it knows a playmat's border
   (`authorization`, `content-type`, `baylee-mat-framing`), and no other header. The
-  last one gives no right. A gateway from before 0.5.5 does not allow it, so the
+  last one gives no right. A gateway from before 0.6.0 does not allow it, so the
   browser refuses the question, and the worker asks that gateway again without it.
 - It gets nothing of the visitor. These routes know a bearer and nothing else: they
   never send `Access-Control-Allow-Credentials` and never read a cookie, so a browser

@@ -352,7 +352,7 @@ Account deletion, recovery UI, decks and replays are outside this transport chan
 
 ### Inviting a friend to a table
 
-An invitation is a private message since 0.5.5 (`social/invitation.rs`). A game
+An invitation is a private message since 0.6.0 (`social/invitation.rs`). A game
 gateway keeps no friendships, so its own `POST /social/invites` refuses
 everybody whose friends are Central's; only a client without a Central session
 still asks it. The message's sealed body carries an attachment of the kind
@@ -374,7 +374,7 @@ sees a private message like any other.
 - **A table at another gateway** is only named. The address is compared and never
   dialled. If that gateway is already in the reader's list, the line's menu leads
   to the list with it marked, and the invitation waits until they are there.
-- A client from before 0.5.5 shows the text `Table invitation · <name>`.
+- A client from before 0.6.0 shows the text `Table invitation · <name>`.
 
 ## Verification
 
