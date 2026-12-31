@@ -129,14 +129,13 @@ fn vertex_stage(module: &Module) -> Result<String> {
         };
         let _ = writeln!(fields, "@location({location}) {flat}f{location}: {kind},");
         let value = match name {
-            "uv" => "uv".to_owned(),
+            // `mark`, `facing` and the last five are a die's own
+            // (`baylee_dice/dice.wesl`).
+            "uv" | "mark" => "uv".to_owned(),
             "size" => "frame.size".to_owned(),
             "world_position" => "world".to_owned(),
-            "world_normal" => "normal".to_owned(),
+            "world_normal" | "facing" => "normal".to_owned(),
             "local_pos" => "world.xyz".to_owned(),
-            // A die's own (`baylee_dice/dice.wesl`).
-            "mark" => "uv".to_owned(),
-            "facing" => "normal".to_owned(),
             "place" | "rim_cell" | "eye" | "turn_x" | "turn_y" => name.to_owned(),
             _ => zero,
         };
