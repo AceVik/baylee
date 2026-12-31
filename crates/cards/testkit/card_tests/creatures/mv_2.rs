@@ -378,6 +378,7 @@ mod senu_keen_eyed_protector;
 mod serra_avenger;
 mod seton_s_scout;
 mod shaman_en_kor;
+mod shelinda_yevon_acolyte;
 mod shimmering_barrier;
 mod shocker;
 mod shrieking_mogg;
