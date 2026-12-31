@@ -1,5 +1,5 @@
-//! What the larger administration keeps (`docs/protocol.md` §"More of the
-//! administration from the client").
+//! What the larger administration keeps (`docs/protocol/orders.md` §"More
+//! of the administration from the client").
 //!
 //! - `audit`: every order an administrator gave this gateway, from the game
 //!   client or at its console: who, what, to what and with which value. Written before the order

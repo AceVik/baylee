@@ -3,7 +3,8 @@
 //!
 //! The gateway writes it and everybody reads it: the client's page of ban
 //! lists, the website and the runner of the language models. Names, verdicts
-//! and days, and no other field of the card feed (`docs/legal.md` §3).
+//! and days, and no other field of the card feed (`docs/legal/images.md`
+//! §3).
 
 use serde::{Deserialize, Serialize};
 

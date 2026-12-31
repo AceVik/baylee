@@ -1,9 +1,9 @@
-//! End-to-end tests for chat devices and their keys (`docs/protocol.md`
-//! §"Friends and chat (beta.8)"): registering a device with a statement
-//! that binds its keys to the account's tag, listing and removing devices,
-//! which accounts' keys `GET /social/keys` hands out (and which it leaves
-//! out as if they were not there), and what the social socket does with a
-//! `hello` that names a device.
+//! End-to-end tests for chat devices and their keys
+//! (`docs/protocol/social.md` §"Friends and chat"): registering a device
+//! with a statement that binds its keys to the account's tag, listing and
+//! removing devices, which accounts' keys `GET /social/keys` hands out
+//! (and which it leaves out as if they were not there), and what the
+//! social socket does with a `hello` that names a device.
 //!
 //! Real signatures from `baylee_seal::testkit`, real sockets. A fresh
 //! gateway per test, so the per-account allowances (five new devices a day,

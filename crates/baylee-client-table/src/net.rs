@@ -230,8 +230,8 @@ pub struct Unseen {
     /// Who buys its sockets' tickets.
     pub tickets: Tickets,
     /// Why this game shows them what a spectator sees and no more; `None` where
-    /// it shows them everything (`docs/protocol.md` §"What the administrator
-    /// sees").
+    /// it shows them everything (`docs/protocol/watching.md` §"What the
+    /// administrator sees").
     pub withheld: Option<Withheld>,
 }
 
@@ -899,8 +899,8 @@ fn ticket_socket(ticket: &SeatTicket) -> TicketSocket<'_> {
 
 /// What answers this seat, for the game's record (#315): a person. The
 /// first thing every socket sends, before its ready and any answer
-/// (`docs/protocol.md` §"Who answers a seat, as it says"); the table shows
-/// it to nobody.
+/// (`docs/protocol/seats.md` §"Who answers a seat, as it says"); the table
+/// shows it to nobody.
 fn a_person_answers() -> Envelope {
     Envelope {
         msg: Some(v1::envelope::Msg::SeatMind(v1::SeatMind {

@@ -329,9 +329,10 @@ pub struct Swap {
     /// Called once the swap is made, at that question: the old mind has
     /// answered its last (its spend can be settled).
     pub taken: Option<Box<dyn FnOnce() + Send>>,
-    /// What the new mind says it is (`docs/protocol.md` §"Who answers a
-    /// seat, as it says"): told to the table before the new mind's first
-    /// answer, so the game's record writes the change where it happened.
+    /// What the new mind says it is (`docs/protocol/seats.md` §"Who
+    /// answers a seat, as it says"): told to the table before the new
+    /// mind's first answer, so the game's record writes the change where
+    /// it happened.
     pub declared: Option<SeatMind>,
 }
 

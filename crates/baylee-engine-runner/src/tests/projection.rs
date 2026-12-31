@@ -436,7 +436,8 @@ fn a_record_cut_off_is_a_tape_that_stops_cut() {
     assert!(views(&sent).len() > 20);
 }
 
-// ---- which hidden cards a tape may hold (docs/protocol.md §"Replays")
+// ---- which hidden cards a tape may hold (docs/protocol/replays.md
+// §"Replays")
 
 /// The views a tape holds as seat views.
 fn player_views(sent: &Sent) -> Vec<baylee_view::PlayerView> {

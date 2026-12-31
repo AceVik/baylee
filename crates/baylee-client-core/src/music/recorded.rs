@@ -1,8 +1,8 @@
 //! The recorded soundtrack: Ogg-Opus files, embedded so the music plays
 //! offline. Most are cut and levelled from the owner's AI-generated recordings;
 //! the carols are arrangements of our own, played by our own program from
-//! recorded instruments (`docs/legal.md` §5 and §"The holidays in the lobby",
-//! `art/baylee/README.md`).
+//! recorded instruments (`docs/legal/media.md` §"Music, effects and voice" and
+//! §"The holidays in the lobby", `art/baylee/README.md`).
 //!
 //! [`Mixer`] is the performance of [`Desk`] in samples, a pure function of the
 //! [`ScoreRequest`]s it is handed and the samples it renders. Nothing in it

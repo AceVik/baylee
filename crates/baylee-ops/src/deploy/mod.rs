@@ -30,13 +30,14 @@
 //!    owner stays alive and `watch` asks again every minute.
 //!
 //! "This machine's" games are those of the agent on the gateway's unix
-//! socket (`games.local_running`, `docs/protocol.md` §"On the same machine:
-//! the unix socket"). Restarting the gateway still drops the link of a game
-//! an agent elsewhere runs; the owner chose not to wait for those. A gateway
-//! too old to count local games is waited on for all its running ones.
-//! `--force` skips the wait and ends whatever is open. A waiting room nobody
-//! starts would hold a deploy forever, so rooms alone stop blocking after
-//! `BAYLEE_DEPLOY_ROOM_GRACE` minutes (60); running games always block.
+//! socket (`games.local_running`, `docs/protocol/hosting.md` §"On the same
+//! machine: the unix socket"). Restarting the gateway still drops the link
+//! of a game an agent elsewhere runs; the owner chose not to wait for those.
+//! A gateway too old to count local games is waited on for all its running
+//! ones. `--force` skips the wait and ends whatever is open. A waiting room
+//! nobody starts would hold a deploy forever, so rooms alone stop blocking
+//! after `BAYLEE_DEPLOY_ROOM_GRACE` minutes (60); running games always
+//! block.
 //!
 //! The feedback service (`docs/feedback.md`) holds no game, so stage replaces
 //! it straight away, with its web UI when npm is there to build it. The

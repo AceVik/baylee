@@ -160,10 +160,10 @@ impl Session {
 }
 
 /// A chair ticket: the host's word that this bridge may sit in one chair of
-/// its room (`docs/protocol.md` §"A host's chair for a seat bridge"). Read
-/// from the bridge's stdin, shown to the gateway once as `Authorization`,
-/// and never printed, logged or put in an address: its `Debug` says only
-/// that there is one.
+/// its room (`docs/protocol/chairs.md` §"A host's chair for a seat
+/// bridge"). Read from the bridge's stdin, shown to the gateway once as
+/// `Authorization`, and never printed, logged or put in an address: its
+/// `Debug` says only that there is one.
 #[derive(Clone)]
 pub struct ChairTicket(String);
 

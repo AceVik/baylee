@@ -367,7 +367,8 @@ mod native {
     }
 
     /// What a close frame comes to. A gateway says why in it
-    /// (`docs/protocol.md` §"Refusals"), and the events have no room for one.
+    /// (`docs/protocol/connecting.md` §"Refusals"), and the events have no
+    /// room for one.
     fn closed_event(frame: Option<tungstenite::protocol::CloseFrame>) -> WsEvent {
         let refusal = frame.and_then(|frame| {
             baylee_client_core::refusal::of_close(frame.code.into(), frame.reason.as_str())

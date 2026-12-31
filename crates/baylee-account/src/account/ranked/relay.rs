@@ -242,7 +242,8 @@ impl Account {
         let submits = matches!(call, Call::Play { .. });
         let reply = self.call_relay(status.fence, call);
         // A host answers a deck it does not take with this status and no
-        // other (`docs/protocol.md` §"Gateway-hosted ranked duels").
+        // other (`docs/protocol/ranked.md` §"Gateway-hosted ranked
+        // duels").
         let deck_refused = submits && matches!(reply, Ok(Reply::Http { status: 400, .. }));
         let bytes = match reply.and_then(Self::relayed) {
             Ok(Some(bytes)) => bytes,

@@ -1,7 +1,8 @@
 //! Who may seat which hosted language model (owner, 13.10.2026;
-//! `docs/protocol.md` §"Who may seat which model"): a real gateway with a
-//! real seat agent (`baylee_seathost::Host`, its bridges played in process)
-//! and the admin console, asked the way the feedback service asks it.
+//! `docs/protocol/seats.md` §"Who may seat which model"): a real gateway
+//! with a real seat agent (`baylee_seathost::Host`, its bridges played in
+//! process) and the admin console, asked the way the feedback service asks
+//! it.
 //!
 //! What they hold: a profile with no policy is open to nobody; `registered`
 //! opens it to every registered account and never to a guest; `listed` to the

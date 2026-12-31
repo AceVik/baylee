@@ -1,7 +1,7 @@
 //! What a question is about (`DecisionNote`, `ChoiceRequest::context`) is
 //! told to the seat it asks and to nobody else, and names the asking card
-//! only where that seat can see it (`docs/protocol.md` §"What a question is
-//! about").
+//! only where that seat can see it (`docs/protocol/decisions.md` §"What a
+//! question is about").
 
 use baylee_cards::decks::{house_deck, preset_for_all};
 use baylee_core::ids::{CardIndex, ObjectId, PlayerId};

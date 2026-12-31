@@ -13,9 +13,9 @@
 //! chair's game; and [`for_projection`], which only the replay
 //! route calls, after its own check that the account sat there
 //! ([`seat_of`]), and whose bytes go to an engine on the engine link, never
-//! to a player (`docs/protocol.md` §"Replays"). The list of a player's
-//! games ([`seated_games`]) reads the summary columns, never a record. The
-//! operator's anonymised export for training and balancing
+//! to a player (`docs/protocol/replays.md` §"Replays"). The list of a
+//! player's games ([`seated_games`]) reads the summary columns, never a
+//! record. The operator's anonymised export for training and balancing
 //! (`baylee-gateway records export`, no route) reads [`complete_ids`],
 //! [`for_export`] and [`seated_identities`].
 

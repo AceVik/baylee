@@ -1,5 +1,6 @@
 //! What the administration from the game client reads and writes
-//! (`docs/protocol.md` §"More of the administration from the client").
+//! (`docs/protocol/orders.md` §"More of the administration from the
+//! client").
 //!
 //! - `game_record`: what kind of game it was (`kind`) and its `format`, said
 //!   when it starts. Games from before this say neither. The ranked matches,

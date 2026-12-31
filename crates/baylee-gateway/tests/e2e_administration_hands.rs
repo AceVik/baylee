@@ -1,8 +1,8 @@
 //! What the gateway has done by others for an administrator: a restart and a
 //! backup by the helper of a server (`baylee-orders`, played here by a thread),
 //! and that where there is none the page says so and nothing is tried
-//! (`docs/protocol.md` §"More of the administration from the client"). What its
-//! supervisor does is in `e2e_administration_versions`.
+//! (`docs/protocol/orders.md` §"More of the administration from the client").
+//! What its supervisor does is in `e2e_administration_versions`.
 
 use crate::e2e_administration_settings::{Desk, name};
 use baylee_companions::order::{Answer, Order, Refused, Restarts, Taken, What};

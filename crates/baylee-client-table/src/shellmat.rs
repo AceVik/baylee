@@ -19,10 +19,10 @@
 //!
 //! **Nothing of a border is drawn over its own print.** A keyword lasts as
 //! long as the keyword, so it is not one of the passing states the owner
-//! lets lie on the print (13.10.2026, `docs/legal.md` §3). The vertex stage
-//! hands the fragment the camera in the shell's own space; the fragment
-//! follows the ray from the camera through its point to the card's face
-//! plane, and where that ray meets the print its alpha is exactly zero
+//! lets lie on the print (13.10.2026, `docs/legal/images.md` §3). The
+//! vertex stage hands the fragment the camera in the shell's own space; the
+//! fragment follows the ray from the camera through its point to the card's
+//! face plane, and where that ray meets the print its alpha is exactly zero
 //! ([`clear_over_print`], which `shell.wesl` mirrors). It is the real
 //! camera and the real ray, so the rule holds at every yaw, lean, screen
 //! corner, hover and tap.

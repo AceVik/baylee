@@ -1,6 +1,7 @@
-//! Replay jobs (`docs/protocol.md` §"Replays"): a hosted game the asking
-//! account sat at, played again on this build by an engine an agent starts
-//! for the job, which sends back the tape the asked perspective is sent.
+//! Replay jobs (`docs/protocol/replays.md` §"Replays"): a hosted game the
+//! asking account sat at, played again on this build by an engine an agent
+//! starts for the job, which sends back the tape the asked perspective is
+//! sent.
 //!
 //! ```text
 //! client ──POST /replays/{g}/tape──> gateway ──StartEngine{"replay-…"}──> agent ── spawn ──> engine
@@ -745,8 +746,8 @@ mod tests {
 
     /// A record leaves the store to a player's hand only through
     /// `POST /reports`, and to an engine only through a replay job
-    /// (`docs/protocol.md` §"Replays"): one call site of each reader, in
-    /// the one file that has the check before it.
+    /// (`docs/protocol/replays.md` §"Replays"): one call site of each
+    /// reader, in the one file that has the check before it.
     #[test]
     fn each_reader_of_a_whole_record_has_its_one_caller() {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

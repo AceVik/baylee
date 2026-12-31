@@ -1,10 +1,10 @@
-//! Chat routing end to end (`docs/protocol.md` §"Friends and chat
-//! (beta.8)"): sealed messages through a real gateway between real social
-//! sockets. The gateway carries what it cannot open, so every message here is
-//! sealed on the sender's device (`baylee-seal`) for the recipients' devices
-//! and opened on theirs; what the gateway decides is who may write to a
-//! conversation, that the wraps name exactly the right devices, what is held
-//! for a device that is away, and how hard a socket may push.
+//! Chat routing end to end (`docs/protocol/social.md` §"Friends and chat"):
+//! sealed messages through a real gateway between real social sockets. The
+//! gateway carries what it cannot open, so every message here is sealed on
+//! the sender's device (`baylee-seal`) for the recipients' devices and opened
+//! on theirs; what the gateway decides is who may write to a conversation,
+//! that the wraps name exactly the right devices, what is held for a device
+//! that is away, and how hard a socket may push.
 
 #![allow(clippy::missing_docs_in_private_items, dead_code)]
 

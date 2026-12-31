@@ -1,7 +1,7 @@
 //! What an administrator who follows a game unseen is shown beside the public
-//! table (`docs/protocol.md` §"What the administrator sees"): every hand and
-//! library, on their socket and on no other, where the operator switched it on,
-//! and never to somebody who plays at that table again.
+//! table (`docs/protocol/watching.md` §"What the administrator sees"): every
+//! hand and library, on their socket and on no other, where the operator
+//! switched it on, and never to somebody who plays at that table again.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

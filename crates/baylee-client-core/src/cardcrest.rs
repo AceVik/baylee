@@ -14,7 +14,7 @@
 //! margin**, which the owner rejected as the wrong place for something that
 //! is not a number, and then to **slips**, paper tabs clipped under the name
 //! and hanging into the art. All three were on the print, and since #274
-//! nothing this client draws is (`docs/legal.md` §3).
+//! nothing this client draws is (`docs/legal/images.md` §3).
 //!
 //! So the answer became the frame's own **paper** ([`PAPER`]): verdigris for
 //! a token, violet for a copy, oxblood for a commander, the slips' own idea
@@ -61,12 +61,12 @@ pub const MAX_CRESTS: usize = 3;
 /// The glyph each mark is drawn with.
 ///
 /// The third door a Mana glyph enters this client through, after
-/// `manapip::glyph` and [`crate::cardrail::MARK_GLYPHS`]; `docs/legal.md`
-/// §2a is why there is a door at all and why there is one per purpose.
-/// Codepoints from the font's own stylesheet (`css/mana.css`) — `ms-token`,
-/// `ms-ability-copy` and `ms-commander` — and verified against the shipped
-/// font by `baylee-client`'s `markatlas`, which refuses to bake a codepoint
-/// that rasterises to nothing.
+/// `manapip::glyph` and [`crate::cardrail::MARK_GLYPHS`];
+/// `docs/legal/symbols.md` §2a is why there is a door at all and why there
+/// is one per purpose. Codepoints from the font's own stylesheet
+/// (`css/mana.css`) — `ms-token`, `ms-ability-copy` and `ms-commander` —
+/// and verified against the shipped font by `baylee-client`'s `markatlas`,
+/// which refuses to bake a codepoint that rasterises to nothing.
 ///
 /// Checked against the Fan Content Policy's "trademarks and logos that you
 /// may not include" table on **17.09.2026**, by reading the page rather
@@ -74,8 +74,9 @@ pub const MAX_CRESTS: usize = 3;
 /// them. What `ms-commander` draws is the **Commander format symbol** — the
 /// CSS files it beside the card types, which is not the argument — and it
 /// stands on the footing every expansion symbol Scryfall renders already
-/// stands on here, `docs/legal.md` §2a's third tier. The planeswalker
-/// symbol is on that table and is deliberately *not* used anywhere.
+/// stands on here, `docs/legal/symbols.md` §2a's third tier. The
+/// planeswalker symbol is on that table and is deliberately *not* used
+/// anywhere.
 ///
 /// `ms-token` is a **squirrel**, which is the Mana font's own token mark
 /// and the icon Scryfall puts on a token layout. Named here rather than
@@ -302,7 +303,8 @@ mod tests {
             );
         }
         // The planeswalker symbol is on the Fan Content Policy's do-not-use
-        // table (`docs/legal.md` §2a) and the font draws it at E623.
+        // table (`docs/legal/symbols.md` §2a) and the font draws it at
+        // E623.
         assert!(
             !GLYPHS.contains(&'\u{e623}'),
             "the planeswalker symbol is not ours to draw"

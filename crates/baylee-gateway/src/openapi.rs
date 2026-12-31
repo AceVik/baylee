@@ -74,8 +74,8 @@
 //!     A gateway's admin console: counts, accounts, card blocks,
 //!     hosted models and the terms. It listens on its own loopback address
 //!     only, never on the public port or the unix socket, and refuses a
-//!     browser's request before it reads the token (`docs/protocol.md`
-//!     §"The admin console").
+//!     browser's request before it reads the token
+//!     (`docs/protocol/administration.md` §"The admin console").
 //!   license:
 //!     name: AGPL-3.0-only
 //!     identifier: AGPL-3.0-only

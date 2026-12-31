@@ -1,8 +1,8 @@
 //! The official gateway's administration from the game client, against a real
-//! Central (`docs/protocol.md` §"Administration from the client"): the right
-//! is Central's administrators' and nobody else's, it reads this gateway and
-//! ends a game on it with Central's word of that moment, and it ends with the
-//! session at Central.
+//! Central (`docs/protocol/orders.md` §"Administration from the client"): the
+//! right is Central's administrators' and nobody else's, it reads this
+//! gateway and ends a game on it with Central's word of that moment, and it
+//! ends with the session at Central.
 use super::{Endpoint, common, fresh, seat, server::Served};
 use baylee_account::wire::GatewayAct;
 use baylee_account::{Account, Error, Reading, Refusal};

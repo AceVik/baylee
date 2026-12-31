@@ -1,7 +1,7 @@
 //! That the figures of the administration's pages are the ones that are there:
 //! the machine's against what the machine itself says, the database's against its
 //! own, and the time since somebody was last here against rows put into the store
-//! (`docs/protocol.md` §"More of the administration from the client").
+//! (`docs/protocol/orders.md` §"More of the administration from the client").
 
 use crate::e2e_administration::answer;
 use crate::e2e_manage::{ADMIN, COLLEAGUE, House};

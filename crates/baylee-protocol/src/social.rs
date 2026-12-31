@@ -1,5 +1,5 @@
 //! Friends, presence and end-to-end encrypted chat (`GET /social/ws` and
-//! `/social/…`, `docs/protocol.md` §"Friends and chat (beta.8)").
+//! `/social/…`, `docs/protocol/social.md` §"Friends and chat").
 //!
 //! JSON text frames, one [`Up`] or [`Down`] each, tagged by `"t"`. Not
 //! `Envelope` entries: nothing here reaches the engine, so the player

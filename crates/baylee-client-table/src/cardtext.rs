@@ -778,9 +778,9 @@ pub fn poll(mut texts: ResMut<CardTexts>) {
 /// How long the Scryfall door waits between two requests, in seconds.
 ///
 /// The door asks `/cards/search`, which Scryfall holds to two a second
-/// (`docs/legal.md` §3), and a little under that here. A game asking while it
-/// is being played is a guest there, and a hand of seven is four seconds of it
-/// at this pace.
+/// (`docs/legal/images.md` §3), and a little under that here. A game asking
+/// while it is being played is a guest there, and a hand of seven is four
+/// seconds of it at this pace.
 const PACE: f64 = 0.6;
 
 /// Asks Scryfall about the next card the view names without text, if the

@@ -2081,8 +2081,8 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         }
         // Where the length of the upkeep's waiting payments went, always
         // nothing since they went on the stack. A written record holds a
-        // hash with this step in it (`docs/engine-internals.md`, "The replay
-        // contract").
+        // hash with this step in it (`docs/engine-internals/determinism.md`,
+        // "The replay contract").
         extra = extra.wrapping_mul(31);
         // A CR 605.3a payment window narrows the legal actions to mana and
         // makes passing close the window rather than count toward the round,

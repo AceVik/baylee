@@ -107,8 +107,8 @@ ShellUpdateRequired = Update required — this gateway runs a newer version
 # the player to update (04.12.2026).
 ShellGatewayBehind = Your client is newer than this gateway — its games open here once the gateway is updated
 
-# Why a server refused (docs/protocol.md "Refusals"), in the client's words.
-# This client is too old. The updater needs no sign-in.
+# Why a server refused (docs/protocol/connecting.md "Refusals"), in the
+# client's words. This client is too old. The updater needs no sign-in.
 RefusalUpdateRequired = Update required — this client is too old. It updates itself, and needs no sign-in for that.
 
 # The same, naming the lowest version that would be let in.

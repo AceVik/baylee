@@ -1,5 +1,5 @@
 //! The host removes a player from their waiting room
-//! (`docs/protocol.md` §"The host removes a player").
+//! (`docs/protocol/lobby.md` §"The host removes a player").
 
 #![allow(clippy::missing_docs_in_private_items)]
 

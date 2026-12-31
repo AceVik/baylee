@@ -298,3 +298,2237 @@ from = "docs/feedback.md"
 section = "Triage"
 to = "docs/feedback/moderation.md"
 later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "A player leaving the game (CR 800.4)"
+to = "docs/engine-internals/players.md"
+heading = "A player leaving the game (CR 800.4)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "A split card is both of its halves"
+to = "docs/engine-internals/casting.md"
+heading = "A split card is both of its halves"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "An upkeep payment is a triggered ability on the stack"
+to = "docs/engine-internals/triggers.md"
+heading = "An upkeep payment is a triggered ability on the stack (CR 702.30a, CR 603.7)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "Bands, and who divides combat damage"
+to = "docs/engine-internals/combat.md"
+heading = "Bands, and who divides combat damage (CR 702.22)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "For each permanent, its controller"
+to = "docs/engine-internals/resolution.md"
+heading = "For each permanent, its controller (CR 608.2h, 101.4)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "Forking a simulation (training and evaluation)"
+to = "docs/engine-internals/simulation.md"
+heading = "Forking a simulation (training and evaluation)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "Forking a simulation"
+to = "docs/engine-internals/simulation.md"
+heading = "Forking a simulation (training and evaluation)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "Phasing: the battlefield the rules see (CR 702.26b)"
+to = "docs/engine-internals/layers.md"
+heading = "Phasing: the battlefield the rules see (CR 702.26b)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "Prevention shields"
+to = "docs/engine-internals/damage.md"
+heading = "Prevention shields"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "Redirection"
+to = "docs/engine-internals/damage.md"
+heading = "Redirection"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "The cleanup step checks once, and may give priority (CR 514.3a)"
+to = "docs/engine-internals/triggers.md"
+heading = "The cleanup step checks once, and may give priority (CR 514.3a)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "The count boundary"
+to = "docs/history/2026-11-12-engine-records.md"
+heading = "The count boundary (445a4e276)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "The offer boundary"
+to = "docs/history/2026-11-12-engine-records.md"
+heading = "The offer boundary (e1d85f5d0)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "The protocol-44 boundary"
+to = "docs/history/2026-11-12-engine-records.md"
+heading = "The protocol-44 boundary"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "The question boundary"
+to = "docs/history/2026-11-12-engine-records.md"
+heading = "The question boundary (c55a8c6eb, a5eb549ca)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "The reference object"
+to = "docs/engine-internals/events.md"
+heading = "The reference object (RuleContext::reference)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "The replay contract"
+to = "docs/engine-internals/determinism.md"
+heading = "The replay contract"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "What combat and damage leave behind (wave 2)"
+to = "docs/engine-internals/events.md"
+heading = "What combat and damage leave behind (wave 2)"
+later = true
+
+[[moved]]
+from = "docs/engine-internals.md"
+section = "Can this seat make mana?"
+to = "docs/engine-internals/payments.md"
+heading = "\"Can this seat make mana?\" is asked of the window's list"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A Room's doors (view 42)"
+to = "docs/protocol/view-notes.md"
+heading = "A Room's doors (view 42)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A builder session is one entry"
+to = "docs/protocol/lobby.md"
+heading = "A builder session is one entry"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A clock-shaped field must not reach a rules decision"
+to = "docs/protocol/clocks.md"
+heading = "A clock-shaped field must not reach a rules decision"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A fallback profile"
+to = "docs/protocol/seats.md"
+heading = "A fallback profile"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A host's chair for a seat bridge"
+to = "docs/protocol/chairs.md"
+heading = "A host's chair for a seat bridge"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A mixed table"
+to = "docs/protocol/rooms.md"
+heading = "A mixed table"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A name is not a claim: Alice#af03"
+to = "docs/protocol/accounts.md"
+heading = "Display names and handles"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A person's own ranked games"
+to = "docs/protocol/replays.md"
+heading = "A person's own ranked games"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A suspend still to be paid for, a division on the stack, a log line's step (protocol 44)"
+to = "docs/protocol/payments.md"
+heading = "A suspend still to be paid for, a division on the stack, a log line's step (protocol 44)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A table an administrator closed"
+to = "docs/protocol/administration.md"
+heading = "A table an administrator closed"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A teammate's hand (view version 34, #265)"
+to = "docs/protocol/watching.md"
+heading = "A teammate's hand (view version 34)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "A teammate's hand"
+to = "docs/protocol/watching.md"
+heading = "A teammate's hand (view version 34)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "AI views and private scouting"
+to = "docs/protocol/seats.md"
+heading = "AI views and private scouting"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Accounts are Baylee Central's (the cutover)"
+to = "docs/protocol/accounts.md"
+heading = "Accounts are Baylee Central's"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Acting on a game (beta.8)"
+to = "docs/protocol/administration.md"
+heading = "Acting on a game"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Acting on a game"
+to = "docs/protocol/administration.md"
+heading = "Acting on a game"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Acting on an account (beta.8)"
+to = "docs/protocol/administration.md"
+heading = "Acting on an account"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Acting on an account"
+to = "docs/protocol/administration.md"
+heading = "Acting on an account"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Administration from the client"
+to = "docs/protocol/orders.md"
+heading = "Administration from the client"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Adventure relay"
+to = "docs/protocol/adventure.md"
+heading = "Adventure relay"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "An AI seat's reasoning"
+to = "docs/protocol/seats.md"
+heading = "An AI seat's reasoning"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "An update and the ranked matches that run"
+to = "docs/protocol/ranked.md"
+heading = "An update and the ranked matches that run"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Announced spell context for native training"
+to = "docs/protocol/payments.md"
+heading = "Announced spell context for native training"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Archiving a game"
+to = "docs/protocol/replays.md"
+heading = "Archiving a game"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Attacking a planeswalker (view version 3)"
+to = "docs/protocol/decisions.md"
+heading = "Attacking a planeswalker (view version 3)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Ban lists"
+to = "docs/protocol/bans.md"
+heading = "Ban lists"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Blocked cards"
+to = "docs/protocol/orders.md"
+heading = "Blocked cards"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Booster drafts"
+to = "docs/protocol/rooms.md"
+heading = "Booster drafts"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Capabilities, not a dev flag"
+to = "docs/protocol/seats.md"
+heading = "Capabilities, not a dev flag"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Card art (GET /art/…)"
+to = "docs/protocol/catalog.md"
+heading = "Card art (GET /art/…)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Card art"
+to = "docs/protocol/catalog.md"
+heading = "Card art (GET /art/…)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Card text (GET /catalog/text)"
+to = "docs/protocol/catalog.md"
+heading = "Card text (GET /catalog/text)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Card text"
+to = "docs/protocol/catalog.md"
+heading = "Card text (GET /catalog/text)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Casting before the mana is made (LegalActions::payable)"
+to = "docs/protocol/payments.md"
+heading = "Casting before the mana is made (LegalActions::payable)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Checking a deck before the queue"
+to = "docs/protocol/ranked.md"
+heading = "Checking a deck before the queue"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Choosing a card name (view 41)"
+to = "docs/protocol/view-notes.md"
+heading = "Choosing a card name (view 41)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Chosen colour, announced X, flashback and the table's seed (compatible view-90 additions)"
+to = "docs/protocol/view-notes.md"
+heading = "Chosen colour, announced X, flashback and the table's seed (compatible view-90 additions)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Chosen creature type (view 38)"
+to = "docs/protocol/view-notes.md"
+heading = "Chosen creature type (view 38)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Chosen opponent (compatible view-44 addition)"
+to = "docs/protocol/view-notes.md"
+heading = "Chosen opponent (compatible view-44 addition)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Class levels (protocol 65, view 108)"
+to = "docs/protocol/view-notes.md"
+heading = "Class levels (protocol 65, view 108)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Client preferences (/settings)"
+to = "docs/protocol/preferences.md"
+heading = "Client preferences (/settings)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Client preferences"
+to = "docs/protocol/preferences.md"
+heading = "Client preferences (/settings)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Closing a waiting table"
+to = "docs/protocol/administration.md"
+heading = "Closing a waiting table"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Colorless mana pays generic costs first (view 116)"
+to = "docs/protocol/payments.md"
+heading = "Colorless mana pays generic costs first (view 116)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Combat enumerates its own answers"
+to = "docs/protocol/decisions.md"
+heading = "Combat enumerates its own answers"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Commanders (view version 13)"
+to = "docs/protocol/views.md"
+heading = "Commanders (view version 13)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Composed ability origins (compatible addition)"
+to = "docs/protocol/view-notes.md"
+heading = "Composed ability origins (compatible addition)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Configurable waiting rooms (protocol 5)"
+to = "docs/protocol/rooms.md"
+heading = "Configurable waiting rooms (protocol 5)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Conversations and who is in them"
+to = "docs/protocol/social.md"
+heading = "Conversations and who is in them"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Dash (CastModeKind::Dash)"
+to = "docs/protocol/decisions.md"
+heading = "Dash (CastModeKind::Dash)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Deleting an account (#292)"
+to = "docs/protocol/accounts.md"
+heading = "Deleting an account"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Delivering: msg, ack"
+to = "docs/protocol/social.md"
+heading = "Delivering: msg, ack"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Engine control for a protected ranked assignment"
+to = "docs/protocol/ranked.md"
+heading = "Engine control for a protected ranked assignment"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Escape (CastModeKind::Escape)"
+to = "docs/protocol/decisions.md"
+heading = "Escape (CastModeKind::Escape)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Every seat is asked its mulligan at once (view version 32)"
+to = "docs/protocol/clocks.md"
+heading = "Every seat is asked its mulligan at once (view version 32)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Every seat's clock, at every seat (PlayerView::clocks, 08.10.2026)"
+to = "docs/protocol/clocks.md"
+heading = "Every seat's clock, at every seat"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Every seat's clock, at every seat"
+to = "docs/protocol/clocks.md"
+heading = "Every seat's clock, at every seat"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Experience counters (view 118)"
+to = "docs/protocol/view-notes.md"
+heading = "Experience counters (view 118)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Friends and chat (beta.8)"
+to = "docs/protocol/social.md"
+heading = "Friends and chat"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Friends and chat"
+to = "docs/protocol/social.md"
+heading = "Friends and chat"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "From an account to a seat"
+to = "docs/protocol/lobby.md"
+heading = "From an account to a seat"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "GET /replays?offset=0&limit=20&archived=false"
+to = "docs/protocol/replays.md"
+heading = "GET /replays?offset=0&limit=20&archived=false"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Game types"
+to = "docs/protocol/rooms.md"
+heading = "Game types"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Gateway operator MCP"
+to = "docs/protocol/administration.md"
+heading = "Gateway operator MCP"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Gateway-hosted ranked duels"
+to = "docs/protocol/ranked.md"
+heading = "Gateway-hosted ranked duels"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Granted mana (view version 11)"
+to = "docs/protocol/payments.md"
+heading = "Granted mana (view version 11)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Granted mana"
+to = "docs/protocol/payments.md"
+heading = "Granted mana (view version 11)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Guarded answers on an ordinary seat socket"
+to = "docs/protocol/clocks.md"
+heading = "Guarded answers on an ordinary seat socket"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "HTTP routes (all Authorization: Bearer <session>)"
+to = "docs/protocol/social.md"
+heading = "HTTP routes"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Health"
+to = "docs/protocol/connecting.md"
+heading = "Is it up? (GET /health)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Holding admission during a deploy"
+to = "docs/protocol/hosting.md"
+heading = "Holding admission during a deploy"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Hosted language-model seats (beta.7)"
+to = "docs/protocol/seats.md"
+heading = "Hosted language-model seats"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Hosted language-model seats"
+to = "docs/protocol/seats.md"
+heading = "Hosted language-model seats"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "How busy it is: GET /lobby/stats (WG-0)"
+to = "docs/protocol/lobby.md"
+heading = "How busy it is: GET /lobby/stats"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "How long a seat has left (view version 25)"
+to = "docs/protocol/clocks.md"
+heading = "How long a seat has left (view version 25)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "How long a seat has left"
+to = "docs/protocol/clocks.md"
+heading = "How long a seat has left (view version 25)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "How long an answer is held"
+to = "docs/protocol/catalog.md"
+heading = "How long an answer is held"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Is it up? (GET /health)"
+to = "docs/protocol/connecting.md"
+heading = "Is it up? (GET /health)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Keeping cards during an equalization (protocol 10, view 45)"
+to = "docs/protocol/decisions.md"
+heading = "Keeping cards during an equalization (protocol 10, view 45)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "LAN party (no gateway)"
+to = "docs/protocol/hosting.md"
+heading = "LAN party (no gateway)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Lab tables"
+to = "docs/protocol/chairs.md"
+heading = "Lab tables"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Leaving, and losing the connection"
+to = "docs/protocol/seat-socket.md"
+heading = "Leaving, and losing the connection"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Linking the gateway to Baylee Central"
+to = "docs/protocol/administration.md"
+heading = "Linking the gateway to Baylee Central"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Madness (view 90)"
+to = "docs/protocol/view-notes.md"
+heading = "Madness (view 90)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Mana costs as notation (protocol 8, view 43)"
+to = "docs/protocol/view-notes.md"
+heading = "Mana costs as notation (protocol 8, view 43)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Mana payments for training (#574)"
+to = "docs/protocol/records.md"
+heading = "Mana payments for training"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Mana payments for training"
+to = "docs/protocol/records.md"
+heading = "Mana payments for training"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Mana spending permissions (compatible view-45 addition)"
+to = "docs/protocol/view-notes.md"
+heading = "Mana spending permissions (compatible view-45 addition)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Modes, targets, phases and the kind of an ability (beta.8)"
+to = "docs/protocol/game-log.md"
+heading = "Modes, targets, phases and the kind of an ability"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Modes, targets, phases and the kind of an ability"
+to = "docs/protocol/game-log.md"
+heading = "Modes, targets, phases and the kind of an ability"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "More of the administration from the client"
+to = "docs/protocol/orders.md"
+heading = "More of the administration from the client"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Mutate and dungeon resolution choices (protocol 35, view 82)"
+to = "docs/protocol/decisions.md"
+heading = "Mutate and dungeon resolution choices (protocol 35, view 82)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Native live Tower transport"
+to = "docs/protocol/tower.md"
+heading = "Native live Tower transport"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Offering a local agent to the host"
+to = "docs/protocol/chairs.md"
+heading = "Offering a local agent to the host"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "On the same machine: the unix socket"
+to = "docs/protocol/hosting.md"
+heading = "On the same machine: the unix socket"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Once a socket is open"
+to = "docs/protocol/connecting.md"
+heading = "Once a socket is open"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Opening a socket: tickets (#294)"
+to = "docs/protocol/connecting.md"
+heading = "Opening a socket: tickets"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Optional spell costs and counter-kind choices (protocol 69, view 112)"
+to = "docs/protocol/view-notes.md"
+heading = "Optional spell costs and counter-kind choices (protocol 69, view 112)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Ordering one: POST /lobby/games/{id}/chairs/{seat}/hosted"
+to = "docs/protocol/seats.md"
+heading = "Ordering one: POST /lobby/games/{id}/chairs/{seat}/hosted"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "POST /replays/{game}/tape"
+to = "docs/protocol/replays.md"
+heading = "POST /replays/{game}/tape"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Paying a window in one action (PlayerAction::PayWindow, protocol 30)"
+to = "docs/protocol/payments.md"
+heading = "Paying a window in one action (PlayerAction::PayWindow, protocol 30)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Paying a window in one action"
+to = "docs/protocol/payments.md"
+heading = "Paying a window in one action (PlayerAction::PayWindow, protocol 30)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Permanents kept from untapping (view 115)"
+to = "docs/protocol/view-notes.md"
+heading = "Permanents kept from untapping (view 115)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Playing as a guest (#269)"
+to = "docs/protocol/accounts.md"
+heading = "Playing as a guest"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Playing as a guest"
+to = "docs/protocol/accounts.md"
+heading = "Playing as a guest"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Playing it again"
+to = "docs/protocol/lobby.md"
+heading = "Playing it again"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Playing the library top for life (view 91)"
+to = "docs/protocol/view-notes.md"
+heading = "Playing the library top for life (view 91)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Pool facts (GET /pool/facts)"
+to = "docs/protocol/catalog.md"
+heading = "Pool facts (GET /pool/facts)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Pool facts"
+to = "docs/protocol/catalog.md"
+heading = "Pool facts (GET /pool/facts)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Presence"
+to = "docs/protocol/social.md"
+heading = "Presence"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Printings (which art the client draws)"
+to = "docs/protocol/catalog.md"
+heading = "Printings (which art the client draws)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Priority holds (view version 9)"
+to = "docs/protocol/preferences.md"
+heading = "Priority holds (view version 9)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Private Tower engine frames (protocol 49)"
+to = "docs/protocol/tower.md"
+heading = "Private Tower engine frames (protocol 49)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Private Tower host API"
+to = "docs/protocol/tower.md"
+heading = "Private Tower host API"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Private hand inspection (protocol 9)"
+to = "docs/protocol/view-notes.md"
+heading = "Private hand inspection (protocol 9)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Public suspend state (view 39)"
+to = "docs/protocol/view-notes.md"
+heading = "Public suspend state (view 39)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Refusals"
+to = "docs/protocol/connecting.md"
+heading = "Refusals"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Replays"
+to = "docs/protocol/replays.md"
+heading = "Replays"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Reporting a message"
+to = "docs/protocol/social.md"
+heading = "Reporting a message"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Reserving a desktop MCP chair"
+to = "docs/protocol/chairs.md"
+heading = "Reserving a desktop MCP chair"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Rooms"
+to = "docs/protocol/rooms.md"
+heading = "Rooms"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Rules revision"
+to = "docs/protocol/rules-revision.md"
+heading = "Rules revision"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Running one"
+to = "docs/protocol/hosting.md"
+heading = "Running one"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Sending: send → sent or refused"
+to = "docs/protocol/social.md"
+heading = "Sending: send → sent or refused"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Separate Tower v2 player API"
+to = "docs/protocol/tower.md"
+heading = "Separate Tower v2 player API"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Several decks for an AI's chair"
+to = "docs/protocol/chairs.md"
+heading = "Several decks for an AI's chair"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Shared turns (view 117)"
+to = "docs/protocol/view-notes.md"
+heading = "Shared turns (view 117)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Sharing a seat's hidden cards"
+to = "docs/protocol/replays.md"
+heading = "Sharing a seat's hidden cards"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Sleeves and playmats"
+to = "docs/protocol/lobby.md"
+heading = "Sleeves and playmats"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Spectators (protocol 26)"
+to = "docs/protocol/watching.md"
+heading = "Spectators (protocol 26)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Spectators"
+to = "docs/protocol/watching.md"
+heading = "Spectators (protocol 26)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Spell cost planning (protocol 11)"
+to = "docs/protocol/decisions.md"
+heading = "Spell cost planning (protocol 11)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Spell cost reductions (compatible addition)"
+to = "docs/protocol/decisions.md"
+heading = "Spell cost reductions (compatible addition)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Standing answers"
+to = "docs/protocol/preferences.md"
+heading = "Standing answers"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Starting-card cosmetics and counters (protocol 6)"
+to = "docs/protocol/rooms.md"
+heading = "Starting-card cosmetics and counters (protocol 6)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Table modes"
+to = "docs/protocol/rooms.md"
+heading = "Table modes"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Taking back a cast (PlayerAction::CancelCast)"
+to = "docs/protocol/payments.md"
+heading = "Taking back a cast (PlayerAction::CancelCast)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Target context and bounded repeated answers (view 37)"
+to = "docs/protocol/decisions.md"
+heading = "Target context and bounded repeated answers (view 37)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Terms of use (WG-1)"
+to = "docs/protocol/accounts.md"
+heading = "Terms of use"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Terms of use"
+to = "docs/protocol/accounts.md"
+heading = "Terms of use"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The Ring and completed dungeons (view 118)"
+to = "docs/protocol/view-notes.md"
+heading = "The Ring and completed dungeons (view 118)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The Ring and completed dungeons"
+to = "docs/protocol/view-notes.md"
+heading = "The Ring and completed dungeons (view 118)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The admin console"
+to = "docs/protocol/administration.md"
+heading = "The admin console"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The console: /admin/llm/…"
+to = "docs/protocol/seats.md"
+heading = "The console: /admin/llm/…"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The curtain: prepare together, enter together (#256)"
+to = "docs/protocol/seat-socket.md"
+heading = "The curtain: prepare together, enter together"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The curtain"
+to = "docs/protocol/seat-socket.md"
+heading = "The curtain: prepare together, enter together"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The formats' lists and their changes (GET /bans)"
+to = "docs/protocol/bans.md"
+heading = "The formats' lists and their changes (GET /bans)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The formats' lists and their changes"
+to = "docs/protocol/bans.md"
+heading = "The formats' lists and their changes (GET /bans)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The game log (view version 33, #262)"
+to = "docs/protocol/game-log.md"
+heading = "The game log (view version 33)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The game log"
+to = "docs/protocol/game-log.md"
+heading = "The game log (view version 33)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The game record (#315)"
+to = "docs/protocol/records.md"
+heading = "The game record"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The game record"
+to = "docs/protocol/records.md"
+heading = "The game record"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The gateway runs no rules"
+to = "docs/protocol/hosting.md"
+heading = "What the gateway forwards"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The host removes a player"
+to = "docs/protocol/lobby.md"
+heading = "The host removes a player"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The house's search at a hosted table"
+to = "docs/protocol/seats.md"
+heading = "The house's search at a hosted table"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The job"
+to = "docs/protocol/replays.md"
+heading = "The job"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The lobby feed"
+to = "docs/protocol/lobby.md"
+heading = "The lobby feed"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The marks of a permanent (view 118)"
+to = "docs/protocol/view-notes.md"
+heading = "The marks of a permanent (view 118)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The opening payload, and a client that is not the server"
+to = "docs/protocol/views.md"
+heading = "The opening payload, and a client that is not the server"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The order of triggers (view 86)"
+to = "docs/protocol/decisions.md"
+heading = "The order of triggers (view 86)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The order of triggers"
+to = "docs/protocol/decisions.md"
+heading = "The order of triggers (view 86)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The permanent a life payment is for (protocol 45)"
+to = "docs/protocol/payments.md"
+heading = "The permanent a life payment is for (protocol 45)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The planar die and a planeswalk (views 119 and 121)"
+to = "docs/protocol/view-notes.md"
+heading = "The planar die and a planeswalk (views 119 and 121)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The seat agent's socket: GET /seathost/ws"
+to = "docs/protocol/seats.md"
+heading = "The seat agent's socket: GET /seathost/ws"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The socket: GET /social/ws"
+to = "docs/protocol/social.md"
+heading = "The socket: GET /social/ws"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The two limits, stated at join (view version 26)"
+to = "docs/protocol/clocks.md"
+heading = "The two limits, stated at join (view version 26)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "The two miracle questions (rules revision 1, view 116)"
+to = "docs/protocol/rules-revision.md"
+heading = "The two miracle questions (rules revision 1, view 116)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Token abilities on the stack"
+to = "docs/protocol/view-notes.md"
+heading = "Token abilities on the stack"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Unpaid activation hints"
+to = "docs/protocol/view-notes.md"
+heading = "Unpaid activation hints"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Usernames (#269)"
+to = "docs/protocol/accounts.md"
+heading = "Usernames"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Usernames"
+to = "docs/protocol/accounts.md"
+heading = "Usernames"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Views as patches (view 90, protocol 42)"
+to = "docs/protocol/views.md"
+heading = "Views as patches (view 90, protocol 42)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Views as patches"
+to = "docs/protocol/views.md"
+heading = "Views as patches (view 90, protocol 42)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Votes (protocol 37, view 83)"
+to = "docs/protocol/decisions.md"
+heading = "Votes (protocol 37, view 83)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Ward life payments (protocol 7)"
+to = "docs/protocol/view-notes.md"
+heading = "Ward life payments (protocol 7)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Warming a table"
+to = "docs/protocol/catalog.md"
+heading = "Warming a table"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Watching a public player's games"
+to = "docs/protocol/replays.md"
+heading = "Watching a public player's games"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Watching as an administrator"
+to = "docs/protocol/watching.md"
+heading = "Watching as an administrator"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What a buyback question carries"
+to = "docs/protocol/decisions.md"
+heading = "What a buyback question carries"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What a client's disk cache makes of this"
+to = "docs/protocol/catalog.md"
+heading = "What a client's disk cache makes of this"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What a line cannot name"
+to = "docs/protocol/game-log.md"
+heading = "What a line cannot name"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What a line may say to a seat"
+to = "docs/protocol/game-log.md"
+heading = "What a line may say to a seat"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What a number counts: ChooseNumber.reason"
+to = "docs/protocol/decisions.md"
+heading = "What a number counts: ChooseNumber.reason"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What a number counts"
+to = "docs/protocol/decisions.md"
+heading = "What a number counts: ChooseNumber.reason"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What a policy answered (view version 35)"
+to = "docs/protocol/preferences.md"
+heading = "What a policy answered (view version 35)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What a question holds an answer to"
+to = "docs/protocol/decisions.md"
+heading = "What a question holds an answer to"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What a question is about"
+to = "docs/protocol/decisions.md"
+heading = "What a question is about"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What a seat owes (view version 24)"
+to = "docs/protocol/payments.md"
+heading = "What a seat owes (view version 24)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What an ability on the stack says it does (view version 17)"
+to = "docs/protocol/views.md"
+heading = "What an ability on the stack says it does (view version 17)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What an ability on the stack says it does"
+to = "docs/protocol/views.md"
+heading = "What an ability on the stack says it does (view version 17)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What gets a line"
+to = "docs/protocol/game-log.md"
+heading = "What gets a line"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What restricted mana may pay for (protocol 43)"
+to = "docs/protocol/payments.md"
+heading = "What restricted mana may pay for (protocol 43)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What the administration tells players"
+to = "docs/protocol/orders.md"
+heading = "What the administration tells players"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What the administrator sees"
+to = "docs/protocol/watching.md"
+heading = "What the administrator sees"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What the clock answers"
+to = "docs/protocol/clocks.md"
+heading = "What the clock answers"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "What the gateway logs"
+to = "docs/protocol/social.md"
+heading = "What the gateway logs"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Where a resolved spell goes"
+to = "docs/protocol/decisions.md"
+heading = "Where a resolved spell goes"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Which clock a table plays at"
+to = "docs/protocol/clocks.md"
+heading = "Which clock a table plays at"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Which gateway is this? (GET /info)"
+to = "docs/protocol/connecting.md"
+heading = "Which gateway is this? (GET /info)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Which gateway is this? (`GET /info`)"
+to = "docs/protocol/connecting.md"
+heading = "Which gateway is this? (GET /info)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Which gateway is this?"
+to = "docs/protocol/connecting.md"
+heading = "Which gateway is this? (GET /info)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Which profiles a player sees: GET /lobby/llm-profiles"
+to = "docs/protocol/seats.md"
+heading = "Which profiles a player sees: GET /lobby/llm-profiles"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Which profiles a player sees"
+to = "docs/protocol/seats.md"
+heading = "Which profiles a player sees: GET /lobby/llm-profiles"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Which side checks the protocol (#271)"
+to = "docs/protocol/connecting.md"
+heading = "Which side checks the protocol"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Who a report can find"
+to = "docs/protocol/administration.md"
+heading = "Who a report can find"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Who answers a seat, as it says"
+to = "docs/protocol/seats.md"
+heading = "Who answers a seat, as it says"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Who granted it (view version 31)"
+to = "docs/protocol/payments.md"
+heading = "Who granted it (view version 31)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Who granted it"
+to = "docs/protocol/payments.md"
+heading = "Who granted it (view version 31)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Who may come in new (BAYLEE_REGISTRATION)"
+to = "docs/protocol/accounts.md"
+heading = "Who may come in new (BAYLEE_REGISTRATION)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Who may seat which model"
+to = "docs/protocol/seats.md"
+heading = "Who may seat which model"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Whose library a question is about (no wire change)"
+to = "docs/protocol/view-notes.md"
+heading = "Whose library a question is about (no wire change)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Why a seat lost, and who answered for it (#83)"
+to = "docs/protocol/clocks.md"
+heading = "Why a seat lost, and who answered for it"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Why the number is handed in rather than read"
+to = "docs/protocol/clocks.md"
+heading = "Why the number is handed in rather than read"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "v0 (M0)"
+to = "docs/history/2026-08-29-protocol.md"
+heading = "v0 (M0)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "v1 (M3, shipped 2026-08-29)"
+to = "docs/history/2026-08-29-protocol.md"
+heading = "v1 (M3, shipped 2026-08-29)"
+later = true
+
+[[moved]]
+from = "docs/protocol.md"
+section = "Colorless mana pays generic costs first"
+to = "docs/protocol/payments.md"
+heading = "Colorless mana pays generic costs first (view 116)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Tavern music and the vista loops · 10 November 2026"
+to = "docs/history/2026-11-legal.md"
+heading = "Tavern music and the vista loops · 10 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The vista loops as AVIF, and their decoder · 12 November 2026"
+to = "docs/history/2026-11-legal.md"
+heading = "The vista loops as AVIF, and their decoder · 12 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Original Tower inventory portraits · 15 November 2026"
+to = "docs/history/2026-11-legal.md"
+heading = "Original Tower inventory portraits · 15 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "4K 60 fps vista loops and public-domain classical/tavern score overhaul · 16 November 2026"
+to = "docs/history/2026-11-legal.md"
+heading = "4K 60 fps vista loops and public-domain classical/tavern score overhaul · 16 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Pictures for generated tokens · 17 November 2026"
+to = "docs/history/2026-11-legal.md"
+heading = "Pictures for generated tokens · 17 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "New 4K vista loops · 18 November 2026"
+to = "docs/history/2026-11-legal.md"
+heading = "New 4K vista loops · 18 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Donations · 18 November 2026"
+to = "docs/history/2026-11-legal.md"
+heading = "Donations · 18 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Curated evaluation decks (2026-10-01)"
+to = "docs/history/2026-10-01-legal.md"
+heading = "Curated evaluation decks (2026-10-01)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Feedback interface corrections (2026-10-01)"
+to = "docs/history/2026-10-01-legal.md"
+heading = "Feedback interface corrections (2026-10-01)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Rules-implementation policy gap found during Alpha review (2026-10-02)"
+to = "docs/history/2026-10-01-legal.md"
+heading = "Rules-implementation policy gap found during Alpha review (2026-10-02)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Desktop installers (2026-10-06)"
+to = "docs/history/2026-10-01-legal.md"
+heading = "Desktop installers (2026-10-06)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "A rounder app icon (2026-10-08)"
+to = "docs/history/2026-10-01-legal.md"
+heading = "A rounder app icon (2026-10-08)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The front door's notices (WP1, 2026-10-07)"
+to = "docs/history/2026-10-01-legal.md"
+heading = "The front door's notices (WP1, 2026-10-07)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Previous reviews"
+to = "docs/history/2026-10-11-legal.md"
+heading = "Previous reviews"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Performance and partial-card completion review (2026-10-11)"
+to = "docs/history/2026-10-11-legal.md"
+heading = "Performance and partial-card completion review (2026-10-11)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Counter rules and completed cards, batch 35 (2026-10-11)"
+to = "docs/history/2026-10-11-legal.md"
+heading = "Counter rules and completed cards, batch 35 (2026-10-11)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Speed display and generated-card test pilot (2026-10-15)"
+to = "docs/history/2026-10-11-legal.md"
+heading = "Speed display and generated-card test pilot (2026-10-15)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "2026-10-18 — Completing mutate, venture and Hanweir meld"
+to = "docs/history/2026-10-11-legal.md"
+heading = "2026-10-18 — Completing mutate, venture and Hanweir meld"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Lobby discovery refinement (18.10.2026)"
+to = "docs/history/2026-10-11-legal.md"
+heading = "Lobby discovery refinement (18.10.2026)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "2026-10-19 — Tour visibility at fractional Windows scale"
+to = "docs/history/2026-10-11-legal.md"
+heading = "2026-10-19 — Tour visibility at fractional Windows scale"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "2026-10-24 — Shared translucent navbar and compact deck controls"
+to = "docs/history/2026-10-11-legal.md"
+heading = "2026-10-24 — Shared translucent navbar and compact deck controls"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Baylee memorial · 26 October 2026"
+to = "docs/history/2026-10-11-legal.md"
+heading = "Baylee memorial · 26 October 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "LAN party · 23 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "LAN party · 23 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Starhaven · 17 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "Starhaven · 17 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Adventure worldbuilding · 16 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "Adventure worldbuilding · 16 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Sonnenhain · 13 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "Sonnenhain · 13 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "CJK interface fonts (12 December 2026)"
+to = "docs/history/2026-12-legal.md"
+heading = "CJK interface fonts (12 December 2026)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Names in Arabic and Hebrew"
+to = "docs/history/2026-12-legal.md"
+heading = "Names in Arabic and Hebrew"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Pictures for tokens with abilities · 6 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "Pictures for tokens with abilities · 6 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Token metadata refreshed · 17 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "Token metadata refreshed · 17 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Generated token & emblem printing identifiers · 1 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "Generated token & emblem printing identifiers · 1 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The assistant's deck import reads pasted text, not deck sites · 2 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "The assistant's deck import reads pasted text, not deck sites · 2 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Public deck export files · 12 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "Public deck export files · 12 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "A patched copy of wgpu-hal · 29 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "A patched copy of wgpu-hal · 29 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "A patched copy of opus-decoder · 29 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "A patched copy of opus-decoder · 29 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "A patched copy of winit · 29 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "A patched copy of winit · 29 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Hardware playback of the vista loops · 17 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "Hardware playback of the vista loops · 17 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The system's file dialog · 22 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "The system's file dialog · 22 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Vista loops from Higgsfield · 4 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "Vista loops from Higgsfield · 4 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The lobby's painted home · 23 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "The lobby's painted home · 23 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The plane on the Create-table page · 30 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "The plane on the Create-table page · 30 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The holidays in the lobby · 24 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "The holidays in the lobby · 24 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "A controller's buttons · 28 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "A controller's buttons · 28 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Dice, coins and the planar die · 30 December 2026"
+to = "docs/history/2026-12-legal.md"
+heading = "Dice, coins and the planar die · 30 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Room and gateway interface review (2026-09-26)"
+to = "docs/history/2026-09-legal.md"
+heading = "Room and gateway interface review (2026-09-26)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Tavern music and the vista loops"
+to = "docs/history/2026-11-legal.md"
+heading = "Tavern music and the vista loops · 10 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The vista loops as AVIF, and their decoder"
+to = "docs/history/2026-11-legal.md"
+heading = "The vista loops as AVIF, and their decoder · 12 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Original Tower inventory portraits"
+to = "docs/history/2026-11-legal.md"
+heading = "Original Tower inventory portraits · 15 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "4K 60 fps vista loops and public-domain classical/tavern score overhaul"
+to = "docs/history/2026-11-legal.md"
+heading = "4K 60 fps vista loops and public-domain classical/tavern score overhaul · 16 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Pictures for generated tokens"
+to = "docs/history/2026-11-legal.md"
+heading = "Pictures for generated tokens · 17 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "New 4K vista loops"
+to = "docs/history/2026-11-legal.md"
+heading = "New 4K vista loops · 18 November 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The front door's notices"
+to = "docs/history/2026-10-01-legal.md"
+heading = "The front door's notices (WP1, 2026-10-07)"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Baylee memorial"
+to = "docs/history/2026-10-11-legal.md"
+heading = "Baylee memorial · 26 October 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "LAN party"
+to = "docs/history/2026-12-legal.md"
+heading = "LAN party · 23 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Starhaven"
+to = "docs/history/2026-12-legal.md"
+heading = "Starhaven · 17 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Adventure worldbuilding"
+to = "docs/history/2026-12-legal.md"
+heading = "Adventure worldbuilding · 16 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Sonnenhain"
+to = "docs/history/2026-12-legal.md"
+heading = "Sonnenhain · 13 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Pictures for tokens with abilities"
+to = "docs/history/2026-12-legal.md"
+heading = "Pictures for tokens with abilities · 6 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Token metadata refreshed"
+to = "docs/history/2026-12-legal.md"
+heading = "Token metadata refreshed · 17 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Generated token & emblem printing identifiers"
+to = "docs/history/2026-12-legal.md"
+heading = "Generated token & emblem printing identifiers · 1 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The assistant's deck import reads pasted text, not deck sites"
+to = "docs/history/2026-12-legal.md"
+heading = "The assistant's deck import reads pasted text, not deck sites · 2 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Public deck export files"
+to = "docs/history/2026-12-legal.md"
+heading = "Public deck export files · 12 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "A patched copy of wgpu-hal"
+to = "docs/history/2026-12-legal.md"
+heading = "A patched copy of wgpu-hal · 29 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "A patched copy of opus-decoder"
+to = "docs/history/2026-12-legal.md"
+heading = "A patched copy of opus-decoder · 29 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "A patched copy of winit"
+to = "docs/history/2026-12-legal.md"
+heading = "A patched copy of winit · 29 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Hardware playback of the vista loops"
+to = "docs/history/2026-12-legal.md"
+heading = "Hardware playback of the vista loops · 17 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The system's file dialog"
+to = "docs/history/2026-12-legal.md"
+heading = "The system's file dialog · 22 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Vista loops from Higgsfield"
+to = "docs/history/2026-12-legal.md"
+heading = "Vista loops from Higgsfield · 4 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The lobby's painted home"
+to = "docs/history/2026-12-legal.md"
+heading = "The lobby's painted home · 23 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The plane on the Create-table page"
+to = "docs/history/2026-12-legal.md"
+heading = "The plane on the Create-table page · 30 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "The holidays in the lobby"
+to = "docs/history/2026-12-legal.md"
+heading = "The holidays in the lobby · 24 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "A controller's buttons"
+to = "docs/history/2026-12-legal.md"
+heading = "A controller's buttons · 28 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Dice, coins and the planar die"
+to = "docs/history/2026-12-legal.md"
+heading = "Dice, coins and the planar die · 30 December 2026"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "Owner decision: rules implementation as tolerated practice (2026-10-02)"
+to = "docs/legal.md"
+heading = "Implementing game mechanics"
+later = true
+
+
+[[moved]]
+from = "docs/legal.md"
+section = "2a"
+to = "docs/legal/symbols.md"
+heading = "Symbols and the Mana font"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "3"
+to = "docs/legal/images.md"
+heading = "Scryfall data and card images"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "4"
+to = "docs/legal/notices.md"
+heading = "Who gives which notice"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "5"
+to = "docs/legal/media.md"
+heading = "Music, effects and voice"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "6"
+to = "docs/legal/source.md"
+heading = "The network clause"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "7"
+to = "docs/legal/source.md"
+heading = "Card data"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "8"
+to = "docs/legal/source.md"
+heading = "The Scryfall cache"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "9"
+to = "docs/legal/source.md"
+heading = "The English Oracle"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "10"
+to = "docs/legal/media.md"
+heading = "Identity and artwork"
+later = true
+
+[[moved]]
+from = "docs/legal.md"
+section = "11"
+to = "docs/legal/source.md"
+heading = "Deck lists and draft"
+later = true

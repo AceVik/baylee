@@ -3,7 +3,7 @@
 // ledger and compiled pool; one set (`/admin/sets/{code}`) lists its cards
 // with how far each is. A set counts the cards first printed in it. A
 // card's picture, on hover, comes from Scryfall into the admin's browser
-// (docs/legal.md §3), never through the service.
+// (docs/legal/images.md §3), never through the service.
 
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 

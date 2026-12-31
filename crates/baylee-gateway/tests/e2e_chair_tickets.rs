@@ -1,8 +1,8 @@
-//! A host's chair for a seat bridge (`docs/protocol.md` §"A host's chair
-//! for a seat bridge"): the host asks for a chair ticket for one open chair
-//! of its room, and a seat bridge that redeems it sits there on the host's
-//! word, with no account of its own. So a language model gets to a table
-//! where the gateway takes no guests or is full of them.
+//! A host's chair for a seat bridge (`docs/protocol/chairs.md` §"A host's
+//! chair for a seat bridge"): the host asks for a chair ticket for one open
+//! chair of its room, and a seat bridge that redeems it sits there on the
+//! host's word, with no account of its own. So a language model gets to a
+//! table where the gateway takes no guests or is full of them.
 //!
 //! Each test runs its own gateway on its own schema; the engine is the
 //! real one, in process.

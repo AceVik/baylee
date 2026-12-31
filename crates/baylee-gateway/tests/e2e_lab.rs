@@ -1,9 +1,9 @@
-//! Lab tables (`docs/protocol.md` §"Lab tables"): only a lab account opens
-//! one; a chair is handed to a seat bridge with its deck already in it; a
-//! mirror is dealt from the first table's seed with the pilots swapped, and
-//! `GET /lab/tables/{id}` tells that seed only once both have ended; a lab
-//! table is listed to nobody; its chair also seats a test script (`TEST-`),
-//! which an ordinary room's does not.
+//! Lab tables (`docs/protocol/chairs.md` §"Lab tables"): only a lab account
+//! opens one; a chair is handed to a seat bridge with its deck already in
+//! it; a mirror is dealt from the first table's seed with the pilots
+//! swapped, and `GET /lab/tables/{id}` tells that seed only once both have
+//! ended; a lab table is listed to nobody; its chair also seats a test
+//! script (`TEST-`), which an ordinary room's does not.
 
 #![allow(clippy::missing_docs_in_private_items)]
 

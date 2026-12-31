@@ -1,5 +1,6 @@
 //! What the administration's sums are added up from
-//! (`docs/protocol.md` §"More of the administration from the client").
+//! (`docs/protocol/orders.md` §"More of the administration from the
+//! client").
 //!
 //! - `game_tally`, `game_tally_seat`: what one finished game's record adds up
 //!   to, read out of it once in the background: who began, and for each chair

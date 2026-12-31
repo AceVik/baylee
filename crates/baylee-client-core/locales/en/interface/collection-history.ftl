@@ -148,8 +148,8 @@ WhatsAppCommunity = WhatsApp Community
 DiscordCommunity = Discord Community
 
 # Scryfall's attribution, which its terms ask of every client that
-# shows its data or images (`docs/legal.md` §3, #325). Under the Fan
-# Content notice, and under the version in the game menu, which a
+# shows its data or images (`docs/legal/images.md` §3, #325). Under the
+# Fan Content notice, and under the version in the game menu, which a
 # client seated straight into a game shows instead of the front door.
 ScryfallCredit = Card data and images provided by Scryfall.
 

@@ -1,7 +1,7 @@
-//! End-to-end tests for the friends list (`docs/protocol.md` §"Friends and
-//! chat (beta.8)"): requests, accepting, declining, cancelling, removing,
-//! blocking, what the open social socket is told, and a gateway that has no
-//! chat at all (`BAYLEE_SOCIAL=off`).
+//! End-to-end tests for the friends list (`docs/protocol/social.md`
+//! §"Friends and chat"): requests, accepting, declining, cancelling,
+//! removing, blocking, what the open social socket is told, and a gateway
+//! that has no chat at all (`BAYLEE_SOCIAL=off`).
 //!
 //! Asked of a real gateway over HTTP and over its social socket. What a
 //! player may see of another is the `GET /social/players/{handle}` lookup,

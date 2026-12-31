@@ -1,5 +1,5 @@
 //! How a host's language-model chair gets to its table
-//! (`docs/protocol.md` §"A host's chair for a seat bridge").
+//! (`docs/protocol/chairs.md` §"A host's chair for a seat bridge").
 //!
 //! A host signed in to an account asks its gateway for a **chair ticket**
 //! for the chair, and the bridge it then starts sits down on it with no

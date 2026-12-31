@@ -1,7 +1,7 @@
 //! The gateway's terms of use (WG-1): Markdown, in one language for
 //! everyone or in several, versioned, and published to Baylee Central, where
-//! players of Central accounts accept them (`docs/protocol.md` §"Terms of
-//! use (WG-1)").
+//! players of Central accounts accept them (`docs/protocol/accounts.md`
+//! §"Terms of use").
 //!
 //! Where they come from, first answer wins: a version an admin published in
 //! the console (kept in the database, the newest one current); else the file

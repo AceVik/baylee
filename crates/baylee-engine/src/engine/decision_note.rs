@@ -1,6 +1,7 @@
 //! What a seat answered over a socket may be told about the decision it is
 //! asked: [`DecisionContext`] with nothing borrowed, so it can ride beside
-//! the question (`docs/protocol.md` §"What a question is about").
+//! the question (`docs/protocol/decisions.md` §"What a question is
+//! about").
 //!
 //! An in-process house reads the engine's [`DecisionContext`]; a seat has
 //! only what it is sent. The note is that context's public part — which

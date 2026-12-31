@@ -33,7 +33,8 @@ pub use manage::{Administration, Following, ListedGateway, Reading, Refusal};
 #[path = "gateway/tower.rs"]
 mod tower;
 
-/// The most of a gateway's refusal that is read (`docs/protocol.md` §"Refusals").
+/// The most of a gateway's refusal that is read (`docs/protocol/connecting.md`
+/// §"Refusals").
 const MOST_SAID: u64 = 1024;
 
 /// What a sign-in or a refresh sends a gateway.

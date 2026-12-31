@@ -68,7 +68,8 @@ static FILMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 /// tiles' place on a board's edge, which a board drawn large at the free table
 /// otherwise has no room for; and nothing of ours lies on a print: a hit is
 /// drawn between the cards, and a keyword strip its lane has no room for is
-/// left out (`docs/legal.md` §3, the conditions for a published recording).
+/// left out (`docs/legal/images.md` §3, the conditions for a published
+/// recording).
 pub fn film(on: bool) {
     FILMED.store(on, std::sync::atomic::Ordering::Relaxed);
 }

@@ -1,9 +1,10 @@
-//! The console's routes for the gateway's terms of use (`docs/protocol.md`
-//! §"Terms of use (WG-1)"), merged into [`crate::admin`]'s router behind its
-//! guard. An admin reads what is in force and publishes a new version; a
-//! published version never changes, the newest is in force, and it goes to
-//! Baylee Central at once so players can accept it there. Every publish
-//! names its admin in an audit line, never the text.
+//! The console's routes for the gateway's terms of use
+//! (`docs/protocol/accounts.md` §"Terms of use"), merged into
+//! [`crate::admin`]'s router behind its guard. An admin reads what is in
+//! force and publishes a new version; a published version never changes, the
+//! newest is in force, and it goes to Baylee Central at once so players can
+//! accept it there. Every publish names its admin in an audit line, never
+//! the text.
 
 use axum::Router;
 use axum::body::Bytes;

@@ -21,7 +21,7 @@
 //!
 //! Only the nodes move: their scale, their place and the shadow under the
 //! card. Nothing is drawn on a print and no print is faded
-//! (`docs/legal.md` §3).
+//! (`docs/legal/images.md` §3).
 //!
 //! [`sync_overlay`]: super::sync_overlay
 

@@ -246,8 +246,8 @@ pub fn animate(
 
 #[cfg(feature = "dev-control")]
 use crate::staged::filmed;
-/// Whether the table is drawn for a published recording (`docs/legal.md` §3):
-/// a shipped client never draws one.
+/// Whether the table is drawn for a published recording
+/// (`docs/legal/images.md` §3): a shipped client never draws one.
 #[cfg(not(feature = "dev-control"))]
 const fn filmed() -> bool {
     false

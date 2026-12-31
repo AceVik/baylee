@@ -10,9 +10,9 @@
 //! the language, which a player may switch mid-game, and card text, which
 //! arrives from the catalog after the line that names the card.
 //!
-//! `docs/protocol.md` §"The game log (view version 33, #262)" is the host's
-//! half of the contract, and `docs/client.md` §"The game log (#262)" this
-//! half's.
+//! `docs/protocol/game-log.md` §"The game log (view version 33)" is the
+//! host's half of the contract, and `docs/client.md` §"The game log (#262)"
+//! this half's.
 
 use std::collections::BTreeMap;
 use std::ops::Range;

@@ -3,7 +3,7 @@
 //!
 //! The parts are a closed list of this crate's own modules, whose `debug` lines
 //! name a refusal by its kind and no person, ticket, key or frame
-//! (`docs/protocol.md` §"What the gateway logs"). The transports (`rmcp`,
+//! (`docs/protocol/social.md` §"What the gateway logs"). The transports (`rmcp`,
 //! `tungstenite`), which could write out what they carry, and the database's
 //! layer, which writes out its statements, are none of them. What the operator
 //! set with `RUST_LOG` stands: a part is added to it and taken away again. The log

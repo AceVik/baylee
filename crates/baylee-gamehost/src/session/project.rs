@@ -1,5 +1,6 @@
 //! A replay: a game record played again on a fresh session, handing on what
-//! one perspective is sent at every moment (`docs/protocol.md` §"Replays").
+//! one perspective is sent at every moment (`docs/protocol/replays.md`
+//! §"Replays").
 //!
 //! Re-exported as `baylee_gamehost::replay`. The record is omniscient; what
 //! leaves here is a projection: the frames a socket at one seat (or a
@@ -44,8 +45,9 @@ pub enum Perspective {
     /// One seat, showing only the hidden cards the caller may show: the
     /// seat's own where `own` (else the public table drawn from that seat:
     /// no hand, nothing looked at, the spectators' log and print table), and
-    /// beside it the hands of `hands` (`docs/protocol.md` §"Replays": the
-    /// seats that consented, are AI, or are the asker's). `Seat(p)` is
+    /// beside it the hands of `hands` (`docs/protocol/replays.md`
+    /// §"Replays": the seats that consented, are AI, or are the asker's).
+    /// `Seat(p)` is
     /// `Shown { seat: p, own: true, hands: ∅, others: every other seat }`;
     /// the caller decides who consented, this crate shows nothing more than
     /// it is told.

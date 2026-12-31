@@ -365,7 +365,8 @@ bevy = { version = "0.20.1", default-features = false, features = [
     # for embedded cues loaded on first use by `client::sound`.
     # The recorded soundtrack's Opus files never reach
     # rodio's decoders: `client-core::music::recorded` decodes them itself
-    # (`opus-decoder`) into the one music stream. See `docs/legal.md` §5.
+    # (`opus-decoder`) into the one music stream. See `docs/legal/media.md`
+    # §"Music, effects and voice".
     "bevy_audio", "wav",
 ] }
 

@@ -3,12 +3,12 @@
 //!
 //! A picture we publish (the website, the README, a recording in the
 //! repository) shows no Universes Beyond card (owner, 18.12.2026;
-//! `docs/legal.md` §3, "Recordings of the game show its card images"). A
-//! row that names no printing is drawn in the registry's own, and that is
-//! often a crossover one: every basic land is Star Trek's or Marvel's. So a
-//! published picture is dealt from `data/decks/showcase/`, whose every row
-//! pins a printing that `cargo tools site showcase` holds to Scryfall's data
-//! (`docs/dev/media.md` §"Pictures for publication").
+//! `docs/legal/images.md` §3, "Recordings of the game show its card
+//! images"). A row that names no printing is drawn in the registry's own,
+//! and that is often a crossover one: every basic land is Star Trek's or
+//! Marvel's. So a published picture is dealt from `data/decks/showcase/`,
+//! whose every row pins a printing that `cargo tools site showcase` holds to
+//! Scryfall's data (`docs/dev/media.md` §"Pictures for publication").
 //!
 //! `BAYLEE_DEV_DECKS="ring-lyra;ring-ryusei;ring-tatyova;ring-sheoldred"`
 //! makes those the built-in decks, in that order. The lobby selects the first

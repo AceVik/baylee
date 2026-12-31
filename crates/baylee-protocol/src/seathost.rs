@@ -389,8 +389,8 @@ pub struct Definition {
     /// available of which a new game starts on while this one is not
     /// available (at `max_games`, limited, failing, …): each a model behind
     /// an API, as this one is. `None` = none. A
-    /// fallback's own fallbacks are not followed (`docs/protocol.md` §"A
-    /// fallback profile").
+    /// fallback's own fallbacks are not followed (`docs/protocol/seats.md`
+    /// §"A fallback profile").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback: Option<Fallbacks>,
     /// @description One profile of the seat settings file, in its own
@@ -631,8 +631,8 @@ pub struct Reported {
     /// out, being checked, switched off) and that fallback, the first
     /// available of its chain, is:
     /// the profile is then reported `available`, with its own games and
-    /// bound (`docs/protocol.md` §"A fallback profile"). `None` = a new
-    /// game plays the profile itself, or not at all.
+    /// bound (`docs/protocol/seats.md` §"A fallback profile"). `None` = a
+    /// new game plays the profile itself, or not at all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diverts: Option<String>,
     /// @description What an admin wrote.

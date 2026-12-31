@@ -20,9 +20,9 @@
 //! The fill asks `cards.scryfall.io` and `backs.scryfall.io` directly, signed
 //! in or not, so none of it reaches a gateway, and the URLs come from the
 //! compiled registry, so none of it reaches `api.scryfall.com`. The image hosts
-//! have no rate limit (`docs/legal.md` §3): a few requests at once out of
-//! courtesy ([`Pace`]), and it still honours a 429 and `Retry-After`, backs off
-//! on a 5xx and stops after repeated failure ([`Backoff`]).
+//! have no rate limit (`docs/legal/images.md` §3): a few requests at once out
+//! of courtesy ([`Pace`]), and it still honours a 429 and `Retry-After`, backs
+//! off on a 5xx and stops after repeated failure ([`Backoff`]).
 //!
 //! # It fills the file a draw reads
 //!

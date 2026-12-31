@@ -1,7 +1,7 @@
 //! What an administrator who follows a game unseen finds in the panel beside
 //! the public piles: every hand, every library in its order, the sideboards,
-//! and the faces of what lies face down (`docs/protocol.md` §"What the
-//! administrator sees"). Every other seat's panel holds nothing of it.
+//! and the faces of what lies face down (`docs/protocol/watching.md` §"What
+//! the administrator sees"). Every other seat's panel holds nothing of it.
 
 use super::{
     ArtSize, BrowseRow, BrowseZone, Browser, Color, Colors, Facts, Flag, ImageKey, Names, Opening,

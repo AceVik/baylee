@@ -5,7 +5,7 @@
 //! is waited for as long as is left of the window. Both start whole with the
 //! next question. A match two hosts run together has Baylee Central's clocks
 //! and not these. Every other table arms both clocks whole each time
-//! (`docs/protocol.md` §"Gateway-hosted ranked duels").
+//! (`docs/protocol/ranked.md` §"Gateway-hosted ranked duels").
 use crate::{Clock, Deadline, EngineRunner, LoopDetection, PlayerId, Session, SessionRegistry};
 
 /// The least a player has who comes back to a question they still owe, in

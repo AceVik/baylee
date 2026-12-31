@@ -509,7 +509,7 @@ impl Account {
     }
 
     /// Baylee Central's terms in force and whether this account accepted them
-    /// (`docs/protocol.md` §"Terms of use (WG-1)").
+    /// (`docs/protocol/accounts.md` §"Terms of use").
     ///
     /// # Errors
     /// Refuses a revoked session and failed network calls.

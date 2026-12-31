@@ -1,5 +1,5 @@
-//! Ban lists (`docs/banlists-and-formats.md`, `docs/protocol.md` §"Ban lists"):
-//! the official ones and a player's own, and what a room makes of one.
+//! Ban lists (`docs/banlists-and-formats.md`, `docs/protocol/bans.md` §"Ban
+//! lists"): the official ones and a player's own, and what a room makes of one.
 //!
 //! The official lists are not kept by hand. Each is a `builtin` row of the
 //! store, brought in step with `card_legalities` whenever the catalog's stamp
@@ -69,7 +69,8 @@ pub(crate) async fn keep_official(state: &Shared) {
 }
 
 /// The pool's cards only: a deck here holds no other, and a card outside the
-/// pool stays out of what this gateway serves of the feed (`docs/legal.md` §3).
+/// pool stays out of what this gateway serves of the feed
+/// (`docs/legal/images.md` §3).
 async fn write_official(
     state: &Shared,
     catalog: Option<&baylee_catalog::Catalog>,

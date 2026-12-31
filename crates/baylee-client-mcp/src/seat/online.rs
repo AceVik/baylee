@@ -232,9 +232,9 @@ pub(super) async fn release_chair(lobby: &Lobby, chair: &Chair) -> bool {
 }
 
 /// A chair whose operator chose its deck and says it is ready (a lab
-/// table, `docs/protocol.md` §"Lab tables"): ready once an MCP client has
-/// enrolled, without `seat_ready`, and played through `seat`, as a ranked
-/// seat is.
+/// table, `docs/protocol/chairs.md` §"Lab tables"): ready once an MCP
+/// client has enrolled, without `seat_ready`, and played through `seat`,
+/// as a ranked seat is.
 pub(super) struct Operator<'a> {
     pub(super) seat: ExternalSeat,
     pub(super) enrolled: &'a (dyn Fn() -> bool + Sync),

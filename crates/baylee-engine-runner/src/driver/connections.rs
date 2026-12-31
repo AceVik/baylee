@@ -185,8 +185,8 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         out
     }
 
-    /// A seat's socket is gone (`docs/protocol.md` §"Leaving, and losing the
-    /// connection").
+    /// A seat's socket is gone (`docs/protocol/seat-socket.md` §"Leaving,
+    /// and losing the connection").
     ///
     /// A lost connection moves nothing: the table is told, and waits
     /// ([`Deadline::StandIn`] while another player is here) or pauses

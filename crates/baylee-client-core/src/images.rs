@@ -373,9 +373,9 @@ pub const SCRYFALL_SITE: &str = "https://scryfall.com";
 ///
 /// The one their API hands back as `card_back_id` for every ordinary card.
 /// Drawing the real thing rather than something of ours is deliberate:
-/// `docs/legal.md` §3 lets this client *fetch and cache* card images and
-/// commit none of them, and a back that has to be fetched to be seen is a
-/// back that is never in the repository.
+/// `docs/legal/images.md` §3 lets this client *fetch and cache* card
+/// images and commit none of them, and a back that has to be fetched to be
+/// seen is a back that is never in the repository.
 pub const CARD_BACK_ID: &str = "0aeebaf5-8c7d-4636-9e82-8c27447861f7";
 
 /// The name the back's shelf goes by in the *mirror's* paths.

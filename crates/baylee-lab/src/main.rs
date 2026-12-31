@@ -1,6 +1,7 @@
-//! `baylee-lab`: plays batches of lab tables (`docs/protocol.md` §"Lab
-//! tables") from a job file on a gateway, and writes a manifest of every
-//! table and a summary per pilot (`docs/dev-tools.md` §"baylee-lab").
+//! `baylee-lab`: plays batches of lab tables (`docs/protocol/chairs.md`
+//! §"Lab tables") from a job file on a gateway, and writes a manifest of
+//! every table and a summary per pilot (`docs/dev-tools.md`
+//! §"baylee-lab").
 
 mod api;
 mod central;

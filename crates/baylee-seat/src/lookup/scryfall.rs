@@ -1,9 +1,9 @@
 //! A card's text and rulings from Scryfall's API, for a profile with
 //! `lookup: "scryfall"` (`docs/llm-seat.md` §"Reports and lookups",
-//! `docs/legal.md` §3).
+//! `docs/legal/images.md` §3).
 //!
-//! What Scryfall asks of an API client, as `docs/legal.md` §3 records it,
-//! and how it is kept:
+//! What Scryfall asks of an API client, as `docs/legal/images.md` §3
+//! records it, and how it is kept:
 //!
 //! - every request names its program (`User-Agent: baylee-seat/<version>`)
 //!   and what it takes (`Accept: application/json;q=0.9,*/*;q=0.8`);

@@ -61,7 +61,7 @@ pub(super) fn sync_strip(
     let object = placement.object;
     let offset = strip_offset(strip, placement);
     // A strip its lane has no room for lies on the art. The table drawn for
-    // a published recording shows none there (`docs/legal.md` §3).
+    // a published recording shows none there (`docs/legal/images.md` §3).
     #[cfg(feature = "dev-control")]
     let left_out = offset <= 0.0 && crate::staged::filmed();
     #[cfg(not(feature = "dev-control"))]

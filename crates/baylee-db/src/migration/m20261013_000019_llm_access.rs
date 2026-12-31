@@ -1,5 +1,5 @@
-//! Who may seat which hosted model (owner, 13.10.2026; `docs/protocol.md`
-//! §"Who may seat which model").
+//! Who may seat which hosted model (owner, 13.10.2026;
+//! `docs/protocol/seats.md` §"Who may seat which model").
 //!
 //! Number 19 follows replays' 18; a lane that lands another 19 first
 //! renumbers this one. Nothing in it depends on another lane's.

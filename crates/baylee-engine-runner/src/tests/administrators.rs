@@ -7,8 +7,8 @@ use baylee_engine::zone::ZoneLocation;
 use baylee_view::{AdministratorReader, AdministratorView};
 use std::collections::BTreeSet;
 
-// ---- what an administrator sees (`docs/protocol.md` §"What the administrator
-// sees"): everything, and nobody else a word of it
+// ---- what an administrator sees (`docs/protocol/watching.md` §"What the
+// administrator sees"): everything, and nobody else a word of it
 
 /// One unseen watcher arrives, or fell behind, beside `count` spectators; the
 /// other `unseen` were there. All of them want everything, or none.

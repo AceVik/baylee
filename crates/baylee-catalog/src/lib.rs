@@ -37,9 +37,9 @@
 //!
 //! # Legal
 //!
-//! `docs/legal.md` §3: Scryfall encourages caching and publishes bulk data for
-//! exactly this. No images are stored here — only card data — and clients keep
-//! the "data provided by Scryfall" attribution.
+//! `docs/legal/images.md` §3: Scryfall encourages caching and publishes bulk
+//! data for exactly this. No images are stored here — only card data — and
+//! clients keep the "data provided by Scryfall" attribution.
 
 #![warn(missing_docs)]
 
@@ -1001,7 +1001,8 @@ impl Catalog {
 
     /// What the catalog holds about the named cards for the pool's table:
     /// what each format says and which `(set, rarity)` pairs they were
-    /// printed in, and nothing else of a printing (`docs/legal.md` §3).
+    /// printed in, and nothing else of a printing (`docs/legal/images.md`
+    /// §3).
     ///
     /// # Errors
     /// When a query fails or a stored row cannot be read.

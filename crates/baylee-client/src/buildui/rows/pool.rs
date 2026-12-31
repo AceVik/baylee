@@ -281,7 +281,8 @@ pub(crate) fn pool_row_at(
         top.push(flag);
     }
     // Blocked on this gateway: the deck that holds it will not sit down
-    // here (`docs/protocol.md` §"Blocked cards"); the sheet says why.
+    // here (`docs/protocol/orders.md` §"Blocked cards"); the sheet says
+    // why.
     if deck.blocked(card.index).is_some() {
         let flag = commands
             .spawn((

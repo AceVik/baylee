@@ -1,5 +1,5 @@
 //! What an administrator who follows a game unseen is shown beside the public
-//! table (`docs/protocol.md` §"What the administrator sees").
+//! table (`docs/protocol/watching.md` §"What the administrator sees").
 //!
 //! It is the one thing in this crate that names a hidden card, and it is a type
 //! of its own so that nothing else can: [`PlayerView`] and [`SpectatorView`]

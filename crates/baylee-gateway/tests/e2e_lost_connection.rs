@@ -1,6 +1,6 @@
-//! A player whose connection is gone in a running game (`docs/protocol.md`
-//! §"Leaving, and losing the connection"), over the real gateway with an
-//! engine that runs its clocks.
+//! A player whose connection is gone in a running game
+//! (`docs/protocol/seat-socket.md` §"Leaving, and losing the connection"),
+//! over the real gateway with an engine that runs its clocks.
 //!
 //! - Another player at the table: the table is told, waits the reconnect
 //!   window, then the house plays the chair until the player is back.

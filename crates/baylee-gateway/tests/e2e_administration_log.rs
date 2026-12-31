@@ -1,4 +1,4 @@
-//! What a gateway says of itself (`docs/protocol.md` §"More of the
+//! What a gateway says of itself (`docs/protocol/orders.md` §"More of the
 //! administration from the client"): its log, what went wrong, and what the
 //! front page tells of the time since an administrator was last here.
 

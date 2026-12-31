@@ -577,9 +577,9 @@ fn a_shared_deck_the_server_calls_illegal_is_not_offered_to_an_ai() {
     );
 }
 
-/// The routes of `docs/protocol.md` §"Several decks for an AI's chair". A
-/// gateway without them answers an empty 404, which is no error to anybody;
-/// one with them that says no is only not read.
+/// The routes of `docs/protocol/chairs.md` §"Several decks for an AI's
+/// chair". A gateway without them answers an empty 404, which is no error
+/// to anybody; one with them that says no is only not read.
 #[test]
 fn the_tables_decks_are_asked_for_and_an_old_gateway_is_told_apart() {
     let ask = || {

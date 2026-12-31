@@ -26,7 +26,7 @@ async fn exclusive(state: &Shared) -> Result<tokio::sync::RwLockWriteGuard<'_, (
 }
 
 /// What a sign-in is turned away with: a status, or a refusal a client says in
-/// its own words (`docs/protocol.md` §"Refusals").
+/// its own words (`docs/protocol/connecting.md` §"Refusals").
 pub(super) struct Turned(Box<Response>);
 
 impl From<StatusCode> for Turned {
@@ -82,7 +82,8 @@ struct OldSignIn {
 }
 
 /// The gateway token in a body. A client too old to have one hears that
-/// (`docs/protocol.md` §"Refusals"); anything else is a bad request.
+/// (`docs/protocol/connecting.md` §"Refusals"); anything else is a bad
+/// request.
 fn read_token(body: &[u8]) -> Result<Zeroizing<String>, Box<Response>> {
     if let Ok(sign_in) = serde_json::from_slice::<SignIn>(body) {
         return Ok(Zeroizing::new(sign_in.token));
@@ -304,7 +305,7 @@ pub(super) fn session_answer(state: &Shared, admitted: &Admitted) -> Result<Valu
     });
     // Whether the account accepted this gateway's terms is in its token;
     // Central's own are a condition of the token. An admin session is
-    // checked for neither (`docs/protocol.md` §"Terms of use (WG-1)").
+    // checked for neither (`docs/protocol/accounts.md` §"Terms of use").
     if !admin {
         crate::routes::mark_standing(state, super::standing(state, live), &mut answer);
     }
@@ -751,8 +752,8 @@ async fn invalidate(
 ///       additionalProperties: false
 ///     WireRefusal:
 ///       type: object
-///       description: 'Why, for a client to say in its own words; docs/protocol.md "Refusals".'
-///       properties:
+///       description: 'Why, for a client to say in its own words; docs/protocol/connecting.md
+///       "Refusals".' properties:
 ///         code:
 ///           type: string
 ///           pattern: '^[a-z0-9_]{1,32}$'
@@ -908,8 +909,9 @@ mod tests {
         assert_eq!(token.as_str(), "a.b.c");
     }
 
-    /// `docs/protocol.md` §"Refusals": a client from before gateway tokens
-    /// hears that it is too old, not that its request was bad.
+    /// `docs/protocol/connecting.md` §"Refusals": a client from before
+    /// gateway tokens hears that it is too old, not that its request was
+    /// bad.
     #[test]
     fn a_client_from_before_gateway_tokens_is_told_to_update() {
         let old = br#"{"ticket":[1,2,3]}"#;

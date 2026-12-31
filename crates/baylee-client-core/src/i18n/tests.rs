@@ -125,9 +125,9 @@ fn compact_challenge_metadata_renders_its_values_in_both_languages() {
     }
 }
 
-/// `docs/legal.md` §3: Scryfall's terms ask a client for the words
-/// "data and images provided by Scryfall" (#325). The English is those
-/// words; every language names Scryfall.
+/// `docs/legal/images.md` §3: Scryfall's terms ask a client for the
+/// words "data and images provided by Scryfall" (#325). The English is
+/// those words; every language names Scryfall.
 #[test]
 fn scryfall_is_credited_in_its_own_words() {
     assert!(

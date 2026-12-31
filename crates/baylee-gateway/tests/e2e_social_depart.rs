@@ -1,7 +1,7 @@
 //! End-to-end tests for deleting an account that has a social side
-//! (`DELETE /account`, #292, and `docs/protocol.md` §"Friends and chat
-//! (beta.8)"): its sockets close, its friends are told, its groups pass on
-//! or go, its table invites lapse, and not a row of it is left.
+//! (`DELETE /account`, #292, and `docs/protocol/social.md` §"Friends and
+//! chat"): its sockets close, its friends are told, its groups pass on or
+//! go, its table invites lapse, and not a row of it is left.
 //!
 //! Asked of a real gateway over HTTP and sockets, and checked twice: by what
 //! the routes and sockets say afterwards, and by what is left in the

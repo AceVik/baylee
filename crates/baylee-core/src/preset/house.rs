@@ -290,8 +290,8 @@ pub const RETURN_SECS: u32 = 300;
 ///   once instead of twice, Redcap Melee counts a token as a permanent, three
 ///   show the table only the cards their player takes from a look at the
 ///   library, Kalitas, Bloodchief of Ghet asks whether the creature died, and
-///   Timeless Witness is complete (`docs/protocol.md` §"Rules revision").
-///   Each keeps its old definition.
+///   Timeless Witness is complete (`docs/protocol/rules-revision.md` §"Rules
+///   revision"). Each keeps its old definition.
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or
 ///   several targets (Ever After, Return to the Ranks, Brought Back), enter
 ///   together, so an Aura among them can't enchant another (CR 303.4f), and
