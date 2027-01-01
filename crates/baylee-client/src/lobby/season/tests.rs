@@ -235,6 +235,16 @@ fn whoever_comes_later_is_greeted_once_that_day() {
     assert_eq!(settings.new_year_greeted, None);
 }
 
+/// Where the chat and the contacts lie in the lobby.
+const WINDOW: i32 = crate::shellkit::tokens::z::PAGE + 2;
+
+fn wish_lies(app: &mut App) -> i32 {
+    let mut wishes = app
+        .world_mut()
+        .query_filtered::<&GlobalZIndex, With<Wish>>();
+    wishes.single(app.world()).expect("the wish").0
+}
+
 /// It covers the controls of a page, so there it goes soon; back in the tavern
 /// it is there for its whole time.
 #[test]
@@ -251,11 +261,13 @@ fn the_wish_leaves_a_page_early() {
     open(&mut app, true);
     pass(&mut app, 5.0);
     assert_eq!(count::<Wish>(&mut app), 1);
+    assert!(wish_lies(&mut app) > WINDOW, "over the page");
     pass(&mut app, 6.0);
     assert_eq!(count::<Wish>(&mut app), 0);
     open(&mut app, false);
     pass(&mut app, 1.0);
     assert_eq!(count::<Wish>(&mut app), 1);
+    assert!(wish_lies(&mut app) < WINDOW, "under the contacts");
     // A page that is opened now takes it along.
     open(&mut app, true);
     pass_by(&mut app, 0.3, 1.0 / 60.0);

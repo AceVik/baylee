@@ -25,7 +25,10 @@ use bevy::text::{LineHeight, TextLayoutInfo};
 use bevy::ui::UiSystems;
 
 /// It lies over whatever page somebody has open at midnight.
-const OVER_PAGES: GlobalZIndex = GlobalZIndex(900);
+const OVER_PAGES: i32 = 900;
+
+/// In the home it lies under the chat and the contacts, which are read.
+const AT_HOME: i32 = crate::shellkit::tokens::z::PAGE + 1;
 
 /// Up to which second of the show it stands over a page, whose controls it
 /// covers, and how long it takes to go or to come back.
@@ -122,7 +125,13 @@ fn wish(
     lobby: Option<Res<LobbyState>>,
     around: Around,
     mut leaves: Local<f32>,
-    mut wishes: Query<(Entity, &Wish, &mut UiTransform, &mut Visibility)>,
+    mut wishes: Query<(
+        Entity,
+        &Wish,
+        &mut UiTransform,
+        &mut Visibility,
+        &mut GlobalZIndex,
+    )>,
     scrims: Query<&InheritedVisibility, With<ModalScrim>>,
     gilt: Query<&MaterialNode<WishMaterial>, With<Gilt>>,
     materials: Option<ResMut<Assets<WishMaterial>>>,
@@ -174,12 +183,17 @@ fn wish(
     } else {
         Visibility::Hidden
     };
-    if let Some((_, wish, mut stood, mut seen)) = wishes.iter_mut().next()
+    // The clear view is over the pages too.
+    let over = GlobalZIndex(
+        if page { OVER_PAGES } else { AT_HOME }.max(layer(around.scenery.as_deref()).0 + 1),
+    );
+    if let Some((_, wish, mut stood, mut seen, mut lies)) = wishes.iter_mut().next()
         && (wish.size - size).abs() < 0.5
         && wish.lang == lang
     {
         stood.set_if_neq(place);
         seen.set_if_neq(sight);
+        lies.set_if_neq(over);
         let runs = if still { -1.0 } else { gleam(at) };
         let look = Vec4::new(much, written, runs, 0.0);
         if let Some(mut materials) = materials {
@@ -204,8 +218,6 @@ fn wish(
         .is_none()
         .then(|| (holidays.season.year.to_string(), size * 0.52));
     let lines = [(text.to_string(), size)].into_iter().chain(year);
-    // The clear view is over the pages too.
-    let over = OVER_PAGES.0.max(layer(around.scenery.as_deref()).0 + 1);
     let band = Node {
         left: px(band.x0),
         top: px(band.y0),
@@ -223,7 +235,7 @@ fn wish(
             band,
             place,
             sight,
-            GlobalZIndex(over),
+            over,
             Pickable::IGNORE,
         ))
         .id();
