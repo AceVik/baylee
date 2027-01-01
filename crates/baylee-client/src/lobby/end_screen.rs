@@ -123,6 +123,16 @@ pub(super) fn spawn_leave_button(
         ));
     } else {
         let leave = Press::End(EndPress::Leave);
+        if state
+            .friend_visit
+            .as_ref()
+            .is_some_and(|f| f.next.is_some())
+        {
+            ways.push((
+                baylee_client_core::social::ChatPhrase::WatchFriendNext.text(lang),
+                Press::End(EndPress::WatchFriendNext),
+            ));
+        }
         if drafted {
             ways.push((Phrase::DraftReturn.text(lang), leave));
         }
@@ -370,6 +380,7 @@ pub(crate) enum EndPress {
     /// Play that game again. Beside [`EndPress::Leave`], because those are the
     /// only two things left to do with a table that is over.
     PlayAgain,
+    WatchFriendNext,
     /// Watch the game just played again (a local game, or a hosted one this
     /// player sat in).
     Replay,

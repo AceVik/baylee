@@ -96,6 +96,13 @@ pub(crate) enum TicketFor {
         /// The game.
         game: String,
     },
+    /// @description A named visit to a friend's public game.
+    FriendWatch {
+        /// @description The game to watch.
+        game: String,
+        /// @description Public tag of the seated friend.
+        tag: String,
+    },
 }
 
 /// A single-use ticket: what `POST /ws-ticket` and a host's chair ticket
@@ -138,7 +145,8 @@ pub(crate) struct TicketGrant {
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`); this gateway has no chat (`social`), or the table allows no spectators (`watch`)"
 /// @return 404: `$ErrorBody` "No such game (`seat`, `watch`)"
 /// @return 409: `$ErrorBody` "The table is not playing (`watch`)"
-/// @return 429: `$ErrorBody` "More than 30 spectators' tickets for this account in a minute (`watch`)"
+/// @return 422: `$ErrorBody` "The friend's client is older than named visits (`friend_watch`); the ordinary `watch` ticket may still do"
+/// @return 429: `$ErrorBody` "More than 30 spectators' tickets for this account in a minute (`watch`, `friend_watch`)"
 /// @return 503: `$ErrorBody` "The account store is unavailable, or too many sockets are being opened"
 pub(crate) async fn ws_ticket(
     State(state): State<Shared>,
@@ -163,32 +171,9 @@ pub(crate) async fn ws_ticket(
                 session: session.key,
             }
         }
-        TicketFor::Watch { game } => {
-            let session = authed_session(&state, &headers).await?;
-            // Each spectator that opens asks the engine for a whole snapshot,
-            // sent to everybody watching, however briefly it stays.
-            if !state.watch_tickets.allow(&session.account_id) {
-                return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
-            }
-            let world = {
-                let lobby = state.lobby.lock();
-                let table = lobby
-                    .games
-                    .get(&game)
-                    .ok_or_else(|| err(StatusCode::NOT_FOUND, baylee_protocol::NO_SUCH_GAME))?;
-                let pass = table.world.as_ref().and_then(|_| {
-                    state
-                        .world
-                        .watch_pass(&game, &session.account_id, &session.key)
-                });
-                super::may_watch(table, pass)?;
-                pass
-            };
-            wsticket::Grant::Watch {
-                game_id: game,
-                session: session.key,
-                world,
-            }
+        TicketFor::Watch { game } => watch_grant(&state, &headers, game, None).await?,
+        TicketFor::FriendWatch { game, tag } => {
+            watch_grant(&state, &headers, game, Some(tag)).await?
         }
         TicketFor::Seat { game } => {
             let bearer = bearer_token(&headers)
@@ -239,6 +224,46 @@ pub(crate) async fn ws_ticket(
         ticket,
         expires_in: state.tickets.ttl().as_secs(),
     }))
+}
+
+async fn watch_grant(
+    state: &Shared,
+    headers: &HeaderMap,
+    game: String,
+    target: Option<String>,
+) -> Result<wsticket::Grant, (StatusCode, Json<ErrorBody>)> {
+    let session = authed_session(state, headers).await?;
+    // Each spectator that opens asks the engine for a whole snapshot,
+    // sent to everybody watching, however briefly it stays.
+    if !state.watch_tickets.allow(&session.account_id) {
+        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
+    }
+    let world = {
+        let lobby = state.lobby.lock();
+        let table = lobby
+            .games
+            .get(&game)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, baylee_protocol::NO_SUCH_GAME))?;
+        let pass = table.world.as_ref().and_then(|_| {
+            state
+                .world
+                .watch_pass(&game, &session.account_id, &session.key)
+        });
+        super::may_watch(table, pass)?;
+        pass
+    };
+    let friend = if let Some(tag) = target {
+        let (account, _) = crate::social::follow::authorize(state, &session, &game, &tag).await?;
+        Some((tag, account))
+    } else {
+        None
+    };
+    Ok(wsticket::Grant::Watch {
+        game_id: game,
+        session: session.key,
+        world,
+        friend,
+    })
 }
 
 /// The bearer token of a request, if it names one.

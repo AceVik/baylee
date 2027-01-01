@@ -619,6 +619,18 @@ impl Drop for Settings {
     }
 }
 
+/// [`linked`], for an account that has this tag at Central.
+pub fn linked_as(gw: &common::Gateway, stub: &Stub, key: u8, tag: u32) -> String {
+    stub.knows(key);
+    let mut claims = stub.claims(gw.port, key);
+    claims.tag = Some(tag);
+    let token = stub.shared.key.sign(&claims).expect("signed");
+    let body = serde_json::json!({ "token": token.as_str() }).to_string();
+    let (status, answer) = common::http(gw.port, "POST", "/auth/central/login", None, &body);
+    assert_eq!(status, 200, "{answer}");
+    common::json_field(&answer, "token").to_owned()
+}
+
 /// An account of Central's signed in as session `key`. Answers its bearer.
 pub fn linked(gw: &common::Gateway, stub: &Stub, key: u8) -> String {
     stub.knows(key);

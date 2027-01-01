@@ -156,7 +156,7 @@ async fn a_table_that_allows_no_spectators_refuses_one() {
 }
 
 #[tokio::test]
-async fn a_room_with_a_password_is_watched_only_if_its_host_says_so() {
+async fn a_room_with_a_password_is_closed_even_if_its_host_allowed_spectators() {
     let gw = spawn_gateway("spectate-locked");
     let port = gw.port;
     let host = login(port, "spectate-host", "Host");
@@ -180,7 +180,7 @@ async fn a_room_with_a_password_is_watched_only_if_its_host_says_so() {
     let open = room("", None);
     assert_eq!(watched(&open), "true/0");
     assert_eq!(watched(&room("word", None)), "false/0");
-    assert_eq!(watched(&room("word", Some(true))), "true/0");
+    assert_eq!(watched(&room("word", Some(true))), "false/0");
     assert_eq!(watched(&room("", Some(false))), "false/0");
     for (password, expected) in [("word", "false/0"), ("", "true/0")] {
         let (status, body) = configure(&open, password);

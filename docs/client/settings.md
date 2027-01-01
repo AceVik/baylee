@@ -267,6 +267,20 @@ has its `Esc` first. Back does the same. The table being put down
 own screen. A client seated straight into its game has no lobby: the row
 is dead there and says so.
 
+### Sharing a game
+
+In Settings › Privacy, **Friends may watch me play** sits beside the
+switch for showing a table to friends. Both start on. The gateway stores
+them with the account's chat settings (`share_table` and `friend_watch`).
+Turning off the second leaves waiting tables alone. With either off,
+friends see only “Playing” during a game, and a friend who is watching is
+sent away. The host can still close the
+table to all spectators. A password always closes it.
+
+The notice that a friend has arrived follows the **My table** level in
+Notifications. It makes no sound. Choose Off to hide it. The spectator
+count stays visible.
+
 ### The account page
 
 Settings › Account is the one place for the player's own account

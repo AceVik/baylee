@@ -117,6 +117,13 @@ pub(super) async fn checked(
     })
 }
 
+fn contact_tag(claims: &GatewayClaims) -> Option<i32> {
+    claims
+        .tag
+        .and_then(|tag| i32::try_from(tag).ok())
+        .filter(|tag| *tag > 0)
+}
+
 /// Takes the name and tag the account has at Central onto its projection
 /// here, at each sign-in, so a name chosen or changed on the website arrives
 /// with the next one. A name this gateway's rule refuses is not taken.
@@ -126,10 +133,7 @@ async fn take_profile(state: &Shared, claims: &GatewayClaims, account_id: &str) 
         .name
         .as_deref()
         .filter(|name| crate::auth::valid_display_name(name));
-    let tag = claims
-        .tag
-        .and_then(|tag| i32::try_from(tag).ok())
-        .filter(|tag| *tag > 0);
+    let tag = contact_tag(claims);
     baylee_db::central::take_profile(&state.db, account_id, display_name, tag)
         .await
         .unwrap_or(false)
@@ -275,7 +279,8 @@ pub(super) async fn admitted(
         account = allowed(state, &account_id).await?;
     }
     let now = sessions::now();
-    let signed = Signed::new(central, admin, claims.terms.clone());
+    let mut signed = Signed::new(central, admin, claims.terms.clone());
+    signed.contact_tag = contact_tag(claims);
     let live = opened(
         &state.sessions,
         &bridge.trust,

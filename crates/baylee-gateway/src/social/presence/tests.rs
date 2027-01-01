@@ -25,6 +25,14 @@ fn place_walking_every_game(
         let seats = u8::try_from(game.seats.len()).unwrap_or(u8::MAX);
         match game.state {
             LobbyState::Playing => {
+                if shared.is_none() || !super::super::follow::open(game) {
+                    return Place::Playing {
+                        game: None,
+                        name: String::new(),
+                        seats: 0,
+                        running_secs: 0,
+                    };
+                }
                 return Place::Playing {
                     game: shared,
                     name: game.name.clone(),
@@ -273,6 +281,7 @@ fn online(account: &str, friends: &[&str]) -> OnlineView {
         status: Status::Online,
         activity: None,
         share_table: true,
+        friend_watch: true,
         friends: friends.iter().map(|f| (*f).to_owned()).collect(),
     }
 }

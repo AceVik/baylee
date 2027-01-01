@@ -729,7 +729,10 @@ impl GameSummary {
     /// allows spectators, with no chair of theirs at it.
     #[must_use]
     pub fn watchable(&self) -> bool {
-        self.state == "playing" && self.spectators_allowed && self.my_seat().is_none()
+        self.state == "playing"
+            && !self.locked
+            && self.spectators_allowed
+            && self.my_seat().is_none()
     }
 
     /// Which seat is this player's, if any.

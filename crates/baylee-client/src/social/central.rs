@@ -11,6 +11,7 @@ use std::{
 use worker::{Job, Reply};
 
 mod directory;
+pub(super) mod following;
 mod gateway;
 mod http;
 mod mapping;
@@ -43,6 +44,8 @@ pub(super) struct Bridge {
     /// An empty contact list is authoritative only after the first read.
     contacts_loaded: bool,
     game: wire::Snapshot,
+    following: following::Following,
+    asked: following::Asked,
     hello: Option<Up>,
     game_requests: BTreeSet<u32>,
     game_registration: Option<serde_json::Value>,
@@ -81,6 +84,7 @@ pub(super) struct Bridge {
     seen_chat_seq: u64,
     seen_social_seq: u64,
     seen_presence_seq: u64,
+    directory_check_at: Option<u64>,
     status: status::Status,
 }
 impl Bridge {
@@ -104,6 +108,8 @@ impl Bridge {
             personal: wire::Snapshot::default(),
             contacts_loaded: false,
             game: wire::Snapshot::default(),
+            following: following::Following::default(),
+            asked: following::Asked::default(),
             hello: None,
             game_requests: BTreeSet::new(),
             game_registration: None,
@@ -129,6 +135,7 @@ impl Bridge {
             seen_chat_seq,
             seen_social_seq,
             seen_presence_seq,
+            directory_check_at: Some(0),
             status,
         }
     }
@@ -188,6 +195,7 @@ impl Bridge {
         snapshot.invites.clone_from(&self.game.invites);
         snapshot.draft_invites.clone_from(&self.game.draft_invites);
         snapshot.settings = self.game.settings;
+        snapshot.watch_offers = self.game.watch_offers;
         // Once Baylee Central's push socket has said who is online, it alone
         // says who is shown: a friend who chose offline there is offline
         // here whatever a game gateway says. Where a friend Central shows is
@@ -321,6 +329,7 @@ pub(super) fn rebind_session(host: &mut SocialHost, session: Session) {
     let snapshot = if let Some(bridge) = host.central.as_mut() {
         bridge.session = session;
         bridge.game = wire::Snapshot::default();
+        bridge.following = following::Following::default();
         bridge.game_requests.clear();
         bridge.game_state = gateway::Registration::Waiting(0);
         bridge.game_welcomed = false;
@@ -334,6 +343,13 @@ pub(super) fn rebind_session(host: &mut SocialHost, session: Session) {
     if let Some(snapshot) = snapshot {
         apply(host, Down::Snapshot(snapshot));
     }
+}
+
+/// Whether the gateway that keeps the sharing settings has said them.
+pub(super) fn settings_known(host: &SocialHost, machine: &super::Social) -> bool {
+    host.central
+        .as_ref()
+        .map_or_else(|| machine.contacts_heard(), |b| b.settings_heard)
 }
 
 pub(super) fn request(
@@ -423,7 +439,7 @@ pub(super) fn up(host: &mut SocialHost, up: &Up) -> bool {
             }
             false
         }
-        Up::Ack { .. } => false,
+        Up::Ack { .. } | Up::WatchOffer { .. } | Up::WatchAnswer { .. } => false,
     }
 }
 fn personal(conv: &str) -> bool {

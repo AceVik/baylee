@@ -323,6 +323,11 @@ pub enum Effect {
         /// The lobby game.
         game: String,
     },
+    /// Resolve a friend's current watch action in the lobby.
+    FollowFriend {
+        /// The friend's public tag.
+        tag: String,
+    },
     /// Open the friends drawer.
     OpenDrawer,
     /// Put this on the clipboard.

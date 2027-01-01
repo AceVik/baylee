@@ -188,6 +188,15 @@ report, passes it only to the friends that are shown the account (never while it
 chose offline, never across a block), and forgets it with the socket; it is
 never stored or logged (Central's `central:docs/website/push-socket.md`
 §"Tables"). A friend's client keeps it in memory while its own socket stands.
+For a running game both sharing switches must be on and the table must allow
+spectators. Turning either switch off leaves only “Playing” and ends the
+visits of friends. The table stays open to ordinary spectators while its host
+allows them. A friend following the player is identified to that player alone. The gateway sees both accounts. For Central
+accounts it asks the player's device about that viewer's public tag twice,
+at ticket purchase and connection. The device reads its contacts at Central
+and answers only for this request. A gateway can learn whether that visit
+was approved. The viewer's client may read Central's public directory to
+check an address without sending the friend's table to it.
 The following gateway rows continue to describe legacy accounts and game chat;
 old gateway data is preserved during the transition. See
 [Central chat synchronization](accounts/central-chat-sync.md) for cutover
@@ -247,7 +256,8 @@ from sync and normal history pruning and remain until removed locally.
 | Blocks (from before Central; Central's blocks do not reach the gateway, so these still keep a blocked player's table chat away) | Postgres `social_block` | until the account's deletion | the account's deletion, or the operator on request (the client sends new blocks to Central) |
 | Friends, friend requests, groups (name, members, invites) from before Central | were Postgres `friendship`, `friend_request`, `chat_group`, `group_member`, `group_invite`; the tables stay, empty | deleted by migration 35 (`m20261125_000035_drop_old_friends`, owner 25.11.2026), with the groups' undelivered messages | — (contacts and groups are Central's) |
 | Undelivered messages (encrypted; the gateway can't read them) and who they're for | Postgres `chat_message`, `chat_delivery` | until delivered, at most `BAYLEE_SOCIAL_KEEP_DAYS` (14 unless set, 1 to 30; 1 day to a guest) | delivery, the sweep, the sender's or recipient's deletion |
-| Whisper and request settings, "show my table to friends" | Postgres `account` (`whispers_from`, `requests_open`, `share_table`) | until changed | the account's deletion |
+| Whisper, request, table sharing and friend watching settings | Postgres `account` (`whispers_from`, `requests_open`, `share_table`, `friend_watch`) | until changed | the account's deletion |
+| Pending visit approval (request id, seated account and the viewer's public tag) | gateway memory | up to six seconds | answer, timeout or restart |
 | Presence (status, where, which social sockets are open, since when somebody has been here), table invites, chat rate limits | gateway memory | while connected, 10 minutes for an invite | disconnecting, a restart |
 | Chat keys | registered native accounts: password-encrypted `vault/<scope>/password.vault` beside settings; guests/browser tabs: memory only ([design and recovery](accounts/password-vault.md)) | encrypted envelope until the player removes it; device revocation archives it; memory until sign-out/process or tab exit | the player; explicit legacy imports preserve their source key file/OS entry |
 | A table's password that came with a friend's invitation | the client's memory | at most 10 minutes | the answer, the end of the ten minutes, closing the client |

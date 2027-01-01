@@ -315,7 +315,7 @@ impl Gateway {
                 }
                 Vec::new()
             }
-            Up::Presence(_) => Vec::new(),
+            Up::Presence(_) | Up::WatchAnswer { .. } | Up::WatchOffer { .. } => Vec::new(),
             Up::Send { req, conv, sealed } => {
                 let refuse = |why: Why, missing: Vec<String>, extra: Vec<String>| {
                     vec![Down::Refused {

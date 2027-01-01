@@ -194,6 +194,7 @@ impl PendingTicket {
 /// token for a seat. A header, never the address: this is the one request
 /// that still carries the long-lived secret, and it is an ordinary one.
 pub fn request_ticket(gateway: &str, bearer: &str, socket: TicketSocket) -> PendingTicket {
+    let friend = matches!(socket, TicketSocket::FriendWatch { .. });
     let (pending, give) = PendingTicket::promised();
     let url = format!(
         "{}{}",
@@ -210,6 +211,7 @@ pub fn request_ticket(gateway: &str, bearer: &str, socket: TicketSocket) -> Pend
         .insert("Authorization", format!("Bearer {bearer}"));
     crate::transport::fetch(request, move |result| {
         give(match result {
+            Ok(response) if friend && response.status == 409 => TicketAnswer::Gone,
             Ok(response) => TicketAnswer::read(response.status, &response.bytes),
             Err(err) => TicketAnswer::Failed(err),
         });
@@ -325,6 +327,7 @@ pub struct NetworkHost {
     ticket: SeatTicket,
     /// Who buys the socket's tickets, where that is not the ticket's bearer.
     tickets: Option<Tickets>,
+    friend: Option<(String, String)>,
     /// The hidden cards of a game followed unseen; no other table has any.
     follows: Option<administrator::Follows>,
     /// The table's way to a party on this network, which needs no ticket.
@@ -402,6 +405,22 @@ impl NetworkHost {
         Ok(host)
     }
 
+    /// Ask again for the same friend's permission on every reconnect.
+    #[must_use]
+    pub fn friend(ticket: SeatTicket, tag: String, name: String, first: String) -> Self {
+        let (pending, give) = PendingTicket::promised();
+        give(TicketAnswer::Ticket(first));
+        let mut host = Self::new(
+            SeatTicket {
+                watch: true,
+                ..ticket
+            },
+            Some(pending),
+        );
+        host.friend = Some((tag, name));
+        host
+    }
+
     /// Follows the table named by a ticket that watches, its sockets' tickets
     /// bought by `tickets`; the ticket's own bearer is never used. Its sockets
     /// are asked for the hidden cards as well unless they are `withheld`.
@@ -448,6 +467,7 @@ impl NetworkHost {
             eliminated: false,
             ticket,
             tickets: None,
+            friend: None,
             follows: None,
             party: None,
             link: Mutex::new(None),
@@ -577,7 +597,13 @@ impl NetworkHost {
             None => request_ticket(
                 &self.ticket.gateway,
                 &self.ticket.seat_token,
-                ticket_socket(&self.ticket),
+                self.friend.as_ref().map_or_else(
+                    || ticket_socket(&self.ticket),
+                    |(tag, _)| TicketSocket::FriendWatch {
+                        game_id: &self.ticket.game_id,
+                        tag,
+                    },
+                ),
             ),
         });
     }
@@ -592,8 +618,18 @@ impl NetworkHost {
             TicketAnswer::Gone => {
                 self.tables_not_found = self.tables_not_found.saturating_add(1);
             }
+            // The friend withdrew. Asking again is not for this client to do.
+            TicketAnswer::Refused if self.friend.is_some() => {
+                self.close(baylee_client_core::Phrase::WorldWatchUnavailable);
+                return;
+            }
+            // The friend came back with an older client: the ordinary door.
+            TicketAnswer::Unsupported if self.friend.take().is_some() => {
+                self.fetch_ticket();
+                return;
+            }
             // A server that does not answer says nothing about the table.
-            TicketAnswer::Failed(_) => {}
+            TicketAnswer::Refused | TicketAnswer::Unsupported | TicketAnswer::Failed(_) => {}
             TicketAnswer::Ticket(_) | TicketAnswer::Unauthorized => self.tables_not_found = 0,
         }
         let step = self.dial.answered(answer);
@@ -1051,6 +1087,10 @@ impl DuelHost for NetworkHost {
 
     fn seat(&self) -> PlayerId {
         self.seat
+    }
+
+    fn watching_friend(&self) -> Option<&(String, String)> {
+        self.friend.as_ref()
     }
 
     fn watching(&self) -> bool {

@@ -19,7 +19,7 @@ use baylee_protocol::social::{
     self as wire, AccountKeys, Conv, Created, DeviceKey, DeviceList, DeviceRegistration, DeviceRow,
     Down, DraftInviteRequest, FriendEvent, FriendRequest, GroupEvent, GroupName, InviteDecline,
     InviteKind, InviteRequest, KeysAnswer, Notice, PlayerLookup, RequestAnswer, RequestState,
-    SocialSettings, TableBrief, TagBody,
+    TableBrief, TagBody, WhispersFrom,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -888,6 +888,20 @@ async fn unblock(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// @description Social settings to change. Omit `friend_watch` to keep its saved value.
+/// @openapi
+#[derive(serde::Deserialize)]
+struct SettingsUpdate {
+    /// @description Who may whisper this account.
+    whispers_from: WhispersFrom,
+    /// @description Whether this account accepts friend requests.
+    requests_open: bool,
+    /// @description Whether friends may see the table.
+    share_table: bool,
+    /// @description Whether friends may follow a running game.
+    friend_watch: Option<bool>,
+}
+
 /// `PUT /social/settings`.
 ///
 /// @route PUT /social/settings
@@ -904,23 +918,34 @@ async fn unblock(
 async fn put_settings(
     State(state): State<Shared>,
     headers: HeaderMap,
-    Json(body): Json<SocialSettings>,
+    Json(body): Json<SettingsUpdate>,
 ) -> Answer<StatusCode> {
     let caller = caller(&state, &headers).await?;
-    db::put_settings(
+    let watch = db::put_settings(
         &state.db,
         caller.id,
         db::Settings {
             whispers_from: body.whispers_from.code(),
             requests_open: body.requests_open,
             share_table: body.share_table,
+            friend_watch: body.friend_watch,
         },
     )
     .await
     .map_err(down)?;
-    state
+    // The device playing may be different from the one changing its
+    // settings. It must withdraw its table from Central too.
+    if state
         .social
-        .set_share_table(&caller.account, body.share_table);
+        .set_sharing(&caller.account, body.share_table, watch)
+    {
+        let snapshot = super::socket::snapshot(&state, &caller.account)
+            .await
+            .map_err(down)?;
+        state
+            .social
+            .push(&caller.account, &Down::Snapshot(snapshot));
+    }
     presence::publish_soon(&state).await;
     Ok(StatusCode::NO_CONTENT)
 }

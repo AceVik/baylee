@@ -569,6 +569,9 @@ questions! {
         /// [`Account::assistant_cancel`].
         AssistantCancel: assistant_cancel(job: [u8; 16]) -> Result<bool, Error>
             = |account| account.assistant_cancel(job);
+        /// Origins in Central's public directory. This asks only Central.
+        WatchGateways: watch_gateways() -> Result<Vec<String>, Error>
+            = |account| account.listed_gateways().map(|list| list.into_iter().map(|g| g.origin).collect());
     }
     here {
         /// Read the list of sign-in devices.

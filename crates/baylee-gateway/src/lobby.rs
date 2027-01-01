@@ -897,11 +897,10 @@ impl LobbyGame {
         }
     }
 
-    /// Whether it may be watched, after its password changed: what the host
-    /// said, and else only an open room.
+    /// A password always closes the table. Removing it restores the host's choice.
     pub(crate) fn settle_spectators(&mut self) {
         let open = self.password_hash.is_none();
-        self.allow_spectators = self.spectators_said.unwrap_or(open);
+        self.allow_spectators = open && self.spectators_said.unwrap_or(true);
     }
 
     /// The fields every game starts with, whatever else is true of it.

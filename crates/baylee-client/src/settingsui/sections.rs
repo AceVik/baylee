@@ -724,7 +724,25 @@ pub(crate) fn privacy(out: &mut Out, view: &View) {
             Weight::Secondary,
             Press::Header(crate::lobby::HeaderPress::ChatPrivacy),
         );
-        out.row(Row::ChatPrivacy, chat);
+        if let Some(settings) = view.state.social_settings {
+            use crate::lobby::HeaderPress;
+            use baylee_client_core::social::ChatPhrase;
+            let share = out.toggle(
+                "share-table",
+                settings.share_table,
+                Press::Header(HeaderPress::ShareTable),
+            );
+            let watch = out.toggle(
+                "friend-watch",
+                settings.friend_watch,
+                Press::Header(HeaderPress::FriendWatch),
+            );
+            let share = out.line(ChatPhrase::ShareTable.text(lang), None, &[share]);
+            let watch = out.line(ChatPhrase::AllowFriendWatch.text(lang), None, &[watch]);
+            out.block(Row::ChatPrivacy, &[share, watch, chat]);
+        } else {
+            out.row(Row::ChatPrivacy, chat);
+        }
     }
 }
 

@@ -57495,6 +57495,9 @@ components:
     Down:
       type: object
       oneOf:
+      - $ref: "#/components/schemas/DownWatchOffer"
+      - $ref: "#/components/schemas/DownWatchAsk"
+      - $ref: "#/components/schemas/DownWatching"
       - $ref: "#/components/schemas/DownWelcome"
       - $ref: "#/components/schemas/DownSnapshot"
       - $ref: "#/components/schemas/DownMsg"
@@ -57843,6 +57846,79 @@ components:
       allOf:
       - $ref: "#/components/schemas/Snapshot"
       description: "The whole social state, its fields beside `t`: sent after `welcome`, and again after any change the gateway cannot say as one event."
+    DownWatchAsk:
+      type: object
+      properties:
+        t:
+          type: string
+          enum:
+          - watch_ask
+          description: "Discriminator: watch_ask"
+        request:
+          type: string
+          description: Single-use request id.
+        game:
+          type: string
+          description: The running game.
+        tag:
+          type: string
+          description: The authenticated viewer's public tag.
+      required:
+      - t
+      - request
+      - game
+      - tag
+      description: Ask a seated Central account for one viewer's permission.
+    DownWatchOffer:
+      type: object
+      properties:
+        t:
+          type: string
+          enum:
+          - watch_offer
+          description: "Discriminator: watch_offer"
+        game:
+          type: string
+          description: The running game.
+        previous:
+          type:
+          - string
+          - "null"
+          description: A confirmed predecessor, only in answer to a rematch check.
+        name:
+          type: string
+          description: The public table name.
+        seats:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: The number of chairs.
+      required:
+      - t
+      - game
+      - name
+      - seats
+      description: A watchable game confirmed by the player's gateway.
+    DownWatching:
+      type: object
+      properties:
+        t:
+          type: string
+          enum:
+          - watching
+          description: "Discriminator: watching"
+        game:
+          type: string
+          description: The running game.
+        tag:
+          type: string
+          description: The viewer's public tag.
+      required:
+      - t
+      - game
+      - tag
+      description: A friend arrived. Only the player they followed receives this.
     DownWelcome:
       type: object
       properties:
@@ -59823,6 +59899,9 @@ components:
           description: >-
             Open invites of this account to drafts; absent when there are none, and from a
             gateway without them.
+        watch_offers:
+          type: boolean
+          description: The gateway accepts `watch_offer` frames.
         settings:
           $ref: "#/components/schemas/SocialSettings"
           description: The account's social settings.
@@ -59851,6 +59930,9 @@ components:
           description: >-
             Whether friends are shown which table this account is at (never a table with a
             password).
+        friend_watch:
+          type: boolean
+          description: Whether friends may follow a running game.
       required:
       - whispers_from
       - requests_open
@@ -60182,6 +60264,8 @@ components:
     Up:
       type: object
       oneOf:
+      - $ref: "#/components/schemas/UpWatchOffer"
+      - $ref: "#/components/schemas/UpWatchAnswer"
       - $ref: "#/components/schemas/UpHello"
       - $ref: "#/components/schemas/UpSend"
       - $ref: "#/components/schemas/UpAck"
@@ -60296,6 +60380,45 @@ components:
       description: >-
         A sealed message to a conversation, answered `sent` or `refused` with the same
         `req`.
+    UpWatchAnswer:
+      type: object
+      properties:
+        t:
+          type: string
+          enum:
+          - watch_answer
+          description: "Discriminator: watch_answer"
+        request:
+          type: string
+          description: The request the gateway sent this player.
+        allow:
+          type: boolean
+          description: Whether this viewer may follow the player.
+      required:
+      - t
+      - request
+      - allow
+      description: A seated account's permission for one watch request.
+    UpWatchOffer:
+      type: object
+      properties:
+        t:
+          type: string
+          enum:
+          - watch_offer
+          description: "Discriminator: watch_offer"
+        game:
+          type: string
+          description: The game in the seat handover.
+        previous:
+          type:
+          - string
+          - "null"
+          description: For a viewer, the game whose rematch this must be.
+      required:
+      - t
+      - game
+      description: Ask which running game this player's seat can share.
     WhispersFrom:
       type: string
       enum:

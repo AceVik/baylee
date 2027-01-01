@@ -273,6 +273,7 @@ fn seat_facts(view: &mut PlayerView, at: u8, name: &str, busy: bool) -> SeatFact
         });
     }
     SeatFacts {
+        friend_mark: None,
         player: PlayerId::new(at),
         name: name.to_string(),
         portrait: None,

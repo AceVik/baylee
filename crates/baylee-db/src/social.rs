@@ -109,13 +109,15 @@ pub async fn who_by_ids(db: &impl ConnectionTrait, ids: &[Uuid]) -> Result<Vec<W
 /// The settings the gateway enforces for an account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(clippy::struct_field_names)]
-pub struct Settings {
+pub struct Settings<Watch = bool> {
     /// 0: friends only; 1: friends and the players at my table.
     pub whispers_from: i16,
     /// Whether others may send a friend request.
     pub requests_open: bool,
     /// Whether friends are shown which table the account is at.
     pub share_table: bool,
+    /// Whether friends may follow a running game.
+    pub friend_watch: Watch,
 }
 
 /// The settings of each of `ids` that exists.
@@ -130,7 +132,7 @@ pub async fn settings_of(
     let rows = db
         .query_all_raw(stmt(
             db,
-            "SELECT id, whispers_from, requests_open, share_table FROM account WHERE id = ANY($1)",
+            "SELECT id, whispers_from, requests_open, share_table, friend_watch FROM account WHERE id = ANY($1)",
             vec![uuids(ids)],
         ))
         .await?;
@@ -142,13 +144,15 @@ pub async fn settings_of(
                     whispers_from: row.try_get("", "whispers_from")?,
                     requests_open: row.try_get("", "requests_open")?,
                     share_table: row.try_get("", "share_table")?,
+                    friend_watch: row.try_get("", "friend_watch")?,
                 },
             ))
         })
         .collect()
 }
 
-/// Stores an account's settings.
+/// Stores an account's settings and returns the effective watch permission.
+/// An earlier client leaves that permission alone.
 ///
 /// # Errors
 ///
@@ -156,21 +160,24 @@ pub async fn settings_of(
 pub async fn put_settings(
     db: &impl ConnectionTrait,
     id: Uuid,
-    settings: Settings,
-) -> Result<(), DbErr> {
-    db.execute_raw(stmt(
+    settings: Settings<impl Into<Option<bool>>>,
+) -> Result<bool, DbErr> {
+    let watch: Option<bool> = settings.friend_watch.into();
+    db.query_one_raw(stmt(
         db,
-        "UPDATE account SET whispers_from = $2, requests_open = $3, share_table = $4 \
-         WHERE id = $1",
+        "UPDATE account SET whispers_from = $2, requests_open = $3, share_table = $4, \
+         friend_watch = COALESCE($5, friend_watch) WHERE id = $1 RETURNING friend_watch",
         vec![
             id.into(),
             settings.whispers_from.into(),
             settings.requests_open.into(),
             settings.share_table.into(),
+            watch.into(),
         ],
     ))
-    .await?;
-    Ok(())
+    .await?
+    .ok_or_else(|| DbErr::RecordNotFound("account".into()))?
+    .try_get("", "friend_watch")
 }
 
 // ---------------------------------------------------------------------------

@@ -128,6 +128,8 @@ pub struct LobbyState {
     pub(crate) administration: bool,
     /// The game followed unseen, while its table stands.
     pub(crate) unseen: Option<crate::net::Unseen>,
+    pub(crate) friend_visit: Option<crate::social::friend_table::Follow>,
+    friend_ticket: Option<crate::net::PendingTicket>,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pub(crate) adventure: destination::Entry,
     /// What each address said when asked about itself, by address.
@@ -304,6 +306,7 @@ pub struct LobbyState {
     /// session; `Some(friends)` with one, `friends` for a registered
     /// account. Written by `social` only when it changes.
     pub(crate) chat_header: Option<bool>,
+    pub(crate) social_settings: Option<baylee_protocol::social::SocialSettings>,
     /// The harness's memory-only social session, which a `/seed` of friends
     /// or chat lines stands up where the shipped client has none, offline
     /// (`devctl::seed`): contacts are then open, as for a signed-in account.
@@ -764,6 +767,8 @@ impl LobbyState {
             administers_central: false,
             administration: false,
             unseen: None,
+            friend_visit: None,
+            friend_ticket: None,
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             adventure: destination::Entry::default(),
             bearer: crate::replay::Bearer::default(),
@@ -832,6 +837,7 @@ impl LobbyState {
             ranked_found: None,
             shell_asks: Vec::new(),
             chat_header: None,
+            social_settings: None,
             #[cfg(feature = "dev-control")]
             seeded_social: false,
             #[cfg(feature = "dev-control")]

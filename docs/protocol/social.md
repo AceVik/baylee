@@ -201,7 +201,10 @@ Memory only, shown **to accepted friends only**, never logged:
 watched table from lobby memory, else `building`/`house` as the client says
 (`{"t":"presence","status":…,"activity":…}`), else `lobby`. A place names its
 `game` only when the friend has `share_table` on and the room has no
-password. Pushed on a change, at most once a second per account (the running
+password. A playing seat also needs `friend_watch` and an open spectator
+door. Otherwise the playing place has no name, seats, time or game id.
+See [Watching a friend](watching.md#watching-a-friend) for the social frames.
+Pushed on a change, at most once a second per account (the running
 time of a game is not a change); an account's last socket closing pushes
 `offline` at once.
 
@@ -227,7 +230,7 @@ its one device, fetch keys, block, set its settings and report.
 | `DELETE /social/friends/requests/{tag}` | `204` (cancels your own) · `404` |
 | `DELETE /social/friends/{tag}` | `204` · `404` |
 | `POST /social/blocks` · `DELETE /social/blocks/{tag}` · `{tag}` | `204`; a block ends a friendship and requests both ways · `404` |
-| `PUT /social/settings` · `{whispers_from, requests_open, share_table}` | `204` |
+| `PUT /social/settings` · `{whispers_from, requests_open, share_table, friend_watch}` | `204` · omitting `friend_watch` keeps the saved value |
 | `POST /social/groups` · `{name}` | `201 {id}` · `400` a name that is not 1–48 characters or hides characters (`names::group_name`); `409` in 20 groups; `429` past 10 a day |
 | `PATCH /social/groups/{id}` · `{name}` | `204` · `403` anyone but the owner |
 | `POST /social/groups/{id}/invites` · `{tag}` | `204` · `403` unless a member inviting a friend; `409` full (50 members and invites) or already a member; `429` past 30 an hour |

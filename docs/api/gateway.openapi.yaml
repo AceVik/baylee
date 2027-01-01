@@ -10591,8 +10591,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "422":
+          description: >-
+            The friend's client is older than named visits (`friend_watch`); the ordinary
+            `watch` ticket may still do
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "429":
-          description: More than 30 spectators' tickets for this account in a minute (`watch`)
+          description: >-
+            More than 30 spectators' tickets for this account in a minute (`watch`,
+            `friend_watch`)
           content:
             application/json:
               schema:
@@ -11543,7 +11553,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SocialSettings"
+              $ref: "#/components/schemas/SettingsUpdate"
         required: true
       responses:
         "204":
@@ -14960,7 +14970,7 @@ components:
           - "null"
           description: >-
             Whether signed-in players who hold no chair may watch the game. When absent,
-            they may unless the room has a password.
+            they may. A room with a password is closed to them whatever this says.
       description: "A game against the house AI (`mode: ai`), or a room the caller hosts."
     CreateLab:
       type: object
@@ -25139,6 +25149,28 @@ components:
       required:
       - stored
       description: What `PUT /settings` answers.
+    SettingsUpdate:
+      type: object
+      properties:
+        whispers_from:
+          $ref: "#/components/schemas/WhispersFrom"
+          description: Who may whisper this account.
+        requests_open:
+          type: boolean
+          description: Whether this account accepts friend requests.
+        share_table:
+          type: boolean
+          description: Whether friends may see the table.
+        friend_watch:
+          type:
+          - boolean
+          - "null"
+          description: Whether friends may follow a running game.
+      required:
+      - whispers_from
+      - requests_open
+      - share_table
+      description: Social settings to change. Omit `friend_watch` to keep its saved value.
     SharedDeck:
       type: object
       properties:
@@ -25312,25 +25344,6 @@ components:
       - version
       - keep_days
       description: "`GET /info`'s `social`, or `null` when the gateway has no chat."
-    SocialSettings:
-      type: object
-      properties:
-        whispers_from:
-          $ref: "#/components/schemas/WhispersFrom"
-          description: Who may whisper this account.
-        requests_open:
-          type: boolean
-          description: Whether others may send this account a friend request.
-        share_table:
-          type: boolean
-          description: >-
-            Whether friends are shown which table this account is at (never a table with a
-            password).
-      required:
-      - whispers_from
-      - requests_open
-      - share_table
-      description: The settings the gateway enforces for an account.
     Source:
       type: object
       properties:
@@ -26139,6 +26152,7 @@ components:
       - $ref: "#/components/schemas/TicketForSeat"
       - $ref: "#/components/schemas/TicketForSocial"
       - $ref: "#/components/schemas/TicketForWatch"
+      - $ref: "#/components/schemas/TicketForFriendWatch"
       discriminator:
         propertyName: socket
         mapping:
@@ -26146,7 +26160,27 @@ components:
           seat: "#/components/schemas/TicketForSeat"
           social: "#/components/schemas/TicketForSocial"
           watch: "#/components/schemas/TicketForWatch"
+          friend_watch: "#/components/schemas/TicketForFriendWatch"
       description: Which socket the ticket opens, by `socket`.
+    TicketForFriendWatch:
+      type: object
+      properties:
+        socket:
+          type: string
+          enum:
+          - friend_watch
+          description: "Discriminator: friend_watch"
+        game:
+          type: string
+          description: The game to watch.
+        tag:
+          type: string
+          description: Public tag of the seated friend.
+      required:
+      - socket
+      - game
+      - tag
+      description: A named visit to a friend's public game.
     TicketForLobby:
       type: object
       properties:

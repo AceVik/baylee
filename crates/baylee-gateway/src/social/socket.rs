@@ -264,6 +264,7 @@ pub(crate) async fn snapshot(state: &Shared, account: &str) -> anyhow::Result<Sn
             whispers_from: WhispersFrom::from_code(s.whispers_from),
             requests_open: s.requests_open,
             share_table: s.share_table,
+            friend_watch: s.friend_watch,
         });
     let tables = presence::tables_of(state, account).await;
     let open = state.social.invites.lock();
@@ -279,6 +280,7 @@ pub(crate) async fn snapshot(state: &Shared, account: &str) -> anyhow::Result<Sn
         tables,
         invites,
         draft_invites,
+        watch_offers: true,
         settings,
     })
 }
@@ -350,11 +352,11 @@ async fn run(
     let Some(id) = uid(&account) else {
         return;
     };
-    let share_table = baylee_db::social::settings_of(&state.db, &[id])
+    let (share_table, friend_watch) = baylee_db::social::settings_of(&state.db, &[id])
         .await
         .ok()
-        .and_then(|s| s.first().map(|(_, s)| s.share_table))
-        .unwrap_or(true);
+        .and_then(|s| s.first().map(|(_, s)| (s.share_table, s.friend_watch)))
+        .unwrap_or_default();
     let friends = super::friends_of(&state, id).await.unwrap_or_default();
     // Counted present for as long as the socket is open (`GET
     // /lobby/stats`, the room grace), as a lobby socket is.
@@ -365,7 +367,7 @@ async fn run(
         &device,
         me.clone(),
         &status,
-        share_table,
+        (share_table, friend_watch),
         friends,
         tx,
     );
@@ -526,6 +528,19 @@ async fn serve(
                     Up::Presence(set) => {
                         state.social.set_status(account, &set);
                         presence::publish_soon(state).await;
+                    }
+                    Up::WatchAnswer { request, allow } => {
+                        state.social.visits.answer(account, &request, allow);
+                    }
+                    Up::WatchOffer { game, previous } => {
+                        if previous.is_none() {
+                            state.social.set_answers_visits(account);
+                        }
+                        if let Some(frame) = super::follow::offer(state, account, &game, previous)
+                            && !send(socket, &frame).await
+                        {
+                            return;
+                        }
                     }
                 }
             }

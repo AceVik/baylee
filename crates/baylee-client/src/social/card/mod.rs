@@ -123,6 +123,10 @@ pub(crate) fn actions(
         ));
     }
     for Action(mark, label, action) in &card.actions {
+        let hint = match action {
+            DrawerPress::Visit(visit) => visit.words(lang),
+            _ => label.text(lang).to_owned(),
+        };
         x -= side + 6.;
         let id = commands
             .spawn((
@@ -132,7 +136,7 @@ pub(crate) fn actions(
                 button(x),
                 BackgroundColor(tokens::GOLD.with_alpha(0.10)),
                 BorderColor::all(tokens::GOLD.with_alpha(0.42)),
-                super::hint_bundle(label.text(lang)),
+                super::hint_bundle(&hint),
                 ChildOf(root),
             ))
             .id();

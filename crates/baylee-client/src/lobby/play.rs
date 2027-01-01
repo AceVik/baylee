@@ -1020,9 +1020,10 @@ impl PlayPress {
                 }
             }
             PlayPress::Spectators => {
-                let password = state.lobby.field(Field::RoomPassword).to_string();
-                if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.spectators = Some(!draft.watchable(&password));
+                if state.lobby.field(Field::RoomPassword).is_empty()
+                    && let Some((draft, _)) = state.play.sheet.as_mut()
+                {
+                    draft.spectators = Some(!draft.watchable(""));
                 }
             }
             PlayPress::LoopPolicy(policy) => {

@@ -252,15 +252,15 @@ impl Social {
                 }
             }
             Intent::Watch { tag } => {
-                let game = self
-                    .contacts
-                    .friend(&tag)
-                    .and_then(|f| match &f.presence.place {
-                        Some(baylee_protocol::social::Place::Playing { game, .. }) => game.clone(),
-                        _ => None,
-                    });
-                if let Some(game) = game {
-                    out.push(Effect::WatchTable { game });
+                if self.contacts.friend(&tag).is_some_and(|friend| {
+                    friend.presence.status != baylee_protocol::social::Shown::Offline
+                        && matches!(
+                            friend.presence.place,
+                            Some(baylee_protocol::social::Place::Playing { .. })
+                        )
+                }) && !self.contacts.is_blocked(&tag)
+                {
+                    out.push(Effect::FollowFriend { tag });
                 } else {
                     self.answer(ChatPhrase::ToastRefused, Vec::new(), now_ms);
                 }

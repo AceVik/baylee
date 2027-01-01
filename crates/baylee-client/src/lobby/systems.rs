@@ -370,6 +370,7 @@ pub(super) fn poll(
                             central.admitting = false;
                         }
                         if refused {
+                            state.friend_visit = None;
                             super::central::turned_away(&mut state);
                         }
                     }
@@ -587,6 +588,9 @@ pub(super) fn poll(
         return;
     }
     let Screen::Seated(handover) = state.lobby.screen().clone() else {
+        if state.friend_ticket.is_some() {
+            state.friend_ticket = None;
+        }
         return;
     };
     if state.connected {
@@ -719,6 +723,25 @@ pub(super) fn poll(
     };
     let host = match followed {
         Some((tickets, withheld)) => Ok(NetworkHost::followed(ticket, tickets, withheld)),
+        None if watch
+            && state
+                .friend_visit
+                .as_ref()
+                .is_some_and(|f| f.game == ticket.game_id) =>
+        {
+            let Some(named) = friend_ticket(&mut state, &ticket) else {
+                return;
+            };
+            match (named, &state.friend_visit) {
+                (Some(first), Some(friend)) => Ok(NetworkHost::friend(
+                    ticket,
+                    friend.tag.clone(),
+                    friend.name.clone(),
+                    first,
+                )),
+                _ => NetworkHost::connect(ticket),
+            }
+        }
         None => NetworkHost::connect(ticket),
     };
     match host {
@@ -737,6 +760,44 @@ pub(super) fn poll(
             .lobby
             .unseat_because(Phrase::CouldNotReachTable, &[&reason]),
     }
+}
+
+/// Wait in the lobby until the named visit has a ticket. In particular a
+/// finished game is final and should never put up the reconnect banner.
+/// `Some(None)` is an older gateway or friend, watched as any public game.
+#[allow(clippy::option_option)] // not yet answered, answered without a ticket
+fn friend_ticket(state: &mut LobbyState, ticket: &SeatTicket) -> Option<Option<String>> {
+    use baylee_client_core::{
+        social::ChatPhrase,
+        wsticket::{Socket, TicketAnswer},
+    };
+    let friend = state.friend_visit.as_ref()?;
+    let pending = state.friend_ticket.get_or_insert_with(|| {
+        crate::net::request_ticket(
+            &ticket.gateway,
+            &ticket.seat_token,
+            Socket::FriendWatch {
+                game_id: &ticket.game_id,
+                tag: &friend.tag,
+            },
+        )
+    });
+    let answer = pending.take()?;
+    state.friend_ticket = None;
+    let reason = match answer {
+        TicketAnswer::Ticket(first) => return Some(Some(first)),
+        TicketAnswer::Unsupported => {
+            if let Some(friend) = &mut state.friend_visit {
+                friend.named = false;
+            }
+            return Some(None);
+        }
+        TicketAnswer::Gone => ChatPhrase::FriendGameEnded,
+        _ => ChatPhrase::FriendWatchUnavailable,
+    };
+    state.friend_visit = None;
+    state.lobby.unseat(reason.text(state.lobby.lang()));
+    None
 }
 
 /// How often a table of ours that is open is checked for an opponent.
@@ -1238,6 +1299,12 @@ fn take_the_way_out(
             let ai_seats = duel.map_or_default(crate::Duel::ai_accounts);
             super::replays::from_the_end(end, state, host, &ai_seats);
         }
+        Press::End(EndPress::WatchFriendNext) => {
+            let Some(friend) = state.friend_visit.as_mut().filter(|f| f.next.is_some()) else {
+                return;
+            };
+            friend.continue_visit = true;
+        }
         Press::End(EndPress::PlayAgain) => {
             let played = match state.lobby.screen() {
                 Screen::Seated(handover) => Some(handover.game_id.clone()),
@@ -1252,6 +1319,54 @@ fn take_the_way_out(
     closes.close(matches!(way, Press::End(EndPress::Leave)));
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct AfterWatching<'w> {
+    chat: Option<ResMut<'w, crate::social::ChatUi>>,
+    scrolled: Option<ResMut<'w, Scrolled>>,
+    settings: Option<ResMut<'w, crate::settings::ClientSettings>>,
+}
+
+impl AfterWatching<'_> {
+    /// True if the next game or a gateway change replaces the lobby refresh.
+    fn leave(
+        &mut self,
+        state: &mut LobbyState,
+        prefs: Option<&mut ResMut<crate::prefs::Prefs>>,
+        mailbox: &Mailbox,
+    ) -> bool {
+        let Some(mut visit) = state.friend_visit.take() else {
+            return false;
+        };
+        if visit.continue_visit
+            && let Some(game) = visit.next.take()
+            && state.lobby.watch_table(&game)
+        {
+            visit.game = game;
+            visit.continue_visit = false;
+            state.friend_visit = Some(visit);
+            return true;
+        }
+        let switching = if let Some(url) = visit.return_gateway(state)
+            && let Some(prefs) = prefs
+            && let Some(scrolled) = self.scrolled.as_deref_mut()
+        {
+            super::clicks::switch_gateway(
+                state,
+                prefs,
+                scrolled,
+                mailbox,
+                &mut self.settings,
+                Some(url),
+            );
+            true
+        } else {
+            false
+        };
+        visit.restore(state, self.chat.as_deref_mut());
+        switching
+    }
+}
+
 /// The lobby is on screen again: forget the seat and re-read the tables.
 pub(super) fn came_back(
     mut commands: Commands,
@@ -1260,6 +1375,7 @@ pub(super) fn came_back(
     duel: Option<Res<crate::Duel>>,
     mut prefs: Option<ResMut<crate::prefs::Prefs>>,
     mut page: Option<ResMut<super::ranked_profile::Page>>,
+    mut watching: AfterWatching,
 ) {
     // Drops the socket (or the in-process engine) with it: a stale host would
     // keep a dead table's messages queued behind the next game's.
@@ -1362,6 +1478,9 @@ pub(super) fn came_back(
     // and what stops `poll` re-dialling the game that just ended before the
     // new ticket arrives. A player who pressed *play again* is not shown the
     // table list on the way — the answer puts them straight back in a seat.
+    if watched && watching.leave(&mut state, prefs.as_mut(), &mailbox) {
+        return;
+    }
     let request = state.lobby.take_rematch().or_else(|| state.lobby.refresh());
     dispatch(&mut state, &mailbox, request);
     // Watch replay, from the end sheet: the game's replay opens now that

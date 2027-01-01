@@ -65,6 +65,13 @@ pub(crate) struct Handle {
     library_epoch: u64,
     send: mpsc::SyncSender<Job>,
     line: Arc<Line>,
+    directory: Arc<Mutex<Directory>>,
+}
+
+#[derive(Default)]
+struct Directory {
+    origins: Vec<String>,
+    refresh_after: u64,
 }
 
 /// The worker keeps the account's preferences at Central for [`crate::prefs::Prefs`].
@@ -90,6 +97,7 @@ impl Handle {
             library_epoch: decks::new_epoch(),
             send,
             line: Arc::default(),
+            directory: Arc::default(),
         }
     }
     #[cfg(test)]
@@ -142,6 +150,49 @@ impl Handle {
     }
     pub(crate) fn seen(&self) -> Seen {
         self.line.seen.lock().map_or_default(|seen| seen.clone())
+    }
+    pub(crate) fn listed_origin(&self, origin: &str) -> Option<String> {
+        let directory = self.directory.lock().ok()?;
+        if crate::social::now_ms() >= directory.refresh_after {
+            return None;
+        }
+        directory.origins.iter().find(|url| *url == origin).cloned()
+    }
+
+    /// Fetch the public list on the account worker, without giving Central
+    /// a friend's address or contacting any gateway in the list.
+    pub(crate) fn read_directory(&self, now: u64) -> u64 {
+        let retry = now.saturating_add(30_000);
+        let Ok(mut directory) = self.directory.lock() else {
+            return retry;
+        };
+        if now < directory.refresh_after {
+            return directory.refresh_after;
+        }
+        directory.origins.clear();
+        let store = self.directory.clone();
+        let line = self.line.clone();
+        if self.submit(async move |account| {
+            let origins = account.watch_gateways().await.unwrap_or_default();
+            if let Ok(mut saved) = store.lock() {
+                saved.origins = origins;
+                line.presence_seq.fetch_add(1, Ordering::AcqRel);
+            }
+        }) {
+            directory.refresh_after = now.saturating_add(300_000);
+            directory.refresh_after
+        } else {
+            retry
+        }
+    }
+    pub(crate) fn playing_at(
+        &self,
+        tag: &str,
+    ) -> Option<baylee_client_core::social::presence::Table> {
+        let seen = self.line.seen.lock().ok()?;
+        (seen.friends.get(tag)?.activity
+            == Some(baylee_client_core::social::presence::Activity::Playing))
+        .then(|| seen.tables.get(tag).filter(|t| t.valid()).cloned())?
     }
     /// Whether the push socket standing now said that Central takes a table
     /// with a report ([`Seen::takes_tables`]).

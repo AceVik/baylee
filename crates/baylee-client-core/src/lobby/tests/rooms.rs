@@ -115,14 +115,13 @@ fn hosting_names_the_selected_deck() {
     );
 }
 
-/// Whoever locks a table expects nobody to watch it; an open one is watched.
-/// What the host says goes for either.
+/// A password wins over an earlier yes.
 #[test]
-fn a_table_with_a_password_is_watched_only_when_the_host_says_so() {
+fn a_table_with_a_password_is_never_open_to_spectators() {
     for (password, said, watched) in [
         ("", None, true),
         ("sesame", None, false),
-        ("sesame", Some(true), true),
+        ("sesame", Some(true), false),
         ("", Some(false), false),
     ] {
         let mut lobby = seated_lobby();
@@ -641,7 +640,7 @@ fn a_deck_given_to_an_ai_chair_leaves_the_players_pick() {
 }
 
 #[test]
-fn a_password_closes_the_table_to_spectators_until_the_host_says_otherwise() {
+fn removing_the_password_restores_the_spectator_choice() {
     let mut lobby = seated_lobby();
     let mut draft = play::TableDraft::default();
     let mut asked = |draft: &play::TableDraft, password: &str| {
@@ -655,9 +654,10 @@ fn a_password_closes_the_table_to_spectators_until_the_host_says_otherwise() {
     assert!(asked(&draft, ""), "an open table may be watched");
     assert!(!asked(&draft, "secret"));
     assert!(asked(&draft, ""), "and again without the password");
-    // The host's own word stands whatever the password does.
     draft.spectators = Some(true);
-    assert!(asked(&draft, "secret"));
+    assert!(!asked(&draft, "secret"));
+    assert!(asked(&draft, ""));
     draft.spectators = Some(false);
+    assert!(!asked(&draft, "secret"));
     assert!(!asked(&draft, ""));
 }

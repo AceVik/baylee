@@ -62,6 +62,11 @@ pub(super) struct Status {
 }
 
 impl Status {
+    /// A named visit can only be approved for the game the account shared.
+    pub(super) fn shared_game(&self, game: &str) -> bool {
+        matches!(&self.said, Some((Some(Activity::Playing), _, Some(table))) if table.game == game)
+    }
+
     pub(super) fn new(ready_seq: u64) -> Self {
         Self {
             kept: None,
@@ -113,6 +118,7 @@ pub(super) fn heard(host: &mut SocialHost, me: Option<Choice>) {
 
 pub(super) fn tick(host: &mut SocialHost, now: u64) {
     answers(host, now);
+    super::following::tick(host);
     let Some(report) = host
         .machine
         .as_ref()
@@ -124,6 +130,11 @@ pub(super) fn tick(host: &mut SocialHost, now: u64) {
         return;
     };
     let (doing, idle, table) = report;
+    let table = if doing == Some(Activity::Playing) {
+        bridge.game.settings.friend_watch.then_some(table).flatten()
+    } else {
+        table
+    };
     let report: Report = (doing, idle, shared(bridge, table));
     let status = &mut bridge.status;
     if status.asked.is_none()

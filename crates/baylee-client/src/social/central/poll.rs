@@ -150,9 +150,21 @@ fn sync_ws_signals(host: &mut SocialHost, now: u64) {
     let chat_seq = bridge.handle.chat_seq();
     let social_seq = bridge.handle.social_seq();
     let presence_seq = bridge.handle.presence_seq();
-    if presence_seq != bridge.seen_presence_seq {
+    if presence_seq != bridge.seen_presence_seq
+        || bridge.directory_check_at.is_some_and(|at| now >= at)
+    {
         bridge.seen_presence_seq = presence_seq;
         let seen = bridge.handle.seen();
+        let here = baylee_client_core::social::doing::origin_of(&bridge.session.gateway);
+        if seen
+            .tables
+            .values()
+            .any(|t| Some(t.origin.as_str()) != here.as_deref())
+        {
+            bridge.directory_check_at = Some(bridge.handle.read_directory(now));
+        } else {
+            bridge.directory_check_at = None;
+        }
         if bridge.wanted && (bridge.contacts_loaded || bridge.welcomed) {
             let snapshot = bridge.snapshot();
             apply(host, Down::Snapshot(snapshot));

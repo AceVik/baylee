@@ -102,6 +102,7 @@ fn a_snapshot_makes_the_whole_graph_and_starts_the_invite_countdowns() {
         whispers_from: WhispersFrom::Friends,
         requests_open: false,
         share_table: false,
+        friend_watch: false,
     };
     let snapshot = Snapshot {
         friends: vec![friend("0010", "Fay#0010", Shown::Online, None)],
@@ -113,6 +114,7 @@ fn a_snapshot_makes_the_whole_graph_and_starts_the_invite_countdowns() {
         tables: Vec::new(),
         invites: vec![table_invite("i1", 600)],
         draft_invites: Vec::new(),
+        watch_offers: true,
         settings,
     };
     let contacts = Contacts::from_snapshot(&snapshot, 1_000_000);

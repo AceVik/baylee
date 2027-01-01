@@ -58,6 +58,8 @@ impl HeaderPress {
                     cx.state.shell_asks.push(ShellAsk::ChatPrivacy);
                 }
             }
+            HeaderPress::ShareTable => cx.state.shell_asks.push(ShellAsk::ShareTable),
+            HeaderPress::FriendWatch => cx.state.shell_asks.push(ShellAsk::FriendWatch),
             HeaderPress::TowerBadges => open_tower_badges(cx),
             HeaderPress::YourAccount => {
                 cx.state.header_menu = None;

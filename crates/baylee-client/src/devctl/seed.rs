@@ -41,6 +41,10 @@ struct Seed {
     /// Stop reading the offline table at the next wait for the house.
     hold_house_turn: Option<bool>,
     friends: usize,
+    /// Six examples for the watch action in the contacts drawer.
+    friends_watch: bool,
+    /// Name a human chair on an existing public spectator stream.
+    watch_seat: Option<usize>,
     /// An invitation from a seeded friend to a waiting table on the local stack.
     table_invitation: Option<String>,
     /// Alternate presence snapshots for the offline contacts film.
@@ -371,6 +375,21 @@ fn stage_scene(
     mut duel: Option<&mut Duel>,
     offline: bool,
 ) -> Result<(), &'static str> {
+    if let Some(at) = seed.watch_seat {
+        let table = duel
+            .as_deref_mut()
+            .filter(|d| d.watching && d.administrator.is_none())
+            .ok_or("expected a spectator")?;
+        let name = &table
+            .statics
+            .as_ref()
+            .and_then(|s| s.seats.get(at))
+            .filter(|s| !s.guest && !s.is_ai)
+            .ok_or("expected a player")?
+            .display_name;
+        let tag = baylee_client_core::social::tag_of(name).ok_or("expected a player tag")?;
+        table.watching_friend = Some((tag.to_owned(), name.clone()));
+    }
     if let Some(hold) = seed.hold_house_turn {
         let table = duel
             .as_deref_mut()
@@ -449,7 +468,7 @@ pub(super) fn answer(
         return "{\"error\":\"gateways are laid out only where nobody is signed in\"}".to_owned();
     }
     let mut social = 0;
-    if (seed.chat_preview || seed.chat_album)
+    if (seed.chat_preview || seed.chat_album || seed.friends_watch)
         && !(offline
             && host.as_deref().is_some_and(|host| {
                 host.machine()
@@ -466,7 +485,8 @@ pub(super) fn answer(
     if seed.table_invitation.is_some() && invitation.is_none() {
         return r#"{"error":"expected an open table on the local stack"}"#.to_owned();
     }
-    if seed.friends > 0
+    if seed.friends_watch
+        || seed.friends > 0
         || invitation.is_some()
         || seed.lines > 0
         || !seed.said.is_empty()
@@ -773,6 +793,19 @@ fn file_the_arrivals(
 ) {
     if let Some(machine) = host.machine.as_mut() {
         let mut effects = seed_the_arrivals(machine, seed);
+        if seed.friends_watch
+            && let Some(table) = machine.table().filter(|t| !t.watching)
+        {
+            let frame = Down::Watching {
+                game: table.game.clone(),
+                tag: "fa01".into(),
+            };
+            effects.extend(machine.on_frame(
+                frame,
+                crate::social::now_ms(),
+                &mut crate::social::OsEntropy,
+            ));
+        }
         if let Some(invitation) = invitation {
             effects.extend(machine.on_frame(
                 Down::Invite(invitation),
@@ -807,7 +840,12 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
     } else {
         &seed.me
     };
-    if seed.friends > 0 || seed.chat_preview || !seed.arrivals.is_empty() || !seed.said.is_empty() {
+    if seed.friends_watch
+        || seed.friends > 0
+        || seed.chat_preview
+        || !seed.arrivals.is_empty()
+        || !seed.said.is_empty()
+    {
         // A guest has no search over its friends, and offline everyone is one.
         frames.push(Down::Welcome {
             tag: machine.me().tag.clone(),
@@ -826,7 +864,9 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
                 .then(|| seed.contact(51).person)
                 .into_iter()
                 .collect(),
-            friends: if seed.chat_preview {
+            friends: if seed.friends_watch {
+                watch_friends()
+            } else if seed.chat_preview {
                 chat::friends()
             } else if seed.friends == 0 && !seed.arrivals.is_empty() {
                 vec![seed.contact(0)]
@@ -916,6 +956,41 @@ impl Seed {
         }
         f
     }
+}
+
+fn watch_friends() -> Vec<Friend> {
+    use baylee_protocol::social::Place;
+    ["Juniper", "Laurel", "Mistral", "Salbei", "Iris", "Cedar"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let mut f = friend(i);
+            f.person.tag = format!("fa{:02}", i + 1);
+            f.person.handle = format!("{name}#{}", f.person.tag);
+            f.presence.status = if i == 5 {
+                Shown::Offline
+            } else {
+                Shown::Online
+            };
+            f.presence.place = match i {
+                2 => Some(Place::Room {
+                    game: Some("waiting".into()),
+                    name: "Orchard".into(),
+                    seats: 4,
+                    taken: 2,
+                    locked: false,
+                }),
+                5 => None,
+                _ => Some(Place::Playing {
+                    game: (i < 2).then(|| format!("watch-{i}")),
+                    name: ["Commander", "Mana AI", "", "Garden", "", ""][i].into(),
+                    seats: if i == 4 { 0 } else { 2 },
+                    running_secs: 0,
+                }),
+            };
+            f
+        })
+        .collect()
 }
 
 /// One friend in four is online, so both sections are long.
@@ -1119,6 +1194,44 @@ mod tests {
             "the seed's welcome makes it an account's"
         );
         assert!(machine.contacts().friend("1004").is_some());
+    }
+
+    #[test]
+    fn friend_watch_seed_offers_only_the_three_public_games_and_the_waiting_room() {
+        use crate::social::friend_table::{Action, Visit};
+        let mut state = LobbyState::new();
+        let _ = state.lobby.play_offline();
+        state
+            .lobby
+            .apply(baylee_client_core::lobby::LobbyEvent::Games(
+                baylee_client_core::lobby::GameListing::default(),
+            ));
+        let mut host = SocialHost::default();
+        let said = answer(
+            r#"{"friends_watch":true}"#,
+            Some(&mut host),
+            Some(&mut state),
+            None,
+            None,
+        );
+        assert!(said.starts_with(r#"{"ok":true"#), "{said}");
+        let machine = host.machine().unwrap();
+        for (tag, expected) in [
+            ("fa01", Some(Action::Watch)),
+            ("fa02", Some(Action::Watch)),
+            ("fa03", Some(Action::Join)),
+            ("fa04", Some(Action::WatchElsewhere)),
+            ("fa05", None),
+            ("fa06", None),
+        ] {
+            assert!(machine.contacts().friend(tag).is_some());
+            assert_eq!(
+                Visit::offered(machine, tag, Some(&state), false).map(|v| v.action()),
+                expected,
+                "{tag}"
+            );
+            assert!(Visit::offered(machine, tag, Some(&state), true).is_none());
+        }
     }
 
     /// Arrivals file unread as sealed lines would: a whisper and a group line

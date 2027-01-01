@@ -433,3 +433,11 @@ NewMessagesBelow
 ChatLayoutRoomy
 ChatLayoutDense
 ChatOptions
+AllowFriendWatch
+FriendWatching
+WatchAtGateway
+ConfirmWatchAt
+WatchingFriend
+FriendGameEnded
+WatchFriendNext
+FriendWatchUnavailable

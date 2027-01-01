@@ -72,6 +72,9 @@ pub(crate) struct Live {
 pub(crate) struct Signed {
     /// The account at Central.
     pub(crate) central: [u8; 16],
+    /// The public tag Central vouched for. The local projection may have
+    /// kept a different tag if another account already held this one.
+    pub(crate) contact_tag: Option<i32>,
     /// An `admin` session, which works on the admin listener and at
     /// `/manage` and nowhere else.
     pub(crate) admin: bool,
@@ -97,6 +100,7 @@ impl Signed {
     ) -> Self {
         Self {
             central,
+            contact_tag: None,
             admin,
             ranked_match: None,
             ranked_generation: None,

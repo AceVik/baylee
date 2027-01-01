@@ -106,6 +106,13 @@ pub fn sync_spectator_line(
         None if duel.administrator.is_some() => {
             counted(lang, Some(Phrase::AdminView), duel.spectators)
         }
+        None if let Some((_, name)) = &duel.watching_friend => {
+            let line = baylee_client_core::social::ChatPhrase::WatchingFriend.fill(lang, &[name]);
+            Some(match counted(lang, None, duel.spectators) {
+                Some(count) => format!("{line} · {count}"),
+                None => line,
+            })
+        }
         None => spectator_words(
             lang,
             duel.watching || (duel.stayed_after_loss && duel.ending().is_none()),

@@ -29,6 +29,7 @@ pub(crate) struct OnlineView {
     pub(crate) status: Status,
     pub(crate) activity: Option<Activity>,
     pub(crate) share_table: bool,
+    pub(crate) friend_watch: bool,
     pub(crate) friends: Vec<String>,
 }
 
@@ -107,6 +108,14 @@ fn place(
         |game: &LobbyGame| (share_table && game.password_hash.is_none()).then(|| game.id.clone());
     let seats = |game: &LobbyGame| u8::try_from(game.seats.len()).unwrap_or(u8::MAX);
     if let Some(game) = seating.playing {
+        if !share_table || !super::follow::open(game) {
+            return Place::Playing {
+                game: None,
+                name: String::new(),
+                seats: 0,
+                running_secs: 0,
+            };
+        }
         return Place::Playing {
             game: shared(game),
             name: game.name.clone(),
@@ -174,15 +183,16 @@ pub(crate) fn presence_now(state: &Shared, account: &str) -> Presence {
     };
     let watching = state.social.watching.lock().clone();
     let lobby = state.lobby.lock();
+    let seating = Seating::of(&lobby, account);
     shown(
         view.status,
         place(
-            Seating::of(&lobby, account),
+            seating,
             &lobby,
             &watching,
             account,
             view.activity,
-            view.share_table,
+            view.share_table && (view.friend_watch || seating.playing.is_none()),
             auth::now_secs(),
         ),
     )
@@ -279,16 +289,17 @@ fn presences(
     online
         .into_iter()
         .map(|view| {
+            let seating = seatings
+                .get(view.account.as_str())
+                .copied()
+                .unwrap_or_default();
             let place = place(
-                seatings
-                    .get(view.account.as_str())
-                    .copied()
-                    .unwrap_or_default(),
+                seating,
                 lobby,
                 watching,
                 &view.account,
                 view.activity,
-                view.share_table,
+                view.share_table && (view.friend_watch || seating.playing.is_none()),
                 now,
             );
             let presence = shown(view.status, place);

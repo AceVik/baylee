@@ -44,6 +44,7 @@ fn changing_generations_revokes_capabilities_without_restarting_the_mirror() {
     assert!(matches!(install(&mut lobby, old, &preset), Ok(true)));
     let game = lobby.games.get_mut(&id).unwrap();
     assert!(!game.allow_spectators);
+    assert!(!crate::social::follow::open(game));
     assert!(game.ranked_seat(0).is_none());
     game.agent_id = Some("replica-agent".to_owned());
     game.seats[0].socket_owner = Some(Uuid::now_v7());

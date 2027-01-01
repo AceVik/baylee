@@ -45,7 +45,7 @@ pub(crate) fn person_link(
     crate::shellkit::avatar::PersonLink::row(person.handle.clone(), person.guest)
 }
 mod effects;
-mod friend_table;
+pub mod friend_table;
 /// The chat's light, which the table's glass panels wear too; the chat cues it
 /// ([`cue_glass`]).
 pub(crate) use crate::chatglass as glass;
@@ -154,6 +154,8 @@ pub(crate) enum UiAsk {
     JoinDraft { draft: String, door: Door },
     /// Watch a table.
     Watch { game: String },
+    /// A named visit uses the current friend action, including a possible switch.
+    Follow { tag: String },
     /// To the list of gateways, with the one of this origin marked.
     Gateways { origin: String },
     /// Open the friends drawer.
@@ -693,6 +695,16 @@ pub(crate) fn header_ask(host: &mut SocialHost, ui: &mut ChatUi, ask: crate::lob
         }
         ShellAsk::Friends => ui.drawer = !ui.drawer,
         ShellAsk::ChatPrivacy => ui.sheet = Some(sheet::Sheet::Privacy),
+        ShellAsk::ShareTable | ShellAsk::FriendWatch => {
+            if let Some(mut settings) = host.machine().map(|m| m.contacts().settings) {
+                if ask == ShellAsk::ShareTable {
+                    settings.share_table = !settings.share_table;
+                } else {
+                    settings.friend_watch = !settings.friend_watch;
+                }
+                host.act(social::Intent::SetSettings(settings));
+            }
+        }
         ShellAsk::PlayerProfile | ShellAsk::Shortcuts | ShellAsk::Report | ShellAsk::Quit => {}
     }
 }
@@ -747,6 +759,16 @@ fn lobby_side(
         ui.vault_open = false;
         ui.row_menu = None;
         ui.drawer_menu = None;
+    }
+    let settings = host
+        .machine()
+        .filter(|m| !m.me().guest && (lobby.lobby.can_play_online() || m.me().gateway.is_empty()))
+        // A switch sends all settings together. Before the gateway has said
+        // them, it would put the defaults in place of the player's own.
+        .filter(|m| m.me().gateway.is_empty() || central::settings_known(&host, m))
+        .map(|m| m.contacts().settings);
+    if lobby.social_settings != settings {
+        lobby.social_settings = settings;
     }
     if lobby.chat_header != header {
         // Session readiness never opens a panel. Only an explicit chat/friends

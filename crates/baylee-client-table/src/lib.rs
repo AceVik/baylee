@@ -1218,6 +1218,8 @@ pub struct Duel {
     pub stayed_after_loss: bool,
     /// How many watch the table, as the engine last said.
     pub spectators: u32,
+    /// A named spectator visit, held only by its viewer.
+    pub watching_friend: Option<(String, String)>,
     /// What an administrator who follows the game unseen is shown beside the
     /// public table, and nobody else (`administrator`).
     pub administrator: Option<baylee_client_core::administrator::Administrator>,
@@ -1441,6 +1443,11 @@ fn collect_projection(
     duel: &mut ResMut<Duel>,
 ) -> (Vec<HostMessage>, bool) {
     let watching = host.watching();
+    if let Some(friend) = host.watching_friend()
+        && duel.watching_friend.as_ref() != Some(friend)
+    {
+        duel.watching_friend = Some(friend.clone());
+    }
     if duel.watching != watching {
         duel.watching = watching;
     }

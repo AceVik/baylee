@@ -826,6 +826,10 @@ fn spawn_row_menu_item(
     };
     let badge_col = if danger { palette::DANGER } else { inks.accent };
     let text_col = if danger { palette::DANGER } else { inks.ink };
+    let words = match &press {
+        RowPress::Visit(visit) => visit.words(lang),
+        _ => phrase.text(lang).to_owned(),
+    };
     commands
         .spawn((
             UiButton,
@@ -864,7 +868,7 @@ fn spawn_row_menu_item(
                     )],
                 ),
                 (
-                    Text::new(phrase.text(lang)),
+                    Text::new(words),
                     tf_bold(fonts, z(12.0)),
                     TextColor(text_col),
                     Pickable::IGNORE,

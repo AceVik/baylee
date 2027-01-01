@@ -104,6 +104,8 @@ fn end_the_session(
     dispatch(state, mailbox, waiting);
     state.undo = None;
     state.gateway_epoch = state.gateway_epoch.wrapping_add(1);
+    state.friend_ticket = None;
+    state.friend_visit = None;
     // The online replays were this account's, and so were the tapes kept.
     state.replays.library.forget_online();
     state.replays.forget_visit();

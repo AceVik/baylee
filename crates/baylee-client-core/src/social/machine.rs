@@ -275,6 +275,10 @@ pub struct Social {
     retry_register_at: Option<u64>,
     registering: bool,
     table: Option<TableContext>,
+    rematch: Option<String>,
+    /// The friends already announced at this table: a link that drops and
+    /// comes back is not a second arrival.
+    visitors: BTreeSet<String>,
     /// The draft the player waits in, while a friend can be invited to it.
     draft: Option<String>,
     /// The gateway the player is signed in to, by its origin, and what a friend can
@@ -437,6 +441,8 @@ impl Social {
             retry_register_at: None,
             registering: false,
             table: None,
+            rematch: None,
+            visitors: BTreeSet::new(),
             draft: None,
             here: None,
             offer: None,
@@ -1083,6 +1089,37 @@ impl Social {
                 }
                 _ => {}
             },
+            Down::WatchOffer {
+                previous: Some(previous),
+                game,
+                ..
+            } if self
+                .table()
+                .is_some_and(|t| t.watching && t.game == previous) =>
+            {
+                self.rematch = Some(game);
+            }
+            Down::WatchOffer { .. } | Down::WatchAsk { .. } => {}
+            Down::Watching { game, tag } => {
+                if self
+                    .table()
+                    .is_some_and(|t| t.game == game && t.playing && !t.watching)
+                    && self.contacts.is_friend(&tag)
+                    && !self.contacts.is_blocked(&tag)
+                    && self.contacts.settings.friend_watch
+                    && self.contacts.settings.share_table
+                    && !self.quiet
+                    && self.prefs.notices.of(Kind::MyTable).shows()
+                    && self.visitors.insert(tag.clone())
+                {
+                    let name = self.shown_name(&self.person_of(&tag));
+                    out.push(Effect::Toast(notice(
+                        About::People,
+                        ChatPhrase::FriendWatching,
+                        vec![name],
+                    )));
+                }
+            }
             Down::Presence { tag, presence } => {
                 let was = self.contacts.friend(&tag).map(|f| f.presence.status);
                 let online = presence.status != Shown::Offline;
@@ -1311,6 +1348,10 @@ impl Social {
             if let Some(team) = new.team_conv() {
                 self.conv_entry(&team, 0).ended_at = None;
             }
+        }
+        if self.table.as_ref().map(|t| &t.game) != table.as_ref().map(|t| &t.game) {
+            self.rematch = None;
+            self.visitors.clear();
         }
         self.table = table;
         self.note_the_table();
@@ -1704,6 +1745,18 @@ impl Social {
     #[must_use]
     pub fn table(&self) -> Option<&TableContext> {
         self.table.as_ref()
+    }
+
+    /// Whether a snapshot has said this account's contacts and settings.
+    #[must_use]
+    pub const fn contacts_heard(&self) -> bool {
+        self.contacts_heard
+    }
+
+    /// The public rematch confirmed for this spectator by the gateway.
+    #[must_use]
+    pub fn watch_rematch(&self) -> Option<&str> {
+        self.rematch.as_deref()
     }
 
     /// Unread lines of every conversation not muted.

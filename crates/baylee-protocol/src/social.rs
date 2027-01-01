@@ -357,6 +357,21 @@ pub const HEADER_VERSION: u32 = 1;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum Up {
+    /// @description Ask which running game this player's seat can share.
+    WatchOffer {
+        /// @description The game in the seat handover.
+        game: String,
+        /// @description For a viewer, the game whose rematch this must be.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous: Option<String>,
+    },
+    /// @description A seated account's permission for one watch request.
+    WatchAnswer {
+        /// @description The request the gateway sent this player.
+        request: String,
+        /// @description Whether this viewer may follow the player.
+        allow: bool,
+    },
     /// @description First, always: which of this account's chat devices
     /// this socket speaks for, and the status it starts in. Nothing else is
     /// accepted before it.
@@ -582,6 +597,34 @@ pub struct Delivered {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum Down {
+    /// @description A watchable game confirmed by the player's gateway.
+    WatchOffer {
+        /// @description The running game.
+        game: String,
+        /// @description A confirmed predecessor, only in answer to a rematch check.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous: Option<String>,
+        /// @description The public table name.
+        name: String,
+        /// @description The number of chairs.
+        seats: u8,
+    },
+    /// @description Ask a seated Central account for one viewer's permission.
+    WatchAsk {
+        /// @description Single-use request id.
+        request: String,
+        /// @description The running game.
+        game: String,
+        /// @description The authenticated viewer's public tag.
+        tag: String,
+    },
+    /// @description A friend arrived. Only the player they followed receives this.
+    Watching {
+        /// @description The running game.
+        game: String,
+        /// @description The viewer's public tag.
+        tag: String,
+    },
     /// @description The answer to `hello`: who this socket is. A `snapshot`
     /// follows.
     /// @internal
@@ -959,6 +1002,9 @@ pub struct Snapshot {
     /// Open invites to drafts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub draft_invites: Vec<DraftInvite>,
+    /// @description The gateway accepts `watch_offer` frames.
+    #[serde(default)]
+    pub watch_offers: bool,
     /// @description The account's social settings.
     pub settings: SocialSettings,
 }
@@ -1153,6 +1199,13 @@ pub struct SocialSettings {
     /// @description Whether friends are shown which table this account is
     /// at (never a table with a password).
     pub share_table: bool,
+    /// @description Whether friends may follow a running game.
+    #[serde(default = "watch_by_default")]
+    pub friend_watch: bool,
+}
+
+const fn watch_by_default() -> bool {
+    true
 }
 
 impl Default for SocialSettings {
@@ -1161,6 +1214,7 @@ impl Default for SocialSettings {
             whispers_from: WhispersFrom::FriendsAndTables,
             requests_open: true,
             share_table: true,
+            friend_watch: true,
         }
     }
 }
@@ -1852,7 +1906,7 @@ mod tests {
         assert_eq!(WhispersFrom::from_code(7), WhispersFrom::Friends);
         assert_eq!(
             serde_json::to_value(SocialSettings::default()).expect("ser"),
-            serde_json::json!({"whispers_from":"friends_and_tables","requests_open":true,"share_table":true})
+            serde_json::json!({"whispers_from":"friends_and_tables","requests_open":true,"share_table":true,"friend_watch":true})
         );
     }
 

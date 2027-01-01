@@ -302,7 +302,12 @@ client that shares its table (the gateway's `share_table`, no password)
 names it with its report, and Central passes it to the friends that are
 shown the account in a `table` frame of the push socket (Central's
 `central:docs/website/push-socket.md` §"Tables"). A friend's client offers to join it only
-at the gateway it is signed in to itself, through the lobby's own join. It cannot overwrite Central contacts/groups or acknowledge a personal
+at the gateway it is signed in to itself, through the lobby's own join.
+A running game also needs `friend_watch` and the gateway's confirmation
+that spectators are welcome. A friend may switch to a known gateway after
+confirmation. The [friend visit](../protocol/watching.md#watching-a-friend)
+asks the seated client to check that viewer against a fresh Central read.
+The gateway cannot overwrite Central contacts/groups or acknowledge a personal
 send. Gateway registration retries independently, and outstanding game sends are
 bounded. Old gateway group deliveries addressed to the current identity can be
 archived read-only using gateway pins, with encrypted publication before ACK.

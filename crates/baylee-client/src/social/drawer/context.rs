@@ -214,7 +214,7 @@ pub(super) fn sync_context_menu(
         if let Some(visit) = visit {
             entries.push(MenuEntry::Action {
                 icon: visit.icon(),
-                label: visit.label().text(lang).to_string(),
+                label: visit.words(lang),
                 press: DrawerPress::Visit(visit),
                 danger: false,
             });

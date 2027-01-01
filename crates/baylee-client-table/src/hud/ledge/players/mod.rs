@@ -373,6 +373,8 @@ pub(in crate::hud) struct SeatFacts {
     mark: Option<AiKind>,
     /// The reader's own seat.
     own: bool,
+    /// The friend named in the spectator line.
+    friend_mark: Option<char>,
     /// Whose turn it is. The line on top is the glow's; this is the name's
     /// ink, which changes once a turn.
     turn: bool,
@@ -408,6 +410,7 @@ impl SeatFacts {
             && self.ai == next.ai
             && self.mark == next.mark
             && self.own == next.own
+            && self.friend_mark == next.friend_mark
             && self.turn == next.turn
             && self.attackable == next.attackable
             && self.plate.life == next.plate.life
@@ -446,7 +449,9 @@ impl SeatFacts {
     }
 
     fn name_mark(&self, tier: Tier) -> Option<char> {
-        if self.lost() {
+        if self.friend_mark.is_some() {
+            self.friend_mark
+        } else if self.lost() {
             Some(glyph::SKULL)
         } else if matches!(tier, Tier::Pip | Tier::Plate) {
             None
@@ -730,6 +735,21 @@ pub(in crate::hud) fn roster(duel: &Duel, lang: Lang) -> Vec<SeatFacts> {
             let mut facts = facts(duel.reader(), view, statics, seat, role, team(player), lang)?;
             facts.ai = duel.ai_badge(player).cloned();
             facts.mark = duel.ai_mark(player);
+            facts.friend_mark = duel
+                .watching_friend
+                .as_ref()
+                .is_some_and(|(tag, _)| {
+                    statics.is_some_and(|s| {
+                        s.seats.iter().any(|seat| {
+                            seat.player == player
+                                && !seat.guest
+                                && !seat.is_ai
+                                && baylee_client_core::social::tag_of(&seat.display_name)
+                                    == Some(tag.as_str())
+                        })
+                    })
+                })
+                .then_some(glyph::EYE);
             facts.attackable = crate::hud::seatbar::attackable(duel, player);
             facts.portrait = facts.portrait.filter(|_| facts.mark.is_none());
             Some(facts)
@@ -760,6 +780,7 @@ fn facts(
         role,
         ai: None,
         mark: None,
+        friend_mark: None,
         own: seat.player == view.seat,
         turn: view.is_active(seat.player),
         attackable: false,

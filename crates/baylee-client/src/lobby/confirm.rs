@@ -40,6 +40,7 @@ pub(crate) enum Destructive {
     /// the address is asked through.
     // Constructed by `lobby::links`; `baylee:` deep links are native-only.
     AddGateway(String),
+    WatchFriend(Box<crate::social::friend_table::Follow>),
     /// A friend invite a `baylee:` link brings (`invites::link`), once Central
     /// said who made it: asked as a gateway is, "Not now" what `Esc` and a
     /// tap beside the panel do. Carried out by the press itself, which
@@ -82,6 +83,7 @@ impl Destructive {
             Destructive::LeaveHosting(_) => "leave-hosting",
             Destructive::RemovePlayer { .. } => "remove-player",
             Destructive::AddGateway(_) => "add-gateway",
+            Destructive::WatchFriend(_) => "watch-friend",
             Destructive::FriendInvite(_) => "friend-invite",
             Destructive::Draft(_) => "draft",
             Destructive::ResetSettingsSection(_) => "reset-settings-section",
@@ -134,6 +136,7 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
         Destructive::SignOutGuest { .. }
         | Destructive::SignOut { .. }
         | Destructive::AddGateway(_)
+        | Destructive::WatchFriend(_)
         | Destructive::ResetSettingsSection(_)
         | Destructive::FriendInvite(_) => None,
         Destructive::Draft(ask) => {
@@ -278,6 +281,45 @@ pub(super) fn draw(
         ),
         Destructive::Draft(_) => unreachable!("drawn by `draw_draft`"),
         Destructive::AddGateway(_) => unreachable!("drawn by `draw_proposal`"),
+        Destructive::WatchFriend(visit) => {
+            let kind = DialogKind::Proposal;
+            let panel = modal(
+                commands,
+                root,
+                metrics,
+                Press::Shared(SharedPress::CancelDestructive),
+                kind,
+            );
+            let head = dialog_header(
+                commands,
+                fonts,
+                metrics,
+                &visit.question(lang),
+                Some(&visit.gateway),
+                kind,
+            );
+            let cancel = split_button(
+                commands,
+                fonts,
+                metrics,
+                Phrase::ActCancel.text(lang),
+                Press::Shared(SharedPress::CancelDestructive),
+                SplitTone::Neutral,
+                true,
+            );
+            let yes = split_button(
+                commands,
+                fonts,
+                metrics,
+                baylee_client_core::social::ChatPhrase::WatchFriendGame.text(lang),
+                Press::Shared(SharedPress::ConfirmDestructive),
+                SplitTone::Accent,
+                !state.lobby.busy(),
+            );
+            let actions = dialog_actions(commands, &[cancel, yes]);
+            commands.entity(panel).add_children(&[head, actions]);
+            return;
+        }
         Destructive::FriendInvite(asked) => {
             draw_invite(commands, root, state, fonts, metrics, asked);
             return;

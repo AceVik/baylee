@@ -84,6 +84,7 @@ pub(super) fn drive(
     phase: Option<Res<State<crate::DuelPhase>>>,
 ) {
     let host = &mut *host;
+    super::friend_table::arrive(&mut lobby);
     let wanted = wanted_session(&lobby);
     if host.session != wanted
         && (!lobby.central_ready() || !host.rebind_central_gateway(wanted.as_ref()))
@@ -246,6 +247,12 @@ pub(super) fn drive(
         }
     }
     host.since_tick += dt;
+    if phase
+        .as_deref()
+        .is_some_and(|phase| *phase.get() == crate::DuelPhase::Finished)
+    {
+        super::friend_table::rematch(&mut lobby, host, now);
+    }
     if host.since_tick >= TICK_SECS {
         host.since_tick = 0.0;
         let idle_ms = std::time::Duration::from_secs_f32(host.idle.max(0.0))
@@ -253,20 +260,28 @@ pub(super) fn drive(
             .try_into()
             .unwrap_or(u64::MAX);
         let focused = super::window::window_focused(&windows);
+        let finished = phase
+            .as_deref()
+            .is_some_and(|phase| *phase.get() == crate::DuelPhase::Finished);
+        let screen = lobby.lobby.screen();
+        let confirmed = central::following::playing(host, screen, finished, now);
+        let shared = if matches!(screen, baylee_client_core::lobby::Screen::Seated(_))
+            && !central::following::older_gateway(host)
+        {
+            confirmed
+        } else {
+            social::doing::shared_table(screen, finished, &lobby.lobby, &session.gateway)
+        };
         if let Some(machine) = host.machine.as_mut() {
             use baylee_client_core::social::doing;
             machine.set_focus(focused);
-            let finished = phase
-                .as_deref()
-                .is_some_and(|phase| *phase.get() == crate::DuelPhase::Finished);
-            let screen = lobby.lobby.screen();
             machine.set_doing(
                 doing::doing(
                     screen,
                     finished,
                     baylee_client_core::lobby::strips::my_waiting_table(&lobby.lobby).is_some(),
                 ),
-                doing::shared_table(screen, finished, &lobby.lobby, &session.gateway),
+                shared,
             );
             let effects = machine.tick(now, idle_ms);
             host.carry_out(effects);

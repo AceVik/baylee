@@ -655,6 +655,11 @@ pub(super) fn asks(
                     ui.typing = false;
                 }
             }
+            UiAsk::Follow { tag } => {
+                if let (Some(state), Some(machine)) = (lobby.as_deref_mut(), host.machine()) {
+                    super::friend_table::follow(state, machine, &mut ui, &tag, at_table);
+                }
+            }
             UiAsk::Watch { game } => {
                 if let Some(lobby) = lobby.as_deref_mut()
                     && !at_table

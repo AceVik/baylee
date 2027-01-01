@@ -50,9 +50,10 @@ pub fn shared_table(
     let waiting = my_waiting_table(lobby);
     let game = match doing(screen, finished, waiting.is_some())? {
         Activity::Playing => match screen {
-            Screen::Seated(seat) if !seat.local => {
-                lobby.games().iter().find(|game| game.id == seat.game_id)?
-            }
+            Screen::Seated(seat) if !seat.local => lobby
+                .games()
+                .iter()
+                .find(|game| game.id == seat.game_id && game.spectators_allowed)?,
             _ => return None,
         },
         Activity::Table => waiting?,
@@ -208,7 +209,10 @@ mod tests {
         let lobby = listing(vec![
             listed("other", "Not mine", "waiting", 1, false),
             listed("wait-1", "Friday draft", "waiting", 2, true),
-            listed("g", "Running", "playing", 4, true),
+            GameSummary {
+                spectators_allowed: true,
+                ..listed("g", "Running", "playing", 4, true)
+            },
         ]);
         assert_eq!(
             shared_table(&Screen::Table, false, &lobby, GATEWAY),

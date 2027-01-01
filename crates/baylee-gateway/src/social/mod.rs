@@ -19,6 +19,7 @@
 //! - [`sweep`]: the expiry sweep.
 
 pub(crate) mod devices;
+pub(crate) mod follow;
 pub(crate) mod invites;
 pub(crate) mod members;
 pub(crate) mod presence;
@@ -74,6 +75,10 @@ struct Online {
     status: Status,
     activity: Option<Activity>,
     share_table: bool,
+    friend_watch: bool,
+    /// A client of this account asked for its own game to be offered, so it
+    /// also answers who may visit it.
+    answers_visits: bool,
     /// Its friends, by account id, kept current by every change to them.
     friends: BTreeMap<String, Person>,
     devices: BTreeSet<String>,
@@ -88,6 +93,7 @@ impl Online {
             status: self.status,
             activity: self.activity,
             share_table: self.share_table,
+            friend_watch: self.friend_watch,
             friends: self.friends.keys().cloned().collect(),
         }
     }
@@ -124,6 +130,7 @@ pub(crate) struct Social {
     on: AtomicBool,
     keep_days: u32,
     hub: Mutex<Hub>,
+    pub(crate) visits: follow::Requests,
     allowances: Mutex<Allowances>,
     pub(crate) invites: Mutex<invites::Invites>,
     pub(crate) watching: Mutex<BTreeMap<String, BTreeMap<String, usize>>>,
@@ -181,6 +188,7 @@ impl Social {
             on: AtomicBool::new(on),
             keep_days,
             hub: Mutex::new(Hub::default()),
+            visits: follow::Requests::default(),
             allowances: Mutex::new(Allowances::default()),
             invites: Mutex::new(invites::Invites::default()),
             watching: Mutex::new(BTreeMap::new()),
@@ -316,7 +324,7 @@ impl Social {
         device: &str,
         me: Person,
         presence: &wire::PresenceSet,
-        share_table: bool,
+        (share_table, friend_watch): (bool, bool),
         friends: BTreeMap<String, Person>,
         tx: mpsc::Sender<Out>,
     ) -> (u64, bool) {
@@ -335,12 +343,15 @@ impl Social {
                 status: presence.status,
                 activity: presence.activity,
                 share_table,
+                friend_watch,
+                answers_visits: false,
                 friends: BTreeMap::new(),
                 devices: BTreeSet::new(),
             });
         online.status = presence.status;
         online.activity = presence.activity;
         online.share_table = share_table;
+        online.friend_watch = friend_watch;
         online.friends = friends;
         online.devices.insert(device.to_owned());
         (id, was_offline)
@@ -518,11 +529,27 @@ impl Social {
         }
     }
 
-    /// `share_table` changed for `account`.
-    pub(crate) fn set_share_table(&self, account: &str, share: bool) {
+    /// Change both sharing settings in the same presence snapshot.
+    fn set_sharing(&self, account: &str, share: bool, allow: bool) -> bool {
         if let Some(online) = self.hub.lock().online.get_mut(account) {
+            let changed = (online.share_table, online.friend_watch) != (share, allow);
             online.share_table = share;
+            online.friend_watch = allow;
+            return changed;
         }
+        false
+    }
+
+    /// A client of `account` speaks the frames of a named visit.
+    fn set_answers_visits(&self, account: &str) {
+        if let Some(online) = self.hub.lock().online.get_mut(account) {
+            online.answers_visits = true;
+        }
+    }
+
+    fn answers_visits(&self, account: &str) -> bool {
+        let hub = self.hub.lock();
+        hub.online.get(account).is_some_and(|o| o.answers_visits)
     }
 
     /// `account`'s friends are now `friends` (after any change to them).
@@ -771,7 +798,7 @@ mod bounds {
             device,
             person("0001"),
             &status(Status::Online),
-            true,
+            (true, true),
             friends,
             tx,
         );
@@ -899,7 +926,7 @@ mod bounds {
         assert!(social.online_account("a").is_none());
         let (id, _, _rx) = open(&social, "a", "d1", &["f"], 4);
         social.set_status("a", &status(Status::Invisible));
-        social.set_share_table("a", false);
+        assert!(social.set_sharing("a", false, false));
         let view = social.online_account("a").expect("online");
         assert_eq!(view.status, Status::Invisible);
         assert!(!view.share_table);

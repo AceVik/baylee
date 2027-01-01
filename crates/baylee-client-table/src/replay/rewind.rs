@@ -222,6 +222,7 @@ impl Duel {
             ready_sent: old.ready_sent,
             own_deck: old.own_deck,
             watching: old.watching,
+            watching_friend: None,
             spectators: old.spectators,
             administrator: old.administrator,
             link_note: old.link_note,

@@ -83,6 +83,8 @@ pub(crate) enum HeaderPress {
     Friends,
     /// Settings → Privacy's Chat & privacy row: the chat's privacy sheet.
     ChatPrivacy,
+    ShareTable,
+    FriendWatch,
     /// The account menu: open permanent Tower badges / collection.
     TowerBadges,
     PlayerProfile,
@@ -107,6 +109,8 @@ pub(crate) enum ShellAsk {
     Friends,
     /// The chat's privacy sheet.
     ChatPrivacy,
+    ShareTable,
+    FriendWatch,
     /// Quit the client application.
     Quit,
 }
@@ -1648,7 +1652,11 @@ pub(super) fn carry_out(
             ShellAsk::Quit => {
                 exit.write(bevy::app::AppExit::Success);
             }
-            ShellAsk::Chat | ShellAsk::Friends | ShellAsk::ChatPrivacy => {
+            ShellAsk::Chat
+            | ShellAsk::Friends
+            | ShellAsk::ChatPrivacy
+            | ShellAsk::ShareTable
+            | ShellAsk::FriendWatch => {
                 if state.can_use_contacts()
                     && let (Some(ui), Some(host)) = (chat.as_deref_mut(), host.as_deref_mut())
                 {

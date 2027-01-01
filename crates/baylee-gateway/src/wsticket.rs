@@ -137,6 +137,8 @@ pub enum Grant {
         session: Vec<u8>,
         /// A specific invitation on the spectator's active Adventure socket.
         world: Option<crate::world::WatchPass>,
+        /// The tag and account of the particular player followed.
+        friend: Option<(String, String)>,
     },
     /// An administrator's unseen view of one game (`manage.rs`), asked for with
     /// an `admin` session and a token Central had just signed.

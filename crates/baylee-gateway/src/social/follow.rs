@@ -1,0 +1,358 @@
+//! Named visits are a separate admission to the ordinary public stream.
+//! A Central player authorizes one viewer at a time over their own socket.
+//! A visit ends with the player's permission ([`visit`]).
+use super::{person, tag_number, uid};
+use crate::{ErrorBody, Json, Shared, StatusCode, err, lobby::LobbyGame, store::Session};
+use baylee_db::social as db;
+use baylee_protocol::social::{Down, Status};
+use parking_lot::Mutex;
+use std::{collections::BTreeMap, time::Duration};
+use tokio::{sync::oneshot, time::Instant};
+use uuid::Uuid;
+
+pub(crate) fn open(game: &LobbyGame) -> bool {
+    game.state == crate::LobbyState::Playing
+        && game.allow_spectators
+        && game.password_hash.is_none()
+        && game.public_in_lobby()
+}
+
+pub(super) fn offer(
+    state: &Shared,
+    account: &str,
+    id: &str,
+    previous: Option<String>,
+) -> Option<Down> {
+    let lobby = state.lobby.lock();
+    let game = lobby.games.get(id)?;
+    if let Some(parent) = &previous {
+        if game.parent.as_ref() != Some(parent) {
+            return None;
+        }
+    } else {
+        game.resumable_seat(account)?;
+    }
+    open(game).then(|| Down::WatchOffer {
+        game: id.into(),
+        previous,
+        name: game.name.clone(),
+        seats: u8::try_from(game.seats.len()).unwrap_or_default(),
+    })
+}
+
+/// How long the seated client has to answer. Every refusal of a Central visit
+/// takes this long, so its pace does not say who blocked whom.
+const ANSWER: Duration = Duration::from_secs(6);
+
+/// How often a running visit is checked against the player's permission.
+const CHECK: Duration = Duration::from_secs(2);
+
+struct Pending {
+    player: String,
+    viewer: String,
+    reply: oneshot::Sender<bool>,
+}
+
+#[derive(Default)]
+pub(crate) struct Requests(Mutex<BTreeMap<String, Pending>>);
+
+impl Requests {
+    pub(super) fn answer(&self, player: &str, request: &str, allow: bool) {
+        let mut pending = self.0.lock();
+        if pending.get(request).is_some_and(|p| p.player == player)
+            && let Some(p) = pending.remove(request)
+        {
+            let _ = p.reply.send(allow);
+        }
+    }
+
+    async fn ask(&self, social: &super::Social, player: &str, game: &str, viewer: &str) -> bool {
+        let request = Uuid::now_v7().to_string();
+        let (reply, answer) = oneshot::channel();
+        {
+            let mut pending = self.0.lock();
+            pending.retain(|_, p| !p.reply.is_closed());
+            // One question at a time from each viewer: a stranger who asks
+            // without end must not keep a friend from being asked about.
+            let asked = || pending.values().filter(|p| p.player == player);
+            if pending.len() >= 256 || asked().count() >= 4 || asked().any(|p| p.viewer == viewer) {
+                return false;
+            }
+            pending.insert(
+                request.clone(),
+                Pending {
+                    player: player.into(),
+                    viewer: viewer.into(),
+                    reply,
+                },
+            );
+        }
+        social.push(
+            player,
+            &Down::WatchAsk {
+                request: request.clone(),
+                game: game.into(),
+                tag: viewer.into(),
+            },
+        );
+        let allowed = matches!(tokio::time::timeout(ANSWER, answer).await, Ok(Ok(true)));
+        self.0.lock().remove(&request);
+        allowed
+    }
+}
+
+fn permitted(settings: db::Settings, relation: db::Relation, central: bool) -> bool {
+    settings.share_table
+        && settings.friend_watch
+        && !relation.blocked
+        && !relation.blocks_me
+        && (central || relation.friend)
+}
+
+/// A gateway's fallback tag is never evidence about Central's contacts.
+fn signed_tag(book: &crate::sessions::Book, key: &[u8], account: &str) -> Option<i32> {
+    let live = book.get(key, crate::sessions::now())?;
+    if live.account() != account {
+        return None;
+    }
+    live.signed()?.contact_tag
+}
+
+/// Tells the player who came, then waits until the visit may not go on. For a
+/// spectator who came through the ordinary door (no `arrival`) it never ends.
+pub(crate) async fn visit(
+    state: &Shared,
+    game: &str,
+    arrival: Option<(String, String)>,
+    viewer: Option<&str>,
+    live: &crate::sessions::Live,
+) {
+    let (Some((player, tag)), Some(viewer)) = (arrival, viewer) else {
+        return std::future::pending().await;
+    };
+    let game = game.to_owned();
+    state.social.push(&player, &Down::Watching { game, tag });
+    while stands(state, &player, viewer, live.is_central()) {
+        tokio::time::sleep(CHECK).await;
+    }
+}
+
+/// Whether a visit that was let in may go on. A player with no chat socket
+/// open at this moment has withdrawn nothing. The gateway hears nothing of a
+/// friendship that ended at Central, so there only the settings count.
+fn stands(state: &Shared, player: &str, viewer: &str, central: bool) -> bool {
+    state.social.online_account(player).is_none_or(|p| {
+        p.status != Status::Invisible
+            && p.share_table
+            && p.friend_watch
+            && (central || p.friends.iter().any(|friend| friend == viewer))
+    })
+}
+
+/// Called for the ticket and again at upgrade. A viewer cannot nominate
+/// themselves as a friend. Only the session supplies the viewer's identity.
+///
+/// A refusal at a Central account's game says the same after the same time
+/// whatever its reason was.
+pub(crate) async fn authorize(
+    state: &Shared,
+    session: &Session,
+    game: &str,
+    tag: &str,
+) -> Result<(String, String), (StatusCode, Json<ErrorBody>)> {
+    let began = Instant::now();
+    let answer = decide(state, session, game, tag).await;
+    if session.central && matches!(answer, Err((StatusCode::FORBIDDEN, _))) {
+        tokio::time::sleep_until(began + ANSWER).await;
+    }
+    answer
+}
+
+async fn decide(
+    state: &Shared,
+    session: &Session,
+    game: &str,
+    tag: &str,
+) -> Result<(String, String), (StatusCode, Json<ErrorBody>)> {
+    let deny = || {
+        err(
+            StatusCode::FORBIDDEN,
+            "this table does not allow spectators",
+        )
+    };
+    let unavailable = |_| err(StatusCode::SERVICE_UNAVAILABLE, "account store unavailable");
+    if session.guest || !state.social.on() {
+        return Err(deny());
+    }
+    let viewer_id = uid(&session.account_id).ok_or_else(deny)?;
+    let target = db::who_by_tag(&state.db, tag_number(tag).ok_or_else(deny)?)
+        .await
+        .map_err(unavailable)?
+        .ok_or_else(deny)?;
+    let player = target.id.to_string();
+    if target.guest || target.id == viewer_id || person(&target).tag != tag {
+        return Err(deny());
+    }
+    let current = || {
+        let lobby = state.lobby.lock();
+        let table = lobby.games.get(game)?;
+        let seat = table.resumable_seat(&player)?;
+        if !open(table) || table.resumable_seat(&session.account_id).is_some() {
+            return None;
+        }
+        let binding = table.seats.get(seat)?.central_session.clone();
+        drop(lobby);
+        match (binding, session.central) {
+            (None, false) => Some(()),
+            (Some(key), true) if signed_tag(&state.sessions, &key, &player) == Some(target.tag) => {
+                Some(())
+            }
+            _ => None,
+        }
+    };
+    current().ok_or_else(deny)?;
+    let viewer = if session.central {
+        let tag =
+            signed_tag(&state.sessions, &session.key, &session.account_id).ok_or_else(deny)?;
+        crate::handle::tag_text(tag)
+    } else {
+        db::who_by_ids(&state.db, &[viewer_id])
+            .await
+            .map_err(unavailable)?
+            .first()
+            .map(|who| person(who).tag)
+            .ok_or_else(deny)?
+    };
+    let relation = db::relation(&state.db, viewer_id, target.id)
+        .await
+        .map_err(unavailable)?;
+    let settings = db::settings_of(&state.db, &[target.id])
+        .await
+        .map_err(unavailable)?
+        .first()
+        .map(|(_, settings)| *settings)
+        .ok_or_else(deny)?;
+    let sharing = || {
+        state
+            .social
+            .online_account(&player)
+            .is_some_and(|p| p.status != Status::Invisible && p.share_table && p.friend_watch)
+    };
+    if !permitted(settings, relation, session.central) || !sharing() {
+        return Err(deny());
+    }
+    if session.central {
+        // An older client never answers. The status is the one an older
+        // gateway gives for this whole ticket, and the viewer's client then
+        // takes the ordinary door, as before there were named visits.
+        if !state.social.answers_visits(&player) {
+            return Err(err(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "this player's client knows no named visits",
+            ));
+        }
+        let visits = &state.social.visits;
+        if !visits.ask(&state.social, &player, game, &viewer).await || !sharing() {
+            return Err(deny());
+        }
+    }
+    current().ok_or_else(deny)?;
+    Ok((player, viewer))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn friend_watch_requires_the_tag_signed_for_this_session() {
+        use crate::sessions::{Book, Signed, now};
+        let book = Book::default();
+        let mut signed = Signed::new([1; 16], false, None);
+        signed.contact_tag = Some(42);
+        let key = vec![3; 32];
+        let _ = book
+            .open(key.clone(), "player", now() + 60, now(), signed)
+            .unwrap();
+        assert_eq!(signed_tag(&book, &key, "player"), Some(42));
+        assert_eq!(signed_tag(&book, &key, "stranger"), None);
+        assert_eq!(signed_tag(&book, &[4; 32], "player"), None);
+    }
+
+    #[test]
+    fn only_a_current_friend_with_both_permissions_can_follow() {
+        let mut settings = db::Settings {
+            whispers_from: 0,
+            requests_open: true,
+            share_table: true,
+            friend_watch: true,
+        };
+        let mut relation = db::Relation::default();
+        assert!(!permitted(settings, relation, false));
+        relation.friend = true;
+        assert!(permitted(settings, relation, false));
+        for central in [false, true] {
+            relation.blocked = true;
+            assert!(!permitted(settings, relation, central));
+            relation.blocked = false;
+            relation.blocks_me = true;
+            assert!(!permitted(settings, relation, central));
+            relation.blocks_me = false;
+            settings.friend_watch = false;
+            assert!(!permitted(settings, relation, central));
+            settings.friend_watch = true;
+            settings.share_table = false;
+            assert!(!permitted(settings, relation, central));
+            settings.share_table = true;
+        }
+        relation.friend = false;
+        assert!(!permitted(settings, relation, false));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn one_viewer_cannot_fill_every_question_to_a_player() {
+        let social = super::super::Social::new(true, 14);
+        let asks = |viewer: &'static str| social.visits.ask(&social, "seat", "g1", viewer);
+        let stranger = asks("0001");
+        let again = async {
+            tokio::task::yield_now().await;
+            assert!(!asks("0001").await);
+            assert_eq!(social.visits.0.lock().len(), 1);
+            let friend = asks("0002");
+            let yes = async {
+                tokio::task::yield_now().await;
+                let request = social
+                    .visits
+                    .0
+                    .lock()
+                    .iter()
+                    .find(|(_, p)| p.viewer == "0002")
+                    .map(|(id, _)| id.clone())
+                    .expect("asked about the friend");
+                social.visits.answer("seat", &request, true);
+            };
+            assert!(tokio::join!(friend, yes).0);
+        };
+        assert!(!tokio::join!(stranger, again).0);
+        assert!(social.visits.0.lock().is_empty());
+    }
+
+    #[test]
+    fn an_answer_is_bound_to_the_seated_account_and_used_once() {
+        let requests = Requests::default();
+        let (reply, mut rx) = oneshot::channel();
+        requests.0.lock().insert(
+            "visit".into(),
+            Pending {
+                player: "seat".into(),
+                viewer: "002a".into(),
+                reply,
+            },
+        );
+        requests.answer("viewer", "visit", true);
+        assert!(rx.try_recv().is_err());
+        requests.answer("seat", "visit", false);
+        requests.answer("seat", "visit", true);
+        assert_eq!(rx.try_recv(), Ok(false));
+    }
+}

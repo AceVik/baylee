@@ -448,6 +448,7 @@ fn settlement_waits_for_both_writer_and_table_in_either_order() {
     for writer_first in [true, false] {
         let (mut game, mut rx) = private_table(1);
         assert!(!game.public_in_lobby());
+        assert!(!crate::social::follow::open(&game));
         assert_eq!(
             ending(&mut game, &[0], &[3, 0], &[false, true], true),
             Some(true)

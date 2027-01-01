@@ -103,6 +103,7 @@ impl SocialHost {
                 self.asks.push(UiAsk::JoinDraft { draft, door });
             }
             Effect::WatchTable { game } => self.asks.push(UiAsk::Watch { game }),
+            Effect::FollowFriend { tag } => self.asks.push(UiAsk::Follow { tag }),
             Effect::OpenDrawer => self.asks.push(UiAsk::Drawer),
             Effect::Copy(text) => self.copy = Some(text),
         }

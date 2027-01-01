@@ -113,6 +113,58 @@ fn reopen(gw: &mut Gateway, alice: &mut Client) {
 }
 
 #[test]
+fn friend_watch_notices_are_quiet_and_scoped_to_the_current_game() {
+    use crate::notices::{Kind, Level};
+    let (mut gw, mut alice) = alice(7);
+    gw.befriend(ALICE, BOB);
+    let snapshot = gw.snapshot(ALICE);
+    alice.feed(&mut gw, Down::Snapshot(snapshot));
+    sit(&mut gw, &mut alice, &game(1));
+    let arrival = |n| Down::Watching {
+        game: game(n),
+        tag: BOB.into(),
+    };
+    alice.seen.clear();
+    alice.feed(&mut gw, arrival(2));
+    assert!(alice.seen.is_empty());
+    let notices = alice.social.prefs().clone();
+    let mut off = notices.clone();
+    off.notices.set(Kind::MyTable, Level::Off);
+    alice.act(&mut gw, Intent::SetPrefs(off));
+    alice.seen.clear();
+    alice.feed(&mut gw, arrival(1));
+    assert!(alice.seen.is_empty());
+    alice.act(&mut gw, Intent::SetPrefs(notices));
+    alice.seen.clear();
+    alice.feed(&mut gw, arrival(1));
+    assert!(matches!(alice.seen.as_slice(), [Effect::Toast(_)]));
+    alice.seen.clear();
+    alice.feed(&mut gw, arrival(1));
+    assert!(alice.seen.is_empty(), "a reconnect is not a second arrival");
+}
+
+#[test]
+fn friend_watch_rematch_belongs_to_the_game_being_watched() {
+    let (mut gw, mut alice) = alice(7);
+    let mut at = table(&game(1), &[]);
+    at.watching = true;
+    at.me_seat = None;
+    let _ = alice.social.on_table(Some(at));
+    let offer = |n| Down::WatchOffer {
+        game: game(2),
+        name: "Friday".into(),
+        seats: 2,
+        previous: Some(game(n)),
+    };
+    alice.feed(&mut gw, offer(3));
+    assert_eq!(alice.social.watch_rematch(), None);
+    alice.feed(&mut gw, offer(1));
+    assert_eq!(alice.social.watch_rematch(), Some(game(2).as_str()));
+    let _ = alice.social.on_table(None);
+    assert_eq!(alice.social.watch_rematch(), None);
+}
+
+#[test]
 fn a_new_table_starts_with_an_empty_table_tab_and_the_last_one_is_read_by_table() {
     let (mut gw, mut alice) = alice(30);
     sit_and_say(&mut gw, &mut alice, &game(1), "first");

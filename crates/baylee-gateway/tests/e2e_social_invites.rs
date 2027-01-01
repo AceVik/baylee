@@ -32,7 +32,10 @@ fn json(body: &str) -> serde_json::Value {
 }
 
 fn account(port: u16, name: &str) -> Account {
-    let session = login(port, name, name);
+    signed_in(port, login(port, name, name))
+}
+
+fn signed_in(port: u16, session: String) -> Account {
     let (status, me) = http(port, "GET", "/me", Some(&session), "");
     assert_eq!(status, 200, "{me}");
     let me = json(&me);
@@ -886,4 +889,181 @@ async fn a_running_table_is_offered_to_watch_only_when_it_allows_spectators() {
     assert_eq!(status, 409, "a running table takes no new player: {body}");
     let (status, body) = close_invite(port, &bob, &id, r#"{"answer":"declined"}"#);
     assert_eq!(status, 204, "{body}");
+}
+
+/// A visit ends with the player's permission.
+async fn ends(watcher: &mut Socket) {
+    let ended = async { while let Some(Ok(_)) = watcher.next().await {} };
+    let ended = tokio::time::timeout(WAIT_BUDGET, ended).await;
+    ended.expect("the spectator's socket closes");
+}
+
+/// A player whose friends are at Central: the gateway knows none of them, so
+/// the seat answers for each visit, for the ticket and again at the door.
+#[tokio::test]
+async fn friend_watch_at_central_asks_the_seat_and_refuses_at_one_pace() {
+    use crate::stub_central::{Stub, gateway, linked_as};
+    use std::time::{Duration, Instant};
+    async fn answer(seat: &mut Socket, viewer: &Account, allow: bool) {
+        let asked = wait_for(seat, "a question", |d| matches!(d, Down::WatchAsk { .. })).await;
+        let Down::WatchAsk { request, tag, .. } = asked else {
+            unreachable!("waited for a question")
+        };
+        assert_eq!(tag, viewer.tag, "the signed tag, not one the viewer names");
+        send_up(seat, &Up::WatchAnswer { request, allow }).await;
+    }
+    let stub = Stub::serve(Duration::ZERO);
+    let (gw, _settings) = gateway(&stub, "friend_watch_central");
+    let port = gw.port;
+    let _agent = attach_agent(&gw).await;
+    let player = signed_in(port, linked_as(&gw, &stub, 1, 0x4a01));
+    let viewer = signed_in(port, linked_as(&gw, &stub, 2, 0x4a02));
+    let (mut seat, _) = open(port, &player, &device(port, &player, 31)).await;
+    let game = running_table(port, &player, true);
+    let body = serde_json::json!({"socket":"friend_watch","game":game,"tag":player.tag});
+    let ticket = || {
+        let (session, body) = (viewer.session.clone(), body.to_string());
+        let asked = move || {
+            let began = Instant::now();
+            (ask_ticket(port, &session, &body), began.elapsed())
+        };
+        async move { tokio::task::spawn_blocking(asked).await.expect("asked") }
+    };
+    let ((status, said), _) = ticket().await;
+    assert_eq!(status, 422, "a client that never offered its game: {said}");
+    let offer = Up::WatchOffer {
+        game: game.clone(),
+        previous: None,
+    };
+    send_up(&mut seat, &offer).await;
+    wait_for(&mut seat, "own game", |d| {
+        matches!(d, Down::WatchOffer { .. })
+    })
+    .await;
+
+    let (((status, bought), _), ()) = tokio::join!(ticket(), answer(&mut seat, &viewer, true));
+    assert_eq!(status, 200, "{bought}");
+    let url = format!(
+        "ws://127.0.0.1:{port}{}",
+        baylee_protocol::watch_socket_path(&game, json_field(&bought, "ticket"))
+    );
+    let (door, ()) = tokio::join!(
+        tokio_tungstenite::connect_async(&url),
+        answer(&mut seat, &viewer, false)
+    );
+    assert!(door.is_err(), "the seat took its word back before the door");
+
+    let pace = Duration::from_secs(5);
+    let (((status, _), took), ()) = tokio::join!(ticket(), answer(&mut seat, &viewer, false));
+    assert_eq!(status, 403);
+    assert!(took >= pace, "a no was told after {took:?}");
+    let off = r#"{"share_table":true,"friend_watch":false,"requests_open":true,
+        "whispers_from":"friends"}"#;
+    let (status, said) = http(port, "PUT", "/social/settings", Some(&player.session), off);
+    assert_eq!(status, 204, "{said}");
+    let ((status, _), took) = ticket().await;
+    assert_eq!(status, 403);
+    assert!(took >= pace, "the switch was told after {took:?}");
+}
+
+#[tokio::test]
+async fn friend_watch_checks_the_door_twice_and_tells_only_the_player() {
+    let gw = spawn_gateway("friend_watch");
+    let port = gw.port;
+    let _agent = attach_agent(&gw).await;
+    let player = account(port, "player");
+    let viewer = account(port, "viewer");
+    let stranger = account(port, "stranger");
+    let (mut socket, _) = open(port, &player, &device(port, &player, 25)).await;
+    let game = running_table(port, &player, true);
+    let watch = |who: &Account| {
+        let body = serde_json::json!({"socket":"friend_watch","game":game,"tag":player.tag});
+        ask_ticket(port, &who.session, &body.to_string())
+    };
+    let settings = |share, allow| {
+        let body = serde_json::json!({"share_table":share,"friend_watch":allow,
+            "whispers_from":"friends","requests_open":true});
+        assert_eq!(
+            http(
+                port,
+                "PUT",
+                "/social/settings",
+                Some(&player.session),
+                &body.to_string()
+            )
+            .0,
+            204
+        );
+    };
+    send_up(
+        &mut socket,
+        &Up::WatchOffer {
+            game: game.clone(),
+            previous: None,
+        },
+    )
+    .await;
+    wait_for(
+        &mut socket,
+        "own game",
+        |frame| matches!(frame, Down::WatchOffer { game: id, seats: 2, .. } if *id == game),
+    )
+    .await;
+    assert_eq!(watch(&stranger).0, 403);
+    befriend(port, &player, &viewer);
+    settings(true, false);
+    wait_for(
+        &mut socket,
+        "settings on the playing device",
+        |frame| matches!(frame, Down::Snapshot(s) if s.watch_offers && !s.settings.friend_watch),
+    )
+    .await;
+    let old = r#"{"share_table":true,"requests_open":true,"whispers_from":"friends"}"#;
+    assert_eq!(
+        http(port, "PUT", "/social/settings", Some(&player.session), old).0,
+        204
+    );
+    assert_eq!(
+        watch(&viewer).0,
+        403,
+        "an older client cannot reset an opt-out"
+    );
+    for (share, allow) in [(true, false), (false, true)] {
+        settings(share, allow);
+        assert_eq!(watch(&viewer).0, 403);
+    }
+    settings(true, true);
+    let bought = || {
+        let (status, answer) = watch(&viewer);
+        assert_eq!(status, 200);
+        let path = baylee_protocol::watch_socket_path(&game, json_field(&answer, "ticket"));
+        format!("ws://127.0.0.1:{port}{path}")
+    };
+    let mut watcher = dial(&bought()).await.expect("a friend watches");
+    wait_for(&mut socket, "named viewer", |frame| matches!(frame, Down::Watching { game: id, tag } if *id == game && *tag == viewer.tag)).await;
+    settings(true, false);
+    ends(&mut watcher).await;
+    settings(true, true);
+    let door = bought();
+    let remove = format!("/social/friends/{}", viewer.tag);
+    assert_eq!(
+        http(port, "DELETE", &remove, Some(&player.session), "").0,
+        204
+    );
+    assert!(dial(&door).await.is_none());
+    assert_eq!(watch(&viewer).0, 403);
+    befriend(port, &player, &viewer);
+    let block = serde_json::json!({"tag":viewer.tag});
+    assert_eq!(
+        http(
+            port,
+            "POST",
+            "/social/blocks",
+            Some(&player.session),
+            &block.to_string()
+        )
+        .0,
+        204
+    );
+    assert_eq!(watch(&viewer).0, 403);
 }

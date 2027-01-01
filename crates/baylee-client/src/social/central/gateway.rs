@@ -97,12 +97,28 @@ pub(in crate::social) fn gateway_news(host: &mut SocialHost, news: &transport::L
             let Ok(frame) = serde_json::from_str::<Down>(text) else {
                 return true;
             };
-            receive_frame(host, frame);
+            match frame {
+                Down::WatchOffer {
+                    game,
+                    name,
+                    seats,
+                    previous: None,
+                } => {
+                    bridge
+                        .following
+                        .offer(&bridge.session.gateway, game, &name, seats);
+                }
+                Down::WatchAsk { game, tag, request } => {
+                    super::following::ask(host, game, tag, request);
+                }
+                other => receive_frame(host, other),
+            }
         }
         transport::LinkNews::Down
         | transport::LinkNews::Refused
         | transport::LinkNews::Unauthorized => {
             bridge.game_welcomed = false;
+            bridge.following = super::following::Following::default();
             bridge.game_refused = true;
             bridge.game_requests.clear();
             link(host, false);

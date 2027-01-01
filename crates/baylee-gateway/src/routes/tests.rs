@@ -64,6 +64,43 @@ fn table(state: LobbyState, spectators: bool) -> LobbyGame {
 }
 
 #[test]
+fn friend_watch_follows_the_host_for_teams_and_never_opens_private_games() {
+    use crate::social::follow::open;
+    use baylee_protocol::execution::{Identity, Variant};
+    let mut game = table(LobbyState::Playing, true);
+    assert!(open(&game));
+    game.seats.extend([LobbySeat::open(2), LobbySeat::open(3)]);
+    for (i, seat) in game.seats.iter_mut().enumerate() {
+        seat.team = Some(if i < 2 { 1 } else { 2 });
+    }
+    for giant in [false, true] {
+        game.setup.two_headed_giant = giant;
+        game.spectators_said = Some(false);
+        game.settle_spectators();
+        assert!(!open(&game));
+        game.spectators_said = Some(true);
+        game.settle_spectators();
+        assert!(open(&game));
+    }
+    game.password_hash = Some(String::new());
+    assert!(!open(&game));
+    assert!(may_watch(&game, None).is_err());
+    game.password_hash = None;
+    game.challenge = Some([1; 16]);
+    assert!(!open(&game));
+    assert!(may_watch(&game, None).is_err());
+    game.challenge = None;
+    game.execution = Some(Identity::native(
+        Variant::Tower,
+        baylee_build::short(),
+        baylee_build::COMMIT,
+        1,
+    ));
+    assert!(!open(&game));
+    assert!(may_watch(&game, None).is_err());
+}
+
+#[test]
 fn a_spectator_is_let_into_a_running_table_that_allows_one() {
     let refused = |state, spectators| {
         may_watch(&table(state, spectators), None)

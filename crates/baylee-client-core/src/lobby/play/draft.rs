@@ -184,15 +184,10 @@ impl TableDraft {
         draft
     }
 
-    /// Whether the table may be watched: what the host said, else as long as
-    /// it has no password. Whoever locks a table wants it to themselves, and
-    /// one that is open again is watched again.
+    /// A password always closes the table, even after an explicit yes.
     #[must_use]
     pub const fn watchable(&self, password: &str) -> bool {
-        match self.spectators {
-            Some(said) => said,
-            None => password.is_empty(),
-        }
+        password.is_empty() && !matches!(self.spectators, Some(false))
     }
 
     /// Whether it admits Commander decks and no others: what a team's sixty

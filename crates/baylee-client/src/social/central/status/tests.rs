@@ -415,5 +415,99 @@ fn a_game_gateway_s_snapshot_is_the_player_s_word_on_sharing() {
         status(&mut host).said.clone().map(|said| said.2),
         Some(Some(table))
     );
+    host.central.as_mut().unwrap().game.settings.friend_watch = false;
+    tick(&mut host, T0 + 2 * REPORT_EVERY_MS);
+    assert_eq!(
+        status(&mut host).said,
+        Some((Some(Activity::Playing), false, None))
+    );
     let _ = handed(&jobs);
+}
+
+#[test]
+fn friend_watch_checks_only_the_current_seats_shared_game_and_known_friends() {
+    use super::super::{apply, following};
+    use baylee_client_core::{
+        lobby::{Screen, SeatHandover},
+        social::TableContext,
+    };
+    use baylee_protocol::social::{Down, Friend, Person, Presence, Snapshot};
+    let (mut host, jobs) = host();
+    known(&mut host, Choice::Online);
+    let bridge = host.central.as_mut().unwrap();
+    bridge.handle.set_ws_live_for_test(true);
+    bridge
+        .handle
+        .set_seen_for_test(crate::lobby::central::Seen {
+            takes_tables: true,
+            ..Default::default()
+        });
+    bridge.game_welcomed = true;
+    bridge.game.watch_offers = true;
+    bridge.settings_heard = true;
+    let seat = Screen::Seated(SeatHandover {
+        game_id: "g1".into(),
+        seat: 0,
+        seat_token: String::new(),
+        local: false,
+    });
+    let visitor = Friend {
+        person: Person {
+            tag: "002a".into(),
+            handle: "Argon#002a".into(),
+            guest: false,
+        },
+        since: 1,
+        presence: Presence::offline(),
+    };
+    apply(
+        &mut host,
+        Down::Snapshot(Snapshot {
+            friends: vec![visitor],
+            ..Default::default()
+        }),
+    );
+    let machine = host.machine.as_mut().unwrap();
+    let _ = machine.on_table(Some(TableContext {
+        game: "g1".into(),
+        playing: true,
+        watching: false,
+        roster: vec![],
+        me_seat: Some(0),
+        my_team: None,
+        format: None,
+    }));
+    assert!(following::playing(&mut host, &seat, false, T0).is_none());
+    let offer = |host: &mut SocialHost, game: &str| {
+        let bridge = host.central.as_mut().unwrap();
+        bridge
+            .following
+            .offer(&bridge.session.gateway, game.into(), "Friday", 2);
+    };
+    offer(&mut host, "old");
+    assert!(following::playing(&mut host, &seat, false, T0).is_none());
+    offer(&mut host, "g1");
+    let table = following::playing(&mut host, &seat, false, T0).unwrap();
+    host.machine
+        .as_mut()
+        .unwrap()
+        .set_doing(Some(Activity::Playing), Some(table));
+    tick(&mut host, T0);
+    assert!(status(&mut host).shared_game("g1"));
+    assert_eq!(handed(&jobs), 1);
+    let ask = |host: &mut SocialHost, tag: &str| {
+        following::ask(host, "g1".into(), tag.into(), "request".into());
+        handed(&jobs)
+    };
+    assert_eq!(ask(&mut host, "0044"), 0);
+    assert_eq!(ask(&mut host, "002a"), 1, "a fresh Central read");
+    host.central.as_mut().unwrap().game.settings.friend_watch = false;
+    assert_eq!(ask(&mut host, "002a"), 0);
+    host.central.as_mut().unwrap().game.settings.friend_watch = true;
+    assert_eq!(ask(&mut host, "002a"), 1);
+    for _ in 0..60 {
+        ask(&mut host, "0044");
+    }
+    assert_eq!(ask(&mut host, "002a"), 0, "no gateway tries every tag");
+    assert!(following::playing(&mut host, &seat, true, T0).is_none());
 }

@@ -220,6 +220,7 @@ fn a_confirmed_duel_uses_only_registered_copies_and_can_be_reclaimed_once_per_ac
     ));
     let preset = game.preset.as_ref().unwrap();
     assert!(!game.allow_spectators);
+    assert!(!crate::social::follow::open(&game));
     assert_eq!(game.resumable_seat("private-Ada"), Some(1));
     assert_eq!(game.resumable_seat("private-Bo"), Some(0));
     assert_eq!(game.resumable_seat("spectator"), None);

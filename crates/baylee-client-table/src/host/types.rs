@@ -95,6 +95,11 @@ pub trait DuelHost: Send + Sync + 'static {
         false
     }
 
+    /// Public tag and display name chosen in the contacts drawer.
+    fn watching_friend(&self) -> Option<&(String, String)> {
+        None
+    }
+
     /// What came of the hidden cards since the last call, at a table an
     /// administrator follows unseen (`docs/protocol/watching.md` §"What the
     /// administrator sees"). No other host has any, and they come here rather

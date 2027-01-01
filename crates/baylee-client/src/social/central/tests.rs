@@ -262,6 +262,67 @@ fn a_friend_central_does_not_show_is_offline_whatever_a_game_gateway_says() {
     assert_eq!(bridge.snapshot().friends[0].presence, at_table);
 }
 
+#[test]
+fn friend_watch_checks_the_origin_and_does_not_need_a_listing() {
+    use crate::social::friend_table::{Action, Visit};
+    use baylee_client_core::lobby::{GameListing, LobbyEvent};
+    let mut state = crate::LobbyState::new();
+    let away = "https://other.example";
+    crate::lobby::central::restored_for_test(&mut state, vec![away.into()]);
+    state.gateway = "https://gateway.invalid".into();
+    state.lobby.apply(LobbyEvent::LoggedIn {
+        token: "synthetic".into(),
+        username: None,
+    });
+    state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+    let mut host = host();
+    let bridge = host.central.as_mut().unwrap();
+    bridge.handle = state.central_handle().unwrap();
+    bridge.personal.friends.push(wire::Friend {
+        person: wire::Person {
+            tag: "002a".into(),
+            handle: "Argon#002a".into(),
+            guest: false,
+        },
+        since: 1,
+        presence: wire::Presence::offline(),
+    });
+    for (origin, expected) in [
+        ("https://unknown.example", None),
+        (away, Some(Action::WatchElsewhere)),
+        ("https://gateway.invalid", Some(Action::Watch)),
+    ] {
+        let bridge = host.central.as_mut().unwrap();
+        let shown = presence::Shown {
+            away: false,
+            activity: Some(presence::Activity::Playing),
+        };
+        let table = presence::Table {
+            origin: origin.into(),
+            game: "g1".into(),
+            name: "Friday".into(),
+            seats: 2,
+            taken: 2,
+        };
+        bridge
+            .handle
+            .set_seen_for_test(crate::lobby::central::Seen {
+                told: true,
+                friends: [("002a".into(), shown)].into(),
+                tables: [("002a".into(), table)].into(),
+                ..Default::default()
+            });
+        let snapshot = bridge.snapshot();
+        apply(&mut host, Down::Snapshot(snapshot));
+        let machine = host.machine().unwrap();
+        let visit = Visit::offered(machine, "002a", Some(&state), false);
+        assert_eq!(visit.map(|v| v.action()), expected, "{origin}");
+        assert!(Visit::offered(machine, "002a", Some(&state), true).is_none());
+    }
+    assert!(state.lobby.watch_table("g1"));
+    assert!(Visit::offered(host.machine().unwrap(), "002a", Some(&state), false).is_none());
+}
+
 /// A friend's table shared through Central: named, with its seats, and the
 /// game to join only where it stands at this client's own gateway; a friend
 /// who shares none, or is no longer shown, has no table.
@@ -313,7 +374,7 @@ fn a_table_shared_through_central_is_joinable_only_at_this_client_s_gateway() {
             locked: false,
         })
     );
-    // another gateway: the name and nothing to join or watch
+    // At another gateway the local id stays empty. Visit checks the origin separately.
     for activity in [presence::Activity::Table, presence::Activity::Playing] {
         bridge
             .handle

@@ -121,11 +121,11 @@ chair rules, the decline, the no-op and "moves nothing in the game" are in
 
 ## Spectators (protocol 26)
 
-A signed-in player may watch a running table whose host allowed it
-(`allow_spectators` on `POST /lobby/games`; when it is absent, an open room may
-be watched and one with a password may not, also when `configure` sets or takes
-the password later; the listing says `spectators_allowed` and `spectators`, the
-count of open watch sockets).
+A signed-in player may watch a public running table whose host allowed it.
+An open room allows spectators by default (`allow_spectators` on
+`POST /lobby/games`). A password always closes the table, even with an explicit
+yes. Removing it restores the host's choice. The listing says
+`spectators_allowed` and `spectators`, the count of open watch sockets.
 
 - **Door.** `POST /ws-ticket` with the session and
   `{"socket":"watch","game":"<id>"}`: `403` at a table that allows no
@@ -172,6 +172,55 @@ count of open watch sockets).
 - **Spectators are told too.** The watch socket is sent the same
   `Spectators { count }` after a snapshot and whenever the count moves while
   anybody watches.
+
+### Watching a friend
+
+The seated account asks its gateway for `watch_offer {game}` on the social
+socket. The gateway checks the seat and table independently of the lobby
+page. Open games against the house and team games qualify. Draft pairings,
+ranked, Tower, Adventure and private challenge presets do not. No current
+challenge declares that showing its starting position is safe. For a
+rematch a spectator can ask with `previous` as well. The gateway answers
+only for a public playing game whose parent is that exact game.
+
+`POST /ws-ticket` takes `{"socket":"friend_watch","game":"<id>","tag":"<player>"}`.
+The gateway derives the viewer from the session. At purchase and again at
+upgrade it checks the ordinary door, a different seated account, both
+sharing settings, visibility, blocks in either direction and the current
+friendship. The single-use ticket binds the game, viewer session and target
+account. A game id or a name supplied by the viewer proves no relationship.
+
+For local accounts the gateway reads the relationship itself. For Central
+accounts the gateway cannot read the contact list. It takes the viewer's
+public tag from Central's signed admission and verifies the seated tag
+against its own admission. A locally reassigned tag proves nothing about
+Central's friends. The gateway sends a one-use
+`watch_ask {request,game,tag}` with the viewer's public tag to the seated
+account's authenticated social sockets. Only that account may answer
+`watch_answer {request,allow}`. Its client checks the shared game, settings
+and visible session, reads accepted contacts afresh from Central and checks
+again before agreeing. Silence, a failed read or a six-second timeout denies
+the visit. Every refusal after the ordinary door has the same words and comes
+after the same six seconds, so a viewer cannot tell a block from a switch or a
+silence. A viewer has one question open to a player at a time. The player's
+client looks at no more than 60 questions a minute, so a gateway cannot try
+every public tag to learn who the player's friends are. This proves the seat's consent to that visitor. A modified seat
+could consent to a stranger at its own public table. It cannot grant access
+to a closed game, speak for another player or change the spectator view.
+
+A seated client that never asked for its own `watch_offer` is older than named
+visits and would never answer. The ticket is then refused with `422`, as by an
+older gateway that does not know it, and the viewer's client takes the
+ordinary `watch` door. The player is told nothing of such a visit.
+
+After admission only the followed account receives `watching {game,tag}`.
+The count and the public stream are unchanged. The gateway looks at the
+permission again every two seconds: when the player turns either switch off or
+becomes invisible, the visit's socket closes and a new ticket is refused. For
+local accounts the end of the friendship closes it too. An end of the
+friendship at Central reaches the gateway only with the next question, at the
+next ticket or reconnect. The ordinary spectator door of a public table is not
+closed by any of this.
 
 ### Watching as an administrator
 

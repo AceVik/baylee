@@ -161,6 +161,38 @@ impl SharedPress {
             // autocomplete.
             SharedPress::PickerNothing => state.lobby.builder_mut().picker_close_sets(),
             SharedPress::CloseRefusal => state.lobby.close_refusal(),
+            SharedPress::ConfirmDestructive
+                if matches!(
+                    state.confirmation,
+                    Some(confirm::Destructive::WatchFriend(_))
+                ) =>
+            {
+                if let Some(confirm::Destructive::WatchFriend(visit)) = state.confirmation.take()
+                    && visit.still_shared(state)
+                {
+                    let url = visit.gateway.clone();
+                    // A directory entry can be selected without adding it
+                    // to the account's saved gateways.
+                    let temporary = !state.gateways.contains(&url);
+                    if temporary {
+                        state.gateways.push(url.clone());
+                    }
+                    super::clicks::switch_gateway(
+                        state,
+                        prefs,
+                        scrolled,
+                        mailbox,
+                        settings,
+                        Some(url),
+                    );
+                    if temporary {
+                        state.gateways.pop();
+                    }
+                    state.friend_visit = Some(*visit);
+                } else {
+                    crate::social::friend_table::ended(state);
+                }
+            }
             // A link's friend invite, said yes to: taken up at Central, the
             // question standing until Central answers.
             SharedPress::ConfirmDestructive

@@ -59,13 +59,15 @@ doing (Central's `central:docs/website/push-socket.md` §"Status"; types in
 - **The table goes with it** (a friend sees which table a
   friend sits at through Central; Central's
   `central:docs/website/push-socket.md` §"Tables").
-  `social::doing::shared_table` names the game the player plays, or the table it
-  waits at, as the lobby lists it: the gateway's origin (`doing::origin_of`:
-  canonical, so a friend can compare it), the game id, the name (invisible
-  characters dropped, at most 64 characters), the seats and how many are taken.
-  It names none for a game against the house AI, a game the listing does not
-  hold (whether it has a password is then not known), a table with a password,
-  or one outside Central's bounds (`presence::Table::valid`). The bridge sends
+  For a waiting table `social::doing::shared_table` reads the listing.
+  For a running game the seated client asks its gateway over the social
+  socket (`central/following.rs`). A reply for the current seat names the
+  game even if a search hid it or a house game began before the listing
+  arrived. It carries the gateway origin, game id, table name (at most
+  64 visible characters), seats and how many are taken. A game on this
+  computer has no spectator socket. A password, a host who closed the
+  table, a private game or a reply outside `presence::Table::valid` leaves
+  only “Playing”. A running game also needs `friend_watch` on. The bridge sends
   it (`central/status.rs`, `shared`) only while the game gateway's `share_table`
   is on, and only once the gateway's snapshot or the player has said that
   setting: before, it is the default, which shares, so nothing is sent (the side
@@ -88,28 +90,34 @@ doing (Central's `central:docs/website/push-socket.md` §"Status"; types in
   place of the friend where it agrees with Central, then the shared table,
   then a place without a name; the shared table gives the place its name,
   seats and taken, and its game (to join or watch) only when its origin is
-  the gateway this client is signed in to. At another gateway the row shows
-  the name and nothing to press; nothing is ever dialled because a friend
-  named a gateway, and the name is drawn as plain text. Both sides spell the
+  the gateway this client is signed in to. For a game elsewhere the client
+  checks the separate origin and id in Central's report. Both sides spell the
   gateway's address as `gateway_list::moved` does before taking its origin,
   so once the live gateway's former address is listed there friends at
   its old and new address meet; an address that list does not know counts
   as another gateway (the safe side).
-- **While a game runs** the lobby's feed rests (the seat has its own socket),
-  so the table a running game names is the listing's row from before the
-  seat was handed over; a game the listing never held (a page or a search
-  that did not show it) is reported as playing without a table.
-- **Join table and Watch game** appear in the friend's drawer menu and on
-  their chat messages (`social/friend_table.rs`). Both require a shared id
-  at this gateway and an online lobby outside a duel. An open menu tracks
+- **Join table and Watch game** appear in the friend's menu, on their
+  player card and in the chat menu. The row can ask `friend_table::Visit::offered`
+  for the same action, words and icon. In chat, type `/watch <name>`.
+  Both actions need an online lobby outside a duel. An open menu tracks
   changes and the press checks the same friend, game and action again.
   A waiting table needs a free human chair (house chairs count as occupied)
   and the player must have no seat. A running game offers Watch. A local
   listing can rule out a locked, finished, full or already held table, a
   reserved rematch chair or a game closed to spectators. A filtered page
   may omit a shared table entirely, so the gateway still decides access.
-  Both use the normal lobby paths (`Intent::Join` → `ChatJoins` without
-  an invite, or `Intent::Watch` → `Lobby::watch_table`).
+  Joining uses `ChatJoins`. Watching asks for a [friend ticket](../protocol/watching.md#spectators-protocol-26).
+- **Watch at another gateway** asks once before switching. The address must
+  come from the account's own list or Central's directory. A friend's report
+  alone never starts a connection. With a chair held, or a client bound to
+  one gateway, there is no switch. After admission the client checks the
+  account, origin and game again. If the game ended, it says so.
+- **At the game** an eye marks the friend and the spectator line names them.
+  Only that friend gets a quiet arrival notice. Leaving restores the previous
+  lobby page and open chat or drawer and returns to the previous gateway if
+  it is still saved. The result stays on screen. “Watch next game” appears
+  when the friend plays again and the gateway confirms the new game belongs
+  to this table. It needs a fresh ticket.
 - **An invite** to a table and one to a booster draft are one
   `social::HeldInvite`, told apart by `Invited`; the notice, the drawer's row
   and the answer are the same. An accepted draft invite goes through

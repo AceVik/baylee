@@ -232,7 +232,7 @@ async fn stored(
 // Migration and settings.
 // ---------------------------------------------------------------------------
 
-/// The migration applies a second time without complaint, and the three
+/// The migration applies a second time without complaint, and the four
 /// account columns default as the protocol says. The settings round-trip.
 #[tokio::test]
 async fn the_migration_reapplies_and_the_settings_default_and_round_trip() {
@@ -253,6 +253,7 @@ async fn the_migration_reapplies_and_the_settings_default_and_round_trip() {
         whispers_from: 1,
         requests_open: true,
         share_table: true,
+        friend_watch: true,
     };
     assert_eq!(
         social::settings_of(&sandbox.db, &[a]).await.unwrap(),
@@ -270,6 +271,7 @@ async fn the_migration_reapplies_and_the_settings_default_and_round_trip() {
         whispers_from: 0,
         requests_open: false,
         share_table: false,
+        friend_watch: false,
     };
     social::put_settings(&sandbox.db, a, changed).await.unwrap();
     assert_eq!(
@@ -705,6 +707,7 @@ async fn requests_are_accepted_dropped_and_refused() {
             whispers_from: 1,
             requests_open: false,
             share_table: true,
+            friend_watch: true,
         },
     )
     .await

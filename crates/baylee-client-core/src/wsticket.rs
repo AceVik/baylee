@@ -45,6 +45,13 @@ pub enum Socket<'a> {
         /// The game.
         game_id: &'a str,
     },
+    /// A named spectator visit, authorized separately from public watching.
+    FriendWatch {
+        /// The game.
+        game_id: &'a str,
+        /// The seated player's public tag.
+        tag: &'a str,
+    },
     /// The chat's socket (`/social/ws`), bought with the session (the
     /// beta.8 social design §8.1). Its path is
     /// [`baylee_protocol::social::social_socket_path`].
@@ -59,6 +66,9 @@ impl Socket<'_> {
             Self::Lobby => serde_json::json!({ "socket": "lobby" }),
             Self::Seat { game_id } => serde_json::json!({ "socket": "seat", "game": game_id }),
             Self::Watch { game_id } => serde_json::json!({ "socket": "watch", "game": game_id }),
+            Self::FriendWatch { game_id, tag } => serde_json::json!({
+                "socket": "friend_watch", "game": game_id, "tag": tag
+            }),
             Self::Social => {
                 serde_json::json!({ "socket": baylee_protocol::social::TICKET_SOCKET })
             }
@@ -77,6 +87,11 @@ pub enum TicketAnswer {
     /// The gateway has no such table
     /// ([`NO_SUCH_GAME`](baylee_protocol::NO_SUCH_GAME)).
     Gone,
+    /// `403`: the gateway answered, and the answer was no.
+    Refused,
+    /// `422`: a gateway, or a friend's client, older than this kind of
+    /// ticket. The ordinary one may still do.
+    Unsupported,
     /// Anything else: another status, an unreadable body, or no answer at
     /// all. Said in words for the log, never with the bearer in them.
     Failed(String),
@@ -100,6 +115,8 @@ impl TicketAnswer {
                 _ => Self::Failed("the gateway's ticket was unreadable".to_string()),
             },
             401 => Self::Unauthorized,
+            403 => Self::Refused,
+            422 => Self::Unsupported,
             404 if serde_json::from_slice::<Refused>(body)
                 .is_ok_and(|said| said.error == baylee_protocol::NO_SUCH_GAME) =>
             {
@@ -172,7 +189,10 @@ impl TicketDial {
                 self.phase = Phase::Over;
                 Step::Unauthorized
             }
-            TicketAnswer::Gone | TicketAnswer::Failed(_) => {
+            TicketAnswer::Gone
+            | TicketAnswer::Refused
+            | TicketAnswer::Unsupported
+            | TicketAnswer::Failed(_) => {
                 self.phase = Phase::Over;
                 Step::GiveUp
             }
@@ -324,6 +344,8 @@ mod tests {
             ticket("abc")
         );
         assert_eq!(TicketAnswer::read(401, b"{}"), TicketAnswer::Unauthorized);
+        assert_eq!(TicketAnswer::read(403, b"{}"), TicketAnswer::Refused);
+        assert_eq!(TicketAnswer::read(422, b"no"), TicketAnswer::Unsupported);
         assert!(matches!(
             TicketAnswer::read(200, b"nope"),
             TicketAnswer::Failed(_)

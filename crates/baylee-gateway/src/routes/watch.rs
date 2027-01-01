@@ -15,7 +15,8 @@ use super::seat_socket::{
 use super::tickets::WatchParams;
 use crate::{
     ErrorBody, Json, LobbyState, Message, Path, Query, RecvError, Shared, State, StatusCode,
-    TICKET_REFUSED, WebSocket, WebSocketUpgrade, err, lobby, seatrate, spend_ticket, v1, wsticket,
+    TICKET_REFUSED, WebSocket, WebSocketUpgrade, err, lobby, seatrate, social::follow,
+    spend_ticket, v1, wsticket,
 };
 
 /// Ordinary tables follow the host's public flag. A private world table
@@ -24,7 +25,9 @@ pub(crate) fn may_watch(
     game: &lobby::LobbyGame,
     pass: Option<crate::world::WatchPass>,
 ) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    if pass.is_some() != game.world.is_some() || (pass.is_none() && !game.allow_spectators) {
+    if pass.is_some() != game.world.is_some()
+        || (pass.is_none() && (!game.allow_spectators || game.password_hash.is_some()))
+    {
         return Err(err(
             StatusCode::FORBIDDEN,
             "this table does not allow spectators",
@@ -32,6 +35,12 @@ pub(crate) fn may_watch(
     }
     if game.state != LobbyState::Playing {
         return Err(err(StatusCode::CONFLICT, "this table is not playing"));
+    }
+    if pass.is_none() && !game.public_in_lobby() {
+        return Err(err(
+            StatusCode::FORBIDDEN,
+            "this table does not allow spectators",
+        ));
     }
     Ok(())
 }
@@ -106,8 +115,13 @@ pub(crate) async fn watch_ws(
     let door = wsticket::Door::Watch {
         game_id: id.clone(),
     };
-    let (session, world) = match spend_ticket(&state, ticket, &door)? {
-        wsticket::Grant::Watch { session, world, .. } => (session, world),
+    let (session, world, friend) = match spend_ticket(&state, ticket, &door)? {
+        wsticket::Grant::Watch {
+            session,
+            world,
+            friend,
+            ..
+        } => (session, world, friend),
         wsticket::Grant::Unseen { session, .. } => {
             return unseen::open(state, id, &params, &session, ws).await;
         }
@@ -137,6 +151,18 @@ pub(crate) async fn watch_ws(
         .ok_or_else(|| err(StatusCode::UNAUTHORIZED, TICKET_REFUSED))?;
     crate::moderation::admit(&watcher)?;
     crate::terms_admit(&watcher)?;
+    let arrival = if let Some((tag, account)) = friend {
+        let (current, viewer) = follow::authorize(&state, &watcher, &id, &tag).await?;
+        if current != account {
+            return Err(err(
+                StatusCode::FORBIDDEN,
+                "this table does not allow spectators",
+            ));
+        }
+        Some((account, viewer))
+    } else {
+        None
+    };
     let live =
         crate::central::watched(&state, &watcher).map_err(|status| err(status, TICKET_REFUSED))?;
     let place = crate::presence::socket_place(&state, &watcher.account_id)?;
@@ -157,7 +183,7 @@ pub(crate) async fn watch_ws(
         .read_buffer_size(PLAYER_READ_BUFFER)
         .on_upgrade(move |socket| async move {
             let _place = place;
-            run_watch_socket(state, id, watcher, revoked, live, socket).await;
+            run_watch_socket(state, id, watcher, revoked, live, socket, arrival).await;
         }))
 }
 
@@ -214,6 +240,7 @@ pub(crate) async fn run_watch_socket(
     revoked: Option<tokio::sync::oneshot::Receiver<()>>,
     live: std::sync::Arc<crate::sessions::Live>,
     mut socket: WebSocket,
+    arrival: Option<(String, String)>,
 ) {
     let revoked = async {
         if let Some(rx) = revoked {
@@ -240,6 +267,8 @@ pub(crate) async fn run_watch_socket(
     if recount(&state, &game_id, true).is_none() {
         return;
     }
+    let withdrawn = follow::visit(&state, &game_id, arrival, watcher.as_deref(), &live);
+    tokio::pin!(withdrawn);
     if let Some(account) = &watcher {
         state.social.watch_start(account, &game_id);
     }
@@ -254,6 +283,7 @@ pub(crate) async fn run_watch_socket(
             biased;
             _ = live.ended() => break,
             () = &mut revoked => break,
+            () = &mut withdrawn => break,
             frame = socket.recv() => match frame {
                 // A spectator answers nothing: whatever it sends is dropped.
                 Some(Ok(_)) if allowance.admit(std::time::Instant::now()) => {}

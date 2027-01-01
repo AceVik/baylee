@@ -376,9 +376,19 @@ impl<'a> Page<'a> {
             let caption = self.marked(commands, kit, Phrase::CreateLoops, Filled::Loops);
             answers.push(loops(commands, kit, draft, &caption));
             if online {
-                let watched = draft.watchable(state.lobby.field(Field::RoomPassword));
                 let caption = self.marked(commands, kit, Phrase::WatchCaption, Filled::Spectators);
-                let watch = spectator_toggle(commands, kit, watched);
+                let password = state.lobby.field(Field::RoomPassword);
+                let watch = if password.is_empty() {
+                    spectator_toggle(commands, kit, draft.watchable(password))
+                } else {
+                    controls::label(
+                        commands,
+                        kit,
+                        Phrase::TableWatchOff.text(kit.lang()),
+                        kit.m.small,
+                        tokens::MUTED,
+                    )
+                };
                 answers.push(form::row_with(commands, kit, &caption, &[watch]));
             }
             answers.push(table_rules(commands, kit, state, draft));
