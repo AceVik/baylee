@@ -154,10 +154,19 @@ impl Stub {
 
     pub fn game_bearer(&self, port: u16, account: u8, id: Uuid) -> String {
         let body = self.game_login(port, account, id);
-        assert_eq!(
-            super::common::http(port, "POST", "/auth/central/login", None, &body).0,
-            401
-        );
+        // A gateway that has only just started answers 503 until it holds
+        // Central's keys, and under load that takes a moment.
+        let refused = (0..100)
+            .map(|_| {
+                let (status, _) =
+                    super::common::http(port, "POST", "/auth/central/login", None, &body);
+                if status == 503 {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                status
+            })
+            .find(|status| *status != 503);
+        assert_eq!(refused, Some(401));
         let (status, response) =
             super::common::http(port, "POST", "/auth/ranked/login", None, &body);
         assert_eq!(status, 200, "ranked login");
