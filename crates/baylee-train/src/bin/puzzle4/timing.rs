@@ -24,6 +24,7 @@ use sha2::{Digest as _, Sha256};
 use super::{Puzzle, SEAT, TEAMS, advent, authored};
 
 mod mana_binding;
+mod opening;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -47,8 +48,16 @@ fn witness(
     path: &Path,
     winner: PlayerId,
     mode: Mode,
+    pin: Option<&str>,
 ) -> Result<Vec<PlayerAction>> {
-    let actions: Vec<PlayerAction> = serde_json::from_slice(&std::fs::read(path)?)?;
+    let bytes = std::fs::read(path)?;
+    if let Some(expected) = pin {
+        ensure!(
+            hex(&Sha256::digest(&bytes)) == expected,
+            "opening witness changed"
+        );
+    }
+    let actions: Vec<PlayerAction> = serde_json::from_slice(&bytes)?;
     ensure!(
         (1..=advent::MAX_SOLUTION_ACTIONS).contains(&actions.len()),
         "invalid witness length"
@@ -251,12 +260,39 @@ struct Contrast<'a> {
     verify_mana: bool,
 }
 
+fn observe_prefix(
+    net: &mut NetPlayer4,
+    session: &mut baylee_gamehost::Session,
+    prefix: &[PlayerAction],
+) -> Result<()> {
+    // Match blind play's observation cadence, including the house actions.
+    // Only the shared history is visible. The decision graph reads the
+    // recurrent state, which advances solely through observe().
+    let mut previous = prefix.iter();
+    let mut observations = 0;
+    loop {
+        ensure!(observations < 4096, "unreached decision");
+        net.observe(&session.observe_view_with_context(SEAT))?;
+        observations += 1;
+        if session.needs_pump() {
+            session.pump_at_most(1);
+        } else if let Some(action) = previous.next() {
+            session
+                .act_slice(SEAT, action.clone(), 0)
+                .map_err(anyhow::Error::msg)?;
+        } else {
+            return Ok(());
+        }
+    }
+}
+
 fn capture(
     model: &Arc<BatchedNet4>,
     puzzle: &Puzzle,
     file: &Path,
     comparison: &Contrast<'_>,
     mode: Mode,
+    opening: Option<&opening::Binding>,
 ) -> Result<Capture> {
     let good = comparison.preferred;
     let bad = comparison
@@ -272,27 +308,15 @@ fn capture(
         .with_temperature(0.0);
     net.set_strict_raw();
     net.init_own_seat(SEAT, &[], &TEAMS)?;
-    // Match blind play's observation cadence, including the house actions.
-    // Only the shared history is visible. The decision graph reads the
-    // recurrent state, which advances solely through observe().
-    let mut previous = comparison.prefix.iter();
-    let mut observations = 0;
-    loop {
-        ensure!(observations < 4096, "unreached decision");
-        net.observe(&session.observe_view_with_context(SEAT))?;
-        observations += 1;
-        if session.needs_pump() {
-            session.pump_at_most(1);
-        } else if let Some(action) = previous.next() {
-            session
-                .act_slice(SEAT, action.clone(), 0)
-                .map_err(anyhow::Error::msg)?;
-        } else {
-            break;
-        }
-    }
+    observe_prefix(&mut net, &mut session, comparison.prefix)?;
     let (pending, view) = session.view_for_with_context(SEAT).context("no question")?;
+    if let Some(binding) = opening {
+        binding.check_view(&view, &pending)?;
+    }
     let (_, menu) = net.policy_encoding(&view, &pending, &TEAMS);
+    if opening.is_some() {
+        opening::check_menu(&menu, good, bad)?;
+    }
     let kind = format!("{:?}", menu.pending_kind);
     let skip =
         |reason: &str| Capture::Skipped(json!({"kind":kind,"reason":reason,"head":menu.head}));
@@ -354,6 +378,9 @@ fn capture(
     );
     row["baseline"] = json!(baseline);
     row["tensors"] = inputs(file, menu.candidates.len())?;
+    if let Some(binding) = opening {
+        binding.check_capture(&row["tensors"])?;
+    }
     // The policy has already finished. Only now follow the rejected actions
     // from the exact state that supplied the shortlist and recurrent inputs.
     let expiry = if comparison.verify_mana && check_tap {
@@ -368,6 +395,7 @@ struct Start {
     pair: Pair,
     digest: String,
     puzzle: Puzzle,
+    opening: Option<opening::Binding>,
 }
 
 pub(super) struct Prepared<'a> {
@@ -377,9 +405,19 @@ pub(super) struct Prepared<'a> {
 
 // Reject invalid starts anywhere in the manifest before loading the model.
 // Retain the exact presets we checked. No continuation is opened here.
-pub(super) fn prepare(input: &Path) -> Result<Prepared<'_>> {
+pub(super) fn prepare<'a>(input: &'a Path, pins: Option<&Path>) -> Result<Prepared<'a>> {
     let base = input.parent().context("no manifest directory")?;
     let pairs: Vec<Pair> = serde_json::from_slice(&std::fs::read(input)?)?;
+    let mut bindings = if let Some(path) = pins {
+        let rows: Vec<opening::Binding> = serde_json::from_slice(&std::fs::read(path)?)?;
+        ensure!(
+            !rows.is_empty() && rows.len() == pairs.len(),
+            "one binding per opening required"
+        );
+        Some(rows.into_iter())
+    } else {
+        None
+    };
     let mut seen = BTreeSet::new();
     let mut starts = Vec::with_capacity(pairs.len());
     for pair in pairs {
@@ -388,8 +426,21 @@ pub(super) fn prepare(input: &Path) -> Result<Prepared<'_>> {
             "unknown split"
         );
         let file = base.join(&pair.position);
-        let digest = sha256(&file)?;
-        let (name, preset) = authored::read(&file)?;
+        let opening = bindings
+            .as_mut()
+            .map(|rows| rows.next().context("missing opening binding"))
+            .transpose()?;
+        let (name, preset, digest) = if let Some(binding) = &opening {
+            ensure!(
+                pair.additional_losses.is_empty(),
+                "unbound additional losses"
+            );
+            binding.read(&file, &pair.split)?
+        } else {
+            let digest = sha256(&file)?;
+            let (name, preset) = authored::read(&file)?;
+            (name, preset, digest)
+        };
         ensure!(digest == sha256(&file)?, "input changed");
         // A new name or different whitespace does not make a new task.
         ensure!(
@@ -405,6 +456,7 @@ pub(super) fn prepare(input: &Path) -> Result<Prepared<'_>> {
             pair,
             digest,
             puzzle,
+            opening,
         });
     }
     Ok(Prepared { base, starts })
@@ -430,15 +482,30 @@ pub(super) fn export(
         pair,
         digest,
         puzzle,
+        opening,
     } in starts
     {
         let file = base.join(pair.position);
-        let good = witness(&puzzle, &base.join(pair.win), SEAT, mode)?;
+        let pin = opening.as_ref();
+        let good = witness(
+            &puzzle,
+            &base.join(pair.win),
+            SEAT,
+            mode,
+            pin.map(|b| b.win_sha256.as_str()),
+        )?;
         let mut windows = BTreeSet::new();
         let mut expiry = BTreeMap::new();
         for loss in std::iter::once(pair.loss).chain(pair.additional_losses) {
-            let bad = witness(&puzzle, &base.join(&loss), PlayerId::new(1), mode)?;
+            let bad = witness(
+                &puzzle,
+                &base.join(&loss),
+                PlayerId::new(1),
+                mode,
+                pin.map(|b| b.loss_sha256.as_str()),
+            )?;
             let at = divergence(&good, &bad, mode).with_context(|| loss.display().to_string())?;
+            ensure!(pin.is_none() || at == 0, "late divergence in bound opening");
             ensure!(
                 windows.insert(at),
                 "repeated decision in {}",
@@ -451,10 +518,11 @@ pub(super) fn export(
                 rejected_line: &bad[at..],
                 verify_mana: verify_mana && pair.split == "fit",
             };
-            let result = capture(model, &puzzle, &raw, &comparison, mode)
+            let result = capture(model, &puzzle, &raw, &comparison, mode, pin)
                 .with_context(|| format!("{} at action {at}", file.display()))?;
             let mut row = match result {
                 Capture::Skipped(mut info) => {
+                    ensure!(pin.is_none(), "bound opening is no longer representable");
                     info["split"] = json!(pair.split);
                     info["position_sha256"] = json!(digest);
                     info["prefix_len"] = json!(at);

@@ -82,6 +82,10 @@ impl Position {
     }
 
     fn preset(&self) -> Result<GamePreset> {
+        self.preset_at(ScenarioStartStep::FirstMain)
+    }
+
+    fn preset_at(&self, start: ScenarioStartStep) -> Result<GamePreset> {
         ensure!(
             !self.name.trim().is_empty() && !self.name.contains(char::is_control),
             "expected a nonempty single-line name"
@@ -112,7 +116,7 @@ impl Position {
             scenario: Some(ScenarioSetup {
                 ordered_libraries: true,
                 skip_mulligans: true,
-                start_step: Some(ScenarioStartStep::FirstMain),
+                start_step: Some(start),
                 max_turns: Some(self.max_turns),
                 ..ScenarioSetup::default()
             }),
@@ -120,9 +124,40 @@ impl Position {
         };
         preset
             .validate()
-            .context("checking FirstMain setup (max_turns must be in 1..=100)")?;
+            .with_context(|| format!("checking {start:?} setup (max_turns must be in 1..=100)"))?;
         Ok(preset)
     }
+}
+
+// Keep the legacy reader strict. Only a pinned opening can use this wire format.
+// Deserialize the original bytes directly so duplicate keys are never collapsed.
+pub(super) fn opening(bytes: &[u8], start: ScenarioStartStep) -> Result<(String, GamePreset)> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Opening {
+        name: String,
+        life: [i32; 2],
+        hand: Vec<String>,
+        board: [Vec<String>; 2],
+        library: [String; 2],
+        max_turns: u32,
+        start_step: String,
+    }
+    let input: Opening = serde_json::from_slice(bytes)?;
+    ensure!(
+        serde_json::to_value(start)? == input.start_step,
+        "opening phase differs from binding"
+    );
+    let position = Position {
+        name: input.name,
+        life: input.life,
+        hand: input.hand,
+        board: input.board,
+        library: input.library,
+        max_turns: input.max_turns,
+    };
+    let preset = position.preset_at(start)?;
+    Ok((position.name, preset))
 }
 
 #[cfg(test)]

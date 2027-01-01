@@ -1662,8 +1662,8 @@ The manifest is a JSON array. Each entry has a `split` (`fit` or `dev`)
 and three paths relative to the manifest. `position` names the authored
 position, `win` and `loss` name arrays of solver actions. An optional
 `additional_losses` array names further losing lines from that position.
-Both pair modes parse all starting positions with the same first-main
-reader as `--authored` and check for duplicate presets before loading the
+By default both pair modes parse all starting positions with the same
+first-main reader as `--authored` and check for duplicate presets before loading the
 model, creating the output directory or opening any continuation. They
 retain those presets in memory for replay in manifest order. Streaming
 `--authored` still reads one path at a time.
@@ -1695,6 +1695,29 @@ the export. The `sol_choice_v1` rows identify the preferred and rejected
 candidate and the decision kind. The contrast is evidence from two played
 lines. It does not prove that the rejected move loses with every continuation.
 Keep whole puzzles in one split across trials, including additional losses.
+
+For separately admitted, phase-bound two-action openings only, pass
+`--opening-bindings PINS.json` alongside `--choice-pairs`. Pin both files
+in the trusted run manifest. The pins are a JSON array in the same order
+as the pairs. Each item must contain exactly these fields.
+
+| Fields | Source |
+| --- | --- |
+| `split`, `start_step` | Assigned role (`fit` or `dev`) and scheduled start (`first_main` or `combat_begin`) |
+| `position_sha256`, `win_sha256`, `loss_sha256` | Original file digests from the accepted replay |
+| `preset_sha256` | Serialized game preset shared by the opening and replay |
+| `view_sha256`, `pending_sha256` | Initial observation and question digests from the matched opening proof |
+
+Preserve all three replay files byte for byte, including the mandatory
+`start_step` field in the position. Each pair has one losing line. The
+exporter checks the role, position and reconstructed preset before loading
+the model, and checks each continuation before using it. It requires the
+first action to differ, a choice between passing and one other action at
+the scheduled priority window, matching observation digests and the
+corresponding step in the captured K3 inputs. A skipped decision fails
+the bound export. The normal `sol_choice_v1` output and mana binding stay
+unchanged. Pins check consistency only. Admission, split independence and
+the checks on unrestricted play remain separate requirements.
 Report the number of skipped comparisons alongside the full blind results,
 which include puzzles without a training label.
 

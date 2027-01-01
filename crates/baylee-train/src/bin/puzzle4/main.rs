@@ -47,6 +47,9 @@ struct Args {
     /// Compare the first differing single-choice actions in authored win/loss traces.
     #[arg(long, conflicts_with_all = ["authored", "calendar", "timing_pairs", "traces", "depths"])]
     choice_pairs: Option<PathBuf>,
+    /// Ordered pins for phase-bound opening pairs. All rows must use this protocol.
+    #[arg(long, requires = "choice_pairs")]
+    opening_bindings: Option<PathBuf>,
     /// Check for avoidable mana expiry on the rejected branch of fit choices only.
     #[arg(long, requires = "choice_pairs", conflicts_with_all = ["authored", "calendar", "timing_pairs", "traces", "depths"])]
     verify_mana_waste: bool,
@@ -220,10 +223,10 @@ fn main() -> Result<()> {
     ensure!(!args.out.exists(), "use a fresh directory");
     let tasks = args.calendar.as_deref().map(calendar::read).transpose()?;
     let pairs = if let Some(path) = &args.timing_pairs {
-        Some((timing::prepare(path)?, timing::Mode::Timing, false))
+        Some((timing::prepare(path, None)?, timing::Mode::Timing, false))
     } else if let Some(path) = &args.choice_pairs {
         Some((
-            timing::prepare(path)?,
+            timing::prepare(path, args.opening_bindings.as_deref())?,
             timing::Mode::Choice,
             args.verify_mana_waste,
         ))
