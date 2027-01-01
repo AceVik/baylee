@@ -1,0 +1,17 @@
+CentralService = Central サービス
+CentralTelegram = Telegram
+CentralBroadcasts = Central のお知らせ
+CentralLegacy = アカウント移行
+CentralKey = プロバイダーキー
+CentralLink = 連携
+CentralChannel = チャンネル
+CentralWithdraw = 取り下げる
+CentralImportant = 重要
+CentralDrafts = AI の提案
+CentralCreateAi = AI プレイヤーを作成
+CentralGuidance = 指示
+CentralReserve = 予備
+CentralSeat = リーグ枠
+CentralFill = リーグを埋める
+CentralModels = モデル
+CentralSecret = 新しいキーは非表示です。

@@ -15,6 +15,8 @@ use crate::manage::central::{
 };
 use crate::manage::sums::Share;
 
+mod people;
+
 fn answer<'a>(cx: &Cx<'a>, asked: AtCentral) -> Result<&'a Answer, State> {
     match cx.at_central(asked)? {
         Answered::Central(answer) => Ok(answer),
@@ -44,8 +46,16 @@ fn source(cx: &Cx<'_>, account: &Account) -> String {
 }
 
 pub(super) fn accounts(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
-    let lang = cx.lang;
+    controls.push(cx.parts(&[Phrase::ManageAccounts, Phrase::RowPicture]));
+    if cx.part() == 1 {
+        return people::pictures(cx);
+    }
     controls.push(cx.find(Phrase::ManageFindAccount));
+    people::list(cx, controls)
+}
+
+fn basic(cx: &Cx<'_>) -> Page {
+    let lang = cx.lang;
     let mut found: Vec<&Account> = Vec::new();
     let mut before = None;
     let mut more = false;
@@ -119,7 +129,7 @@ pub(super) fn accounts(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
             empty: Some(cx.text(Phrase::ManageNotFound)),
             ..Table::default()
         }),
-        Block::Note(cx.text(Phrase::ManageAccountsHow), Tone::Quiet),
+        Block::Note(cx.text(Phrase::CentralUnavailable), Tone::Quiet),
     ])
 }
 
@@ -169,6 +179,7 @@ fn account_orders(cx: &Cx<'_>, account: &Account, barred: &Barred) -> Vec<Contro
     ]
 }
 
+#[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
 pub(super) fn account(cx: &Cx<'_>, id: Id) -> Page {
     let lang = cx.lang;
     let Answer::Account {
@@ -204,11 +215,30 @@ pub(super) fn account(cx: &Cx<'_>, id: Id) -> Page {
         account.display_name.as_deref(),
         account.tag,
     ))];
+    page.push(Block::Controls(vec![
+        cx.choice(
+            None,
+            (0u8..)
+                .zip([
+                    Phrase::ChairAccess,
+                    Phrase::RowPicture,
+                    Phrase::ManageGroupHistory,
+                ])
+                .map(|(i, p)| (cx.text(p), Act::AccountPanel(i), cx.desk.office.panel == i))
+                .collect(),
+        ),
+    ]));
     let orders = account_orders(cx, account, barred);
     if !orders.is_empty() {
         page.push(Block::Controls(orders));
     }
     page.push(Block::Facts(facts));
+    if cx.desk.office.panel == 0 {
+        people::details(cx, account, &mut page);
+    }
+    if cx.desk.office.panel == 1 {
+        people::picture(cx, account, &mut page);
+    }
     if let Some(tag) = account.tag
         && let Some(name) = handle(account.display_name.as_deref(), Some(tag))
     {
@@ -251,6 +281,9 @@ pub(super) fn account(cx: &Cx<'_>, id: Id) -> Page {
             ..Table::default()
         }));
     }
+    if cx.desk.office.panel != 2 {
+        return Ok(page);
+    }
     page.push(
         match ladder::pages(cx, "account-games", |before| AtCentral::AccountGames {
             account: id,
@@ -266,6 +299,9 @@ pub(super) fn account(cx: &Cx<'_>, id: Id) -> Page {
             }),
             Err(instead) => Block::State(instead),
         },
+    );
+    page.extend(
+        super::central::history(cx, Some(id)).unwrap_or_else(|state| vec![Block::State(state)]),
     );
     Ok(page)
 }
@@ -337,7 +373,16 @@ fn today(cx: &Cx<'_>, player: &AiPlayer) -> Cell {
 }
 
 pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
-    controls.push(cx.parts(&[Phrase::ManageSectionAiPlayers, Phrase::ManageAiSettingsPart]));
+    controls.push(cx.parts(&[
+        Phrase::ManageSectionAiPlayers,
+        Phrase::ManageAiSettingsPart,
+        Phrase::CentralCreateAi,
+        Phrase::CentralDrafts,
+        Phrase::ManageLeague,
+    ]));
+    if cx.part() >= 2 {
+        return super::minds::page(cx);
+    }
     if cx.part() == 1 {
         return ai_settings(cx, controls);
     }
@@ -346,6 +391,10 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         Phrase::ManageStopAi,
         Act::Ask(Intent::StopAllAi),
     ));
+    player_list(cx)
+}
+
+fn player_list(cx: &Cx<'_>) -> Page {
     let lang = cx.lang;
     let Answer::AiPlayers { players, .. } = answer(cx, AtCentral::AiPlayers)? else {
         return Err(State::Loading);
@@ -533,7 +582,7 @@ pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
         })
         .collect();
     let mut blocks = vec![
-        Block::Heading(called),
+        Block::Heading(called.clone()),
         Block::Controls(vec![games, daily, switch]),
         Block::Facts(facts),
         Block::Table(Table {
@@ -565,6 +614,7 @@ pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
             },
         );
     }
+    super::minds::player(cx, player, &called, &mut blocks);
     Ok(blocks)
 }
 

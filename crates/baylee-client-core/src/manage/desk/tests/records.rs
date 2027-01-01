@@ -240,7 +240,7 @@ fn only_the_exact_warning_can_be_set_apart() {
         parts,
         [
             ("literal", WARNING),
-            ("prose", BODY),
+            ("literal", BODY),
             ("source", "example.rs:40"),
             ("prose", "**repeated**"),
         ]

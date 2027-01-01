@@ -1,0 +1,10 @@
+CentralBeats = 心跳 · 24 小时
+CentralVerify = 允许排位赛
+CentralRevoke = 撤销令牌
+CentralIssue = 创建令牌
+CentralRunner = AI 运行程序访问权限
+CentralReportAccess = 报告访问权限
+CentralDays = 有效期（天）
+CentralScopes = 权限
+CentralOpen = 开放注册
+CentralClose = 关闭注册

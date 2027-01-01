@@ -8,7 +8,10 @@ use super::{
 };
 use crate::manage::central::{Answer, Id, Report, ReportState, written};
 
+mod inbox;
 mod model;
+mod query;
+pub(super) use inbox::attachment;
 pub(in crate::manage::desk) use model::request_previews;
 
 const STATES: [ReportState; 6] = [
@@ -53,6 +56,9 @@ fn priority(cx: &Cx<'_>, priority: Option<&str>) -> Cell {
 }
 
 pub(super) fn reports(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
+    if let Some(page) = inbox::list(cx, controls) {
+        return page;
+    }
     let lang = cx.lang;
     let chosen = cx.desk.filters.reports;
     let mut states = vec![(
@@ -149,15 +155,22 @@ pub(super) fn reports(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     })])
 }
 
-#[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
 pub(super) fn report(cx: &Cx<'_>, id: Id) -> Page {
-    let lang = cx.lang;
+    if let Some(page) = inbox::detail(cx, id) {
+        return page;
+    }
     let Answered::Central(answer) = cx.at_central(AtCentral::Report(id))? else {
         return Err(State::Loading);
     };
     let Answer::Report { report: page } = &**answer else {
         return Err(State::Loading);
     };
+    Ok(body(cx, id, page))
+}
+
+#[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
+fn body(cx: &Cx<'_>, id: Id, page: &crate::manage::central::ReportPage) -> Vec<Block> {
+    let lang = cx.lang;
     let report = &page.report;
     let states = STATES
         .into_iter()
@@ -232,8 +245,8 @@ pub(super) fn report(cx: &Cx<'_>, id: Id) -> Page {
     } else {
         &page.text
     };
-    blocks.push(Block::Heading(cx.text(Phrase::ManageReportAuthor)));
-    blocks.push(Block::Prose {
+    blocks.push(Block::Words {
+        label: cx.text(Phrase::ManageReportAuthor),
         text: text.to_owned(),
     });
     blocks.push(Block::Facts(facts));
@@ -272,5 +285,5 @@ pub(super) fn report(cx: &Cx<'_>, id: Id) -> Page {
             text: note.text.clone(),
         });
     }
-    Ok(blocks)
+    blocks
 }

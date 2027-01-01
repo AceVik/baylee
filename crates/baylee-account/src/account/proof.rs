@@ -132,6 +132,15 @@ impl Account {
         })
     }
 
+    /// Keep a one-time reply on the local administrator's thread. Only an
+    /// explicit request for proof starts another permit.
+    ///
+    /// # Errors
+    /// A refusal, cancelled proof or transport failure ends the attempt.
+    pub fn change_with_reply(&mut self, change: &client::Change) -> Result<client::Json, Error> {
+        self.with_proof(|session, http| session.administer_with_reply(http, change.clone()))
+    }
+
     pub(crate) fn admin_token(&mut self, gateway: &str) -> Result<SignedToken, Error> {
         self.gateway_at(gateway)?;
         self.with_proof(|session, http| {

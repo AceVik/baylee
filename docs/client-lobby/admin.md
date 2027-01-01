@@ -34,9 +34,10 @@ the gateway, only where that was refused.
   and how complete the sets are), cards in play, statistics, balance, play
   times, connections, AI, notices, server, services and updates, database and
   backups, log and errors, limits and switches, audit log.
-  **Central's**: overview, ladder,
-  matches, accounts, AI players, bug reports, Daily, Weekly and Tower, chat,
-  gateways, history.
+  **Central's** sections start with [Today](#today-at-central) and include
+  statistics, the ladder, matches, seasons, accounts, registrations, AI players,
+  bug reports, Daily, Weekly and Tower, chat, gateways, service, announcements,
+  account transfers and history.
 - **Six groups lie over the sections**, the same six places for a gateway and for
   Central (`section::Group`): today, play, people, cards (Central: AI players),
   the server (Central: network) and history. The list draws three small headings of
@@ -133,10 +134,7 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   excludes it from ranked matches for 1 day to a year with a reason its player
   reads, and lets it in again; an AI player's page sets its games a day; the list
   of gateways takes ranked matches away from one and says beforehand how many run
-  there and how many of them end without a rating. Its *Seasons* (`pages/seasons.rs`)
-  are read only: the ladder's seasons, the calendar of the tasks and the Tower, and
-  until when there is a Daily and a Weekly without a gap, amber under seven days and
-  red without one for today. A Central from before them does not say whether an
+  there and how many of them end without a rating. A Central from before them does not say whether an
   account is excluded, nor how many games it would allow: the buttons stay and say
   that this Baylee Central cannot do it yet, and the seasons leave the list.
 - **The audit log of a gateway** (`pages/audit.rs`) lists what was ordered there,
@@ -149,9 +147,6 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   that changes which programs run there, a limit or a switch, or that ends games,
   Central may want the password first: the question then says so and stays. So it
   may for signing out or keeping out of ranked another administrator.
-- **Not from the client**: giving or taking an administrator's right, resetting
-  a sign-in, tokens and keys, deleting for good, registration, tags. Central's
-  website does these.
 - **States**: loading, empty, refused and old are drawn. Without a new answer
   the page keeps what it had and says what went wrong and how old that is: the
   gateway did not answer, it could not count, or it still counts and the page
@@ -159,9 +154,104 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   a refused session (`401`) is a right that ended: then everything read under
   it is gone from the page.
 
+## Today at Central
+
+Today opens first for an administrator of Central alone. Open the unread inbox,
+check pending and silent gateways, see how long the Daily and Weekly tasks
+will last or check failed mail deliveries. Each line opens its page even if
+another reading is unavailable. Retry asks for missing readings again.
+
+## People at Central
+
+Search by name or tag. Open the filters to sort the whole list and narrow it
+by country, language, source, registration method, activity, role or Ranked
+restriction. An older Central still offers the name search.
+
+Open an account for its own answers, sessions, devices, accepted terms and
+gateways. History shows Ranked games and audit entries. The picture panel
+shows reports and lets you decide a case. An AI account links to its settings.
+
+Review a new name, tag, or suspension before you confirm it. A suspension
+without an end lasts until lifted. Changing administrator rights or erasing an
+account requires typing the sign-in name. Copy a reset code before leaving.
+The client shows it once. A bug report cannot capture this screen.
+
+## Registrations
+
+Choose a period to see how many people registered on the website, signed
+in, played Ranked and came back. The lines follow each week's new accounts
+one, seven and thirty days later. Shares use all observed registrations.
+Central hides small counts and their shares. Countries also lists the
+monthly totals for registrations and sign-ins.
+
+## Seasons and tasks
+
+The calendar shows Daily, Weekly and Tower dates. Less than a week in hand
+is amber. A gap today is red. Open a published Daily or Weekly task to
+withdraw it. Type its identifier to confirm.
+
+End the running season by typing its identifier. When no season is running or
+scheduled, enter a name to begin one immediately. Both questions warn that
+Ranked stays closed between seasons.
+
+## Ladder and results
+
+The ladder compares ratings and games over the chosen period. Ranked results
+link to individual games. Central controls whether it names the players.
+
+## AI players
+
+The list links to a player's limits, ratings, guidance, decks and history.
+Use Create to inspect the available profiles and templates. The league tab
+sets the models, limits and seats. Deck lists and league plans use Central's
+JSON fields. An assistant proposal starts no change. Review each one separately.
+
+## Central service
+
+This page shows registrations, database use, mail delivery, connected clients
+and recent events. Open or close registration here. Other service values are
+readings from Central.
+
+## Assistant
+
+Select one setting to change it. When replacing the key, check the address
+of the provider first. The review hides the key.
+
+## Telegram
+
+Link a chat or a channel, select its language and notification switches, or
+unlink it. Copy a new linking code before leaving the page.
+
+## Central announcements
+
+Give the start and end in UTC, language codes separated by commas, importance
+and the message. Open a row to read it in full or withdraw it.
+
+## Account transfers
+
+The remaining accounts show import progress, lockouts, failures, password
+requirements and snapshot sizes. Central keeps the snapshots.
+
+## Gateways
+
+Open a gateway to see its registration, owner, tokens and last day of
+heartbeats. The list also shows approval and how many ranked games depend
+on the gateway. The other tabs issue or revoke report and AI runner tokens.
+Copy a new token before leaving its page. Only its description can be read again.
+Copy sends it directly to the system clipboard. Closing the page clears the
+client's copy. The system clipboard keeps what you copied.
+
+## Bug reports
+
+Filter the inbox by a count, search the text or reopen a saved search.
+Select several rows to change them together. Up and Down move between reports.
+Enter opens one, J and K move through the search, S selects the state control
+and N starts a note. Purging from the trash needs the report identifier.
+The statistics include groups of crashes and the list of administrators.
+
 ## Reading a report or a log line
 
-The report author's words, notes and the text of an opened announcement
+The report author's own words stay literal. Notes and the text of an opened announcement
 can have headings, emphasis, lists, quotes, tables and code. The name of
 the author or their role and the warning on a model's report stand
 outside those words. A card in the lobby still shows the announcement as
@@ -199,7 +289,8 @@ active account's collection. Both borrow the texture already checked by
 the client. Neither a name in a report nor a URL can request an image.
 
 `Block::Picture` can also take a file already in hand, such as a report
-attachment. The current report answer carries no such files. The account
+attachment. Opening an attachment asks Central for successive chunks. A worker
+unpacks the file in memory and separates an embedded screenshot. The account
 photo reader checks PNG, JPEG or WebP on a worker thread. It accepts up
 to 25 MiB, 16 to 16,384 pixels per side, 64 million pixels and at most
 256 MB of decoded samples. The decoder has a 384 MB allocation budget.
@@ -230,8 +321,11 @@ window its words are the largest step, because the canvas is drawn smaller.
 
 `/seed {"manage":40,"manage_tab":"statistics"}` stands the page over made-up
 answers (`lobby/manage/seed.rs`): the section's key, and after it `part1` to
-`part3`, `open`, `found`, `ask`, `loading`, `refused`, `old`, `older`, `gateway`,
-`unwatched` or `ended`. For the readers, set `manage_tab` to `log code`,
+`part4`, `open`, `found`, `ask`, `loading`, `refused`, `old`, `older`, `gateway`,
+`unwatched` or `ended`. Try `today`, `accounts open portrait`, `accounts open history`,
+`seasons ask` to end a season, `seasons gap ask` to begin one or `seasons ask2`
+to withdraw a task. Use `gateways part1 receipt` or `gateways part2 receipt`
+for a made-up one-time reply. For the readers, set `manage_tab` to `log code`,
 `log long-code` (20,000 lines), `reports prose`, `reports picture` or
 `reports broken-picture`. The layout tests draw every section, part, detail
 and question of it in five sizes and hold them against overlaps and cut words.

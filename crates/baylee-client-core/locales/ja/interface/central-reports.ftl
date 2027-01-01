@@ -1,0 +1,15 @@
+CentralTrash = ゴミ箱
+CentralTrashIt = ゴミ箱に移動
+CentralPurge = 完全に削除
+CentralRestore = 復元
+CentralSeen = 既読にする
+CentralUnread = 未読
+CentralMarkUnread = 未読にする
+CentralViews = 保存した検索
+CentralSave = 検索を保存
+CentralAssignee = 担当者
+CentralSelect = 選択
+CentralBulk = 選択した報告
+CentralCrashes = クラッシュ別
+CentralToken = アクセストークン
+CentralKeys = ↑ ↓ 選択 · Enter 開く · J K 次 / 前 · S 状態 · N メモ

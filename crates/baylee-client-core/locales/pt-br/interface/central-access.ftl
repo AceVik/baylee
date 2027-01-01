@@ -1,0 +1,10 @@
+CentralBeats = Sinais · 24 h
+CentralVerify = Autorizar ranqueadas
+CentralRevoke = Revogar token
+CentralIssue = Criar token
+CentralRunner = Acesso para programas de IA
+CentralReportAccess = Acesso aos relatórios
+CentralDays = Validade (dias)
+CentralScopes = Permissões
+CentralOpen = Abrir inscrições
+CentralClose = Fechar inscrições

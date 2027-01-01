@@ -1,0 +1,15 @@
+CentralTrash = 휴지통
+CentralTrashIt = 휴지통으로 이동
+CentralPurge = 영구 삭제
+CentralRestore = 복원
+CentralSeen = 읽음으로 표시
+CentralUnread = 읽지 않음
+CentralMarkUnread = 읽지 않음으로 표시
+CentralViews = 저장된 검색
+CentralSave = 검색 저장
+CentralAssignee = 담당자
+CentralSelect = 선택
+CentralBulk = 선택한 보고서
+CentralCrashes = 충돌 그룹
+CentralToken = 액세스 토큰
+CentralKeys = ↑ ↓ 선택 · Enter 열기 · J K 다음 / 이전 · S 상태 · N 메모

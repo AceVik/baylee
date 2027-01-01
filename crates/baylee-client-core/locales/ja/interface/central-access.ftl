@@ -1,0 +1,10 @@
+CentralBeats = 稼働信号 · 24 時間
+CentralVerify = ランク戦を許可
+CentralRevoke = トークンを無効化
+CentralIssue = トークンを作成
+CentralRunner = AI 実行用アクセス
+CentralReportAccess = 報告へのアクセス
+CentralDays = 有効日数
+CentralScopes = 権限
+CentralOpen = 登録を開始
+CentralClose = 登録を停止

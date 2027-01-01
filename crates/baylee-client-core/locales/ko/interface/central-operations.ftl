@@ -1,0 +1,17 @@
+CentralService = Central 서비스
+CentralTelegram = Telegram
+CentralBroadcasts = Central 공지
+CentralLegacy = 계정 이전
+CentralKey = 공급자 키
+CentralLink = 연결
+CentralChannel = 채널
+CentralWithdraw = 철회
+CentralImportant = 중요
+CentralDrafts = AI 제안
+CentralCreateAi = AI 플레이어 생성
+CentralGuidance = 지침
+CentralReserve = 예비
+CentralSeat = 리그 자리
+CentralFill = 리그 채우기
+CentralModels = 모델
+CentralSecret = 새 키는 숨겨집니다.

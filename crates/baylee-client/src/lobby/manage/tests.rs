@@ -2,6 +2,7 @@
 //! what it asks before something is done, and that a new answer draws again
 //! only what changed.
 
+mod input;
 mod layout;
 mod rich;
 
@@ -65,8 +66,8 @@ fn app() -> App {
     app.init_resource::<Page>().add_systems(
         Update,
         (
-            act,
-            typed,
+            act.before(FocusSystems),
+            typed.after(FocusSystems),
             hear,
             ask,
             draw::draw,
@@ -89,6 +90,32 @@ fn stood(app: &mut App, spec: &str) {
 
 fn page(app: &App) -> &Page {
     app.world().resource::<Page>()
+}
+
+#[test]
+fn closing_removes_report_words_and_discards_late_replies() {
+    let mut app = app();
+    stood(&mut app, "reports open");
+    let wanted = page(&app)
+        .sheet()
+        .unwrap()
+        .wants
+        .iter()
+        .find(|q| {
+            matches!(
+                q,
+                Wanted::Central(baylee_client_core::manage::desk::wanted::AtCentral::Read(_))
+            )
+        })
+        .unwrap()
+        .clone();
+    assert!(says(&mut app, "album"));
+    app.world_mut().resource_mut::<Page>().close();
+    app.update();
+    assert!(!says(&mut app, "album"));
+    assert!(page(&app).worker.is_none());
+    assert!(page(&app).desk.answers().of(&wanted).is_none());
+    assert!(page(&app).sheet().is_none());
 }
 
 fn texts(app: &mut App) -> Vec<(Entity, String)> {
@@ -418,7 +445,7 @@ impl worker::Door for Slow {
     fn change(
         &self,
         _: baylee_account::admin::client::Change,
-    ) -> Result<bool, baylee_account::Error> {
+    ) -> Result<serde_json::Value, baylee_account::Error> {
         Err(baylee_account::Error::Unavailable)
     }
     fn end(&self, game: &str, reason: &str) -> Result<(), Trouble> {

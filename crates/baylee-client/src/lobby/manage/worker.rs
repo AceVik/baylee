@@ -127,6 +127,7 @@ pub(super) enum Said {
     Read(Wanted, Result<Answered, Trouble>),
     /// The oldest order on its way was carried out, or was not.
     Done(Result<(), Trouble>),
+    Receipt(serde_json::Value),
     Followed(String, Result<Following, Trouble>),
 }
 
@@ -143,8 +144,7 @@ pub(super) trait Door: Send + Sync + 'static {
     fn gateways(&self) -> Result<Vec<ListedGateway>, Error>;
     /// What Central answers one of its administrators.
     fn central(&self, ask: client::Ask) -> Result<serde_json::Value, Error>;
-    /// Changes something at Central. `false`: it wants the password first.
-    fn change(&self, change: client::Change) -> Result<bool, Error>;
+    fn change(&self, change: client::Change) -> Result<serde_json::Value, Error>;
     fn end(&self, game: &str, reason: &str) -> Result<(), Trouble>;
     fn order(&self, order: &Order) -> Result<(), Trouble>;
     fn follow(&self, game: &str) -> Result<Following, Trouble>;
@@ -262,9 +262,13 @@ impl Door for AtGateway {
             .call(async move |account| account.administration(ask).await)
     }
 
-    fn change(&self, change: client::Change) -> Result<bool, Error> {
-        self.central
-            .call(async move |account| account.change_at_central(change).await)
+    fn change(&self, change: client::Change) -> Result<serde_json::Value, Error> {
+        self.central.call(async move |clerk| {
+            clerk
+                .account_mut()
+                .ok_or(Error::Rejected)?
+                .change_with_reply(&change)
+        })
     }
 
     fn order(&self, order: &Order) -> Result<(), Trouble> {
@@ -568,7 +572,13 @@ fn act(door: &impl Door, session: &Session, asked: &mpsc::Receiver<Ask>, say: &m
                         asked_of(door, session, |door| door.end(game, reason))
                     }
                     Deed::Gateway(order) => asked_of(door, session, |door| door.order(order)),
-                    Deed::Central(change) => changed(door, change.clone()),
+                    Deed::Central(change) => match changed(door, change.clone()) {
+                        Ok(Some(receipt)) => {
+                            let _ = say.send(Said::Receipt(receipt));
+                            continue;
+                        }
+                        result => result.map(drop),
+                    },
                 };
                 say.send(Said::Done(done))
             }
@@ -664,19 +674,24 @@ fn of_central(door: &impl Door, wanted: &Wanted) -> Result<Answered, Trouble> {
             let ask = asked
                 .ask(crate::wallclock::unix())
                 .ok_or(Trouble::Missing)?;
+            if matches!(ask, client::Ask::Attachment { .. }) {
+                return baylee_client_core::manage::desk::attachment::download(&ask, |request| {
+                    door.central(request).map_err(at_central)
+                })
+                .map(Answered::File);
+            }
             let answer = door.central(ask).map_err(at_central)?;
-            serde_json::from_value(answer)
-                .map(|answer| Answered::Central(Box::new(answer)))
-                .map_err(|_| Trouble::Unfit)
+            asked.read(answer)
         }
         _ => Err(Trouble::Missing),
     }
 }
 
-fn changed(door: &impl Door, change: client::Change) -> Result<(), Trouble> {
+fn changed(door: &impl Door, change: client::Change) -> Result<Option<serde_json::Value>, Trouble> {
     match door.change(change) {
-        Ok(true) => Ok(()),
-        Ok(false) => Err(Trouble::Password),
+        Ok(reply) if client::prove_again(&reply) => Err(Trouble::Password),
+        Ok(reply) if reply["answer"] == "done" => Ok(None),
+        Ok(reply) => Ok(Some(reply)),
         // Whoever may not do it may not see it either: said, not hidden.
         Err(Error::Rejected | Error::TermsRequired) => Err(Trouble::Refused),
         Err(error) => Err(at_central(error)),
@@ -772,8 +787,11 @@ mod tests {
             let answer = serde_json::from_str(made_up::central::OVERVIEW).expect("JSON");
             self.central.map_or(Ok(answer), Err)
         }
-        fn change(&self, _: client::Change) -> Result<bool, Error> {
-            self.central.map_or(Ok(!self.password), Err)
+        fn change(&self, _: client::Change) -> Result<serde_json::Value, Error> {
+            self.central.map_or(
+                Ok(serde_json::json!({"answer": if self.password {"prove_again"} else {"done"}})),
+                Err,
+            )
         }
         fn order(&self, _: &Order) -> Result<(), Trouble> {
             self.ordered.fetch_add(1, Ordering::SeqCst);

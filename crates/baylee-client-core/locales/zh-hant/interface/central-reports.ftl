@@ -1,0 +1,15 @@
+CentralTrash = 垃圾桶
+CentralTrashIt = 移至垃圾桶
+CentralPurge = 永久刪除
+CentralRestore = 復原
+CentralSeen = 標為已讀
+CentralUnread = 未讀
+CentralMarkUnread = 標為未讀
+CentralViews = 已儲存的搜尋
+CentralSave = 儲存搜尋
+CentralAssignee = 指派給
+CentralSelect = 選取
+CentralBulk = 已選報告
+CentralCrashes = 當機群組
+CentralToken = 存取權杖
+CentralKeys = ↑ ↓ 選取 · Enter 開啟 · J K 下一個 / 上一個 · S 狀態 · N 備註

@@ -3,16 +3,18 @@
 use super::super::Answered;
 use super::super::wanted::AtCentral;
 use super::central::task_kind;
-use super::{Block, Cell, Column, Cx, Page, Phrase, Row, State, Table, Tile, Tone, halves};
+use super::{Block, Cell, Column, Cx, Page, Phrase, Row, State, Table, Tile, Tone};
 use crate::manage::central::calendar::{Calendar, Entry, LadderSeason, Standing, Stock};
 use crate::manage::central::{Answer, written};
+use crate::manage::desk::office::{Form, Kind};
+use serde_json::json;
 
 const DAY: i64 = 86_400;
 /// From how many days ahead on nobody needs to look at it.
 const ENOUGH: u32 = 7;
 
 /// For how long there is a Daily or a Weekly.
-fn stock(cx: &Cx<'_>, stock: &Stock) -> Tile {
+pub(super) fn stock(cx: &Cx<'_>, stock: &Stock) -> Tile {
     let days = usize::try_from(stock.days).unwrap_or(usize::MAX);
     let value = Phrase::ManagePeriod.fill_count(cx.lang, days, &[&stock.days.to_string()]);
     let (note, tone) = match stock.until {
@@ -33,7 +35,7 @@ fn stock(cx: &Cx<'_>, stock: &Stock) -> Tile {
 
 /// The last day of what ends as the one after it begins.
 fn last_day(cx: &Cx<'_>, end: i64) -> Cell {
-    day(cx, end - 1)
+    day(cx, end.saturating_sub(1))
 }
 
 /// The day of a moment. Seasons and tasks turn with the UTC day.
@@ -56,7 +58,7 @@ fn running(cx: &Cx<'_>, from: i64, to: Option<i64>) -> Cell {
 
 fn ladder(cx: &Cx<'_>, seasons: &[LadderSeason]) -> Table {
     let row = |season: &LadderSeason| {
-        Row::new(
+        let mut row = Row::new(
             written(season.id),
             vec![
                 day(cx, season.starts_at),
@@ -67,11 +69,29 @@ fn ladder(cx: &Cx<'_>, seasons: &[LadderSeason]) -> Table {
                 Cell::count(cx.lang, season.players),
                 Cell::count(cx.lang, season.matches),
             ],
-        )
+        );
+        if season.starts_at <= cx.clock.now && season.ends_at.is_none_or(|at| at > cx.clock.now) {
+            let id = written(season.id);
+            row.presses.push(
+                Form::new(
+                    Phrase::CentralEnd,
+                    format!("{} · {id}", day(cx, season.starts_at).text),
+                    json!({"change":"end_season","season":season.id}),
+                )
+                .warn(Phrase::CentralGap)
+                .require(id)
+                .button(cx),
+            );
+        }
+        row
     };
     Table {
         id: "ladder-seasons",
-        title: Some(cx.text(Phrase::ManageLadderSeasons)),
+        title: Some(format!(
+            "{} · {}",
+            cx.text(Phrase::ManageLadderSeasons),
+            seasons.len()
+        )),
         columns: vec![
             Column::text(cx.text(Phrase::ManageBegins), 6.0),
             Column::text(cx.text(Phrase::ManageEndsAt), 8.5),
@@ -94,7 +114,7 @@ fn tasks(cx: &Cx<'_>, calendar: &Calendar) -> Table {
         (
             over,
             if over {
-                -entry.starts_at
+                entry.starts_at.saturating_neg()
             } else {
                 entry.starts_at
             },
@@ -108,7 +128,7 @@ fn tasks(cx: &Cx<'_>, calendar: &Calendar) -> Table {
                 Standing::Withdrawn => (Phrase::ManageStandsWithdrawn, Tone::Bad),
                 Standing::Prepared => (Phrase::ManageStandsPrepared, Tone::Quiet),
             };
-            Row::new(
+            let mut row = Row::new(
                 written(entry.id),
                 vec![
                     Cell::text(task_kind(cx, &entry.kind)),
@@ -116,12 +136,36 @@ fn tasks(cx: &Cx<'_>, calendar: &Calendar) -> Table {
                     last_day(cx, entry.ends_at),
                     Cell::text(cx.text(standing)).meant(tone),
                 ],
-            )
+            );
+            if entry.standing == Standing::Published
+                && matches!(entry.kind.as_str(), "daily" | "weekly")
+            {
+                let id = written(entry.id);
+                let title = format!(
+                    "{} · {} · {id}",
+                    task_kind(cx, &entry.kind),
+                    day(cx, entry.starts_at).text
+                );
+                row.presses.push(
+                    Form::new(
+                        Phrase::CentralWithdraw,
+                        title,
+                        json!({"change":"withdraw_task","task":entry.id}),
+                    )
+                    .require(id)
+                    .button(cx),
+                );
+            }
+            row
         })
         .collect();
     Table {
         id: "task-calendar",
-        title: Some(cx.text(Phrase::ManageTaskCalendar)),
+        title: Some(format!(
+            "{} · {}",
+            cx.text(Phrase::ManageTaskCalendar),
+            entries.len()
+        )),
         columns: vec![
             Column::text(cx.text(Phrase::ManageKind), 11.5),
             Column::text(cx.text(Phrase::ManageBegins), 7.0),
@@ -135,19 +179,43 @@ fn tasks(cx: &Cx<'_>, calendar: &Calendar) -> Table {
     }
 }
 
-pub(super) fn seasons(cx: &Cx<'_>) -> Page {
+pub(super) fn calendar<'a>(cx: &Cx<'a>) -> Result<&'a Calendar, State> {
     let Answered::Central(answer) = cx.at_central(AtCentral::Seasons)? else {
-        return Err(State::Loading);
+        return Err(State::Refused(cx.text(Phrase::ManageNotThereYet), false));
     };
     let Answer::Seasons { calendar } = &**answer else {
-        return Err(State::Loading);
+        return Err(State::Refused(cx.text(Phrase::ManageNotThereYet), false));
     };
-    Ok(vec![
-        Block::Tiles(calendar.stock.iter().map(|kind| stock(cx, kind)).collect()),
-        halves(
-            Block::Table(tasks(cx, calendar)),
-            Block::Table(ladder(cx, &calendar.ladder)),
-        ),
-        Block::Note(cx.text(Phrase::ManageSeasonsHow), Tone::Quiet),
-    ])
+    Ok(calendar)
+}
+
+pub(super) fn seasons(cx: &Cx<'_>) -> Page {
+    let calendar = calendar(cx)?;
+    let mut blocks = vec![Block::Tiles(
+        calendar.stock.iter().map(|kind| stock(cx, kind)).collect(),
+    )];
+    // A season starts immediately and has no end date. It must not overlap
+    // a season that is running or scheduled.
+    if calendar
+        .ladder
+        .iter()
+        .all(|s| s.ends_at.is_some_and(|end| end <= cx.clock.now))
+    {
+        blocks.push(Block::Controls(vec![
+            Form::new(
+                Phrase::CentralBegin,
+                cx.text(Phrase::ManageLadderSeasons),
+                json!({"change":"begin_season","name":null}),
+            )
+            .field("/name", Phrase::ManageSortName, Kind::Text, 96)
+            .warn(Phrase::CentralGap)
+            .button(cx),
+        ]));
+    }
+    blocks.extend([
+        Block::Table(ladder(cx, &calendar.ladder)),
+        Block::Note(cx.text(Phrase::CentralGap), Tone::Quiet),
+        Block::Table(tasks(cx, calendar)),
+    ]);
+    Ok(blocks)
 }

@@ -100,6 +100,10 @@ pub enum AtCentral {
     Challenges(u16),
     /// The chat.
     ChatHealth(u16),
+    /// A named read from the extended native contract.
+    Read(super::office::Read),
+    /// A complete bounded download. Offset zero starts the stream.
+    File(Id, bool),
 }
 
 /// Who sat in a ranked game, for the filter.
@@ -189,8 +193,32 @@ impl AtCentral {
             Self::AiResults(days) => Ask::AiResults { days: *days },
             Self::Challenges(days) => Ask::Challenges { days: *days },
             Self::ChatHealth(days) => Ask::ChatHealth { days: *days },
+            Self::Read(read) => read.ask()?,
+            Self::File(report, record) => Ask::Attachment {
+                report: *report,
+                part: if *record {
+                    central_api::reports::Part::Record
+                } else {
+                    central_api::reports::Part::Client
+                },
+                offset: 0,
+            },
         };
         ask.valid().then_some(ask)
+    }
+
+    /// Read only the answer expected by this part of the desk.
+    /// # Errors
+    /// A different or unknown answer belongs to no part of this page.
+    pub fn read(&self, value: serde_json::Value) -> Result<Answered, Trouble> {
+        if let Self::Read(read) = self {
+            return read.answer(value);
+        }
+        let answer = Answer::read(value).map_err(|_| Trouble::Unfit)?;
+        if matches!(answer, Answer::Unknown) {
+            return Err(Trouble::Missing);
+        }
+        Ok(Answered::Central(Box::new(answer)))
     }
 }
 
@@ -253,6 +281,7 @@ impl Wanted {
     fn every(&self) -> f64 {
         match self {
             _ if self.is_of_this_moment() => 5.0,
+            Self::Central(AtCentral::Read(read)) if read.poll() => 5.0,
             Self::Gateway(Question::Machine | Question::Today { .. } | Question::Log { .. }) => {
                 10.0
             }
@@ -292,6 +321,10 @@ pub struct Listed {
 /// What came back.
 #[derive(Clone, Debug)]
 pub enum Answered {
+    /// Decoded on the Central thread.
+    File(super::attachment::File),
+    /// An extended Central read. No credentials enter this cache.
+    Read(super::office::Private),
     /// [`Wanted::Overview`].
     Overview(Box<Overview>),
     /// [`Wanted::Live`].
@@ -425,6 +458,8 @@ pub enum Trouble {
     Unfit,
     /// Central wants the password first.
     Password,
+    /// A field failed the contract check.
+    Invalid,
 }
 
 impl Trouble {
@@ -450,6 +485,7 @@ impl Trouble {
     #[must_use]
     pub const fn phrase(self) -> Phrase {
         match self {
+            Self::Invalid => Phrase::CentralInvalid,
             Self::RightEnded => Phrase::ManageRightEnded,
             Self::WhileRanked => Phrase::ManageWhileRanked,
             Self::Busy => Phrase::ManageBusy,
@@ -532,6 +568,9 @@ pub struct Answers {
 }
 
 impl Answers {
+    pub(super) fn finish(&mut self, wanted: &Wanted) {
+        self.slots.retain(|slot| slot.wanted != *wanted);
+    }
     /// What is known of `wanted`.
     #[must_use]
     pub fn of(&self, wanted: &Wanted) -> Option<&Slot> {

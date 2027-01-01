@@ -128,6 +128,8 @@ pub(crate) struct Page {
     /// Where one points at a chart.
     pointed: plot::Pointed,
     worker: Option<Worker>,
+    /// Only the originating field may receive a delayed paste.
+    paste: Option<(Entity, bevy::clipboard::ClipboardRead)>,
     /// The game whose first ticket is on its way.
     following: Option<String>,
     /// Who answers in place of the servers.
@@ -374,7 +376,10 @@ pub(super) fn install(app: &mut App) {
             Update,
             (
                 keys::turn.after(super::shortcuts::write_stack).before(act),
-                keys::shortcuts.before(act),
+                keys::shortcuts
+                    .after(super::shortcuts::write_stack)
+                    .before(act),
+                keys::paste.after(FocusSystems).before(typed),
                 act.before(FocusSystems),
                 typed.after(FocusSystems),
             ),
@@ -387,6 +392,7 @@ pub(super) fn install(app: &mut App) {
                 note_the_visit,
                 ask,
                 draw::draw,
+                table::window.after(baylee_client_kit::scroll::scroll_lists),
                 code::update.after(baylee_client_kit::scroll::scroll_lists),
                 picture::update,
                 picture::position,
@@ -576,6 +582,7 @@ fn act(
     mut fields: Query<(&mut ShellField, &Field)>,
     mut state: Option<ResMut<LobbyState>>,
     mut page: ResMut<Page>,
+    mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
 ) {
     let pressed: Vec<Action> = clicks
         .read()
@@ -638,8 +645,24 @@ fn act(
             .find(|(_, field)| **field == Field::Reason)
             .map_or_default(|(field, _)| field.value.clone());
         let clock = page.clock();
+        let receipt = act == Act::CopyReceipt;
         for effect in page.desk.press(act, &text, lang, clock, now) {
             match effect {
+                Effect::Copy(value) if receipt => {
+                    // A one-time reply must never wait in the lobby's output queue.
+                    let copied = clipboard
+                        .as_deref_mut()
+                        .is_some_and(|c| c.set_text(value).is_ok());
+                    let (message, tone) = if copied {
+                        (baylee_client_core::i18n::Phrase::ExportCopied, Tone::Good)
+                    } else {
+                        (
+                            baylee_client_core::i18n::Phrase::ReportCopyFailed,
+                            Tone::Bad,
+                        )
+                    };
+                    page.desk.say(message.text(lang).into(), tone, now);
+                }
                 Effect::Cleared => {
                     for (mut field, which) in &mut fields {
                         if *which == Field::Find && !field.value.is_empty() {
@@ -699,6 +722,9 @@ fn typed(
     mut fields: Query<(&mut ShellField, &Field), Changed<ShellField>>,
     mut page: ResMut<Page>,
 ) {
+    if !page.open {
+        return;
+    }
     for (mut field, which) in &mut fields {
         match which {
             Field::Find => {
@@ -731,7 +757,7 @@ fn note_the_visit(
     let (Some(state), Some(mut settings)) = (state, settings) else {
         return;
     };
-    if !page.open || page.is_made_up() {
+    if !page.open || page.is_made_up() || !page.desk.rights().gateway {
         return;
     }
     let now = wallclock::unix();
@@ -822,6 +848,7 @@ fn take(
     match said {
         Said::Read(wanted, answer) => page.desk.take(&wanted, answer, now),
         Said::Done(done) => page.desk.carried(done, lang, now),
+        Said::Receipt(reply) => page.desk.received(reply, lang, page.clock(), now),
         Said::Followed(game, ticket) => {
             if page.following.as_deref() != Some(game.as_str()) {
                 return None;

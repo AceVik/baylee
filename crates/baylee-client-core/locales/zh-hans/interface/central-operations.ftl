@@ -1,0 +1,17 @@
+CentralService = Central 服务
+CentralTelegram = Telegram
+CentralBroadcasts = Central 公告
+CentralLegacy = 账号迁移
+CentralKey = 提供商密钥
+CentralLink = 关联
+CentralChannel = 频道
+CentralWithdraw = 撤回
+CentralImportant = 重要
+CentralDrafts = AI 提案
+CentralCreateAi = 创建 AI 玩家
+CentralGuidance = 指令
+CentralReserve = 备用
+CentralSeat = 联赛席位
+CentralFill = 填充联赛
+CentralModels = 模型
+CentralSecret = 新密钥已隐藏。

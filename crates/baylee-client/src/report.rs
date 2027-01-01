@@ -455,6 +455,7 @@ fn open_when_asked(
     phase: Option<Res<State<crate::DuelPhase>>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
     lobby: Option<Res<LobbyState>>,
+    administration: Option<Res<crate::lobby::manage::Page>>,
 ) {
     let mut duel = duel;
     let from_menu = duel.as_ref().is_some_and(|d| d.report_asked);
@@ -527,7 +528,9 @@ fn open_when_asked(
     let sees_all = duel
         .and_then(|duel| duel.administrator.as_ref())
         .is_some_and(|administrator| administrator.shown().is_some());
-    if !sees_all {
+    // A report may go to the gateway. No frame of the administrator's
+    // desk, including the frame that dismissed it, may travel with it.
+    if !sees_all && !administration.is_some_and(|page| page.holds_keys()) {
         desk.capture = Some(shot::take(&mut commands, opening));
     }
     desk.shooting = desk.capture.is_some();

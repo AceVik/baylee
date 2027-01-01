@@ -1,0 +1,17 @@
+CentralService = Central-Dienst
+CentralTelegram = Telegram
+CentralBroadcasts = Mitteilungen von Central
+CentralLegacy = Kontoumzüge
+CentralKey = Anbieterschlüssel
+CentralLink = Verbinden
+CentralChannel = Kanal
+CentralWithdraw = Zurückziehen
+CentralImportant = Wichtig
+CentralDrafts = KI-Entwürfe
+CentralCreateAi = KI-Spieler erstellen
+CentralGuidance = Anweisungen
+CentralReserve = Reserve
+CentralSeat = Ligaplatz
+CentralFill = Liga auffüllen
+CentralModels = Modelle
+CentralSecret = Der neue Schlüssel bleibt verborgen.

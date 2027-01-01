@@ -1,0 +1,15 @@
+CentralTrash = Papierkorb
+CentralTrashIt = In den Papierkorb legen
+CentralPurge = Endgültig löschen
+CentralRestore = Wiederherstellen
+CentralSeen = Als gelesen markieren
+CentralUnread = Ungelesen
+CentralMarkUnread = Als ungelesen markieren
+CentralViews = Gespeicherte Suchen
+CentralSave = Suche speichern
+CentralAssignee = Zuständig
+CentralSelect = Auswählen
+CentralBulk = Ausgewählte Berichte
+CentralCrashes = Absturzgruppen
+CentralToken = Zugriffstoken
+CentralKeys = ↑ ↓ Auswählen · Enter Öffnen · J K Weiter / Zurück · S Status · N Notiz

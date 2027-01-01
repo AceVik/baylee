@@ -58,6 +58,7 @@ fn bench((width, height): (u32, u32), lang: Lang) -> App {
                 typed,
                 ask,
                 draw::draw,
+                super::super::table::window,
                 super::super::code::update,
                 super::super::picture::update,
                 super::super::picture::position,
@@ -426,6 +427,15 @@ fn the_states_and_the_questions_stand_at_every_size() {
             "settings unplanned ask3",
             "gateways ask",
             "accounts open ask",
+            "accounts open history",
+            "accounts open portrait",
+            "gateways open",
+            "gateways part1 receipt",
+            "gateways part2 receipt",
+            "reports open",
+            "seasons open ask",
+            "seasons gap ask",
+            "today",
         ] {
             seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, spec);
             settle(&mut app);
@@ -517,5 +527,78 @@ fn a_reports_prose_runs_across_its_plate() {
             assert!(!falls, "{size:?}: {:?} is a column", node.size());
         }
         assert!(paragraphs > 5, "{paragraphs}");
+    }
+}
+
+// A phone can fit most of the six sample rows at once. Leave several
+// screens of rows beyond the scroll target, even with the footer in view.
+fn long_inbox(mut page: ResMut<Page>) {
+    use baylee_client_core::manage::desk::sheet::Block;
+    let Some((_, sheet)) = &mut page.sheet else {
+        return;
+    };
+    if let Some(at) = sheet.blocks.iter().position(|block| {
+        matches!(block, Block::Table(t) if t.id == "reports" && (1..24).contains(&t.rows.len()))
+    }) && let Block::Table(t) = &mut std::sync::Arc::make_mut(sheet).blocks[at]
+    {
+        while t.rows.len() < 24 {
+            t.rows.extend_from_within(..);
+        }
+    }
+}
+
+#[test]
+fn scrolling_the_inbox_keeps_the_head_and_mounts_the_visible_rows() {
+    use super::super::table::{Pinned, Viewport, WindowRow};
+    for size in [SIZES[0], SIZES[1]] {
+        let mut app = bench(size, Lang::En);
+        app.add_systems(Update, long_inbox.after(ask).before(draw::draw));
+        seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, "reports");
+        settle(&mut app);
+        let world = app.world_mut();
+        let view = world
+            .query_filtered::<Entity, With<Viewport>>()
+            .single(world)
+            .unwrap();
+        let head = world
+            .query_filtered::<Entity, With<Pinned>>()
+            .single(world)
+            .unwrap();
+        let mut rows: Vec<_> = world
+            .query_filtered::<Entity, With<WindowRow>>()
+            .iter(world)
+            .collect();
+        rows.sort_by(|a, b| bounds(world, *a).min.y.total_cmp(&bounds(world, *b).min.y));
+        assert!(rows.len() >= 24);
+        let heights: Vec<_> = rows.iter().map(|e| bounds(world, *e).height()).collect();
+        let top = bounds(world, view).min.y;
+        let inv = world
+            .get::<ComputedNode>(view)
+            .unwrap()
+            .inverse_scale_factor();
+        let start = (bounds(world, head).min.y - top) * inv;
+        let offset = (bounds(world, rows[8]).min.y - top) * inv;
+        world.get_mut::<ScrollPosition>(view).unwrap().y = offset;
+        settle(&mut app);
+        let world = app.world_mut();
+        assert!(
+            (bounds(world, head).min.y - top).abs() <= 1.5,
+            "{size:?} header at {:?}, top {top}",
+            bounds(world, head)
+        );
+        assert!(world.get::<Children>(rows[0]).is_none());
+        assert!(world.get::<Children>(rows[9]).is_some());
+        for (row, height) in rows.iter().zip(heights) {
+            assert!((bounds(world, *row).height() - height).abs() <= 1.5);
+        }
+        world.get_mut::<ScrollPosition>(view).unwrap().y = start;
+        settle(&mut app);
+        let world = app.world_mut();
+        assert!(world.get::<Children>(*rows.last().unwrap()).is_none());
+        assert!(world.get::<Children>(rows[0]).is_some());
+        world.get_mut::<ScrollPosition>(view).unwrap().y = 0.;
+        settle(&mut app);
+        let world = app.world_mut();
+        assert!(bounds(world, head).min.y > top);
     }
 }

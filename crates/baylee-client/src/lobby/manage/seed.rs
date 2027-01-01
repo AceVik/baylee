@@ -245,7 +245,9 @@ fn unplanned(desk: &mut Desk, who: &MadeUp) {
 /// - `behind`: a release that needs a newer program from its operator
 /// - `goesback`, `systemd`, `nobody`: who starts its programs ([`Starts`]) where
 ///   it is not its own supervisor that has nothing to do
-/// - `part1`, `part2`: another part of the section
+/// - `part1` through `part4`: another part of the section
+/// - `gap`: the previous season has ended
+/// - `receipt`: a made-up one-time reply on either token tab of Gateways
 /// - `open`: the first thing it lists, looked at closely
 /// - `loading`, `refused`, `ended`, `old`: no answer yet, none at all, a right
 ///   that is over, and answers from a while ago with none since
@@ -262,6 +264,7 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         central: !has("gateway"),
         older: has("older"),
         behind: has("behind"),
+        between_seasons: has("gap"),
         starts: match () {
             () if has("goesback") => Starts::GoesBack,
             () if has("systemd") => Starts::Server,
@@ -299,7 +302,7 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
     if let Some(section) = words.iter().find_map(|word| Section::of_key(word)) {
         press(&mut desk, Act::Section(section));
     }
-    for (word, part) in [("part1", 1), ("part2", 2), ("part3", 3)] {
+    for (word, part) in [("part1", 1), ("part2", 2), ("part3", 3), ("part4", 4)] {
         if has(word) {
             press(&mut desk, Act::Part(part));
         }
@@ -335,6 +338,12 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
     if has("unplanned") {
         unplanned(&mut desk, &who);
     }
+    for (word, panel) in [("portrait", 1), ("history", 2)] {
+        if has(word) {
+            press(&mut desk, Act::AccountPanel(panel));
+            who.stand(&mut desk, CLOCK, 0.0);
+        }
+    }
     if has("ended") {
         desk.take(&Wanted::Overview, Err(Trouble::RightEnded), 0.0);
     }
@@ -347,6 +356,39 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         made_up: Some(Stood { who, mood, sample }),
         ..Page::default()
     };
+    if has("receipt") && has("gateways") && (has("part1") || has("part2")) {
+        receipt(&mut page.desk, has("part2"));
+    } else if let Some(act) = question(&page.desk, &words) {
+        press(&mut page.desk, act);
+    }
+    page.open(0.0);
+}
+
+/// Use the form's normal reply path, without a worker or a live credential.
+fn receipt(desk: &mut Desk, runner: bool) {
+    let Some(issue) = question(desk, &["ask"]) else {
+        return;
+    };
+    let scope = if runner {
+        "019a0000-0000-7000-8000-000000000001"
+    } else {
+        "read"
+    };
+    desk.press(issue, "", Lang::En, CLOCK, 0.0);
+    for field in ["Evening league", scope, "7", ""] {
+        desk.press(Act::Go, field, Lang::En, CLOCK, 0.0);
+    }
+    desk.received(
+        serde_json::json!({
+            "answer":"token_created", "token":vec![0; 32], "expires_at":CLOCK.now + 7 * 86_400,
+        }),
+        Lang::En,
+        CLOCK,
+        0.0,
+    );
+}
+
+fn question(desk: &Desk, words: &[&str]) -> Option<Act> {
     let asked = words.iter().find_map(|word| {
         let which = word.strip_prefix("ask")?;
         if which.is_empty() {
@@ -354,10 +396,7 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         }
         which.parse::<usize>().ok()?.checked_sub(1)
     });
-    if let Some(act) = asked.and_then(|which| questions(&page.desk).into_iter().nth(which)) {
-        press(&mut page.desk, act);
-    }
-    page.open(0.0);
+    asked.and_then(|which| questions(desk).into_iter().nth(which))
 }
 
 fn tables(block: &Block) -> Vec<&baylee_client_core::manage::desk::sheet::Table> {

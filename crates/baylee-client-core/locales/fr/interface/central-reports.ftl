@@ -1,0 +1,15 @@
+CentralTrash = Corbeille
+CentralTrashIt = Mettre à la corbeille
+CentralPurge = Supprimer définitivement
+CentralRestore = Restaurer
+CentralSeen = Marquer comme lu
+CentralUnread = Non lus
+CentralMarkUnread = Marquer comme non lu
+CentralViews = Recherches enregistrées
+CentralSave = Enregistrer la recherche
+CentralAssignee = Responsable
+CentralSelect = Sélectionner
+CentralBulk = Rapports sélectionnés
+CentralCrashes = Groupes de plantages
+CentralToken = Jeton d’accès
+CentralKeys = ↑ ↓ Choisir · Entrée Ouvrir · J K Suivant / Précédent · S État · N Note

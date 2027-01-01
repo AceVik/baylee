@@ -1,0 +1,10 @@
+CentralBeats = Heartbeats · 24 h
+CentralVerify = Verify for Ranked
+CentralRevoke = Revoke token
+CentralIssue = Create token
+CentralRunner = AI runner access
+CentralReportAccess = Report access
+CentralDays = Valid for (days)
+CentralScopes = Permissions
+CentralOpen = Open registration
+CentralClose = Close registration

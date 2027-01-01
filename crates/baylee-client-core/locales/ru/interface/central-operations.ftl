@@ -1,0 +1,17 @@
+CentralService = Служба Central
+CentralTelegram = Telegram
+CentralBroadcasts = Объявления Central
+CentralLegacy = Перенос учётных записей
+CentralKey = Ключ провайдера
+CentralLink = Подключить
+CentralChannel = Канал
+CentralWithdraw = Отозвать
+CentralImportant = Важное
+CentralDrafts = Предложения ИИ
+CentralCreateAi = Создать игрока ИИ
+CentralGuidance = Инструкции
+CentralReserve = Резерв
+CentralSeat = Место в лиге
+CentralFill = Заполнить лигу
+CentralModels = Модели
+CentralSecret = Новый ключ скрыт.

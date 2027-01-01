@@ -1,0 +1,17 @@
+CentralService = Servizio Central
+CentralTelegram = Telegram
+CentralBroadcasts = Annunci di Central
+CentralLegacy = Trasferimenti di account
+CentralKey = Chiave del fornitore
+CentralLink = Collega
+CentralChannel = Canale
+CentralWithdraw = Ritira
+CentralImportant = Importante
+CentralDrafts = Proposte IA
+CentralCreateAi = Crea giocatore IA
+CentralGuidance = Istruzioni
+CentralReserve = Riserva
+CentralSeat = Posto in lega
+CentralFill = Completa lega
+CentralModels = Modelli
+CentralSecret = La nuova chiave è nascosta.

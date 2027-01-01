@@ -1,0 +1,10 @@
+CentralBeats = 心跳 · 24 小時
+CentralVerify = 允許排名賽
+CentralRevoke = 撤銷權杖
+CentralIssue = 建立權杖
+CentralRunner = AI 執行程式存取權
+CentralReportAccess = 報告存取權
+CentralDays = 有效期（天）
+CentralScopes = 權限
+CentralOpen = 開放註冊
+CentralClose = 關閉註冊

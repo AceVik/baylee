@@ -55,6 +55,8 @@ pub struct MadeUp {
     pub older: bool,
     /// A release is out that needs a newer program from its operator.
     pub behind: bool,
+    /// The last season has ended. The next one can begin.
+    pub between_seasons: bool,
     /// Who starts the gateway's programs.
     pub starts: Starts,
 }
@@ -113,6 +115,7 @@ impl Default for MadeUp {
             central: true,
             older: false,
             behind: false,
+            between_seasons: false,
             starts: Starts::default(),
         }
     }
@@ -138,8 +141,10 @@ pub fn pages(clock: Clock) -> Vec<(String, Desk)> {
     let mut pages = Vec::new();
     for section in Section::ALL {
         let parts = match section {
-            Section::Players | Section::AiPlayers | Section::Log => 2,
-            Section::Cards => 3,
+            Section::Players | Section::Accounts | Section::Registrations | Section::Log => 2,
+            Section::Cards | Section::Gateways | Section::Service => 3,
+            Section::Reports => 4,
+            Section::AiPlayers => 5,
             _ => 1,
         };
         for part in 0..parts {
@@ -287,7 +292,21 @@ impl MadeUp {
                 answered
             }
             Wanted::Central(_) if !self.central => return Err(Trouble::Missing),
-            Wanted::Central(asked) => Answered::Central(Box::new(of_central(asked)?)),
+            Wanted::Central(AtCentral::Read(read)) => return read.sample(),
+            Wanted::Central(AtCentral::File(_, _)) => {
+                Answered::File(crate::manage::desk::attachment::File::sample())
+            }
+            Wanted::Central(asked) => {
+                let mut answer = of_central(asked)?;
+                if self.between_seasons
+                    && let Answer::Seasons { calendar } = &mut answer
+                {
+                    calendar
+                        .ladder
+                        .retain(|s| s.ends_at.is_some_and(|end| end <= NOW));
+                }
+                Answered::Central(Box::new(answer))
+            }
         })
     }
 
@@ -623,6 +642,7 @@ fn of_central(asked: &AtCentral) -> Result<Answer, Trouble> {
         AtCentral::AiResults(_) => central::AI_RESULTS,
         AtCentral::Challenges(_) => central::CHALLENGES,
         AtCentral::ChatHealth(_) => central::CHAT_HEALTH,
+        AtCentral::Read(_) | AtCentral::File(..) => return Err(Trouble::Missing),
     };
     let mut answer: Answer = serde_json::from_str(text).map_err(|_| Trouble::Unfit)?;
     if let AtCentral::Report(id) = asked

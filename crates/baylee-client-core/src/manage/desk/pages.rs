@@ -13,7 +13,9 @@ use crate::manage::cards::Coverage;
 use crate::manage::games::Played;
 use crate::manage::sums::{Compared, Share};
 
+mod access;
 mod accounts;
+mod attention;
 mod audit;
 mod cards;
 mod central;
@@ -22,8 +24,12 @@ mod games;
 mod ladder;
 mod log;
 mod machine;
+mod minds;
 mod now;
+mod operations;
 mod people;
+pub(super) mod records;
+mod registrations;
 pub(super) mod reports;
 mod seasons;
 mod services;
@@ -60,7 +66,13 @@ pub(super) fn blocks(cx: &Cx<'_>) -> (Vec<Control>, Vec<Block>) {
     if detail.is_some() {
         controls = vec![Control::press(cx.text(Phrase::LibraryBack), Act::Back)];
     }
-    let cap = match cx.know(&super::Wanted::Overview) {
+    let cap = match cx
+        .desk
+        .rights
+        .gateway
+        .then(|| cx.know(&super::Wanted::Overview))
+        .flatten()
+    {
         Some(super::Answered::Overview(overview)) => overview.orders,
         _ => Cap::default(),
     };
@@ -102,6 +114,8 @@ fn page(
         (Some(Detail::Account(id)), _) => accounts::account(cx, *id),
         (Some(Detail::Ai(id)), _) => accounts::ai_player(cx, *id),
         (Some(Detail::Report(id)), _) => reports::report(cx, *id),
+        (Some(Detail::Attachment(id, record)), _) => reports::attachment(cx, *id, *record),
+        (Some(Detail::Gateway(id)), _) => access::gateway(cx, *id),
         (None, Section::Overview) => today::overview(cx),
         (None, Section::Tables) => now::tables(cx, controls),
         (None, Section::Games) => games::finished(cx, controls),
@@ -126,11 +140,16 @@ fn page(
         (None, Section::Reports) => reports::reports(cx, controls),
         (None, Section::Challenges) => central::challenges(cx),
         (None, Section::Chat) => central::chat(cx),
-        (None, Section::Gateways) => central::gateways(cx),
+        (None, Section::Gateways) => access::page(cx, controls),
         (None, Section::Audit) => central::audit(cx),
         (None, Section::Settings) => settings::settings(cx, controls),
         (None, Section::Orders) => audit::orders(cx, controls),
         (None, Section::Seasons) => seasons::seasons(cx),
+        (None, Section::Registrations) => registrations::page(cx, controls),
+        (None, Section::Service) => operations::page(cx, controls),
+        (None, Section::Broadcasts) => operations::announcements(cx),
+        (None, Section::Transfers) => operations::legacy(cx),
+        (None, Section::CentralToday) => Ok(attention::today(cx)),
     }
 }
 
@@ -192,7 +211,7 @@ fn open_lines(block: &mut Block, section: Section, under: Option<&Detail>) {
             open_lines(b, section, under);
         }
         Block::Table(table)
-            if leaves_out(table)
+            if (leaves_out(table) || section.side() == super::Side::Central)
                 && !table.of_chart
                 && table.rows.iter().all(|row| row.opens.is_none())
                 && !matches!(under, Some(Detail::Line { .. })) =>

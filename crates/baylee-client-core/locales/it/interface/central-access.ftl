@@ -1,0 +1,10 @@
+CentralBeats = Segnali · 24 ore
+CentralVerify = Abilita le classificate
+CentralRevoke = Revoca token
+CentralIssue = Crea token
+CentralRunner = Accesso programmi IA
+CentralReportAccess = Accesso ai rapporti
+CentralDays = Validità (giorni)
+CentralScopes = Permessi
+CentralOpen = Apri le iscrizioni
+CentralClose = Chiudi le iscrizioni

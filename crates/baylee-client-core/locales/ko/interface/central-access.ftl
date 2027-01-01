@@ -1,0 +1,10 @@
+CentralBeats = 상태 신호 · 24시간
+CentralVerify = 랭크전 허용
+CentralRevoke = 토큰 취소
+CentralIssue = 토큰 생성
+CentralRunner = AI 실행기 접근
+CentralReportAccess = 보고서 접근
+CentralDays = 유효 기간(일)
+CentralScopes = 권한
+CentralOpen = 가입 허용
+CentralClose = 가입 차단

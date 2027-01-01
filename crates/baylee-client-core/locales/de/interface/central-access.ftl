@@ -1,0 +1,10 @@
+CentralBeats = Lebenszeichen · 24 Std.
+CentralVerify = Für Ranglistenspiele freigeben
+CentralRevoke = Zugriffsschlüssel sperren
+CentralIssue = Zugriffsschlüssel erstellen
+CentralRunner = Zugriff für KI-Programme
+CentralReportAccess = Zugriff auf Berichte
+CentralDays = Gültigkeit in Tagen
+CentralScopes = Berechtigungen
+CentralOpen = Registrierung öffnen
+CentralClose = Registrierung schließen

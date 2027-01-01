@@ -8,9 +8,11 @@
 //! while it is said is what it wants to know ([`wanted`]), so nothing is asked
 //! for that nobody looks at.
 
+pub mod attachment;
 pub mod central_orders;
 pub mod code;
 pub mod moments;
+pub mod office;
 pub mod orders;
 pub mod own;
 mod pages;
@@ -70,6 +72,10 @@ pub enum Detail {
     Ai(Id),
     /// A bug report.
     Report(Id),
+    /// One report attachment, read only on demand.
+    Attachment(Id, bool),
+    /// One registered gateway and its recent activity.
+    Gateway(Id),
     /// A row of a table: all it says, also what a narrow table leaves out.
     Line {
         /// The section the table is in.
@@ -94,7 +100,8 @@ impl Detail {
             Self::Set(_) => Section::Cards,
             Self::Account(_) => Section::Accounts,
             Self::Ai(_) => Section::AiPlayers,
-            Self::Report(_) => Section::Reports,
+            Self::Report(_) | Self::Attachment(..) => Section::Reports,
+            Self::Gateway(_) => Section::Gateways,
             Self::Line { section, .. } => *section,
         }
     }
@@ -188,6 +195,18 @@ pub enum Act {
     Go,
     /// Does it not.
     Cancel,
+    /// Clear a one-time credential from the page.
+    DismissReceipt,
+    /// Copy the credential while it is in view.
+    CopyReceipt,
+    /// Choose a server-side filter.
+    Criteria(&'static str, office::Private),
+    /// Open a panel on this account without changing the list behind it.
+    AccountPanel(u8),
+    /// Include or exclude a report in a bulk change.
+    Mark(Id),
+    /// Visit an adjacent report, keeping a single way back.
+    Neighbour(Id, bool),
 }
 
 /// What a press makes the client do.
@@ -270,6 +289,7 @@ pub struct Sheet {
 /// The page.
 #[derive(Clone, Debug)]
 pub struct Desk {
+    office: office::Office,
     rights: Rights,
     section: Section,
     detail: Option<Detail>,
@@ -309,6 +329,7 @@ impl Default for Desk {
     fn default() -> Self {
         Self {
             rights: Rights::default(),
+            office: office::Office::default(),
             section: Section::default(),
             detail: None,
             trail: Vec::new(),
@@ -410,6 +431,9 @@ impl Desk {
     /// What the account may see now.
     pub fn grant(&mut self, rights: Rights) {
         if self.rights != rights {
+            if self.rights.central == Some(true) && rights.central != Some(true) {
+                *self = self.put_away();
+            }
             self.rights = rights;
             self.keep_to_the_sections();
             self.changed();
@@ -465,10 +489,8 @@ impl Desk {
                     || self.may(*section) && !self.gone.contains(section)
             })
             .collect();
-        sections.sort_by_key(|section| {
-            let central = section.side() == Side::Central;
-            (central, section.group().heading())
-        });
+        sections
+            .sort_by_key(|section| (section.side() == Side::Central, section.group().heading()));
         sections
     }
 
@@ -567,7 +589,26 @@ impl Desk {
 
     /// Takes in what came of asking for `wanted`.
     pub fn take(&mut self, wanted: &Wanted, answer: Result<Answered, Trouble>, now: f64) {
+        if wanted.side() == Side::Central && self.rights.central == Some(false)
+            || matches!(
+                wanted,
+                Wanted::Central(AtCentral::Read(_) | AtCentral::File(..))
+            ) && self.rights.central != Some(true)
+        {
+            return;
+        }
         self.changed();
+        if let Wanted::Central(AtCentral::Read(read)) = wanted
+            && read.draft()
+        {
+            self.office.outcome = Some(match answer {
+                Ok(Answered::Read(value)) => Ok(value),
+                Err(trouble) => Err(trouble),
+                _ => Err(Trouble::Unfit),
+            });
+            self.answers.finish(wanted);
+            return;
+        }
         match &answer {
             Ok(Answered::Metrics(metrics)) => self.history.take(metrics),
             Err(Trouble::Missing) => self.misses(wanted),
@@ -609,7 +650,10 @@ impl Desk {
             },
             Wanted::Central(question) => match question {
                 AtCentral::Overview => {
-                    self.rights.central = Some(false);
+                    self.grant(Rights {
+                        gateway: self.rights.gateway,
+                        central: Some(false),
+                    });
                     return;
                 }
                 AtCentral::Statistics(_) => Section::Central,
@@ -631,6 +675,7 @@ impl Desk {
     }
 
     fn turn_to(&mut self, section: Section, now: f64) {
+        self.office.clear_receipt();
         self.section = section;
         self.detail = None;
         self.trail.clear();
@@ -667,15 +712,54 @@ impl Desk {
     ) -> Vec<Effect> {
         self.changed();
         match act {
+            Act::DismissReceipt => self.office.clear_receipt(),
+            Act::CopyReceipt => return self.office.copy(),
+            Act::Criteria("people", value) => {
+                self.office.people = value;
+                self.first_page("central-accounts");
+            }
+            Act::Criteria("reports", value) => {
+                if self.section != Section::Reports {
+                    self.turn_to(Section::Reports, now);
+                }
+                self.office.reports = value;
+                self.office.selection.clear();
+                self.parts.insert(Section::Reports, 0);
+                self.filters.reports = None;
+                self.first_page("reports");
+                let query = self.office.reports.0["q"].as_str().unwrap_or("").to_owned();
+                self.find.clone_from(&query);
+                self.sought.clone_from(&query);
+                return vec![Effect::Typed(query)];
+            }
+            Act::Criteria(_, _) => {}
+            Act::Mark(id) => {
+                let marked = &mut self.office.selection;
+                if !marked.remove(&id) && marked.len() < central_api::reports::MAX_BULK {
+                    marked.insert(id);
+                }
+            }
+            Act::Neighbour(id, _) => self.detail = Some(Detail::Report(id)),
+            Act::AccountPanel(panel) => self.office.panel = panel,
             Act::Section(section) => {
                 if self.section != section || self.detail.is_some() {
+                    if self.section == Section::CentralToday
+                        && matches!(section, Section::Gateways | Section::Service)
+                    {
+                        self.parts.remove(&section);
+                        self.first_page("gateways");
+                    }
                     self.turn_to(section, now);
                     return self.cleared().into_iter().collect();
                 }
             }
             Act::Part(part) => {
+                self.office.clear_receipt();
                 self.parts.insert(self.section, part);
                 self.opened = now;
+                if matches!(self.section, Section::Accounts | Section::Reports) {
+                    return Vec::new();
+                }
                 return self.cleared().into_iter().collect();
             }
             Act::Days(days) => {
@@ -687,12 +771,15 @@ impl Desk {
             }
             Act::Hours(hours) => self.hours = hours,
             Act::Open(detail) => {
+                self.office.panel = 0;
+                self.office.clear_receipt();
                 self.trail.push((self.section, self.detail.take()));
                 self.section = detail.section();
                 self.detail = Some(detail);
                 self.opened = now;
             }
             Act::Back => {
+                self.office.clear_receipt();
                 let back = self.trail.pop();
                 (self.section, self.detail) = back.unwrap_or((self.section, None));
             }
@@ -752,6 +839,9 @@ impl Desk {
             }
             Act::Ladder(format) => self.filters.ladder = format,
             Act::Reports(state) => {
+                if let Some(v) = self.office.reports.0.as_object_mut() {
+                    v.remove("statuses");
+                }
                 self.filters.reports = state;
                 self.first_page("reports");
             }
@@ -786,6 +876,7 @@ impl Desk {
                     asked.choose(pick, option);
                 }
             }
+            Act::Go if self.advance(text, lang) => {}
             Act::Go => return self.go(text, clock).into_iter().collect(),
             Act::Cancel => self.asked = None,
         }
@@ -821,7 +912,10 @@ impl Desk {
             .as_mut()
             .filter(|asked| asked.sent && asked.intent == ordered.intent);
         match (done, stands) {
-            (Err(trouble), Some(asked)) if trouble != Trouble::NotNow => {
+            (Err(trouble), Some(asked))
+                if trouble != Trouble::NotNow
+                    && !(side == Side::Central && trouble == Trouble::Unreachable) =>
+            {
                 asked.sent = false;
                 asked.trouble = Some(trouble);
                 self.changed();
@@ -832,6 +926,9 @@ impl Desk {
                 }
                 match done {
                     Ok(()) => {
+                        if side == Side::Central {
+                            self.office.selection.clear();
+                        }
                         if matches!(ordered.intent, Intent::AiSettings { .. }) {
                             self.draft = None;
                         }
@@ -879,6 +976,7 @@ impl Desk {
             .into_iter()
             .map(|block| self.arranged(block, lang))
             .collect();
+        self.office.show(&mut blocks, lang);
         if blocks.is_empty() {
             blocks.push(Block::State(State::Empty(
                 Phrase::ManageNothingYet.text(lang).to_owned(),

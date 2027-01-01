@@ -1,0 +1,17 @@
+CentralService = Central service
+CentralTelegram = Telegram
+CentralBroadcasts = Central announcements
+CentralLegacy = Account transfers
+CentralKey = Provider key
+CentralLink = Link
+CentralChannel = Channel
+CentralWithdraw = Withdraw
+CentralImportant = Important
+CentralDrafts = AI proposals
+CentralCreateAi = Create AI player
+CentralGuidance = Instructions
+CentralReserve = Reserve
+CentralSeat = League seat
+CentralFill = Fill league
+CentralModels = Models
+CentralSecret = The new key is hidden.

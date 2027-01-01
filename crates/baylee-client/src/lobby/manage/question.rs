@@ -198,18 +198,7 @@ fn ask(
                 ));
             })
             .id();
-        let drawn = controls::field(
-            commands,
-            kit,
-            glyph::QUOTE,
-            typed,
-            "",
-            (
-                Field::Reason,
-                ShellField::new(typed, ""),
-                Stop::new(stops::QUESTION.name, "text"),
-            ),
-        );
+        let drawn = reason(commands, kit, typed, asked.hidden());
         if wanted.most > ONE_LINE {
             over_lines(commands, kit, drawn);
         }
@@ -256,6 +245,27 @@ fn ask(
     );
     commands.entity(root).insert(Root);
     (field, slot)
+}
+
+fn reason(commands: &mut Commands, kit: Kit, typed: &str, hidden: bool) -> Entity {
+    let field = controls::field(
+        commands,
+        kit,
+        glyph::QUOTE,
+        if hidden { "" } else { typed },
+        "",
+        (
+            Field::Reason,
+            ShellField::new(typed, ""),
+            Stop::new(stops::QUESTION.name, "text"),
+        ),
+    );
+    if hidden {
+        commands
+            .entity(field)
+            .insert(crate::shellkit::focus::Concealed);
+    }
+    field
 }
 
 /// Lets a field have as many lines as its text needs.

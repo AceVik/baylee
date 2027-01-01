@@ -1,0 +1,10 @@
+CentralBeats = Сигналы · 24 ч
+CentralVerify = Разрешить рейтинговые игры
+CentralRevoke = Отозвать токен
+CentralIssue = Создать токен
+CentralRunner = Доступ для программ ИИ
+CentralReportAccess = Доступ к отчётам
+CentralDays = Срок действия (дни)
+CentralScopes = Разрешения
+CentralOpen = Открыть регистрацию
+CentralClose = Закрыть регистрацию

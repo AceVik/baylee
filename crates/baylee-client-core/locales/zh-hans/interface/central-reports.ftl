@@ -1,0 +1,15 @@
+CentralTrash = 回收站
+CentralTrashIt = 移入回收站
+CentralPurge = 永久删除
+CentralRestore = 恢复
+CentralSeen = 标为已读
+CentralUnread = 未读
+CentralMarkUnread = 标为未读
+CentralViews = 已保存的搜索
+CentralSave = 保存搜索
+CentralAssignee = 负责人
+CentralSelect = 选择
+CentralBulk = 已选报告
+CentralCrashes = 崩溃分组
+CentralToken = 访问令牌
+CentralKeys = ↑ ↓ 选择 · Enter 打开 · J K 下一个 / 上一个 · S 状态 · N 备注

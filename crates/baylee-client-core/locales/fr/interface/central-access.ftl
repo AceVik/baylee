@@ -1,0 +1,10 @@
+CentralBeats = Signaux · 24 h
+CentralVerify = Autoriser les parties classées
+CentralRevoke = Révoquer le jeton
+CentralIssue = Créer un jeton
+CentralRunner = Accès des programmes d’IA
+CentralReportAccess = Accès aux rapports
+CentralDays = Validité (jours)
+CentralScopes = Autorisations
+CentralOpen = Ouvrir les inscriptions
+CentralClose = Fermer les inscriptions

@@ -132,11 +132,21 @@ pub enum Section {
     Orders,
     /// Central's ranked seasons.
     Seasons,
+    /// Central's registrations page.
+    Registrations,
+    /// Central's service page.
+    Service,
+    /// Central's broadcasts page.
+    Broadcasts,
+    /// Central's transfers page.
+    Transfers,
+    /// What needs attention at Central.
+    CentralToday,
 }
 
 impl Section {
     /// Every section, in the order of the list.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 34] = [
         Self::Overview,
         Self::Tables,
         Self::Games,
@@ -151,6 +161,7 @@ impl Section {
         Self::Notices,
         Self::Server,
         Self::Services,
+        Self::CentralToday,
         Self::Central,
         Self::Ladder,
         Self::Matches,
@@ -166,6 +177,10 @@ impl Section {
         Self::Settings,
         Self::Orders,
         Self::Seasons,
+        Self::Registrations,
+        Self::Service,
+        Self::Broadcasts,
+        Self::Transfers,
     ];
 
     /// Whose it is.
@@ -200,7 +215,12 @@ impl Section {
             | Self::Chat
             | Self::Gateways
             | Self::Audit
-            | Self::Seasons => Side::Central,
+            | Self::Seasons
+            | Self::Registrations
+            | Self::Service
+            | Self::Broadcasts
+            | Self::Transfers
+            | Self::CentralToday => Side::Central,
         }
     }
 
@@ -208,8 +228,9 @@ impl Section {
     #[must_use]
     pub const fn group(self) -> Group {
         match self {
-            Self::Overview | Self::Central => Group::Today,
+            Self::Overview | Self::CentralToday => Group::Today,
             Self::Tables
+            | Self::Central
             | Self::Games
             | Self::Statistics
             | Self::Balance
@@ -218,9 +239,13 @@ impl Section {
             | Self::Matches
             | Self::Seasons
             | Self::Challenges => Group::Play,
-            Self::Players | Self::Hours | Self::Connections | Self::Accounts | Self::Reports => {
-                Group::People
-            }
+            Self::Players
+            | Self::Hours
+            | Self::Connections
+            | Self::Accounts
+            | Self::Reports
+            | Self::Transfers
+            | Self::Registrations => Group::People,
             Self::Cards | Self::CardUse | Self::Ai | Self::AiPlayers => Group::Cards,
             Self::Server
             | Self::Services
@@ -228,8 +253,9 @@ impl Section {
             | Self::Log
             | Self::Settings
             | Self::Gateways
-            | Self::Chat => Group::Machine,
-            Self::Orders | Self::Audit => Group::History,
+            | Self::Chat
+            | Self::Service => Group::Machine,
+            Self::Orders | Self::Audit | Self::Broadcasts => Group::History,
         }
     }
 
@@ -255,6 +281,7 @@ impl Section {
                 | Self::Connections
                 | Self::Ai
                 | Self::Central
+                | Self::Registrations
                 | Self::Ladder
                 | Self::Challenges
                 | Self::Chat
@@ -293,6 +320,11 @@ impl Section {
             Self::Log => Phrase::ManageSectionLog,
             Self::Settings => Phrase::ManageSectionSettings,
             Self::Seasons => Phrase::ManageSectionSeasons,
+            Self::Registrations => Phrase::ManageRegistrations,
+            Self::Service => Phrase::CentralService,
+            Self::Broadcasts => Phrase::CentralBroadcasts,
+            Self::Transfers => Phrase::CentralLegacy,
+            Self::CentralToday => Phrase::ManageToday,
         }
         .text(lang)
     }
@@ -330,6 +362,11 @@ impl Section {
             Self::Settings => "settings",
             Self::Orders => "orders",
             Self::Seasons => "seasons",
+            Self::Registrations => "registrations",
+            Self::Service => "service",
+            Self::Broadcasts => "broadcasts",
+            Self::Transfers => "transfers",
+            Self::CentralToday => "today",
         }
     }
 

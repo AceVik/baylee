@@ -1,0 +1,15 @@
+CentralTrash = Корзина
+CentralTrashIt = В корзину
+CentralPurge = Удалить навсегда
+CentralRestore = Восстановить
+CentralSeen = Отметить прочитанным
+CentralUnread = Непрочитанные
+CentralMarkUnread = Отметить непрочитанным
+CentralViews = Сохранённые запросы
+CentralSave = Сохранить запрос
+CentralAssignee = Ответственный
+CentralSelect = Выбрать
+CentralBulk = Выбранные отчёты
+CentralCrashes = Группы сбоев
+CentralToken = Токен доступа
+CentralKeys = ↑ ↓ Выбор · Enter Открыть · J K Дальше / Назад · S Статус · N Заметка

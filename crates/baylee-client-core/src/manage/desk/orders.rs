@@ -358,8 +358,18 @@ impl Asked {
 
     /// Whether the text may have line breaks.
     #[must_use]
-    pub const fn long(&self) -> bool {
-        matches!(self.intent, Intent::ReportNote { .. })
+    pub fn long(&self) -> bool {
+        match &self.intent {
+            Intent::ReportNote { .. } => true,
+            Intent::AtCentral(AtCentral::Form(form)) => form.multiline(),
+            _ => false,
+        }
+    }
+
+    /// True only while entering a provider credential.
+    #[must_use]
+    pub fn hidden(&self) -> bool {
+        matches!(&self.intent,Intent::AtCentral(AtCentral::Form(form)) if form.secret())
     }
 
     fn typed(&self, lang: Lang) -> Option<Typed> {
@@ -558,15 +568,21 @@ impl Asked {
                 Phrase::ManageStopAi,
                 Weight::Danger,
             ),
-            Intent::ReportState { state, .. } => (
+            Intent::ReportState { state, report, .. } => (
                 Phrase::ManageReportStateTitle.fill(lang, &[report_state(lang, *state)]),
-                vec![say(Phrase::ManageReportStateBody)],
+                vec![
+                    crate::manage::central::written(*report),
+                    say(Phrase::ManageReportStateBody),
+                ],
                 Phrase::ManageSet,
                 Weight::First,
             ),
-            Intent::ReportNote { .. } => (
+            Intent::ReportNote { report } => (
                 say(Phrase::ManageNoteTitle),
-                vec![say(Phrase::ManageNoteBody)],
+                vec![
+                    crate::manage::central::written(*report),
+                    say(Phrase::ManageNoteBody),
+                ],
                 Phrase::ManageNoteAdd,
                 Weight::First,
             ),

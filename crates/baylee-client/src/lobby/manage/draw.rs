@@ -161,10 +161,10 @@ pub(super) const fn sign(tone: Tone) -> Option<char> {
 /// The sign of a section in the list.
 pub(super) const fn icon(section: Section) -> char {
     match section {
-        Section::Overview => '\u{f624}',
+        Section::Overview | Section::CentralToday => '\u{f624}',
         Section::Tables => glyph::PLAY,
         Section::Games => glyph::FINISH,
-        Section::Players => glyph::FRIENDS,
+        Section::Players | Section::Registrations => glyph::FRIENDS,
         Section::Cards => glyph::LAYERS,
         Section::CardUse => '\u{f200}',
         Section::Statistics => '\u{f080}',
@@ -172,8 +172,8 @@ pub(super) const fn icon(section: Section) -> char {
         Section::Hours => glyph::CLOCK,
         Section::Connections => '\u{f1eb}',
         Section::Ai | Section::AiPlayers => glyph::HOUSE,
-        Section::Notices => '\u{f0a1}',
-        Section::Server => '\u{f233}',
+        Section::Notices | Section::Broadcasts => '\u{f0a1}',
+        Section::Server | Section::Service => '\u{f233}',
         Section::Central => glyph::GLOBE,
         Section::Ladder => glyph::TROPHY,
         Section::Matches => glyph::MEDAL,
@@ -184,7 +184,7 @@ pub(super) const fn icon(section: Section) -> char {
         Section::Gateways => '\u{f0e8}',
         Section::Audit | Section::Orders => glyph::LOG,
         Section::Services => '\u{f085}',
-        Section::Database => '\u{f1c0}',
+        Section::Database | Section::Transfers => '\u{f1c0}',
         Section::Log => '\u{f15c}',
         Section::Settings => '\u{f1de}',
         Section::Seasons => glyph::HOURGLASS,
@@ -695,6 +695,7 @@ fn body_frame(commands: &mut Commands, kit: Kit) -> (Entity, Entity, Entity) {
         .id();
     let scroller = commands
         .spawn((
+            super::table::Viewport,
             Scroller,
             WheelScrolls,
             Pickable::default(),

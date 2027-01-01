@@ -1,0 +1,15 @@
+CentralTrash = Trash
+CentralTrashIt = Move to trash
+CentralPurge = Delete permanently
+CentralRestore = Restore
+CentralSeen = Mark as read
+CentralUnread = Unread
+CentralMarkUnread = Mark as unread
+CentralViews = Saved searches
+CentralSave = Save search
+CentralAssignee = Assigned to
+CentralSelect = Select
+CentralBulk = Selected reports
+CentralCrashes = Crash groups
+CentralToken = Access token
+CentralKeys = ↑ ↓ Select · Enter Open · J K Next / Previous · S State · N Note

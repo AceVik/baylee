@@ -19,6 +19,94 @@ use bevy::prelude::*;
 /// So many controls behind a row have places of their own for the keyboard.
 pub(super) const BEHIND: usize = 6;
 
+#[derive(Component)]
+pub(super) struct Viewport;
+
+#[derive(Component)]
+pub(super) struct Pinned(Entity);
+
+#[derive(Component)]
+pub(super) struct WindowRow {
+    row: Row,
+    layout: Layout,
+    names: stops::Names,
+    n: usize,
+    last: bool,
+    metrics: crate::shellkit::ShellMetrics,
+    lang: baylee_client_core::i18n::Lang,
+}
+
+/// Keep the measured height when the cells leave the viewport. The extra
+/// row at either edge gives arrow navigation a focus target to scroll to.
+pub(super) fn window(
+    mut commands: Commands,
+    fonts: Res<crate::hud::UiFonts>,
+    viewport: Query<(&ComputedNode, &UiGlobalTransform), With<Viewport>>,
+    bounds: Query<(&ComputedNode, &UiGlobalTransform)>,
+    mut rows: Query<(Entity, &WindowRow, Has<Children>, &mut Node)>,
+    mut heads: Query<(Entity, &Pinned, &mut UiTransform, &mut BackgroundColor)>,
+) {
+    let Ok((view, origin)) = viewport.single() else {
+        return;
+    };
+    let top = origin.translation.y - view.size().y * 0.5;
+    let bottom = top + view.size().y;
+    for (entity, row, mounted, mut node) in &mut rows {
+        let Ok((size, at)) = bounds.get(entity) else {
+            continue;
+        };
+        let h = size.size().y;
+        if h <= 0.0 {
+            continue;
+        }
+        let visible = at.translation.y + 1.5 * h > top && at.translation.y - 1.5 * h < bottom;
+        if visible == mounted {
+            continue;
+        }
+        if visible {
+            let kit = Kit {
+                fonts: &fonts,
+                m: row.metrics,
+                language: row.lang,
+            };
+            let content = draw_row(
+                &mut commands,
+                kit,
+                &row.row,
+                &row.layout,
+                row.names,
+                row.n,
+                row.last,
+            );
+            commands.entity(entity).add_child(content);
+            node.height = Val::Auto;
+        } else {
+            node.height = px_fixed(h * size.inverse_scale_factor());
+            commands.entity(entity).despawn_children();
+        }
+    }
+    for (entity, pin, mut transform, mut color) in &mut heads {
+        let (Ok((size, at)), Ok((card, center))) = (bounds.get(entity), bounds.get(pin.0)) else {
+            continue;
+        };
+        let inv = size.inverse_scale_factor();
+        let old = if let Val::Px(px) = transform.translation.y {
+            px
+        } else {
+            0.0
+        };
+        let until = center.translation.y + card.size().y * 0.5 - size.size().y;
+        let offset =
+            ((top.min(until) - at.translation.y + size.size().y * 0.5) * inv + old).max(0.0);
+        transform.set_if_neq(UiTransform::from_translation(Val2::px(0.0, offset)));
+        color.set_if_neq(BackgroundColor(if offset > 0.0 {
+            crate::shellkit::tokens::PANEL
+        } else {
+            Color::NONE
+        }));
+    }
+}
+
 /// A column that has room.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Place {
@@ -307,6 +395,11 @@ impl Drawn {
         }
         if !table.rows.is_empty() {
             let heads = heads(commands, kit, table, &layout, names);
+            commands.entity(heads).insert((
+                Pinned(entity),
+                ZIndex(2),
+                BackgroundColor(Color::NONE),
+            ));
             commands.entity(entity).add_child(heads);
         }
         let list = commands
@@ -390,7 +483,27 @@ impl Drawn {
             {
                 continue;
             }
-            let entity = draw_row(commands, room.kit, row, &self.layout, names, n, last);
+            let content = draw_row(commands, room.kit, row, &self.layout, names, n, last);
+            let entity = commands
+                .spawn((
+                    Node {
+                        width: percent(100),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    WindowRow {
+                        row: row.clone(),
+                        layout: self.layout.clone(),
+                        names,
+                        n,
+                        last,
+                        metrics: room.kit.m,
+                        lang: room.lang,
+                    },
+                ))
+                .add_child(content)
+                .id();
             let stands = Stands {
                 row: row.clone(),
                 last,

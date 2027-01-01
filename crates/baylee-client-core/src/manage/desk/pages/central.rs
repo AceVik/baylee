@@ -330,7 +330,7 @@ fn retention(cx: &Cx<'_>, sums: &Statistics) -> Plot {
 
 /// Where people sign in from. The licence of its source asks for its name and
 /// its address beside it.
-fn countries(cx: &Cx<'_>) -> Page {
+pub(super) fn countries(cx: &Cx<'_>) -> Page {
     let lang = cx.lang;
     let Answer::Countries { counts } = answer(cx, AtCentral::Countries)? else {
         return Err(State::Loading);
@@ -773,6 +773,7 @@ pub(super) fn gateways(cx: &Cx<'_>) -> Page {
                     owner.map_or_else(|| Cell::unknown(lang), Cell::text),
                 ],
             );
+            row.opens = Some(Act::Open(super::Detail::Gateway(gateway.id)));
             // The official one is not switched from here.
             if !gateway.official {
                 if let Some(matches) = gateway.matches.filter(|_| gateway.ranked) {
@@ -797,6 +798,11 @@ pub(super) fn gateways(cx: &Cx<'_>) -> Page {
     Ok(vec![
         Block::Table(Table {
             id: "gateways",
+            title: Some(format!(
+                "{} · {}",
+                cx.text(Phrase::ManageTabGateways),
+                found.len()
+            )),
             columns: vec![
                 Column::text(cx.text(Phrase::ManageSortName), 9.0).growing(1.2),
                 Column::text(cx.text(Phrase::ManageAddress), 10.0)
@@ -887,15 +893,16 @@ fn deed(lang: Lang, action: &str) -> Cell {
 }
 
 pub(super) fn audit(cx: &Cx<'_>) -> Page {
+    history(cx, None)
+}
+
+pub(super) fn history(cx: &Cx<'_>, account: Option<crate::manage::central::Id>) -> Page {
     let lang = cx.lang;
     let mut found = Vec::new();
     let mut before = None;
     let mut more = false;
     for page in 0..=cx.further("audit") {
-        let wanted = Wanted::Central(AtCentral::Audit {
-            account: None,
-            before,
-        });
+        let wanted = Wanted::Central(AtCentral::Audit { account, before });
         let answer = if page == 0 {
             cx.get(&wanted)?
         } else if let Some(answer) = cx.know(&wanted) {
@@ -940,6 +947,7 @@ pub(super) fn audit(cx: &Cx<'_>) -> Page {
         .collect();
     Ok(vec![Block::Table(Table {
         id: "audit",
+        searched: account.is_some(),
         columns: vec![
             Column::text(cx.text(Phrase::ManageWhen), 8.0).growing(0.6),
             Column::text(cx.text(Phrase::ManageWho), 10.0).growing(1.5),

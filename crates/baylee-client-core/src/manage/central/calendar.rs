@@ -1,6 +1,5 @@
 //! The ladder's seasons and the tasks' calendar, as Central tells them to one of its
-//! administrators (`central:docs/administration.md` §"The seasons and the tasks"). Read,
-//! never changed from here.
+//! administrators (`central:docs/administration.md` §"The seasons and the tasks").
 
 use super::Id;
 use serde::Deserialize;

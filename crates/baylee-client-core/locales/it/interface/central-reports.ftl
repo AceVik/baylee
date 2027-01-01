@@ -1,0 +1,15 @@
+CentralTrash = Cestino
+CentralTrashIt = Sposta nel cestino
+CentralPurge = Elimina definitivamente
+CentralRestore = Ripristina
+CentralSeen = Segna come letto
+CentralUnread = Non letti
+CentralMarkUnread = Segna come non letto
+CentralViews = Ricerche salvate
+CentralSave = Salva ricerca
+CentralAssignee = Assegnato a
+CentralSelect = Seleziona
+CentralBulk = Segnalazioni scelte
+CentralCrashes = Gruppi di arresti anomali
+CentralToken = Token di accesso
+CentralKeys = ↑ ↓ Scegli · Invio Apri · J K Avanti / Indietro · S Stato · N Nota

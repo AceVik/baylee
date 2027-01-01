@@ -91,6 +91,10 @@ pub fn register(app: &mut App, tables: &[&'static TabOrder]) {
 
 pub use baylee_client_kit::focus::{FieldWords, ShellField, Stop};
 
+/// Never put this field's value into a text node.
+#[derive(Component)]
+pub struct Concealed;
+
 /// Whether a composite's item holds the composite's place: Tab enters the
 /// composite at the one that does (the selected tab, the chosen radio);
 /// without one, at the first item.
@@ -638,7 +642,7 @@ fn draw_ring(
     focus: Res<InputFocus>,
     visible: Res<InputFocusVisible>,
     mut rings: Query<(Entity, &mut Outline, Option<&Kept>), With<Stop>>,
-    changed: Query<(&ShellField, &Children), Changed<ShellField>>,
+    changed: Query<(&ShellField, &Children, Has<Concealed>), Changed<ShellField>>,
     mut edges: Query<(Entity, &mut BorderColor, Option<&Kept>), With<ShellField>>,
     mut words: Query<(&mut Text, &mut TextColor), With<FieldWords>>,
 ) {
@@ -664,11 +668,13 @@ fn draw_ring(
             }
         }
     }
-    for (field, children) in &changed {
+    for (field, children, concealed) in &changed {
         for child in children.iter() {
             if let Ok((mut text, mut ink)) = words.get_mut(child) {
                 let (shown, colour) = if field.value.is_empty() {
                     (field.hint.as_str(), tokens::MUTED)
+                } else if concealed {
+                    ("••••••••", tokens::INK)
                 } else {
                     (field.value.as_str(), tokens::INK)
                 };

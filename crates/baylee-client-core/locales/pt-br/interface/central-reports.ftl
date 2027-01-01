@@ -1,0 +1,15 @@
+CentralTrash = Lixeira
+CentralTrashIt = Mover para a lixeira
+CentralPurge = Excluir definitivamente
+CentralRestore = Restaurar
+CentralSeen = Marcar como lido
+CentralUnread = Não lidos
+CentralMarkUnread = Marcar como não lido
+CentralViews = Buscas salvas
+CentralSave = Salvar busca
+CentralAssignee = Responsável
+CentralSelect = Selecionar
+CentralBulk = Relatos selecionados
+CentralCrashes = Grupos de falhas
+CentralToken = Token de acesso
+CentralKeys = ↑ ↓ Escolher · Enter Abrir · J K Próximo / Anterior · S Estado · N Nota
