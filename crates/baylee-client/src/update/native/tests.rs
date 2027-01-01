@@ -883,3 +883,22 @@ fn a_download_minds_the_game_and_its_connection() {
     assert_eq!(at(false, Some(900), 10), Manners::Free);
     assert_eq!(at(true, Some(0), 11), Manners::Quiet, "another game");
 }
+
+/// Each time the download comes back and is in the way at once, it stays away
+/// for longer; a line that was well for a while has its first patience back.
+#[test]
+fn a_download_that_is_in_the_way_again_stays_away_for_longer() {
+    let mut suffered = None;
+    let mut at = |late, secs| manners(true, Some(late), Duration::from_secs(secs), &mut suffered);
+    let mut now = 10;
+    for alone in [5, 10, 20, 40, 80, 120, 120] {
+        assert_eq!(at(900, now), Manners::Yield);
+        assert_eq!(at(900, now + 1), Manners::Yield, "still the same trouble");
+        assert_eq!(at(0, now + alone), Manners::Yield, "{alone} s");
+        assert_eq!(at(0, now + alone + 1), Manners::Quiet, "{alone} s");
+        now += alone + 3;
+    }
+    now += 60;
+    assert_eq!(at(900, now), Manners::Yield);
+    assert_eq!(at(0, now + 5), Manners::Quiet, "well for a minute");
+}

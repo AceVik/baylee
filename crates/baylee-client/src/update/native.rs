@@ -583,6 +583,35 @@ const LATE_MS: u64 = 250;
 /// How long the table's connection has to be well before a download reads
 /// again.
 const WELL: Duration = Duration::from_secs(5);
+/// A connection that suffers again this soon after the download went on was
+/// too narrow for both, and is left alone for twice as long as before.
+const TOO_SOON: Duration = Duration::from_mins(1);
+/// The longest it is left alone at a time.
+const MOST_ALONE: Duration = Duration::from_mins(2);
+
+/// When a table's connection last suffered, and how long a download leaves it
+/// alone from then on.
+#[derive(Clone, Copy)]
+struct Suffered {
+    at: Duration,
+    alone: Duration,
+}
+
+impl Suffered {
+    fn again(before: Option<Self>, now: Duration) -> Self {
+        let alone = before.map_or(WELL, |before| {
+            let went_on = before.at + before.alone;
+            if now < went_on {
+                before.alone
+            } else if now - went_on < TOO_SOON {
+                (before.alone * 2).min(MOST_ALONE)
+            } else {
+                WELL
+            }
+        });
+        Self { at: now, alone }
+    }
+}
 
 /// How a download behaves `now`, given whether a game is on and how `late` the
 /// answers over its connection are (`None` while that is being found out).
@@ -591,7 +620,7 @@ fn manners(
     playing: bool,
     late: Option<u64>,
     now: Duration,
-    suffered: &mut Option<Duration>,
+    suffered: &mut Option<Suffered>,
 ) -> Manners {
     if !playing {
         *suffered = None;
@@ -601,9 +630,9 @@ fn manners(
         return Manners::Hold;
     };
     if late > LATE_MS {
-        *suffered = Some(now);
+        *suffered = Some(Suffered::again(*suffered, now));
     }
-    if suffered.is_some_and(|at| now.saturating_sub(at) < WELL) {
+    if suffered.is_some_and(|it| now < it.at + it.alone) {
         Manners::Yield
     } else {
         Manners::Quiet
@@ -620,7 +649,7 @@ fn mind_the_game(
     host: Option<ResMut<crate::InstalledHost>>,
     notice: Res<UpdateNotice>,
     time: Res<Time<Real>>,
-    mut suffered: Local<Option<Duration>>,
+    mut suffered: Local<Option<Suffered>>,
 ) {
     use crate::DuelPhase::{Opening, Playing};
     let at_table = phase.is_some_and(|phase| matches!(phase.get(), Opening | Playing));

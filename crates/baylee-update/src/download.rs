@@ -48,7 +48,9 @@
 //! the game's own connection suffers. It hangs up rather than only ceasing to
 //! read: what is not read goes on arriving until the system's own buffer is
 //! full, which takes a slow line many seconds. Where the server gives no
-//! ranges it can only cease to read. Each such time halves the rate,
+//! ranges it can only cease to read. How long it stays away is the caller's
+//! to say: the client doubles it each time the download was in the way again
+//! at once. Each such time halves the rate,
 //! and every minute without one gives an eighth of the full rate back: a line
 //! that was in trouble once is not a slow line for the rest of the game.
 //! [`Manners::Hold`] stops it for a moment and says nothing about the rate.
