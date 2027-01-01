@@ -36,7 +36,8 @@ fn draw(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(tokens::DANGER.with_alpha(0.22)),
+            // Opaque: on the sign-in page it stands before a bright sky.
+            BackgroundColor(tokens::OPAQUE.mix(&tokens::DANGER, 0.3)),
             BorderColor::all(tokens::DANGER),
             Pickable::IGNORE,
             children![(

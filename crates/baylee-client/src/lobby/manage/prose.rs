@@ -174,6 +174,8 @@ impl Reader<'_> {
                     border: UiRect::left(px_fixed(if *quote > 0 { 3.0 } else { 0.0 })),
                     padding: UiRect::left(kit.m.px(if *quote > 0 { 9.0 } else { 0.0 })),
                     column_gap: kit.m.px(8.0),
+                    // The words beside the marker take what is left of the plate's width.
+                    align_self: AlignSelf::Stretch,
                     ..default()
                 },
                 BorderColor::all(kit.look().accent),

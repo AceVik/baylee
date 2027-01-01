@@ -83,15 +83,16 @@ impl Viewer {
         } else {
             Phrase::ManageCodeWrap
         };
+        // The steps belong to the search field on their left.
         let buttons = [
+            (Some(glyph::CHEVRON_UP), "", Do::Step(true)),
+            (Some(glyph::CHEVRON_DOWN), "", Do::Step(false)),
             (None, wrap.text(self.lang), Do::Wrap),
             (
                 Some(glyph::COPY),
                 Phrase::ManageCodeAll.text(self.lang),
                 Do::Copy(None),
             ),
-            (Some(glyph::CHEVRON_UP), "", Do::Step(true)),
-            (Some(glyph::CHEVRON_DOWN), "", Do::Step(false)),
             (Some(glyph::CHEVRON_LEFT), "", Do::Pan(false)),
             (Some(glyph::CHEVRON_RIGHT), "", Do::Pan(true)),
         ];
@@ -185,11 +186,19 @@ pub(super) fn draw(
     let card = blocks::card(commands, kit);
     let (id, paper, band) = viewport(commands, kit);
     let header = bar(commands, kit);
+    commands
+        .entity(header)
+        .entry::<Node>()
+        .and_modify(|mut n| n.align_self = AlignSelf::Stretch);
     let caption = commands
         .spawn((
             Text::new(title),
             tf_bold(kit.fonts, m.text),
             TextColor(kit.look().ink),
+            Node {
+                flex_grow: 1.0,
+                ..default()
+            },
             Pickable::IGNORE,
         ))
         .id();
