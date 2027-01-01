@@ -34,7 +34,10 @@ pub(super) fn check_players(
             && matches!(session.seat_kind(network), Some(SeatKind::Human)),
         "duel seats differ from plan"
     );
-    ensure!(session.direct_house_refusals() == 0, "rejected house action");
+    ensure!(
+        session.direct_house_refusals() == 0,
+        "rejected house action"
+    );
     ensure!(agent.fallbacks() == 0, "corrected house action");
     Ok(())
 }
