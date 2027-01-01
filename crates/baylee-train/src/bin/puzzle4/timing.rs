@@ -452,14 +452,7 @@ pub(super) fn export(
                 ));
             }
         }
-        let mut budget = ManaBudget::default();
-        for (index, turn, units) in expiry.into_values() {
-            let row = &mut rows[index];
-            row["mana_waste"] = json!({
-                "turn": turn, "units": units, "tap": row["rejected"], "pass": row["preferred"],
-                "milli": budget.charge_milli(turn, units)
-            });
-        }
+        annotate_expiry(&mut rows, expiry);
         if mode == Mode::Timing {
             ensure!(windows.contains(&0), "need a first-decision comparison");
         }
@@ -473,6 +466,18 @@ pub(super) fn export(
         &skipped,
         rows,
     )
+}
+
+// One budget per puzzle, even when its losing witnesses arrived out of order.
+fn annotate_expiry(rows: &mut [Value], expiry: BTreeMap<usize, (usize, u32, u32)>) {
+    let mut budget = ManaBudget::default();
+    for (index, turn, units) in expiry.into_values() {
+        let row = &mut rows[index];
+        row["mana_waste"] = json!({
+            "turn": turn, "units": units, "tap": row["rejected"], "pass": row["preferred"],
+            "milli": budget.charge_milli(turn, units)
+        });
+    }
 }
 
 fn write_pairs(
