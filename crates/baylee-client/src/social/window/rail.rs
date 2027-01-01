@@ -1,4 +1,5 @@
 //! The rail owns two lists. Only the people and groups can scroll.
+use super::super::zoom::by_layout;
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_protocol::social::Shown;
@@ -6,6 +7,30 @@ use head::Tab;
 
 #[derive(Component)]
 pub(super) struct Conversations;
+
+/// The rail's width, a conversation's place in it and its portrait, from the
+/// roomiest layout to the closest.
+const RAIL_W: [f32; 3] = [56., 46., 36.];
+const CELL_H: [f32; 3] = [52., 42., 34.];
+const DISC: [f32; 3] = [40., 32., 26.];
+
+/// How wide the rail stands beside the messages.
+pub(super) fn width() -> f32 {
+    by_layout(52., RAIL_W)
+}
+
+fn cell() -> f32 {
+    by_layout(52., CELL_H)
+}
+
+/// The portrait in the window's head.
+fn portrait() -> f32 {
+    by_layout(32., [32., 28., 22.])
+}
+
+fn disc() -> f32 {
+    by_layout(40., DISC)
+}
 
 /// A pointer or keyboard cursor resting on a moving target gets two
 /// seconds to finish the gesture. A new item may still take a free place.
@@ -186,7 +211,7 @@ pub(super) fn spawn(
             RelativeCursorPosition::default(),
             Node {
                 width: if across { zpx(48.) } else { percent(100) },
-                height: zpx(if across { 48. } else { 52. }),
+                height: zpx(if across { 48. } else { cell() }),
                 flex_shrink: 0.,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -203,15 +228,15 @@ pub(super) fn spawn(
     if let Some(stop) = stops::item("tab", p.index) {
         c.entity(cell).insert(stop);
     }
-    let disc = face(c, fonts, tab, inks, 40.);
+    let disc = face(c, fonts, tab, inks, disc());
     let dot = c
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
                 top: zpx(5.),
                 right: zpx(6.),
-                width: zpx(11.),
-                height: zpx(11.),
+                width: zpx(by_layout(11., [11., 10., 8.])),
+                height: zpx(by_layout(11., [11., 10., 8.])),
                 border_radius: BorderRadius::all(percent(50)),
                 border: UiRect::all(zpx(2.)),
                 display: show(p.presence.is_some()),
@@ -225,20 +250,21 @@ pub(super) fn spawn(
     let count = c
         .spawn((
             Text::new(badge(tab.unread)),
-            tf_bold(fonts, z(11.)),
+            tf_bold(fonts, z(by_layout(11., [11., 10., 9.]))),
             TextColor(crate::shellkit::tokens::INK_ON_LIGHT),
             Pickable::IGNORE,
         ))
         .id();
+    let pill = by_layout(head::COUNT_PILL, [head::COUNT_PILL, 16., 14.]);
     let badge = c
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                right: zpx(3.),
-                bottom: zpx(2.),
-                min_width: zpx(head::COUNT_PILL),
-                height: zpx(head::COUNT_PILL),
-                padding: UiRect::horizontal(zpx(3.)),
+                right: zpx(by_layout(3., [3., 2., 1.])),
+                bottom: zpx(by_layout(2., [2., 1., 0.])),
+                min_width: zpx(pill),
+                height: zpx(pill),
+                padding: UiRect::horizontal(zpx(by_layout(3., [3., 3., 2.]))),
                 border: UiRect::all(zpx(1.)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -386,7 +412,7 @@ pub(super) fn start_menu(
             Node {
                 position_type: PositionType::Absolute,
                 display: Display::None,
-                left: zpx(52.),
+                left: zpx(width() - 4.),
                 bottom: zpx(6.),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(zpx(6.)),
@@ -463,7 +489,7 @@ pub(super) fn mount(
     let rule = c
         .spawn((
             Node {
-                width: zpx(if across { 1. } else { 32. }),
+                width: zpx(if across { 1. } else { disc() * 0.8 }),
                 height: zpx(if across { 32. } else { 1. }),
                 flex_shrink: 0.,
                 ..default()
@@ -510,7 +536,8 @@ pub(super) fn mount(
     );
     // Commands run after the zoom scope closes. Measure here so the two
     // plus buttons share their size and baseline at every display scale.
-    let side = zpx(40.);
+    let step = disc() / 40.;
+    let side = zpx(disc());
     c.entity(plus).entry::<Node>().and_modify(move |mut n| {
         n.width = side;
         n.height = side;
@@ -524,8 +551,8 @@ pub(super) fn mount(
             .spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    left: zpx(18. + sin * 18.5),
-                    top: zpx(19.5 - cos * 18.5),
+                    left: zpx((20. + sin * 18.5) * step - 2.),
+                    top: zpx((20. - cos * 18.5) * step - 0.5),
                     width: zpx(4.),
                     height: zpx(1.),
                     ..default()
@@ -556,7 +583,7 @@ pub(super) fn mount(
                 left: px(0),
                 top: px(0),
                 width: zpx(if across { 32. } else { 3. }),
-                height: zpx(if across { 3. } else { 32. }),
+                height: zpx(if across { 3. } else { cell() * 32. / 52. }),
                 border_radius: BorderRadius::all(zpx(2.)),
                 ..default()
             },
@@ -572,8 +599,8 @@ pub(super) fn mount(
     let heading = c
         .spawn((
             Node {
-                width: zpx(32.),
-                height: zpx(32.),
+                width: zpx(portrait()),
+                height: zpx(portrait()),
                 flex_shrink: 0.,
                 align_self: AlignSelf::Center,
                 ..default()
@@ -611,11 +638,29 @@ pub(super) fn mount(
             Pickable::IGNORE,
         ))
         .id();
+    let one_line = by_layout(0., [0., 0., 1.]) > 0.;
     let words = c
         .spawn((
             Node {
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
+                // The lowest head has the height for one line, so what a
+                // person does stands behind the name there.
+                flex_direction: if one_line {
+                    FlexDirection::Row
+                } else {
+                    FlexDirection::Column
+                },
+                column_gap: zpx(8.),
+                align_items: if one_line {
+                    AlignItems::Baseline
+                } else {
+                    AlignItems::Start
+                },
+                align_self: AlignSelf::Center,
+                justify_content: if one_line {
+                    JustifyContent::Start
+                } else {
+                    JustifyContent::Center
+                },
                 margin: UiRect::horizontal(zpx(8.)),
                 flex_grow: 1.,
                 min_width: px(0),
@@ -634,7 +679,7 @@ pub(super) fn mount(
         ChatPress::Search,
         ChatPhrase::SearchHistory,
     );
-    let gear = tool(c, glyph::GEAR, ChatPress::Gear, ChatPhrase::CompactChat);
+    let gear = tool(c, glyph::GEAR, ChatPress::Gear, ChatPhrase::ChatOptions);
     c.entity(head)
         .add_children(&[heading, words, lock, search, gear]);
     if frame != Frame::Table {
@@ -832,7 +877,7 @@ impl Chrome {
                 }
             }
             self.view = Some(ui.view.clone());
-            let disc = face(c, fonts, tab, inks, 32.);
+            let disc = face(c, fonts, tab, inks, portrait());
             if let Some(old) = self.portrait.replace(disc) {
                 c.entity(old).try_despawn();
             }

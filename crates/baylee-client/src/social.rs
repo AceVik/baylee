@@ -1138,11 +1138,13 @@ fn follow_the_zoom(
     // text step in the lobby, 1 at a table.
     if *shell != now {
         *shell = now;
-        zoom.set_if_neq(zoom::Zoom::of(&now.0));
         for root in &roots {
             commands.entity(root).try_despawn();
         }
     }
+    // Another layout is drawn into the window that stands.
+    let layout = settings.as_ref().map_or_default(|s| s.chat_layout);
+    zoom.set_if_neq(zoom::Zoom::of(&shell.0).set(layout));
 }
 
 /// Tells the machine where the player sits: a waiting room, a table being

@@ -350,7 +350,7 @@ fn quote(commands: &mut Commands, kit: Kit, to: Entity, body: &Body) {
     for (part, piece) in rows::pieces(body) {
         match piece {
             rows::Piece::Words => span(commands, to, &part, plain.clone(), tokens::INK),
-            rows::Piece::Mention => {
+            rows::Piece::Mention(_) => {
                 let shown = part
                     .strip_prefix("[@")
                     .and_then(|s| s.strip_suffix(']'))

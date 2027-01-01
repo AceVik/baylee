@@ -214,7 +214,14 @@ fn a_whisper_from_the_drawer_uncovers_a_phones_chat() {
     use crate::social::zoom::{Hand, Zoom};
     for sheet in [true, false] {
         let mut app = app_with_machine();
-        app.insert_resource(Zoom(1., Hand { least: 0., sheet }));
+        app.insert_resource(Zoom(
+            1.,
+            Hand {
+                least: 0.,
+                sheet,
+                layout: default(),
+            },
+        ));
         app.world_mut().resource_mut::<ChatUi>().drawer = true;
         let whisper = control(&mut app, DrawerPress::Whisper("BC23".into()));
         let button = PointerButton::Primary;

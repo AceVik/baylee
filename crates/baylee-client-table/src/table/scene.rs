@@ -6,12 +6,6 @@ use super::*;
 mod cache;
 use cache::{CardInput, DecorationReady, SceneWork};
 
-/// Whether the card under the pointer on the felt has an offer on it (the
-/// light the table draws round a card this client can act on): the pointer
-/// is a hand over it. Written only when it changes.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct HoveredOffer(pub bool);
-
 /// Brings the scene in line with the board model.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a system's injections, grouped under bevy's ceiling
 #[allow(clippy::too_many_lines)] // the diff loop is one coherent pass
@@ -36,12 +30,11 @@ pub fn sync_scene(
     texts: Res<crate::cardtext::CardTexts>,
     // How the player asked to see the table, and where from: the plate and
     // the badge read upright to the camera as it stands this frame.
-    (mode, settings, prefs, shown, mut offered, cosmetics, log_focus, bursts): (
+    (mode, settings, prefs, shown, cosmetics, log_focus, bursts): (
         Res<crate::face::FaceMode>,
         Res<crate::settings::ClientSettings>,
         Res<crate::prefs::Prefs>,
         Res<ShownRig>,
-        Option<ResMut<crate::table::HoveredOffer>>,
         Option<Res<crate::event_cosmetics::Worn>>,
         Option<Res<crate::hud::logpanel::focus::Focus>>,
         Option<Res<crate::elimination::Bursts>>,
@@ -225,7 +218,6 @@ pub fn sync_scene(
     let fonts_changed = fonts.as_ref().is_some_and(DetectChanges::is_changed)
         || font_assets.as_ref().is_some_and(DetectChanges::is_changed);
     let decorations = DecorationReady::of(&index);
-    let mut hovered_offer = false;
     // Sample the old anchor before updating any targets. Cards pulled
     // from a counted pile share one origin, even when the row re-centres.
     let fan_origin = duel
@@ -296,9 +288,6 @@ pub fn sync_scene(
             .and_then(|view| view.seat_of_ring_bearer(placement.object))
         {
             glow |= crate::cardmat::glow::bearer(seat.ring_level());
-        }
-        if hovered == Some(placement.object) {
-            hovered_offer = glow & crate::cardmat::glow::OFFERS != 0;
         }
 
         // The card's passing states: dimmed while this seat's question leaves
@@ -668,12 +657,6 @@ pub fn sync_scene(
             },
         );
     }
-    // The pointer is a hand over a card this client offers something for
-    // (the pointer's shape); written only when that changes.
-    if let Some(offered) = offered.as_mut() {
-        offered.set_if_neq(crate::table::HoveredOffer(hovered_offer));
-    }
-
     // Anything no longer on the board leaves the scene.
 
     stale.clear();

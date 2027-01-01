@@ -6,7 +6,13 @@ MessageAccepted = Accepted by the server · read status unknown
 ChannelHidden = Your filters hide this channel
 # Restore this channel only.
 RevealMessages = Show messages
-CompactChat = Compact view
+# The chat's three layouts, from the most room to the least.
+ChatLayoutRoomy = Roomy
+CompactChat = Compact
+# One line for each message.
+ChatLayoutDense = Dense
+# The chat window's gear: its layout and which kinds of line it shows.
+ChatOptions = View and filters
 SearchHistory = Search here on this device
 NoChatMatches = No matching messages
 ShareInChat = Share deck or replay

@@ -263,7 +263,7 @@ fn marks_are_cut_in_text_order_whatever_order_they_come_in() {
     assert_eq!(
         p,
         [
-            ("[@Bob#0012]".into(), Piece::Mention),
+            ("[@Bob#0012]".into(), Piece::Mention("0012".into())),
             words(" sees "),
             ("[Opt]".into(), link(100)),
         ]
@@ -320,7 +320,10 @@ fn neighbouring_spans_leave_no_empty_run_between_them() {
     let b = body("abcdef", &[[0, 3]], &[[3, 6]]);
     assert_eq!(
         rows::pieces(&b),
-        [("abc".into(), link(100)), ("def".into(), Piece::Mention),]
+        [
+            ("abc".into(), link(100)),
+            ("def".into(), Piece::Mention("0012".into())),
+        ]
     );
 }
 
@@ -688,13 +691,6 @@ fn every_tab_has_its_own_name_in_both_languages() {
         .collect();
     assert_eq!(german.len(), ChatTab::ALL.len(), "no two tabs share a name");
     assert!(german.iter().all(|n| !n.is_empty()));
-}
-
-#[test]
-fn the_default_height_stays_the_same_before_clamping_to_the_screen() {
-    for h in [300., 600., 842., 1000., 1200., 2000.] {
-        assert!((window::lobby_panel_height(h) - 440.).abs() < 1e-3);
-    }
 }
 
 // ── the header's chat buttons, the swallowed opening key, line copy ─────
@@ -2889,7 +2885,7 @@ mod lane {
         let Val::Px(tall) = rig.app.world().get::<Node>(root).unwrap().height else {
             panic!("an open window has a height");
         };
-        assert_eq!(where_is(&rig, lane).1, Val::Px(tall + 12.0 + 16.0));
+        assert_eq!(where_is(&rig, lane).1, Val::Px(tall + 16.0));
 
         rig.ui().minimised = true;
         rig.frames(3);

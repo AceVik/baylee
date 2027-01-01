@@ -62,6 +62,24 @@ pub struct ChatWindowPlace {
     pub bottom: f32,
 }
 
+/// How much room the chat gives a message, its head and its rail.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatLayout {
+    /// Portraits beside bubbles, with air between them.
+    #[default]
+    Roomy,
+    /// The same shapes, smaller and closer.
+    Compact,
+    /// One line for each message, without portraits or bubbles.
+    Dense,
+}
+
+impl ChatLayout {
+    /// Every layout, from the most room to the least.
+    pub const ALL: [Self; 3] = [Self::Roomy, Self::Compact, Self::Dense];
+}
+
 /// Where the player put the stack panel at a table on this device: its
 /// top-left corner, in the HUD's logical pixels (`hud::stack` drag). Read
 /// through a clamp into whatever window the table has now, and never
@@ -157,6 +175,16 @@ pub struct ClientSettings {
     /// docked on the window's foot, where it always stood.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_window_at: Option<ChatWindowPlace>,
+    /// The chat window's size at a table; `None` takes the lobby's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_table: Option<ChatWindowSize>,
+    /// Where the chat was put at a table; `None` keeps it beside the stack
+    /// and above the hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_table_at: Option<ChatWindowPlace>,
+    /// How closely the chat is set.
+    #[serde(default)]
+    pub chat_layout: ChatLayout,
     /// Where the stack panel was dragged to on this device (the owner,
     /// 16.12.2026); `None` keeps it in its column under the report button,
     /// where it always stood. Here and not in `Preferences` for
@@ -393,6 +421,9 @@ impl Default for ClientSettings {
             reveals: baylee_client_core::reveals::Preferences::default(),
             chat_window: None,
             chat_window_at: None,
+            chat_table: None,
+            chat_table_at: None,
+            chat_layout: ChatLayout::default(),
             stack_panel_at: None,
             last_username: String::new(),
             gateways: Vec::new(),
@@ -1346,6 +1377,15 @@ mod tests {
                 left: 220.0,
                 bottom: 96.0,
             }),
+            chat_table: Some(super::ChatWindowSize {
+                width: 420.0,
+                height: 300.0,
+            }),
+            chat_table_at: Some(super::ChatWindowPlace {
+                left: 40.0,
+                bottom: 260.0,
+            }),
+            chat_layout: super::ChatLayout::Dense,
             stack_panel_at: Some(super::StackPanelPlace {
                 left: 64.0,
                 top: 300.0,
@@ -1473,6 +1513,9 @@ mod tests {
         assert_eq!(read.table, written.table);
         assert_eq!(read.chat_window, written.chat_window);
         assert_eq!(read.chat_window_at, written.chat_window_at);
+        assert_eq!(read.chat_table, written.chat_table);
+        assert_eq!(read.chat_table_at, written.chat_table_at);
+        assert_eq!(read.chat_layout, written.chat_layout);
         assert_eq!(read.stack_panel_at, written.stack_panel_at);
         assert_eq!(read.adventure, written.adventure);
         assert_eq!(read.ranked_opponents, written.ranked_opponents);

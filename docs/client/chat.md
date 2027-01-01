@@ -80,11 +80,25 @@ recipient even if the contact disappears.
   beside the stack. On a phone it uses the full height of that space
   on the left, with the rail across the top. In the lobby the window
   docks 12 units from the left and bottom edges.
-  It starts at 640 × 440. The top right corner resizes it and the device keeps
-  the chosen size, clamped to at least 440 × 300 where space allows. It folds
-  to its head and closes to the chat pill. On a phone the sheet spans the
-  screen below the header and rises above the keyboard. The head and
-  composer take 48 and 56 units on a desktop, 40 and 44 on a phone.
+  It starts at 640 × 440 and folds to its head or closes to the chat pill.
+  On a phone the sheet spans the screen below the header and rises above
+  the keyboard.
+- **Three layouts** (`ChatLayout`, `window/layouts.rs`; owner, 01.01.2027).
+  The chat's options show them as three small pictures, and the device keeps
+  the choice (`ClientSettings::chat_layout`). *Roomy* has portraits and
+  bubbles. *Compact* has the same, smaller and closer. *Dense* gives every
+  message one line with the time and the name in front. The head, the rail
+  and the composer shrink with them:
+
+  | | Roomy | Compact | Dense |
+  | --- | --- | --- | --- |
+  | Head | 48 | 40 | 32 |
+  | Rail, portrait | 56, 40 | 46, 32 | 36, 26 |
+  | Composer | 55 | 45 | 37 |
+  | Least window | 400 × 260 | 320 × 200 | 260 × 140 |
+
+  A phone's head (40) and composer (43) keep a finger's size in all three.
+  The waiting room is always dense.
 - **The list** (`window/list.rs`, `rows/bubble.rs`). A line stands once
   `Arrivals` has stamped it. Its key keeps its row through a search, delivery
   changes and new arrivals. Messages from one sender in one conversation
@@ -93,8 +107,11 @@ recipient even if the contact disappears.
   The player's heading has just the time. The delivery mark has its own
   place from the first frame. Hover or a long press brings up Reply,
   Copy and the line menu in a space beside the bubble. A horizontal
-  swipe starts a reply. Compact chat and the waiting
-  room keep the name on the line. The lock in a private conversation's
+  swipe starts a reply. The dense layout and the waiting
+  room keep the name on the line. Pointing at a name shows the person's card:
+  the sender's, one mentioned in the words, and the one a reply quotes. An
+  opponent without a team has no seat colour to lend to the name, so the
+  name wears the person's own (`swatch_of`). The lock in a private conversation's
   head opens the safety numbers. The New divider is recorded before
   `Intent::Panel` reads the tab. Hiding the window tells the machine
   `Intent::Panel(None)`. After four seconds in sight the divider fades
@@ -367,21 +384,27 @@ recipient even if the contact disappears.
   glass (`shell.md` §"One glass for every container"). The head keeps its top
   tint opaque, and the reading area and field have their own opaque grounds.
   The chat's sheets keep the reading density.
-- **The window moves** ("es soll bitte auch
-  dragable/moveable sein"). In the lobby the player drags the window by
-  its head's free band (a tab or a tool is a press, never a grip; the
-  pointer is an open hand there and a closed one while it moves). The
-  place is the window's lower-left corner in unscaled interface pixels
-  (`social::window::place`, `ClientSettings::chat_window_at`), kept per
-  device beside its size and written once when the drag ends; the
-  default, and a window dropped within 10 px of the foot, docks on the
-  window's foot with only its upper corners round, and anywhere else all
-  four are and it stands on the solid glass, since it may then lie over
-  other panels' words. Every frame holds the whole window inside the screen, less the
-  contacts drawer's room, so a place kept from a larger screen or a window
-  grown by its corner is moved in, never cut. Minimised, the head docks on
-  the foot at the same left; at a table the window keeps its place by the
-  log and does not move.
+- **The window is held like any desktop window** (`social::window::held`;
+  owner, 01.01.2027), in the lobby and at a table. Its whole head carries it,
+  with the name and the portrait in it; only the tools are presses. Each
+  edge and each corner pulls its own side and leaves the one across from it
+  where it stands. Nothing is drawn for that: the pointer's shape alone says
+  so, and keeps it while the window is held. A double press on the head makes
+  the window as tall as its room, another brings back what it was.
+  - *What is kept.* The size and the lower-left corner in unscaled interface
+    pixels, for the lobby (`chat_window`, `chat_window_at`) and for a table
+    (`chat_table`, `chat_table_at`) by themselves, written once when it is let
+    go. Without a place the lobby's window stands in the lower-left corner
+    and a table's beside the stack. A table's window that is pulled upward
+    or to the left stays docked there. Without a size of its own a table takes
+    the lobby's.
+  - *Its room.* In the lobby the screen less the contacts drawer, at a table
+    the felt above the hand and below a question. Within 10 units of a
+    margin of 12 it is drawn to it. Every frame reads what is kept through
+    the room there is, so a place from a larger screen is moved in and never
+    lost.
+  - *Folded* to its head it is carried as well. The waiting room's chat and
+    a phone's sheet are placed by their page.
 - **Nothing listed is an empty state** (empty states for
   lists). The contacts list with nobody in it says how a contact comes in
   (type a Name#tag above, or click a name in the chat), or, for a guest,

@@ -57,7 +57,10 @@ pub(super) fn presses(
     mut clicks: Clicks<ChatPress>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
-    mut prefs: Option<ResMut<crate::prefs::Prefs>>,
+    (mut prefs, mut settings): (
+        Option<ResMut<crate::prefs::Prefs>>,
+        Option<ResMut<crate::settings::ClientSettings>>,
+    ),
     lobby: Option<Res<crate::lobby::LobbyState>>,
     mut keyed: MessageReader<crate::shellkit::focus::Activated>,
     stops: Query<&ChatPress, With<stops::Walks>>,
@@ -143,7 +146,15 @@ pub(super) fn presses(
                 }
             }
             ChatPress::CloseTab(conv) => close_view(&mut host, ui, conv),
-            ChatPress::Compact => ui.compact = !ui.compact,
+            ChatPress::Layout(layout) => {
+                if let Some(settings) = settings.as_deref_mut()
+                    && settings.chat_layout != layout
+                {
+                    settings.chat_layout = layout;
+                    settings.save();
+                    ui.follow = true;
+                }
+            }
             ChatPress::Search | ChatPress::DismissSearch => {
                 if ui.history_find.take().is_none() {
                     ui.search_all = false;

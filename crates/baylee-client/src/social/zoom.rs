@@ -10,6 +10,7 @@
 
 use std::cell::Cell;
 
+use crate::settings::ChatLayout;
 use baylee_client_core::Lang;
 use bevy::prelude::*;
 
@@ -30,6 +31,8 @@ pub struct Hand {
     /// A phone: the open window is a sheet under the header, as wide as the
     /// glass, and neither moved nor resized.
     pub sheet: bool,
+    /// How closely the player wants the chat set.
+    pub layout: ChatLayout,
 }
 
 impl Zoom {
@@ -38,6 +41,7 @@ impl Zoom {
         Hand {
             least: 0.0,
             sheet: false,
+            layout: ChatLayout::Roomy,
         },
     );
 
@@ -52,7 +56,22 @@ impl Zoom {
             m.factor
         };
         let least = if m.touch() { m.hit / zoom } else { 0.0 };
-        Self(zoom, Hand { least, sheet })
+        let layout = ChatLayout::Roomy;
+        Self(
+            zoom,
+            Hand {
+                least,
+                sheet,
+                layout,
+            },
+        )
+    }
+
+    /// The same zoom for a chat set as the player chose.
+    #[must_use]
+    pub fn set(mut self, layout: ChatLayout) -> Self {
+        self.1.layout = layout;
+        self
     }
 }
 
@@ -142,6 +161,20 @@ pub(crate) fn z(v: f32) -> f32 {
 /// A control's side, before the zoom: `v`, or as much as a finger needs.
 pub(crate) fn finger(v: f32) -> f32 {
     v.max(ZOOM.with(Cell::get).1.least)
+}
+
+/// How closely the chat being built is set.
+pub(crate) fn layout() -> ChatLayout {
+    ZOOM.with(Cell::get).1.layout
+}
+
+/// A measure of the chat's own frame in each layout, roomiest first. On a
+/// phone the frame keeps a finger's size, `sheet`, in all of them.
+pub(crate) fn by_layout(sheet: f32, sizes: [f32; 3]) -> f32 {
+    if a_sheet() {
+        return sheet;
+    }
+    sizes[layout() as usize]
 }
 
 /// The least side of a control that otherwise fits what it holds: a

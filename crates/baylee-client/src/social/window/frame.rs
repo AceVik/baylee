@@ -89,10 +89,9 @@ pub(super) fn sync_lobby_window(
     ),
     mut spacers: Query<&mut Node, With<logpanel::virtual_list::LogSpacer>>,
     mut shape: Local<Option<LobbyShape>>,
-    (zoom, sizing, placing, slide, prefs): (
+    (zoom, mut held, slide, prefs): (
         Res<super::super::zoom::Zoom>,
-        Res<LobbyChatSizing>,
-        Res<LobbyChatPlacing>,
+        ResMut<Held>,
         Option<Res<super::super::drawer::DrawerSlide>>,
         Option<Res<crate::prefs::Prefs>>,
     ),
@@ -159,8 +158,8 @@ pub(super) fn sync_lobby_window(
     let sheet = zoom.1.sheet && frame == Frame::Lobby && !minimised;
     let header = kit.map_or(0.0, |kit| kit.0.header);
     let across = zoom.1.sheet && at_table;
-    let table = at_table.then(|| {
-        let obstacles = obstacles.iter().filter_map(|(node, at, stack)| {
+    let obstacles = || {
+        obstacles.iter().filter_map(|(node, at, stack)| {
             let scale = node.inverse_scale_factor();
             (node.size().min_element() > 0.).then(|| {
                 (
@@ -168,48 +167,42 @@ pub(super) fn sync_lobby_window(
                     stack,
                 )
             })
-        });
-        place::table_room(window, drawer_room, across, duel.as_deref(), obstacles)
-    });
-    let size = if let Some(area) = table {
-        let wanted = lobby_panel_size(
-            sizing
-                .resized
-                .or(settings.as_deref().and_then(|s| s.chat_window)),
-            avail_window,
-            zoom.0,
-        );
-        crate::settings::ChatWindowSize {
-            width: if across {
-                area.width() / zoom.0
-            } else {
-                wanted.width.min(area.width() / zoom.0)
-            },
-            height: if across {
-                area.height() / zoom.0
-            } else {
-                wanted.height.min(area.height() / zoom.0)
-            },
+        })
+    };
+    let limits = |room| held::Limits::of(room, window, zoom.0, zoom.1.layout);
+    let whole = |room: Rect| held::Panel {
+        left: room.min.x / zoom.0,
+        bottom: (window.y - room.max.y) / zoom.0,
+        width: room.width() / zoom.0,
+        height: room.height() / zoom.0,
+    };
+    // Where it stands and how large, and the room it may be held in. A
+    // phone's sheet and the waiting room's place are the page's to give.
+    let kept = settings.as_deref();
+    let (panel, holds) = if at_table {
+        let room = |others| {
+            let all = obstacles().filter(move |(_, stack)| others || !stack);
+            place::table_room(window, drawer_room, across, duel.as_deref(), all)
+        };
+        if across {
+            (whole(room(true)), None)
+        } else {
+            let free = limits(room(false));
+            (
+                held.at_a_table(kept, &limits(room(true)), &free),
+                Some(free),
+            )
         }
     } else if sheet {
-        crate::settings::ChatWindowSize {
-            width: window.x / zoom.0,
-            height: (avail_window.y - header - 4.0) / zoom.0,
-        }
+        let area = Rect::new(0., header + 4., window.x, window.y);
+        (whole(area), None)
     } else if let Some(room) = room {
-        crate::settings::ChatWindowSize {
-            width: room.width() / zoom.0,
-            height: room.height() / zoom.0,
-        }
+        (whole(room), None)
     } else {
-        lobby_panel_size(
-            sizing
-                .resized
-                .or(settings.as_deref().and_then(|s| s.chat_window)),
-            avail_window,
-            zoom.0,
-        )
+        let free = limits(Rect::from_corners(Vec2::ZERO, avail_window));
+        (held.in_the_lobby(kept, &free), Some(free))
     };
+    let size = panel.size();
     let (unread, urgent) = machine.unread_where(&TabFilter::standard(ChatTab::All));
     // Only the pill shows the count: an open panel is not drawn again for
     // a line arriving (its list is), nor for the drawer moving it aside.
@@ -232,62 +225,32 @@ pub(super) fn sync_lobby_window(
     };
     let want_w = if shown { zpx(size.width) } else { Val::Auto };
 
-    let (left, right, bottom, radius, border) = if let Some(room) = room {
-        (
-            Val::Px(room.min.x),
-            Val::Auto,
-            Val::Px(window.y - room.max.y),
-            BorderRadius::all(Val::Px(frame.radius())),
-            UiRect::all(zpx(1.0)),
-        )
-    } else if let Some(area) = table {
-        (
-            if across { px(area.min.x) } else { Val::Auto },
-            if across {
-                Val::Auto
-            } else {
-                px(window.x - area.max.x)
-            },
-            px(window.y - area.max.y),
-            BorderRadius::all(Val::Px(frame.radius())),
-            UiRect::all(zpx(1.0)),
-        )
+    // Folded to its head it is that high, and its head still carries it.
+    let holds = holds.filter(|_| shown).map(|limits| {
+        let height = if full { panel.height } else { frame.row_h() };
+        (frame, held::Panel { height, ..panel }, limits)
+    });
+    held.bypass_change_detection().stands(holds);
+    let radius = if shown && !sheet {
+        BorderRadius::all(Val::Px(frame.radius()))
     } else {
-        // Where the player put it, held inside the screen every frame; a
-        // minimised window's head docks on the foot where it stood.
-        let place = lobby_panel_place(
-            placing
-                .placed
-                .or(settings.as_deref().and_then(|s| s.chat_window_at))
-                .filter(|_| !zoom.1.sheet),
-            size,
-            avail_window,
-            zoom.0,
-        );
-        let floats = shown && !sheet;
-        let left = if sheet {
-            zpx(0.)
-        } else if shown {
-            zpx(place.left)
-        } else {
-            pill_left(&captions, window.y).unwrap_or(zpx(196.0))
-        };
-        (
-            left,
-            Val::Auto,
-            zpx(if floats { place.bottom } else { 0.0 }),
-            // A phone sheet alone reaches the foot.
-            if floats {
-                BorderRadius::all(Val::Px(Frame::Lobby.radius()))
-            } else {
-                BorderRadius::top(Val::Px(Frame::Lobby.radius()))
-            },
-            if shown {
-                UiRect::all(zpx(1.0))
-            } else {
-                UiRect::ZERO
-            },
-        )
+        // A phone sheet alone reaches the foot.
+        BorderRadius::top(Val::Px(frame.radius()))
+    };
+    let left = if shown || at_table {
+        zpx(panel.left)
+    } else {
+        pill_left(&captions, window.y).unwrap_or(zpx(196.0))
+    };
+    let bottom = if shown || at_table {
+        zpx(panel.bottom)
+    } else {
+        zpx(0.0)
+    };
+    let border = if shown || at_table {
+        UiRect::all(zpx(1.0))
+    } else {
+        UiRect::ZERO
     };
     // While the system's keyboard writes for the chat the window stands on it,
     // no taller than what is left under the header; its head makes room for the
@@ -349,7 +312,6 @@ pub(super) fn sync_lobby_window(
                     position_type: PositionType::Absolute,
                     bottom,
                     left,
-                    right,
                     width: want_w,
                     height: want_h,
                     flex_direction: FlexDirection::Column,
@@ -427,9 +389,6 @@ pub(super) fn sync_lobby_window(
         if node.left != left {
             node.left = left;
         }
-        if node.right != right {
-            node.right = right;
-        }
         if node.bottom != bottom {
             node.bottom = bottom;
         }
@@ -452,7 +411,7 @@ pub(super) fn sync_lobby_window(
     let format = (
         lang as u8,
         zoom.0.to_bits(),
-        zoom.1.sheet,
+        (zoom.1.sheet, zoom.1.layout),
         key_of(&(&machine.me().gateway, &machine.me().tag)),
     );
     let drawn = &mut windows.bypass_change_detection().lobby;
@@ -479,7 +438,7 @@ pub(super) fn sync_lobby_window(
                 width: if across {
                     percent(100)
                 } else {
-                    zpx(if sheet { 52. } else { 56. })
+                    zpx(rail::width())
                 },
                 height: if across { zpx(48.) } else { Val::Auto },
                 flex_shrink: 0.,
@@ -525,10 +484,11 @@ pub(super) fn sync_lobby_window(
             .add_children(&[rail, column])
             .id();
         commands.entity(root).add_child(row);
-        if room.is_none() && !sheet && !across {
-            let handle = resize::handle_for(&mut commands, frame);
-            commands.entity(root).add_child(handle);
+        let grips = (room.is_none() && !sheet && !across).then(|| held::grips(&mut commands));
+        if let Some(grips) = grips {
+            commands.entity(root).add_child(grips);
         }
+        drawn.grips = grips;
         drawn.head = Some(ids.head);
         drawn.rail = Some(rail);
         drawn.body = Some(ids.body);
@@ -541,7 +501,7 @@ pub(super) fn sync_lobby_window(
         return;
     }
     if mount || fold {
-        for e in [drawn.rail, drawn.body].into_iter().flatten() {
+        for e in [drawn.rail, drawn.body, drawn.grips].into_iter().flatten() {
             display(&mut commands, e, !minimised);
         }
     }
@@ -670,11 +630,6 @@ pub(crate) fn pop_the_lobby_chat(
             motion::from_bottom_left(scale)
         };
     }
-}
-
-/// The saved size and the space available are applied by `lobby_panel_size`.
-pub(crate) fn lobby_panel_height(_: f32) -> f32 {
-    440.0
 }
 
 /// The lobby's chat pill: in the bottom-left corner, with a numbered badge
@@ -871,12 +826,9 @@ pub(super) fn skeleton(
             BorderColor::all(inks.line),
         ))
         .id();
-    if frame == Frame::Lobby && !super::super::zoom::a_sheet() {
-        // The lobby's window moves by its head (`place`): its free band
-        // takes the pointer, its tabs and tools stay presses.
-        commands
-            .entity(head)
-            .insert((place::MoveHandle, Pickable::default()));
+    if frame != Frame::Room && !super::super::zoom::a_sheet() {
+        // The window moves by its head: everything in it but the tools.
+        commands.entity(head).insert(held::head());
     }
     let sub = commands
         .spawn((

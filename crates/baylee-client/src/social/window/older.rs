@@ -252,8 +252,8 @@ fn icon_button(
             UiButton,
             press,
             Node {
-                width: fpx(HEAD_BTN),
-                height: fpx(HEAD_BTN),
+                width: fpx(HEAD_BTN[0]),
+                height: fpx(HEAD_BTN[0]),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,

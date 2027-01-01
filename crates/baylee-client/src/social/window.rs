@@ -30,7 +30,6 @@ pub(crate) use filter::FilterDialog;
 use filter::filter_dialog;
 #[cfg(test)]
 pub(crate) use frame::Pop;
-pub(crate) use frame::lobby_panel_height;
 use frame::{pop_the_lobby_chat, sync_lobby_window};
 #[cfg(test)]
 pub(crate) use head::COUNT_PILL;
@@ -38,17 +37,17 @@ pub(crate) use head::count_pill;
 pub(crate) use head::line_button;
 pub(super) use head::rail_order;
 // What the chat's tests read of a line's arrival.
+use held::Held;
 #[cfg(test)]
 pub(crate) use list::{ARRIVE_SECS, Arrive, UnreadDivider};
 use list::{arrive, fill_list, note_the_marker};
 pub(crate) use older::{Older, OlderPress};
 use paint::fill;
-use place::{LobbyChatPlacing, lobby_panel_place, lobby_room};
+use place::lobby_room;
 use presses::presses;
 pub(crate) use presses::save_prefs;
 pub(crate) use reading::window_focused;
 use reading::{covered, mark_read, panel_follows_the_window, stamp_arrivals};
-use resize::{LobbyChatSizing, lobby_panel_size};
 #[cfg(test)]
 pub(crate) use room::RoomSlot;
 pub(crate) use room::{RoomChat, RoomSeat};
@@ -58,13 +57,15 @@ pub(crate) use tabs::{
 use tabs::{doors, first_unread, keep_the_tab, panel_intent};
 
 /// The head's height on a desktop.
-const LOBBY_ROW_H: f32 = 48.0;
+const LOBBY_ROW_H: [f32; 3] = [48.0, 40.0, 32.0];
 /// The bar used while reading older tables.
 const SUB_H: f32 = 24.0;
 /// A head button.
-const HEAD_BTN: f32 = 32.0;
+const HEAD_BTN: [f32; 3] = [32.0, 30.0, 26.0];
 /// The lobby panel's width.
 const LOBBY_W: f32 = 640.0;
+/// The window's height until the player changes it.
+const LOBBY_H: f32 = 440.0;
 /// How many chat lines a tab draws (older ones stay in the machine).
 const CHAT_ROWS: usize = 200;
 /// How many log lines the All tab merges in.
@@ -144,7 +145,8 @@ pub(crate) enum ChatPress {
     CloseTab(ConvId),
     /// The head's gear: this tab's filters.
     Gear,
-    Compact,
+    /// How closely the chat is set.
+    Layout(crate::settings::ChatLayout),
     Search,
     FocusSearch,
     DismissSearch,
@@ -247,9 +249,11 @@ pub(crate) struct Drawn {
     composer: Option<Entity>,
     rail: Option<Entity>,
     body: Option<Entity>,
+    /// What the window is taken by to change its size.
+    grips: Option<Entity>,
     chrome: Option<rail::Chrome>,
     rest: rail::Rest,
-    format: Option<(u8, u32, bool, u64)>,
+    format: Option<(u8, u32, (bool, crate::settings::ChatLayout), u64)>,
     sub_rows: Vec<Entity>,
     head_key: u64,
     sub_key: u64,
@@ -312,11 +316,7 @@ impl Frame {
 
     fn row_h(self) -> f32 {
         let _ = self;
-        if super::zoom::a_sheet() {
-            40.0
-        } else {
-            LOBBY_ROW_H
-        }
+        super::zoom::by_layout(40.0, LOBBY_ROW_H)
     }
 
     /// The radius of the window's upper corners: the kit's panel radius in
@@ -360,13 +360,10 @@ pub(crate) fn install(app: &mut App) {
     );
     app.add_systems(
         PostUpdate,
-        (resize::cursor, place::cursor)
-            .chain()
-            .after(crate::cursor::follow_the_pointer),
+        held::show_the_hold.before(crate::cursor::follow_the_pointer),
     );
     app.init_resource::<Windows>()
-        .init_resource::<LobbyChatSizing>()
-        .init_resource::<LobbyChatPlacing>()
+        .init_resource::<Held>()
         .init_resource::<preview::ChatHover>()
         .init_resource::<preview::Pinned>()
         .add_systems(
@@ -387,8 +384,7 @@ pub(crate) fn install(app: &mut App) {
                 panel_follows_the_window,
                 pop_the_lobby_chat,
                 arrive,
-                resize::resize,
-                place::drag,
+                held::hold,
                 (
                     sync_lobby_window
                         .after(crate::hud::sync_log)
@@ -449,8 +445,10 @@ pub(crate) fn key_of<T: std::hash::Hash>(value: &T) -> u64 {
     hasher.finish()
 }
 
-/// The swatch a sender wears: their seat's colour, when they hold a chair
-/// at this table (§5).
+/// The swatch a sender wears: their team's colour, or the reader's own, when
+/// they hold a chair at this table (§5). A seat without a team has none: the
+/// quiet grey its bar wears is no ink for a name, so the chat gives each
+/// person the colour they have everywhere else.
 fn swatch_of(duel: Option<&Duel>, tag: Option<&str>) -> Option<Color> {
     let duel = duel?;
     let statics = duel.display_statics()?;
@@ -460,6 +458,9 @@ fn swatch_of(duel: Option<&Duel>, tag: Option<&str>) -> Option<Color> {
         .iter()
         .find(|s| baylee_client_core::social::tag_of(&s.display_name) == Some(tag))?;
     let reader = duel.view.as_ref().map(|v| v.seat)?;
+    if seat.team.is_none() && seat.player != reader {
+        return None;
+    }
     Some(crate::hud::seat_colour(reader, Some(statics), seat.player))
 }
 
@@ -608,6 +609,8 @@ pub(crate) mod fade;
 mod filter;
 pub(super) mod frame;
 mod head;
+mod held;
+mod layouts;
 pub(crate) mod list;
 pub(crate) mod movement;
 pub(crate) mod older;
@@ -617,7 +620,6 @@ mod presses;
 pub(crate) mod preview;
 mod rail;
 mod reading;
-mod resize;
 mod room;
 pub(crate) mod stops;
 mod tabs;

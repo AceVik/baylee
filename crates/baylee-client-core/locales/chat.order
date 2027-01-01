@@ -430,3 +430,6 @@ ContactPlayingTurn
 CentralBack
 StartConversation
 NewMessagesBelow
+ChatLayoutRoomy
+ChatLayoutDense
+ChatOptions

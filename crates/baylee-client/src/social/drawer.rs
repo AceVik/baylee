@@ -1484,6 +1484,7 @@ mod layout_tests {
         let hand = Hand {
             least: 44.,
             sheet: true,
+            layout: default(),
         };
         for (name, below) in [("Al", false), ("DevAdmin", true)] {
             let mut app = laid_out((name, "22f4"), "", Zoom(1., hand));

@@ -1,6 +1,7 @@
 //! The pointer's shape (owner, 09.10.2026): a hand over everything a click
 //! acts on, a text bar over a field, an open hand over what can be carried
-//! and a closed one while it is, the arrow everywhere else.
+//! and a closed one while it is, the arrow everywhere else. What only tells
+//! more when it is pointed at is a hand too (owner, 01.01.2027).
 //!
 //! The words of it live here, below the table and the lobby alike: the
 //! [`Shape`]s and the [`Clickable`] mark for what carries none of the
@@ -26,6 +27,15 @@ pub struct Grabbable {
     pub held: bool,
 }
 
+/// Something the pointer takes by an edge or a corner and pulls.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Pullable {
+    /// Which way it gives.
+    pub way: SystemCursorIcon,
+    /// It is being pulled now, wherever the pointer has got to.
+    pub held: bool,
+}
+
 /// The shapes the pointer takes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shape {
@@ -39,6 +49,8 @@ pub enum Shape {
     Grab,
     /// Something held.
     Grabbing,
+    /// An edge or a corner, and the way it gives.
+    Pull(SystemCursorIcon),
 }
 
 impl Shape {
@@ -51,6 +63,7 @@ impl Shape {
             Self::Text => SystemCursorIcon::Text,
             Self::Grab => SystemCursorIcon::Grab,
             Self::Grabbing => SystemCursorIcon::Grabbing,
+            Self::Pull(way) => way,
         })
     }
 }

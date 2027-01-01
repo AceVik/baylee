@@ -150,16 +150,8 @@ pub(super) fn tool(
             UiButton,
             press,
             Node {
-                width: zpx(if super::super::zoom::a_sheet() {
-                    40.
-                } else {
-                    HEAD_BTN
-                }),
-                height: zpx(if super::super::zoom::a_sheet() {
-                    40.
-                } else {
-                    HEAD_BTN
-                }),
+                width: zpx(super::super::zoom::by_layout(40., HEAD_BTN)),
+                height: zpx(super::super::zoom::by_layout(40., HEAD_BTN)),
                 align_self: AlignSelf::Center,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,

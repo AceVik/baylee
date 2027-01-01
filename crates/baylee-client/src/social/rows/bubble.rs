@@ -169,8 +169,8 @@ pub(in crate::social) struct Bubble {
     status: Option<(ChatPhrase, Vec<String>)>,
 }
 
-fn radius(g: Grouping, mine: bool) -> BorderRadius {
-    let outer = zpx(12.);
+fn radius(g: Grouping, mine: bool, room: Room) -> BorderRadius {
+    let outer = zpx(room.of([12., 9., 5.]));
     let top = if g.joined { zpx(4.) } else { outer };
     let bottom = if g.next { zpx(4.) } else { outer };
     if mine {
@@ -178,6 +178,16 @@ fn radius(g: Grouping, mine: bool) -> BorderRadius {
     } else {
         BorderRadius::new(top, outer, outer, bottom)
     }
+}
+
+/// The channel over a bubble. Over another's whisper their name stands
+/// already, so only the kind is said.
+fn heading(m: &Social, conv: &ConvId, l: &ChatLine, lang: Lang) -> Option<String> {
+    let theirs = matches!(l.kind, LineKind::Message { mine: false, .. });
+    if theirs && matches!(conv, Conv::Dm { .. }) {
+        return Some(format!("[{}]", ChatPhrase::KindWhispers.text(lang)));
+    }
+    prefix(m, conv, l, lang)
 }
 
 fn edge(l: &ChatLine) -> Color {
@@ -262,16 +272,12 @@ impl Bubble {
                         Visibility::Inherited
                     });
                 }
-                let gap = zpx(if g.joined || style.room.tight() {
-                    2.
-                } else {
-                    12.
-                });
+                let gap = zpx(style.room.gap(g.joined));
                 c.entity(row)
                     .entry::<Node>()
                     .and_modify(move |mut n| n.margin.top = gap);
             }
-            let corners = radius(g, self.mine);
+            let corners = radius(g, self.mine, style.room);
             c.entity(self.surface)
                 .entry::<Node>()
                 .and_modify(move |mut n| n.border_radius = corners);
@@ -402,13 +408,12 @@ pub(in crate::social) fn spawn_row(
     swatch: Option<Color>,
     g: Grouping,
 ) -> (Entity, Bubble) {
-    let tight = style.room.tight();
     let row = c
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
                 flex_shrink: 0.,
-                margin: UiRect::top(zpx(if tight || g.joined { 2. } else { 12. })),
+                margin: UiRect::top(zpx(style.room.gap(g.joined))),
                 ..default()
             },
             ChatRow { key: l.key.clone() },
@@ -441,7 +446,9 @@ fn mount(
     g: Grouping,
 ) -> Bubble {
     let tight = style.room.tight();
-    let mine = !l.hidden && matches!(l.kind, LineKind::Message { mine: true, .. });
+    // The densest view is a log: every line begins at the left and none has a
+    // ground of its own.
+    let mine = !tight && !l.hidden && matches!(l.kind, LineKind::Message { mine: true, .. });
     let strip = c
         .spawn((
             Node {
@@ -451,7 +458,7 @@ fn mount(
                     FlexDirection::Row
                 },
                 align_items: AlignItems::Center,
-                column_gap: zpx(8.),
+                column_gap: zpx(style.room.of([8., 6., 4.])),
                 ..default()
             },
             Pickable::IGNORE,
@@ -535,7 +542,7 @@ fn mount(
             let picture_root = c
                 .spawn(Node {
                     align_self: AlignSelf::FlexStart,
-                    width: zpx(32.),
+                    width: zpx(style.room.of([32., 24., 0.])),
                     flex_shrink: 0.,
                     ..default()
                 })
@@ -545,7 +552,8 @@ fn mount(
             } else {
                 Visibility::Inherited
             });
-            let avatar = crate::shellkit::avatar::disc(c, fonts, handle, z(32.));
+            let avatar =
+                crate::shellkit::avatar::disc(c, fonts, handle, z(style.room.of([32., 24., 0.])));
             if from.guest {
                 c.entity(avatar).insert(crate::lobby::ranked_profile::Guest);
             }
@@ -565,7 +573,7 @@ fn mount(
             }
         }
         if style.prefix
-            && let Some(prefix) = prefix(m, conv, l, lang)
+            && let Some(prefix) = heading(m, conv, l, lang)
         {
             let chip = c
                 .spawn((
@@ -615,14 +623,24 @@ fn mount(
                 },
                 width: percent(if tight { 100 } else { 92 }),
                 min_width: px(0),
-                row_gap: zpx(if g.joined || tight { 0. } else { 2. }),
+                row_gap: zpx(if g.joined {
+                    0.
+                } else {
+                    style.room.of([2., 1., 0.])
+                }),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
     c.entity(strip).add_child(column);
-    let bg = if mine {
+    let bg = if tight {
+        if l.mentions_me {
+            inks.accent.with_alpha(0.1)
+        } else {
+            Color::NONE
+        }
+    } else if mine {
         inks.accent.with_alpha(0.14)
     } else if l.body().is_some() {
         inks.ink.with_alpha(0.075)
@@ -635,15 +653,15 @@ fn mount(
                 max_width: percent(if tight { 100 } else { 82 }),
                 min_width: px(0),
                 padding: UiRect::axes(
-                    zpx(if tight { 4. } else { 10. }),
-                    zpx(if tight { 1. } else { 6. }),
+                    zpx(style.room.of([10., 8., 4.])),
+                    zpx(style.room.of([6., 3., 0.])),
                 ),
                 border: if mine {
                     UiRect::right(zpx(2.))
                 } else {
                     UiRect::left(zpx(2.))
                 },
-                border_radius: radius(g, mine),
+                border_radius: radius(g, mine, style.room),
                 column_gap: zpx(6.),
                 ..default()
             },

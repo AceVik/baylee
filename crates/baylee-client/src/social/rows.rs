@@ -8,7 +8,7 @@ use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{
     self, ChatLine, ChatPhrase, ConvId, LineKey, LineKind, LineState, Social,
 };
-use baylee_protocol::social::Conv;
+use baylee_protocol::social::{Conv, Person};
 use bevy::prelude::*;
 
 use crate::hud::logpanel::TEXT_OWN_HEIGHT;
@@ -160,16 +160,28 @@ pub(crate) struct ChatRow {
 }
 
 /// How much room a row is given.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Room {
     Full,
-    /// A tight single line with a seat indicator, during a game.
+    /// Smaller portraits and closer bubbles.
+    Snug,
+    /// A single line with the time and the name before the words.
     Tight,
 }
 
 impl Room {
     fn tight(self) -> bool {
-        self != Self::Full
+        self == Self::Tight
+    }
+
+    /// The measure for this room, from the most to the least.
+    fn of(self, sizes: [f32; 3]) -> f32 {
+        sizes[self as usize]
+    }
+
+    /// The air over a message, and over the next one of the same hand.
+    fn gap(self, joined: bool) -> f32 {
+        self.of(if joined { [2., 1., 1.] } else { [12., 6., 1.] })
     }
 }
 
@@ -186,6 +198,13 @@ pub(crate) struct RowStyle {
 
 /// Only show text that still exists in the visible local history.
 pub(super) fn excerpt(machine: &Social, line: &ChatLine) -> Option<String> {
+    let (from, words) = quoted(line)?;
+    let name = short_name(&machine.shown_name(from));
+    Some(format!("{name}  ·  {words}"))
+}
+
+/// Whom an answered line is from, and how it begins.
+fn quoted(line: &ChatLine) -> Option<(&Person, String)> {
     let LineKind::Message { from, body, .. } = &line.kind else {
         return None;
     };
@@ -195,10 +214,7 @@ pub(super) fn excerpt(machine: &Social, line: &ChatLine) -> Option<String> {
     let mut chars = body.text.chars();
     let preview: String = chars.by_ref().take(46).collect();
     let tail = if chars.next().is_some() { "…" } else { "" };
-    Some(format!(
-        "{}  ·  {preview}{tail}",
-        short_name(&machine.shown_name(from))
-    ))
+    Some((from, format!("{preview}{tail}")))
 }
 
 /// A line's time on the device's clock, `HH:MM`.
@@ -536,52 +552,86 @@ fn content(
             let body_col = inks.ink;
             let name_col = sender_colour(&from.tag, *mine, swatch, inks);
             if style.room.tight() {
-                if style.prefix
-                    && let Some(label) = prefix(machine, conv, line, lang)
-                {
-                    span(
+                let label = style
+                    .prefix
+                    .then(|| prefix(machine, conv, line, lang))
+                    .flatten();
+                // A whisper among other lines names its person once: "From
+                // Bob:" stands for the channel and the name.
+                let partner = label.as_ref().and(conv.partner(&machine.me().tag));
+                if let Some((label, tag)) = label.as_ref().zip(partner) {
+                    let id = span(
                         commands,
                         format!("{label} "),
-                        tf(fonts, z(inks.pt * 0.8)),
+                        tf_bold(fonts, z(inks.pt)),
                         ink,
                     );
-                }
-                let name = short_name(&machine.shown_name(from));
-                let id = span(
-                    commands,
-                    format!("{name}: "),
-                    tf_bold(fonts, z(inks.pt)),
-                    name_col,
-                );
-                if *mine {
-                    person_link(commands, id, &from.handle, from.guest, false);
-                } else {
+                    let person = machine.person(tag);
                     commands.entity(id).insert((
                         Pickable::default(),
                         ChatName {
-                            handle: from.handle.clone(),
-                            tag: from.tag.clone(),
-                            guest: from.guest,
+                            handle: person.handle.clone(),
+                            tag: person.tag.clone(),
+                            guest: person.guest,
                         },
                     ));
-                    person_link(commands, id, &from.handle, from.guest, false);
+                    person_link(commands, id, &person.handle, person.guest, false);
+                } else {
+                    if let Some(label) = label {
+                        span(
+                            commands,
+                            format!("{label} "),
+                            tf(fonts, z(inks.pt * 0.8)),
+                            ink,
+                        );
+                    }
+                    let name = short_name(&machine.shown_name(from));
+                    let id = span(
+                        commands,
+                        format!("{name}: "),
+                        tf_bold(fonts, z(inks.pt)),
+                        name_col,
+                    );
+                    if *mine {
+                        person_link(commands, id, &from.handle, from.guest, false);
+                    } else {
+                        commands.entity(id).insert((
+                            Pickable::default(),
+                            ChatName {
+                                handle: from.handle.clone(),
+                                tag: from.tag.clone(),
+                                guest: from.guest,
+                            },
+                        ));
+                        person_link(commands, id, &from.handle, from.guest, false);
+                    }
                 }
             }
             if let Some(context) = body
                 .attachment
                 .as_ref()
                 .and_then(|a| a.original(machine, conv))
-                .and_then(|l| excerpt(machine, l))
+                .and_then(quoted)
             {
+                let (whom, context) = context;
                 span(
                     commands,
                     glyph::QUOTE.to_string(),
                     icon_tf(fonts, z(inks.pt * 0.68)),
                     name_col,
                 );
+                let name = short_name(&machine.shown_name(whom));
+                let id = span(
+                    commands,
+                    format!("  {name}"),
+                    tf_bold(fonts, z(inks.pt * 0.88)),
+                    inks.soft,
+                );
+                commands.entity(id).insert(Pickable::default());
+                person_link(commands, id, &whom.handle, whom.guest, false);
                 span(
                     commands,
-                    format!("  {context}\n"),
+                    format!("  ·  {context}\n"),
                     tf_italic(fonts, z(inks.pt * 0.88)),
                     inks.soft,
                 );
@@ -678,7 +728,7 @@ fn content(
                             };
                             span(commands, text, font, body_col);
                         }
-                        Piece::Mention => {
+                        Piece::Mention(tag) => {
                             let shown = text
                                 .strip_prefix("[@")
                                 .and_then(|s| s.strip_suffix(']'))
@@ -688,7 +738,10 @@ fn content(
                             } else {
                                 WHISPER_INK.with_alpha(faded)
                             };
-                            span(commands, shown, tf_bold(fonts, z(inks.pt)), mention_col);
+                            let id = span(commands, shown, tf_bold(fonts, z(inks.pt)), mention_col);
+                            let whom = machine.person(&tag);
+                            commands.entity(id).insert(Pickable::default());
+                            person_link(commands, id, &whom.handle, whom.guest, false);
                         }
                         Piece::Link(link) => {
                             let font = TextFont {
@@ -734,8 +787,8 @@ fn is_error(phrase: ChatPhrase) -> bool {
 pub(crate) enum Piece {
     /// Its words.
     Words,
-    /// A mention, bold.
-    Mention,
+    /// A player by tag, bold: pointing at the name shows their card.
+    Mention(String),
     /// A card link, with the printing the line named.
     Link(ChatCardLink),
 }
@@ -759,7 +812,11 @@ pub(crate) fn pieces(body: &social::Body) -> Vec<(String, Piece)> {
                 }),
             )
         })
-        .chain(body.mentions.iter().map(|m| (m.at, Piece::Mention)))
+        .chain(
+            body.mentions
+                .iter()
+                .map(|m| (m.at, Piece::Mention(m.tag.clone()))),
+        )
         .collect();
     marks.sort_by_key(|(at, _)| at[0]);
     let mut out = Vec::new();

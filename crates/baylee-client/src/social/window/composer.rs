@@ -51,11 +51,7 @@ pub(crate) fn target_label(machine: &Social, target: &Target, lang: Lang) -> (St
 
 /// Both lower rows share this height. The top rule adds one more unit.
 pub(super) fn row_height() -> Val {
-    zpx(if super::super::zoom::a_sheet() {
-        43.
-    } else {
-        55.
-    })
+    zpx(super::super::zoom::by_layout(43., [55., 45., 37.]))
 }
 
 /// Mount the chrome only when a new conversation, locale or access mode requires it.
@@ -73,9 +69,9 @@ fn mount(
     // On a phone the line is a text field's height, and what stands in it
     // lies inside its border.
     let phone = super::super::zoom::a_sheet();
-    let control = 40.;
+    let control = super::super::zoom::by_layout(40., [40., 34., 29.]);
     // Keep a single line easy to tap inside the phone's 40-unit frame.
-    let field_padding = if phone { 8. } else { 4. };
+    let field_padding = super::super::zoom::by_layout(8., [4., 3., 2.]);
     let chip = commands
         .spawn((
             UiButton,
@@ -88,7 +84,8 @@ fn mount(
                 overflow: Overflow::clip(),
                 column_gap: zpx(4.0),
                 padding: UiRect::axes(zpx(7.0), zpx(2.0)),
-                height: zpx(32.),
+                height: zpx(control - 8.),
+                margin: UiRect::horizontal(zpx(4.)),
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
                 flex_shrink: 0.0,
                 ..default()
@@ -124,7 +121,7 @@ fn mount(
                 width: zpx(1.0),
                 height: zpx(14.0),
                 align_self: AlignSelf::Center,
-                margin: UiRect::ZERO,
+                margin: UiRect::right(zpx(4.)),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -147,11 +144,12 @@ fn mount(
             Node {
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
-                min_height: zpx(40.),
+                min_height: zpx(control),
                 max_height: zpx(inks.pt * crate::hud::UI_SCALE * 6. + 12.),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: zpx(4.0),
+                // The plus and the words share one gap, the plus's own.
+                column_gap: px(0),
                 padding: UiRect::ZERO,
                 border: UiRect::all(zpx(1.0)),
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
@@ -200,7 +198,7 @@ fn mount(
             Node {
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
-                padding: UiRect::axes(zpx(4.), zpx(field_padding)),
+                padding: UiRect::axes(zpx(2.), zpx(field_padding)),
                 width: percent(100),
                 flex_shrink: 0.,
                 ..default()
@@ -235,7 +233,10 @@ fn mount(
                 flex_grow: 1.,
                 min_width: px(0),
                 max_height: zpx(inks.pt * crate::hud::UI_SCALE * 6. + 2. * field_padding),
-                overflow: Overflow::scroll_y(),
+                overflow: Overflow {
+                    x: OverflowAxis::Clip,
+                    y: OverflowAxis::Scroll,
+                },
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
@@ -249,7 +250,8 @@ fn mount(
                 UiButton,
                 ChatPress::Share,
                 Node {
-                    width: zpx(control),
+                    // The sign stands as far from the words as from the rim.
+                    width: zpx(if phone { control } else { control * 0.75 }),
                     height: zpx(control),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
@@ -354,7 +356,9 @@ fn suggestions(
 fn placeholder(machine: &Social, target: &Target, lang: Lang) -> String {
     let write = match target {
         Target::Whisper(handle) => ChatPhrase::WriteWhisper.fill(lang, &[handle]),
-        Target::Unaddressed(_) => ChatPhrase::WriteInATab.text(lang).to_string(),
+        // Long enough by itself, and a line has to have somewhere to go
+        // before a card or a person can stand in it.
+        Target::Unaddressed(_) => return ChatPhrase::WriteInATab.text(lang).to_string(),
         Target::Sticky if machine.panel().1.is_none() => {
             ChatPhrase::TypeWhisper.text(lang).to_string()
         }

@@ -136,21 +136,13 @@ fn controls(
             .spawn((
                 Text::new(phrase.text(lang)),
                 tf(fonts, z(12.5)),
-                if super::super::zoom::a_sheet() {
-                    Node {
-                        // The box's whole width: a hyphen is a place to
-                        // break, and a text that may shrink breaks there
-                        // first.
-                        flex_grow: 1.0,
-                        flex_basis: px(0.0),
-                        min_width: zpx(0.0),
-                        ..default()
-                    }
-                } else {
-                    Node {
-                        min_width: zpx(0.0),
-                        ..default()
-                    }
+                Node {
+                    // The box's whole width: a hyphen is a place to break,
+                    // and a text that may shrink breaks there first.
+                    flex_grow: 1.0,
+                    flex_basis: px(0.0),
+                    min_width: zpx(0.0),
+                    ..default()
                 },
                 Pickable::IGNORE,
             ))
@@ -322,7 +314,7 @@ pub(super) fn filter_dialog(
                 width: zpx(if super::super::zoom::a_sheet() {
                     900.0
                 } else {
-                    410.0
+                    450.0
                 }),
                 max_width: Val::Percent(90.0),
                 flex_direction: FlexDirection::Column,
@@ -448,14 +440,8 @@ pub(super) fn filter_dialog(
         ))
         .id();
     commands.entity(buttons).add_children(&[reset, done]);
-    let compact = head::text_button(
-        &mut commands,
-        &fonts,
-        ChatPhrase::CompactChat.text(lang),
-        ChatPress::Compact,
-        &inks,
-    );
+    let layouts = layouts::picker(&mut commands, &fonts, lang, &inks);
     commands
         .entity(root)
-        .add_children(&[compact, note, buttons, rim]);
+        .add_children(&[layouts, note, buttons, rim]);
 }

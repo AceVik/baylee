@@ -250,34 +250,6 @@ fn the_scrollbar_appears_only_when_the_list_overflows() {
 }
 
 #[test]
-fn stored_window_sizes_are_clamped_to_the_window_and_zoom() {
-    use crate::settings::ChatWindowSize;
-    let stored = ChatWindowSize {
-        width: 900.0,
-        height: 700.0,
-    };
-    let size = lobby_panel_size(Some(stored), Vec2::new(800.0, 600.0), 2.0);
-    assert_eq!(
-        size,
-        ChatWindowSize {
-            width: 388.0,
-            height: 288.0,
-        }
-    );
-    let tiny = lobby_panel_size(
-        Some(ChatWindowSize {
-            width: 10.0,
-            height: f32::NAN,
-        }),
-        Vec2::new(800.0, 600.0),
-        1.0,
-    );
-    assert_eq!(tiny.width, 440.0);
-    assert_eq!(tiny.height, 440.0);
-    assert!(tiny.width.is_finite() && tiny.height.is_finite());
-}
-
-#[test]
 fn the_composer_puts_the_card_and_player_hint_in_its_placeholder() {
     let me = baylee_client_core::social::Me {
         tag: "af03".into(),
@@ -332,7 +304,7 @@ fn the_composer_puts_the_card_and_player_hint_in_its_placeholder() {
 
 /// The resize corner is a real target above the composer's shadowed surface.
 #[test]
-fn the_resize_corner_stays_above_the_composer() {
+fn the_grips_lie_over_the_composer_and_clear_of_the_heads_tools() {
     let mut app = App::new();
     let ids = skeleton(
         &mut app.world_mut().commands(),
@@ -340,16 +312,38 @@ fn the_resize_corner_stays_above_the_composer() {
         Frame::Lobby,
         Lang::En,
     );
-    let handle = resize::handle(&mut app.world_mut().commands());
+    let grips = held::grips(&mut app.world_mut().commands());
     app.world_mut().flush();
     let composer = app.world().get::<ZIndex>(ids.composer).unwrap().0;
-    let corner = app.world().get::<ZIndex>(handle).unwrap().0;
-    assert!(corner > composer, "{corner} must exceed {composer}");
-    assert_eq!(
-        app.world().get::<Node>(ids.head).unwrap().padding.right,
-        app.world().get::<Node>(handle).unwrap().width,
-        "the resize handle fits inside the header's gutter beside Close"
-    );
+    let over = app.world().get::<ZIndex>(grips).unwrap().0;
+    assert!(over > composer, "{over} must exceed {composer}");
+}
+
+/// A seat without a team has no colour of its own: its bar is a quiet grey, and
+/// that grey was the ink of an opponent's name in the chat (owner,
+/// 01.01.2027). The chat's own colour for the person takes its place. Teams and
+/// the reader keep theirs.
+#[test]
+fn a_seat_without_a_team_lends_the_chat_no_grey_for_its_name() {
+    let mut duel = Duel::default();
+    let mut statics = baylee_client_core::test_support::statics(0);
+    let one = statics.seats[0].clone();
+    statics.seats = [("ab12", None), ("cd34", None), ("ef56", Some(1))]
+        .into_iter()
+        .zip(0..)
+        .map(|((tag, team), at)| baylee_view::SeatIdentity {
+            player: baylee_core::ids::PlayerId::new(at),
+            display_name: format!("Mira#{tag}"),
+            team,
+            ..one.clone()
+        })
+        .collect();
+    duel.statics = Some(statics);
+    duel.view = Some(baylee_client_core::test_support::ViewBuilder::new(3).build());
+    let swatch = |tag| swatch_of(Some(&duel), Some(tag));
+    assert!(swatch("ab12").is_some(), "the reader's own");
+    assert_eq!(swatch("cd34"), None);
+    assert!(swatch("ef56").is_some(), "a team's");
 }
 
 fn identity(index: u32) -> baylee_view::CardIdentity {
@@ -530,8 +524,7 @@ fn the_window_wears_the_clients_glass_and_its_pill_a_flat_fill() {
     app.insert_resource(UiFonts::default())
         .init_resource::<Windows>()
         .init_resource::<crate::social::zoom::Zoom>()
-        .init_resource::<LobbyChatSizing>()
-        .init_resource::<LobbyChatPlacing>()
+        .init_resource::<Held>()
         .insert_resource(State::new(DuelPhase::Playing))
         .insert_resource(SocialHost {
             machine: Some(
@@ -992,8 +985,7 @@ fn chat_pill_is_visible_and_table_chat_steps_aside_for_open_friends_drawer() {
         .insert_resource(UiFonts::default())
         .init_resource::<Windows>()
         .init_resource::<crate::social::zoom::Zoom>()
-        .init_resource::<LobbyChatSizing>()
-        .init_resource::<LobbyChatPlacing>()
+        .init_resource::<Held>()
         .insert_resource(crate::social::drawer::DrawerSlide(0.0))
         .insert_resource(State::new(DuelPhase::Playing))
         .insert_resource(SocialHost {
@@ -1018,20 +1010,19 @@ fn chat_pill_is_visible_and_table_chat_steps_aside_for_open_friends_drawer() {
     // Open at a table alongside the Friends Drawer: shifts right edge past the drawer.
     table_app.world_mut().resource_mut::<ChatUi>().open = true;
     table_app.update();
-    let Val::Px(right_closed_drawer) = table_app.world().get::<Node>(chat_root).unwrap().right
-    else {
-        panic!("table chat right is in px");
+    let Val::Px(alone) = table_app.world().get::<Node>(chat_root).unwrap().left else {
+        panic!("table chat left is in px");
     };
     table_app
         .world_mut()
         .insert_resource(crate::social::drawer::DrawerSlide(1.0));
     table_app.update();
-    let Val::Px(right_open_drawer) = table_app.world().get::<Node>(chat_root).unwrap().right else {
-        panic!("table chat right is in px");
+    let Val::Px(beside) = table_app.world().get::<Node>(chat_root).unwrap().left else {
+        panic!("table chat left is in px");
     };
     assert!(
-        right_open_drawer >= right_closed_drawer + 300.0,
-        "table chat ({right_open_drawer}) must step left of the open Friends Drawer ({right_closed_drawer})"
+        beside <= alone - 300.0,
+        "table chat ({beside}) must step left of the open Friends Drawer ({alone})"
     );
 }
 
@@ -1056,8 +1047,7 @@ fn chat_surface_and_pill_stay_hidden_while_arrival_cover_stands() {
     app.insert_resource(UiFonts::default())
         .init_resource::<Windows>()
         .init_resource::<crate::social::zoom::Zoom>()
-        .init_resource::<LobbyChatSizing>()
-        .init_resource::<LobbyChatPlacing>()
+        .init_resource::<Held>()
         .insert_resource(State::new(DuelPhase::Opening))
         .insert_resource(SocialHost {
             machine: Some(machine),

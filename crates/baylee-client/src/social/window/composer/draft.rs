@@ -161,7 +161,13 @@ impl Spans {
             .iter()
             .position(|run| run.kind == Kind::Caret)
             .and_then(|i| u32::try_from(i + 1).ok());
-        commands.entity(field).insert(CaretSection(caret));
+        // What an empty box says is one line, however narrow the window.
+        let breaks = if text.is_empty() {
+            TextLayout::no_wrap()
+        } else {
+            TextLayout::default()
+        };
+        commands.entity(field).insert((CaretSection(caret), breaks));
         keyed::sync(
             commands,
             field,

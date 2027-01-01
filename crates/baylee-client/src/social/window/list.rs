@@ -214,14 +214,20 @@ pub(super) fn fill_list(
         .as_ref()
         .filter(|(at, _)| *at == ui.view && query.is_empty())
         .map(|(_, k)| k);
-    let compact = ui.compact || frame == Frame::Room;
+    let room = match super::super::zoom::layout() {
+        _ if frame == Frame::Room => rows::Room::Tight,
+        crate::settings::ChatLayout::Roomy => rows::Room::Full,
+        crate::settings::ChatLayout::Compact => rows::Room::Snug,
+        crate::settings::ChatLayout::Dense => rows::Room::Tight,
+    };
+    let compact = room == rows::Room::Tight;
     let base = key_of(&(
         &machine.me().gateway,
         &machine.me().tag,
         &ui.view,
         &filter,
         hidden,
-        (compact, query, all),
+        (room, query, all),
         with_log.then_some((log_len, log_identity)),
         lang as u8,
         (machine.table().map(|t| (&t.game, t.playing)), &older),
@@ -256,11 +262,7 @@ pub(super) fn fill_list(
     };
     let newest = drawn.newest;
     let style = RowStyle {
-        room: if compact {
-            rows::Room::Tight
-        } else {
-            rows::Room::Full
-        },
+        room,
         prefix: all || tab == ChatTab::All,
         timestamps: filter.timestamps,
     };

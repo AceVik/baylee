@@ -12,8 +12,12 @@
 //! answers the pointer with a [`Feel`], the table's buttons, a slider's
 //! track, and [`Clickable`] for the rest (a playable card in the hand). A
 //! control drawn but off ([`Disabled`]) keeps the arrow: it says why, it
-//! does nothing. On the felt a card is a hand while this client offers
-//! something for it ([`HoveredOffer`](crate::table::HoveredOffer)).
+//! does nothing.
+//!
+//! What tells more when it is pointed at is a hand as well, with or without a
+//! click (owner, 01.01.2027): a person's name, a card's, anything with a
+//! tooltip ([`Tells`]), and every card on the felt, which the pointer lights
+//! and shows large.
 //!
 //! The window's [`CursorIcon`] is written only when the shape changes, so a
 //! still pointer writes nothing (`rest_tests`).
@@ -27,7 +31,7 @@ use bevy::window::{CursorIcon, PrimaryWindow};
 use crate::ambience::Feel;
 use crate::lobby::LobbyState;
 use crate::shellkit::controls::{Disabled, Slider};
-use crate::shellkit::pointer::{Clickable, Grabbable, Shape, Writable};
+use crate::shellkit::pointer::{Clickable, Grabbable, Pullable, Shape, Writable};
 use crate::shellkit::role::Role;
 use crate::social::drawer::DrawerPress;
 use crate::softkeys::{Place, SoftKeyboard};
@@ -44,10 +48,28 @@ pub(crate) struct Marks {
     drawer: Option<&'static DrawerPress>,
     row: Option<&'static crate::filterui::FilterAct>,
     grabbable: Has<Grabbable>,
+    pullable: Option<&'static Pullable>,
+    tells: Tells,
     slider: Has<Slider>,
     button: Has<UiButton>,
     brand: Has<crate::shellkit::header::BrandMark>,
     update: Has<crate::update::UpdateButton>,
+}
+
+/// What shows something of its own while the pointer rests on it.
+#[derive(bevy::ecs::query::QueryData)]
+pub(crate) struct Tells {
+    person: Has<crate::lobby::ranked_profile::table::Preview>,
+    card: Has<crate::social::rows::ChatCardLink>,
+    printing: Has<crate::lobby::preview::HoverCard>,
+    sentence: Has<crate::lobby::HoverHint>,
+    hint: Has<crate::hud::Hint>,
+}
+
+impl TellsItem<'_, '_> {
+    fn any(&self) -> bool {
+        self.person || self.card || self.printing || self.sentence || self.hint
+    }
 }
 
 /// The zone dialog's, and the bar it waits as.
@@ -132,6 +154,9 @@ impl MarksItem<'_, '_> {
         {
             return Some(Shape::Arrow);
         }
+        if let Some(edge) = self.pullable {
+            return Some(Shape::Pull(edge.way));
+        }
         if self.grabbable {
             return Some(Shape::Grab);
         }
@@ -142,7 +167,8 @@ impl MarksItem<'_, '_> {
             || self.slider
             || self.button
             || self.brand
-            || self.update;
+            || self.update
+            || self.tells.any();
         acts.then_some(Shape::Hand)
     }
 }
@@ -179,7 +205,8 @@ pub(crate) fn follow_the_pointer(
     tables: Query<(), TableButtons>,
     parents: Query<&ChildOf>,
     grabbed: Query<&Grabbable>,
-    offer: Option<Res<crate::table::HoveredOffer>>,
+    pulled: Query<&Pullable>,
+    duel: Option<Res<crate::Duel>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
     windows: Query<(Entity, Option<&CursorIcon>), With<PrimaryWindow>>,
 ) {
@@ -197,12 +224,15 @@ pub(crate) fn follow_the_pointer(
             shape_under(hits.into_iter().map(|(e, _)| e), &marks, &tables, &parents)
         });
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
-    if shape == Shape::Arrow && at_table && offer.is_some_and(|o| o.0) {
+    if shape == Shape::Arrow && at_table && duel.is_some_and(|d| d.hovered.is_some()) {
         shape = Shape::Hand;
     }
     // What is held stays held, whatever the pointer is carried over.
     if grabbed.iter().any(|g| g.held) {
         shape = Shape::Grabbing;
+    }
+    if let Some(edge) = pulled.iter().find(|edge| edge.held) {
+        shape = Shape::Pull(edge.way);
     }
     let want = shape.icon();
     if now != Some(&want) {
@@ -312,21 +342,20 @@ fn a_tap_beside_everything(
 
 /// Follows the pointer over the whole client.
 pub(crate) fn install(app: &mut App) {
-    app.init_resource::<crate::table::HoveredOffer>()
-        .add_systems(
-            PreUpdate,
-            // The finger lifts before `InputSystems`, its press is a click in `Hover`.
-            a_tap_beside_everything
-                .after(bevy::input::InputSystems)
-                .before(bevy::picking::PickingSystems::Hover),
-        )
-        .add_systems(
-            PostUpdate,
-            (
-                follow_the_pointer,
-                fields_under_a_finger.after(bevy::ui::UiSystems::PostLayout),
-            ),
-        );
+    app.add_systems(
+        PreUpdate,
+        // The finger lifts before `InputSystems`, its press is a click in `Hover`.
+        a_tap_beside_everything
+            .after(bevy::input::InputSystems)
+            .before(bevy::picking::PickingSystems::Hover),
+    )
+    .add_systems(
+        PostUpdate,
+        (
+            follow_the_pointer,
+            fields_under_a_finger.after(bevy::ui::UiSystems::PostLayout),
+        ),
+    );
 }
 
 #[cfg(test)]
@@ -411,6 +440,47 @@ mod tests {
         assert_eq!(shape_of(&mut app, words), Shape::Arrow, "words");
     }
 
+    /// What shows a card or a sentence while it is pointed at is a hand
+    /// without any click to it (owner, 01.01.2027): a person, a card's name, a
+    /// mark with a tooltip. A control that is off keeps the arrow, and an edge
+    /// the way it gives.
+    #[test]
+    fn whatever_answers_the_pointer_shows_the_hand() {
+        let mut app = App::new();
+        let world = app.world_mut();
+        let person = world
+            .spawn(crate::lobby::ranked_profile::table::Preview::default())
+            .id();
+        let card = world
+            .spawn(crate::social::rows::ChatCardLink {
+                card: 7,
+                face: 0,
+                print: None,
+            })
+            .id();
+        let marks = [
+            world.spawn(crate::lobby::HoverHint("why".to_owned())).id(),
+            world.spawn(crate::hud::Hint("who".to_owned())).id(),
+        ];
+        let off = world
+            .spawn((crate::hud::Hint("not now".to_owned()), Disabled))
+            .id();
+        let edge = world
+            .spawn(Pullable {
+                way: bevy::window::SystemCursorIcon::NsResize,
+                held: false,
+            })
+            .id();
+        for entity in [person, card].into_iter().chain(marks) {
+            assert_eq!(shape_of(&mut app, entity), Shape::Hand);
+        }
+        assert_eq!(shape_of(&mut app, off), Shape::Arrow);
+        assert_eq!(
+            shape_of(&mut app, edge),
+            Shape::Pull(bevy::window::SystemCursorIcon::NsResize)
+        );
+    }
+
     #[test]
     fn a_native_button_label_shows_the_hand_unless_disabled() {
         let mut app = App::new();
@@ -454,7 +524,6 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .init_resource::<HoverMap>()
-            .init_resource::<crate::table::HoveredOffer>()
             .add_systems(Update, follow_the_pointer);
         let window = app
             .world_mut()
