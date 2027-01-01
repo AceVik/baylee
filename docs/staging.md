@@ -32,8 +32,9 @@ machine = "user@host"
 build_dir = "/var/lib/baylee-staging/build"
 ```
 
-The builder needs git, `flock`, and Rust through `rustup` in `~/.cargo`. Make
-its folder once, for the user that builds:
+The builder needs git, `flock`, and Rust through `rustup` in `~/.cargo`, and
+some 25 GB of disk for the history, the checkout and the warm target folder.
+Make its folder once, for the user that builds:
 
 ```sh
 sudo install -d -o <user> -g <user> /var/lib/baylee-staging/build
@@ -46,6 +47,12 @@ cargo dev staging key   # prints two lines for /etc/baylee/server-release-keys
 ```
 
 That file must be root's alone ([release packages](release/deploy-hooks.md#release-packages)).
+
+The staging machine's timer looks for releases as a live server's does, and a
+new release replaces what was pushed. Set `BAYLEE_DEPLOY_FROM=release` there,
+so that it never builds one, and pin the release key beside the staging key if
+it should take them. On its first run the timer takes the newest release, so
+let it run once before the first push.
 
 ## The commands
 
@@ -70,7 +77,13 @@ commit needs no tag and does not have to be on GitHub. The steps are:
 5. `push` waits until `/info` names the commit. If a game is still running,
    it says what the deploy waits for, and the machine's timer finishes it.
 
-At the end it prints the seconds of every step.
+At the end it prints the seconds of every step. With a warm target folder a
+push takes one to two minutes: a changed card about one, a changed rules
+engine about two, because three engines are built. The first push takes some
+ten minutes, and fetches the public history before that.
+
+If the machine refuses the package or stops on the way, `push` says why and
+ends with an error. What ran there before goes on running.
 
 One build runs at a time. A second push waits for the first. If a third one
 comes meanwhile, the second gives up and the third is built.
