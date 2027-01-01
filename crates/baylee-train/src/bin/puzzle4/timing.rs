@@ -23,6 +23,8 @@ use sha2::{Digest as _, Sha256};
 
 use super::{Puzzle, SEAT, TEAMS, advent, authored};
 
+mod mana_binding;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     Timing,
@@ -510,6 +512,7 @@ fn write_pairs(
     output["source_sha256"] = json!(source);
     if verify_mana {
         output["mana_contract"] = json!("sol_expired_tap_v1");
+        output["mana_binding_sha256"] = json!(hex(&mana_binding::digest(source, &rows)?));
     }
     output["rows"] = Value::Array(rows);
     atomic_json(&out.join("pairs.json"), &output)

@@ -12,6 +12,7 @@ import json
 import math
 from pathlib import Path
 import re
+import struct
 
 import torch
 from torch.nn import functional as F
@@ -51,10 +52,43 @@ def validate_choice(row):
             "preferred and rejected must be distinct legal candidates and baseline must be legal")
 
 
-def validate_mana(data):
+def mana_inputs_digest(tensors):
+    """Hash the captured tensor bytes without relying on Rust's float formatting."""
+    digest = hashlib.sha256()
+    codes = {"i64": "q", "f32": "f", "bool": "?"}
+    for name, entry in sorted(tensors.items()):
+        dtype, values = entry["dtype"], entry["data"]
+        require(dtype in codes, "unknown mana tensor type")
+        header = [name, dtype, entry["dims"], len(values)]
+        digest.update(json.dumps(header, separators=(",", ":"), ensure_ascii=False).encode())
+        digest.update(struct.pack(f"<{len(values)}{codes[dtype]}", *values))
+    return digest.digest()
+
+
+def check_mana_binding(data):
+    """Match puzzle4's ordered export, including rows without a penalty."""
+    bindings = []
+    seen = set()
+    for row in data["rows"]:
+        proof = row.get("mana_waste")
+        charge = None if proof is None else [proof["turn"], proof["units"], proof["milli"]]
+        fingerprint = mana_inputs_digest(row["tensors"])
+        require(fingerprint not in seen, "repeated neural inputs in mana export")
+        seen.add(fingerprint)
+        bindings.append([row["position_sha256"], row["decision_sha256"], row["prefix_len"],
+                         row["split"], row["preferred"], row["rejected"], row["baseline"],
+                         charge, list(fingerprint)])
+    encoded = json.dumps([data["source_sha256"], bindings], separators=(",", ":")).encode()
+    require(data["mana_binding_sha256"] == hashlib.sha256(encoded).hexdigest(),
+            "mana evidence no longer matches the exported decisions")
+
+
+def validate_mana(data, *, require_binding=False):
     """Validate trusted Rust labels. Never infer waste from a pass preference."""
     proofs = [row for row in data["rows"] if "mana_waste" in row]
-    if "mana_contract" not in data and not proofs:
+    bound = "mana_binding_sha256" in data
+    require(not require_binding or bound, "mana penalty needs a fresh bound puzzle4 export")
+    if "mana_contract" not in data and not proofs and not bound:
         return
     require(data["contract"] == CHOICE_CONTRACT and data.get("mana_contract") == MANA_CONTRACT,
             "expected replay-verified choice pairs for mana supervision")
@@ -73,9 +107,11 @@ def validate_mana(data):
         require(proof["milli"] == debit, "inconsistent mana budget")
         turns[key] += debit
         games[sha] += debit
+    if bound:
+        check_mana_binding(data)
 
 
-def read_pairs(path, source):
+def read_pairs(path, source, *, require_binding=False):
     raw = path.read_bytes()
     data = json.loads(raw)
     contract = data["contract"]
@@ -120,7 +156,7 @@ def read_pairs(path, source):
         require(directions == {(s, p) for s in ("fit", "dev") for p in (False, True)},
                 "fit and dev must each have both pass and tap preferences at the root")
         require(roots == set(positions), "every position needs a root decision")
-    validate_mana(data)
+    validate_mana(data, require_binding=require_binding)
     return data["rows"], hashlib.sha256(raw).hexdigest(), contract
 
 
@@ -379,8 +415,8 @@ def run(args):
     path = args.init / "net.pt"
     with path.open("rb") as stream:
         source = hashlib.file_digest(stream, "sha256").hexdigest()
-    rows, digest, contract = read_pairs(args.pairs, source)
     mana = getattr(args, "mana_penalty", False)
+    rows, digest, contract = read_pairs(args.pairs, source, require_binding=mana)
     if mana:
         require(args.apply_delta is None and any("mana_waste" in row for row in rows),
                 "mana penalty requires a new fit with verified expiry evidence")

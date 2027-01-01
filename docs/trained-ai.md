@@ -1720,6 +1720,17 @@ fails if no verified tap can receive its gradient. Keep the two outputs
 separate. Never sum previous deltas, mix checkpoint identities or train on
 held-out groups, calendar tasks, diagnostic games or live records.
 
+For new penalty fits use an export with `mana_binding_sha256`. The
+exporter binds the checkpoint and ordered decisions to their position,
+prefix, split, candidate indices, captured inputs and any mana charge.
+The trainer checks the binding before loading the model, including on
+the control arm when the field is present. It rejects duplicate inputs
+even if their declared decision IDs differ. This detects accidental
+edits such as moving a charge between two menus with the same indices.
+It relies on a trusted exporter. Older unbound files remain readable
+for comparisons and restoring existing deltas. A new penalty fit requires
+a fresh verified export.
+
 The `sol_expired_tap_v1` annotation is additional evidence on a fit row.
 After capturing the inputs, the exporter follows the losing witness from
 the exact divergence against a winning pass. It requires a voluntary,
