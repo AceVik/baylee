@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! cargo dev staging push [--force] [--client | --client-only] [--harness]
-//! cargo dev staging client           install and open the newest staging client
+//! cargo dev staging client [--harness]   install and open the newest staging client
 //! cargo dev staging key              the staging key's public half
 //! cargo dev staging status           what runs there, and the last push
 //! ```
@@ -34,7 +34,11 @@ pub enum Staging {
     /// Builds the committed HEAD and deploys it to the staging machine.
     Push(Push),
     /// Fetch, verify and open the newest desktop build for this machine.
-    Client,
+    Client {
+        /// Install the filming build beside Baylee Staging.
+        #[arg(long)]
+        harness: bool,
+    },
     /// Prints the staging key's public half, as `server-release-keys` lists
     /// it; makes the key on the builder where there is none.
     Key,
@@ -68,7 +72,7 @@ pub struct Push {
 pub fn run(which: &Staging) -> Result<i32> {
     match which {
         Staging::Push(options) => push::push(&hosts::Hosts::read()?, options),
-        Staging::Client => install::open(hosts::client_pin()?),
+        Staging::Client { harness } => install::open(hosts::client_pin()?, *harness),
         Staging::Key => push::key(&hosts::Hosts::read()?),
         Staging::Status => status::status(&hosts::Hosts::read()?),
     }
@@ -85,6 +89,7 @@ fn filming_needs_a_client_and_client_only_cannot_force_a_deploy() {
         )
     };
     assert!(push(&["--client", "--harness"]).is_ok());
+    assert!(crate::Cli::try_parse_from(["dev", "staging", "client", "--harness"]).is_ok());
     assert!(push(&["--client-only", "--no-linux"]).is_ok());
     assert!(push(&["--harness"]).is_err());
     assert!(push(&["--client", "--client-only"]).is_err());

@@ -6,7 +6,7 @@ use super::{
 use anyhow::{Context, Result, ensure};
 use baylee_update::{
     sign,
-    staging::{Index, LINUX, MAC, Package, Pin, build, version},
+    staging::{Index, LINUX, MAC, Package, Pin, build, index_name, version},
 };
 use sha2::{Digest as _, Sha256};
 use std::{fs, io::Read as _, path::Path, process::Command};
@@ -75,10 +75,10 @@ impl Targets {
         };
         let _lock =
             Turn::take(site.host, SITE).context("locking the desktop directory on staging")?;
-        let previous = site.read("index.json")?;
+        let previous = site.read(index_name(self.harness))?;
         let old = previous
             .as_deref()
-            .map(|s| self.pin.verify(s.as_bytes()))
+            .map(|s| self.pin.verify_for(s.as_bytes(), self.harness))
             .transpose()?;
         let revision = old.as_ref().map_or(head, |old| {
             if old.commit != head && same_desktop(local, &old.commit, head) {
@@ -457,6 +457,7 @@ mod tests {
             let index = Index {
                 version: stamp.clone(),
                 commit: commit.clone(),
+                published_at: Some(n),
                 packages: vec![package.clone()],
             };
             let text = serde_json::to_string(&index.clone().sign(&key)?)?;
@@ -486,6 +487,31 @@ mod tests {
             );
         }
         assert_eq!(steps.0.len(), 12);
+        let ordinary = site.read("index.json")?;
+        for n in 7..=10 {
+            let stamp = version(n, true);
+            let package = Package::sign(&stamp, LINUX, b"filming", &key);
+            fs::write(builder.path().join(&package.file), b"filming")?;
+            let index = Index {
+                version: stamp,
+                commit: format!("{n:040x}"),
+                published_at: Some(n),
+                packages: vec![package],
+            };
+            let text = serde_json::to_string(&index.sign(&key)?)?;
+            let previous = site.read("index-harness.json")?;
+            site.publish(&source, pin, previous.as_deref(), &text, &mut steps)?;
+            assert_eq!(site.read("index-harness.json")?, Some(text));
+        }
+        assert_eq!(site.read("index.json")?, ordinary);
+        for (harness, newest) in [(true, 10), (false, 4)] {
+            for n in newest - 3..=newest {
+                let file = Package::name(&version(n, harness), LINUX);
+                assert_eq!(machine.path().join(file).is_file(), n > newest - 3);
+            }
+        }
+        assert!(site.read(".index-3.json")?.is_some());
+        assert!(site.read(".index-harness-9.json")?.is_some());
         Ok(())
     }
 }

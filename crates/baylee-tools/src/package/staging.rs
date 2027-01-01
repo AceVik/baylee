@@ -33,6 +33,11 @@ fn signed(
     let mut index = Index {
         version: version.into(),
         commit: commit.into(),
+        published_at: Some(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs(),
+        ),
         packages: Vec::new(),
     };
     let previous = out.join("previous.json");
@@ -75,6 +80,7 @@ mod tests {
             Ok(pin.verify(text.as_bytes())?)
         };
         let first = publish("0.0.0-staging.41", LINUX, b"linux")?;
+        assert!(first.published_at.is_some_and(|at| at > 0));
         fs::remove_file(out.join(&first.packages[0].file))?;
         let next = publish("0.0.0-staging.42", MAC, b"mac")?;
         assert_eq!(first.package(LINUX), next.package(LINUX));
@@ -92,6 +98,11 @@ mod tests {
         let plist = super::super::info_plist("baylee-client", "0.0.0-staging.2", true);
         assert!(plist.contains("local.baylee.staging") && plist.contains("Baylee Staging"));
         assert!(!plist.contains("CFBundleURL"));
+        let film = super::super::info_plist("baylee-client", "0.0.0-staging.2.dev-control", true);
+        assert!(
+            film.contains("local.baylee.staging.harness")
+                && film.contains("Baylee Staging Harness")
+        );
         assert!(
             super::super::info_plist("baylee-client", "1.0.0", false).contains("CFBundleURLTypes")
         );

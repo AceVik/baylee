@@ -9,7 +9,7 @@
 //! Only a staging start looks at this folder's generations.
 
 mod index;
-pub use index::{Index, LINUX, MAC, Package, Pin, Signed, build, version};
+pub use index::{Index, LINUX, MAC, Package, Pin, Signed, build, index_name, version};
 
 use crate::apply::Install;
 use std::ffi::OsString;
@@ -46,11 +46,17 @@ pub fn public_file() -> io::Result<std::path::PathBuf> {
 /// # Errors
 /// No staging trust anchor has been provisioned.
 pub fn pinned() -> io::Result<Pin> {
-    match option_env!("BAYLEE_STAGING_PUBLIC") {
+    let pin = match option_env!("BAYLEE_STAGING_PUBLIC") {
         Some(key) => Pin::parse(key),
-        None => Pin::parse(&std::fs::read_to_string(public_file()?)?),
-    }
+        None => public_file()
+            .and_then(std::fs::read_to_string)
+            .and_then(|text| Pin::parse(&text)),
+    };
+    pin.map_err(|error| io::Error::new(error.kind(), format!("{error}. {RESET_PIN}")))
 }
+
+/// Instructions for a missing or changed staging pin.
+pub const RESET_PIN: &str = "Verify client_key in ~/.config/baylee/staging.toml with the operator, move aside baylee-staging/client.pub in your state directory if present, then run cargo dev staging client (docs/staging.md).";
 
 /// The name inside a generation is independent of any rename of the original.
 pub(crate) fn program(install: &Install) -> &'static str {

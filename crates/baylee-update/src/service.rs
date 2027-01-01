@@ -363,9 +363,10 @@ impl Worker<'_> {
                     }
                 }
                 Ok(Command::Hint(version)) if self.checker.is_staging() => {
-                    if self.settings.check && self.new_build(&version) {
-                        self.heard = Some(version);
-                        due = Some(Instant::now());
+                    if self.settings.check
+                        && let Some(at) = self.schedule.staging_hint(&version, Instant::now())
+                    {
+                        due = Some(due.map_or(at, |scheduled| scheduled.min(at)));
                     }
                 }
                 Ok(Command::Hint(version)) => {
@@ -446,15 +447,9 @@ impl Worker<'_> {
     fn next(&mut self) -> Instant {
         let now = Instant::now();
         if self.checker.is_staging() {
-            return now + Duration::from_mins(2);
+            return now + self.schedule.staging_wait();
         }
         now + self.schedule.wait(now, pace::chance(), self.checker.held())
-    }
-
-    fn new_build(&self, version: &Version) -> bool {
-        let number = |v: &Version| crate::staging::build(&v.to_string()).map(|(n, _)| n);
-        number(version) > number(&self.context.current)
-            && number(version) > self.heard.as_ref().and_then(number)
     }
 
     fn say_what_is_awaited(&mut self) -> Option<()> {

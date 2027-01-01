@@ -55,7 +55,11 @@ impl Feed {
     }
 
     fn package(&self, n: u64) -> (Index, Vec<u8>) {
-        let version = staging::version(n, false);
+        self.build(n, false)
+    }
+
+    fn build(&self, n: u64, harness: bool) -> (Index, Vec<u8>) {
+        let version = staging::version(n, harness);
         let name = Package::name(&version, LINUX);
         let folder = name.strip_suffix(".tar.gz").unwrap();
         let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
@@ -81,6 +85,7 @@ impl Feed {
             Index {
                 version,
                 commit: format!("{n:040x}"),
+                published_at: Some(unix_now()),
                 packages: vec![package],
             },
             bytes,
@@ -102,6 +107,53 @@ impl Feed {
 
     fn check(&mut self) -> Outcome {
         self.checker.run(&self.context)
+    }
+}
+
+#[test]
+fn an_old_index_warns_even_without_an_update() {
+    let mut feed = Feed::new();
+    let (mut index, bytes) = feed.package(3);
+    index.published_at = Some(1);
+    feed.context.current = index.version.parse().unwrap();
+    feed.serve(index, bytes);
+    let mut reports = Vec::new();
+    let result = feed.checker.run_reporting(&feed.context, &mut |stage| {
+        reports.push(stage);
+        true
+    });
+    assert_eq!(result, Outcome::UpToDate);
+    assert_eq!(reports, [Stage::OldStagingIndex(true)]);
+}
+
+#[test]
+fn ordinary_and_filming_clients_reject_each_others_signed_index_before_recording_it() {
+    for harness in [false, true] {
+        let mut feed = Feed::new();
+        feed.context.current = staging::version(0, harness).parse().unwrap();
+        let page = if harness {
+            "/index-harness.json"
+        } else {
+            "/index.json"
+        };
+        let (other, _) = feed.build(100, !harness);
+        let signed = serde_json::to_vec(&other.sign(&feed.staging).unwrap()).unwrap();
+        feed.server.route(page, Answer::ok(signed));
+        assert!(matches!(feed.check(), Outcome::Unknown(_)));
+        assert_eq!(feed.server.paths(), [page]);
+        assert!(!feed.install().stage().join("staging-index.json").exists());
+        let (own, bytes) = feed.build(2, harness);
+        feed.server
+            .route(&format!("/{}", own.packages[0].file), Answer::ok(bytes));
+        feed.server.route(
+            page,
+            Answer::ok(serde_json::to_vec(&own.sign(&feed.staging).unwrap()).unwrap()),
+        );
+        assert!(matches!(feed.check(), Outcome::Staged { .. }));
+        launch::activate(feed.install(), &staging::version(0, harness)).unwrap();
+        let original = |dev| staging::version(0, dev).parse().unwrap();
+        assert!(launch::newer_generation(feed.install(), &original(harness)).is_some());
+        assert!(launch::newer_generation(feed.install(), &original(!harness)).is_none());
     }
 }
 
@@ -284,7 +336,10 @@ fn the_worker_holds_start_and_hints_at_the_table_and_asks_once_back_in_the_lobby
             parallel: false,
         },
         false,
-        Pace::default(),
+        Pace {
+            stands: Duration::from_millis(500),
+            ..Pace::default()
+        },
         Some(true),
     )
     .unwrap();
@@ -304,18 +359,18 @@ fn the_worker_holds_start_and_hints_at_the_table_and_asks_once_back_in_the_lobby
                 .unwrap()
         };
         assert!(matches!(report(), Report::Checking { .. }));
+        assert_eq!(report(), Report::Stage(Stage::OldStagingIndex(false)));
         assert!(matches!(report(), Report::Stage(_)));
         assert!(matches!(report(), Report::Done(Outcome::Available { .. })));
     };
     let hint = |n| service.send(Command::Hint(staging::version(n, false).parse().unwrap()));
     service.behave(Manners::Quiet);
-    hint(14);
+    hint(u64::MAX);
     service.send(Command::CheckNow);
     quiet();
     assert_eq!(feed.server.count(), 0);
     service.behave(Manners::Free);
     check();
-    hint(14);
     service.send(Command::Hint("1.0.0".parse().unwrap()));
     quiet();
     service.behave(Manners::Yield);

@@ -110,5 +110,6 @@ ClockMinutes = { $count }分
 RunningMinutes = { $count }分
 StagingMark = STAGING
 StagingHarness = STAGING · dev-control
+StagingIndexOld = ステージングの更新リストは30日以上前のものか、日付がありません。新しいバージョンが表示されていない可能性があります。
 StagingUpdatesOff = これはステージング用クライアントです。更新は受け取りません。新しいパッケージをインストールしてください。
 GatewayOtherDeployment = このアドレスはBayleeの別のシステムのものです。ステージング用に起動したクライアントはそこでのみ、それ以外は通常のシステムでのみプレイできます。

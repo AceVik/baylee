@@ -771,6 +771,12 @@ fn receive(updater: Res<Updater>, mut notice: ResMut<UpdateNotice>, mut timed: L
 pub(crate) fn take(notice: &mut UpdateNotice, report: Report) {
     match report {
         Report::Checking { .. } => {}
+        Report::Stage(Stage::OldStagingIndex(old)) => {
+            if old && !notice.old_staging_index {
+                notice.hidden = false;
+            }
+            notice.old_staging_index = old;
+        }
         Report::Expecting(version) => {
             // Once for the wait, whatever a gateway names while it lasts.
             if let Some(version) = version.as_ref().filter(|_| notice.expecting.is_none()) {

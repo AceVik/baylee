@@ -17,10 +17,13 @@ switches on a desktop alone.
 
 ### Staging updates
 
-The [staging desktop package](../staging.md#desktop-packages) checks only
-`https://staging.home.baylee.app/desktop/index.json`. It checks at startup,
-every two minutes in the lobby and when the staging gateway names a newer
-build. A gateway can prompt a check. It cannot supply an address or key.
+The [staging desktop package](../staging.md#desktop-packages) checks
+`https://staging.home.baylee.app/desktop/index.json`. A filming build checks
+only `index-harness.json` in the same directory. Both check at startup and
+every two minutes in the lobby. The gateway names only ordinary builds.
+A hint can bring the next check forward to one minute after the last check.
+It cannot set a minimum version, supply an address or key, or shorten the
+wait after a failed download (one, two and five minutes, then an hour).
 At a table or in the world the client holds even a manual check and waits
 to install. The usual switches for checking and installing still apply.
 
@@ -29,11 +32,12 @@ remembers the newest signed index seen, even if its own target is absent.
 It can resume from that index or take a higher number. Changing the source
 back to an older commit requires a new signed build. After two starts
 where a generation's launcher fails to admit the runtime, the next start
-restores the previous generation or the original package. The index number
-stays put.
+restores the previous generation or the original package. Successful
+helpers clear the attempt count too. The index number stays put.
 
 An ordinary release started with `--staging` uses the public key installed
 by `cargo dev staging client`. Without it the client leaves updates off.
+See [changing the staging key](../staging.md#changing-the-staging-key).
 
 ### Release checks
 

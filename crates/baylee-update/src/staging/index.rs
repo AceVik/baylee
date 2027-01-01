@@ -13,6 +13,16 @@ pub const MAC: &str = "aarch64-apple-darwin";
 const PREFIX: &str = "0.0.0-staging.";
 const HARNESS: &str = ".dev-control";
 
+/// The installed build selects its feed, including on the first install.
+#[must_use]
+pub fn index_name(harness: bool) -> &'static str {
+    if harness {
+        "index-harness.json"
+    } else {
+        "index.json"
+    }
+}
+
 /// A staging build orders by its number alone, even across a source downgrade.
 #[must_use]
 pub fn version(number: u64, harness: bool) -> String {
@@ -66,9 +76,19 @@ impl Pin {
         signed.index.validate()?;
         Ok(signed.index)
     }
+
+    /// # Errors
+    /// Even a valid signature must name the requested kind of build.
+    pub fn verify_for(self, bytes: &[u8], harness: bool) -> io::Result<Index> {
+        let index = self.verify(bytes)?;
+        if build(&index.version).is_none_or(|(_, dev)| dev != harness) {
+            return Err(io::Error::other("wrong staging index for this build"));
+        }
+        Ok(index)
+    }
 }
 
-/// The single document served on the staging website.
+/// A signed document served on the staging website.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Signed {
@@ -84,6 +104,10 @@ pub struct Index {
     pub version: String,
     /// Full git revision of the desktop source.
     pub commit: String,
+    /// Seconds since the Unix epoch. An undated inventory keeps its original
+    /// signed bytes and cannot establish freshness.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_at: Option<u64>,
     /// At most one archive per desktop target.
     pub packages: Vec<Package>,
 }
@@ -129,6 +153,11 @@ impl Package {
 }
 
 impl Index {
+    pub(crate) fn old_at(&self, now: u64) -> bool {
+        self.published_at
+            .is_none_or(|at| now.saturating_sub(at) > 30 * 86_400)
+    }
+
     fn message(&self) -> io::Result<Vec<u8>> {
         let mut bytes = b"baylee-staging-client-v1\n".to_vec();
         serde_json::to_writer(&mut bytes, self)?;
@@ -178,4 +207,30 @@ impl Index {
             signature,
         })
     }
+}
+
+#[test]
+fn a_signature_binds_the_feed_and_the_publication_time() -> io::Result<()> {
+    let key = SigningKey::from_bytes(&[33; 32]);
+    let pin = Pin::parse(&sign::public_text(&key.verifying_key()))?;
+    for harness in [false, true] {
+        let version = version(3, harness);
+        let index = Index {
+            packages: vec![Package::sign(&version, LINUX, b"fixture", &key)],
+            version,
+            commit: "a".repeat(40),
+            published_at: Some(1),
+        };
+        assert!(!index.old_at(1 + 30 * 86_400));
+        assert!(index.old_at(2 + 30 * 86_400));
+        let mut signed = index.sign(&key)?;
+        let bytes = serde_json::to_vec(&signed)?;
+        pin.verify_for(&bytes, harness)?;
+        assert!(pin.verify_for(&bytes, !harness).is_err());
+        for date in [None, Some(99)] {
+            signed.index.published_at = date;
+            assert!(pin.verify(&serde_json::to_vec(&signed)?).is_err());
+        }
+    }
+    Ok(())
 }

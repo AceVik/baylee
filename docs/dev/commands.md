@@ -46,6 +46,7 @@ cargo dev staging push                    # the committed HEAD, built on the bui
 cargo dev staging push --client           # include desktop packages, add --harness for filming
 cargo dev staging push --client-only      # desktop packages alone, --no-mac or --no-linux to skip one
 cargo dev staging client                  # install or update Baylee Staging for this user and open it
+cargo dev staging client --harness        # install or update the separate filming build and open it
 cargo dev android --run --device <serial>  # build the client as an APK, install and start it (--id for a second one, --env NAME=VALUE; docs/mobile.md)
 adb forward tcp:28773 tcp:28770           # Android dev-control
 cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATABASE_URL

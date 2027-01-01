@@ -287,7 +287,9 @@ fn mac_bundle(
 /// of `NSLocalNetworkUsageDescription` with it. Its answer holds for an identity
 /// from Apple; ours is ad hoc, so an update may be asked about again.
 fn info_plist(executable: &str, version: &str, staging: bool) -> String {
-    let (name, id, links) = if staging {
+    let (name, id, links) = if staging && build(version).is_some_and(|(_, harness)| harness) {
+        ("Baylee Staging Harness", "local.baylee.staging.harness", "")
+    } else if staging {
         ("Baylee Staging", "local.baylee.staging", "")
     } else {
         ("Baylee", "local.baylee.client", LIVE_LINKS)

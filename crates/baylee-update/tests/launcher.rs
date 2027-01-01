@@ -201,6 +201,10 @@ fn runtime_helper() {
     if std::env::var_os("BAYLEE_TEST_REFUSES").is_some() {
         std::process::exit(i32::from(baylee_update::question::REFUSED));
     }
+    if std::env::var_os("BAYLEE_TEST_HELPER").is_some() {
+        assert!(started().0);
+        return;
+    }
     if let Some(record) = std::env::var_os("BAYLEE_TEST_RECORD") {
         fs::write(record, std::env::var("BAYLEE_LAUNCH_PACKAGE").unwrap()).unwrap();
         return;
@@ -935,11 +939,42 @@ fn a_staging_start_waits_for_the_whole_publication() {
 }
 
 #[test]
+fn successful_helpers_that_never_join_cost_only_release_launchers_an_attempt() {
+    use baylee_update::staging::{FIRST, FLAG};
+    let staging = staging_fixture("staging-helper");
+    staging.stage_whole("0.0.0-staging.2");
+    staging_name(&staging);
+    launch::activate(&staging.install, FIRST).unwrap();
+    for _ in 0..3 {
+        let status = staging
+            .command()
+            .args(["--", FLAG, "--mcp-seat", "fixture"])
+            .env("BAYLEE_TEST_HELPER", "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(staging.attempts(), None);
+    }
+    assert!(apply::failed(&staging.install).is_none());
+    let live = Fixture::new("live-helper");
+    live.stage_whole("9.0.0");
+    launch::activate(&live.install, "original").unwrap();
+    assert!(
+        live.command()
+            .env("BAYLEE_TEST_HELPER", "1")
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(live.attempts(), Some(1));
+}
+
+#[test]
 fn two_failed_staging_launches_restore_the_previous_generation() {
     use baylee_update::staging::{FIRST, FLAG};
     let fixture = staging_fixture("staging-rollback");
     let good = "0.0.0-staging.2";
-    let broken = "0.0.0-staging.3.dev-control";
+    let broken = "0.0.0-staging.3";
     fixture.stage_whole(good);
     staging_name(&fixture);
     launch::activate(&fixture.install, FIRST).unwrap();
@@ -971,6 +1006,10 @@ fn a_misplaced_package_cannot_switch_the_activation_channel() {
     test.stage_whole("1.0.1");
     staging_name(&test);
     assert!(launch::activate(&test.install, FIRST).is_err());
+    let film = staging_fixture("staging-with-harness");
+    film.stage_whole("0.0.0-staging.3.dev-control");
+    staging_name(&film);
+    assert!(launch::activate(&film.install, FIRST).is_err());
     assert_eq!(launch::selected_version(&test.install).unwrap(), None);
     assert_eq!(launch::selected_version(&live.install).unwrap(), None);
 }

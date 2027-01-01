@@ -6,7 +6,7 @@ use baylee_update::{
     check::{Checker, Context, Outcome},
     launch,
     plan::{NEW, Os},
-    staging::{self, BUNDLE, FIRST, LINUX, MAC, Pin},
+    staging::{self, BUNDLE, LINUX, MAC, Pin},
 };
 use std::{
     fs,
@@ -14,7 +14,7 @@ use std::{
     process::Command,
 };
 
-pub(super) fn open(pin: Pin) -> Result<i32> {
+pub(super) fn open(pin: Pin, harness: bool) -> Result<i32> {
     let home = std::env::home_dir().context("no home folder")?;
     let (target, os, parent) = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") => (MAC, Os::MacOs, home.join("Applications")),
@@ -24,9 +24,15 @@ pub(super) fn open(pin: Pin) -> Result<i32> {
     fs::create_dir_all(&parent)?;
     let parent = fs::canonicalize(parent)?;
     let mac = target == MAC;
-    let destination = parent.join(if mac { BUNDLE } else { "client" });
+    let name = match (mac, harness) {
+        (true, false) => BUNDLE,
+        (true, true) => "Baylee Staging Harness.app",
+        (false, false) => "client",
+        (false, true) => "client-harness",
+    };
+    let destination = parent.join(name);
     let base = if mac { parent } else { destination.clone() };
-    let program = if mac { BUNDLE } else { "baylee-client" };
+    let program = if mac { name } else { "baylee-client" };
     let original = base.join(program);
     let public = staging::public_file()?;
     let root = public
@@ -43,22 +49,25 @@ pub(super) fn open(pin: Pin) -> Result<i32> {
     {
         let _lease =
             launch::staging_lease(&install).context("close Baylee Staging before updating it")?;
-        ensure!(
-            !public.try_exists()? || Pin::parse(&fs::read_to_string(&public)?)? == pin,
-            "the installed staging public key differs"
-        );
-        fetch(&install, target, &destination, pin)?;
+        check_pin(&public, pin)?;
+        fetch(&install, target, &destination, pin, harness)?;
         if !public.try_exists()? {
-            let temp = public.with_extension("tmp");
-            fs::write(&temp, pin.text())?;
-            fs::rename(temp, public)?;
+            let temp =
+                tempfile::NamedTempFile::new_in(public.parent().context("missing state folder")?)?;
+            fs::write(temp.path(), pin.text())?;
+            temp.persist_noclobber(&public)?;
         }
         if !mac {
             let apps = data(&home).join("applications");
             fs::create_dir_all(&apps)?;
-            let temp = apps.join(".baylee-staging.tmp");
-            fs::write(&temp, desktop(&destination)?)?;
-            fs::rename(temp, apps.join("baylee-staging.desktop"))?;
+            let id = if harness {
+                "baylee-staging-harness"
+            } else {
+                "baylee-staging"
+            };
+            let temp = apps.join(format!(".{id}.tmp"));
+            fs::write(&temp, desktop(&destination, harness)?)?;
+            fs::rename(temp, apps.join(format!("{id}.desktop")))?;
         }
     }
     if mac {
@@ -79,10 +88,47 @@ fn data(home: &Path) -> PathBuf {
         .unwrap_or_else(|| home.join(".local/share"))
 }
 
-fn fetch(install: &Install, target: &str, destination: &Path, pin: Pin) -> Result<()> {
+fn check_pin(public: &Path, pin: Pin) -> Result<()> {
+    if public.try_exists()? {
+        let installed = fs::read_to_string(public).and_then(|text| Pin::parse(&text));
+        ensure!(
+            installed.is_ok_and(|key| key == pin),
+            "The installed staging public key at {} differs or cannot be read. {}",
+            public.display(),
+            staging::RESET_PIN
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_changed_pin_requires_an_explicit_reset() {
+    use baylee_update::sign::{SigningKey, public_text};
+    let dir = tempfile::tempdir().unwrap();
+    let public = dir.path().join("client.pub");
+    let key = |n| {
+        Pin::parse(&public_text(
+            &SigningKey::from_bytes(&[n; 32]).verifying_key(),
+        ))
+        .unwrap()
+    };
+    fs::write(&public, key(1).text()).unwrap();
+    check_pin(&public, key(1)).unwrap();
+    let error = check_pin(&public, key(2)).unwrap_err().to_string();
+    assert!(error.contains("client.pub") && error.contains("cargo dev staging client"));
+    assert_eq!(fs::read_to_string(public).unwrap(), key(1).text());
+}
+
+fn fetch(
+    install: &Install,
+    target: &str,
+    destination: &Path,
+    pin: Pin,
+    harness: bool,
+) -> Result<()> {
     let mac = target == MAC;
     let first = !destination.try_exists()?;
-    let mut current = FIRST.to_owned();
+    let mut current = staging::version(0, harness);
     if !first {
         let stamp = if mac {
             "Contents/Resources/staging-version"
@@ -92,12 +138,13 @@ fn fetch(install: &Install, target: &str, destination: &Path, pin: Pin) -> Resul
         current = fs::read_to_string(destination.join(stamp))
             .context("the destination is not a staging installation")?;
         ensure!(
-            staging::build(&current).is_some(),
-            "invalid staging installation"
+            staging::build(&current).is_some_and(|(_, dev)| dev == harness),
+            "invalid staging installation or wrong kind of build"
         );
         let folder = if mac { &install.base } else { destination };
         tempfile::NamedTempFile::new_in(folder).context("the installation is read-only")?;
         if let Some(selected) = launch::selected_version(install)?
+            && staging::build(&selected).is_some_and(|(_, dev)| dev == harness)
             && staging::build(&selected) > staging::build(&current)
         {
             current = selected;
@@ -122,7 +169,12 @@ fn fetch(install: &Install, target: &str, destination: &Path, pin: Pin) -> Resul
         keys: Vec::new(),
         installs: Ok(()),
     };
-    match checker.run(&context) {
+    match checker.run_reporting(&context, &mut |stage| {
+        if matches!(stage, baylee_update::progress::Stage::OldStagingIndex(true)) {
+            eprintln!("Warning: the signed staging index is over 30 days old or undated. Check with the operator for a newer build.");
+        }
+        true
+    }) {
         Outcome::UpToDate if !first => println!("staging: already at {current}"),
         Outcome::Staged { version, .. } => {
             if first {
@@ -217,22 +269,32 @@ fn only_a_recent_seat_blocks_the_installer() {
     assert!(!seats_free(&serde_json::Value::Null, 100_000));
 }
 
-fn desktop(folder: &Path) -> Result<String> {
+fn desktop(folder: &Path, harness: bool) -> Result<String> {
     let path = folder.to_str().context("non-UTF-8 desktop path")?;
     ensure!(
         !path.contains(['\n', '\r', '\\', '"', '$', '`']),
         "unsupported desktop path"
     );
     let command = path.replace('%', "%%");
+    let name = if harness {
+        "Baylee Staging Harness"
+    } else {
+        "Baylee Staging"
+    };
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName=Baylee Staging\nExec=\"{command}/baylee-client\" --staging\nIcon={path}/baylee-staging.png\nTerminal=false\nStartupWMClass=baylee-staging\nCategories=Game;\n"
+        "[Desktop Entry]\nType=Application\nName={name}\nExec=\"{command}/baylee-client\" --staging\nIcon={path}/baylee-staging.png\nTerminal=false\nStartupWMClass=baylee-staging\nCategories=Game;\n"
     ))
 }
 
 #[test]
 fn the_desktop_entry_has_no_link_handler() {
-    let text = desktop(Path::new("/test/with spaces")).unwrap();
+    let text = desktop(Path::new("/test/with spaces"), false).unwrap();
     assert!(text.contains("Exec=\"/test/with spaces/baylee-client\" --staging\n"));
     assert!(!text.contains("MimeType") && !text.contains("%u"));
-    assert!(desktop(Path::new("/test/\nExec=other")).is_err());
+    assert!(desktop(Path::new("/test/\nExec=other"), false).is_err());
+    assert!(
+        desktop(Path::new("/test/client-harness"), true)
+            .unwrap()
+            .contains("Name=Baylee Staging Harness\n")
+    );
 }

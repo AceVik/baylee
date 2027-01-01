@@ -161,7 +161,9 @@ impl Activation {
             apply::staged(install).ok_or_else(|| io::Error::other("no update staged"))?;
         let next_build = staging::build(&staged.version);
         if staging::separate(install) != next_build.is_some()
-            || next_build.is_some_and(|(to, _)| staging::build(from).is_none_or(|(n, _)| to <= n))
+            || next_build.is_some_and(|(to, harness)| {
+                staging::build(from).is_none_or(|(n, dev)| to <= n || harness != dev)
+            })
         {
             return Err(io::Error::other(
                 "wrong channel or stale staging generation",
@@ -252,8 +254,8 @@ pub fn chosen(install: &Install, original: &semver::Version) -> io::Result<PathB
 }
 
 fn newer_staging(to: &str, original: &semver::Version) -> bool {
-    let from = staging::build(&original.to_string()).map_or(0, |(number, _)| number);
-    staging::build(to).is_some_and(|(number, _)| number > from)
+    let (from, harness) = staging::build(&original.to_string()).unwrap_or((0, false));
+    staging::build(to).is_some_and(|(number, dev)| number > from && dev == harness)
 }
 
 /// The selected generation, if it is newer than the package at `original`. A version
@@ -812,9 +814,11 @@ pub fn run(
     let mut child = command.spawn()?;
     drop(entry);
     let status = child.wait()?;
-    // A client that refuses its arguments ends before it joins the session, which is
-    // where a start of a generation's launcher is otherwise found to have gone well.
-    if handed_on && status.code() == Some(i32::from(REFUSED)) {
+    // Refused arguments and successful staging helpers both end before join().
+    if handed_on
+        && (status.code() == Some(i32::from(REFUSED))
+            || (staging::separate(install) && status.success()))
+    {
         crate::bootstrap::went_well(install);
     }
     Ok(status)

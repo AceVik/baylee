@@ -362,6 +362,9 @@ RunningMinutes = { $count } min
 StagingMark = STAGING
 StagingHarness = STAGING · dev-control
 
+# The signed staging index can be replayed even when no newer build is offered.
+StagingIndexOld = The staging update list is over 30 days old or undated. Newer builds may be missing.
+
 # The settings' Updates section in a staging client, in the place of its switches.
 StagingUpdatesOff = This is a staging client. It takes no updates: install a newer package instead.
 

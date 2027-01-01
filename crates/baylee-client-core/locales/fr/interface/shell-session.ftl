@@ -111,5 +111,6 @@ ClockMinutes = { $count } min
 RunningMinutes = { $count } min
 StagingMark = STAGING
 StagingHarness = STAGING · dev-control
+StagingIndexOld = La liste des mises à jour de staging date de plus de 30 jours ou ne porte pas de date. Des versions plus récentes peuvent manquer.
 StagingUpdatesOff = Ceci est un client de staging. Il ne reçoit pas de mises à jour : installez plutôt un paquet plus récent.
 GatewayOtherDeployment = Cette adresse appartient à l’autre système de Baylee. Un client lancé pour le staging ne joue que là, et tout autre client uniquement sur le système normal.

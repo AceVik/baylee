@@ -24,11 +24,11 @@ impl Checker {
         self.staging.is_some()
     }
 
-    fn inventory(&mut self, pin: Pin) -> io::Result<Index> {
+    fn inventory(&mut self, pin: Pin, page: &str, harness: bool) -> io::Result<Index> {
         self.requests += 1;
         let mut response = self
             .agent
-            .get(format!("{}/index.json", self.api))
+            .get(page)
             .config()
             .timeout_global(Some(self.tuning.list_within))
             .build()
@@ -47,7 +47,7 @@ impl Checker {
             .limit(MAX_INDEX)
             .read_to_vec()
             .map_err(io::Error::other)?;
-        pin.verify(&bytes)
+        pin.verify_for(&bytes, harness)
     }
 
     pub(super) fn check_staging(
@@ -60,13 +60,17 @@ impl Checker {
         if self.control.manners() != Manners::Free {
             return unknown("waiting for the lobby");
         }
-        let index = match self.inventory(pin) {
+        let Some((current, harness)) = staging::build(&context.current.to_string()) else {
+            return unknown("no staging version");
+        };
+        let page = format!("{}/{}", self.api, staging::index_name(harness));
+        let index = match self.inventory(pin, &page, harness) {
             Ok(index) => index,
             Err(error) => return Outcome::Unknown(error.to_string()),
         };
-        let Some((current, _)) = staging::build(&context.current.to_string()) else {
-            return unknown("no staging version");
-        };
+        let _ = report(super::Stage::OldStagingIndex(
+            index.old_at(super::unix_now()),
+        ));
         if let Ok(install) = &context.install
             && let Err(error) = remember(install, &index, current)
         {
@@ -87,7 +91,7 @@ impl Checker {
         let offer = Offer {
             version,
             tag: p.version.clone(),
-            page: format!("{}/index.json", self.api),
+            page,
             notes: Some(index.commit.clone()),
             published: None,
             files: Some(Files {

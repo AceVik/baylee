@@ -119,6 +119,7 @@ const TABLE_Z: i32 = 40;
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Drawn {
     shown: Option<Shown>,
+    old_staging_index: bool,
     place: UpdatePlace,
     /// A failed card's retry, while one is under way or after it failed.
     retrying: Option<Asked>,
@@ -196,7 +197,7 @@ pub(super) fn show_toast(
         && wanted
         && !crate::lobby::destination::away(destination)
         && !notice.hidden
-        && (notice.shown.is_some() || place.moved.is_some());
+        && (notice.shown.is_some() || notice.old_staging_index || place.moved.is_some());
     let m = metrics(
         windows.iter().next(),
         ui.as_deref(),
@@ -231,6 +232,7 @@ pub(super) fn show_toast(
                 && last.retrying == retrying
                 && last.current == notice.running()
                 && last.shown == notice.shown
+                && last.old_staging_index == notice.old_staging_index
                 && last.place == *place
                 && last.offered.as_ref() == offered
         });
@@ -260,6 +262,7 @@ pub(super) fn show_toast(
         }
         *drawn = visible.then(|| Drawn {
             shown: notice.shown.clone(),
+            old_staging_index: notice.old_staging_index,
             place: place.clone(),
             retrying,
             offered: offered.cloned(),
@@ -282,6 +285,7 @@ pub(super) fn show_toast(
     let reading = notice.displayed_progress();
     let card = Card {
         shown: want.shown.as_ref(),
+        old_staging_index: want.old_staging_index,
         place: &want.place,
         retrying: want.retrying,
         progress: reading.as_ref(),
