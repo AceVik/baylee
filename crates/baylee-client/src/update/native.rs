@@ -603,7 +603,7 @@ impl Suffered {
             let went_on = before.at + before.alone;
             if now < went_on {
                 before.alone
-            } else if now - went_on < TOO_SOON {
+            } else if now.saturating_sub(went_on) < TOO_SOON {
                 (before.alone * 2).min(MOST_ALONE)
             } else {
                 WELL

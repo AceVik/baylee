@@ -576,6 +576,23 @@ fn a_held_chair_says_the_house_is_answering_for_it() {
     );
 }
 
+/// A search that finds nothing says so, and not "up to 0 cards".
+#[test]
+fn a_search_that_finds_nothing_says_that_nothing_can_be_chosen() {
+    let found = interaction(Pending::ChooseCards {
+        player: me(),
+        options: vec![],
+        min: 0,
+        max: 0,
+        prompt: ChoicePrompt::SearchLibrary,
+        total: None,
+    });
+    assert_eq!(
+        found.prompt().headline(Lang::En, Turn::Mine, None, false),
+        "Nothing here can be chosen."
+    );
+}
+
 /// The backlog's own check, as a test: four card choices, and each line
 /// has to be placeable without knowing which card asked it. Before this,
 /// all four read "Choose 1 card(s)".
@@ -594,11 +611,6 @@ fn four_card_choices_read_as_four_different_decisions() {
         .headline(lang, Turn::Mine, None, false)
     };
 
-    // A search that finds nothing says so, and not "up to 0 cards".
-    assert_eq!(
-        line(ChoicePrompt::SearchLibrary, 0, 0, Lang::En),
-        "Nothing here can be chosen."
-    );
     assert_eq!(
         line(ChoicePrompt::SearchLibrary, 1, 1, Lang::En),
         "Choose 1 card from your library"

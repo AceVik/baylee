@@ -132,6 +132,17 @@ type OtherUiRoots<'w, 's> = Query<
     ),
 >;
 
+/// A control of the lobby, whether it is a way out of a finished game, where
+/// it is drawn, and whether it takes no press just now.
+type LobbyControl = (
+    Entity,
+    &'static crate::lobby::Press,
+    Option<&'static crate::lobby::DuelExit>,
+    &'static bevy::ui::ComputedNode,
+    &'static bevy::ui::UiGlobalTransform,
+    Has<bevy::ui::InteractionDisabled>,
+);
+
 /// Everything `/state` reads, in one parameter.
 ///
 /// A bundle rather than six more arguments on [`pump`], which is already at
@@ -307,18 +318,7 @@ pub(super) struct Believed<'w, 's> {
     /// entity's ancestry instead. Reporting the pair is what lets a caller
     /// tell a control the keyboard cannot reach from one that is simply
     /// absent — the live question in #135, and one no count could answer.
-    exits: Query<
-        'w,
-        's,
-        (
-            Entity,
-            &'static crate::lobby::Press,
-            Option<&'static crate::lobby::DuelExit>,
-            &'static bevy::ui::ComputedNode,
-            &'static bevy::ui::UiGlobalTransform,
-            Has<bevy::ui::InteractionDisabled>,
-        ),
-    >,
+    exits: Query<'w, 's, LobbyControl>,
     /// The updater's buttons (the notice's "Restart now" among them), which
     /// answer clicks of their own rather than a lobby `Press`.
     update_buttons: Query<
