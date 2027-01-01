@@ -1,0 +1,15 @@
+[package]
+name = "baylee-voice"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "A voice between microphone and speaker: noise and echo taken out, packed with Opus, played without gaps."
+
+[lints]
+workspace = true
+
+[dependencies]
+realfft = "3.5"
