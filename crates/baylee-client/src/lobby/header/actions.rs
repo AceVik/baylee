@@ -74,6 +74,10 @@ impl HeaderPress {
                 cx.state.shell_asks.push(ShellAsk::PlayerProfile);
             }
             HeaderPress::SwitchGateway => switch_gateway(cx),
+            HeaderPress::Administration => {
+                cx.state.header_menu = None;
+                cx.state.administration = cx.state.administers || cx.state.administers_central;
+            }
             HeaderPress::ToGateway(at) => to_gateway(at, cx),
             HeaderPress::SignOut => {
                 cx.state.header_menu = None;

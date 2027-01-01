@@ -16,6 +16,13 @@ gateway token (`Account::administers`), and only then is there a page. What it
 asks and what the gateway allows is `docs/protocol/orders.md` §"Administration
 from the client"; the page hides and shows, the gateway decides.
 
+One of Baylee Central's administrators who does not administer this gateway keeps
+the popover, and a button in it, "Baylee Central", opens the same page with
+Central's sections alone (`LobbyState::administers_central`). So Central's part is
+at hand at every gateway. The client asks Central itself and the gateway in
+between sees none of it. Whether the account is one is asked with the right at
+the gateway, only where that was refused.
+
 - **The head** says which gateway it is about, as what one looks (as an
   administrator of Baylee Central, or of this gateway) and how old the oldest
   answer on the page is.

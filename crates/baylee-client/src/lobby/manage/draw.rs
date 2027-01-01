@@ -306,10 +306,9 @@ pub(super) fn draw(
         metrics,
         window,
         low,
-        name: page
-            .desk
-            .gateway_name()
-            .map(str::to_owned)
+        name: (!page.desk.rights().gateway && page.desk.rights().central == Some(true))
+            .then(|| Phrase::ManageSectionCentral.text(lang).to_owned())
+            .or_else(|| page.desk.gateway_name().map(str::to_owned))
             .or_else(|| state.gateway_name())
             // What it was called before the right ended.
             .or_else(|| drawn.shell.as_ref().map(|shell| shell.name.clone()))

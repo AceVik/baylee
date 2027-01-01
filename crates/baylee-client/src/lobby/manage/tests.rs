@@ -12,7 +12,7 @@ use baylee_client_core::i18n::Phrase;
 use baylee_client_core::manage::asks::Order;
 use baylee_client_core::manage::desk::Detail;
 use baylee_client_core::manage::desk::orders::{Deed, Intent};
-use baylee_client_core::manage::desk::section::Section;
+use baylee_client_core::manage::desk::section::{Section, Side};
 use baylee_client_core::manage::desk::wanted::Answered;
 use baylee_client_core::manage::made_up::stand;
 use baylee_client_core::manage::{Kind, Stage};
@@ -569,6 +569,44 @@ fn only_an_administrator_s_gateway_opens_the_page() {
     );
     app.update();
     assert!(!app.world().resource::<LobbyState>().administers);
+}
+
+/// Central's administrators find Central's part at a gateway that is not
+/// theirs: its menu has the door, and nothing of the gateway stands behind it.
+#[test]
+fn a_central_administrator_finds_central_at_every_gateway() {
+    use crate::lobby::Press;
+    use crate::lobby::header::{HeaderMenu, HeaderPress};
+    use crate::lobby::tests::{headless, press, stocked};
+    let mut app = headless();
+    stocked(&mut app);
+    let (send, receive) = mpsc::sync_channel(1);
+    send.send(Told {
+        gateway: Some(false),
+        central: Some(true),
+    })
+    .expect("room");
+    app.world_mut().resource_mut::<Right>().asking = Some(Mutex::new(receive));
+    app.update();
+    assert!(!app.world().resource::<LobbyState>().administers);
+    press(&mut app, Press::Header(HeaderPress::Gateway));
+    app.update();
+    let menu = app.world().resource::<LobbyState>().header_menu;
+    assert_eq!(menu, Some(HeaderMenu::Gateway));
+    assert!(!page(&app).is_open());
+
+    press(&mut app, Press::Header(HeaderPress::Administration));
+    app.update();
+    let page = page(&app);
+    assert!(page.is_open());
+    let sides: Vec<Side> = page
+        .desk
+        .sections()
+        .into_iter()
+        .map(Section::side)
+        .collect();
+    assert!(!sides.is_empty() && sides.iter().all(|side| *side == Side::Central));
+    assert_eq!(page.desk.section().side(), Side::Central);
 }
 
 /// What a chart opens at a place is what stands there, and a chart one does

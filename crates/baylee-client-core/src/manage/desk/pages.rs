@@ -42,6 +42,8 @@ pub(super) fn blocks(cx: &Cx<'_>) -> (Vec<Control>, Vec<Block>) {
         if cx.desk.rights.central != Some(false) {
             cx.wants(&super::Wanted::Central(super::AtCentral::Overview));
         }
+    } else if cx.desk.rights.central == Some(true) {
+        cx.wants(&super::Wanted::Central(super::AtCentral::Overview));
     }
     let section = cx.desk.section;
     let mut controls = Vec::new();

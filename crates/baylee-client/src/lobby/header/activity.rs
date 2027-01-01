@@ -268,16 +268,7 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     }
     if state.central_ready() {
         others(commands, content, kit, state);
-        if state.quick().is_some_and(|view| view.unproven) {
-            act(
-                commands,
-                foot,
-                kit,
-                '\u{f505}',
-                Phrase::ManageRoleGateway,
-                HeaderPress::CheckAdministration,
-            );
-        }
+        administration(commands, foot, kit, state);
         act(
             commands,
             foot,
@@ -289,6 +280,30 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     }
     commands.entity(card).add_child(foot);
     card
+}
+
+/// The ways to an administration that the pill itself does not open.
+fn administration(commands: &mut Commands, foot: Entity, kit: Kit, state: &LobbyState) {
+    if state.quick().is_some_and(|view| view.unproven) {
+        act(
+            commands,
+            foot,
+            kit,
+            '\u{f505}',
+            Phrase::ManageRoleGateway,
+            HeaderPress::CheckAdministration,
+        );
+    }
+    if state.administers_central {
+        act(
+            commands,
+            foot,
+            kit,
+            glyph::SHIELD,
+            Phrase::ManageSectionCentral,
+            HeaderPress::Administration,
+        );
+    }
 }
 
 /// How many other gateways the menu names: whole cards in the room it has. All

@@ -121,6 +121,9 @@ pub struct LobbyState {
     /// which opens the header's door to their page (`manage`); the gateway
     /// itself decides about everything behind it.
     pub(crate) administers: bool,
+    /// The account is one of Central's administrators and does not administer
+    /// this gateway: Central's part of the administration is theirs here too.
+    pub(crate) administers_central: bool,
     /// Their page was asked for, and opens.
     pub(crate) administration: bool,
     /// The game followed unseen, while its table stands.
@@ -758,6 +761,7 @@ impl LobbyState {
             left_central: LeftCentral::No,
             gateway_epoch: 0,
             administers: false,
+            administers_central: false,
             administration: false,
             unseen: None,
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]

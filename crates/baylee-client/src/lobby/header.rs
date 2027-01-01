@@ -72,6 +72,8 @@ pub(crate) enum HeaderPress {
     SwitchGateway,
     /// Ask for proof before learning whether this account may administer.
     CheckAdministration,
+    /// Open the administration, from the gateway's menu.
+    Administration,
     /// Straight to another saved gateway, by its place in
     /// [`LobbyState::displayed_gateways`].
     ToGateway(usize),

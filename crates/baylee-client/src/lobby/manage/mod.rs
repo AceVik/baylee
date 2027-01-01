@@ -3,7 +3,9 @@
 //! of the gateway one is connected to. The header's gateway opens it for the
 //! people Baylee Central calls this gateway's administrators, and only the
 //! gateway decides what they may read or do: what the client knows of the
-//! right ([`Right`]) hides or shows the door, nothing more.
+//! right ([`Right`]) hides or shows the door, nothing more. At any other
+//! gateway the popover has a door for Central's own administrators, behind
+//! which only Central's sections stand.
 //!
 //! What the page says is `baylee_client_core::manage::desk`'s: which section
 //! stands in front, its tiles, charts and tables in words, and what a press
@@ -287,8 +289,58 @@ struct Right {
     open_after_proof: bool,
     whose: Option<(central::Handle, String)>,
     answer: Option<bool>,
-    asking: Option<Mutex<mpsc::Receiver<Option<bool>>>>,
+    asking: Option<Mutex<mpsc::Receiver<Told>>>,
     again_at: f64,
+}
+
+impl Right {
+    /// Takes what Central said.
+    fn told(&mut self, answer: Told, state: &mut LobbyState, page: &mut Page, now: f64) {
+        self.asking = None;
+        self.answer = answer.gateway;
+        let central = answer.central == Some(true);
+        state.administers_central = central;
+        if answer.central.is_some() && !page.is_made_up() {
+            let gateway = page.desk.rights().gateway;
+            page.desk.grant(Rights {
+                gateway,
+                central: answer.central,
+            });
+        }
+        if std::mem::take(&mut self.open_after_proof) && (answer.gateway == Some(true) || central) {
+            state.administration = true;
+        }
+        self.again_at = now + RIGHT_AGAIN;
+    }
+}
+
+/// What Central said of an account's rights; none while it does not say.
+#[derive(Clone, Copy, Default)]
+struct Told {
+    /// It administers this gateway.
+    gateway: Option<bool>,
+    /// It is one of Central's administrators. Asked where it does not administer
+    /// the gateway: there the page itself learns it.
+    central: Option<bool>,
+}
+
+/// Asks Central for the rights of `account` at `gateway`.
+async fn rights(account: &mut baylee_account::clerk::Clerk, gateway: String) -> Told {
+    let gateway = account.administers(gateway).await;
+    let central = if gateway == Some(false) {
+        match account
+            .administration(baylee_account::admin::client::Ask::Overview {})
+            .await
+        {
+            Ok(_) => Some(true),
+            Err(baylee_account::Error::Rejected) => Some(false),
+            // Half an answer is none: both are asked for again.
+            Err(_) => return Told::default(),
+        }
+    } else {
+        None
+    };
+    Told { gateway, central }
 }
 
 /// Installs the page.
@@ -419,6 +471,9 @@ fn follow_the_right(
         // Another account, or another gateway: nothing of this one's stays.
         let was = std::mem::take(&mut *page);
         page.just_closed = was.open || was.just_closed;
+        if state.administers_central {
+            state.administers_central = false;
+        }
     }
     if let Some(answer) = right.asking.as_mut().and_then(|asking| {
         match asking
@@ -428,15 +483,10 @@ fn follow_the_right(
         {
             Ok(answer) => Some(answer),
             Err(mpsc::TryRecvError::Empty) => None,
-            Err(mpsc::TryRecvError::Disconnected) => Some(None),
+            Err(mpsc::TryRecvError::Disconnected) => Some(Told::default()),
         }
     }) {
-        right.asking = None;
-        right.answer = answer;
-        if std::mem::take(&mut right.open_after_proof) && answer == Some(true) {
-            state.administration = true;
-        }
-        right.again_at = now + RIGHT_AGAIN;
+        right.told(answer, &mut state, &mut page, now);
     }
     if state.quick().is_some_and(|view| view.unproven) {
         right.answer = None;
@@ -454,7 +504,7 @@ fn follow_the_right(
                 let gateway = gateway.clone();
                 let (send, receive) = mpsc::sync_channel(1);
                 if handle.submit(async move |account| {
-                    let _ = send.send(Some(account.administrator_token(gateway).await.is_ok()));
+                    let _ = send.send(rights(account, gateway).await);
                 }) {
                     right.open_after_proof = true;
                     right.asking = Some(Mutex::new(receive));
@@ -469,7 +519,7 @@ fn follow_the_right(
         let (send, receive) = mpsc::sync_channel(1);
         let gateway = gateway.clone();
         if handle.submit(async move |account| {
-            let _ = send.send(account.administers(gateway).await);
+            let _ = send.send(rights(account, gateway).await);
         }) {
             right.asking = Some(Mutex::new(receive));
         } else {
