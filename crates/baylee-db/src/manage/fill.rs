@@ -1,6 +1,6 @@
-//! Fills in what the administration's migrations found (44 and 45), behind the
-//! running gateway: which games before them a ledger names, the day each
-//! account was last here, the bans in force then, and two indexes.
+//! While the gateway runs, build the indexes left by the administration's
+//! migrations and fill in the games a ledger names, the day each account
+//! was last here and the bans in force then.
 //!
 //! A migration runs as a gateway starts, with nobody served until it is done, and
 //! what it does to a table it holds until its end. So they leave this open, and
@@ -16,7 +16,7 @@ use uuid::Uuid;
 const STEP: i64 = 500;
 
 /// The indexes, each built while games are written to its table.
-const INDEXES: [(&str, &str); 2] = [
+const INDEXES: [(&str, &str); 4] = [
     (
         "game_record_newest",
         "CREATE INDEX CONCURRENTLY game_record_newest \
@@ -26,6 +26,15 @@ const INDEXES: [(&str, &str); 2] = [
         "game_record_untallied",
         "CREATE INDEX CONCURRENTLY game_record_untallied \
              ON game_record (started_at) WHERE NOT tallied",
+    ),
+    (
+        "game_record_unsummed",
+        "CREATE INDEX CONCURRENTLY game_record_unsummed \
+             ON game_record (tallied, game_id) WHERE NOT summed",
+    ),
+    (
+        "tower_game_unsummed",
+        "CREATE INDEX CONCURRENTLY tower_game_unsummed ON tower_game (game_id) WHERE NOT summed",
     ),
 ];
 

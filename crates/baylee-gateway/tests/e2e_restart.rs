@@ -318,7 +318,8 @@ async fn a_game_goes_on_across_a_stop_and_a_kill() {
     say(&mut ws, &PlayerAction::Concede).await;
     for _ in 0..common::WAIT_TRIES {
         if gw.scalar(&format!(
-            "SELECT count(*) FROM game_record WHERE game_id = '{game}' AND complete"
+            "SELECT count(*) FROM game_record WHERE game_id = '{game}' AND complete
+             AND end_reason IS NOT NULL"
         )) == 1
         {
             break;
@@ -326,6 +327,14 @@ async fn a_game_goes_on_across_a_stop_and_a_kill() {
         tokio::time::sleep(common::WAIT_STEP).await;
     }
     assert_eq!(kept(&gw, &game), 0, "a game that is over is not kept");
+    assert_eq!(
+        gw.scalar(&format!(
+            "SELECT count(*) FROM game_record_seat WHERE game_id = '{game}'
+             AND timing_partial AND timed IS NOT NULL AND answer_ns IS NOT NULL"
+        )),
+        2,
+        "the timings cover only the last part of the game"
+    );
     let (_, ended) = replayed(&stored_record(&gw, &game));
     assert!(
         ended,

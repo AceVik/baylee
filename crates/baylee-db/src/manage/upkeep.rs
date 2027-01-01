@@ -102,7 +102,7 @@ pub async fn count_anew(db: &DatabaseConnection) -> Result<Anew, DbErr> {
     // Nobody adds a game to the sums while they are emptied. In the order the
     // reader takes them, so that neither waits for the other.
     work.execute_unprepared(
-        "LOCK TABLE game_record, game_tally, deck_day, game_tally_seat, game_reported, card_day \
+        "LOCK TABLE game_record, tower_game, game_tally, deck_day, game_tally_seat, game_reported, card_day \
          IN SHARE ROW EXCLUSIVE MODE",
     )
     .await?;
@@ -113,13 +113,17 @@ pub async fn count_anew(db: &DatabaseConnection) -> Result<Anew, DbErr> {
     }
     work.execute_unprepared("DELETE FROM card_day").await?;
     work.execute_unprepared("DELETE FROM deck_day").await?;
+    work.execute_unprepared("DELETE FROM range_day").await?;
+    work.execute_unprepared("DELETE FROM first_play").await?;
+    work.execute_unprepared("UPDATE tower_game SET summed = false WHERE summed")
+        .await?;
     work.execute_unprepared("DELETE FROM game_tally").await?;
     work.execute_unprepared("DELETE FROM counted_since WHERE what = 'acts'")
         .await?;
     work.execute_unprepared("UPDATE game_reported SET tallied = false WHERE tallied")
         .await?;
     let waits = work
-        .execute_unprepared("UPDATE game_record SET tallied = false WHERE tallied")
+        .execute_unprepared("UPDATE game_record SET tallied = false, summed = false WHERE tallied")
         .await?;
     work.commit().await?;
     Ok(Anew::Waits(waits.rows_affected()))

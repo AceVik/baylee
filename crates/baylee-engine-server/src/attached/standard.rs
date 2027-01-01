@@ -1,6 +1,18 @@
 //! Ordinary and retained v1 attachment, unchanged by Tower v2 transport.
 use super::*;
 
+fn curtain_deadline(
+    runner: &EngineRunner,
+    previous: Option<tokio::time::Instant>,
+    now: tokio::time::Instant,
+) -> Option<tokio::time::Instant> {
+    (runner.curtain_pending() && runner.entrance_deadline().is_none()).then(|| {
+        previous.unwrap_or_else(|| {
+            now + std::time::Duration::from_secs(u64::from(baylee_engine_server::CURTAIN_SECS))
+        })
+    })
+}
+
 /// The game itself, on whichever socket reached the gateway.
 pub(super) async fn play<S>(
     mut ws: tokio_tungstenite::WebSocketStream<S>,
@@ -11,6 +23,7 @@ where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     let mut progress = reporter()?;
+    let mut public = baylee_engine_server::Progress::default();
     // The first frame proves this process is the one the gateway asked an
     // agent to start. Nothing else on this socket is authenticated,
     // because nothing else needs to be: the gateway closes it otherwise.
@@ -28,19 +41,11 @@ where
     let mut curtain_at = None;
     let measured_from = tokio::time::Instant::now();
     loop {
-        runner.wait_from(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
         let now = tokio::time::Instant::now();
         armed.sync(&runner.clocks(), |clock| {
             now + std::time::Duration::from_secs(u64::from(clock.secs))
         });
-        curtain_at =
-            (runner.curtain_pending() && runner.entrance_deadline().is_none()).then(|| {
-                curtain_at.unwrap_or_else(|| {
-                    now + std::time::Duration::from_secs(u64::from(
-                        baylee_engine_server::CURTAIN_SECS,
-                    ))
-                })
-            });
+        curtain_at = curtain_deadline(&runner, curtain_at, now);
         let arrival = runner
             .entrance_deadline()
             .map(|at| now + std::time::Duration::from_millis(at.saturating_sub(wall_ms())));
@@ -80,12 +85,12 @@ where
                 progress.work(|| runner.timeout(clock))?
             }
             frame = ws.next() => {
-                runner.measure_until(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
                 let Some(frame) = frame else { break };
                 let frame = frame?;
                 if !frame.is_binary() {
                     continue;
                 }
+                runner.measure_until(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
                 let envelope = Envelope::decode(frame.into_data())?;
                 // The gateway's one word to an engine it will not keep
                 // (#271): said as this process's failure, in its words.
@@ -114,6 +119,12 @@ where
                 runner.tell_time(wall_ms());
                 progress.work(|| runner.handle(envelope, &remaining))?
             }
+            () = deadline(public.due()) => {
+                if let Some(frame) = public.update(&runner) {
+                    send(&mut ws, &frame).await?;
+                }
+                continue;
+            }
             () = tokio::task::yield_now(), if needs_pump => {
                 runner.measure_until(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
                 let remaining = remaining_now(&armed);
@@ -121,7 +132,9 @@ where
                 progress.work(|| runner.pump_slice(&remaining))?
             }
         };
-        baylee_engine_server::deliver(&mut ws, &mut runner, &told).await?;
+        baylee_engine_server::deliver(&mut ws, &mut runner, &mut public, &told).await?;
+        // A progress-only wake must not restart a player's allowance.
+        runner.wait_from(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
         if runner.finished() {
             break;
         }

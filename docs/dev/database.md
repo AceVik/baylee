@@ -80,6 +80,36 @@ Repeat with hash and merge joins disabled, with
 `plan_cache_mode = force_generic_plan` and on a copy without statistics.
 A plan that is fast with fresh statistics may be slow on an older store.
 
+### Comparing arbitrary ranges
+
+Migration 53 leaves existing rows in place. The running gateway builds
+the partial indexes on games still to count concurrently. Once earlier
+fills have finished, each step takes up to 500 tallied records and 500
+Tower games, skipping locked rows. It writes the additive totals in
+`range_day`, updates `first_play` and marks those games `summed` in one
+transaction. Restarting repeats only unfinished work. Counting games
+anew clears these sums and their marks together.
+
+The [range comparison](../protocol/inspection.md#comparing-days) reads
+the totals and adds the games still waiting for that step from the same
+snapshot. A mean uses the count of games with a known value. A return
+uses the indexed first day and a bit for each day played in the first
+31 days. An earlier game shifts the later days along. The account's
+deletion removes this row. Ranked play contributes no dates.
+
+On a disposable PostgreSQL 18 database, run the following to time the
+store after the background sums have caught up.
+
+```sh
+cargo run -p baylee-db --example crowd -- fill 300000 730
+cargo run -p baylee-db --example crowd -- ranges
+```
+
+For the gateway's uncached HTTP answers, including JSON, run
+`cargo test -p baylee-gateway --test e2e e2e_desk::two_years_of_games -- --ignored --nocapture`.
+It creates its own schema and checks one day, 30 days and 365 days,
+each with the same period before it.
+
 ## Ranked host bindings
 
 `ranked_run` maps a Central match UUID to one immutable game UUID. In a

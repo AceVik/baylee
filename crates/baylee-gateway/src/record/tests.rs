@@ -24,6 +24,7 @@ async fn a_challenge_result_waits_for_the_complete_durable_record() {
     last.last = true;
     sink.take(last);
     sink.ended(Ending {
+        timing_partial: false,
         timings: Vec::new(),
         world: None,
         winners: vec![0],
@@ -306,6 +307,7 @@ async fn a_record_outlives_a_database_that_restarts() {
     last.last = true;
     sink.take(last);
     sink.ended(Ending {
+        timing_partial: false,
         timings: Vec::new(),
         world: None,
         winners: vec![1],

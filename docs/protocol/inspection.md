@@ -16,15 +16,17 @@ Use `/manage/games/{id}/` with one of these endings.
 
 | Ending | Answer |
 | --- | --- |
-| `running` | Engine, local or remote, samples by Unix second, two hosts, seat sockets, spectator count and unanswered questions with age in milliseconds. Where the caller may follow the game, its turn, active seat, life, action count and last 100 public log lines (32 KiB). |
+| `running` | Engine, local or remote, samples by Unix second, two hosts, seat sockets and spectator count. Where the caller may follow the game, its turn, active seat, life, action count and last 100 public log lines (32 KiB). Unanswered questions and their ages in milliseconds also require permission to see hidden cards. |
 | `timeline` | The last public life and hand and library counts of each turn, the time used by seat, where verification stopped and the path to the tape. |
 | `tape` | A gzip [public tape](replays.md), numbered seats only. The usual projection limits and errors apply. |
 | `record?offset=0` | Up to 100 [record](records.md) lines as JSON objects. Continue with `next` until null. Human controller numbers are zeroed and model identifiers blotted. |
 
-An engine sends `GameProgress` on its link (envelope 57). It draws the log as
-for a spectator without sealing it. Each answer replaces the last tail,
-starting at `first`. Older engines give no progress. The gateway opens no
-seat frame. At a ranked table only operating figures are available.
+An engine sends `GameProgress` on its link (envelope 57) at most once
+a second when play changes. The first update carries the public log
+as a spectator sees it. Later updates start at the first new or changed
+line (`first`). A repeated event can change a line because this read
+does not seal the log. Older engines give no progress. The gateway opens
+no seat frame. At a ranked table only operating figures are available.
 
 Finished games require watching enabled, a complete record of a room,
 draft or lab and a caller outside the game and its players' current tables
@@ -65,7 +67,9 @@ any of the three allowed periods.
 seconds and finished play by UTC hour, format, commander and colours.
 The first 2,048 groups include wins, connections lost, responses timed
 and total nanoseconds from action to answer. Missing measurements are
-null. Use `before=next` for older bans, twenty per page.
+null. A gateway restart leaves only partial timings for a resumed game.
+Any group containing it shows null for both timing totals.
+Use `before=next` for older bans, twenty per page.
 
 Use `player=id` on `/manage/orders` for orders about them and on
 `/manage/games` for their games. Alongside kind, format and page cursor,
@@ -111,8 +115,11 @@ result where reported. Use `tested_at` for the last known good restore.
 the rows. `current=false` is the same number of days just before.
 Rows give a series, optional day, label, count and, where known, eligible
 population, average length in seconds and mean last turn. Missing dates
-have zero events. At most 32,000 rows are returned. JSON says `more`
-if the list was cut short.
+have zero events. The gateway keeps one comparison for a minute, up to
+32,000 rows and 8 MiB in memory. JSON says `more` if either bound cut
+the list short or the separate return counts were unavailable. Those
+counts have a 150 ms statement timeout. The other rows remain available
+in JSON and CSV.
 
 - `all`, `daily`, `format`, `kind`, `type`, `hour` and `weekday` count
   finished games by start time. Monday is 1. `left` groups games by
@@ -125,7 +132,8 @@ if the list was cut short.
   guest-to-account link, so `conversions` is null.
 - `house` and `model` count seats by level or model. `commander`,
   `deck` and `card` count people's decks. These lists show at most 50
-  each per period. The usual minimum number of decks applies. Deck
+  each per period. Each UTC day must meet the [minimum number of
+  decks](orders.md#what-the-numbers-mean) before its count contributes. Deck
   numbers identify equal lists across these two periods only. Game
   types and deck counts are available as records are tallied. Older
   tallies without game type use the public replay type where available.

@@ -52,6 +52,8 @@ mod full_store;
 mod mana;
 #[path = "schema/old_friends.rs"]
 mod old_friends;
+#[path = "schema/range.rs"]
+mod range;
 #[path = "schema/ranked.rs"]
 mod ranked;
 #[path = "schema/running.rs"]

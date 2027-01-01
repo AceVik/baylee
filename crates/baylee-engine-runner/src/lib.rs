@@ -165,8 +165,6 @@ pub struct EngineRunner<
     /// What those of them were told who asked for everything, and since when
     /// each seat has been waited for.
     administrators: driver::Administrators,
-    /// The position last sent on the public progress stream.
-    progress: Option<(u64, usize)>,
     /// Seats whose connection was lost (not left on purpose) and that have
     /// not come back, so their return can be told.
     lost: Vec<u8>,
@@ -238,7 +236,6 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Defau
             spectators: 0,
             unseen: 0,
             administrators: driver::Administrators::default(),
-            progress: None,
             lost: Vec::new(),
             returning: None,
             allowances: driver::Allowances::default(),

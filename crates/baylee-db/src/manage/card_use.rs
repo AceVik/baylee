@@ -44,19 +44,34 @@ pub struct Uses {
 ///
 /// When a query fails.
 pub async fn of(db: &DatabaseConnection, now: OffsetDateTime, days: u16) -> Result<Cards, DbErr> {
+    listed(db, now, days, 1).await
+}
+
+/// Count a card only on days on which enough decks played it. This
+/// applies to both halves and the list of cards ever seen.
+///
+/// # Errors
+/// When the bounded read fails.
+pub async fn listed(
+    db: &DatabaseConnection,
+    now: OffsetDateTime,
+    days: u16,
+    minimum: i64,
+) -> Result<Cards, DbErr> {
     let reading = Reading::begin(db, now, days, &[]).await?;
     let read = reading.read();
     let ever = read
-        .query_all_raw(Statement::from_string(
+        .query_all_raw(Statement::from_sql_and_values(
             read.get_database_backend(),
-            "SELECT DISTINCT card FROM card_day WHERE decks > 0 ORDER BY card",
+            "SELECT DISTINCT card FROM card_day WHERE decks >= $1::bigint ORDER BY card",
+            [minimum.into()],
         ))
         .await?
         .iter()
         .map(|row| row.try_get("", "card"))
         .collect::<Result<_, _>>()?;
     let [now, before] = reading
-        .halves(
+        .halves(&format!(
             "SELECT day >= ($2::timestamptz AT TIME ZONE 'UTC')::date AS now, card, \
                 sum(decks)::bigint AS decks, sum(decided)::bigint AS decided, \
                 sum(won)::bigint AS won, sum(cast_times)::bigint AS cast_times, \
@@ -64,8 +79,9 @@ pub async fn of(db: &DatabaseConnection, now: OffsetDateTime, days: u16) -> Resu
                 sum(reported)::bigint AS reported \
              FROM card_day WHERE day >= ($1::timestamptz AT TIME ZONE 'UTC')::date \
                 AND day < ($3::timestamptz AT TIME ZONE 'UTC')::date \
-             GROUP BY 1, card ORDER BY card",
-        )
+                AND ({minimum} <= 1 OR decks >= {minimum}) \
+             GROUP BY 1, card ORDER BY card"
+        ))
         .await?;
     reading.finish().await?;
     Ok(Cards { now, before, ever })

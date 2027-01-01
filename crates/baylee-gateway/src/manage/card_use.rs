@@ -360,7 +360,9 @@ async fn cards(
     let make = async move {
         let now = OffsetDateTime::now_utc();
         let failed = |e: sea_orm::DbErr| db_failed(&e);
-        let cards = store::of(&counting.db, now, days).await.map_err(failed)?;
+        let cards = store::listed(&counting.db, now, days, counting.manage.listed_from())
+            .await
+            .map_err(failed)?;
         let pool = baylee_cards_index::ROWS.iter().map(|row| {
             let card = row.index.get();
             (card, row.name, sets::coverage(card))

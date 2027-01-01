@@ -16,14 +16,25 @@ const RESTS: u32 = 4;
 /// How long it waits after one that failed.
 const AGAIN: Duration = Duration::from_secs(60);
 
-/// Runs until nothing is left.
+/// Once the indexes and old rows are ready, keep adding finished
+/// games to the daily sums, including those tallied after startup.
 pub(crate) fn spawn(state: Shared) {
     tokio::spawn(async move {
+        let mut filling = true;
         loop {
             let began = tokio::time::Instant::now();
-            let rest = match fill::step(&state.db).await {
+            let step = if filling {
+                fill::step(&state.db).await
+            } else {
+                baylee_db::manage::range::step(&state.db).await
+            };
+            let rest = match step {
                 Ok(true) => REST.max(began.elapsed() * RESTS),
-                Ok(false) => return,
+                Ok(false) if filling => {
+                    filling = false;
+                    continue;
+                }
+                Ok(false) => Duration::from_secs(30),
                 Err(e) => {
                     tracing::warn!("filling in what was before the administration: {e}");
                     AGAIN

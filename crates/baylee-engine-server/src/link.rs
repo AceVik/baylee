@@ -42,6 +42,7 @@ where
 pub async fn deliver<S, D, R, T>(
     ws: &mut WebSocketStream<S>,
     runner: &mut EngineRunner<D, R, T>,
+    public: &mut crate::Progress,
     told: &[Envelope],
 ) -> Result<(), Error>
 where
@@ -52,10 +53,8 @@ where
 {
     send_batch(ws, told).await?;
     let mut extra = runner.administrators_frames();
-    if let Some(progress) = runner.public_progress() {
-        extra.push(Envelope {
-            msg: Some(baylee_protocol::v1::envelope::Msg::GameProgress(progress)),
-        });
+    if let Some(progress) = public.update(runner) {
+        extra.push(progress);
     }
     send_batch(ws, &extra).await
 }

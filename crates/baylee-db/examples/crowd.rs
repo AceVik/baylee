@@ -5,6 +5,7 @@
 //! ```sh
 //! DATABASE_URL=… cargo run -p baylee-db --example crowd -- fill 172000 730
 //! DATABASE_URL=… cargo run -p baylee-db --example crowd -- measure
+//! DATABASE_URL=… cargo run -p baylee-db --example crowd -- ranges
 //! DATABASE_URL=… cargo run -p baylee-db --example crowd -- tell 2026-12-28T12:00:00Z
 //! ```
 //!
@@ -32,12 +33,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = baylee_db::connect(&std::env::var("DATABASE_URL")?, 2).await?;
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["fill", games, days] => fill(&db, games.parse()?, days.parse()?).await,
+        ["ranges"] => {
+            while baylee_db::manage::fill::step(&db).await? {}
+            while baylee_db::manage::range::step(&db).await? {}
+            db.execute_unprepared("ANALYZE").await?;
+            let until = OffsetDateTime::now_utc().date();
+            for days in [1, 30, 365] {
+                let from = until - time::Duration::days(days - 1);
+                let began = Instant::now();
+                let answer = baylee_db::manage::range::compare(&db, from, until, 5, vec![]).await?;
+                let elapsed = began.elapsed();
+                if answer.missing_returns {
+                    return Err(format!("{days} days without return counts").into());
+                }
+                println!("{days} days, {} rows in {elapsed:?}", answer.rows.len());
+            }
+            Ok(())
+        }
         ["measure"] => {
             measure(&db).await;
             Ok(())
         }
         ["tell", now] => Ok(tell(&db, OffsetDateTime::parse(now, &Rfc3339)?).await?),
-        _ => Err("say `fill <games> <days>`, `measure` or `tell <time>`".into()),
+        _ => Err("say `fill <games> <days>`, `ranges`, `measure` or `tell <time>`".into()),
     }
 }
 

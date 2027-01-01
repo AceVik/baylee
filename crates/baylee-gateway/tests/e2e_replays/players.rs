@@ -5,7 +5,7 @@ use baylee_client_core::replay::library::{PlayerReplays, ReplayParticipant, Repl
 use std::time::Duration;
 use uuid::Uuid;
 
-mod whole;
+pub(super) mod whole;
 
 const PATH: &str = "/players/Rival1%231001/replays";
 

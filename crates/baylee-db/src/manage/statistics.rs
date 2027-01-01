@@ -162,12 +162,13 @@ pub async fn of(
                  WHERE now AND account_id IS NOT NULL GROUP BY 1, 3 \
              UNION ALL SELECT now, 'account', NULL, NULL, count(DISTINCT account_id) FROM c \
                  GROUP BY 1 \
-             UNION ALL SELECT now, 'commander', NULL, commander::text, count(*) FROM c \
-                 WHERE now AND seated = 'person' AND commander IS NOT NULL \
-                 GROUP BY 1, 4 HAVING count(*) >= {listed_from} \
-             UNION ALL SELECT now, 'colours', NULL, colours, count(*) FROM c \
-                 WHERE now AND seated = 'person' AND colours IS NOT NULL \
-                 GROUP BY 1, 4 HAVING count(*) >= {listed_from} \
+             UNION ALL SELECT true, series, NULL, label, sum(n)::bigint FROM (\
+                 SELECT d.series, d.label, count(*) AS n FROM c \
+                 CROSS JOIN LATERAL (VALUES ('commander',commander::text), ('colours',colours)) \
+                     AS d(series,label) \
+                 WHERE now AND seated = 'person' AND d.label IS NOT NULL \
+                 GROUP BY day, d.series, d.label HAVING count(*) >= {listed_from}\
+             ) listed GROUP BY series, label \
              ORDER BY 3, 4"
         ))
         .await?;

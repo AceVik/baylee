@@ -393,8 +393,9 @@ lost. The sums are kept for 90 days.
   a ranked player is Central's promise to them.
 - A commander, a colour identity or a card is listed from `listed_from` decks on:
   five, or one where `BAYLEE_ADMIN_WATCH_EVERYTHING=on` lets an administrator
-  know who played what. With the switch off a list from one
-  deck on would be a way round it. A share of wins needs `share_from` decided
+  know who played what. The minimum applies to each UTC day before
+  adding days together. Otherwise subtracting two periods could reveal
+  the cards of a single deck. A share of wins needs `share_from` decided
   decks either way, because it says nothing of fewer.
 - Every sum of `/manage/statistics` is counted at most once a minute for a period
   of up to 30 days and once in ten for a longer one, in one read-only transaction

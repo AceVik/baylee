@@ -57,8 +57,10 @@ async fn the_desk_s_tables_come_and_go_alone() {
     run(
         db,
         "DO $gone$ BEGIN \
-             IF to_regclass('audit') IS NOT NULL OR to_regclass('log_line') IS NOT NULL \
-                 OR to_regclass('announcement') IS NULL THEN RAISE 'not alone'; END IF; \
+             IF to_regclass(format('%I.audit',current_schema())) IS NOT NULL \
+                 OR to_regclass(format('%I.log_line',current_schema())) IS NOT NULL \
+                 OR to_regclass(format('%I.announcement',current_schema())) IS NULL \
+                 THEN RAISE 'not alone'; END IF; \
          END $gone$",
     )
     .await;

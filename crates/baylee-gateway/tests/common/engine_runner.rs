@@ -57,10 +57,10 @@ async fn run_typed<D: baylee_engine::engine::LoopDetection>(
     )
     .await;
     let mut runner = EngineRunner::<D>::default();
+    let mut public = baylee_engine_server::Progress::default();
     let mut armed = baylee_engine_server::Armed::default();
     let measured_from = tokio::time::Instant::now();
     loop {
-        runner.wait_from(u64::try_from(measured_from.elapsed().as_millis()).unwrap());
         let delay = runner
             .entrance_deadline()
             .map(|at| std::time::Duration::from_millis(at.saturating_sub(wall_ms())));
@@ -79,6 +79,15 @@ async fn run_typed<D: baylee_engine::engine::LoopDetection>(
             .flatten()
             .map(|at| std::time::Duration::from_millis(at.saturating_sub(wall_ms())));
         let out = tokio::select! {
+            () = async {
+                if let Some(at) = public.due() { tokio::time::sleep_until(at).await; }
+                else { std::future::pending::<()>().await; }
+            } => {
+                if let Some(frame) = public.update(&runner) {
+                    send(&mut ws, &frame).await;
+                }
+                continue;
+            }
             () = async {
                 match record_due {
                     Some(due) => tokio::time::sleep(due).await,
@@ -144,10 +153,11 @@ async fn run_typed<D: baylee_engine::engine::LoopDetection>(
         // The way out of `baylee-engine-server`'s own loop; before link 3 it had
         // nothing for an administrator.
         let _ = if probe.link >= 3 {
-            baylee_engine_server::deliver(&mut ws, &mut runner, &out).await
+            baylee_engine_server::deliver(&mut ws, &mut runner, &mut public, &out).await
         } else {
             baylee_engine_server::send_batch(&mut ws, &out).await
         };
+        runner.wait_from(u64::try_from(measured_from.elapsed().as_millis()).unwrap());
         // After the frames went out: a test that reads the hash and then
         // asks the gateway something is asking about a game whose every
         // answer is already on the wire.

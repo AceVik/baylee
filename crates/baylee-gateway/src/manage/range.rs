@@ -12,8 +12,13 @@ use axum::{
     routing::get,
 };
 use serde::{Deserialize, Serialize};
-use std::fmt::Write as _;
+use std::{fmt::Write as _, sync::Arc};
 use time::{Date, Duration, format_description::well_known::Iso8601};
+
+pub(super) type Cache = super::Held<(Date, Date), Arc<RangeCounts>>;
+const KEEP: std::time::Duration = std::time::Duration::from_secs(60);
+const MAX_ROWS: usize = 32_000;
+const MAX_BYTES: usize = 8 * 1024 * 1024;
 
 pub(super) fn routes() -> Router<Shared> {
     Router::new().route("/manage/statistics/range", get(range))
@@ -78,6 +83,28 @@ fn cell(text: &str) -> String {
 }
 
 impl RangeCounts {
+    /// Charge the vector's full allocation, including unused slots,
+    /// then each string's allocation. No truncated label is shown.
+    fn fill(&mut self, rows: impl ExactSizeIterator<Item = RangeRow>) {
+        self.rows = Vec::with_capacity(rows.len().min(MAX_ROWS));
+        let mut bytes = size_of::<Self>()
+            + self.from.capacity()
+            + self.until.capacity()
+            + self.before_from.capacity()
+            + self.before_until.capacity()
+            + self.rows.capacity() * size_of::<RangeRow>();
+        for row in rows {
+            bytes += row.series.capacity()
+                + row.label.capacity()
+                + row.day.as_ref().map_or(0, String::capacity);
+            if bytes > MAX_BYTES || self.rows.len() == MAX_ROWS {
+                self.more = true;
+                break;
+            }
+            self.rows.push(row);
+        }
+    }
+
     fn csv(&self) -> String {
         let mut out = String::from("from,until,series,day,label,n,eligible,seconds,turns\r\n");
         for r in &self.rows {
@@ -139,9 +166,9 @@ async fn range(State(state): State<Shared>, Query(q): Query<Dates>) -> Result<Re
     let data = state
         .manage
         .range
-        .or((from, until), async {
+        .for_time((from, until), KEEP, async {
             let listed_from = state.manage.listed_from();
-            let mut rows = baylee_db::manage::range::compare(
+            let result = baylee_db::manage::range::compare(
                 &state.db,
                 from,
                 until,
@@ -150,18 +177,18 @@ async fn range(State(state): State<Shared>, Query(q): Query<Dates>) -> Result<Re
             )
             .await
             .map_err(|e| db_failed(&e))?;
-            let more = rows.len() > 32000;
-            rows.truncate(32000);
-            Ok(RangeCounts {
+            let mut counts = RangeCounts {
                 from: q.from,
                 until: q.until,
                 before_from: (from - Duration::days(days)).to_string(),
                 before_until: (from - Duration::DAY).to_string(),
                 listed_from,
                 conversions: None,
-                more,
-                rows: rows.into_iter().map(shown).collect(),
-            })
+                more: result.missing_returns,
+                rows: Vec::new(),
+            };
+            counts.fill(result.rows.into_iter().map(shown));
+            Ok::<_, Refusal>(Arc::new(counts))
         })
         .await?;
     if q.csv {
@@ -183,6 +210,55 @@ async fn range(State(state): State<Shared>, Query(q): Query<Dates>) -> Result<Re
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    fn empty() -> RangeCounts {
+        RangeCounts {
+            from: String::new(),
+            until: String::new(),
+            before_from: String::new(),
+            before_until: String::new(),
+            listed_from: 5,
+            conversions: None,
+            more: false,
+            rows: Vec::new(),
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn one_range_is_held_and_expires_even_without_another_reader() {
+        let held = Cache::new();
+        let ask = |from| {
+            held.for_time((from, Date::MAX), KEEP, async {
+                Ok::<_, ()>(Arc::new(empty()))
+            })
+        };
+        let first = ask(Date::MIN).await.unwrap();
+        assert!(Arc::ptr_eq(&first, &ask(Date::MIN).await.unwrap()));
+        let last = ask(Date::MAX).await.unwrap();
+        assert_eq!(Arc::strong_count(&first), 1);
+        assert_eq!(Arc::strong_count(&last), 2);
+        tokio::time::sleep(KEEP + std::time::Duration::from_secs(1)).await;
+        assert_eq!(Arc::strong_count(&last), 1);
+    }
+
+    #[test]
+    fn a_long_label_cannot_grow_the_cached_range_past_its_budget() {
+        let mut data = empty();
+        data.fill([1, MAX_BYTES].into_iter().map(|n| RangeRow {
+            current: true,
+            series: "model".into(),
+            day: None,
+            label: String::with_capacity(n),
+            n: 1,
+            eligible: None,
+            seconds: None,
+            turns: None,
+        }));
+        assert!(data.more);
+        assert_eq!(data.rows.len(), 1);
+    }
+
     #[test]
     fn text_cannot_start_a_formula() {
         assert_eq!(super::cell("  =4,\"x\""), "\"'  =4,\"\"x\"\"\"");

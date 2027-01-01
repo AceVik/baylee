@@ -15,6 +15,7 @@
 use crate::common;
 
 mod players;
+pub(crate) use players::whole::role_game;
 
 use std::collections::BTreeSet;
 use std::io::Read as _;

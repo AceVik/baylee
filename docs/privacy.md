@@ -213,6 +213,8 @@ from sync and normal history pruning and remain until removed locally.
 | Admin console numbers, and its lists of accounts and who is online | nowhere: read per request from the rows and memory above | — | — |
 | Confirmation link | Postgres `confirmation` (hash only) | 24 h valid | use, the next resend for that account, or the sweep once expired |
 | The UTC day an account was here last | Postgres `account` (`last_here`) | until the next such day | the account's deletion |
+| First UTC day of recorded play outside ranked games and which of the next 30 days the account played | Postgres `first_play` | as long as the account | the account's deletion |
+| Counts, durations and turns by day, game and deck categories, hour, weekday and outcome, with no person or game identifier | Postgres `range_day` | with the game statistics | rebuilt when games are counted anew |
 | Bans: reason, start, end, who ordered and who lifted each | Postgres `account_ban` | as long as the account | the account's deletion |
 | That a Tower fight ended here: when, its turns, who won, the engine's build, and whose it was | Postgres `tower_game` | indefinitely | the account's deletion cuts the link to it |
 | What a finished game adds up to: who began, which game type it was, and of each chair whether a person, the house or which model sat there, how many cards its deck had, how many answers it gave and how its connection held | Postgres `game_tally`, `game_tally_seat` | as long as the game's record | with the record; the account behind a chair is in the record's own rows only |
@@ -811,8 +813,9 @@ of the administration from the client"):
   the finished record, including decks, seed, decisions and their times.
   Ranked games, games with their own viewing rules and the administrator's
   own games are excluded. Hidden Teams records stay private. No chat.
-- **Sums** over a period: commanders, colours and cards from five decks on, and
-  since 0.6.0 those of a single deck where that same setting is on.
+- **Sums** over a period include commanders, colours, cards and identical
+  deck lists only for UTC days on which at least five decks contributed
+  to that count. A single deck counts where that same setting is on.
 - **The gateway's log and errors** (0.6.0): its last 20,000 lines in memory, and
   its warnings and errors for 7 days in the store. They are the lines of our own
   programs without the audit's; a field that would name a person, an address or a
@@ -832,7 +835,8 @@ of the administration from the client"):
   name in these figures.
 - The opening time of each connection disappears with it. For finished
   games the gateway keeps counts of lost connections and total engine
-  response time by seat. Administrators can group play by UTC hour, format,
+  response time by seat. It marks timings after a restart as partial
+  and withholds totals that include them. Administrators can group play by UTC hour, format,
   colours and commander. A reported game says nothing about who reported it.
 - **What happened** since the asking administrator was last here: their own client
   says since when, and the gateway keeps that nowhere. Other administrators'
@@ -1449,7 +1453,7 @@ Kept apart from the table above so the two strands' rows merge cleanly.
 | --- | --- | --- | --- |
 | Game record (every input, all hands and libraries) | gateway Postgres `game_record`, `game_record_chunk` | indefinitely, for training the house AI and balancing decks (the owner's decision, 13.10.2026: never deleted) | nothing: a player archives it in their list, an account's deletion anonymises it |
 | Who sat in which seat of a recorded game | gateway Postgres `game_record_seat` (account id) | until the account is deleted | the account's deletion sets it to `NULL`; the record stays |
-| How many of a seat's answers were timed and how long the engine took over them together | gateway Postgres `game_record_seat` (`timed`, `answer_ns`) | with the record | nothing; the account's deletion cuts the link as above |
+| How many of a seat's answers were timed, how long the engine took over them together and whether a restart interrupted timing | gateway Postgres `game_record_seat` (`timed`, `answer_ns`, `timing_partial`) | with the record | the account's deletion cuts the link as above |
 | A seat's mana stream (#574): how its player paid for spells and abilities, as the game client wrote it (each payment's suggestion, the sources, the hand, the taps and how each was chosen, the corrections, their times in milliseconds since the stream began, the record lines they became; the client's build and planner; the Elo Central showed the client, when it showed one) | gateway Postgres `mana_stream`, `mana_line` (game, seat, lines; no account id) | with the record, without a limit | the record's removal; nothing else deletes it |
 | The player key of a mana stream: HMAC-SHA256 of the account id under `BAYLEE_TRAINING_KEY`, the same for every game of the account, and how many recorded games the account had played before | gateway Postgres `mana_stream.player_key` and its head | until the account is deleted | the account's deletion empties the key wherever a stream holds it (`mana::forget_player`); the stream stays, tied to no other game |
 | Mana comparison counts, model, mode, client, format, seat count, disagreement samples and terms version | gateway Postgres `mana_compare` | with the game record, without a time limit | removing the record deletes the batches. Account deletion clears the pseudonymous player key (`mana_compare::forget_player`) |

@@ -231,8 +231,8 @@ async fn what_was_there_is_filled_in_by_steps_that_may_stop() {
         "UPDATE account SET banned_at = NULL, ban_reason = NULL, banned_by = NULL",
     )
     .await;
-    // Two indexes, that there are no more, the bans, and the first of the games.
-    for _ in 0..5 {
+    // Four indexes, that there are no more, the bans, and the first of the games.
+    for _ in 0..7 {
         assert!(fill::step(db).await.expect("a step"));
     }
     assert_eq!(number(db, ranked).await, 500, "a part of them");
@@ -760,7 +760,8 @@ async fn a_period_is_counted_and_names_nothing_a_few_had() {
     let few = statistics::of(db, now(), 7, &running, 5)
         .await
         .expect("counted");
-    assert_eq!(few.commanders, [CardSum { card: 7, n: 6 }]);
+    assert_eq!(few.commanders, [CardSum { card: 7, n: 5 }]);
+    assert_eq!(sums(&few.colours), [sum("WG", 5)]);
     assert!(few.colours.iter().all(|of| of.n >= 5), "{:?}", few.colours);
     assert!(told.colours.iter().any(|of| of.n < 5), "{:?}", told.colours);
     let year = statistics::of(db, now(), 365, &[], 1)

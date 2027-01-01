@@ -29,12 +29,12 @@ fn setup(n: usize, game_type: Option<SpecialGameType>) -> GamePreset {
     preset
 }
 
-async fn store(gw: &Gateway, stub: &Stub, game: &mut Session, n: usize) -> String {
+async fn store(gw: &Gateway, stub: &Stub, key: u8, game: &mut Session, n: usize) -> String {
     let db = sea_orm::Database::connect(gw.database_url()).await.unwrap();
     let id = Uuid::now_v7().to_string();
     let account = gw.text(&format!(
         "SELECT account_id::text FROM central_account_link WHERE central_id='{}'",
-        stub.account(1)
+        stub.account(key)
     ));
     let opening = Opening {
         build: Some(baylee_build::short().to_owned()),
@@ -88,13 +88,7 @@ async fn store(gw: &Gateway, stub: &Stub, game: &mut Session, n: usize) -> Strin
     id
 }
 
-async fn whole(
-    gw: &Gateway,
-    stub: &Stub,
-    tokens: &[String; 3],
-    preset: &GamePreset,
-    game: &mut Session,
-) -> Vec<PlayerView> {
+fn concede_until_over(preset: &GamePreset, game: &mut Session) {
     for seat in 0..preset.seats.len() {
         if matches!(game.pending(), Pending::GameOver(_)) {
             break;
@@ -105,8 +99,34 @@ async fn whole(
         )
         .unwrap();
     }
+}
+
+pub(crate) async fn role_game(
+    gw: &Gateway,
+    stub: &Stub,
+    player: u8,
+    seats: usize,
+    kind: SpecialGameType,
+) -> String {
+    let preset = setup(seats, Some(kind));
+    let mut game = Session::new_recorded(&preset, baylee_build::short()).unwrap();
+    while let Pending::Mulligan { player, .. } = *game.pending() {
+        game.act(player, PlayerAction::MulliganKeep).unwrap();
+    }
+    concede_until_over(&preset, &mut game);
+    store(gw, stub, player, &mut game, seats).await
+}
+
+async fn whole(
+    gw: &Gateway,
+    stub: &Stub,
+    tokens: &[String; 3],
+    preset: &GamePreset,
+    game: &mut Session,
+) -> Vec<PlayerView> {
+    concede_until_over(preset, game);
     let last = game.spectator_view().table;
-    let id = store(gw, stub, game, preset.seats.len()).await;
+    let id = store(gw, stub, 1, game, preset.seats.len()).await;
     let [a, _, reader] = tokens;
     let row = &page(gw, reader, "?limit=1").games[0];
     assert_eq!(row.game, id);

@@ -243,7 +243,7 @@ pub(crate) fn listing(house: &House, player: &str) -> Value {
 }
 
 /// A room of `player`'s that waits.
-fn room(house: &House, player: &str) -> String {
+pub(crate) fn room(house: &House, player: &str) -> String {
     let body =
         json!({"mode": "open", "seats": 3, "deck_id": house.deck(player), "name": "Evening"})
             .to_string();
@@ -252,7 +252,7 @@ fn room(house: &House, player: &str) -> String {
     json_field(&body, "game_id").to_owned()
 }
 
-fn join(house: &House, player: &str, game: &str) {
+pub(crate) fn join(house: &House, player: &str, game: &str) {
     let body = json!({"deck_id": house.deck(player)}).to_string();
     let path = format!("/lobby/games/{game}/join");
     let (status, body) = http(house.port(), "POST", &path, Some(player), &body);

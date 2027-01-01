@@ -109,11 +109,15 @@ async fn running(
             .get(&id)
             .filter(|g| g.state == LobbyState::Playing)
             .ok_or_else(missing)?;
-        let progress = (state.manage.watching
+        let visible = state.manage.watching
             && game.ranked.is_none()
-            && barred(game, admin.live.account()).is_none())
-        .then(|| game.traffic.latest())
-        .flatten();
+            && barred(game, admin.live.account()).is_none();
+        let progress = visible.then(|| game.traffic.latest()).flatten();
+        let waiting = if visible && state.manage.shows_everything() {
+            game.traffic.asked()
+        } else {
+            Vec::new()
+        };
         RunningGame {
             id: id.clone(),
             local: game.engine_local,
@@ -126,9 +130,7 @@ async fn running(
                 .map(|s| s.seat)
                 .collect(),
             spectators: game.watching,
-            waiting: game
-                .traffic
-                .asked()
+            waiting: waiting
                 .into_iter()
                 .map(|(seat, age)| WaitingSeat {
                     seat,

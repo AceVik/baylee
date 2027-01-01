@@ -66,6 +66,8 @@ enum Entry {
 /// §"Replays").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ending {
+    /// A restart lost the measurements before this part of the record.
+    pub timing_partial: bool,
     /// Count and total latency per chair.
     pub timings: Vec<(u64, u64)>,
     /// Ordered human-seat evidence for a validated Adventure encounter only.
@@ -148,8 +150,13 @@ impl Store for Database {
     }
 
     async fn finish(&mut self, ending: Ending) -> Result<(), String> {
-        if let Err(e) =
-            baylee_db::manage::activity::timed(&self.db, &self.game_id, &ending.timings).await
+        if let Err(e) = baylee_db::manage::activity::timed(
+            &self.db,
+            &self.game_id,
+            &ending.timings,
+            ending.timing_partial,
+        )
+        .await
         {
             tracing::warn!("could not keep answer times: {e}");
         }
@@ -339,6 +346,7 @@ impl Patience {
 
 /// One game's record on its way into the database.
 pub struct Sink {
+    resumed: bool,
     game_id: String,
     tx: mpsc::UnboundedSender<Entry>,
     taken: usize,
@@ -377,6 +385,7 @@ impl Sink {
     /// A record resumed after a restart (`keep`): `pieces` pieces of
     /// `bytes` bytes are stored, and the engine goes on at the next.
     pub fn go_on_from(&mut self, pieces: u32, bytes: usize) {
+        self.resumed = true;
         self.next_seq = pieces;
         self.taken = bytes;
         self.full = bytes > MAX_RECORD_BYTES;
@@ -392,6 +401,7 @@ impl Sink {
     /// A sink handing its entries to `tx`.
     fn feeding(game_id: &str, tx: mpsc::UnboundedSender<Entry>) -> Self {
         Self {
+            resumed: false,
             game_id: game_id.to_owned(),
             tx,
             taken: 0,
@@ -435,7 +445,8 @@ impl Sink {
 
     /// The game ended so (`GameEnded`): noted after every piece handed in
     /// before it is stored.
-    pub fn ended(&mut self, ending: Ending) {
+    pub fn ended(&mut self, mut ending: Ending) {
+        ending.timing_partial = self.resumed;
         let _ = self.tx.send(Entry::Ended(ending));
     }
 

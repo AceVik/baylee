@@ -58,6 +58,11 @@ const ASKED: &[(&str, Old)] = &[
         "m20261230_000049_player_replays",
         Old::From("0.6.0-beta.o1"),
     ),
+    // New tables and columns that may be NULL or have defaults.
+    ("m20270101_000050_answers", Old::From("0.6.0-beta.o1")),
+    ("m20270101_000051_play", Old::From("0.6.0-beta.o1")),
+    ("m20270101_000052_audit_states", Old::From("0.6.0-beta.o1")),
+    ("m20270101_000053_range", Old::From("0.6.0-beta.o1")),
 ];
 
 fn schema() -> Schema {

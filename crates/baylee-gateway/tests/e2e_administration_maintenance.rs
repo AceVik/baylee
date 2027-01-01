@@ -117,7 +117,8 @@ async fn a_maintenance_ends_only_what_counts_for_nothing() {
     let desk = Desk::new("administration_maintenance_ends", &[]);
     let (_players, match_, _here) = ranked(&desk.house).await;
     let other = desk.house.plays(COLLEAGUE);
-    let (game, _seat) = desk.house.game(&other, "");
+    let (game, seat) = desk.house.game(&other, "");
+    let _socket = desk.house.at_table(&game, &seat).await;
     let maintenance = &desk.settings()["maintenance"];
     let counts = (&maintenance["ends"], &maintenance["stays"]);
     assert_eq!(counts, (&json!(1), &json!(1)), "said before the order");
@@ -131,11 +132,10 @@ async fn a_maintenance_ends_only_what_counts_for_nothing() {
     assert_eq!(live["tables"].as_array().map(Vec::len), Some(1), "{live}");
     assert_eq!(live["tables"][0]["id"], match_, "the match goes on");
     assert_eq!(desk.house.stub.ranked_voided(), None);
-    let reason = format!("SELECT end_reason FROM game_record WHERE game_id = '{game}'");
-    until("its record says why", || {
-        desk.house.gw.text(&reason) == "closed by an admin"
-    })
-    .await;
+    let closed = format!(
+        "SELECT count(*) FROM game_record WHERE game_id = '{game}' AND end_reason = 'closed by an admin'"
+    );
+    until("its record says why", || desk.house.gw.scalar(&closed) == 1).await;
     // The clock did it: no person's name is on it.
     let line = |logs: String| logs.lines().any(|l| l.contains("game.close"));
     until("the log says so", || line(desk.house.gw.logs())).await;

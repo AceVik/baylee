@@ -458,6 +458,7 @@ fn engine_ended(
     state.drafts.ended(&state.lobby, game_id, &ended.winners);
     let valid_duel = record.complete() && matches!(ended.winners.as_slice(), [] | [0 | 1]);
     record.ended(crate::record::Ending {
+        timing_partial: false,
         timings: crate::metrics::traffic_of(state, game_id).timings(),
         // The frozen party size identifies the first team's prefix even
         // when there are more or fewer opposing seats.

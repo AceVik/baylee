@@ -7,12 +7,22 @@ use uuid::Uuid;
 ///
 /// # Errors
 /// If the store cannot update the chairs.
-pub async fn timed(db: &DatabaseConnection, game: &str, sums: &[(u64, u64)]) -> Result<(), DbErr> {
+pub async fn timed(
+    db: &DatabaseConnection,
+    game: &str,
+    sums: &[(u64, u64)],
+    partial: bool,
+) -> Result<(), DbErr> {
     let count = |n| i64::try_from(n).unwrap_or(i64::MAX);
     let (n, t): (Vec<_>, Vec<_>) = sums.iter().map(|&(n, t)| (count(n), count(t))).unzip();
-    db.execute_raw(Statement::from_sql_and_values(db.get_database_backend(),
-        "UPDATE game_record_seat s SET timed=x.n,answer_ns=x.t FROM unnest($2::bigint[], $3::bigint[]) WITH ORDINALITY AS x(n,t,i)
-         WHERE s.game_id=$1 AND s.seat=x.i-1", [game.into(),n.into(),t.into()])).await?;
+    db.execute_raw(Statement::from_sql_and_values(
+        db.get_database_backend(),
+        "UPDATE game_record_seat s SET timed=x.n,answer_ns=x.t,timing_partial=$4
+         FROM unnest($2::bigint[], $3::bigint[]) WITH ORDINALITY AS x(n,t,i)
+         WHERE s.game_id=$1 AND s.seat=x.i-1",
+        [game.into(), n.into(), t.into(), partial.into()],
+    ))
+    .await?;
     Ok(())
 }
 
@@ -48,7 +58,7 @@ pub async fn groups(
     let rows = Group::find_by_statement(Statement::from_sql_and_values(read.get_database_backend(),format!(
         "WITH chairs AS (
         SELECT p.format,s.commander::text AS commander,s.colours,extract(hour FROM p.started_at AT TIME ZONE 'UTC')::int::text AS hour,
-        s.seat=ANY(p.winners) AS won,t.lost,r.timed,r.answer_ns
+        s.seat=ANY(p.winners) AS won,t.lost,r.timed,r.answer_ns,r.timing_partial
         FROM {SAT} s JOIN {PLAYED} p USING(game_id)
         LEFT JOIN game_tally_seat t USING(game_id,seat)
         LEFT JOIN game_record_seat r USING(game_id,seat)
@@ -56,7 +66,9 @@ pub async fn groups(
         SELECT CASE grouping(format,commander,colours,hour)
         WHEN 7 THEN 'format' WHEN 11 THEN 'commander' WHEN 13 THEN 'colours' WHEN 14 THEN 'hour' ELSE 'all' END AS by,
         coalesce(format,commander,colours,hour) AS label,count(*) AS games,count(*) FILTER(WHERE won) AS wins,
-        sum(lost) AS lost,sum(timed)::bigint AS timed,sum(answer_ns)::bigint AS answer_ns FROM chairs
+        sum(lost) AS lost,
+        CASE WHEN NOT bool_or(timing_partial) THEN sum(timed)::bigint END AS timed,
+        CASE WHEN NOT bool_or(timing_partial) THEN sum(answer_ns)::bigint END AS answer_ns FROM chairs
         GROUP BY GROUPING SETS((),(format),(commander),(colours),(hour)) ORDER BY games DESC,1,2 LIMIT 2048", settled("$2")),
         [id.into(),open.into()])).all(&read).await?;
     read.commit().await?;
