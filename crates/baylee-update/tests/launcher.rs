@@ -242,7 +242,10 @@ fn runtime_helper() {
         "handed_on": handed_on, "told": told,
         "args": std::env::args().skip(1).collect::<Vec<_>>(),
     });
-    fs::write(result, value.to_string()).unwrap();
+    // Whole at once: whoever waits for it reads it as soon as it is there.
+    let part = Path::new(&result).with_extension("part");
+    fs::write(&part, value.to_string()).unwrap();
+    fs::rename(part, result).unwrap();
     if let Some(stop) = std::env::var_os("BAYLEE_TEST_STOP") {
         wait_file(Path::new(&stop));
     }
