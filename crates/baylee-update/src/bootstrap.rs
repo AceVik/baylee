@@ -67,11 +67,20 @@ struct Attempts {
 /// ([`launch::ask`]), here already and not in the second stage, so that no attempt is
 /// written down for them.
 ///
+/// A staging client ([`crate::staging`]) is started by this package's own logic, never
+/// by a generation's launcher: the generations are live's updates.
+///
 /// # Errors
 /// As [`launch::run`], and a launcher outside any package layout.
 pub fn start(exe: &Path, os: Os, args: Vec<OsString>) -> io::Result<ExitStatus> {
     let question = question::among(&args);
+    let staging = crate::staging::asked(&args);
     if let Some((install, version)) = handed() {
+        if staging && question.is_none() {
+            // From a first stage that knows no staging yet and counted this one.
+            went_well(&install);
+            return launch::run(&install, &version, false, args);
+        }
         let Some(question) = question else {
             return launch::run(&install, &version, true, args);
         };
@@ -84,7 +93,10 @@ pub fn start(exe: &Path, os: Os, args: Vec<OsString>) -> io::Result<ExitStatus> 
     if let Some(question) = question {
         return launch::ask(&install, &version, question);
     }
-    match hand_on(&install, &version, &args) {
+    let handed = (!staging)
+        .then(|| hand_on(&install, &version, &args))
+        .flatten();
+    match handed {
         Some(status) => Ok(status),
         None => launch::run(&install, &version, false, args),
     }

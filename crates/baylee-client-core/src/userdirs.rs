@@ -12,6 +12,7 @@
 //! Windows now answers `%APPDATA%\Baylee`, and every other system answers
 //! exactly what it did before, so no player's existing files move.
 
+use crate::deployment::{self, Deployment};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -75,8 +76,27 @@ pub enum Kind {
 ///   `%LOCALAPPDATA%\baylee` on Windows, `~/.cache/baylee` on the other
 ///   unixes. On Android, `None`: the client takes the cache beside the files
 ///   path it is handed.
+///
+/// A staging client's is the same with `-staging` behind the folder's name, so
+/// neither client reads what the other keeps.
 #[must_use]
 pub fn user_dir(kind: Kind, os: Os, env: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    user_dir_of(deployment::current(), kind, os, env)
+}
+
+/// [`user_dir`] for a client of `here`. Live's answers never change: they are where
+/// every player's files are.
+#[must_use]
+pub fn user_dir_of(
+    here: Deployment,
+    kind: Kind,
+    os: Os,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Option<PathBuf> {
+    let (own, capital) = match here {
+        Deployment::Live => ("baylee", "Baylee"),
+        Deployment::Staging => ("baylee-staging", "Baylee-Staging"),
+    };
     let set = |key: &str| {
         env(key)
             .filter(|value| !value.is_empty())
@@ -85,20 +105,20 @@ pub fn user_dir(kind: Kind, os: Os, env: &dyn Fn(&str) -> Option<OsString>) -> O
     match kind {
         Kind::Config => {
             if let Some(xdg) = set("XDG_CONFIG_HOME") {
-                return Some(xdg.join("baylee"));
+                return Some(xdg.join(own));
             }
             match os {
                 Os::Windows => set("APPDATA")
                     .or_else(|| set("USERPROFILE").map(|home| home.join("AppData").join("Roaming")))
-                    .map(|dir| dir.join("Baylee")),
+                    .map(|dir| dir.join(capital)),
                 Os::Apple | Os::Android | Os::Other => {
-                    set("HOME").map(|home| home.join(".config").join("baylee"))
+                    set("HOME").map(|home| home.join(".config").join(own))
                 }
             }
         }
         Kind::Cache => {
             if let Some(xdg) = set("XDG_CACHE_HOME").filter(|dir| absolute(os, dir)) {
-                return Some(xdg.join("baylee"));
+                return Some(xdg.join(own));
             }
             let base = match os {
                 Os::Apple => set("HOME").map(|home| home.join("Library").join("Caches")),
@@ -106,7 +126,7 @@ pub fn user_dir(kind: Kind, os: Os, env: &dyn Fn(&str) -> Option<OsString>) -> O
                 Os::Other => set("HOME").map(|home| home.join(".cache")),
                 Os::Android => None,
             };
-            base.map(|dir| dir.join("baylee"))
+            base.map(|dir| dir.join(own))
         }
         Kind::Downloads => {
             // The XDG name is normally in `user-dirs.dirs`, not the
@@ -174,6 +194,46 @@ mod tests {
 
     fn downloads(os: Os, vars: &'static [(&'static str, &'static str)]) -> Option<PathBuf> {
         user_dir(Kind::Downloads, os, &env(vars))
+    }
+
+    /// Two clients of one player, side by side: every folder of the staging one is
+    /// another than live's, and only the player's own downloads are shared.
+    #[test]
+    fn a_staging_client_keeps_folders_of_its_own() {
+        const SET: &[(&str, &str)] = &[
+            ("HOME", "/home/ada"),
+            ("APPDATA", "/roaming"),
+            ("LOCALAPPDATA", "/local"),
+            ("USERPROFILE", "/home/ada"),
+        ];
+        const XDG: &[(&str, &str)] = &[
+            ("HOME", "/home/ada"),
+            ("XDG_CONFIG_HOME", "/x/cfg"),
+            ("XDG_CACHE_HOME", "/x/cache"),
+        ];
+        let of = |here, kind, os, vars| user_dir_of(here, kind, os, &env(vars));
+        for os in [Os::Apple, Os::Windows, Os::Other] {
+            for (kind, vars) in [(Kind::Config, SET), (Kind::Cache, SET), (Kind::Config, XDG)] {
+                let live = of(Deployment::Live, kind, os, vars).unwrap();
+                let staging = of(Deployment::Staging, kind, os, vars).unwrap();
+                assert_eq!(Some(&live), user_dir(kind, os, &env(vars)).as_ref());
+                assert!(!staging.starts_with(&live) && !live.starts_with(&staging));
+                assert_eq!(live.parent(), staging.parent(), "{os:?} {kind:?}");
+            }
+            assert_eq!(
+                of(Deployment::Live, Kind::Downloads, os, SET),
+                of(Deployment::Staging, Kind::Downloads, os, SET),
+            );
+        }
+        let staging = |kind, os, vars| of(Deployment::Staging, kind, os, vars).unwrap();
+        assert_eq!(
+            staging(Kind::Config, Os::Other, SET),
+            PathBuf::from("/home/ada/.config/baylee-staging")
+        );
+        assert_eq!(
+            staging(Kind::Cache, Os::Other, XDG),
+            PathBuf::from("/x/cache/baylee-staging")
+        );
     }
 
     #[test]

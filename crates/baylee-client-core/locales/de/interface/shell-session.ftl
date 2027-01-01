@@ -113,3 +113,6 @@ TermsChatNote = Wo ein Gateway Chat anbietet, sind Nachrichten an Freunde und an
 DeleteGatewayDataHint = Deine Decks, Einstellungen und Freunde auf diesem Gateway werden endgültig gelöscht. Dein Baylee-Account bleibt.
 ClockMinutes = { $count } Min.
 RunningMinutes = { $count } Min.
+StagingMark = STAGING
+StagingUpdatesOff = Das ist ein Staging-Client. Er bekommt keine Updates: Installiere stattdessen ein neueres Paket.
+GatewayOtherDeployment = Diese Adresse gehört zum anderen System von Baylee. Ein für Staging gestarteter Client spielt nur dort, jeder andere nur live.

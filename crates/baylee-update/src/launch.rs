@@ -634,7 +634,8 @@ pub fn ask(
 /// Run one client of the package at `install`, which is of `version`. A second
 /// launch is refused while either the launcher or its child still holds a lease.
 /// `handed_on` says a package's first stage started this launcher
-/// ([`crate::bootstrap`]).
+/// ([`crate::bootstrap`]). With [`crate::staging::FLAG`] among `args` it is a staging
+/// client, which has its own state: a live one may run beside it.
 ///
 /// # Errors
 /// Installation, process-spawn, lock and pointer failures.
@@ -645,7 +646,10 @@ pub fn run(
     args: impl IntoIterator<Item = std::ffi::OsString>,
 ) -> io::Result<ExitStatus> {
     let args: Vec<std::ffi::OsString> = args.into_iter().collect();
-    let (install, place) = placed(install)?;
+    let (mut install, place) = placed(install)?;
+    if crate::staging::asked(&args) {
+        install = crate::staging::beside(install)?;
+    }
     let install = &install;
     let entry = match Claim::named(&install.stage(), "entry.lock") {
         Ok(entry) => entry,

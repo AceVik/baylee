@@ -1232,7 +1232,7 @@ fn send_the_crash(
     let Some((gateway, token)) = session(holders.lobby.as_deref()) else {
         return;
     };
-    if !file.sends_to(&gateway, gateway_list::PINNED) {
+    if !file.sends_to(&gateway, gateway_list::pinned()) {
         return;
     }
     desk.crash_tried = true;

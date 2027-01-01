@@ -17,7 +17,7 @@ pub(crate) fn install(app: &mut App) {
     let mut state = app.world_mut().resource_mut::<LobbyState>();
     // A list always names the live gateway: marked as asked, it never is.
     state.probes.insert(
-        baylee_client_core::lobby::gateway_list::PINNED.to_string(),
+        baylee_client_core::lobby::gateway_list::pinned().to_string(),
         super::Probe::Asking,
     );
 }

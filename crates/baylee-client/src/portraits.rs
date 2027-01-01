@@ -74,8 +74,8 @@ const RETRY_MS: u64 = 60_000;
 
 /// The origin pictures are read from, for an account whose Central is at
 /// `endpoint`: Central's website (`/api/v1/pictures/…` is the website's
-/// route, Central's `central:docs/accounts/profile-pictures.md`), live
-/// or, in a development build against a loopback Central, the loopback
+/// route, Central's `central:docs/accounts/profile-pictures.md`), this
+/// client's deployment's or, in a development build against a loopback Central, the loopback
 /// website the front door links to. `None` where neither is known: no
 /// pictures.
 ///
@@ -83,12 +83,12 @@ const RETRY_MS: u64 = 60_000;
 /// account origin instead.
 #[must_use]
 pub(crate) fn picture_origin(endpoint: &str) -> Option<String> {
-    use crate::lobby::{CENTRAL_WEBSITE_URL, central_website_url};
-    if endpoint == baylee_account::Endpoint::live().origin() {
-        return Some(CENTRAL_WEBSITE_URL.to_owned());
+    let here = baylee_client_core::deployment::current();
+    if endpoint == here.central() {
+        return Some(here.site().to_owned());
     }
-    let site = central_website_url();
-    (site != CENTRAL_WEBSITE_URL && fetch::origin_ok(&site)).then_some(site)
+    let site = crate::lobby::central_website_url();
+    (site != here.site() && fetch::origin_ok(&site)).then_some(site)
 }
 
 /// Where a picture's still or frames stand.
@@ -243,7 +243,8 @@ pub(crate) fn seed(
         .any(|(_, seeded)| matches!(seeded, Seeded::Key { .. }))
     {
         let site = crate::lobby::central_website_url();
-        if site == crate::lobby::CENTRAL_WEBSITE_URL || !fetch::origin_ok(&site) {
+        let own = baylee_client_core::deployment::current().site();
+        if site == own || !fetch::origin_ok(&site) {
             return Err("no loopback Central website to fetch a key from".into());
         }
         work.origin = Some(site);

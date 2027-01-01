@@ -108,3 +108,6 @@ TermsChatNote = Gatewayがチャットを提供する場合、フレンドや卓
 DeleteGatewayDataHint = このGatewayのデッキ、設定、フレンドは完全に削除されます。Bayleeアカウントは残ります。
 ClockMinutes = { $count }分
 RunningMinutes = { $count }分
+StagingMark = STAGING
+StagingUpdatesOff = これはステージング用クライアントです。更新は受け取りません。新しいパッケージをインストールしてください。
+GatewayOtherDeployment = このアドレスはBayleeの別のシステムのものです。ステージング用に起動したクライアントはそこでのみ、それ以外は通常のシステムでのみプレイできます。

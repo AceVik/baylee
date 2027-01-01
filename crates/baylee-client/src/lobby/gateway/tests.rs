@@ -23,6 +23,19 @@ fn gateways_are_normalized_and_never_contain_credentials() {
     }
 }
 
+/// A live client takes no name of staging's, typed or out of a saved list.
+#[test]
+fn a_typed_address_of_the_other_deployment_is_refused() {
+    use baylee_client_core::deployment::Deployment;
+    let staging = Deployment::Staging;
+    for name in [staging.gateway(), staging.play(), staging.central()] {
+        assert_eq!(normalize(name), None, "{name}");
+        assert_eq!(normalize(&format!("{name}/play/")), None, "{name}");
+    }
+    let live = Deployment::Live.gateway();
+    assert_eq!(normalize(live).as_deref(), Some(live));
+}
+
 /// The live gateway's former address, typed, is saved by today's.
 #[test]
 fn a_typed_former_address_is_the_live_gateway_s() {

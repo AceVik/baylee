@@ -621,6 +621,9 @@ pub(in crate::lobby) fn header_controls(
             Stop::new(table, "music"),
         ),
     );
+    if let Some(mark) = crate::staging::mark(commands, kit, lang) {
+        commands.entity(cluster).add_child(mark);
+    }
     if let Some(test) = crate::testversion::badge(commands, kit, lang) {
         commands.entity(cluster).add_child(test);
     } else if kit.m.frame == Frame::Phone {

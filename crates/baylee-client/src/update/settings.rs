@@ -7,6 +7,7 @@ use crate::hud::{UiFonts, tf};
 use crate::lobby::{self, Metrics};
 use crate::settings::ClientSettings;
 use crate::shellkit::tokens;
+use baylee_client_core::deployment::{self, Deployment};
 use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::*;
 use bevy::ui::{percent, px};
@@ -173,15 +174,18 @@ pub(crate) fn controls(
     let root = commands
         .spawn((
             Node {
-                width: percent(100),
                 flex_shrink: 0.0,
-                flex_direction: FlexDirection::Column,
-                row_gap: px(6),
-                ..default()
+                ..stack()
             },
             Pickable::IGNORE,
         ))
         .id();
+    if deployment::current() == Deployment::Staging {
+        let off = Phrase::StagingUpdatesOff.text(lang).to_owned();
+        let line = small_line(commands, fonts, metrics, off);
+        commands.entity(root).add_child(line);
+        return Some(root);
+    }
     for (row, switch) in [
         (
             baylee_client_core::settings_map::Row::CheckAutomatically,
@@ -243,20 +247,19 @@ pub(crate) fn controls(
         ))
         .id();
     commands.entity(line).add_children(&[now, status]);
-    let place = commands
-        .spawn((
-            PlaceRow,
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(6),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
+    let place = commands.spawn((PlaceRow, stack(), Pickable::IGNORE)).id();
     commands.entity(root).add_children(&[line, place]);
     Some(root)
+}
+
+/// Lines one under the other, over the whole width.
+fn stack() -> Node {
+    Node {
+        width: percent(100),
+        flex_direction: FlexDirection::Column,
+        row_gap: px(6),
+        ..default()
+    }
 }
 
 /// One of the two switches: its label and why, and the kit's toggle, as

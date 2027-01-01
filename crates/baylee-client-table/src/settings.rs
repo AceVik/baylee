@@ -443,35 +443,18 @@ impl Default for ClientSettings {
 pub fn gateway_url() -> String {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        if let Ok(url) = std::env::var("BAYLEE_GATEWAY")
-            && !url.is_empty()
-        {
-            return trim_url(&url);
-        }
-        if let Some(url) = dotenv_value("BAYLEE_GATEWAY") {
-            return trim_url(&url);
-        }
-        // A phone has neither. An app started by a tap on an icon inherits no
-        // environment, and there is no working directory to put a `.env` in,
-        // so on those two targets the address is baked in when the client is
-        // compiled — `BAYLEE_GATEWAY=http://192.168.…:28766 cargo dev android`.
-        // It sits *after* both runtime lookups on purpose: the iOS simulator
-        // does pass an environment through (`SIMCTL_CHILD_BAYLEE_GATEWAY`),
-        // and what was passed today must beat what was compiled last week.
-        // `build.rs` is the other half — without it cargo would not rebuild
-        // when the address changes, and the phone would keep dialling the old
-        // one with nothing anywhere saying so.
-        #[cfg(any(target_os = "android", target_os = "ios"))]
-        if let Some(url) = option_env!("BAYLEE_GATEWAY").filter(|url| !url.is_empty()) {
-            return trim_url(url);
-        }
         // Nothing configured: a release plays at the live gateway, a debug
         // build at the developer's own.
-        if cfg!(debug_assertions) {
-            "http://127.0.0.1:28766".to_string()
+        let otherwise = if cfg!(debug_assertions) {
+            "http://127.0.0.1:28766"
         } else {
-            baylee_client_core::lobby::gateway_list::PINNED.to_string()
-        }
+            baylee_client_core::lobby::gateway_list::PINNED
+        };
+        baylee_client_core::lobby::gateway_list::first(
+            baylee_client_core::deployment::current(),
+            configured_gateway(),
+            otherwise,
+        )
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -493,6 +476,34 @@ pub fn gateway_url() -> String {
             baylee_client_core::webpage::own_page(origin.as_deref(), told),
         ))
     }
+}
+
+/// The address the environment, a `.env` file or the build names, if any.
+#[cfg(not(target_arch = "wasm32"))]
+fn configured_gateway() -> Option<String> {
+    if let Ok(url) = std::env::var("BAYLEE_GATEWAY")
+        && !url.is_empty()
+    {
+        return Some(trim_url(&url));
+    }
+    if let Some(url) = dotenv_value("BAYLEE_GATEWAY") {
+        return Some(trim_url(&url));
+    }
+    // A phone has neither. An app started by a tap on an icon inherits no
+    // environment, and there is no working directory to put a `.env` in,
+    // so on those two targets the address is baked in when the client is
+    // compiled — `BAYLEE_GATEWAY=http://192.168.…:28766 cargo dev android`.
+    // It sits *after* both runtime lookups on purpose: the iOS simulator
+    // does pass an environment through (`SIMCTL_CHILD_BAYLEE_GATEWAY`),
+    // and what was passed today must beat what was compiled last week.
+    // `build.rs` is the other half — without it cargo would not rebuild
+    // when the address changes, and the phone would keep dialling the old
+    // one with nothing anywhere saying so.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    if let Some(url) = option_env!("BAYLEE_GATEWAY").filter(|url| !url.is_empty()) {
+        return Some(trim_url(url));
+    }
+    None
 }
 
 /// A gateway base URL without its trailing slash — `{base}/decks`, never

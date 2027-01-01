@@ -1472,9 +1472,6 @@ pub(crate) use shell::parting::AtOnce;
 pub(crate) use shell::parting::entry;
 pub(crate) mod shortcuts;
 pub(crate) mod source;
-/// Profile pictures come from the website's origin (`portraits`).
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) use source::CENTRAL_WEBSITE_URL;
 pub(crate) use source::{central_website_url, open_address};
 mod systems;
 pub(crate) mod table_settings;

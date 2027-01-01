@@ -111,3 +111,6 @@ TermsChatNote = Там, где шлюз предлагает чат, сообщ�
 DeleteGatewayDataHint = Ваши колоды, настройки и друзья на этом шлюзе будут удалены навсегда. Аккаунт Baylee останется.
 ClockMinutes = { $count } мин
 RunningMinutes = { $count } мин
+StagingMark = STAGING
+StagingUpdatesOff = Это клиент для staging. Он не получает обновлений: установите более новый пакет.
+GatewayOtherDeployment = Этот адрес относится к другой системе Baylee. Клиент, запущенный для staging, играет только там, а любой другой — только в обычной системе.

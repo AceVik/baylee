@@ -1,5 +1,6 @@
 //! Registration text for the running desktop client. The only pairing
 //! information supplied here is the public address displayed by the chair.
+use baylee_client_core::deployment::{self, Deployment};
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -49,7 +50,8 @@ pub(super) fn render(format: Format, seat: u8, id: &str) -> Option<String> {
     if id.trim().is_empty() || !single_line(id) {
         return None;
     }
-    Some(registration(format, seat, id, bin, shell))
+    let here = deployment::current();
+    Some(registration(here, format, seat, id, bin, shell))
 }
 
 fn single_line(text: &str) -> bool {
@@ -65,14 +67,28 @@ fn executable(path: &Path) -> Option<&str> {
     (path.is_absolute() && single_line(bin) && path.is_file()).then_some(bin)
 }
 
-fn registration(format: Format, seat: u8, id: &str, bin: &str, shell: Shell) -> String {
-    let name = format!("baylee-p{}", u16::from(seat) + 1);
+fn registration(
+    here: Deployment,
+    format: Format,
+    seat: u8,
+    id: &str,
+    bin: &str,
+    shell: Shell,
+) -> String {
+    // A staging client's seat is found by a program of staging's alone, and stands beside
+    // a live one's in the agent's own list.
+    let (apart, args) = match here {
+        Deployment::Live => ("", vec!["--mcp-seat"]),
+        Deployment::Staging => ("-staging", vec![deployment::SWITCH, "--mcp-seat"]),
+    };
+    let asked = args.join(" ") + " ";
+    let name = format!("baylee{apart}-p{}", u16::from(seat) + 1);
     // Keep the option terminator literal even when the CLI is a PowerShell shim.
     let (invoke, separator) = match shell {
         Shell::Posix => ("", "--"),
         Shell::PowerShell => ("& ", "'--'"),
     };
-    let companion = || format!("{} --mcp-seat {}", shell.quote(bin), shell.quote(id));
+    let companion = || format!("{} {asked}{}", shell.quote(bin), shell.quote(id));
     match format {
         Format::Codex => format!("codex mcp add {name} {separator} {}", companion()),
         Format::Claude => {
@@ -84,21 +100,46 @@ fn registration(format: Format, seat: u8, id: &str, bin: &str, shell: Shell) -> 
         Format::Agy => format!("agy mcp add {name} {separator} {}", companion()),
         // Gemini parses the executable before its option terminator.
         Format::Gemini => format!(
-            "gemini mcp add {name} {} {separator} --mcp-seat {}",
+            "gemini mcp add {name} {} {separator} {asked}{}",
             shell.quote(bin),
             shell.quote(id)
         ),
         Format::Stdio => format!("{invoke}{}", companion()),
-        Format::Json => serde_json::json!({
-            "mcpServers": {(name): {"command": bin, "args": ["--mcp-seat", id]}}
-        })
-        .to_string(),
+        Format::Json => {
+            let args: Vec<&str> = args.into_iter().chain([id]).collect();
+            serde_json::json!({"mcpServers": {(name): {"command": bin, "args": args}}}).to_string()
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn registration(format: Format, seat: u8, id: &str, bin: &str, shell: Shell) -> String {
+        super::registration(Deployment::Live, format, seat, id, bin, shell)
+    }
+
+    /// The program an agent starts looks for its seat where this client put it.
+    #[test]
+    fn a_staging_clients_seat_is_registered_with_the_switch() {
+        let of = |format| {
+            let here = Deployment::Staging;
+            super::registration(here, format, 1, "seat.1.2", "/opt/baylee", Shell::Posix)
+        };
+        let command = "'/opt/baylee' --staging --mcp-seat 'seat.1.2'";
+        assert_eq!(of(Format::Stdio), command);
+        assert_eq!(
+            of(Format::Codex),
+            format!("codex mcp add baylee-staging-p2 -- {command}")
+        );
+        assert!(of(Format::Gemini).ends_with("-- --staging --mcp-seat 'seat.1.2'"));
+        let json: serde_json::Value = serde_json::from_str(&of(Format::Json)).unwrap();
+        assert_eq!(
+            json["mcpServers"]["baylee-staging-p2"]["args"],
+            serde_json::json!(["--staging", "--mcp-seat", "seat.1.2"])
+        );
+    }
 
     #[test]
     fn posix_registrations_pass_the_bundle_executable_as_one_argument() {

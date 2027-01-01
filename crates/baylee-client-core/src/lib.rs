@@ -80,6 +80,7 @@ pub mod deckcheck;
 pub mod deckled;
 pub mod deeplink;
 pub mod depart;
+pub mod deployment;
 pub mod dial;
 pub mod dice;
 pub mod division;

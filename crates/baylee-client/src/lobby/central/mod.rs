@@ -578,7 +578,7 @@ pub(super) fn receive(
             state.left_central = LeftCentral::No;
             // The document names the live gateway by its first address
             // (`gateway_list::filed`); this client shows it by today's.
-            state.gateways = gateway_list::renamed(restored.gateways);
+            state.gateways = gateway_list::ours(gateway_list::renamed(restored.gateways));
             // The gateway that asked for this sign-in (or came with a pairing
             // link) is where the player was going: it joins the account's list
             // (synced back to Central by `sync_gateways`) and is entered, after

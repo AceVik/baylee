@@ -107,6 +107,8 @@ pub enum Unplaceable {
     Translocated,
     /// A program path with no folder around it.
     NoFolder,
+    /// A staging client ([`crate::staging`]): releases are live's.
+    Staging,
 }
 
 impl std::fmt::Display for Unplaceable {
@@ -117,6 +119,7 @@ impl std::fmt::Display for Unplaceable {
             Self::NotABundle => "the program is not inside an app bundle",
             Self::Translocated => "macOS runs this app from a read-only copy (App Translocation)",
             Self::NoFolder => "the program has no folder",
+            Self::Staging => "a staging client takes no updates",
         })
     }
 }

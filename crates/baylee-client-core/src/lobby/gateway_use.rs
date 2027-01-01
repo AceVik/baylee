@@ -41,16 +41,17 @@ impl GatewayUses {
     /// uses of [`PINNED`](super::gateway_list::PINNED): the counts add up,
     /// the later use stays the last. Running it again changes nothing.
     pub fn moved(&mut self) {
-        use super::gateway_list::{PINNED, moved};
+        use super::gateway_list::{moved, pinned};
+        let pinned = pinned();
         let former: Vec<String> = self
             .0
             .keys()
-            .filter(|key| key.as_str() != PINNED && moved(key) == PINNED)
+            .filter(|key| key.as_str() != pinned && moved(key) == pinned)
             .cloned()
             .collect();
         for key in former {
             if let Some(old) = self.0.remove(&key) {
-                let entry = self.0.entry(PINNED.to_string()).or_default();
+                let entry = self.0.entry(pinned.to_string()).or_default();
                 entry.count = entry.count.saturating_add(old.count);
                 entry.last = entry.last.max(old.last);
             }

@@ -1,4 +1,6 @@
-use super::{WsEvent, WsMessage, WsReceiver, WsSender, socket_config, ws_connect};
+use super::{
+    WsEvent, WsMessage, WsReceiver, WsSender, check_address_of, socket_config, ws_connect,
+};
 use std::io::ErrorKind;
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
@@ -310,4 +312,34 @@ fn socket_batches_queued_outbound_burst_without_read_timeout_stalls() {
         "remaining 7 frames of the burst took {:?}, expected a single batched flush",
         after_first.elapsed()
     );
+}
+
+/// The last look: nothing is asked of the other deployment, over TLS or not.
+#[test]
+fn no_request_leaves_for_the_other_deployment() {
+    use baylee_client_core::deployment::Deployment;
+    for (here, other) in [
+        (Deployment::Live, Deployment::Staging),
+        (Deployment::Staging, Deployment::Live),
+    ] {
+        let check = |address: String| {
+            let uri = address.parse().unwrap();
+            let socket = address.starts_with("wss:");
+            let (clear, secure) = if socket {
+                ("ws", "wss")
+            } else {
+                ("http", "https")
+            };
+            check_address_of(here, &uri, clear, secure)
+        };
+        for name in [other.gateway(), other.site(), other.play()] {
+            assert!(check(format!("{name}/me")).is_err(), "{here:?}: {name}");
+            let socket = name.replace("https", "wss");
+            assert!(check(format!("{socket}/session")).is_err(), "{here:?}");
+            let own = here.gateway().replace("https", "wss");
+            assert!(check(format!("{own}/session")).is_ok());
+        }
+        assert!(check(format!("{}/me", here.gateway())).is_ok());
+        assert!(check("https://gateway.example/me".into()).is_ok());
+    }
 }

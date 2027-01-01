@@ -356,3 +356,14 @@ ClockMinutes = { $count } min
 # How long a running table has gone, under an hour. `$count` minutes.
 # Arguments: count
 RunningMinutes = { $count } min
+
+# The mark of a staging client, on the sign-in page and in the lobby's header. The word
+# is the system's name and is not translated.
+StagingMark = STAGING
+
+# The settings' Updates section in a staging client, in the place of its switches.
+StagingUpdatesOff = This is a staging client. It takes no updates: install a newer package instead.
+
+# A gateway that was typed, or came with a link, and is at a name of the deployment this
+# client does not belong to.
+GatewayOtherDeployment = This address belongs to Baylee's other system. A client started for staging plays only there, and every other client only on live.

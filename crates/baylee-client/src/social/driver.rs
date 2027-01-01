@@ -31,7 +31,7 @@ fn wanted_session(lobby: &LobbyState) -> Option<Session> {
             (format!("{raw_handle}#0000"), "0000".to_string())
         };
         let gateway = if lobby.gateway.trim().is_empty() {
-            baylee_client_core::lobby::gateway_list::PINNED.to_string()
+            baylee_client_core::lobby::gateway_list::pinned().to_string()
         } else {
             lobby.gateway.trim_end_matches('/').to_string()
         };

@@ -5,6 +5,8 @@
 //! refused here rather than only hidden in the interface: a button taken
 //! away is one path, a rule in the list is every path.
 
+use crate::deployment::{self, Deployment};
+
 /// The live gateway's address, spelled as a saved address is: scheme and
 /// host, no trailing slash. The gateway serves at `https://gateway.baylee.app`
 /// too since 30.10.2026; the client follows once Baylee Central takes tickets
@@ -21,17 +23,99 @@ pub const PINNED_NAME: &str = "Baylee Sanctuary";
 
 const LIVE_ALIAS: &str = "https://gateway.baylee.app";
 
-/// Exact public origins of Baylee Sanctuary, including its second TLS name.
+/// The official gateway of one deployment, as this client knows it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Official {
+    /// Its address in the list ([`PINNED`] for live's).
+    pub pinned: &'static str,
+    /// What it calls itself.
+    pub name: &'static str,
+    former: &'static [&'static str],
+    keyed: &'static str,
+    alias: Option<&'static str>,
+}
+
+const LIVE: Official = Official {
+    pinned: PINNED,
+    name: PINNED_NAME,
+    former: FORMER,
+    keyed: KEYED,
+    alias: Some(LIVE_ALIAS),
+};
+
+/// Staging's never moved and has one name.
+const STAGING: Official = Official {
+    pinned: Deployment::Staging.gateway(),
+    name: "Baylee Staging",
+    former: &[],
+    keyed: Deployment::Staging.gateway(),
+    alias: None,
+};
+
+impl Official {
+    /// The official gateway of `deployment`.
+    #[must_use]
+    pub const fn of(deployment: Deployment) -> &'static Self {
+        match deployment {
+            Deployment::Live => &LIVE,
+            Deployment::Staging => &STAGING,
+        }
+    }
+
+    /// The one of this client's own deployment. The other's is a stranger here.
+    #[must_use]
+    pub fn here() -> &'static Self {
+        Self::of(deployment::current())
+    }
+
+    fn is(&self, url: &str) -> bool {
+        let url = url.trim_end_matches('/');
+        url == self.keyed || Some(url) == self.alias
+    }
+
+    fn moved<'a>(&self, url: &'a str) -> &'a str {
+        if self.former.contains(&url.trim_end_matches('/')) {
+            self.pinned
+        } else {
+            url
+        }
+    }
+
+    fn keyed<'a>(&self, url: &'a str) -> &'a str {
+        if self.moved(url) == self.pinned {
+            self.keyed
+        } else {
+            url
+        }
+    }
+
+    fn chat_origins<'a>(&self, url: &'a str) -> (&'a str, Option<&'static str>) {
+        if self.is(url) {
+            (self.keyed, self.alias)
+        } else {
+            (self.keyed(url.trim_end_matches('/')), None)
+        }
+    }
+}
+
+/// Exact public origins of Baylee Sanctuary, including its second TLS name, or of
+/// staging's gateway in a staging client.
 /// A gateway's display name or a configured direct reporting URL cannot qualify.
 #[must_use]
 pub fn is_official(url: &str) -> bool {
-    matches!(url.trim_end_matches('/'), KEYED | LIVE_ALIAS)
+    Official::here().is(url)
+}
+
+/// The official gateway's address in this client's list.
+#[must_use]
+pub fn pinned() -> &'static str {
+    Official::here().pinned
 }
 
 /// Whether an address is the pinned one.
 #[must_use]
 pub fn is_pinned(url: &str) -> bool {
-    url == PINNED
+    url == pinned()
 }
 
 /// An address as it is spelled today: one of the live gateway's
@@ -39,11 +123,7 @@ pub fn is_pinned(url: &str) -> bool {
 /// every other address is itself.
 #[must_use]
 pub fn moved(url: &str) -> &str {
-    if FORMER.contains(&url.trim_end_matches('/')) {
-        PINNED
-    } else {
-        url
-    }
+    Official::here().moved(url)
 }
 
 /// Whether two addresses name one gateway: the same address, a trailing
@@ -58,7 +138,7 @@ pub fn same(a: &str, b: &str) -> bool {
 /// first address, [`KEYED`]; for every other gateway its own address.
 #[must_use]
 pub fn keyed(url: &str) -> &str {
-    if moved(url) == PINNED { KEYED } else { url }
+    Official::here().keyed(url)
 }
 
 /// Both official addresses have already been used for Central chat even
@@ -66,9 +146,27 @@ pub fn keyed(url: &str) -> &str {
 /// This affects neither gateway tickets nor standalone password vaults.
 #[must_use]
 pub fn chat_origins(url: &str) -> (&str, Option<&'static str>) {
-    match url.trim_end_matches('/') {
-        KEYED | LIVE_ALIAS => (KEYED, Some(LIVE_ALIAS)),
-        other => (keyed(other), None),
+    Official::here().chat_origins(url)
+}
+
+/// What an account's list keeps here: everything but the other deployment's names.
+#[must_use]
+pub fn ours(list: Vec<String>) -> Vec<String> {
+    list.into_iter()
+        .filter(|url| !deployment::is_foreign(url))
+        .collect()
+}
+
+/// The address a client starts on, given what its environment names and where it
+/// starts when that names nothing. A staging client starts at staging's gateway,
+/// whatever the environment says, and a live one never at a name of staging's.
+#[must_use]
+pub fn first(here: Deployment, named: Option<String>, otherwise: &str) -> String {
+    match here {
+        Deployment::Staging => Official::of(here).pinned.to_owned(),
+        Deployment::Live => named
+            .filter(|url| !deployment::is_foreign_to(here, url))
+            .unwrap_or_else(|| otherwise.to_owned()),
     }
 }
 
@@ -109,8 +207,8 @@ pub const KEYED: &str = "https://baylee.acevik.de";
 pub fn renamed(list: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::with_capacity(list.len());
     for url in list {
-        let url = if moved(&url) == PINNED {
-            PINNED.to_string()
+        let url = if is_pinned(moved(&url)) {
+            pinned().to_string()
         } else {
             url
         };
@@ -143,16 +241,17 @@ pub fn filed(list: &[String]) -> Vec<String> {
 /// one stays and so does the former one: nothing kept under either address
 /// is overwritten or lost. Running it again changes nothing.
 pub fn rekeyed<V>(map: &mut std::collections::BTreeMap<String, V>) {
+    let pinned = pinned();
     let former: Vec<String> = map
         .keys()
-        .filter(|key| key.as_str() != PINNED && moved(key) == PINNED)
+        .filter(|key| key.as_str() != pinned && moved(key) == pinned)
         .cloned()
         .collect();
     for key in former {
-        if !map.contains_key(PINNED)
+        if !map.contains_key(pinned)
             && let Some(value) = map.remove(&key)
         {
-            map.insert(PINNED.to_string(), value);
+            map.insert(pinned.to_string(), value);
         }
     }
 }
@@ -217,7 +316,7 @@ pub fn display_name<'a>(url: &'a str, probe: Option<&'a super::gateway_info::Pro
         return name;
     }
     if is_pinned(url) {
-        return PINNED_NAME;
+        return Official::here().name;
     }
     super::gateway_info::address_host(url).unwrap_or(url)
 }
@@ -334,6 +433,44 @@ pub fn is_local(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Live's is at the same addresses as ever, and staging's is another gateway: it
+    /// has its own keys, its own chat and no second name.
+    #[test]
+    fn each_deployment_has_an_official_gateway_of_its_own() {
+        let (live, staging) = (
+            Official::of(Deployment::Live),
+            Official::of(Deployment::Staging),
+        );
+        assert_eq!(live.pinned, "https://baylee.acevik.de");
+        assert_eq!(live.chat_origins(KEYED), (KEYED, Some(LIVE_ALIAS)));
+        let own = Deployment::Staging.gateway();
+        assert_eq!(staging.pinned, own);
+        assert_eq!(staging.keyed(own), own);
+        assert_eq!(staging.chat_origins(&format!("{own}/")), (own, None));
+        assert!(staging.is(own) && !live.is(own));
+        for name in [PINNED, LIVE_ALIAS] {
+            assert!(live.is(name) && !staging.is(name), "{name}");
+        }
+        assert_ne!(live.name, staging.name);
+    }
+
+    #[test]
+    fn a_staging_client_starts_at_stagings_gateway_and_a_live_one_never() {
+        let own = Deployment::Staging.gateway();
+        let home = "http://127.0.0.1:28766";
+        for named in [None, Some(home), Some(PINNED), Some(own)] {
+            let named = named.map(str::to_owned);
+            assert_eq!(first(Deployment::Staging, named, home), own);
+        }
+        let live = |named: &str| first(Deployment::Live, Some(named.to_owned()), PINNED);
+        assert_eq!(live(home), home);
+        assert_eq!(live(PINNED), PINNED);
+        assert_eq!(live(own), PINNED);
+        assert_eq!(first(Deployment::Live, None, PINNED), PINNED);
+        let list = vec![PINNED.to_owned(), own.to_owned(), home.to_owned()];
+        assert_eq!(ours(list), [PINNED, home], "an account's list on live");
+    }
 
     #[test]
     fn a_page_served_by_its_gateway_names_that_gateway() {

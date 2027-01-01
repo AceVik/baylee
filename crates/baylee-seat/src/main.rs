@@ -46,6 +46,7 @@ use baylee_cards_pool as _;
 
 use anyhow::{Context as _, bail};
 use baylee_ai::AIProfile;
+use baylee_client_core::deployment::{self, Deployment};
 use baylee_client_core::llmseat::keys::{self as llmseat_keys, KeyEntry, KeyStore};
 use baylee_client_core::llmseat::ledger::{Book, Moment};
 use baylee_client_core::llmseat::seating::Order;
@@ -859,6 +860,17 @@ fn usd(text: &str) -> Result<f64, String> {
         .ok_or_else(|| "an amount of US dollars, such as 2.5".to_string())
 }
 
+/// Takes the switch of a staging client out of the arguments, where it stands first: the
+/// client starts this program so, and its profiles, keys and costs are then staging's
+/// own (`baylee_client_core::deployment`).
+fn for_staging(given: &mut Vec<String>) -> bool {
+    let asked = given.get(1).is_some_and(|arg| arg == deployment::SWITCH);
+    if asked {
+        given.remove(1);
+    }
+    asked
+}
+
 /// Refuses a command line that carries an API key: a key belongs in the
 /// environment, where no process list and no shell history shows it. Says
 /// which argument without printing it. The keys looked for are the
@@ -934,10 +946,20 @@ async fn run() -> anyhow::Result<()> {
     )]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let env = |name: &str| std::env::var(name).ok();
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut given: Vec<String> = std::env::args().collect();
+    let staging = for_staging(&mut given);
+    if staging {
+        deployment::choose(Deployment::Staging);
+        keyring::stand_apart(Deployment::Staging.name());
+    }
+    let args = given[1.min(given.len())..].to_vec();
     no_key_in(&args, &env, &[])?;
     let keys = keys::store(&env);
-    match Cli::parse().command {
+    let command = Cli::parse_from(&given).command;
+    if staging && !matches!(command, Command::Key(_) | Command::Join(_)) {
+        anyhow::bail!("{} goes with `key` and `join` only", deployment::SWITCH);
+    }
+    match command {
         Command::Key(key) => key_command(&key, &env, &*keys),
         Command::Check(check) => {
             let line = check_command(&check, &env, &*keys).await;

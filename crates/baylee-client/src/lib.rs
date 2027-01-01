@@ -86,6 +86,7 @@ pub(crate) mod seatbin;
 pub mod seatpanel;
 pub mod settingsui;
 pub mod social;
+mod staging;
 pub mod standalone;
 pub(crate) mod tablellm;
 pub(crate) mod tableseats;

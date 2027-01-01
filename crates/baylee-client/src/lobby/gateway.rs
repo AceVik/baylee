@@ -70,9 +70,13 @@ fn picker_ready(state: &LobbyState) -> bool {
     !busy && state.adding.is_none()
 }
 
-/// Accept only an HTTP(S) origin/base path, with no embedded credentials.
+/// Accept only an HTTP(S) origin/base path, with no embedded credentials, and no name of
+/// the deployment this client does not belong to (`deployment::is_foreign`).
 /// The live gateway's former address is today's (`gateway_list::moved`).
 pub(super) fn normalize(value: &str) -> Option<String> {
+    if baylee_client_core::deployment::is_foreign(value) {
+        return None;
+    }
     let url = url::Url::parse(value.trim()).ok()?;
     if !matches!(url.scheme(), "http" | "https")
         || url.host_str().is_none()

@@ -455,6 +455,62 @@ fn second_launcher_is_refused_even_after_first_launcher_dies() {
     fixture.starts_when_free();
 }
 
+/// A staging client beside a running live one, of the same package: it has a lock of its
+/// own, it is what the package brought and not live's update, and it is so whichever
+/// stage of the launcher hears of it first.
+#[test]
+fn a_staging_client_runs_beside_a_live_one() {
+    let fixture = Fixture::new("staging");
+    fixture.stage_whole("1.0.0");
+    launch::activate(&fixture.install, "original").unwrap();
+    let (mut live, stop) = start_held(&fixture);
+    assert_eq!(fixture.result()["version"], "1.0.0");
+    let (other, hold) = (fixture.root.join("staging"), fixture.root.join("hold"));
+    // Behind `--`, where the test program standing in for the runtime lets it pass.
+    let asking = |mut command: Command| {
+        command
+            .args(["--", baylee_update::staging::FLAG])
+            .env("BAYLEE_TEST_RESULT", &other);
+        command
+    };
+    let version = || {
+        let said: serde_json::Value = serde_json::from_slice(&fs::read(&other).unwrap()).unwrap();
+        said["version"].clone()
+    };
+    let mut staging = asking(fixture.command())
+        .env("BAYLEE_TEST_STOP", &hold)
+        .spawn()
+        .unwrap();
+    wait_file(&other);
+    assert_eq!(version(), "original");
+    let again = asking(fixture.command()).status().unwrap();
+    assert!(!again.success(), "one staging client at a time");
+    let live_again = fixture.command().status().unwrap();
+    assert!(!live_again.success(), "and one live one");
+    fs::write(&hold, "exit").unwrap();
+    assert!(staging.wait().unwrap().success());
+
+    // An older package hands every start on, and its record names live's state.
+    fs::remove_file(&other).unwrap();
+    let versions = fixture.install.stage().join("versions");
+    let generation = fs::read_dir(versions).unwrap().next().unwrap().unwrap();
+    let mut second = Command::new(launcher(&generation.path()));
+    for (name, value) in fixture.command().get_envs() {
+        second.env(name, value.unwrap());
+    }
+    second.args(fixture.command().get_args()).env(
+        "BAYLEE_LAUNCH_PACKAGE",
+        serde_json::json!({ "install": fixture.install, "version": "0.0.1" }).to_string(),
+    );
+    assert!(asking(second).status().unwrap().success());
+    assert_eq!(version(), "original");
+
+    fs::write(stop, "exit").unwrap();
+    assert!(live.wait().unwrap().success());
+    assert_eq!(fixture.attempts(), None);
+    assert!(fixture.root.join("state/baylee-staging").is_dir());
+}
+
 #[test]
 fn a_late_child_of_a_dead_launcher_cannot_join_a_new_session() {
     let fixture = Fixture::new("late-orphan");

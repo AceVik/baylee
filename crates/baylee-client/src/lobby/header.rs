@@ -680,6 +680,9 @@ pub(crate) fn tools(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ve
     if let Some(test) = crate::testversion::badge(commands, kit, lang) {
         tools.insert(0, test);
     }
+    if let Some(mark) = crate::staging::mark(commands, kit, lang) {
+        tools.insert(0, mark);
+    }
     if cfg!(not(target_arch = "wasm32")) && state.lobby.offline() {
         let quit = super::front::door::header_icon_btn(
             commands,

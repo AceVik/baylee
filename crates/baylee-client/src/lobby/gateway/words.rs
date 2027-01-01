@@ -72,7 +72,7 @@ pub(in crate::lobby) fn words_of(
 fn named(url: &str, probe: Option<&Probe>) -> String {
     match probe {
         Some(Probe::Known(info)) if info.name.is_some() => info.name.clone(),
-        _ => gateway_list::is_pinned(url).then(|| gateway_list::PINNED_NAME.to_string()),
+        _ => gateway_list::is_pinned(url).then(|| gateway_list::Official::here().name.to_string()),
     }
     .unwrap_or_else(|| url.to_string())
 }

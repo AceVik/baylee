@@ -11,15 +11,12 @@
 //! is good for a minute, and it must be out of the address before anything
 //! else runs.
 
+use crate::deployment::{self, Deployment};
 use crate::i18n::{Lang, Phrase};
 use crate::refusal;
 use baylee_protocol::refusal::{CONTINUED_ELSEWHERE, Refusal};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
-
-/// Where a player signs in. Fixed: the page never takes it from a gateway's
-/// answer or from its own address.
-pub const WEBSITE: &str = "https://baylee.app";
 
 /// The path there. Permanent since the first release with a browser sign-in.
 pub const AUTHORIZE: &str = "/authorize";
@@ -67,14 +64,15 @@ pub fn named_gateway(origin: Option<&str>, query: &str) -> Option<String> {
         .flatten()
 }
 
-/// Where Baylee's own page is served, and nothing else is.
-pub const OWN_PAGE: &str = "https://play.baylee.app";
-
-/// Whether this is Baylee's own page: its address says so. A developer's stands at
-/// one of this machine, which says nothing, and is `told` where Central is.
+/// Whether this is Baylee's own page, live's or staging's: its address says so. A
+/// developer's stands at one of this machine, which says nothing, and is `told` where
+/// Central is.
 #[must_use]
 pub fn own_page(origin: Option<&str>, told: bool) -> bool {
-    origin == Some(OWN_PAGE) || told && served_locally(origin)
+    Deployment::ALL
+        .into_iter()
+        .any(|known| origin == Some(known.play()))
+        || told && served_locally(origin)
 }
 
 /// The gateway a page starts on: the one a developer named, or the one that served
@@ -84,22 +82,26 @@ pub fn own_page(origin: Option<&str>, told: bool) -> bool {
 pub fn first_gateway(origin: Option<&str>, query: &str, own: bool) -> String {
     const LOCAL: &str = "http://127.0.0.1:28766";
     let served = if own {
-        (!served_locally(origin)).then_some(crate::lobby::gateway_list::PINNED)
+        (!served_locally(origin)).then(|| {
+            let here = deployment::of_page(origin);
+            crate::lobby::gateway_list::Official::of(here).pinned
+        })
     } else {
         origin
     };
     named_gateway(origin, query).unwrap_or_else(|| served.unwrap_or(LOCAL).to_string())
 }
 
-/// The website a sign-in goes to: baylee.app, or on a developer's page another
-/// one of this machine (`?website=…`).
+/// The website a sign-in goes to: baylee.app, staging's from a page of staging's, or
+/// on a developer's page another one of this machine (`?website=…`). It is compiled
+/// in: the page never takes it from a gateway's answer.
 #[must_use]
 pub fn website(origin: Option<&str>, query: &str) -> String {
     served_locally(origin)
         .then(|| query_value(query, "website"))
         .flatten()
         .filter(|site| served_locally(Some(site)))
-        .unwrap_or_else(|| WEBSITE.to_string())
+        .unwrap_or_else(|| deployment::of_page(origin).site().to_string())
 }
 
 /// The page's half of one sign-in: what it keeps, and where it sends the
@@ -218,6 +220,8 @@ pub fn resumed(answer: Option<(u16, &[u8])>, lang: Lang) -> Resumed {
 mod tests {
     use super::*;
 
+    const WEBSITE: &str = "https://baylee.app";
+
     /// Baylee's own page is no gateway: it starts at the live one, whoever sent
     /// the player there with whatever address.
     #[test]
@@ -247,6 +251,25 @@ mod tests {
             "https://gate.example"
         );
         assert_eq!(first_gateway(None, "", false), "http://127.0.0.1:28766");
+    }
+
+    /// The same files at staging's address are staging's page: its gateway, its
+    /// website, and nothing of live's. At live's address they are live's.
+    #[test]
+    fn the_page_is_the_deployments_whose_address_it_has() {
+        for here in Deployment::ALL {
+            let own = Some(here.play());
+            assert!(own_page(own, false), "{here:?}");
+            assert_eq!(website(own, ""), here.site());
+            assert_eq!(website(Some(here.gateway()), ""), here.site());
+            assert!(!own_page(Some(here.gateway()), false), "{here:?}");
+        }
+        let staging = Deployment::Staging;
+        assert_eq!(
+            first_gateway(Some(staging.play()), "", true),
+            staging.gateway()
+        );
+        assert_eq!(website(Some("https://gateway.example"), ""), WEBSITE);
     }
 
     #[test]

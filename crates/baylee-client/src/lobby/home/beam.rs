@@ -231,6 +231,9 @@ pub(in crate::lobby) fn draw(commands: &mut Commands, state: &LobbyState, kit: K
         let after = gap(commands);
         commands.entity(bar).add_children(&[tab, after]);
     }
+    if let Some(mark) = crate::staging::mark(commands, kit, lang) {
+        commands.entity(bar).add_child(mark);
+    }
     if let Some(test) = crate::testversion::badge(commands, kit, lang) {
         commands.entity(bar).add_child(test);
     }

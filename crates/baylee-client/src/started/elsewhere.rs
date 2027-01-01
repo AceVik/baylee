@@ -6,7 +6,16 @@
 pub fn for_something_else() -> bool {
     // PLATFORM(browser): only a page has workers, and a worker has no window.
     #[cfg(target_arch = "wasm32")]
-    return web_sys::window().is_none();
+    {
+        let Some(window) = web_sys::window() else {
+            return true;
+        };
+        // The same files serve live's page and staging's: the address decides.
+        let origin = window.location().origin().ok();
+        let here = baylee_client_core::deployment::of_page(origin.as_deref());
+        baylee_client_core::deployment::choose(here);
+        false
+    }
     #[cfg(not(target_arch = "wasm32"))]
     false
 }

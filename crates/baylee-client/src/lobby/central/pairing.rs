@@ -16,7 +16,7 @@
 use super::super::{Field, LobbyState, Mailbox, Reply, Screen, confirm, http, links};
 use super::{ACCOUNT_GATEWAYS, Restored};
 use baylee_account::{Account, Endpoint, Error, PairedSession, PairingClaim};
-use baylee_client_core::{Phrase, deeplink::PairLink, lobby::gateway_list, refusal};
+use baylee_client_core::{Phrase, deeplink::PairLink, deployment, lobby::gateway_list, refusal};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     mpsc,
@@ -251,6 +251,12 @@ pub(crate) fn start(state: &mut LobbyState, mailbox: &Mailbox, link: PairLink) {
     else {
         return;
     };
+    if link.gateway().is_some_and(deployment::is_foreign) {
+        state
+            .lobby
+            .tell_refusal(Phrase::GatewayOtherDeployment, &[]);
+        return;
+    }
     let handle = zeroize::Zeroizing::new(*link.handle());
     let gateway = link
         .gateway()
@@ -498,6 +504,13 @@ pub(in crate::lobby) fn follow(state: &mut LobbyState, mailbox: &Mailbox, link: 
     // the link again after the sign-in it gave): nothing to do, nothing to
     // say.
     if state.claimed_pairings.contains(link.handle()) {
+        return;
+    }
+    // Made for the other deployment: its website, its accounts, its gateway.
+    if link.gateway().is_some_and(deployment::is_foreign) {
+        state
+            .lobby
+            .tell_refusal(Phrase::GatewayOtherDeployment, &[]);
         return;
     }
     // Central's sign-in may stand already (the form a launch opens): the

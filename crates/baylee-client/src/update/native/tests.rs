@@ -902,3 +902,16 @@ fn a_download_that_is_in_the_way_again_stays_away_for_longer() {
     assert_eq!(at(900, now), Manners::Yield);
     assert_eq!(at(0, now + 5), Manners::Quiet, "well for a minute");
 }
+
+/// A client that is started again is the one it was.
+#[test]
+fn a_restart_keeps_a_staging_client_on_staging() {
+    let of = |here, resume| again_with(here, resume);
+    assert!(of(Deployment::Live, false).is_empty());
+    assert_eq!(of(Deployment::Live, true), ["--resume"]);
+    for resume in [false, true] {
+        let args = of(Deployment::Staging, resume);
+        assert!(baylee_update::staging::asked(&args), "{args:?}");
+        assert_eq!(args.len(), 1 + usize::from(resume));
+    }
+}

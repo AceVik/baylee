@@ -3,6 +3,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::*;
+use baylee_client_core::deployment;
 
 /// What the choice of the gateway keeps beside the addresses themselves.
 #[derive(Default, Debug)]
@@ -326,7 +327,12 @@ impl LobbyState {
             return None;
         }
         let Some(url) = normalize(self.lobby.field(Field::Gateway)) else {
-            self.lobby.tell_refusal(Phrase::GatewayUrlInvalid, &[]);
+            let why = if deployment::is_foreign(self.lobby.field(Field::Gateway)) {
+                Phrase::GatewayOtherDeployment
+            } else {
+                Phrase::GatewayUrlInvalid
+            };
+            self.lobby.tell_refusal(why, &[]);
             self.lobby.focus_on(Field::Gateway);
             return None;
         };

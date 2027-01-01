@@ -31,6 +31,7 @@ use super::{
     Asked, Fault, Fetch, MoveTo, Offered, Progress, Retrying, Shown, Speeds, UpdateNotice,
     UpdatePlace, UpdatePlugin, UpdatePrefs, UpdateRequest, Why,
 };
+use baylee_client_core::deployment::{self, Deployment};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_update::apply::{self, Install, Recovery, Unplaceable};
 use baylee_update::check::{Context, GITHUB_RELEASES, Interrupt, Manual, Outcome};
@@ -206,11 +207,7 @@ pub(crate) fn restart(handoff: &[u8], resume: bool) -> std::io::Result<()> {
     if RELAUNCH.get().is_some() {
         return Err(std::io::Error::other("a restart is already under way"));
     }
-    let args: Vec<std::ffi::OsString> = if resume {
-        vec![baylee_client_core::resume::RESUME_ARG.into()]
-    } else {
-        Vec::new()
-    };
+    let args = again_with(deployment::current(), resume);
     let exe = std::env::current_exe()?;
     let again = match LAUNCHED.get() {
         Some((install, original)) => relaunch::Again::launcher(install, original.as_deref(), args),
@@ -220,6 +217,14 @@ pub(crate) fn restart(handoff: &[u8], resume: bool) -> std::io::Result<()> {
     info!("updates: restarting through {}", again.program.display());
     let _ = RELAUNCH.set(pipe);
     Ok(())
+}
+
+/// What the client is started again with. A staging client stays one: without the
+/// switch it would come back as the live one, with the live one's files.
+fn again_with(here: Deployment, resume: bool) -> Vec<std::ffi::OsString> {
+    let staging = (here == Deployment::Staging).then_some(baylee_update::staging::FLAG);
+    let resume = resume.then_some(baylee_client_core::resume::RESUME_ARG);
+    staging.into_iter().chain(resume).map(Into::into).collect()
 }
 
 /// The thread's door, and what the exit needs.
@@ -385,12 +390,20 @@ fn begun() -> Begun {
         }
         let _ = CLIENT_LEASE.set(lease);
     }
+    // Releases are live's. The launcher's session above is a staging client's too, and
+    // everything from here on is the updater's.
+    let updates = deployment::current() == Deployment::Live;
+    if !updates {
+        build.install = Err(Unplaceable::Staging);
+        place = UpdatePlace::default();
+        notes.info(format!("updates: off: {}", Unplaceable::Staging));
+    }
     let prefs = UpdatePrefs::load();
     // The interrupted update first: a check staging into a directory whose
     // recovery has not finished is refused.
     let mut notice = on_start(&build, &mut notes);
     notice.current = build.version.to_string();
-    let service = start(&build, prefs, &mut notes);
+    let service = updates.then(|| start(&build, prefs, &mut notes)).flatten();
     if let Some(ms) = after_start(Instant::now()) {
         notes.info(format!("updates: begun {ms} ms after the process started"));
     }

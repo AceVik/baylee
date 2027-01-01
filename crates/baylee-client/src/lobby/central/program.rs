@@ -16,6 +16,9 @@ use baylee_account::{
         far::{CHECK_EVERY, RENEW_EVERY, RENEW_RETRY},
     },
 };
+use baylee_client_core::deployment;
+#[cfg(any(debug_assertions, feature = "dev-control"))]
+use baylee_client_core::deployment::Deployment;
 use baylee_client_core::lobby::gateway_list;
 #[cfg(feature = "dev-control")]
 pub(crate) use security::device_scene;
@@ -50,12 +53,16 @@ pub(crate) fn endpoint() -> Door {
     if cfg!(test) {
         return Endpoint::development("http://127.0.0.1:9");
     }
-    // Development is explicit and loopback-only; a bad override never falls back to live.
+    let here = deployment::current();
+    // Development is explicit and loopback-only; a bad override never falls back to
+    // live. A staging client was told where it belongs already.
     #[cfg(any(debug_assertions, feature = "dev-control"))]
-    if let Some(origin) = std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT") {
+    if here == Deployment::Live
+        && let Some(origin) = std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT")
+    {
         return Endpoint::development(origin.to_str().ok_or(Error::Rejected)?);
     }
-    Ok(Endpoint::live())
+    Ok(here.into())
 }
 
 /// What Central tells anybody, asked on the caller's thread.

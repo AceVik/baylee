@@ -1,7 +1,9 @@
 //! Every start of this program that opens no window: a question, a refused argument, and
 //! the helpers the client starts itself as.
+use baylee_client_core::deployment::{self, Deployment};
 use baylee_client_core::{say, say_err};
 use baylee_update::question::{self, Question};
+use baylee_update::staging;
 use std::ffi::{OsStr, OsString};
 
 mod arguments;
@@ -11,7 +13,12 @@ use arguments::Asked;
 /// then ends before the client opens, reads or writes anything of the player's.
 #[must_use]
 pub fn for_something_else() -> bool {
-    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let mut args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    // First of all: where this process reads and writes hangs on it, a helper's too.
+    if staging::take(&mut args) {
+        deployment::choose(Deployment::Staging);
+        baylee_keyring::stand_apart(Deployment::Staging.name());
+    }
     match arguments::read(&args) {
         Asked::Start => {}
         Asked::Answer(question) => {

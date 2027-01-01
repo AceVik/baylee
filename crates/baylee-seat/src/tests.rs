@@ -1487,3 +1487,23 @@ fn an_account_check_without_an_answer_is_failing_not_signed_out() {
         "signed_out"
     );
 }
+
+/// The client starts this program for a staging client with the switch in front of
+/// everything; anywhere else it is an argument nobody knows.
+#[test]
+fn the_switch_of_a_staging_client_stands_first() {
+    let given = |list: &[&str]| -> Vec<String> { list.iter().map(ToString::to_string).collect() };
+    let mut staging = given(&["baylee-seat", "--staging", "key", "check"]);
+    assert!(for_staging(&mut staging));
+    assert_eq!(staging, given(&["baylee-seat", "key", "check"]));
+    for live in [
+        &["baylee-seat", "key", "check"][..],
+        &["baylee-seat", "join", "--staging"],
+        &["baylee-seat"],
+        &[],
+    ] {
+        let mut args = given(live);
+        assert!(!for_staging(&mut args));
+        assert_eq!(args, given(live));
+    }
+}

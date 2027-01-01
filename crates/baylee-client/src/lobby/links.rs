@@ -29,6 +29,7 @@ use super::central::ACCOUNT_GATEWAYS;
 use super::*;
 use crate::links::Arrived;
 use baylee_client_core::deeplink::Link;
+use baylee_client_core::deployment;
 
 /// Where a link that waits for the player finds them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -233,6 +234,12 @@ pub(super) fn propose(state: &mut LobbyState, mailbox: &Mailbox, url: &str) {
     // The live gateway's former address is asked about, and saved, by
     // today's (`gateway_list::moved`), as a typed one is.
     let url = gateway_list::moved(url).to_string();
+    if deployment::is_foreign(&url) {
+        state
+            .lobby
+            .tell_refusal(Phrase::GatewayOtherDeployment, &[]);
+        return;
+    }
     let account = state.central_ready();
     let list = if account {
         &state.gateways[..]
@@ -395,6 +402,27 @@ mod tests {
         assert_eq!(asking(&app), None);
         assert!(app.world().resource::<Arrived>().link.is_none());
         assert!(state(&app).lobby.status().contains(gateway_list::PINNED));
+    }
+
+    /// A link that names staging's gateway asks nothing of a live client: no question,
+    /// no row, and it says why.
+    #[test]
+    fn a_link_to_the_other_deployment_is_refused() {
+        use baylee_client_core::deployment::Deployment;
+        let mut app = lobby();
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            super::super::central::restored_for_test(&mut state, vec![gateway_list::PINNED.into()]);
+        }
+        let staging = Deployment::Staging.gateway();
+        send(&mut app, Link::AddGateway(staging.into()));
+        assert_eq!(asking(&app), None);
+        assert_eq!(state(&app).gateways, vec![gateway_list::PINNED.to_string()]);
+        let lang = state(&app).lobby.lang();
+        assert_eq!(
+            state(&app).lobby.status(),
+            Phrase::GatewayOtherDeployment.text(lang)
+        );
     }
 
     #[test]

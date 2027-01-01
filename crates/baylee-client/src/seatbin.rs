@@ -10,6 +10,7 @@
 //! A key goes to the child on its stdin and nowhere else: not its
 //! arguments, not its environment, not a log.
 
+use baylee_client_core::deployment::{self, Deployment};
 use baylee_client_core::llmseat::keys::{KeyEntry, KeyJob, KeyState};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
@@ -42,6 +43,10 @@ pub(crate) fn program() -> Option<PathBuf> {
 fn command(program: PathBuf) -> Command {
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut command = Command::new(program);
+    // It has settings, costs and keys of its own, beside this client's.
+    if deployment::current() == Deployment::Staging {
+        command.arg(deployment::SWITCH);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;

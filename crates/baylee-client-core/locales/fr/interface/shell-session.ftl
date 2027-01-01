@@ -109,3 +109,6 @@ TermsChatNote = Lorsqu’un gateway propose le chat, les messages aux amis et à
 DeleteGatewayDataHint = Vos decks, paramètres et amis sur ce gateway seront définitivement supprimés. Votre compte Baylee reste.
 ClockMinutes = { $count } min
 RunningMinutes = { $count } min
+StagingMark = STAGING
+StagingUpdatesOff = Ceci est un client de staging. Il ne reçoit pas de mises à jour : installez plutôt un paquet plus récent.
+GatewayOtherDeployment = Cette adresse appartient à l’autre système de Baylee. Un client lancé pour le staging ne joue que là, et tout autre client uniquement sur le système normal.

@@ -108,3 +108,6 @@ TermsChatNote = 若 Gateway 提供 Chat，傳給好友及牌桌的訊息會經�
 DeleteGatewayDataHint = 你在此 Gateway 上的 Deck、設定和好友會永久刪除。你的 Baylee Account 會保留。
 ClockMinutes = { $count } 分鐘
 RunningMinutes = { $count } 分鐘
+StagingMark = STAGING
+StagingUpdatesOff = 這是 staging 用戶端。它不接收更新，請改為安裝較新的安裝套件。
+GatewayOtherDeployment = 此地址屬於 Baylee 的另一套系統。為 staging 啟動的用戶端只能在那裡遊戲，其他用戶端只能在正式系統遊戲。

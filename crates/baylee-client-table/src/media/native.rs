@@ -180,7 +180,12 @@ fn plane_origin() -> Option<String> {
     if let Some(port) = crate::harness::plane_port() {
         return Some(format!("http://127.0.0.1:{port}"));
     }
-    network_allowed().then(|| PLANE_ORIGIN.to_owned())
+    use baylee_client_core::deployment::{self, Deployment};
+    // Staging's page serves the same files as live's.
+    network_allowed().then(|| match deployment::current() {
+        Deployment::Live => PLANE_ORIGIN.to_owned(),
+        here @ Deployment::Staging => here.play().to_owned(),
+    })
 }
 
 /// Only a digest from a verified plane can choose a public file.

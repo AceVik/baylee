@@ -35,6 +35,8 @@ Usage: baylee-client [ARGUMENTS] [LINK]
   LINK                     a baylee:// link from baylee.app
   --console                open a console with the log (Windows)
   --auto-login-env <FILE>  sign in with the account in this .env file
+  --staging                play on Baylee's staging servers, where releases are
+                           tried; its accounts, decks and settings are its own
   --mcp-seat <PAIRING_ID>  serve a seat to an agent over MCP; opens no window
   -h, --help               print this and exit
   -V, --version            print the version and exit";
@@ -50,7 +52,9 @@ pub(super) enum Asked {
     Refuse(String),
 }
 
-/// Reads a program's arguments, without its own name.
+/// Reads a program's arguments, without its own name and without the switch of a
+/// staging client, which `started` takes out before (`baylee_update::staging`). One that
+/// stands behind a link is left here, and refused.
 pub(super) fn read(args: &[OsString]) -> Asked {
     if let Some(question) = question::among(args) {
         return Asked::Answer(question);
@@ -327,9 +331,43 @@ mod tests {
             .map(|word| word.trim_end_matches(','))
             .filter(|word| word.starts_with('-'))
             .collect();
-        assert_eq!(flags.len(), 7, "{flags:?}");
+        assert_eq!(flags.len(), 8, "{flags:?}");
         for flag in flags {
-            assert!(!matches!(asked(&[flag]), Asked::Refuse(_)), "{flag}");
+            assert!(!matches!(started(&[flag]), Asked::Refuse(_)), "{flag}");
         }
+    }
+
+    /// As `started` reads them: the switch of a staging client comes out first.
+    fn started(list: &[&str]) -> Asked {
+        let mut args: Vec<OsString> = list.iter().map(OsString::from).collect();
+        baylee_update::staging::take(&mut args);
+        read(&args)
+    }
+
+    /// A link cannot turn a start into a staging client's: what stands behind it is
+    /// refused, and so is the switch in any other spelling.
+    #[test]
+    fn staging_is_asked_for_before_a_link_and_in_one_spelling() {
+        for list in [
+            &["--staging"][..],
+            &["--staging", "baylee://open"],
+            &["--console", "--staging"],
+            &["--staging", "--mcp-seat", "seat.1.2"],
+            &["--staging", "--resume"],
+        ] {
+            assert_eq!(started(list), Asked::Start, "{list:?}");
+        }
+        assert_eq!(
+            started(&["baylee://open", "--staging"]),
+            refused("--staging")
+        );
+        for name in ["--Staging", "-staging", "staging", "--stage"] {
+            assert_eq!(started(&[name]), refused(name));
+        }
+        assert_eq!(
+            baylee_client_core::deployment::SWITCH,
+            baylee_update::staging::FLAG,
+            "the launcher, the client and its seat bridge read one switch"
+        );
     }
 }

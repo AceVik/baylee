@@ -54,6 +54,21 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// What a program that stands apart puts behind every service name.
+static APART: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// Keeps this process' credentials apart from those of the same program elsewhere on
+/// this account: a staging client reads and replaces none of a live one's. To be
+/// called before the first [`Entry`]; only the first call counts.
+pub fn stand_apart(name: &'static str) {
+    let _ = APART.set(name);
+}
+
+/// The service an entry is kept under.
+fn service_of(service: &str, apart: Option<&str>) -> String {
+    apart.map_or_else(|| service.to_owned(), |name| format!("{service} ({name})"))
+}
+
 /// A credential's address, never its secret.
 pub struct Entry(platform::Entry);
 
@@ -65,7 +80,7 @@ impl Entry {
     pub fn new(service: &str, user: &str) -> Result<Self, Error> {
         validate(service)?;
         validate(user)?;
-        platform::Entry::new(service, user).map(Self)
+        platform::Entry::new(&service_of(service, APART.get().copied()), user).map(Self)
     }
 
     /// Check availability without reading or writing any credential.
@@ -123,6 +138,16 @@ fn validate(value: &str) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Live's names never change: every player's keys are kept under them.
+    #[test]
+    fn a_program_that_stands_apart_has_services_of_its_own() {
+        assert_eq!(service_of("baylee-seat", None), "baylee-seat");
+        assert_eq!(
+            service_of("baylee-seat", Some("staging")),
+            "baylee-seat (staging)"
+        );
+    }
 
     #[test]
     fn rejects_invalid_addresses_before_opening_a_store() {

@@ -15,6 +15,7 @@
 use super::*;
 /// `url` as a QR code, its picture and its side in modules (the kit's).
 pub(super) use crate::shellkit::qr::image as code_image;
+use baylee_client_core::deployment;
 use baylee_client_core::lobby::gateway_info::web_address;
 
 /// The community's Discord invitation (owner, 09.10.2026), drawn on the
@@ -25,16 +26,8 @@ pub(crate) const DISCORD_URL: &str = "https://discord.gg/4pP3uAwgY";
 /// drawn on the front door as a community button and QR tile, opened on a click.
 pub(crate) const WHATSAPP_URL: &str = "https://chat.whatsapp.com/JsWHl71rnPPGEG74w48vk6";
 
-/// Baylee's website, linked from Central's sign-in form.
-pub(crate) const CENTRAL_WEBSITE_URL: &str = "https://baylee.app";
-
-/// Where a Baylee account is made: the website's registration page, which
-/// Central's sign-in form links to (baylee-central
-/// `central:docs/accounts/web-accounts.md`).
-pub(crate) const CENTRAL_REGISTER_URL: &str = "https://baylee.app/register";
-
-/// Resolves the Central website origin for the current environment: strictly
-/// [`CENTRAL_WEBSITE_URL`] in shipped builds and unit tests, or a validated
+/// Baylee's website, linked from Central's sign-in form: strictly the deployment's in
+/// shipped builds (live's is `https://baylee.app`), or a validated
 /// loopback `http://127.0.0.1:<port>` origin in local debug/`dev-control` runs
 /// when `BAYLEE_CENTRAL_WEB_ORIGIN` (or `BAYLEE_CENTRAL_DEV_ENDPOINT` on the
 /// standard 28790->28794 pair) is set.
@@ -44,6 +37,7 @@ pub(crate) fn central_website_url() -> String {
         any(debug_assertions, feature = "dev-control")
     ))]
     if !cfg!(test)
+        && deployment::current() == deployment::Deployment::Live
         && let Some(origin) = central_web_origin_from_env(
             std::env::var("BAYLEE_CENTRAL_WEB_ORIGIN").ok().as_deref(),
             std::env::var("BAYLEE_CENTRAL_DEV_ENDPOINT").ok().as_deref(),
@@ -51,17 +45,14 @@ pub(crate) fn central_website_url() -> String {
     {
         return origin;
     }
-    CENTRAL_WEBSITE_URL.to_owned()
+    deployment::current().site().to_owned()
 }
 
-/// Resolves the Central registration URL for the current environment.
+/// Where a Baylee account is made: the website's registration page, which
+/// Central's sign-in form links to (baylee-central
+/// `central:docs/accounts/web-accounts.md`).
 pub(crate) fn central_register_url() -> String {
-    let base = central_website_url();
-    if base == CENTRAL_WEBSITE_URL {
-        CENTRAL_REGISTER_URL.to_owned()
-    } else {
-        format!("{base}/register")
-    }
+    format!("{}/register", central_website_url())
 }
 
 #[cfg(any(
@@ -89,7 +80,9 @@ fn central_web_origin_from_env(
 
 /// Where the desktop client is downloaded; the website picks the language.
 #[cfg(target_arch = "wasm32")]
-const DOWNLOADS_URL: &str = "https://baylee.app/download";
+fn downloads_url() -> String {
+    format!("{}/download", central_website_url())
+}
 
 /// Releases and changelog on GitHub, opened when clicking the bottom-left
 /// version badge.
@@ -286,7 +279,7 @@ pub(crate) fn address_of(press: super::front::FrontPress, state: &LobbyState) ->
         FrontPress::OpenWebsite => web_address(&central_website_url()),
         FrontPress::OpenCentralRegister => web_address(&central_register_url()),
         #[cfg(target_arch = "wasm32")]
-        FrontPress::GetDesktop => web_address(DOWNLOADS_URL),
+        FrontPress::GetDesktop => web_address(&downloads_url()),
         FrontPress::OpenChangelog => web_address(CHANGELOG_URL),
         FrontPress::OpenExternal(link) => web_address(link.url()),
         FrontPress::OpenGiving(platform) => web_address(platform.address()),

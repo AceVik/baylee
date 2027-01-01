@@ -65,7 +65,26 @@ mod native {
     }
 
     fn check_address(uri: &ureq::http::Uri, clear: &str, secure: &str) -> Result<(), String> {
+        check_address_of(
+            baylee_client_core::deployment::current(),
+            uri,
+            clear,
+            secure,
+        )
+    }
+
+    /// The last look before anything is sent: whatever list or link an address came
+    /// from, a client of one deployment asks nothing of the other.
+    fn check_address_of(
+        here: baylee_client_core::deployment::Deployment,
+        uri: &ureq::http::Uri,
+        clear: &str,
+        secure: &str,
+    ) -> Result<(), String> {
         let host = uri.host().ok_or("the URL names no host")?;
+        if baylee_client_core::deployment::is_foreign_to(here, &uri.to_string()) {
+            return Err("the address belongs to another Baylee deployment".into());
+        }
         if uri
             .authority()
             .is_some_and(|authority| authority.as_str().contains('@'))
