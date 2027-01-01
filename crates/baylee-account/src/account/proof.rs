@@ -93,6 +93,26 @@ impl Account {
         ask(&self.session, &self.http)?.ok_or(Error::Rejected)
     }
 
+    /// [`Self::with_proof`] for an act or an order at `gateway`. Central signs one
+    /// only for a session that holds its administrator's token there, and proving
+    /// the password begins a session without any: that token is asked for first,
+    /// then the act or the order once more.
+    fn with_proof_at<T>(
+        &mut self,
+        gateway: &str,
+        ask: impl Fn(&Session, &CentralHttp) -> Result<Option<T>, Error>,
+    ) -> Result<T, Error> {
+        self.with_proof(|session, http| match ask(session, http) {
+            Err(Error::Rejected) => {
+                match session.try_gateway_token(http, gateway.into(), GatewayPurpose::Admin)? {
+                    Some(_) => ask(session, http),
+                    None => Ok(None),
+                }
+            }
+            answer => answer,
+        })
+    }
+
     pub(crate) fn read_as_admin(&mut self, ask: &client::Ask) -> Result<serde_json::Value, Error> {
         // A Carry holds a single-use permit. Only administer may replay a change.
         if matches!(ask, client::Ask::Carry { .. } | client::Ask::Permit { .. }) {
@@ -135,7 +155,7 @@ impl Account {
         let game = uuid::Uuid::parse_str(game)
             .map_err(|_| Error::Unavailable)?
             .into_bytes();
-        self.with_proof(|session, http| {
+        self.with_proof_at(gateway, |session, http| {
             Ok(session
                 .try_gateway_act_token(http, gateway.into(), act, game)?
                 .map(|(token, _)| token))
@@ -147,7 +167,7 @@ impl Account {
         gateway: &str,
         order: &GatewayOrder,
     ) -> Result<Option<SignedToken>, Error> {
-        self.with_proof(|session, http| {
+        self.with_proof_at(gateway, |session, http| {
             Ok(session
                 .gateway_order_token(http, gateway.into(), order.clone())?
                 .map(|(token, _)| token))

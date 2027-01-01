@@ -4,13 +4,62 @@
 //! gateway and ends a game on it with Central's word of that moment, and it
 //! ends with the session at Central.
 use super::{Endpoint, common, fresh, seat, server::Served};
-use baylee_account::wire::GatewayAct;
+use baylee_account::clerk::Clerk;
+use baylee_account::wire::{GatewayAct, GatewayOrder};
 use baylee_account::{Account, Error, Reading, Refusal};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
 
 fn read(session: &baylee_account::Administration, what: Reading<'_>) -> serde_json::Value {
     serde_json::from_slice(&session.read(what).unwrap()).unwrap()
+}
+
+/// The last time `name` showed Central the password is an hour past: what wants it
+/// shown anew asks for it.
+fn an_hour_later(runtime: &Runtime, operator: &sea_orm::DatabaseConnection, name: &str) {
+    use sea_orm::ConnectionTrait as _;
+    let aged = format!(
+        "UPDATE central_identity.sessions s
+            SET created_at = s.created_at - interval '1 hour',
+                proven_at = s.proven_at - interval '1 hour'
+           FROM central_identity.accounts a
+          WHERE a.id = s.account_id AND a.username_key = '{name}'"
+    );
+    let aged = runtime
+        .block_on(operator.execute_unprepared(&aged))
+        .unwrap();
+    assert!(aged.rows_affected() >= 1, "no session of {name}");
+}
+
+/// An order that wants the password shown anew is signed once it was, and so is
+/// an act: the session it begins at Central holds no administrator's token yet.
+fn proves_then_orders(
+    runtime: &Runtime,
+    operator: &sea_orm::DatabaseConnection,
+    mut keeper: Account,
+    origin: &str,
+) -> Account {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let asks = Arc::clone(&asked);
+    keeper.password_dialog(move || {
+        asks.fetch_add(1, Ordering::Relaxed);
+        Ok(fresh::password().to_owned().into())
+    });
+    let mut keeper = Clerk::new(keeper);
+    let restart = || {
+        serde_json::from_str::<GatewayOrder>(r#"{"order":"restart_part","part":"agent"}"#).unwrap()
+    };
+    for times in 1..=2 {
+        an_hour_later(runtime, operator, "gateway_keeper");
+        for _ in 0..2 {
+            let signed = runtime.block_on(keeper.order_token(origin.to_owned(), restart()));
+            assert!(matches!(signed, Ok(Some(_))), "Central signs the order");
+            assert_eq!(asked.load(Ordering::Relaxed), times, "asked once");
+        }
+    }
+    keeper.into_account().unwrap()
 }
 
 pub(super) fn run(
@@ -36,6 +85,11 @@ pub(super) fn run(
         .map_err(|turned| turned.error)
         .unwrap();
     assert_eq!(read(&session, Reading::Overview)["role"], "central");
+    let keeper = proves_then_orders(runtime, operator, keeper, origin);
+    session = session
+        .renewed(&keeper.administrator_token(origin).unwrap())
+        .or_else(|_| keeper.administer(origin).map_err(|turned| turned.error))
+        .unwrap();
 
     // Somebody else's game.
     let player = register("kept_player");

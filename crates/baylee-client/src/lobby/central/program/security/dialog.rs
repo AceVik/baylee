@@ -34,7 +34,7 @@ use std::{
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, PartialEq, Eq, Component)]
-#[require(crate::ui_button::Reachable)]
+#[require(crate::ui_button::UiButton)]
 enum Action {
     Accept,
     Cancel,
@@ -382,6 +382,59 @@ mod tests {
 
     fn secret(app: &App) -> &str {
         &app.world().resource::<Entry>().secret
+    }
+
+    /// The sheet as it is drawn, over a signed-in lobby that asks for the password.
+    fn drawn() -> (App, mpsc::Receiver<Zeroizing<String>>) {
+        let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+        crate::lobby::central::enable(&mut state);
+        let scope = state.quick().unwrap().scope.clone();
+        let (reply, answer) = mpsc::sync_channel(1);
+        let mut app = crate::ui_button::testing::app();
+        app.insert_resource(state)
+            .insert_resource(UiFonts::default())
+            .insert_resource(Entry {
+                scope: Some(scope),
+                reply: Some(reply),
+                secret: Zeroizing::new("example".into()),
+                ..default()
+            })
+            .add_systems(Update, respond)
+            .add_systems(PostUpdate, draw);
+        app.update();
+        (app, answer)
+    }
+
+    fn all(app: &mut App, action: Action) -> Vec<Entity> {
+        let mut controls = app.world_mut().query::<(Entity, &Action)>();
+        controls
+            .iter(app.world())
+            .filter_map(|(entity, does)| (*does == action).then_some(entity))
+            .collect()
+    }
+
+    #[test]
+    fn a_press_answers_or_closes_the_sheet_and_one_on_the_sheet_does_neither() {
+        // The ×, *Cancel* and whatever lies beside the sheet.
+        let (mut app, _answer) = drawn();
+        assert_eq!(all(&mut app, Action::Cancel).len(), 3);
+        for at in 0..3 {
+            let (mut app, answer) = drawn();
+            let control = all(&mut app, Action::Cancel)[at];
+            crate::ui_button::testing::click(&mut app, control);
+            assert!(app.world().resource::<Entry>().scope.is_none(), "{at}");
+            assert_eq!(answer.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+            app.update();
+            assert!(all(&mut app, Action::Nothing).is_empty(), "{at}: it stands");
+        }
+        let (mut app, answer) = drawn();
+        let sheet = all(&mut app, Action::Nothing)[0];
+        crate::ui_button::testing::click(&mut app, sheet);
+        assert_eq!(answer.try_recv(), Err(mpsc::TryRecvError::Empty));
+        let go = all(&mut app, Action::Accept)[0];
+        crate::ui_button::testing::click(&mut app, go);
+        assert_eq!(answer.try_recv().unwrap().as_str(), "example");
+        assert!(app.world().resource::<Entry>().scope.is_none());
     }
 
     #[test]
