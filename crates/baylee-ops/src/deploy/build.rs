@@ -42,6 +42,9 @@ pub(crate) const WORLD_PACKAGES: [&str; 3] =
 pub(crate) const WORLD_BINARIES: [&str; 3] =
     ["baylee-realm", "baylee-world-server", "baylee-realm-erase"];
 
+/// The cargo profile of everything a release ships here.
+pub(crate) const RELEASE: &str = "release";
+
 /// One release build in a checkout.
 pub(crate) struct Build<'a> {
     /// Whose log lines these are (`baylee-deploy`, `baylee-server-package`).
@@ -51,6 +54,9 @@ pub(crate) struct Build<'a> {
     pub cargo: &'a str,
     pub rustc: &'a str,
     pub rustup: &'a str,
+    /// The cargo profile: [`RELEASE`], or `quick` for a staging machine
+    /// (`quick.rs`).
+    pub profile: &'a str,
     /// Build-time settings (`/etc/baylee/deploy.env` on the server).
     pub env: &'a [(String, String)],
     /// Whether the Tower's packages join the server's build.
@@ -73,12 +79,25 @@ impl Build<'_> {
 
     /// Where the programs are once built.
     pub fn release(&self) -> PathBuf {
-        self.root.join("target/release")
+        self.root.join("target").join(self.profile)
+    }
+
+    /// `cargo build` in this build's profile. A release says `--release`, as
+    /// it always has.
+    fn cargo_build(&self) -> Command {
+        let mut build = self.command(&[self.cargo, "build"]);
+        if self.profile == RELEASE {
+            build.arg("--release");
+        } else {
+            build.args(["--profile", self.profile]);
+        }
+        build.arg("--locked");
+        build
     }
 
     /// Step 1: the server's packages, and the Tower's where it is built.
     pub fn servers(&self) -> Run {
-        let mut build = self.command(&[self.cargo, "build", "--release", "--locked"]);
+        let mut build = self.cargo_build();
         for package in SERVER_PACKAGES {
             build.args(["-p", package]);
         }
@@ -172,6 +191,14 @@ impl Build<'_> {
         ))
     }
 
+    /// One variant as it is, without a profile: the same packages and
+    /// features, for a quick build only. The next variant built takes its
+    /// place.
+    pub fn plain_engine(&self, artifact: baylee_pgo::EngineArtifact) -> Run<PathBuf> {
+        run_build(self.cargo_build().args(artifact.cargo_args()))?;
+        Ok(self.release().join("baylee-engine-server"))
+    }
+
     /// The browser client (#327), trunk's `dist` into `dist`, served at
     /// `/play/`: true once it built and holds its page. trunk runs cargo
     /// from `PATH`, which a systemd unit's `PATH` may not have, so the
@@ -244,7 +271,7 @@ impl Build<'_> {
 
     /// Step 3: Adventure's programs.
     pub fn world(&self) -> Run {
-        let mut build = self.command(&[self.cargo, "build", "--release", "--locked"]);
+        let mut build = self.cargo_build();
         for package in WORLD_PACKAGES {
             build.args(["-p", package]);
         }

@@ -38,7 +38,7 @@ pub fn make_for(
     glibc: &str,
 ) -> Made {
     let version = tag.strip_prefix('v').unwrap();
-    let build = (0..)
+    let build = (0..100)
         .map(|at| {
             server
                 .scratch

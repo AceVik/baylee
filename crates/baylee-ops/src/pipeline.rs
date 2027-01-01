@@ -9,6 +9,7 @@
 //! baylee-server-package sign <dir> --tag <t> --commit <c>
 //! baylee-server-package verify <dir> --tag <t> --commit <c> --keys <file>
 //! baylee-server-package key [--out <file>]
+//! baylee-server-package quick|staging-key …      a staging machine's (`quick.rs`)
 //! ```
 //!
 //! - `part`, in a checkout of `<c>`, clean: builds one part of what
@@ -38,7 +39,7 @@
 //!
 //! The program is also cargo's rustc wrapper during the profile-guided
 //! build (its `main` calls `baylee_pgo::wrap_rustc` first).
-use crate::deploy::build::{Build, WORLD_BINARIES, copy_tree};
+use crate::deploy::build::{Build, RELEASE, WORLD_BINARIES, copy_tree};
 use crate::package::{self, Built, Expect, Names, Package, Refused};
 use crate::sh::{Run, Stop, log, out_quiet};
 use ed25519_dalek::{SigningKey, VerifyingKey};
@@ -56,7 +57,7 @@ fn say(msg: &str) {
     log(TAG, msg);
 }
 
-fn fail(msg: &str) -> Stop {
+pub(crate) fn fail(msg: &str) -> Stop {
     eprintln!("{TAG}: {msg}");
     Stop(1)
 }
@@ -81,8 +82,11 @@ pub fn main(args: &[String]) -> i32 {
             .and_then(|o| verify_by_hand(Path::new(dir), &o[0], &o[1], Path::new(&o[2]))),
         ["key"] => default_key_path().and_then(|path| key(&path)),
         ["key", "--out", path] => key(Path::new(path)),
+        ["quick", out, rest @ ..] => options(rest, &["--commit", "--key"])
+            .and_then(|o| crate::quick::quick(Path::new(out), &o[0], Path::new(&o[1]))),
+        ["staging-key", path] => crate::quick::staging_key(Path::new(path)),
         _ => Err(fail(
-            "usage: baylee-server-package part <part> <out> --commit <c> | pack <parts> <out> --version <v> --commit <c> | build <out> --version <v> --commit <c> | selftest|sign <dir> --tag <t> --commit <c> | verify <dir> --tag <t> --commit <c> --keys <file> | key [--out <file>]",
+            "usage: baylee-server-package part <part> <out> --commit <c> | pack <parts> <out> --version <v> --commit <c> | build <out> --version <v> --commit <c> | selftest|sign <dir> --tag <t> --commit <c> | verify <dir> --tag <t> --commit <c> --keys <file> | key [--out <file>] | quick <out> --commit <c> --key <file> | staging-key <file>",
         )),
     };
     match result {
@@ -120,7 +124,7 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
 /// The checkout is `commit` with nothing tracked changed: what the build
 /// stamp (`baylee-build`) then says of every program, and what a deploy
 /// checks on the new gateway's `/info`.
-fn checkout_is(root: &Path, commit: &str) -> Run {
+pub(crate) fn checkout_is(root: &Path, commit: &str) -> Run {
     let head = git(root, &["rev-parse", "HEAD"]);
     if head.as_deref() != Some(commit) {
         return Err(fail(&format!(
@@ -137,7 +141,7 @@ fn checkout_is(root: &Path, commit: &str) -> Run {
     Ok(())
 }
 
-fn tool(name: &str, default: &str) -> String {
+pub(crate) fn tool(name: &str, default: &str) -> String {
     std::env::var(name)
         .ok()
         .filter(|v| !v.is_empty())
@@ -172,7 +176,7 @@ fn builder_here(commit: &str) -> Run<(PathBuf, [String; 3])> {
     ))
 }
 
-fn copy_into(from: &Path, dir: &Path, name: &str) -> Run {
+pub(crate) fn copy_into(from: &Path, dir: &Path, name: &str) -> Run {
     fs::create_dir_all(dir).map_err(|e| fail(&format!("{}: {e}", dir.display())))?;
     fs::copy(from, dir.join(name)).map_err(|e| fail(&format!("{name}: {e}")))?;
     Ok(())
@@ -198,6 +202,7 @@ fn part(name: &str, out: &Path, commit: &str) -> Run {
         cargo: &cargo,
         rustc: &rustc,
         rustup: &rustup,
+        profile: RELEASE,
         env: &[],
         // The production server runs both; a server without them installs
         // neither (`deploy/tower.rs`, `deploy/world.rs`).
@@ -659,7 +664,7 @@ fn key(path: &Path) -> Run {
 
 /// `create_new` with the mode set as the file is made, so the seed is never
 /// readable by anybody else for an instant.
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write as _;
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);

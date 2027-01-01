@@ -245,7 +245,7 @@ fn take(from: &Path, to: &Path, most: u64) -> Result<(), Refused> {
 }
 
 /// `[workspace.package]`'s `version` in a `Cargo.toml`.
-fn workspace_version(manifest: &str) -> Option<&str> {
+pub(crate) fn workspace_version(manifest: &str) -> Option<&str> {
     let mut within = false;
     manifest.lines().find_map(|line| {
         if line.starts_with('[') {

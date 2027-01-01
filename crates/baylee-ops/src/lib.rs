@@ -15,6 +15,7 @@ pub mod invite;
 pub mod orders;
 pub mod page_site;
 pub mod pipeline;
+mod quick;
 pub mod reboot;
 pub mod settings;
 pub mod sh;

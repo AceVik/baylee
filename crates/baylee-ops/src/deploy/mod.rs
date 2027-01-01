@@ -81,6 +81,7 @@ use std::{
 pub(crate) mod build;
 mod engine;
 mod folder;
+pub(crate) use folder::workspace_version;
 mod keep;
 mod maintenance;
 mod page;
@@ -552,6 +553,7 @@ impl Deploy {
             cargo: &self.p.cargo,
             rustc: &self.p.rustc,
             rustup: &self.p.rustup,
+            profile: build::RELEASE,
             env: &self.p.build_env,
             tower: Self::tower_here(),
         }

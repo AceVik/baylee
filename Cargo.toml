@@ -473,6 +473,17 @@ codegen-units = 16
 debug-assertions = false
 overflow-checks = false
 
+# The server programs for a staging machine (`cargo dev staging`,
+# docs/staging.md): what `release` builds, without whole-program optimisation
+# and with every crate of ours compiled incrementally, in a target folder that
+# stays warm. Never shipped: its package says it is a quick build and is not
+# signed with the release key.
+[profile.quick]
+inherits = "release"
+lto = "off"
+codegen-units = 64
+incremental = true
+
 # The crates that are only tests or developer tools, none of them shipped or
 # hosted, at opt-level 1 in `ci-release`: what they test is still built at
 # opt-level 3, and release semantics (no debug assertions, no overflow checks)
