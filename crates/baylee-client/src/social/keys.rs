@@ -92,7 +92,7 @@ fn doors_by_key(
         typed.clear();
         return;
     }
-    if ui.typing || !host.active() {
+    if ui.typing || ui.sheet == Some(super::sheet::Sheet::Media) || !host.active() {
         return;
     }
     let at_table = phase.is_some_and(|p| *p.get() != DuelPhase::Closed);
@@ -224,9 +224,33 @@ fn typing(
         .and_then(bevy::clipboard::ClipboardRead::poll_result)
     {
         paste.0 = None;
-        if let Ok(text) = result {
+        if ui.sheet == Some(super::sheet::Sheet::Media) {
+            if let Ok(text) = result {
+                host.files
+                    .type_in(|buffer| buffer.replace_selection(&one_line(&text)));
+            }
+        } else if let Ok(text) = result
+            && !text.is_empty()
+        {
             paste_into(&mut host, ui, &text);
+        } else if ui.field == Field::Composer && ui.typing && ui.shown() && ui.sheet.is_none() {
+            super::media::paste(&mut host, ui);
         }
+    }
+    if ui.sheet == Some(super::sheet::Sheet::Media) {
+        let command = crate::shellkit::keys::command_held(&codes);
+        let shift = codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+        for key in typed.read().filter(|key| key.state.is_pressed()) {
+            if command && key.key_code == KeyCode::KeyV {
+                if let Some(clipboard) = clipboard.as_deref_mut() {
+                    paste.0 = Some(clipboard.fetch_text());
+                }
+            } else {
+                host.files
+                    .type_in(|buffer| edit(buffer, key, command, shift, 512));
+            }
+        }
+        return;
     }
     // Keys that arrived while the box did not have the caret, on the frame
     // it took it (the key that opened it), or while a modal sheet stands over
@@ -394,6 +418,12 @@ pub(super) fn has_the_caret(
     let Some(mut soft) = soft else {
         return;
     };
+    if ui.sheet == Some(super::sheet::Sheet::Media) {
+        if let Some(buffer) = host.files.typing() {
+            soft.serve(Place::ChatEntry, FieldKind::Message, buffer);
+        }
+        return;
+    }
     if !ui.typing
         || !host.active()
         || ui.sheet.is_some()
@@ -599,6 +629,12 @@ fn other_box(
         Key::Enter => {
             answer_box(host, ui);
         }
+        _ => edit(buffer, key, command, shift, SMALL_BOX),
+    }
+}
+
+fn edit(buffer: &mut TextBuffer, key: &KeyboardInput, command: bool, shift: bool, limit: usize) {
+    match &key.logical_key {
         Key::Backspace => buffer.delete_back(),
         Key::Delete => buffer.delete_forward(),
         Key::ArrowLeft => buffer.move_caret(Step::Char, Dir::Left, shift),
@@ -610,7 +646,7 @@ fn other_box(
         _ => {
             if let Some(text) = key.text.as_ref() {
                 let printable: String = text.chars().filter(|c| !c.is_control()).collect();
-                if !printable.is_empty() && buffer.text().chars().count() < SMALL_BOX {
+                if !printable.is_empty() && buffer.text().chars().count() < limit {
                     buffer.replace_selection(&printable);
                 }
             }

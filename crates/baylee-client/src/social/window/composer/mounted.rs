@@ -301,12 +301,87 @@ pub(super) struct Editor {
     send: Entity,
     icon: Entity,
     focused: bool,
-    active: Option<bool>,
+    active: Option<(bool, bool)>,
     draft: draft::Spans,
     hint: Option<(String, Entity)>,
 }
 
 impl Editor {
+    fn send_control(
+        &mut self,
+        commands: &mut Commands,
+        machine: &Social,
+        ui: &ChatUi,
+        lang: Lang,
+        inks: Inks,
+    ) {
+        use crate::social::media::voice;
+        let c = machine.composer();
+        let active = !c.text().trim().is_empty();
+        let mic = c.text().is_empty()
+            && ui.media_ready
+            && voice::AVAILABLE
+            && machine
+                .target_conv(c.target())
+                .is_some_and(|conv| machine.media_allowed(&conv));
+        if self.active != Some((active, mic)) {
+            self.active = Some((active, mic));
+            commands.entity(self.send).remove::<voice::Mic>();
+            commands
+                .entity(self.icon)
+                .despawn_related::<Children>()
+                .insert(Text::new(if mic {
+                    String::new()
+                } else {
+                    glyph::SEND.to_string()
+                }));
+            if mic {
+                commands
+                    .entity(self.send)
+                    .remove::<(InteractionDisabled, ChatPress)>()
+                    .insert((
+                        voice::Mic,
+                        BackgroundColor(Color::NONE),
+                        Feel::tinting_to(Color::NONE, inks.accent.with_alpha(0.13)),
+                        crate::social::hint_bundle(ChatPhrase::VoiceRecord.text(lang)),
+                    ));
+                commands.entity(self.icon).insert(Node {
+                    width: zpx(20.),
+                    height: zpx(22.),
+                    ..default()
+                });
+                voice::icon(commands, self.icon, inks.accent);
+            } else if active {
+                let bg = Color::NONE;
+                commands
+                    .entity(self.send)
+                    .remove::<(
+                        InteractionDisabled,
+                        crate::lobby::HoverHint,
+                        crate::hud::Hint,
+                    )>()
+                    .insert((
+                        BackgroundColor(bg),
+                        ChatPress::Send,
+                        Feel::tinting_to(bg, inks.accent.with_alpha(0.13)),
+                    ));
+                commands.entity(self.icon).insert(TextColor(inks.accent));
+            } else {
+                commands
+                    .entity(self.send)
+                    .remove::<(ChatPress, Feel)>()
+                    .insert((
+                        InteractionDisabled,
+                        BackgroundColor(Color::NONE),
+                        crate::social::hint_bundle(placeholder(machine, c.target(), lang)),
+                    ));
+                commands
+                    .entity(self.icon)
+                    .insert(TextColor(inks.soft.with_alpha(0.62)));
+            }
+        }
+    }
+
     pub(super) fn new(
         frame: Entity,
         field: Entity,
@@ -354,38 +429,7 @@ impl Editor {
         }
         self.draft
             .sync(commands, self.field, fonts, machine, lang, focused, inks);
-        let active = !c.text().trim().is_empty();
-        if self.active != Some(active) {
-            self.active = Some(active);
-            if active {
-                let bg = Color::NONE;
-                commands
-                    .entity(self.send)
-                    .remove::<(
-                        InteractionDisabled,
-                        crate::lobby::HoverHint,
-                        crate::hud::Hint,
-                    )>()
-                    .insert((
-                        BackgroundColor(bg),
-                        ChatPress::Send,
-                        Feel::tinting_to(bg, inks.accent.with_alpha(0.13)),
-                    ));
-                commands.entity(self.icon).insert(TextColor(inks.accent));
-            } else {
-                commands
-                    .entity(self.send)
-                    .remove::<(ChatPress, Feel)>()
-                    .insert((
-                        InteractionDisabled,
-                        BackgroundColor(Color::NONE),
-                        crate::social::hint_bundle(placeholder(machine, c.target(), lang)),
-                    ));
-                commands
-                    .entity(self.icon)
-                    .insert(TextColor(inks.soft.with_alpha(0.62)));
-            }
-        }
+        self.send_control(commands, machine, ui, lang, inks);
         let count = c.chars();
         let hint = ui
             .hint

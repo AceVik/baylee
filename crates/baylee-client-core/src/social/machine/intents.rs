@@ -422,13 +422,18 @@ impl Social {
                 {
                     return;
                 }
-                let approved = self.target_conv(self.composer.target()).as_ref() == Some(&conv)
+                // A finished upload belongs to the conversation chosen before it began.
+                let approved = (body.media().is_some()
+                    || self.target_conv(self.composer.target()).as_ref() == Some(&conv))
                     && body.attachment.as_ref().is_some_and(|a| {
                         a.valid()
                             && match a {
                                 Attachment::Deck { .. }
                                 | Attachment::Card { .. }
                                 | Attachment::Sticker { .. } => true,
+                                Attachment::Media(file) => {
+                                    file.seq.is_none() && self.media_allowed(&conv)
+                                }
                                 Attachment::Replay { link, .. } => {
                                     link.is_none() || conv != Conv::Global
                                 }

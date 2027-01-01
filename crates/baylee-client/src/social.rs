@@ -51,6 +51,7 @@ pub mod friend_table;
 /// ([`cue_glass`]).
 pub(crate) use crate::chatglass as glass;
 pub(crate) mod keys;
+pub(crate) mod media;
 pub(crate) mod menu;
 pub(crate) mod rows;
 mod share;
@@ -173,6 +174,7 @@ pub struct SocialHost {
     mailbox: Mailbox,
     socket: Socket,
     central: Option<central::Bridge>,
+    files: media::Files,
     store: Option<Box<dyn social::SecretStore>>,
     disk: Option<ChatHome>,
     /// The state file, waiting out its debounce.
@@ -252,6 +254,7 @@ impl SocialHost {
         self.socket.hang();
         self.socket = Socket::default();
         self.central = None;
+        self.files = media::Files::default();
         self.machine = None;
         self.store = None;
         self.disk = None;
@@ -389,6 +392,7 @@ pub struct ChatUi {
     pub open: bool,
     /// Native password-vault sheet holds input independently of chat.
     pub(crate) vault_open: bool,
+    media_ready: bool,
     /// The tab shown.
     pub view: ChatView,
     /// The last tab read, but the log (where the chat door lands).
@@ -475,6 +479,7 @@ impl Default for ChatUi {
         Self {
             open: false,
             vault_open: false,
+            media_ready: false,
             view: ChatView::Fixed(ChatTab::Global),
             last_view: None,
             typing: false,
@@ -536,7 +541,7 @@ impl ChatUi {
     /// a button's.
     #[must_use]
     pub fn has_the_caret(&self) -> bool {
-        self.typing || self.swallow || self.vault_open
+        self.typing || self.swallow || self.vault_open || self.sheet == Some(sheet::Sheet::Media)
     }
 
     /// Whether a list is in front of the player.
@@ -1101,6 +1106,7 @@ pub(crate) fn install(app: &mut App) {
     drawer::install(app);
     crate::notices::install(app);
     sheet::install(app);
+    media::install(app);
     vault_ui::install(app);
     #[cfg(not(target_arch = "wasm32"))]
     crate::portraits::install(app);

@@ -27,6 +27,14 @@ pub(in crate::social) fn lay(
         return;
     };
     match attached {
+        Attachment::Media(_) => {
+            crate::social::media::place(c, row, key);
+            c.entity(row).entry::<Node>().and_modify(|mut n| {
+                n.flex_direction = FlexDirection::ColumnReverse;
+                n.align_items = AlignItems::FlexStart;
+                n.row_gap = zpx(4.);
+            });
+        }
         Attachment::Card { .. } => {
             cards::picture(c, row, body);
             if roomy {

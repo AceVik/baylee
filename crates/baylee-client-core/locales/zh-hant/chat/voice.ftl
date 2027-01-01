@@ -1,0 +1,11 @@
+VoiceMessage = 語音訊息
+VoiceRecord = 長按或輕觸開始錄音，滑開取消。
+VoicePlay = 播放
+VoiceStop = 停止
+VoiceSeek = 調整播放位置
+VoiceVolume = 語音訊息音量
+VoiceRefused = 請在裝置的隱私設定中允許 Baylee 錄音，並檢查聲音輸入裝置。
+VoiceWithout = 附上解密後的錄音？否
+VoiceWith = 附上解密後的錄音？是
+VoicePermission = Baylee 需要錄音權限，才能在私人聊天中錄製語音訊息。
+VoiceEvidenceFailed = 檢舉已送出，無法附上錄音。

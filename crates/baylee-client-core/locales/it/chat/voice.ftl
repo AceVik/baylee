@@ -1,0 +1,11 @@
+VoiceMessage = Messaggio vocale
+VoiceRecord = Tieni premuto per registrare o tocca per iniziare. Scorri via per annullare.
+VoicePlay = Ascolta
+VoiceStop = Ferma
+VoiceSeek = Spostati nella registrazione
+VoiceVolume = Volume dei messaggi vocali
+VoiceRefused = Consenti a Baylee di usare il microfono nelle impostazioni di privacy del dispositivo e verifica che sia collegato.
+VoiceWithout = Allegare la registrazione decifrata? No
+VoiceWith = Allegare la registrazione decifrata? Sì
+VoicePermission = Baylee usa il microfono quando registri un messaggio vocale in una chat privata.
+VoiceEvidenceFailed = Segnalazione inviata. Non è stato possibile allegare la registrazione.

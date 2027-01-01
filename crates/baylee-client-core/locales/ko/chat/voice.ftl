@@ -1,0 +1,11 @@
+VoiceMessage = 음성 메시지
+VoiceRecord = 길게 누르거나 한 번 눌러 녹음을 시작하세요. 옆으로 밀면 취소됩니다.
+VoicePlay = 재생
+VoiceStop = 정지
+VoiceSeek = 재생 위치 이동
+VoiceVolume = 음성 메시지 음량
+VoiceRefused = 기기의 개인 정보 설정에서 Baylee의 마이크 사용을 허용하고 마이크 연결을 확인하세요.
+VoiceWithout = 복호화한 녹음을 첨부할까요? 아니요
+VoiceWith = 복호화한 녹음을 첨부할까요? 예
+VoicePermission = 비공개 채팅에서 음성 메시지를 녹음할 때 Baylee가 마이크를 사용합니다.
+VoiceEvidenceFailed = 신고를 보냈습니다. 녹음을 첨부하지 못했습니다.

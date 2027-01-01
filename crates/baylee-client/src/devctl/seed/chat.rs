@@ -215,6 +215,68 @@ mod panels {
     use super::super::{LobbyState, SocialHost, answer};
 
     #[test]
+    fn chat_media_plates_open_only_in_the_offline_conversation() {
+        use crate::social::{ChatUi, media::scene};
+        use bevy::prelude::*;
+        let mut world = World::new();
+        let mut lobby = LobbyState::new();
+        let mut host = SocialHost::default();
+        let _ = lobby.lobby.play_offline();
+        let _ = answer(
+            r#"{"chat_media":"picture"}"#,
+            Some(&mut host),
+            Some(&mut lobby),
+            None,
+            None,
+        );
+        world.insert_resource(host);
+        world.insert_resource(lobby);
+        world.init_resource::<ChatUi>();
+        world.init_resource::<Assets<Image>>();
+        for kind in [
+            "picture",
+            "blurred",
+            "gone",
+            "broken",
+            "sheet",
+            "crop",
+            "full",
+            "sending",
+            "failed",
+            "voice",
+            "listen",
+            "recording",
+            "refused",
+        ] {
+            let seed = serde_json::json!({"chat_media":kind});
+            scene::stage(&seed.to_string(), &mut world.commands());
+            world.flush();
+            let ui = world.resource::<ChatUi>();
+            assert!(ui.shown(), "{kind}");
+            assert_eq!(
+                ui.sheet.is_some(),
+                matches!(
+                    kind,
+                    "sheet"
+                        | "crop"
+                        | "full"
+                        | "sending"
+                        | "failed"
+                        | "listen"
+                        | "recording"
+                        | "refused"
+                )
+            );
+            let m = world.resource::<SocialHost>().machine().unwrap();
+            assert!(m.conversations().iter().any(|conv| {
+                conv.lines
+                    .iter()
+                    .any(|line| line.body().and_then(|b| b.media()).is_some())
+            }));
+        }
+    }
+
+    #[test]
     fn the_offline_panel_plates_have_results_and_refusals() {
         use crate::social::{ChatUi, attach::scene};
         use baylee_client_core::social::{ChatPhrase as P, compose::Kind};

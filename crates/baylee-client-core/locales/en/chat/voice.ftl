@@ -1,0 +1,11 @@
+VoiceMessage = Voice message
+VoiceRecord = Hold to record or tap to start. Slide away to discard.
+VoicePlay = Play
+VoiceStop = Stop
+VoiceSeek = Seek in the recording
+VoiceVolume = Voice message volume
+VoiceRefused = Allow microphone access for Baylee in your device’s privacy settings and check that a microphone is connected.
+VoiceWithout = Include the decrypted recording? No
+VoiceWith = Include the decrypted recording? Yes
+VoicePermission = Baylee uses the microphone when you record a voice message in private chat.
+VoiceEvidenceFailed = Report sent. The recording could not be attached.

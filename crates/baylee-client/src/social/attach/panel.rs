@@ -136,6 +136,7 @@ struct Paint<'a> {
     decks: Option<&'a super::decks::Book>,
     replays: Option<&'a super::replays::Selection>,
     stickers: Option<&'a super::stickers::Shelf>,
+    picture: bool,
 }
 
 impl Mounted {
@@ -158,6 +159,10 @@ impl Mounted {
             return;
         };
         let invite = offer(m).is_some() || s.kind == Kind::Invitation;
+        let picture = ui.media_ready
+            && crate::filepick::AVAILABLE
+            && m.target_conv(m.composer().target())
+                .is_some_and(|conv| m.media_allowed(&conv));
         let target = m
             .target_conv(m.composer().target())
             .map_or_else(String::new, |conv| {
@@ -166,6 +171,7 @@ impl Mounted {
         let head = window::key_of(&(
             s.kind,
             invite,
+            picture,
             &target,
             lang.code(),
             a_sheet(),
@@ -183,6 +189,7 @@ impl Mounted {
             decks: ui.decks.as_ref(),
             replays: ui.share.as_ref(),
             stickers: ui.stickers.as_ref(),
+            picture,
         };
         if self.0.as_ref().is_some_and(|p| p.head != head)
             && let Some(old) = self.0.take()
@@ -367,6 +374,21 @@ impl Paint<'_> {
             self.label(c, id, word.text(self.lang), ink, 11.);
             c.entity(id)
                 .insert(crate::social::hint_bundle(word.text(self.lang)));
+        }
+        if self.picture
+            && self.s.reacting.is_none()
+            && !matches!(self.s.kind, Kind::Face | Kind::Sticker)
+        {
+            let label = P::MediaPicture.text(self.lang);
+            let button = crate::social::sheet::button(
+                c,
+                self.fonts,
+                label,
+                crate::social::media::Press::Pick,
+                false,
+            );
+            c.entity(button).insert(crate::social::hint_bundle(label));
+            c.entity(tabs).add_child(button);
         }
         let top = c
             .spawn(Node {

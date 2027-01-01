@@ -26,7 +26,7 @@ impl Social {
         let Some(body) = serde_json::from_str::<Body>(raw_body)
             .ok()
             .and_then(Body::checked)
-            .filter(|b| !b.holds_replay_link())
+            .filter(|b| !b.holds_replay_link() && b.media().is_none())
         else {
             return;
         };
@@ -313,9 +313,17 @@ impl Social {
             return Verdict::Dropped(Dropping::Unreadable);
         }
         // Step 5: the body.
-        let Some(body) = opened.body.clone().checked() else {
+        let Some(mut body) = opened.body.clone().checked() else {
             return Verdict::Unopened(conv, Dropping::Body);
         };
+        let media = body.media().is_some();
+        if let Some(super::super::Attachment::Media(file)) = &mut body.attachment {
+            if msg.retained && !msg.legacy_member {
+                file.seq = (!me).then_some(msg.seq);
+            } else {
+                body.attachment = None;
+            }
+        }
         // Step 6, membership, which stops a forwarded message, was checked
         // before anything was opened.
         self.state.seen.insert(header.id.clone(), now_ms);
@@ -342,8 +350,9 @@ impl Social {
             .and_then(|to| self.told(&from, &conv, to, &header.id, header.ts.min(msg.at), now_ms));
         // What proves a line to a reader of reports holds all of it, so also the
         // password of the table it invites to: such a line stands without.
-        let secret =
-            body.holds_replay_link() || body.invitation().is_some_and(|to| to.key.is_some());
+        let secret = media
+            || body.holds_replay_link()
+            || body.invitation().is_some_and(|to| to.key.is_some());
         let body = body.kept();
         let evidence = (!mine && !secret).then(|| Evidence {
             sealed: Delivered {
@@ -499,6 +508,32 @@ impl Social {
             text: text.to_owned(),
             ..Body::default()
         };
+        self.seed_body(conv, from, &body, mentions_me, at, id)
+    }
+
+    /// File an offline development attachment in the memory-only conversation.
+    pub fn file_seeded_body(
+        &mut self,
+        conv: &ConvId,
+        from: &Person,
+        body: &Body,
+        at: u64,
+        id: &str,
+    ) {
+        if self.me.gateway.is_empty() && body.fits_chat() {
+            self.seed_body(conv, from, body, false, at, id);
+        }
+    }
+
+    fn seed_body(
+        &mut self,
+        conv: &ConvId,
+        from: &Person,
+        body: &Body,
+        mentions_me: bool,
+        at: u64,
+        id: &str,
+    ) -> Vec<Effect> {
         let key = LineKey {
             conv: conv.clone(),
             id: id.to_owned(),
@@ -540,7 +575,7 @@ impl Social {
             out.push(Effect::Toast(self.line_toast(
                 conv,
                 from,
-                &body,
+                body,
                 mentions_me,
                 key,
             )));

@@ -146,6 +146,8 @@ pub(super) struct StoredPrefs {
     history_days: u16,
     timestamps: bool,
     smileys: bool,
+    pictures: super::media::Pictures,
+    voice_volume: u8,
     notices: Option<serde_json::Value>,
     sounds: Option<serde_json::Value>,
     toast_text: bool,
@@ -161,6 +163,8 @@ impl Default for StoredPrefs {
             history_days: standard.history_days,
             timestamps: standard.timestamps,
             smileys: standard.smileys,
+            pictures: standard.pictures,
+            voice_volume: standard.voice_volume,
             notices: None,
             sounds: None,
             toast_text: standard.toast_text,
@@ -178,6 +182,8 @@ impl From<StoredPrefs> for super::ChatPrefs {
             history_days: stored.history_days,
             timestamps: stored.timestamps,
             smileys: stored.smileys,
+            pictures: stored.pictures,
+            voice_volume: stored.voice_volume.min(100),
             notices: stored
                 .notices
                 .and_then(read)

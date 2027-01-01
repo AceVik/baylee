@@ -525,6 +525,8 @@ impl std::fmt::Display for Manifest<'_> {
             ""
         } else {
             r#"<uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />"#
         };
         let links = if training {
@@ -618,6 +620,7 @@ mod tests {
         assert!(release.contains(r#"package="app.baylee.client" android:versionCode="402""#));
         assert!(release.contains(env!("CARGO_PKG_VERSION")));
         assert!(release.contains("android.permission.INTERNET"));
+        assert!(release.contains("android.permission.RECORD_AUDIO"));
         assert!(release.contains(r#"android:label="Baylee Test" android:icon="@mipmap/launcher""#));
         assert!(release.contains(r#"android:debuggable="false""#));
         assert!(release.contains(r#"android:testOnly="false""#));
@@ -626,6 +629,7 @@ mod tests {
         assert!(release.contains(r#"android:extractNativeLibs="true""#));
         let train = manifest("app.baylee.client.pgo.runabc", Purpose::Training);
         assert!(!train.contains("android.permission.INTERNET"));
+        assert!(!train.contains("android.permission.RECORD_AUDIO"));
         assert!(train.contains(r#"android:debuggable="true""#));
         assert!(train.contains(r#"android:testOnly="true""#));
         assert!(train.contains(r#"android:usesCleartextTraffic="false""#));

@@ -13,6 +13,7 @@
 //! updater never downloads them (#326, `docs/releasing.md` §"Installers").
 //! Tools are found on PATH or named by `ISCC`, `APPIMAGETOOL` and
 //! `APPIMAGE_RUNTIME` (`installers tools` fetches them pinned).
+mod microphone;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     ffi::OsStr,
@@ -185,7 +186,11 @@ fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str
         app.join("Resources/Baylee.icns"),
     )?;
     symlink("../Resources/assets", &app.join("MacOS/assets"))?;
-    fs::write(app.join("Info.plist"), info_plist(&p.client, version))?;
+    let prompt = microphone::prompts(root, &app.join("Resources"))?;
+    fs::write(
+        app.join("Info.plist"),
+        info_plist(&p.client, version, &prompt),
+    )?;
     // Ad hoc, which costs nothing and is not an identity: without a seal a
     // downloaded app reads as "damaged" rather than "unidentified developer",
     // and only the second has a way past it.
@@ -196,11 +201,13 @@ fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str
         app.join("MacOS").join(&p.party),
         stage.join("Baylee.app"),
     ] {
-        exec(
-            Command::new("codesign")
-                .args(["--force", "--sign", "-"])
-                .arg(path),
-        )?;
+        let mut sign = Command::new("codesign");
+        sign.args(["--force", "--sign", "-"]);
+        if path == app.join("MacOS").join(&p.runtime) || path == stage.join("Baylee.app") {
+            sign.arg("--entitlements")
+                .arg(root.join("crates/baylee-tools/src/package/microphone.plist"));
+        }
+        exec(sign.arg(path))?;
     }
     // Symbols for a crash report, beside the app rather than in it.
     let dsym = bin.join(format!("{}.dSYM", p.client));
@@ -221,7 +228,7 @@ fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str
 /// macOS asks before a program speaks to the own network, and shows the sentence
 /// of `NSLocalNetworkUsageDescription` with it. Its answer holds for an identity
 /// from Apple; ours is ad hoc, so an update may be asked about again.
-fn info_plist(executable: &str, version: &str) -> String {
+fn info_plist(executable: &str, version: &str, microphone: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -237,6 +244,7 @@ fn info_plist(executable: &str, version: &str) -> String {
     <key>CFBundleVersion</key><string>{version}</string>
     <key>LSMinimumSystemVersion</key><string>11.0</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSMicrophoneUsageDescription</key><string>{microphone}</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Baylee uses your network to find and join LAN parties, and to let others join yours.</string>
     <key>CFBundleURLTypes</key>

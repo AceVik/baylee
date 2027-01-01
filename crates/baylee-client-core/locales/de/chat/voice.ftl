@@ -1,0 +1,11 @@
+VoiceMessage = Sprachnachricht
+VoiceRecord = Zum Aufnehmen gedrückt halten oder einmal tippen. Zum Verwerfen wegziehen.
+VoicePlay = Abspielen
+VoiceStop = Stopp
+VoiceSeek = In der Aufnahme springen
+VoiceVolume = Lautstärke der Sprachnachrichten
+VoiceRefused = Erlaube Baylee in den Datenschutzeinstellungen deines Geräts den Zugriff auf das Mikrofon. Prüfe, ob ein Mikrofon angeschlossen ist.
+VoiceWithout = Die entschlüsselte Aufnahme mitschicken? Nein
+VoiceWith = Die entschlüsselte Aufnahme mitschicken? Ja
+VoicePermission = Baylee verwendet das Mikrofon, wenn du im privaten Chat eine Sprachnachricht aufnimmst.
+VoiceEvidenceFailed = Meldung gesendet. Die Aufnahme konnte nicht mitgeschickt werden.

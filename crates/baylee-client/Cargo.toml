@@ -35,7 +35,9 @@ baylee-advent.workspace = true
 # The report form's screenshot (`src/report/shot.rs`, #309) and the
 # `dev-control` harness's, and the size a card picture says it has
 # (`src/artreader.rs`), which is why it reads JPEG too.
-image = { workspace = true, features = ["jpeg", "webp"] }
+image = { workspace = true, features = ["jpeg", "webp", "gif"] }
+# The same rodio and cpal used by Bevy's audio device, for microphone input.
+rodio = { version = "0.22.2", default-features = false, features = ["playback"] }
 baylee-ai.workspace = true
 baylee-cards.workspace = true
 # `manasources.rs` reads a card's printed mana ability out of the registry:
@@ -264,6 +266,11 @@ jni.workspace = true
 # clipboard through `web-sys` whatever the feature says.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
 bevy = { workspace = true, features = ["system_clipboard"] }
+arboard = { version = "3.7", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wl-clipboard-rs = "0.9"
+x11rb = "0.13"
 
 # The system's file dialog (`filepick.rs`). Not on a phone, for which it has no
 # back end.
@@ -284,6 +291,7 @@ winit.workspace = true
 # (`keyboard_focus.rs`). This release line already occurs in the workspace's
 # platform dependencies.
 [target.'cfg(windows)'.dependencies]
+clipboard-win = "5.5"
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_System_Console",
@@ -301,7 +309,7 @@ winresource.workspace = true
 # Dock identity for direct/cargo launches as well as packaged .app launches.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSImage", "NSBox", "NSCell", "NSColor", "NSControl", "NSImageView", "NSView", "NSWindow", "objc2-core-foundation", "NSProgressIndicator", "NSFont", "NSText", "NSTextField", "NSAppearance"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSPasteboard", "NSResponder", "NSImage", "NSBox", "NSCell", "NSColor", "NSControl", "NSImageView", "NSView", "NSWindow", "objc2-core-foundation", "NSProgressIndicator", "NSFont", "NSText", "NSTextField", "NSAppearance"] }
 # `NSProcessInfo`/`NSString`: a passive dev-control window's process
 # activity against App Nap (`devctl::keep_a_passive_window_awake`).
 # `NSAppleEvent*`/`NSNotification`: a `baylee:` link's Apple Event

@@ -11,6 +11,7 @@ mod delivery;
 mod flows;
 mod history_disk;
 mod invitations;
+mod media;
 mod status;
 
 // Pure units (another writer).

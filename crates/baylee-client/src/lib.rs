@@ -56,6 +56,13 @@ pub(crate) mod account;
 // PLATFORM(android): Java calls it.
 #[cfg(target_os = "android")]
 mod activity;
+#[cfg(not(target_os = "android"))]
+mod activity {
+    // The device back end asks the system when opening its input stream.
+    pub(crate) fn microphone(stopped: impl Fn() -> bool) -> Option<()> {
+        (!stopped()).then_some(())
+    }
+}
 pub(crate) mod adventure_marks;
 /// The dev-control harness. Native dev builds only; see the module docs for
 /// why it is a compile-time feature rather than a runtime switch.

@@ -1,0 +1,173 @@
+//! Private chat files. Only the encrypted message carries the capability.
+mod stream;
+mod transfer;
+pub mod voice;
+use super::{Attachment, Body};
+pub use central_api::chat_media::{self as api, Kind};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+pub use stream::{MAX_PLAIN, Sealed, sealed_len};
+pub use transfer::{Failure, Transfer};
+use zeroize::{Zeroize, Zeroizing};
+
+/// How pictures are opened on this account.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Policy {
+    /// Only after a press or a standing choice for this contact.
+    #[default]
+    Ask,
+    /// Load visible pictures.
+    Automatic,
+    /// Keep just the words.
+    Never,
+}
+
+/// The account's picture preferences, stored with its other chat settings.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pictures {
+    /// The rule for incoming pictures.
+    pub policy: Policy,
+    /// Contacts explicitly allowed while the rule is Ask.
+    pub allowed: std::collections::BTreeSet<String>,
+}
+
+impl Pictures {
+    /// Check this on each presentation, including a cache hit.
+    pub fn opens(&self, sender: &str, own: bool, once: bool) -> bool {
+        own || match self.policy {
+            Policy::Ask => once || self.allowed.contains(sender),
+            Policy::Automatic => true,
+            Policy::Never => false,
+        }
+    }
+}
+
+/// Dimensions and a tiny preview. Kind number 3 is reserved by Central.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Description {
+    /// Central's wire kind.
+    pub what: Kind,
+    /// Pixel width.
+    pub width: u32,
+    /// Pixel height.
+    pub height: u32,
+    /// Duration, zero for pictures.
+    pub ms: u32,
+    /// Row-major RGB samples for a picture or peak levels for a recording.
+    pub preview: Vec<u8>,
+}
+
+impl Description {
+    /// Check the kind before using its dimensions in layout or allocation.
+    pub fn valid(&self) -> bool {
+        match self.what {
+            Kind::Picture => {
+                (1..=2048).contains(&self.width)
+                    && (1..=2048).contains(&self.height)
+                    && self.ms == 0
+                    && self.preview.len() == 36
+            }
+            Kind::Voice => {
+                self.width == 0
+                    && self.height == 0
+                    && (1..=120_000).contains(&self.ms)
+                    && self.preview.len() == voice::BARS
+            }
+            Kind::Video => false,
+        }
+    }
+}
+
+/// A reference to a file, kept only with the sealed line.
+#[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Media {
+    /// Central's storage identifier.
+    pub id: [u8; 16],
+    key: [u8; 32],
+    secret: [u8; 32],
+    /// Exact unpadded length.
+    pub len: u32,
+    /// Digest before padding.
+    pub sha256: [u8; 32],
+    /// What an opened copy must contain.
+    pub description: Description,
+    /// Local history only. Replaced on receipt from the authenticated inbox.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) seq: Option<u64>,
+}
+
+impl Drop for Media {
+    fn drop(&mut self) {
+        self.key.zeroize();
+        self.secret.zeroize();
+    }
+}
+
+impl std::fmt::Debug for Media {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Media")
+            .field("what", &self.description.what)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Media {
+    pub(super) fn valid(&self) -> bool {
+        self.id[6] >> 4 == 7
+            && self.id[8] >> 6 == 2
+            && self.description.valid()
+            && sealed_len(self.len).is_some()
+    }
+
+    /// The capability for the fixed download route.
+    pub fn download(&self) -> api::Download {
+        api::Download {
+            id: self.id,
+            secret: central_api::Token::from_secret_bytes(Zeroizing::new(self.secret)),
+        }
+    }
+
+    /// Build a separate report, never a copy of the message or its keys.
+    pub fn report(&self, note: String, share: bool) -> Option<api::Request> {
+        if note.trim().is_empty() || note.chars().count() > 4000 {
+            return None;
+        }
+        Some(api::Request::Report {
+            seq: self.seq?,
+            id: self.id,
+            secret: self.download().secret,
+            note,
+            evidence: share.then_some(api::Evidence {
+                bytes: self.len,
+                sha256: self.sha256,
+            }),
+        })
+    }
+
+    /// The final gate before any decoder, including on a cache hit.
+    pub fn matches(&self, bytes: &[u8]) -> bool {
+        self.valid()
+            && usize::try_from(self.len) == Ok(bytes.len())
+            && <[u8; 32]>::from(Sha256::digest(bytes)) == self.sha256
+    }
+
+    /// The bracketed word stays readable on clients that ignore the extension.
+    pub fn body(self, word: &str, caption: &str) -> Option<Body> {
+        let mut text = format!("[{word}]");
+        if !caption.trim().is_empty() {
+            text.push(' ');
+            text.push_str(caption.trim());
+        }
+        if super::text::needs_cleaning(&text) || self.seq.is_some() {
+            return None;
+        }
+        let body = Body {
+            text,
+            attachment: Some(Attachment::Media(Box::new(self))),
+            ..Body::default()
+        };
+        body.fits_chat().then_some(body)
+    }
+}

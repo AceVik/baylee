@@ -33,7 +33,7 @@ struct Flight {
 }
 #[allow(clippy::struct_excessive_bools)]
 pub(super) struct Bridge {
-    handle: Handle,
+    pub(super) handle: Handle,
     pub(super) session: Session,
     /// A tag change requires a fresh archive scope, never an in-place key swap.
     refreshed_profile: Option<String>,
@@ -302,7 +302,6 @@ pub(super) fn refreshed_profile(
     .then_some(profile)
 }
 
-#[cfg(any(test, not(any(target_os = "android", target_os = "ios"))))]
 impl SocialHost {
     /// The welcome and a gateway snapshot can both precede the first list
     /// of Central blocks. A locked session also stops showing live chat.

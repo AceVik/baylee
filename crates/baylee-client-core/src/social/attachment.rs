@@ -1,8 +1,9 @@
 //! Optional metadata in the existing authenticated message body. Older
-//! clients still get ordinary text. No quoted text, sender, key material,
-//! account credentials or file paths cross this boundary. A table's invitation
-//! alone names a gateway, and may carry that table's password
-//! ([`super::invitation`]).
+//! clients still get ordinary text. No quoted text, sender, account key material,
+//! account credentials or file paths cross this boundary. A table's
+//! [invitation](super::invitation) alone names a gateway and may carry that
+//! table's password. Private files carry their own single-file key and access
+//! secret inside the sealed message.
 
 use super::{ChatLine, ConvId, LineState, Social, sealing};
 use serde::{Deserialize, Serialize};
@@ -118,6 +119,8 @@ pub enum Attachment {
         /// A local catalogue entry. An unknown number leaves the bracketed word.
         id: u32,
     },
+    /// A sealed file carried by Central's private chat.
+    Media(Box<super::media::Media>),
 }
 
 impl Attachment {
@@ -129,7 +132,8 @@ impl Attachment {
             | Self::Replay { .. }
             | Self::Table(_)
             | Self::Card { .. }
-            | Self::Sticker { .. } => {
+            | Self::Sticker { .. }
+            | Self::Media(_) => {
                 return None;
             }
             Self::Reply { id } | Self::Reaction { id, .. } => id,
@@ -183,6 +187,7 @@ impl Attachment {
             } => sealing::uuid_ms(id).is_some() && super::compose::faces::valid(*sign, *tone),
             Self::Reply { id } | Self::Reaction { id, .. } => sealing::uuid_ms(id).is_some(),
             Self::Table(to) => to.valid(),
+            Self::Media(file) => file.valid(),
             Self::Sticker { id } => (1..=0x00ff_ffff).contains(id),
             Self::Card { card, print } => {
                 baylee_cards::by_index(baylee_core::ids::CardIndex::new(*card)).is_some()

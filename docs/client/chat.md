@@ -71,6 +71,8 @@ recipient even if the contact disappears.
 
 Use the [link panel](chat-links.md) to add a card, deck, replay, player
 or invitation to a conversation.
+In a private conversation, see [pictures and voice messages](chat-media.md) for
+sending, opening, saving and reporting a file.
 
 - **One window, two frames.** At a table the log's panel is the chat window
   while a social session exists (`sync_log` leaves the panel to

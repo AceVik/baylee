@@ -30,6 +30,8 @@ pub enum Sheet {
     Safety(String),
     /// Settings → Chat & privacy.
     Privacy,
+    /// A private file, before sending or after opening.
+    Media,
     /// What each step of a private message came to.
     Check,
     /// A step a contact's or a group's menu takes that cannot simply be
@@ -133,6 +135,8 @@ pub(crate) enum SheetPress {
     History,
     Timestamps,
     Smileys,
+    Pictures,
+    VoiceVolume,
     RemoveDevice(String),
     Forget,
     Unblock(String),
@@ -197,6 +201,10 @@ fn presses(
         }
         match press {
             SheetPress::Close => {
+                if ui.sheet == Some(Sheet::Media) {
+                    host.files.stop();
+                    ui.typing = false;
+                }
                 if matches!(ui.sheet, Some(Sheet::Encryption(None))) {
                     host.act(Intent::NoticeSeen);
                     if let Some(chat) = host.machine().map(|m| m.prefs().clone()) {
@@ -248,6 +256,26 @@ fn presses(
                 chat.smileys = !chat.smileys;
                 super::window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
             }
+            SheetPress::VoiceVolume => {
+                chat.voice_volume = if chat.voice_volume >= 100 {
+                    0
+                } else {
+                    (chat.voice_volume + 25).min(100)
+                };
+                super::window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
+            }
+            SheetPress::Pictures => {
+                use baylee_client_core::social::media::Policy;
+                chat.pictures.policy = match chat.pictures.policy {
+                    Policy::Ask => Policy::Automatic,
+                    Policy::Automatic => Policy::Never,
+                    Policy::Never => {
+                        chat.pictures.allowed.clear();
+                        Policy::Ask
+                    }
+                };
+                super::window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
+            }
             SheetPress::RemoveDevice(id) => host.act(Intent::RemoveDevice { id }),
             SheetPress::Forget => {
                 if *forget_armed {
@@ -273,11 +301,11 @@ fn presses(
     }
 }
 
-fn button(
+pub(super) fn button(
     commands: &mut Commands,
     fonts: &UiFonts,
     label: &str,
-    press: SheetPress,
+    press: impl Component,
     lit: bool,
 ) -> Entity {
     toned(commands, fonts, label, press, lit.then_some(tokens::ACCENT))
@@ -289,7 +317,7 @@ fn toned(
     commands: &mut Commands,
     fonts: &UiFonts,
     label: &str,
-    press: SheetPress,
+    press: impl Component,
     tone: Option<Color>,
 ) -> Entity {
     let rest_bg = tone.map_or(tokens::CONTROL, |tone| tone.with_alpha(0.25));
@@ -329,7 +357,7 @@ fn toned(
         .id()
 }
 
-fn words(
+pub(super) fn words(
     commands: &mut Commands,
     fonts: &UiFonts,
     text: String,
@@ -346,7 +374,7 @@ fn words(
         .id()
 }
 
-fn line(commands: &mut Commands) -> Entity {
+pub(super) fn line(commands: &mut Commands) -> Entity {
     commands
         .spawn((
             Node {
@@ -545,7 +573,9 @@ fn sync(
     let key = (
         machine.revision(),
         format!(
-            "{sheet:?}-{}",
+            "{sheet:?}-{}-{}-{}",
+            host.files.revision,
+            ui.media_ready,
             backup.map_or("", |status| status.phrase().text(Lang::En))
         ),
         ui.forget_armed,
@@ -636,6 +666,7 @@ fn sync(
             ChatPhrase::EncryptionTitle.text(lang).to_owned(),
         ),
         Sheet::Privacy => (glyph::LOCK, ChatPhrase::PrivacyTitle.text(lang).to_owned()),
+        Sheet::Media => (glyph::LOCK, host.files.title(lang)),
         Sheet::Check => (glyph::CHECK, ChatPhrase::CheckChat.text(lang).to_owned()),
         Sheet::Confirm(ask) => {
             let (title, _, mark, _) = ask.words();
@@ -696,8 +727,24 @@ fn sync(
         ))
         .id();
     commands.entity(head).add_children(&[name, close]);
+    if matches!(sheet, Sheet::Media) && host.files.recording() {
+        let dot = commands
+            .spawn((
+                Node {
+                    width: zpx(10.),
+                    height: zpx(10.),
+                    align_self: AlignSelf::Center,
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(1., 0.15, 0.12)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(head).insert_children(0, &[dot]);
+    }
     let mut kids = Vec::new();
-    if let Some(backup) = backup.filter(|_| !matches!(sheet, Sheet::Confirm(_))) {
+    if let Some(backup) = backup.filter(|_| !matches!(sheet, Sheet::Confirm(_) | Sheet::Media)) {
         kids.push(words(
             &mut commands,
             &fonts,
@@ -713,6 +760,9 @@ fn sync(
         KeyHome::Memory | KeyHome::Unknown => ChatPhrase::KeysInMemory,
     };
     match sheet {
+        Sheet::Media => host
+            .files
+            .draw(&mut commands, &fonts, lang, machine, &mut kids),
         Sheet::Confirm(ask) => {
             let (_, body, _, act) = ask.words();
             kids.push(words(
@@ -929,6 +979,32 @@ fn sync(
                 chat.smileys,
                 SheetPress::Smileys,
             ));
+            if ui.media_ready {
+                use baylee_client_core::social::media::Policy;
+                kids.push(button(
+                    &mut commands,
+                    &fonts,
+                    &format!(
+                        "{}  {}%",
+                        ChatPhrase::VoiceVolume.text(lang),
+                        chat.voice_volume
+                    ),
+                    SheetPress::VoiceVolume,
+                    true,
+                ));
+                let word = match chat.pictures.policy {
+                    Policy::Ask => ChatPhrase::MediaAsk,
+                    Policy::Automatic => ChatPhrase::MediaAuto,
+                    Policy::Never => ChatPhrase::MediaNever,
+                };
+                kids.push(button(
+                    &mut commands,
+                    &fonts,
+                    word.text(lang),
+                    SheetPress::Pictures,
+                    true,
+                ));
+            }
             kids.push(words(
                 &mut commands,
                 &fonts,

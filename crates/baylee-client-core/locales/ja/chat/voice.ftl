@@ -1,0 +1,11 @@
+VoiceMessage = ボイスメッセージ
+VoiceRecord = 長押しかタップで録音を開始。指をずらすと取り消します。
+VoicePlay = 再生
+VoiceStop = 停止
+VoiceSeek = 再生位置を変更
+VoiceVolume = ボイスメッセージの音量
+VoiceRefused = 端末のプライバシー設定で Baylee にマイクの使用を許可し、マイクの接続を確認してください。
+VoiceWithout = 復号した録音を送りますか？ いいえ
+VoiceWith = 復号した録音を送りますか？ はい
+VoicePermission = プライベートチャットでボイスメッセージを録音するときに Baylee がマイクを使用します。
+VoiceEvidenceFailed = 報告を送信しました。録音は送信できませんでした。

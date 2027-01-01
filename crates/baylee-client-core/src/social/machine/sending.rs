@@ -13,6 +13,26 @@ enum Hindrance {
 }
 
 impl Social {
+    /// Personal destinations where the client may offer a file after a successful list.
+    pub fn media_allowed(&self, conv: &ConvId) -> bool {
+        if !self.account_transport || self.me.guest || self.removed {
+            return false;
+        }
+        match conv {
+            Conv::Dm { a, b } if a == &self.me.tag || b == &self.me.tag => {
+                let other = if a == &self.me.tag { b } else { a };
+                self.contacts.is_friend(other) && !self.contacts.is_blocked(other)
+            }
+            Conv::Group { id } => self.contacts.group(id).is_some_and(|g| {
+                g.members.iter().any(|m| m.person.tag == self.me.tag)
+                    && g.members
+                        .iter()
+                        .all(|m| !self.contacts.is_blocked(&m.person.tag))
+            }),
+            _ => false,
+        }
+    }
+
     // ---- sending ----
 
     /// Whether this message can still be sent or retried. Transports may discard
@@ -151,7 +171,9 @@ impl Social {
                 continue;
             }
             let conv = self.outbox[i].key.conv.clone();
-            let gone = if conv == Conv::Global {
+            let gone = if self.outbox[i].body.media().is_some() && !self.media_allowed(&conv) {
+                Some(ChatPhrase::SendNotAllowed)
+            } else if conv == Conv::Global {
                 self.pump_global(i, out)
             } else {
                 match self.readers(&conv, now_ms, out) {

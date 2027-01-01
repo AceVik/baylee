@@ -97,6 +97,14 @@ pub struct BodyMention {
 }
 
 impl Body {
+    /// File credentials are only meaningful inside a personal delivery.
+    pub fn media(&self) -> Option<&super::media::Media> {
+        match &self.attachment {
+            Some(super::Attachment::Media(file)) => Some(file),
+            _ => None,
+        }
+    }
+
     /// The message must stay inside the sealed channel, including on retry.
     pub fn holds_replay_link(&self) -> bool {
         matches!(
@@ -174,7 +182,7 @@ impl Body {
         // Such a line keeps no evidence for a report, so it says nothing of its own.
         let attachment = self.attachment.filter(|attachment| match attachment {
             super::Attachment::Table(to) => to.valid() && to.words() == text,
-            super::Attachment::Card { .. } => attachment.valid(),
+            super::Attachment::Card { .. } | super::Attachment::Media(_) => attachment.valid(),
             super::Attachment::Sticker { .. } => {
                 attachment.valid()
                     && text

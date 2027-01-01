@@ -77,6 +77,10 @@ fn ask(kind: Kind) {
 const fn types(kind: Kind) -> (&'static str, &'static [&'static str]) {
     match kind {
         Kind::Picture => ("image/*", &["image/png", "image/jpeg", "image/webp"]),
+        Kind::Chat => (
+            "image/*",
+            &["image/png", "image/jpeg", "image/webp", "image/gif"],
+        ),
         Kind::Deck => ("*/*", &[]),
     }
 }

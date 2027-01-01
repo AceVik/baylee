@@ -1940,6 +1940,7 @@ name = "baylee-client"
 version = "0.6.0-beta.o1"
 dependencies = [
  "accesskit",
+ "arboard",
  "baylee-account",
  "baylee-account-page",
  "baylee-advent",
@@ -1981,6 +1982,7 @@ dependencies = [
  "bevy",
  "blocking",
  "central-crypto",
+ "clipboard-win",
  "ehttp",
  "ewebsock",
  "flate2",
@@ -1998,6 +2000,7 @@ dependencies = [
  "prost",
  "qrcodegen",
  "rfd",
+ "rodio",
  "rustls",
  "send_wrapper",
  "serde",
@@ -2022,6 +2025,8 @@ dependencies = [
  "windows-sys 0.101.0",
  "winit",
  "winresource",
+ "wl-clipboard-rs",
+ "x11rb",
  "zeroize",
 ]
 

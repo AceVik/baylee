@@ -4,6 +4,8 @@ use std::time::{Duration, SystemTime};
 use ureq::{config::ConfigBuilder, typestate::AgentScope};
 
 #[cfg(feature = "client")]
+pub mod chat_media;
+#[cfg(feature = "client")]
 pub mod quick;
 
 /// The time of day.

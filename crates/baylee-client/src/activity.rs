@@ -16,6 +16,7 @@
 // PLATFORM(android): Java calls these.
 
 use baylee_client_core::deeplink;
+mod microphone;
 use jni::{
     Env, EnvUnowned,
     errors::{LogErrorAndDefault, Result},
@@ -23,6 +24,7 @@ use jni::{
     objects::{JObject, JString, JValue},
     sys::jint,
 };
+pub(crate) use microphone::microphone;
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,

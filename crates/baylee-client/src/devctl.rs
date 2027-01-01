@@ -564,6 +564,7 @@ fn seed_the_scenario(
             let lang = lobby.as_deref().map_or_default(|state| state.lobby.lang());
             crate::lobby::manage::seed::administer(&job.body, manage.as_deref_mut(), lang);
             crate::social::attach::scene::stage(&job.body, &mut commands);
+            crate::social::media::scene::stage(&job.body, &mut commands);
             seed::answer(
                 &job.body,
                 host.as_deref_mut(),

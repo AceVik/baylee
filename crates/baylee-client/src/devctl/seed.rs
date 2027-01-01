@@ -61,6 +61,7 @@ struct Seed {
     chat_preview: bool,
     /// Open a composer panel in the memory-only preview.
     chat_links: Option<String>,
+    chat_media: Option<String>,
     #[serde(rename = "state")]
     link_state: Option<String>,
     /// A multilingual conversation and its participants, for the offline chat plates.
@@ -467,7 +468,7 @@ pub(super) fn answer(
     let Ok(mut seed) = serde_json::from_str::<Seed>(body) else {
         return "{\"error\":\"not a seed\"}".to_string();
     };
-    seed.chat_preview |= seed.chat_links.is_some();
+    seed.chat_preview |= seed.chat_links.is_some() || seed.chat_media.is_some();
     let offline = lobby.as_deref().is_some_and(|state| state.lobby.offline());
     if let Some(kind) = seed.deck_board.as_deref() {
         return deck_board::answer(lobby, kind);

@@ -36,6 +36,8 @@ const NOBODY: f64 = 0.4;
 pub(crate) enum Kind {
     /// The player's profile picture.
     Picture,
+    /// A private message. Only freshly encoded pixels leave the picker.
+    Chat,
     /// A deck list to import.
     Deck,
 }
@@ -45,6 +47,7 @@ impl Kind {
     const fn endings(self) -> &'static [&'static str] {
         match self {
             Self::Picture => &["png", "jpg", "jpeg", "webp"],
+            Self::Chat => &["png", "jpg", "jpeg", "webp", "gif"],
             Self::Deck => &["txt", "dek", "dec", "csv", "json"],
         }
     }
@@ -53,6 +56,7 @@ impl Kind {
     pub(crate) const fn most(self) -> u64 {
         match self {
             Self::Picture => baylee_client_core::picture::MAX_FILE,
+            Self::Chat => 40_000_000,
             Self::Deck => baylee_client_core::deckbuilder::transfer::MAX_FILE,
         }
     }
@@ -143,11 +147,24 @@ impl Desk {
 /// Whether a file dropped on the window reaches the client: a desktop
 /// window's, never a browser's canvas or a phone.
 pub(crate) const fn takes_drops() -> bool {
-    cfg!(not(any(
-        target_arch = "wasm32",
-        target_os = "android",
-        target_os = "ios"
-    )))
+    clipboard::DESKTOP
+}
+
+// PLATFORM(browser, mobile): only desktop windows receive files and clipboard images.
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+pub(crate) mod clipboard;
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+pub(crate) mod clipboard {
+    pub(super) const DESKTOP: bool = false;
+    // PLATFORM(browser): no native worker in a page.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) fn paste() -> super::Answer {
+        super::Answer::Nothing
+    }
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) fn copy(_: &image::RgbaImage) -> bool {
+        false
+    }
 }
 
 /// Reads a file, never past `most` bytes: one that was chosen, and one that

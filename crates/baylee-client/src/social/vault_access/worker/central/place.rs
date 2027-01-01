@@ -18,6 +18,7 @@ use std::{
 };
 
 mod repairs;
+pub(super) const WAIT_ON_EXIT: bool = true;
 pub(super) use repairs::Repairs;
 
 /// The account's place on this computer, held for as long as this lives.

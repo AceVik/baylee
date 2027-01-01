@@ -26,6 +26,7 @@ pub mod history;
 pub mod invitation;
 pub mod invites;
 pub mod keys;
+pub mod media;
 pub mod notify;
 pub mod sealing;
 pub mod select;
@@ -99,6 +100,10 @@ pub struct ChatPrefs {
     pub timestamps: bool,
     /// Replace a typed smiley at the end of a word.
     pub smileys: bool,
+    /// When chat opens pictures and whose pictures the player has accepted.
+    pub pictures: media::Pictures,
+    /// Voice message volume, in percent.
+    pub voice_volume: u8,
     /// How loud each kind of notice is. Read from the older per-kind sound
     /// switches (`sounds`) where a blob has only those.
     pub notices: crate::notices::Levels,
@@ -118,6 +123,8 @@ impl Default for ChatPrefs {
             history_days: 30,
             timestamps: true,
             smileys: true,
+            pictures: media::Pictures::default(),
+            voice_volume: 75,
             notices: crate::notices::Levels::default(),
             toast_text: true,
             notice_seen: false,

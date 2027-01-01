@@ -13,6 +13,9 @@ use std::{collections::BTreeMap, sync::atomic::AtomicBool};
 /// about the player and opens nothing.
 const INSTALLATION: &str = "chat-installation";
 
+/// The page cannot wait for an outstanding snapshot on exit.
+pub(super) const WAIT_ON_EXIT: bool = false;
+
 /// Where an archive would lie.
 #[derive(Clone, Copy)]
 pub(super) struct Folder;

@@ -1,0 +1,179 @@
+use super::*;
+use crate::social::{
+    Body,
+    media::{Kind, Transfer},
+};
+
+fn example(input: &[u8]) -> (Sealed, Media) {
+    let sealed = Sealed::seal(
+        Description {
+            what: Kind::Picture,
+            width: 4,
+            height: 3,
+            ms: 0,
+            preview: vec![0; 36],
+        },
+        u32::try_from(input.len()).unwrap(),
+        input,
+        &std::array::from_fn(|i| u8::try_from(i).unwrap()),
+    )
+    .unwrap();
+    let media = sealed.stored(receipt()).unwrap();
+    (sealed, media)
+}
+
+fn receipt() -> api::Stored {
+    api::Stored {
+        id: [1, 2, 3, 4, 5, 6, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, 1],
+        expires: 1,
+    }
+}
+
+#[test]
+fn vector_and_padding_boundaries() {
+    let (sealed, file) = example(b"abc");
+    assert_eq!(sealed.bytes.len(), 65571);
+    assert_eq!(&**file.open(sealed.bytes.as_slice()).unwrap(), b"abc");
+    assert_eq!(
+        sealed.upload.sha256,
+        [
+            63, 141, 17, 98, 243, 237, 149, 27, 101, 178, 201, 204, 164, 80, 255, 143, 212, 157,
+            247, 20, 185, 34, 130, 249, 228, 132, 179, 64, 70, 104, 133, 233
+        ]
+    );
+    for (n, expected) in [
+        (0, None),
+        (1, Some(65571)),
+        (65536, Some(65571)),
+        (65537, Some(131_123)),
+        (MAX_PLAIN, Some(2_032_131)),
+        (MAX_PLAIN + 1, None),
+        (u32::MAX, None),
+    ] {
+        assert_eq!(sealed_len(n), expected);
+    }
+}
+
+#[test]
+fn no_partial_plaintext_for_a_short_long_swapped_or_changed_stream() {
+    let (sealed, mut file) = example(&vec![1; 100_000]);
+    let mut bytes = sealed.bytes;
+    assert!(file.open(&bytes[..bytes.len() - 1]).is_none());
+    bytes.push(0);
+    assert!(file.open(bytes.as_slice()).is_none());
+    bytes.pop();
+    bytes[100] ^= 1;
+    assert!(file.open(bytes.as_slice()).is_none());
+    bytes[100] ^= 1;
+    bytes[PREFIX..].rotate_left(65552);
+    assert!(file.open(bytes.as_slice()).is_none());
+    bytes[PREFIX..].rotate_right(65552);
+    file.sha256[0] ^= 1;
+    assert!(file.open(bytes.as_slice()).is_none());
+    file.sha256[0] ^= 1;
+    file.len -= 1;
+    assert!(file.open(bytes.as_slice()).is_none());
+}
+
+#[test]
+fn even_an_authenticated_non_final_block_cannot_end_a_stream() {
+    let (_, file) = example(&vec![0; 65536]);
+    let mut bytes = vec![0; PREFIX];
+    let wrong = XChaCha20Poly1305::new((&file.key).into())
+        .encrypt(
+            &nonce(&[0; PREFIX], 0, false),
+            Payload {
+                msg: &vec![0; 65536],
+                aad: &file.aad(),
+            },
+        )
+        .unwrap();
+    bytes.extend(wrong);
+    assert!(file.open(bytes.as_slice()).is_none());
+}
+
+#[test]
+fn fallback_bounds_and_debug() {
+    let (_, file) = example(b"x");
+    let mut body = file.clone().body("Picture", "caption").unwrap();
+    assert_eq!(body.text, "[Picture] caption");
+    assert!(!format!("{body:?}").contains("0, 1, 2"));
+    assert!(!format!("{body:?}").contains("32, 33, 34"));
+    let spare = 4096 - serde_json::to_vec(&body).unwrap().len();
+    body.text.push_str(&"a".repeat(spare));
+    assert!(body.fits_chat());
+    body.text.push('a');
+    assert!(!body.fits_chat());
+    let mut json = serde_json::to_value(file.body("Picture", "").unwrap()).unwrap();
+    assert!(
+        serde_json::from_value::<Body>(json.clone())
+            .unwrap()
+            .media()
+            .is_some()
+    );
+    json["attachment"]["description"]["preview"] = serde_json::json!(vec![1; 65]);
+    let old: Body = serde_json::from_value(json).unwrap();
+    assert!(old.media().is_none());
+    assert_eq!(old.text, "[Picture]");
+}
+
+#[test]
+fn never_overrides_a_contacts_prior_choice() {
+    use crate::social::media::{Pictures, Policy};
+    let mut prefs = Pictures::default();
+    assert!(!prefs.opens("0002", false, false));
+    assert!(prefs.opens("0002", false, true));
+    prefs.allowed.insert("0002".into());
+    assert!(prefs.opens("0002", false, false));
+    assert!(!prefs.opens("0003", false, false));
+    prefs.policy = Policy::Never;
+    assert!(!prefs.opens("0002", false, true));
+    prefs.policy = Policy::Automatic;
+    assert!(prefs.opens("0003", false, false));
+}
+
+#[test]
+fn only_one_live_receipt_releases_a_message() {
+    let (sealed, _) = example(b"x");
+    let mut transfer = Transfer::Cancelled;
+    assert!(transfer.publish(&sealed, receipt()).is_none());
+    transfer = Transfer::Sending(1, 1);
+    assert!(transfer.publish(&sealed, receipt()).is_some());
+    assert!(transfer.publish(&sealed, receipt()).is_none());
+}
+
+#[test]
+fn a_foreign_id_with_our_secret_is_unavailable_and_not_retried() {
+    let (sealed, file) = example(b"local");
+    let mut other = receipt().id;
+    other[15] = 2;
+    let foreign = Sealed::new(file.description.clone(), b"other").unwrap();
+    let lookup = |request: api::Download| {
+        (request.id == other && request.secret.digest() == foreign.upload.access)
+            .then_some(foreign.bytes.as_slice())
+    };
+    assert!(lookup(sealed.candidate(other).unwrap()).is_none());
+    sealed.unavailable(other);
+    assert!(sealed.candidate(other).is_none());
+    assert!(sealed.candidate(receipt().id).is_some());
+    assert!(file.open(foreign.bytes.as_slice()).is_none());
+}
+
+#[test]
+fn only_an_inbox_line_can_be_reported_and_evidence_needs_consent() {
+    let (_, mut file) = example(b"test");
+    assert!(file.report("note".into(), false).is_none());
+    file.seq = Some(4);
+    assert!(file.report("  ".into(), true).is_none());
+    for share in [false, true] {
+        let api::Request::Report { seq, evidence, .. } = file.report("note".into(), share).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(seq, 4);
+        assert_eq!(evidence.is_some(), share);
+        if let Some(copy) = evidence {
+            assert_eq!(copy.sha256, file.sha256);
+        }
+    }
+}

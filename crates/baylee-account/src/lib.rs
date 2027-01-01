@@ -44,9 +44,9 @@ pub use central_api::{
 };
 #[cfg(feature = "client")]
 pub use central_client as sdk;
-// PLATFORM(browser): the page never holds a local seal or a lent master key.
+// PLATFORM(browser): pages have neither native file routes nor a local seal.
 #[cfg(all(feature = "client", not(target_arch = "wasm32")))]
-pub use machine::quick;
+pub use machine::{chat_media, quick};
 #[cfg(feature = "asks")]
 pub use said::{
     AccountSummary, Arrival, ArtPages, CreatedInvite, FriendInvites, GatewayDeckImport,

@@ -151,8 +151,7 @@ impl SyncState {
             return;
         }
         self.queue(true);
-        // PLATFORM(browser): a page waits for nothing; the job goes on by itself.
-        if cfg!(target_arch = "wasm32") {
+        if !super::place::WAIT_ON_EXIT {
             return;
         }
         let until = Instant::now() + Duration::from_secs(30);
