@@ -9,6 +9,7 @@
 //! | The AV1 decoder (rav1d, the owner's choice of 12.11.2026) | [`Player`] over the private `dav1d` module | yes, through rav1d's C interface |
 //! | A decoded picture's planes and their conversion to RGBA | [`Frame`] | no |
 //! | Hardware loop selection and fallback | [`MotionPlayer`] | trusted backgrounds or the isolated cosmetic helper |
+//! | Pictures between players, still and moving, ten bits: written and read with no `unsafe` in the crate or its codecs | [`picture`] | yes, safe Rust only; a desktop client still reads them in a process of their own |
 //! | The browser's own decoder, outside the wasm | `browser::Decoder` over [`Packets`] | only films already approved by their digest |
 //!
 //! A picture from another player reaches this crate only after Central has
@@ -67,6 +68,8 @@ mod motion;
 ))]
 mod nv12;
 mod packets;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod picture;
 #[cfg(not(target_arch = "wasm32"))]
 mod player;
 mod sequence;
