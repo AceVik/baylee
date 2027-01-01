@@ -804,6 +804,16 @@ pub(super) const fn icon(act: &Act) -> Option<char> {
     }
 }
 
+/// What stands for a row's button.
+pub(super) const fn stands(sign: sheet::Sign) -> char {
+    match sign {
+        sheet::Sign::Chosen => glyph::CHECK,
+        sheet::Sign::Choose => glyph::PLUS,
+        sheet::Sign::Unread => '\u{f0e0}',
+        sheet::Sign::Read => '\u{f2b6}',
+    }
+}
+
 /// How heavy a press is drawn.
 pub(super) const fn weight(weight: sheet::Weight) -> Weight {
     match weight {
@@ -837,6 +847,7 @@ pub(super) fn control(
             act,
             weight: heavy,
             off,
+            ..
         } => {
             let press = controls::button_compact_squared(
                 commands,
@@ -981,6 +992,28 @@ pub(super) fn choice_with<B: Bundle>(
         }
         return group;
     }
+    chips_with(commands, kit, Chips::One, options, does)
+}
+
+/// What a row of chips is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Chips {
+    /// One of them is on.
+    One,
+    /// Any number of them may be on.
+    Any,
+    /// What a field can be filled with.
+    Offers,
+}
+
+/// Chips that wrap.
+pub(super) fn chips_with<B: Bundle>(
+    commands: &mut Commands,
+    kit: Kit,
+    chips: Chips,
+    options: &[(String, Act, bool)],
+    does: impl Fn(usize) -> B,
+) -> Entity {
     let row = commands
         .spawn((
             Node {
@@ -996,7 +1029,11 @@ pub(super) fn choice_with<B: Bundle>(
         ))
         .id();
     for (n, (text, _, on)) in options.iter().enumerate() {
-        let chip = controls::chip(commands, kit, text, *on, None, false, does(n));
+        let chip = match chips {
+            Chips::One => controls::chip(commands, kit, text, *on, None, false, does(n)),
+            Chips::Any => controls::tick_chip(commands, kit, text, *on, does(n)),
+            Chips::Offers => controls::offer_chip(commands, kit, text, does(n)),
+        };
         commands.entity(row).add_child(chip);
     }
     row

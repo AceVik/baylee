@@ -1,28 +1,27 @@
 //! The question before something is done: what it does and to whom, what is to
 //! be chosen or written for it, and the two answers.
 
+use super::blocks::Chips;
 use super::draw::{figures, metrics_of};
-use super::{Action, Field, Page, blocks, stops};
-use crate::hud::{UiFonts, glyph, tf};
+use super::writing::{self, Writing};
+use super::{Action, Page, blocks, stops};
+use crate::hud::{UiFonts, tf};
 use crate::lobby::LobbyState;
 use crate::lobby::Press;
 use crate::lobby::header::HeaderPress;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
-use crate::shellkit::focus::{FieldWords, ShellField, Stop};
+use crate::shellkit::focus::{Current, Stop};
 use crate::shellkit::surfaces::{self, SheetHeader, SheetWidth};
 use crate::shellkit::{InputClass, ShellMetrics, px_fixed, tokens};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::manage::desk::Act;
-use baylee_client_core::manage::desk::orders::{Asked, Intent, Pick, Said};
+use baylee_client_core::manage::desk::orders::{Asked, Asks, Intent, Line, Pick, Said};
 use baylee_client_core::manage::desk::own::Own;
 use baylee_client_core::manage::desk::sheet;
 use baylee_client_core::manage::desk::wanted::Trouble;
 use baylee_client_core::manage::ordered::announced;
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
-
-/// More letters than this are written over several lines.
-const ONE_LINE: usize = 80;
 
 /// The question's root.
 #[derive(Component)]
@@ -32,22 +31,28 @@ pub(super) struct Root;
 #[derive(Component)]
 pub(super) struct Answers;
 
-/// How much of the room for the text is taken.
+/// How much of the room of a line is taken.
 #[derive(Component)]
-pub(super) struct Taken;
+pub(super) struct Taken {
+    line: usize,
+    most: usize,
+}
 
 /// What the question was drawn from.
 #[derive(Default)]
 pub(super) struct Drawn {
-    asked: Option<(Intent, Said, Lang, ShellMetrics)>,
-    answers: Option<(bool, Option<Trouble>, bool)>,
-    taken: usize,
+    /// Without its lines: each of them is drawn anew by itself.
+    of: Option<(Intent, Said, Lang, ShellMetrics)>,
+    lines: Vec<Line>,
+    places: Vec<Entity>,
+    answers: Option<(bool, Option<Trouble>, Option<String>)>,
 }
 
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn draw(
     mut commands: Commands,
     page: Res<Page>,
+    mut writing: ResMut<Writing>,
     state: Res<LobbyState>,
     settings: Option<Res<crate::settings::ClientSettings>>,
     fonts: Res<UiFonts>,
@@ -57,11 +62,11 @@ pub(super) fn draw(
     mut drawn: Local<Drawn>,
     roots: Query<Entity, With<Root>>,
     answers: Query<Entity, With<Answers>>,
-    fields: Query<(&ShellField, &Field)>,
-    mut taken: Query<&mut Text, With<Taken>>,
+    mut taken: Query<(&mut Text, &Taken)>,
 ) {
     let Some(asked) = page.desk.asked().filter(|_| page.is_open()) else {
-        if drawn.asked.is_some() {
+        writing.clear();
+        if drawn.of.is_some() {
             for root in &roots {
                 commands.entity(root).try_despawn();
             }
@@ -81,50 +86,74 @@ pub(super) fn draw(
         m: metrics,
         language: lang,
     };
-    let said = asked.said(lang);
+    let mut said = asked.said(lang);
+    writing.follow(asked, &said);
+    let lines = std::mem::take(&mut said.lines);
     let another = drawn
-        .asked
+        .of
         .as_ref()
         .is_none_or(|(intent, ..)| *intent != asked.intent);
-    let typed = fields
-        .iter()
-        .find(|(_, field)| **field == Field::Reason && !another)
-        .map_or_default(|(field, _)| field.value.clone());
     let key = (asked.intent.clone(), said, lang, metrics);
     let mut at = answers.iter().next();
-    if drawn.asked.as_ref() != Some(&key) {
+    let mut goes_to = None;
+    if drawn.of.as_ref() != Some(&key) || lines.len() != drawn.lines.len() {
         for root in &roots {
             commands.entity(root).try_despawn();
         }
-        let (field, slot) = ask(&mut commands, kit, asked, &key.1, &typed);
-        if another && let (Some(focus), Some(field)) = (focus.as_deref_mut(), field) {
-            focus.set(field, FocusCause::Navigated);
+        let made = ask(&mut commands, kit, asked, &writing, (&key.1, &lines));
+        if another {
+            goes_to = made.first;
         }
         *drawn = Drawn {
-            asked: Some(key),
+            of: Some(key),
+            lines,
+            places: made.places,
             answers: None,
-            taken: used(asked, &typed),
         };
-        at = Some(slot);
-    }
-    let count = used(asked, &typed);
-    if drawn.taken != count {
-        for mut text in &mut taken {
-            text.0 = counted(count, room(asked));
+        at = Some(made.answers);
+    } else {
+        for (n, line) in lines.into_iter().enumerate() {
+            if drawn.lines[n] == line {
+                continue;
+            }
+            commands.entity(drawn.places[n]).despawn_children();
+            let field = fill(
+                &mut commands,
+                kit,
+                (drawn.places[n], n, drawn.lines.len()),
+                &line,
+                &writing,
+            );
+            // One is led to what is wrong.
+            if line.wrong && !drawn.lines[n].wrong {
+                goes_to = field;
+            }
+            drawn.lines[n] = line;
         }
-        drawn.taken = count;
     }
-    let ready = match &asked.intent {
-        Intent::Own(_) => asked.deed(&typed, page.clock().now).is_some(),
-        _ => asked.most() == 0 || !typed.trim().is_empty(),
-    };
-    let answers = (asked.sent, asked.trouble, ready);
+    if let (Some(focus), Some(field)) = (focus.as_deref_mut(), goes_to) {
+        focus.set(field, FocusCause::Navigated);
+    }
+    for (mut text, Taken { line, most }) in &mut taken {
+        let count = counted(used(asked, writing.text(*line)), *most);
+        if text.0 != count {
+            text.0 = count;
+        }
+    }
+    let ready = asked.ready(writing.reason(asked), page.clock().now);
+    let wants = (!ready).then(|| match asked.missing() {
+        Some(line) => drawn.lines[line].label.clone(),
+        None => (drawn.of.as_ref())
+            .and_then(|(_, said, ..)| Some(said.typed.as_ref()?.label.clone()))
+            .unwrap_or_default(),
+    });
+    let answers = (asked.sent, asked.trouble, wants);
     if drawn.answers.as_ref() != Some(&answers)
         && let Some(at) = at
-        && let Some((_, said, ..)) = &drawn.asked
+        && let Some((_, said, ..)) = &drawn.of
     {
         commands.entity(at).despawn_children();
-        answer(&mut commands, at, kit, asked, said, ready);
+        answer(&mut commands, at, kit, asked, said, answers.2.as_deref());
         drawn.answers = Some(answers);
     }
 }
@@ -150,13 +179,22 @@ fn counted(count: usize, most: usize) -> String {
     format!("{count} / {most}")
 }
 
+/// What was drawn of a question.
+struct Made {
+    answers: Entity,
+    /// Where each line stands.
+    places: Vec<Entity>,
+    /// The first field.
+    first: Option<Entity>,
+}
+
 fn ask(
     commands: &mut Commands,
     kit: Kit,
     asked: &Asked,
-    said: &Said,
-    typed: &str,
-) -> (Option<Entity>, Entity) {
+    writing: &Writing,
+    (said, lines): (&Said, &[Line]),
+) -> Made {
     let mut body: Vec<Entity> = said
         .body
         .iter()
@@ -166,46 +204,27 @@ fn ask(
         let drawn = one_of(commands, kit, n, pick);
         body.push(drawn);
     }
-    let mut field = None;
+    let mut first = None;
     if let Some(wanted) = &said.typed {
-        let head = commands
-            .spawn((
-                Node {
-                    width: percent(100),
-                    justify_content: JustifyContent::SpaceBetween,
-                    column_gap: kit.m.px(10.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|head| {
-                head.spawn((
-                    Text::new(&wanted.label),
-                    tf(kit.fonts, kit.m.small),
-                    TextColor(kit.look().muted),
-                    // One line, as the sheet's body would otherwise be
-                    // measured with it at its narrowest, and scroll.
-                    TextLayout::no_wrap(),
-                    Pickable::IGNORE,
-                ));
-                head.spawn((
-                    Taken,
-                    Text::new(counted(used(asked, typed), room(asked))),
-                    figures(tf(kit.fonts, kit.m.small)),
-                    TextColor(kit.look().muted),
-                    TextLayout::no_wrap(),
-                    Pickable::IGNORE,
-                ));
-            })
-            .id();
-        let drawn = reason(commands, kit, typed, asked.hidden());
-        if wanted.most > ONE_LINE {
-            over_lines(commands, kit, drawn);
-        }
-        body.push(head);
-        body.push(drawn);
-        field = Some(drawn);
+        let place = column(commands, kit, true);
+        let count = (room(asked), used(asked, writing.text(0)));
+        let head = label(commands, kit, (&wanted.label, false), 0, Some(count));
+        // A text longer than this is written over several lines.
+        let long = wanted.most > 80;
+        let size = (wanted.most, long, false);
+        let field = writing::field(commands, kit, 0, writing.text(0), size);
+        commands.entity(place).add_children(&[head, field]);
+        body.push(place);
+        first = Some(field);
     }
+    let mut places = Vec::new();
+    for (n, line) in lines.iter().enumerate() {
+        let place = column(commands, kit, !short(line));
+        let field = fill(commands, kit, (place, n, lines.len()), line, writing);
+        first = first.or(field);
+        places.push(place);
+    }
+    body.extend(rows(commands, kit, lines, &places));
     let slot = commands
         .spawn((
             Answers,
@@ -221,74 +240,225 @@ fn ask(
             Pickable::IGNORE,
         ))
         .id();
-    let header = SheetHeader::new(&said.title).close((Action::Do(Act::Cancel), ()));
-    let width = if asked.long() || said.picks.len() > 1 {
-        SheetWidth::Medium
-    } else {
-        SheetWidth::Small
-    };
+    let mut header = SheetHeader::new(&said.title).close((Action::Do(Act::Cancel), ()));
+    if let Some(about) = &said.about {
+        header = header.subtitle(about);
+    }
     let surface = surfaces::sheet_box_headed(
         commands,
         kit,
-        width,
+        if wide(asked, said, lines.len()) {
+            SheetWidth::Medium
+        } else {
+            SheetWidth::Small
+        },
         header,
         &body,
         &[slot],
         Action::Nothing,
     );
-    let root = surfaces::scrim(
-        commands,
-        kit,
-        tokens::z::SHEET + 2,
-        Action::Do(Act::Cancel),
-        surface,
-    );
+    // A press beside a form does not throw away what is written in it.
+    let beside = if lines.is_empty() {
+        Action::Do(Act::Cancel)
+    } else {
+        Action::Nothing
+    };
+    let root = surfaces::scrim(commands, kit, tokens::z::SHEET + 2, beside, surface);
     commands.entity(root).insert(Root);
-    (field, slot)
-}
-
-fn reason(commands: &mut Commands, kit: Kit, typed: &str, hidden: bool) -> Entity {
-    let field = controls::field(
-        commands,
-        kit,
-        glyph::QUOTE,
-        if hidden { "" } else { typed },
-        "",
-        (
-            Field::Reason,
-            ShellField::new(typed, ""),
-            Stop::new(stops::QUESTION.name, "text"),
-        ),
-    );
-    if hidden {
-        commands
-            .entity(field)
-            .insert(crate::shellkit::focus::Concealed);
+    Made {
+        answers: slot,
+        places,
+        first,
     }
-    field
 }
 
-/// Lets a field have as many lines as its text needs.
-fn over_lines(commands: &mut Commands, kit: Kit, field: Entity) {
-    let height = kit.m.scaled(84.0);
-    commands.queue(move |world: &mut World| {
-        if let Some(mut node) = world.get_mut::<Node>(field) {
-            node.min_height = px_fixed(height);
-            node.align_items = AlignItems::FlexStart;
-            node.padding.top = px_fixed(9.0);
-            node.padding.bottom = px_fixed(9.0);
+fn wide(asked: &Asked, said: &Said, lines: usize) -> bool {
+    asked.long() || said.picks.len() > 1 || lines > 2
+}
+
+/// Whether two such lines fit beside each other.
+fn short(line: &Line) -> bool {
+    matches!(line.asks, Asks::Written { short: true, .. })
+}
+
+/// The place of one line, in the whole width or beside another.
+fn column(commands: &mut Commands, kit: Kit, whole: bool) -> Entity {
+    let mut node = Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: kit.m.px(4.0),
+        min_width: px_fixed(0.0),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    if whole {
+        node.width = percent(100);
+    } else {
+        node.flex_grow = 1.0;
+        node.flex_shrink = 1.0;
+        node.flex_basis = px_fixed(0.0);
+    }
+    commands.spawn((node, Pickable::IGNORE)).id()
+}
+
+/// The lines under each other, short ones in pairs. A short one without a
+/// second keeps its half.
+fn rows(commands: &mut Commands, kit: Kit, lines: &[Line], places: &[Entity]) -> Vec<Entity> {
+    let mut rows = Vec::new();
+    let mut at = 0;
+    while at < lines.len() {
+        if !short(&lines[at]) {
+            rows.push(places[at]);
+            at += 1;
+            continue;
         }
-        let parts: Vec<Entity> = world
-            .get::<Children>(field)
-            .map_or_default(|children| children.iter().collect());
-        for part in parts {
-            if world.get::<FieldWords>(part).is_some()
-                && let Some(mut layout) = world.get_mut::<TextLayout>(part)
-            {
-                layout.linebreak = LineBreak::WordOrCharacter;
+        let second = lines.get(at + 1).is_some_and(short);
+        let beside = if second {
+            places[at + 1]
+        } else {
+            column(commands, kit, false)
+        };
+        let row = commands
+            .spawn((
+                Node {
+                    width: percent(100),
+                    column_gap: kit.m.px(14.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .add_children(&[places[at], beside])
+            .id();
+        rows.push(row);
+        at += 1 + usize::from(second);
+    }
+    rows
+}
+
+/// What a line is, and how much of its room is taken.
+fn label(
+    commands: &mut Commands,
+    kit: Kit,
+    (name, wrong): (&str, bool),
+    line: usize,
+    count: Option<(usize, usize)>,
+) -> Entity {
+    let ink = if wrong {
+        tokens::DANGER
+    } else {
+        kit.look().muted
+    };
+    let name = controls::label(commands, kit, name, kit.m.small, ink);
+    let head = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: kit.m.px(10.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(name)
+        .id();
+    if let Some((most, used)) = count {
+        let count = commands
+            .spawn((
+                Taken { line, most },
+                Text::new(counted(used, most)),
+                figures(tf(kit.fonts, kit.m.small)),
+                TextColor(kit.look().muted),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(head).add_child(count);
+    }
+    head
+}
+
+/// Draws the line `n` of `of` into its place, and gives back its field.
+fn fill(
+    commands: &mut Commands,
+    kit: Kit,
+    (place, n, of): (Entity, usize, usize),
+    line: &Line,
+    writing: &Writing,
+) -> Option<Entity> {
+    let text = writing.text(n);
+    let count = match line.asks {
+        Asks::Written {
+            most, long: true, ..
+        } => Some((most, text.chars().count())),
+        _ => None,
+    };
+    let mut parts = vec![label(commands, kit, (&line.label, line.wrong), n, count)];
+    let mut field = None;
+    let act = |option| Action::Do(Act::Choose { pick: n, option });
+    let stop = |id, option: usize| {
+        Stop::nth(
+            stops::QUESTION.name,
+            id,
+            u16::try_from(option).unwrap_or(u16::MAX),
+        )
+    };
+    match &line.asks {
+        Asks::Written {
+            most,
+            long,
+            secret,
+            offers,
+            ..
+        } => {
+            let drawn = writing::field(commands, kit, n, text, (*most, *long, *secret));
+            parts.push(drawn);
+            field = Some(drawn);
+            if !offers.is_empty() {
+                let offers: Vec<(String, Act, bool)> = offers
+                    .iter()
+                    .enumerate()
+                    .map(|(option, name)| (name.clone(), Act::Choose { pick: n, option }, false))
+                    .collect();
+                parts.push(blocks::chips_with(
+                    commands,
+                    kit,
+                    Chips::Offers,
+                    &offers,
+                    |option| (act(option), stop(stops::offer(n), option)),
+                ));
             }
         }
-    });
+        Asks::Chosen { options, many } => {
+            let options: Vec<(String, Act, bool)> = options
+                .iter()
+                .enumerate()
+                .map(|(option, (name, on))| (name.clone(), Act::Choose { pick: n, option }, *on))
+                .collect();
+            let first = options.iter().position(|(.., on)| *on).unwrap_or(0);
+            let does = |option: usize| {
+                (
+                    act(option),
+                    stop(stops::line(n), option),
+                    Current(option == first),
+                )
+            };
+            parts.push(if *many {
+                blocks::chips_with(commands, kit, Chips::Any, &options, does)
+            } else {
+                let room = kit.m.scaled(if of > 2 { 620.0 } else { 470.0 });
+                blocks::choice_with(commands, kit, room, &options, does)
+            });
+        }
+    }
+    if let Some(hint) = &line.hint {
+        let hint = surfaces::prose(commands, kit, hint, true);
+        if line.wrong {
+            commands.entity(hint).insert(TextColor(tokens::DANGER));
+        }
+        parts.push(hint);
+    }
+    commands.entity(place).add_children(&parts);
+    field
 }
 
 /// One of the things to be chosen, under its name.
@@ -311,7 +481,7 @@ fn one_of(commands: &mut Commands, kit: Kit, n: usize, pick: &Pick) -> Entity {
                 stops::pick(n),
                 u16::try_from(option).unwrap_or(0),
             ),
-            crate::shellkit::focus::Current(options[option].2),
+            Current(options[option].2),
         )
     };
     let choice = blocks::choice_with(commands, kit, room, &options, does);
@@ -331,7 +501,14 @@ fn one_of(commands: &mut Commands, kit: Kit, n: usize, pick: &Pick) -> Entity {
         .id()
 }
 
-fn answer(commands: &mut Commands, at: Entity, kit: Kit, asked: &Asked, said: &Said, ready: bool) {
+fn answer(
+    commands: &mut Commands,
+    at: Entity,
+    kit: Kit,
+    asked: &Asked,
+    said: &Said,
+    wants: Option<&str>,
+) {
     let lang = kit.lang();
     let trouble = asked
         .trouble
@@ -382,10 +559,8 @@ fn answer(commands: &mut Commands, at: Entity, kit: Kit, asked: &Asked, said: &S
     );
     let live = if asked.sent {
         Live::No(&said.go)
-    } else if ready {
-        Live::Yes
     } else {
-        Live::No(said.typed.as_ref().map_or("", |typed| &typed.label))
+        wants.map_or(Live::Yes, Live::No)
     };
     let go = controls::button(
         commands,

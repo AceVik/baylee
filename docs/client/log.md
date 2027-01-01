@@ -231,7 +231,9 @@ The assistant and both searches use `shellkit::entry`, backed by the same
 double-clicking a word and vertical navigation in the composer use Bevy's
 shaped text. Shift extends a selection. Ctrl/Cmd+A, C, X, V and Z select
 all, copy, cut, paste and undo. Shift+Ctrl/Cmd+Z and Ctrl/Cmd+Y redo.
-Only the field owns its bounded edit history. A changed reading perspective
+Only the field owns its bounded edit history. The administration's questions
+have one editor for each line (`lobby/manage/writing.rs`), which an owner of
+several fields reaches by its number (`Source::nth`). A changed reading perspective
 clears the search history, and a new question starts with a fresh editor.
 Moving the caret never remounts rows or resets scrolling. Search edits
 replace just the results. The assistant updates the text and counter in

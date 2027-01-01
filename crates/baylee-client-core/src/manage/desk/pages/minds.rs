@@ -1,12 +1,20 @@
-//! AI accounts, versioned decks, league plans and proposed changes.
+//! AI players: making one, and what its page, the leagues and the assistant's
+//! proposals share.
 use super::{
-    Block, Cell, Control, Cx, Page, Phrase as P, Row, State, Tone, operations::fields, part,
-    records as r,
+    Block, Cell, Cx, Page, Phrase as P, Row, State, Tile, accounts, records as r, words as w,
 };
-use crate::manage::central::{AiPlayer, Id, written};
-use crate::manage::desk::office::{Form, Kind};
-use central_api::admin::{AdminRequest, ai::draft::Draft, client::Ask};
+use crate::manage::central::Id;
+use crate::manage::desk::code::Language;
+use crate::manage::desk::form::{Form, Kind, Offer};
+use central_api::admin::client::Ask;
+use central_api::ranked::ai::list;
 use serde_json::{Value, json};
+
+mod drafts;
+mod league;
+mod player;
+
+pub(super) use player::player;
 
 fn unsupported(cx: &Cx<'_>) -> State {
     State::Refused(cx.text(P::ManageNotThereYet), false)
@@ -18,433 +26,234 @@ fn ai<'a>(cx: &Cx<'a>, request: Value) -> Result<&'a Value, State> {
     Ok(&a["reply"])
 }
 
-fn edit(title: P, target: &str, request: Value) -> Form {
+fn edit(title: P, target: impl Into<String>, request: Value) -> Form {
     let mut body = json!({"change":"ai"});
     body["request"] = request;
     Form::new(title, target, body)
 }
 
-fn inspect(title: P, target: &str, request: Value) -> Form {
+/// Shows something at the foot of the page. Nothing is changed by it.
+fn inspect(title: P, target: impl Into<String>, request: Value) -> Form {
     let mut body = json!({"ask":"ai"});
     body["request"] = request;
     Form::new(title, target, body).filter("ai")
 }
 
-fn inquiry(cx: &Cx<'_>, page: &mut Vec<Block>) {
+/// A deck as it is pasted.
+fn cards(list: &Value) -> String {
+    serde_json::from_value::<Vec<list::DeckCard>>(list.clone())
+        .map_or_default(|cards| list::write(&cards))
+}
+
+/// What the last inspection asked for, and its answer.
+fn inquired<'a>(cx: &Cx<'a>) -> Option<(&'a Value, Result<&'a Value, State>)> {
     let request = &cx.desk.office.inquiry.0["request"];
-    if request.is_null() {
-        return;
-    }
-    page.push(part(
-        ai(cx, request.clone()).map(|a| fields(cx, "ai-preview", P::HousePreview, a)),
-    ));
+    (!request.is_null()).then(|| (request, ai(cx, request.clone())))
 }
 
 pub(super) fn page(cx: &Cx<'_>) -> Page {
     match cx.part() {
-        3 => drafts(cx),
-        4 => league(cx),
+        3 => drafts::page(cx),
+        4 => league::page(cx),
         _ => create(cx),
     }
 }
 
-fn settings(form: Form) -> Form {
-    form.field("/settings/display_name", P::RowDisplayName, Kind::Text, 24)
-        .field("/settings/label", P::ManageAiLabel, Kind::Text, 80)
-        .field(
-            "/settings/max_games",
-            P::ManageRunningGames,
-            Kind::Number,
-            3,
-        )
-        .field("/settings/daily_games", P::ManageAiGames, Kind::Issue, 8)
+/// What can be changed of an AI player at any time.
+fn settings(form: Form, path: &str) -> Form {
+    let at = |field: &str| format!("{path}/{field}");
+    form.field(at("display_name"), P::RowDisplayName, Kind::Text, 16)
+        .hint(P::DeskNameHint)
+        .field(at("label"), P::ManageAiLabel, Kind::Text, 40)
+        .hint(P::DeskLabelHint)
+        .number(at("max_games"), P::DeskAtOnce, 1, 16)
+        .number(at("daily_games"), P::ManageAiGames, 0, 10_000)
+        .hint(P::DeskNoBound)
+        .optional()
+}
+
+/// The decks that are ready, as a new AI player or an old one takes them.
+fn ready(cx: &Cx<'_>, choices: &Value, format: Option<&Value>) -> Vec<Offer> {
+    r::items(&choices["templates"])
+        .iter()
+        .filter(|t| format.is_none_or(|format| t["format"] == *format))
+        .map(|t| {
+            Offer::new(
+                format!("{} · {}", r::value(cx, &t["name"]), w::format(cx, &t["format"])),
+                json!({"format":t["format"],"name":null,"source":{"from":"template","source":t["source"],"key":t["key"]}}),
+            )
+        })
+        .collect()
 }
 
 fn create(cx: &Cx<'_>) -> Page {
     let choices = ai(cx, json!({"action":"choices"}))?;
-    let simple=Form::new(P::CentralCreateAi,"house · model · net",json!({"change":"create_ai_player","settings":{"kind":null,"profile":null,"max_games":1,"daily_games":null,"display_name":null,"label":null},"tag":null}))
-        .field("/settings/kind",P::ManageKind,Kind::Text,8).field("/settings/profile",P::ManageAiProfile,Kind::Text,160);
-    let whole = edit(
-        P::ManageAiSettingsPart,
-        &cx.text(P::CentralCreateAi),
-        json!({"action":"create","plan":null}),
-    )
-    .field("/request/plan", P::CentralCreateAi, Kind::Json, 60000);
-    let standing = inspect(
-        P::ManageRatings,
-        "standard · highlander · commander",
-        json!({"action":"standing","format":null,"elo":null}),
-    )
-    .field("/request/format", P::CheckFormat, Kind::Text, 16)
-    .field("/request/elo", P::ManageElo, Kind::Number, 5);
-    let rows=r::items(&choices["templates"]).iter().map(|t|{
-        let name=r::value(cx,&t["name"]);
-        let mut row=Row::new(format!("{}-{}-{}",r::value(cx,&t["source"]),r::value(cx,&t["format"]),r::value(cx,&t["key"])),vec![Cell::text(&name),Cell::text(r::value(cx,&t["format"])),Cell::text(r::value(cx,&t["source"]))]);
-        row.presses.push(inspect(P::HousePreview,&name,json!({"action":"template","format":t["format"],"source":t["source"],"key":t["key"]})).button(cx));
-        row
-    }).collect();
-    let mut page = vec![
-        Block::Controls(vec![
-            settings(simple).button(cx),
-            whole.button(cx),
-            standing.button(cx),
-        ]),
-        r::data(
-            cx,
-            "minds",
-            P::ManageAiProfile,
-            &[("profile", P::ManageAiProfile), ("seen_at", P::ManageSeen)],
-            &choices["minds"],
-        ),
-        r::list(
-            cx,
-            "templates",
-            P::RankedDecks,
-            &[P::ManageSortName, P::CheckFormat, P::ManageDoor],
-            rows,
-            false,
-        ),
+    let kinds = [
+        ("house", P::ManageAiHouse),
+        ("model", P::ManageAiModel),
+        ("net", P::ManageAiNet),
     ];
-    inquiry(cx, &mut page);
+    let minds = r::items(&choices["minds"])
+        .iter()
+        .filter_map(|mind| mind["profile"].as_str())
+        .map(|profile| Offer::new(profile, profile))
+        .collect();
+    let new = edit(
+        P::CentralCreateAi,
+        "",
+        json!({"action":"create","plan":{
+            "settings":{"kind":null,"profile":null,"max_games":1,"daily_games":null,"display_name":null,"label":null},
+            "tag":null,"ratings":[],"decks":[],"guidance":null,"changes":null}}),
+    )
+    .go(P::CentralCreateAi)
+    .one("/request/plan/settings/kind", P::ManageKind, w::offers(cx, &kinds))
+    .hint(P::DeskKindStays)
+    .field("/request/plan/settings/profile", P::ManageAiProfile, Kind::Text, 64)
+    .hint(P::DeskProfileHint)
+    .offering(minds);
+    let new = settings(new, "/request/plan/settings")
+        .field("/request/plan/tag", P::DeskTag, Kind::Tag, 8)
+        .hint(P::DeskTagHint)
+        .optional();
+    let decks = ready(cx, choices, None);
+    let new = if decks.is_empty() {
+        new
+    } else {
+        new.many("/request/plan/decks", P::DeskReadyDecks, decks)
+            .optional()
+    };
+    let new = new
+        .field("/request/plan/guidance", P::DeskPrompt, Kind::Prose, 4_000)
+        .hint(P::DeskPromptHint)
+        .optional();
+    let standing = inspect(
+        P::DeskEloWhere,
+        "",
+        json!({"action":"standing","format":"standard","elo":1_750}),
+    )
+    .one("/request/format", P::CheckFormat, w::formats(cx))
+    .number("/request/elo", P::ManageElo, 500, 2_700);
+    let mut page = vec![Block::Controls(vec![new.button(cx), standing.button(cx)])];
+    if let Some((request, answer)) = inquired(cx) {
+        page.extend(preview(cx, request, answer));
+    }
+    page.extend([minds_seen(cx, choices), templates(cx, choices)]);
     Ok(page)
 }
 
-pub(super) fn player(cx: &Cx<'_>, p: &AiPlayer, name: &str, page: &mut Vec<Block>) {
-    let account = p.account;
-    let target = format!("{name} · {}", written(account));
-    let remove = Form::new(
-        P::ManageRemove,
-        &target,
-        json!({"change":"remove_ai_player","account":account}),
-    )
-    .require(name);
-    let current = json!({"kind":p.kind,"profile":p.profile,"label":p.label,"display_name":p.display_name,"daily_games":p.daily_games,"max_games":p.max_games});
-    let change = Form::new(
-        P::Edit,
-        &target,
-        json!({"change":"set_ai_player","account":account,"settings":current}),
-    );
-    page.push(Block::Controls(vec![
-        settings(change).button(cx),
-        edit(
-            P::ManageRatings,
-            &target,
-            json!({"action":"set_rating","account":account,"format":null,"elo":null}),
-        )
-        .field("/request/format", P::CheckFormat, Kind::Text, 16)
-        .field("/request/elo", P::ManageElo, Kind::Number, 5)
-        .button(cx),
-        edit(
-            P::BuildRename,
-            &target,
-            json!({"action":"set_name","account":account,"name":null}),
-        )
-        .field("/request/name", P::RowDisplayName, Kind::Text, 24)
-        .button(cx),
-        edit(
-            P::CrashAsk,
-            &target,
-            json!({"action":"ask_names","account":account}),
-        )
-        .button(cx),
-        remove.button(cx),
-    ]));
-    let setups = ai(cx, json!({"action":"setups"}));
-    let history = ai(cx, json!({"action":"history","account":account}));
-    if let Ok(data) = setups {
-        if let Some(setup) = r::items(&data["setups"])
-            .iter()
-            .find(|a| r::id(&a["account"]) == Some(account))
-        {
-            setup_controls(cx, page, account, &target, setup);
-        }
-    } else if let Err(state) = setups {
-        page.push(Block::State(state));
-    }
-    page.push(part(
-        history.map(|a| fields(cx, "ai-history", P::ManageGroupHistory, a)),
-    ));
-    inquiry(cx, page);
-}
-
-fn setup_controls(cx: &Cx<'_>, page: &mut Vec<Block>, account: Id, target: &str, a: &Value) {
-    let base = a["guidance"].as_u64().unwrap_or_default();
-    page.push(fields(cx, "ai-setup", P::ManageAiSettingsPart, a));
-    page.push(Block::Controls(vec![
-        edit(
-            P::CentralGuidance,
-            target,
-            json!({"action":"set_guidance","account":account,"base":base,"text":null}),
-        )
-        .field("/request/text", P::CentralGuidance, Kind::Optional, 10000)
-        .button(cx),
-        edit(
-            P::EchoesAdd,
-            target,
-            json!({"action":"add_deck","account":account,"deck":null}),
-        )
-        .field("/request/deck", P::BuildPaneDeck, Kind::Json, 60000)
-        .button(cx),
-        edit(
-            P::ManageSectionSettings,
-            target,
-            json!({"action":"set_deck_changes","account":account,"rules":a["changes"]}),
-        )
-        .field("/request/rules", P::ManageSectionSettings, Kind::Json, 4096)
-        .button(cx),
-        edit(
-            P::CentralSeat,
-            target,
-            json!({"action":"league","ask":"set_seat","account":account,"seat":null}),
-        )
-        .field("/request/seat", P::CentralSeat, Kind::Json, 4096)
-        .button(cx),
-    ]));
-    page.push(decks(cx, target, a));
-}
-
-fn decks(cx: &Cx<'_>, target: &str, a: &Value) -> Block {
-    let rows = r::items(&a["decks"])
+fn minds_seen(cx: &Cx<'_>, choices: &Value) -> Block {
+    let rows = r::items(&choices["minds"])
         .iter()
-        .filter_map(|d| {
-            let id = r::id(&d["id"])?;
-            let name = r::value(cx, &d["name"]);
-            let base = &d["version"];
-            let target = format!("{target} · {name} · {}", written(id));
-            let mut row = Row::new(
-                written(id),
+        .map(|mind| {
+            let profile = r::value(cx, &mind["profile"]);
+            let at = mind["seen_at"].as_i64();
+            Row::new(
+                &profile,
                 vec![
-                    Cell::text(&name),
-                    Cell::text(r::value(cx, &d["format"])),
-                    Cell::text(r::value(cx, base)),
-                    Cell::text(r::value(cx, &d["in_draw"])),
+                    Cell::text(&profile),
+                    at.map_or_else(
+                        || Cell::text(cx.text(P::ManageNeverLooked)),
+                        |at| Cell::ordered(cx.clock.moment(cx.lang, at), at as f64),
+                    ),
                 ],
-            );
-            row.presses.push(
-                inspect(P::HousePreview, &target, json!({"action":"deck","deck":id})).button(cx),
-            );
-            row.leads = vec![
-                edit(
-                    P::Edit,
-                    &target,
-                    json!({"action":"change_deck","deck":id,"base":base,"name":name,"cards":null}),
-                )
-                .field("/request/name", P::SheetName, Kind::Text, 100)
-                .field("/request/cards", P::ManageCardsInDeck, Kind::Json, 60000)
-                .button(cx),
-                edit(
-                    P::RankedRestore,
-                    &target,
-                    json!({"action":"restore_deck","deck":id,"base":base,"version":null}),
-                )
-                .field("/request/version", P::ManageBuild, Kind::Number, 9)
-                .button(cx),
-                edit(
-                    P::CentralReserve,
-                    &target,
-                    json!({"action":"set_reserve","deck":id,"cards":null}),
-                )
-                .field("/request/cards", P::CentralReserve, Kind::Json, 60000)
-                .button(cx),
-                edit(
-                    if d["in_draw"] == true {
-                        P::ManageSwitchOff
-                    } else {
-                        P::ManageSwitchOn
-                    },
-                    &target,
-                    json!({"action":"set_deck_in_draw","deck":id,"in_draw":d["in_draw"]!=true}),
-                )
-                .button(cx),
-                edit(
-                    P::ManageRemove,
-                    &target,
-                    json!({"action":"remove_deck","deck":id}),
-                )
-                .require(name)
-                .button(cx),
-            ];
-            Some(row)
+            )
         })
         .collect();
     r::list(
         cx,
-        "ai-decks",
-        P::RankedDecks,
-        &[P::SheetName, P::CheckFormat, P::ManageBuild, P::ManageState],
+        "minds",
+        P::DeskMinds,
+        &[P::ManageAiProfile, P::DeskMindSeen],
         rows,
         false,
     )
 }
 
-fn league(cx: &Cx<'_>) -> Page {
-    let board = &ai(cx, json!({"action":"league","ask":"board"}))?["board"];
-    let name = cx.text(P::ManageLeague);
-    let buttons = vec![
-        edit(
-            P::CentralModels,
-            &name,
-            json!({"action":"league","ask":"set_model","model":null}),
-        )
-        .field("/request/model", P::CentralModels, Kind::Json, 4096)
-        .button(cx),
-        edit(
-            P::ManageLeague,
-            &name,
-            json!({"action":"league","ask":"set_league","plan":null}),
-        )
-        .field("/request/plan", P::ManageLeague, Kind::Json, 4096)
-        .button(cx),
-        edit(
-            P::ManageSectionSettings,
-            &name,
-            json!({"action":"league","ask":"set_limits","limits":null}),
-        )
-        .field(
-            "/request/limits",
-            P::ManageSectionSettings,
-            Kind::Json,
-            4096,
-        )
-        .button(cx),
-        edit(
-            P::CentralFill,
-            &name,
-            json!({"action":"league","ask":"fill"}),
-        )
-        .require(&name)
-        .button(cx),
-    ];
-    let rows = r::items(&board["models"])
+fn templates(cx: &Cx<'_>, choices: &Value) -> Block {
+    let rows = r::items(&choices["templates"])
         .iter()
-        .map(|m| {
-            let key = r::value(cx, &m["key"]);
+        .map(|t| {
+            let name = r::value(cx, &t["name"]);
+            let from = if t["source"] == "house" {
+                P::DeskHouseDecks
+            } else {
+                P::DeskReadyDecks
+            };
+            let key = ["source", "format", "key"].map(|k| r::value(cx, &t[k])).join("-");
             let mut row = Row::new(
-                &key,
+                key,
                 vec![
-                    Cell::text(r::value(cx, &m["label"])),
-                    Cell::text(&key),
-                    Cell::text(r::value(cx, &m["model"])),
+                    Cell::text(&name),
+                    Cell::text(w::format(cx, &t["format"])),
+                    Cell::text(cx.text(from)),
                 ],
             );
             row.presses.push(
-                edit(
-                    P::ManageRemove,
-                    &key,
-                    json!({"action":"league","ask":"remove_model","key":key}),
+                inspect(
+                    P::HousePreview,
+                    name,
+                    json!({"action":"template","format":t["format"],"source":t["source"],"key":t["key"]}),
                 )
-                .require(&key)
+                .at_once()
                 .button(cx),
             );
             row
         })
         .collect();
-    Ok(vec![
-        Block::Controls(buttons),
-        r::list(
-            cx,
-            "models",
-            P::CentralModels,
-            &[P::ManageAiLabel, P::ManageSortName, P::ManageAiModel],
-            rows,
-            false,
-        ),
-        r::data(
-            cx,
-            "leagues",
-            P::ManageLeagues,
-            &[("plan", P::ManageLeague), ("present", P::ManageTabPlayers)],
-            &board["leagues"],
-        ),
-        r::data(
-            cx,
-            "providers",
-            P::ManageSectionSettings,
-            &[
-                ("provider", P::SeatProvider),
-                ("limits", P::ManageSectionSettings),
-            ],
-            &board["providers"],
-        ),
-    ])
-}
-
-fn drafts(cx: &Cx<'_>) -> Page {
-    let offer = &cx.read(
-        Ask::AiDrafts {
-            request: central_api::admin::ai::draft::Request::Offer,
-        },
-        "ai_drafts",
-    )?["reply"];
-    let name = r::value(cx, &offer["provider"]);
-    let mut blocks = vec![fields(cx, "offer", P::CentralDrafts, offer)];
-    if offer["provider"].as_str().is_none_or(str::is_empty) {
-        blocks.push(Block::Note(cx.text(P::CentralUnavailable), Tone::Quiet));
-        return Ok(blocks);
-    }
-    let ask = Form::new(
-        P::CrashAsk,
-        &name,
-        json!({"ask":"ai_drafts","request":{"step":"ask","about":null,"words":null}}),
+    r::list(
+        cx,
+        "templates",
+        P::DeskReadyDecks,
+        &[P::ManageSortName, P::CheckFormat, P::ManageOrigin],
+        rows,
+        false,
     )
-    .field("/request/about", P::ManageAccounts, Kind::Id, 36)
-    .field("/request/words", P::ManageText, Kind::Text, 4000)
-    .filter("draft");
-    blocks.push(Block::Controls(vec![ask.button(cx)]));
-    let office = &cx.desk.office;
-    if office.draft.0.is_null() {
-        return Ok(blocks);
-    }
-    let result = match &office.outcome {
-        Some(Ok(v)) => &v.0,
-        Some(Err(e)) => return Err(State::Refused(cx.text(e.phrase()), false)),
-        None => cx.read(
-            serde_json::from_value(office.draft.0.clone()).map_err(|_| unsupported(cx))?,
-            "ai_drafts",
-        )?,
-    };
-    let mut reply = &result["reply"];
-    if let Some(job) = r::id(&reply["job"]) {
-        let poll = central_api::admin::ai::draft::Request::Poll { job };
-        reply = &cx.read(Ask::AiDrafts { request: poll }, "ai_drafts")?["reply"];
-        if reply["kind"] == "pending" {
-            blocks.push(Block::Controls(vec![
-                Control::press(cx.text(P::ManageLastLook), super::Act::Retry),
-                Form::new(
-                    P::ActCancel,
-                    written(job),
-                    json!({"ask":"ai_drafts","request":{"step":"cancel","job":job}}),
-                )
-                .filter("draft")
-                .button(cx),
-            ]));
-        }
-    }
-    blocks.push(fields(cx, "proposals", P::CentralDrafts, reply));
-    for d in r::items(&reply["drafts"]["drafts"]) {
-        if let Some(body) = proposed(d) {
-            blocks.push(Block::Controls(vec![
-                Form::new(P::SheetApply, r::value(cx, d), body).button(cx),
-            ]));
-        }
-    }
-    Ok(blocks)
 }
 
-/// A model may propose only the operations in Central's draft type.
-fn proposed(d: &Value) -> Option<Value> {
-    let draft: Draft = serde_json::from_value(d.clone()).ok()?;
-    if !draft.valid() {
-        return None;
+/// A ready deck's cards, or where an Elo stands.
+fn preview(cx: &Cx<'_>, request: &Value, answer: Result<&Value, State>) -> Vec<Block> {
+    let answer = match answer {
+        Ok(answer) => answer,
+        Err(state) => return vec![Block::State(state)],
+    };
+    match answer["kind"].as_str() {
+        Some("template") => {
+            let t = &answer["template"];
+            vec![Block::Code {
+                lang: Language::Plain,
+                title: format!(
+                    "{} · {}",
+                    r::value(cx, &t["name"]),
+                    w::format(cx, &t["format"])
+                ),
+                text: cards(&t["cards"]),
+            }]
+        }
+        Some("standing") => {
+            let rank = serde_json::from_value(answer["rank"].clone()).map_or_else(
+                |_| "—".into(),
+                |rank| crate::ranks::rank_name(rank, cx.lang),
+            );
+            let place = P::DeskRankPlace.fill(
+                cx.lang,
+                &[
+                    &rank,
+                    &r::value(cx, &answer["place"]),
+                    &r::value(cx, &answer["players"]),
+                ],
+            );
+            let of = format!(
+                "{} · {}",
+                w::format(cx, &request["format"]),
+                r::value(cx, &request["elo"])
+            );
+            vec![Block::Tiles(vec![Tile::new(of, place)])]
+        }
+        _ => Vec::new(),
     }
-    Some(match draft.request() {
-        AdminRequest::SetAiPlayer { account, settings } => {
-            json!({"change":"set_ai_player","account":account,"settings":settings})
-        }
-        AdminRequest::SetAiEnabled { account, enabled } => {
-            json!({"change":"set_ai_enabled","account":account,"enabled":enabled})
-        }
-        AdminRequest::Ai { request } => json!({"change":"ai","request":request}),
-        _ => return None,
-    })
+}
+
+/// What an AI player is called, by its account.
+fn called(cx: &Cx<'_>, account: Id) -> String {
+    accounts::ai_name(cx, account).unwrap_or_else(|| cx.text(P::ManageUnnamed))
 }

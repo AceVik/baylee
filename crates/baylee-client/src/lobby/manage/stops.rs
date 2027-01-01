@@ -24,7 +24,14 @@ pub(crate) const PAGE: TabOrder = TabOrder {
 /// Its question before something is done.
 pub(crate) const QUESTION: TabOrder = TabOrder {
     name: "manage-ask",
-    stops: &["pick0", "pick1", "pick2", "text", "sign-in", "cancel", "go"],
+    stops: &[
+        "pick0", "pick1", "pick2", "line0", "offer0", "line1", "offer1", "line2", "offer2",
+        "line3", "offer3", "line4", "offer4", "line5", "offer5", "line6", "offer6", "line7",
+        "offer7", "line8", "offer8", "line9", "offer9", "line10", "offer10", "line11", "offer11",
+        "line12", "offer12", "line13", "offer13", "line14", "offer14", "line15", "offer15",
+        "line16", "offer16", "line17", "offer17", "line18", "offer18", "line19", "offer19",
+        "sign-in", "cancel", "go",
+    ],
     modal: true,
 };
 
@@ -47,6 +54,16 @@ const FEET: [&str; 24] = [
     "foot19", "foot20", "foot21", "foot22", "foot23",
 ];
 const PICKS: [&str; 3] = ["pick0", "pick1", "pick2"];
+const LINES: [&str; 20] = [
+    "line0", "line1", "line2", "line3", "line4", "line5", "line6", "line7", "line8", "line9",
+    "line10", "line11", "line12", "line13", "line14", "line15", "line16", "line17", "line18",
+    "line19",
+];
+const OFFERS: [&str; 20] = [
+    "offer0", "offer1", "offer2", "offer3", "offer4", "offer5", "offer6", "offer7", "offer8",
+    "offer9", "offer10", "offer11", "offer12", "offer13", "offer14", "offer15", "offer16",
+    "offer17", "offer18", "offer19",
+];
 
 /// The page controls belonging to a table's focused control.
 pub(super) fn footer(id: &str) -> Option<&'static str> {
@@ -73,6 +90,16 @@ pub(super) fn tool(at: usize) -> &'static str {
 /// The names of the choices of a question.
 pub(super) fn pick(at: usize) -> &'static str {
     PICKS[at.min(PICKS.len() - 1)]
+}
+
+/// A line of a question: its field, or its choices.
+pub(super) fn line(at: usize) -> &'static str {
+    LINES[at.min(LINES.len() - 1)]
+}
+
+/// What a line of a question can be filled with at a press.
+pub(super) fn offer(at: usize) -> &'static str {
+    OFFERS[at.min(OFFERS.len() - 1)]
 }
 
 /// The names within one part of the page. Those of a part so far down that no

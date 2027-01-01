@@ -380,9 +380,10 @@ fn draw(
         (&ComputedNode, &UiGlobalTransform),
         With<crate::lobby::memorial::MemorialCaption>,
     >,
-    (tools, modals): (
+    (tools, modals, desk): (
         Query<(&crate::lobby::Press, &ComputedNode, &UiGlobalTransform)>,
         crate::notices::place::ModalStateQuery,
+        Option<Res<crate::lobby::manage::Page>>,
     ),
     zoom: Res<super::zoom::Zoom>,
 ) {
@@ -424,6 +425,8 @@ fn draw(
         form.clear();
         ui.vault_open = false;
     }
+    // The administration's page has its sections in the corner of the note.
+    let covered = door.is_none() && desk.is_some_and(|desk| desk.is_open());
     let sheet_showing = visible && !host.vault.is_central() && !host.active() && ui.vault_open;
     if !sheet_showing && *was_open {
         *was_open = false;
@@ -459,7 +462,7 @@ fn draw(
         .then(|| host.account_trouble())
         .flatten();
     let key = format!(
-        "{key}:{trouble:?}:{:?}:{at_table}:{left:?}:{door:?}:{:?}:{:?}:{zoom:?}:{over_sheet}:{foot:?}",
+        "{key}:{trouble:?}:{:?}:{at_table}:{left:?}:{door:?}:{:?}:{:?}:{zoom:?}:{over_sheet}:{foot:?}:{covered}",
         host.session.as_ref().map(|s| (&s.gateway, &s.handle)),
         action_disabled_reason(Choice::Unlock, &form, &host),
         action_disabled_reason(Choice::Create, &form, &host),
@@ -491,7 +494,7 @@ fn draw(
     }
     if !ui.vault_open || shut.is_some() {
         // On a phone it stands in the header's button, which a sheet covers.
-        if over_sheet && door.is_some() {
+        if covered || over_sheet && door.is_some() {
             return;
         }
         let said = shut

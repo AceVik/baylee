@@ -164,6 +164,8 @@ fn behind(kit: Kit, row: &Row) -> f32 {
     row.presses
         .iter()
         .map(|press| match press {
+            // As wide as it is high.
+            Control::Press { sign: Some(_), .. } => kit.m.scaled(33.0).max(kit.m.hit),
             Control::Press { text, weight, .. } => {
                 let apart = if *weight == sheet::Weight::Danger {
                     kit.m.scaled(10.0)
@@ -1112,6 +1114,7 @@ fn presses(
             act,
             weight,
             off,
+            sign,
         } = press
         else {
             continue;
@@ -1127,12 +1130,16 @@ fn presses(
         let drawn = button(
             commands,
             kit,
-            blocks::icon(act),
-            text,
+            sign.map(blocks::stands).or_else(|| blocks::icon(act)),
+            if sign.is_some() { "" } else { text },
             Weight::Secondary,
             off.as_deref().map_or(Live::Yes, Live::No),
             (Action::Do(act.clone()), stops::nth(names.rows, item)),
         );
+        if sign.is_some() {
+            controls::attach_tooltip(commands, drawn, kit, text);
+            commands.entity(drawn).insert(controls::FocusTooltip);
+        }
         let apart = if *weight == sheet::Weight::Danger && at > 0 {
             kit.m.scaled(10.0)
         } else {

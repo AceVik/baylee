@@ -95,6 +95,12 @@ pub use baylee_client_kit::focus::{FieldWords, ShellField, Stop};
 #[derive(Component)]
 pub struct Concealed;
 
+/// A [`ShellField`] whose screen edits it with an editor of its own
+/// ([`entry`](super::entry)). The walker leaves it the keys as it does for any
+/// field, and the kit types nothing into it.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct OwnEditor;
+
 /// Whether a composite's item holds the composite's place: Tab enters the
 /// composite at the one that does (the selected tab, the chosen radio);
 /// without one, at the first item.
@@ -513,18 +519,25 @@ fn typed_text(key: &KeyboardInput, ctrl: bool, alt: bool, meta: bool) -> Option<
     (!text.is_empty()).then_some(text)
 }
 
+type KitField = (
+    &'static mut ShellField,
+    Option<&'static InheritedVisibility>,
+    Has<Concealed>,
+);
+
 /// The kit's one-line field editor: typing and Backspace into the focused
 /// [`ShellField`]; Esc clears a field with text (a search's Esc, §2.5).
 fn edit_fields(
     mut keys: MessageReader<KeyboardInput>,
     codes: Option<Res<ButtonInput<KeyCode>>>,
     focus: Res<InputFocus>,
-    mut fields: Query<(&mut ShellField, Option<&InheritedVisibility>)>,
+    mut fields: Query<KitField, Without<OwnEditor>>,
+    soft: Option<ResMut<crate::softkeys::SoftKeyboard>>,
 ) {
-    let Some((mut field, _)) = focus
+    let Some((mut field, _, concealed)) = focus
         .get()
         .and_then(|f| fields.get_mut(f).ok())
-        .filter(|(_, visibility)| shown(*visibility))
+        .filter(|(_, visibility, _)| shown(*visibility))
     else {
         keys.clear();
         return;
@@ -552,6 +565,20 @@ fn edit_fields(
                 }
             }
         }
+    }
+    // A finger has no other keyboard.
+    if let Some(mut soft) = soft {
+        use baylee_client_core::{lobby::FieldKind, textbuf::TextBuffer};
+        let kind = if concealed {
+            FieldKind::Secret
+        } else {
+            FieldKind::Name
+        };
+        soft.serve(
+            crate::softkeys::Place::Shell,
+            kind,
+            &TextBuffer::new(&field.value),
+        );
     }
 }
 

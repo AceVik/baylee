@@ -63,21 +63,23 @@ fn app() -> App {
         .init_resource::<LobbyState>();
     crate::ui_button::install(&mut app);
     testing::install(&mut app);
-    app.init_resource::<Page>().add_systems(
-        Update,
-        (
-            act.before(FocusSystems),
-            typed.after(FocusSystems),
-            hear,
-            ask,
-            draw::draw,
-            code::update,
-            picture::update,
-            picture::position,
-            question::draw,
-        )
-            .chain(),
-    );
+    app.init_resource::<writing::Writing>()
+        .init_resource::<Page>()
+        .add_systems(
+            Update,
+            (
+                act.before(FocusSystems),
+                typed.after(FocusSystems),
+                hear,
+                ask,
+                draw::draw,
+                code::update,
+                picture::update,
+                picture::position,
+                question::draw,
+            )
+                .chain(),
+        );
     app
 }
 
@@ -174,6 +176,12 @@ fn offers(app: &mut App, wanted: &Act) -> bool {
 
 fn writes(app: &mut App, which: Field, text: &str) {
     let world = app.world_mut();
+    if let Field::Line(line) = which {
+        world.resource_scope(|world, mut page: Mut<Page>| {
+            let mut writing = world.resource_mut::<writing::Writing>();
+            writing.fill(line.into(), text, &mut page);
+        });
+    }
     for (mut field, at) in world.query::<(&mut ShellField, &Field)>().iter_mut(world) {
         if *at == which {
             field.value = text.to_owned();
@@ -181,6 +189,11 @@ fn writes(app: &mut App, which: Field, text: &str) {
     }
     app.update();
     app.update();
+}
+
+/// What stands in a line of the question.
+fn written(app: &App, line: usize) -> &str {
+    app.world().resource::<writing::Writing>().text(line)
 }
 
 fn close() -> Act {
@@ -228,7 +241,7 @@ fn a_controller_can_focus_the_search_and_leave_a_question_alone() {
     presses(&mut app, &order);
     assert!(page(&app).asks_something());
     let focus = app.world().resource::<InputFocus>().get().expect("reason");
-    assert_eq!(app.world().get::<Field>(focus), Some(&Field::Reason));
+    assert_eq!(app.world().get::<Field>(focus), Some(&Field::Line(0)));
 }
 
 #[test]
@@ -387,15 +400,10 @@ fn a_game_is_not_ended_without_a_reason_and_esc_answers_the_question_only() {
         page(&app).desk.asked().is_some_and(|asked| !asked.sent),
         "not without a reason"
     );
-    writes(&mut app, Field::Reason, &"x".repeat(5_000));
+    writes(&mut app, Field::Line(0), &"x".repeat(5_000));
     let most = page(&app).desk.asked().expect("asked").most();
-    let world = app.world_mut();
-    let long = world
-        .query::<(&ShellField, &Field)>()
-        .iter(world)
-        .find(|(_, field)| **field == Field::Reason)
-        .map(|(field, _)| field.value.chars().count());
-    assert_eq!(long, Some(most), "no more than the gateway takes");
+    let long = written(&app, 0).chars().count();
+    assert_eq!(long, most, "no more than the gateway takes");
     escape(&mut app);
     assert!(
         page(&app).desk.asked().is_none(),
@@ -485,14 +493,14 @@ fn an_order_goes_out_once_however_often_one_asks() {
         app.update();
     };
     ask(&mut app);
-    writes(&mut app, Field::Reason, " stuck ");
+    writes(&mut app, Field::Line(0), " stuck ");
     does(&mut app, Act::Go);
     assert_eq!(sent(&app), Some(true));
     does(&mut app, Act::Go);
     does(&mut app, Act::Cancel);
     assert_eq!(sent(&app), None);
     ask(&mut app);
-    writes(&mut app, Field::Reason, "again");
+    writes(&mut app, Field::Line(0), "again");
     does(&mut app, Act::Go);
     does(&mut app, Act::Cancel);
     allow.send(Ok(())).expect("the gateway listens");

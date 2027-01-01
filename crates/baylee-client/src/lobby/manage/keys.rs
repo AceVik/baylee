@@ -32,7 +32,7 @@ pub(super) fn paste(
         .get()
         .filter(|_| page.is_open() && !page.right_ended() && page.preview.is_none())
         .and_then(|e| Some((e, fields.get_mut(e).ok()?)))
-        .filter(|(_, (_, kind))| (**kind == Field::Reason) == page.asks_something())
+        .filter(|(_, (_, kind))| !matches!(kind, Field::Line(_)) && !page.asks_something())
     else {
         page.paste = None;
         return;
@@ -52,19 +52,11 @@ pub(super) fn paste(
     if let Some(result) = waiting.as_mut().and_then(|(_, read)| read.poll_result()) {
         *waiting = None;
         if let Ok(text) = result {
-            let question = page.desk.asked();
-            let max = match kind {
-                Field::Reason => question.filter(|a| !a.sent).map_or(0, super::Asked::most),
-                Field::Find => 200,
-                Field::Source => 4000,
-            };
+            let max: usize = if *kind == Field::Source { 4000 } else { 200 };
             let room = max.saturating_sub(field.value.chars().count());
-            let multiline = *kind == Field::Reason && question.is_some_and(super::Asked::long);
-            field.value.extend(
-                text.chars()
-                    .filter(|c| !c.is_control() || multiline && *c == '\n')
-                    .take(room),
-            );
+            field
+                .value
+                .extend(text.chars().filter(|c| !c.is_control()).take(room));
         }
     }
 }

@@ -37,6 +37,7 @@ mod settings;
 mod statistics;
 mod today;
 mod wins;
+mod words;
 
 /// The controls over the section in front and its parts.
 pub(super) fn blocks(cx: &Cx<'_>) -> (Vec<Control>, Vec<Block>) {

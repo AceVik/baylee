@@ -45,7 +45,9 @@ fn bench((width, height): (u32, u32), lang: Lang) -> App {
         .insert_resource(UiScale(ui))
         .insert_resource(input)
         .init_resource::<Right>()
+        .init_resource::<super::super::writing::Writing>()
         .init_resource::<Page>();
+    crate::shellkit::entry::install::<super::super::writing::Writing>(&mut app);
     crate::ui_button::install(&mut app);
     // Under a question the page is hidden: what is seen is told by this alone.
     app.add_message::<crate::shellkit::focus::Activated>()
@@ -435,6 +437,15 @@ fn the_states_and_the_questions_stand_at_every_size() {
             "reports open",
             "seasons open ask",
             "seasons gap ask",
+            "accounts open ask3",
+            "accounts open ask6",
+            "ai-players part2 ask",
+            "ai-players part4 ask",
+            "service part1 ask",
+            "service part1 ask2",
+            "service part2 ask",
+            "broadcasts ask",
+            "gateways part1 ask",
             "today",
         ] {
             seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, spec);

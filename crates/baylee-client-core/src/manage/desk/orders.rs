@@ -5,6 +5,7 @@ use central_api::admin::client::Change;
 use central_api::reports::MAX_NOTE;
 
 use super::central_orders::AtCentral;
+use super::form::{Filled, Form};
 use super::moments::written;
 use super::own::Own;
 use super::sheet::Weight;
@@ -234,11 +235,55 @@ pub struct Typed {
     pub most: usize,
 }
 
+/// How a line of a form is filled in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asks {
+    /// By typing. What stands there is [`Asked::text`].
+    Written {
+        /// The most characters.
+        most: usize,
+        /// It may have several lines.
+        long: bool,
+        /// Two of them fit beside each other.
+        short: bool,
+        /// Nobody reads it over a shoulder.
+        secret: bool,
+        /// What it can be filled with at a press.
+        offers: Vec<String>,
+        /// Goes up each time it was filled so.
+        set: u32,
+    },
+    /// By choosing.
+    Chosen {
+        /// The choices, and which of them are made.
+        options: Vec<(String, bool)>,
+        /// Any number of them, not one.
+        many: bool,
+    },
+}
+
+/// A line of a form.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    /// What it is.
+    pub label: String,
+    /// What it wants.
+    pub hint: Option<String>,
+    /// How it is filled in.
+    pub asks: Asks,
+    /// It is why the form was not taken.
+    pub wrong: bool,
+}
+
 /// The question in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Said {
     /// What is about to happen, and to whom.
     pub title: String,
+    /// What it is done to, where the title does not say.
+    pub about: Option<String>,
+    /// The lines of a form.
+    pub lines: Vec<Line>,
     /// What that means.
     pub body: Vec<String>,
     /// What there is to type.
@@ -296,6 +341,8 @@ pub struct Asked {
     pub intent: Intent,
     /// What is chosen in each of its picks.
     chosen: [usize; 3],
+    /// What is filled into a form.
+    pub(super) filled: Filled,
     /// The order is on its way.
     pub sent: bool,
     /// Why it was not carried out.
@@ -319,21 +366,77 @@ impl Asked {
             ],
             _ => [0; 3],
         };
+        let filled = match &intent {
+            Intent::AtCentral(AtCentral::Form(form)) => form.filled(),
+            _ => Filled::default(),
+        };
         Self {
             intent,
             chosen,
+            filled,
             sent: false,
             trouble: None,
         }
     }
 
-    /// Chooses `option` of `pick`.
+    /// Chooses `option` of `pick`, or in that line of a form.
     pub fn choose(&mut self, pick: usize, option: usize) {
-        if !self.sent
-            && let Some(chosen) = self.chosen.get_mut(pick)
-        {
+        if self.sent {
+            return;
+        }
+        if let Intent::AtCentral(AtCentral::Form(form)) = &self.intent {
+            form.choose(&mut self.filled, pick, option);
+        } else if let Some(chosen) = self.chosen.get_mut(pick) {
             *chosen = option;
         }
+    }
+
+    const fn form(&self) -> Option<&Form> {
+        match &self.intent {
+            Intent::AtCentral(AtCentral::Form(form)) => Some(form),
+            _ => None,
+        }
+    }
+
+    /// What stands in a line of a form.
+    #[must_use]
+    pub fn text(&self, line: usize) -> &str {
+        self.filled.text(line)
+    }
+
+    /// The most characters of a line of a form, and whether it may have line
+    /// breaks.
+    #[must_use]
+    pub fn room(&self, line: usize) -> (usize, bool) {
+        self.form()
+            .map_or((0, false), |form| (form.most(line), form.long(line)))
+    }
+
+    /// Whether there is enough to press for it, `text` being what was typed.
+    #[must_use]
+    pub fn ready(&self, text: &str, now: i64) -> bool {
+        match &self.intent {
+            Intent::AtCentral(AtCentral::Form(form)) => form.missing(&self.filled).is_none(),
+            Intent::Own(_) => self.deed(text, now).is_some(),
+            _ => self.most() == 0 || !text.trim().is_empty(),
+        }
+    }
+
+    /// The first line of a form that still wants something.
+    #[must_use]
+    pub fn missing(&self) -> Option<usize> {
+        self.form().and_then(|form| form.missing(&self.filled))
+    }
+
+    /// Whether it goes out without a question.
+    pub(super) fn at_once(&self) -> bool {
+        self.form().is_some_and(|form| form.at_once)
+    }
+
+    /// Whether it is a form with lines of its own.
+    #[must_use]
+    pub const fn is_form(&self) -> bool {
+        self.form().is_some()
     }
 
     fn heaviness(&self) -> Heaviness {
@@ -358,18 +461,8 @@ impl Asked {
 
     /// Whether the text may have line breaks.
     #[must_use]
-    pub fn long(&self) -> bool {
-        match &self.intent {
-            Intent::ReportNote { .. } => true,
-            Intent::AtCentral(AtCentral::Form(form)) => form.multiline(),
-            _ => false,
-        }
-    }
-
-    /// True only while entering a provider credential.
-    #[must_use]
-    pub fn hidden(&self) -> bool {
-        matches!(&self.intent,Intent::AtCentral(AtCentral::Form(form)) if form.secret())
+    pub const fn long(&self) -> bool {
+        matches!(self.intent, Intent::ReportNote { .. })
     }
 
     fn typed(&self, lang: Lang) -> Option<Typed> {
@@ -440,8 +533,11 @@ impl Asked {
     #[must_use]
     pub fn said(&self, lang: Lang) -> Said {
         let (title, body, go, weight) = self.words(lang);
+        let form = self.form();
         Said {
             title,
+            about: form.and_then(Form::target),
+            lines: form.map_or_default(|form| form.lines(&self.filled, lang)),
             body,
             typed: self.typed(lang),
             picks: self.picks(lang),
@@ -653,22 +749,7 @@ impl Asked {
                 MODES[self.chosen[0].min(MODES.len() - 1)].1,
             )?),
             Intent::UpdateYes { version } => Deed::Gateway(Order::update_yes(version)?),
-            Intent::Announce => {
-                let weight = self.heaviness();
-                let begins = BEGINS[self.chosen[2].min(BEGINS.len() - 1)] * MINUTE;
-                let begins = (weight == Heaviness::Maintenance).then_some(now + begins);
-                let stands = STANDS[self.chosen[1].min(STANDS.len() - 1)].1;
-                Deed::Gateway(Order::Announce {
-                    text,
-                    weight,
-                    starts_at: match begins {
-                        Some(at) => Some(written(at)?),
-                        None => None,
-                    },
-                    // It stands on for that long after a maintenance began.
-                    until: written(begins.unwrap_or(now) + stands)?,
-                })
-            }
+            Intent::Announce => Deed::Gateway(self.announcement(text, now)?),
             Intent::EndAnnouncement { id, .. } => Deed::Gateway(Order::EndAnnouncement {
                 announcement: id.clone(),
             }),
@@ -690,6 +771,7 @@ impl Asked {
                 }
                 Deed::Gateway(Order::Own(order))
             }
+            Intent::AtCentral(AtCentral::Form(form)) => Deed::Central(form.change(&self.filled)?),
             Intent::AtCentral(order) => Deed::Central(order.change(self.chosen, &text)?),
             Intent::StopAllAi => Deed::Central(Change::StopAllAi {}),
             Intent::ReportState {
@@ -711,6 +793,23 @@ impl Asked {
                 gateway: *gateway,
                 enabled: *enabled,
             }),
+        })
+    }
+
+    fn announcement(&self, text: String, now: i64) -> Option<Order> {
+        let weight = self.heaviness();
+        let begins = BEGINS[self.chosen[2].min(BEGINS.len() - 1)] * MINUTE;
+        let begins = (weight == Heaviness::Maintenance).then_some(now + begins);
+        let stands = STANDS[self.chosen[1].min(STANDS.len() - 1)].1;
+        Some(Order::Announce {
+            text,
+            weight,
+            starts_at: match begins {
+                Some(at) => Some(written(at)?),
+                None => None,
+            },
+            // It stands on for that long after a maintenance began.
+            until: written(begins.unwrap_or(now) + stands)?,
         })
     }
 

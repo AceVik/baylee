@@ -1111,6 +1111,51 @@ pub fn chip(
     hit(commands, kit, face, action)
 }
 
+/// One of several things that may be on together: a check when it is, a plus
+/// when it is not.
+pub fn tick_chip(
+    commands: &mut Commands,
+    kit: Kit,
+    text: &str,
+    on: bool,
+    action: impl Bundle,
+) -> Entity {
+    let face = chip_face(commands, kit, text, on, None, None, false);
+    let (sign, ink) = if on {
+        (crate::glyph::CHECK, kit.look().accent)
+    } else {
+        (crate::glyph::PLUS, kit.look().muted)
+    };
+    let mark = commands
+        .spawn((
+            Text::new(sign.to_string()),
+            icon_tf(kit.fonts, kit.m.small * 0.76),
+            TextColor(ink),
+            Node {
+                width: px_fixed(kit.m.small * 0.8),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(face).insert_children(0, &[mark]);
+    hit(commands, kit, face, action)
+}
+
+/// What a field can be filled with at a press, quieter than what is chosen.
+pub fn offer_chip(commands: &mut Commands, kit: Kit, text: &str, action: impl Bundle) -> Entity {
+    let rim = kit.look().border;
+    let face = chip_face(commands, kit, text, false, Some(rim), None, false);
+    commands
+        .entity(face)
+        .remove::<BackgroundGradient>()
+        .insert((
+            BackgroundColor(Color::NONE),
+            crate::feel::Feel::rising_to(Color::NONE, kit.look().control_hot),
+        ));
+    hit(commands, kit, face, action)
+}
+
 /// A chip that is on and holds harder than on, rimmed in red: a step of the
 /// rail that stops even while the client skips ahead (report 01a23872).
 pub fn hard_chip(commands: &mut Commands, kit: Kit, text: &str, action: impl Bundle) -> Entity {

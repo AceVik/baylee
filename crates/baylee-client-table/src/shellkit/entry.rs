@@ -1,4 +1,5 @@
-//! Retained text fields for the game log and its assistant. The owner keeps
+//! Retained text fields for the game log, its assistant and the forms of the
+//! administration. The owner keeps
 //! the same `TextBuffer` as login. A caret is a separate bar, never a glyph
 //! inserted into the string (which would alter wrapping on every arrow key).
 
@@ -32,11 +33,31 @@ pub trait Source: Resource<Mutability = bevy::ecs::component::Mutable> {
     }
     /// A pointer motion or press over the field.
     fn place(&mut self, cursor: usize, anchor: Option<usize>);
+    /// What stands in the `at`th field of a surface that has several. None
+    /// where it has no such field any longer.
+    fn nth(&self, _at: usize) -> Option<&TextBuffer> {
+        Some(self.buffer())
+    }
+    /// Whether the `at`th field has the caret.
+    fn focused_nth(&self, _at: usize) -> bool {
+        self.focused()
+    }
+    /// [`Self::place`] in the `at`th field.
+    fn place_nth(&mut self, _at: usize, cursor: usize, anchor: Option<usize>) {
+        self.place(cursor, anchor);
+    }
 }
+
+/// What a veiled field shows for each character.
+const VEIL: &str = "•";
 
 #[derive(Component)]
 struct Field<R> {
     owner: PhantomData<R>,
+    /// Which of the surface's fields it is.
+    at: usize,
+    /// Its words never reach a text node.
+    veiled: bool,
     words: Entity,
     selection: Entity,
     tail: Entity,
@@ -48,6 +69,36 @@ struct Field<R> {
     offset: Vec2,
     drawn: Option<(u64, usize, Option<std::ops::Range<usize>>, bool)>,
     since: f32,
+}
+
+impl<R> Field<R> {
+    /// Where the byte `index` of `text` stands in what is painted.
+    fn painted(&self, text: &str, index: usize) -> usize {
+        if self.veiled {
+            text[..index].chars().count() * VEIL.len()
+        } else {
+            index
+        }
+    }
+
+    /// The byte of `text` that is painted at `index`.
+    fn meant(&self, text: &str, index: usize) -> usize {
+        if self.veiled {
+            text.char_indices()
+                .nth(index / VEIL.len())
+                .map_or(text.len(), |(at, _)| at)
+        } else {
+            index
+        }
+    }
+
+    fn words<'a>(&self, text: &'a str) -> std::borrow::Cow<'a, str> {
+        if self.veiled {
+            VEIL.repeat(text.chars().count()).into()
+        } else {
+            text.into()
+        }
+    }
 }
 
 fn anchor(text: &TextBuffer) -> usize {
@@ -76,18 +127,32 @@ impl<R: Source> Lines<'_, '_, R> {
         event: &bevy::input::keyboard::KeyboardInput,
         keys: &ButtonInput<KeyCode>,
     ) -> bool {
+        self.navigate_nth(source, 0, event, keys)
+    }
+
+    /// [`Self::navigate`] in the `at`th field of a surface that has several.
+    pub fn navigate_nth(
+        &self,
+        source: &mut R,
+        at: usize,
+        event: &bevy::input::keyboard::KeyboardInput,
+        keys: &ButtonInput<KeyCode>,
+    ) -> bool {
         use bevy::input::keyboard::Key;
         if !matches!(event.logical_key, Key::ArrowUp | Key::ArrowDown) {
             return false;
         }
-        let Ok(field) = self.fields.single() else {
+        let Some(field) = self.fields.iter().find(|field| field.at == at) else {
             return false;
         };
         let Ok(block) = self.blocks.get(field.words) else {
             return false;
         };
-        let text = source.buffer();
+        let Some(text) = source.nth(at) else {
+            return false;
+        };
         if text.is_empty()
+            || field.veiled
             || field
                 .drawn
                 .as_ref()
@@ -104,7 +169,7 @@ impl<R: Source> Lines<'_, '_, R> {
         } else {
             selection.next_line(layout, shift)
         };
-        source.place(next.focus().index(), Some(next.anchor().index()));
+        source.place_nth(at, next.focus().index(), Some(next.anchor().index()));
         true
     }
 }
@@ -155,6 +220,30 @@ pub fn view<R: Source>(
     wrap: bool,
     node: Node,
 ) -> Entity {
+    view_nth::<R>(commands, font, said, Shape { wrap, ..default() }, node)
+}
+
+/// How a field among several is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shape {
+    /// Which of its surface's fields it is ([`Source::nth`]).
+    pub at: usize,
+    /// It wraps, and may have several lines.
+    pub wrap: bool,
+    /// Nobody reads it over a shoulder: a dot stands for each character.
+    pub veiled: bool,
+}
+
+/// [`view`] for one field of several. The words of a veiled one are not
+/// given to it in `said`.
+pub fn view_nth<R: Source>(
+    commands: &mut Commands,
+    font: TextFont,
+    said: Said<'_>,
+    shape: Shape,
+    node: Node,
+) -> Entity {
+    let Shape { at, wrap, veiled } = shape;
     let Said {
         hint, ink, muted, ..
     } = said;
@@ -210,6 +299,8 @@ pub fn view<R: Source>(
         .spawn((
             Field {
                 owner: PhantomData::<R>,
+                at,
+                veiled,
                 words,
                 selection,
                 tail,
@@ -246,10 +337,19 @@ fn paint<R: Source>(
         return;
     }
     for mut field in &mut fields {
-        let text = source.buffer();
-        let focused = source.focused();
+        let Some(text) = source.nth(field.at) else {
+            continue;
+        };
+        let focused = source.focused_nth(field.at);
         let now = (text.revision(), text.cursor(), text.selection(), focused);
-        if field.drawn.as_ref() == Some(&now) {
+        let caret = field.painted(text.text(), now.1);
+        if field
+            .drawn
+            .as_ref()
+            .is_some_and(|(revision, at, marked, had)| {
+                (*revision, *at, marked, *had) == (now.0, caret, &now.2, focused)
+            })
+        {
             continue;
         }
         let Ok((mut root, mut colour)) = roots.get_mut(field.words) else {
@@ -261,12 +361,16 @@ fn paint<R: Source>(
         };
         // A collapsed caret changes absolutely no text or layout.
         let (head, marked, rest) = if text.is_empty() {
-            (field.hint.as_str(), "", "")
+            (field.hint.as_str().into(), "".into(), "".into())
         } else if focused && text.selection().is_some() {
             let parts = text.segments();
-            (parts.head, parts.selected, parts.tail)
+            (
+                field.words(parts.head),
+                field.words(parts.selected),
+                field.words(parts.tail),
+            )
         } else {
-            (text.text(), "", "")
+            (field.words(text.text()), "".into(), "".into())
         };
         let ink = if text.is_empty() {
             field.muted
@@ -275,15 +379,15 @@ fn paint<R: Source>(
         };
         colour.set_if_neq(TextColor(ink));
         if root.0 != head {
-            head.clone_into(&mut root.0);
+            root.0 = head.into_owned();
         }
         if selection.0 != marked {
-            marked.clone_into(&mut selection.0);
+            selection.0 = marked.into_owned();
         }
         if tail.0 != rest {
-            rest.clone_into(&mut tail.0);
+            tail.0 = rest.into_owned();
         }
-        field.drawn = Some(now);
+        field.drawn = Some((now.0, caret, now.2, focused));
         field.since = 0.;
     }
 }
@@ -398,20 +502,24 @@ impl<R: Source> Hit<'_, '_, R> {
         let scale = self.windows.single().map_or(1., Window::scale_factor);
         let p = inverse.transform_point2(position * scale) + node.size() * 0.5;
         let layout = block.buffer();
-        let text = self.source.buffer();
+        let at = field.at;
+        let Some(text) = self.source.nth(at) else {
+            return;
+        };
         let (cursor, anchor) = match count {
+            2 if field.veiled => (text.text().len(), Some(0)),
             2 => {
                 let word = Selection::word_from_point(layout, p.x, p.y);
                 (word.focus().index(), Some(word.anchor().index()))
             }
             3.. => (text.text().len(), Some(0)),
             _ => {
-                let cursor = byte_at(block, p);
+                let cursor = field.meant(text.text(), byte_at(block, p));
                 let anchor = extend.then(|| anchor(text));
                 (cursor, anchor)
             }
         };
-        self.source.place(cursor, anchor);
+        self.source.place_nth(at, cursor, anchor);
     }
 }
 

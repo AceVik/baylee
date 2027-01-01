@@ -383,6 +383,8 @@ pub enum Control {
         weight: Weight,
         /// Why it cannot be pressed.
         off: Option<String>,
+        /// What stands for its words behind a row.
+        sign: Option<Sign>,
     },
     /// The page's search.
     Find(String),
@@ -397,6 +399,20 @@ pub enum Control {
         /// More; none at the top.
         more: Option<Act>,
     },
+}
+
+/// What a row's button shows where its words would take the room of the row's
+/// own: they are its tooltip then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    /// The row is among those chosen.
+    Chosen,
+    /// It can be chosen.
+    Choose,
+    /// It was not read yet: a press says that it was.
+    Unread,
+    /// It was read: a press says that it was not.
+    Read,
 }
 
 /// How a button looks.
@@ -419,7 +435,17 @@ impl Control {
             act,
             weight: Weight::Plain,
             off: None,
+            sign: None,
         }
+    }
+
+    /// The same, standing as a sign behind a row.
+    #[must_use]
+    pub fn signed(mut self, stands: Sign) -> Self {
+        if let Self::Press { sign, .. } = &mut self {
+            *sign = Some(stands);
+        }
+        self
     }
 
     /// The same, looking so.

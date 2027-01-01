@@ -561,7 +561,8 @@ fn seed_the_scenario(
                 journey.as_deref_mut(),
                 dev_preview.as_deref_mut(),
             );
-            crate::lobby::manage::seed::administer(&job.body, manage.as_deref_mut());
+            let lang = lobby.as_deref().map_or_default(|state| state.lobby.lang());
+            crate::lobby::manage::seed::administer(&job.body, manage.as_deref_mut(), lang);
             crate::social::attach::scene::stage(&job.body, &mut commands);
             seed::answer(
                 &job.body,

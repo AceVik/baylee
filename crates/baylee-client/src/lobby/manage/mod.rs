@@ -27,7 +27,6 @@ use baylee_account::{Administration, Following};
 use baylee_client_core::administrator::Withheld;
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::manage::desk::moments::Clock;
-use baylee_client_core::manage::desk::orders::Asked;
 use baylee_client_core::manage::desk::section::Rights;
 use baylee_client_core::manage::desk::sheet::{Block, Plot, Tone};
 use baylee_client_core::manage::desk::wanted::{Slot, Trouble, Wanted};
@@ -56,6 +55,7 @@ mod table;
 mod tests;
 pub(super) mod watched;
 mod worker;
+mod writing;
 
 use worker::{Ask, AtGateway, Said, Worker};
 
@@ -94,8 +94,8 @@ pub(crate) enum Action {
 pub(crate) enum Field {
     /// The search over what a section lists.
     Find,
-    /// What is typed under a question.
-    Reason,
+    /// A line of a question.
+    Line(u8),
     /// Search kept by just one viewer.
     Source,
 }
@@ -363,8 +363,10 @@ async fn rights(account: &mut baylee_account::clerk::Clerk, gateway: String) -> 
 
 /// Installs the page.
 pub(super) fn install(app: &mut App) {
+    crate::shellkit::entry::install::<writing::Writing>(app);
     app.init_resource::<Page>()
         .init_resource::<Right>()
+        .init_resource::<writing::Writing>()
         .init_resource::<watched::Watched>()
         .add_systems(Update, watched::learn)
         .add_systems(PreUpdate, |mut page: ResMut<Page>| {
@@ -381,7 +383,7 @@ pub(super) fn install(app: &mut App) {
                     .before(act),
                 keys::paste.after(FocusSystems).before(typed),
                 act.before(FocusSystems),
-                typed.after(FocusSystems),
+                (typed, writing::keys).chain().after(FocusSystems),
             ),
         )
         .add_systems(
@@ -582,6 +584,7 @@ fn act(
     mut fields: Query<(&mut ShellField, &Field)>,
     mut state: Option<ResMut<LobbyState>>,
     mut page: ResMut<Page>,
+    writing: Res<writing::Writing>,
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
 ) {
     let pressed: Vec<Action> = clicks
@@ -640,10 +643,9 @@ fn act(
             },
             Action::Do(act) => act,
         };
-        let text = fields
-            .iter()
-            .find(|(_, field)| **field == Field::Reason)
-            .map_or_default(|(field, _)| field.value.clone());
+        let text = (page.desk.asked())
+            .map_or_default(|asked| writing.reason(asked))
+            .to_owned();
         let clock = page.clock();
         let receipt = act == Act::CopyReceipt;
         for effect in page.desk.press(act, &text, lang, clock, now) {
@@ -715,8 +717,8 @@ fn fails(page: &mut Page, trouble: Trouble, lang: Lang, now: f64) {
     page.desk.say(text, Tone::Bad, now);
 }
 
-/// What is typed: the search follows it, and the text under a question stays
-/// within what its server takes.
+/// What is typed: the search follows it. A question has editors of its own
+/// ([`writing`]).
 fn typed(
     time: Res<Time>,
     mut fields: Query<(&mut ShellField, &Field), Changed<ShellField>>,
@@ -733,12 +735,7 @@ fn typed(
                     page.desk.typed(&field.value, now);
                 }
             }
-            Field::Reason => {
-                let most = page.desk.asked().map_or(0, Asked::most);
-                if field.value.chars().count() > most {
-                    field.value = field.value.chars().take(most).collect();
-                }
-            }
+            Field::Line(_) => {}
             Field::Source => {
                 if let Some((end, _)) = field.value.char_indices().nth(4_000) {
                     field.value.truncate(end);

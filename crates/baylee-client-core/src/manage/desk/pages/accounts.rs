@@ -28,6 +28,23 @@ fn name(lang: Lang, display: Option<&str>, tag: Option<u32>) -> String {
     handle(display, tag).unwrap_or_else(|| Phrase::ManageUnnamed.text(lang).to_owned())
 }
 
+/// The AI players and what they are called, as far as Central was asked.
+pub(super) fn ai_names(cx: &Cx<'_>) -> Vec<(Id, String)> {
+    let Ok(Answer::AiPlayers { players, .. }) = answer(cx, AtCentral::AiPlayers) else {
+        return Vec::new();
+    };
+    players
+        .iter()
+        .map(|p| (p.account, name(cx.lang, p.display_name.as_deref(), p.tag)))
+        .collect()
+}
+
+pub(super) fn ai_name(cx: &Cx<'_>, account: Id) -> Option<String> {
+    let all = ai_names(cx);
+    all.into_iter()
+        .find_map(|(id, name)| (id == account).then_some(name))
+}
+
 fn state(cx: &Cx<'_>, account: &Account) -> (String, Tone) {
     match account.state.as_str() {
         "pending" => (cx.text(Phrase::ManageAccountPending), Tone::Warn),

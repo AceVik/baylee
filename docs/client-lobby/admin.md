@@ -171,8 +171,8 @@ Open an account for its own answers, sessions, devices, accepted terms and
 gateways. History shows Ranked games and audit entries. The picture panel
 shows reports and lets you decide a case. An AI account links to its settings.
 
-Review a new name, tag, or suspension before you confirm it. A suspension
-without an end lasts until lifted. Changing administrator rights or erasing an
+Every order is one question with all its lines: see what it does, fill it in
+and give it once. A suspension without an end lasts until lifted. Changing administrator rights or erasing an
 account requires typing the sign-in name. Copy a reset code before leaving.
 The client shows it once. A bug report cannot capture this screen.
 
@@ -188,9 +188,9 @@ monthly totals for registrations and sign-ins.
 
 The calendar shows Daily, Weekly and Tower dates. Less than a week in hand
 is amber. A gap today is red. Open a published Daily or Weekly task to
-withdraw it. Type its identifier to confirm.
+withdraw it. Type its name to confirm.
 
-End the running season by typing its identifier. When no season is running or
+End the running season by typing its name. When no season is running or
 scheduled, enter a name to begin one immediately. Both questions warn that
 Ranked stays closed between seasons.
 
@@ -203,8 +203,8 @@ link to individual games. Central controls whether it names the players.
 
 The list links to a player's limits, ratings, guidance, decks and history.
 Use Create to inspect the available profiles and templates. The league tab
-sets the models, limits and seats. Deck lists and league plans use Central's
-JSON fields. An assistant proposal starts no change. Review each one separately.
+sets the models, limits and seats. An assistant proposal starts no change.
+Review each one separately.
 
 ## Central service
 
@@ -214,8 +214,8 @@ readings from Central.
 
 ## Assistant
 
-Select one setting to change it. When replacing the key, check the address
-of the provider first. The review hides the key.
+Change several settings in one question. When replacing the key, check the
+address of the provider first. The key is never shown, not even in its field.
 
 ## Telegram
 
@@ -224,8 +224,8 @@ unlink it. Copy a new linking code before leaving the page.
 
 ## Central announcements
 
-Give the start and end in UTC, language codes separated by commas, importance
-and the message. Open a row to read it in full or withdraw it.
+Give the start and end in your own time, choose the languages and the
+importance, and write the message. Open a row to read it in full or withdraw it.
 
 ## Account transfers
 
@@ -248,6 +248,15 @@ Select several rows to change them together. Up and Down move between reports.
 Enter opens one, J and K move through the search, S selects the state control
 and N starts a note. Purging from the trash needs the report identifier.
 The statistics include groups of crashes and the list of administrators.
+
+## Filling in a question
+
+Choices are buttons. Times offer the usual ones to press. A line that does not
+fit turns red with what it takes, and the caret goes there. Text fields have a
+caret, a selection and undo, and long ones several lines. Enter in a one-line
+field goes to the answer, and a second Enter gives it. Ctrl+Enter (Cmd on a
+Mac) gives it from any line. A click beside the question does not close it
+while it has lines. On a phone the fields open the keyboard.
 
 ## Reading a report or a log line
 

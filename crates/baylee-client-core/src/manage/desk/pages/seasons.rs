@@ -6,7 +6,7 @@ use super::central::task_kind;
 use super::{Block, Cell, Column, Cx, Page, Phrase, Row, State, Table, Tile, Tone};
 use crate::manage::central::calendar::{Calendar, Entry, LadderSeason, Standing, Stock};
 use crate::manage::central::{Answer, written};
-use crate::manage::desk::office::{Form, Kind};
+use crate::manage::desk::form::{Form, Kind};
 use serde_json::json;
 
 const DAY: i64 = 86_400;
@@ -71,15 +71,15 @@ fn ladder(cx: &Cx<'_>, seasons: &[LadderSeason]) -> Table {
             ],
         );
         if season.starts_at <= cx.clock.now && season.ends_at.is_none_or(|at| at > cx.clock.now) {
-            let id = written(season.id);
+            let name = Phrase::DeskSeasonOf.fill(cx.lang, &[&day(cx, season.starts_at).text]);
             row.presses.push(
                 Form::new(
                     Phrase::CentralEnd,
-                    format!("{} · {id}", day(cx, season.starts_at).text),
+                    &name,
                     json!({"change":"end_season","season":season.id}),
                 )
                 .warn(Phrase::CentralGap)
-                .require(id)
+                .require(name)
                 .button(cx),
             );
         }
@@ -140,9 +140,8 @@ fn tasks(cx: &Cx<'_>, calendar: &Calendar) -> Table {
             if entry.standing == Standing::Published
                 && matches!(entry.kind.as_str(), "daily" | "weekly")
             {
-                let id = written(entry.id);
                 let title = format!(
-                    "{} · {} · {id}",
+                    "{} · {}",
                     task_kind(cx, &entry.kind),
                     day(cx, entry.starts_at).text
                 );
@@ -152,7 +151,7 @@ fn tasks(cx: &Cx<'_>, calendar: &Calendar) -> Table {
                         title,
                         json!({"change":"withdraw_task","task":entry.id}),
                     )
-                    .require(id)
+                    .warn(Phrase::DeskTaskGone)
                     .button(cx),
                 );
             }
@@ -204,11 +203,12 @@ pub(super) fn seasons(cx: &Cx<'_>) -> Page {
         blocks.push(Block::Controls(vec![
             Form::new(
                 Phrase::CentralBegin,
-                cx.text(Phrase::ManageLadderSeasons),
+                "",
                 json!({"change":"begin_season","name":null}),
             )
             .field("/name", Phrase::ManageSortName, Kind::Text, 96)
-            .warn(Phrase::CentralGap)
+            .note(Phrase::CentralGap)
+            .go(Phrase::CentralBegin)
             .button(cx),
         ]));
     }

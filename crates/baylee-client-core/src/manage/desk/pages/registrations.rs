@@ -1,7 +1,7 @@
 //! Observed website registrations. A suppressed group has no share.
 use super::{
     Block, Cell, Control, Cx, Hue, Page, Phrase as P, Plot, Row, Series, Shape, State, Tile, Tone,
-    by_day, central, records,
+    by_day, central, records, words as w,
 };
 use central_api::admin::client::Ask;
 use serde_json::Value;
@@ -110,14 +110,15 @@ fn shares(cx: &Cx<'_>, groups: &[Value], page: &mut Vec<Block>) {
             .iter()
             .filter(|g| g["dimension"] == key)
             .map(|g| {
-                let name = g["value"]
-                    .as_str()
-                    .unwrap_or(P::ManageNotRecorded.text(cx.lang));
+                let name = g["value"].as_str().map_or_else(
+                    || cx.text(P::ManageNotRecorded),
+                    |code| called(cx, key, code),
+                );
                 let share = g["count"].as_f64().zip(total).map(|(n, all)| n / all);
                 Row::new(
-                    name,
+                    &name,
                     vec![
-                        Cell::text(name),
+                        Cell::text(&name),
                         Cell::text(count(cx, g)),
                         Cell::share(cx.lang, share),
                     ],
@@ -134,6 +135,16 @@ fn shares(cx: &Cx<'_>, groups: &[Value], page: &mut Vec<Block>) {
                 false,
             ));
         }
+    }
+}
+
+/// A group's code as it is read.
+fn called(cx: &Cx<'_>, dimension: &str, code: &str) -> String {
+    match dimension {
+        "language" => w::language(&Value::from(code)),
+        "source" => w::source(cx, code),
+        "system" => w::system(code),
+        _ => code.to_owned(),
     }
 }
 

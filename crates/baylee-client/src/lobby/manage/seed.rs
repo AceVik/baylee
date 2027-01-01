@@ -6,6 +6,7 @@ use super::{Act, Page};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::manage::desk::Desk;
 use baylee_client_core::manage::desk::moments::Clock;
+use baylee_client_core::manage::desk::orders::Asks;
 use baylee_client_core::manage::desk::section::{Rights, Section};
 use baylee_client_core::manage::desk::sheet::Block;
 use baylee_client_core::manage::desk::wanted::{Answered, Trouble, Wanted};
@@ -30,11 +31,11 @@ struct Asked {
 
 /// Stands the page as `/seed`'s `body` asks, if it does.
 #[cfg(feature = "dev-control")]
-pub(crate) fn administer(body: &str, standing: Option<&mut Page>) {
+pub(crate) fn administer(body: &str, standing: Option<&mut Page>, lang: Lang) {
     if let (Ok(asked), Some(standing)) = (serde_json::from_str::<Asked>(body), standing)
         && asked.manage > 0
     {
-        page(standing, asked.manage.min(5_000), &asked.manage_tab);
+        page_in(standing, asked.manage.min(5_000), &asked.manage_tab, lang);
     }
 }
 
@@ -49,6 +50,23 @@ enum Mood {
     Unsupported,
     /// Not this time.
     Fails(Trouble),
+}
+
+impl Mood {
+    fn named(words: &[&str]) -> Self {
+        let has = |word: &str| words.contains(&word);
+        if has("empty") {
+            Self::Empty
+        } else if has("unsupported") {
+            Self::Unsupported
+        } else if has("loading") {
+            Self::Silent
+        } else if has("refused") || has("old") {
+            Self::Fails(Trouble::Unreachable)
+        } else {
+            Self::Answers
+        }
+    }
 }
 
 /// Who answers in place of the servers.
@@ -255,7 +273,7 @@ fn unplanned(desk: &mut Desk, who: &MadeUp) {
 /// - `empty`, `unsupported`: no readings, or this version lacks the page
 /// - `ask`: the question before the first thing it offers to do; `ask2` and so
 ///   on, before the ones after it
-pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
+pub(super) fn page_in(page: &mut Page, players: usize, spec: &str, lang: Lang) {
     let words: Vec<&str> = spec.split_whitespace().collect();
     let has = |word: &str| words.contains(&word);
     let who = MadeUp {
@@ -272,17 +290,7 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
             () => Starts::Itself,
         },
     };
-    let mood = if has("empty") {
-        Mood::Empty
-    } else if has("unsupported") {
-        Mood::Unsupported
-    } else if has("loading") {
-        Mood::Silent
-    } else if has("refused") || has("old") {
-        Mood::Fails(Trouble::Unreachable)
-    } else {
-        Mood::Answers
-    };
+    let mood = Mood::named(&words);
     let answered = mood == Mood::Answers || has("old");
     let when = if has("old") { -95.0 * 60.0 } else { 0.0 };
     let mut desk = Desk::default();
@@ -294,7 +302,7 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
     // They were here the evening before.
     desk.last_here(Some(CLOCK.now - 85_200));
     let press = |desk: &mut Desk, act: Act| {
-        desk.press(act, "", Lang::En, CLOCK, 0.0);
+        desk.press(act, "", lang, CLOCK, 0.0);
     };
     if answered {
         who.stand(&mut desk, CLOCK, when);
@@ -322,7 +330,7 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         who.stand(&mut desk, CLOCK, 0.0);
     } else if has("open")
         && let Some(act) = desk
-            .sheet(Lang::En, CLOCK, 0.0)
+            .sheet(lang, CLOCK, 0.0)
             .blocks
             .iter()
             .flat_map(tables)
@@ -350,45 +358,58 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
     let sample = words
         .iter()
         .find_map(|word| Sample::named(word))
-        .map(|sample| (desk.sheet(Lang::En, CLOCK, 0.0).section, sample));
+        .map(|sample| (desk.sheet(lang, CLOCK, 0.0).section, sample));
     *page = Page {
         desk,
         made_up: Some(Stood { who, mood, sample }),
         ..Page::default()
     };
     if has("receipt") && has("gateways") && (has("part1") || has("part2")) {
-        receipt(&mut page.desk, has("part2"));
-    } else if let Some(act) = question(&page.desk, &words) {
+        receipt(&mut page.desk, lang);
+    } else if let Some(act) = question(&page.desk, &words, lang) {
         press(&mut page.desk, act);
     }
     page.open(0.0);
 }
 
+fn pressed(desk: &mut Desk, act: Act, lang: Lang) {
+    desk.press(act, "", lang, CLOCK, 0.0);
+}
+
 /// Use the form's normal reply path, without a worker or a live credential.
-fn receipt(desk: &mut Desk, runner: bool) {
-    let Some(issue) = question(desk, &["ask"]) else {
+fn receipt(desk: &mut Desk, lang: Lang) {
+    let Some(issue) = question(desk, &["ask"], lang) else {
         return;
     };
-    let scope = if runner {
-        "019a0000-0000-7000-8000-000000000001"
-    } else {
-        "read"
-    };
-    desk.press(issue, "", Lang::En, CLOCK, 0.0);
-    for field in ["Evening league", scope, "7", ""] {
-        desk.press(Act::Go, field, Lang::En, CLOCK, 0.0);
+    pressed(desk, issue, lang);
+    let lines = desk.asked().map_or_default(|asked| asked.said(lang).lines);
+    for (at, line) in lines.iter().enumerate() {
+        match &line.asks {
+            Asks::Written { short, .. } => {
+                desk.write(at, if *short { "7" } else { "Evening league" });
+            }
+            Asks::Chosen { .. } => pressed(
+                desk,
+                Act::Choose {
+                    pick: at,
+                    option: 0,
+                },
+                lang,
+            ),
+        }
     }
+    pressed(desk, Act::Go, lang);
     desk.received(
         serde_json::json!({
             "answer":"token_created", "token":vec![0; 32], "expires_at":CLOCK.now + 7 * 86_400,
         }),
-        Lang::En,
+        lang,
         CLOCK,
         0.0,
     );
 }
 
-fn question(desk: &Desk, words: &[&str]) -> Option<Act> {
+fn question(desk: &Desk, words: &[&str], lang: Lang) -> Option<Act> {
     let asked = words.iter().find_map(|word| {
         let which = word.strip_prefix("ask")?;
         if which.is_empty() {
@@ -396,7 +417,7 @@ fn question(desk: &Desk, words: &[&str]) -> Option<Act> {
         }
         which.parse::<usize>().ok()?.checked_sub(1)
     });
-    asked.and_then(|which| questions(desk).into_iter().nth(which))
+    asked.and_then(|which| questions(desk, lang).into_iter().nth(which))
 }
 
 fn tables(block: &Block) -> Vec<&baylee_client_core::manage::desk::sheet::Table> {
@@ -408,9 +429,9 @@ fn tables(block: &Block) -> Vec<&baylee_client_core::manage::desk::sheet::Table>
 }
 
 /// Every question the page can ask as it stands, the head's first.
-fn questions(desk: &Desk) -> Vec<Act> {
+fn questions(desk: &Desk, lang: Lang) -> Vec<Act> {
     use baylee_client_core::manage::desk::sheet::Control;
-    let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+    let sheet = desk.sheet(lang, CLOCK, 0.0);
     let asks = |control: &Control| match control {
         Control::Press {
             act: act @ Act::Ask(_),
@@ -436,4 +457,10 @@ fn questions(desk: &Desk) -> Vec<Act> {
         .chain(in_rows)
         .filter_map(asks)
         .collect()
+}
+
+/// [`page_in`] in English.
+#[cfg(test)]
+pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
+    page_in(page, players, spec, Lang::En);
 }

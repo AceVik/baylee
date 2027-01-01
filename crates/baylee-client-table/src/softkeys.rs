@@ -118,6 +118,8 @@ pub enum Place {
     ChatHistory,
     /// The chat's one-line question: a name, a room.
     ChatEntry,
+    /// A field of the shell's kit, and a line of the administration's forms.
+    Shell,
     /// The question to the log's assistant.
     Assistant,
     /// The report form.

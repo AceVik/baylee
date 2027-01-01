@@ -18,15 +18,27 @@ const HISTORY: usize = 32;
 /// Typing that stops for this long starts a new step.
 const PAUSE: Duration = Duration::from_secs(1);
 
+/// The most characters one line looks at of a paste.
+const PASTED: usize = 4000;
+
 /// Bound the inserted run, preserving the unselected suffix even at capacity.
 pub fn insert(text: &mut TextBuffer, input: &str, limit: usize) {
+    put(text, input, limit, false);
+}
+
+fn put(text: &mut TextBuffer, input: &str, limit: usize, lines: bool) {
     let parts = text.segments();
     let remaining = limit.saturating_sub(parts.head.chars().chain(parts.tail.chars()).count());
+    let read = if lines { limit.max(PASTED) } else { PASTED };
     let printable: String = input
         .chars()
-        .take(4000)
-        .map(|c| if c.is_whitespace() { ' ' } else { c })
-        .filter(|c| !c.is_control())
+        .take(read)
+        .map(|c| match c {
+            '\n' if lines => c,
+            c if c.is_whitespace() && !(lines && c == '\r') => ' ',
+            c => c,
+        })
+        .filter(|c| !c.is_control() || *c == '\n')
         .take(remaining)
         .collect();
     if !printable.is_empty() {
@@ -75,9 +87,37 @@ pub struct Editing {
     undo: VecDeque<TextBuffer>,
     redo: Vec<TextBuffer>,
     open: Option<Open>,
+    lines: bool,
+    secret: bool,
 }
 
 impl Editing {
+    /// For a text that keeps its line breaks.
+    #[must_use]
+    pub fn of_lines() -> Self {
+        Self {
+            lines: true,
+            ..Self::default()
+        }
+    }
+
+    /// For a text nobody reads: it is never copied, and nothing of it is kept
+    /// to go back to.
+    #[must_use]
+    pub fn of_a_secret() -> Self {
+        Self {
+            secret: true,
+            ..Self::default()
+        }
+    }
+
+    /// Breaks the line at the caret. Nothing in a field of one line.
+    pub fn line_break(&mut self, field: &mut TextBuffer, limit: usize) {
+        if self.lines {
+            self.edit(field, |text| put(text, "\n", limit, true));
+        }
+    }
+
     /// Also used for edits from buttons, e.g. a quote or a question starter.
     /// Always a step of its own.
     pub fn edit(&mut self, field: &mut TextBuffer, edit: impl FnOnce(&mut TextBuffer)) {
@@ -105,7 +145,7 @@ impl Editing {
         let joined = run
             .zip(open)
             .is_some_and(|(run, open)| open.continues(run, &before, field, now));
-        if !joined {
+        if !joined && !self.secret {
             if self.undo.len() == HISTORY {
                 self.undo.pop_front();
             }
@@ -140,7 +180,8 @@ impl Editing {
         if let Some(result) = self.paste.as_mut().and_then(ClipboardRead::poll_result) {
             self.paste = None;
             if let Ok(value) = result {
-                self.edit(field, |text| insert(text, &value, limit));
+                let lines = self.lines;
+                self.edit(field, |text| put(text, &value, limit, lines));
             }
         }
     }
@@ -178,6 +219,7 @@ impl Editing {
             if c.eq_ignore_ascii_case("c") || c.eq_ignore_ascii_case("x") {
                 let selected = field.segments().selected;
                 if !selected.is_empty()
+                    && !self.secret
                     && clipboard.is_some_and(|cb| cb.set_text(selected.to_owned()).is_ok())
                     && c.eq_ignore_ascii_case("x")
                 {
@@ -214,6 +256,35 @@ impl Editing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_field_of_lines_breaks_them_and_a_secret_is_not_kept() {
+        let mut text = TextBuffer::new("ab");
+        text.place(1, None);
+        let mut one = Editing::default();
+        one.line_break(&mut text, 9);
+        one.paste = Some(ClipboardRead::Ready(Ok("1\r\n2".into())));
+        one.poll(&mut text, 9);
+        assert_eq!(text.text(), "a1  2b");
+        let mut text = TextBuffer::new("ab");
+        text.place(1, None);
+        let mut many = Editing::of_lines();
+        many.line_break(&mut text, 9);
+        many.paste = Some(ClipboardRead::Ready(Ok("1\r\n2\t3\u{7}".into())));
+        many.poll(&mut text, 9);
+        assert_eq!(text.text(), "a\n1\n2 3b");
+        many.line_break(&mut text, 8);
+        assert_eq!(text.text().chars().count(), 8, "it is full");
+        press(&mut many, &mut text, "z");
+        assert_eq!(text.text(), "a\nb");
+
+        let mut text = TextBuffer::new("");
+        let mut secret = Editing::of_a_secret();
+        secret.edit(&mut text, |t| insert(t, "synthetic", 20));
+        press(&mut secret, &mut text, "z");
+        assert_eq!(text.text(), "synthetic");
+        assert!(secret.undo.is_empty() && secret.redo.is_empty());
+    }
 
     /// Types `text` a key at a time, `apart` from one key to the next.
     fn type_at(

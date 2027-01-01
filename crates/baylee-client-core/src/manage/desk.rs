@@ -11,6 +11,7 @@
 pub mod attachment;
 pub mod central_orders;
 pub mod code;
+mod form;
 pub mod moments;
 pub mod office;
 pub mod orders;
@@ -867,6 +868,11 @@ impl Desk {
                 // An order on its way is not given twice.
                 let sent = self.ordered.iter().find(|asked| asked.intent == intent);
                 self.asked = Some(sent.cloned().unwrap_or_else(|| Asked::new(intent)));
+                if self.asked.as_ref().is_some_and(Asked::at_once) {
+                    let effect = self.go("", clock);
+                    self.asked = None;
+                    return effect.into_iter().collect();
+                }
             }
             Act::Follow(game) => return vec![Effect::Follow(game)],
             Act::Retry => self.retry(),
@@ -876,7 +882,7 @@ impl Desk {
                     asked.choose(pick, option);
                 }
             }
-            Act::Go if self.advance(text, lang) => {}
+            Act::Go if self.hand_in() => {}
             Act::Go => return self.go(text, clock).into_iter().collect(),
             Act::Cancel => self.asked = None,
         }
@@ -907,6 +913,10 @@ impl Desk {
         };
         // Also after a refusal: it may say that this page is behind.
         self.answers.outdated(side);
+        // What went out without a question gets one when it was refused.
+        if done.is_err() && self.asked.is_none() && ordered.at_once() {
+            self.asked = Some(ordered.clone());
+        }
         let stands = self
             .asked
             .as_mut()

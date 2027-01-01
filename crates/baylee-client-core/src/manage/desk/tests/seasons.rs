@@ -68,8 +68,7 @@ fn only_a_published_daily_or_weekly_can_be_withdrawn() {
         panic!()
     };
     assert!(press(&mut desk, act.clone()).is_empty());
-    assert!(press(&mut desk, Act::Go).is_empty());
-    let effects = desk.press(Act::Go, &row.key, Lang::En, CLOCK, 0.);
+    let effects = press(&mut desk, Act::Go);
     assert!(matches!(effects.as_slice(),
         [Effect::Do(Deed::Central(Change::WithdrawTask { task }))]
         if crate::manage::central::written(*task) == row.key));
@@ -99,11 +98,10 @@ fn only_the_current_season_can_end_and_the_review_explains_the_gap() {
             .iter()
             .any(|line| line == Phrase::CentralGap.text(Lang::En))
     );
-    assert!(
-        desk.press(Act::Go, &seasons.rows[1].key, Lang::En, CLOCK, 0.)
-            .is_empty()
-    );
-    let effects = desk.press(Act::Go, &current.key, Lang::En, CLOCK, 0.);
+    assert!(press(&mut desk, Act::Go).is_empty(), "its name confirms it");
+    let name = review.about.expect("which season it is");
+    desk.write(0, &name);
+    let effects = press(&mut desk, Act::Go);
     assert!(matches!(effects.as_slice(),
         [Effect::Do(Deed::Central(Change::EndSeason { season }))]
         if crate::manage::central::written(*season) == current.key));

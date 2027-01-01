@@ -23,8 +23,8 @@ const BARS: [(Phrase, u16); 5] = [
 /// Something to be done at Central.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AtCentral {
-    /// A form with a review before the final press.
-    Form(Box<super::office::Form>),
+    /// Several fields at once.
+    Form(Box<super::form::Form>),
     /// Every session of an account ends.
     SignOut {
         /// Whose.
@@ -82,7 +82,6 @@ impl AtCentral {
     /// The most characters it takes; 0 where there is nothing to type.
     pub(super) const fn most(&self) -> usize {
         match self {
-            Self::Form(form) => form.most(),
             Self::Bar { .. } => MAX_BAR_REASON,
             Self::AiGames { .. } => 6,
             _ => 0,
@@ -91,7 +90,6 @@ impl AtCentral {
 
     pub(super) fn typed(&self, lang: Lang) -> Option<Typed> {
         let label = match self {
-            Self::Form(form) => return form.typed(lang),
             Self::Bar { .. } => Phrase::ManageBanReason,
             Self::AiGames { .. } => Phrase::ManageNewValue,
             _ => return None,
@@ -170,7 +168,8 @@ impl AtCentral {
     /// What Central is asked for. None while what was typed is nothing it takes.
     pub(super) fn change(&self, chosen: [usize; 3], text: &str) -> Option<Change> {
         Some(match self {
-            Self::Form(form) => return form.change(text),
+            // What it asks for is filled in beside it.
+            Self::Form(_) => return None,
             Self::SignOut { account, .. } => Change::SignOut { account: *account },
             Self::Bar { account, .. } => {
                 if !valid_reason(text) {

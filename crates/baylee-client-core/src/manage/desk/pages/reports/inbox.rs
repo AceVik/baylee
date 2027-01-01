@@ -1,9 +1,11 @@
-use super::super::records as r;
+use super::super::{records as r, words as w};
 use super::{
     Act, Answered, AtCentral, Block, Cell, Column, Control, Cx, Detail, Id, Page, Phrase, Report,
     Row, State, Tone, Wanted, kind, model, priority, query, report_state, tone, written,
 };
-use crate::manage::desk::office::{Form, Kind, Private};
+use crate::manage::desk::form::{Form, Kind, Offer};
+use crate::manage::desk::office::Private;
+use crate::manage::desk::sheet::Sign;
 use Phrase as P;
 use central_api::admin::client::Ask;
 use serde_json::{Value, json};
@@ -44,7 +46,7 @@ pub(super) fn list(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Option<Page> {
     }
     controls.push(cx.parts(&[
         P::ManageSectionReports,
-        P::BrowseFilter,
+        P::DeskNarrow,
         P::CentralViews,
         P::ManageSectionStatistics,
     ]));
@@ -112,16 +114,17 @@ fn matches(cx: &Cx<'_>, v: &Value) -> Page {
             .opening(Act::Open(Detail::Report(report.id)));
             let selected = cx.desk.office.selection.contains(&report.id);
             row.chosen = selected;
-            row.presses.push(Control::press(
-                if selected {
-                    "✓".into()
-                } else {
-                    cx.text(P::CentralSelect)
-                },
-                Act::Mark(report.id),
-            ));
+            row.presses.push(
+                Control::press(cx.text(P::CentralSelect), Act::Mark(report.id))
+                    .signed(if selected { Sign::Chosen } else { Sign::Choose }),
+            );
+            let read = entry["seen"] == true;
             row.presses
-                .push(seen(cx, &[report.id], entry["seen"] != true));
+                .push(seen(cx, &[report.id], !read).signed(if read {
+                    Sign::Read
+                } else {
+                    Sign::Unread
+                }));
             rows.push(row);
         }
     }
@@ -136,7 +139,7 @@ fn matches(cx: &Cx<'_>, v: &Value) -> Page {
             P::ManageKind,
             P::ManagePriority,
             P::ManageReceivedAt,
-            P::ManageReportAuthor,
+            P::DeskSender,
             P::ManageNotes,
         ],
         rows,
@@ -144,6 +147,9 @@ fn matches(cx: &Cx<'_>, v: &Value) -> Page {
     );
     if let Block::Table(t) = &mut table {
         t.total = Some(total);
+        // What it says is what it is known by.
+        t.columns[0].least = 16.0;
+        t.columns[0].grow = 4.0;
         t.title = Some(format!(
             "{} · {}",
             cx.text(P::ManageSectionReports),
@@ -163,7 +169,7 @@ fn matches(cx: &Cx<'_>, v: &Value) -> Page {
             seen(cx, &marked, true),
             seen(cx, &marked, false),
         ]));
-        edits(cx, &mut blocks, &marked, None, v["trash"] == true);
+        bulk(cx, &mut blocks, &marked, v["trash"] == true);
     }
     blocks.push(table);
     blocks.push(Block::Note(cx.text(P::CentralKeys), Tone::Quiet));
@@ -177,7 +183,7 @@ fn filters(cx: &Cx<'_>, v: &Value, descending: bool) -> Vec<Block> {
         ("priority", P::ManagePriority),
         ("status", P::ManageState),
         ("kind", P::ManageKind),
-        ("reporter", P::ManageReportAuthor),
+        ("reporter", P::DeskSender),
         ("gateway", P::ManageOneGateway),
     ];
     let mut blocks = vec![Block::Controls(vec![
@@ -203,19 +209,28 @@ fn filters(cx: &Cx<'_>, v: &Value, descending: bool) -> Vec<Block> {
         ),
     ])];
     let mut dates = vec![Control::press(cx.text(P::ClearFilters), choice(json!({})))];
-    for (key, path, label) in [
-        ("from", "/from", P::ManageFirstTime),
-        ("to", "/to", P::CentralUntil),
-    ] {
-        let mut next = v.clone();
-        next[key] = v[key].clone();
-        dates.push(
-            Form::new(label, cx.text(P::ManageSectionReports), next)
-                .field(path, label, Kind::Date, 10)
-                .filter("reports")
-                .button(cx),
-        );
-    }
+    let period = match (v["from"].as_str(), v["to"].as_str()) {
+        (None, None) => cx.text(P::DeskPeriod),
+        (from, to) => format!(
+            "{}: {} – {}",
+            cx.text(P::DeskPeriod),
+            from.unwrap_or("…"),
+            to.unwrap_or("…")
+        ),
+    };
+    dates.push(
+        Form::new(P::DeskPeriod, "", v.clone())
+            .filter("reports")
+            .named(period)
+            .go(P::SheetApply)
+            .field("/from", P::DeskFrom, Kind::Day, 10)
+            .hint(P::DeskDayHint)
+            .optional()
+            .field("/to", P::DeskTo, Kind::Day, 10)
+            .hint(P::DeskDayHint)
+            .optional()
+            .button(cx),
+    );
     dates.push(
         cx.choice(
             Some(P::ManageRecord),
@@ -237,6 +252,7 @@ fn facets(cx: &Cx<'_>, v: &Value) -> Page {
     let (filter, _, descending) = query::split(v);
     let answer = cx.read(Ask::ReportFacets { filter }, "report_facets")?;
     let mut blocks = filters(cx, v, descending);
+    let admins = admins(cx);
     for (group, key, title) in [
         ("statuses", "statuses", P::ManageState),
         ("kinds", "kinds", P::ManageKind),
@@ -246,7 +262,7 @@ fn facets(cx: &Cx<'_>, v: &Value) -> Page {
         ("gateways", "gateway", P::ManageOneGateway),
         ("tokens", "token", P::CentralToken),
         ("channels", "channel", P::ManageDoor),
-        ("reporters", "reporter", P::ManageReportAuthor),
+        ("reporters", "reporter", P::DeskSender),
     ] {
         let rows = r::items(&answer["facets"][group])
             .iter()
@@ -275,7 +291,7 @@ fn facets(cx: &Cx<'_>, v: &Value) -> Page {
                 Row::new(
                     i.to_string(),
                     vec![
-                        Cell::text(r::value(cx, val)),
+                        Cell::text(facet(cx, key, val, &admins)),
                         Cell::text(r::value(cx, &f["count"])),
                     ],
                 )
@@ -296,19 +312,66 @@ fn facets(cx: &Cx<'_>, v: &Value) -> Page {
     Ok(blocks)
 }
 
+/// A value the reports have, as it is read.
+fn facet(cx: &Cx<'_>, key: &str, val: &Value, admins: &[Offer]) -> String {
+    let code = val.as_str();
+    match (key, code) {
+        ("assignee", _) => who(cx, val, admins),
+        ("statuses", Some(_)) => serde_json::from_value(val.clone()).map_or_else(
+            |_| r::value(cx, val),
+            |state| report_state(cx.lang, state).to_owned(),
+        ),
+        ("kinds", Some(code)) => kind(cx, code),
+        ("priorities", code) => priority(cx, code).text,
+        ("token", _) => r::value(cx, &val["name"]),
+        ("channel", Some(_)) => channel(cx, val),
+        _ => r::value(cx, val),
+    }
+}
+
+/// The way a report came.
+fn channel(cx: &Cx<'_>, code: &Value) -> String {
+    let words = [
+        ("gateway", P::ManageOneGateway),
+        ("direct", P::DeskDirect),
+        ("token", P::CentralToken),
+    ];
+    w::word(cx, code, &words)
+}
+
+/// The administrators, as far as Central was asked.
+fn admins(cx: &Cx<'_>) -> Vec<Offer> {
+    let Ok(answer) = cx.read(Ask::ReportAdmins {}, "report_admins") else {
+        return Vec::new();
+    };
+    r::items(&answer["admins"])
+        .iter()
+        .map(|admin| Offer::new(r::name(admin), admin["id"].clone()))
+        .collect()
+}
+
+/// Whoever it is assigned to.
+fn who(cx: &Cx<'_>, id: &Value, admins: &[Offer]) -> String {
+    if id.is_null() {
+        return cx.text(P::ManageAlone);
+    }
+    admins.iter().find(|admin| admin.is(id)).map_or_else(
+        || cx.text(P::ManageUnnamed),
+        |admin| admin.label().to_owned(),
+    )
+}
+
 fn views(cx: &Cx<'_>, v: &Value) -> Page {
     let result = cx.read(Ask::ReportViews {}, "report_views")?;
     let query = query::encode(v);
+    let admins = admins(cx);
     let save = Form::new(
         P::CentralSave,
-        if query.is_empty() {
-            cx.text(P::BrowseAll)
-        } else {
-            query.clone()
-        },
+        "",
         json!({"change":"save_report_view","name":null,"query":query}),
     )
-    .field("/name", P::RowDisplayName, Kind::Text, 80)
+    .go(P::BuildSave)
+    .field("/name", P::ManageSortName, Kind::Text, 80)
     .button(cx);
     let rows = r::items(&result["views"])
         .iter()
@@ -316,15 +379,26 @@ fn views(cx: &Cx<'_>, v: &Value) -> Page {
             let id = r::id(&view["id"])?;
             let name = view["name"].as_str()?;
             let query = view["query"].as_str()?;
-            let mut row = Row::new(written(id), vec![Cell::text(name), Cell::text(query)]);
-            row.opens = query::decode(query).map(choice);
+            let sought = query::decode(query);
+            let mut row = Row::new(
+                written(id),
+                vec![
+                    Cell::text(name),
+                    Cell::text(
+                        sought
+                            .as_ref()
+                            .map_or_else(|| "—".into(), |sought| criteria(cx, sought, &admins)),
+                    ),
+                ],
+            );
+            row.opens = sought.map(choice);
             row.presses.push(
                 Form::new(
                     P::ManageRemove,
                     name,
                     json!({"change":"delete_report_view","view":id}),
                 )
-                .require(name)
+                .warn(P::DeskSearchGone)
                 .button(cx),
             );
             Some(row)
@@ -336,11 +410,40 @@ fn views(cx: &Cx<'_>, v: &Value) -> Page {
             cx,
             "views",
             P::CentralViews,
-            &[P::RowDisplayName, P::BrowseFilter],
+            &[P::ManageSortName, P::DeskNarrow],
             rows,
             false,
         ),
     ])
+}
+
+/// What a saved search looks for, in words.
+fn criteria(cx: &Cx<'_>, v: &Value, admins: &[Offer]) -> String {
+    let mut all = vec![];
+    for key in ["statuses", "kinds", "priorities"] {
+        all.extend(
+            r::items(&v[key])
+                .iter()
+                .map(|val| facet(cx, key, val, admins)),
+        );
+    }
+    for key in [
+        "assignee", "label", "gateway", "channel", "reporter", "q", "from", "to",
+    ] {
+        if !v[key].is_null() {
+            all.push(facet(cx, key, &v[key], admins));
+        }
+    }
+    for (key, name) in [("unseen", P::CentralUnread), ("trash", P::CentralTrash)] {
+        if v[key] == true {
+            all.push(cx.text(name));
+        }
+    }
+    if all.is_empty() {
+        cx.text(P::BrowseAll)
+    } else {
+        all.join(" · ")
+    }
 }
 
 fn statistics(cx: &Cx<'_>, v: &Value) -> Vec<Block> {
@@ -356,9 +459,13 @@ fn statistics(cx: &Cx<'_>, v: &Value) -> Vec<Block> {
                         next["signature"] = g["signature"].clone();
                         Row::new(
                             r::value(cx, &g["signature"]),
-                            ["message", "count", "open", "location"]
-                                .map(|k| Cell::text(r::value(cx, &g[k])))
-                                .into(),
+                            vec![
+                                Cell::text(r::value(cx, &g["message"])),
+                                Cell::text(r::value(cx, &g["location"])),
+                                Cell::text(r::value(cx, &g["count"])),
+                                Cell::text(r::value(cx, &g["open"])),
+                                Cell::text(r::moment(cx, &g["last"])),
+                            ],
                         )
                         .opening(choice(next))
                     })
@@ -368,54 +475,45 @@ fn statistics(cx: &Cx<'_>, v: &Value) -> Vec<Block> {
                     "crashes",
                     P::CentralCrashes,
                     &[
-                        P::ManageText,
+                        P::ManageReportCrash,
+                        P::ManageSortPlace,
                         P::ManageSectionReports,
                         P::ManageReportNew,
-                        P::ManageReportCrash,
+                        P::ManageLastTime,
                     ],
                     rows,
                     false,
                 )
             }),
     ));
-    for (ask, answer, key, title, fields) in [
-        (
-            Ask::ReportStats {},
-            "report_stats",
-            "days",
-            P::ManageSectionStatistics,
-            [
-                ("day", P::ManageDay),
-                ("kind", P::ManageKind),
-                ("count", P::ManageSectionReports),
-            ],
-        ),
-        (
-            Ask::ReportAdmins {},
-            "report_admins",
-            "admins",
-            P::CentralAdmin,
-            [
-                ("display_name", P::RowDisplayName),
-                ("tag", P::CentralTag),
-                ("id", P::CentralAssignee),
-            ],
-        ),
-    ] {
-        blocks.push(super::super::part(
-            cx.read(ask, answer)
-                .map(|a| r::data(cx, key, title, &fields, &a[key])),
-        ));
-    }
+    blocks.push(super::super::part(
+        cx.read(Ask::ReportStats {}, "report_stats").map(|a| {
+            let rows = r::items(&a["days"])
+                .iter()
+                .enumerate()
+                .map(|(at, day)| {
+                    let count = day["count"].as_u64().unwrap_or_default();
+                    Row::new(
+                        at.to_string(),
+                        vec![
+                            Cell::text(r::value(cx, &day["day"])),
+                            Cell::text(kind(cx, day["kind"].as_str().unwrap_or("—"))),
+                            Cell::ordered(cx.count(count), count as f64),
+                        ],
+                    )
+                })
+                .collect();
+            r::list(
+                cx,
+                "days",
+                P::ManageSectionStatistics,
+                &[P::ManageDay, P::ManageKind, P::ManageSectionReports],
+                rows,
+                false,
+            )
+        }),
+    ));
     blocks
-}
-
-fn targets(ids: &[Id]) -> String {
-    ids.iter()
-        .copied()
-        .map(written)
-        .collect::<Vec<_>>()
-        .join(" · ")
 }
 
 fn seen(cx: &Cx<'_>, ids: &[Id], mark: bool) -> Control {
@@ -425,105 +523,151 @@ fn seen(cx: &Cx<'_>, ids: &[Id], mark: bool) -> Control {
         } else {
             P::CentralMarkUnread
         },
-        targets(ids),
+        marked(cx, ids),
         json!({"change":"set_reports_seen","reports":ids,"seen":mark}),
     )
+    .at_once()
     .button(cx)
 }
 
-fn edits(cx: &Cx<'_>, blocks: &mut Vec<Block>, ids: &[Id], revision: Option<u32>, trash: bool) {
-    let target = targets(ids);
-    let mut buttons = vec![];
-    for (label, key, path, bulk_path, kind) in [
-        (
-            P::ManageState,
-            "status",
-            "/patch/status",
-            "/bulk/change/status",
-            Kind::Text,
-        ),
-        (
-            P::ManagePriority,
-            "priority",
-            "/patch/priority",
-            "/bulk/change/priority",
-            Kind::Optional,
-        ),
-        (
-            P::CentralAssignee,
-            "assignee",
-            "/patch/assignee",
-            "/bulk/change/assignee",
-            Kind::Id,
-        ),
-        (
-            P::ManageLabels,
-            "labels",
-            "/patch/labels",
-            "/bulk/change/labels",
-            Kind::Labels,
-        ),
-        (
-            P::ManageIssue,
-            "issue",
-            "/patch/issue",
-            "/bulk/change/issue",
-            Kind::Issue,
-        ),
-        (
-            P::ManageReportDuplicate,
-            "duplicate_of",
-            "/patch/duplicate_of",
-            "/bulk/change/duplicate_of",
-            Kind::Id,
-        ),
-    ] {
-        let form = if revision.is_some() {
-            if key == "status" {
-                continue;
-            }
-            Form::new(label,&target,json!({"change":"set_report","report":ids[0],"expected_revision":revision,"patch":{(key):null}})).field(path,label,kind,600)
-        } else {
-            if key == "labels" {
-                for (field, selector, symbol) in [
-                    ("labels_add", "/bulk/change/labels_add", "+"),
-                    ("labels_remove", "/bulk/change/labels_remove", "−"),
-                ] {
-                    let form=Form::new(label,format!("{symbol} {} · {target}",cx.text(label)),json!({"change":"reports_bulk","reports":ids,"bulk":{"do":"change","change":{(field):[]}}})).field(selector,label,kind,600);
-                    let mut button = form.button(cx);
-                    if let Control::Press { text, .. } = &mut button {
-                        text.insert_str(0, symbol);
-                    }
-                    buttons.push(button);
-                }
-                continue;
-            }
-            Form::new(label,&target,json!({"change":"reports_bulk","reports":ids,"bulk":{"do":"change","change":{(key):null}}})).field(bulk_path,label,kind,600)
-        };
-        buttons.push(form.button(cx));
-    }
-    blocks.push(Block::Controls(buttons));
-    let mut actions = vec![];
-    for (op, title) in [
-        ("trash", P::CentralTrashIt),
-        ("restore", P::CentralRestore),
-        ("purge", P::CentralPurge),
-    ] {
-        if trash == (op == "trash") {
-            continue;
-        }
-        let body = if revision.is_some() {
-            json!({"change":format!("{op}_report"),"report":ids[0]})
-        } else {
-            json!({"change":"reports_bulk","reports":ids,"bulk":{"do":op}})
-        };
-        let mut form = Form::new(title, &target, body);
-        if op != "restore" {
-            form = form.require(written(ids[0]));
-        }
-        actions.push(form.button(cx));
-    }
-    blocks.push(Block::Controls(actions));
+/// Which reports an order is for.
+fn marked(cx: &Cx<'_>, ids: &[Id]) -> String {
+    format!("{} · {}", cx.text(P::ManageSectionReports), ids.len())
+}
+
+fn states(cx: &Cx<'_>) -> Vec<Offer> {
+    use crate::manage::central::ReportState::{
+        Duplicate, InProgress, New, Resolved, Triaged, WontFix,
+    };
+    [New, Triaged, InProgress, Resolved, WontFix, Duplicate]
+        .map(|state| Offer::new(report_state(cx.lang, state), json!(state.status())))
+        .into()
+}
+
+fn priorities(cx: &Cx<'_>) -> Vec<Offer> {
+    ["critical", "high", "normal", "low"]
+        .map(|code| Offer::new(priority(cx, Some(code)).text, code))
+        .into()
+}
+
+/// The reports that are marked change together.
+fn bulk(cx: &Cx<'_>, blocks: &mut Vec<Block>, ids: &[Id], trash: bool) {
+    let change = |title, key: &str| {
+        Form::new(
+            title,
+            marked(cx, ids),
+            json!({"change":"reports_bulk","reports":ids,"bulk":{"do":"change","change":{key:null}}}),
+        )
+    };
+    let at = |key: &str| format!("/bulk/change/{key}");
+    let labels = |title, key: &str| {
+        change(title, key)
+            .field(at(key), P::ManageLabels, Kind::List, 540)
+            .hint(P::DeskLabelsHint)
+            .button(cx)
+    };
+    blocks.push(Block::Controls(vec![
+        change(P::ManageState, "status")
+            .one(at("status"), P::ManageState, states(cx))
+            .button(cx),
+        change(P::ManagePriority, "priority")
+            .one(at("priority"), P::ManagePriority, priorities(cx))
+            .optional()
+            .button(cx),
+        change(P::CentralAssignee, "assignee")
+            .one(at("assignee"), P::CentralAssignee, admins(cx))
+            .optional()
+            .button(cx),
+        labels(P::DeskLabelsAdd, "labels_add"),
+        labels(P::DeskLabelsRemove, "labels_remove"),
+        change(P::ManageIssue, "issue")
+            .number(at("issue"), P::ManageIssue, 1, u64::from(u32::MAX))
+            .hint(P::DeskIssueHint)
+            .optional()
+            .button(cx),
+        change(P::ManageReportDuplicate, "duplicate_of")
+            .field(at("duplicate_of"), P::ManageReportDuplicate, Kind::Id, 36)
+            .hint(P::DeskTwinHint)
+            .optional()
+            .button(cx),
+    ]));
+    let removal = |title, op: &str| {
+        Form::new(
+            title,
+            marked(cx, ids),
+            json!({"change":"reports_bulk","reports":ids,"bulk":{"do":op}}),
+        )
+    };
+    blocks.push(removals(cx, trash, &marked(cx, ids), &removal));
+}
+
+/// Into the bin, or out of it again, or gone for good.
+fn removals(
+    cx: &Cx<'_>,
+    trash: bool,
+    name: &str,
+    order: &dyn Fn(P, &'static str) -> Form,
+) -> Block {
+    Block::Controls(if trash {
+        vec![
+            order(P::CentralRestore, "restore").button(cx),
+            order(P::CentralPurge, "purge").require(name).button(cx),
+        ]
+    } else {
+        vec![
+            order(P::CentralTrashIt, "trash")
+                .warn(P::DeskTrashKept)
+                .button(cx),
+        ]
+    })
+}
+
+/// What an administrator sets on one report.
+fn edits(cx: &Cx<'_>, blocks: &mut Vec<Block>, report: &Value, title: &str) {
+    let id = &report["id"];
+    let now = |key: &str| report[key].clone();
+    let patch = json!({
+        "priority":now("priority"),"assignee":now("assignee"),"labels":now("labels"),
+        "issue":now("issue"),"duplicate_of":now("duplicate_of"),
+    });
+    let change = Form::new(
+        P::Edit,
+        title,
+        json!({"change":"set_report","report":id,"expected_revision":report["revision"],"patch":patch}),
+    )
+    .one("/patch/priority", P::ManagePriority, priorities(cx))
+    .optional()
+    .one("/patch/assignee", P::CentralAssignee, admins(cx))
+    .optional()
+    .field("/patch/labels", P::ManageLabels, Kind::List, 540)
+    .hint(P::DeskLabelsHint)
+    .optional()
+    .number("/patch/issue", P::ManageIssue, 1, u64::from(u32::MAX))
+    .hint(P::DeskIssueHint)
+    .optional()
+    .field("/patch/duplicate_of", P::ManageReportDuplicate, Kind::Id, 36)
+    .hint(P::DeskTwinHint)
+    .optional()
+    .button(cx);
+    blocks.push(Block::Controls(vec![change]));
+    let removal = |name, op: &str| {
+        Form::new(
+            name,
+            title,
+            json!({"change":format!("{op}_report"),"report":id}),
+        )
+    };
+    let trash = !report["deleted_at"].is_null();
+    blocks.push(removals(cx, trash, title, &removal));
+}
+
+/// What a report is called where it is asked about.
+fn called(cx: &Cx<'_>, report: &Report) -> String {
+    format!(
+        "{} · {}",
+        kind(cx, &report.kind),
+        cx.clock.moment(cx.lang, report.created_at)
+    )
 }
 
 pub(super) fn detail(cx: &Cx<'_>, id: Id) -> Option<Page> {
@@ -590,45 +734,42 @@ fn render(cx: &Cx<'_>, id: Id, report: &Value) -> Page {
     }
     blocks.push(Block::Controls(nav));
     blocks.extend(super::body(cx, id, &page));
+    let admins = admins(cx);
     blocks.push(r::facts(
         cx,
         &[
-            (&cx.text(P::ManageReportAuthor), &summary["reporter"]),
-            (&cx.text(P::CentralAssignee), &summary["assignee"]),
+            (&cx.text(P::DeskSender), &summary["reporter"]),
+            (
+                &cx.text(P::CentralAssignee),
+                &Value::from(who(cx, &summary["assignee"], &admins)),
+            ),
             (&cx.text(P::ManageReportDuplicate), &summary["duplicate_of"]),
-            (&cx.text(P::ManageDoor), &summary["channel"]),
+            (
+                &cx.text(P::ManageDoor),
+                &Value::from(channel(cx, &summary["channel"])),
+            ),
             (&cx.text(P::ManageOneGateway), &report["gateway_url"]),
         ],
     ));
-    edits(
-        cx,
-        &mut blocks,
-        &[id],
-        Some(page.report.revision),
-        !summary["deleted_at"].is_null(),
-    );
+    edits(cx, &mut blocks, summary, &called(cx, &page.report));
     history(cx, id, report, &mut blocks);
     blocks.push(Block::Note(cx.text(P::CentralKeys), Tone::Quiet));
     Ok(blocks)
 }
 
 fn history(cx: &Cx<'_>, id: Id, report: &Value, blocks: &mut Vec<Block>) {
+    let admins = admins(cx);
     for note in r::items(&report["notes"]) {
         let Some(key) = r::id(&note["id"]) else {
             continue;
         };
-        let author = r::value(
-            cx,
-            if note["token"].is_null() {
-                &note["author"]
-            } else {
-                &note["token"]
-            },
-        );
-        blocks.push(Block::Heading(format!(
-            "{author} · {}",
-            r::moment(cx, &note["at"])
-        )));
+        let author = if note["token"].is_null() {
+            who(cx, &note["author"], &admins)
+        } else {
+            r::value(cx, &note["token"])
+        };
+        let title = format!("{author} · {}", r::moment(cx, &note["at"]));
+        blocks.push(Block::Heading(title.clone()));
         if note["token"].is_null() {
             blocks.push(Block::Prose {
                 text: r::value(cx, &note["text"]),
@@ -642,10 +783,10 @@ fn history(cx: &Cx<'_>, id: Id, report: &Value, blocks: &mut Vec<Block>) {
         blocks.push(Block::Controls(vec![
             Form::new(
                 P::ManageRemove,
-                format!("{} · {}", written(id), written(key)),
+                format!("{} · {title}", cx.text(P::ManageNotes)),
                 json!({"change":"remove_report_note","report":id,"note":key}),
             )
-            .require(written(key))
+            .warn(P::DeskNoteGone)
             .button(cx),
         ]));
     }
@@ -666,17 +807,32 @@ fn history(cx: &Cx<'_>, id: Id, report: &Value, blocks: &mut Vec<Block>) {
             &report["sightings"],
         ));
     }
-    blocks.push(r::data(
+    let rows = r::items(&report["audit"])
+        .iter()
+        .enumerate()
+        .map(|(n, line)| {
+            let by = if line["token"].is_null() {
+                who(cx, &line["actor"], &admins)
+            } else {
+                r::value(cx, &line["token"])
+            };
+            Row::new(
+                n.to_string(),
+                vec![
+                    Cell::text(r::moment(cx, &line["at"])),
+                    Cell::text(by),
+                    Cell::text(r::value(cx, &line["action"])),
+                    Cell::text(r::value(cx, &line["detail"])),
+                ],
+            )
+        })
+        .collect();
+    blocks.push(r::list(
         cx,
         "report-audit",
         P::ManageSectionAudit,
-        &[
-            ("at", P::ManageReceivedAt),
-            ("action", P::ManageOtherAction),
-            ("actor", P::CentralAdmin),
-            ("token", P::CentralToken),
-            ("detail", P::ManageText),
-        ],
-        &report["audit"],
+        &[P::ManageWhen, P::DeskWho, P::DeskWhat, P::ManageText],
+        rows,
+        false,
     ));
 }
