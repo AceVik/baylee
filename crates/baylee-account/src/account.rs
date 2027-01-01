@@ -489,11 +489,7 @@ impl Account {
     /// The gateway at `origin`, by the rules of this account's Central: a
     /// development origin is reachable from a development Central alone.
     fn gateway_at(&self, origin: &str) -> Result<GatewayHttp, Error> {
-        if self.http.endpoint().legacy_origin().is_some() {
-            GatewayHttp::live(origin)
-        } else {
-            GatewayHttp::development(origin)
-        }
+        GatewayHttp::beside(self.http.endpoint(), origin)
     }
 
     fn gateway_token_for(

@@ -107,3 +107,33 @@ fn only_a_developers_service_names_the_page_it_serves() {
         "beside the live Central the page is compiled in"
     );
 }
+
+/// Staging is one word, at staging's own address, and no other word is any.
+#[test]
+fn staging_is_said_by_one_word_and_stands_at_its_own_address() {
+    let at = |central: Value, origin: &str| {
+        let mut value = production();
+        value["service"]["central"] = central;
+        value["service"]["origin"] = json!(origin);
+        value
+    };
+    let (live, staging) = (Deployment::Live, Deployment::Staging);
+    let value = at(json!("staging"), staging.tower());
+    let config = Config::parse(&serde_json::to_vec(&value).unwrap()).unwrap();
+    let endpoint = config.service.unwrap().endpoint(false).unwrap();
+    assert_eq!(endpoint, Endpoint::staging());
+    assert!(parse(&at(Value::Null, live.tower())));
+    for (central, origin) in [
+        (json!("staging"), live.tower()),
+        (json!("staging"), "https://tower.example.invalid"),
+        (Value::Null, staging.tower()),
+        (json!("Staging"), staging.tower()),
+        (json!("live"), live.tower()),
+        (json!(staging.central()), staging.tower()),
+    ] {
+        assert!(!parse(&at(central, origin)), "{origin}");
+    }
+    let mut local = development();
+    local["service"]["central"] = json!("staging");
+    assert!(!parse(&local), "a developer's service is no deployment's");
+}

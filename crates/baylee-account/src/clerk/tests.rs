@@ -630,7 +630,13 @@ fn what_holds_a_connection_crosses_without_it_and_stays_bound() {
     // An address the account would not take is not taken from a message either.
     assert!(Endpoint::back(("http://example.org:80".into(), false)).is_err());
     assert!(Endpoint::back(("https://example.org".into(), true)).is_err());
-    assert_eq!(cross(Endpoint::live()).unwrap(), Endpoint::live());
+    assert!(Endpoint::back(("http://127.0.0.1:4000".into(), true)).is_err());
+    // Each deployment comes back as itself.
+    for deployment in central_api::Deployment::ALL {
+        let there = Endpoint::from(deployment);
+        assert_eq!(cross(there.clone()).unwrap(), there);
+        assert!(Endpoint::back((deployment.central().into(), false)).is_err());
+    }
 
     let cursor = cross(Box::<GatewayDeckImport>::default()).unwrap();
     assert_eq!((cursor.scanned_decks(), cursor.imported_decks()), (0, 0));

@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 
 mod challenges;
 mod link;
+mod place;
 pub(crate) mod replays;
 mod routes;
 mod sync;
@@ -69,7 +70,7 @@ pub(crate) struct Bridge {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Settings {
-    /// Exactly "live" or an explicitly selected numeric-loopback development origin.
+    /// `live`, `staging` or a numeric-loopback development origin ([`place`]).
     endpoint: String,
     #[serde(default)]
     bridge: Option<Token>,
@@ -91,8 +92,8 @@ pub(crate) struct Link {
     slot: std::sync::RwLock<Option<Arc<Bridge>>>,
     /// The operator's file set it; the console shows it and cannot change it.
     file: bool,
-    /// Where a pasted token talks to: `BAYLEE_CENTRAL_ENDPOINT`, `live`
-    /// unless an explicitly selected numeric-loopback development origin.
+    /// Where a pasted token talks to: `BAYLEE_CENTRAL_ENDPOINT` ([`place`]), or
+    /// where the operator's file says.
     endpoint: Endpoint,
     /// Its operator linked this gateway, whether or not the link stands now: a
     /// stored token that could not be read leaves no bridge and is no reason to
@@ -107,12 +108,11 @@ impl Link {
     /// The operator's file, if `BAYLEE_CENTRAL_CONFIG_FILE` names one; else
     /// empty until [`restore`] reads a pasted token from the database.
     pub(crate) fn from_env() -> Result<Self, ()> {
-        let endpoint = match std::env::var("BAYLEE_CENTRAL_ENDPOINT") {
-            Err(_) => Endpoint::live(),
-            Ok(value) if value == "live" => Endpoint::live(),
-            Ok(value) => Endpoint::development(&value).map_err(|_| ())?,
-        };
+        let endpoint = place::from_env(std::env::var("BAYLEE_CENTRAL_ENDPOINT"))?;
         let bridge = Bridge::from_env()?;
+        let endpoint = bridge
+            .as_ref()
+            .map_or(endpoint, |bridge| bridge.http.endpoint().clone());
         let pulse = pulse_enabled(std::env::var("BAYLEE_CENTRAL_PULSE").ok().as_deref());
         Ok(Self {
             file: bridge.is_some(),
@@ -126,6 +126,16 @@ impl Link {
     /// Whether periodic and immediate beats report live activity (`GatewayPulse`).
     pub(crate) const fn pulse_enabled(&self) -> bool {
         self.pulse
+    }
+
+    /// The Central this gateway belongs to.
+    pub(crate) const fn endpoint(&self) -> &Endpoint {
+        &self.endpoint
+    }
+
+    /// Baylee's website, where this gateway is registered and accounts are made.
+    pub(crate) fn website(&self) -> &str {
+        self.endpoint.site()
     }
 
     /// The bridge in use now, if any.
@@ -159,7 +169,7 @@ impl Link {
     /// address is for it. Live, its origins are the ones it was told.
     pub(crate) fn bound(&self, port: u16) {
         if let Some(bridge) = self.get()
-            && bridge.http.endpoint().legacy_origin().is_none()
+            && !bridge.http.endpoint().is_deployed()
         {
             bridge
                 .trust
@@ -378,11 +388,7 @@ impl Bridge {
             return Err(());
         }
         let settings: Settings = serde_json::from_slice(&bytes).map_err(|_| ())?;
-        let endpoint = if settings.endpoint == "live" {
-            Endpoint::live()
-        } else {
-            Endpoint::development(&settings.endpoint).map_err(|_| ())?
-        };
+        let endpoint = place::endpoint(&settings.endpoint)?;
         // Who a token may be for: the origin named, and the official bridge's
         // compiled origins, under either of which a client may ask.
         let mut audiences = if settings.bridge.is_some() {
@@ -482,7 +488,7 @@ impl Bridge {
     /// own network could reach it: Central could then send no player here. A
     /// local Central (development) reaches everything on this machine.
     pub(crate) fn address_nobody_reaches(&self) -> Option<String> {
-        if self.legacy || self.http.endpoint().legacy_origin().is_none() {
+        if self.legacy || !self.http.endpoint().is_deployed() {
             return None;
         }
         let website = url::Url::parse(&self.metadata.as_ref()?.website).ok()?;
@@ -582,23 +588,19 @@ impl Settings {
             }
             // Only the separately provisioned official migration bridge has legacy authority.
             // Synthetic loopback fixtures deliberately use their isolated bridge credential.
-            // Live, the bridge is the official gateway's at any of its compiled
+            // Deployed, the bridge is the official gateway's at any of its compiled
             // origins (`Endpoint::official_origins`: the new one, and the one
             // it moved from, docs/central-login.md §"The official gateway's aliases").
             let official = endpoint.official_origins();
             if let Some(origin) = &self.origin {
-                baylee_account::gateway::validate_origin(
-                    origin,
-                    endpoint.legacy_origin().is_none(),
-                )
-                .map_err(|_| ())?;
+                place::own_origin(endpoint, origin)?;
                 if !official.is_empty() && !official.contains(origin) {
                     return Err(());
                 }
             }
             // The official gateway's directory entry, sent with the bridge
             // credential. Its website lies on the bridge's origin: the
-            // configured `origin`, or live without one any of the official
+            // configured `origin`, or deployed without one any of the official
             // gateway's, as Central checks it.
             let metadata = match self.metadata {
                 None => None,
@@ -621,8 +623,7 @@ impl Settings {
         else {
             return Err(());
         };
-        baylee_account::gateway::validate_origin(&origin, endpoint.legacy_origin().is_none())
-            .map_err(|_| ())?;
+        place::own_origin(endpoint, &origin)?;
         if credential.digest() == heartbeat.digest() {
             return Err(());
         }
@@ -1311,6 +1312,38 @@ mod tests {
                 version: "ignored".into(),
                 website: website.into(),
             }),
+        }
+    }
+
+    /// The bridge is the official gateway's of its own deployment: staging's takes
+    /// staging's name, and neither takes the other's. What it trusts as its own page
+    /// and as a token's audience is the same list.
+    #[test]
+    fn a_bridge_is_the_official_gateways_of_its_own_deployment_alone() {
+        use central_api::Deployment;
+        for (own, other) in [
+            (Deployment::Live, Deployment::Staging),
+            (Deployment::Staging, Deployment::Live),
+        ] {
+            let here = Endpoint::from(own);
+            let named = |deployment: Deployment| {
+                let mut settings = official(&format!("{}/", deployment.gateway()));
+                settings.origin = Some(deployment.gateway().into());
+                settings
+            };
+            assert!(named(own).validate(&here).is_ok(), "{own:?}");
+            assert!(named(other).validate(&here).is_err(), "{own:?}");
+            let website = official(&format!("{}/", other.gateway()));
+            assert!(website.validate(&here).is_err(), "{own:?}");
+            let trust = trust::Trust::new(here.origin().to_owned(), here.official_origins());
+            assert!(trust.is_own(own.gateway()), "{own:?}");
+            for name in [other.gateway(), other.play(), own.play()] {
+                assert!(!trust.is_own(name), "{own:?} takes {name}");
+            }
+            let mut registered = registered();
+            registered.origin = Some(other.play().into());
+            registered.metadata.as_mut().unwrap().website = format!("{}/", other.play());
+            assert!(registered.validate(&here).is_err(), "{own:?}");
         }
     }
 

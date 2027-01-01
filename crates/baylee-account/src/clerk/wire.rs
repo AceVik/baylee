@@ -315,18 +315,22 @@ pub(crate) fn same(one: &Endpoint, other: &Endpoint) -> bool {
     one.origin() == other.origin()
 }
 
-/// Its origin, and whether it is the live one.
+/// Its origin, and whether it is a deployment's, live or staging, which the origin
+/// then tells apart. The bool keeps development what the sender said it is.
 impl Crosses for Endpoint {
     type Wire = (String, bool);
     fn out(self) -> (String, bool) {
-        (self.origin().to_owned(), self.legacy_origin().is_some())
+        (self.origin().to_owned(), self.is_deployed())
     }
-    fn back((origin, live): (String, bool)) -> Result<Self, Error> {
-        let endpoint = if live {
-            Self::live()
-        } else {
-            Self::development(&origin)?
-        };
+    fn back((origin, deployed): (String, bool)) -> Result<Self, Error> {
+        if deployed {
+            return central_api::Deployment::ALL
+                .into_iter()
+                .find(|known| known.central() == origin)
+                .map(Self::from)
+                .ok_or(Error::Rejected);
+        }
+        let endpoint = Self::development(&origin)?;
         (endpoint.origin() == origin)
             .then_some(endpoint)
             .ok_or(Error::Rejected)

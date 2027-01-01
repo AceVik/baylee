@@ -122,6 +122,10 @@ pub(super) async fn run() {
     let legacy_until =
         wsticket::legacy_from_env(std::env::var("BAYLEE_WS_LEGACY_TOKENS").ok().as_deref())
             .unwrap_or_else(|why| panic!("BAYLEE_WS_LEGACY_TOKENS: {why}"));
+    // Live, staging or this machine: a word that is none of them stops the start, before
+    // anything is sent anywhere.
+    let central = central::Link::from_env()
+        .unwrap_or_else(|()| panic!("central bridge configuration rejected"));
     let terms = terms::from_env(std::env::var_os("BAYLEE_TERMS_PATH").as_deref())
         .unwrap_or_else(|why| panic!("BAYLEE_TERMS_PATH: {why}"));
     let admission =
@@ -234,10 +238,9 @@ pub(super) async fn run() {
     let state = Arc::new(AppState {
         hosted_mcp,
         world,
-        tower: tower::Tower::from_env()
+        tower: tower::Tower::from_env(central.endpoint())
             .unwrap_or_else(|()| panic!("Tower host configuration rejected")),
-        central: central::Link::from_env()
-            .unwrap_or_else(|()| panic!("central bridge configuration rejected")),
+        central,
         central_barrier: tokio::sync::RwLock::new(()),
         db,
         hellos: auth::Gauge::new(engine::HELLOS_PER_ADDRESS),

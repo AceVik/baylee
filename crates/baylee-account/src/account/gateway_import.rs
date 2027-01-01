@@ -59,11 +59,7 @@ impl Account {
             return Err(Error::Rejected);
         }
         if progress.connection.is_none() {
-            let source = if self.http.endpoint().legacy_origin().is_some() {
-                GatewayHttp::live(gateway)?
-            } else {
-                GatewayHttp::development(gateway)?
-            };
+            let source = GatewayHttp::beside(self.http.endpoint(), gateway)?;
             progress.connection = Some(source);
             progress.binding = Some(binding);
         }

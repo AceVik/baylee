@@ -187,8 +187,9 @@ fn central(state: &Shared) -> Row {
         State::Missing,
         "",
         Some(format!(
-            "for Baylee accounts and ranked: register your gateway on baylee.app and put its \
+            "for Baylee accounts and ranked: register your gateway on {} and put its \
              token into {}",
+            state.central.website().trim_start_matches("https://"),
             crate::central::token_file().map_or_else(
                 || "a file named by BAYLEE_CENTRAL_TOKEN_FILE".into(),
                 |path| path.display().to_string()

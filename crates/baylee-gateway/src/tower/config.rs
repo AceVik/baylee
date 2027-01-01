@@ -1,9 +1,10 @@
 use super::{Arc, BTreeMap, Mutex, Tower, TowerHost};
-use baylee_account::Token;
+use baylee_account::{Endpoint, Token};
 use zeroize::Zeroizing;
 
 impl Tower {
-    pub(crate) fn from_env() -> Result<Option<Arc<Self>>, ()> {
+    /// The Tower the operator names, which has to be one beside `central`.
+    pub(crate) fn from_env(central: &Endpoint) -> Result<Option<Arc<Self>>, ()> {
         fn value(key: &str) -> Result<Option<String>, ()> {
             match std::env::var(key) {
                 Ok(value) => Ok(Some(value)),
@@ -14,11 +15,15 @@ impl Tower {
         let origin = value("BAYLEE_TOWER_ORIGIN")?;
         let credential = value("BAYLEE_TOWER_HOST_TOKEN")?.map(Zeroizing::new);
         let development = value("BAYLEE_TOWER_DEVELOPMENT")?;
-        Self::configured(
+        let tower = Self::configured(
             origin.as_deref(),
             credential.as_deref().map(String::as_str),
             development.as_deref(),
-        )
+        )?;
+        match origin {
+            Some(origin) if !stands_beside(central, &origin) => Err(()),
+            _ => Ok(tower),
+        }
     }
 
     fn configured(
@@ -46,9 +51,29 @@ impl Tower {
     }
 }
 
+/// Whether the Tower at `origin` may be this gateway's: staging's own beside staging,
+/// beside live any that is not staging's. A developer's gateway names what it likes.
+fn stands_beside(central: &Endpoint, origin: &str) -> bool {
+    !central.is_deployed() || central.takes_tower(origin)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gateway_hands_its_tower_credential_to_its_own_deployment_alone() {
+        use central_api::Deployment::{Live, Staging};
+        let other = "https://tower.example.invalid";
+        let (live, staging) = (Endpoint::live(), Endpoint::staging());
+        assert!(stands_beside(&live, Live.tower()) && stands_beside(&live, other));
+        assert!(!stands_beside(&live, Staging.tower()));
+        assert!(stands_beside(&staging, Staging.tower()));
+        assert!(!stands_beside(&staging, Live.tower()) && !stands_beside(&staging, other));
+        let local = Endpoint::development("http://127.0.0.1:9").unwrap();
+        assert!(stands_beside(&local, "http://127.0.0.1:29871"));
+    }
+
     #[test]
     fn tower_host_configuration_has_no_partial_or_cross_environment_fallback() {
         assert!(serde_json::from_str::<crate::tower::routes::Play>("{}").is_ok());

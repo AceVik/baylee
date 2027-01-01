@@ -534,3 +534,9 @@ merged and the pin moves to Central's `main`. That revision adds
 Central's guard, to
 `aea8b222bd01ea3e0faa2682007a2050ef89c34613e07b45b582d1462c7f4904`. No OPAQUE, OPRF
 or key-exchange code changed.
+
+Baylee's side of staging (docs/central-login.md §"Staging") pins Central's `main` at
+`c365ae1258de5800ec8ecae58912321cdb710a1d`, the merge of its pull request 232. The
+tree of `crates/central-crypto` there is `e6245bb832b1498dd71a54096dbbd4a78cd7cc6c`,
+the same as at the pin before it, so nothing was reviewed again. Baylee's reverse
+edges are unchanged.

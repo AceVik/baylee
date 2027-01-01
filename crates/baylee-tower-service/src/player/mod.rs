@@ -62,17 +62,14 @@ impl Players {
             unproven: Arc::new(Semaphore::new(64)),
             waiting: limits::Places::new(limits::WAITING),
             asking: limits::Places::new(limits::ASKING),
-            page: endpoint
-                .legacy_origin()
-                .is_some()
-                .then(|| central_api::PLAY_ORIGIN.into()),
+            page: endpoint.deployment().map(|own| own.play().into()),
         })
     }
 
-    /// Takes the sockets of a developer's page, served on this machine. Beside the
-    /// live Central the page is Baylee's own and never another.
+    /// Takes the sockets of a developer's page, served on this machine. Beside live
+    /// and beside staging the page is that deployment's own and never another.
     /// # Errors
-    /// The live Central, or an origin off this machine.
+    /// A deployment's Central, or an origin off this machine.
     pub fn with_page(mut self, origin: &str) -> Result<Self, crate::Error> {
         if self.page.is_some() || central_api::gateway::validate_origin(origin, true).is_err() {
             return Err(crate::Error::Contract);

@@ -79,6 +79,20 @@ impl GatewayHttp {
         }
         Ok(seat)
     }
+    /// The gateway at `origin`, by the rules of the Central at `central`: an `https`
+    /// one beside live or staging, a loopback one beside a local. A name of another
+    /// deployment is refused, whoever gave it: what is signed in here sends it nothing.
+    ///
+    /// # Errors
+    /// As [`GatewayHttp::live`] and [`GatewayHttp::development`], and another
+    /// deployment's name.
+    pub fn beside(central: &crate::Endpoint, origin: &str) -> Result<Self, Error> {
+        if central.is_foreign(origin) {
+            return Err(Error::Rejected);
+        }
+        Self::new(origin, !central.is_deployed())
+    }
+
     /// Validated HTTPS origin, with certificate verification and redirects disabled.
     ///
     /// # Errors
@@ -173,5 +187,28 @@ mod tests {
         }
         assert!(GatewayHttp::development("http://127.0.0.1:5555").is_ok());
         assert!(GatewayHttp::development("https://registered.example").is_err());
+    }
+    /// No credential of one deployment goes to a name of the other, whoever gave it.
+    #[test]
+    fn a_gateway_of_the_other_deployment_is_never_dialled() {
+        use central_api::{Deployment, Endpoint};
+        for (own, other) in [
+            (Deployment::Live, Deployment::Staging),
+            (Deployment::Staging, Deployment::Live),
+        ] {
+            let here = Endpoint::from(own);
+            assert!(GatewayHttp::beside(&here, own.gateway()).is_ok());
+            assert!(GatewayHttp::beside(&here, "https://registered.example").is_ok());
+            assert!(GatewayHttp::beside(&here, "http://127.0.0.1:5555").is_err());
+            for name in [other.gateway(), other.play(), other.tower()]
+                .into_iter()
+                .chain(other.gateway_aliases().iter().copied())
+            {
+                assert!(GatewayHttp::beside(&here, name).is_err(), "{own:?}: {name}");
+            }
+        }
+        let local = Endpoint::development("http://127.0.0.1:4000").unwrap();
+        assert!(GatewayHttp::beside(&local, "http://127.0.0.1:5555").is_ok());
+        assert!(GatewayHttp::beside(&local, "https://registered.example").is_err());
     }
 }

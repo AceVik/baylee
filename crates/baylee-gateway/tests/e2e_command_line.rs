@@ -39,6 +39,11 @@ impl Drop for Scratch {
 /// Runs the gateway with `args` and a cleared environment; its output, or a
 /// panic if it was still running at the deadline.
 fn launch(args: &[&str], dir: &Path) -> Output {
+    launch_with(args, &[], dir)
+}
+
+/// [`launch`] with `settings` in the environment.
+fn launch_with(args: &[&str], settings: &[(&str, &str)], dir: &Path) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
         .args(args)
         .current_dir(dir)
@@ -49,6 +54,7 @@ fn launch(args: &[&str], dir: &Path) -> Output {
         .env("PORT", "0")
         .env("BAYLEE_BIND", "127.0.0.1")
         .env("BAYLEE_PORT_FILE", dir.join("port"))
+        .envs(settings.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -85,6 +91,34 @@ fn started_nothing(args: &[&str], out: &Output, dir: &Path) {
         "{args:?} bound a port: {stderr}"
     );
     assert!(!stderr.contains("panicked"), "{args:?}: {stderr}");
+}
+
+/// The Central a gateway belongs to is one of three words, and a slip stops the start:
+/// it would otherwise stand at live with what was meant for staging.
+#[test]
+fn an_unknown_word_for_central_stops_the_start() {
+    const REFUSED: &str = "central bridge configuration rejected";
+    let said = |word: &str| {
+        let dir = Scratch::new("central");
+        let out = launch_with(&[], &[("BAYLEE_CENTRAL_ENDPOINT", word)], &dir.0);
+        assert!(!out.status.success(), "{word}");
+        assert!(!dir.0.join("port").exists(), "{word} bound a port");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    for word in [
+        "stage",
+        "Staging",
+        "",
+        "https://central-staging.home.baylee.app",
+    ] {
+        let stderr = said(word);
+        assert!(stderr.contains(REFUSED), "{word:?}: {stderr}");
+    }
+    // These get as far as the database, which is not there.
+    for word in ["live", "staging", "http://127.0.0.1:28790"] {
+        let stderr = said(word);
+        assert!(!stderr.contains(REFUSED), "{word:?}: {stderr}");
+    }
 }
 
 #[test]

@@ -149,15 +149,10 @@ impl Errands {
     }
 }
 
-/// A gateway as the game names it: any `https` one beside the live Central, a
-/// loopback one beside a local.
+/// A gateway as the game names it ([`GatewayHttp::beside`]).
 #[cfg(feature = "client")]
 fn gateway(central: &Endpoint, origin: &str) -> Result<GatewayHttp, Error> {
-    if central.legacy_origin().is_some() {
-        GatewayHttp::live(origin)
-    } else {
-        GatewayHttp::development(origin)
-    }
+    GatewayHttp::beside(central, origin)
 }
 
 errands! {

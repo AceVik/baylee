@@ -25,9 +25,9 @@ pub(super) struct Central {
 
 impl Central {
     pub(super) fn new(endpoint: &Endpoint, own_origin: &str) -> Result<Self, crate::Error> {
-        central_api::gateway::validate_origin(own_origin, endpoint.legacy_origin().is_none())
+        central_api::gateway::validate_origin(own_origin, !endpoint.is_deployed())
             .map_err(|_| crate::Error::Contract)?;
-        if own_origin == endpoint.origin() {
+        if own_origin == endpoint.origin() || !endpoint.takes_tower(own_origin) {
             return Err(crate::Error::Contract);
         }
         let mut http = HttpConnector::new();
@@ -39,7 +39,7 @@ impl Central {
             reason = "hyper-rustls 0.27.11 deprecates the process-default provider, which with only rustls's ring feature is ring; it stays until the owner decides on aws-lc-rs"
         )]
         let tls = HttpsConnectorBuilder::new().with_webpki_roots();
-        let connector = if endpoint.legacy_origin().is_some() {
+        let connector = if endpoint.is_deployed() {
             tls.https_only().enable_http1().wrap_connector(http)
         } else {
             tls.https_or_http().enable_http1().wrap_connector(http)

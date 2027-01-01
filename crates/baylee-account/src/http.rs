@@ -23,7 +23,7 @@ impl CentralHttp {
     /// Construct without network activity. TLS verification is always enabled.
     #[must_use]
     pub fn new(endpoint: Endpoint) -> Self {
-        let agent = agent(endpoint.legacy_origin().is_some());
+        let agent = agent(endpoint.is_deployed());
         Self {
             endpoint,
             agent,
@@ -206,7 +206,7 @@ impl CentralHttp {
         gzip: &[u8],
         bearer: &Token,
     ) -> Result<(), Error> {
-        let agent = agent_for(self.endpoint.legacy_origin().is_some(), UPLOAD_TIME);
+        let agent = agent_for(self.endpoint.is_deployed(), UPLOAD_TIME);
         let url = format!(
             "{}/v1/reports/{}/{}",
             self.endpoint.origin(),
@@ -405,7 +405,7 @@ impl central_client::Transport for CentralHttp {
         /// it answers, 50 in all; an ordinary exchange has 10.
         const TOTAL: Duration = Duration::from_secs(60);
         // An agent of its own, because a page knows no other time limit.
-        let agent = agent_for(self.endpoint.legacy_origin().is_some(), TOTAL);
+        let agent = agent_for(self.endpoint.is_deployed(), TOTAL);
         let response = crate::machine::upload_at(&agent, &self.endpoint, path)
             .header("Content-Type", media_type)
             .header(central_api::PROTOCOL_HEADER, central_api::PROTOCOL_VERSION)

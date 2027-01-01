@@ -150,7 +150,8 @@ pub(super) fn serve(
             .with_tower(tower_origin.as_deref())
             .unwrap()
             .with_registration_challenge(0, central_crypto::proof::MIN_MEMORY, Duration::ZERO)
-            .with_legacy(legacy),
+            .with_legacy(legacy)
+            .unwrap(),
         )
     };
     let service = build(store.clone(), legacy.clone());

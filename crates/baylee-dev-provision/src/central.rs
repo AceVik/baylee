@@ -129,7 +129,8 @@ pub(crate) async fn run(input: Input) -> Result<Reply> {
     // Lowered as the gateway's integration tests lower it: one synthetic
     // account on a loopback database, not a registration to be priced.
     .with_registration_challenge(0, proof::MIN_MEMORY, Duration::ZERO)
-    .with_legacy(legacy.clone());
+    .with_legacy(legacy.clone())
+    .map_err(|_| anyhow!("the identity service refused the legacy store"))?;
     for account in std::iter::once(&input.account).chain(&input.players) {
         enroll(&service, &endpoint, account, &input.gateway).await?;
     }

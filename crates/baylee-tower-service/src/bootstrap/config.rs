@@ -1,6 +1,6 @@
 use baylee_tower::v2::{execution::MAX_RECORD_BYTES, verification::Resources};
 use baylee_tower_service::Error;
-use central_api::{Endpoint, Token};
+use central_api::{Deployment, Endpoint, Token};
 use serde::{Deserialize, Deserializer};
 use std::{
     net::SocketAddr,
@@ -27,11 +27,12 @@ pub(super) struct Config {
 pub(super) struct Service {
     pub listen: SocketAddr,
     pub origin: String,
-    /// Numeric loopback only in explicit development; live Central otherwise.
+    /// Numeric loopback only in explicit development. Otherwise absent for live, or
+    /// the word `staging`; nothing else, so a slip stops the start.
     pub central: Option<String>,
     pub record_bytes: u64,
-    /// The origin of a developer's page, development only. Beside the live Central
-    /// it is Baylee's own (`Players::with_page`).
+    /// The origin of a developer's page, development only. Elsewhere it is the
+    /// deployment's own (`Players::with_page`).
     pub page: Option<String>,
     pub workers: Vec<Worker>,
     /// Separate local Courier and Central issuer credentials, mandatory in production.
@@ -137,6 +138,7 @@ impl Service {
     pub(super) fn endpoint(&self, development: bool) -> Result<Endpoint, Error> {
         match (development, self.central.as_deref()) {
             (false, None) => Ok(Endpoint::live()),
+            (false, Some(word)) if word == Deployment::Staging.name() => Ok(Endpoint::staging()),
             (true, Some(origin)) => Endpoint::development(origin).map_err(|_| Error::Contract),
             _ => Err(Error::Contract),
         }
@@ -149,6 +151,7 @@ impl Service {
         if !self.listen.ip().is_loopback()
             || (!development && self.listen.port() == 0)
             || self.origin == endpoint.origin()
+            || !endpoint.takes_tower(&self.origin)
             || (!development && self.page.is_some())
             || self.record_bytes == 0
             || self.record_bytes > MAX_RECORD_BYTES

@@ -45,9 +45,9 @@ impl TowerSocket {
     ) -> Result<Self, Error> {
         /// How long Central lets a Tower token live, and with it the socket.
         const LASTS: i64 = 300;
-        let development = central.legacy_origin().is_none();
+        let development = !central.is_deployed();
         central_api::gateway::validate_origin(origin, development)?;
-        if origin == central.origin() {
+        if origin == central.origin() || !central.takes_tower(origin) {
             return Err(Error::Rejected);
         }
         Ok(Self {
@@ -101,15 +101,15 @@ impl TowerHttp {
         }
     }
     pub(crate) fn new(central: &Endpoint, account: [u8; 16], grant: Grant) -> Result<Self, Error> {
-        central_api::gateway::validate_origin(&grant.origin, central.legacy_origin().is_none())?;
-        if grant.origin == central.origin() {
+        central_api::gateway::validate_origin(&grant.origin, !central.is_deployed())?;
+        if grant.origin == central.origin() || !central.takes_tower(&grant.origin) {
             return Err(Error::Rejected);
         }
         Ok(Self {
             grant,
             #[cfg(feature = "client")]
-            agent: crate::http::agent(central.legacy_origin().is_some()),
-            development: central.legacy_origin().is_none(),
+            agent: crate::http::agent(central.is_deployed()),
+            development: !central.is_deployed(),
             central: central.clone(),
             account,
         })
@@ -322,6 +322,37 @@ wire::record!(TowerSeat {
 mod tests {
     use super::*;
     use baylee_tower_api::{Location, Phase};
+
+    /// What opens a Tower goes to this deployment's: staging's stands at its own name
+    /// and nowhere else, and live's never at one of staging's.
+    #[test]
+    fn a_tower_of_the_other_deployment_gets_no_ticket() {
+        use central_api::Deployment;
+        for (own, other) in [
+            (Deployment::Live, Deployment::Staging),
+            (Deployment::Staging, Deployment::Live),
+        ] {
+            let here = Endpoint::from(own);
+            let granted = |origin: &str| {
+                let grant = Grant {
+                    origin: origin.into(),
+                    token: central_api::Token::generate().unwrap(),
+                    expires_at: 300,
+                };
+                TowerHttp::new(&here, [1; 16], grant).is_ok()
+            };
+            assert!(granted(own.tower()), "{own:?}");
+            for name in [other.tower(), other.gateway(), other.central()] {
+                assert!(!granted(name), "{own:?}: {name}");
+            }
+            #[cfg(feature = "client")]
+            for (origin, opens) in [(own.tower(), true), (other.tower(), false)] {
+                let ticket = Zeroizing::new("t".to_owned());
+                let socket = TowerSocket::by_ticket(&here, origin, ticket, 0);
+                assert_eq!(socket.is_ok(), opens, "{own:?}: {origin}");
+            }
+        }
+    }
 
     #[test]
     fn a_gateway_seat_cannot_outlive_or_redirect_the_fresh_authority_assignment() {
