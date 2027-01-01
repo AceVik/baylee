@@ -6,6 +6,7 @@ CardFillMissing =
     }
 CardFillDownloaded = { $size } descargados
 CardFillHours = { $hours } h { $minutes } min
+CardFillFullHours = { $hours } h
 CardFillMinutes = { $minutes } min
 CardFillSeconds = { $seconds } s
 CardFillElapsed = { $time } hasta ahora

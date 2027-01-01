@@ -11,7 +11,7 @@ pub fn grouped(lang: Lang, count: u32) -> String {
     lang.grouped(count.into())
 }
 
-/// A span: "45 s", "12 min", "2 h 5 min". Rounded to what a reader needs, so
+/// A span: "45 s", "12 min", "2 h", "2 h 5 min". Rounded to what a reader needs, so
 /// a line that changes every second does not flicker past the first minute.
 #[must_use]
 pub fn span(lang: Lang, span: Duration) -> String {
@@ -23,10 +23,11 @@ pub fn span(lang: Lang, span: Duration) -> String {
     if minutes < 60 {
         return Phrase::CardFillMinutes.fill(lang, &[&minutes.to_string()]);
     }
-    Phrase::CardFillHours.fill(
-        lang,
-        &[&(minutes / 60).to_string(), &(minutes % 60).to_string()],
-    )
+    let (hours, minutes) = ((minutes / 60).to_string(), minutes % 60);
+    if minutes == 0 {
+        return Phrase::CardFillFullHours.fill(lang, &[&hours]);
+    }
+    Phrase::CardFillHours.fill(lang, &[&hours, &minutes.to_string()])
 }
 
 /// What the fill is doing, in a line.

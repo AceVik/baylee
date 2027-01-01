@@ -5,6 +5,7 @@ CardFillMissing =
     }
 CardFillDownloaded = 已下载 { $size }
 CardFillHours = { $hours } 小时 { $minutes } 分钟
+CardFillFullHours = { $hours } 小时
 CardFillMinutes = { $minutes } 分钟
 CardFillSeconds = { $seconds } 秒
 CardFillElapsed = 已用 { $time }

@@ -17,6 +17,10 @@ CardFillDownloaded = { $size } downloaded
 # Arguments: hours, minutes
 CardFillHours = { $hours } h { $minutes } min
 
+# A span of full hours.
+# Arguments: hours
+CardFillFullHours = { $hours } h
+
 # A span of whole minutes.
 # Arguments: minutes
 CardFillMinutes = { $minutes } min

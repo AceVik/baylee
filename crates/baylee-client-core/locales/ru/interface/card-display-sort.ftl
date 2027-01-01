@@ -8,6 +8,7 @@ CardFillMissing =
     }
 CardFillDownloaded = Загружено { $size }
 CardFillHours = { $hours } ч { $minutes } мин
+CardFillFullHours = { $hours } ч
 CardFillMinutes = { $minutes } мин
 CardFillSeconds = { $seconds } с
 CardFillElapsed = Прошло { $time }

@@ -63,7 +63,7 @@ Keep the originals and stills outside Git. Per picture, with FFmpeg and libaom:
 - **Crop.** One crop for the whole loop, 512 × 512, the same for the still.
 - **Loop.** Drop the repeated last frame and lead the last six frames back into the
   first. 72 frames in 3,000 ms. `shock` has 43, because the frames in which it blinked
-  were left out.
+  were left out. The file's clock has 24 ticks a second, one for each frame.
 - **Retouch.** Recolour the shaded paw pads of `applause` and `please` from dark red
   to the pads' pink.
 - **Format.** `avis`, 8-bit 4:2:0, limited range, BT.601 matrix, at most 250,000 bytes,

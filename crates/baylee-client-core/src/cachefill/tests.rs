@@ -1071,7 +1071,7 @@ fn a_span_is_said_in_steps() {
     let said = |secs| words::span(Lang::En, Duration::from_secs(secs));
     assert_eq!(said(45), "45 s");
     assert_eq!(said(90), "2 min");
-    assert_eq!(said(3_599), "1 h 0 min");
+    assert_eq!(said(3_599), "1 h");
     assert_eq!(said(7_800), "2 h 10 min");
 }
 

@@ -425,11 +425,7 @@ impl Own {
         let say = |phrase: Phrase| phrase.text(lang).to_owned();
         match self {
             Self::Maintenance { ends, stays } => maintenance(lang, *ends, *stays, chosen[2] != 0),
-            Self::Plan { ends, stays, .. } => {
-                let mut words = maintenance(lang, *ends, *stays, chosen[2] != 0);
-                words.1.push(say(Phrase::ManageOtherMoment));
-                words
-            }
+            Self::Plan { ends, stays, .. } => dated(lang, *ends, *stays, chosen[2] != 0),
             Self::SignIn(_) => (
                 say(Phrase::ManagePartDoor),
                 vec![say(Phrase::ManageSignInHere)],
@@ -763,6 +759,15 @@ fn maintenance(lang: Lang, ends: u64, stays: u64, end_them: bool) -> Words {
         Phrase::ManageMaintenancePlan,
         weight,
     )
+}
+
+/// The same for one at a moment of its own.
+fn dated(lang: Lang, ends: u64, stays: u64, end_them: bool) -> Words {
+    let mut words = maintenance(lang, ends, stays, end_them);
+    words
+        .1
+        .push(Phrase::ManageOtherMoment.text(lang).to_owned());
+    words
 }
 
 /// How many running games something waits for, and for how long, in `phrase`.

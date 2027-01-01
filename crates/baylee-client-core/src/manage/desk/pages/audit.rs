@@ -313,7 +313,7 @@ mod tests {
                     "",
                     "starts_in=10 minutes=60 end_games=true",
                 ),
-                ("maintenance planned", "–", "1 h 0 min"),
+                ("maintenance planned", "–", "1 h"),
             ),
             (
                 order("of.tomorrow", "it", "so"),
@@ -333,7 +333,7 @@ mod tests {
             let cell = value(Lang::En, &order("maintenance.begin", "", &words));
             let games = format!("Running games: {games}");
             assert_eq!(cell.hint.as_ref(), Some(&games));
-            assert_eq!(cell.copied, Some(format!("1 h 0 min · {games}")));
+            assert_eq!(cell.copied, Some(format!("1 h · {games}")));
         }
     }
 }

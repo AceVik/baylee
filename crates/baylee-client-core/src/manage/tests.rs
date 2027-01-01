@@ -100,7 +100,7 @@ fn a_table_that_waits_says_who_is_there_and_how_one_gets_in() {
     assert_eq!(rows[1].name, "ann#0002", "one without a name is its host's");
     assert_eq!(
         about(&rows[1]),
-        "ann#0002, House AI · Host: ann#0002 · Dominaria United · Open for 1 h 0 min"
+        "ann#0002, House AI · Host: ann#0002 · Dominaria United · Open for 1 h"
     );
     assert_eq!(
         about(&rows[3]),
@@ -220,7 +220,7 @@ fn numbers_and_reasons_are_said_in_the_readers_language() {
 #[test]
 fn a_server_that_runs_for_weeks_is_said_in_days() {
     let said = |secs| say::duration(Lang::En, secs);
-    assert_eq!(said(47 * 3600), "47 h 0 min");
+    assert_eq!(said(47 * 3600), "47 h");
     assert_eq!(said(75 * 3600 + 50 * 60), "3 d 3 h");
     assert_eq!(say::duration(Lang::De, 56 * 86_400), "56 T 0 h");
 }
