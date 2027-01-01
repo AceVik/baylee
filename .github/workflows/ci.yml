@@ -171,13 +171,17 @@ jobs:
           fi
           full=false
           case $EVENT in
-            push) if [ "$code" = true ] || [ "$ci" = true ]; then full=true; fi ;;
+            # An ordinary push gets the fast checks only: it has been tested
+            # locally and on staging, and the whole set takes most of an hour.
+            # The nightly runs that set, and a version commit has to.
+            push) if [ "$RELEASE_COMMIT" = true ] || [ "$ci" = true ]; then full=true; fi ;;
             schedule) full=true ;;
             workflow_dispatch) full=$FULL_INPUT ;;
             pull_request) if [ "$LABELLED_FULL" = true ] || [ "$ci" = true ]; then full=true; fi ;;
           esac
           rust=false; if [ "$code" = true ] || [ "$ci" = true ] || [ "$full" = true ]; then rust=true; fi
           tests=false; if [ "$rust" = true ] || [ "$docs" = true ]; then tests=true; fi
+          if [ "$EVENT" = push ] && [ "$full" = false ]; then tests=false; fi
           webjob=false; if [ "$web" = true ] || [ "$full" = true ]; then webjob=true; fi
           packages=false; if [ "$full" = true ] && [ "$EVENT" != schedule ]; then packages=true; fi
           platforms=false

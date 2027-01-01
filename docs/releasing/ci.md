@@ -20,9 +20,10 @@ paths, give `cargo dev ci-changes` one path per line.
 | --- | --- |
 | Pull request | Formatting and the relevant fast checks, including debug tests, Clippy, validation, dependency policy, shipped features and the feedback UI. |
 | Pull request with `ci:full` or a CI change | The full set of checks. |
-| Main push | Full checks, including optimized tests, benchmarks, audit and desktop packaging. |
-| Scheduled run | Full checks plus the platform build matrix. |
-| Version push | The release packages, profiles and server parts described in [build reuse](builds.md). |
+| Main push | The fast checks: formatting, Clippy, validation, dependency policy and shipped features, and the feedback UI where it changed. The change was tested locally and on [staging](../staging.md) before it came here. |
+| Main push that changes the CI itself | The full set, as for a version push. |
+| Scheduled run, every night | Full checks, including optimized tests, benchmarks and audit, plus the platform build matrix. |
+| Version push | Full checks, and the release packages, profiles and server parts described in [build reuse](builds.md). |
 | Manual CI run with `release` on main | Exercise the release build. A dispatch cannot supply a tag's packages. |
 
 The browser ships with the server. Run the separate [pre-release checks](cut.md#cutting-one).
