@@ -16,6 +16,13 @@
 //! separate number, because the priority hand retracts into the hub when
 //! nobody is awaited and grows back out toward the next seat.
 //!
+//! # Before anybody begins
+//!
+//! While the table rolls for the first turn no hand may point at who will
+//! win it. The turn hand goes round the face instead ([`Search`]), and once
+//! the last die lies it runs out on the one who begins, the way a wheel does:
+//! with the speed it has, slower and slower, a touch too far and back.
+//!
 //! # What "priority" means here
 //!
 //! The seat the table waits for (`board::is_awaited`): `view.awaiting` once
@@ -332,12 +339,97 @@ fn slerp(from: Vec2, to: Vec2, t: f32) -> Vec2 {
     Vec2::from_angle(angle * t).rotate(from).normalize_or(to)
 }
 
+/// Why the turn hand goes round and points at nobody.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Search {
+    /// The table has just come into view and nothing is thrown yet.
+    Waits,
+    /// The dice are in the air, or a tie is about to be thrown again.
+    Rolls,
+}
+
+impl Search {
+    /// How fast the hand goes round, in radians a second.
+    #[must_use]
+    pub const fn speed(self) -> f32 {
+        match self {
+            Self::Waits => 1.3,
+            Self::Rolls => 7.0,
+        }
+    }
+}
+
+/// How quickly a searching hand takes up another speed, in seconds.
+const TAKE_UP: f32 = 0.3;
+
+/// The shortest way a searching hand runs out on, in radians: with less it
+/// would stop dead at a seat it was about to pass.
+const RUN_OUT: f32 = 1.7;
+/// How long it runs out at the least and at the most, in seconds.
+const RUNS_OUT: (f32, f32) = (0.8, 1.6);
+
+/// How many pegs a hand passes on its way round while it runs out: each is
+/// heard, so the ear slows down with the eye.
+const PEGS: f32 = 12.0;
+
+/// Which of them it passed last. They stand between the hours, so no hand
+/// comes to rest on one where the seats sit straight across.
+fn peg(direction: Vec2) -> i32 {
+    #[allow(clippy::cast_possible_truncation)] // twelve at most
+    let it = (direction.y.atan2(direction.x) / std::f32::consts::TAU * PEGS - 0.5).floor() as i32;
+    it
+}
+
+/// A searching hand running out, clockwise, onto who begins.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Fall {
+    /// Where it was let go, as an angle, and how far it has to go from there.
+    from: f32,
+    by: f32,
+    /// How fast it went then.
+    speed: f32,
+    seconds: f32,
+}
+
+impl Fall {
+    fn new(from: Vec2, to: Vec2, speed: f32) -> Self {
+        let mut by = from.y.atan2(from.x) - to.y.atan2(to.x);
+        while by < RUN_OUT {
+            by += std::f32::consts::TAU;
+        }
+        while by >= RUN_OUT + std::f32::consts::TAU {
+            by -= std::f32::consts::TAU;
+        }
+        Self {
+            from: from.y.atan2(from.x),
+            by,
+            speed,
+            // Never faster than it was: three ways at this speed are the
+            // longest a cubic ending at rest covers without speeding up.
+            seconds: (3.0 * by / speed.max(0.1)).clamp(RUNS_OUT.0, RUNS_OUT.1),
+        }
+    }
+
+    /// Where it points `at` seconds after it was let go: the cubic that
+    /// starts with the speed it had and ends at rest.
+    fn at(&self, at: f32) -> Vec2 {
+        let u = (at / self.seconds).clamp(0.0, 1.0);
+        let gone = self.by * u * u * 2.0_f32.mul_add(-u, 3.0)
+            + self.speed * self.seconds * u * (1.0 - u) * (1.0 - u);
+        Vec2::from_angle(self.from - gone)
+    }
+}
+
 /// One hand: where it points, how long it is, and the sweep it is in.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hand {
     from: Vec2,
     to: Vec2,
     elapsed: f32,
+    /// How fast it goes round while it searches, in radians a second.
+    spin: f32,
+    /// The way it runs out on after that, in the place of a sweep.
+    fall: Option<Fall>,
     /// The unit direction this frame.
     pub direction: Vec2,
     /// 0 retracted into the hub, 1 drawn whole.
@@ -352,6 +444,8 @@ impl Default for Hand {
             from: Vec2::Y,
             to: Vec2::Y,
             elapsed: DURATION,
+            spin: 0.0,
+            fall: None,
             direction: Vec2::Y,
             length: 0.0,
             arriving: false,
@@ -379,6 +473,12 @@ impl Hand {
     /// trail.
     #[must_use]
     pub fn trail(&self, lag: f32) -> Vec2 {
+        if self.spin > 0.0 {
+            return Vec2::from_angle(self.spin * lag).rotate(self.direction);
+        }
+        if let Some(fall) = &self.fall {
+            return fall.at(self.elapsed - lag);
+        }
         if self.elapsed >= DURATION {
             return self.direction;
         }
@@ -389,7 +489,46 @@ impl Hand {
     /// Whether the hand is still moving or growing.
     #[must_use]
     pub fn moving(&self, shown: bool) -> bool {
-        self.elapsed < DURATION || (shown && self.length < 1.0) || (!shown && self.length > 0.0)
+        self.spin > 0.0
+            || self.fall.is_some()
+            || self.elapsed < DURATION
+            || (shown && self.length < 1.0)
+            || (!shown && self.length > 0.0)
+    }
+
+    /// Goes round for a frame and points at nobody, clockwise, as the turns
+    /// do. `still` (reduced motion) leaves the hand in the hub instead.
+    fn search(&mut self, search: Search, dt: f32, still: bool) {
+        self.arriving = false;
+        self.fall = None;
+        if still {
+            (self.spin, self.length) = (0.0, 0.0);
+            return;
+        }
+        self.spin += (search.speed() - self.spin) * (1.0 - (-dt / TAKE_UP).exp());
+        self.length = (self.length + dt / RETRACT).min(1.0);
+        self.direction = Vec2::from_angle(-self.spin * dt).rotate(self.direction);
+        (self.from, self.to, self.elapsed) = (self.direction, self.direction, DURATION);
+    }
+
+    /// Lets a searching hand run out on `target`. Whether it has arrived.
+    fn run_out(&mut self, target: Vec2, dt: f32) -> bool {
+        if self.spin > 0.0 {
+            self.fall = Some(Fall::new(self.direction, target, self.spin));
+            (self.to, self.elapsed, self.spin) = (target, 0.0, 0.0);
+        }
+        let Some(fall) = self.fall else {
+            return false;
+        };
+        self.length = (self.length + dt / RETRACT).min(1.0);
+        self.elapsed += dt;
+        if self.elapsed < fall.seconds {
+            self.direction = fall.at(self.elapsed);
+            return false;
+        }
+        (self.from, self.direction, self.elapsed) = (target, target, DURATION);
+        self.fall = None;
+        true
     }
 
     /// Advances one frame toward `target` (`None`: retract into the hub).
@@ -400,6 +539,7 @@ impl Hand {
     /// the hand arrives at a new target, and only then.
     pub fn advance(&mut self, target: Option<Vec2>, dt: f32, still: bool) -> bool {
         let Some(target) = target.map(|t| t.normalize_or(Vec2::Y)) else {
+            (self.spin, self.fall) = (0.0, None);
             self.length = if still {
                 0.0
             } else {
@@ -408,6 +548,10 @@ impl Hand {
             self.arriving = false;
             return false;
         };
+        if !still && (self.spin > 0.0 || self.fall.is_some_and(|_| target == self.to)) {
+            return self.run_out(target, dt);
+        }
+        (self.spin, self.fall) = (0.0, None);
         if self.length <= 0.0 && !still {
             // Out of the hub: point at the seat at once and grow there,
             // rather than sweeping an invisible hand round the dial.
@@ -443,8 +587,10 @@ impl Hand {
 pub struct DialFacts {
     /// Every seat and its jewel direction ([`bearings`]).
     pub jewels: Vec<(PlayerId, Vec2)>,
-    /// Whose turn it is.
+    /// Whose turn it is. `None` while the table may not say.
     pub active: Option<PlayerId>,
+    /// The first turn is being rolled for: the turn hand points at nobody.
+    pub search: Option<Search>,
     /// The one seat the table waits for, once the game runs.
     pub awaiting: Option<PlayerId>,
     /// Seats still choosing their opening hands (the mulligan window).
@@ -480,6 +626,11 @@ pub struct Dial {
     pub priority_arrived_at: Option<f32>,
     /// The last pulse, and when.
     pub pulse: Option<(Pulse, f32)>,
+    /// The seat the turn hand has come to rest on.
+    pub stands_on: Option<PlayerId>,
+    /// Whether the turn hand passed a peg this frame, running out, and how
+    /// fast it goes: 1 as fast as it searched, 0 at rest.
+    pub peg: Option<f32>,
     /// Whether the priority hand is drawn at all (not in the mulligan window).
     pub priority_shown: bool,
     /// The face's scale this frame, easing toward [`DialFacts::scale`].
@@ -518,7 +669,11 @@ impl Dial {
             }
         }
         let turn_to = facts.active.and_then(bearing);
-        if first {
+        let fell = self.turn.spin > 0.0 || self.turn.fall.is_some();
+        let was = self.turn.direction;
+        if let Some(search) = facts.search.filter(|_| !facts.over) {
+            self.turn.search(search, dt, still);
+        } else if first {
             if let Some(to) = turn_to {
                 self.turn = Hand::standing(to);
             }
@@ -532,10 +687,22 @@ impl Dial {
             still,
         ) {
             self.turn_arrived_at = Some(now);
-            if facts.active.is_some() && facts.active == facts.me {
+            // Who begins is news to everybody, a turn passing only to the
+            // one it comes to.
+            if facts.active.is_some() && (fell || facts.active == facts.me) {
                 self.pulse = Some((Pulse::Turn, now));
             }
         }
+        self.peg = (fell && facts.search.is_none() && !still)
+            .then_some(self.turn.direction)
+            .filter(|now| peg(*now) != peg(was))
+            .map(|now| {
+                let went = now.angle_to(was).abs() / dt.max(1e-4);
+                (went / Search::Rolls.speed()).min(1.0)
+            });
+        self.stands_on = facts
+            .active
+            .filter(|_| facts.search.is_none() && !self.turn.moving(true));
 
         // Several seats deciding at once is not one direction: no hand,
         // arcs on their jewels instead (the shader reads `deciding`).
@@ -592,6 +759,7 @@ mod tests {
         DialFacts {
             jewels: four(),
             active: Some(seat(active)),
+            search: None,
             awaiting: awaiting.map(seat),
             deciding: Vec::new(),
             me: Some(seat(0)),
@@ -1144,5 +1312,82 @@ mod tests {
         assert_eq!(digits(77), 2);
         assert_eq!(digits(100), 3);
         assert_eq!(digits(0), 1);
+    }
+
+    /// Nobody is pointed at while the first turn is rolled for, and then the
+    /// hand runs out on whoever begins: never faster than it went, barely
+    /// past them, and soon enough, from wherever it was let go.
+    #[test]
+    fn a_searching_hand_runs_out_on_who_begins() {
+        const FRAME: f32 = 1.0 / 120.0;
+        let searching = DialFacts {
+            active: None,
+            search: Some(Search::Rolls),
+            ..facts(0, None)
+        };
+        for winner in 0..4 {
+            for step in 0..90 {
+                let mut dial = Dial::default();
+                let mut now = 0.0;
+                while now < 1.5 + 0.01 * step as f32 {
+                    dial.advance(&searching, now, FRAME, false);
+                    assert_eq!(dial.stands_on, None);
+                    now += FRAME;
+                }
+                let told = facts(winner, None);
+                let goal = four()[usize::from(winner)].1;
+                let (let_go, mut before) = (now, dial.turn.direction);
+                let (mut past, mut close) = (0.0_f32, false);
+                let mut pegs = Vec::new();
+                while dial.stands_on.is_none() {
+                    dial.advance(&told, now, FRAME, false);
+                    now += FRAME;
+                    pegs.extend(dial.peg);
+                    let went = dial.turn.direction.angle_to(before);
+                    before = dial.turn.direction;
+                    assert!(
+                        went < Search::Rolls.speed() * 1.03 * FRAME,
+                        "{winner} {step}: {} a second",
+                        went / FRAME
+                    );
+                    // Clockwise, so past them is ahead of their bearing.
+                    let off = dial.turn.direction.angle_to(goal);
+                    // Not on a round it still goes past them at speed.
+                    close |= off.abs() < 0.3 && went < 3.0 * FRAME;
+                    if close {
+                        past = past.max(off);
+                    }
+                }
+                let took = now - let_go;
+                assert!((0.7..1.7).contains(&took), "{winner} {step}: {took} s");
+                assert_eq!(dial.stands_on, Some(seat(winner)));
+                assert!(degrees_between(dial.turn.direction, goal) < 0.01);
+                assert!(past < 0.12, "{winner} {step}: {past} too far");
+                assert!((3..=17).contains(&pegs.len()), "{winner} {step}: {pegs:?}");
+                assert!(
+                    pegs.windows(2).all(|it| it[1] < it[0] + 0.03) && pegs[pegs.len() - 1] < 0.6,
+                    "it slows down: {pegs:?}"
+                );
+                assert_eq!(dial.pulse.map(|(kind, _)| kind), Some(Pulse::Turn));
+            }
+        }
+    }
+
+    #[test]
+    fn a_still_table_shows_no_search_and_then_the_hand_at_once() {
+        let mut dial = Dial::default();
+        let searching = DialFacts {
+            active: None,
+            search: Some(Search::Rolls),
+            ..facts(0, None)
+        };
+        for frame in 0..30 {
+            dial.advance(&searching, frame as f32 / 60.0, 1.0 / 60.0, true);
+            assert!(dial.turn.length <= 0.0 && dial.stands_on.is_none());
+        }
+        dial.advance(&facts(2, None), 0.5, 1.0 / 60.0, true);
+        assert_eq!(dial.stands_on, Some(seat(2)));
+        assert!(dial.turn.length >= 1.0);
+        assert!(degrees_between(dial.turn.direction, four()[2].1) < 0.01);
     }
 }

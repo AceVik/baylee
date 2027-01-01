@@ -1116,6 +1116,11 @@ pub struct Duel {
     /// The first player of this game was not rolled for, as far as the host
     /// can tell: a recorded game says so itself.
     pub starter_given: bool,
+    /// Who begins, kept back until the table has rolled for it.
+    pub opening: baylee_client_core::dice::opening::Opening,
+    /// What came with the first turn while the dice were still in the air,
+    /// in the order it came ([`Duel::keep_back`]).
+    pub kept_back: Vec<host::HostMessage>,
     /// The game menu's "report a problem" was pressed: `report` opens its
     /// form on the next frame (#309). A flag rather than a call, because the
     /// menu's handler holds only the duel.
@@ -1477,11 +1482,16 @@ fn poll_host(
     mut placing: Option<ResMut<table::Placing>>,
     mut sent: MessageWriter<Sent>,
     mut bursts: Option<ResMut<elimination::Bursts>>,
+    chance: dice::Chance,
 ) {
     let Some(mut host) = host else {
         return;
     };
     if *phase.get() == DuelPhase::Closed {
+        return;
+    }
+    // The first turn waits for the dice that say whose it is.
+    if duel.opening.keeps() && !duel.kept_back.is_empty() {
         return;
     }
     #[cfg(feature = "dev-control")]
@@ -1496,7 +1506,15 @@ fn poll_host(
     }
     let host = &mut host.bypass_change_detection().0;
     let mut jumped = false;
-    let (messages, new_view) = collect_projection(&mut **host, &mut duel);
+    let (mut messages, new_view) = if duel.kept_back.is_empty() {
+        collect_projection(&mut **host, &mut duel)
+    } else {
+        (std::mem::take(&mut duel.kept_back), true)
+    };
+    // A replay goes at its own pace, which a wait would put out of step.
+    if duel.opening.keeps() && !messages.is_empty() && host.replay().is_none() {
+        messages = duel.keep_back(messages);
+    }
     for message in messages {
         match message {
             HostMessage::Jump => {
@@ -1573,6 +1591,9 @@ fn poll_host(
                     duel.past.lay_over_view(&mut view);
                     view
                 };
+                let mut view = view;
+                let rolls = chance.rolls_for(&duel);
+                duel.hide_who_begins(&mut view, log.as_ref(), rolls);
                 duel.receive_view(*view);
                 rebuild_board(&mut duel);
                 if journey.is_none() && *phase.get() == DuelPhase::Opening {
@@ -1675,7 +1696,10 @@ fn poll_host(
             textures.forget_unresolved();
         }
     }
-    if let Some(clocks) = host.take_ranked_clocks(new_view) {
+    // They would say whose clock has begun to run.
+    if duel.kept_back.is_empty()
+        && let Some(clocks) = host.take_ranked_clocks(new_view)
+    {
         duel.sync_ranked_clocks(host.seat(), &clocks);
     }
     follow_the_replay(&mut duel, host.replay(), jumped);

@@ -267,7 +267,13 @@ pub fn stop_words(status: &ReplayStatus, lang: Lang) -> (Option<String>, bool) {
 }
 
 /// Where the step stands, in words: "Turn 7 · Bob · Blockers".
+///
+/// Nothing while the table rolls for the first turn: the tape knows whose it
+/// is.
 pub fn where_words(duel: &Duel, status: &ReplayStatus, lang: Lang) -> String {
+    if duel.opening.keeps() {
+        return String::new();
+    }
     let Some(mark) = status.timeline.as_ref().and_then(|t| t.0.step(status.step)) else {
         return String::new();
     };

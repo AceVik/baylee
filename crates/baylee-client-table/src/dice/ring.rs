@@ -17,6 +17,8 @@ const STEP: f32 = 0.08;
 /// How far from the dial's rim it still stands round the dial. Only where
 /// there is no room within that does it lie farther out.
 const NEAR: f32 = 5.0;
+/// What the next of [`TRIED`] costs, in table units farther out.
+const TRIAL: f32 = 0.3;
 /// Between the dial's rim and the dice.
 const OFF: f32 = 0.1;
 /// Between one player's dice and the next.
@@ -112,17 +114,34 @@ impl Ring<'_> {
             })
             .collect();
         let near = (NEAR / STEP) as i32;
-        // Out of the window long before the last of them.
-        [0..near, near..near * 5].into_iter().find_map(|steps| {
-            TRIED.into_iter().find_map(|(smaller, over)| {
-                let radius = radius * smaller;
-                steps.clone().find_map(|step| {
-                    let out = STEP.mul_add(step as f32, self.rim);
-                    let places = self.at(floor, &dial, (out, radius), over)?;
-                    Some((places, radius))
+        // A smaller ring of smaller dice is read at one glance, a wide one of
+        // large dice lies half off the table: each farther step costs as much
+        // as a little of the size. Out of the window long before the last.
+        let found = TRIED.into_iter().enumerate().filter_map(|(tried, it)| {
+            let (smaller, over) = it;
+            let radius = radius * smaller;
+            (0..near).find_map(|step| {
+                let out = STEP.mul_add(step as f32, self.rim);
+                let places = self.at(floor, &dial, (out, radius), over)?;
+                Some((
+                    STEP.mul_add(step as f32, TRIAL * tried as f32),
+                    places,
+                    radius,
+                ))
+            })
+        });
+        found
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, places, radius)| (places, radius))
+            .or_else(|| {
+                TRIED.into_iter().find_map(|(smaller, over)| {
+                    let radius = radius * smaller;
+                    (near..near * 5).find_map(|step| {
+                        let out = STEP.mul_add(step as f32, self.rim);
+                        Some((self.at(floor, &dial, (out, radius), over)?, radius))
+                    })
                 })
             })
-        })
     }
 
     /// The places `out` from the middle, if all of them are free.
@@ -179,7 +198,9 @@ impl Ring<'_> {
                     let words =
                         Rect::from_center_size(words.center() + Vec2::X * *by, words.size());
                     let on_rim = dial.iter().any(|point| words.contains(*point));
-                    bare(words) && apart(words, taken) && (over == Over::Rim || !on_rim)
+                    // A name over the sky is nobody's.
+                    let on_table = floor.on_table(words);
+                    bare(words) && on_table && apart(words, taken) && (over == Over::Rim || !on_rim)
                 })
         };
         let mut usual = Vec::with_capacity(dice.len());

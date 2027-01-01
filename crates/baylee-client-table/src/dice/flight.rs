@@ -14,6 +14,13 @@ use crate::DuelPhase;
 const GROW: f32 = 0.115;
 pub(crate) const EXIT: f32 = 0.22;
 
+/// How long the one that won takes to be held up, how high that is in radii,
+/// how much larger it is drawn then, and how much more light falls through.
+const RAISE: f32 = 0.55;
+const HIGH: f32 = 0.3;
+const LARGER: f32 = 0.4;
+const BRIGHTER: f32 = 1.6;
+
 /// The preview's throws are numbered from here: it and the table each clear
 /// away their own.
 pub(crate) const PREVIEW: u64 = 1 << 63;
@@ -43,6 +50,8 @@ pub(crate) struct Flight {
     pub gather: f32,
     /// When it was first seen, where that is not at its start.
     begun: f32,
+    /// Since when it has been the one that won, and is held up for it.
+    crowned: Option<f32>,
 }
 
 /// Where on the table a throw is, how large, and which way it faces.
@@ -51,6 +60,21 @@ pub(crate) struct Place {
     pub origin: Vec3,
     pub radius: f32,
     pub heading: Quat,
+}
+
+impl Place {
+    /// How far a die held up moves from the middle of the table: as far as it
+    /// grows, so that it covers no more of the dial than it did.
+    fn away(&self, raised: f32) -> Vec3 {
+        let out = self.origin.with_y(0.0).normalize_or_zero();
+        out * (raised * (LARGER + HIGH * 0.5) * self.radius)
+    }
+
+    /// How far what stands under a die moves with it: on by as much, and down
+    /// the window by what the die grew.
+    pub(super) fn under(&self, raised: f32) -> Vec3 {
+        self.away(raised) + Vec3::Z * (raised * LARGER * self.radius)
+    }
 }
 
 /// A die of a flight, or its shadow. Nobody touches anything while it rolls,
@@ -95,7 +119,26 @@ impl Flight {
             hold,
             gather,
             begun: 0.0,
+            crowned: None,
         }
+    }
+
+    /// Holds it up as the one that won.
+    pub(crate) fn crown(&mut self) {
+        self.crowned = Some(self.seconds);
+    }
+
+    /// How far it is held up: from 0 on the felt to 1, a touch past that on
+    /// the way, and at once where motion is reduced.
+    pub(crate) fn raised(&self, reduced: bool) -> f32 {
+        let Some(since) = self.crowned else {
+            return 0.0;
+        };
+        if reduced {
+            return 1.0;
+        }
+        let t = (self.seconds - since) / RAISE;
+        1.0 - (-5.0 * t).exp() * (6.0 * t).cos()
     }
 
     /// Leaves out what comes before `seconds`.
@@ -212,7 +255,10 @@ impl Flight {
         pieces: &mut Pieces,
     ) {
         let scale = self.scale(reduced);
-        let r = (place.radius * scale).max(0.0001);
+        let raised = self.raised(reduced);
+        let away = place.away(raised);
+        let r = (place.radius * scale * raised.mul_add(LARGER, 1.0)).max(0.0001);
+        let gather = self.gather * raised.mul_add(BRIGHTER, 1.0);
         for (piece, skin, mut sampled, mut visibility) in pieces {
             if piece.flight != self.number {
                 continue;
@@ -221,17 +267,17 @@ impl Flight {
                 continue;
             };
             let body = &die.model.body;
-            let pose = die.path.at(body, self.seconds);
+            let mut pose = die.path.at(body, self.seconds);
+            pose.position.y += raised * HIGH;
             let along = pose.position.with_y(0.0) + Vec3::new(die.foot.x, 0.0, die.foot.y);
-            let point = place.origin + place.heading * along * place.radius;
+            let point = place.origin + away + place.heading * along * place.radius;
             let target = if piece.shadow {
                 let Some(mut shadow) = materials.get_mut(&skin.0) else {
                     continue;
                 };
-                let (middle, width) =
-                    shadow
-                        .finish
-                        .fall(body, &pose, place.heading, scale, self.gather);
+                let (middle, width) = shadow
+                    .finish
+                    .fall(body, &pose, place.heading, scale, gather);
                 let offset = Vec3::new(middle.x, 0.0, middle.y);
                 Transform::from_translation(point + place.heading * offset * r)
                     .with_rotation(

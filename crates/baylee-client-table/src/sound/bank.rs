@@ -118,6 +118,13 @@ pub(super) fn die(contact: Contact, coin: bool, die: usize, of: usize) -> Voice 
     )
 }
 
+/// A peg of the turn dial. The slower the hand comes past, the fuller it
+/// clicks: the last of them are the ones listened for.
+pub(super) fn peg(speed: f32) -> Voice {
+    let slow = 1.0 - speed.clamp(0.0, 1.0);
+    Clip::DieTip.at(0.035 + 0.055 * slow, 1.5 - 0.25 * slow)
+}
+
 const CARD_STOPS: &[u64] = &[124, 247, 364, 475, 580, 680];
 const COUNTER_STOPS: &[u64] = &[184, 364, 534, 694];
 const TAPS: [f32; 6] = [1.0, 0.971, 1.019, 0.982, 1.032, 0.965];

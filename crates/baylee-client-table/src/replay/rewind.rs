@@ -228,6 +228,8 @@ impl Duel {
             link_note: old.link_note,
             replay: old.replay,
             starter_given: old.starter_given,
+            opening: Default::default(),
+            kept_back: Default::default(),
         };
     }
 }

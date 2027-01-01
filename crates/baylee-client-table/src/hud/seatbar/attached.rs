@@ -1917,8 +1917,49 @@ pub(super) struct SeatDetailText {
 
 /// One fixed-width digit cell of the turn numeral (`Panel::Turn`).
 #[derive(Component, Clone, Copy, Debug)]
-pub(super) struct TurnDigit {
+pub(crate) struct TurnDigit {
     index: usize,
+}
+
+/// How long the turn's number takes to come onto the hub, in seconds.
+const NUMBER_COMES: f32 = 0.5;
+
+/// Keeps the turn's number off the hub while the table rolls for the first
+/// turn, and brings it on with that turn: the hand is still going round the
+/// plate it stands on, and no turn has a number before somebody has it.
+pub(crate) fn bring_the_turn_number(
+    duel: Res<crate::Duel>,
+    time: Res<Time>,
+    prefs: Res<crate::prefs::Prefs>,
+    mut digits: Query<(&mut TextColor, &mut UiTransform), With<TurnDigit>>,
+    mut since: Local<Option<f32>>,
+) {
+    if duel.opening.keeps() {
+        *since = Some(0.0);
+    }
+    let Some(t) = since.as_mut() else {
+        return;
+    };
+    let come = if duel.opening.keeps() {
+        0.0
+    } else if prefs.all().reduce_motion {
+        1.0
+    } else {
+        *t += time.delta_secs() / NUMBER_COMES;
+        t.min(1.0)
+    };
+    // A little too large on the way, like everything that lands here.
+    let size =
+        (1.0 - come).powi(2).mul_add(-0.55, 1.0) + 0.16 * (come * std::f32::consts::PI).sin();
+    for (mut ink, mut form) in &mut digits {
+        ink.set_if_neq(TextColor(palette::CANDLE.with_alpha(come)));
+        if form.scale != Vec2::splat(size) {
+            form.scale = Vec2::splat(size);
+        }
+    }
+    if come >= 1.0 {
+        *since = None;
+    }
 }
 
 /// Snapshot key guarding [`update_in_place`] so idle frames do zero query work.

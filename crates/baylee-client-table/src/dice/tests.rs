@@ -13,7 +13,7 @@ use baylee_dice::render::DiceMaterial;
 use baylee_view::{GameStatic, SeatIdentity};
 use bevy::prelude::*;
 
-use super::{flight, kit, show, show::Show};
+use super::{flight, kit, opening, show, show::Show};
 use crate::{
     Duel,
     hud::{
@@ -34,7 +34,7 @@ fn no_system_asks_for_the_same_thing_twice() {
     IntoSystem::into_system(super::kit::lay_out).initialize(&mut world);
     IntoSystem::into_system(super::kit::bake).initialize(&mut world);
     IntoSystem::into_system(super::show::fetch).initialize(&mut world);
-    IntoSystem::into_system(super::show::first).initialize(&mut world);
+    IntoSystem::into_system(super::opening::first).initialize(&mut world);
     IntoSystem::into_system(super::show::start).initialize(&mut world);
     IntoSystem::into_system(super::show::make_way).initialize(&mut world);
     IntoSystem::into_system(super::show::roll).initialize(&mut world);
@@ -98,6 +98,7 @@ fn arranged_table(
     }
     let mut view = builder.build();
     (view.turn, view.active) = (1, p(1));
+    duel.hide_who_begins(&mut view, None, true);
     duel.view = Some(view);
     let (duel, rig) = laid(duel, window);
     let mut prefs = Prefs::default();
@@ -138,7 +139,7 @@ fn arranged_table(
             Update,
             (
                 show::fetch,
-                show::first,
+                opening::first,
                 show::start,
                 show::make_way,
                 show::roll,
@@ -206,9 +207,20 @@ fn throw(app: &mut App, player: u8, what: What) {
 /// The game began long ago: nobody rolls for the first turn.
 fn under_way(app: &mut App) {
     let mut duel = app.world_mut().resource_mut::<Duel>();
+    duel.tell_who_begins();
     if let Some(view) = &mut duel.view {
         view.turn = 4;
     }
+}
+
+/// The game of `app` is begun by this player.
+fn begun_by(app: &mut App, begins: u8) {
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    duel.tell_who_begins();
+    let mut view = duel.view.take().expect("a view");
+    view.active = p(begins);
+    duel.hide_who_begins(&mut view, None, true);
+    duel.view = Some(view);
 }
 
 fn pieces(app: &mut App) -> usize {
@@ -441,8 +453,8 @@ fn ringed(seats: u8, window: Vec2) -> bool {
 fn first_roll(seats: u8, window: Vec2, begins: u8, family: &str) -> Vec<[Rect; 2]> {
     let at = format!("{seats} seats at {window}, {begins} begins{family}");
     let mut app = table_of(seats, window, on(), false);
+    begun_by(&mut app, begins);
     let mut duel = app.world_mut().resource_mut::<Duel>();
-    duel.view.as_mut().expect("a view").active = p(begins);
     for seat in &mut duel.statics.as_mut().expect("a table").seats {
         seat.display_name.push_str(family);
     }
@@ -567,19 +579,117 @@ fn a_sheet_over_the_middle_sends_the_first_roll_beside_it() {
 
 #[test]
 fn nobody_rolls_where_the_first_player_was_given_or_the_game_is_under_way() {
-    let mut given = table_of(2, FULL_HD, on(), false);
+    use bevy::ecs::system::RunSystemOnce;
+    let asks = |app: &mut App| {
+        let ask = |duel: Res<Duel>, chance: opening::Chance| chance.rolls_for(&duel);
+        app.world_mut().run_system_once(ask).expect("a question")
+    };
+    // Each asked before its first frame, as its first view comes.
+    let fresh = |dice: DicePrefs| {
+        let mut app = table_of(2, FULL_HD, dice, false);
+        app.insert_resource(Show::default());
+        app
+    };
+    assert!(asks(&mut fresh(on())));
+    assert!(!asks(&mut fresh(DicePrefs {
+        throws: DiceThrows::Off,
+        ..on()
+    })));
+    let mut given = fresh(on());
     given.world_mut().resource_mut::<Duel>().starter_given = true;
-    let mut told = table_of(2, FULL_HD, on(), false);
+    assert!(!asks(&mut given));
+    let mut told = fresh(on());
     told.insert_resource(Behind {
         starter_given: true,
         ..Behind::default()
     });
+    assert!(!asks(&mut told));
+
     let mut late = table_of(2, FULL_HD, on(), false);
     under_way(&mut late);
-    for mut app in [given, told, late] {
-        wait(&mut app, 2.0);
-        assert_eq!(pieces(&mut app), 0);
+    wait(&mut late, 2.0);
+    assert_eq!(pieces(&mut late), 0);
+    assert!(!asks(&mut late), "once in a game");
+}
+
+/// What everything at the table reads says nobody while the dice are in the
+/// air and until they have been read, whoever begins and however many sit
+/// there, and the gold caption comes with the name.
+#[test]
+fn nothing_says_who_begins_before_the_dice_do() {
+    for seats in [2, 3, 4, 6, 8] {
+        for begins in 0..seats {
+            let at = format!("{seats} seats, {begins} begins");
+            let mut app = table_of(seats, FULL_HD, on(), false);
+            begun_by(&mut app, begins);
+            let (mut lain, mut frames) = (0, 0);
+            loop {
+                wait(&mut app, 1.0 / 60.0);
+                frames += 1;
+                let gold = words(&mut app).iter().any(|it| it.contains(" first"));
+                let duel = app.world().resource::<Duel>();
+                let active = duel.view.as_ref().expect("a view").active;
+                assert!(!(gold && duel.opening.keeps()), "{at}");
+                if !duel.opening.keeps() {
+                    assert_eq!(active, p(begins), "{at}");
+                    break;
+                }
+                assert_eq!(active, baylee_client_core::dice::opening::NOBODY, "{at}");
+                let show = app.world().resource::<Show>();
+                let lies = !show.nothing_lies() && !show.tumbling();
+                lain = if lies { lain + 1 } else { 0 };
+                assert!(frames < 20 * 60, "{at}: nobody was ever told");
+            }
+            assert!(lain > 20, "{at}: told {lain} frames after the dice lay");
+            wait(&mut app, 0.1);
+            let said = words(&mut app);
+            assert!(
+                said.iter().any(|it| it.contains(" first")),
+                "{at}: {said:?}"
+            );
+        }
     }
+}
+
+#[test]
+fn the_first_turn_waits_for_the_dice_and_hurries_them() {
+    use crate::host::HostMessage;
+    let told_after = |waits: bool| {
+        let mut app = table_of(2, FULL_HD, on(), false);
+        wait(&mut app, 1.0);
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        let view = |deciding: &[u8], turn: u32| {
+            let mut view = ViewBuilder::new(2).build();
+            (view.turn, view.active) = (turn, p(1));
+            view.deciding = deciding.iter().copied().map(p).collect();
+            HostMessage::View(Box::new(view), None)
+        };
+        if waits {
+            let through = duel.keep_back(vec![
+                HostMessage::Spectators(1),
+                view(&[0, 1], 1),
+                view(&[0], 1),
+                view(&[], 1),
+                HostMessage::Spectators(2),
+            ]);
+            assert_eq!(through.len(), 3);
+            assert_eq!(duel.kept_back.len(), 2, "and everything behind it");
+        } else {
+            let through = duel.keep_back(vec![view(&[0, 1], 1), view(&[1], 1)]);
+            assert_eq!((through.len(), duel.kept_back.len()), (2, 0));
+        }
+        let mut after = 0;
+        while app.world().resource::<Duel>().opening.keeps() {
+            wait(&mut app, 1.0 / 60.0);
+            after += 1;
+        }
+        after
+    };
+    let (alone, waited_for) = (told_after(false), told_after(true));
+    assert!(
+        waited_for + 15 < alone,
+        "{waited_for} frames against {alone}"
+    );
 }
 
 #[test]
@@ -650,4 +760,28 @@ fn the_next_throw_does_not_wait_for_the_last_one_to_have_been_admired() {
         second += 0.1;
     }
     assert!(second < 4.6, "the second one lay after {second} s");
+}
+
+/// The die of a wide ring may stand on the table's edge. Its name may not
+/// hang over the sky behind it.
+#[test]
+fn a_name_past_the_edge_is_not_on_the_table() {
+    let floor = super::spot::Floor {
+        // Seen from in front: the far edge is the shorter one.
+        table: Some([
+            Vec2::new(100.0, 100.0),
+            Vec2::new(900.0, 100.0),
+            Vec2::new(1000.0, 500.0),
+            Vec2::new(0.0, 500.0),
+        ]),
+        ..default()
+    };
+    let name = |x: f32, y: f32| Rect::from_center_size(Vec2::new(x, y), Vec2::new(80.0, 30.0));
+    assert!(floor.on_table(name(500.0, 480.0)));
+    assert!(
+        !floor.on_table(name(500.0, 490.0)),
+        "half over the near edge"
+    );
+    assert!(!floor.on_table(name(120.0, 130.0)), "past the slanted side");
+    assert!(super::spot::Floor::default().on_table(name(0.0, 0.0)));
 }
