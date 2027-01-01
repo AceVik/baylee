@@ -364,30 +364,30 @@ fn capture(
     Ok(Capture::Row { data: row, expiry })
 }
 
-pub(super) fn export(
-    model: &Arc<BatchedNet4>,
-    input: &Path,
-    out: &Path,
-    mode: Mode,
-    verify_mana: bool,
-) -> Result<()> {
-    ensure!(
-        !verify_mana || mode == Mode::Choice,
-        "mana evidence needs choice pairs"
-    );
+struct Start {
+    pair: Pair,
+    digest: String,
+    puzzle: Puzzle,
+}
+
+pub(super) struct Prepared<'a> {
+    base: &'a Path,
+    starts: Vec<Start>,
+}
+
+// Reject invalid starts anywhere in the manifest before loading the model.
+// Retain the exact presets we checked. No continuation is opened here.
+pub(super) fn prepare(input: &Path) -> Result<Prepared<'_>> {
     let base = input.parent().context("no manifest directory")?;
     let pairs: Vec<Pair> = serde_json::from_slice(&std::fs::read(input)?)?;
     let mut seen = BTreeSet::new();
-    let mut menus = BTreeSet::new();
-    let mut coverage = BTreeSet::new();
-    let mut rows = Vec::new();
-    let mut skipped = Vec::new();
+    let mut starts = Vec::with_capacity(pairs.len());
     for pair in pairs {
         ensure!(
             matches!(pair.split.as_str(), "fit" | "dev"),
             "unknown split"
         );
-        let file = base.join(pair.position);
+        let file = base.join(&pair.position);
         let digest = sha256(&file)?;
         let (name, preset) = authored::read(&file)?;
         ensure!(digest == sha256(&file)?, "input changed");
@@ -401,6 +401,38 @@ pub(super) fn export(
             digest: digest.clone(),
             preset: Box::new(preset),
         };
+        starts.push(Start {
+            pair,
+            digest,
+            puzzle,
+        });
+    }
+    Ok(Prepared { base, starts })
+}
+
+pub(super) fn export(
+    model: &Arc<BatchedNet4>,
+    prepared: Prepared<'_>,
+    out: &Path,
+    mode: Mode,
+    verify_mana: bool,
+) -> Result<()> {
+    ensure!(
+        !verify_mana || mode == Mode::Choice,
+        "mana evidence needs choice pairs"
+    );
+    let mut menus = BTreeSet::new();
+    let mut coverage = BTreeSet::new();
+    let mut rows = Vec::new();
+    let mut skipped = Vec::new();
+    let Prepared { base, starts } = prepared;
+    for Start {
+        pair,
+        digest,
+        puzzle,
+    } in starts
+    {
+        let file = base.join(pair.position);
         let good = witness(&puzzle, &base.join(pair.win), SEAT, mode)?;
         let mut windows = BTreeSet::new();
         let mut expiry = BTreeMap::new();

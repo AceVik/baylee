@@ -1608,9 +1608,14 @@ Each JSON object has a `name`, two starting life totals (`life`), a
 solver `hand`, two lists of permanents (`board`), two basic land names
 (`library`, twenty copies each), and a turn limit (`max_turns`). The
 solver starts in first main against a fixed house opponent with an empty
-hand. Check solvability by replaying a win in a fresh session. Keep the
-private notes separate. Follow failures with a simpler decision before
-combining it with other mechanics, then check transfer on new cards.
+hand. The turn limit is inclusive and must be between 1 and 100. Board
+entries are permanent names only. This reader cannot set an opening combat
+step, tapped or summoning-sick flags, counters, attachments or graveyards.
+It rejects unknown fields. Omitting a required setup detail to make a file
+parse would change the intended position. Check solvability by replaying
+a win in a fresh session. Keep the private notes separate. Follow failures
+with a simpler decision before combining it with other mechanics, then
+check transfer on new cards.
 
 For Sol's curriculum, keep each block of 100 hand-authored positions in
 ordered learning paths. Record the prerequisite, a replayed win and a
@@ -1657,6 +1662,12 @@ The manifest is a JSON array. Each entry has a `split` (`fit` or `dev`)
 and three paths relative to the manifest. `position` names the authored
 position, `win` and `loss` name arrays of solver actions. An optional
 `additional_losses` array names further losing lines from that position.
+Both pair modes parse all starting positions with the same first-main
+reader as `--authored` and check for duplicate presets before loading the
+model, creating the output directory or opening any continuation. They
+retain those presets in memory for replay in manifest order. Streaming
+`--authored` still reads one path at a time.
+
 Each line must replay to the claimed winner. Compare the winning line
 with each losing line at the first differing action. That choice must
 contrast passing priority with activating a mana ability. Require one

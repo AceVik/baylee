@@ -26,8 +26,12 @@ struct Position {
 
 pub(super) fn read(path: &Path) -> Result<(String, GamePreset)> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    let position: Position =
-        serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))?;
+    let position: Position = serde_json::from_slice(&bytes).with_context(|| {
+        format!(
+            "parsing {} as a FirstMain position (board entries are names only, no scenario overrides)",
+            path.display()
+        )
+    })?;
     let preset = position
         .preset()
         .with_context(|| format!("invalid position in {}", path.display()))?;
@@ -114,7 +118,9 @@ impl Position {
             }),
             ..HouseRules::default()
         };
-        preset.validate()?;
+        preset
+            .validate()
+            .context("checking FirstMain setup (max_turns must be in 1..=100)")?;
         Ok(preset)
     }
 }

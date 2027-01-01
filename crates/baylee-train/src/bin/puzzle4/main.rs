@@ -34,7 +34,7 @@ struct Args {
     #[arg(long)]
     traces: bool,
     /// Instead of Advent, read paths to individually authored positions from stdin,
-    /// one per line. Each position gets a fresh seat at each requested depth.
+    /// one per line. Each position starts in first main with a fresh seat at each depth.
     #[arg(long)]
     authored: bool,
     /// Trusted Daily or Weekly evidence manifest. Never starts an online attempt.
@@ -219,6 +219,17 @@ fn main() -> Result<()> {
     let args = Args::parse();
     ensure!(!args.out.exists(), "use a fresh directory");
     let tasks = args.calendar.as_deref().map(calendar::read).transpose()?;
+    let pairs = if let Some(path) = &args.timing_pairs {
+        Some((timing::prepare(path)?, timing::Mode::Timing, false))
+    } else if let Some(path) = &args.choice_pairs {
+        Some((
+            timing::prepare(path)?,
+            timing::Mode::Choice,
+            args.verify_mana_waste,
+        ))
+    } else {
+        None
+    };
     let model = BatchedNet4::load_served(
         &args.model,
         BatchLimits4::for_rows(1),
@@ -243,17 +254,8 @@ fn main() -> Result<()> {
         directory.mode(0o700);
     }
     directory.create(&args.out)?;
-    if let Some(path) = &args.timing_pairs {
-        return timing::export(&model, path, &args.out, timing::Mode::Timing, false);
-    }
-    if let Some(path) = &args.choice_pairs {
-        return timing::export(
-            &model,
-            path,
-            &args.out,
-            timing::Mode::Choice,
-            args.verify_mana_waste,
-        );
+    if let Some((pairs, mode, verify_mana)) = pairs {
+        return timing::export(&model, pairs, &args.out, mode, verify_mana);
     }
     let mut report = json!({"model":id,"depths":args.depths,"policy":"strict_raw","authored":args.authored,
         "temperature":0,"catalog":"exact","initial_deck_known":false,"calendar":tasks.is_some(),
