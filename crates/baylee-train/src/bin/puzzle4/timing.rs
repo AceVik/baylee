@@ -311,7 +311,7 @@ fn capture(
     observe_prefix(&mut net, &mut session, comparison.prefix)?;
     let (pending, view) = session.view_for_with_context(SEAT).context("no question")?;
     if let Some(binding) = opening {
-        binding.check_view(&view, &pending)?;
+        opening::check_view(binding, &view, &pending)?;
     }
     let (_, menu) = net.policy_encoding(&view, &pending, &TEAMS);
     if opening.is_some() {
@@ -379,7 +379,7 @@ fn capture(
     row["baseline"] = json!(baseline);
     row["tensors"] = inputs(file, menu.candidates.len())?;
     if let Some(binding) = opening {
-        binding.check_capture(&row["tensors"])?;
+        opening::check_capture(binding, &row["tensors"])?;
     }
     // The policy has already finished. Only now follow the rejected actions
     // from the exact state that supplied the shortlist and recurrent inputs.
@@ -435,7 +435,7 @@ pub(super) fn prepare<'a>(input: &'a Path, pins: Option<&Path>) -> Result<Prepar
                 pair.additional_losses.is_empty(),
                 "unbound additional losses"
             );
-            binding.read(&file, &pair.split)?
+            opening::read(binding, &file, &pair.split)?
         } else {
             let digest = sha256(&file)?;
             let (name, preset) = authored::read(&file)?;

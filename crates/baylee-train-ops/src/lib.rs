@@ -18,6 +18,7 @@ pub mod legacy_metrics;
 pub mod measured;
 #[cfg(target_os = "linux")]
 pub mod monitor;
+pub mod opening_pins;
 #[cfg(target_os = "linux")]
 pub mod packages;
 #[cfg(target_os = "linux")]

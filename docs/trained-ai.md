@@ -1708,6 +1708,18 @@ as the pairs. Each item must contain exactly these fields.
 | `preset_sha256` | Serialized game preset shared by the opening and replay |
 | `view_sha256`, `pending_sha256` | Initial observation and question digests from the matched opening proof |
 
+After admission, the trusted Rust caller can use
+[`opening_pins::project`](../crates/baylee-train-ops/src/opening_pins.rs)
+to build this array. Pass the independently approved order and the matching
+proofs in that order. Qualify IDs by registration across batches. Copy the
+two outcome digests by field name from the pinned replay. The projection
+checks the registration against the final slot, joins the offer and replay
+by their respective input digests and requires matching observations at
+the opening and divergence. It returns the whole array or an error.
+Keep the approved order independent of the proof stream. Reordering both
+inputs together or relabelling a trusted digest cannot be detected from
+these fields alone.
+
 Preserve all three replay files byte for byte, including the mandatory
 `start_step` field in the position. Each pair has one losing line. The
 exporter checks the role, position and reconstructed preset before loading
