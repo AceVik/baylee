@@ -1702,6 +1702,13 @@ count individual decisions. Accuracy checks the top choice across
 the full menu. Other actions such as casting before paying have no outcome label.
 A winning and a losing continuation can also differ later in the game.
 
+For each split and depth the trainer still evaluates one decision at a time.
+It reads back finite flags, top indices and margins in three separate
+columns for up to 32 decisions at once. This keeps indices integral.
+The first nonfinite output in input order fails the evaluation. Position
+weights are computed over the entire split, even for a position whose
+decisions span two batches.
+
 `report.json` records `fit_coverage` with the number of fit `decisions`,
 `fixed_margins` and forward passes `reused_per_update`. A margin is fixed
 when a full shortlist of legal actions strictly outranks every compared

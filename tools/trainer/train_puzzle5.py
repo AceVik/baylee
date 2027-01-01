@@ -8,6 +8,7 @@ from collections import Counter
 from copy import copy
 from dataclasses import dataclass
 import hashlib
+from itertools import batched
 import json
 import math
 from pathlib import Path
@@ -27,6 +28,7 @@ MULTI_CONTRACT = "sol_timing_v2"
 CHOICE_CONTRACT = "sol_choice_v1"
 MANA_CONTRACT = "sol_expired_tap_v1"
 CONTRACTS = (CONTRACT, MULTI_CONTRACT, CHOICE_CONTRACT)
+METRIC_BATCH_SIZE = 32
 DTYPES = {"bool": torch.bool, "f32": torch.float32, "i64": torch.int64}
 INTEGER_INPUTS = {"edge_index", "edge_type", "cand_entity_idx", "cand_seat_idx",
                   "pair_index", "entity_rules", "cand_rules", "thinking_steps"}
@@ -197,8 +199,11 @@ class Menu:
                  torch.tensor([depth], dtype=torch.long, device=self.proposal[0].device))
         return block(*self.proposal, depth=steps, limit=depth)[0]
 
+    def top_index(self, logits):
+        return logits.masked_fill(~self.proposal[2][0], -torch.inf).argmax()
+
     def top(self, logits):
-        return logits.masked_fill(~self.proposal[2][0], -torch.inf).argmax().item()
+        return self.top_index(logits).item()
 
     def log_policy(self, logits):
         # Include every valid action, even those without a preference label.
@@ -328,6 +333,22 @@ def position_weights(cases):
     return [1 / (len(counts) * counts[case.sha]) for case in cases]
 
 
+def _metric_values(block, batch, depth):
+    """Keep only three scalars per decision on the device until the batch is ready."""
+    finite, tops, margins = [], [], []
+    for case in batch:
+        logits = case.logits(block, depth)
+        finite.append(torch.isfinite(logits).all())
+        tops.append(case.top_index(logits))
+        margins.append(case.margin(logits))
+    # Queue all three stacks before reading the device. Mixing indices and
+    # margins in one tensor could round an integer through a floating dtype.
+    flags = torch.stack(finite)
+    indices = torch.stack(tops)
+    gaps = torch.stack(margins)
+    return flags.tolist(), indices.tolist(), gaps.tolist()
+
+
 @torch.no_grad()
 def metrics(block, cases):
     result = {"fit": {}, "dev": {}}
@@ -336,13 +357,12 @@ def metrics(block, cases):
         weights = position_weights(subset)
         for depth in G3_DEPTHS:
             rows = []
-            for case in subset:
-                logits = case.logits(block, depth)
-                require(torch.isfinite(logits).all(), f"nonfinite scores for {case.sha}")
-                top = case.top(logits)
-                rows.append(dict(position_sha256=case.sha, decision_sha256=case.decision_sha256,
-                                 prefix_len=case.prefix_len, top=top, **case.score(top),
-                                 margin=case.margin(logits).item()))
+            for batch in batched(subset, METRIC_BATCH_SIZE):
+                finite, tops, margins = _metric_values(block, batch, depth)
+                for case, valid, top, gap in zip(batch, finite, tops, margins, strict=True):
+                    require(valid, f"nonfinite scores for {case.sha}")
+                    rows.append(dict(position_sha256=case.sha, decision_sha256=case.decision_sha256,
+                                     prefix_len=case.prefix_len, top=top, **case.score(top), margin=gap))
             scores[str(depth)] = dict(
                 count=len(rows), correct=sum(row["correct"] for row in rows),
                 positions=len({case.sha for case in subset}),
