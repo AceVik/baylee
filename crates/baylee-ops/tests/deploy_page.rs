@@ -96,6 +96,47 @@ fn a_page_without_its_policy_fails_one_run_an_hour_until_it_is_mended() {
     assert_eq!(asked(&ran), 0, "{}", ran.calls);
 }
 
+/// Staging's server asks for staging's page and holds it to staging's addresses; the
+/// page of live, sent there by mistake, does not pass. A slip in the word asks nobody.
+#[test]
+fn a_staging_server_asks_for_its_own_page() {
+    let snippet = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../scripts/server/play-app.caddy"
+    );
+    let live = std::fs::read_to_string(snippet).unwrap();
+    let staging = page_site::block(&live, page_site::Deployment::Staging);
+    let server = Server::with_hooks();
+    server.set("tags", &format!("{A}\trefs/tags/v1.0.0"));
+    server.set("shown", &live);
+    std::fs::write(server.etc.join("deploy.env"), "DEPLOYMENT=staging\n").unwrap();
+    let settings = server.root.join("caddy");
+    std::fs::create_dir_all(settings.join("sites")).unwrap();
+    std::fs::write(settings.join("sites/play-app.caddy"), &staging).unwrap();
+    std::fs::write(settings.join("baylee-page-gateways"), LINE).unwrap();
+
+    server.set("page", &sent(&live, Some(LINE)));
+    let ran = server.run(&["watch"]);
+    assert!(!ran.ok && ran.said.contains("IS NOT SENT"), "{}", ran.said);
+    assert!(!ran.said.contains("another release's"), "{}", ran.said);
+    an_hour_passes(&server);
+    server.set("page", &sent(&staging, Some(LINE)));
+    let ran = server.run(&["watch"]);
+    assert!(ran.ok, "{}", ran.said);
+    assert!(
+        ran.calls.contains("https://play-staging.home.baylee.app/"),
+        "{}",
+        ran.calls
+    );
+    assert_eq!(asked(&ran), 0, "live's page: {}", ran.calls);
+
+    an_hour_passes(&server);
+    std::fs::write(server.etc.join("deploy.env"), "DEPLOYMENT=stage\n").unwrap();
+    let ran = server.run(&["watch"]);
+    assert!(!ran.ok && ran.said.contains("DEPLOYMENT"), "{}", ran.said);
+    assert!(!ran.calls.contains("https://play"), "{}", ran.calls);
+}
+
 /// A server that takes its time holds up no deploy: the lock is free while the page is
 /// asked for, and all of its answers share the ten seconds.
 #[cfg(unix)]

@@ -290,7 +290,7 @@ case "$url" in
         [ -n "$info" ] || info="{{\"commit\":\"$(head -n1 "$CTL/rev")\",\"dirty\":false}}"
         echo "$info"
         ;;
-    https://play.baylee.app/*)
+    https://play.baylee.app/*|https://play-staging.home.baylee.app/*)
         cat "$CTL/page" 2>/dev/null || exit 7
         ;;
     https://github.com/AceVik/baylee/releases/download/*)

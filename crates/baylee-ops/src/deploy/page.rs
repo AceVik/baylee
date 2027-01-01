@@ -12,7 +12,6 @@ use super::{Deploy, Run, Stop, read_trim, say, short};
 use crate::page_site;
 use std::{fs, path::Path, process::Command, time::Duration};
 
-const PAGE: &str = "https://play.baylee.app";
 /// How long after one answer, a bad one too, the page is not asked for again.
 const RESTS: Duration = Duration::from_hours(1);
 
@@ -33,12 +32,17 @@ impl Deploy {
         // Before it is asked for: a run that is stopped meanwhile was one too.
         fs::write(&stamp, format!("{rev}\n")).map_err(|_| Stop(1))?;
         let line = self.p.caddy.join("baylee-page-gateways");
-        let block = self.site_of(&rev);
+        let here = page_site::deployment(self.p.deployment.as_deref()).map_err(|why| {
+            say(&format!("the page is not asked for: {why:#}"));
+            Stop(1)
+        })?;
+        let page = here.play();
+        let block = self.site_of(&rev).map(|live| page_site::block(&live, here));
         let said = block.as_ref().map_err(Clone::clone).and_then(|caddy| {
-            page_site::check(caddy, PAGE, Some(&line)).map_err(|why| format!("{why:#}"))
+            page_site::check(caddy, page, Some(&line)).map_err(|why| format!("{why:#}"))
         });
         if let Err(why) = said {
-            say(&format!("{PAGE} IS NOT SENT AS IT SHOULD BE: {why}"));
+            say(&format!("{page} IS NOT SENT AS IT SHOULD BE: {why}"));
             say(&format!(
                 "  held to scripts/server/play-app.caddy of {} and to {}",
                 short(&rev),
@@ -51,7 +55,7 @@ impl Deploy {
             }
             return Err(Stop(1));
         }
-        say(&format!("{PAGE} is sent under its policy"));
+        say(&format!("{page} is sent under its policy"));
         Ok(())
     }
 

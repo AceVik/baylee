@@ -112,9 +112,10 @@ window.addEventListener("keyup", event => {
 
 // Baylee's own page, and no other, holds the account itself, in a worker
 // (docs/central-login.md). A page that a gateway serves signs in at that
-// gateway.
-const OWN_PAGE = "https://play.baylee.app";
-const ownPage = location.origin === OWN_PAGE;
+// gateway. The same files are live's page and staging's: which of the two it is,
+// only the address says, and the game and the worker read it there as well.
+const OWN_PAGES = ["https://play.baylee.app", "https://play-staging.home.baylee.app"];
+const ownPage = OWN_PAGES.includes(location.origin);
 
 // Baylee's own page is served with a policy that lets no string become a script
 // (`require-trusted-types-for`, scripts/server/play-app.caddy). The two exceptions

@@ -15,7 +15,7 @@ crate-type = ["cdylib"]
 [features]
 # A Central on this machine in place of the live one (`src/local.rs`), for a
 # developer's page. No shipped page is built with it.
-local = ["web-sys/WorkerLocation"]
+local = []
 # The sealed record by hand and a look into the memory, for the browser test.
 trial = ["local", "web-sys/BroadcastChannel", "web-sys/RequestInit"]
 
@@ -39,6 +39,7 @@ web-sys = { workspace = true, features = [
     "MessageEvent",
     "SubtleCrypto",
     "WorkerGlobalScope",
+    "WorkerLocation",
 ] }
 web-time.workspace = true
 zeroize.workspace = true

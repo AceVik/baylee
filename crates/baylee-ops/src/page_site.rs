@@ -8,12 +8,39 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail, ensure};
+pub use central_api::Deployment;
 
 /// Where the policy takes the gateways in.
 pub const GATEWAYS: &str = "{file./etc/caddy/baylee-page-gateways}";
 /// The longest line Caddy is given: a policy the size of a browser's own limits
 /// for headers is no policy.
 const MOST_LINE: usize = 32 << 10;
+
+/// `scripts/server/play-app.caddy`, which is live's, as `here` serves it: its own page,
+/// and in the policy its own Central and its own Tower. Staging is tried under live's
+/// very policy, so the addresses are all that differs.
+#[must_use]
+pub fn block(live: &str, here: Deployment) -> String {
+    let host = |origin: &'static str| origin.trim_start_matches("https://");
+    [Deployment::play, Deployment::central, Deployment::tower]
+        .into_iter()
+        .fold(live.to_owned(), |said, name| {
+            said.replace(host(name(Deployment::Live)), host(name(here)))
+        })
+}
+
+/// Which deployment a settings file says it is, by its `DEPLOYMENT`: live where it says
+/// nothing, and `staging` is the only word, as in Central's own.
+///
+/// # Errors
+/// Any other word.
+pub fn deployment(said: Option<&str>) -> Result<Deployment> {
+    match said {
+        None => Ok(Deployment::Live),
+        Some(word) if word == Deployment::Staging.name() => Ok(Deployment::Staging),
+        Some(_) => bail!("DEPLOYMENT is staging or is left out"),
+    }
+}
 
 /// Headers by name, in the order they stand.
 type Headers = Vec<(String, String)>;
@@ -119,7 +146,9 @@ fn ask(url: &str, way: &Way) -> Result<Answer> {
         .args(["--max-time", &format!("{:.3}", left.as_secs_f64())])
         .args(["--proto", "=https"]);
     if let Some(port) = way.port {
-        curl.args(["--resolve", &format!("play.baylee.app:{port}:127.0.0.1")]);
+        let host = url.trim_start_matches("https://");
+        let host = host.split([':', '/']).next().unwrap_or_default();
+        curl.args(["--resolve", &format!("{host}:{port}:127.0.0.1")]);
     }
     if let Some(authority) = &way.authority {
         curl.arg("--cacert").arg(authority);
@@ -233,6 +262,53 @@ mod tests {
     fn snippet() -> String {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         std::fs::read_to_string(root.join("scripts/server/play-app.caddy")).unwrap()
+    }
+
+    /// What each deployment's page may reach is its own Central's listener and its own
+    /// Tower, and no name of the other stands anywhere in its block.
+    #[test]
+    fn each_deployments_page_reaches_its_own_central_and_tower() {
+        let live = snippet();
+        assert_eq!(block(&live, Deployment::Live), live, "live's is the file");
+        for (here, other) in [
+            (Deployment::Live, Deployment::Staging),
+            (Deployment::Staging, Deployment::Live),
+        ] {
+            let said = block(&live, here);
+            let site = format!("{} {{", here.play().trim_start_matches("https://"));
+            assert_eq!(said.lines().filter(|line| **line == site).count(), 1);
+            for name in [other.play(), other.central(), other.tower()] {
+                let host = name.trim_start_matches("https://");
+                assert!(!said.contains(host), "{here:?}: {host}");
+            }
+            let headers = named(&said).unwrap();
+            let (_, policy) = &headers[0];
+            let (_, allowed) = policy.split_once("connect-src ").unwrap();
+            let allowed: Vec<&str> = allowed.split(';').next().unwrap().split(' ').collect();
+            let central = central_api::Endpoint::from(here);
+            for url in [
+                central.page_url(),
+                central.page_picture_url(),
+                central.page_socket_url(),
+                here.tower().replace("https", "wss") + "/v2/player/page/ws/8",
+            ] {
+                assert!(
+                    allowed
+                        .iter()
+                        .any(|to| url == *to || to.ends_with('/') && url.starts_with(to)),
+                    "{here:?}: {url}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_server_is_lives_unless_it_says_staging() {
+        assert_eq!(deployment(None).unwrap(), Deployment::Live);
+        assert_eq!(deployment(Some("staging")).unwrap(), Deployment::Staging);
+        for slip in ["live", "Staging", "", "stage"] {
+            assert!(deployment(Some(slip)).is_err(), "{slip:?}");
+        }
     }
 
     #[test]

@@ -20,6 +20,8 @@ baylee-pgo.workspace = true
 # The server package: its manifest, signature and archive.
 baylee-package.workspace = true
 anyhow.workspace = true
+# The addresses of live and of staging, and nothing else of Central's.
+central-api.workspace = true
 getrandom.workspace = true
 serde_json.workspace = true
 # The server package and the web client's packing.

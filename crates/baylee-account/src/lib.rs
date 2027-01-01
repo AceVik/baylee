@@ -38,9 +38,9 @@ pub use baylee_protocol::player_replays;
 #[cfg(any(feature = "asks", feature = "tower-host"))]
 pub use baylee_tower_api as tower_api;
 pub use central_api::{
-    Bearer, Endpoint, Error, SignedToken, Token, admin, advent, assistant, book, challenges,
-    chat as chat_api, device, email, funding, gateway, groups, owner, picture, profile, ranked,
-    social, terms, wire,
+    Bearer, Deployment, Endpoint, Error, SignedToken, Token, admin, advent, assistant, book,
+    challenges, chat as chat_api, device, email, funding, gateway, groups, owner, picture, profile,
+    ranked, social, terms, wire,
 };
 #[cfg(feature = "client")]
 pub use central_client as sdk;

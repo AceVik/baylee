@@ -38,17 +38,21 @@ const LOOK_EVERY_MS: i32 = 1000;
 
 #[cfg(not(feature = "local"))]
 mod local {
-    //! There is one Central for players.
-    use baylee_account::Endpoint;
-    use wasm_bindgen::JsValue;
+    //! The Central of the page this worker was started by: staging's on staging's page,
+    //! else live's. A worker has its page's origin, and nothing it is told changes that.
+    use baylee_account::{Deployment, Endpoint};
+    use js_sys::global;
+    use wasm_bindgen::{JsCast as _, JsValue};
+    use web_sys::DedicatedWorkerGlobalScope;
 
-    #[allow(clippy::unnecessary_wraps)] // a developer's may be named wrongly
     pub(crate) fn central() -> Result<Endpoint, JsValue> {
-        Ok(Endpoint::live())
+        let scope: DedicatedWorkerGlobalScope = global().dyn_into()?;
+        let here = Deployment::of_page(&scope.location().origin());
+        Ok(here.unwrap_or(Deployment::Live).into())
     }
 }
 
-/// Serves the account at the live Central. `early` is what arrived before the
+/// Serves the account at its page's Central. `early` is what arrived before the
 /// module could hear it.
 ///
 /// # Errors

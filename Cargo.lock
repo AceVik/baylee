@@ -2821,6 +2821,7 @@ dependencies = [
  "baylee-companions",
  "baylee-package",
  "baylee-pgo",
+ "central-api",
  "ed25519-dalek",
  "flate2",
  "getrandom 0.4.4",

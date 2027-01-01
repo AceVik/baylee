@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
-use baylee_ops::page_site;
+use baylee_ops::page_site::{self, Deployment};
 use chrome::{Browser, Tab};
 use clap::{Parser, Subcommand};
 use page::{Server, WEBSITE};
@@ -88,11 +88,20 @@ enum Task {
     /// `scripts/server/play-app.caddy`: every header, and which gateways the policy
     /// lets it reach.
     Site {
-        #[arg(default_value = "https://play.baylee.app")]
-        origin: String,
+        /// Where it is served; the deployment's own page where nothing is said.
+        origin: Option<String>,
+        /// Hold it to staging's addresses instead of live's.
+        #[arg(long)]
+        staging: bool,
         /// The line the policy is to hold, as `gateways` kept it.
         #[arg(long, value_name = "FILE")]
         gateways: Option<PathBuf>,
+    },
+    /// Print the site block of Baylee's own page for Caddy:
+    /// `scripts/server/play-app.caddy`, with staging's addresses if asked.
+    Block {
+        #[arg(long)]
+        staging: bool,
     },
     /// Keep the line of gateways that `central-service --page-gateways-stdin` prints
     /// (standard input) for Caddy, if it is one line and nothing else.
@@ -205,7 +214,12 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             let limit = Duration::from_secs(seconds);
             keep::keep(root, &dist, &program, limit, shots)
         }
-        Task::Site { origin, gateways } => site(root, &origin, gateways.as_deref()),
+        Task::Site {
+            origin,
+            staging,
+            gateways,
+        } => site(root, deployment(staging), origin, gateways.as_deref()),
+        Task::Block { staging } => block(root, deployment(staging)).map(|said| print!("{said}")),
         Task::Gateways { file } => {
             let printed = std::io::read_to_string(std::io::stdin())?;
             page_site::keep(&printed, &file)
@@ -249,10 +263,30 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     }
 }
 
+const fn deployment(staging: bool) -> Deployment {
+    if staging {
+        Deployment::Staging
+    } else {
+        Deployment::Live
+    }
+}
+
+/// The site block in this checkout as `here` serves it.
+fn block(root: &Path, here: Deployment) -> Result<String> {
+    let live = std::fs::read_to_string(root.join("scripts/server/play-app.caddy"))?;
+    Ok(page_site::block(&live, here))
+}
+
 /// Holds the page at `origin` to the site block in this checkout.
-fn site(root: &Path, origin: &str, gateways: Option<&Path>) -> Result<()> {
-    let caddy = std::fs::read_to_string(root.join("scripts/server/play-app.caddy"))?;
-    let reached = page_site::check(&caddy, origin, gateways)?;
+fn site(
+    root: &Path,
+    here: Deployment,
+    origin: Option<String>,
+    gateways: Option<&Path>,
+) -> Result<()> {
+    let origin = origin.unwrap_or_else(|| here.play().to_owned());
+    let caddy = block(root, here)?;
+    let reached = page_site::check(&caddy, &origin, gateways)?;
     println!("{origin} is sent as play-app.caddy says, and may reach:\n{reached}");
     Ok(())
 }

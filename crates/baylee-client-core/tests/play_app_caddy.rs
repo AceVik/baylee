@@ -96,6 +96,20 @@ fn only_the_releases_files_run() {
     }
 }
 
+/// The start script knows Baylee's own page by its address: live's and staging's, as
+/// the game and the worker read it, and no other.
+#[test]
+fn the_start_script_knows_both_pages_and_no_other() {
+    use baylee_client_core::deployment::Deployment;
+    let boot = caddy::repo().join("crates/baylee-client/web/boot.js");
+    let boot = std::fs::read_to_string(boot).unwrap();
+    let (_, pages) = boot.split_once("const OWN_PAGES = [").unwrap();
+    let pages: Vec<&str> = pages.split(']').next().unwrap().split(", ").collect();
+    let own = Deployment::ALL.map(|here| format!("\"{}\"", here.play()));
+    assert_eq!(pages, own);
+    assert!(boot.contains("const ownPage = OWN_PAGES.includes(location.origin);"));
+}
+
 /// What another page gets of this one: no frame, no window, no file. And nobody
 /// learns from it where a player comes from; the one link that says so asks for it.
 #[test]

@@ -216,6 +216,9 @@ struct Paths {
     /// Caddy's settings: the site block of Baylee's own page and the line with the
     /// gateways it may reach (`page.rs`).
     caddy: PathBuf,
+    /// What `deploy.env` says this server is (`DEPLOYMENT=staging`; live where it says
+    /// nothing): whose page it asks for (`page.rs`).
+    deployment: Option<String>,
     /// Where the programs come from (`BAYLEE_DEPLOY_FROM` in `deploy.env`).
     from: Programs,
     /// The public keys a release's server package must be signed by.
@@ -253,6 +256,7 @@ impl Paths {
                 .or_else(|| crate::settings::last(&[&etc.join("deploy.env")], "BAYLEE_DEPLOY_FROM"))
                 .as_deref(),
         );
+        let deployment = crate::settings::last(&[&etc.join("deploy.env")], "DEPLOYMENT");
         let release_keys = etc.join("server-release-keys");
         let tower_engine = var("BAYLEE_DEPLOY_TOWER_ENGINE")
             .or_else(|| {
@@ -316,6 +320,7 @@ impl Paths {
             tower_health: var("BAYLEE_DEPLOY_TOWER_HEALTH")
                 .filter(|_| testing)
                 .unwrap_or_else(|| "http://127.0.0.1:28796/health".into()),
+            deployment,
             from,
             release_keys,
             package: root.join("state/package"),
