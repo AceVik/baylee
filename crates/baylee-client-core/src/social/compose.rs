@@ -24,7 +24,7 @@ mod cards;
 pub mod faces;
 mod picker;
 pub use cards::{Nearby, RECENT};
-pub use picker::{Kind, Source, Suggest, SuggestItem};
+pub use picker::{Choice, Kind, Source, Suggest, SuggestItem};
 
 /// How many sent lines `↑` walks back through (this session only).
 pub const SENT_KEPT: usize = 32;
@@ -237,7 +237,12 @@ impl Composer {
         match item {
             SuggestItem::Card(i) => self.candidates.cards.get(*i).map(|c| c.name.as_str()),
             SuggestItem::Player(i) => self.candidates.players.get(*i).map(|p| p.name.as_str()),
-            SuggestItem::Choice(i) => self.suggest.as_ref()?.choices.get(*i).map(String::as_str),
+            SuggestItem::Choice(i) => self
+                .suggest
+                .as_ref()?
+                .choices
+                .get(*i)
+                .map(|c| c.label.as_str()),
         }
     }
 

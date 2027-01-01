@@ -158,8 +158,10 @@ Keep the rows in increasing order. The first number in a pack is its cover.
    exactly 24 frames per second for 2 to 72 frames. Check the final
    file with `baylee_avif::sticker::check` and both decoders.
 2. Put the final file at `/play/assets/planes/<sha256>.avif` on each
-   play site using the same immutable store as the planes. Check the
-   hosted bytes against the digest before publishing. Retain earlier files.
+   play site using the same immutable store as the planes. Check the files
+   before the upload with `cargo tools stickers check DIR` and the hosted
+   ones with `cargo tools stickers online`. The media workflow runs the second
+   check before it signs. Retain earlier files.
 3. Add a tab-separated row with the number, pack, fallback word, search
    terms including translations, frame count (1 for a still), byte count
    and lowercase SHA-256. Pack, word and terms take at most 32, 48 and

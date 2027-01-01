@@ -12,7 +12,7 @@ pub(super) fn attachment(kind: &str, state: &str) -> Option<Down> {
         return None;
     }
     let mut body = match kind {
-        "sticker" => json!({"text":"[Star]","attachment":{"kind":"sticker","id":16_777_213}}),
+        "sticker" => json!({"text":"[Cheers]","attachment":{"kind":"sticker","id":16}}),
         "face" => json!({"text":"🥳 👍🏽 💖"}),
         "reaction" => {
             json!({"text":"🏆","attachment":{"kind":"reaction","id":line_id(BASE+3),"mark":{"face":{"sign":"🏆","tone":0}}}})
@@ -256,7 +256,7 @@ mod panels {
             ("replay", Kind::Replay, "refused", Some(P::LinkUnavailable)),
             ("replay", Kind::Replay, "preview", Some(P::LinkTurn)),
             ("face", Kind::Face, "", Some(P::FaceTone)),
-            ("sticker", Kind::Sticker, "", Some(P::LinkPacks)),
+            ("sticker", Kind::Sticker, "", None),
         ] {
             let seed = serde_json::json!({"chat_links":tab, "state":state});
             scene::stage(&seed.to_string(), &mut world.commands());

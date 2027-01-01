@@ -164,6 +164,8 @@ mod tests {
         assert!(!build.contains("inputs:") && !build.contains("pull_request"));
         assert!(build.contains("target/tools/media-deploy"));
         assert!(build.contains("media/planes.tsv") && build.contains("cargo tools planes online"));
+        assert!(build.contains("media/stickers.tsv"));
+        assert!(build.contains("cargo tools stickers online"));
         assert!(deploy.contains("catalog.bin catalog-v2.bin"));
         assert!(sign.contains("environment: media"));
         assert!(sign.contains("secrets.BAYLEE_MEDIA_SIGNING_KEY"));

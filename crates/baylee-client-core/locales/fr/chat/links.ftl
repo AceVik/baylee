@@ -12,6 +12,7 @@ LinkError = Impossible de charger la liste
 LinkTable = À cette table
 LinkRecent = Liens récents
 LinkLastDeck = Dernier deck
+LinkCardHint = Tape un nom ou une partie. Les filtres marchent aussi : t:elf c:g mv<=2
 LinkPicture = Envoyer comme image
 LinkPrint = Choisir l’édition
 LinkPreview = Entrée pour afficher l’aperçu

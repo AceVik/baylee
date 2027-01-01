@@ -437,6 +437,8 @@ fn shared_action(
         crate::lobby::replays::reference(lobby, i, *turn);
         ui.open = false;
         ui.typing = false;
+    } else if ui.watch_link.is_none() {
+        ui.hint = Some((ChatPhrase::LinkUnavailable, 0.));
     }
 }
 
@@ -450,6 +452,10 @@ fn presses(
     mut lobby: Option<ResMut<crate::lobby::LobbyState>>,
 ) {
     let clicked: Vec<RowPress> = clicks.read();
+    if let Some(key) = ui.bypass_change_detection().replay.take() {
+        shared_action(&mut host, &mut ui, lobby.as_deref_mut(), &key, false);
+        return;
+    }
     if let Some(RowPress::Options(key)) = clicked.iter().find(|p| matches!(p, RowPress::Options(_)))
     {
         ui.row_menu = Some(key.clone());

@@ -137,7 +137,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                 c.replace_choices(vec!["Jonas#1001".to_owned()]);
             } else if kind == Kind::Sticker {
                 let shelf = super::stickers::Shelf::open(m, lang);
-                m.composer_mut().replace_choices(shelf.labels());
+                m.composer_mut().shelve(shelf.choices());
                 ui.stickers = Some(shelf);
             }
             m.composer_mut().typed(&scene.query);

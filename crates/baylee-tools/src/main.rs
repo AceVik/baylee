@@ -16,6 +16,7 @@ mod recording;
 mod release;
 mod shell;
 mod site;
+mod stickers;
 mod web;
 
 use std::path::{Path, PathBuf};
@@ -36,6 +37,8 @@ struct Cli {
 enum Command {
     /// Stage and verify the public Planechase renditions.
     Planes(planes::Args),
+    /// Verify the chat stickers' files against their reviewed table.
+    Stickers(stickers::Args),
     /// Compare the European Highlander council's current bans with this checkout.
     Highlander,
     /// Compare Wizards' page of banned cards with what a gateway says.
@@ -154,6 +157,7 @@ fn main() -> anyhow::Result<()> {
     let root = root.as_path();
     let result = match cli.command {
         Command::Planes(args) => planes::run(root, args),
+        Command::Stickers(args) => stickers::run(root, args),
         Command::Highlander => highlander::run(root),
         Command::BanLists(args) => banlists::run(&args),
         Command::Recording { args } => recording::run(root, &args),

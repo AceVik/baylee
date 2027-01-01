@@ -7,6 +7,7 @@ mod panel;
 pub(super) mod players;
 pub(super) mod replays;
 pub(super) mod stickers;
+pub(super) mod view;
 pub(super) use loading::Loading;
 #[cfg(feature = "dev-control")]
 pub(crate) mod scene;
@@ -33,6 +34,14 @@ enum Action {
     Picture,
     Printing,
     Favorite,
+}
+
+/// How a result of a deck or a replay stands in the panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Look {
+    Row,
+    Chip,
+    Main,
 }
 
 fn offer(m: &Social) -> Option<String> {
@@ -107,7 +116,8 @@ pub(super) fn open(host: &mut SocialHost, ui: &mut ChatUi, lobby: Option<&LobbyS
             m,
             lobby.map_or(baylee_client_core::Lang::En, |l| l.lobby.lang()),
         );
-        m.composer_mut().browse(kind, shelf.labels());
+        m.composer_mut().browse(kind, Vec::new());
+        m.composer_mut().shelve(shelf.choices());
         ui.stickers = Some(shelf);
         return;
     }

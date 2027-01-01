@@ -242,6 +242,7 @@ pub(super) fn presses(
                     super::super::attach::decks::received(&mut host, ui, lobby, &key);
                 }
             }
+            ChatPress::WatchReplay(key) => ui.replay = Some(key),
             ChatPress::Exchange(at) => {
                 if let Some(m) = host.machine.as_mut()
                     && m.composer().suggestions().is_none()

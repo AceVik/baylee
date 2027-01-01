@@ -173,6 +173,7 @@ pub(crate) enum ChatPress {
     Suggestion(super::attach::Pick),
     Exchange(usize),
     ReadDeck(baylee_client_core::social::LineKey),
+    WatchReplay(baylee_client_core::social::LineKey),
     /// The tables sat at before.
     Older(OlderPress),
     /// A filter box.

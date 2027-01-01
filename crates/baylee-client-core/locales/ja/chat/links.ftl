@@ -12,6 +12,7 @@ LinkError = 一覧を読み込めませんでした
 LinkTable = このテーブル
 LinkRecent = 最近のリンク
 LinkLastDeck = 前回のデッキ
+LinkCardHint = 名前またはその一部を入力。フィルターも使えます：t:elf c:g mv<=2
 LinkPicture = 画像として送信
 LinkPrint = 版を選択
 LinkPreview = Enter でプレビュー

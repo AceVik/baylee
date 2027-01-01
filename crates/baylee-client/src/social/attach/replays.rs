@@ -66,9 +66,9 @@ impl Selection {
         let mut games = vec![game(
             None,
             format!(
-                "{} · {} · Modern · 16:40",
-                P::LinkUnavailable.text(lang),
-                Phrase::PlayLost.text(lang)
+                "Jonas#1001 · {} · Modern · 16:40 · {}",
+                Phrase::PlayLost.text(lang),
+                P::LinkUnavailable.text(lang)
             ),
             "Counterspell",
         )];
@@ -78,7 +78,7 @@ impl Selection {
                 game(
                     Some(uuid::Uuid::now_v7().to_string()),
                     format!(
-                        "{} · Mira#1000 · Commander · 38:05",
+                        "Mira#1000 · {} · Commander · 38:05",
                         Phrase::PlayWon.text(lang)
                     ),
                     "Serra Angel",
@@ -158,13 +158,14 @@ impl Selection {
             _ => "–",
         };
         let duration = e.ended.unwrap_or_default().saturating_sub(e.started) / 1000;
-        let mut label = format!(
-            "{result} · {others} · {format} · {}:{:02}",
-            duration / 60,
-            duration % 60
-        );
+        let time = format!("{}:{:02}", duration / 60, duration % 60);
+        let mut label = [others.as_str(), result, format, &time]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
         if id.is_none() {
-            label = format!("{} · {label}", P::LinkUnavailable.text(lang));
+            label = format!("{label} · {}", P::LinkUnavailable.text(lang));
         }
         Game {
             label,
@@ -190,25 +191,39 @@ impl Selection {
             .collect();
     }
 
+    /// The chosen game over its preview, and who can open the link.
+    pub(super) fn head(&self) -> Option<(Option<u32>, String, &'static str)> {
+        let game = self.games.get(self.picked?)?;
+        let how = if self.spectator() {
+            P::LinkSpectator
+        } else {
+            P::LinkReference
+        };
+        let turn = P::LinkTurn.text(self.lang);
+        Some((
+            game.cover,
+            format!("{} · {turn} {}", game.label, self.turn),
+            how.text(self.lang),
+        ))
+    }
+
+    pub(super) fn look(&self, index: usize) -> super::Look {
+        match (self.picked, index) {
+            (None, _) => super::Look::Row,
+            (_, 0) => super::Look::Main,
+            _ => super::Look::Chip,
+        }
+    }
+
     pub(super) fn labels(&self) -> Vec<String> {
         let lang = self.lang;
         if let Some(game) = self.picked.and_then(|i| self.games.get(i)) {
-            let how = if self.spectator() {
-                P::LinkSpectator
-            } else {
-                P::LinkReference
-            };
             let turn = P::LinkTurn.text(lang);
             return vec![
-                format!(
-                    "{} · {turn} {} · {}",
-                    P::LinkSendNow.text(lang),
-                    self.turn,
-                    how.text(lang)
-                ),
+                P::LinkSendNow.text(lang).to_owned(),
                 format!("−  {turn} {}", self.turn.saturating_sub(1).max(1)),
                 format!("+  {turn} {}", (self.turn + 1).min(game.turns)),
-                format!("{} · {}", P::LinkReturn.text(lang), game.label),
+                P::LinkReturn.text(lang).to_owned(),
             ];
         }
         let games = self.games.iter().map(|g| g.label.clone());

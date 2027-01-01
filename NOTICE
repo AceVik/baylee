@@ -204,6 +204,14 @@ or logos were used. No exclusive rights are claimed. Keep the output and
 derived data out of AI training under Higgsfield's terms, section 5.2(iv).
 See art/baylee/planes/README.md for the prompts, jobs and encoding recipe.
 
+Chat stickers (1 January 2027)
+The twenty animated stickers of a kitten named in media/stickers.tsv were
+generated for this project on Higgsfield from original text prompts and the
+project's own drawing of the mascot. They show no Wizards of the Coast artwork,
+symbols, card frame or card back. No exclusive rights are claimed. Keep the
+output and derived data out of AI training under Higgsfield's terms, section
+5.2(iv). See art/baylee/stickers/README.md for the prompts, jobs and recipe.
+
 The painted home of the lobby (23 December 2026,
 crates/baylee-client/assets/scenes/lobby/) continues that tavern still with a
 foreground table, shows the same table from close behind Play, and the guest

@@ -1,5 +1,6 @@
 //! An absolute child of the composer. The results alone scroll.
 mod card;
+mod sheet;
 use super::{ChatUi, Field, Kind, Social, offer, result, window};
 use crate::hud::{UiFonts, glyph, icon_tf, tf, tf_bold};
 use crate::social::{
@@ -83,7 +84,7 @@ fn fit(
         let Ok(size) = sizes.get(column.parent()) else {
             continue;
         };
-        let height = size.size().y * size.inverse_scale_factor() * 0.6;
+        let height = size.size().y * size.inverse_scale_factor() * 0.72;
         if height > 0. && panel.height != px(height) {
             panel.height = px(height);
         }
@@ -91,11 +92,15 @@ fn fit(
 }
 
 fn reveal(
-    selected: Query<(&ChildOf, &ComputedNode, &UiGlobalTransform), Added<Selected>>,
+    selected: Query<(Entity, &ComputedNode, &UiGlobalTransform), Added<Selected>>,
+    parents: Query<&ChildOf>,
     mut lists: Query<(&mut ScrollPosition, &ComputedNode, &UiGlobalTransform), With<Results>>,
 ) {
-    for (parent, node, at) in &selected {
-        if let Ok((mut scroll, list, middle)) = lists.get_mut(parent.parent()) {
+    for (id, node, at) in &selected {
+        let Some(list) = parents.iter_ancestors(id).find(|&e| lists.contains(e)) else {
+            continue;
+        };
+        if let Ok((mut scroll, list, middle)) = lists.get_mut(list) {
             let by = crate::shellkit::focus::out_of_view((node, at), (list, middle));
             if by != 0. {
                 scroll.y = (scroll.y + by).max(0.);
@@ -114,6 +119,10 @@ struct Parts {
     head: u64,
     text: String,
     rows: Vec<(u64, Entity)>,
+    /// What a sheet's highlight moves over, each with its colour at rest.
+    tiles: Vec<(Entity, Color)>,
+    lit: Option<usize>,
+    foot: Entity,
     last: Option<(u64, super::loading::Status)>,
 }
 
@@ -300,7 +309,7 @@ impl Paint<'_> {
                     left: px(0),
                     right: px(0),
                     height: Val::Vh(48.),
-                    max_height: Val::Vh(60.),
+                    max_height: Val::Vh(72.),
                     flex_direction: FlexDirection::Column,
                     padding: UiRect::horizontal(zpx(6.)),
                     border: UiRect::all(px(1)),
@@ -420,23 +429,7 @@ impl Paint<'_> {
             .insert(BorderColor::all(inks.line))
             .id();
         c.entity(root).add_children(&[results, foot]);
-        let insert = matches!(self.s.kind, Kind::Card | Kind::Player | Kind::Face);
-        self.label(
-            c,
-            foot,
-            if self.s.reacting.is_some() {
-                P::FaceReact
-            } else if insert {
-                P::LinkInsert
-            } else if matches!(self.s.kind, Kind::Deck | Kind::Replay) && !self.s.caption {
-                P::LinkPreview
-            } else {
-                P::LinkSend
-            }
-            .text(self.lang),
-            inks.accent,
-            11.,
-        );
+        let enter = self.label(c, foot, self.enter().text(self.lang), inks.accent, 11.);
         self.label(c, foot, target, inks.soft, 11.);
         Parts {
             root,
@@ -445,8 +438,52 @@ impl Paint<'_> {
             results,
             text: String::new(),
             rows: Vec::new(),
+            tiles: Vec::new(),
+            lit: None,
+            foot: enter,
             last: None,
         }
+    }
+
+    /// What Enter does with the highlighted result.
+    fn enter(&self) -> P {
+        if self.s.reacting.is_some() {
+            P::FaceReact
+        } else if matches!(self.s.kind, Kind::Card | Kind::Player | Kind::Face) {
+            P::LinkInsert
+        } else if matches!(self.s.kind, Kind::Deck | Kind::Replay) && !self.s.caption {
+            P::LinkPreview
+        } else {
+            P::LinkSend
+        }
+    }
+
+    /// Three bars stand where the first rows will.
+    fn skeleton(&self, c: &mut Commands) -> Entity {
+        let id = c
+            .spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: zpx(18.),
+                padding: UiRect::all(zpx(14.)),
+                ..default()
+            })
+            .id();
+        for width in [65, 48, 59] {
+            let bar = c
+                .spawn((
+                    Node {
+                        width: percent(width),
+                        height: zpx(12.),
+                        border_radius: BorderRadius::all(zpx(5.)),
+                        ..default()
+                    },
+                    BackgroundColor(self.inks.soft.with_alpha(0.13)),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            c.entity(id).add_child(bar);
+        }
+        id
     }
 
     fn rows(&self, c: &mut Commands, parts: &mut Parts) {
@@ -456,6 +493,11 @@ impl Paint<'_> {
             self.groups(c, parts);
             return;
         }
+        if ready && !s.items.is_empty() && self.sheeted() {
+            self.sheet(c, parts);
+            return;
+        }
+        parts.tiles.clear();
         let count = if ready { s.items.len().max(1) } else { 1 };
         for (_, e) in parts.rows.drain(count.min(parts.rows.len())..) {
             c.entity(e).try_despawn();
@@ -487,7 +529,7 @@ impl Paint<'_> {
                         crate::ambience::Feel::tinting_to(bg, self.inks.accent.with_alpha(0.2)),
                     ))
                     .id();
-                if !self.card(c, row, &pick) && !self.sticker(c, row, &pick) {
+                if !self.card(c, row, &pick) {
                     self.portrait(c, row, i);
                     self.label(c, row, &pick.label, self.inks.ink, 13.);
                 }
@@ -496,30 +538,7 @@ impl Paint<'_> {
                 }
                 row
             } else if self.status == super::loading::Status::Skeleton {
-                let id = c
-                    .spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: zpx(18.),
-                        padding: UiRect::all(zpx(14.)),
-                        ..default()
-                    })
-                    .id();
-                for width in [65, 48, 59] {
-                    let bar = c
-                        .spawn((
-                            Node {
-                                width: percent(width),
-                                height: zpx(12.),
-                                border_radius: BorderRadius::all(zpx(5.)),
-                                ..default()
-                            },
-                            BackgroundColor(self.inks.soft.with_alpha(0.13)),
-                            Pickable::IGNORE,
-                        ))
-                        .id();
-                    c.entity(id).add_child(bar);
-                }
-                id
+                self.skeleton(c)
             } else {
                 let words = match self.status {
                     super::loading::Status::Failed => P::LinkError.text(self.lang),
@@ -546,39 +565,6 @@ impl Paint<'_> {
             }
             c.entity(parts.results).insert_child(i, id);
         }
-    }
-
-    fn sticker(&self, c: &mut Commands, row: Entity, pick: &super::Pick) -> bool {
-        if self.s.kind != Kind::Sticker {
-            return false;
-        }
-        let Some(baylee_client_core::social::SuggestItem::Choice(i)) = self.s.items.get(pick.row)
-        else {
-            return false;
-        };
-        let Some((id, fav)) = self.stickers.and_then(|s| s.sticker(*i)) else {
-            return false;
-        };
-        super::stickers::picture(c, row, self.m, id, 40.);
-        let mut star = pick.clone();
-        star.action = super::Action::Favorite;
-        let ink = if fav {
-            self.inks.accent
-        } else {
-            self.inks.soft
-        };
-        let button = self.button(
-            c,
-            row,
-            ChatPress::Suggestion(star),
-            glyph::HEART,
-            ink,
-            Color::NONE,
-        );
-        c.entity(button)
-            .insert(crate::social::hint_bundle(P::LinkFavorite.text(self.lang)));
-        self.label(c, row, &pick.label, self.inks.ink, 13.);
-        true
     }
 
     fn edition(&self, i: usize) -> Option<(&str, usize)> {

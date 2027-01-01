@@ -12,6 +12,7 @@ LinkError = Die Liste konnte nicht geladen werden
 LinkTable = An diesem Tisch
 LinkRecent = Zuletzt verlinkt
 LinkLastDeck = Letztes Deck
+LinkCardHint = Tipp einen Namen oder einen Teil davon. Filter gehen auch: t:elfe c:g mv<=2
 LinkPicture = Als Bild senden
 LinkPrint = Druck auswählen
 LinkPreview = Eingabe öffnet die Vorschau

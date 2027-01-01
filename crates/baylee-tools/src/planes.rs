@@ -45,23 +45,28 @@ pub(super) fn run(root: &Path, args: Args) -> Result<()> {
         }
         Operation::Online => {
             let planes = approved(root)?;
-            let agent = ureq::Agent::config_builder()
-                .max_redirects(0)
-                .timeout_global(Some(Duration::from_secs(30)))
-                .build()
-                .new_agent();
-            check(&planes, |name, length| {
-                let mut response = agent
-                    .get(format!("{PLANE_ORIGIN}{PLANE_PATH}/{name}"))
-                    .call()?;
-                ensure!(response.status() == 200, "expected HTTP 200");
-                Ok(response
-                    .body_mut()
-                    .with_config()
-                    .limit(u64::from(length))
-                    .read_to_vec()?)
-            })
+            check(&planes, online())
         }
+    }
+}
+
+/// Reads one approved file from the public play site, following no redirect.
+pub(super) fn online() -> impl Fn(&str, u32) -> Result<Vec<u8>> {
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_global(Some(Duration::from_secs(30)))
+        .build()
+        .new_agent();
+    move |name, length| {
+        let mut response = agent
+            .get(format!("{PLANE_ORIGIN}{PLANE_PATH}/{name}"))
+            .call()?;
+        ensure!(response.status() == 200, "expected HTTP 200");
+        Ok(response
+            .body_mut()
+            .with_config()
+            .limit(u64::from(length))
+            .read_to_vec()?)
     }
 }
 
@@ -92,7 +97,7 @@ fn pool(planes: &[Plane]) -> Result<()> {
     Ok(())
 }
 
-fn local(path: &Path, max: u32) -> Result<Vec<u8>> {
+pub(super) fn local(path: &Path, max: u32) -> Result<Vec<u8>> {
     let info = path
         .symlink_metadata()
         .with_context(|| path.display().to_string())?;

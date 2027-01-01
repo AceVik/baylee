@@ -455,6 +455,7 @@ LinkError
 LinkTable
 LinkRecent
 LinkLastDeck
+LinkCardHint
 LinkPicture
 LinkPrint
 LinkPreview

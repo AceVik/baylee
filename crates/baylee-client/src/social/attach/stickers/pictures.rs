@@ -17,60 +17,73 @@ use std::{
 #[derive(Component)]
 pub(in crate::social::attach) struct Place {
     pub id: u32,
-    pub sample: bool,
 }
 
 const PLAYING: usize = 8;
 const VISIBLE: usize = 40;
+const DECODING: usize = 3;
 
+/// The first picture comes alone and at once. The loop takes its place when
+/// all of it is decoded, and leaves the first picture when it must rest.
+#[derive(Default)]
 struct Clip {
     frames: Vec<Handle<Image>>,
-    task: Option<Task<Option<Vec<Image>>>>,
-    stop: Arc<AtomicBool>,
-    motion: bool,
+    work: Option<Work>,
+    failed: bool,
+    looped: bool,
     started: f64,
 }
 
-impl Drop for Clip {
+struct Work {
+    task: Task<Option<Vec<Image>>>,
+    stop: Arc<AtomicBool>,
+    motion: bool,
+}
+
+impl Drop for Work {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
     }
 }
 
 impl Clip {
-    fn new(id: u32, motion: bool, sample: bool) -> Self {
+    fn start(&mut self, id: u32, motion: bool) {
         let stop = Arc::new(AtomicBool::new(false));
         let end = stop.clone();
-        let task = IoTaskPool::get_or_init(TaskPool::new).spawn(async move {
-            if sample {
-                #[cfg(feature = "dev-control")]
-                return super::samples::draw(id, motion);
-                #[cfg(not(feature = "dev-control"))]
-                return None;
-            }
-            media::sticker_frames(id, motion, &end).await
-        });
-        Self {
-            frames: Vec::new(),
-            task: Some(task),
-            stop,
-            motion,
-            started: 0.,
-        }
+        let task = IoTaskPool::get_or_init(TaskPool::new)
+            .spawn(async move { media::sticker_frames(id, motion, &end).await });
+        self.work = Some(Work { task, stop, motion });
     }
 
     fn poll(&mut self, images: &mut Assets<Image>, now: f64) {
-        if let Some(task) = self.task.as_mut()
-            && let Some(result) = block_on(poll_once(task))
-        {
-            self.task = None;
+        let Some(work) = self.work.as_mut() else {
+            return;
+        };
+        let Some(result) = block_on(poll_once(&mut work.task)) else {
+            return;
+        };
+        let motion = work.motion;
+        self.work = None;
+        // A loop that cannot be read leaves the picture that could.
+        self.looped |= motion;
+        if let Some(frames) = result.filter(|f| !f.is_empty()) {
             self.started = now;
-            self.frames = result
-                .unwrap_or_default()
-                .into_iter()
-                .map(|img| images.add(img))
-                .collect();
+            self.frames = frames.into_iter().map(|img| images.add(img)).collect();
+        } else {
+            self.failed |= !motion;
         }
+    }
+
+    fn rest(&mut self) {
+        if self.work.as_ref().is_some_and(|w| w.motion) {
+            self.work = None;
+        }
+        self.looped = false;
+        self.frames.truncate(1);
+    }
+
+    fn bare(&self) -> bool {
+        self.frames.is_empty() && !self.failed
     }
 
     fn frame(&self, now: f64, playing: bool) -> Option<&Handle<Image>> {
@@ -88,7 +101,7 @@ impl Clip {
 #[derive(Default)]
 pub(in crate::social::attach) struct Running {
     revision: u64,
-    clips: BTreeMap<(u32, bool), Clip>,
+    clips: BTreeMap<u32, Clip>,
 }
 
 fn in_view(rect: Rect, clip: Option<Rect>) -> bool {
@@ -144,7 +157,7 @@ pub(in crate::social::attach) fn animate(
         let rect = Rect::from_center_size(at.translation, node.size());
         let approved = media::sticker(p.id);
         let include = shown.get()
-            && (p.sample || approved.is_some())
+            && approved.is_some()
             && visible.len() < VISIBLE
             && in_view(rect, clip.and_then(crate::shellkit::clip_bounds));
         if !include {
@@ -154,39 +167,41 @@ pub(in crate::social::attach) fn animate(
             }
             continue;
         }
-        let key = (p.id, p.sample);
+        let key = p.id;
         used.insert(key);
-        let moving = allow(
-            motion,
-            p.sample || approved.is_some_and(|s| s.frames > 1),
-            &mut budget,
-        );
+        let moving = allow(motion, approved.is_some_and(|s| s.frames > 1), &mut budget);
         if moving {
             loops.insert(key);
         }
         visible.push((entity, key, moving));
     }
-    active
-        .clips
-        .retain(|key, clip| used.contains(key) && clip.motion == loops.contains(key));
-    let now = time.elapsed_secs_f64();
-    let mut pending = active
-        .clips
-        .values()
-        .filter(|clip| clip.task.is_some())
-        .count();
-    for (entity, key, moving) in visible {
-        if !active.clips.contains_key(&key) && pending < 3 {
-            active
-                .clips
-                .insert(key, Clip::new(key.0, loops.contains(&key), key.1));
-            pending += 1;
+    active.clips.retain(|key, _| used.contains(key));
+    for (key, clip) in &mut active.clips {
+        if !loops.contains(key) {
+            clip.rest();
         }
-        let Some(clip) = active.clips.get_mut(&key) else {
+    }
+    let now = time.elapsed_secs_f64();
+    let clips = &mut active.clips;
+    for &key in &used {
+        clips.entry(key).or_default().poll(&mut images, now);
+    }
+    let mut free = DECODING.saturating_sub(clips.values().filter(|c| c.work.is_some()).count());
+    let bare = clips.values().any(Clip::bare);
+    for &(_, key, _) in &visible {
+        let Some(clip) = clips.get_mut(&key).filter(|c| free > 0 && c.work.is_none()) else {
             continue;
         };
-        clip.poll(&mut images, now);
-        if let Some(frame) = clip.frame(now, moving)
+        if clip.bare() {
+            clip.start(key, false);
+            free -= 1;
+        } else if !bare && !clip.failed && !clip.looped && loops.contains(&key) {
+            clip.start(key, true);
+            free -= 1;
+        }
+    }
+    for (entity, key, moving) in visible {
+        if let Some(frame) = clips.get(&key).and_then(|c| c.frame(now, moving))
             && let Ok((.., mut image)) = pictures.get_mut(entity)
             && (&image.image != frame || image.color == Color::NONE)
         {
@@ -212,5 +227,24 @@ mod tests {
         assert!(!in_view(Rect::new(0., 102., 50., 140.), Some(clip)));
         assert!(in_view(Rect::new(0., 99., 50., 140.), Some(clip)));
         assert!(!in_view(Rect::default(), None));
+    }
+
+    #[test]
+    fn a_loop_at_rest_keeps_its_first_picture() {
+        let mut images = Assets::<Image>::default();
+        let mut clip = Clip::default();
+        assert!(clip.bare());
+        clip.frames = (0..3).map(|_| images.add(Image::default())).collect();
+        clip.looped = true;
+        assert_eq!(clip.frame(1. / 24. + 0.001, true), clip.frames.get(1));
+        clip.rest();
+        assert_eq!((clip.frames.len(), clip.looped), (1, false));
+        assert_eq!(clip.frame(9., true), clip.frames.first());
+        // One that cannot be read is not asked for again and again.
+        let broken = Clip {
+            failed: true,
+            ..Clip::default()
+        };
+        assert!(!broken.bare());
     }
 }

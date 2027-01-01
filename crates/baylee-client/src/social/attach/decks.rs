@@ -1,7 +1,7 @@
 //! Both the sending preview and the read-only list use the composer's
 //! retained rows. A message can never supply an id for a library request.
 mod snapshot;
-mod view;
+pub(super) mod view;
 use super::{ChatUi, Field, Kind, Loading, LobbyState, SocialHost, loading::Status, share, window};
 use crate::lobby::{
     Mailbox,
@@ -12,7 +12,6 @@ use baylee_client_core::{
     social::{Attachment, Body, ChatPhrase as P, ConvId, Intent, LineKey, Social},
 };
 use bevy::prelude::*;
-pub(in crate::social) use view::draw;
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -127,6 +126,17 @@ impl Book {
     }
     pub(super) fn cover(&self, index: usize) -> Option<u32> {
         self.rows.get(index)?.cover
+    }
+
+    /// What a result is drawn as.
+    pub(super) fn look(&self, index: usize) -> super::Look {
+        match self.rows.get(index).map(|r| r.step) {
+            Some(Step::Send) => super::Look::Main,
+            Some(
+                Step::Title | Step::Side | Step::Copy | Step::Keep | Step::Compare | Step::Back,
+            ) => super::Look::Chip,
+            _ => super::Look::Row,
+        }
     }
 
     pub(super) fn inspecting(&self, index: usize) -> bool {

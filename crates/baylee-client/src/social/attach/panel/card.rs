@@ -1,7 +1,7 @@
 //! Card hits and the three short lists a player sees before typing.
 use super::super::{Action, ChatUi, LobbyState, Pick, SocialHost, cards::hover};
 use super::{
-    ChatPress, P, Paint, Parts, Selected, UiButton, fpx, glyph, result, tf_bold, window, z, zpx,
+    ChatPress, P, Paint, Parts, Selected, UiButton, fpx, glyph, result, tf, tf_bold, window, z, zpx,
 };
 use crate::{
     lobby::{preview::editions::Catalog, thumbnails},
@@ -167,6 +167,7 @@ impl Paint<'_> {
         for (phrase, count) in [P::LinkTable, P::LinkRecent, P::LinkLastDeck]
             .into_iter()
             .zip(self.m.composer().nearby_counts())
+            .filter(|(_, count)| *count > 0)
         {
             let line = c
                 .spawn(Node {
@@ -181,10 +182,11 @@ impl Paint<'_> {
                 .id();
             c.entity(parts.results).add_child(line);
             parts.rows.push((key, line));
-            self.label(c, line, phrase.text(self.lang), self.inks.soft, 11.);
-            if count == 0 {
-                self.label(c, line, "—", self.inks.soft, 11.);
-            }
+            // The names share a width, so the cards begin on one line.
+            let name = self.label(c, line, phrase.text(self.lang), self.inks.soft, 11.);
+            c.entity(name)
+                .entry::<Node>()
+                .and_modify(|mut n| n.min_width = zpx(92.));
             for index in i..i + count {
                 let Some(pick) = result(self.m, index) else {
                     continue;
@@ -202,8 +204,9 @@ impl Paint<'_> {
                             height: fpx(44.),
                             max_width: percent(100),
                             align_items: AlignItems::Center,
-                            padding: UiRect::horizontal(zpx(8.)),
-                            border_radius: BorderRadius::all(zpx(10.)),
+                            column_gap: zpx(6.),
+                            padding: UiRect::new(zpx(3.), zpx(9.), px(0), px(0)),
+                            border_radius: BorderRadius::all(zpx(8.)),
                             ..default()
                         },
                         UiButton,
@@ -214,7 +217,9 @@ impl Paint<'_> {
                 if let Some(SuggestItem::Card(slot)) = self.s.items.get(index)
                     && let Some(card) = self.m.composer().candidates().cards.get(*slot)
                 {
-                    c.entity(chip).insert(ChatCardLink {
+                    let art = hover(card.card.get(), None);
+                    let img = thumbnails::spawn_sized(c, &art, zpx(27.), zpx(38.), zpx(3.));
+                    c.entity(chip).add_child(img).insert(ChatCardLink {
                         card: card.card.get(),
                         face: card.face,
                         print: None,
@@ -228,5 +233,20 @@ impl Paint<'_> {
             }
             i += count;
         }
+        let hint = c
+            .spawn((
+                Text::new(P::LinkCardHint.text(self.lang)),
+                tf(self.fonts, z(11.)),
+                TextColor(self.inks.soft),
+                Node {
+                    flex_shrink: 0.,
+                    margin: UiRect::axes(zpx(2.), zpx(8.)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        c.entity(parts.results).add_child(hint);
+        parts.rows.push((key, hint));
     }
 }

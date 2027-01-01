@@ -12,6 +12,7 @@ LinkError = 목록을 불러오지 못했습니다
 LinkTable = 이 테이블
 LinkRecent = 최근 링크
 LinkLastDeck = 마지막 덱
+LinkCardHint = 이름이나 그 일부를 입력하세요. 필터도 됩니다: t:elf c:g mv<=2
 LinkPicture = 이미지로 보내기
 LinkPrint = 판본 선택
 LinkPreview = Enter로 미리 보기

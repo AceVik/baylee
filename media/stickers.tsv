@@ -1,1 +1,21 @@
 # id, pack, fallback word, search terms, frames, encoded bytes, SHA-256 (tab separated)
+1	Baylee's Kitten	Hello	hi wave hallo winken salut hola ciao oi привет やあ 안녕 你好	72	213479	4c2cb7373bf7809d0f39a35246d0d982a961a9c2f71535a41941997cece13a11
+2	Baylee's Kitten	Thumbs up	good yes ok daumen hoch gut super pouce bien pulgar pollice joinha класс いいね 좋아요 赞 讚	72	225295	51714d9025a2a99ce0bf4ed98a71a146800a612bbf32df923b3d1949abf36c08
+3	Baylee's Kitten	Laughing	lol haha lachen witzig rire drôle risa ridere rir смех 笑 웃음 大笑	72	214711	85863adcb94de100109aae4d5d9da2d076983dbac4ba126e9c4ec21d00d594e5
+4	Baylee's Kitten	Crying	sad tears weinen traurig pleurer triste llorar piangere chorar плачу 泣く 눈물 哭	72	219802	fbb3b608eb8d79bdf2630c22526866beb31e60ca681f55a5432286db90909e36
+5	Baylee's Kitten	Thinking	hmm think denken überlegen réfléchir pensar pensare думаю 考え中 생각 思考	72	173969	b8dac0574de7a060cb6530573631a7a796d4f90ee4a5c79fca07355f181ed97e
+6	Baylee's Kitten	Sleeping	tired zzz wait schlafen müde warten dormir dormire сплю 眠い 졸려 睡觉 睡覺	72	107250	d0b88cf488af4860632ed5e976e5acae1ec3e7aa4c9a7922fcb6719bbc7e7b7f
+7	Baylee's Kitten	Shocked	wow omg what schock entsetzt choc susto scioccato шок びっくり 충격 震惊 震驚	43	198616	f8a98f7ba30631811a7ad2c9547dd11ba5dd5aab0af5bdca0145dfb864f8e934
+8	Baylee's Kitten	Angry	mad grr wütend sauer fâché enfadado arrabbiato bravo злюсь 怒り 화남 生气 生氣	72	224217	35acf548e69f20c5460269f87e8d54fee33833184e397642f447fef06d9e7908
+9	Baylee's Kitten	Love	heart thanks herz liebe danke cœur amour amor cuore люблю 大好き 사랑 爱心 愛心	72	148982	5e969cd7df76047ca9d044e83ef1ae2de388fef921926cef1a37aa34dc8669e0
+10	Baylee's Kitten	Victory	win gg cup sieg gewonnen pokal victoire victoria vittoria vitória победа 勝利 승리 胜利	72	228981	b50a0dcc3c1d19512d20040b5f9158acf97090ac4e20dc45017b3a0986446c4f
+11	Baylee's Kitten	Defeated	lost gg surrender verloren aufgeben perdu derrota sconfitta поражение 負けた 패배 输了 輸了	72	181479	d6dd7495d5cbc708ec4f771215fc34e57edd075d16404a5f9f126ee038ffac63
+12	Baylee's Kitten	Well played	gg clap applause gut gespielt klatschen bravo bien jugado aplauso браво 拍手 박수 鼓掌	72	151177	2be0a403c2c61197febc650d7839e3c9b6ab3039a7c1cce3c1686b964359a3e6
+13	Baylee's Kitten	Lucky draw	topdeck luck glück gezogen chance suerte fortuna sorte повезло 神引き 행운 好运 好運	72	226849	03d0f462d2b54417d64bc01709d7afe0a4695a2f5afc0875174cf1187db60e92
+14	Baylee's Kitten	Nothing left	no mana empty hand leer pleite nichts vide vacío vuoto vazio пусто からっぽ 빈털터리 没了	72	201231	e0ade0097756aad365a05df8ac43df2a78799fd40b0b2bb192480e91020394e7
+15	Baylee's Kitten	Please	beg mercy bitte gnade pitié por favor per favore piedade пожалуйста お願い 제발 求你	72	219040	ae0f32f1c900e659d32f8dc6e58980a10cf53a40f576969be0420e5894b7f03f
+16	Baylee's Kitten	Cheers	party drink prost feiern santé salud salute saúde ура 乾杯 건배 干杯	72	206816	4f0d755f7a08a5be828beafc9f9bee52866a3d213372d792f60d082b5fdf3da2
+17	Baylee's Kitten	Shrug	dunno whatever keine ahnung egal bof ni idea boh sei lá не знаю さあ 몰라 不知道	72	180315	658487f6a0dd64b1c1dc49ba192c7dd3382649fbe9d66b3dbd9df014a67529a6
+18	Baylee's Kitten	Peeking	cards bluff hide karten bluffen verstecken cartes cartas carte карты ちらっ 몰래 偷看	72	154701	1372a55ac1083c0d65471bc04de519b2bb99a1e64d18b57e7d259f30509b3bab
+19	Baylee's Kitten	Dice roll	roll die würfeln würfel dé dado tirar lanciare кубик サイコロ 주사위 掷骰 擲骰	72	208287	9a76c22f35c7a0c5313ce31bc211884535bd988a82396460b39449aa469cd540
+20	Baylee's Kitten	Goodbye	bye gg good night tschüss gute nacht au revoir adiós buona notte tchau пока おやすみ 잘 가 再见 再見	72	196461	715f67a34ab53a263e6de104fd6f4d38dda114aad18f8f11dab6ce2ac59ee59a

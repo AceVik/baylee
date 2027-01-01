@@ -1,15 +1,13 @@
 //! A message names only an id. Labels, covers and download descriptors
 //! come from the reader's verified inventory.
 mod pictures;
-#[cfg(feature = "dev-control")]
-mod samples;
 pub(super) use pictures::animate;
 
 use super::{Action, ChatUi, Pick, Social, SocialHost, window};
 use crate::{media, settings::store};
 use baylee_client_core::{
     Lang,
-    social::{Attachment, Body, ChatPhrase as P, Intent},
+    social::{Attachment, Body, ChatPhrase as P, Intent, compose::Choice},
 };
 use bevy::prelude::*;
 
@@ -25,7 +23,6 @@ struct Entry {
     pack: String,
     word: String,
     tags: String,
-    cover: bool,
 }
 
 #[derive(Debug)]
@@ -48,7 +45,6 @@ fn storage(m: &Social) -> Option<String> {
 
 impl Shelf {
     pub(super) fn open(m: &Social, lang: Lang) -> Self {
-        let mut seen = std::collections::BTreeSet::new();
         let rows: Vec<_> = media::stickers()
             .iter()
             .map(|s| Entry {
@@ -56,15 +52,8 @@ impl Shelf {
                 pack: s.pack.clone(),
                 word: s.word.clone(),
                 tags: s.tags.clone(),
-                cover: seen.insert(&s.pack),
             })
             .collect();
-        #[cfg(feature = "dev-control")]
-        let rows = if m.me().gateway.is_empty() {
-            samples::rows(lang)
-        } else {
-            rows
-        };
         let kept = storage(m)
             .and_then(|name| store::read_named(&name))
             .filter(|s| s.len() <= 4096)
@@ -92,25 +81,19 @@ impl Shelf {
             )
         });
     }
-    pub(super) fn labels(&self) -> Vec<String> {
+    pub(super) fn choices(&self) -> Vec<Choice> {
         self.rows
             .iter()
-            .map(|s| {
-                let title = if self.kept.favorites.contains(&s.id) {
-                    P::LinkFavorites
+            .map(|s| Choice {
+                label: s.word.clone(),
+                find: format!("{} {} {}", s.word, s.pack, s.tags),
+                section: if self.kept.favorites.contains(&s.id) {
+                    P::LinkFavorites.text(self.lang).to_owned()
                 } else if self.kept.recent.contains(&s.id) {
-                    P::FaceRecent
+                    P::FaceRecent.text(self.lang).to_owned()
                 } else {
-                    P::LinkPacks
-                };
-                let cover = if s.cover { "◆ " } else { "" };
-                format!(
-                    "{} · {cover}{} · {} · {}",
-                    s.word,
-                    s.pack,
-                    title.text(self.lang),
-                    s.tags
-                )
+                    s.pack.clone()
+                },
             })
             .collect()
     }
@@ -149,7 +132,7 @@ pub(super) fn choose(host: &mut SocialHost, ui: &mut ChatUi, index: usize, pick:
         }
         shelf.save(m);
         shelf.sort();
-        m.composer_mut().replace_choices(shelf.labels());
+        m.composer_mut().shelve(shelf.choices());
         return;
     }
     let Some(conv) = m.target_conv(m.composer().target()) else {
@@ -170,21 +153,19 @@ pub(super) fn choose(host: &mut SocialHost, ui: &mut ChatUi, index: usize, pick:
     ui.stickers = None;
 }
 
-pub(in crate::social) fn picture(
-    commands: &mut Commands,
-    parent: Entity,
-    m: &Social,
-    id: u32,
-    size: f32,
-) {
-    let sample = cfg!(feature = "dev-control") && m.me().gateway.is_empty();
-    if media::sticker(id).is_none() && !sample {
+/// Whether this reader's catalogue has the picture.
+pub(in crate::social) fn known(id: u32) -> bool {
+    media::sticker(id).is_some()
+}
+
+pub(in crate::social) fn picture(commands: &mut Commands, parent: Entity, id: u32, size: f32) {
+    if media::sticker(id).is_none() {
         return;
     }
     let side = crate::social::zoom::zpx(size);
     let entity = commands
         .spawn((
-            pictures::Place { id, sample },
+            pictures::Place { id },
             Node {
                 width: side,
                 height: side,

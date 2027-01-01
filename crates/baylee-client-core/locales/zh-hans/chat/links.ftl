@@ -12,6 +12,7 @@ LinkError = 无法加载列表
 LinkTable = 本桌
 LinkRecent = 最近的链接
 LinkLastDeck = 上次使用的套牌
+LinkCardHint = 输入名称或其中一部分。也可以使用筛选：t:elf c:g mv<=2
 LinkPicture = 作为图片发送
 LinkPrint = 选择版本
 LinkPreview = 按回车键预览

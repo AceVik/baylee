@@ -17,7 +17,8 @@ Press the search field to edit the search separately.
 | Ctrl+Space or Cmd+Space | Open or close the link panel |
 | Ctrl+Shift+Space or Cmd+Shift+Space | Open the smileys |
 | Up or Down | Move by a row |
-| Page Up or Page Down | Move four rows |
+| Left or Right | Move to the next smiley or sticker |
+| Page Up or Page Down | Move four rows, or three in a grid |
 | Home or End | First or last row |
 | Tab or Shift+Tab | Next or previous kind |
 | Enter | Choose the highlighted result |
@@ -31,9 +32,11 @@ when you have a table or draft to offer.
 
 ## Cards
 
-The three strips offer cards visible at the table, the last 24 links on
-this device and cards in the last list used in this session. Only card
-numbers go into the local recent list. No search terms go to the gateway.
+Up to three strips offer cards visible at the table, the last 24 links on
+this device and cards in the last list used in this session. A strip with
+nothing in it is left out, and a line under them shows what the search
+takes. Only card numbers go into the local recent list. No search terms go
+to the gateway.
 
 The search accepts [library filters](search.md), the local and English
 names and words in either order. An exact name comes first, then the
@@ -67,7 +70,8 @@ to include its name and sideboard and add a line in the search field.
 The complete message must fit in 4,096 bytes. A missing card or a list
 that is too large stops the send.
 
-Open the deck in the message to inspect the cards, copy an import list,
+A message shows the deck's cover, its name, its size, its colours and its
+curve. Press the cover to inspect the cards, copy an import list,
 save a new deck or compare quantities with one of your decks. The message
 keeps card numbers, quantities, commanders, format and the chosen name.
 It contains no account, deck id, private note or address.
@@ -79,8 +83,8 @@ Choose **Replay**, then a game. Use **−** and **+** to choose a starting
 turn and type a line above the preview. A link lets anyone signed in
 who has it watch the spectator view. The public lobby and older gateways
 use a reference that only players already entitled to the replay can open.
-Open the message menu to watch from the lobby. The copy action gives
-only the game id.
+Press the round button in the message to watch. The message menu has the
+same action and copies the game id.
 
 Your live links follow your games in the picker. Use **Revoke link** to
 stop new viewings. See [privacy](../privacy.md#replay-links-in-messages)
@@ -88,10 +92,12 @@ for what a viewer receives and how long a link lasts.
 
 ## Smileys
 
-The face beside Send opens the picker. Search by a name or group in
-your language or in English. A colon and two letters start a search
-inside a draft. The first row of the empty search cycles the skin tone
-for all hands. Recent choices and tone stay on this device.
+The face beside Send opens a grid of eight to a line, under the headings
+of its groups. Point at a sign for its name. The foot names the
+highlighted one. Search by a name or group in your language or in English.
+A colon and two letters start a search inside a draft, which lists names.
+The last sign among the hands cycles the skin tone for all of them.
+Recent choices and tone stay on this device.
 
 At the end of a word the composer expands shortcuts such as ` :)`,
 ` ;)`, ` :D` and ` <3`. Backspace restores the letters. Turn this off in
@@ -107,9 +113,10 @@ recognise its reaction metadata.
 
 ## Stickers
 
-The second tab beside Smileys offers sticker packs. A diamond marks
-the cover. Search by word or pack. Use the heart, Ctrl+Enter or Cmd+Enter
-to mark a favourite. On a controller use Read. Favourites and the last
+The second tab beside Smileys shows the stickers four to a line, each
+pack under its name, with favourites and recent ones first. Search by a
+word in any of the catalog's languages or by pack. Use the heart,
+Ctrl+Enter or Cmd+Enter to mark a favourite. On a controller use Read. Favourites and the last
 24 choices stay on this device. Enter sends the highlighted sticker.
 
 The attachment holds only a number. The accompanying word in brackets
@@ -134,6 +141,6 @@ Leave `state` out for results. Use `empty`, `loading` or `error` on any tab.
 | `replay` | `preview` at turn seven, `refused`, `message`, `legacy` |
 | `face`, `reaction`, `sticker` | `message`, `legacy` |
 
-The sticker preview supplies three development drawings. They are
-absent from release builds. The `legacy` scene shows the text left
+The sticker scenes show the signed catalog's own pictures, from this
+device's plane cache or the play site. The `legacy` scene shows the text left
 after removing the attachment. It uses the current client's fonts.

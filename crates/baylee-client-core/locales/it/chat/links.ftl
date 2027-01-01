@@ -12,6 +12,7 @@ LinkError = Impossibile caricare l’elenco
 LinkTable = A questo tavolo
 LinkRecent = Link recenti
 LinkLastDeck = Ultimo mazzo
+LinkCardHint = Scrivi un nome o una parte. Funzionano anche i filtri: t:elf c:g mv<=2
 LinkPicture = Invia come immagine
 LinkPrint = Scegli edizione
 LinkPreview = Invio per l’anteprima

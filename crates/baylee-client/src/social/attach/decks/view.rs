@@ -1,6 +1,6 @@
 //! The deck's cover opens the read-only list. Derive colour and curve
 //! from the local registry, without expanding an untrusted quantity.
-use super::{Attachment, Body, LineKey, snapshot};
+use super::{Attachment, LineKey, snapshot};
 use crate::{
     lobby,
     social::{
@@ -13,43 +13,58 @@ use crate::{
 use bevy::prelude::*;
 use std::collections::BTreeMap;
 
-pub(in crate::social) fn draw(
+/// The cover, which opens the list.
+pub(in crate::social::attach) fn cover(
     c: &mut Commands,
-    parent: Entity,
-    body: &Body,
+    deck: &Attachment,
     key: &LineKey,
     inks: &Inks,
-) {
-    let Some(deck @ Attachment::Deck { main, .. }) = body.attachment.as_ref() else {
-        return;
-    };
-    let Some(cover) = snapshot::cover(deck) else {
-        return;
-    };
-    let art = lobby::hover_of_index(cover);
-    let thumb = lobby::thumbnails::spawn_sized(c, &art, zpx(48.), zpx(67.), zpx(4.));
+    size: Vec2,
+) -> Option<Entity> {
+    let art = lobby::hover_of_index(snapshot::cover(deck)?);
+    let thumb = lobby::thumbnails::spawn_sized(c, &art, zpx(size.x), zpx(size.y), zpx(4.));
     let button = c
         .spawn((
             UiButton,
             ChatPress::ReadDeck(key.clone()),
             Node {
-                min_width: fpx(52.),
-                min_height: fpx(70.),
+                min_width: fpx(size.x + 4.),
+                min_height: fpx(size.y + 4.),
                 flex_shrink: 0.,
-                flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                row_gap: zpx(3.),
                 border_radius: BorderRadius::all(zpx(6.)),
                 ..default()
             },
             BackgroundColor(inks.field),
-            crate::ambience::Feel::tinting_to(inks.field, inks.lit),
+            crate::ambience::Feel::tinting_to(inks.field, inks.accent.with_alpha(0.4)),
         ))
         .id();
     c.entity(button).add_child(thumb);
-    c.entity(parent).add_child(button);
-    stats(c, button, main, inks);
+    Some(button)
+}
+
+/// The colours and the curve under the deck's name.
+pub(in crate::social::attach) fn figures(
+    c: &mut Commands,
+    deck: &Attachment,
+    inks: &Inks,
+) -> Entity {
+    let line = c
+        .spawn((
+            Node {
+                align_items: AlignItems::End,
+                column_gap: zpx(8.),
+                margin: UiRect::top(zpx(4.)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    if let Attachment::Deck { main, .. } = deck {
+        stats(c, line, main, inks);
+    }
+    line
 }
 
 fn stats(c: &mut Commands, button: Entity, main: &[(u32, u16)], inks: &Inks) {

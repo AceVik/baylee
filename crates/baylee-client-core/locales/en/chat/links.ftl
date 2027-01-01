@@ -12,6 +12,7 @@ LinkError = Couldn’t load the list
 LinkTable = On this table
 LinkRecent = Recently linked
 LinkLastDeck = Last deck
+LinkCardHint = Type a name or part of one. Filters work too: t:elf c:g mv<=2
 LinkPicture = Send as a picture
 LinkPrint = Choose printing
 LinkPreview = Enter to preview

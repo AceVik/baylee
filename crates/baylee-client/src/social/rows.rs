@@ -547,7 +547,8 @@ fn content(
                 );
                 return;
             }
-            super::attach::cards::picture(commands, row, body);
+            let roomy = !style.room.tight();
+            super::attach::view::lay(commands, row, sentence, body, &line.key, fonts, inks, roomy);
             let faded = 1.;
             let private = matches!(conv, Conv::Dm { .. });
             let body_col = inks.ink;
@@ -637,42 +638,34 @@ fn content(
                     inks.soft,
                 );
             }
-            if let Some(social::Attachment::Sticker { id }) = &body.attachment {
-                super::attach::stickers::picture(commands, row, machine, *id, 112.);
-                span(commands, body.text.clone(), tf(fonts, z(inks.pt)), body_col);
-            } else if let Some(social::Attachment::Deck {
-                commanders, main, ..
-            }) = &body.attachment
+            if let Some(social::Attachment::Sticker { id }) = &body.attachment
+                && super::attach::stickers::known(*id)
             {
-                super::attach::decks::draw(commands, row, body, &line.key, inks);
-                span(
-                    commands,
-                    glyph::LIBRARY.to_string(),
-                    icon_tf(fonts, z(inks.pt)),
-                    inks.accent,
-                );
-                span(
-                    commands,
-                    format!("  {}", body.text),
-                    tf_bold(fonts, z(inks.pt)),
-                    body_col,
-                );
-                let cards = if commanders.is_empty() {
-                    main.first().map_or_else(Vec::new, |(id, _)| vec![*id])
-                } else {
-                    commanders.clone()
-                };
-                for card in cards {
-                    if let Some(def) =
-                        baylee_cards::by_index(baylee_core::ids::CardIndex::new(card))
-                    {
-                        let label = span(
-                            commands,
-                            format!("  [{}]", def.name()),
-                            tf(fonts, z(inks.pt)),
-                            inks.link,
-                        );
-                        commands.entity(label).insert((
+                // The word in the text is for a reader without the picture.
+            } else if let Some(
+                social::Attachment::Deck { .. } | social::Attachment::Replay { .. },
+            ) = &body.attachment
+            {
+                // The name, what it is, and a line of the sender's own.
+                let (first, own) = body.text.split_once('\n').unwrap_or((&body.text, ""));
+                let (title, rest) = first.split_once(" · ").unwrap_or((first, ""));
+                let (title, rest) = (title.to_owned(), rest.to_owned());
+                span(commands, title, tf_bold(fonts, z(inks.pt)), body_col);
+                if !rest.is_empty() {
+                    let gap = if roomy { "\n" } else { "  ·  " };
+                    let font = tf(fonts, z(inks.pt * 0.88));
+                    span(commands, format!("{gap}{rest}"), font, inks.soft);
+                }
+                if let Some(social::Attachment::Deck { commanders, .. }) = &body.attachment {
+                    for &card in commanders {
+                        let id = baylee_core::ids::CardIndex::new(card);
+                        let Some(def) = baylee_cards::by_index(id) else {
+                            continue;
+                        };
+                        let gap = if roomy { "\n" } else { "  " };
+                        let words = format!("{gap}[{}]", def.name());
+                        let id = span(commands, words, tf(fonts, z(inks.pt)), inks.link);
+                        commands.entity(id).insert((
                             Pickable::default(),
                             ChatCardLink {
                                 card,
@@ -682,19 +675,10 @@ fn content(
                         ));
                     }
                 }
-            } else if let Some(social::Attachment::Replay { .. }) = &body.attachment {
-                span(
-                    commands,
-                    glyph::HISTORY.to_string(),
-                    icon_tf(fonts, z(inks.pt)),
-                    inks.accent,
-                );
-                span(
-                    commands,
-                    format!("  {}", body.text),
-                    tf_bold(fonts, z(inks.pt)),
-                    body_col,
-                );
+                if !own.is_empty() {
+                    let words = format!("\n{own}");
+                    span(commands, words, tf(fonts, z(inks.pt)), body_col);
+                }
             } else if let Some(to) = body.invitation() {
                 let icon = if to.offer == social::Offer::Watch {
                     glyph::EYE
@@ -744,7 +728,7 @@ fn content(
                             };
                             span(commands, text, font, body_col);
                         }
-                        Piece::Mention(tag) => {
+                        Piece::Mention(_) => {
                             let shown = text
                                 .strip_prefix("[@")
                                 .and_then(|s| s.strip_suffix(']'))

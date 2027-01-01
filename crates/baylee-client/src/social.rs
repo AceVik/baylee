@@ -412,6 +412,8 @@ pub struct ChatUi {
     /// Explicit, account-bound preview before sending a deck or replay.
     share: Option<share::Selection>,
     watch_link: Option<(crate::lobby::replays::links::Job, Option<u32>)>,
+    /// A replay pressed in a message, until the next frame opens it.
+    replay: Option<social::LineKey>,
     decks: Option<attach::decks::Book>,
     inspect: Option<attach::Pick>,
     stickers: Option<attach::stickers::Shelf>,
@@ -484,6 +486,7 @@ impl Default for ChatUi {
             search_all: false,
             share: None,
             watch_link: None,
+            replay: None,
             decks: None,
             inspect: None,
             stickers: None,

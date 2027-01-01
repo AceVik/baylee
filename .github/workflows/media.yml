@@ -43,9 +43,11 @@ jobs:
       - name: Authenticate current branch and refuse rollback or revision reuse
         id: plan
         run: target/tools/media-deploy >> "$GITHUB_OUTPUT"
-      - name: Check every public plane at its serving URL before signing
+      - name: Check every public plane and sticker at its serving URL before signing
         if: steps.plan.outputs.publish == 'true'
-        run: cargo tools planes online
+        run: |
+          cargo tools planes online
+          cargo tools stickers online
       - if: steps.plan.outputs.publish == 'true'
         id: hash
         shell: bash

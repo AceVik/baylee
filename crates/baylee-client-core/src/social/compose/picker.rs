@@ -74,6 +74,28 @@ pub enum SuggestItem {
     Choice(usize),
 }
 
+/// A snapshot, game or sign. The words a player reads stay apart from the
+/// words the search accepts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Choice {
+    /// What the row says.
+    pub label: String,
+    /// What a search finds it by.
+    pub find: String,
+    /// The heading it stands under while nothing is searched.
+    pub section: String,
+}
+
+impl From<String> for Choice {
+    fn from(label: String) -> Self {
+        Self {
+            find: label.clone(),
+            label,
+            section: String::new(),
+        }
+    }
+}
+
 /// A single panel whether opened with the plus or from a draft.
 #[derive(Clone, Debug)]
 pub struct Suggest {
@@ -89,10 +111,71 @@ pub struct Suggest {
     pub reacting: Option<crate::social::LineKey>,
     /// The results, best first.
     pub items: Vec<SuggestItem>,
+    /// The headings over the results, each with how many follow it.
+    pub sections: Vec<(String, usize)>,
     /// The highlighted row, zero in an empty list.
     pub highlight: usize,
     pub(super) at: Range<usize>,
-    pub(super) choices: Vec<String>,
+    pub(super) choices: Vec<Choice>,
+}
+
+impl Suggest {
+    /// How many results stand side by side. A search typed in the draft
+    /// keeps rows, because its arrows left and right move the caret there.
+    #[must_use]
+    pub fn columns(&self) -> usize {
+        match self.kind {
+            Kind::Face if !self.inline => 8,
+            Kind::Sticker => 4,
+            _ => 1,
+        }
+    }
+
+    fn group(&mut self) {
+        let named = self.query.is_empty();
+        self.sections.clear();
+        for item in &self.items {
+            let section = match item {
+                SuggestItem::Choice(i) if named => {
+                    self.choices.get(*i).map_or("", |c| c.section.as_str())
+                }
+                _ => "",
+            };
+            match self.sections.last_mut() {
+                Some((name, n)) if name == section => *n += 1,
+                _ => self.sections.push((section.to_owned(), 1)),
+            }
+        }
+    }
+
+    // A section may end in a short line. Moving up or down keeps the column
+    // as far as the next line reaches.
+    fn step(&self, key: &ComposerKey) -> Option<usize> {
+        use ComposerKey as K;
+        let (cols, n, at) = (self.columns(), self.items.len(), self.highlight);
+        if cols == 1 || n == 0 {
+            return None;
+        }
+        let mut lines = Vec::new();
+        let mut start = 0;
+        for (_, len) in &self.sections {
+            let end = start + len;
+            lines.extend((start..end).step_by(cols).map(|i| i..(i + cols).min(end)));
+            start = end;
+        }
+        let line = lines.iter().position(|l| l.contains(&at))?;
+        let column = at - lines[line].start;
+        let to = |line: usize| (lines[line].start + column).min(lines[line].end - 1);
+        Some(match key {
+            K::Up => to((line + lines.len() - 1) % lines.len()),
+            K::Down => to((line + 1) % lines.len()),
+            K::PageUp => to(line.saturating_sub(3)),
+            K::PageDown => to((line + 3).min(lines.len() - 1)),
+            K::Left => (at + n - 1) % n,
+            K::Right => (at + 1) % n,
+            _ => return None,
+        })
+    }
 }
 
 fn inline(buffer: &TextBuffer) -> Option<(Kind, Range<usize>, &str)> {
@@ -187,9 +270,10 @@ impl Composer {
             reacting: None,
             caption: false,
             items: Vec::new(),
+            sections: Vec::new(),
             highlight: 0,
             at,
-            choices,
+            choices: choices.into_iter().map(Choice::from).collect(),
         });
         self.refresh();
     }
@@ -203,6 +287,11 @@ impl Composer {
 
     /// A new answer to the same search preserves both cursors.
     pub fn replace_choices(&mut self, choices: Vec<String>) {
+        self.shelve(choices.into_iter().map(Choice::from).collect());
+    }
+
+    /// The same for choices with search words and headings of their own.
+    pub fn shelve(&mut self, choices: Vec<Choice>) {
         if let Some(s) = &mut self.suggest {
             s.choices = choices;
             self.refresh();
@@ -288,6 +377,7 @@ impl Composer {
                 caption: false,
                 query: TextBuffer::new(query),
                 items: Vec::new(),
+                sections: Vec::new(),
                 highlight,
                 choices: Vec::new(),
             });
@@ -310,9 +400,9 @@ impl Composer {
                 s.choices
                     .iter()
                     .enumerate()
-                    .filter(|(_, l)| {
+                    .filter(|(_, c)| {
                         s.caption || {
-                            let label = crate::prose::sort_key(l);
+                            let label = crate::prose::sort_key(&c.find);
                             lower.split_whitespace().all(|word| label.contains(word))
                         }
                     })
@@ -321,11 +411,16 @@ impl Composer {
             }
         };
         s.highlight = s.highlight.min(s.items.len().saturating_sub(1));
+        s.group();
     }
 
     pub(super) fn picker_key(&mut self, key: &ComposerKey) -> Option<ComposerOutcome> {
         use ComposerKey as K;
         let s = self.suggest.as_mut()?;
+        if let Some(to) = s.step(key) {
+            s.highlight = to;
+            return Some(ComposerOutcome::Changed);
+        }
         let n = s.items.len().max(1);
         let h = &mut s.highlight;
         let field = &mut s.query;

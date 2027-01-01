@@ -12,6 +12,7 @@ LinkError = Не удалось загрузить список
 LinkTable = За этим столом
 LinkRecent = Недавние ссылки
 LinkLastDeck = Последняя колода
+LinkCardHint = Введите название или его часть. Фильтры тоже работают: t:elf c:g mv<=2
 LinkPicture = Отправить как изображение
 LinkPrint = Выбрать издание
 LinkPreview = Enter для предпросмотра

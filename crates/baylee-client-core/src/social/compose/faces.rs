@@ -1,7 +1,7 @@
 //! Unicode signs, drawn through the bundled Noto Emoji face. The order here
 //! pairs each sign with its name in the language files. Messages use the
 //! character itself, so a later rearrangement cannot change a reaction.
-use super::{COMPOSE_LIMIT, ChatPhrase as P, Composer, Kind, Suggest, SuggestItem};
+use super::{COMPOSE_LIMIT, ChatPhrase as P, Composer, Kind, Suggest, SuggestItem, picker::Choice};
 use crate::{Lang, social::Reaction};
 
 const SIGNS: &str = "😀🙂😆😂😉😍😎🥳😊😇😮🤔🙁😭😡😱😴😅😜😘👍👎👋👏🙏👌✌✊💪👉❤🧡💛💚💙💜🖤🤍💔💖🐱🐶🦊🐻🐸🦉🐉🦄🐭🐢🎲🃏🏆🎯🔥⭐✨⚡🚀🎁";
@@ -124,7 +124,11 @@ impl Faces {
                 group
             };
             let glyph = self.mark(sign).text();
-            s.choices.push(format!("{glyph}  {name} · {section}"));
+            s.choices.push(Choice {
+                label: format!("{glyph}  {name}"),
+                section: section.to_owned(),
+                ..Choice::default()
+            });
             let words = crate::prose::sort_key(&format!("{name} {en} {group} {extra} {glyph}"));
             if query.split_whitespace().all(|word| words.contains(word)) {
                 let local = crate::prose::sort_key(name);
@@ -135,23 +139,29 @@ impl Faces {
                 } else {
                     2
                 };
-                order.push((rank, recent.unwrap_or(RECENT), i));
+                order.push((rank, recent.unwrap_or(RECENT), i, 0));
             }
         }
-        order.sort_unstable();
-        let mut hits: Vec<_> = order
-            .into_iter()
-            .map(|(_, _, i)| SuggestItem::Choice(i))
-            .collect();
         if query.is_empty() && !s.inline {
-            hits.insert(0, SuggestItem::Choice(s.choices.len()));
-            s.choices.push(format!(
-                "{}  {}",
-                self.mark('👋').text(),
-                P::FaceTone.text(lang)
-            ));
+            // The tone closes the line of hands it changes.
+            let hand = SIGNS.chars().position(|c| c == '👉').unwrap_or_default();
+            order.push((1, RECENT, hand, 1));
+            s.choices.push(Choice {
+                label: format!("{}  {}", self.mark('👋').text(), P::FaceTone.text(lang)),
+                section: groups
+                    .split('|')
+                    .nth(hand / 10)
+                    .unwrap_or_default()
+                    .to_owned(),
+                ..Choice::default()
+            });
         }
-        hits
+        order.sort_unstable();
+        let tone = SIGNS.chars().count();
+        order
+            .into_iter()
+            .map(|(.., i, last)| SuggestItem::Choice(if last == 1 { tone } else { i }))
+            .collect()
     }
 }
 
@@ -297,12 +307,56 @@ mod tests {
         assert!(c.choose(0));
         assert_eq!(c.text(), "🙂 👋");
         c.browse(Kind::Face, Vec::new());
-        assert!(c.choose(0));
+        let tone = SuggestItem::Choice(SIGNS.chars().count());
+        let at = c
+            .suggestions()
+            .unwrap()
+            .items
+            .iter()
+            .position(|i| *i == tone);
+        assert!(c.choose(at.unwrap()));
         assert_eq!(c.reaction(20).unwrap().text(), "👍🏻");
         assert_eq!(c.reaction(22).unwrap().text(), "👋🏻");
         assert!(large("👍🏻 🙂 👋🏻"));
         assert!(!large("🙂🙂🙂🙂"));
         assert!(!large("🙂 hi"));
+    }
+    #[test]
+    fn the_arrows_keep_their_column_across_the_headings() {
+        use crate::social::ComposerKey as K;
+        let mut c = Composer::new();
+        c.face_settings(Lang::En, true);
+        c.browse(Kind::Face, Vec::new());
+        let s = c.suggestions().unwrap();
+        let names: Vec<_> = P::FaceGroups.text(Lang::En).split('|').collect();
+        assert_eq!(
+            s.sections,
+            [(0, 10), (1, 10), (2, 11), (3, 10), (4, 10), (5, 10)]
+                .map(|(i, n)| (names[i].to_owned(), n))
+        );
+        // Ten signs make a line of eight and a line of two.
+        for (key, to) in [
+            (K::Right, 1),
+            (K::Right, 2),
+            (K::Down, 9),
+            (K::Down, 11),
+            (K::Up, 9),
+            (K::Left, 8),
+            (K::Up, 0),
+            (K::Up, 59),
+            (K::Down, 0),
+            (K::PageDown, 18),
+            (K::PageUp, 0),
+        ] {
+            c.picker_key(&key);
+            assert_eq!(c.suggestions().unwrap().highlight, to, "{key:?}");
+        }
+        // A search has no headings, and one typed in the draft keeps rows.
+        c.typed("heart");
+        assert_eq!(c.suggestions().unwrap().sections.len(), 1);
+        let mut c = Composer::new();
+        c.typed(":smi");
+        assert_eq!(c.suggestions().unwrap().columns(), 1);
     }
     #[test]
     fn shortcuts_need_a_word_boundary_and_can_be_undone() {
