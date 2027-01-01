@@ -12,9 +12,16 @@ pub(super) enum Outcome {
     Waits(String),
     /// It is deployed, but `/info` does not name it.
     Silent,
+    /// It did not get that far: the reason.
+    Stopped(String),
 }
 
 impl Outcome {
+    /// Whether the push did all it could.
+    pub(super) fn good(&self) -> bool {
+        matches!(self, Self::Answers | Self::Waits(_))
+    }
+
     pub(super) fn says(&self, commit: &str) -> String {
         let commit = &commit[..10.min(commit.len())];
         match self {
@@ -25,6 +32,7 @@ impl Outcome {
             Self::Silent => format!(
                 "{commit} is installed, but the gateway does not answer with it (on the machine: journalctl -u baylee-gateway)"
             ),
+            Self::Stopped(why) => format!("{commit} is not deployed: {why}"),
         }
     }
 }
@@ -41,14 +49,22 @@ fn field<'a>(status: &'a str, name: &str) -> &'a str {
 /// `said`.
 pub(super) fn outcome(status: &str, commit: &str, said: &[String]) -> Outcome {
     if field(status, "deployed") != commit {
-        let last = said.last().map_or("it does not say why", String::as_str);
-        return Outcome::Waits(last.trim_start_matches("baylee-deploy: ").to_owned());
+        return Outcome::Waits(last_word(said));
     }
     if field(status, "running") == format!("{commit} clean") {
         Outcome::Answers
     } else {
         Outcome::Silent
     }
+}
+
+/// The last thing the deployer said, which is why it stopped or waits.
+pub(super) fn last_word(said: &[String]) -> String {
+    said.last()
+        .map_or("it does not say why", |line| {
+            line.trim_start_matches("baylee-deploy: ")
+        })
+        .to_owned()
 }
 
 /// Where a push is noted on the builder.

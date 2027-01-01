@@ -198,11 +198,42 @@ pub fn push(hosts: &Hosts, force: bool) -> Result<i32> {
         root: run::enter_root()?,
     };
     let head = head(&local)?;
-    let machine = &hosts.machine;
     let builder = Builder::of(hosts)?;
     let mut steps = Steps::default();
+    let ended = steps_of_a_push(hosts, &builder, &local, &head, force, &mut steps);
+    steps
+        .0
+        .push(("in all".into(), started.elapsed().as_secs_f64()));
+    print!("{}", steps.table());
+    let outcome = match ended {
+        // A newer push is under way, which notes itself.
+        Ok(None) => return Ok(0),
+        Ok(Some(outcome)) => outcome,
+        Err(error) => Outcome::Stopped(format!("{error:#}")),
+    };
+    println!("staging: {}", outcome.says(&head));
+    let subject = local.git(&["log", "-1", "--format=%s"])?;
+    builder.host.feed(
+        "noting the push",
+        &["tee", &status::note(builder.dir)],
+        &status::record(&head, &subject, &outcome, &steps),
+    )?;
+    Ok(i32::from(!outcome.good()))
+}
+
+/// Every step up to the new version's answer; `None` when a newer push
+/// replaced this one while it waited.
+fn steps_of_a_push(
+    hosts: &Hosts,
+    builder: &Builder<'_>,
+    local: &Local,
+    head: &str,
+    force: bool,
+    steps: &mut Steps,
+) -> Result<Option<Outcome>> {
+    let machine = &hosts.machine;
     steps.run("commits to both machines", || {
-        let to = |host, src| There { host, src }.bring(&local, &head);
+        let to = |host, src| There { host, src }.bring(local, head);
         std::thread::scope(|scope| {
             let there = scope.spawn(|| to(machine, MACHINE_SRC));
             let here = to(builder.host, &builder.src);
@@ -212,17 +243,17 @@ pub fn push(hosts: &Hosts, force: bool) -> Result<i32> {
         })
     })?;
     let turn = steps.run("waiting for the builder", || {
-        Turn::of_push(builder.host, builder.dir, &head)
+        Turn::of_push(builder.host, builder.dir, head)
     })?;
     let Some(turn) = turn else {
-        return Ok(0);
+        return Ok(None);
     };
     steps.run("checkout and packer", || {
         builder.host.must(
             "emptying the last package",
             &["rm", "-rf", "--", &builder.out()],
         )?;
-        builder.prepare(&head)
+        builder.prepare(head)
     })?;
     println!("staging: building, packing and signing");
     builder.work(
@@ -232,7 +263,7 @@ pub fn push(hosts: &Hosts, force: bool) -> Result<i32> {
             "quick",
             &builder.out(),
             "--commit",
-            &head,
+            head,
             "--key",
             &builder.key(),
         ],
@@ -249,29 +280,30 @@ pub fn push(hosts: &Hosts, force: bool) -> Result<i32> {
             machine.command(&["tar", "-x", "-f", "-", "--no-same-owner", "-C", INCOMING]),
         )
     })?;
-    let (deployer, said) = steps.run("deploying", || {
+    let (deployer, staged) = steps.run("deploying", || {
         let deployer = deployer(machine)?;
-        let said = stage(machine, &deployer, &head, force)?;
-        Ok((deployer, said))
+        let staged = stage(machine, &deployer, head, force)?;
+        Ok((deployer, staged))
     })?;
     // The next push may build while this one's gateway comes up.
     drop(turn);
-    let outcome = steps.run("the new version's answer", || {
-        answer(machine, &deployer, &head, &said)
-    })?;
+    let outcome = match staged {
+        Staged::Stopped(why) => Outcome::Stopped(why),
+        Staged::Took(said) => steps.run("the new version's answer", || {
+            answer(machine, &deployer, head, &said)
+        })?,
+    };
     machine.must("emptying the package", &["rm", "-rf", "--", INCOMING])?;
-    steps
-        .0
-        .push(("in all".into(), started.elapsed().as_secs_f64()));
-    print!("{}", steps.table());
-    println!("staging: {}", outcome.says(&head));
-    let subject = local.git(&["log", "-1", "--format=%s"])?;
-    builder.host.feed(
-        "noting the push",
-        &["tee", &status::note(builder.dir)],
-        &status::record(&head, &subject, &outcome, &steps),
-    )?;
-    Ok(i32::from(matches!(outcome, Outcome::Silent)))
+    Ok(Some(outcome))
+}
+
+/// What `baylee-deploy stage` did.
+#[derive(Debug, PartialEq, Eq)]
+enum Staged {
+    /// It took the package: deployed, or waiting. Everything it said.
+    Took(Vec<String>),
+    /// It refused the package or stopped on the way, for this reason.
+    Stopped(String),
 }
 
 /// The machine's own deployer, which checks the package with what was
@@ -310,14 +342,14 @@ fn deployer(machine: &Host) -> Result<String> {
 }
 
 /// Runs `baylee-deploy stage` there, again while another deploy has the
-/// lock (the timer's, once a minute). What it said.
-fn stage(machine: &Host, deployer: &str, commit: &str, force: bool) -> Result<Vec<String>> {
+/// lock (the timer's, once a minute).
+fn stage(machine: &Host, deployer: &str, commit: &str, force: bool) -> Result<Staged> {
     let mut words = vec![deployer, "stage", commit, "--from", INCOMING];
     words.extend(force.then_some("--force"));
     for _ in 0..BUSY_TRIES {
         let mut said = Vec::new();
         match machine.show(&words, |line| said.push(line.to_owned()))? {
-            Some(0) => return Ok(said),
+            Some(0) => return Ok(Staged::Took(said)),
             Some(BUSY)
                 if said
                     .iter()
@@ -325,10 +357,7 @@ fn stage(machine: &Host, deployer: &str, commit: &str, force: bool) -> Result<Ve
             {
                 std::thread::sleep(Duration::from_secs(2));
             }
-            code => bail!(
-                "the staging machine did not take it (status {}); what it said is above",
-                code.map_or_else(|| "none".into(), |code| code.to_string())
-            ),
+            _ => return Ok(Staged::Stopped(status::last_word(&said))),
         }
     }
     bail!("another deploy on the staging machine does not end")
@@ -396,8 +425,12 @@ mod tests {
             ),
         )
         .unwrap();
-        assert_eq!(said, [format!("stage abc --from {INCOMING} --force")]);
-        assert!(run("refused", "#!/bin/sh\necho refusing\nexit 1\n").is_err());
-        assert!(run("other", "#!/bin/sh\necho catalog\nexit 75\n").is_err());
+        let took = vec![format!("stage abc --from {INCOMING} --force")];
+        assert_eq!(said, Staged::Took(took));
+        for (name, code) in [("refused", 1), ("other", 75)] {
+            let script = format!("#!/bin/sh\necho 'baylee-deploy: no, {name}'\nexit {code}\n");
+            let stopped = Staged::Stopped(format!("no, {name}"));
+            assert_eq!(run(name, &script).unwrap(), stopped);
+        }
     }
 }
