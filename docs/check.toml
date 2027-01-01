@@ -6,7 +6,7 @@ url = "https://github.com/AceVik/baylee"
 # Not read, because they stay as they were written, are generated or are
 # somebody else's. Links into them are checked all the same. The grants are
 # Central's file, and the gate compares them byte for byte.
-skip = ["docs/history/", "docs/gateway-legal/", "docs/api/", "vendor/opus-decoder/", "vendor/wgpu-hal/", "vendor/winit/", "crates/baylee-gateway/tests/central/runtime-grants.sql"]
+skip = ["docs/history/", "docs/gateway-legal/", "docs/api/", "vendor/bevy_image/", "vendor/opus-decoder/", "vendor/wgpu-hal/", "vendor/winit/", "crates/baylee-gateway/tests/central/runtime-grants.sql"]
 # Checked, and never rewritten. The cards of earlier rules revisions are kept
 # word for word, and a tool writes the token pictures.
 generated = ["crates/cards/src/legacy/", "crates/cards/src/tokens/printing_rows.rs"]

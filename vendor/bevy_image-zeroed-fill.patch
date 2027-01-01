@@ -1,0 +1,17 @@
+--- a/src/image.rs
++++ b/src/image.rs
+@@ -1225,7 +1225,13 @@
+                 pixel.len() <= byte_len,
+                 "Fill data must fit within pixel buffer (expected {byte_len}B).",
+             );
+-            let data = pixel.iter().copied().cycle().take(byte_len).collect();
++            let data = if !pixel.is_empty() && pixel.iter().all(|byte| *byte == 0) {
++                // The allocator hands out zeroed memory at once; a font atlas is a
++                // megabyte of it.
++                vec![0; byte_len]
++            } else {
++                pixel.iter().copied().cycle().take(byte_len).collect()
++            };
+             image.data = Some(data);
+         }
+         image

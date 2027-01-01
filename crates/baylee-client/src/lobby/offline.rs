@@ -339,6 +339,17 @@ pub(crate) struct Offline {
     keep: Option<Keep>,
 }
 
+/// Makes the list of every card beside the game, which the first deck that is
+/// opened offline would else wait for. A browser starts no thread: there the
+/// attempt fails, and that deck waits as it always did.
+fn read_cards_ahead() {
+    drop(
+        std::thread::Builder::new()
+            .name("card list".into())
+            .spawn(baylee_cards::pool::rows),
+    );
+}
+
 impl Offline {
     /// Public starters and card catalogue for Central's gateway-free lobby.
     pub(crate) fn catalogue() -> Self {
@@ -355,6 +366,7 @@ impl Offline {
     ///
     /// Row by row, never all-or-nothing — see [`read_decks`].
     pub(crate) fn load() -> Self {
+        read_cards_ahead();
         let mut decks = builtin_decks();
         decks.extend(read_decks());
         Self {

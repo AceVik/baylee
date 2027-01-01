@@ -887,19 +887,24 @@ impl DeckBuilder {
         for (slot, flag) in hidden.iter_mut().enumerate() {
             *flag |= self.used_up(slot);
         }
-        let mut hits: Vec<usize> = (0..self.pool.len())
-            .filter(|&slot| !hidden[slot] && self.matches(&self.pool[slot]))
-            .collect();
+        // The whole pool stays sorted between two calls, and a pool in order
+        // is checked in one pass: a card added to a deck changes what is
+        // shown and hardly ever the order.
+        let mut order = std::mem::take(&mut self.order);
+        if order.len() != self.pool.len() {
+            order = (0..self.pool.len()).collect();
+        }
         let sort = self.sort;
         let dir = self.sort_dir;
         // The name every order ends in is the *folded* one: `str::cmp` is
         // byte order, which files every accented letter above `z`, so a
         // German pool alphabetised on `name` put Ätherfluss after Zombie.
         let key = |slot: &usize| self.keys.get(*slot).map_or("", String::as_str);
-        // `sort_by` rather than `sort_unstable_by`: every comparison ends in
-        // the name, so the order is total, but a stable sort keeps it obvious
-        // that two runs of the same filter cannot disagree.
-        hits.sort_by(|a, b| {
+        // `sort_by` rather than `sort_unstable_by`: a stable sort is the one
+        // that takes a sorted run as it is. Every comparison ends in the name
+        // and then in the slot, so the order is total and what was sorted
+        // before cannot show.
+        order.sort_by(|a, b| {
             // The land station heads a draft's pool, in its own order.
             match (self.station(*a), self.station(*b)) {
                 (true, true) => return a.cmp(b),
@@ -907,8 +912,9 @@ impl DeckBuilder {
                 (false, true) => return std::cmp::Ordering::Greater,
                 (false, false) => {}
             }
+            let named = || key(a).cmp(key(b)).then_with(|| a.cmp(b));
             if dir == SortDir::Unset {
-                return key(a).cmp(key(b));
+                return named();
             }
             let (x, y) = (&self.pool[*a], &self.pool[*b]);
             let primary = match sort {
@@ -931,9 +937,14 @@ impl DeckBuilder {
             } else {
                 primary
             };
-            ordered.then_with(|| key(a).cmp(key(b)))
+            ordered.then_with(named)
         });
-        self.results = hits;
+        self.results = order
+            .iter()
+            .copied()
+            .filter(|&slot| !hidden[slot] && self.matches(&self.pool[slot]))
+            .collect();
+        self.order = order;
     }
 
     /// Whether one card survives the current filter.

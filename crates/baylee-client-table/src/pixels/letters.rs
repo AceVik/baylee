@@ -6,10 +6,14 @@
 //! every font and size: more than a hundred of them after a lobby and a table, most of them for
 //! lines that had long gone.
 //!
-//! So a picture no line points into is dropped, and a line that comes back has its letters drawn
-//! again. One whose letters have not changed for a while gives its pixels away and stays on the
+//! So one whose letters have not changed for a while gives its pixels away and stays on the
 //! graphics card. A letter that comes later finds no room in it and gets a second picture, which
 //! keeps its pixels: a font and size never has more than that one on both sides.
+//!
+//! A picture no line points into stays for a minute and is then dropped, and a line that comes
+//! back later has its letters drawn again. It is not dropped at once: a page of the lobby has two
+//! or three dozen sizes, and to make their pictures anew on every way back to it cost the frame it
+//! came up in 50 milliseconds.
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -18,9 +22,14 @@ use bevy::prelude::*;
 use bevy::text::{FontAtlas, FontAtlasKey, FontAtlasSet, TextLayoutInfo};
 use bevy::time::common_conditions::on_real_timer;
 
-/// How often the lines are looked through. What is unread twice in a row goes, so that a line
-/// taken down and set up again at once costs nothing.
+/// How often the lines are looked through.
 const EVERY: Duration = Duration::from_secs(1);
+
+/// At how many looks in a row without a line that points into it a picture goes.
+const KEPT: u8 = 60;
+
+/// How many pictures may wait like that at once. Of more, those that have waited longest go.
+const SPARE: usize = 48;
 
 /// After how many looks without a new letter a picture gives its pixels away.
 const SETTLED: u8 = 3;
@@ -32,7 +41,7 @@ pub struct ReadsLetters;
 /// What the last look found of one font and size.
 #[derive(Default)]
 struct Seen {
-    unread: bool,
+    unread: u8,
     letters: usize,
     still: u8,
 }
@@ -61,6 +70,7 @@ fn tidy(
     // Untracked: to say a picture changed would send it to the renderer again.
     let images = images.bypass_change_detection();
     let mut again = HashSet::new();
+    let mut spare = Vec::new();
     fonts.retain(|key, pictures| {
         let seen = seen.entry(*key).or_default();
         let wanted: Vec<bool> = pictures
@@ -68,9 +78,14 @@ fn tidy(
             .filter_map(|picture| read.get(&picture.texture.id()).copied())
             .collect();
         if wanted.is_empty() {
-            return !std::mem::replace(&mut seen.unread, true);
+            seen.unread += 1;
+            if seen.unread >= KEPT {
+                return false;
+            }
+            spare.push((seen.unread, *key, pictures.len()));
+        } else {
+            seen.unread = 0;
         }
-        seen.unread = false;
         if wanted.contains(&true) {
             let whole = |picture: &FontAtlas| {
                 let image = images.get(&picture.texture);
@@ -103,6 +118,14 @@ fn tidy(
         }
         true
     });
+    spare.sort_unstable_by_key(|(unread, ..)| *unread);
+    let mut room = SPARE;
+    for (_, key, pictures) in spare {
+        room = room.checked_sub(pictures).unwrap_or_else(|| {
+            fonts.remove(&key);
+            0
+        });
+    }
     seen.retain(|key, _| fonts.contains_key(key));
     if again.is_empty() {
         return;
@@ -226,22 +249,46 @@ mod tests {
         let mut table = Table::new();
         let [read, unread] = [14.0, 20.0].map(|size| table.picture(size, 1));
         let shown = table.app.world_mut().spawn(line(read)).id();
-        table.look(1);
-        assert!(table.has(unread).0, "one look is not enough");
+        let almost = usize::from(KEPT) - 1;
+        table.look(almost);
+        assert_eq!(table.has(unread), (true, false), "it waits without pixels");
         table.look(1);
         assert_eq!([read, unread].map(|p| table.has(p).0), [true, false]);
 
-        // The line goes, and comes back before the second look.
+        // The line goes, and comes back just in time.
         table.app.world_mut().despawn(shown);
-        table.look(1);
+        table.look(almost);
         let again = table.app.world_mut().spawn(line(read)).id();
         table.look(1);
         table.app.world_mut().despawn(again);
-        table.look(1);
+        table.look(almost);
         assert!(table.has(read).0);
         table.look(1);
         assert!(!table.has(read).0);
         assert!(table.app.world().resource::<FontAtlasSet>().is_empty());
+    }
+
+    #[test]
+    fn of_too_many_that_wait_the_oldest_go() {
+        let mut table = Table::new();
+        let size = |at: usize| 10.0 + f32::from(u16::try_from(at).unwrap());
+        let shown = table.picture(9.0, 1);
+        table.app.world_mut().spawn(line(shown));
+        let old: Vec<_> = (0..3).map(|at| table.picture(size(at), 1)).collect();
+        table.look(1);
+        // The last size has two pictures: 46 in all, and room for two of the three old ones.
+        let new: Vec<_> = (3..SPARE)
+            .chain([SPARE - 1])
+            .map(|at| table.picture(size(at), 1))
+            .collect();
+        table.look(1);
+        assert!(new.iter().all(|picture| table.has(*picture).0));
+        let left = old.iter().filter(|picture| table.has(**picture).0).count();
+        assert_eq!(left, 2);
+        assert!(table.has(shown).0, "one that is read never goes");
+        table.look(5);
+        let left = old.iter().filter(|picture| table.has(**picture).0).count();
+        assert_eq!(left, 2, "what fits waits on");
     }
 
     #[test]
@@ -428,10 +475,10 @@ mod tests {
         }
         assert_eq!(most, (2, 1), "pictures of one font and size, and open ones");
 
-        // Another scale draws them all anew, and nothing of the old one stays.
+        // Another scale draws them all anew, and nothing of the old one stays for good.
         let world = table.app.world_mut();
         world.entity_mut(camera).insert(surface(1.5));
-        table.look(6);
+        table.look(usize::from(KEPT) + 1);
         let world = table.app.world();
         let sizes: Vec<f32> = world
             .resource::<FontAtlasSet>()

@@ -1126,6 +1126,9 @@ pub struct DeckBuilder {
     /// changes rather than on every draw: the shell redraws far more often
     /// than a player types.
     results: Vec<usize>,
+    /// Every slot of the pool as it was last sorted, what the filter hides
+    /// included: the next sort starts from it.
+    order: Vec<usize>,
     /// One folded key per `pool` slot — [`crate::prose::sort_key`] of the
     /// name in the player's language, which is what every order ends in.
     ///

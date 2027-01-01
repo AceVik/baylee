@@ -1151,6 +1151,52 @@ fn the_pool_alphabetises_in_the_readers_own_letters() {
     );
 }
 
+/// The pool is kept sorted between two looks at it. How it was sorted before
+/// never shows, two cards of one name and one cost included, and neither does
+/// what was filtered out meanwhile.
+#[test]
+fn a_sort_is_the_same_whatever_came_before_it() {
+    let mut cards = german_pool().pool().to_vec();
+    for (index, cmc) in [(9001, 3), (9002, 1), (9003, 3), (9004, 2)] {
+        let mut twin = cards[0].clone();
+        twin.index = index;
+        twin.cmc = cmc;
+        cards.push(twin);
+    }
+    let sorts = [
+        Sort::Name,
+        Sort::Cost,
+        Sort::Type,
+        Sort::Color,
+        Sort::Rarity,
+        Sort::Power,
+    ];
+    for wanted in sorts {
+        for dir in [SortDir::Asc, SortDir::Desc] {
+            let sorted = |before: Option<Sort>| {
+                let mut b = DeckBuilder::new();
+                b.set_pool(cards.clone(), true);
+                if let Some(before) = before {
+                    b.set_sort(before);
+                    b.cycle_sort_dir();
+                    b.set_text("Zombie");
+                    b.set_text("");
+                }
+                b.set_sort(wanted);
+                while b.sort_dir() != dir {
+                    b.cycle_sort_dir();
+                }
+                b.results().to_vec()
+            };
+            let fresh = sorted(None);
+            assert_eq!(fresh.len(), cards.len());
+            for before in sorts {
+                assert_eq!(sorted(Some(before)), fresh, "{before:?} then {wanted:?}");
+            }
+        }
+    }
+}
+
 /// The keyboard a player has does not always carry the letter the card
 /// does, which is the half of the fold a sort alone never exercises.
 #[test]

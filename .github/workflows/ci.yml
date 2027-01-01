@@ -362,6 +362,7 @@ jobs:
           path: |
             target/gate/build/baylee-*
             target/gate/build/xtask
+            target/gate/build/bevy_image
             target/gate/build/opus-decoder
             target/gate/build/wgpu-hal
             target/gate/build/winit
@@ -413,6 +414,7 @@ jobs:
           path: |
             target/gate/build/baylee-*
             target/gate/build/xtask
+            target/gate/build/bevy_image
             target/gate/build/opus-decoder
             target/gate/build/wgpu-hal
             target/gate/build/winit
@@ -509,6 +511,7 @@ jobs:
           path: |
             target/ci-release/build/baylee-*
             target/ci-release/build/xtask
+            target/ci-release/build/bevy_image
             target/ci-release/build/opus-decoder
             target/ci-release/build/wgpu-hal
             target/ci-release/build/winit
@@ -554,6 +557,7 @@ jobs:
           path: |
             target/ci-release/build/baylee-*
             target/ci-release/build/xtask
+            target/ci-release/build/bevy_image
             target/ci-release/build/opus-decoder
             target/ci-release/build/wgpu-hal
             target/ci-release/build/winit

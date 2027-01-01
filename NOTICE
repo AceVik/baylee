@@ -145,6 +145,12 @@ used under its MIT License:
 The card lists are Wizards of the Coast's products; the card names in them
 are Wizards' material on the footing of the first paragraph.
 
+vendor/bevy_image/ is a modified copy of bevy_image 0.20.1 by the Bevy
+contributors (https://github.com/bevyengine/bevy), licensed under the MIT
+License or the Apache License 2.0, whose texts are in that folder. The one
+modified file is src/image.rs, which carries a change of the Baylee project
+(vendor/README.md).
+
 vendor/wgpu-hal/ is a modified copy of wgpu-hal 30.0.2 by the gfx-rs
 developers (https://github.com/gfx-rs/wgpu), licensed under the MIT License
 or the Apache License 2.0, whose texts are in that folder. The one modified

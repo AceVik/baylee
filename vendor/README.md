@@ -9,6 +9,22 @@ winit's `joystick.rs`, which is ours and which a test of `baylee-dev` takes in.
 `cargo deny` reports advisories for crates from a registry only. While a crate
 is kept here, watch <https://rustsec.org> for it by hand.
 
+## `bevy_image` 0.20.1
+
+| | |
+| --- | --- |
+| Source | <https://crates.io/crates/bevy_image/0.20.1>, MIT or Apache-2.0 (both texts are in the folder) |
+| Change | our own, `bevy_image-zeroed-fill.patch` |
+| Files changed | `src/image.rs`; left out: `Cargo.lock` |
+| Kept since | 1 January 2027 |
+| Goes with | a release whose `Image::new_fill` asks for zeroed memory |
+
+Bevy makes a picture of 512 pixels square for every font and size it shows, and
+`Image::new_fill` wrote its megabyte of zeros byte by byte, over a millisecond
+each on an M1 Max and on the main thread: 42 ms of the frame the deck editor
+first came up in, for 38 pictures. With the change a picture of zeros is memory
+the system hands out zeroed.
+
 ## `wgpu-hal` 30.0.2
 
 | | |

@@ -63,7 +63,10 @@ const STAMPS: &str = "ci-ws";
 /// renderer again.
 pub fn is_ours(package: &str) -> bool {
     package.starts_with("baylee-")
-        || matches!(package, "xtask" | "opus-decoder" | "wgpu-hal" | "winit")
+        || matches!(
+            package,
+            "xtask" | "bevy_image" | "opus-decoder" | "wgpu-hal" | "winit"
+        )
 }
 
 /// What `prepare` dates: the tracked files and directories the two trees

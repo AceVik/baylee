@@ -20,7 +20,14 @@ struct Copy {
     published: &'static str,
 }
 
-const COPIES: [Copy; 3] = [
+const COPIES: [Copy; 4] = [
+    Copy {
+        name: "bevy_image",
+        version: "0.20.1",
+        change: "bevy_image-zeroed-fill.patch",
+        strip: "-p1",
+        published: "a0b12c27ecc9445cc5e1a09f6e77c8edab120567dda2e56e1da8997cb8bb8fed",
+    },
     Copy {
         name: "opus-decoder",
         version: "0.1.1",
