@@ -90,13 +90,9 @@ impl Deploy {
             ));
             return Fetched::NotYet;
         }
-        let Some(glibc) = crate::sh::out_quiet(Command::new("getconf").arg("GNU_LIBC_VERSION"))
-            .map(|text| text.trim().to_owned())
-            .filter(|text| package::glibc(text).is_some())
-        else {
-            return Fetched::Refused(Refused::Io(
-                "this machine's glibc cannot be told (getconf GNU_LIBC_VERSION)".into(),
-            ));
+        let glibc = match this_glibc() {
+            Ok(glibc) => glibc,
+            Err(refused) => return Fetched::Refused(refused),
         };
         let programs = self.p.package.join("programs");
         match package::verify(
@@ -110,6 +106,8 @@ impl Deploy {
                 tag,
                 commit,
                 glibc: Some(&glibc),
+                // Whatever key signed it: a release is never a quick build.
+                quick: false,
             },
             &programs,
         ) {
@@ -239,7 +237,7 @@ impl Deploy {
     /// root's alone and not a link, in a directory that is root's alone. A
     /// missing file refuses: a server set to take packages takes none
     /// unsigned.
-    fn pinned_keys(&self) -> Result<Vec<ed25519_dalek::VerifyingKey>, Refused> {
+    pub(super) fn pinned_keys(&self) -> Result<Vec<ed25519_dalek::VerifyingKey>, Refused> {
         let file = &self.p.release_keys;
         let Ok(meta) = fs::symlink_metadata(file) else {
             return Err(Refused::KeyFile(format!(
@@ -293,6 +291,14 @@ impl Deploy {
             );
         }
     }
+}
+
+/// This machine's glibc (`glibc 2.43`), which a package's programs must not
+/// be too new for. One that cannot be told refuses every package.
+pub(super) fn this_glibc() -> Result<String, Refused> {
+    crate::sh::glibc().ok_or_else(|| {
+        Refused::Io("this machine's glibc cannot be told (getconf GNU_LIBC_VERSION)".into())
+    })
 }
 
 /// Downloads one asset of `tag`'s release into `dir`: written beside as

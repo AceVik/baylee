@@ -73,6 +73,7 @@ impl Fixture {
                 programs: &programs,
                 version,
                 commit,
+                glibc: GLIBC,
                 run: "4242",
                 rustc: "rustc 1.99.0 (test)\nhost: x86_64-unknown-linux-gnu\n",
                 profiles: &profiles,
@@ -129,6 +130,7 @@ impl Fixture {
                 tag,
                 commit,
                 glibc: Some("glibc 2.43"),
+                quick: false,
             },
             &dest,
         );
@@ -222,6 +224,7 @@ fn a_signed_package_verifies_and_unpacks_every_program() {
             tag: TAG,
             commit: COMMIT,
             glibc: Some("2.35"),
+            quick: false,
         },
         &dest,
     )
@@ -735,6 +738,7 @@ fn a_manifest_with_an_archive_too_short_for_it_is_refused() {
                 tag: TAG,
                 commit: COMMIT,
                 glibc: None,
+                quick: false,
             },
             &dest,
         ),
@@ -851,6 +855,7 @@ fn the_trees_unpack_under_their_names_as_plain_files() {
             tag: TAG,
             commit: COMMIT,
             glibc: None,
+            quick: false,
         },
         &dest,
     )
@@ -950,6 +955,7 @@ fn packing_refuses_a_tree_with_a_link() {
             programs: &programs,
             version: VERSION,
             commit: COMMIT,
+            glibc: GLIBC,
             run: "",
             rustc: "",
             profiles: &[],
@@ -1053,4 +1059,77 @@ fn a_gateway_takes_the_signed_commit_and_only_the_programs_it_needs() {
         Err(Refused::ProgramDigest("baylee-realm".into()))
     );
     assert!(!dest.exists());
+}
+
+/// A quick build says so in the fields every manifest has, so the format is
+/// the same and a program from before quick builds refuses it at its tag.
+#[test]
+fn a_quick_build_is_no_release_s_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let programs = dir.path().join("programs");
+    fs::create_dir(&programs).unwrap();
+    for name in PROGRAMS {
+        fs::write(programs.join(name), name).unwrap();
+    }
+    let version = quick_version("1.2.3", COMMIT);
+    assert_eq!(version, format!("1.2.3+quick.{}", &COMMIT[..12]));
+    assert!(is_quick(&version) && valid_version(&version));
+    assert!(!is_quick("1.2.3") && !is_quick("1.2.3-quick.1"));
+    let out = dir.path().join("out");
+    let manifest = pack(
+        &Built {
+            programs: &programs,
+            version: &version,
+            commit: COMMIT,
+            glibc: "2.43",
+            run: "",
+            rustc: "rustc",
+            profiles: &[],
+            trees: &[],
+        },
+        &out,
+    )
+    .unwrap();
+    let signature = sign(&key(1), &manifest);
+    let keys = [key(1).verifying_key()];
+    let tag = format!("v{version}");
+    let archive = out.join(Names::of(&version).archive);
+    let check = |tag: &str, glibc, quick| {
+        let dest = dir.path().join("dest");
+        let verdict = verify(
+            &Package {
+                manifest: &manifest,
+                signature: Some(signature.as_bytes()),
+                archive: Some(&archive),
+            },
+            &keys,
+            &Expect {
+                tag,
+                commit: COMMIT,
+                glibc: Some(glibc),
+                quick,
+            },
+            &dest,
+        );
+        let _ = fs::remove_dir_all(&dest);
+        verdict.map(|manifest| manifest.version)
+    };
+    assert_eq!(check(&tag, "2.43", true), Ok(version.clone()));
+    assert_eq!(
+        check(&tag, "2.43", false),
+        Err(Refused::Quick(version.clone()))
+    );
+    assert!(matches!(
+        check("v1.2.3", "2.43", true),
+        Err(Refused::Field { field: "tag", .. })
+    ));
+    // It names the glibc it was built against, newer than a release's.
+    assert!(matches!(
+        check(&tag, "2.39", true),
+        Err(Refused::GlibcTooNew { .. })
+    ));
+    assert_eq!(
+        signed_manifest(&manifest, signature.as_bytes(), &keys, &tag, None, &[]),
+        Err(Refused::Quick(version))
+    );
 }

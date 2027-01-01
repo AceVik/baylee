@@ -123,7 +123,8 @@ pub struct Manifest {
     pub commit: String,
     /// [`TARGET`].
     pub target: String,
-    /// The newest glibc the programs need, at most ([`GLIBC`]).
+    /// The newest glibc the programs need, at most: [`GLIBC`] for a release,
+    /// the building machine's own for a quick build.
     pub glibc: String,
     /// The workflow run that built it (`GITHUB_RUN_ID`), or empty.
     pub run: String,
@@ -189,6 +190,26 @@ pub fn release_tag(tag: &str) -> String {
     format!("server/{tag}")
 }
 
+/// What a quick build's version says after the workspace's own, as `SemVer`
+/// build metadata.
+const QUICK: &str = "+quick.";
+
+/// The version a quick build of `commit` is packed under (docs/staging.md):
+/// the workspace's own and `+quick.` with the commit's first twelve digits.
+/// So the manifest says it in the fields it always had: no release tag reads
+/// like this, and a deploy of a release refuses it at `tag`, one from before
+/// quick builds too.
+#[must_use]
+pub fn quick_version(version: &str, commit: &str) -> String {
+    format!("{version}{QUICK}{}", commit.get(..12).unwrap_or(commit))
+}
+
+/// Whether a version is a quick build's ([`quick_version`]).
+#[must_use]
+pub fn is_quick(version: &str) -> bool {
+    version.contains(QUICK)
+}
+
 /// The three file names of a version's package.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Names {
@@ -240,6 +261,8 @@ pub enum Refused {
         /// What the deploy expects.
         expected: String,
     },
+    /// A quick build where only a release's package is taken.
+    Quick(String),
     /// The programs need a newer glibc than this machine has.
     GlibcTooNew {
         /// The manifest's floor.
@@ -291,6 +314,10 @@ impl fmt::Display for Refused {
                 found,
                 expected,
             } => write!(f, "the manifest's {field} is {found:?}, not {expected:?}"),
+            Self::Quick(version) => write!(
+                f,
+                "{version} is a quick build, which only a staging machine takes"
+            ),
             Self::GlibcTooNew { needs, has } => {
                 write!(f, "the programs need glibc {needs}; this machine has {has}")
             }
@@ -323,6 +350,10 @@ pub struct Expect<'a> {
     /// The glibc this machine has (`getconf GNU_LIBC_VERSION`), or `None`
     /// where nothing runs the programs (the pipeline's own checks).
     pub glibc: Option<&'a str>,
+    /// Whether a quick build may pass ([`is_quick`]). Only a folder an
+    /// operator names (`baylee-deploy stage <rev> --from <dir>`) may hold
+    /// one; a release never does, whoever signed it.
+    pub quick: bool,
 }
 
 /// A package as downloaded: the manifest's bytes and, where they came, the
@@ -560,6 +591,7 @@ pub fn signed_manifest(
         tag,
         commit: &commit,
         glibc,
+        quick: false,
     };
     check_fields(&manifest, &expect, needs)?;
     Ok(manifest)
@@ -602,6 +634,9 @@ fn check_fields(manifest: &Manifest, expect: &Expect<'_>, needs: &[&str]) -> Res
     field("kind", &manifest.kind, KIND)?;
     field("schema", &manifest.schema.to_string(), &SCHEMA.to_string())?;
     field("repository", &manifest.repository, REPOSITORY)?;
+    if !expect.quick && (is_quick(&manifest.version) || is_quick(&manifest.tag)) {
+        return Err(Refused::Quick(manifest.version.clone()));
+    }
     field("tag", &manifest.tag, expect.tag)?;
     field(
         "version",
@@ -812,6 +847,12 @@ pub fn hex(bytes: &[u8]) -> String {
         let _ = write!(out, "{b:02x}");
         out
     })
+}
+
+/// The SHA-256 of `bytes`, lowercase hex.
+#[must_use]
+pub fn digest(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
 }
 
 /// A file's SHA-256 and size, read once.
@@ -1025,6 +1066,9 @@ pub struct Built<'a> {
     pub version: &'a str,
     /// The commit built, 40 lowercase hex digits.
     pub commit: &'a str,
+    /// The newest glibc the programs may need: [`GLIBC`] where the release
+    /// builds them, the machine's own where a quick build is made.
+    pub glibc: &'a str,
     /// The workflow run (`GITHUB_RUN_ID`), or empty.
     pub run: &'a str,
     /// `rustc -vV`.
@@ -1121,6 +1165,9 @@ pub fn pack(built: &Built<'_>, out: &Path) -> io::Result<Vec<u8>> {
     if !is_hex(built.commit, 40) {
         return Err(invalid("not a full lowercase commit"));
     }
+    if glibc(built.glibc).is_none() {
+        return Err(invalid("not a glibc version"));
+    }
     if built
         .trees
         .iter()
@@ -1138,7 +1185,14 @@ pub fn pack(built: &Built<'_>, out: &Path) -> io::Result<Vec<u8>> {
             .write(true)
             .create_new(true)
             .open(&archive)?;
-        let gz = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+        // A quick build goes to one machine once: packing it well would take
+        // longer than sending it.
+        let level = if is_quick(built.version) {
+            flate2::Compression::fast()
+        } else {
+            flate2::Compression::default()
+        };
+        let gz = flate2::write::GzEncoder::new(file, level);
         let mut tar = tar::Builder::new(gz);
         for name in PROGRAMS {
             programs.push(append(&mut tar, name, &built.programs.join(name), 0o755)?);
@@ -1177,7 +1231,7 @@ pub fn pack(built: &Built<'_>, out: &Path) -> io::Result<Vec<u8>> {
         version: built.version.into(),
         commit: built.commit.into(),
         target: TARGET.into(),
-        glibc: GLIBC.into(),
+        glibc: built.glibc.into(),
         run: built.run.into(),
         rustc: built.rustc.into(),
         archive: FileId {

@@ -12,6 +12,7 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
+pub mod packages;
 #[path = "../support/profile_stubs.rs"]
 mod profile_stubs;
 

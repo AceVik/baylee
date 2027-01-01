@@ -2,7 +2,7 @@
 //! from the tree it deploys, so a release also updates how the next one goes:
 //!
 //! ```text
-//! baylee-deploy stage <rev> [--force] [--from-source]
+//! baylee-deploy stage <rev> [--force] [--from-source | --from <dir>]
 //!                                       build or fetch <rev>, hold admission, drain
 //! baylee-deploy finish [--force]        swap the gateway once no game is open
 //! baylee-deploy watch                   stage the newest release tag, finish
@@ -16,7 +16,9 @@
 //! once, where a deploy starts, and carried in the stage and the
 //! transaction: a package that does not verify is refused and never
 //! replaced by a build, unless an operator asks for one (`--from-source`, or
-//! `stage` of a commit rather than a tag).
+//! `stage` of a commit rather than a tag). `--from <dir>` takes the signed
+//! package out of a folder here, for a commit as well as a tag, held to the
+//! same keys and checks (`folder.rs`, `docs/staging.md`).
 //!
 //! A deploy never ends a game unless told to. It goes in two halves:
 //!
@@ -78,6 +80,7 @@ use std::{
 
 pub(crate) mod build;
 mod engine;
+mod folder;
 mod keep;
 mod maintenance;
 mod page;
@@ -123,16 +126,45 @@ struct Target {
     rev: String,
     /// The release tag it is, where it is one.
     tag: Option<String>,
-    /// From the tag's signed server package rather than built here.
-    package: bool,
+    origin: Origin,
+}
+
+/// Where a target's programs come from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Origin {
+    /// Built here.
+    Source,
+    /// The tag's signed server package, from its GitHub release.
+    Release,
+    /// The signed server package in this folder (`--from <dir>`).
+    Folder(PathBuf),
+    /// Such a package once it was taken: the copy in the state directory
+    /// whose manifest has this SHA-256 (`folder.rs`).
+    Kept(String),
 }
 
 impl Target {
-    /// The transaction's and the stage's word for [`Self::package`].
+    /// The transaction's and the stage's word for [`Self::origin`].
     fn word(&self) -> &'static str {
-        if self.package { "release" } else { "source" }
+        match self.origin {
+            Origin::Source => "source",
+            Origin::Release => "release",
+            Origin::Folder(_) | Origin::Kept(_) => "folder",
+        }
+    }
+
+    /// The manifest a transaction remembers the kept package by.
+    fn manifest(&self) -> String {
+        match &self.origin {
+            Origin::Kept(manifest) => manifest.clone(),
+            _ => String::new(),
+        }
     }
 }
+
+/// What `stage` ends with when `--from` finds another deploy running: try
+/// again (`EX_TEMPFAIL`), for `cargo dev staging push`.
+const BUSY: i32 = 75;
 
 /// Where everything is. `BAYLEE_DEPLOY_ROOT` and `BAYLEE_DEPLOY_ETC` move the
 /// tree for the deploy's own tests; a server leaves them unset.
@@ -310,9 +342,11 @@ struct Txn {
     phase: String,
     failed: String,
     tag: String,
-    /// `release` or `source` ([`Target::word`]); empty in a transaction
-    /// an older deployer wrote, which always built.
+    /// `release`, `folder` or `source` ([`Target::word`]); empty in a
+    /// transaction an older deployer wrote, which always built.
     from: String,
+    /// For `folder`, the SHA-256 of the kept package's manifest.
+    manifest: String,
 }
 
 struct Deploy {
@@ -340,10 +374,12 @@ pub fn main(args: &[String]) -> i32 {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match words.as_slice() {
         ["stage", rev, flags @ ..] if stage_flags(flags).is_some() => {
-            let (force, from_source) = stage_flags(flags).unwrap_or_default();
+            let flags = stage_flags(flags).unwrap_or_default();
+            let busy = if flags.from.is_some() { BUSY } else { 0 };
             deploy
                 .lock()
-                .and_then(|_held| deploy.stage_by_hand(rev, force, from_source))
+                .map_err(|Stop(code)| Stop(if code == 0 { busy } else { code }))
+                .and_then(|_held| deploy.stage_by_hand(rev, flags))
         }
         ["finish"] => deploy
             .lock()
@@ -365,7 +401,7 @@ pub fn main(args: &[String]) -> i32 {
         }
         _ => {
             eprintln!(
-                "usage: baylee-deploy stage <rev> [--force] [--from-source] | finish [--force] | watch | page-gateways <file> | status"
+                "usage: baylee-deploy stage <rev> [--force] [--from-source | --from <dir>] | finish [--force] | watch | page-gateways <file> | status"
             );
             Err(Stop(2))
         }
@@ -376,23 +412,34 @@ pub fn main(args: &[String]) -> i32 {
     }
 }
 
-/// `stage`'s flags, each at most once and in any order: whether to end open
-/// games (`--force`) and to build here whatever the setting says
-/// (`--from-source`).
-fn stage_flags(flags: &[&str]) -> Option<(bool, bool)> {
-    let (mut force, mut from_source) = (false, false);
-    for flag in flags {
-        let seen = match *flag {
-            "--force" => &mut force,
-            "--from-source" => &mut from_source,
+/// `stage`'s flags.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct StageFlags {
+    /// `--force`: end open games.
+    force: bool,
+    /// `--from-source`: build here, whatever the setting says.
+    from_source: bool,
+    /// `--from <dir>`: the signed package in that folder.
+    from: Option<PathBuf>,
+}
+
+/// `stage`'s flags, each at most once and in any order; where the programs
+/// come from is said once.
+fn stage_flags(words: &[&str]) -> Option<StageFlags> {
+    let mut flags = StageFlags::default();
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        match *word {
+            "--force" if !flags.force => flags.force = true,
+            "--from-source" if !flags.from_source => flags.from_source = true,
+            "--from" if flags.from.is_none() => {
+                let dir = words.next().filter(|dir| !dir.is_empty())?;
+                flags.from = Some(PathBuf::from(dir));
+            }
             _ => return None,
-        };
-        if *seen {
-            return None;
         }
-        *seen = true;
     }
-    Some((force, from_source))
+    (!flags.from_source || flags.from.is_none()).then_some(flags)
 }
 
 /// Who asked for a finish: by hand it runs a stopped transaction's prepare
@@ -530,17 +577,34 @@ impl Deploy {
     }
 
     /// `baylee-deploy stage <rev>`: where its programs come from is decided
-    /// here. A tag on a server set to `release` is fetched as its package;
-    /// a commit, or `--from-source`, is built here, as asked.
-    fn stage_by_hand(&mut self, rev: &str, force: bool, from_source: bool) -> Run {
+    /// here. `--from <dir>` takes the package in that folder. A tag on a
+    /// server set to `release` is fetched as its package; a commit, or
+    /// `--from-source`, is built here, as asked.
+    fn stage_by_hand(&mut self, rev: &str, flags: StageFlags) -> Run {
         self.programs_known()?;
+        // Before the working directory changes: the folder is named from here.
+        let folder = flags
+            .from
+            .map(|dir| {
+                fs::canonicalize(&dir).map_err(|error| {
+                    say(&format!("{}: {error}; nothing is staged", dir.display()));
+                    Stop(1)
+                })
+            })
+            .transpose()?;
         self.have(rev)?;
         let tag = self.is_tag(rev).then(|| rev.to_owned());
-        let package = self.p.from == Programs::Release && tag.is_some() && !from_source;
-        if self.p.from == Programs::Release && !package {
+        let origin = if let Some(dir) = folder {
+            Origin::Folder(dir)
+        } else if self.p.from == Programs::Release && tag.is_some() && !flags.from_source {
+            Origin::Release
+        } else {
+            Origin::Source
+        };
+        if self.p.from == Programs::Release && origin == Origin::Source {
             say(&format!(
                 "{rev} is built here from source, as asked ({})",
-                if from_source {
+                if flags.from_source {
                     "--from-source"
                 } else {
                     "a commit, not a release tag"
@@ -551,9 +615,9 @@ impl Deploy {
             &Target {
                 rev: rev.to_owned(),
                 tag,
-                package,
+                origin,
             },
-            force,
+            flags.force,
         )
     }
 
@@ -574,9 +638,13 @@ impl Deploy {
         let target = Target {
             rev: txn.target.clone(),
             tag: Some(txn.tag.clone()).filter(|t| !t.is_empty()),
-            package: txn.from == "release",
+            origin: match txn.from.as_str() {
+                "release" => Origin::Release,
+                "folder" => Origin::Kept(txn.manifest.clone()),
+                _ => Origin::Source,
+            },
         };
-        if target.package && target.tag.is_none() {
+        if target.origin == Origin::Release && target.tag.is_none() {
             say(&format!(
                 "the deploy of {} was to take a release package, but its tag is not recorded; 'baylee-deploy stage <tag>' starts it again",
                 short(&txn.target)
@@ -614,44 +682,26 @@ impl Deploy {
                 ));
                 return Err(Stop(1));
             }
+            if let Origin::Folder(dir) = &target.origin {
+                say(&format!(
+                    "the deploy of {} goes on with what it staged, not with {}",
+                    short(&txn.target),
+                    dir.display()
+                ));
+            }
             return self.finish(force, From::Hand);
         }
         // A package is fetched and verified before the checkout moves: one
         // that is not published yet or is refused changes nothing here.
-        if target.package {
-            let Some(tag) = target.tag.as_deref() else {
-                say("a release package needs its tag; nothing is staged");
-                return Err(Stop(1));
-            };
-            let commit = out(&mut self.in_src(&["git", "rev-parse", &format!("{tag}^{{commit}}")]))
-                .unwrap_or_default()
-                .trim()
-                .to_owned();
-            // A tag git cannot resolve here is no verdict on its package.
-            if commit.len() != 40 {
-                say(&format!(
-                    "{tag} names no commit in {}; nothing is staged",
-                    self.p.src.display()
-                ));
-                return Err(Stop(1));
-            }
-            match self.fetch_package(tag, &commit) {
-                release::Fetched::NotYet => {
-                    self.package_pending = true;
-                    return Ok(());
-                }
-                release::Fetched::Refused(why) => {
-                    self.refuse_package(target, &commit, &why);
-                    return Err(Stop(1));
-                }
-                release::Fetched::Ready(programs) => {
-                    self.release_dir = programs;
-                    self.from_package = true;
-                    let _ = fs::remove_file(self.p.state.join("refused"));
-                    self.seen_release(tag)?;
-                }
-            }
-        }
+        let verified = self.package_commit(target)?;
+        let taken = match &verified {
+            None => target.clone(),
+            Some(commit) => match self.take_package(target, commit)? {
+                Some(taken) => taken,
+                None => return Ok(()),
+            },
+        };
+        let target = &taken;
         must(&mut self.in_src(&["git", "checkout", "-q", "-f", "--detach", rev]))?;
         must(&mut self.in_src(&[
             "git",
@@ -667,7 +717,14 @@ impl Deploy {
             .unwrap_or_default()
             .trim()
             .to_owned();
-        if !target.package {
+        if verified.as_ref().is_some_and(|commit| *commit != rev) {
+            say(&format!(
+                "the checkout is at {}, not at the commit whose package was verified; nothing is staged",
+                short(&rev)
+            ));
+            return Err(Stop(1));
+        }
+        if target.origin == Origin::Source {
             // The Tower authority where this server runs one (`tower.rs`),
             // and Adventure's programs where it runs that (`world.rs`).
             let build = self.builder();
@@ -701,6 +758,76 @@ impl Deploy {
         }
         self.feedback(&rev)?;
         self.finish(force, From::Hand)
+    }
+
+    /// The full commit a package has to be of, from git; `None` for a build.
+    fn package_commit(&self, target: &Target) -> Run<Option<String>> {
+        if target.origin == Origin::Source {
+            return Ok(None);
+        }
+        let named = target.tag.as_deref().unwrap_or(&target.rev);
+        let commit = out(&mut self.in_src(&["git", "rev-parse", &format!("{named}^{{commit}}")]))
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
+        // A tag git cannot resolve here is no verdict on its package.
+        if commit.len() != 40 {
+            say(&format!(
+                "{named} names no commit in {}; nothing is staged",
+                self.p.src.display()
+            ));
+            return Err(Stop(1));
+        }
+        Ok(Some(commit))
+    }
+
+    /// Gets the target's package, verified for `commit`, and makes its
+    /// programs this run's. Answers the target as the transaction carries it
+    /// (a folder's package is from here on the copy made of it), or `None`
+    /// while a release's package is not published yet.
+    fn take_package(&mut self, target: &Target, commit: &str) -> Run<Option<Target>> {
+        let folder = match &target.origin {
+            Origin::Source => return Ok(Some(target.clone())),
+            Origin::Release => {
+                let Some(tag) = target.tag.as_deref() else {
+                    say("a release package needs its tag; nothing is staged");
+                    return Err(Stop(1));
+                };
+                match self.fetch_package(tag, commit) {
+                    release::Fetched::NotYet => {
+                        self.package_pending = true;
+                        return Ok(None);
+                    }
+                    release::Fetched::Refused(why) => {
+                        self.refuse_package(target, commit, &why);
+                        return Err(Stop(1));
+                    }
+                    release::Fetched::Ready(programs) => {
+                        self.package_is(programs);
+                        self.seen_release(tag)?;
+                        return Ok(Some(target.clone()));
+                    }
+                }
+            }
+            Origin::Folder(dir) => self.take_folder(dir, target, commit),
+            Origin::Kept(manifest) => self.kept_package(manifest, target, commit),
+        };
+        let folder = folder.map_err(|why| {
+            self.refuse_folder(target, commit, &why);
+            Stop(1)
+        })?;
+        self.package_is(folder.programs);
+        Ok(Some(Target {
+            origin: Origin::Kept(folder.manifest),
+            ..target.clone()
+        }))
+    }
+
+    /// This run's programs are a verified package's.
+    fn package_is(&mut self, programs: PathBuf) {
+        self.release_dir = programs;
+        self.from_package = true;
+        let _ = fs::remove_file(self.p.state.join("refused"));
     }
 
     /// The staged files `finish` installs: the gateway and catalog, the
@@ -811,6 +938,7 @@ impl Deploy {
                     "failed" => value.clone_into(&mut txn.failed),
                     "tag" => value.clone_into(&mut txn.tag),
                     "from" => value.clone_into(&mut txn.from),
+                    "manifest" => value.clone_into(&mut txn.manifest),
                     _ => {}
                 }
             }
@@ -822,8 +950,8 @@ impl Deploy {
     fn txn_save(&self, txn: &Txn) -> Run {
         let next = self.p.txn.with_extension("new");
         let text = format!(
-            "target={}\nphase={}\nfailed={}\ntag={}\nfrom={}\n",
-            txn.target, txn.phase, txn.failed, txn.tag, txn.from
+            "target={}\nphase={}\nfailed={}\ntag={}\nfrom={}\nmanifest={}\n",
+            txn.target, txn.phase, txn.failed, txn.tag, txn.from, txn.manifest
         );
         fs::write(&next, text)
             .and_then(|()| fs::rename(&next, &self.p.txn))
@@ -932,6 +1060,7 @@ impl Deploy {
             failed: String::new(),
             tag: target.tag.clone().unwrap_or(txn.tag),
             from: target.word().into(),
+            manifest: target.manifest(),
         };
         self.txn_save(&txn)?;
         let hold = self.hold_path();
@@ -1849,7 +1978,11 @@ impl Deploy {
         Target {
             rev,
             tag: Some(tag),
-            package: self.p.from == Programs::Release,
+            origin: if self.p.from == Programs::Release {
+                Origin::Release
+            } else {
+                Origin::Source
+            },
         }
     }
 
@@ -1898,6 +2031,7 @@ impl Deploy {
                 failed: String::new(),
                 tag: target.tag.clone().unwrap_or_default(),
                 from: target.word().into(),
+                manifest: target.manifest(),
             })?;
             return self.stage(&target, false);
         }
@@ -1908,8 +2042,13 @@ impl Deploy {
                 } else {
                     &txn.tag
                 };
+                let from = if txn.from == "folder" {
+                    " --from <dir>"
+                } else {
+                    ""
+                };
                 say(&format!(
-                    "the deploy of {} stopped at {} before it changed anything; 'baylee-deploy stage {name}' tries again",
+                    "the deploy of {} stopped at {} before it changed anything; 'baylee-deploy stage {name}{from}' tries again",
                     short(&txn.target),
                     txn.failed
                 ));
@@ -1929,6 +2068,14 @@ impl Deploy {
         };
         println!("deployed: {}", or_dash(self.p.state.join("deployed")));
         println!("staged:   {}", or_dash(self.p.staged("rev")));
+        // What `/info` says, which is not what is recorded here while a
+        // switch is under way or the gateway does not start.
+        println!(
+            "running:  {}",
+            gateway::fetch("info", 5)
+                .and_then(|body| gateway::info(&body))
+                .map_or_else(|| "-".into(), |(commit, built)| format!("{commit} {built}"))
+        );
         println!("release:  {}", or_dash(self.p.state.join("last-release")));
         match &self.p.from {
             Programs::Source => println!("from:     source, built here"),

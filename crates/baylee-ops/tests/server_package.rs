@@ -29,6 +29,7 @@ fn packed(dir: &Path) -> std::path::PathBuf {
             programs: &programs,
             version: "0.4.2-beta.o1",
             commit: COMMIT,
+            glibc: package::GLIBC,
             run: "",
             rustc: "rustc\n",
             profiles: &[("standard", "baylee-engine-server", &profile)],

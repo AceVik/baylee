@@ -83,6 +83,13 @@ pub fn out_quiet(command: &mut Command) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// This machine's glibc, as `getconf` says it (`glibc 2.43`).
+pub fn glibc() -> Option<String> {
+    out_quiet(Command::new("getconf").arg("GNU_LIBC_VERSION"))
+        .map(|text| text.trim().to_owned())
+        .filter(|text| crate::package::glibc(text).is_some())
+}
+
 /// Feeds `input` on stdin; true when it exited 0. For secrets: what goes
 /// through stdin shows on no command line.
 pub fn feed(command: &mut Command, input: &[u8]) -> bool {

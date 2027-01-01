@@ -263,6 +263,7 @@ impl Release {
                 programs: &built,
                 version,
                 commit,
+                glibc: baylee_package::GLIBC,
                 run: "",
                 rustc: "rustc 1.0.0",
                 profiles: &[],

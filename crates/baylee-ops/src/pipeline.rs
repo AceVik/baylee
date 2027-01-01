@@ -360,6 +360,7 @@ fn pack(parts: &Path, out: &Path, version: &str, commit: &str) -> Run {
             programs: &merged,
             version,
             commit,
+            glibc: package::GLIBC,
             run: &run,
             rustc: compiler.as_deref().unwrap_or_default(),
             profiles: &variants,
@@ -455,6 +456,7 @@ fn selftest(dir: &Path, tag: &str, commit: &str) -> Run {
                 tag,
                 commit,
                 glibc: None,
+                quick: false,
             },
             scratch,
         )
@@ -538,6 +540,7 @@ fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
                 tag,
                 commit,
                 glibc: None,
+                quick: false,
             },
             scratch,
         )
@@ -577,6 +580,7 @@ fn verify_by_hand(dir: &Path, tag: &str, commit: &str, keys: &Path) -> Run {
                 tag,
                 commit,
                 glibc: None,
+                quick: false,
             },
             scratch,
         )
