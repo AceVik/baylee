@@ -532,6 +532,9 @@ impl State {
             }
             | ExternalEvent::Terminal {
                 seat, generation, ..
+            }
+            | ExternalEvent::Log {
+                seat, generation, ..
             } => (seat.get(), *generation),
         };
         let Some(binding) = self
@@ -549,6 +552,7 @@ impl State {
         match event {
             ExternalEvent::Static { statics, .. } => binding.statics = Some(statics),
             ExternalEvent::State { view, decision, .. } => binding.observe(view, decision),
+            ExternalEvent::Log { tail, .. } => binding.untold.push(tail),
             ExternalEvent::Receipt {
                 request, status, ..
             } => {

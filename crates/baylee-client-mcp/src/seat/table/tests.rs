@@ -8,6 +8,31 @@ use tokio::time::{sleep, timeout};
 mod agent_deck;
 mod casting;
 
+/// The log of a seat in which the third player has revealed `name`.
+fn revealed(name: &str) -> baylee_view::LogTail {
+    let event = baylee_view::LogEvent::Revealed {
+        player: PlayerId::new(2),
+        cards: vec![baylee_view::LogObject::Known {
+            id: baylee_core::ids::ObjectId::new(900, 0),
+            card: None,
+            token: None,
+            name: name.into(),
+        }],
+        reveal_context: baylee_view::LogReveal::default(),
+    };
+    baylee_view::LogTail {
+        from: 0,
+        entries: vec![baylee_view::LogEntry {
+            turn: 1,
+            phase: None,
+            step: None,
+            repeat: 1,
+            at: 0,
+            event,
+        }],
+    }
+}
+
 #[test]
 fn agent_pool_accepts_implemented_and_generated_together() {
     use baylee_cards::dsl::Coverage;
@@ -417,6 +442,11 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
                 generation: id.generation,
                 statics: Box::new(statics),
             },
+            ExternalEvent::Log {
+                seat,
+                generation: id.generation,
+                tail: revealed("Grizzly Bears"),
+            },
             ExternalEvent::State {
                 seat,
                 generation: id.generation,
@@ -426,6 +456,8 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
         ]);
         let answer = next.await;
         assert_eq!(answer["decision_id"], 20);
+        // A card another seat reveals and takes into its hand is in no view.
+        assert!(answer["text"].as_str().unwrap().contains("Grizzly Bears"));
         assert!(answer["text"].as_str().unwrap().contains("Keep"));
 
         let submit = call(

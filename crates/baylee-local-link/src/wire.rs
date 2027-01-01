@@ -5,7 +5,7 @@ use baylee_protocol::execution::{Identity, Variant};
 use serde::{Deserialize, Serialize};
 
 /// Version of the private desktop pipe format.
-pub const SCHEMA: u32 = 4;
+pub const SCHEMA: u32 = 5;
 /// A kept tape can be 256 MiB. Ordinary messages have a smaller independent cap.
 pub const INITIAL_LIMIT: usize = baylee_core::wire::MAX_LOCAL_RECORD_BYTES + 1024 * 1024;
 /// Maximum bytes exchanged before the owner trusts its worker.

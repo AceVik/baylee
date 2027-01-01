@@ -81,6 +81,9 @@ pub(super) struct Binding {
     pub(super) format: FormatId,
     pub(super) deck: DeckList,
     navigator: Option<Narrator>,
+    /// What the table told this seat since it last read. The narrator
+    /// counts the lines: it skips one it has heard and marks a gap.
+    pub(super) untold: Vec<baylee_view::LogTail>,
     delivered: Option<u64>,
     pub(super) offer: Option<Offer>,
     pub(super) terminal: Option<Value>,
@@ -117,6 +120,7 @@ impl Binding {
             format: FormatId::Freeform,
             deck: DeckList::default(),
             navigator: None,
+            untold: Vec::new(),
             delivered: None,
             offer: None,
             terminal: None,
@@ -438,6 +442,9 @@ impl Binding {
         let narrator = self
             .navigator
             .get_or_insert_with(|| narrator(&offer.request));
+        for tail in self.untold.drain(..) {
+            narrator.hear(&tail);
+        }
         let basis = read.last_decision_id;
         let repeat = offer.wake.is_some() && (basis == offer.base || basis == self.delivered);
         let full = read.full || basis.is_none() || (basis != self.delivered && !repeat);

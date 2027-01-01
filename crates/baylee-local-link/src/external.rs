@@ -117,4 +117,15 @@ pub enum ExternalEvent {
         /// Engine result shared with this seat.
         result: GameResult,
     },
+    /// What the table told this seat since the last of these, sent before
+    /// the state it led to. A search that reveals a card is told here alone:
+    /// no view names a card that went to a hand.
+    Log {
+        /// Receiving seat.
+        seat: PlayerId,
+        /// Current generation.
+        generation: u64,
+        /// This seat's own lines, in the order they were written.
+        tail: baylee_view::LogTail,
+    },
 }

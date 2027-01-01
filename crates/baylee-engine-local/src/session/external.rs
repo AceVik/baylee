@@ -5,7 +5,10 @@ use baylee_engine::{
     choice::{Pending, PlayerAction},
     engine::LoopDetection,
 };
-use baylee_local_link::external::{ExternalEvent, ExternalSeat, ExternalStatus};
+use baylee_local_link::{
+    envelopes::log_tail,
+    external::{ExternalEvent, ExternalSeat, ExternalStatus},
+};
 use baylee_protocol::v1::{Envelope, envelope::Msg};
 use baylee_view::{StaticReader, ViewReader};
 use sha2::{Digest as _, Sha256};
@@ -27,6 +30,8 @@ pub(super) struct Chair {
     question: Option<(u64, Box<Pending>)>,
     changed: bool,
     statics_changed: bool,
+    /// Lines of this seat's log that are not published yet.
+    told: Vec<baylee_view::LogTail>,
     lost: bool,
     receipts: VecDeque<Receipt>,
 }
@@ -40,6 +45,7 @@ impl Chair {
             question: None,
             changed: false,
             statics_changed: false,
+            told: Vec::new(),
             lost: false,
             receipts: VecDeque::new(),
         }
@@ -54,6 +60,7 @@ impl Chair {
                 _ => self.lost = true,
             },
             Some(Msg::StateDelta(delta)) if !delta.view_frame.is_empty() => {
+                self.told.extend(log_tail(&delta.log));
                 match self.view.read(&delta.view_frame) {
                     Ok(Some(view)) if view.seat == self.binding.seat && view.seq == delta.seq => {
                         self.changed = true;
@@ -110,6 +117,11 @@ impl Chair {
             });
             self.statics_changed = false;
         }
+        out.extend(self.told.drain(..).map(|tail| ExternalEvent::Log {
+            seat,
+            generation,
+            tail,
+        }));
         if !self.changed {
             return Ok(());
         }

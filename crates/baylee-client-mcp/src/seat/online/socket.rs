@@ -179,7 +179,14 @@ fn project(
                 statics,
             }]);
         }
-        Some(HostMessage::View(view, _)) if view.seat == seat => {
+        Some(HostMessage::View(view, told)) if view.seat == seat => {
+            if let Some(tail) = told {
+                table.events([ExternalEvent::Log {
+                    seat,
+                    generation,
+                    tail,
+                }]);
+            }
             counts.counts.turns = view.turn;
             if view.awaiting != Some(seat) && !view.deciding.contains(seat) {
                 table.withdraw_offer(seat.get(), None);
