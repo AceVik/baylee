@@ -8,6 +8,7 @@
 use crate::apply::{self, Claim, Install, Staged};
 use crate::plan::{NEW, Os};
 use crate::question::{Question, REFUSED};
+use crate::staging;
 use crate::translocation::{self, Status, Translocation};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -92,7 +93,7 @@ fn move_payload(install: &Install, next: &Current) -> io::Result<()> {
     let dest = generation(install, next);
     if !dest.exists() {
         let new = install.stage().join(NEW);
-        if !runtime(&new, install.os, install.os.program()).is_file() {
+        if !runtime(&new, install.os, staging::program(install)).is_file() {
             return Err(io::Error::other(
                 "staged release has no runtime; activation retained",
             ));
@@ -106,7 +107,7 @@ fn move_payload(install: &Install, next: &Current) -> io::Result<()> {
         apply::sync_dir(dest.parent().unwrap_or(&install.base));
         apply::sync_dir(&install.stage());
     }
-    if !runtime(&dest, install.os, install.os.program()).is_file() {
+    if !runtime(&dest, install.os, staging::program(install)).is_file() {
         return Err(io::Error::other(
             "activation payload is incomplete; previous client retained",
         ));
@@ -158,6 +159,16 @@ impl Activation {
         recover_locked(install)?;
         let staged: Staged =
             apply::staged(install).ok_or_else(|| io::Error::other("no update staged"))?;
+        let next_build = staging::build(&staged.version);
+        if staging::separate(install) != next_build.is_some()
+            || next_build.is_some_and(|(to, harness)| {
+                staging::build(from).is_none_or(|(n, dev)| to <= n || harness != dev)
+            })
+        {
+            return Err(io::Error::other(
+                "wrong channel or stale staging generation",
+            ));
+        }
         let next = Current {
             generation: uuid::Uuid::now_v7(),
             from: from.into(),
@@ -165,7 +176,13 @@ impl Activation {
             announced: false,
             previous: read::<Current>(&install.stage().join(CURRENT))?.map(|c| c.generation),
         };
-        if !runtime(&install.stage().join(NEW), install.os, install.os.program()).is_file() {
+        if !runtime(
+            &install.stage().join(NEW),
+            install.os,
+            staging::program(install),
+        )
+        .is_file()
+        {
             return Err(io::Error::other(
                 "release predates the stable launcher; install it manually",
             ));
@@ -206,7 +223,7 @@ pub fn selected(install: &Install) -> io::Result<PathBuf> {
         Some(current) => runtime(
             &generation(install, &current),
             install.os,
-            install.os.program(),
+            staging::program(install),
         ),
         None => runtime(&install.base, install.os, &install.program),
     })
@@ -223,14 +240,22 @@ pub fn selected(install: &Install) -> io::Result<PathBuf> {
 /// As [`selected`].
 pub fn chosen(install: &Install, original: &semver::Version) -> io::Result<PathBuf> {
     let current = read::<Current>(&install.stage().join(CURRENT))?;
-    let newer = current
-        .as_ref()
-        .is_some_and(|c| semver::Version::parse(&c.to).map_or(true, |to| to > *original));
+    let newer = current.as_ref().is_some_and(|c| {
+        if staging::separate(install) {
+            return newer_staging(&c.to, original);
+        }
+        semver::Version::parse(&c.to).map_or(true, |to| to > *original)
+    });
     if newer {
         selected(install)
     } else {
         Ok(runtime(&install.base, install.os, &install.program))
     }
+}
+
+fn newer_staging(to: &str, original: &semver::Version) -> bool {
+    let (from, harness) = staging::build(&original.to_string()).unwrap_or((0, false));
+    staging::build(to).is_some_and(|(number, dev)| number > from && dev == harness)
 }
 
 /// The selected generation, if it is newer than the package at `original`. A version
@@ -240,6 +265,9 @@ pub(crate) fn newer_generation(
     original: &semver::Version,
 ) -> Option<uuid::Uuid> {
     let current = read::<Current>(&install.stage().join(CURRENT)).ok()??;
+    if staging::separate(install) {
+        return newer_staging(&current.to, original).then_some(current.generation);
+    }
     let to = semver::Version::parse(&current.to).ok()?;
     (to > *original).then_some(current.generation)
 }
@@ -247,7 +275,8 @@ pub(crate) fn newer_generation(
 /// The version this launcher was built as: its package's, for the executable in
 /// the package.
 pub(crate) fn package_version() -> semver::Version {
-    semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("the workspace version is semver")
+    semver::Version::parse(staging::STAMP.unwrap_or(env!("CARGO_PKG_VERSION")))
+        .expect("the package version is semver")
 }
 
 /// Announce a committed activation once, without deleting a payload.
@@ -540,6 +569,68 @@ fn lifetime(install: &Install) -> io::Result<fs::File> {
         .open(install.stage().join("lifetime.lock"))
 }
 
+/// Holds both admission and lifetime locks for the installer.
+pub struct StagingLease {
+    _entry: Claim,
+    _live: fs::File,
+}
+
+/// Exclude a start or a running client during a command-line installation.
+///
+/// # Errors
+/// An active session, pending activation or unwriteable installation.
+pub fn staging_lease(install: &Install) -> io::Result<StagingLease> {
+    if !staging::separate(install) {
+        return Err(io::Error::other("not a staging installation"));
+    }
+    let entry = Claim::named(&install.stage(), "entry.lock")?;
+    let live = lifetime(install)?;
+    live.try_lock().map_err(io::Error::from)?;
+    let _mutation = Claim::take(&install.stage())?;
+    recover_locked(install)?;
+    Ok(StagingLease {
+        _entry: entry,
+        _live: live,
+    })
+}
+
+/// Two starts failed before the selected launcher could admit a runtime.
+/// Retire just that generation. Never wind back the signed index number.
+pub(crate) fn roll_back(install: &Install, failed: uuid::Uuid) -> io::Result<()> {
+    let _lease = staging_lease(install)?;
+    let _mutation = Claim::take(&install.stage())?;
+    let path = install.stage().join(CURRENT);
+    let Some(mut current) = read::<Current>(&path)?.filter(|c| c.generation == failed) else {
+        return Ok(());
+    };
+    apply::write_json(
+        &install.stage().join(apply::FAILED),
+        &apply::Failed {
+            version: current.to,
+            reason: "the staging launcher failed twice".into(),
+        },
+    )?;
+    if let Some(previous) = current.previous.take() {
+        current.generation = previous;
+        current.to = current.from;
+        current.from = staging::FIRST.into();
+        current.announced = true;
+        apply::write_json(&path, &current)?;
+    } else {
+        fs::remove_file(path)?;
+        apply::sync_dir(&install.stage());
+    }
+    Ok(())
+}
+
+/// The version selected by a previous update, if any.
+///
+/// # Errors
+/// A pointer that cannot be read.
+pub fn selected_version(install: &Install) -> io::Result<Option<String>> {
+    Ok(read::<Current>(&install.stage().join(CURRENT))?.map(|current| current.to))
+}
+
 /// Join the launcher session before the updater starts. Directly launched
 /// runtimes have no session and must not install updates automatically.
 ///
@@ -608,6 +699,7 @@ pub fn ask(
     install: &Install,
     version: &semver::Version,
     question: Question,
+    staging: bool,
 ) -> io::Result<ExitStatus> {
     let image = appimage_of(install, &|name| std::env::var_os(name));
     let managed = if install.state.is_none() {
@@ -615,6 +707,11 @@ pub fn ask(
         in_state_root_of(install, &state_root()?, original.as_deref())?
     } else {
         install.clone()
+    };
+    let managed = if staging {
+        staging::beside(managed)?
+    } else {
+        managed
     };
     // Neither this program nor a release client has a console on Windows. The client
     // joins the one of the program that started it, so that has to be this terminal's.
@@ -625,6 +722,7 @@ pub fn ask(
         unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
     Command::new(chosen(&managed, version)?)
+        .args(staging.then_some(staging::FLAG))
         .arg(question.argument())
         .env_remove(ENV)
         .env_remove(crate::bootstrap::ENV)
@@ -661,7 +759,11 @@ pub fn run(
         return hand_over(install, handed_on, &args, refused.into());
     }
     {
-        let _mutation = Claim::take(&install.stage())?;
+        let _mutation = if staging::separate(install) {
+            Claim::wait(&install.stage(), "mutation.lock")?
+        } else {
+            Claim::take(&install.stage())?
+        };
         if let Err(err) = recover_locked(install) {
             eprintln!("Baylee: activation deferred; starting the previous client: {err}");
         } else if let Err(err) = prune(install) {
@@ -712,9 +814,11 @@ pub fn run(
     let mut child = command.spawn()?;
     drop(entry);
     let status = child.wait()?;
-    // A client that refuses its arguments ends before it joins the session, which is
-    // where a start of a generation's launcher is otherwise found to have gone well.
-    if handed_on && status.code() == Some(i32::from(REFUSED)) {
+    // Refused arguments and successful staging helpers both end before join().
+    if handed_on
+        && (status.code() == Some(i32::from(REFUSED))
+            || (staging::separate(install) && status.success()))
+    {
         crate::bootstrap::went_well(install);
     }
     Ok(status)
@@ -738,7 +842,7 @@ fn hand_over(
     if handed_on {
         crate::bootstrap::went_well(install);
     }
-    if crate::link::among(args).is_none() {
+    if staging::separate(install) || crate::link::among(args).is_none() {
         return Err(refused);
     }
     let door = crate::link::Door::of_stage(&install.stage())?;

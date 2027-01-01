@@ -37,7 +37,7 @@ pub(super) fn prompts(root: &Path, resources: &Path) -> Result<String> {
 fn chat_media_permission_words_and_entitlement() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let prompt = read(&root, "en").unwrap();
-    let plist = super::info_plist("client", "1", &prompt);
+    let plist = super::info_plist("client", "1", &prompt, false);
     assert!(plist.contains("NSMicrophoneUsageDescription"));
     assert!(plist.contains(&prompt));
     assert!(include_str!("microphone.plist").contains("com.apple.security.device.audio-input"));

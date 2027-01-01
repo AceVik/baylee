@@ -83,6 +83,32 @@ fn icon(source: &RgbaImage, size: u32, mac: bool) -> RgbaImage {
     );
     canvas
 }
+/// A red sash with a gold edge, drawn at each size on our own painting.
+pub(crate) fn staging_icon(root: &Path, path: &Path, mac: bool) -> Result<()> {
+    let source =
+        image::open(root.join("crates/baylee-client/assets/brand/baylee-icon.png"))?.to_rgba8();
+    let marked = |size| {
+        let mut picture = icon(&source, size, mac);
+        for (x, y, pixel) in picture.enumerate_pixels_mut() {
+            let diagonal = (x + y) * 100 / size;
+            if pixel[3] > 170 && (126..=149).contains(&diagonal) {
+                *pixel = Rgba(if (129..=146).contains(&diagonal) {
+                    [197, 34, 57, 255]
+                } else {
+                    GOLD
+                });
+            }
+        }
+        picture
+    };
+    if mac {
+        fs::write(path, formats::icns(marked)?)?;
+    } else {
+        marked(256).save(path)?;
+    }
+    Ok(())
+}
+
 fn background(scale: u32, fonts: &Fonts) -> RgbaImage {
     let mut image = RgbaImage::new(WIDTH * scale, HEIGHT * scale);
     for (_, y, pixel) in image.enumerate_pixels_mut() {

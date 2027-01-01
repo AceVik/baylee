@@ -14,6 +14,11 @@ use bevy::prelude::*;
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct StagingMark;
 
+pub(crate) const VERSION: &str = match option_env!("BAYLEE_STAGING_VERSION") {
+    Some(version) => version,
+    None => baylee_build::VERSION,
+};
+
 /// The mark for a header's row of tools; none on live.
 pub(crate) fn mark(commands: &mut Commands, kit: Kit, lang: Lang) -> Option<Entity> {
     (deployment::current() == Deployment::Staging).then(|| draw(commands, kit, lang))
@@ -21,7 +26,12 @@ pub(crate) fn mark(commands: &mut Commands, kit: Kit, lang: Lang) -> Option<Enti
 
 /// A word in a frame. It is no button: nothing about it can be pressed away.
 fn draw(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
-    let word = Phrase::StagingMark.text(lang);
+    let word = if cfg!(feature = "dev-control") {
+        Phrase::StagingHarness
+    } else {
+        Phrase::StagingMark
+    }
+    .text(lang);
     let mut spoken = accesskit::Node::new(accesskit::Role::Label);
     spoken.set_label(word);
     commands
@@ -78,7 +88,12 @@ mod tests {
             queue.apply(&mut world);
             let mut said = world.query::<&Text>();
             let words: Vec<&str> = said.iter(&world).map(|text| text.0.as_str()).collect();
-            assert_eq!(words, ["STAGING"], "{lang:?}");
+            let expected = if cfg!(feature = "dev-control") {
+                "STAGING · dev-control"
+            } else {
+                "STAGING"
+            };
+            assert_eq!(words, [expected], "{lang:?}");
             assert!(world.get::<StagingMark>(drawn).is_some());
         }
     }

@@ -15,8 +15,8 @@
 //! before the lobby draws its first frame. The thread reports as it goes
 //! ([`Report`]), and [`take`] turns each report into the card.
 //!
-//! A build that did not come out of the release workflow is a development
-//! build: it checks and shows what it found, and never replaces itself,
+//! A stamped staging package has its own feed, key and generations.
+//! Other development builds check and never replace themselves,
 //! because the folder it runs from is `target/release`, not an installation
 //! (the notice says so). The release workflow marks its builds with
 //! `BAYLEE_RELEASE_BUILD=1`.
@@ -43,7 +43,7 @@ use baylee_update::progress::Stage;
 use baylee_update::relaunch;
 use baylee_update::relocate::{self, Destination, Moved, SystemTrash, Trash};
 use baylee_update::service::{Command, Report, Service, Settings};
-use baylee_update::{VerifyingKey, Version, sign};
+use baylee_update::{VerifyingKey, Version, sign, staging};
 use bevy::prelude::*;
 use games::Games;
 use std::path::{Path, PathBuf};
@@ -85,6 +85,16 @@ impl Build {
     pub fn this(notes: &mut Notes) -> Option<Self> {
         let os = Os::of_target(baylee_build::TARGET)?;
         let exe = std::env::current_exe().ok()?;
+        if deployment::current() == Deployment::Staging {
+            return Some(Self {
+                version: Version::parse(staging::STAMP.unwrap_or(staging::FIRST)).ok()?,
+                target: baylee_build::TARGET.to_owned(),
+                api: String::new(),
+                keys: Vec::new(),
+                dev: staging::STAMP.is_none() && !is_release_build(),
+                install: Err(Unplaceable::NotLaunched),
+            });
+        }
         let mut build = Self {
             version: Version::parse(baylee_build::VERSION).ok()?,
             target: baylee_build::TARGET.to_owned(),
@@ -323,13 +333,13 @@ pub struct NativeUpdatePlugin {
 /// finishes or undoes an interrupted update, and starts the thread, whose
 /// first check (unless checks are off) leaves at once.
 #[must_use]
-pub fn begin() -> NativeUpdatePlugin {
+pub fn begin(seated: bool) -> NativeUpdatePlugin {
     NativeUpdatePlugin {
-        begun: Mutex::new(Some(begun())),
+        begun: Mutex::new(Some(begun(seated))),
     }
 }
 
-fn begun() -> Begun {
+fn begun(seated: bool) -> Begun {
     let mut notes = Notes::default();
     let Some(mut build) = Build::this(&mut notes) else {
         notes.warn(format!(
@@ -365,7 +375,9 @@ fn begun() -> Begun {
         }
     };
     #[cfg(feature = "dev-control")]
-    build.stage_into(&mut notes);
+    if deployment::current() == Deployment::Live {
+        build.stage_into(&mut notes);
+    }
     let exe = std::env::current_exe().ok();
     let running = exe.as_deref().and_then(relocate::bundle_of);
     let seen = lease.as_ref().map(Seen::of);
@@ -377,12 +389,17 @@ fn begun() -> Begun {
             .and_then(|l| l.original().map(Path::to_path_buf)),
         home: std::env::var_os("HOME").map(PathBuf::from),
     };
-    let mut place = place_of(
-        seen.as_ref(),
-        running.is_some() && cfg!(target_os = "macos"),
-        || relocate::can_write(&Destination::System.folder(Path::new("/"))),
-    );
-    place.moved = moved_here(mover.here().as_deref());
+    let place = if deployment::current() == Deployment::Staging {
+        UpdatePlace::default()
+    } else {
+        let mut place = place_of(
+            seen.as_ref(),
+            running.is_some() && cfg!(target_os = "macos"),
+            || relocate::can_write(&Destination::System.folder(Path::new("/"))),
+        );
+        place.moved = moved_here(mover.here().as_deref());
+        place
+    };
     if let Some(lease) = lease {
         if let Ok(install) = &build.install {
             let original = lease.original().map(Path::to_path_buf);
@@ -390,19 +407,13 @@ fn begun() -> Begun {
         }
         let _ = CLIENT_LEASE.set(lease);
     }
-    // Releases are live's. The launcher's session above is a staging client's too, and
-    // everything from here on is the updater's.
-    if deployment::current() == Deployment::Staging {
-        build.install = Err(Unplaceable::Staging);
-        place = UpdatePlace::default();
-        notes.info(format!("updates: off: {}", Unplaceable::Staging));
-    }
+    let channel = channel(&mut build, &mut notes);
     let prefs = UpdatePrefs::load();
     // The interrupted update first: a check staging into a directory whose
     // recovery has not finished is refused.
     let mut notice = on_start(&build, &mut notes);
     notice.current = build.version.to_string();
-    let service = start(deployment::current(), &build, prefs, &mut notes);
+    let service = channel.and_then(|source| start(source, &build, prefs, &mut notes, seated));
     if let Some(ms) = after_start(Instant::now()) {
         notes.info(format!("updates: begun {ms} ms after the process started"));
     }
@@ -434,7 +445,7 @@ impl Plugin for NativeUpdatePlugin {
             .lock()
             .ok()
             .and_then(|mut begun| begun.take())
-            .unwrap_or_else(begun);
+            .unwrap_or_else(|| begun(false));
         begun.notes.say();
         if let Some(ms) = after_start(Instant::now()) {
             info!("updates: built into the app {ms} ms after the process started");
@@ -447,8 +458,10 @@ impl Plugin for NativeUpdatePlugin {
             .insert_resource(running.mover)
             .insert_resource(running.notice)
             .insert_resource(running.updater)
-            .add_systems(Update, relocate_on_request)
-            .add_systems(Update, (forward, mind_the_game, receive).chain());
+            .add_systems(Update, (mind_the_game, forward, receive).chain());
+        if deployment::current() == Deployment::Live {
+            app.add_systems(Update, relocate_on_request);
+        }
         #[cfg(feature = "dev-control")]
         app.add_systems(Update, dev::apply_direct);
     }
@@ -478,7 +491,7 @@ pub fn on_start(build: &Build, notes: &mut Notes) -> UpdateNotice {
     }
     if let Ok(Some(version)) = launch::take_updated(install) {
         notice.shown = Some(Shown::Updated {
-            page: Some(release_page(&version)),
+            page: (!staging::separate(install)).then(|| release_page(&version)),
             version,
         });
     }
@@ -516,16 +529,41 @@ fn release_page(version: &str) -> String {
     format!("https://github.com/AceVik/baylee/releases/tag/v{version}")
 }
 
-/// The checks and downloads, which a live client alone has: releases are live's.
+enum Channel {
+    Live,
+    Staging(staging::Pin),
+}
+
+/// Pick the feed and its trust anchor together, before recovery or any request.
+fn channel(build: &mut Build, notes: &mut Notes) -> Option<Channel> {
+    let here = deployment::current();
+    if let Ok(install) = &build.install
+        && staging::separate(install) != (here == Deployment::Staging)
+    {
+        build.install = Err(Unplaceable::NotLaunched);
+        return None;
+    }
+    if here == Deployment::Live {
+        return Some(Channel::Live);
+    }
+    match staging::pinned() {
+        Ok(pin) => Some(Channel::Staging(pin)),
+        Err(why) => {
+            super::settings::NO_STAGING_PIN.store(true, Ordering::Relaxed);
+            notes.warn(format!("updates: staging public key unavailable: {why}"));
+            build.install = Err(Unplaceable::Staging);
+            None
+        }
+    }
+}
+
 fn start(
-    here: Deployment,
+    here: Channel,
     build: &Build,
     prefs: UpdatePrefs,
     notes: &mut Notes,
+    seated: bool,
 ) -> Option<Service> {
-    if here == Deployment::Staging {
-        return None;
-    }
     let context = Context {
         current: build.version.clone(),
         target: build.target.clone(),
@@ -533,13 +571,17 @@ fn start(
         keys: build.keys.clone(),
         installs: Ok(()),
     };
-    match Service::start(
-        build.api.clone(),
-        context,
-        settings(prefs),
-        build.dev,
-        Pace::default(),
-    ) {
+    let started = match here {
+        Channel::Staging(pin) => Service::staging(pin, context, settings(prefs), build.dev, seated),
+        Channel::Live => Service::start(
+            build.api.clone(),
+            context,
+            settings(prefs),
+            build.dev,
+            Pace::default(),
+        ),
+    };
+    match started {
         Ok(service) => Some(service),
         Err(err) => {
             notes.warn(format!("updates: no thread to check on: {err}"));
@@ -683,6 +725,9 @@ fn mind_the_game(
         host.late_ms()
     });
     let playing = at_table || crate::lobby::destination::away(destination);
+    if deployment::current() == Deployment::Staging {
+        updater.games.at_table(playing);
+    }
     let manners = manners(playing, late, time.elapsed(), &mut suffered);
     if let Ok(service) = updater.service.lock()
         && let Some(service) = service.as_ref()
@@ -726,6 +771,12 @@ fn receive(updater: Res<Updater>, mut notice: ResMut<UpdateNotice>, mut timed: L
 pub(crate) fn take(notice: &mut UpdateNotice, report: Report) {
     match report {
         Report::Checking { .. } => {}
+        Report::Stage(Stage::OldStagingIndex(old)) => {
+            if old && !notice.old_staging_index {
+                notice.hidden = false;
+            }
+            notice.old_staging_index = old;
+        }
         Report::Expecting(version) => {
             // Once for the wait, whatever a gateway names while it lasts.
             if let Some(version) = version.as_ref().filter(|_| notice.expecting.is_none()) {

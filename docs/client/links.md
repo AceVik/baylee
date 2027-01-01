@@ -44,8 +44,8 @@ winit owns the app delegate, so the event is asked for from
 `willFinishLaunching`). A client started without a launcher (`cargo run`,
 a terminal) with a link as its argument knocks on its own door first,
 named by its program and settings folder, and ends if a client took it.
-A [staging client](start.md#a-staging-client) has a door of its own, so a link opened
-on the desktop goes to the live client.
+A [staging desktop client](start.md#a-staging-client) neither registers the scheme
+nor opens a door. It ignores links in its arguments and listens for no Apple Events.
 
 **What the client does** (`lobby/links.rs`). At most ten links a minute
 are read; the latest waits (`links::Arrived`) and the window comes

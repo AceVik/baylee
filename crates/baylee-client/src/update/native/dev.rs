@@ -14,6 +14,7 @@
 //! - `{"stage":"paused","version":…,"received":45000000,"total":150000000}`
 //! - `{"stage":"cancelled","version":…}`
 //! - `{"stage":"verifying"}`, `{"stage":"unpacking"}`
+//! - `{"stage":"staging-index","old":true}`: warn about an old staging index
 //! - `{"stage":"staged","version":…}`: ready to install
 //! - `{"stage":"failed","version":…,"reason":…}`: the download stopped
 //! - `{"stage":"nospace","version":…,"need":420000000,"free":180000000}`
@@ -106,6 +107,7 @@ pub(crate) fn feed(body: &str) -> Option<String> {
     let page = PAGE.to_owned();
     let stage = text("stage").unwrap_or_default();
     let report = match stage {
+        "staging-index" => Report::Stage(Stage::OldStagingIndex(flag("old"))),
         "offered" => Report::Stage(Stage::Offered(sample_details(
             &version,
             number("size").unwrap_or(SIZE),
@@ -239,7 +241,7 @@ pub(crate) fn feed(body: &str) -> Option<String> {
         _ => {
             return Some(
                 "\"update\":\"unknown stage: offered found downloading retrying paused cancelled \
-                 verifying unpacking staged failed nospace available updated moved kept simulate\""
+                 verifying unpacking staged failed nospace available updated moved kept simulate staging-index\""
                     .to_owned(),
             );
         }

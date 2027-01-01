@@ -15,6 +15,8 @@
 //! `APPIMAGE_RUNTIME` (`installers tools` fetches them pinned).
 mod microphone;
 use anyhow::{Context, Result, bail, ensure};
+use baylee_update::staging::{BUNDLE, LINUX, MAC, Package, build};
+mod staging;
 use std::{
     ffi::OsStr,
     fs,
@@ -27,6 +29,8 @@ const HELP: &str = "Usage: baylee-tools package <COMMAND>
 
 Commands:
   client BIN_DIR TARGET VERSION   Pack a built client into its release archive
+  staging BIN_DIR TARGET VERSION OUT   Pack a quick desktop build
+  sign-staging OUT KEY VERSION COMMIT TARGET...   Sign on the builder
   installers TARGET VERSION       Wrap that archive's tree into installers
 
 Paths are relative to the repository root; outputs go to target/package.";
@@ -43,6 +47,26 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["--help" | "-h"] | [] => println!("{HELP}"),
+        ["staging", bin, target, version, out] => {
+            ensure!(
+                matches!(*target, LINUX | MAC)
+                    && build(version).is_some()
+                    && baylee_update::staging::STAMP == Some(version),
+                "invalid staging package"
+            );
+            let path = pack(
+                root,
+                &root.join(bin),
+                target,
+                version,
+                &root.join(out),
+                true,
+            )?;
+            println!("{}", path.display());
+        }
+        ["sign-staging", out, key, version, commit, targets @ ..] => {
+            staging::sign(&root.join(out), Path::new(key), version, commit, targets)?;
+        }
         ["client", bin, target, version] => println!(
             "{}",
             client(root, &root.join(bin), target, version)?.display()
@@ -87,8 +111,26 @@ impl Programs {
 
 /// Packs `bin` (where cargo left the binaries) for `target` at `version`.
 pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<PathBuf> {
-    let name = format!("baylee-client-{version}-{target}");
-    let out = root.join(OUT);
+    ensure!(
+        build(version).is_none() && baylee_update::staging::STAMP.is_none(),
+        "staging cannot be packaged as a release"
+    );
+    pack(root, bin, target, version, &root.join(OUT), false)
+}
+
+fn pack(
+    root: &Path,
+    bin: &Path,
+    target: &str,
+    version: &str,
+    out: &Path,
+    staging: bool,
+) -> Result<PathBuf> {
+    let name = if staging {
+        format!("baylee-staging-{version}-{target}")
+    } else {
+        format!("baylee-client-{version}-{target}")
+    };
     let stage = out.join(&name);
     if stage.exists() {
         fs::remove_dir_all(&stage)?;
@@ -106,7 +148,7 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
         );
     }
     if target.contains("-apple-") {
-        mac_bundle(root, bin, &stage, &p, version)?;
+        mac_bundle(root, bin, &stage, &p, version, staging)?;
         copy_notices(root, &stage)?;
     } else {
         // The launcher is what a player starts, under the client's name; it
@@ -117,6 +159,10 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
         fs::copy(bin.join(&p.engine), stage.join(&p.engine))?;
         fs::copy(bin.join(&p.party), stage.join(&p.party))?;
         client_resources(root, &stage)?;
+        if staging {
+            crate::installers::staging_icon(root, &stage.join("baylee-staging.png"), false)?;
+            fs::write(stage.join("staging-version"), version)?;
+        }
         // MSVC keeps the line tables in a .pdb beside the .exe.
         if bin.join("baylee_client.pdb").is_file() {
             fs::copy(
@@ -125,7 +171,9 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
             )?;
         }
     }
-    fs::write(stage.join("README.txt"), readme(target, version))?;
+    if !staging {
+        fs::write(stage.join("README.txt"), readme(target, version))?;
+    }
 
     if target.contains("-apple-") {
         let zip = out.join(format!("{name}.zip"));
@@ -147,7 +195,7 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
         Ok(zip)
     } else {
         let archive = out.join(format!("{name}.tar.gz"));
-        write_tar_gz(&stage, &name, &archive)?;
+        write_tar_gz(&stage, &name, &archive, staging)?;
         Ok(archive)
     }
 }
@@ -171,8 +219,16 @@ fn client_resources(root: &Path, to: &Path) -> Result<()> {
 /// A bundle, so Finder starts a game rather than a Terminal. Bevy looks for
 /// `assets/` next to the executable; the files live in `Resources` and `MacOS`
 /// holds a link, because codesign treats everything in `MacOS` as code.
-fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str) -> Result<()> {
-    let app = stage.join("Baylee.app/Contents");
+fn mac_bundle(
+    root: &Path,
+    bin: &Path,
+    stage: &Path,
+    p: &Programs,
+    version: &str,
+    staging: bool,
+) -> Result<()> {
+    let bundle = stage.join(if staging { BUNDLE } else { "Baylee.app" });
+    let app = bundle.join("Contents");
     fs::create_dir_all(app.join("MacOS"))?;
     fs::create_dir_all(app.join("Resources"))?;
     fs::copy(bin.join(&p.client), app.join("MacOS").join(&p.runtime))?;
@@ -181,15 +237,21 @@ fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str
     fs::copy(bin.join(&p.engine), app.join("MacOS").join(&p.engine))?;
     fs::copy(bin.join(&p.party), app.join("MacOS").join(&p.party))?;
     client_resources(root, &app.join("Resources"))?;
-    fs::copy(
-        root.join("crates/baylee-client/assets/brand/baylee.icns"),
-        app.join("Resources/Baylee.icns"),
-    )?;
+    let icon = app.join("Resources/Baylee.icns");
+    if staging {
+        crate::installers::staging_icon(root, &icon, true)?;
+        fs::write(app.join("Resources/staging-version"), version)?;
+    } else {
+        fs::copy(
+            root.join("crates/baylee-client/assets/brand/baylee.icns"),
+            icon,
+        )?;
+    }
     symlink("../Resources/assets", &app.join("MacOS/assets"))?;
     let prompt = microphone::prompts(root, &app.join("Resources"))?;
     fs::write(
         app.join("Info.plist"),
-        info_plist(&p.client, version, &prompt),
+        info_plist(&p.client, version, &prompt, staging),
     )?;
     // Ad hoc, which costs nothing and is not an identity: without a seal a
     // downloaded app reads as "damaged" rather than "unidentified developer",
@@ -199,7 +261,7 @@ fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str
         app.join("MacOS").join(&p.seat),
         app.join("MacOS").join(&p.engine),
         app.join("MacOS").join(&p.party),
-        stage.join("Baylee.app"),
+        bundle,
     ] {
         let mut sign = Command::new("codesign");
         sign.args(["--force", "--sign", "-"]);
@@ -211,7 +273,7 @@ fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str
     }
     // Symbols for a crash report, beside the app rather than in it.
     let dsym = bin.join(format!("{}.dSYM", p.client));
-    if dsym.is_dir() {
+    if !staging && dsym.is_dir() {
         copy_tree(
             &fs::canonicalize(&dsym)?,
             &stage.join(format!("{}.dSYM", p.client)),
@@ -228,16 +290,23 @@ fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str
 /// macOS asks before a program speaks to the own network, and shows the sentence
 /// of `NSLocalNetworkUsageDescription` with it. Its answer holds for an identity
 /// from Apple; ours is ad hoc, so an update may be asked about again.
-fn info_plist(executable: &str, version: &str, microphone: &str) -> String {
+fn info_plist(executable: &str, version: &str, microphone: &str, staging: bool) -> String {
+    let (name, id, links) = if staging && build(version).is_some_and(|(_, harness)| harness) {
+        ("Baylee Staging Harness", "local.baylee.staging.harness", "")
+    } else if staging {
+        ("Baylee Staging", "local.baylee.staging", "")
+    } else {
+        ("Baylee", "local.baylee.client", LIVE_LINKS)
+    };
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Baylee</string>
-    <key>CFBundleDisplayName</key><string>Baylee</string>
+    <key>CFBundleName</key><string>{name}</string>
+    <key>CFBundleDisplayName</key><string>{name}</string>
     <key>CFBundleIconFile</key><string>Baylee.icns</string>
-    <key>CFBundleIdentifier</key><string>local.baylee.client</string>
+    <key>CFBundleIdentifier</key><string>{id}</string>
     <key>CFBundleExecutable</key><string>{executable}</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>{version}</string>
@@ -247,18 +316,20 @@ fn info_plist(executable: &str, version: &str, microphone: &str) -> String {
     <key>NSMicrophoneUsageDescription</key><string>{microphone}</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Baylee uses your network to find and join LAN parties, and to let others join yours.</string>
-    <key>CFBundleURLTypes</key>
+{links}</dict>
+</plist>
+"#
+    )
+}
+
+const LIVE_LINKS: &str = r"    <key>CFBundleURLTypes</key>
     <array>
         <dict>
             <key>CFBundleURLName</key><string>local.baylee.client</string>
             <key>CFBundleURLSchemes</key><array><string>baylee</string></array>
         </dict>
     </array>
-</dict>
-</plist>
-"#
-    )
-}
+";
 
 fn readme(target: &str, version: &str) -> String {
     let mut text = format!(
@@ -313,8 +384,13 @@ fn write_zip(stage: &Path, name: &str, file: &Path) -> Result<()> {
 
 /// The archive's tree as a gzip'd tar under its versioned top folder,
 /// keeping each file's mode.
-fn write_tar_gz(stage: &Path, name: &str, file: &Path) -> Result<()> {
-    let gz = flate2::write::GzEncoder::new(fs::File::create(file)?, flate2::Compression::default());
+fn write_tar_gz(stage: &Path, name: &str, file: &Path, staging: bool) -> Result<()> {
+    let level = if staging {
+        flate2::Compression::fast()
+    } else {
+        flate2::Compression::default()
+    };
+    let gz = flate2::write::GzEncoder::new(fs::File::create(file)?, level);
     let mut tar = tar::Builder::new(gz);
     tar.follow_symlinks(false);
     tar.append_dir_all(name, stage)?;

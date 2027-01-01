@@ -40,23 +40,23 @@ started directly. A phone and a page have no arguments.
 
 ### A staging client
 
-`--staging` makes this start a client of [staging](../central-login.md#staging). Nothing
-else does: no link, no server, no saved setting and no environment variable. It must
-stand before a `baylee:` link. Such a client
+`--staging` makes this start a client of [staging](../central-login.md#staging).
+The [staging desktop package](../staging.md#desktop-packages) passes the switch
+itself. No link, server, saved setting or runtime variable can choose staging.
+Such a client
 
 - signs in at staging's Central and has staging's gateway first in its list;
 - refuses live's names, also when they are typed or come in a link, as a live client
   refuses staging's;
 - keeps settings, sign-in, caches, lock and keychain entries of its own
   (`baylee-staging`), so it may run beside a live client;
-- shows "STAGING" in the header and on the sign-in page;
-- takes no updates, and says so in the settings. It runs the client that is in the
-  package, so install the version you want to try;
+- shows "STAGING" in the header and on the sign-in page, with "dev-control"
+  on a filming build
+- [updates from staging](update.md#staging-updates) once its public key is installed
 - keeps the switch when it restarts itself.
 
-A package from before the switch refuses it. Links from a website start or reach the
-client without the switch, which is live's; to open one on staging, pass it after
-`--staging`. On macOS the system gives a link to whichever client is running.
+Desktop links from a website belong to the live client. The staging
+package registers no handler and leaves them alone.
 
 ## Where a packaged desktop build finds its fonts
 

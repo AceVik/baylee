@@ -126,7 +126,10 @@ pub fn copy_bundle(source: &Path, folder: &Path, name: &str) -> io::Result<PathB
 /// A copy of the tree at `from` as `to`: directories with their modes,
 /// files with their bytes and modes (and, on macOS, their extended
 /// attributes, as `fs::copy` clones them), symlinks as links.
-fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+///
+/// # Errors
+/// Returns the first copy error. The caller owns the temporary destination.
+pub fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     let meta = fs::symlink_metadata(from)?;
     if meta.file_type().is_symlink() {
         return symlink(&fs::read_link(from)?, to);

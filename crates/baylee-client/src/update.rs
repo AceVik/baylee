@@ -537,6 +537,8 @@ pub enum Asked {
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)] // independent facts the face shows
 pub struct UpdateNotice {
+    /// The last verified staging index is over 30 days old or undated.
+    pub old_staging_index: bool,
     /// The notice, if there is one.
     pub shown: Option<Shown>,
     /// Hidden by the player for this session.

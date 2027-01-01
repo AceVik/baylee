@@ -31,6 +31,8 @@ use crate::plan::NEW;
 use crate::progress::Stage;
 use crate::release::{self, Files, Offer, Release};
 use crate::sign::{self, VerifyingKey};
+use crate::staging::{self, Package, Pin};
+mod channel;
 use semver::Version;
 use std::fs;
 use std::io;
@@ -203,6 +205,7 @@ impl std::fmt::Display for CheckError {
 /// `ETag` between checks.
 pub struct Checker {
     agent: ureq::Agent,
+    staging: Option<Pin>,
     api: String,
     user_agent: String,
     etag: Option<String>,
@@ -259,9 +262,13 @@ fn unix_now() -> u64 {
 /// `stall` for a byte fails the connection rather than the whole body
 /// having a deadline: a 150 MB download over a slow line may take as long
 /// as it takes, a silent one may not.
-fn agent(stall: Duration) -> ureq::Agent {
+fn agent(stall: Duration, staging: bool) -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig};
-    ureq::Agent::config_builder()
+    let mut config = ureq::Agent::config_builder();
+    if staging {
+        config = config.max_redirects(0).proxy(None);
+    }
+    config
         // Always verified, in a debug build too: nothing about GitHub
         // needs a development exception, and the signature is checked
         // anyway.
@@ -288,7 +295,8 @@ impl Checker {
     pub fn with_control(api: impl Into<String>, version: &str, control: Arc<Control>) -> Self {
         let tuning = Tuning::default();
         Self {
-            agent: agent(tuning.stall),
+            agent: agent(tuning.stall, false),
+            staging: None,
             api: api.into(),
             user_agent: format!("Baylee/{version}"),
             etag: None,
@@ -306,7 +314,7 @@ impl Checker {
     /// Downloads made from now on use `tuning`.
     pub fn tune(&mut self, tuning: Tuning) {
         if tuning.stall != self.tuning.stall {
-            self.agent = agent(tuning.stall);
+            self.agent = agent(tuning.stall, self.is_staging());
         }
         self.tuning = tuning;
     }
@@ -440,6 +448,9 @@ impl Checker {
 
     /// [`Self::run`], saying into `report` how far staging has got.
     pub fn run_reporting(&mut self, context: &Context, report: Sink<'_>) -> Outcome {
+        if let Some(pin) = self.staging {
+            return self.check_staging(context, pin, report);
+        }
         let releases = match self.releases() {
             Ok(releases) => releases,
             Err(err) => return Outcome::Unknown(err.to_string()),
@@ -460,6 +471,16 @@ impl Checker {
                 version: offer.version.to_string(),
             };
         }
+        self.offer(context, &offer, None, report)
+    }
+
+    fn offer(
+        &mut self,
+        context: &Context,
+        offer: &Offer,
+        package: Option<&Package>,
+        report: Sink<'_>,
+    ) -> Outcome {
         let _ = report(Stage::Offered(offer.details(&context.target)));
         let available = |why| Outcome::Available {
             version: offer.version.to_string(),
@@ -473,7 +494,8 @@ impl Checker {
             Ok(install) => install,
             Err(why) => return available(Manual::Unplaceable(why.clone())),
         };
-        match self.stage_reporting(install, &offer, &context.keys, report) {
+        let staged = self.stage_verified(install, offer, &context.keys, package, report);
+        match staged {
             Ok(staged) => Outcome::Staged {
                 version: staged.version,
                 page: staged.page,
@@ -517,7 +539,6 @@ impl Checker {
     /// arrived whole and could not be unpacked its archive, which is verified
     /// again before it is used. An older package that was staged stays until
     /// this one takes its place.
-    #[allow(clippy::too_many_lines)] // the whole staging, step by step
     pub fn stage_reporting(
         &mut self,
         install: &Install,
@@ -525,8 +546,34 @@ impl Checker {
         keys: &[VerifyingKey],
         report: Sink<'_>,
     ) -> Result<Staged, Manual> {
+        self.stage_verified(install, offer, keys, None, report)
+    }
+
+    #[allow(clippy::too_many_lines)] // the whole staging, step by step
+    fn stage_verified(
+        &mut self,
+        install: &Install,
+        offer: &Offer,
+        keys: &[VerifyingKey],
+        package: Option<&Package>,
+        report: Sink<'_>,
+    ) -> Result<Staged, Manual> {
+        if self.is_staging() != package.is_some() || self.is_staging() != staging::separate(install)
+        {
+            return Err(Manual::NotOurs("wrong update channel".into()));
+        }
         let files = offer.files.as_ref().ok_or(Manual::NoArchive)?;
-        let signature = files.signature.as_ref().ok_or(Manual::Unsigned)?;
+        if package.is_none()
+            && (staging::build(&offer.version.to_string()).is_some()
+                || files.archive.name.starts_with("baylee-staging-"))
+        {
+            return Err(Manual::NotOurs("a staging package is not a release".into()));
+        }
+        if package.is_none() && files.signature.is_none() {
+            return Err(Manual::Unsigned);
+        }
+        let pinned = self.staging.map(|pin| [pin.key()]);
+        let keys = pinned.as_ref().map_or(keys, |only| only.as_slice());
         let version = offer.version.to_string();
         // One stager per directory; the service is the only caller, so a
         // claim already held means a check is still running.
@@ -537,6 +584,10 @@ impl Checker {
                 Manual::NotWritable(err.to_string())
             }
         })?;
+        if let Some(package) = package {
+            channel::still_listed(install, package)
+                .map_err(|err| Manual::Download(err.to_string()))?;
+        }
         if install.stage().join("journal.json").exists()
             || install.stage().join("activation.json").exists()
         {
@@ -594,17 +645,24 @@ impl Checker {
             return Err(Manual::Download(NOBODY_LISTENS.into()));
         }
 
-        // The two short files first: the signature is what the archive is
-        // checked against as it arrives.
-        let sig = self
-            .small(&signature.browser_download_url)
-            .map_err(|err| download(&err))?;
-        let checksum = match &files.checksum {
-            Some(checksum) => Some(
-                self.small(&checksum.browser_download_url)
-                    .map_err(|err| download(&err))?,
-            ),
-            None => None,
+        let (sig, checksum) = if let Some(package) = package {
+            let checksum = format!("{}  {}", package.sha256, package.file);
+            (
+                package.signature.as_bytes().to_vec(),
+                Some(checksum.into_bytes()),
+            )
+        } else {
+            let signature = files.signature.as_ref().ok_or(Manual::Unsigned)?;
+            let sig = self
+                .small(&signature.browser_download_url)
+                .map_err(|err| download(&err))?;
+            let checksum = files
+                .checksum
+                .as_ref()
+                .map(|asset| self.small(&asset.browser_download_url))
+                .transpose()
+                .map_err(|err| download(&err))?;
+            (sig, checksum)
         };
 
         // One that arrived whole before is not fetched again.
@@ -688,7 +746,12 @@ impl Checker {
             asset: files.archive.name.clone(),
             size: files.archive.size,
         };
-        let done = whole.and_then(|whole| take_the_place(install, &whole, &staged));
+        let done = whole.and_then(|whole| {
+            if package.is_some() {
+                channel::check_stamp(&whole, install, &staged.version)?;
+            }
+            take_the_place(install, &whole, &staged)
+        });
         let _ = fs::remove_dir_all(&unpacked);
         if let Err(err) = done {
             // Signed, and all the same not what this release promised: no
@@ -889,11 +952,9 @@ fn unpack(
             "signed archive version/target does not match the offer".into(),
         ));
     }
-    if !top.join(install.os.program()).exists() {
-        return Err(not_it(format!(
-            "the archive has no {}",
-            install.os.program()
-        )));
+    let program = staging::program(install);
+    if !top.join(program).exists() {
+        return Err(not_it(format!("the archive has no {program}")));
     }
     Ok(top)
 }
@@ -921,6 +982,9 @@ fn limit_wait(
 
 #[cfg(test)]
 mod staging_tests;
+
+#[cfg(test)]
+mod staging_feed;
 
 #[cfg(test)]
 mod tests {

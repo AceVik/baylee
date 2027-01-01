@@ -9,6 +9,7 @@ use anyhow::{Result, bail};
 use std::path::Path;
 
 mod art;
+pub(crate) use art::staging_icon;
 mod dmg;
 mod layout;
 mod tools;

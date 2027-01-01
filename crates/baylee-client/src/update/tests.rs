@@ -130,6 +130,24 @@ fn no_notice_draws_nothing() {
 }
 
 #[test]
+fn an_old_staging_index_warns_with_or_without_an_offer_and_a_fresh_one_clears_it() {
+    let mut app = headless();
+    let warning = Phrase::StagingIndexOld.text(Lang::En);
+    for shown in [None, Some(ready())] {
+        let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
+        notice.shown = shown;
+        notice.old_staging_index = true;
+        app.update();
+        assert!(texts(&mut app).iter().any(|text| text == warning));
+        app.world_mut()
+            .resource_mut::<UpdateNotice>()
+            .old_staging_index = false;
+        app.update();
+        assert!(!texts(&mut app).iter().any(|text| text == warning));
+    }
+}
+
+#[test]
 fn a_staged_update_is_announced_in_the_lobby_and_after_a_game() {
     let mut app = headless();
     app.world_mut().resource_mut::<UpdateNotice>().shown = Some(ready());

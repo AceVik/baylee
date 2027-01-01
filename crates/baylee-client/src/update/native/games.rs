@@ -27,6 +27,7 @@ struct Kept {
     known: Sittings,
     /// Whether the exit leaves a staged update where it is.
     waits: bool,
+    at_table: bool,
 }
 
 impl Kept {
@@ -104,11 +105,16 @@ impl Games {
         self.kept().waits
     }
 
+    /// Staging also leaves local games and the world alone.
+    pub(crate) fn at_table(&self, playing: bool) {
+        self.kept().at_table = playing;
+    }
+
     /// Whether the exit leaves a staged update alone: this client's games say
     /// so, or another client on this installation sat down meanwhile.
     pub(crate) fn at_exit(&self) -> bool {
         let kept = self.kept();
-        if kept.waits {
+        if kept.waits || kept.at_table {
             return true;
         }
         let known = |gateway: &str, game: &str| {

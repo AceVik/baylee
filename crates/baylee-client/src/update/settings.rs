@@ -7,10 +7,13 @@ use crate::hud::{UiFonts, tf};
 use crate::lobby::{self, Metrics};
 use crate::settings::ClientSettings;
 use crate::shellkit::tokens;
-use baylee_client_core::deployment::{self, Deployment};
 use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::*;
 use bevy::ui::{percent, px};
+
+/// An ordinary package started on staging before the public pin was installed.
+pub(super) static NO_STAGING_PIN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// One small line of text for the toast or the settings.
 pub(super) fn small_line(
@@ -180,7 +183,7 @@ pub(crate) fn controls(
             Pickable::IGNORE,
         ))
         .id();
-    if deployment::current() == Deployment::Staging {
+    if NO_STAGING_PIN.load(std::sync::atomic::Ordering::Relaxed) {
         let off = Phrase::StagingUpdatesOff.text(lang).to_owned();
         let line = small_line(commands, fonts, metrics, off);
         commands.entity(root).add_child(line);

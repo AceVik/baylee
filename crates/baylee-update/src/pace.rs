@@ -208,6 +208,31 @@ impl Schedule {
         self.found = Some(found);
     }
 
+    /// Staging hints may bring the next lobby check forward, but never
+    /// interrupt a retry. Only the installed build sets a floor for hints.
+    pub(crate) fn staging_hint(&self, version: &Version, now: Instant) -> Option<Instant> {
+        let (current, filming) = crate::staging::build(&self.current.to_string())?;
+        let (hint, harness) = crate::staging::build(&version.to_string())?;
+        if self.broken > 0 || filming != harness || hint <= current {
+            return None;
+        }
+        Some(
+            self.recent
+                .back()
+                .map_or(now, |last| now.max(*last + self.pace.stands)),
+        )
+    }
+
+    pub(crate) fn staging_wait(&self) -> Duration {
+        self.retry(self.pace.every)
+            .unwrap_or(Duration::from_mins(2))
+    }
+
+    fn retry(&self, steady: Duration) -> Option<Duration> {
+        let step = self.broken.checked_sub(1)?;
+        Some(self.pace.first.get(step).copied().unwrap_or(steady))
+    }
+
     /// How long to wait from `now` before the next look. `chance` (0 to 1)
     /// spreads clients that were told the same thing at the same moment;
     /// `held` is how long the server asked for no request at all.
@@ -219,8 +244,8 @@ impl Schedule {
         };
         let ladder = |step: usize| pace.first.get(step).copied();
         let usual = spread((pace.every.mul_f64(0.9), pace.every));
-        let wait = if self.broken > 0 {
-            ladder(self.broken - 1).unwrap_or(usual)
+        let wait = if let Some(retry) = self.retry(usual) {
+            retry
         } else if let Some(expected) = &self.expected {
             if now.saturating_duration_since(expected.since) >= pace.slow_after {
                 spread((pace.slow.mul_f64(0.8), pace.slow))
@@ -306,6 +331,37 @@ mod tests {
             at += schedule.wait(at, 1.0, None);
         }
         looks
+    }
+
+    #[test]
+    fn staging_hints_share_a_gap_and_cannot_raise_the_floor_or_cancel_backoff() {
+        let build = |n| v(&crate::staging::version(n, false));
+        let mut s = Schedule::new(build(3), Pace::default());
+        let t = Instant::now();
+        s.looked(Look::Nothing, t);
+        assert_eq!(s.staging_wait(), 2 * MINUTE);
+        assert_eq!(s.staging_hint(&build(3), t), None);
+        assert_eq!(s.staging_hint(&v("1.0.0"), t), None);
+        assert_eq!(
+            s.staging_hint(&v(&crate::staging::version(8, true)), t),
+            None
+        );
+        assert_eq!(s.staging_hint(&build(u64::MAX), t), Some(t + MINUTE));
+        s.looked(Look::Nothing, t + MINUTE);
+        for n in 4..20 {
+            assert_eq!(s.staging_hint(&build(n), t + MINUTE), Some(t + 2 * MINUTE));
+        }
+        for minutes in [1, 2, 5, 60, 60] {
+            s.looked(Look::Broken("0.0.0-staging.4"), t + 2 * MINUTE);
+            assert_eq!(s.staging_wait(), minutes * MINUTE);
+            assert_eq!(s.staging_hint(&build(5), t + 3 * MINUTE), None);
+        }
+        s.looked(Look::Found("0.0.0-staging.4"), t + 4 * MINUTE);
+        assert_eq!(s.staging_wait(), 2 * MINUTE);
+        assert_eq!(
+            s.staging_hint(&build(5), t + 6 * MINUTE),
+            Some(t + 6 * MINUTE)
+        );
     }
 
     #[test]
