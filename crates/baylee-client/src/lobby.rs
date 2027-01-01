@@ -1452,9 +1452,9 @@ mod links;
     not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
 pub(crate) mod live;
+pub(crate) mod chat_decks;
 // PLATFORM-TODO(browser): administration stays out of the page in 0.6.0, and
 // the gateway refuses a browser's requests at `/manage`.
-pub(crate) mod chat_decks;
 #[cfg_attr(target_arch = "wasm32", path = "lobby/manage/page.rs")]
 pub(crate) mod manage;
 pub(crate) mod offline;
