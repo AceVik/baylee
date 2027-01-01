@@ -191,11 +191,10 @@ impl Build<'_> {
         ))
     }
 
-    /// One variant as it is, without a profile: the same packages and
-    /// features, for a quick build only. The next variant built takes its
-    /// place.
+    /// One variant as it is, without a profile, for a quick build only. The
+    /// next variant built takes its place.
     pub fn plain_engine(&self, artifact: baylee_pgo::EngineArtifact) -> Run<PathBuf> {
-        run_build(self.cargo_build().args(artifact.cargo_args()))?;
+        run_build(self.cargo_build().args(plain_engine_args(artifact)))?;
         Ok(self.release().join("baylee-engine-server"))
     }
 
@@ -279,6 +278,15 @@ impl Build<'_> {
     }
 }
 
+/// A variant's selection for a build of its own. The workload's crate is
+/// selected with it, as in every build of a release's engine: what one cargo
+/// run selects decides the features, and some are named by that crate.
+fn plain_engine_args(artifact: baylee_pgo::EngineArtifact) -> Vec<String> {
+    let mut args = vec!["-p".to_owned(), "baylee-perf".to_owned()];
+    args.extend(artifact.cargo_args());
+    args
+}
+
 /// Copies the plain files and directories under `from` to a new `to`: a
 /// built or verified tree into a stage or a package. Anything else (a link,
 /// a device) is an error.
@@ -301,4 +309,39 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Cargo takes each variant's selection, and the engine gets exactly the
+    /// variant's own features.
+    #[test]
+    fn a_plain_engine_has_the_features_a_release_gives_it() {
+        for artifact in baylee_pgo::EngineArtifact::ALL {
+            let mut args = plain_engine_args(artifact);
+            // `cargo tree` selects packages, not binaries.
+            while let Some(at) = args.iter().position(|arg| arg == "--bin") {
+                args.drain(at..=at + 1);
+            }
+            let tree = sh::out_quiet(
+                Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+                    .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+                    .args(["tree", "--locked", "--offline", "-e", "features"])
+                    .args(&args)
+                    .args(["-i", "baylee-engine-server", "--prefix", "none"]),
+            )
+            .unwrap_or_else(|| panic!("cargo refuses {args:?}"));
+            let on = |feature: &str| {
+                tree.contains(&format!("baylee-engine-server feature \"{feature}\""))
+            };
+            let wanted = match artifact {
+                baylee_pgo::EngineArtifact::Standard => (false, false),
+                baylee_pgo::EngineArtifact::StandardLoops => (true, false),
+                baylee_pgo::EngineArtifact::Tower => (false, true),
+            };
+            assert_eq!((on("loop-detection"), on("tower")), wanted, "{args:?}");
+        }
+    }
 }
