@@ -17,6 +17,7 @@ mod http;
 mod mapping;
 mod poll;
 mod retries;
+pub(super) mod sharing;
 mod status;
 mod worker;
 pub(super) use gateway::{gateway_http, gateway_news};
@@ -44,6 +45,7 @@ pub(super) struct Bridge {
     /// An empty contact list is authoritative only after the first read.
     contacts_loaded: bool,
     game: wire::Snapshot,
+    sharing: sharing::Sharing,
     following: following::Following,
     asked: following::Asked,
     hello: Option<Up>,
@@ -108,6 +110,7 @@ impl Bridge {
             personal: wire::Snapshot::default(),
             contacts_loaded: false,
             game: wire::Snapshot::default(),
+            sharing: sharing::Sharing::default(),
             following: following::Following::default(),
             asked: following::Asked::default(),
             hello: None,
@@ -345,7 +348,7 @@ pub(super) fn rebind_session(host: &mut SocialHost, session: Session) {
     }
 }
 
-/// Whether the gateway that keeps the sharing settings has said them.
+/// Whether the two sharing settings are known for this account.
 pub(super) fn settings_known(host: &SocialHost, machine: &super::Social) -> bool {
     host.central
         .as_ref()
@@ -372,6 +375,7 @@ pub(super) fn request(
     {
         bridge.game.settings = settings;
         bridge.settings_heard = true;
+        bridge.sharing.choose(settings);
     }
     if !http::handles(tag) {
         return false;

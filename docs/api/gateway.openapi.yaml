@@ -2212,11 +2212,12 @@ paths:
     post:
       summary: Give an order about the gateway itself, as its administrator
       description: |-
-        Maintenance, limits, switches, log, upkeep, model profiles,
-        updates, restarts and backups: one word of a closed list, each with a
+        Player sessions, private notices, local account deletion,
+        stopping a game, sign-in mode, maintenance, limits, switches, log, upkeep,
+        model profiles, updates, restarts and backups. Each takes a
         token Central signed at that moment for this order with these values. For
-        one that changes which programs run here, a limit or a switch, or that ends
-        games Central asks for a password entered within half an hour. Logged with
+        one that changes which programs run here, a limit, sign-in mode or a switch,
+        deletes an account or ends games, Central asks for a password entered within half an hour. Logged with
         the administrator's account at Central.
       operationId: manage_order
       tags:
@@ -10574,19 +10575,15 @@ paths:
         "403":
           description: |-
             - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
-            - The account is banned (`ban`) or must accept the terms first (`terms_required`); this gateway has no chat (`social`), or the table allows no spectators (`watch`)
+            - The account is banned (`ban`) or must accept the terms first (`terms_required`), the gateway has no chat (`social`), or the friend did not allow a visit at a public table (`friend_watch`)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "404":
-          description: No such game (`seat`, `watch`)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "409":
-          description: The table is not playing (`watch`)
+          description: >-
+            No such game (`seat`) or no game open to this spectator (`watch`,
+            `friend_watch`)
           content:
             application/json:
               schema:
@@ -19804,6 +19801,9 @@ components:
     MaintenanceNow:
       type: object
       properties:
+        plan:
+          type: string
+          description: The announcement also identifies the plan an administrator can cancel.
         begins:
           type: string
           description: From when on no new game starts.
@@ -19816,6 +19816,7 @@ components:
           type: boolean
           description: Whether the games that count for nothing are ended when it begins.
       required:
+      - plan
       - begins
       - ends
       - end_games
@@ -21121,6 +21122,12 @@ components:
     ManageSettings:
       type: object
       properties:
+        sign_in:
+          type: string
+          description: Player admission. The administrator's door is independent.
+        sign_in_locked:
+          type: boolean
+          description: The environment overrides a saved choice.
         at:
           type: string
           description: This gateway's clock when it answered.
@@ -21159,6 +21166,8 @@ components:
             $ref: "#/components/schemas/ManageOperators"
           description: What only the operator sets, and whether it is set.
       required:
+      - sign_in
+      - sign_in_locked
       - at
       - maintenance
       - limits
@@ -25670,16 +25679,19 @@ components:
     TableLine:
       type: object
       properties:
+        private:
+          type: boolean
+          description: Only the addressed account receives a private line.
         id:
           type: string
           description: Its id.
           format: uuid
         game_id:
           type: string
-          description: The game or room it was said to.
+          description: The game or room, empty for a private line.
         text:
           type: string
-          description: "The line: at most 200 characters."
+          description: At most 200 characters for a table or 240 bytes for a private line.
         at:
           type: string
           description: When it was said.
@@ -25690,8 +25702,8 @@ components:
       - text
       - at
       description: >-
-        A line this gateway's administration said to the table the caller sits at.
-        Plain text.
+        A plain line from this gateway's administration for the caller's table or for
+        the caller alone.
     TableList:
       type: object
       properties:

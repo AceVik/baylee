@@ -744,7 +744,14 @@ fn what_cannot_be_undone_stands_apart_from_what_can() {
 /// `true` only once `carry` has a line for it.
 fn carries(own: &Own) -> bool {
     match own {
-        Own::Maintenance { .. }
+        Own::SignOut { .. }
+        | Own::Tell { .. }
+        | Own::Stop { .. }
+        | Own::Delete { .. }
+        | Own::Plan { .. }
+        | Own::DropPlan(_)
+        | Own::SignIn(_)
+        | Own::Maintenance { .. }
         | Own::EndMaintenance
         | Own::Limit { .. }
         | Own::Switch { .. }

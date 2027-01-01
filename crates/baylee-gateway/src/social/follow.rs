@@ -47,6 +47,9 @@ const ANSWER: Duration = Duration::from_secs(6);
 /// How often a running visit is checked against the player's permission.
 const CHECK: Duration = Duration::from_secs(2);
 
+/// When to ask Central's seat about the friendship again.
+const RENEW: Duration = Duration::from_secs(60);
+
 struct Pending {
     player: String,
     viewer: String,
@@ -66,7 +69,15 @@ impl Requests {
         }
     }
 
-    async fn ask(&self, social: &super::Social, player: &str, game: &str, viewer: &str) -> bool {
+    /// Only a reply from the seat can say no. A busy queue or a lost
+    /// connection leaves an existing visit alone.
+    async fn ask(
+        &self,
+        social: &super::Social,
+        player: &str,
+        game: &str,
+        viewer: &str,
+    ) -> Option<bool> {
         let request = Uuid::now_v7().to_string();
         let (reply, answer) = oneshot::channel();
         {
@@ -76,7 +87,7 @@ impl Requests {
             // without end must not keep a friend from being asked about.
             let asked = || pending.values().filter(|p| p.player == player);
             if pending.len() >= 256 || asked().count() >= 4 || asked().any(|p| p.viewer == viewer) {
-                return false;
+                return None;
             }
             pending.insert(
                 request.clone(),
@@ -95,7 +106,10 @@ impl Requests {
                 tag: viewer.into(),
             },
         );
-        let allowed = matches!(tokio::time::timeout(ANSWER, answer).await, Ok(Ok(true)));
+        let allowed = tokio::time::timeout(ANSWER, answer)
+            .await
+            .ok()
+            .and_then(Result::ok);
         self.0.lock().remove(&request);
         allowed
     }
@@ -130,22 +144,43 @@ pub(crate) async fn visit(
     let (Some((player, tag)), Some(viewer)) = (arrival, viewer) else {
         return std::future::pending().await;
     };
-    let game = game.to_owned();
-    state.social.push(&player, &Down::Watching { game, tag });
-    while stands(state, &player, viewer, live.is_central()) {
-        tokio::time::sleep(CHECK).await;
+    state.social.push(
+        &player,
+        &Down::Watching {
+            game: game.to_owned(),
+            tag: tag.clone(),
+        },
+    );
+    let local_checks = async {
+        while stands(state, &player, viewer, live.is_central()) {
+            tokio::time::sleep(CHECK).await;
+        }
+    };
+    tokio::select! {
+        () = local_checks => (),
+        () = until_refused(&state.social, &player, game, &tag), if live.is_central() => (),
+    }
+}
+
+/// Keep the two-second checks and the public stream running during a read.
+pub(super) async fn until_refused(social: &super::Social, player: &str, game: &str, tag: &str) {
+    let mut timer = tokio::time::interval_at(Instant::now() + RENEW, RENEW);
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        timer.tick().await;
+        if social.visits.ask(social, player, game, tag).await == Some(false) {
+            return;
+        }
     }
 }
 
 /// Whether a visit that was let in may go on. A player with no chat socket
-/// open at this moment has withdrawn nothing. The gateway hears nothing of a
-/// friendship that ended at Central, so there only the settings count.
+/// open at this moment has withdrawn nothing.
 fn stands(state: &Shared, player: &str, viewer: &str, central: bool) -> bool {
-    state.social.online_account(player).is_none_or(|p| {
+    state.social.hub.lock().online.get(player).is_none_or(|p| {
         p.status != Status::Invisible
-            && p.share_table
-            && p.friend_watch
-            && (central || p.friends.iter().any(|friend| friend == viewer))
+            && p.sharing.is_none_or(|(share, allow)| share && allow)
+            && (central || p.friends.contains_key(viewer))
     })
 }
 
@@ -238,21 +273,30 @@ async fn decide(
             .online_account(&player)
             .is_some_and(|p| p.status != Status::Invisible && p.share_table && p.friend_watch)
     };
-    if !permitted(settings, relation, session.central) || !sharing() {
+    if !permitted(settings, relation, session.central) {
         return Err(deny());
     }
-    if session.central {
+    if session.central
+        && !state.social.answers_visits(&player)
+        && state
+            .social
+            .online_account(&player)
+            .is_some_and(|p| p.status != Status::Invisible)
+    {
         // An older client never answers. The status is the one an older
         // gateway gives for this whole ticket, and the viewer's client then
         // takes the ordinary door, as before there were named visits.
-        if !state.social.answers_visits(&player) {
-            return Err(err(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "this player's client knows no named visits",
-            ));
-        }
+        return Err(err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "this player's client knows no named visits",
+        ));
+    }
+    if !sharing() {
+        return Err(deny());
+    }
+    if session.central {
         let visits = &state.social.visits;
-        if !visits.ask(&state.social, &player, game, &viewer).await || !sharing() {
+        if visits.ask(&state.social, &player, game, &viewer).await != Some(true) || !sharing() {
             return Err(deny());
         }
     }
@@ -316,7 +360,7 @@ mod tests {
         let stranger = asks("0001");
         let again = async {
             tokio::task::yield_now().await;
-            assert!(!asks("0001").await);
+            assert_eq!(asks("0001").await, None);
             assert_eq!(social.visits.0.lock().len(), 1);
             let friend = asks("0002");
             let yes = async {
@@ -331,9 +375,9 @@ mod tests {
                     .expect("asked about the friend");
                 social.visits.answer("seat", &request, true);
             };
-            assert!(tokio::join!(friend, yes).0);
+            assert_eq!(tokio::join!(friend, yes).0, Some(true));
         };
-        assert!(!tokio::join!(stranger, again).0);
+        assert_eq!(tokio::join!(stranger, again).0, None);
         assert!(social.visits.0.lock().is_empty());
     }
 

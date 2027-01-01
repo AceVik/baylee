@@ -1,0 +1,17 @@
+ManagePrivateNotice = 관리자 · 개인 알림
+ManageWriteBack = 답장하려면 ‘{ $report }’ → ‘{ $feedback }’을 이용하세요.
+ManageTellPlayer = 개인 알림 보내기
+ManagePrivateLine = 개인 메시지 · 최대 240바이트
+ManagePrivateHere = 이 플레이어에게만 2분 동안 알림이 표시됩니다.
+ManageToldPlayer = 개인 알림을 보냈습니다
+ManageSignOutHere = 여기서 로그아웃
+ManageSignOutHereBody = 이 서버에서 이 플레이어의 모든 세션을 종료합니다. 게임이 끝날 때까지 기다리세요.
+ManageSignedOutHere = 이 서버에서 로그아웃했습니다
+ManageDeleteHere = 로컬 계정 삭제
+ManageDeleteHereBody = 게임이 끝난 후 이 서버에서 플레이어의 데이터를 영구 삭제합니다. Central 계정은 유지됩니다.
+ManageStopHere = 사유 없이 종료
+ManageStopBody = 승자 없이 게임이 끝납니다. 관리자가 게임을 종료했다는 알림이 모두에게 표시됩니다.
+ManageChangeDoor = 로그인 방식 변경
+ManageSignInHere = 플레이어가 다음에 로그인할 때부터 적용됩니다. 관리자는 계속 접속할 수 있습니다.
+ManageDated = 날짜 지정
+ManageDatedLine = UTC · YYYY-MM-DD HH:MM 뒤에 메시지 입력(240바이트)

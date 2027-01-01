@@ -158,6 +158,15 @@ pub(super) fn ask(host: &mut SocialHost, game: String, tag: String, request: Str
     if !host.central.as_mut().is_some_and(|b| b.asked.admit(now)) {
         return;
     }
+    // A disconnected device has no fresh answer. A new ticket still needs a
+    // yes, but a missed question cannot withdraw a running visit.
+    if !host
+        .central
+        .as_ref()
+        .is_some_and(|b| b.handle.ws_live() && b.handle.takes_tables() && b.settings_heard)
+    {
+        return;
+    }
     // A no at once frees the gateway's place for the next question. The
     // viewer is told no sooner than after a silence.
     if !eligible(host, &game, &tag) {
@@ -173,13 +182,13 @@ pub(super) fn ask(host: &mut SocialHost, game: String, tag: String, request: Str
     let (send, reply) = mpsc::sync_channel(1);
     let viewer = tag.clone();
     if bridge.handle.submit(async move |account| {
-        let friend = http::contacts(account).await.is_ok_and(|contacts| {
-            contacts.iter().any(|c| {
+        if let Ok(contacts) = http::contacts(account).await {
+            let friend = contacts.iter().any(|c| {
                 matches!(c.relation, baylee_account::social::Relation::Friend)
                     && invites::tag(&c.person) == viewer
-            })
-        });
-        let _ = send.send(friend);
+            });
+            let _ = send.send(friend);
+        }
     }) {
         bridge.following.checks.push(Check {
             request,
@@ -217,7 +226,8 @@ pub(super) fn tick(host: &mut SocialHost) {
         }
     });
     for (request, game, tag, allowed) in done {
-        let allow = allowed && eligible(host, &game, &tag);
-        answer(host, request, allow);
+        if !allowed || eligible(host, &game, &tag) {
+            answer(host, request, allowed);
+        }
     }
 }

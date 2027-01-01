@@ -910,7 +910,7 @@ async fn following_is_bounded_and_ends_with_the_right() {
     assert_eq!(house.follow(&admin, &game, COLLEAGUE, 0).0, 403);
     // The ordinary door still refuses a player.
     let asked = format!("{{\"socket\":\"watch\",\"game\":\"{game}\"}}");
-    assert_eq!(common::ask_ticket(port, &player, &asked).0, 403);
+    assert_eq!(common::ask_ticket(port, &player, &asked).0, 404);
 
     let mut mine = house.unseen(&admin, ADMIN, &game).await;
     public_table(&mut mine).await;

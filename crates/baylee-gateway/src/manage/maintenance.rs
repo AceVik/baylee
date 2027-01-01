@@ -1,8 +1,11 @@
 //! The orders that begin and end a maintenance (`crate::maintenance`), and how
 //! one stands for the page.
 
+use crate::audit::Receipt;
 use axum::http::StatusCode;
 use serde::Serialize;
+use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::admin::{Refusal, db_failed};
 use crate::blocks::iso;
@@ -28,6 +31,8 @@ pub(crate) struct ManageMaintenance {
 /// @openapi
 #[derive(Serialize)]
 pub(crate) struct MaintenanceNow {
+    /// @description The announcement also identifies the plan an administrator can cancel.
+    plan: String,
     /// @description From when on no new game starts.
     /// @openapi format: date-time
     begins: String,
@@ -42,6 +47,7 @@ pub(crate) struct MaintenanceNow {
 impl From<Planned> for MaintenanceNow {
     fn from(planned: Planned) -> Self {
         Self {
+            plan: planned.said.to_string(),
             begins: iso(planned.begins),
             ends: iso(planned.ends),
             end_games: planned.end_games,
@@ -63,13 +69,16 @@ pub(super) fn stand(state: &Shared) -> ManageMaintenance {
 /// order's own list.
 pub(super) async fn begin(
     state: &Shared,
-    starts_in: u16,
+    begins: OffsetDateTime,
     minutes: u16,
     end_games: bool,
+    text: Option<&str>,
     by: &By,
+    receipt: &mut Receipt,
 ) -> Result<(), Refusal> {
-    let begun = maintenance::begin(state, starts_in, minutes, end_games, by).await;
+    let begun = maintenance::begin(state, begins, minutes, end_games, text, by, receipt).await;
     begun.map_err(|why| match why {
+        NotBegun::Date => err(StatusCode::BAD_REQUEST, "choose a future maintenance time"),
         NotBegun::Another => err(
             StatusCode::CONFLICT,
             "a maintenance is planned already: end that one first",
@@ -83,8 +92,13 @@ pub(super) async fn begin(
 }
 
 /// Ends it, or calls the planned one off.
-pub(super) async fn end(state: &Shared, by: &By) -> Result<(), Refusal> {
-    if maintenance::end(state, &by.admin)
+pub(super) async fn end(
+    state: &Shared,
+    by: &By,
+    plan: Option<Uuid>,
+    receipt: &mut Receipt,
+) -> Result<(), Refusal> {
+    if maintenance::end(state, &by.admin, plan, Some(receipt))
         .await
         .map_err(|e| db_failed(&e))?
     {

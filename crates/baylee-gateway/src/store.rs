@@ -1101,7 +1101,7 @@ pub async fn accept_terms(db: &DatabaseConnection, account_id: &str, version: &s
 
 /// Every session of `account`, signed out: a ban revokes them
 /// (`docs/protocol/administration.md` §"Acting on an account").
-async fn drop_sessions_of<C: ConnectionTrait>(db: &C, account: Uuid) -> Result<u64> {
+pub(crate) async fn drop_sessions_of<C: ConnectionTrait>(db: &C, account: Uuid) -> Result<u64> {
     Ok(Sessions::delete_many()
         .filter(session_token::Column::AccountId.eq(account))
         .exec(db)

@@ -90,6 +90,7 @@ fn head(machine: Option<&Social>, item: &Item<What>, lang: Lang) -> (char, Color
         About::Administration { .. } => {
             let (icon, ink, phrase) = match &item.what {
                 What::ToTheTable(_) => (glyph::SHIELD, tokens::GOLD, Phrase::SaidToTheTable),
+                What::Private(_) => (glyph::SHIELD, tokens::GOLD, Phrase::ManagePrivateNotice),
                 What::Announced(Weight::Maintenance, _) => {
                     (WRENCH, tokens::GOLD, Phrase::ManageWeightMaintenance)
                 }
@@ -129,7 +130,10 @@ fn sentence(
             What::Table(news) => news.sentence(lang),
             What::Ranked => Phrase::RankedOpponentWaiting.text(lang).into(),
             What::OneHost => Phrase::RankedSingleHost.text(lang).into(),
-            What::Said(_, said) | What::Announced(_, said) | What::ToTheTable(said) => said.clone(),
+            What::Said(_, said)
+            | What::Announced(_, said)
+            | What::ToTheTable(said)
+            | What::Private(said) => said.clone(),
         }
         .replace(['\n', '\r'], " ");
         let text = words(commands, kit, &preview);
@@ -161,6 +165,7 @@ fn sentence(
         What::OneHost => words(commands, kit, Phrase::RankedSingleHost.text(lang)),
         What::Said(Tone::Note | Tone::Refusal, said)
         | What::Announced(_, said)
+        | What::Private(said)
         | What::ToTheTable(said) => words(commands, kit, said),
     }
 }

@@ -16,10 +16,9 @@ client (`crates/baylee-gateway/src/manage.rs`, the client's page is
 port, and a smaller one than the console's: the console stays on its loopback
 listener as strict as it was, and `/admin/…` on the public port still names
 nothing. **This is deliberate**: what is reachable from the internet is only the
-lists below, here and in §"More of the administration from the client". Who may
-come in, the link to Central, sign-ins, tokens, model keys and terms are not in
-them, nothing in them deletes anything for good, and nothing in them answers a
-hand, a chat line, a deck, an e-mail or an address.
+lists below, here and in §"More of the administration from the client".
+The link to Central, credentials, model keys and terms stay with the operator.
+No order returns a hand, a chat line, a deck, an e-mail or an address.
 
 **Who.** On the official gateway Baylee Central's administrators; on any other
 the accounts its owner lists as administrators at Central. Central says so in an
@@ -160,7 +159,8 @@ The console's routes hold to the same.
 session and **this very order on this very thing** (`Request::GatewayOrderToken`,
 purpose `admin_order`, claim `order`): the account of a ban, the card of a block,
 the block or announcement to end, the table and the person. It names no reason
-and no text; an order about the gateway itself is in it whole, with its value. The rest is as above: 30 seconds, once, checked against the
+and no text for those separate routes. An order sent to `/manage/orders` is signed
+in full, including a private line or maintenance announcement. The rest is as above: 30 seconds, once, checked against the
 account, its session and its right as it is signed. Orders, acts and refused
 ones share the ten a minute of a session (`429`). An order that cannot be read
 is refused (`400`) before its token is looked at, and leaves it unused. The
@@ -186,6 +186,13 @@ on its way, is `204`.
 
 | `order` | names | what it does |
 | --- | --- | --- |
+| `sign_out_player` | `account` | ends the player's sessions and browser access here. Their Central session stays open |
+| `tell_player` | `account`, `text` | posts a private administration notice for two minutes |
+| `delete_player` ★ | `account` | deletes the account here with its data as the console does. Central keeps its account |
+| `stop_game` ★ | `game` | ends one running game without a custom reason. The restrictions on closing a game, including the signed ranked match, apply |
+| `plan_maintenance` | `begins_at` (future Unix seconds), `minutes` (1 to 240), `ends_games` (★ if true), `text` | schedules the maintenance and its countdown together |
+| `drop_plan` | `plan` | withdraws only the plan with this announcement id from `maintenance.planned.plan` in the settings. A stale id is `409` |
+| `set_sign_in` ★ | `mode` | `central`, `guests` or `mixed` for new player sessions. The administrator's door stays open. Settings give `sign_in` and `sign_in_locked`. A mode set by the operator is locked |
 | `begin_maintenance` | `starts_in` (minutes, a day at most), `minutes` (1 to 240), `end_games` (★ where it is `true`) | plans a maintenance (below). `409` while there is one, and where ten announcements hold already |
 | `end_maintenance` | | ends it, or calls the planned one off. `409` where there is none |
 | `set_limit` ★ | `limit`, `to` | sets one of the limits below. `400` outside what it may be, `409` where the operator's variable decides |
@@ -201,6 +208,13 @@ on its way, is `204`.
 | `go_back` ★ | `version` | goes back to the release that ran before (`updates.back`) and holds the one that runs. The database stays as it is |
 | `restart_part` ★ | `part` | starts `gateway` anew, or `agent`: the engines with it, and the gateway around them, so that the games are stored before their engines go |
 | `start_backup` ★ | | starts the backup the server's own service makes |
+
+The account and plan ids are arrays of 16 bytes, as in the claim. Signing out
+and deletion refuse the caller, administrators, the owner and anyone playing
+or drafting (`409`). Both require an answer from Central about the role of a
+linked account. The two signed texts take at most 240 UTF-8 bytes each and
+must be one plain line. An unknown order word gives `400` with
+`refusal.code` set to `unknown_order`.
 
 ★ changes which programs run on the machine, starts them anew or makes a backup,
 or changes how the gateway stands from then on, or ends games: Central signs it
@@ -267,7 +281,7 @@ it is `409`. Nothing about who comes in, what an administrator may see
 limit or a switch.
 
 **What an operator lets be ordered** is `BAYLEE_ADMIN_ORDERS`: `all`; `play`,
-every order that has an address of its own, ending a game among them, and
+every order that has an address of its own, signing out a player, sending a private notice, stopping a game and
 nothing about the gateway itself; `off`, nothing at all. Unset it is `all` where
 a supervisor looks after the gateway's programs and `play` elsewhere. An order it
 leaves out is `409` before it is counted and before its token is looked at,
@@ -475,8 +489,10 @@ older gateway never sends them, and `PROTOCOL_VERSION` does not move.
   `maintenance_ends` (games in rooms and against the AI are ended); `null` for what
   an administrator typed. A client shows `text` for a word it does not know.
   Kept in the store (`announcement`), so a restart forgets none.
-- `lines`: `[{"id", "game_id", "text", "at"}]`, for two minutes, for those who
-  sat at that table when the line was said. In memory only.
+- `lines` holds `[{"id", "game_id", "text", "at"}]` for those who sat at
+  that table when the line was said. A private line adds `"private": true`,
+  has an empty game id and reaches only the addressed account. Both kinds
+  are available for two minutes in memory.
 
 Both are one line of plain text without control or direction characters. A client
 draws it as text, never as markup or a link, says each `id` once, and does not

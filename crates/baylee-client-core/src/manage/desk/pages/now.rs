@@ -635,6 +635,19 @@ pub(super) fn table(cx: &Cx<'_>, id: &str) -> Page {
                 .map(|why| say::unclosed(lang, row.stage, why).to_owned()),
         ),
     );
+    if playing {
+        let stop = super::super::own::Own::Stop {
+            game: row.id.clone(),
+            name: row.name.clone(),
+            ranked,
+        };
+        acts.push(
+            danger(cx, Phrase::ManageStopHere, Act::Ask(Intent::Own(stop))).unless(
+                row.close
+                    .map(|why| say::unclosed(lang, row.stage, why).to_owned()),
+            ),
+        );
+    }
     let mut page = vec![Block::Heading(row.name.clone())];
     let why = reasons(&acts);
     page.push(Block::Controls(acts));

@@ -94,6 +94,8 @@ pub(crate) enum What {
     Announced(Weight, String),
     /// What it said to the player's table.
     ToTheTable(String),
+    /// A private administration notice. There is no chat to reply to.
+    Private(String),
 }
 
 /// Where the player is, as far as the lane is concerned.
@@ -494,6 +496,21 @@ fn from_the_administration(notices: &mut Notices, state: &LobbyState) {
                 .iter()
                 // What the gateway itself says there is in the player's words.
                 .map(|line| {
+                    if line.private {
+                        use baylee_client_core::i18n::Phrase;
+                        let route = Phrase::ManageWriteBack.fill(
+                            lang,
+                            &[
+                                Phrase::ReportButton.text(lang),
+                                Phrase::ReportKindFeedback.text(lang),
+                            ],
+                        );
+                        return (
+                            &line.id,
+                            true,
+                            What::Private(format!("{}\n{route}", line.text)),
+                        );
+                    }
                     let said =
                         baylee_client_core::i18n::server_message(state.lobby.lang(), &line.text);
                     (&line.id, true, What::ToTheTable(said))

@@ -33,8 +33,13 @@ pub(super) fn settings(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         operators,
         ..
     } = &**set;
-    controls.push(if maintenance.planned.is_some() {
-        danger(cx, Phrase::ManageMaintenanceEnd, ask(Own::EndMaintenance))
+    controls.push(if let Some(plan) = &maintenance.planned {
+        let end = if plan.plan.is_empty() {
+            Own::EndMaintenance
+        } else {
+            Own::DropPlan(plan.plan.clone())
+        };
+        danger(cx, Phrase::ManageMaintenanceEnd, ask(end))
     } else {
         Control::press(
             cx.text(Phrase::ManageMaintenancePlan),
@@ -45,6 +50,24 @@ pub(super) fn settings(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         )
         .weighing(Weight::First)
     });
+    if let Some(mode) = crate::manage::ordered::mode(&set.sign_in) {
+        if maintenance.planned.is_none() {
+            controls.push(Control::press(
+                cx.text(Phrase::ManageDated),
+                ask(Own::Plan {
+                    ends: maintenance.ends,
+                    stays: maintenance.stays,
+                }),
+            ));
+        }
+        controls.insert(
+            0,
+            Control::press(cx.text(Phrase::ManagePartDoor), ask(Own::SignIn(mode))).unless(
+                set.sign_in_locked
+                    .then(|| cx.text(Phrase::ManageRefusedOperator)),
+            ),
+        );
+    }
     let operated = Block::Table(operated(cx, operators));
     let last = if log.parts.is_empty() {
         operated

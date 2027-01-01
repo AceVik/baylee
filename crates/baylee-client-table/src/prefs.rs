@@ -243,6 +243,12 @@ impl Prefs {
         }
     }
 
+    /// Whether this copy came from the signed-in Central account.
+    #[must_use]
+    pub fn from_central(&self) -> bool {
+        self.central.is_some()
+    }
+
     /// A publisher must not race a debounced change to a deck's visibility.
     #[must_use]
     pub fn covers_saved(&self) -> bool {

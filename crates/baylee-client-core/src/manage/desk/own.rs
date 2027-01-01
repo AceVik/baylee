@@ -7,6 +7,7 @@ use central_api::wire::{GatewayOrder, OrderName};
 use super::orders::{Pick, Typed};
 use super::sheet::Weight;
 use crate::i18n::{Lang, Phrase};
+use crate::manage::ordered::{self, MODES};
 use crate::manage::say;
 
 /// In how many minutes a maintenance begins.
@@ -20,6 +21,47 @@ const LOGS: [u16; 3] = [15, 30, 60];
 /// Something to be done to the gateway itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Own {
+    /// End this player's sessions here.
+    SignOut {
+        /// The account at this gateway.
+        account: String,
+        /// Its handle for confirmation.
+        name: String,
+    },
+    /// A private administration notice.
+    Tell {
+        /// Who receives it.
+        account: String,
+        /// Their handle.
+        name: String,
+    },
+    /// Remove only this gateway's copy of an account.
+    Delete {
+        /// The account at this gateway.
+        account: String,
+        /// Its handle for confirmation.
+        name: String,
+    },
+    /// Stop a running game without a custom reason.
+    Stop {
+        /// The game id.
+        game: String,
+        /// The name of its table.
+        name: String,
+        /// Whether to explain what happens to the rating.
+        ranked: bool,
+    },
+    /// Schedule a UTC start and tell everybody why.
+    Plan {
+        /// How many games may be ended.
+        ends: u64,
+        /// How many must continue.
+        stays: u64,
+    },
+    /// Withdraw this particular schedule.
+    DropPlan(String),
+    /// Who can sign in as a player, starting with the current choice.
+    SignIn(usize),
     /// No new game starts for a while.
     Maintenance {
         /// How many games it could end now.
@@ -284,6 +326,8 @@ impl Own {
     pub(super) const fn first(&self) -> [usize; 3] {
         match self {
             Self::Maintenance { .. } => [2, 2, 0],
+            Self::Plan { .. } => [2, 0, 0],
+            Self::SignIn(mode) => [*mode, 0, 0],
             _ => [0; 3],
         }
     }
@@ -292,18 +336,19 @@ impl Own {
     pub(super) const fn most(&self) -> usize {
         match self {
             Self::Limit { .. } => 10,
+            Self::Plan { .. } => 257,
+            Self::Tell { .. } => 240,
             _ => 0,
         }
     }
 
     pub(super) fn typed(&self, lang: Lang) -> Option<Typed> {
-        let Self::Limit { key, .. } = self else {
-            return None;
-        };
-        let label = if key.ends_with("_secs") {
-            Phrase::ManageNewSeconds
-        } else {
-            Phrase::ManageNewValue
+        let label = match self {
+            Self::Plan { .. } => Phrase::ManageDatedLine,
+            Self::Tell { .. } => Phrase::ManagePrivateLine,
+            Self::Limit { key, .. } if key.ends_with("_secs") => Phrase::ManageNewSeconds,
+            Self::Limit { .. } => Phrase::ManageNewValue,
+            _ => return None,
         };
         Some(Typed {
             label: label.text(lang).to_owned(),
@@ -319,7 +364,11 @@ impl Own {
             options,
         };
         match self {
-            Self::Maintenance { .. } => {}
+            Self::Maintenance { .. } | Self::Plan { .. } => {}
+            Self::SignIn(_) => {
+                let options = MODES.map(|(_, phrase)| phrase.text(lang).to_owned());
+                return vec![pick(Phrase::ManagePartDoor, options.into(), chosen[0])];
+            }
             Self::Log { .. } => {
                 let lasts = LOGS.into_iter().map(span).collect();
                 return vec![pick(Phrase::ManageLasts, lasts, chosen[0])];
@@ -341,6 +390,7 @@ impl Own {
         ];
         picks
             .into_iter()
+            .skip(usize::from(matches!(self, Self::Plan { .. })))
             .zip(chosen)
             .map(|((label, options), chosen)| pick(label, options, chosen))
             .collect()
@@ -350,7 +400,18 @@ impl Own {
         let say = |phrase: Phrase| phrase.text(lang).to_owned();
         match self {
             Self::Maintenance { ends, stays } => maintenance(lang, *ends, *stays, chosen[2] != 0),
-            Self::EndMaintenance => (
+            Self::Plan { ends, stays } => maintenance(lang, *ends, *stays, chosen[1] != 0),
+            Self::SignIn(_) => (
+                say(Phrase::ManagePartDoor),
+                vec![say(Phrase::ManageSignInHere)],
+                Phrase::ManageChangeDoor,
+                Weight::First,
+            ),
+            Self::Tell { name, .. }
+            | Self::SignOut { name, .. }
+            | Self::Delete { name, .. }
+            | Self::Stop { name, .. } => self.at_table(lang, name),
+            Self::EndMaintenance | Self::DropPlan(_) => (
                 say(Phrase::ManageMaintenanceEndTitle),
                 vec![say(Phrase::ManageMaintenanceEndBody)],
                 Phrase::ManageMaintenanceEnd,
@@ -436,6 +497,45 @@ impl Own {
         }
     }
 
+    fn at_table(&self, lang: Lang, name: &str) -> Words {
+        let (body, go, weight) = match self {
+            Self::Tell { .. } => (
+                Phrase::ManagePrivateHere,
+                Phrase::ManageTellPlayer,
+                Weight::First,
+            ),
+            Self::SignOut { .. } => (
+                Phrase::ManageSignOutHereBody,
+                Phrase::ManageSignOutHere,
+                Weight::Danger,
+            ),
+            Self::Delete { .. } => (
+                Phrase::ManageDeleteHereBody,
+                Phrase::ManageDeleteHere,
+                Weight::Danger,
+            ),
+            Self::Stop { ranked, .. } => {
+                let mut body = vec![Phrase::ManageStopBody.text(lang).to_owned()];
+                if *ranked {
+                    body.push(Phrase::ManageEndRanked.text(lang).to_owned());
+                }
+                return (
+                    Phrase::ManageEndTitle.fill(lang, &[name]),
+                    body,
+                    Phrase::ManageStopHere,
+                    Weight::Danger,
+                );
+            }
+            _ => unreachable!("only a player or game has a name here"),
+        };
+        (
+            name.to_owned(),
+            vec![body.text(lang).to_owned()],
+            go,
+            weight,
+        )
+    }
+
     /// The questions about the gateway's versions. Before anybody goes back they
     /// read where to, that the database stays, what the updates pass over from
     /// then on, and how many games it waits for.
@@ -492,6 +592,33 @@ impl Own {
     /// is no value it takes.
     pub(super) fn order(&self, chosen: [usize; 3], text: &str) -> Option<GatewayOrder> {
         Some(match self {
+            Self::Plan { .. } => {
+                return ordered::plan(text, option(&LASTS, chosen[0]), chosen[1] != 0);
+            }
+            Self::DropPlan(plan) => GatewayOrder::DropPlan {
+                plan: ordered::id(plan)?,
+            },
+            Self::SignIn(was) => {
+                if chosen[0] == *was {
+                    return None;
+                }
+                GatewayOrder::SetSignIn {
+                    mode: MODES.get(chosen[0])?.0,
+                }
+            }
+            Self::SignOut { account, .. } => GatewayOrder::SignOutPlayer {
+                account: ordered::id(account)?,
+            },
+            Self::Delete { account, .. } => GatewayOrder::DeletePlayer {
+                account: ordered::id(account)?,
+            },
+            Self::Tell { account, .. } => GatewayOrder::TellPlayer {
+                account: ordered::id(account)?,
+                text: ordered::line(text)?,
+            },
+            Self::Stop { game, .. } => GatewayOrder::StopGame {
+                game: ordered::id(game)?,
+            },
             Self::Maintenance { .. } => GatewayOrder::BeginMaintenance {
                 starts_in: option(&BEGINS, chosen[0]),
                 minutes: option(&LASTS, chosen[1]),
@@ -560,8 +687,17 @@ impl Own {
             )
         };
         match self {
-            Self::Maintenance { .. } => Phrase::ManageMaintenancePlanned.text(lang).to_owned(),
-            Self::EndMaintenance => Phrase::ManageMaintenanceOver.text(lang).to_owned(),
+            Self::Maintenance { .. } | Self::Plan { .. } => {
+                Phrase::ManageMaintenancePlanned.text(lang).to_owned()
+            }
+            Self::EndMaintenance | Self::DropPlan(_) => {
+                Phrase::ManageMaintenanceOver.text(lang).to_owned()
+            }
+            Self::SignOut { .. } => Phrase::ManageSignedOutHere.text(lang).into(),
+            Self::Delete { .. } => Phrase::ManageOrderedDelete.text(lang).into(),
+            Self::Tell { .. } => Phrase::ManageToldPlayer.text(lang).into(),
+            Self::Stop { name, .. } => of(Phrase::ManageEnded, name),
+            Self::SignIn(_) => Phrase::ManageOrderedDoor.text(lang).into(),
             Self::Limit { key, .. } => of(Phrase::ManageLimitChanged, &limit(lang, key)),
             Self::Switch { key, on } => turned(&switch(lang, key), *on),
             Self::Model { name, enabled, .. } => turned(name, *enabled),
@@ -728,6 +864,85 @@ mod tests {
                 assert!(!go.text(lang).is_empty() && !own.done(lang).is_empty());
             }
         }
+    }
+
+    #[test]
+    fn new_orders_go_through_the_dialog_with_exact_targets_and_freshness() {
+        use super::super::orders::{Asked, Deed, Intent};
+        use crate::manage::asks::Order;
+        let account = uuid::Uuid::now_v7().to_string();
+        let target = || account.clone();
+        let name = || "River".to_owned();
+        let plan = || Own::Plan { ends: 1, stays: 0 };
+        for (own, text, fresh) in [
+            (
+                Own::SignOut {
+                    account: target(),
+                    name: name(),
+                },
+                "",
+                false,
+            ),
+            (
+                Own::Tell {
+                    account: target(),
+                    name: name(),
+                },
+                "Private",
+                false,
+            ),
+            (
+                Own::Delete {
+                    account: target(),
+                    name: name(),
+                },
+                "",
+                true,
+            ),
+            (
+                Own::Stop {
+                    game: target(),
+                    name: name(),
+                    ranked: false,
+                },
+                "",
+                true,
+            ),
+            (Own::SignIn(1), "", true),
+            (Own::DropPlan(target()), "", false),
+            (plan(), "2030-01-02 12:45 Upgrade", false),
+        ] {
+            let mut asked = Asked::new(Intent::Own(own.clone()));
+            if matches!(own, Own::SignIn(_)) {
+                asked.choose(0, 2);
+            }
+            let Some(Deed::Gateway(Order::Own(order))) = asked.deed(text, 1_800_000_000) else {
+                panic!("{own:?}");
+            };
+            assert_eq!(order.fresh(), fresh);
+            for lang in Lang::ALL {
+                assert!(!asked.said(lang).go.is_empty() && !asked.done(lang).is_empty());
+            }
+        }
+        let mut asked = Asked::new(Intent::Own(plan()));
+        for bad in [
+            "2030-02-31 12:45 Upgrade",
+            "2020-01-01 12:45 Upgrade",
+            "2030-01-02 12:45",
+            "2030-01-02 12:45 a\nb",
+        ] {
+            assert!(asked.deed(bad, 1_800_000_000).is_none());
+        }
+        asked.choose(1, 1);
+        let Some(Deed::Gateway(Order::Own(order))) =
+            asked.deed("2030-01-02 12:45 Upgrade", 1_800_000_000)
+        else {
+            panic!()
+        };
+        assert!(order.fresh());
+        assert!(
+            matches!(order, GatewayOrder::PlanMaintenance { text, ends_games: true, minutes: 60, .. } if text == "Upgrade")
+        );
     }
 
     /// What ends games says how many before it is ordered, looks like it, and is

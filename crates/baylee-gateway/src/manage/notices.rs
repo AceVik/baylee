@@ -272,6 +272,16 @@ async fn end(
         announcement: id.into_bytes(),
     };
     let work = async {
+        if state
+            .maintenance
+            .planned()
+            .is_some_and(|planned| planned.said == id)
+        {
+            return Err(err(
+                StatusCode::CONFLICT,
+                "end the maintenance to withdraw this notice",
+            ));
+        }
         let by = by(&admin);
         if !notices::end(&state.db, id, &by.admin, OffsetDateTime::now_utc())
             .await

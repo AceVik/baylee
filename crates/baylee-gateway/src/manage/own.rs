@@ -4,8 +4,7 @@
 //! did not sign. What they come to is written in the module each belongs to and
 //! named in [`carry`] alone.
 //!
-//! The orders about play and people have addresses of their own, because each
-//! says something beside its token: a reason, a text, an end.
+//! An order with an unsigned reason or a separate value keeps its own address.
 
 use axum::body::Bytes;
 use axum::extract::State;
@@ -17,12 +16,17 @@ use serde::Deserialize;
 use zeroize::Zeroizing;
 
 use super::machine::orders as machine;
-use super::orders::{about_play, by, carried, read};
+use super::orders::{about_play, by, carrying};
 use super::{maintenance, secret, settings, updates, upkeep};
 use crate::admin::Refusal;
-use crate::central::Administrator;
+use crate::audit::Receipt;
+use crate::central::{Administrator, Word};
 use crate::moderation::By;
 use crate::{Shared, err};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+mod people;
 
 pub(super) fn routes() -> Router<Shared> {
     Router::new().route("/manage/orders", post(give))
@@ -52,11 +56,12 @@ struct Given {
 /// @scope public
 /// @operation-id `manage_order`
 /// @summary Give an order about the gateway itself, as its administrator
-/// @description Maintenance, limits, switches, log, upkeep, model profiles,
-/// updates, restarts and backups: one word of a closed list, each with a
+/// @description Player sessions, private notices, local account deletion,
+/// stopping a game, sign-in mode, maintenance, limits, switches, log, upkeep,
+/// model profiles, updates, restarts and backups. Each takes a
 /// token Central signed at that moment for this order with these values. For
-/// one that changes which programs run here, a limit or a switch, or that ends
-/// games Central asks for a password entered within half an hour. Logged with
+/// one that changes which programs run here, a limit, sign-in mode or a switch,
+/// deletes an account or ends games, Central asks for a password entered within half an hour. Logged with
 /// the administrator's account at Central.
 /// @tag Administration
 /// @security bearer
@@ -72,7 +77,28 @@ async fn give(
     body: Bytes,
 ) -> Result<StatusCode, Refusal> {
     const SHAPE: &str = "send {\"token\": \"…\", \"order\": {\"order\": \"…\", …}}";
-    let Given { token, order } = read(&body, SHAPE)?;
+    let Given { token, order } = serde_json::from_slice(&body).map_err(|why| {
+        if why.to_string().starts_with("unknown variant") {
+            let mut answer = err(
+                StatusCode::BAD_REQUEST,
+                "this gateway does not know that order",
+            );
+            answer.1.refusal = Some(Box::new(baylee_protocol::refusal::Refusal::new(
+                "unknown_order",
+            )));
+            answer
+        } else {
+            err(StatusCode::BAD_REQUEST, SHAPE)
+        }
+    })?;
+    if let OrderClaim::TellPlayer { text, .. } | OrderClaim::PlanMaintenance { text, .. } = &order
+        && (!order.well_formed() || !crate::moderation::plain_line(text))
+    {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "send one plain line of at most 240 bytes",
+        ));
+    }
     if about_play(&order) {
         return Err(err(
             StatusCode::BAD_REQUEST,
@@ -80,21 +106,68 @@ async fn give(
         ));
     }
     let by = by(&admin);
-    let work = carry(&state, &order, &by);
-    carried(&state, &admin, &token, &order, work).await?;
+    carrying(&state, &admin, &token, &order, async |word, receipt| {
+        carry(&state, &order, &by, admin.live.account(), &word, receipt).await
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Carries `order` out. It was proven, and it is written down before the first
-/// line of this runs and after the last ([`carried`]).
-async fn carry(state: &Shared, order: &OrderClaim, by: &By) -> Result<(), Refusal> {
+/// line of this runs and after the last ([`carrying`]).
+async fn carry(
+    state: &Shared,
+    order: &OrderClaim,
+    by: &By,
+    caller: &str,
+    word: &Word,
+    receipt: &mut Receipt,
+) -> Result<(), Refusal> {
     match order {
+        OrderClaim::SignOutPlayer { account } | OrderClaim::DeletePlayer { account } => {
+            let delete = matches!(order, OrderClaim::DeletePlayer { .. });
+            people::remove(state, caller, Uuid::from_bytes(*account), delete, receipt).await
+        }
+        OrderClaim::TellPlayer { account, text } => {
+            people::tell(state, Uuid::from_bytes(*account), text, receipt).await
+        }
+        OrderClaim::SetSignIn { mode } => {
+            crate::authmode::order(state, (*mode).into(), by, receipt).await
+        }
+        OrderClaim::StopGame { game } => {
+            people::stop(state, Uuid::from_bytes(*game), by, caller, word).await
+        }
+        OrderClaim::PlanMaintenance {
+            begins_at,
+            minutes,
+            ends_games,
+            text,
+        } => {
+            let begins = OffsetDateTime::from_unix_timestamp(*begins_at)
+                .map_err(|_| err(StatusCode::BAD_REQUEST, "choose a future maintenance time"))?;
+            maintenance::begin(
+                state,
+                begins,
+                *minutes,
+                *ends_games,
+                Some(text),
+                by,
+                receipt,
+            )
+            .await
+        }
+        OrderClaim::DropPlan { plan } => {
+            maintenance::end(state, by, Some(Uuid::from_bytes(*plan)), receipt).await
+        }
         OrderClaim::BeginMaintenance {
             starts_in,
             minutes,
             end_games,
-        } => maintenance::begin(state, *starts_in, *minutes, *end_games, by).await,
-        OrderClaim::EndMaintenance {} => maintenance::end(state, by).await,
+        } => {
+            let begins = OffsetDateTime::now_utc() + time::Duration::minutes((*starts_in).into());
+            maintenance::begin(state, begins, *minutes, *end_games, None, by, receipt).await
+        }
+        OrderClaim::EndMaintenance {} => maintenance::end(state, by, None, receipt).await,
         OrderClaim::SetSwitch { switch, to } if switch.as_str() == updates::SWITCH => {
             updates::choose(state, to.as_str()).await
         }
@@ -122,9 +195,9 @@ async fn carry(state: &Shared, order: &OrderClaim, by: &By) -> Result<(), Refusa
         }
         OrderClaim::RestartPart { part } => machine::restart(state, part.as_str()).await,
         OrderClaim::StartBackup {} => machine::give(state, What::Backup).await,
-        // Not yet.
+        // Thresholds have no handler. Orders with a separate address cannot
+        // reach this point through `give`.
         OrderClaim::SetThreshold { .. }
-        // `give` lets none of these through.
         | OrderClaim::Ban { .. }
         | OrderClaim::LiftBan { .. }
         | OrderClaim::BlockCard { .. }
@@ -132,9 +205,8 @@ async fn carry(state: &Shared, order: &OrderClaim, by: &By) -> Result<(), Refusa
         | OrderClaim::Announce {}
         | OrderClaim::EndAnnouncement { .. }
         | OrderClaim::Say { .. }
-        | OrderClaim::Remove { .. } => Err(err(
-            StatusCode::NOT_FOUND,
-            "nobody here can carry that out",
-        )),
+        | OrderClaim::Remove { .. } => {
+            Err(err(StatusCode::NOT_FOUND, "nobody here can carry that out"))
+        }
     }
 }

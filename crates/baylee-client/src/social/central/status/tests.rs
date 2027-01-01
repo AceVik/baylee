@@ -362,7 +362,7 @@ fn a_table_goes_only_while_it_is_shared_and_central_said_it_takes_one() {
 }
 
 #[test]
-fn a_game_gateway_s_snapshot_is_the_player_s_word_on_sharing() {
+fn a_gateway_cannot_restore_an_account_s_sharing_after_an_opt_out() {
     let (mut host, jobs) = host();
     known(&mut host, Choice::Online);
     let handle = host.central.as_ref().unwrap().handle.clone();
@@ -405,11 +405,13 @@ fn a_game_gateway_s_snapshot_is_the_player_s_word_on_sharing() {
         status(&mut host).said.clone().map(|said| said.2),
         Some(None)
     );
-    // With sharing on: the table.
+    // A later snapshot cannot opt the player in again.
     super::super::gateway_news(
         &mut host,
         &super::super::transport::LinkNews::Frame(snapshot(true)),
     );
+    assert!(!host.central.as_ref().unwrap().game.settings.share_table);
+    share(&mut host, true);
     tick(&mut host, T0 + REPORT_EVERY_MS);
     assert_eq!(
         status(&mut host).said.clone().map(|said| said.2),

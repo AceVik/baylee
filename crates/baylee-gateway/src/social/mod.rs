@@ -74,8 +74,9 @@ struct Online {
     me: Person,
     status: Status,
     activity: Option<Activity>,
-    share_table: bool,
-    friend_watch: bool,
+    /// Central's account preferences have to arrive before either switch
+    /// can publish a table. A local account starts with its stored pair.
+    sharing: Option<(bool, bool)>,
     /// A client of this account asked for its own game to be offered, so it
     /// also answers who may visit it.
     answers_visits: bool,
@@ -87,13 +88,14 @@ struct Online {
 impl Online {
     /// What presence reads of `account`.
     fn view(&self, account: &str) -> presence::OnlineView {
+        let (share_table, friend_watch) = self.sharing.unwrap_or_default();
         presence::OnlineView {
             account: account.to_owned(),
             me: self.me.clone(),
             status: self.status,
             activity: self.activity,
-            share_table: self.share_table,
-            friend_watch: self.friend_watch,
+            share_table,
+            friend_watch,
             friends: self.friends.keys().cloned().collect(),
         }
     }
@@ -324,7 +326,7 @@ impl Social {
         device: &str,
         me: Person,
         presence: &wire::PresenceSet,
-        (share_table, friend_watch): (bool, bool),
+        sharing: Option<(bool, bool)>,
         friends: BTreeMap<String, Person>,
         tx: mpsc::Sender<Out>,
     ) -> (u64, bool) {
@@ -342,16 +344,14 @@ impl Social {
                 me,
                 status: presence.status,
                 activity: presence.activity,
-                share_table,
-                friend_watch,
+                sharing,
                 answers_visits: false,
                 friends: BTreeMap::new(),
                 devices: BTreeSet::new(),
             });
         online.status = presence.status;
         online.activity = presence.activity;
-        online.share_table = share_table;
-        online.friend_watch = friend_watch;
+        online.sharing = sharing.or(online.sharing);
         online.friends = friends;
         online.devices.insert(device.to_owned());
         (id, was_offline)
@@ -532,10 +532,7 @@ impl Social {
     /// Change both sharing settings in the same presence snapshot.
     fn set_sharing(&self, account: &str, share: bool, allow: bool) -> bool {
         if let Some(online) = self.hub.lock().online.get_mut(account) {
-            let changed = (online.share_table, online.friend_watch) != (share, allow);
-            online.share_table = share;
-            online.friend_watch = allow;
-            return changed;
+            return online.sharing.replace((share, allow)) != Some((share, allow));
         }
         false
     }
@@ -798,11 +795,71 @@ mod bounds {
             device,
             person("0001"),
             &status(Status::Online),
-            (true, true),
+            Some((true, true)),
             friends,
             tx,
         );
         (id, first, rx)
+    }
+
+    #[test]
+    fn an_untold_central_account_shares_nothing() {
+        let social = social();
+        let attach = |device| {
+            let (tx, _rx) = mpsc::channel(1);
+            social.attach(
+                "a",
+                device,
+                person("0001"),
+                &status(Status::Online),
+                None,
+                BTreeMap::new(),
+                tx,
+            )
+        };
+        let (one, _) = attach("one");
+        let view = || {
+            let account = social.online_account("a").unwrap();
+            (account.share_table, account.friend_watch)
+        };
+        assert_eq!(view(), (false, false));
+        assert!(social.set_sharing("a", true, false));
+        let (two, _) = attach("two");
+        assert_eq!(view(), (true, false));
+        social.detach("a", "one", one);
+        social.detach("a", "two", two);
+        attach("again");
+        assert_eq!(view(), (false, false));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_a_no_from_the_seat_ends_a_visit_at_the_minute_check() {
+        let social = social();
+        let (_, _, mut seat) = open(&social, "player", "device", &[], 4);
+        let began = tokio::time::Instant::now();
+        let until_no = follow::until_refused(&social, "player", "game", "002a");
+        tokio::pin!(until_no);
+        for (minute, reply) in [(1, None), (2, Some(true)), (3, Some(false))] {
+            let frame = tokio::select! {
+                () = &mut until_no => panic!("a missing answer or a yes ended the visit"),
+                frame = seat.recv() => frame,
+            };
+            assert_eq!(began.elapsed(), Duration::from_secs(minute * 60));
+            let Some(Out::Frame(frame)) = frame else {
+                panic!("no request")
+            };
+            let Down::WatchAsk { request, game, tag } = &*frame else {
+                panic!("not a question")
+            };
+            assert_eq!((game.as_str(), tag.as_str()), ("game", "002a"));
+            social.visits.answer("someone else", request, false);
+            if let Some(allow) = reply {
+                social.visits.answer("player", request, allow);
+            }
+        }
+        tokio::time::timeout(Duration::from_secs(1), until_no)
+            .await
+            .unwrap();
     }
 
     fn closed(rx: &mut mpsc::Receiver<Out>) -> Option<u16> {

@@ -17,6 +17,20 @@ use sea_orm::{
 /// A SHA-256 digest of one half of the cookie.
 pub type Digest = [u8; 32];
 
+/// Retire the browser cookie with the player's other gateway sessions.
+///
+/// # Errors
+/// When the database refuses the deletion.
+pub async fn end_account(db: &impl ConnectionTrait, account: uuid::Uuid) -> Result<(), DbErr> {
+    db.execute_raw(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "DELETE FROM browser_session WHERE account_id = $1",
+        [account.into()],
+    ))
+    .await
+    .map(drop)
+}
+
 /// What a cookie turned out to be.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Turned {

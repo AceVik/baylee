@@ -1,0 +1,17 @@
+ManagePrivateNotice = Администрация · Лично
+ManageWriteBack = Чтобы ответить, выберите «{ $report }» → «{ $feedback }».
+ManageTellPlayer = Личное уведомление
+ManagePrivateLine = Личное сообщение · до 240 байт
+ManagePrivateHere = Только этот игрок увидит уведомление в течение двух минут.
+ManageToldPlayer = Личное уведомление отправлено
+ManageSignOutHere = Завершить сеансы
+ManageSignOutHereBody = Завершите сеансы игрока на этом сервере. Дождитесь окончания партии.
+ManageSignedOutHere = Сеансы на этом сервере завершены
+ManageDeleteHere = Удалить местную учётную запись
+ManageDeleteHereBody = После партии безвозвратно удалите данные игрока на этом сервере. Учётная запись Central сохранится.
+ManageStopHere = Завершить без объяснения
+ManageStopBody = Партия закончится без победителя. Все увидят, что её остановила администрация.
+ManageChangeDoor = Изменить способ входа
+ManageSignInHere = Это касается новых входов игроков. Администраторы сохраняют доступ.
+ManageDated = Назначить дату
+ManageDatedLine = UTC · ГГГГ-ММ-ДД ЧЧ:ММ и сообщение (240 байт)

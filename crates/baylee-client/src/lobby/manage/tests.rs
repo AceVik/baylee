@@ -21,6 +21,35 @@ use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::InputFocus;
 
+#[test]
+fn gateway_order_seeds_open_the_expected_dialog() {
+    use baylee_client_core::manage::desk::own::Own;
+    for (spec, action) in [
+        ("players open ask", "tell"),
+        ("players open ask3", "sign_out"),
+        ("players open ask4", "delete"),
+        ("settings ask", "mode"),
+        ("settings ask2", "drop"),
+        ("settings unplanned ask3", "plan"),
+        ("tables open ask3", "stop"),
+    ] {
+        let mut page = Page::default();
+        seed::page(&mut page, 40, spec);
+        let asked = &page.desk.asked().unwrap_or_else(|| panic!("{spec}")).intent;
+        let what = match asked {
+            Intent::Own(Own::Tell { .. }) => "tell",
+            Intent::Own(Own::SignOut { .. }) => "sign_out",
+            Intent::Own(Own::Delete { .. }) => "delete",
+            Intent::Own(Own::SignIn(_)) => "mode",
+            Intent::Own(Own::DropPlan(_)) => "drop",
+            Intent::Own(Own::Plan { .. }) => "plan",
+            Intent::Own(Own::Stop { .. }) => "stop",
+            _ => panic!("{spec} opens {asked:?}"),
+        };
+        assert_eq!(action, what, "{spec}");
+    }
+}
+
 fn app() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)

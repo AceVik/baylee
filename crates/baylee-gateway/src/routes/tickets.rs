@@ -142,9 +142,8 @@ pub(crate) struct TicketGrant {
 /// @security `seatToken`
 /// @insert `SessionRefusals`
 /// @return 401: `$ErrorBody` "No bearer, or one that opens nothing: an invalid or expired session, or a seat token that is not this game's (`invalid seat token`, `ticket expired or used`)"
-/// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`); this gateway has no chat (`social`), or the table allows no spectators (`watch`)"
-/// @return 404: `$ErrorBody` "No such game (`seat`, `watch`)"
-/// @return 409: `$ErrorBody` "The table is not playing (`watch`)"
+/// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), the gateway has no chat (`social`), or the friend did not allow a visit at a public table (`friend_watch`)"
+/// @return 404: `$ErrorBody` "No such game (`seat`) or no game open to this spectator (`watch`, `friend_watch`)"
 /// @return 422: `$ErrorBody` "The friend's client is older than named visits (`friend_watch`); the ordinary `watch` ticket may still do"
 /// @return 429: `$ErrorBody` "More than 30 spectators' tickets for this account in a minute (`watch`, `friend_watch`)"
 /// @return 503: `$ErrorBody` "The account store is unavailable, or too many sockets are being opened"

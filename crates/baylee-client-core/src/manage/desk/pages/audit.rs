@@ -16,6 +16,8 @@ use crate::manage::server::UpdateMode;
 fn deed(lang: Lang, action: &str) -> String {
     let phrase = match action {
         "account.ban" => Phrase::ManageOrderedBan,
+        "account.sign_out" => Phrase::ManageSignedOutHere,
+        "account.tell" => Phrase::ManageToldPlayer,
         "account.unban" => Phrase::ManageOrderedUnban,
         "account.delete" => Phrase::ManageOrderedDelete,
         "card.block" => Phrase::ManageOrderedBlock,
@@ -25,8 +27,8 @@ fn deed(lang: Lang, action: &str) -> String {
         "table.say" => Phrase::ManageOrderedSay,
         "table.remove" => Phrase::ManageOrderedRemove,
         "game.close" => Phrase::ManageOrderedClose,
-        "maintenance.begin" => Phrase::ManageOrderedMaintenance,
-        "maintenance.end" => Phrase::ManageOrderedMaintenanceEnd,
+        "maintenance.begin" | "maintenance.plan" => Phrase::ManageOrderedMaintenance,
+        "maintenance.end" | "maintenance.drop" => Phrase::ManageOrderedMaintenanceEnd,
         "limit.set" => Phrase::ManageOrderedLimit,
         "switch.set" => Phrase::ManageOrderedSwitch,
         "threshold.set" => Phrase::ManageOrderedThreshold,
@@ -132,7 +134,9 @@ fn value(lang: Lang, order: &Ordered) -> Cell {
         }
         .map(|phrase| phrase.text(lang).to_owned()),
         "log.level" => minutes(),
-        "maintenance.begin" => {
+        "auth_mode.set" => crate::manage::ordered::mode(value)
+            .map(|index| crate::manage::ordered::MODES[index].1.text(lang).to_owned()),
+        "maintenance.begin" | "maintenance.plan" => {
             return minutes().map_or_else(
                 || Cell::text(value),
                 |lasts| maintenance(lang, lasts, part(value, "end_games") == Some("true")),

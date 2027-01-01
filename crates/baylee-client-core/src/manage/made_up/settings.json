@@ -1,7 +1,10 @@
 {
+  "sign_in": "mixed",
+  "sign_in_locked": false,
   "at": "2026-12-24T18:30:00Z",
   "maintenance": {
     "planned": {
+      "plan": "019b0000-0000-7000-8000-000000000003",
       "begins": "2026-12-24T19:00:00Z",
       "ends": "2026-12-24T20:00:00Z",
       "end_games": false

@@ -287,9 +287,11 @@ pub(crate) fn draw(
         20.
     } else {
         match &item.what {
-            What::Said(..) | What::Announced(..) | What::ToTheTable(_) | What::OneHost => {
-                SAID_MAX_HEIGHT
-            }
+            What::Said(..)
+            | What::Announced(..)
+            | What::ToTheTable(_)
+            | What::Private(_)
+            | What::OneHost => SAID_MAX_HEIGHT,
             _ if message => 40.,
             _ => WORDS_MAX_HEIGHT,
         }

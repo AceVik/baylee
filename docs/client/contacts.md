@@ -68,10 +68,10 @@ doing (Central's `central:docs/website/push-socket.md` §"Status"; types in
   computer has no spectator socket. A password, a host who closed the
   table, a private game or a reply outside `presence::Table::valid` leaves
   only “Playing”. A running game also needs `friend_watch` on. The bridge sends
-  it (`central/status.rs`, `shared`) only while the game gateway's `share_table`
-  is on, and only once the gateway's snapshot or the player has said that
-  setting: before, it is the default, which shares, so nothing is sent (the side
-  to err on). A setting the player changes reaches the merged snapshot at once
+  it (`central/status.rs`, `shared`) only once the account's `share_table`
+  is known and on. On sign-in and reconnect the bridge combines Central's
+  two sharing preferences with the gateway's other chat settings and sends
+  them back. A setting the player changes reaches the merged snapshot at once
   (`central::request`), so a report without the table follows within 2.5 s
   and a later snapshot cannot put back the gateway's earlier word. And only
   after the socket's `ready` said `"tables":true`: Central's requests refuse

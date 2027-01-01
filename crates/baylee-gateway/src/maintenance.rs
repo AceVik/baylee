@@ -20,7 +20,7 @@ use std::time::Duration;
 use baylee_db::manage::{notices, settings};
 use futures_util::StreamExt as _;
 use parking_lot::RwLock;
-use sea_orm::DbErr;
+use sea_orm::{DbErr, TransactionTrait};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -84,7 +84,7 @@ pub(crate) struct Planned {
     /// Whether the games that count for nothing are ended when it begins.
     pub(crate) end_games: bool,
     /// What everybody is told with it.
-    said: Uuid,
+    pub(crate) said: Uuid,
 }
 
 impl Planned {
@@ -140,6 +140,8 @@ pub(crate) struct Maintenance {
 pub(crate) enum NotBegun {
     /// There is one already.
     Another,
+    /// The end would be outside the supported calendar.
+    Date,
     /// As many announcements hold as there may be, and nobody would be told.
     Untold,
     /// The store did not take it.
@@ -229,30 +231,36 @@ pub(crate) fn fate(state: &Shared) -> Fate {
     fate
 }
 
-/// Plans a maintenance that begins in `starts_in` minutes and is over `minutes`
-/// later, and tells everybody.
+/// The legacy relative order and the dated one share the same schedule.
 pub(crate) async fn begin(
     state: &Shared,
-    starts_in: u16,
+    begins: OffsetDateTime,
     minutes: u16,
     end_games: bool,
+    text: Option<&str>,
     by: &By,
+    receipt: &mut crate::audit::Receipt,
 ) -> Result<(), NotBegun> {
     let _turn = state.maintenance.changing.lock().await;
     if state.maintenance.planned().is_some() {
         return Err(NotBegun::Another);
     }
     let now = OffsetDateTime::now_utc();
-    let begins = now + time::Duration::minutes(starts_in.into());
-    let ends = begins + time::Duration::minutes(minutes.into());
+    if text.is_some() && begins <= now {
+        return Err(NotBegun::Date);
+    }
+    let ends = begins
+        .checked_add(time::Duration::minutes(minutes.into()))
+        .ok_or(NotBegun::Date)?;
     let told = notices::NewAnnouncement {
         weight: "maintenance",
-        said: TOLD[usize::from(end_games)].1.to_owned(),
+        said: text.unwrap_or(TOLD[usize::from(end_games)].1).to_owned(),
         starts_at: Some(begins),
         until: ends,
         by: by.admin.clone(),
     };
-    let said = notices::make(&state.db, &told, now)
+    let tx = state.db.begin().await?;
+    let said = notices::make(&tx, &told, now)
         .await?
         .ok_or(NotBegun::Untold)?;
     let planned = Planned {
@@ -261,13 +269,17 @@ pub(crate) async fn begin(
         end_games,
         said,
     };
-    if let Err(e) = settings::set(&state.db, KEY, &planned.written(), Some(&by.admin)).await {
-        // Nobody waits for one that never comes.
-        if let Err(e) = notices::end(&state.db, said, CLOCK, OffsetDateTime::now_utc()).await {
-            tracing::warn!("a maintenance that was not planned stays announced: {e}");
-        }
-        return Err(e.into());
-    }
+    settings::set(&tx, KEY, &planned.written(), Some(&by.admin)).await?;
+    receipt
+        .commit(
+            tx,
+            format!(
+                "{} to {} end_games={end_games}",
+                begins.unix_timestamp(),
+                ends.unix_timestamp()
+            ),
+        )
+        .await?;
     *state.maintenance.planned.write() = Some(planned);
     tell(state).await;
     Ok(())
@@ -275,16 +287,28 @@ pub(crate) async fn begin(
 
 /// Ends the maintenance, or calls the planned one off. `false` where there is
 /// none.
-pub(crate) async fn end(state: &Shared, by: &str) -> Result<bool, DbErr> {
+pub(crate) async fn end(
+    state: &Shared,
+    by: &str,
+    expected: Option<Uuid>,
+    receipt: Option<&mut crate::audit::Receipt>,
+) -> Result<bool, DbErr> {
     let _turn = state.maintenance.changing.lock().await;
     let Some(planned) = *state.maintenance.planned.read() else {
         return Ok(false);
     };
-    settings::unset(&state.db, KEY).await?;
-    *state.maintenance.planned.write() = None;
-    if let Err(e) = notices::end(&state.db, planned.said, by, OffsetDateTime::now_utc()).await {
-        tracing::warn!("a maintenance that is over stays announced: {e}");
+    if expected.is_some_and(|id| id != planned.said) {
+        return Ok(false);
     }
+    let tx = state.db.begin().await?;
+    settings::unset(&tx, KEY).await?;
+    notices::end(&tx, planned.said, by, OffsetDateTime::now_utc()).await?;
+    if let Some(receipt) = receipt {
+        receipt.commit(tx, "off".into()).await?;
+    } else {
+        tx.commit().await?;
+    }
+    *state.maintenance.planned.write() = None;
     tell(state).await;
     Ok(true)
 }
@@ -321,7 +345,7 @@ pub(crate) async fn start(state: &Shared) -> Result<(), DbErr> {
             };
             let now = OffsetDateTime::now_utc();
             if planned.ends <= now {
-                match end(&state, CLOCK).await {
+                match end(&state, CLOCK, Some(planned.said), None).await {
                     Ok(_) => tracing::info!("the maintenance is over"),
                     Err(e) => tracing::warn!("a maintenance that is over is still on file: {e}"),
                 }

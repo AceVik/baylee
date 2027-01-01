@@ -28,8 +28,8 @@ use zeroize::Zeroizing;
 
 use super::{FRESH_SECS, secret};
 use crate::admin::Refusal;
-use crate::audit::{Said, written};
-use crate::central::Administrator;
+use crate::audit::{Receipt, Said, recorded};
+use crate::central::{Administrator, Word};
 use crate::moderation::By;
 use crate::{Shared, auth, err};
 
@@ -77,14 +77,21 @@ impl Cap {
     fn takes(self, order: &OrderClaim) -> bool {
         match self {
             Self::Off => false,
-            Self::Play => about_play(order),
+            Self::Play => {
+                about_play(order)
+                    || matches!(
+                        order,
+                        OrderClaim::SignOutPlayer { .. }
+                            | OrderClaim::TellPlayer { .. }
+                            | OrderClaim::StopGame { .. }
+                    )
+            }
             Self::All => true,
         }
     }
 }
 
-/// Whether `order` is about play and people rather than the gateway itself. A
-/// new word is asked here where it belongs.
+/// Whether this order takes a separate route with its own body.
 pub(super) const fn about_play(order: &OrderClaim) -> bool {
     match order {
         OrderClaim::Ban { .. }
@@ -95,7 +102,14 @@ pub(super) const fn about_play(order: &OrderClaim) -> bool {
         | OrderClaim::EndAnnouncement { .. }
         | OrderClaim::Say { .. }
         | OrderClaim::Remove { .. } => true,
-        OrderClaim::BeginMaintenance { .. }
+        OrderClaim::SignOutPlayer { .. }
+        | OrderClaim::TellPlayer { .. }
+        | OrderClaim::DeletePlayer { .. }
+        | OrderClaim::StopGame { .. }
+        | OrderClaim::PlanMaintenance { .. }
+        | OrderClaim::DropPlan { .. }
+        | OrderClaim::SetSignIn { .. }
+        | OrderClaim::BeginMaintenance { .. }
         | OrderClaim::EndMaintenance {}
         | OrderClaim::SetLimit { .. }
         | OrderClaim::SetSwitch { .. }
@@ -118,6 +132,22 @@ pub(super) const fn about_play(order: &OrderClaim) -> bool {
 fn said(order: &OrderClaim) -> Said {
     let id = |bytes: &[u8; 16]| uuid::Uuid::from_bytes(*bytes);
     match order {
+        OrderClaim::SignOutPlayer { account } => Said::to("account.sign_out", &id(account)),
+        OrderClaim::TellPlayer { account, .. } => Said::to("account.tell", &id(account)),
+        OrderClaim::DeletePlayer { account } => Said::to("account.delete", &id(account)),
+        OrderClaim::StopGame { game } => Said::to("game.close", &id(game)),
+        OrderClaim::PlanMaintenance {
+            begins_at,
+            minutes,
+            ends_games,
+            ..
+        } => Said::of("maintenance.plan").with(&format_args!(
+            "begins_at={begins_at} minutes={minutes} end_games={ends_games}"
+        )),
+        OrderClaim::DropPlan { plan } => Said::to("maintenance.drop", &id(plan)),
+        OrderClaim::SetSignIn { mode } => {
+            Said::of("auth_mode.set").with(crate::authmode::AuthMode::from(*mode).as_str())
+        }
         OrderClaim::Ban { account } => Said::to("account.ban", &id(account)),
         OrderClaim::LiftBan { account } => Said::to("account.unban", &id(account)),
         OrderClaim::BlockCard { card } => Said::to("card.block", card),
@@ -211,12 +241,23 @@ pub(super) async fn carried<T>(
     order: &OrderClaim,
     work: impl Future<Output = Result<T, Refusal>>,
 ) -> Result<T, Refusal> {
+    let work = Box::pin(work);
+    carrying(state, admin, token, order, async move |_, _| work.await).await
+}
+
+pub(super) async fn carrying<T>(
+    state: &Shared,
+    admin: &Administrator,
+    token: &str,
+    order: &OrderClaim,
+    work: impl AsyncFnOnce(Word, &mut Receipt) -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
     if !state.manage.orders.takes(order) {
         return Err(capped());
     }
     counted(state, admin)?;
-    match crate::central::orders(state, &admin.live, token, FRESH_SECS, order).await {
-        Ok(Some(_)) => {}
+    let word = match crate::central::orders(state, &admin.live, token, FRESH_SECS, order).await {
+        Ok(Some(word)) => word,
         Ok(None) | Err(StatusCode::UNAUTHORIZED) => {
             return Err(err(
                 StatusCode::FORBIDDEN,
@@ -224,12 +265,15 @@ pub(super) async fn carried<T>(
             ));
         }
         Err(status) => return Err(err(status, "Baylee Central's keys are not here yet")),
-    }
+    };
     let said = said(order);
     let by = by(admin);
-    let answer = written(state, &by, &said, work).await?;
+    let answer = recorded(state, &by, &said, async move |receipt| {
+        work(word, receipt).await
+    })
+    .await?;
     // The orders about play say it themselves, the console's among them.
-    if !about_play(order) {
+    if !about_play(order) && !matches!(order, OrderClaim::StopGame { .. }) {
         by.gave(said.action, said.object.as_deref(), said.value.as_deref());
     }
     Ok(answer)
@@ -274,11 +318,28 @@ mod tests {
         let name = |name: &str| OrderName::new(name).expect("a name");
         let id = [7; 16];
         let play = [
+            OrderClaim::SignOutPlayer { account: id },
+            OrderClaim::TellPlayer {
+                account: id,
+                text: "Hello".into(),
+            },
+            OrderClaim::StopGame { game: id },
             OrderClaim::Ban { account: id },
             OrderClaim::Say { game: id },
             OrderClaim::Announce {},
         ];
         let own = [
+            OrderClaim::SetSignIn {
+                mode: central_crypto::jwt::SignInMode::Mixed,
+            },
+            OrderClaim::DeletePlayer { account: id },
+            OrderClaim::DropPlan { plan: id },
+            OrderClaim::PlanMaintenance {
+                begins_at: 2_100_000_000,
+                minutes: 45,
+                ends_games: false,
+                text: "Upgrade".into(),
+            },
             OrderClaim::EndMaintenance {},
             OrderClaim::SetSwitch {
                 switch: name("updates"),

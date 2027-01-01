@@ -43,6 +43,10 @@ pub(super) fn routes() -> Router<Shared> {
 /// @openapi
 #[derive(Serialize)]
 pub(crate) struct ManageSettings {
+    /// @description Player admission. The administrator's door is independent.
+    sign_in: &'static str,
+    /// @description The environment overrides a saved choice.
+    sign_in_locked: bool,
     /// @description This gateway's clock when it answered.
     /// @openapi format: date-time
     at: String,
@@ -248,6 +252,8 @@ async fn settings(State(state): State<Shared>) -> Result<Json<ManageSettings>, R
         }
     });
     Ok(Json(ManageSettings {
+        sign_in: state.auth_mode().as_str(),
+        sign_in_locked: state.auth_mode.source() == crate::authmode::Source::Environment,
         at: iso(OffsetDateTime::now_utc()),
         maintenance: super::maintenance::stand(&state),
         limits: limits.collect(),

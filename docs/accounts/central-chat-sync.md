@@ -298,7 +298,7 @@ moderation, and its own presence of the friends it still knows. Whether a
 friend is shown at all, and as away, playing or at a table, is Central's
 since 19.11.2026 (`docs/client/contacts.md` §"The contact status"), and so is
 which table a friend sits at: game gateways no longer know friendships, so a
-client that shares its table (the gateway's `share_table`, no password)
+client that shares its table (the account's `share_table`, no password)
 names it with its report, and Central passes it to the friends that are
 shown the account in a `table` frame of the push socket (Central's
 `central:docs/website/push-socket.md` §"Tables"). A friend's client offers to join it only

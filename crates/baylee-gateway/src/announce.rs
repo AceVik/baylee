@@ -1,6 +1,6 @@
 //! What the administration tells players without a game's help
 //! (`docs/protocol/orders.md` §"What the administration tells players"):
-//! announcements to everybody on this gateway, and lines to one table. Both
+//! announcements to everybody on this gateway, and lines to a table or player. Both
 //! are in the lobby's listing, which every client holds a socket for, at a
 //! table as well as in the lobby.
 //!
@@ -78,17 +78,20 @@ impl From<&notices::Announcement> for Announcement {
 
 /// A line the administration said to a table.
 ///
-/// @description A line this gateway's administration said to the table the
-/// caller sits at. Plain text.
+/// @description A plain line from this gateway's administration for the
+/// caller's table or for the caller alone.
 /// @openapi
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct TableLine {
+    /// @description Only the addressed account receives a private line.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) private: bool,
     /// @description Its id.
     /// @openapi format: uuid
     pub(crate) id: String,
-    /// @description The game or room it was said to.
+    /// @description The game or room, empty for a private line.
     pub(crate) game_id: String,
-    /// @description The line: at most 200 characters.
+    /// @description At most 200 characters for a table or 240 bytes for a private line.
     pub(crate) text: String,
     /// @description When it was said.
     /// @openapi format: date-time
@@ -112,6 +115,19 @@ pub(crate) struct Board {
 }
 
 impl Board {
+    /// An empty table id marks a private notice. Its only reader is the
+    /// addressed account, even while sitting at a table.
+    pub(crate) fn private(&self, account: String, text: String) {
+        let line = TableLine {
+            id: crate::auth::new_id(),
+            game_id: String::new(),
+            private: true,
+            text,
+            at: iso(OffsetDateTime::now_utc()),
+        };
+        self.say_at(Instant::now(), line, vec![account]);
+    }
+
     /// The announcements that hold, the newest first.
     pub(crate) fn announced(&self) -> Vec<Announcement> {
         self.announced_at(OffsetDateTime::now_utc())
@@ -153,6 +169,7 @@ impl Board {
         let line = TableLine {
             id: crate::auth::new_id(),
             game_id: game.id.clone(),
+            private: false,
             text,
             at: iso(OffsetDateTime::now_utc()),
         };
@@ -168,7 +185,7 @@ impl Board {
         lines.push(Line { at, said, people });
     }
 
-    /// The lines said to the tables of `account`, the oldest first.
+    /// The lines said to `account` or its tables, the oldest first.
     pub(crate) fn lines(&self, account: &str) -> Vec<TableLine> {
         self.lines_at(Instant::now(), account)
     }
@@ -220,6 +237,7 @@ mod tests {
         TableLine {
             id: id.into(),
             game_id: "table".into(),
+            private: false,
             text: "Please finish your turn".into(),
             at: "2027-01-15T08:00:00Z".into(),
         }

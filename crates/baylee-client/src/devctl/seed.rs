@@ -45,6 +45,8 @@ struct Seed {
     friends: usize,
     /// Six examples for the watch action in the contacts drawer.
     friends_watch: bool,
+    /// The two switches in Settings → Privacy for the offline account.
+    sharing: Option<baylee_client_core::prefs::TableSharing>,
     /// Name a human chair on an existing public spectator stream.
     watch_seat: Option<usize>,
     /// An invitation from a seeded friend to a waiting table on the local stack.
@@ -63,6 +65,8 @@ struct Seed {
     /// it: so many seconds to a maintenance, with a note and a line to the
     /// table beside it.
     maintenance: Option<i64>,
+    /// One private administration notice, outside chat.
+    private_notice: bool,
     /// Who the player is in the seeded social session, `Seeded` unless named.
     me: String,
     /// A conversation in the lobby's chat, who and what in order:
@@ -466,7 +470,7 @@ pub(super) fn answer(
     if let Err(message) = stage_scene(&seed, duel.as_deref_mut(), offline) {
         return serde_json::json!({"error":message}).to_string();
     }
-    tell(lobby.as_deref_mut(), seed.maintenance);
+    tell(lobby.as_deref_mut(), &seed);
     if let (Some(gateways), Some(lobby)) = (&seed.gateways, lobby.as_deref_mut())
         && !lobby.stage_gateways(gateways, &seed.gateways_open)
     {
@@ -580,16 +584,25 @@ fn seed_portraits(seed: &Seed, pictures: Option<&mut Pictures>) -> Result<usize,
     crate::portraits::seed(work, &wanted, &still(), MOVING)
 }
 
-/// What an administration says to its players, `left` seconds before a
-/// maintenance; nothing any more with less than none.
-fn tell(lobby: Option<&mut LobbyState>, left: Option<i64>) {
+/// The notices in the lobby listing. A negative countdown clears it.
+fn tell(lobby: Option<&mut LobbyState>, seed: &Seed) {
     use baylee_client_core::manage::desk::moments::written;
     use baylee_client_core::manage::notices::{Announcement, TableLine, Weight};
-    let (Some(lobby), Some(left)) = (lobby, left) else {
+    let Some(lobby) = lobby else {
         return;
     };
     let (mut announced, mut lines) = (Vec::new(), Vec::new());
-    if left >= 0 {
+    if seed.private_notice {
+        lines.push(TableLine {
+            id: "private".into(),
+            private: true,
+            text: "Thanks for your report. We have restored your deck.".into(),
+            ..TableLine::default()
+        });
+    } else if seed.maintenance.is_none() {
+        return;
+    }
+    if let Some(left) = seed.maintenance.filter(|left| *left >= 0) {
         let starts = crate::wallclock::unix() + left;
         announced.push(Announcement {
             id: format!("maintenance-{starts}"),
@@ -903,6 +916,13 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
                     invited: Vec::new(),
                 }]
             },
+            settings: seed.sharing.map_or_default(|sharing| {
+                baylee_protocol::social::SocialSettings {
+                    share_table: sharing.share_table,
+                    friend_watch: sharing.friend_watch,
+                    ..Default::default()
+                }
+            }),
             ..Snapshot::default()
         }));
     }
@@ -1213,7 +1233,7 @@ mod tests {
             ));
         let mut host = SocialHost::default();
         let said = answer(
-            r#"{"friends_watch":true}"#,
+            r#"{"friends_watch":true,"sharing":{"share_table":true,"friend_watch":false}}"#,
             Some(&mut host),
             Some(&mut state),
             None,
@@ -1221,6 +1241,8 @@ mod tests {
         );
         assert!(said.starts_with(r#"{"ok":true"#), "{said}");
         let machine = host.machine().unwrap();
+        assert!(machine.contacts().settings.share_table);
+        assert!(!machine.contacts().settings.friend_watch);
         for (tag, expected) in [
             ("fa01", Some(Action::Watch)),
             ("fa02", Some(Action::Watch)),

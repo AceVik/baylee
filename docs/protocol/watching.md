@@ -128,8 +128,8 @@ yes. Removing it restores the host's choice. The listing says
 `spectators_allowed` and `spectators`, the count of open watch sockets.
 
 - **Door.** `POST /ws-ticket` with the session and
-  `{"socket":"watch","game":"<id>"}`: `403` at a table that allows no
-  spectators, `409` unless it is playing, `404` for no such game. The ticket
+  `{"socket":"watch","game":"<id>"}`. Every game unavailable to this
+  spectator gives the same `404` as a missing game. The ticket
   opens `/games/{id}/watch?ticket=…&protocol=…`
   (`baylee_protocol::watch_socket_path`), which asks the same questions
   again before it upgrades.
@@ -190,6 +190,11 @@ sharing settings, visibility, blocks in either direction and the current
 friendship. The single-use ticket binds the game, viewer session and target
 account. A game id or a name supplied by the viewer proves no relationship.
 
+Local accounts start with the gateway's stored sharing settings. A Central
+account starts with both switches off for publication and admission until
+the client sends its pair through `PUT /social/settings` after the first
+snapshot. The snapshot still carries the saved values for older clients.
+
 For local accounts the gateway reads the relationship itself. For Central
 accounts the gateway cannot read the contact list. It takes the viewer's
 public tag from Central's signed admission and verifies the seated tag
@@ -217,10 +222,11 @@ After admission only the followed account receives `watching {game,tag}`.
 The count and the public stream are unchanged. The gateway looks at the
 permission again every two seconds: when the player turns either switch off or
 becomes invisible, the visit's socket closes and a new ticket is refused. For
-local accounts the end of the friendship closes it too. An end of the
-friendship at Central reaches the gateway only with the next question, at the
-next ticket or reconnect. The ordinary spectator door of a public table is not
-closed by any of this.
+local accounts the end of the friendship closes it too. For Central accounts
+the gateway repeats the question once a minute while the public stream
+continues. An explicit no ends the visit, including after a block or the end
+of a friendship. A missing reply or failed contact read changes nothing on
+a running visit. The ordinary spectator door of a public table stays open.
 
 ### Watching as an administrator
 

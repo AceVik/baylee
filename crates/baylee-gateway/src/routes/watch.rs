@@ -25,22 +25,12 @@ pub(crate) fn may_watch(
     game: &lobby::LobbyGame,
     pass: Option<crate::world::WatchPass>,
 ) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    if pass.is_some() != game.world.is_some()
-        || (pass.is_none() && (!game.allow_spectators || game.password_hash.is_some()))
-    {
-        return Err(err(
-            StatusCode::FORBIDDEN,
-            "this table does not allow spectators",
-        ));
-    }
-    if game.state != LobbyState::Playing {
-        return Err(err(StatusCode::CONFLICT, "this table is not playing"));
-    }
-    if pass.is_none() && !game.public_in_lobby() {
-        return Err(err(
-            StatusCode::FORBIDDEN,
-            "this table does not allow spectators",
-        ));
+    let allowed = match pass {
+        Some(_) => game.world.is_some() && game.state == LobbyState::Playing,
+        None => game.world.is_none() && follow::open(game),
+    };
+    if !allowed {
+        return Err(err(StatusCode::NOT_FOUND, baylee_protocol::NO_SUCH_GAME));
     }
     Ok(())
 }
@@ -61,8 +51,8 @@ pub(crate) fn may_watch(
 /// is refused as an HTTP answer, not a frame: with `401` for no ticket, or
 /// with `ticket expired or used` for one that is unknown, spent, expired
 /// or for another socket or game, or whose session has since signed out or
-/// lapsed; with `404` and `no such game`; with `403` when the table allows
-/// no spectators (any more) and `409` when it is not being played; with
+/// lapsed; with `404` and `no such game` whenever this viewer cannot
+/// watch the table, including when play has ended; with
 /// `403` and `ban` or `terms_required` when the account is banned or must
 /// accept new terms, `401` when it must choose a new password, and `503`
 /// when the account store cannot be asked. A client of another protocol
@@ -132,7 +122,7 @@ pub(crate) async fn watch_ws(
         let game = lobby
             .games
             .get(&id)
-            .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, baylee_protocol::NO_SUCH_GAME))?;
         // Asked again at the door: the host may have closed the table to
         // spectators since the ticket was bought.
         may_watch(game, world)?;

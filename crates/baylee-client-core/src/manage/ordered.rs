@@ -1,7 +1,54 @@
 //! `GET /manage/orders`: what was ordered at the gateway, by whom, and how it
 //! ended.
 
+use crate::i18n::Phrase;
+use central_api::wire::{GatewayOrder, SignInMode};
 use serde::Deserialize;
+
+pub(crate) const MODES: [(SignInMode, Phrase); 3] = [
+    (SignInMode::Central, Phrase::ManageAccessAccounts),
+    (SignInMode::Guests, Phrase::ManageGuests),
+    (SignInMode::Mixed, Phrase::ManageAccessBoth),
+];
+
+pub(crate) fn mode(word: &str) -> Option<usize> {
+    match word {
+        "central" => Some(0),
+        "guests" => Some(1),
+        "mixed" => Some(2),
+        _ => None,
+    }
+}
+
+pub(crate) fn id(text: &str) -> Option<[u8; 16]> {
+    uuid::Uuid::parse_str(text)
+        .ok()
+        .filter(|id| !id.is_nil())
+        .map(uuid::Uuid::into_bytes)
+}
+
+pub(crate) fn line(text: &str) -> Option<String> {
+    (!text.trim().is_empty() && text.len() <= 240).then(|| text.to_owned())
+}
+
+/// One field in the order dialog holds the UTC minute and the announcement.
+/// Round-trip the calendar before asking Central to sign the exact second.
+pub(crate) fn plan(text: &str, minutes: u16, ends_games: bool) -> Option<GatewayOrder> {
+    use super::desk::moments::{seconds, written};
+    let (date, rest) = text.split_once(' ')?;
+    let (hour, words) = rest.split_once(' ')?;
+    let stamp = format!("{date}T{hour}:00Z");
+    let begins_at = seconds(&stamp)?;
+    if written(begins_at)? != stamp {
+        return None;
+    }
+    Some(GatewayOrder::PlanMaintenance {
+        begins_at,
+        minutes,
+        ends_games,
+        text: line(words.trim())?,
+    })
+}
 
 /// A page of them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]

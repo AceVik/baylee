@@ -4,12 +4,15 @@
 //! to [`own`], and all of this is asked of it too.
 
 use crate::common::http;
+use crate::e2e_administration::listing;
 use crate::e2e_administration::{account_of, ban, claim, give, post, signed};
+use crate::e2e_administration_settings::Desk;
 use crate::e2e_manage::{ADMIN, COLLEAGUE, House, NO_GAME, PLAYER};
 use crate::stub_central::linked;
 use baylee_client_core::manage::Overview;
 use baylee_client_core::manage::answers::Cap;
 use baylee_client_core::manage::asks::Order;
+use central_api::wire::SignInMode;
 use central_api::wire::{GatewayOrder, OrderName};
 use serde_json::{Value, json};
 
@@ -33,9 +36,41 @@ fn own() -> Vec<(GatewayOrder, GatewayOrder)> {
         profile: name("none"),
         enabled,
     };
+    let account = uuid::Uuid::now_v7().into_bytes();
+    let other = uuid::Uuid::now_v7().into_bytes();
+    let tell = |text: &str| G::TellPlayer {
+        account,
+        text: text.into(),
+    };
+    let plan = |ends_games| G::PlanMaintenance {
+        begins_at: 2_100_000_000,
+        minutes: 45,
+        ends_games,
+        text: "Upgrade".into(),
+    };
     vec![
+        (
+            G::SignOutPlayer { account },
+            G::SignOutPlayer { account: other },
+        ),
+        (tell("Hello"), tell("Goodbye")),
+        (
+            G::DeletePlayer { account },
+            G::DeletePlayer { account: other },
+        ),
+        (
+            G::SetSignIn {
+                mode: SignInMode::Mixed,
+            },
+            G::SetSignIn {
+                mode: SignInMode::Guests,
+            },
+        ),
+        (G::StopGame { game: account }, G::StopGame { game: other }),
+        (G::DropPlan { plan: account }, G::DropPlan { plan: other }),
         (maintenance(5, 30, false), maintenance(5, 30, true)),
         (G::EndMaintenance {}, G::StartBackup {}),
+        (plan(false), plan(true)),
         (
             G::SetLimit {
                 limit: name("none"),
@@ -170,12 +205,155 @@ fn an_order_about_the_gateway_is_good_for_its_own_values_and_once() {
         own.len(),
         "and how it ended"
     );
-    let who = house.stub.account(20);
+    let who = house.stub.account(23);
     let values =
         "action = 'maintenance.begin' AND value = 'starts_in=5 minutes=30 end_games=false'";
     assert_eq!(given(&format!(" AND admin = '{who}' AND {values}")), 1);
     let switch = "action = 'switch.set' AND object = 'updates' AND value = 'tell'";
     assert_eq!(given(&format!(" AND {switch}")), 1);
+}
+
+fn id(text: &str) -> [u8; 16] {
+    uuid::Uuid::parse_str(text).unwrap().into_bytes()
+}
+
+#[test]
+fn private_notice_and_session_orders_reach_only_the_named_player() {
+    let desk = Desk::new("administration_private", &[]);
+    let house = &desk.house;
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let other = house.plays(COLLEAGUE);
+    let account = id(&account_of(house, &player));
+    let tell = |text: &str| GatewayOrder::TellPlayer {
+        account,
+        text: text.into(),
+    };
+    assert_eq!(desk.give(&tell("Your deck is restored")).0, 204);
+    let mine = listing(house, &player);
+    assert_eq!(mine["lines"][0]["private"], true);
+    assert_eq!(mine["lines"][0]["text"], "Your deck is restored");
+    assert!(listing(house, &other)["lines"].is_null());
+    assert!(
+        !house
+            .read(&house.admin(), "/manage/orders")
+            .to_string()
+            .contains("restored")
+    );
+    let admin = id(&account_of(house, &other));
+    assert_eq!(
+        desk.give(&GatewayOrder::SignOutPlayer { account: admin }).0,
+        409
+    );
+    assert_eq!(
+        desk.give(&GatewayOrder::DeletePlayer { account: admin }).0,
+        409
+    );
+    assert_eq!(desk.give(&GatewayOrder::SignOutPlayer { account }).0, 204);
+    assert_eq!(house.get(Some(&player), "/me").0, 401);
+    assert_eq!(house.get(Some(&other), "/me").0, 200);
+    let again = house.plays(PLAYER);
+    assert_eq!(id(&account_of(house, &again)), account);
+    assert_eq!(desk.give(&GatewayOrder::DeletePlayer { account }).0, 204);
+    assert_eq!(house.get(Some(&again), "/me").0, 401);
+    assert_eq!(
+        house.gw.scalar(
+            "SELECT count(*) FROM audit WHERE done AND action LIKE 'account.%' AND object IS NULL"
+        ),
+        3
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_an_explicit_stop_ends_a_game() {
+    let desk = Desk::new("administration_stop", &[]);
+    let house = &desk.house;
+    let _agent = crate::common::attach_agent(&house.gw).await;
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let account = id(&account_of(house, &player));
+    let (game, chair) = house.game(&player, "");
+    let _seat = crate::common::dial_seat(house.port(), &game, &chair).await;
+    assert_eq!(desk.give(&GatewayOrder::SignOutPlayer { account }).0, 409);
+    assert_eq!(desk.give(&GatewayOrder::DeletePlayer { account }).0, 409);
+    assert_eq!(house.get(Some(&player), "/me").0, 200);
+    assert_eq!(
+        desk.give(&GatewayOrder::StopGame { game: id(&game) }).0,
+        204
+    );
+}
+
+#[test]
+fn a_plan_has_a_stable_id_and_a_public_countdown_after_restart() {
+    let mut desk = Desk::new("administration_plan", &[]);
+    let begins_at = time::OffsetDateTime::now_utc().unix_timestamp() + 7200;
+    let order = GatewayOrder::PlanMaintenance {
+        begins_at,
+        minutes: 30,
+        ends_games: false,
+        text: "Storage upgrade".into(),
+    };
+    assert_eq!(desk.give(&order).0, 204);
+    let plan = desk.settings()["maintenance"]["planned"].clone();
+    assert!(desk.house.gw.stop());
+    desk.house.gw.restart();
+    crate::common::central_ready(desk.house.port());
+    assert_eq!(desk.settings()["maintenance"]["planned"], plan);
+    let player = desk.house.plays(PLAYER);
+    let told = listing(&desk.house, &player)["announcements"][0].clone();
+    assert_eq!(told["text"], "Storage upgrade");
+    assert_eq!(told["starts_at"], plan["begins"]);
+    assert_eq!(told["id"], plan["plan"]);
+    let drop = GatewayOrder::DropPlan {
+        plan: id(plan["plan"].as_str().unwrap()),
+    };
+    assert_eq!(desk.give(&drop).0, 204);
+    assert!(listing(&desk.house, &player)["announcements"].is_null());
+    assert_eq!(desk.give(&order).0, 204);
+    assert_eq!(desk.give(&drop).0, 409);
+    assert_ne!(desk.settings()["maintenance"]["planned"], plan);
+}
+
+#[test]
+fn a_mode_never_closes_the_administrators_door_or_overrides_the_operator() {
+    let desk = Desk::new(
+        "administration_modes",
+        &[("BAYLEE_AUTH_MODE", String::new())],
+    );
+    for (mode, expected) in [
+        (SignInMode::Guests, "guests"),
+        (SignInMode::Central, "central"),
+        (SignInMode::Mixed, "mixed"),
+    ] {
+        assert_eq!(desk.give(&GatewayOrder::SetSignIn { mode }).0, 204);
+        assert_eq!(desk.settings()["sign_in"], expected);
+    }
+    let locked = Desk::new(
+        "administration_modes_locked",
+        &[("BAYLEE_AUTH_MODE", "central".into())],
+    );
+    assert_eq!(
+        locked
+            .give(&GatewayOrder::SetSignIn {
+                mode: SignInMode::Mixed
+            })
+            .0,
+        409
+    );
+    assert_eq!(locked.settings()["sign_in_locked"], true);
+    desk.house.gw.sql("ALTER TABLE audit ADD CONSTRAINT refuse_success CHECK (done IS DISTINCT FROM true) NOT VALID");
+    assert_eq!(
+        desk.give(&GatewayOrder::SetSignIn {
+            mode: SignInMode::Central
+        })
+        .0,
+        503
+    );
+    assert_eq!(desk.settings()["sign_in"], "mixed");
+    assert_eq!(
+        desk.house
+            .gw
+            .scalar("SELECT count(*) FROM auth_mode WHERE mode='mixed'"),
+        1
+    );
 }
 
 #[test]
@@ -218,6 +396,12 @@ fn what_is_no_order_about_the_gateway_is_refused_before_its_token_is_looked_at()
         let body = body.to_string();
         let (status, said) = http(port, "POST", "/manage/orders", Some(&admin), &body);
         assert_eq!(status, 400, "{why}: {said}");
+        if why == "no word of the list" {
+            assert_eq!(
+                serde_json::from_str::<Value>(&said).unwrap()["refusal"]["code"],
+                "unknown_order"
+            );
+        }
     }
     let (status, said) = post(&house, &admin, &Order::Own(order), token);
     assert_ne!(status, 403, "the token was still good: {said}");

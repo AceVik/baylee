@@ -941,6 +941,13 @@ async fn friend_watch_at_central_asks_the_seat_and_refuses_at_one_pace() {
     })
     .await;
 
+    // Offering a game alone grants no permission on a new gateway.
+    let ((status, _), _) = ticket().await;
+    assert_eq!(status, 403);
+    let on = r#"{"share_table":true,"friend_watch":true,"requests_open":true,
+        "whispers_from":"friends"}"#;
+    let (status, said) = http(port, "PUT", "/social/settings", Some(&player.session), on);
+    assert_eq!(status, 204, "{said}");
     let (((status, bought), _), ()) = tokio::join!(ticket(), answer(&mut seat, &viewer, true));
     assert_eq!(status, 200, "{bought}");
     let url = format!(

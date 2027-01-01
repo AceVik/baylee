@@ -7,8 +7,8 @@
 //! `ready` of the push socket, since Central forgets it with the socket, and
 //! then only when it changes, never more often than [`REPORT_EVERY_MS`]. The
 //! table the player sits at goes with it only while the player shares it
-//! (the game gateway's `share_table`, once the gateway or the player has said
-//! it) and the socket's `ready` said Central takes one ([`shared`]).
+//! (the account's `share_table`) and the socket's `ready` said Central takes
+//! one ([`shared`]).
 use super::{Bridge, Error, SocialHost};
 use baylee_client_core::social::presence::{Activity, Choice, Table};
 use std::sync::{Mutex, mpsc};
@@ -25,9 +25,8 @@ pub(super) const READ_AGAIN_MS: u64 = 60_000;
 type Report = (Option<Activity>, bool, Option<Table>);
 
 /// The table a report may carry: the machine's, only while the player shares
-/// its table and Central announced that it takes one. Before the game
-/// gateway or the player has said the setting, `share_table` is only the
-/// default (on), so nothing is shared yet: the side to err on.
+/// its table and Central announced that it takes one. Until the account's
+/// settings are known, nothing is shared.
 fn shared(bridge: &Bridge, table: Option<Table>) -> Option<Table> {
     table.filter(|_| {
         bridge.settings_heard && bridge.game.settings.share_table && bridge.handle.takes_tables()

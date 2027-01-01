@@ -167,6 +167,7 @@ impl Intent {
     pub const fn reach(&self) -> Reach {
         match self {
             Self::Close { .. }
+            | Self::Own(Own::SignOut { .. } | Own::Tell { .. } | Own::Stop { .. })
             | Self::Say { .. }
             | Self::Remove { .. }
             | Self::Ban { .. }
@@ -664,7 +665,15 @@ impl Asked {
             Intent::AiSettings { to, .. } => Deed::Central(Change::SetAiSettings {
                 settings: (*to).into(),
             }),
-            Intent::Own(own) => Deed::Gateway(Order::Own(own.order(self.chosen, &text)?)),
+            Intent::Own(own) => {
+                let order = own.order(self.chosen, &text)?;
+                if !order.readable()
+                    || matches!(order, central_api::wire::GatewayOrder::PlanMaintenance { begins_at, .. } if begins_at <= now)
+                {
+                    return None;
+                }
+                Deed::Gateway(Order::Own(order))
+            }
             Intent::AtCentral(order) => Deed::Central(order.change(self.chosen, &text)?),
             Intent::StopAllAi => Deed::Central(Change::StopAllAi {}),
             Intent::ReportState {

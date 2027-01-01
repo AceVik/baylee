@@ -76,7 +76,7 @@ fn wanted_session(lobby: &LobbyState) -> Option<Session> {
 pub(super) fn drive(
     time: Res<Time<Real>>,
     mut lobby: ResMut<LobbyState>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
+    mut prefs: Option<ResMut<crate::prefs::Prefs>>,
     mut host: ResMut<SocialHost>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
@@ -170,6 +170,9 @@ pub(super) fn drive(
         }
     }
     vault_access::follow(host, lobby.bypass_change_detection());
+    if let Some(prefs) = prefs.as_mut().filter(|p| p.from_central()) {
+        central::sharing::sync(host, prefs);
+    }
     if host.machine.is_none() {
         return;
     }

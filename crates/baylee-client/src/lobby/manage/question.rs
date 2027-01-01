@@ -14,6 +14,7 @@ use crate::shellkit::{InputClass, ShellMetrics, px_fixed, tokens};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::manage::desk::Act;
 use baylee_client_core::manage::desk::orders::{Asked, Intent, Pick, Said};
+use baylee_client_core::manage::desk::own::Own;
 use baylee_client_core::manage::desk::sheet;
 use baylee_client_core::manage::desk::wanted::Trouble;
 use bevy::input_focus::{FocusCause, InputFocus};
@@ -101,18 +102,21 @@ pub(super) fn draw(
         *drawn = Drawn {
             asked: Some(key),
             answers: None,
-            taken: typed.chars().count(),
+            taken: used(asked, &typed),
         };
         at = Some(slot);
     }
-    let count = typed.chars().count();
+    let count = used(asked, &typed);
     if drawn.taken != count {
         for mut text in &mut taken {
             text.0 = counted(count, asked.most());
         }
         drawn.taken = count;
     }
-    let ready = asked.most() == 0 || !typed.trim().is_empty();
+    let ready = match &asked.intent {
+        Intent::Own(_) => asked.deed(&typed, page.clock().now).is_some(),
+        _ => asked.most() == 0 || !typed.trim().is_empty(),
+    };
     let answers = (asked.sent, asked.trouble, ready);
     if drawn.answers.as_ref() != Some(&answers)
         && let Some(at) = at
@@ -121,6 +125,15 @@ pub(super) fn draw(
         commands.entity(at).despawn_children();
         answer(&mut commands, at, kit, asked, said, ready);
         drawn.answers = Some(answers);
+    }
+}
+
+/// The two signed lines are bounded in UTF-8 bytes. The UTC prefix in
+/// the dated order takes another 17 ASCII bytes.
+fn used(asked: &Asked, typed: &str) -> usize {
+    match asked.intent {
+        Intent::Own(Own::Tell { .. } | Own::Plan { .. }) => typed.len(),
+        _ => typed.chars().count(),
     }
 }
 
@@ -168,7 +181,7 @@ fn ask(
                 ));
                 head.spawn((
                     Taken,
-                    Text::new(counted(typed.chars().count(), wanted.most)),
+                    Text::new(counted(used(asked, typed), wanted.most)),
                     figures(tf(kit.fonts, kit.m.small)),
                     TextColor(kit.look().muted),
                     TextLayout::no_wrap(),

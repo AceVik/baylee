@@ -71,7 +71,7 @@ async fn watch(gw: &Gateway, game: &room::Game, case: Case, seat: &PlayerView, n
         &json!({"socket":"watch","game":game.id}).to_string(),
     );
     if case.kind.limited() {
-        assert_eq!(status, 403, "a private pairing");
+        assert_eq!(status, 404, "a private pairing");
         return;
     }
     assert_eq!(status, 200);

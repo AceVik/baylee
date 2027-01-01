@@ -2,6 +2,7 @@
 
 use super::super::moments::{day_number, seconds};
 use super::super::orders::Intent;
+use super::super::own::Own;
 use super::super::seated::named;
 use super::super::wanted::{AtCentral, Wanted};
 use super::super::{Answered, Question};
@@ -305,9 +306,39 @@ pub(super) fn person(cx: &Cx<'_>, id: &str) -> Page {
         )
         .unless(person.yourself.then(|| cx.text(Phrase::ManageYourself)))
     };
+    let ask = |own| Act::Ask(Intent::Own(own));
+    let myself = || person.yourself.then(|| cx.text(Phrase::ManageYourself));
+    let account = &player.id;
     let mut blocks = vec![
-        Block::Heading(name),
-        Block::Controls(vec![order]),
+        Block::Heading(name.clone()),
+        Block::Controls(vec![
+            Control::press(
+                cx.text(Phrase::ManageTellPlayer),
+                ask(Own::Tell {
+                    account: account.clone(),
+                    name: name.clone(),
+                }),
+            ),
+            order,
+            danger(
+                cx,
+                Phrase::ManageSignOutHere,
+                ask(Own::SignOut {
+                    account: account.clone(),
+                    name: name.clone(),
+                }),
+            )
+            .unless(myself()),
+            danger(
+                cx,
+                Phrase::ManageDeleteHere,
+                ask(Own::Delete {
+                    account: account.clone(),
+                    name,
+                }),
+            )
+            .unless(myself()),
+        ]),
         Block::Facts(facts),
         Block::Table(Table {
             title: Some(cx.text(Phrase::ManageLatestGames)),

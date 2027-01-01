@@ -74,6 +74,8 @@ impl Announcement {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct TableLine {
+    /// From the gateway to this account alone, with no chat recipient.
+    pub private: bool,
     /// Its id: one that was shown is not shown again.
     pub id: String,
     /// The game or room it was said to.

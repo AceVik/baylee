@@ -352,25 +352,23 @@ async fn run(
     let Some(id) = uid(&account) else {
         return;
     };
-    let (share_table, friend_watch) = baylee_db::social::settings_of(&state.db, &[id])
-        .await
-        .ok()
-        .and_then(|s| s.first().map(|(_, s)| (s.share_table, s.friend_watch)))
-        .unwrap_or_default();
+    let sharing = if live.is_central() {
+        None
+    } else {
+        baylee_db::social::settings_of(&state.db, &[id])
+            .await
+            .ok()
+            .and_then(|s| s.first().map(|(_, s)| (s.share_table, s.friend_watch)))
+    };
     let friends = super::friends_of(&state, id).await.unwrap_or_default();
     // Counted present for as long as the socket is open (`GET
     // /lobby/stats`, the room grace), as a lobby socket is.
     let present = state.presence.enter(&account);
     let (tx, mut rx) = mpsc::channel::<Out>(OUT_QUEUE);
-    let (conn, _) = state.social.attach(
-        &account,
-        &device,
-        me.clone(),
-        &status,
-        (share_table, friend_watch),
-        friends,
-        tx,
-    );
+    let (conn, _) =
+        state
+            .social
+            .attach(&account, &device, me.clone(), &status, sharing, friends, tx);
     if let Err(e) = baylee_db::social::touch_device(&state.db, &device).await {
         tracing::warn!("social: {e}");
     }

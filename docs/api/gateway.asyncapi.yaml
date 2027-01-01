@@ -11599,8 +11599,8 @@ operations:
       is refused as an HTTP answer, not a frame: with `401` for no ticket, or
       with `ticket expired or used` for one that is unknown, spent, expired
       or for another socket or game, or whose session has since signed out or
-      lapsed; with `404` and `no such game`; with `403` when the table allows
-      no spectators (any more) and `409` when it is not being played; with
+      lapsed; with `404` and `no such game` whenever this viewer cannot
+      watch the table, including when play has ended; with
       `403` and `ban` or `terms_required` when the account is banned or must
       accept new terms, `401` when it must choose a new password, and `503`
       when the account store cannot be asked. A client of another protocol
@@ -60115,16 +60115,19 @@ components:
     TableLine:
       type: object
       properties:
+        private:
+          type: boolean
+          description: Only the addressed account receives a private line.
         id:
           type: string
           description: Its id.
           format: uuid
         game_id:
           type: string
-          description: The game or room it was said to.
+          description: The game or room, empty for a private line.
         text:
           type: string
-          description: "The line: at most 200 characters."
+          description: At most 200 characters for a table or 240 bytes for a private line.
         at:
           type: string
           description: When it was said.
@@ -60135,8 +60138,8 @@ components:
       - text
       - at
       description: >-
-        A line this gateway's administration said to the table the caller sits at.
-        Plain text.
+        A plain line from this gateway's administration for the caller's table or for
+        the caller alone.
     TableList:
       type: object
       properties:

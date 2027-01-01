@@ -1059,6 +1059,15 @@ impl AutoRule {
     }
 }
 
+/// What a Central account shares with friends across game gateways.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TableSharing {
+    /// Friends see a public table in the account's presence.
+    pub share_table: bool,
+    /// Friends may also follow a game that allows spectators.
+    pub friend_watch: bool,
+}
+
 /// A player's account-level preferences, as stored by the gateway.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -1162,6 +1171,10 @@ pub struct Preferences {
     /// A top-level key of its own, so an old blob keeps loading and the
     /// gateway's per-key merge keeps it whole.
     pub chat: crate::social::ChatPrefs,
+    /// Absent on older accounts. Take the switches from the first gateway
+    /// once, so upgrading there preserves a choice the player already made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sharing: Option<TableSharing>,
     /// Which round of shipped defaults this account has taken
     /// ([`DEFAULTS_EPOCH`]): nought for an account from before there were
     /// rounds, and for one that has never been stored.

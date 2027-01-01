@@ -28,7 +28,7 @@ use axum::routing::get;
 use serde::{Deserialize, Serialize};
 
 use crate::admin::{Actor, Admin, Refusal, iso};
-use crate::audit::{Said, written};
+use crate::audit::Said;
 use crate::err;
 use crate::moderation::By;
 
@@ -47,6 +47,17 @@ pub enum AuthMode {
     Central,
     /// Both.
     Mixed,
+}
+
+impl From<central_crypto::jwt::SignInMode> for AuthMode {
+    fn from(mode: central_crypto::jwt::SignInMode) -> Self {
+        use central_crypto::jwt::SignInMode;
+        match mode {
+            SignInMode::Guests => Self::Guests,
+            SignInMode::Central => Self::Central,
+            SignInMode::Mixed => Self::Mixed,
+        }
+    }
 }
 
 impl AuthMode {
@@ -337,27 +348,12 @@ async fn choose(
             "not a mode: `guests`, `central` or `mixed`",
         )
     })?;
-    let setting = &console.app.auth_mode;
-    if setting.env.is_some() {
-        return Err(err(
-            StatusCode::CONFLICT,
-            "the operator's BAYLEE_AUTH_MODE sets the mode",
-        ));
-    }
     let by = By::console(actor);
-    let work = async {
-        let _one_at_a_time = setting.changing.lock().await;
-        baylee_db::auth_mode::set_auth_mode(&console.app.db, mode.as_str(), &by.admin)
-            .await
-            .map_err(|e| db_failed(&e))?;
-        *setting
-            .chosen
-            .write()
-            .unwrap_or_else(PoisonError::into_inner) = Some(mode);
-        Ok(())
-    };
     let said = Said::of("auth_mode.set").with(mode.as_str());
-    written(&console.app, &by, &said, work).await?;
+    crate::audit::recorded(&console.app, &by, &said, async |receipt| {
+        order(&console.app, mode, &by, receipt).await
+    })
+    .await?;
     tracing::info!(
         target: "baylee_gateway::audit",
         admin = %by.admin,
@@ -366,6 +362,38 @@ async fn choose(
         "admin console: who comes in chosen"
     );
     describe(&console).await.map(Json)
+}
+
+/// This changes player admission only. Central's administrator door always
+/// stays open, including when players can only enter as guests.
+pub(crate) async fn order(
+    state: &crate::Shared,
+    mode: AuthMode,
+    by: &By,
+    receipt: &mut crate::audit::Receipt,
+) -> Result<(), Refusal> {
+    use sea_orm::TransactionTrait as _;
+    let setting = &state.auth_mode;
+    if setting.env.is_some() {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "the operator's BAYLEE_AUTH_MODE sets the mode",
+        ));
+    }
+    let _one_at_a_time = setting.changing.lock().await;
+    let tx = state.db.begin().await.map_err(|e| db_failed(&e))?;
+    baylee_db::auth_mode::set_auth_mode(&tx, mode.as_str(), &by.admin)
+        .await
+        .map_err(|e| db_failed(&e))?;
+    receipt
+        .commit(tx, mode.as_str().into())
+        .await
+        .map_err(|e| db_failed(&e))?;
+    *setting
+        .chosen
+        .write()
+        .unwrap_or_else(PoisonError::into_inner) = Some(mode);
+    Ok(())
 }
 
 #[cfg(test)]

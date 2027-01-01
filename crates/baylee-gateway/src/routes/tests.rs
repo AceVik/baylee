@@ -110,13 +110,13 @@ fn a_spectator_is_let_into_a_running_table_that_allows_one() {
     assert_eq!(refused(LobbyState::Playing, true), None);
     assert_eq!(
         refused(LobbyState::Waiting, true),
-        Some(StatusCode::CONFLICT)
+        Some(StatusCode::NOT_FOUND)
     );
-    assert_eq!(refused(LobbyState::Over, true), Some(StatusCode::CONFLICT));
+    assert_eq!(refused(LobbyState::Over, true), Some(StatusCode::NOT_FOUND));
     // A table that allows none says the same whatever it is doing, so its
     // state is not told to who may not watch it.
     for state in [LobbyState::Waiting, LobbyState::Playing, LobbyState::Over] {
-        assert_eq!(refused(state, false), Some(StatusCode::FORBIDDEN));
+        assert_eq!(refused(state, false), Some(StatusCode::NOT_FOUND));
     }
 }
 

@@ -228,6 +228,31 @@ fn more_of_the_same_is_one_card_with_a_count() {
     );
 }
 
+#[test]
+fn a_private_notice_has_a_return_address_and_no_chat() {
+    use baylee_client_core::i18n::Phrase;
+    use baylee_client_core::manage::notices::TableLine;
+    let mut state = LobbyState::default();
+    let mut notices = Notices::default();
+    state.lobby.hear(
+        Vec::new(),
+        vec![TableLine {
+            id: "private".into(),
+            private: true,
+            text: "Hello".into(),
+            ..TableLine::default()
+        }],
+    );
+    from_the_administration(&mut notices, &state);
+    let item = notices.lane.up(true).next().unwrap();
+    assert!(matches!(item.about, About::Administration { .. }));
+    let What::Private(text) = &item.what else {
+        panic!()
+    };
+    assert!(text.contains("Hello"));
+    assert!(text.contains(Phrase::ReportKindFeedback.text(state.lobby.lang())));
+}
+
 /// What the administration tells is shown once each, for as long as the
 /// gateway lists it, and a line to the table also while the player is asked.
 #[test]

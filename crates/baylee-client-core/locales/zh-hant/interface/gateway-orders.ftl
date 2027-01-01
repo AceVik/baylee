@@ -1,0 +1,17 @@
+ManagePrivateNotice = 管理員 · 私人通知
+ManageWriteBack = 如需回覆，請使用「{ $report }」 → 「{ $feedback }」。
+ManageTellPlayer = 傳送私人通知
+ManagePrivateLine = 私人訊息 · 最多 240 位元組
+ManagePrivateHere = 只有這位玩家能看到此通知，顯示兩分鐘。
+ManageToldPlayer = 已發佈私人通知
+ManageSignOutHere = 在此登出
+ManageSignOutHereBody = 結束這位玩家在本伺服器的所有連線。請等待對局結束。
+ManageSignedOutHere = 已從本伺服器登出
+ManageDeleteHere = 刪除本機帳號
+ManageDeleteHereBody = 對局結束後，永久刪除這位玩家在本伺服器的資料。Central 帳號將保留。
+ManageStopHere = 直接結束
+ManageStopBody = 對局結束，無人獲勝。所有玩家都會看到管理員已結束對局。
+ManageChangeDoor = 變更登入方式
+ManageSignInHere = 變更從玩家下次登入起生效。管理員仍可存取。
+ManageDated = 指定日期
+ManageDatedLine = UTC · YYYY-MM-DD HH:MM 後接訊息（240 位元組）

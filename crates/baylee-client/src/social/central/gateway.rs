@@ -137,7 +137,10 @@ fn receive_frame(host: &mut SocialHost, frame: Down) {
         | Down::Friend { .. }
         | Down::Group { .. }
         | Down::Refused { req: None, .. } => None,
-        Down::Snapshot(snapshot) => {
+        Down::Snapshot(mut snapshot) => {
+            bridge
+                .sharing
+                .receive(&mut snapshot.settings, !was_welcomed);
             bridge.game = snapshot;
             bridge.game_welcomed = true;
             bridge.game_refused = false;

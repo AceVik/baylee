@@ -1,0 +1,17 @@
+ManagePrivateNotice = Verwaltung · Privat
+ManageWriteBack = Schreib uns über „{ $report }“ → „{ $feedback }“.
+ManageTellPlayer = Privat benachrichtigen
+ManagePrivateLine = Private Nachricht · bis zu 240 Byte
+ManagePrivateHere = Nur diese Person sieht die Nachricht, und zwar zwei Minuten lang.
+ManageToldPlayer = Private Nachricht bereitgestellt
+ManageSignOutHere = Hier abmelden
+ManageSignOutHereBody = Alle Sitzungen dieser Person auf diesem Server beenden. Warte, bis ihre Partie vorbei ist.
+ManageSignedOutHere = Von diesem Server abgemeldet
+ManageDeleteHere = Lokales Konto löschen
+ManageDeleteHereBody = Lösche nach Spielende die Daten dieser Person auf diesem Server endgültig. Das Konto bei Central bleibt bestehen.
+ManageStopHere = Ohne Angabe von Gründen beenden
+ManageStopBody = Die Partie endet für alle ohne Sieger. Alle sehen, dass die Verwaltung sie beendet hat.
+ManageChangeDoor = Anmeldung ändern
+ManageSignInHere = Die Änderung gilt für neue Anmeldungen zum Spielen. Die Verwaltung behält den Zugang.
+ManageDated = Termin festlegen
+ManageDatedLine = UTC · JJJJ-MM-TT HH:MM und danach die Nachricht (240 Byte)

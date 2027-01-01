@@ -7,6 +7,10 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Current player admission mode.
+    pub sign_in: String,
+    /// Whether the operator alone sets the mode.
+    pub sign_in_locked: bool,
     /// The gateway's clock when it answered.
     pub at: String,
     /// The maintenance, and what one would do now.
@@ -41,6 +45,8 @@ pub struct Maintenance {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Planned {
+    /// Stable plan id, absent at older gateways.
+    pub plan: String,
     /// From when on no new game starts.
     pub begins: String,
     /// When it is over by itself.

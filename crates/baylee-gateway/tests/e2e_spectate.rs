@@ -1,7 +1,7 @@
 //! Spectators (`docs/protocol/watching.md` §"Spectators (protocol 26)"): a
 //! signed-in player watches a running table on its public view, the seats
 //! are told how many watch, the listing counts them, and a table that
-//! allows none refuses a spectator's ticket with 403.
+//! allows none gives the same answer as a missing table.
 
 #![allow(clippy::missing_docs_in_private_items)]
 
@@ -151,7 +151,8 @@ async fn a_table_that_allows_no_spectators_refuses_one() {
     let watcher = login(port, "spectate-peek", "Peek");
     let (game, _) = ai_game(port, &player, ",\"allow_spectators\":false");
     let (status, body) = watch_ticket(port, &watcher, &game);
-    assert_eq!(status, 403, "{body}");
+    assert_eq!(status, 404, "{body}");
+    assert_eq!((status, body), watch_ticket(port, &watcher, "not-a-table"));
     assert_eq!(listed_spectators(port, &player, &game), "false/0");
 }
 

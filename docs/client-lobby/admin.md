@@ -101,7 +101,13 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   variable decides says so and cannot be pressed. A maintenance is planned here:
   its question says how many games go on or are ended before it is ordered, and
   games going on is what is chosen until somebody chooses the other. The questions
-  of all orders about the gateway itself are in `desk/own.rs`.
+  of all orders about the gateway itself are in `desk/own.rs`. To set a date,
+  type the UTC minute and the announcement together, for example
+  `2027-03-16 18:30 Storage upgrade`. The same page sets who can sign in.
+- **Players** offers a private notice, sign-out and deletion at this gateway.
+  The last two must wait until play ends. The notice carries the administration
+  shield and tells the reader where to write. A running table can also be
+  stopped without giving a reason. The confirmation says which game will end.
 - **Services and updates** (`pages/services.rs`) shows the version that runs, what
   becomes of a newer one (and which one it passes over, where one is held back), the
   version before, the gateway's parts, the card table and the builds of the engines.

@@ -315,7 +315,7 @@ async fn watch_private_table(
         panic!("missing observer");
     };
     let request = format!(r#"{{"socket":"watch","game":"{game}"}}"#);
-    assert_eq!(common::ask_ticket(port, bearer, &request).0, 403);
+    assert_eq!(common::ask_ticket(port, bearer, &request).0, 404);
     send(
         realm,
         &RealmOut::Watch {
@@ -333,14 +333,14 @@ async fn watch_private_table(
         panic!("missing spectator invitation");
     };
     assert_eq!(offered, game);
-    assert_eq!(common::ask_ticket(port, other, &request).0, 403);
+    assert_eq!(common::ask_ticket(port, other, &request).0, 404);
     let (status, body) = common::ask_ticket(port, bearer, &request);
     assert_eq!(status, 200);
     let path = baylee_protocol::watch_socket_path(game, common::json_field(&body, "ticket"));
     let mut viewer = common::dial(&format!("ws://127.0.0.1:{port}{path}"))
         .await
         .expect("authorized gallery");
-    assert_eq!(common::ask_ticket(port, bearer, &request).0, 403);
+    assert_eq!(common::ask_ticket(port, bearer, &request).0, 404);
     timeout(WAIT_BUDGET, async {
         loop {
             match common::next_msg(&mut viewer)

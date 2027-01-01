@@ -14,6 +14,7 @@
 
 use axum::http::StatusCode;
 use baylee_db::manage::audit::{self, Begun};
+use sea_orm::{DatabaseTransaction, DbErr};
 
 use crate::Shared;
 use crate::admin::{Refusal, db_failed};
@@ -87,6 +88,36 @@ pub(crate) async fn written<T>(
     said: &Said,
     work: impl Future<Output = Result<T, Refusal>>,
 ) -> Result<T, Refusal> {
+    let work = Box::pin(work);
+    recorded(state, by, said, async move |_| work.await).await
+}
+
+/// A durable request. A database change commits its result in the very
+/// transaction that makes the change. For an engine or another process we
+/// keep the request pending until the answer comes back.
+pub(crate) struct Receipt(Option<uuid::Uuid>);
+
+impl Receipt {
+    pub(crate) async fn commit(
+        &mut self,
+        tx: DatabaseTransaction,
+        became: String,
+    ) -> Result<(), DbErr> {
+        if let Some(line) = self.0 {
+            audit::end_seen(&tx, line, Some(true), Some(became)).await?;
+        }
+        tx.commit().await?;
+        self.0 = None;
+        Ok(())
+    }
+}
+
+pub(crate) async fn recorded<T>(
+    state: &Shared,
+    by: &By,
+    said: &Said,
+    work: impl AsyncFnOnce(&mut Receipt) -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
     let order = Begun {
         admin: &by.admin,
         door: by.door,
@@ -107,7 +138,8 @@ pub(crate) async fn written<T>(
         }
         Err(why) => return Err(db_failed(&why)),
     };
-    let answer = work.await;
+    let mut receipt = Receipt(line);
+    let answer = work(&mut receipt).await;
     let done = match &answer {
         Ok(_) => Some(true),
         // An engine that has the order and has not answered yet. The line is
@@ -115,7 +147,7 @@ pub(crate) async fn written<T>(
         Err((StatusCode::GATEWAY_TIMEOUT, _)) => None,
         Err(_) => Some(false),
     };
-    if let Some(line) = line
+    if let Some(line) = receipt.0
         && let Err(why) = audit::end_seen(
             &state.db,
             line,
@@ -168,17 +200,19 @@ async fn observed(state: &Shared, order: &Said, outcome: &str) -> Option<String>
             .terms
             .current()
             .map_or_else(|| "absent".into(), |t| t.version.clone()),
-        "maintenance.begin" | "maintenance.end" => state.maintenance.planned().map_or_else(
-            || "off".into(),
-            |p| {
-                format!(
-                    "{} to {} end_games={}",
-                    p.begins.unix_timestamp(),
-                    p.ends.unix_timestamp(),
-                    p.end_games
-                )
-            },
-        ),
+        "maintenance.begin" | "maintenance.end" | "maintenance.plan" | "maintenance.drop" => {
+            state.maintenance.planned().map_or_else(
+                || "off".into(),
+                |p| {
+                    format!(
+                        "{} to {} end_games={}",
+                        p.begins.unix_timestamp(),
+                        p.ends.unix_timestamp(),
+                        p.end_games
+                    )
+                },
+            )
+        }
         "log.level" => state.log.raised().map_or_else(
             || "normal".into(),
             |r| format!("{} until {}", r.part.key(), r.until.unix_timestamp()),

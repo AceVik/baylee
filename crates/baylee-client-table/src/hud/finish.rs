@@ -577,6 +577,9 @@ fn write_the_verdict(
     // A draw gets no second line at all, gap included — `ending_reason`
     // refuses it, because the only thing it could say is the verdict again.
     let reason = match closed {
+        Some(crate::host::Closure::Admin(why)) if why == "Stopped by the administration" => {
+            Some(Phrase::ManageEndClosed.text(lang).to_owned())
+        }
         Some(crate::host::Closure::Admin(why)) => Some(Phrase::GameClosedReason.fill(lang, &[why])),
         Some(crate::host::Closure::Interrupted) => {
             Some(Phrase::LocalGameInterrupted.text(lang).to_string())

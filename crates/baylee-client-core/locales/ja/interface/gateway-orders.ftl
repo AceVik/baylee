@@ -1,0 +1,17 @@
+ManagePrivateNotice = 管理者からの個別通知
+ManageWriteBack = 返信は「{ $report }」→「{ $feedback }」から送れます。
+ManageTellPlayer = 個別通知を送る
+ManagePrivateLine = 個別メッセージ（240 バイトまで）
+ManagePrivateHere = このプレイヤーだけに 2 分間通知を表示します。
+ManageToldPlayer = 個別通知を送りました
+ManageSignOutHere = このサーバーからログアウト
+ManageSignOutHereBody = このサーバーでの全セッションを終了します。対戦が終わるまでお待ちください。
+ManageSignedOutHere = このサーバーからログアウトしました
+ManageDeleteHere = ローカルアカウントを削除
+ManageDeleteHereBody = 対戦後にこのサーバーのプレイヤーデータを完全に削除します。Central のアカウントは残ります。
+ManageStopHere = 理由を示さず終了
+ManageStopBody = 勝者なしで対戦が終了します。管理者が終了したことを全員に知らせます。
+ManageChangeDoor = ログイン方法を変更
+ManageSignInHere = プレイヤーの次回のログインから適用されます。管理者は引き続きアクセスできます。
+ManageDated = 日時を指定
+ManageDatedLine = UTC · YYYY-MM-DD HH:MM の後にメッセージ（240 バイト）

@@ -270,8 +270,10 @@ is dead there and says so.
 ### Sharing a game
 
 In Settings › Privacy, **Friends may watch me play** sits beside the
-switch for showing a table to friends. Both start on. The gateway stores
-them with the account's chat settings (`share_table` and `friend_watch`).
+switch for showing a table to friends. Both start on. Central accounts
+keep `share_table` and `friend_watch` in their synced preferences. On the
+first sign-in after upgrading, the client adopts the values at that gateway.
+Local accounts keep the two switches with the gateway's chat settings.
 Turning off the second leaves waiting tables alone. With either off,
 friends see only “Playing” during a game, and a friend who is watching is
 sent away. The host can still close the

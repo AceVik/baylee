@@ -227,11 +227,20 @@ pub(super) fn stand(page: &mut Page, desk: Desk) {
     page.open(0.0);
 }
 
+fn unplanned(desk: &mut Desk, who: &MadeUp) {
+    let wanted = Wanted::Gateway(baylee_client_core::manage::asks::Question::Settings);
+    if let Ok(Answered::Settings(mut settings)) = who.answer(&wanted) {
+        settings.maintenance.planned = None;
+        desk.take(&wanted, Ok(Answered::Settings(settings)), 0.0);
+    }
+}
+
 /// Stands the page with `players` people at a third as many games. The words of
 /// `spec`: a section by its key ([`Section::key`]) and what is made up about it.
 ///
 /// - `gateway`: the account administers no more than this gateway
 /// - `unwatched`: a gateway where no game is followed unseen
+/// - `unplanned`: no maintenance scheduled
 /// - `older`: a gateway from before these pages
 /// - `behind`: a release that needs a newer program from its operator
 /// - `goesback`, `systemd`, `nobody`: who starts its programs ([`Starts`]) where
@@ -304,7 +313,7 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
     }
     // The first table with a button may only offer to watch. The first
     // ordinary game also offers the question about ending it.
-    if has("open") && has("tables") && has("ask") {
+    if has("open") && has("tables") && words.iter().any(|word| word.starts_with("ask")) {
         let game = baylee_client_core::manage::desk::Detail::Table("game-0".into());
         press(&mut desk, Act::Open(game));
         who.stand(&mut desk, CLOCK, 0.0);
@@ -322,6 +331,9 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
     {
         press(&mut desk, act);
         who.stand(&mut desk, CLOCK, 0.0);
+    }
+    if has("unplanned") {
+        unplanned(&mut desk, &who);
     }
     if has("ended") {
         desk.take(&Wanted::Overview, Err(Trouble::RightEnded), 0.0);

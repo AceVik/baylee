@@ -180,8 +180,8 @@ offline) until it is changed, and holds in memory, while a push socket is
 open, whether the client says it is playing, at a table or idle; that is
 never stored (Central's `central:docs/website/push-socket.md` §"Status").
 Since 19.11.2026 a table's name and gateway pass through Central too: while the
-player shares its table (the gateway's "show my table to friends",
-`share_table`, on by default) and the table has no password, the client tells
+player shares its table (`share_table`, on by default) and the table has
+no password, the client tells
 Central, with that report, the gateway's address, the game id there, the table's
 name, its seats and how many are taken. Central holds it in memory with the
 report, passes it only to the friends that are shown the account (never while it
@@ -192,9 +192,11 @@ For a running game both sharing switches must be on and the table must allow
 spectators. Turning either switch off leaves only “Playing” and ends the
 visits of friends. The table stays open to ordinary spectators while its host
 allows them. A friend following the player is identified to that player alone. The gateway sees both accounts. For Central
-accounts it asks the player's device about that viewer's public tag twice,
-at ticket purchase and connection. The device reads its contacts at Central
-and answers only for this request. A gateway can learn whether that visit
+accounts both switches travel with the account's preferences in Central
+until changed or deleted. The client sends them to the game gateway at
+sign-in. The gateway asks the player's device about the viewer's public tag at ticket
+purchase, at connection and once a minute during the visit. The device reads
+its contacts at Central and answers only for this request. A gateway can learn whether that visit
 was approved. The viewer's client may read Central's public directory to
 check an address without sending the friend's table to it.
 The following gateway rows continue to describe legacy accounts and game chat;
@@ -684,6 +686,7 @@ the accounts from before Central are rows it keeps
 
 `crates/baylee-db/src/entity/session_token.rs`, `auth.rs`, `store.rs`.
 
+- The gateway keeps Central's signed public player tag in session memory for friend visits and forgets it with the session.
 - **Stored:** `token_hash` (SHA-256), `account_id` and `expires_at`. The token
   itself is never stored: 256 bits from the OS generator, handed to the
   client once (`auth::new_token`). Every sign-in adds a row.
@@ -856,7 +859,10 @@ of the administration from the client"):
   message or reason.
 - **What it writes:** a ban as below, a card block, an announcement, and in the
   log the act, the id it was about and the administrator's account at Central,
-  never what was typed. A line said to a table is in memory for two minutes.
+  never what was typed. A line said to a table or privately to one account
+  is available from memory for two minutes. Only that account receives
+  its private line. The gateway commits the result of a scheduled maintenance,
+  sign-in change, sign-out or local deletion with the database change.
 
 ## What an admin may do to an account (beta.8)
 

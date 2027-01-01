@@ -230,7 +230,7 @@ its one device, fetch keys, block, set its settings and report.
 | `DELETE /social/friends/requests/{tag}` | `204` (cancels your own) · `404` |
 | `DELETE /social/friends/{tag}` | `204` · `404` |
 | `POST /social/blocks` · `DELETE /social/blocks/{tag}` · `{tag}` | `204`; a block ends a friendship and requests both ways · `404` |
-| `PUT /social/settings` · `{whispers_from, requests_open, share_table, friend_watch}` | `204` · omitting `friend_watch` keeps the saved value |
+| `PUT /social/settings` · `{whispers_from, requests_open, share_table, friend_watch}` | `204` · omitting `friend_watch` keeps the saved value. A Central client sends both switches after the first snapshot on each connection. Until it does, the gateway shares no table for a newly connected Central account. |
 | `POST /social/groups` · `{name}` | `201 {id}` · `400` a name that is not 1–48 characters or hides characters (`names::group_name`); `409` in 20 groups; `429` past 10 a day |
 | `PATCH /social/groups/{id}` · `{name}` | `204` · `403` anyone but the owner |
 | `POST /social/groups/{id}/invites` · `{tag}` | `204` · `403` unless a member inviting a friend; `409` full (50 members and invites) or already a member; `429` past 30 an hour |
