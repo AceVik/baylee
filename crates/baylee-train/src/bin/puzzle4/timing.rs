@@ -197,10 +197,27 @@ enum Capture {
 // A choice of a group of similar lands does not identify a physical source.
 // In particular never assign one member's observed outcome to the entire group.
 pub(super) fn exact_tap(menu: &EncodedCandidates4, rejected: usize, bad: &PlayerAction) -> bool {
-    let candidate = &menu.candidates[rejected];
-    matches!(bad, PlayerAction::ActivateManaAbility { .. })
-        && candidate.group_object_ids.is_empty()
-        && candidate.action.as_ref() == Some(bad)
+    let Some(candidate) = menu.candidates.get(rejected) else {
+        return false;
+    };
+    if !candidate.group_object_ids.is_empty() || candidate.action.as_ref() != Some(bad) {
+        return false;
+    }
+    match bad {
+        PlayerAction::ActivateManaAbility { .. } => true,
+        // Only a possible tap here. The replay verifies this exact ability and its cost.
+        PlayerAction::ActivateAbility { ability_index, .. } => {
+            candidate.entity_idx >= 0
+                && candidate.ability_idx == i64::from(*ability_index)
+                && menu
+                    .candidates
+                    .iter()
+                    .filter(|c| c.action.as_ref() == Some(bad))
+                    .count()
+                    == 1
+        }
+        _ => false,
+    }
 }
 
 // A rejected witness contributes at most one divergence. Treat even alternate
@@ -277,7 +294,7 @@ fn capture(
     let kind = format!("{:?}", menu.pending_kind);
     let skip =
         |reason: &str| Capture::Skipped(json!({"kind":kind,"reason":reason,"head":menu.head}));
-    let mut direct = false;
+    let mut check_tap = false;
     let mut row = match mode {
         Mode::Timing => {
             ensure!(
@@ -303,7 +320,7 @@ fn capture(
                 Ok(pair) => pair,
                 Err(reason) => return Ok(skip(reason)),
             };
-            direct = *good == PlayerAction::PassPriority && exact_tap(&menu, rejected, bad);
+            check_tap = *good == PlayerAction::PassPriority && exact_tap(&menu, rejected, bad);
             json!({"preferred":preferred,"rejected":rejected,"kind":kind})
         }
     };
@@ -337,7 +354,7 @@ fn capture(
     row["tensors"] = inputs(file, menu.candidates.len())?;
     // The policy has already finished. Only now follow the rejected actions
     // from the exact state that supplied the shortlist and recurrent inputs.
-    let expiry = if comparison.verify_mana && direct {
+    let expiry = if comparison.verify_mana && check_tap {
         super::waste::expired(&mut session, comparison.rejected_line)
     } else {
         None

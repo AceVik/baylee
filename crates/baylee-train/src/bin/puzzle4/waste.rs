@@ -1,6 +1,7 @@
 //! Label only a voluntary basic-land tap whose entire deposit demonstrably
 //! expires. The rejected line is a witness, never an input to the policy.
 use super::SEAT;
+use baylee_cards_dsl::{AbilityDef, Effect, mana_ability};
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 use baylee_core::mana::{ManaColor, ManaPool};
 use baylee_core::types::TypeSet;
@@ -38,6 +39,34 @@ fn basic(game: &Session, view: &PlayerView, id: ObjectId, tapped: bool) -> Optio
         return None;
     }
     intrinsic_mana(game.state(), id)
+}
+
+// An indexed activation can pay a different cost or have an additional effect.
+// Check the offered index and the entire definition before consuming the witness.
+// The activation event alone does not carry the ability index.
+fn indexed_basic(game: &Session, source: ObjectId, index: u32) -> bool {
+    const TAP: AbilityDef = mana_ability!(&[Effect::intrinsic_mana()]);
+    let Pending::Priority {
+        player: SEAT,
+        legal,
+    } = game.pending()
+    else {
+        return false;
+    };
+    let mut offers = legal.abilities.iter().filter(|(id, _)| *id == source);
+    if offers.next() != Some(&(source, index))
+        || offers.next().is_some()
+        || baylee_engine::choice::granted_slot(index).is_some()
+        || baylee_engine::effects::granted_activated(game.state(), source)
+            .next()
+            .is_some()
+    {
+        return false;
+    }
+    let (Some(object), Ok(slot)) = (game.state().object(source), usize::try_from(index)) else {
+        return false;
+    };
+    object.abilities(&RegistryLookup).get(slot) == Some(&TAP)
 }
 
 fn priority(game: &Session, source: ObjectId, tapped: bool) -> Option<ManaColor> {
@@ -136,13 +165,16 @@ fn expires_on_pass(game: &mut Session) -> Option<()> {
 /// divergence. Consume the session after capture, up to the first boundary.
 /// The caller must discard it even if the deposit proves ambiguous.
 pub(super) fn expired(game: &mut Session, tail: &[PlayerAction]) -> Option<(u32, u32)> {
-    let [
-        tap @ PlayerAction::ActivateManaAbility { source },
-        PlayerAction::PassPriority,
-        ..,
-    ] = tail
-    else {
+    let [tap, PlayerAction::PassPriority, ..] = tail else {
         return None;
+    };
+    let source = match tap {
+        PlayerAction::ActivateManaAbility { source } => source,
+        PlayerAction::ActivateAbility {
+            source,
+            ability_index,
+        } if indexed_basic(game, *source, *ability_index) => source,
+        _ => return None,
     };
     let turn = game.state().turn;
     let id = game.state().source_identity(*source)?;
@@ -169,6 +201,9 @@ pub(super) fn expired(game: &mut Session, tail: &[PlayerAction]) -> Option<(u32,
     expires_on_pass(game)?;
     Some((turn.number, 1))
 }
+
+#[cfg(test)]
+mod indexed_tests;
 
 #[cfg(test)]
 mod tests {

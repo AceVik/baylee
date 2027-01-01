@@ -1722,8 +1722,13 @@ held-out groups, calendar tasks, diagnostic games or live records.
 
 The `sol_expired_tap_v1` annotation is additional evidence on a fit row.
 After capturing the inputs, the exporter follows the losing witness from
-the exact divergence against a winning pass. It requires a direct,
-ungrouped, voluntary basic-land tap, an empty pool, a single unit produced,
+the exact divergence against a winning pass. It requires a voluntary,
+ungrouped basic-land tap. Both the direct mana command and an indexed
+activation can qualify. For an indexed activation the exact offered index
+must identify the ordinary intrinsic tap with no grants. The exporter
+replays the recorded command and labels only its own candidate. It never
+transfers the observation to another entry for the same land.
+Both paths require an empty pool, a single unit produced,
 no payment opportunity, the recorded pass and an observed step change
 with an empty pool. This proves expiry on the witnessed line. It cannot
 establish that every continuation after the tap loses. Ambiguous cases
