@@ -246,7 +246,7 @@ sends a ripple over the face when a hand arrives at me. The priority hand
 retracts into the hub when nobody is awaited and both when the game ends.
 While the table rolls for the first turn the turn hand goes round clockwise
 and points at nobody, the hub has no number, and the hand then runs out on
-whoever begins (`dial::Search`, [dice.md](dice.md) §"Who goes first"); that
+whoever begins (`dial::Search`, [reading a throw](dice.md)); that
 arrival is the one whose ripple everybody sees.
 They are drawn beneath a dark hub plate (`HUB_R` 0.64, a dome's light toward
 screen-up, an engraved inner ring) holding the turn number (0.26 of the
