@@ -25,7 +25,7 @@ impl Worn {
     async fn by(house: &House, key: u8) -> Self {
         let player = house.plays(key);
         let (game, seat) = house.game(&player, "");
-        let socket = common::dial_seat(house.port(), &game, &seat).await;
+        let socket = house.at_table(&game, &seat).await;
         let proof = Proof::generate().expect("random");
         let body = serde_json::json!({ "proof": proof }).to_string();
         let path = format!("/games/{game}/event-look");

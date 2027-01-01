@@ -117,6 +117,19 @@ impl House {
         http(self.port(), "POST", &path, Some(bearer), &body)
     }
 
+    /// Waits until the engine of the only game here is there, by what the
+    /// administrator `bearer` is told of it. For a test that reads every frame
+    /// of its seat; the others sit down with [`House::at_table`].
+    pub(crate) async fn started(&self, bearer: &str) {
+        tokio::time::timeout(common::WAIT_BUDGET, async {
+            while self.read(bearer, "/manage/live")["acts"][0]["watch"] == "starting" {
+                tokio::time::sleep(common::WAIT_STEP * 3).await;
+            }
+        })
+        .await
+        .expect("the engine comes");
+    }
+
     pub(crate) fn end(&self, bearer: &str, game: &str, key: u8, reason: &str) -> (u16, String) {
         let token = self.stub.act_token(self.port(), key, 0, Act::Close, game);
         let body = serde_json::json!({ "token": token.as_str(), "reason": reason }).to_string();
@@ -175,6 +188,24 @@ impl House {
             json_field(&body, "game_id").to_owned(),
             json_field(&body, "seat_token").to_owned(),
         )
+    }
+
+    /// The player's socket at a game whose engine has sent the table. The
+    /// socket opens while the engine is still starting, and until it is there
+    /// nobody may follow the game.
+    pub(crate) async fn at_table(&self, game: &str, seat: &str) -> Socket {
+        let mut ws = common::dial_seat(self.port(), game, seat).await;
+        tokio::time::timeout(common::WAIT_BUDGET, async {
+            loop {
+                let message = common::next_msg(&mut ws).await;
+                if let v1::envelope::Msg::StateDelta(_) = message.expect("the socket stays open") {
+                    return;
+                }
+            }
+        })
+        .await
+        .expect("the player is shown the table");
+        ws
     }
 
     /// The unseen socket of `key`'s administrator at `game`, which asks for what
@@ -586,7 +617,7 @@ async fn a_token_is_good_for_one_act_on_one_game() {
     let _agent = common::attach_agent(&house.gw).await;
     let player = linked(&house.gw, &house.stub, PLAYER);
     let (game, seat) = house.game(&player, "");
-    let _seat = common::dial_seat(port, &game, &seat).await;
+    let _seat = house.at_table(&game, &seat).await;
     let admin = house.admin();
     let show = |path: &str, bearer: Option<&str>, token: &str, reason: Option<&str>| {
         let mut body = serde_json::json!({ "token": token });
@@ -630,7 +661,7 @@ async fn whoever_sits_at_the_table_neither_follows_nor_ends_it() {
     let _agent = common::attach_agent(&house.gw).await;
     let playing = linked(&house.gw, &house.stub, ADMIN);
     let (game, seat) = house.game(&playing, "");
-    let _seat = common::dial_seat(house.port(), &game, &seat).await;
+    let _seat = house.at_table(&game, &seat).await;
     let admin = house.admin();
     let live = house.read(&admin, "/manage/live");
     assert_eq!(live["acts"][0]["id"], game);
@@ -680,7 +711,7 @@ async fn a_followed_table_is_dressed_as_its_players_see_it() {
     assert_eq!(status, 200, "{body}");
     let game = json_field(&body, "game_id").to_owned();
     let seat = json_field(&body, "seat_token").to_owned();
-    let _seat = common::dial_seat(port, &game, &seat).await;
+    let _seat = house.at_table(&game, &seat).await;
 
     let looks = format!("/manage/games/{game}/looks");
     let art = format!("/manage/games/{game}/look-art");
@@ -705,7 +736,7 @@ async fn a_followed_table_is_dressed_as_its_players_see_it() {
 
     // Not of a game they play in, which they do not follow either; a colleague may.
     let (own, seat) = house.game(&house.plays(ADMIN), "");
-    let _own = common::dial_seat(port, &own, &seat).await;
+    let _own = house.at_table(&own, &seat).await;
     let looks = format!("/manage/games/{own}/looks");
     let colleague = house.stub.sign_in_admin(port, COLLEAGUE, 0);
     assert_eq!(house.get(Some(&colleague), &looks).0, 200);
@@ -866,7 +897,7 @@ async fn following_is_bounded_and_ends_with_the_right() {
     let player = linked(&house.gw, &house.stub, PLAYER);
     // A table closed to spectators: an administrator may still look.
     let (game, seat) = house.game(&player, ",\"allow_spectators\":false");
-    let _seat = common::dial_seat(port, &game, &seat).await;
+    let _seat = house.at_table(&game, &seat).await;
     let admin = house.admin();
     let colleague = house.stub.sign_in_admin(port, COLLEAGUE, 0);
 
@@ -944,7 +975,7 @@ async fn frames_of_an_unseen_watcher_count() {
     let _agent = common::attach_agent(&house.gw).await;
     let player = linked(&house.gw, &house.stub, PLAYER);
     let (game, seat) = house.game(&player, "");
-    let _seat = common::dial_seat(house.port(), &game, &seat).await;
+    let _seat = house.at_table(&game, &seat).await;
     let admin = house.admin();
     let mut unseen = house.unseen(&admin, ADMIN, &game).await;
     crate::e2e_frames::counted(&mut unseen, "unseen").await;
@@ -958,7 +989,7 @@ async fn nobody_follows_a_game_where_it_is_switched_off() {
     let _agent = common::attach_agent(&house.gw).await;
     let player = linked(&house.gw, &house.stub, PLAYER);
     let (game, seat) = house.game(&player, "");
-    let _seat = common::dial_seat(house.port(), &game, &seat).await;
+    let _seat = house.at_table(&game, &seat).await;
     let admin = house.admin();
     let live = house.read(&admin, "/manage/live");
     assert_eq!(live["acts"][0]["watch"], "switched_off");
@@ -1115,7 +1146,7 @@ async fn an_administrator_banned_here_administers_nothing_more() {
     let _agent = common::attach_agent(&house.gw).await;
     let player = linked(&house.gw, &house.stub, PLAYER);
     let (game, seat) = house.game(&player, "");
-    let _seat = common::dial_seat(port, &game, &seat).await;
+    let _seat = house.at_table(&game, &seat).await;
     let playing = linked(&house.gw, &house.stub, ADMIN);
     let (_, me) = house.get(Some(&playing), "/me");
     let account = json_field(&me, "id").to_owned();

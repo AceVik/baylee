@@ -129,6 +129,7 @@ async fn the_houses_hand_reaches_the_administrator_and_no_other_socket() {
     common::send(&mut seat, &v1::Envelope { msg: ready }).await;
 
     let admin = house.admin();
+    house.started(&admin).await;
     let (status, body) = house.follow(&admin, &game, ADMIN, 0);
     assert_eq!(status, 200, "{body}");
     assert!(body.contains("\"everything\":true"), "{body}");
@@ -224,7 +225,7 @@ async fn only_an_administrators_ticket_that_asks_is_shown_everything() {
     let player = linked(&house.gw, &house.stub, PLAYER);
     let friend = linked(&house.gw, &house.stub, SPECTATOR);
     let (game, seat) = house.game(&player, "");
-    let _seat = common::dial_seat(house.port(), &game, &seat).await;
+    let _seat = house.at_table(&game, &seat).await;
     let asked = format!("{{\"socket\":\"watch\",\"game\":\"{game}\"}}");
     let (status, body) = common::ask_ticket(house.port(), &friend, &asked);
     assert_eq!(status, 200, "{body}");
@@ -257,6 +258,7 @@ async fn followed_as_a_spectator(house: &House, withheld: &str) {
     let ready = Some(v1::envelope::Msg::SeatReady(v1::SeatReady {}));
     common::send(&mut seat, &v1::Envelope { msg: ready }).await;
     let admin = house.admin();
+    house.started(&admin).await;
     let (status, body) = house.follow(&admin, &game, ADMIN, 0);
     assert_eq!(status, 200, "{body}");
     assert!(body.contains("\"everything\":false"), "{body}");
