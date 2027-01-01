@@ -55,7 +55,7 @@ pub struct Description {
     pub height: u32,
     /// Duration, zero for pictures.
     pub ms: u32,
-    /// Row-major RGB samples for a picture or peak levels for a recording.
+    /// Row-major RGB samples for a picture or the bars of a recording.
     pub preview: Vec<u8>,
 }
 
@@ -72,7 +72,7 @@ impl Description {
             Kind::Voice => {
                 self.width == 0
                     && self.height == 0
-                    && (1..=120_000).contains(&self.ms)
+                    && (1..=voice::MAX_MS).contains(&self.ms)
                     && self.preview.len() == voice::BARS
             }
             Kind::Video => false,

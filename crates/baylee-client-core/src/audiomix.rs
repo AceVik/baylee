@@ -53,6 +53,10 @@ pub struct AudioMix {
     /// which is a different knob. On by default, and a file from before it
     /// reads on.
     pub priority_cue: bool,
+    /// What is left of every sound while a voice is recorded (nothing) or
+    /// heard (a little). Of the moment, so never in the file.
+    #[serde(skip)]
+    pub beside_a_voice: f32,
 }
 
 /// The mix as a settings file holds it. Until 22.12.2026 a file also had
@@ -111,6 +115,7 @@ impl From<Stored> for AudioMix {
             muted: file.muted,
             mute_in_background: file.mute_in_background,
             priority_cue: file.priority_cue,
+            beside_a_voice: 1.0,
         }
     }
 }
@@ -129,6 +134,7 @@ impl Default for AudioMix {
             muted: false,
             mute_in_background: false,
             priority_cue: true,
+            beside_a_voice: 1.0,
         }
     }
 }
@@ -188,7 +194,7 @@ impl AudioMix {
         if self.muted || (self.mute_in_background && !focused) {
             0.0
         } else {
-            self.master() * self.master()
+            self.master() * self.master() * self.beside_a_voice
         }
     }
 

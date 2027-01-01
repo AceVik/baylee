@@ -1954,6 +1954,7 @@ dependencies = [
  "baylee-account-page",
  "baylee-advent",
  "baylee-ai",
+ "baylee-audio",
  "baylee-avif",
  "baylee-build",
  "baylee-cards",

@@ -1,7 +1,9 @@
 //! A single rodio source over a shared, validated PCM buffer. Seeking starts
-//! at the chosen sample without decoding again or waiting on the audio thread.
+//! at the chosen sample without decoding again or waiting on the audio thread,
+//! and a changed speed is heard within 15 ms.
 use super::{ChatUi, Sheet, SocialHost, codec};
 use crate::social::media::LineKey;
+use baylee_audio::stretch::{self, Stretch};
 use bevy::{
     audio::{
         AddAudioSource, AudioPlayer, AudioPlugin, AudioSink, AudioSinkPlayback, ChannelCount,
@@ -9,24 +11,53 @@ use bevy::{
     },
     prelude::*,
 };
-use std::{collections::BTreeSet, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeSet,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+    time::Duration,
+};
+
+/// What the player and the audio thread tell each other.
+#[derive(Default)]
+struct Dial {
+    /// The speed's bits.
+    speed: AtomicU32,
+    /// The sample that is heard.
+    at: AtomicU32,
+}
 
 #[derive(Asset, TypePath, Clone)]
 struct Clip {
     samples: Arc<Vec<i16>>,
-    at: usize,
+    dial: Arc<Dial>,
 }
 
-impl Iterator for Clip {
+/// The recording on its way out, in the voice's own pitch at every speed.
+struct Spoken {
+    clip: Clip,
+    stretch: Stretch,
+    piece: std::array::IntoIter<f32, { stretch::PIECE }>,
+}
+
+impl Iterator for Spoken {
     type Item = f32;
     fn next(&mut self) -> Option<f32> {
-        let value = self.samples.get(self.at)?;
-        self.at += 1;
-        Some(f32::from(*value) / 32768.)
+        if let Some(sample) = self.piece.next() {
+            return Some(sample);
+        }
+        let Clip { samples, dial } = &self.clip;
+        let speed = f32::from_bits(dial.speed.load(Ordering::Relaxed));
+        let at = u32::try_from(self.stretch.at()).unwrap_or(u32::MAX);
+        dial.at.store(at, Ordering::Relaxed);
+        self.piece = (*self.stretch.next(samples, speed)?).into_iter();
+        self.piece.next()
     }
 }
 
-impl Source for Clip {
+impl Source for Spoken {
     fn current_span_len(&self) -> Option<usize> {
         None
     }
@@ -37,16 +68,18 @@ impl Source for Clip {
         SampleRate::new(codec::RATE).unwrap_or(SampleRate::MIN)
     }
     fn total_duration(&self) -> Option<Duration> {
-        let n = u64::try_from(self.samples.len().saturating_sub(self.at)).ok()?;
-        Some(Duration::from_nanos(
-            n * 1_000_000_000 / u64::from(codec::RATE),
-        ))
+        None
     }
 }
 impl Decodable for Clip {
-    type Decoder = Self;
-    fn decoder(&self) -> Self {
-        self.clone()
+    type Decoder = Spoken;
+    fn decoder(&self) -> Spoken {
+        let at = self.dial.at.load(Ordering::Relaxed);
+        Spoken {
+            clip: self.clone(),
+            stretch: Stretch::new(usize::try_from(at).unwrap_or_default()),
+            piece: [0.0; stretch::PIECE].into_iter(),
+        }
     }
 }
 
@@ -82,7 +115,7 @@ impl Player {
 #[derive(Component)]
 struct Playing {
     serial: u64,
-    start: u32,
+    dial: Arc<Dial>,
     total: u32,
     created: std::time::Instant,
 }
@@ -101,7 +134,7 @@ fn update(
             .as_ref()
             .map_or(0.75, |m| f32::from(m.prefs().voice_volume) / 100.),
     );
-    let speed = [1., 1.5, 2.][files.voice.speed];
+    let speed = f32::to_bits([1., 1.5, 2.][files.voice.speed]);
     let request = files.voice.request.clone();
     let wanted = request.as_ref().and_then(|(key, bar)| {
         let samples = if let Some(key) = key {
@@ -110,7 +143,7 @@ fn update(
             files.page.samples.as_ref()
         }?;
         let n = u32::try_from(samples.len()).ok()?;
-        Some((samples.clone(), n * u32::from(*bar) / 48, n))
+        Some((samples.clone(), n / 48 * u32::from(*bar), n))
     });
     // A recording is fetched when it is first played.
     let waiting = matches!(&request, Some((Some(key), _))
@@ -147,40 +180,57 @@ fn update(
             return;
         }
         sink.set_volume(volume);
-        sink.set_speed(speed);
+        source.dial.speed.store(speed, Ordering::Relaxed);
         if let Some((Some(key), _)) = request
             && files.voice.heard.insert(key)
         {
             files.bump();
         }
-        let pos = u32::try_from(sink.position().as_millis()).unwrap_or_default();
-        let samples = source.start.saturating_add(pos.saturating_mul(24));
-        let filled = u8::try_from(samples.saturating_mul(48) / source.total.max(1)).unwrap_or(48);
+        let at = u64::from(source.dial.at.load(Ordering::Relaxed));
+        let filled = u8::try_from(at * 48 / u64::from(source.total.max(1))).unwrap_or(48);
         files.voice.position = filled;
         return;
     }
     if files.voice.request.is_some()
         && let Some((samples, start, total)) = wanted
     {
+        let dial = Arc::new(Dial {
+            speed: AtomicU32::new(speed),
+            at: AtomicU32::new(start),
+        });
         commands.spawn((
             Playing {
                 serial: files.voice.serial,
-                start,
+                dial: dial.clone(),
                 total,
                 created: std::time::Instant::now(),
             },
-            AudioPlayer(clips.add(Clip {
-                samples,
-                at: usize::try_from(start).unwrap_or_default(),
-            })),
-            PlaybackSettings::ONCE.with_speed(speed).with_volume(volume),
+            AudioPlayer(clips.add(Clip { samples, dial })),
+            PlaybackSettings::ONCE.with_volume(volume),
         ));
     }
 }
 
+/// The game is silent while a voice is recorded, so none of it gets into the
+/// message, and stands back while one is heard.
+fn beside(host: Res<SocialHost>, settings: Option<ResMut<crate::settings::ClientSettings>>) {
+    let Some(mut settings) = settings else { return };
+    let files = &host.files;
+    let left = if files.page.recording.is_some() {
+        0.
+    } else if files.voice.request.is_some() {
+        0.2
+    } else {
+        1.
+    };
+    // Nobody has changed a setting, so nothing is to be saved or drawn.
+    settings.bypass_change_detection().audio.beside_a_voice = left;
+}
+
 pub(super) fn install(app: &mut App) {
     if app.is_plugin_added::<AudioPlugin>() {
-        app.add_audio_source::<Clip>().add_systems(Update, update);
+        app.add_audio_source::<Clip>()
+            .add_systems(Update, (update, beside).chain());
     }
 }
 
@@ -198,10 +248,24 @@ mod tests {
         assert_ne!(player.serial, id);
         player.play(None, None);
         assert!(!player.playing(None));
+    }
+
+    #[test]
+    fn a_clip_plays_from_its_place_to_its_end_and_says_where_it_is() {
+        let samples: Vec<i16> = (0..4800).collect();
+        let dial = Arc::new(Dial {
+            speed: AtomicU32::new(1f32.to_bits()),
+            at: AtomicU32::new(2400),
+        });
         let clip = Clip {
-            samples: Arc::new(vec![100, 200, i16::MIN]),
-            at: 2,
+            samples: Arc::new(samples),
+            dial: dial.clone(),
         };
-        assert_eq!(clip.decoder().collect::<Vec<_>>(), [-1.]);
+        let mut spoken = clip.decoder();
+        // A piece of silence comes first, as the audio thread starts.
+        let first = spoken.by_ref().nth(stretch::PIECE).expect("sound");
+        assert!((first - 2400. / 32_768.).abs() < 1e-5, "{first}");
+        assert!(spoken.count() >= 2399);
+        assert!(dial.at.load(Ordering::Relaxed) >= 4800);
     }
 }

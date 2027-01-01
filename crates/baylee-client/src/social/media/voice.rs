@@ -126,7 +126,7 @@ impl Recording {
                     *result = Some(
                         samples
                             .map(|samples| Review {
-                                levels: codec::peaks(&samples),
+                                levels: codec::bars(&samples),
                                 samples,
                             })
                             .ok_or(()),
@@ -178,9 +178,7 @@ impl Files {
         if let Some(samples) = answer {
             self.page.recording = None;
             if let Ok(Review { samples, levels }) = samples {
-                self.page.time_ms = u32::try_from(samples.len())
-                    .unwrap_or_default()
-                    .div_ceil(24);
+                self.page.time_ms = codec::millis(samples.len());
                 self.page.levels = levels;
                 self.page.samples = Some(Arc::new(samples));
                 self.page.transfer = Transfer::Prepared;

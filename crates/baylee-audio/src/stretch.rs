@@ -6,7 +6,7 @@
 //! sample for sample.
 
 /// Samples of a piece, and of the fade into the next one.
-const PIECE: usize = 720;
+pub const PIECE: usize = 720;
 /// How far a piece may be moved to fit.
 const MOVE: usize = 480;
 

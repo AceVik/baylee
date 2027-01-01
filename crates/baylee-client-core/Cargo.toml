@@ -10,6 +10,7 @@ description = "Renderer-agnostic client brain: table layout, board model, intera
 workspace = true
 
 [dependencies]
+baylee-audio.workspace = true
 central-api.workspace = true
 baylee-tower-api.workspace = true
 baylee-tower.workspace = true
@@ -91,7 +92,6 @@ required-features = ["test-support"]
 # the browser decodes the same files itself.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 opus-decoder.workspace = true
-baylee-audio.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { workspace = true, features = ["wasm_js"] }

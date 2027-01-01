@@ -13,10 +13,10 @@ use image::{Rgba, RgbaImage};
 use std::sync::Arc;
 
 fn synthetic() -> Vec<i16> {
-    (0..96_000_i32)
+    (0..192_000_i32)
         .map(|i| {
-            let amplitude = 20 + (i / 2000 * 53 % 175);
-            let signal = (i % 160 - 80).abs() - 40;
+            let amplitude = 20 + (i / 4000 * 53 % 175);
+            let signal = (i % 320 - 160).abs() / 2 - 40;
             i16::try_from(amplitude * signal * 3).unwrap_or_default()
         })
         .collect()

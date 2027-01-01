@@ -17,6 +17,7 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dependencies]
+baylee-audio.workspace = true
 # The real draft behind the harness's pretended gateway. No shipped client
 # deals a pack: `dev-control` alone turns it on.
 baylee-draft = { workspace = true, optional = true }
