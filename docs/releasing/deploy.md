@@ -64,6 +64,7 @@ See whether it changed with
 staged release's checkout:
 
 1. `install -m644 scripts/server/play-app.caddy /etc/caddy/sites/play-app.caddy`
+   (on staging, install what `cargo tools web block --staging` prints under that name)
 2. `caddy validate --config /etc/caddy/Caddyfile`
 3. `systemctl reload caddy`
 
@@ -72,6 +73,9 @@ release's block: it fails that one run and says that the block is another releas
 write a change to the block such that the page of the release before runs under it too.
 The gateway's copy of the page has a block of its own (`play.caddy`), which the deployer
 does not check: install that one in the same step.
+
+On staging `/etc/baylee/deploy.env` says `DEPLOYMENT=staging`. The deployer then asks
+for staging's page and holds it to staging's addresses.
 
 ### Orders from the game client
 

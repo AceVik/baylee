@@ -100,7 +100,7 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_MCP_SEAT_HOST` enables Gateway-managed hosted seats. Give the absolute path to the installed `baylee-mcp-seat-host` build. Set `BAYLEE_PUBLIC_URL` to the canonical HTTPS origin routed by a same-host proxy over loopback. A numeric loopback HTTP origin is accepted for development. The optional report permission uses the existing Gateway feedback configuration. See [hosted seats](../history/2026-12-30-proposals/hosted-mcp.md#route-hosted-seats-through-gateway).
 - `BAYLEE_CENTRAL_CONFIG_FILE` (the operator's file linking the gateway to Baylee Central: the official gateway's `bridge`, or a registered gateway's `origin`, `credential`, `heartbeat` and `metadata`; read once at start, never logged; it takes precedence over a pasted token; `docs/central-login.md`).
 - `BAYLEE_CENTRAL_TOKEN_FILE` (a file, readable by its owner alone, holding the token that links this gateway to Baylee Central; looked at every ten seconds while the gateway runs and used like one pasted into the console, unless the console was used later, to link or to unlink, which holds over a restart until the file is written anew; unset, `central-token` in the state directory of a gateway that starts its programs itself; `docs/central-login.md`).
-- `BAYLEE_CENTRAL_ENDPOINT` (where a gateway token pasted into the console talks to: `live` by default, or an explicit numeric-loopback development origin such as `http://127.0.0.1:28790`; anything else refuses startup; `docs/central-login.md` §"Linking a gateway with a token").
+- `BAYLEE_CENTRAL_ENDPOINT` (where a gateway token pasted into the console talks to: `live` by default, `staging`, or an explicit numeric-loopback development origin such as `http://127.0.0.1:28790`; anything else refuses startup; `docs/central-login.md` §"Linking a gateway with a token" and §"Staging"). It also decides which page, website and official gateway this gateway takes for its own.
 
 
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
@@ -325,6 +325,8 @@ it as an argument or print it. No environment fallback, URL-selected executable,
 shell expansion or authorization bypass exists. This is distinct from the older
 Central challenge service and is not an automatic production deployment.
 
+- `service.central` is left out for live. `"staging"` takes staging's Central and page
+  ([staging](../central-login.md#staging)); any other word stops the start.
 - `--check` validates configuration only: no database connection, listener or child.
 - `--migrate` explicitly migrates the configured schema and exits. Use separate
   migration/admin database credentials; ordinary startup checks readiness and

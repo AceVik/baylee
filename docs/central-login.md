@@ -111,6 +111,35 @@ and reverse dependencies with all features, including optional consumers.
 A change to any of these requires a fresh review or removal of the exception.
 Record the evidence with the [pin reviews](history/2026-12-30-central-pins.md).
 
+## Staging
+
+Staging is a second Central with its own Tower, gateway and page, where a release is
+tried before players get it. It has its own database and its own accounts: nothing is
+shared with live, and an account of one is unknown to the other.
+
+| | Live | Staging |
+| --- | --- | --- |
+| Central | `central.baylee.app` | `central-staging.home.baylee.app` |
+| Gateway | `gateway.baylee.app` | `gateway-staging.home.baylee.app` |
+| Baylee's own page | `play.baylee.app` | `play-staging.home.baylee.app` |
+| Tower | `tower.baylee.app` | `tower-staging.home.baylee.app` |
+| Website | `baylee.app` | `staging.home.baylee.app` |
+
+The names are compiled into `central_api::Deployment`. A setting picks one of the two
+and never names a server. Each side refuses the other's names.
+
+- **Gateway:** `BAYLEE_CENTRAL_ENDPOINT=staging`, or `"endpoint": "staging"` in the
+  operator's bridge file. It then trusts staging's page and not live's.
+- **Tower service:** `"central": "staging"` in its configuration.
+- **Installed client:** the start switch `--staging` and nothing else
+  ([what it changes](client/start.md#a-staging-client)).
+- **Baylee's own page:** the same files. The page's address decides
+  ([its block](central-login/browser.md#baylees-own-page)).
+- **Server:** `DEPLOYMENT=staging` in `/etc/baylee/deploy.env`, for the deployer.
+
+Any other word is an error and never means live. Staging has no accounts from before
+Central, so the [old-password move](#legacy-migration) does not exist there.
+
 ## Development and rollout
 
 [Run an isolated fixture and verify a change across both repositories](central-login/development.md).

@@ -425,7 +425,9 @@ only into root-owned 0600 files that a process reads on stdin.
    Central. Do this last: Central then shows the Tower to every client.
 6. **Service.** `/etc/baylee-tower/service.json` (root 0600): the runtime
    URL, `"development": false`, and `service`: `listen` 127.0.0.1:28796,
-   `origin` `https://tower.baylee.app`, `record_bytes`, one `workers` entry
+   `origin` `https://tower.baylee.app` (on staging
+   `https://tower-staging.home.baylee.app` and also `"central": "staging"`, the only
+   word it takes), `record_bytes`, one `workers` entry
    (the cohort, the retained engine, the verifier and supervisor
    credentials) and `awards` (the courier and the issuer credentials).
    Install `scripts/server/baylee-tower.service` and

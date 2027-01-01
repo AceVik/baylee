@@ -242,6 +242,9 @@ image file (`$APPIMAGE`, believed only with `$APPDIR` around the launcher;
 writable. The image file itself is never rewritten: updates are generations
 in the state directory, as for every package, because only the archive is
 signed.
+A start with `--staging` keeps its state under `baylee-staging` instead, runs the
+package's own client and never a downloaded generation: a release is tried on staging as
+it was installed ([a staging client](../client/start.md#a-staging-client)).
 Moving or renaming the original package starts a separate state directory.
 The original client always remains in the package; downloaded complete
 release trees live in `versions/<UUIDv7>` in the state directory.

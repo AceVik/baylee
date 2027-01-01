@@ -271,6 +271,10 @@ signed release, served by a site block that serves nothing else
 `central:docs/accounts/page-sign-in.md`. This section says what the page protects,
 against whom, and what it does not.
 
+Staging's page is `https://play-staging.home.baylee.app`, from the same files. The
+start script, the game and the account's worker each read the page's own address and
+take that deployment's Central; no setting and no link changes it.
+
 **What is kept from whom**
 
 - **The master key, the session and a sign-in's secret** stay in the worker's memory
@@ -344,9 +348,10 @@ opens the Tower and nothing else. Another page that asks gets no socket at all.
 2. The gateways the page may reach, from Central's registry, written by
    `cargo tools web gateways` to `/etc/caddy/baylee-page-gateways`.
 3. The site block `scripts/server/play-app.caddy`, copied unchanged. Its files are those
-   of `play.caddy`, from the signed release.
-4. `cargo tools web site --gateways FILE`, which holds the page as it is served to the
-   block in this checkout.
+   of `play.caddy`, from the signed release. On staging it is what
+   `cargo tools web block --staging` prints: the same block with staging's addresses.
+4. `cargo tools web site --gateways FILE` (with `--staging` there), which holds the page
+   as it is served to the block in this checkout.
 
 From then on the deployer does both by itself. A deploy hook writes the line anew
 (`docs/release/deploy-hooks.md` §"The gateways Baylee's own page may reach").

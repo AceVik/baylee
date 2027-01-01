@@ -279,8 +279,9 @@ Central as its digest. An admin pastes it into the gateway's console
   scopes allow; the
   heartbeat names the gateway by `BAYLEE_GATEWAY_NAME` (Central's registered
   name when unset or refused) and its own version, on its origin.
-- `BAYLEE_CENTRAL_ENDPOINT` (`live` unless a numeric-loopback development
-  origin) names where a pasted token talks to.
+- `BAYLEE_CENTRAL_ENDPOINT` (`live` unless `staging` or a numeric-loopback
+  development origin) names where a pasted token talks to. Any other word stops the
+  start ([staging](../central-login.md#staging)).
 - A ranked game host needs `sso` for its two players and `ranked` for host
   admission and result delivery. A Central administrator explicitly verifies the
   gateway for ranked play. Central checks that verification on every ranked

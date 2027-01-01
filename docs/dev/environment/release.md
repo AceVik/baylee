@@ -59,6 +59,8 @@ readable by the deploy user, no secrets; `docs/release/deploy-hooks.md`):
 - `BAYLEE_DEPLOY_KEEP_GAMES=1`: keep running games across a deploy (see
   `docs/release/deploy-hooks.md` §"Keeping games across a deploy").
 - `BAYLEE_DEPLOY_TOWER_ENGINE`: the Tower cohort's pinned engine ([Tower settings](../environment.md)).
+- `DEPLOYMENT=staging` (`deploy.env` only): this server is staging's, so the page the
+  deployer asks for is staging's. Absent means live; any other word fails that check.
 - `BAYLEE_DEPLOY_ROOM_GRACE` (the environment only, not `deploy.env`):
   minutes a waiting room alone may hold a deploy (60).
 

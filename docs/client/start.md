@@ -15,7 +15,8 @@ over the list:
 - `--help`, `-h`, `--version` and `-V` print and end with 0, wherever they
   stand.
 - The game takes a `baylee:` link in any case (`links.md` §"Links from the
-  website"), `--console` (Windows' log), `--auto-login-env <file>` and
+  website"), `--console` (Windows' log), `--staging` (below),
+  `--auto-login-env <file>` and
   `--resume` (`restart.md` §"Restarting into an update"). As the first argument,
   `--mcp-seat`, a `dev-control` build's `--mcp-dev`, `--check-local-engine` and
   the client's own helpers (`--picture-frames`, `--cosmetic-frames`,
@@ -36,6 +37,26 @@ client's exit status. On Windows, where a release build has no console, both
 print in the console the launcher was started from; the line about a refused
 argument is seen only where stderr is redirected or `baylee-runtime.exe` is
 started directly. A phone and a page have no arguments.
+
+### A staging client
+
+`--staging` makes this start a client of [staging](../central-login.md#staging). Nothing
+else does: no link, no server, no saved setting and no environment variable. It must
+stand before a `baylee:` link. Such a client
+
+- signs in at staging's Central and has staging's gateway first in its list;
+- refuses live's names, also when they are typed or come in a link, as a live client
+  refuses staging's;
+- keeps settings, sign-in, caches, lock and keychain entries of its own
+  (`baylee-staging`), so it may run beside a live client;
+- shows "STAGING" in the header and on the sign-in page;
+- takes no updates, and says so in the settings. It runs the client that is in the
+  package, so install the version you want to try;
+- keeps the switch when it restarts itself.
+
+A package from before the switch refuses it. Links from a website start or reach the
+client without the switch, which is live's; to open one on staging, pass it after
+`--staging`. On macOS the system gives a link to whichever client is running.
 
 ## Where a packaged desktop build finds its fonts
 
