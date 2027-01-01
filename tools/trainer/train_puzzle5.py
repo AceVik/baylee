@@ -19,7 +19,7 @@ from torch.nn import functional as F
 
 from export_onnx4 import load_export_checkpoint
 from model4 import INPUT_NAMES
-from model5.deliberation import G3_DEPTHS
+from model5.deliberation import Deliberation, G3_DEPTHS, NEG
 
 
 CONTRACT = "sol_timing_v1"
@@ -189,8 +189,12 @@ def inputs_for(row, device, contract=CONTRACT):
 
 
 class Menu:
+    fixed_gap = None
+    depth_inputs = None
+
     def logits(self, block, depth):
-        steps = torch.tensor([depth], dtype=torch.long, device=self.proposal[0].device)
+        steps = (self.depth_inputs[depth] if self.depth_inputs is not None else
+                 torch.tensor([depth], dtype=torch.long, device=self.proposal[0].device))
         return block(*self.proposal, depth=steps, limit=depth)[0]
 
     def top(self, logits):
@@ -211,6 +215,10 @@ class Case(Menu):
     proposal: tuple
     decision_sha256: str | None = None
     prefix_len: int = 0
+
+    def compared(self):
+        # A tap below today's maximum can overtake it after the next update.
+        return (self.passing, *self.taps)
 
     def margin(self, logits):
         gap = logits[self.passing] - logits[self.taps].amax()
@@ -234,6 +242,9 @@ class ChoiceCase(Menu):
     mana_milli: int = 0
     tap_reachable: bool = False
 
+    def compared(self):
+        return (self.preferred, self.rejected)
+
     def margin(self, logits):
         return logits[self.preferred] - logits[self.rejected]
 
@@ -242,8 +253,19 @@ class ChoiceCase(Menu):
                     correct=top == self.preferred)
 
 
+def strictly_outside(offered, compared, capacity):
+    """Prove that no label can receive a correction, even with arbitrary top-k ties."""
+    require(capacity > 0 and compared
+            and all(0 <= i < len(offered) and math.isfinite(offered[i]) for i in compared),
+            "comparison missing from the frozen proposal")
+    # At least M legal answers must strictly outrank *all* labelled actions.
+    # Masked padding can point to index zero but cannot contribute a correction.
+    best = max(offered[i] for i in compared)
+    return sum(score > best for score in offered) >= capacity
+
+
 @torch.no_grad()
-def cache_case(net, row, device, contract=CONTRACT):
+def cache_case(net, row, device, contract=CONTRACT, *, depth_inputs=None):
     # Keep ordinary detached tensors. The block needs them for backward later.
     inputs = inputs_for(row, device, contract)
     captures = []
@@ -264,6 +286,7 @@ def cache_case(net, row, device, contract=CONTRACT):
     else:
         case = Case(sha, row["split"], row["prefer_pass"], row["pass"], row["taps"], captures[0],
                     row.get("decision_sha256"), row.get("prefix_len", 0))
+    case.depth_inputs = depth_inputs
     block = net.deliberation
     if "mana_waste" in row:
         # All depths start with the same frozen shortlist. Only the rejected
@@ -283,6 +306,19 @@ def cache_case(net, row, device, contract=CONTRACT):
     top = case.top(full)
     require(top == case.top(direct) == row["baseline"],
             f"{sha} K3 top differs from Rust (PyTorch {top}, Rust {row['baseline']})")
+    # The proposal is detached, and selection precedes every budgeted step.
+    # Only the compared gap is invariant. Other logits, including the top
+    # answer, may still change. Short menus cannot need this check.
+    if case.split == "fit" and type(block) is Deliberation:
+        _, scores, mask, _, _ = case.proposal
+        labels = case.compared()
+        if scores.shape[1] >= block.candidates + len(labels):
+            # Match the cutoff in the proposal's own dtype before copying ranks.
+            offered = scores[0].clamp(min=NEG).masked_fill(~mask[0], -torch.inf)
+            if strictly_outside(offered.tolist(), labels, block.candidates):
+                gap = case.margin(direct)
+                require(torch.equal(gap, case.margin(scores[0])), "unexpected correction outside shortlist")
+                case.fixed_gap = gap
     return case
 
 
@@ -320,6 +356,7 @@ def mana_targets(fit):
             "mana penalty requires fit choices only")
     indices = [i for i, case in enumerate(fit) if case.mana_milli and case.tap_reachable]
     require(indices, "no verified, trainable waste taps in fit data")
+    require(all(fit[i].fixed_gap is None for i in indices), "reachable tap in a fixed comparison")
     return indices
 
 
@@ -330,9 +367,19 @@ def mana_loss(case, logits):
     return (case.mana_milli / 1000) * torch.sigmoid(tap - anchor)
 
 
-def train(block, fit, cycles, lr, trust_kl=0.0, mana_penalty=False):
+def fit_plan(fit, trust_kl):
+    """Count guaranteed constants only. Other rows may still have zero gradient."""
     require(fit and all(case.split == "fit" for case in fit), "fit positions only")
     require(math.isfinite(trust_kl) and trust_kl >= 0, "trust-kl must be finite and nonnegative")
+    fixed = {i: case.fixed_gap for i, case in enumerate(fit) if case.fixed_gap is not None}
+    require(len(fixed) < len(fit), "all fit comparisons are outside the frozen shortlist")
+    # Even for a fixed pair, other logits can move under full-menu KL.
+    reuse = {} if trust_kl else fixed
+    return reuse, dict(decisions=len(fit), fixed_margins=len(fixed), reused_per_update=len(reuse))
+
+
+def train(block, fit, cycles, lr, trust_kl=0.0, mana_penalty=False):
+    reuse, _ = fit_plan(fit, trust_kl)
     targets = mana_targets(fit) if mana_penalty else []
     params = list(block.parameters())
     optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=0)
@@ -347,8 +394,10 @@ def train(block, fit, cycles, lr, trust_kl=0.0, mana_penalty=False):
     for cycle in range(cycles):
         for depth in G3_DEPTHS:
             optimizer.zero_grad(set_to_none=True)
-            logits = [case.logits(block, depth) for case in fit]
-            gaps = torch.stack([case.margin(z) for case, z in zip(fit, logits)])
+            # Preserve the row order, constant loss terms and original position weights.
+            logits = [None if i in reuse else case.logits(block, depth) for i, case in enumerate(fit)]
+            gaps = torch.stack([reuse[i] if i in reuse else case.margin(logits[i])
+                                for i, case in enumerate(fit)])
             pairwise = weights @ F.softplus(-gaps)
             loss = pairwise
             if targets:
@@ -437,10 +486,14 @@ def run(args):
     net.rules = net.rules.freeze()
     net.eval().to(args.device)
     block = net.deliberation.requires_grad_(True)
-    cases = [cache_case(net, row, args.device, contract) for row in rows]
+    # All rows are single decisions on this device. Reuse the four immutable
+    # depth inputs instead of allocating and uploading one for each forward.
+    depth_inputs = {k: torch.tensor([k], dtype=torch.long, device=args.device) for k in G3_DEPTHS}
+    cases = [cache_case(net, row, args.device, contract, depth_inputs=depth_inputs) for row in rows]
     del net, rows
     fit = [case for case in cases if case.split == "fit"]
     eligible = len(mana_targets(fit)) if mana else 0
+    _, coverage = fit_plan(fit, args.trust_kl)
     initial = metrics(block, cases)
     history = train(block, fit, args.cycles, args.lr, args.trust_kl, mana)
     final = metrics(block, cases)
@@ -455,7 +508,7 @@ def run(args):
     if mana:
         run_info.update(mana_penalty=MANA_CONTRACT, mana_targets=eligible,
                         mana_outside_shortlist=sum(c.mana_milli > 0 and not c.tap_reachable for c in fit))
-    report = dict(**run_info, weighting="equal_positions", device=args.device,
+    report = dict(**run_info, weighting="equal_positions", fit_coverage=coverage, device=args.device,
                   cycles=args.cycles, lr=args.lr, initial=initial,
                   final=final, changed_tensors=changed, updates=history)
     text = json.dumps(report, indent=2, allow_nan=False)

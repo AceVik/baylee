@@ -1702,6 +1702,17 @@ count individual decisions. Accuracy checks the top choice across
 the full menu. Other actions such as casting before paying have no outcome label.
 A winning and a losing continuation can also differ later in the game.
 
+`report.json` records `fit_coverage` with the number of fit `decisions`,
+`fixed_margins` and forward passes `reused_per_update`. A margin is fixed
+when a full shortlist of legal actions strictly outranks every compared
+action in the frozen proposal after clamping. This includes every tap in
+a timing comparison. Cutoff ties stay in the fit. Menus with just two
+legal choices always fit in the shortlist. A fit with only fixed margins
+stops before the first update. Otherwise their loss terms and original
+position weights stay in the objective. Full-menu KL still runs every
+forward pass. Both K3 checks and the complete before and after evaluations
+always use the model. The remaining comparisons can still have zero gradient.
+
 To evaluate full puzzles locally, use the same `--init` and `--pairs`
 with `--apply-delta NEW_TRIAL/delta.pt --out NEW_CANDIDATE`. This checks
 both source digests and restores just the deliberation block into a
