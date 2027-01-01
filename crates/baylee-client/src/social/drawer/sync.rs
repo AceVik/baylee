@@ -266,19 +266,23 @@ pub(super) fn sync_drawer(
         m.waiting = hold && !changed_filter && lines != m.lines;
         if m.waiting {
             hold_order(&m.lines, &mut lines);
-        } else if m.presence.uncertain()
-            && let Some(i) = lines
-                .iter()
-                .position(|l| matches!(l, Line::Heading(order::Section::Online, _, false)))
-        {
+        } else if m.presence.uncertain() {
             // The machine puts a lost friend at the end of the online
-            // rows. Hold only that section during the eight seconds.
-            let online = &mut lines[i + 1..];
-            let end = online
-                .iter()
-                .take_while(|l| matches!(l, Line::Row(_)))
-                .count();
-            hold_order(&m.lines, &mut online[..end]);
+            // rows. Hold only who is here during the eight seconds.
+            for section in [order::Section::Table, order::Section::Online] {
+                let Some(i) = lines
+                    .iter()
+                    .position(|l| matches!(l, Line::Heading(s, _, false) if *s == section))
+                else {
+                    continue;
+                };
+                let here = &mut lines[i + 1..];
+                let end = here
+                    .iter()
+                    .take_while(|l| matches!(l, Line::Row(_)))
+                    .count();
+                hold_order(&m.lines, &mut here[..end]);
+            }
         }
         if changed_filter
             || ui.contacts.cursor.as_ref().is_some_and(|(key, press)| {

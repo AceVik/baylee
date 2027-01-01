@@ -15,7 +15,7 @@ use crate::lobby::LobbyState;
 use crate::social::SocialHost;
 use baylee_client_core::social::{Body, RosterSeat, Social, TableContext};
 use baylee_core::ids::ObjectId;
-use baylee_protocol::social::{Down, Friend, Person, Presence, Sender, Shown, Snapshot};
+use baylee_protocol::social::{Down, Friend, Person, Place, Presence, Sender, Shown, Snapshot};
 use bevy::prelude::{Commands, World};
 
 mod chat;
@@ -889,14 +889,29 @@ impl Seed {
                 _ => "Salbei",
             };
             f.person.handle = format!("{name}#{}", f.person.tag);
-            if n == 1 {
-                f.presence.status = Shown::Online;
-                f.presence.place = Some(baylee_protocol::social::Place::Playing {
+            let place = match n {
+                1 => Some(Place::Playing {
                     name: "Commander".into(),
-                    game: None,
+                    game: Some("seeded-game".into()),
                     seats: 4,
                     running_secs: 600,
-                });
+                }),
+                2 => Some(Place::Room {
+                    game: Some("seeded-room".into()),
+                    name: "Silvesterrunde".into(),
+                    seats: 4,
+                    taken: 2,
+                    locked: false,
+                }),
+                5 => Some(Place::Watching {
+                    game: None,
+                    name: "Modern".into(),
+                }),
+                _ => None,
+            };
+            if place.is_some() {
+                f.presence.status = Shown::Online;
+                f.presence.place = place;
             }
         }
         f

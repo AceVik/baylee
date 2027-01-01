@@ -21,6 +21,16 @@ pub(crate) struct Visit {
 }
 
 impl Visit {
+    /// The way to watch a friend's game, for a row without a gateway.
+    #[cfg(test)]
+    pub(super) fn watching(tag: &str) -> Self {
+        Self {
+            tag: tag.into(),
+            game: "game".into(),
+            action: Action::Watch,
+        }
+    }
+
     pub(super) fn offered(
         machine: &Social,
         tag: &str,

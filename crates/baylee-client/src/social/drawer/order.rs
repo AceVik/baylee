@@ -3,11 +3,12 @@
 use super::{ChatPhrase, DrawerPress, Invited, Lang, Shown, Visit, glyph, place_words, suggested};
 use baylee_client_core::social::{Social, tag_of};
 use baylee_protocol::social::{Conv, Person};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub(crate) enum Section {
     Requests,
+    Table,
     Online,
     Offline,
     Groups,
@@ -19,6 +20,7 @@ impl Section {
     pub(super) fn title(self) -> ChatPhrase {
         match self {
             Self::Requests => ChatPhrase::SectionRequests,
+            Self::Table => ChatPhrase::PlaceAtTable,
             Self::Online => ChatPhrase::SectionOnline,
             Self::Offline => ChatPhrase::SectionOffline,
             Self::Groups => ChatPhrase::SectionGroups,
@@ -54,6 +56,8 @@ impl Navigation {
 pub(super) struct Presence {
     // The last public dot, and when its absence was first seen.
     seen: BTreeMap<String, (Shown, Option<f64>)>,
+    /// Who was at a table when that was last known.
+    seated: BTreeSet<String>,
 }
 
 impl Presence {
@@ -81,6 +85,22 @@ impl Presence {
         }
         status
     }
+
+    /// Whether they are at a table: as `place` says, and as it was while
+    /// that is not `known`.
+    fn at_a_table(&mut self, tag: &str, known: bool, place: Option<&super::Place>) -> bool {
+        use super::Place::{Playing, Room};
+        if !known {
+            return self.seated.contains(tag);
+        }
+        let seated = matches!(place, Some(Playing { .. } | Room { .. }));
+        if seated {
+            self.seated.insert(tag.to_owned());
+        } else {
+            self.seated.remove(tag);
+        }
+        seated
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,6 +112,8 @@ pub(super) struct Contact {
     pub who: Option<Person>,
     pub title: String,
     pub detail: String,
+    /// What they do, as the sign before the words.
+    pub mark: Option<char>,
     pub status: Option<Shown>,
     pub open: Option<DrawerPress>,
     pub actions: [Option<Action>; 3],
@@ -105,6 +127,7 @@ impl Contact {
             who: Some(p.clone()),
             title: crate::social::rows::short_name(&p.handle),
             detail,
+            mark: None,
             open: Some(DrawerPress::Whisper(p.tag.clone())),
             status: None,
             actions: [None, None, None],
@@ -151,6 +174,17 @@ pub(super) struct View<'a> {
     pub turn: Option<u32>,
     pub lang: Lang,
     pub now: f64,
+}
+
+/// The sign for what somebody does; none for who merely is here.
+fn sign(status: Shown, place: Option<&super::Place>) -> Option<char> {
+    match place {
+        Some(super::Place::Playing { .. }) => Some(glyph::LAYERS),
+        Some(super::Place::Room { .. }) => Some(glyph::CHAIR),
+        Some(super::Place::Watching { .. }) => Some(glyph::EYE),
+        _ if status == Shown::Away => Some(glyph::MOON),
+        _ => None,
+    }
 }
 
 fn pair(yes: DrawerPress, no: DrawerPress) -> [Option<Action>; 3] {
@@ -299,13 +333,14 @@ impl View<'_> {
             );
             requests.push(c);
         }
-        let tags: std::collections::BTreeSet<_> = m
+        let tags: BTreeSet<_> = m
             .contacts()
             .friends
             .iter()
             .map(|f| f.person.tag.as_str())
             .collect();
         presence.seen.retain(|tag, _| tags.contains(tag.as_str()));
+        presence.seated.retain(|tag| tags.contains(tag.as_str()));
         for friend in f.online.iter().chain(&f.offline) {
             let p = &friend.person;
             let tag = &p.tag;
@@ -327,6 +362,10 @@ impl View<'_> {
             let mut c = Contact::person(p, detail);
             c.title = crate::social::rows::short_name(&m.shown_name(p));
             c.status = Some(status);
+            let place = (status == actual && status != Shown::Offline)
+                .then_some(friend.presence.place.as_ref())
+                .flatten();
+            c.mark = sign(status, place);
             c.unread = Conv::dm(&me.tag, tag)
                 .and_then(|id| m.conversation(&id))
                 .map_or(0, |c| c.unread);
@@ -353,6 +392,8 @@ impl View<'_> {
             ));
             let section = if status == Shown::Offline {
                 Section::Offline
+            } else if presence.at_a_table(tag, status == actual, place) {
+                Section::Table
             } else {
                 Section::Online
             };
@@ -369,6 +410,7 @@ impl View<'_> {
                     title: g.name.clone(),
                     who: None,
                     status: None,
+                    mark: None,
                     open: Some(DrawerPress::OpenGroup(id.clone())),
                     detail: format!("{} · {}", ChatPhrase::Members.text(lang), g.members.len()),
                     actions: [
@@ -472,5 +514,39 @@ mod tests {
         assert!(Section::Offline.folded(10));
         assert!(Section::Blocked.folded(1) && Section::Recent.folded(1));
         assert!(!Section::Online.folded(500));
+    }
+
+    /// A connection that is lost for a moment moves nobody to another group.
+    #[test]
+    fn who_sat_at_a_table_stays_in_its_group_while_nothing_is_known() {
+        let playing = super::super::Place::Playing {
+            game: None,
+            name: String::new(),
+            seats: 2,
+            running_secs: 0,
+        };
+        let mut p = Presence::default();
+        assert!(!p.at_a_table("a", false, None));
+        assert!(p.at_a_table("a", true, Some(&playing)));
+        assert!(p.at_a_table("a", false, None));
+        assert!(!p.at_a_table("a", true, Some(&super::super::Place::Lobby)));
+        assert!(!p.at_a_table("a", false, None));
+    }
+
+    #[test]
+    fn a_sign_says_what_somebody_does_and_none_that_they_are_here() {
+        use super::super::Place;
+        let waiting = Place::Room {
+            game: None,
+            name: String::new(),
+            seats: 4,
+            taken: 2,
+            locked: false,
+        };
+        assert_eq!(sign(Shown::Online, Some(&waiting)), Some(glyph::CHAIR));
+        assert_eq!(sign(Shown::Away, Some(&waiting)), Some(glyph::CHAIR));
+        assert_eq!(sign(Shown::Away, Some(&Place::Lobby)), Some(glyph::MOON));
+        assert_eq!(sign(Shown::Online, Some(&Place::Lobby)), None);
+        assert_eq!(sign(Shown::Offline, None), None);
     }
 }

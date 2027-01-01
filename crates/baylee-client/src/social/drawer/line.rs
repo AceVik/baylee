@@ -135,7 +135,8 @@ fn face(commands: &mut Commands, fonts: &UiFonts, c: &Contact) -> Entity {
 #[derive(Component)]
 pub(crate) struct Tools {
     pub(crate) key: String,
-    strip: Entity,
+    /// The places of its tools that come and go with the pointer.
+    passing: Vec<Entity>,
     badge: Entity,
     tally: Entity,
     wash: Entity,
@@ -166,19 +167,39 @@ struct PersonRow {
     count: Entity,
     dot: Entity,
     name: Entity,
+    under: Entity,
+    mark: Entity,
     detail: Entity,
-    strip: Entity,
     unread: Entity,
     badge: Entity,
     tally: Entity,
     slots: [Entity; 3],
 }
 
+impl Tools {
+    /// Shows its tools as they stand before a pointer comes.
+    fn place(&self, commands: &mut Commands, row: &PersonRow) {
+        for slot in &row.slots {
+            let hidden = !self.visible && self.passing.contains(slot);
+            commands.entity(*slot).insert(if hidden {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            });
+        }
+    }
+}
+
 fn tools(c: &Contact, row: &PersonRow) -> Tools {
     let permanent = c.status.is_none() || touch();
     Tools {
         key: c.key.clone(),
-        strip: row.strip,
+        passing: (row.slots.iter().zip(&c.actions))
+            .enumerate()
+            // The menu beside the way to a table stays with it.
+            .filter(|(i, _)| *i == 0 || !c.actions[1].as_ref().is_some_and(stands))
+            .map(|(_, (slot, _))| *slot)
+            .collect(),
         wash: row.wash,
         badge: row.badge,
         tally: row.tally,
@@ -190,6 +211,22 @@ fn tools(c: &Contact, row: &PersonRow) -> Tools {
         permanent,
         visible: permanent,
         rank: None,
+    }
+}
+
+/// Whether the row offers the way to a friend's table. It is offered at rest
+/// too: nobody looks for it under a pointer.
+fn stands(what: &Action) -> bool {
+    matches!(what.2, DrawerPress::Visit(_))
+}
+
+/// Where a count stands from the row's end: beside the rank or the menu's
+/// sign, and beside the way to the table where one stands.
+fn tally_at(c: &Contact) -> Val {
+    if c.actions[1].as_ref().is_some_and(stands) {
+        zpx(74.)
+    } else {
+        zpx(38.)
     }
 }
 
@@ -212,7 +249,7 @@ fn action(commands: &mut Commands, fonts: &UiFonts, lang: Lang, what: &Action) -
         (UiButton, what.2.clone()),
         color,
     );
-    if color == tokens::GAIN || color == tokens::DANGER {
+    if color == tokens::GAIN || color == tokens::DANGER || stands(what) {
         let rest = color.with_alpha(0.115);
         commands.entity(button).insert((
             BackgroundColor(rest),
@@ -288,12 +325,26 @@ fn offline(status: Option<Shown>) -> Visibility {
     }
 }
 
-fn detail_display(text: &str) -> Display {
-    if text.is_empty() {
-        Display::None
+/// What a name is written in: those who are not there stand back.
+fn ink(c: &Contact) -> Color {
+    if c.who.is_none() {
+        crate::social::rows::GROUP_INK
+    } else if c.status == Some(Shown::Offline) {
+        tokens::MUTED
     } else {
-        Display::Flex
+        tokens::INK
     }
+}
+
+fn shown_if(it_is: bool) -> Display {
+    if it_is { Display::Flex } else { Display::None }
+}
+
+fn show(commands: &mut Commands, entity: Entity, it_is: bool) {
+    commands
+        .entity(entity)
+        .entry::<Node>()
+        .and_modify(move |mut n| n.display = shown_if(it_is));
 }
 
 #[allow(clippy::too_many_lines)]
@@ -331,26 +382,51 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
         ))
         .add_children(&[portrait, shade, dot])
         .id();
-    let name = words(
-        commands,
-        fonts,
-        &c.title,
-        14.,
-        true,
-        if c.who.is_some() {
-            tokens::INK
-        } else {
-            crate::social::rows::GROUP_INK
-        },
-    );
+    let name = words(commands, fonts, &c.title, 14., true, ink(c));
     let detail = words(commands, fonts, &c.detail, 12., false, tokens::MUTED);
     commands.entity(name).insert(ElideText::new(&c.title));
+    // A box of its own whose width the words do not change: the ellipsis is
+    // measured against it.
     commands.entity(detail).insert(ElideText::new(&c.detail));
-    let display = detail_display(&c.detail);
-    commands
-        .entity(detail)
-        .entry::<Node>()
-        .and_modify(move |mut n| n.display = display);
+    let worded = commands
+        .spawn((
+            Node {
+                flex_grow: 1.,
+                flex_basis: Val::ZERO,
+                min_width: Val::ZERO,
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(detail)
+        .id();
+    let mark = commands
+        .spawn((
+            Text::new(c.mark.map_or_else(String::new, String::from)),
+            icon_tf(fonts, z(10.)),
+            TextColor(tokens::GOLD),
+            Node {
+                flex_shrink: 0.,
+                display: shown_if(c.mark.is_some()),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let under = commands
+        .spawn((
+            Node {
+                display: shown_if(!c.detail.is_empty()),
+                min_width: Val::ZERO,
+                align_items: AlignItems::Center,
+                column_gap: zpx(5.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[mark, worded])
+        .id();
     let labels = commands
         .spawn((
             Node {
@@ -365,7 +441,7 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[name, detail])
+        .add_children(&[name, under])
         .id();
     let main = commands
         .spawn((
@@ -428,7 +504,7 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
             Node {
                 position_type: PositionType::Absolute,
                 left: if shoulder { zpx(-6.) } else { Val::Auto },
-                right: if shoulder { Val::Auto } else { zpx(38.) },
+                right: if shoulder { Val::Auto } else { tally_at(c) },
                 top: if shoulder { zpx(-5.) } else { Val::Auto },
                 ..default()
             },
@@ -481,8 +557,9 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
         holder,
         dot,
         name,
+        under,
+        mark,
         detail,
-        strip,
         unread,
         badge,
         tally,
@@ -490,9 +567,7 @@ fn person(commands: &mut Commands, fonts: &UiFonts, lang: Lang, c: &Contact) -> 
     };
     set_actions(commands, fonts, lang, &row, c, None);
     let tools = tools(c, &row);
-    if !tools.visible {
-        commands.entity(strip).insert(Visibility::Hidden);
-    }
+    tools.place(commands, &row);
     let root = commands
         .spawn((
             Node {
@@ -586,10 +661,11 @@ pub(super) fn spawn(
                         align_items: AlignItems::Center,
                         column_gap: zpx(8.),
                         padding: UiRect::horizontal(zpx(8.)),
+                        border_radius: BorderRadius::all(zpx(tokens::RADIUS_CONTROL)),
                         ..default()
                     },
                     BackgroundColor(Color::NONE),
-                    Feel::tinting_to(Color::NONE, tokens::HOVER),
+                    Feel::tinting_to(Color::NONE, tokens::GOLD.with_alpha(0.035)),
                 ))
                 .add_children(&[arrow, title, rule, number])
                 .id();
@@ -621,14 +697,26 @@ fn patch_person(
             .insert((Text::new(&c.title), ElideText::new(&c.title)));
     }
     if old.detail != c.detail {
-        let display = detail_display(&c.detail);
-        commands
-            .entity(row.detail)
-            .entry::<Node>()
-            .and_modify(move |mut n| n.display = display);
+        show(commands, row.under, !c.detail.is_empty());
         commands
             .entity(row.detail)
             .insert((Text::new(&c.detail), ElideText::new(&c.detail)));
+    }
+    if old.mark != c.mark {
+        commands
+            .entity(row.mark)
+            .insert(Text::new(c.mark.map_or_else(String::new, String::from)));
+        show(commands, row.mark, c.mark.is_some());
+    }
+    if !touch() && tally_at(old) != tally_at(c) {
+        let right = tally_at(c);
+        commands
+            .entity(row.tally)
+            .entry::<Node>()
+            .and_modify(move |mut n| n.right = right);
+    }
+    if ink(old) != ink(c) {
+        commands.entity(row.name).insert(TextColor(ink(c)));
     }
     if old.status != c.status {
         commands.entity(row.shade).insert(offline(c.status));
@@ -648,14 +736,11 @@ fn patch_person(
         row.face = face(commands, fonts, c);
         commands.entity(row.holder).add_child(row.face);
     }
-    if old.who != c.who || old.status.is_some() != c.status.is_some() {
+    let stood = |c: &Contact| c.actions[1].as_ref().is_some_and(stands);
+    if old.who != c.who || old.status.is_some() != c.status.is_some() || stood(old) != stood(c) {
         identify(commands, root, c);
         let t = tools(c, row);
-        commands.entity(row.strip).insert(if t.visible {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        t.place(commands, row);
         commands.entity(root).insert(t);
     }
     if old.unread != c.unread {
@@ -742,12 +827,8 @@ pub(super) fn reveal(
             || ui.drawer_menu.as_ref() == Some(&tools.key);
         if tools.visible != on {
             tools.visible = on;
-            for (e, show) in [
-                (tools.strip, on),
-                (tools.badge, !on),
-                (tools.tally, !on),
-                (tools.wash, on),
-            ] {
+            let parts = [(tools.badge, !on), (tools.tally, !on), (tools.wash, on)];
+            for (e, show) in (tools.passing.iter().map(|slot| (*slot, on))).chain(parts) {
                 if entering.is_some() {
                     commands.entity(e).insert(if show {
                         Visibility::Inherited
@@ -815,5 +896,63 @@ pub(super) fn advance(
             shift.0.advance(0.18, time.delta_secs().min(0.033), still);
             shift.0.apply(&mut transform);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::social::friend_table::Visit;
+    use bevy::ecs::world::CommandQueue;
+
+    /// What of a row's tools is seen before a pointer comes to it.
+    fn at_rest(visit: bool) -> [bool; 3] {
+        let juniper = baylee_protocol::social::Person {
+            handle: "Juniper#1000".into(),
+            tag: "1000".into(),
+            guest: false,
+        };
+        let mut c = Contact {
+            key: "1000".into(),
+            who: Some(juniper),
+            title: "Juniper".into(),
+            detail: String::new(),
+            mark: None,
+            status: Some(Shown::Online),
+            open: None,
+            actions: [
+                Some(Action(
+                    glyph::CHAT,
+                    ChatPhrase::WhisperButton,
+                    DrawerPress::Whisper("1000".into()),
+                )),
+                None,
+                Some(Action(
+                    glyph::MORE,
+                    ChatPhrase::ContactOptions,
+                    DrawerPress::More("1000".into()),
+                )),
+            ],
+            unread: 0,
+        };
+        if visit {
+            let way = Visit::watching("1000");
+            c.actions[1] = Some(Action(way.icon(), way.label(), DrawerPress::Visit(way)));
+        }
+        let mut world = World::new();
+        let mut queue = CommandQueue::default();
+        let mut commands = Commands::new(&mut queue, &world);
+        let (_, parts) = person(&mut commands, &UiFonts::default(), Lang::En, &c);
+        queue.apply(&mut world);
+        let Parts::Person(row) = parts else {
+            panic!("a person's row");
+        };
+        (row.slots).map(|slot| world.get::<Visibility>(slot) != Some(&Visibility::Hidden))
+    }
+
+    #[test]
+    fn the_way_to_a_friend_s_table_is_seen_without_pointing_at_the_row() {
+        assert_eq!(at_rest(false), [false, false, false]);
+        assert_eq!(at_rest(true), [false, true, true]);
     }
 }

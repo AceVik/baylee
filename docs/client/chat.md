@@ -191,8 +191,10 @@ recipient even if the contact disappears.
   played with (not watched, not a waiting room), newest first, and none
   who is a friend, blocked or on either side of a request: a request sent
   shows as outgoing at once and the suggestion stays away until it is
-  withdrawn. The sections are requests, online, offline, groups, recently
-  played and blocked. Offline folds from ten people on. Recently played and
+  withdrawn. The sections are requests, at a table, online, offline, groups,
+  recently played and blocked. At a table are the friends who play or wait in
+  a room; a connection that goes moves nobody for eight seconds.
+  Offline folds from ten people on. Recently played and
   blocked start folded too. The drawer remembers each choice, and a search
   looks inside folded sections. A full unknown handle offers a request in
   its own row. A press on a friend opens the conversation, a double press
@@ -200,9 +202,16 @@ recipient even if the contact disappears.
   the drawer away. Each row keeps 56 pixels, a 40-pixel disc and room for actions.
   Pointing or moving the keyboard cursor onto a friend reveals Whisper,
   Watch, Join or Invite where possible and the menu. A request has its
-  answers in that same space. An offline friend has a dimmed portrait
-  and a centred name. The format comes from a shared game, the turn
+  answers in that same space. Where a friend's table can be joined or watched,
+  that button stands in the row without pointing at it. A sign before the
+  activity says it at a glance: cards for playing, a chair for a room, an eye
+  for watching, a moon for away. An offline friend has a dimmed portrait
+  and a centred, quieter name. The format comes from a shared game, the turn
   only from a matching game in view. The open drawer lights its button.
+
+  The drawer is a card of its own, a little way off the edges, with the
+  panel's corners and one fine rim (`glass::pane`); on a phone it keeps less
+  room around it. The new year's wish passes under it.
 
   The search, list and rows keep their entities. Each change patches the
   affected parts. Departures fade for 180 ms and neighbours glide into

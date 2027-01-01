@@ -383,8 +383,8 @@ fn list(commands: &mut Commands) -> (Entity, Entity, Entity, [Entity; 2]) {
         commands,
         list,
         (
-            tokens::BORDER.with_alpha(0.35),
-            tokens::ACCENT.with_alpha(0.8),
+            tokens::BORDER.with_alpha(0.12),
+            tokens::GOLD.with_alpha(0.3),
         ),
         crate::hud::logpanel::at_rest,
     );
@@ -396,9 +396,9 @@ fn list(commands: &mut Commands) -> (Entity, Entity, Entity, [Entity; 2]) {
         .and_modify(move |mut n| {
             n.position_type = PositionType::Absolute;
             n.right = px(3. * scale);
-            n.top = px(8. * scale);
-            n.bottom = px(8. * scale);
-            n.width = px(4. * scale);
+            n.top = px(6. * scale);
+            n.bottom = px(6. * scale);
+            n.width = px(3. * scale);
         });
     let middle = commands
         .spawn((
@@ -434,17 +434,33 @@ pub(super) fn mount(
                 bottom: Val::ZERO,
                 right: Val::ZERO,
                 width: px(width),
-                flex_direction: FlexDirection::Column,
-                border: UiRect::left(zpx(1.)),
+                // The card hangs free of the header and the window's edge.
+                padding: if crate::social::zoom::a_sheet() {
+                    UiRect::new(zpx(2.), zpx(6.), zpx(4.), zpx(6.))
+                } else {
+                    UiRect::new(zpx(2.), zpx(10.), zpx(8.), zpx(10.))
+                },
                 ..default()
             },
             UiTransform::from_translation(Val2::px(width, 0.)),
             BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim(),
-            surfaces::popover_shadow(),
             crate::social::window::stacked(10),
             Visibility::Hidden,
+        ))
+        .id();
+    let card = commands
+        .spawn((
+            Node {
+                flex_grow: 1.,
+                min_width: Val::ZERO,
+                min_height: Val::ZERO,
+                flex_direction: FlexDirection::Column,
+                border: UiRect::all(zpx(1.)),
+                border_radius: BorderRadius::all(zpx(tokens::RADIUS_PANEL)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            crate::shellkit::glass::pane(crate::shellkit::glass::Density::Solid),
         ))
         .id();
     let (head, status, dot) = header(commands, fonts, m, lang);
@@ -500,16 +516,8 @@ pub(super) fn mount(
         ))
         .id();
     let (middle, list, stack, spacers) = list(commands);
-    let rim = commands
-        .spawn(crate::social::glass::layer(
-            crate::shellkit::look::Hour::Tavern,
-            crate::social::glass::Glass::Panel,
-            zpx(0.),
-        ))
-        .id();
-    commands
-        .entity(root)
-        .add_children(&[top, place, middle, rim]);
+    commands.entity(card).add_children(&[top, place, middle]);
+    commands.entity(root).add_child(card);
     Frame {
         root,
         list,
