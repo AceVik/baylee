@@ -101,9 +101,10 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   variable decides says so and cannot be pressed. A maintenance is planned here:
   its question says how many games go on or are ended before it is ordered, and
   games going on is what is chosen until somebody chooses the other. The questions
-  of all orders about the gateway itself are in `desk/own.rs`. To set a date,
-  type the UTC minute and the announcement together, for example
-  `2027-03-16 18:30 Storage upgrade`. The same page sets who can sign in.
+  of all orders about the gateway itself are in `desk/own.rs`. A dated
+  maintenance offers the next mornings, noons and evenings on the reader's
+  clock. For any other moment, write its UTC minute before the announcement,
+  for example `2027-03-16 18:30 Storage upgrade`. The same page sets who can sign in.
 - **Players** offers a private notice, sign-out and deletion at this gateway.
   The last two must wait until play ends. The notice carries the administration
   shield and tells the reader where to write. A running table can also be

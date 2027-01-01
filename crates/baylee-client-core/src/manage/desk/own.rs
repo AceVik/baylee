@@ -4,6 +4,7 @@
 
 use central_api::wire::{GatewayOrder, OrderName};
 
+use super::moments::Clock;
 use super::orders::{Pick, Typed};
 use super::sheet::Weight;
 use crate::i18n::{Lang, Phrase};
@@ -14,6 +15,22 @@ use crate::manage::say;
 const BEGINS: [u16; 6] = [0, 5, 10, 15, 30, 60];
 /// How many minutes it lasts: a gateway takes four hours at most.
 const LASTS: [u16; 5] = [15, 30, 60, 120, 240];
+
+/// The hours of the reader's day a dated maintenance is offered for: early,
+/// at noon and in the evening.
+const HOURS: [i64; 3] = [6, 12, 20];
+/// How many of the next ones are on offer.
+const OFFERED: usize = 6;
+
+/// The next times a dated maintenance can begin, none within the hour.
+fn begins(hour: Clock) -> Vec<i64> {
+    let midnight = hour.today() * 86_400 - i64::from(hour.offset);
+    (0..4)
+        .flat_map(|day| HOURS.map(|at| midnight + day * 86_400 + at * 3_600))
+        .filter(|at| *at >= hour.now + 2 * 3_600)
+        .take(OFFERED)
+        .collect()
+}
 
 /// How many minutes a part of the log says more: a gateway takes an hour at most.
 const LOGS: [u16; 3] = [15, 30, 60];
@@ -57,6 +74,9 @@ pub enum Own {
         ends: u64,
         /// How many must continue.
         stays: u64,
+        /// The reader's clock at the last full hour, from which the next
+        /// times on offer are counted.
+        hour: Clock,
     },
     /// Withdraw this particular schedule.
     DropPlan(String),
@@ -326,7 +346,7 @@ impl Own {
     pub(super) const fn first(&self) -> [usize; 3] {
         match self {
             Self::Maintenance { .. } => [2, 2, 0],
-            Self::Plan { .. } => [2, 0, 0],
+            Self::Plan { .. } => [0, 2, 0],
             Self::SignIn(mode) => [*mode, 0, 0],
             _ => [0; 3],
         }
@@ -375,13 +395,19 @@ impl Own {
             }
             _ => return Vec::new(),
         }
-        let begins = BEGINS.iter().map(|minutes| match minutes {
-            0 => Phrase::ManageAtOnce.text(lang).to_owned(),
-            minutes => Phrase::ManageInMinutes.fill(lang, &[&minutes.to_string()]),
-        });
+        let begins: Vec<String> = if let Self::Plan { hour, .. } = self {
+            let at = |at: i64| hour.moment(lang, at);
+            begins(*hour).into_iter().map(at).collect()
+        } else {
+            let after = |minutes: &u16| match minutes {
+                0 => Phrase::ManageAtOnce.text(lang).to_owned(),
+                minutes => Phrase::ManageInMinutes.fill(lang, &[&minutes.to_string()]),
+            };
+            BEGINS.iter().map(after).collect()
+        };
         let games = [Phrase::ManageGamesKept, Phrase::ManageGamesEnd];
         let picks: [(Phrase, Vec<String>); 3] = [
-            (Phrase::ManageBegins, begins.collect()),
+            (Phrase::ManageBegins, begins),
             (Phrase::ManageLasts, LASTS.into_iter().map(span).collect()),
             (
                 Phrase::ManageGamesThen,
@@ -390,7 +416,6 @@ impl Own {
         ];
         picks
             .into_iter()
-            .skip(usize::from(matches!(self, Self::Plan { .. })))
             .zip(chosen)
             .map(|((label, options), chosen)| pick(label, options, chosen))
             .collect()
@@ -400,7 +425,11 @@ impl Own {
         let say = |phrase: Phrase| phrase.text(lang).to_owned();
         match self {
             Self::Maintenance { ends, stays } => maintenance(lang, *ends, *stays, chosen[2] != 0),
-            Self::Plan { ends, stays } => maintenance(lang, *ends, *stays, chosen[1] != 0),
+            Self::Plan { ends, stays, .. } => {
+                let mut words = maintenance(lang, *ends, *stays, chosen[2] != 0);
+                words.1.push(say(Phrase::ManageOtherMoment));
+                words
+            }
             Self::SignIn(_) => (
                 say(Phrase::ManagePartDoor),
                 vec![say(Phrase::ManageSignInHere)],
@@ -592,8 +621,9 @@ impl Own {
     /// is no value it takes.
     pub(super) fn order(&self, chosen: [usize; 3], text: &str) -> Option<GatewayOrder> {
         Some(match self {
-            Self::Plan { .. } => {
-                return ordered::plan(text, option(&LASTS, chosen[0]), chosen[1] != 0);
+            Self::Plan { hour, .. } => {
+                let begins = option(&begins(*hour), chosen[0]);
+                return ordered::plan(text, begins, option(&LASTS, chosen[1]), chosen[2] != 0);
             }
             Self::DropPlan(plan) => GatewayOrder::DropPlan {
                 plan: ordered::id(plan)?,
@@ -873,7 +903,14 @@ mod tests {
         let account = uuid::Uuid::now_v7().to_string();
         let target = || account.clone();
         let name = || "River".to_owned();
-        let plan = || Own::Plan { ends: 1, stays: 0 };
+        let plan = || Own::Plan {
+            ends: 1,
+            stays: 0,
+            hour: Clock {
+                now: 1_800_000_000,
+                offset: 3_600,
+            },
+        };
         for (own, text, fresh) in [
             (
                 Own::SignOut {
@@ -929,11 +966,30 @@ mod tests {
             "2030-02-31 12:45 Upgrade",
             "2020-01-01 12:45 Upgrade",
             "2030-01-02 12:45",
+            "2030-01-02",
+            "2030-01-02 Upgrade",
             "2030-01-02 12:45 a\nb",
         ] {
             assert!(asked.deed(bad, 1_800_000_000).is_none());
         }
-        asked.choose(1, 1);
+        // 15 January 2027, 09:00 on a clock an hour ahead of UTC.
+        assert_eq!(
+            asked.said(Lang::En).picks[0].options[..2],
+            ["12:00", "20:00"]
+        );
+        asked.choose(0, 1);
+        asked.choose(2, 1);
+        let Some(Deed::Gateway(Order::Own(GatewayOrder::PlanMaintenance {
+            begins_at, text, ..
+        }))) = asked.deed("Upgrade", 1_800_000_000)
+        else {
+            panic!("a message alone begins at what is chosen")
+        };
+        assert_eq!(
+            crate::manage::desk::moments::written(begins_at).as_deref(),
+            Some("2027-01-15T19:00:00Z")
+        );
+        assert_eq!(text, "Upgrade");
         let Some(Deed::Gateway(Order::Own(order))) =
             asked.deed("2030-01-02 12:45 Upgrade", 1_800_000_000)
         else {

@@ -57,6 +57,7 @@ pub(super) fn settings(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                 ask(Own::Plan {
                     ends: maintenance.ends,
                     stays: maintenance.stays,
+                    hour: cx.clock.at_the_hour(),
                 }),
             ));
         }

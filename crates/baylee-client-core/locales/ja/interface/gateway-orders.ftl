@@ -14,4 +14,5 @@ ManageStopBody = 勝者なしで対戦が終了します。管理者が終了し
 ManageChangeDoor = ログイン方法を変更
 ManageSignInHere = プレイヤーの次回のログインから適用されます。管理者は引き続きアクセスできます。
 ManageDated = 日時を指定
-ManageDatedLine = UTC · YYYY-MM-DD HH:MM の後にメッセージ（240 バイト）
+ManageDatedLine = 全員へのメッセージ · 240 バイトまで
+ManageOtherMoment = 別の日時は、メッセージの前に UTC で書きます。例: 2027-03-15 04:00

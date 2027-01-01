@@ -17,6 +17,7 @@ use baylee_client_core::manage::desk::orders::{Asked, Intent, Pick, Said};
 use baylee_client_core::manage::desk::own::Own;
 use baylee_client_core::manage::desk::sheet;
 use baylee_client_core::manage::desk::wanted::Trouble;
+use baylee_client_core::manage::ordered::announced;
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
 
@@ -109,7 +110,7 @@ pub(super) fn draw(
     let count = used(asked, &typed);
     if drawn.taken != count {
         for mut text in &mut taken {
-            text.0 = counted(count, asked.most());
+            text.0 = counted(count, room(asked));
         }
         drawn.taken = count;
     }
@@ -128,12 +129,20 @@ pub(super) fn draw(
     }
 }
 
-/// The two signed lines are bounded in UTF-8 bytes. The UTC prefix in
-/// the dated order takes another 17 ASCII bytes.
+/// The two signed lines are bounded in UTF-8 bytes. A moment before the
+/// announcement is no part of it.
 fn used(asked: &Asked, typed: &str) -> usize {
     match asked.intent {
-        Intent::Own(Own::Tell { .. } | Own::Plan { .. }) => typed.len(),
+        Intent::Own(Own::Tell { .. }) => typed.len(),
+        Intent::Own(Own::Plan { .. }) => announced(typed).len(),
         _ => typed.chars().count(),
+    }
+}
+
+fn room(asked: &Asked) -> usize {
+    match asked.intent {
+        Intent::Own(Own::Plan { .. }) => 240,
+        _ => asked.most(),
     }
 }
 
@@ -181,7 +190,7 @@ fn ask(
                 ));
                 head.spawn((
                     Taken,
-                    Text::new(counted(used(asked, typed), wanted.most)),
+                    Text::new(counted(used(asked, typed), room(asked))),
                     figures(tf(kit.fonts, kit.m.small)),
                     TextColor(kit.look().muted),
                     TextLayout::no_wrap(),

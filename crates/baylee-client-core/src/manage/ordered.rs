@@ -31,17 +31,43 @@ pub(crate) fn line(text: &str) -> Option<String> {
     (!text.trim().is_empty() && text.len() <= 240).then(|| text.to_owned())
 }
 
-/// One field in the order dialog holds the UTC minute and the announcement.
-/// Round-trip the calendar before asking Central to sign the exact second.
-pub(crate) fn plan(text: &str, minutes: u16, ends_games: bool) -> Option<GatewayOrder> {
+/// The day another moment begins with, `2030-01-02`, and what follows it.
+fn dated(text: &str) -> Option<(&str, &str)> {
+    let day = |c: char| c.is_ascii_digit() || c == '-';
+    let (date, rest) = text.split_once(' ').unwrap_or((text, ""));
+    (date.len() == 10 && date.chars().all(day)).then_some((date, rest))
+}
+
+/// The announcement in the field of a dated maintenance, without the moment
+/// that may stand before it.
+#[must_use]
+pub fn announced(text: &str) -> &str {
+    let after = dated(text).and_then(|(_, rest)| rest.split_once(' '));
+    after.map_or(text, |(_, words)| words)
+}
+
+/// A maintenance at the chosen moment, or at the UTC minute written before
+/// the announcement. That one makes a round trip through the calendar before
+/// Central is asked to sign the exact second.
+pub(crate) fn plan(
+    text: &str,
+    chosen: i64,
+    minutes: u16,
+    ends_games: bool,
+) -> Option<GatewayOrder> {
     use super::desk::moments::{seconds, written};
-    let (date, rest) = text.split_once(' ')?;
-    let (hour, words) = rest.split_once(' ')?;
-    let stamp = format!("{date}T{hour}:00Z");
-    let begins_at = seconds(&stamp)?;
-    if written(begins_at)? != stamp {
-        return None;
-    }
+    let (begins_at, words) = match dated(text) {
+        None => (chosen, text),
+        Some((date, rest)) => {
+            let (hour, words) = rest.split_once(' ')?;
+            let stamp = format!("{date}T{hour}:00Z");
+            let at = seconds(&stamp)?;
+            if written(at)? != stamp {
+                return None;
+            }
+            (at, words)
+        }
+    };
     Some(GatewayOrder::PlanMaintenance {
         begins_at,
         minutes,

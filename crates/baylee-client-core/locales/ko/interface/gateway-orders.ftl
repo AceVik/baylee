@@ -14,4 +14,5 @@ ManageStopBody = 승자 없이 게임이 끝납니다. 관리자가 게임을 �
 ManageChangeDoor = 로그인 방식 변경
 ManageSignInHere = 플레이어가 다음에 로그인할 때부터 적용됩니다. 관리자는 계속 접속할 수 있습니다.
 ManageDated = 날짜 지정
-ManageDatedLine = UTC · YYYY-MM-DD HH:MM 뒤에 메시지 입력(240바이트)
+ManageDatedLine = 모두에게 보내는 메시지 · 최대 240바이트
+ManageOtherMoment = 다른 시각은 메시지 앞에 UTC로 적으세요. 예: 2027-03-15 04:00

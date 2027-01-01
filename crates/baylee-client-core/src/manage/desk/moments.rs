@@ -63,6 +63,16 @@ impl Clock {
         OffsetDateTime::from_unix_timestamp(at + i64::from(self.offset)).ok()
     }
 
+    /// This clock at the last full hour, so that what is counted from it
+    /// stays the same for an hour.
+    #[must_use]
+    pub const fn at_the_hour(self) -> Self {
+        Self {
+            now: self.now - self.now.rem_euclid(3_600),
+            offset: self.offset,
+        }
+    }
+
     /// The reader's day, counted from 1970.
     #[must_use]
     pub fn today(self) -> i64 {

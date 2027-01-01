@@ -14,4 +14,5 @@ ManageStopBody = Die Partie endet für alle ohne Sieger. Alle sehen, dass die Ve
 ManageChangeDoor = Anmeldung ändern
 ManageSignInHere = Die Änderung gilt für neue Anmeldungen zum Spielen. Die Verwaltung behält den Zugang.
 ManageDated = Termin festlegen
-ManageDatedLine = UTC · JJJJ-MM-TT HH:MM und danach die Nachricht (240 Byte)
+ManageDatedLine = Nachricht an alle · bis zu 240 Byte
+ManageOtherMoment = Für einen anderen Zeitpunkt schreibst du ihn in UTC vor die Nachricht, zum Beispiel 2027-03-15 04:00.

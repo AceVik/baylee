@@ -14,4 +14,5 @@ ManageStopBody = 对局结束，无人获胜。所有玩家都会看到管理员
 ManageChangeDoor = 更改登录方式
 ManageSignInHere = 更改从玩家下次登录起生效。管理员仍可访问。
 ManageDated = 指定日期
-ManageDatedLine = UTC · YYYY-MM-DD HH:MM 后接消息（240 字节）
+ManageDatedLine = 给所有人的消息 · 最多 240 字节
+ManageOtherMoment = 要选其他时间，请在消息前写上 UTC 时间，例如 2027-03-15 04:00。

@@ -15,4 +15,5 @@ ManageStopBody = The game ends for everyone without a winner. Players see that a
 ManageChangeDoor = Change sign-in
 ManageSignInHere = The change applies to new player sign-ins. Administrators keep access.
 ManageDated = Schedule for a date
-ManageDatedLine = UTC · YYYY-MM-DD HH:MM followed by a message (240 bytes)
+ManageDatedLine = Message to everyone · up to 240 bytes
+ManageOtherMoment = For any other moment, write it in UTC before the message, such as 2027-03-15 04:00.

@@ -14,4 +14,5 @@ ManageStopBody = A partida termina sem vencedor. Todos verão que a administraç
 ManageChangeDoor = Alterar acesso
 ManageSignInHere = A mudança vale para os próximos acessos dos jogadores. Administradores mantêm o acesso.
 ManageDated = Agendar uma data
-ManageDatedLine = UTC · AAAA-MM-DD HH:MM seguido da mensagem (240 bytes)
+ManageDatedLine = Mensagem para todos · até 240 bytes
+ManageOtherMoment = Para outro momento, escreva-o em UTC antes da mensagem, por exemplo 2027-03-15 04:00.
