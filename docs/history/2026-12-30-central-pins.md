@@ -5,7 +5,15 @@ For the current review rule see [the advisory scope](../central-login.md#bigint-
 
 ## Bigint advisory scope
 
-For its side of staging (docs/central-login.md §"Staging") Baylee pins Central's `main` at
+On 1.1.2027 Baylee pins Central `5c9d76bd6c181708250599a40a6c165664c0ff7e` (its main
+branch, #233) for the page an account has about itself, for what the administration
+in the client may ask and change, and for the seven orders to a gateway that came with
+it. Migrations 000091 and 000092 go with it. The tree of `crates/central-crypto` is
+`e3184df06e06b548383544d270beafd42504d0c1`: against
+the pin before it only the words of `jwt`'s order claim grew. Arithmetic, signatures,
+OPAQUE suite and bigint dependencies are unchanged.
+
+For its side of staging (docs/central-login.md §"Staging") Baylee pinned Central's `main` at
 `c365ae1258de5800ec8ecae58912321cdb710a1d`, the merge of its pull request 232. The
 tree of `crates/central-crypto` there is `e6245bb832b1498dd71a54096dbbd4a78cd7cc6c`,
 the same as at the pin before it, so nothing was reviewed again. Baylee's reverse
