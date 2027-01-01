@@ -55,7 +55,7 @@ impl Turn {
             let _ = say.send(echo);
         });
         let echo = hear.recv_timeout(QUIET).unwrap_or_else(|_| {
-            println!("staging: another build is running on the builder; waiting for it");
+            eprintln!("staging: another build is running on the builder; waiting for it");
             hear.recv().unwrap_or_default()
         });
         if echo != "mine\n" {
@@ -75,7 +75,7 @@ impl Turn {
         let turn = Self::take(builder, dir)?;
         let now = builder.must("reading the queue", &["cat", &wanted])?;
         if let Some(newer) = replaced_by(&now, &mine) {
-            println!("staging: a newer push replaced this one: {newer}");
+            eprintln!("staging: a newer push replaced this one: {newer}");
             return Ok(None);
         }
         Ok(Some(turn))

@@ -35,7 +35,7 @@ pub(super) struct Steps(Vec<(String, f64)>);
 
 impl Steps {
     fn run<T>(&mut self, name: &str, step: impl FnOnce() -> Result<T>) -> Result<T> {
-        println!("staging: {name}");
+        eprintln!("staging: {name}");
         let started = Instant::now();
         let done = step()?;
         self.0.push((name.into(), started.elapsed().as_secs_f64()));
@@ -161,7 +161,7 @@ fn head(local: &Local) -> Result<String> {
         .git(&["status", "--porcelain", "--untracked-files=no"])?
         .is_empty()
     {
-        println!(
+        eprintln!(
             "staging: uncommitted changes stay here; this is {}",
             &head[..10.min(head.len())]
         );
@@ -255,7 +255,7 @@ fn steps_of_a_push(
         )?;
         builder.prepare(head)
     })?;
-    println!("staging: building, packing and signing");
+    eprintln!("staging: building, packing and signing");
     builder.work(
         "the quick build",
         &[
@@ -318,7 +318,9 @@ fn deployer(machine: &Host) -> Result<String> {
     if String::from_utf8_lossy(&usage.stderr).contains("--from <dir>") {
         return Ok(DEPLOYER.into());
     }
-    println!("staging: the machine has no deployer that takes a folder; the package's own does it");
+    eprintln!(
+        "staging: the machine has no deployer that takes a folder; the package's own does it"
+    );
     let files = machine.must("reading the package", &["ls", INCOMING])?;
     let archive = files
         .lines()

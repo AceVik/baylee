@@ -14,6 +14,9 @@
 //! What runs there is one program per call with its arguments ([`remote`]),
 //! never a script; the steps with decisions of their own are programs of the
 //! commit being pushed (`baylee-server-package quick`, `baylee-deploy stage`).
+//!
+//! What a command is asked for goes to stdout, and how it gets there to
+//! stderr: `key`'s output is lines of a key file, which takes no others.
 mod commits;
 mod hosts;
 mod push;

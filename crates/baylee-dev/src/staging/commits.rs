@@ -91,7 +91,7 @@ impl There<'_> {
             .chain(public());
         let mut base = self.first_had(bases)?;
         if base.is_none() {
-            println!(
+            eprintln!(
                 "staging: a first time there: it fetches the public history, which takes a while"
             );
             self.host.must(

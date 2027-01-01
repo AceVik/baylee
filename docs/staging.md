@@ -43,7 +43,7 @@ sudo install -d -o <user> -g <user> /var/lib/baylee-staging/build
 Then make the staging key and pin it on the staging machine:
 
 ```sh
-cargo dev staging key   # prints two lines for /etc/baylee/server-release-keys
+cargo dev staging key   # stdout: two lines for /etc/baylee/server-release-keys
 ```
 
 That file must be root's alone ([release packages](release/deploy-hooks.md#release-packages)).
