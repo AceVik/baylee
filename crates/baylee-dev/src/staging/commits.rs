@@ -116,7 +116,7 @@ impl There<'_> {
                 .command(&self.git(&["bundle", "unbundle", "/dev/stdin"])),
         )?;
         if !self.has(head)? {
-            bail!("the commit did not arrive");
+            bail!("the commit did not arrive: did HEAD move meanwhile?");
         }
         Ok(())
     }

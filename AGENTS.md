@@ -190,4 +190,4 @@ unofficial, non-commercial fan project.
 | Bug reports and moderation | [Feedback service](docs/feedback.md), [web interface](web/feedback/README.md) |
 | Privacy, retention and security reports | [Privacy](docs/privacy.md), [report a vulnerability](SECURITY.md) |
 | Licences, assets, Fan Content Policy, Scryfall and terms | [Legal guardrails](docs/legal.md), [notices](NOTICE), [gateway texts](docs/gateway-legal/), [client terms](docs/terms-placeholder.md) |
-| Release, CI and deploy | [Release procedure](docs/releasing.md), [CI](docs/releasing/ci.md), [deploying](docs/releasing/deploy.md), [deploy hooks](docs/release/deploy-hooks.md) |
+| Release, CI and deploy | [Release procedure](docs/releasing.md), [CI](docs/releasing/ci.md), [deploying](docs/releasing/deploy.md), [deploy hooks](docs/release/deploy-hooks.md), [staging](docs/staging.md) |

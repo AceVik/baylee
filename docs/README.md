@@ -73,7 +73,7 @@ fastest way to understand how Baylee works.
 | Formats and decks | [Formats and ban lists](play/banlists-and-formats.md), [deck files](play/deck-format.md), [ready-made decks](play/precons.md) |
 | [Ways to play](play/README.md) | [Tower](play/tower.md), [Challenges](play/challenges.md), [LAN party](play/lan-party.md), [Planechase](play/planechase.md), [Adventure](play/adventure.md) |
 | [Accounts and sign-in](accounts/README.md) | [Baylee Central](central-login.md), [chat](accounts/central-chat-sync.md) |
-| [Releases](release/README.md) and [tools](dev/README.md) | [Releasing](releasing.md), [development tools](dev/tools.md), [database](dev/database.md) |
+| [Releases](release/README.md) and [tools](dev/README.md) | [Releasing](releasing.md), [staging](staging.md), [development tools](dev/tools.md), [database](dev/database.md) |
 | Law and privacy | [Legal](legal.md), [privacy](privacy.md) |
 
 ## For Bevy people

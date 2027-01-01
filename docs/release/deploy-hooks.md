@@ -435,6 +435,14 @@ kept in the stage (`staged/from`, `staged/tag`) and the transaction (`from=`,
 staged again from its package, never rebuilt from its commit, and one that
 was to take a package but lost its tag refuses.
 
+**From a folder.** `baylee-deploy stage <rev> --from <dir>` takes the three
+files from a folder on the machine, in either setting, for a tag or a commit,
+and holds them to all of the above ([staging](../staging.md)). They are copied
+into `/opt/baylee/state/package/kept/` first. The transaction keeps
+`from=folder` and the manifest's SHA-256 (`manifest=`), so a deploy staged
+again takes that copy and no other. A refusal is final until someone stages
+again. While another deploy runs, the command ends with `75`.
+
 **Going back.** `watch` never stages a tag older than the release deployed
 last (`/opt/baylee/state/deployed-tag`), in either setting: a newer release
 taken away, or an older one offered again, waits for an operator's
