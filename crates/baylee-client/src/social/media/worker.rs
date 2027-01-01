@@ -1,6 +1,7 @@
 //! No account key or HTTP client reaches the window.
 use super::{Failure, Media, Sealed, api, picture};
 use crate::{filepick, lobby::central::Handle};
+use bevy::image::Image;
 use image::RgbaImage;
 use std::sync::{
     Arc, Mutex,
@@ -25,10 +26,12 @@ pub(super) enum Work {
 
 pub(super) enum Done {
     Offered,
-    Prepared(RgbaImage),
+    /// The picture and what is drawn of it.
+    Prepared(RgbaImage, Image),
     Sealed(Arc<Sealed>),
     Stored(api::Stored),
-    Opened(Arc<Vec<u8>>, RgbaImage),
+    /// The sealed file, the whole picture and the line's small one.
+    Opened(Arc<Vec<u8>>, RgbaImage, Image),
     Heard(Arc<Vec<u8>>, Vec<i16>),
     Deleted,
     Reported,
@@ -89,7 +92,10 @@ fn prepare(answer: filepick::Answer) -> Result {
     match answer {
         filepick::Answer::Nothing => Ok(Done::Nothing),
         filepick::Answer::Chosen(bytes) => picture::pick(&bytes)
-            .map(Done::Prepared)
+            .map(|pixels| {
+                let drawn = super::sized(&pixels);
+                Done::Prepared(pixels, drawn)
+            })
             .ok_or(Failure::Broken),
         _ => Err(Failure::Broken),
     }

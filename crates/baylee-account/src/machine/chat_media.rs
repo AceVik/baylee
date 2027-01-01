@@ -22,6 +22,8 @@ pub enum Fault {
     Rejected,
     /// No reliable answer. A PUT may have completed.
     Lost,
+    /// The file is not the one its message describes.
+    Broken,
 }
 
 /// Created on the account worker and used only on the file workers.
@@ -35,7 +37,10 @@ impl Account {
     /// A separate, fixed-destination file connection without the account master key.
     pub fn file_link(&self) -> Option<Link> {
         Some(Link {
-            agent: http::agent_for(self.http.endpoint().is_deployed(), Duration::from_secs(60)),
+            agent: http::agent_for_files(
+                self.http.endpoint().is_deployed(),
+                Duration::from_secs(120),
+            ),
             origin: self.endpoint_origin().into(),
             bearer: self.bearer_header()?,
         })
@@ -248,7 +253,7 @@ impl Link {
             || headers.contains_key("Content-Encoding")
             || headers.contains_key("Transfer-Encoding")
         {
-            return Err(Fault::Rejected);
+            return Err(Fault::Broken);
         }
         let mut bytes = vec![0; usize::try_from(expected).map_err(|_| Fault::Rejected)?];
         let mut reader = response.body_mut().as_reader();

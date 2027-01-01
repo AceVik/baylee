@@ -43,6 +43,8 @@ fn decode(bytes: &[u8], declared: Option<(u32, u32)>) -> Option<DynamicImage> {
     let format = image::guess_format(bytes).ok()?;
     let input = Cursor::new(bytes);
     match format {
+        // Ours are lossless. Nothing else is decoded from a message.
+        ImageFormat::WebP if declared.is_some() && bytes.get(12..16) != Some(b"VP8L") => None,
         ImageFormat::WebP => {
             let decoder = WebPDecoder::new(input).ok()?;
             if decoder.has_animation() {
@@ -78,10 +80,37 @@ fn pixels(
         return None;
     }
     decoder.set_limits(bounds).ok()?;
-    let orientation = decoder.orientation().ok()?;
+    // Ours went out upright and say nothing about it.
+    let orientation = if declared.is_none() {
+        Some(decoder.orientation().ok()?)
+    } else {
+        None
+    };
     let mut image = DynamicImage::from_decoder(decoder).ok()?;
-    image.apply_orientation(orientation);
+    if let Some(orientation) = orientation {
+        image.apply_orientation(orientation);
+    }
     Some(image)
+}
+
+/// The small picture of a line.
+pub(super) fn tile(image: &RgbaImage) -> RgbaImage {
+    let (w, h) = image.dimensions();
+    let longer = w.max(h);
+    if longer <= super::TILE {
+        return image.clone();
+    }
+    let of = |side: u32| (side * super::TILE / longer).max(1);
+    image::imageops::resize(image, of(w), of(h), FilterType::Triangle)
+}
+
+/// What cannot be seen does not leave the device.
+fn clear(image: &mut RgbaImage) {
+    for pixel in image.pixels_mut() {
+        if pixel[3] == 0 {
+            pixel.0 = [0; 4];
+        }
+    }
 }
 
 pub(super) fn describe(image: &RgbaImage) -> Description {
@@ -101,6 +130,7 @@ pub(super) fn describe(image: &RgbaImage) -> Description {
 /// Tighten quality before resizing. Preserve transparency on every pass.
 pub(super) fn encode(mut image: RgbaImage) -> Option<(Description, Vec<u8>)> {
     let alpha = image.pixels().any(|p| p[3] != 255);
+    clear(&mut image);
     loop {
         let (w, h) = image.dimensions();
         let rgb = (!alpha).then(|| {
@@ -206,5 +236,23 @@ mod tests {
         assert!(pick(&bytes).is_none());
         let d = describe(&RgbaImage::new(16, 16));
         assert!(receive(&file(d, &bytes), &bytes).is_none());
+    }
+
+    #[test]
+    fn what_is_seen_through_says_nothing_about_what_was_there() {
+        let mut image = RgbaImage::from_pixel(8, 6, image::Rgba([200, 30, 90, 0]));
+        image.put_pixel(7, 5, image::Rgba([10, 20, 30, 255]));
+        let (d, bytes) = encode(image).unwrap();
+        let back = receive(&file(d, &bytes), &bytes).unwrap();
+        assert_eq!(back.get_pixel(0, 0).0, [0; 4]);
+        assert_eq!(back.get_pixel(7, 5).0, [10, 20, 30, 255]);
+    }
+
+    #[test]
+    fn a_tile_keeps_the_shape_within_its_side() {
+        let t = tile(&RgbaImage::new(2048, 1024));
+        assert_eq!(t.dimensions(), (560, 280));
+        assert_eq!(tile(&RgbaImage::new(2048, 1)).dimensions(), (560, 1));
+        assert_eq!(tile(&RgbaImage::new(90, 40)).dimensions(), (90, 40));
     }
 }

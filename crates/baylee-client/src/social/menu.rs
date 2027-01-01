@@ -47,6 +47,8 @@ pub(crate) enum RowPress {
     Block(String),
     Retry,
     Remove,
+    /// Report the line's file, or take it back for everybody.
+    File(bool),
     /// A line that only says why: it closes the menu and does nothing else.
     Said,
 }
@@ -544,6 +546,7 @@ fn presses(
             RowPress::Block(tag) => {
                 ui.sheet = Some(super::sheet::Sheet::Confirm(super::sheet::Ask::Block(tag)));
             }
+            RowPress::File(report) => super::media::question(&mut host, &key, report, &mut ui),
             RowPress::Retry => host.act(Intent::Retry { line: key.clone() }),
             RowPress::Remove => host.act(Intent::Forget { line: key.clone() }),
             RowPress::Options(_) | RowPress::Said => {}
@@ -720,6 +723,21 @@ fn sync(
             items.push((ChatPhrase::BlockButton, RowPress::Block(from.tag.clone())));
         }
     }
+    if let LineKind::Message { body, mine, .. } = &line.kind
+        && !line.hidden
+        && let Some(baylee_client_core::social::Attachment::Media(_)) = &body.attachment
+    {
+        if super::media::caption(&body.text).is_empty() {
+            items.retain(|(_, press)| *press != RowPress::Copy);
+        }
+        if ui.media_ready && line.state == LineState::Final {
+            items.push(if *mine {
+                (ChatPhrase::MediaDelete, RowPress::File(false))
+            } else {
+                (ChatPhrase::ReportMessage, RowPress::File(true))
+            });
+        }
+    }
     let bounds = windows
         .iter()
         .next()
@@ -874,6 +892,8 @@ fn spawn_row_menu_item(
         RowPress::AddFriend(_) => (glyph::PLUS, false),
         RowPress::Ignore(_) => (glyph::EYE_SLASH, false),
         RowPress::Block(_) => (glyph::EXILE, true),
+        RowPress::File(true) => (glyph::FLAG, true),
+        RowPress::File(false) => (glyph::TRASH, true),
         RowPress::Retry => (glyph::SEND, false),
         RowPress::Remove => (glyph::MINUS, true),
         RowPress::Profile(_) | RowPress::Said => (glyph::INFO, false),

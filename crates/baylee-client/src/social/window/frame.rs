@@ -826,24 +826,6 @@ pub(super) fn skeleton(
             BorderColor::all(inks.line),
         ))
         .id();
-    let dot = commands
-        .spawn((
-            crate::social::media::voice::Indicator,
-            Node {
-                display: Display::None,
-                position_type: PositionType::Absolute,
-                left: zpx(4.),
-                top: zpx(4.),
-                width: zpx(9.),
-                height: zpx(9.),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(Color::srgb(1., 0.15, 0.12)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(head).add_child(dot);
     if frame != Frame::Room && !super::super::zoom::a_sheet() {
         // The window moves by its head: everything in it but the tools.
         commands.entity(head).insert(held::head());

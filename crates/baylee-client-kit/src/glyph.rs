@@ -338,6 +338,18 @@ pub const LAYERS: char = '\u{f5fd}';
 /// `f0ac` — fa-globe (Font Awesome 6 Free, solid; checked in
 /// `fa-solid-900.ttf` cmap): Central among the pages an administrator runs.
 pub const GLOBE: char = '\u{f0ac}';
+/// Record a voice message.
+pub const MICROPHONE: char = '\u{f130}';
+/// Stop what is being recorded or played.
+pub const STOP: char = '\u{f04d}';
+/// Take a part of a picture.
+pub const CROP: char = '\u{f565}';
+/// Turn a picture to the right.
+pub const TURN: char = '\u{f2f9}';
+/// Report something to the people who run the service.
+pub const FLAG: char = '\u{f024}';
+/// A picture, where it cannot be drawn.
+pub const IMAGE: char = '\u{f03e}';
 
 #[cfg(test)]
 mod tests {

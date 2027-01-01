@@ -34,6 +34,11 @@ pub(in crate::social) fn lay(
                 n.align_items = AlignItems::FlexStart;
                 n.row_gap = zpx(4.);
             });
+            if roomy && crate::social::media::caption(&body.text).is_empty() {
+                c.entity(sentence)
+                    .entry::<Node>()
+                    .and_modify(|mut n| n.display = Display::None);
+            }
         }
         Attachment::Card { .. } => {
             cards::picture(c, row, body);

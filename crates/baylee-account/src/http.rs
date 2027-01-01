@@ -321,6 +321,15 @@ pub(crate) fn agent(https_only: bool) -> ureq::Agent {
 
 /// [`agent`]'s strict settings, taking at most `total` for one exchange.
 pub(crate) fn agent_for(https_only: bool, total: Duration) -> ureq::Agent {
+    strict(https_only, total, Duration::from_secs(5))
+}
+
+/// The same for a file, which a slow line may take the whole time for.
+pub(crate) fn agent_for_files(https_only: bool, total: Duration) -> ureq::Agent {
+    strict(https_only, total, total)
+}
+
+fn strict(https_only: bool, total: Duration, body: Duration) -> ureq::Agent {
     connected(https_only, total)
         .https_only(https_only)
         .proxy(None)
@@ -328,7 +337,7 @@ pub(crate) fn agent_for(https_only: bool, total: Duration) -> ureq::Agent {
         .http_status_as_error(false)
         .timeout_global(Some(total))
         .timeout_connect(Some(Duration::from_secs(3)))
-        .timeout_recv_body(Some(Duration::from_secs(5)))
+        .timeout_recv_body(Some(body))
         .build()
         .new_agent()
 }

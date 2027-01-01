@@ -121,11 +121,13 @@ fn fallback_bounds_and_debug() {
 fn never_overrides_a_contacts_prior_choice() {
     use crate::social::media::{Pictures, Policy};
     let mut prefs = Pictures::default();
-    assert!(!prefs.opens("0002", false, false));
-    assert!(prefs.opens("0002", false, true));
+    assert!(!prefs.opens("0002", false, true));
+    assert!(prefs.opens("0002", true, false));
     prefs.allowed.insert("0002".into());
-    assert!(prefs.opens("0002", false, false));
-    assert!(!prefs.opens("0003", false, false));
+    assert!(prefs.opens("0002", false, true));
+    // A standing choice is for a friend.
+    assert!(!prefs.opens("0002", false, false));
+    assert!(!prefs.opens("0003", false, true));
     prefs.policy = Policy::Never;
     assert!(!prefs.opens("0002", false, true));
     prefs.policy = Policy::Automatic;

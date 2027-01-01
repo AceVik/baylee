@@ -23,25 +23,34 @@ picker reads at most 40,000,000 bytes. It accepts PNG, JPEG, still WebP
 and the first frame of a GIF. The limit is 50 million pixels. The worker
 applies EXIF orientation, fits the longer edge to 2,048 pixels and
 discards the file. The editor uses the same source rectangle as the
-encoder. Use the arrows to move it, **+** and **−** to zoom, and the
-width and height controls to trim one dimension.
+encoder. **Crop** opens a frame on the picture itself: pull its corners
+and sides, carry it from the inside, or choose 1:1, 4:3 or 16:9. The
+arrow keys move it, **+** and **−** or Shift with an arrow size it, and
+Enter keeps it. **Escape** goes one step back.
 
 Only newly encoded pixels go into a message. Opaque pictures use JPEG
 at qualities 90, 80, 68, 54 and 40 until the file fits. Pictures with
-transparency use lossless WebP. If necessary the worker reduces both
+transparency use lossless WebP, and what cannot be seen in them goes out black. If necessary the worker reduces both
 sides to three quarters and tries again. Neither encoder receives the
 original file name, camera, date or location.
 
 **Chat & privacy** defaults to **Ask**. The first impression is a blurred
-grid of twelve colours. **Show** opens this picture. The other button
-allows future pictures from this contact. **Automatic** opens visible
-pictures. **Never** leaves their words. Open the picture to zoom and
-pan. Saving writes a new PNG in Downloads with a name chosen here.
-Copying puts a PNG on the desktop clipboard. Both actions are explicit.
+grid of twelve colours. **Show** fetches this picture. The line under the
+last picture that waits allows future pictures from this contact; that
+choice ends when the friendship does. **Automatic** fetches visible
+pictures. **Never** leaves their words. A received file is decoded only
+if it is one of the two kinds the client itself sends: JPEG, or lossless
+WebP. A file that fails for now offers another try.
+
+Press a picture and it has the whole window. The wheel, two fingers and a
+double click bring it nearer about the pointer, a drag carries it, and
+the arrows go to the next picture of the conversation that was opened.
+A press beside it closes it. Saving writes a new PNG in Downloads with a
+name chosen here. Copying puts a PNG on the desktop clipboard. Both
+actions are explicit.
 
 The sender can withdraw the stored file for everyone. This stops further
-downloads. It cannot take back copies already opened or saved. The
-recipient can send a note about the delivery. The report uses the local
+downloads. It cannot take back copies already opened or saved. The recipient can send a note about the delivery, from the picture or from the line's own menu, also without having opened the file. The report uses the local
 inbox sequence, file ID and access secret. The question about including
 the decrypted picture starts at **No**. Only **Yes** adds the length and
 digest to the report and sends the opened file with the returned report
@@ -52,14 +61,13 @@ ID. Failure of that second step leaves the report in place.
 On a desktop or Android, hold the microphone in an empty composer and
 release it to stop. A short tap starts a recording that continues until
 you tap **Stop**. Slide away while holding or press **Escape** to
-discard it. The red dot, timer and moving line show the recording in
-progress. Losing focus, leaving the sheet or suspending the app ends
+discard it. A bar stands in the place of the field while you record, listen and send. Its red dot, timer and moving line show the recording in progress. Losing focus, leaving the sheet or suspending the app ends
 capture. There is no camera access. The browser and iOS omit the microphone.
 
 The first press is the first time the client asks for access. Android
 requests `RECORD_AUDIO` on the activity thread. The macOS package has
 the audio input entitlement and localised microphone usage descriptions.
-If access is denied, the sheet points to the device's privacy settings.
+If access is denied, the bar points to the device's privacy settings.
 No automatic retry opens an input device.
 
 The input worker mixes channels to mono and converts the device rate
@@ -67,12 +75,11 @@ to 24,000 samples a second. Recording ends after two minutes at the latest.
 The microphone closes before review. Listen to the recording, cancel it
 or send it through the same file service as a picture.
 
-Playback starts only on a press. Press a point on the loudness line
+A recording is fetched when you first play it, and playback starts only on a press. Press a point on the loudness line
 to play from there. Change between 1×, 1.5× and 2× with the speed
 button. Starting a second message stops the first. A dot marks a
 received message until playback begins in this session. **Chat & privacy**
-has a separate volume for voice messages. The message button opens
-the same withdrawal and report actions as a picture.
+has a separate volume for voice messages. The line's menu opens the same withdrawal and report actions as a picture's.
 
 ## File format
 

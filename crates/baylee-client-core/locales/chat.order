@@ -495,7 +495,12 @@ MediaAuto
 MediaNever
 MediaTurn
 MediaCrop
-MediaSquare
+MediaFree
+MediaKeep
+MediaNearer
+MediaFarther
+MediaBefore
+MediaAfter
 MediaReset
 MediaWaiting
 MediaSave
@@ -514,6 +519,8 @@ VoiceMessage
 VoiceRecord
 VoicePlay
 VoiceStop
+VoiceDiscard
+VoiceSpeed
 VoiceSeek
 VoiceVolume
 VoiceRefused

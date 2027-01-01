@@ -129,17 +129,21 @@ fn mount(
         ))
         .id();
     let row = commands
-        .spawn((Node {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: zpx(8.),
-            padding: UiRect::horizontal(zpx(if phone { 4. } else { 8. })),
-            min_height: row_height(),
-            ..default()
-        },))
+        .spawn((
+            ComposerRow,
+            Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: zpx(8.),
+                padding: UiRect::horizontal(zpx(if phone { 4. } else { 8. })),
+                min_height: row_height(),
+                ..default()
+            },
+        ))
         .id();
     let frame = commands
         .spawn((
+            ComposerRow,
             Node {
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
@@ -327,6 +331,11 @@ fn placeholder(machine: &Social, target: &Target, lang: Lang) -> String {
 /// Marker on the composer's editable text node for mouse cursor placement and drag selection.
 #[derive(Component)]
 pub(super) struct ComposerTextBox;
+
+/// The box that is written in, with the plus before the words and what sends
+/// them after.
+#[derive(Component)]
+pub(in crate::social) struct ComposerRow;
 
 /// How far across the box the pointer is, 0 at its left edge and 1 at its
 /// right, clamped. Bevy's `normalized` has the node's centre at 0 and its

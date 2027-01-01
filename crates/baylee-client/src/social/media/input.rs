@@ -2,11 +2,12 @@ use super::{
     ChatUi, Failure, Files, LineKey, LobbyState, P, Page, Policy, Sheet, SocialHost, Transfer,
     Work, destination,
     edit::{Change, Edit},
-    filepick, line,
+    filepick, line, viewer,
 };
 use crate::{social::window, ui_button::Clicks};
 use baylee_client_core::userdirs::{Kind, Os, real_env, user_dir};
-use bevy::{prelude::*, ui::RelativeCursorPosition, window::FileDragAndDrop};
+use baylee_client_table::beside::Beside;
+use bevy::{input::keyboard::Key, prelude::*, ui::RelativeCursorPosition, window::FileDragAndDrop};
 
 #[derive(Component, Clone, PartialEq, Eq)]
 #[require(crate::ui_button::Reachable)]
@@ -17,7 +18,13 @@ pub(in crate::social) enum Press {
     Stop,
     Speed,
     Show(LineKey, bool),
+    Again(LineKey),
     Full(LineKey),
+    /// The picture of this conversation after the open one, or before it.
+    Beside(bool),
+    /// Nearer, or farther away.
+    Near(bool),
+    Crop(bool),
     Edit(Change),
     Send,
     Save,
@@ -33,6 +40,33 @@ pub(in crate::social) fn paste(host: &mut SocialHost, ui: &mut ChatUi) {
     if filepick::takes_drops() {
         begin(host, ui, Some(Work::Paste));
     }
+}
+
+/// Ask about a line's file without opening it first: to report it, or to take
+/// it back for everybody.
+pub(in crate::social) fn question(
+    host: &mut SocialHost,
+    key: &LineKey,
+    report: bool,
+    ui: &mut ChatUi,
+) {
+    let Some(m) = &host.machine else { return };
+    let Some((file, sender)) = line(m, key) else {
+        return;
+    };
+    if ui.sheet.is_some() || !host.files.ready || (sender == m.me().tag) == report {
+        return;
+    }
+    host.files.page = Page {
+        line: Some(key.clone()),
+        sound: file.description.what == super::api::Kind::Voice,
+        report,
+        delete: !report,
+        ..default()
+    };
+    host.files.touch();
+    ui.typing = false;
+    ui.sheet = Some(Sheet::Media);
 }
 
 fn begin(host: &mut SocialHost, ui: &mut ChatUi, work: Option<Work>) -> bool {
@@ -64,7 +98,7 @@ fn begin(host: &mut SocialHost, ui: &mut ChatUi, work: Option<Work>) -> bool {
     {
         host.files.refuse(Failure::Busy);
     }
-    host.files.bump();
+    host.files.touch();
     true
 }
 
@@ -94,7 +128,8 @@ pub(super) fn presses(
     mut lobby: Option<ResMut<LobbyState>>,
     mut prefs: Option<ResMut<crate::prefs::Prefs>>,
 ) {
-    for action in clicks.read() {
+    let keyed = std::mem::take(&mut host.bypass_change_detection().files.keyed);
+    for action in keyed.into_iter().chain(clicks.read()) {
         match action {
             Press::Stop => {
                 if let Some(recording) = &host.files.page.recording {
@@ -116,6 +151,12 @@ pub(super) fn presses(
                 } else {
                     None
                 };
+                // A recording is fetched once somebody wants to hear it.
+                if let Some(key) = key
+                    && !host.files.history.contains_key(key)
+                {
+                    host.files.want(key);
+                }
                 host.files.voice.play(key.clone(), bar);
                 host.files.bump();
             }
@@ -142,47 +183,51 @@ pub(super) fn presses(
                 }
                 if always && m.contacts().is_friend(sender) {
                     chat.pictures.allowed.insert(sender.to_owned());
+                    // Who is no friend any more starts from the question again.
+                    chat.pictures
+                        .allowed
+                        .retain(|tag| m.contacts().is_friend(tag));
                     window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
                 }
-                host.files.once.insert(key);
-                host.files.bump();
+                host.files.want(&key);
             }
+            Press::Again(key) => host.files.want(&key),
             Press::Full(key) => {
-                if ui.sheet.is_some() {
-                    continue;
+                if ui.sheet.is_none() && host.files.look_at(&key) {
+                    ui.sheet = Some(Sheet::Media);
                 }
-                let Some(view) = host.files.history.get(&key) else {
-                    continue;
-                };
-                let description = host
-                    .machine()
-                    .and_then(|m| line(m, &key))
-                    .map(|(f, _)| &f.description);
-                let page = Page {
-                    time_ms: description.map_or(0, |d| d.ms),
-                    levels: description.map_or_else(Vec::new, |d| d.preview.clone()),
-                    line: Some(key),
-                    edit: Edit::all(view.pixels.dimensions()),
-                    image: view.samples.is_none().then(|| view.texture.clone()),
-                    source: view.samples.is_none().then(|| view.pixels.clone()),
-                    samples: view.samples.clone(),
-                    ..default()
-                };
-                host.files.page = page;
-                host.files.bump();
-                ui.sheet = Some(Sheet::Media);
             }
-            Press::Cancel => host.files.close(&mut ui),
+            Press::Beside(on) => {
+                let host = &mut *host;
+                if let Some(m) = &host.machine
+                    && host.files.full()
+                    && let Some(key) = host.files.beside(m, on)
+                {
+                    host.files.look_at(&key);
+                }
+            }
+            Press::Near(near) => viewer::step(&mut host.files.page, Some(near), Vec2::ZERO),
+            Press::Cancel => {
+                if !host.files.back() {
+                    host.files.close(&mut ui);
+                }
+            }
+            Press::Crop(on) if ui.sheet == Some(Sheet::Media) => {
+                let files = &mut host.files;
+                if files.page.sealed.is_none() && files.task.is_none() {
+                    files.page.crop = on && files.page.target.is_some();
+                    files.touch();
+                }
+            }
             Press::Edit(change) if ui.sheet == Some(Sheet::Media) => {
                 let files = &mut host.files;
                 if files.page.sealed.is_none()
+                    && files.page.target.is_some()
                     && files.task.is_none()
                     && let Some(pixels) = &files.page.source
                 {
                     files.page.edit.change(pixels.dimensions(), change);
-                    files.page.crop = !matches!(change, Change::Reset)
-                        && (files.page.crop || matches!(change, Change::Square | Change::Free));
-                    files.bump();
+                    files.touch();
                 }
             }
             _ if ui.sheet == Some(Sheet::Media) => {
@@ -200,8 +245,75 @@ pub(super) fn presses(
 }
 
 impl Files {
-    fn action(&mut self, m: &super::Social, account: &super::Account, action: &Press) {
+    /// Fetch what was let go of, failed for now, or waits to be asked for.
+    fn want(&mut self, key: &LineKey) {
+        self.parked.remove(key);
+        if self.failed.get(key) == Some(&Failure::Busy) {
+            self.failed.remove(key);
+        }
+        self.once.insert(key.clone());
         self.bump();
+    }
+
+    /// Open a picture of the conversation over the whole window.
+    pub(super) fn look_at(&mut self, key: &LineKey) -> bool {
+        let Some(view) = self.history.get(key).filter(|v| v.samples.is_none()) else {
+            return false;
+        };
+        let pixels = view.pixels.clone();
+        self.page = Page {
+            line: Some(key.clone()),
+            edit: Edit::all(view.pixels.dimensions()),
+            image: Some(view.tile.clone()),
+            sharp: Some(Beside::start(async move |_| super::sized(&pixels))),
+            source: Some(view.pixels.clone()),
+            room: self.page.room,
+            ..default()
+        };
+        self.touch();
+        true
+    }
+
+    /// A key that moves the picture or its frame instead of writing.
+    pub(in crate::social) fn steer(&mut self, key: &Key, shift: bool) -> bool {
+        let (crop, full) = (self.page.crop, self.full());
+        let way = match key {
+            Key::ArrowLeft => (-1, 0),
+            Key::ArrowRight => (1, 0),
+            Key::ArrowUp => (0, -1),
+            Key::ArrowDown => (0, 1),
+            _ => (0, 0),
+        };
+        let sign = match key {
+            Key::Character(c) => c.as_str(),
+            _ => "",
+        };
+        let press = match (key, sign) {
+            (Key::Enter, _) if crop => Press::Crop(false),
+            (Key::Enter, _) if !full && self.page.line.is_none() && self.again().is_some() => {
+                Press::Send
+            }
+            (_, "+" | "=") if full => Press::Near(true),
+            (_, "-" | "0") if full => Press::Near(false),
+            (_, "+" | "=") if crop => Press::Edit(Change::Grow(true)),
+            (_, "-") if crop => Press::Edit(Change::Grow(false)),
+            _ if way == (0, 0) => return crop || full,
+            _ if crop && shift => Press::Edit(Change::Grow(way.0 + way.1 > 0)),
+            _ if crop => Press::Edit(Change::Move(way.0, way.1)),
+            _ if full && way.1 == 0 && self.page.look.whole() => Press::Beside(way.0 > 0),
+            _ if full => {
+                let by = -bevy::math::IVec2::new(way.0, way.1).as_vec2() * 80.;
+                viewer::step(&mut self.page, None, by);
+                return true;
+            }
+            _ => return false,
+        };
+        self.keyed.push(press);
+        true
+    }
+
+    fn action(&mut self, m: &super::Social, account: &super::Account, action: &Press) {
+        self.touch();
         let p = &mut self.page;
         p.notice = None;
         let work = match action {

@@ -638,7 +638,13 @@ fn content(
                     inks.soft,
                 );
             }
-            if let Some(social::Attachment::Sticker { id }) = &body.attachment
+            if let Some(social::Attachment::Media(_)) = &body.attachment {
+                // The word before it is for a reader without the file.
+                let own = super::media::caption(&body.text).to_owned();
+                if !own.is_empty() {
+                    span(commands, own, tf(fonts, z(inks.pt)), body_col);
+                }
+            } else if let Some(social::Attachment::Sticker { id }) = &body.attachment
                 && super::attach::stickers::known(*id)
             {
                 // The word in the text is for a reader without the picture.

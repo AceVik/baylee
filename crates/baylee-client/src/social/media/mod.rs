@@ -7,6 +7,8 @@ mod input;
 mod picture;
 #[cfg(feature = "dev-control")]
 pub(crate) mod scene;
+mod stage;
+mod viewer;
 pub(super) mod voice;
 mod worker;
 
@@ -15,6 +17,7 @@ use crate::{
     filepick,
     lobby::{LobbyState, central::Handle as Account},
 };
+use baylee_client_core::halves::Halves;
 use baylee_client_core::{
     Lang,
     social::{
@@ -23,7 +26,8 @@ use baylee_client_core::{
     },
     textbuf::TextBuffer,
 };
-use bevy::prelude::*;
+use baylee_client_table::beside::Beside;
+use bevy::{asset::RenderAssetUsages, prelude::*};
 use image::RgbaImage;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -31,12 +35,17 @@ use std::{
 };
 use worker::{Done, Flight, Work};
 
-pub(super) use draw::place;
-pub(super) use input::{Press, paste};
+pub(super) use draw::{caption, place};
+pub(super) use input::{Press, paste, question};
+pub(super) use viewer::build as view;
 
 /// At most two workers, including preparation. Only visible lines start a download.
 const WORKERS: usize = 2;
 const BUDGET: usize = 200_000_000;
+/// The longer side of a line's picture, twice what is drawn of it.
+const TILE: u32 = 560;
+/// What a tile takes at most with its halves.
+const TILE_BYTES: usize = 560 * 560 * 4 * 4 / 3;
 
 #[derive(Default)]
 pub(super) struct Files {
@@ -47,12 +56,19 @@ pub(super) struct Files {
     reads: BTreeMap<LineKey, Flight>,
     gone: BTreeSet<[u8; 16]>,
     once: BTreeSet<LineKey>,
+    /// Let go of for newer ones. They come back when they are asked for.
+    parked: BTreeSet<LineKey>,
     failed: BTreeMap<LineKey, Failure>,
     history: BTreeMap<LineKey, Opened>,
     history_revision: Option<u64>,
     voice: voice::Player,
     page: Page,
+    /// Keys that do what a button does, for the next pass over the presses.
+    keyed: Vec<Press>,
+    /// What the sheet shows.
     pub revision: u64,
+    /// What the lines show.
+    lines: u64,
 }
 
 #[derive(Default)]
@@ -62,6 +78,8 @@ struct Page {
     samples: Option<Arc<Vec<i16>>>,
     levels: Vec<u8>,
     time_ms: u32,
+    /// A recording, also before there is one.
+    sound: bool,
     refused: bool,
     target: Option<ConvId>,
     line: Option<LineKey>,
@@ -70,6 +88,14 @@ struct Page {
     image: Option<Handle<Image>>,
     edit: edit::Edit,
     crop: bool,
+    /// The room the picture was last given, and how large it stands in it.
+    room: Vec2,
+    scale: f32,
+    /// What the frame is pulled by, and where it was when that began.
+    pull: Option<(IVec2, Rect)>,
+    look: viewer::Look,
+    /// The whole picture on its way, while the small one stands in for it.
+    sharp: Option<Beside<Image>>,
     sealed: Option<Arc<Sealed>>,
     transfer: Transfer,
     report: bool,
@@ -79,18 +105,35 @@ struct Page {
     picking: bool,
 }
 
+impl Page {
+    fn size(&self) -> (u32, u32) {
+        self.source.as_ref().map_or((0, 0), |s| s.dimensions())
+    }
+}
+
 /// Only sealed bytes are retained for evidence. Pixels are transient display assets.
 struct Opened {
     samples: Option<Arc<Vec<i16>>>,
     at: u64,
     cipher: Arc<Vec<u8>>,
     pixels: Arc<RgbaImage>,
-    texture: Handle<Image>,
+    /// The small picture of the line. The whole one reaches the graphics
+    /// memory only while it is looked at.
+    tile: Handle<Image>,
 }
 
 impl Opened {
+    /// The ciphertext, the pixels and the tile with its halves.
     fn cost(&self) -> usize {
-        self.cipher.len() + self.pixels.len() * 2 + self.samples.as_ref().map_or(0, |v| v.len() * 2)
+        let tile = if self.samples.is_some() {
+            0
+        } else {
+            TILE_BYTES
+        };
+        self.cipher.len()
+            + self.pixels.len()
+            + tile
+            + self.samples.as_ref().map_or(0, |v| v.len() * 2)
     }
 }
 
@@ -108,15 +151,30 @@ fn destination(m: &Social) -> Option<ConvId> {
         .filter(|conv| m.media_allowed(conv))
 }
 
-fn asset(images: &mut Assets<Image>, pixels: &RgbaImage) -> Handle<Image> {
-    images.add(Image::from_dynamic(pixels.clone().into(), true, default()))
+/// A picture with its halves, for the graphics memory alone: it is drawn far
+/// smaller than it is, and fine lines would break up without them. Worked out
+/// beside the frames.
+fn sized(pixels: &RgbaImage) -> Image {
+    let mut image =
+        Image::from_dynamic(pixels.clone().into(), true, RenderAssetUsages::RENDER_WORLD);
+    let (width, height) = pixels.dimensions();
+    if let Some(data) = &mut image.data {
+        let mut halves = Halves::of(width, height, true);
+        while halves.row(data) {}
+        image.texture_descriptor.mip_level_count = halves.sizes();
+    }
+    image
 }
 
 impl Files {
-    pub(super) fn recording(&self) -> bool {
-        self.page.recording.is_some()
-    }
+    /// The sheet and the lines show something else.
     fn bump(&mut self) {
+        self.lines = self.lines.wrapping_add(1);
+        self.touch();
+    }
+
+    /// Only the sheet does.
+    fn touch(&mut self) {
         self.revision = self.revision.wrapping_add(1);
     }
 
@@ -146,7 +204,7 @@ impl Files {
             self.ready = false;
         }
         self.page.transfer = Transfer::Failed(reason);
-        self.bump();
+        self.touch();
     }
 
     fn keep(&mut self, key: LineKey, opened: Opened) {
@@ -168,7 +226,8 @@ impl Files {
             };
             if let Some(old) = self.history.remove(&first) {
                 size -= old.cost();
-                self.failed.insert(first, Failure::Gone);
+                self.once.remove(&first);
+                self.parked.insert(first);
             }
         }
     }
@@ -200,8 +259,8 @@ impl Files {
                 continue;
             };
             match result {
-                Ok(Done::Opened(cipher, pixels)) => {
-                    let texture = asset(images, &pixels);
+                Ok(Done::Opened(cipher, pixels, tile)) => {
+                    let tile = images.add(tile);
                     self.keep(
                         key,
                         Opened {
@@ -209,7 +268,7 @@ impl Files {
                             at: super::now_ms(),
                             cipher,
                             pixels: Arc::new(pixels),
-                            texture,
+                            tile,
                         },
                     );
                 }
@@ -221,7 +280,7 @@ impl Files {
                             at: super::now_ms(),
                             cipher,
                             pixels: default(),
-                            texture: default(),
+                            tile: default(),
                         },
                     );
                 }
@@ -229,9 +288,8 @@ impl Files {
                     if reason == Failure::Gone {
                         self.gone.insert(file.id);
                     }
-                    if reason == Failure::Refused {
-                        self.ready = false;
-                    }
+                    // One file says nothing about the service: whether the
+                    // session still stands is asked elsewhere.
                     self.failed.insert(key, reason);
                     self.bump();
                 }
@@ -249,7 +307,7 @@ impl Files {
         images: &mut Assets<Image>,
         lang: Lang,
     ) -> Option<Intent> {
-        self.bump();
+        self.touch();
         if !self.asked {
             self.ready = matches!(result, Ok(Done::Offered));
             self.asked = !matches!(result, Err(Failure::Busy));
@@ -258,10 +316,10 @@ impl Files {
         }
         match result {
             Ok(Done::Nothing) => self.close(ui),
-            Ok(Done::Prepared(pixels)) => {
+            Ok(Done::Prepared(pixels, drawn)) => {
                 let page = &mut self.page;
                 page.edit = edit::Edit::all(pixels.dimensions());
-                page.image = Some(asset(images, &pixels));
+                page.image = Some(images.add(drawn));
                 page.source = Some(Arc::new(pixels));
                 page.transfer = Transfer::Prepared;
                 ui.sheet = Some(Sheet::Media);
@@ -324,6 +382,23 @@ impl Files {
         }
     }
 
+    /// One step back inside the sheet, if there is one: from the frame to the
+    /// picture, or from a question to the picture it was asked about.
+    pub(super) fn back(&mut self) -> bool {
+        let p = &mut self.page;
+        if p.crop {
+            p.crop = false;
+        } else if p.image.is_some() && (p.report || p.delete) && self.task.is_none() {
+            (p.report, p.delete) = (false, false);
+            p.transfer = Transfer::default();
+            p.input = TextBuffer::default();
+        } else {
+            return false;
+        }
+        self.touch();
+        true
+    }
+
     fn close(&mut self, ui: &mut ChatUi) {
         self.stop();
         ui.sheet = None;
@@ -334,14 +409,17 @@ impl Files {
     pub(super) fn typing(&self) -> Option<&TextBuffer> {
         let p = &self.page;
         (p.report
-            || (p.samples.is_none() && p.target.is_some() && p.transfer == Transfer::Prepared))
+            || (p.samples.is_none()
+                && p.target.is_some()
+                && !p.crop
+                && p.transfer == Transfer::Prepared))
             .then_some(&p.input)
     }
 
     pub(super) fn type_in(&mut self, edit: impl FnOnce(&mut TextBuffer)) {
         if self.typing().is_some() {
             edit(&mut self.page.input);
-            self.bump();
+            self.touch();
         }
     }
 }
@@ -425,6 +503,11 @@ fn tick(
         }
     }
     files.poll_reads(m, &mut images);
+    if let Some(whole) = files.page.sharp.as_mut().and_then(Beside::arrived) {
+        files.page.sharp = None;
+        files.page.image = Some(images.add(whole));
+        files.touch();
+    }
     if let Some(task) = &files.task {
         let (sent, total) = task.progress();
         if total > 0
@@ -432,7 +515,6 @@ fn tick(
             && files.page.transfer != Transfer::Sending(sent, total)
         {
             files.page.transfer = Transfer::Sending(sent, total);
-            files.revision = files.revision.wrapping_add(1);
         }
         if let Some(result) = task.poll() {
             files.task = None;
@@ -445,12 +527,43 @@ fn tick(
     }
 }
 
+/// A standing choice to show somebody's pictures ends with the friendship.
+fn strangers(
+    mut host: ResMut<SocialHost>,
+    mut prefs: Option<ResMut<crate::prefs::Prefs>>,
+    mut seen: Local<Option<u64>>,
+) {
+    let Some(m) = host.machine() else { return };
+    if *seen == Some(m.revision()) || !m.contacts_heard() {
+        return;
+    }
+    *seen = Some(m.revision());
+    let knows = |tag: &String| m.contacts().is_friend(tag) && !m.contacts().is_blocked(tag);
+    if m.prefs().pictures.allowed.iter().all(knows) {
+        return;
+    }
+    let mut chat = m.prefs().clone();
+    chat.pictures.allowed.retain(knows);
+    super::window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
+}
+
 pub(super) fn install(app: &mut App) {
     voice::install(app);
     app.add_message::<bevy::window::FileDragAndDrop>()
         .add_systems(
             Update,
-            (tick, input::presses, input::drops, draw::refresh)
+            (
+                strangers,
+                tick,
+                input::presses,
+                input::drops,
+                stage::hold,
+                stage::lay,
+                viewer::look,
+                viewer::lay,
+                draw::refresh,
+                draw::progress,
+            )
                 .chain()
                 .run_if(resource_exists::<crate::hud::UiFonts>),
         );
@@ -474,14 +587,16 @@ mod tests {
                     at,
                     cipher: Arc::new(vec![0; 64]),
                     pixels: Arc::new(RgbaImage::new(1, 1)),
-                    texture: default(),
+                    tile: default(),
                 },
             );
         }
-        files.trim(144);
+        files.trim(2 * (TILE_BYTES + 64 + 4));
         assert!(files.history.contains_key(&make("a")));
         assert!(!files.history.contains_key(&make("b")));
         assert!(files.history.contains_key(&make("c")));
+        // It waits to be asked for again. Nothing went wrong with it.
+        assert!(files.parked.contains(&make("b")) && files.failed.is_empty());
         files.trim(0);
         assert!(files.history.is_empty());
     }

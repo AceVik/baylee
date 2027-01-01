@@ -32,10 +32,11 @@ pub struct Pictures {
 }
 
 impl Pictures {
-    /// Check this on each presentation, including a cache hit.
-    pub fn opens(&self, sender: &str, own: bool, once: bool) -> bool {
+    /// Check this on each presentation, including a cache hit. A standing
+    /// choice holds only while its contact is a friend.
+    pub fn opens(&self, sender: &str, own: bool, friend: bool) -> bool {
         own || match self.policy {
-            Policy::Ask => once || self.allowed.contains(sender),
+            Policy::Ask => friend && self.allowed.contains(sender),
             Policy::Automatic => true,
             Policy::Never => false,
         }

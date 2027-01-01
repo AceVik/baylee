@@ -245,7 +245,7 @@ fn typing(
                 if let Some(clipboard) = clipboard.as_deref_mut() {
                     paste.0 = Some(clipboard.fetch_text());
                 }
-            } else {
+            } else if command || !host.files.steer(&key.logical_key, shift) {
                 host.files
                     .type_in(|buffer| edit(buffer, key, command, shift, 512));
             }

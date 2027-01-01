@@ -13,7 +13,7 @@ mod playback;
 mod view;
 pub(super) use playback::Player;
 pub(in crate::social) use view::icon;
-pub(super) use view::{Locator, row, sheet};
+pub(super) use view::{Locator, row};
 
 // PLATFORM-TODO(browser, ios): no microphone until the page and iOS can ask for capture.
 #[cfg_attr(
@@ -27,9 +27,6 @@ pub(in crate::social) const AVAILABLE: bool = device::AVAILABLE;
 #[derive(Component)]
 #[require(crate::ui_button::Reachable)]
 pub(in crate::social) struct Mic;
-
-#[derive(Component)]
-pub(in crate::social) struct Indicator;
 
 struct Meter {
     ms: u32,
@@ -209,7 +206,6 @@ fn record(
     touches: Option<Res<Touches>>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
-    mut dots: Query<&mut Node, With<Indicator>>,
 ) {
     let host = host.bypass_change_detection();
     let window = windows.iter().next();
@@ -270,6 +266,7 @@ fn record(
         let recording = Recording::start(point);
         host.files.page = Page {
             target: Some(target),
+            sound: true,
             refused: recording.is_none(),
             recording,
             levels: vec![0; codec::BARS],
@@ -279,23 +276,16 @@ fn record(
         ui.typing = false;
         host.files.bump();
     }
-    let display = if host.files.page.recording.is_some() {
-        Display::Flex
-    } else {
-        Display::None
-    };
-    for mut node in &mut dots {
-        if node.display != display {
-            node.display = display;
-        }
-    }
 }
 
 pub(super) fn install(app: &mut App) {
     playback::install(app);
     app.add_systems(
         Update,
-        view::live.run_if(resource_exists::<crate::social::zoom::Zoom>),
+        (
+            view::follow,
+            view::live.run_if(resource_exists::<crate::social::zoom::Zoom>),
+        ),
     );
     app.add_message::<bevy::window::AppLifecycle>()
         .add_systems(Update, record);
@@ -329,7 +319,7 @@ mod tests {
         let (mut slide, c) = stand_in(0);
         slide.hear_input(true, Some(Vec2::new(120., 0.)), &mut ui);
         assert!(c.stopped());
-        assert!(!slide.recording());
+        assert!(slide.page.recording.is_none());
         assert!(slide.page.samples.is_none());
     }
 
@@ -347,7 +337,7 @@ mod tests {
                 Err(())
             });
             files.hear_input(false, None, &mut ui);
-            assert!(!files.recording());
+            assert!(files.page.recording.is_none());
             assert_eq!(files.page.refused, !accepted);
             assert_eq!(files.page.samples.is_some(), accepted);
             assert!(files.task.is_none());

@@ -187,7 +187,9 @@ fn presses(
 ) {
     let mut clicked: Vec<SheetPress> = clicks.read();
     if ui.sheet.is_some() && keys.is_some_and(|k| k.just_pressed(KeyCode::Escape)) {
-        clicked.push(SheetPress::Close);
+        if ui.sheet != Some(Sheet::Media) || !host.files.back() {
+            clicked.push(SheetPress::Close);
+        }
         ui.swallow = true;
     }
     for press in clicked {
@@ -613,6 +615,23 @@ fn sync(
             super::window::stacked(50),
         ))
         .id();
+    if *sheet == Sheet::Media && host.files.full() {
+        // A picture has the whole window and no card around it.
+        commands
+            .entity(scrim)
+            .insert(BackgroundColor(Color::srgba(0.01, 0.01, 0.02, 0.97)));
+        super::media::view(&mut commands, &fonts, lang, &host.files, machine, scrim);
+        return;
+    }
+    if *sheet == Sheet::Media && host.files.bar() {
+        // It stands over the line that is written in. What lies around it is
+        // seen and waits.
+        commands
+            .entity(scrim)
+            .insert((BackgroundColor(Color::NONE), Pickable::default()));
+        host.files.draw_bar(&mut commands, &fonts, lang, scrim);
+        return;
+    }
     let card = commands
         .spawn((
             crate::shellkit::Role::Opaque,
@@ -626,6 +645,10 @@ fn sync(
                     440.0
                 } else if super::zoom::a_sheet() {
                     820.0
+                } else if matches!(sheet, Sheet::Media) && !host.files.asks() {
+                    640.0
+                } else if matches!(sheet, Sheet::Media) {
+                    440.0
                 } else {
                     560.0
                 }),
@@ -666,7 +689,7 @@ fn sync(
             ChatPhrase::EncryptionTitle.text(lang).to_owned(),
         ),
         Sheet::Privacy => (glyph::LOCK, ChatPhrase::PrivacyTitle.text(lang).to_owned()),
-        Sheet::Media => (glyph::LOCK, host.files.title(lang)),
+        Sheet::Media => (host.files.mark(), host.files.title(lang)),
         Sheet::Check => (glyph::CHECK, ChatPhrase::CheckChat.text(lang).to_owned()),
         Sheet::Confirm(ask) => {
             let (title, _, mark, _) = ask.words();
@@ -693,9 +716,14 @@ fn sync(
         .id();
     let name = commands
         .spawn((
-            Text::new(format!("{mark} {title}")),
-            tf_bold(&fonts, z(16.0)),
-            TextColor(tokens::INK),
+            Text::new(mark),
+            icon_tf(&fonts, z(13.0)),
+            TextColor(tokens::MUTED),
+            children![(
+                TextSpan::new(format!("  {title}")),
+                tf_bold(&fonts, z(16.0)),
+                TextColor(tokens::INK),
+            )],
             Node {
                 flex_grow: 1.0,
                 ..default()
@@ -727,22 +755,6 @@ fn sync(
         ))
         .id();
     commands.entity(head).add_children(&[name, close]);
-    if matches!(sheet, Sheet::Media) && host.files.recording() {
-        let dot = commands
-            .spawn((
-                Node {
-                    width: zpx(10.),
-                    height: zpx(10.),
-                    align_self: AlignSelf::Center,
-                    border_radius: BorderRadius::MAX,
-                    ..default()
-                },
-                BackgroundColor(Color::srgb(1., 0.15, 0.12)),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(head).insert_children(0, &[dot]);
-    }
     let mut kids = Vec::new();
     if let Some(backup) = backup.filter(|_| !matches!(sheet, Sheet::Confirm(_) | Sheet::Media)) {
         kids.push(words(

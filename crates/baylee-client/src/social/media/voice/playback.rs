@@ -112,7 +112,10 @@ fn update(
         let n = u32::try_from(samples.len()).ok()?;
         Some((samples.clone(), n * u32::from(*bar) / 48, n))
     });
-    let waiting = matches!(&request,Some((Some(key),_)) if files.reads.contains_key(key));
+    // A recording is fetched when it is first played.
+    let waiting = matches!(&request, Some((Some(key), _))
+        if files.reads.contains_key(key)
+            || (files.ready && files.once.contains(key) && !files.failed.contains_key(key)));
     if request.is_some()
         && (!ui.shown()
             || (wanted.is_none() && !waiting)

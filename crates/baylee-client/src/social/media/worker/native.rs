@@ -80,6 +80,7 @@ fn failed(control: &Control, link: &Link, fault: Fault) -> Failure {
         }
         Fault::Rejected => Failure::Refused,
         Fault::Gone => Failure::Gone,
+        Fault::Broken => Failure::Broken,
         Fault::Busy | Fault::Lost | Fault::Cancelled => Failure::Busy,
     }
 }
@@ -150,7 +151,8 @@ fn run(control: &Control, link: &Link, work: Work) -> Result {
                 return Ok(Done::Heard(Arc::new(bytes), samples));
             }
             let pixels = picture::receive(&file, &plain).ok_or(Failure::Broken)?;
-            Ok(Done::Opened(Arc::new(bytes), pixels))
+            let tile = super::super::sized(&picture::tile(&pixels));
+            Ok(Done::Opened(Arc::new(bytes), pixels, tile))
         }
         Work::Delete(id) => match link
             .ask(control, api::Request::Delete { id })

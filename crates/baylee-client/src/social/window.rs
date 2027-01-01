@@ -610,6 +610,7 @@ fn wheel_in_the_lobby(
 }
 
 mod composer;
+pub(in crate::social) use composer::ComposerRow;
 pub(crate) mod fade;
 mod filter;
 pub(super) mod frame;

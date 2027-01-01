@@ -1,9 +1,9 @@
 //! Development pictures use a synthetic landscape and a memory-only conversation.
 use super::{
     ChatUi, ConvId, Failure, Files, LineKey, LobbyState, Opened, P, Page, Sealed, Sheet,
-    SocialHost, Transfer, api, asset,
+    SocialHost, Transfer, api,
     edit::{Change, Edit},
-    picture,
+    picture, sized,
 };
 use crate::social::{now_ms, window};
 use baylee_client_core::social::media::voice as codec;
@@ -107,7 +107,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
         let Some(mut images) = world.get_resource_mut::<Assets<Image>>() else {
             return;
         };
-        let texture = asset(&mut images, &pixels);
+        let texture = images.add(sized(&pixels));
         let mut files = Files::default();
         let mut sheet = None;
         let mut page = Page {
@@ -124,7 +124,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                         samples: samples.map(Arc::new),
                         at: now_ms(),
                         pixels: default(),
-                        texture: default(),
+                        tile: default(),
                         cipher: Arc::new(encoded.bytes),
                     },
                 );
@@ -132,6 +132,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
             "listen" | "recording" | "refused" => {
                 files.page = Page {
                     target: Some(conv.clone()),
+                    sound: true,
                     levels: description.preview,
                     time_ms: description.ms,
                     ..default()
@@ -158,12 +159,13 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                 };
                 if scene.chat_media == "crop" {
                     page.crop = true;
-                    page.edit.change(pixels.dimensions(), Change::Square);
+                    page.edit
+                        .change(pixels.dimensions(), Change::Ratio(Some((1, 1))));
                 }
                 files.page = page;
                 sheet = Some(Sheet::Media);
             }
-            "picture" | "full" => {
+            "picture" | "full" | "report" => {
                 files.once.insert(key.clone());
                 files.keep(
                     key.clone(),
@@ -171,12 +173,13 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                         samples: None,
                         at: now_ms(),
                         pixels: Arc::new(pixels),
-                        texture,
+                        tile: texture,
                         cipher: Arc::new(encoded.bytes),
                     },
                 );
-                if scene.chat_media == "full" {
+                if scene.chat_media != "picture" {
                     page.line = Some(key.clone());
+                    page.report = scene.chat_media == "report";
                     files.page = page;
                     sheet = Some(Sheet::Media);
                 }

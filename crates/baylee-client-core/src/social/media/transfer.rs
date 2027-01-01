@@ -39,6 +39,16 @@ pub enum Transfer {
 }
 
 impl Transfer {
+    /// How much of the upload has left, of a hundred.
+    #[must_use]
+    pub fn hundredths(self) -> Option<u8> {
+        let Self::Sending(sent, total) = self else {
+            return None;
+        };
+        let share = u64::from(sent) * 100 / u64::from(total.max(1));
+        u8::try_from(share.min(100)).ok()
+    }
+
     /// Only release a message once, and only for an active upload.
     pub fn publish(&mut self, sealed: &Sealed, receipt: api::Stored) -> Option<Media> {
         if !matches!(self, Self::Sending(..)) {
