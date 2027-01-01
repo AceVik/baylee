@@ -26,6 +26,7 @@ mod run;
 mod secret;
 mod shipping;
 mod stack;
+mod staging;
 mod toolchain;
 mod tower;
 #[cfg(test)]
@@ -94,6 +95,12 @@ enum Task {
         /// End open games instead of waiting for them.
         #[arg(long)]
         force: bool,
+    },
+    /// The committed HEAD onto the staging machine, built by the builder
+    /// (`~/.config/baylee/staging.toml` names both; docs/staging.md).
+    Staging {
+        #[command(subcommand)]
+        which: staging::Staging,
     },
     /// Builds the client as an APK (and with `--run` installs and starts it).
     Android {
@@ -415,6 +422,7 @@ fn main() -> ExitCode {
                 }),
             ),
             Task::Deploy { force } => ("deploy", deploy::run(force)),
+            Task::Staging { which } => ("staging", staging::run(&which)),
             Task::E2e(options) => ("e2e", e2e::run(&options)),
             Task::Joint(options) => ("joint", Ok(joint::run(&options))),
             Task::Tower(options) => ("tower", tower::run(options)),
