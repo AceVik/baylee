@@ -91,7 +91,7 @@ impl Duel {
             fair_scouting: session.fair_scouting(),
             foresight: session.foresight_enabled(),
             corrections: agent.fallbacks(),
-            refusals: session.house_refusals(),
+            refusals: session.direct_house_refusals(),
             decisions: session.decision_seq(),
             limit: self.limit,
             opening_hash: self.opening_hash,
