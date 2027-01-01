@@ -70,6 +70,7 @@ mod packets;
 #[cfg(not(target_arch = "wasm32"))]
 mod player;
 mod sequence;
+pub mod sticker;
 #[cfg(any(target_os = "windows", test))]
 mod windows_video;
 

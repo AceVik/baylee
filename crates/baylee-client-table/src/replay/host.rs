@@ -171,6 +171,7 @@ struct Shown {
 
 /// A host that plays a replay's tape.
 pub struct ReplayHost {
+    first_turn: Option<u32>,
     projector: Projector,
     source: ReplaySource,
     perspective: Perspective,
@@ -221,6 +222,7 @@ impl ReplayHost {
             _ => None,
         };
         let mut host = Self {
+            first_turn: None,
             projector,
             source,
             perspective,
@@ -261,6 +263,12 @@ impl ReplayHost {
         crate::InstalledHost(Box::new(self))
     }
 
+    /// A linked moment is looked up against the projected tape, never
+    /// interpreted as an index or a requested allocation.
+    pub fn from_turn(&mut self, turn: u32) {
+        self.first_turn = Some(turn);
+    }
+
     /// Takes a finished tape in, if one is ready.
     fn take_job(&mut self) {
         let Some(job) = self.job.as_ref() else {
@@ -283,7 +291,14 @@ impl ReplayHost {
             Ok(tape) => {
                 let tape = Arc::new(tape);
                 let timeline = Arc::new(Timeline::of(&tape));
-                let at = job.keep.map_or(0, |Kept(n)| tape.step_at_input(n));
+                let at = self
+                    .first_turn
+                    .take()
+                    .and_then(|turn| timeline.turns().iter().find(|t| t.turn == turn))
+                    .map_or_else(
+                        || job.keep.map_or(0, |Kept(n)| tape.step_at_input(n)),
+                        |moment| moment.first,
+                    );
                 let (playing, speed) = self
                     .shown
                     .as_ref()

@@ -13,7 +13,7 @@ use baylee_seal::b64::url;
 use baylee_seal::{DeviceSecrets, Entropy, RestKind, at_rest_open, at_rest_seal};
 use central_api::presence::{Activity as Doing, Choice};
 
-use crate::bugreport::refs::{Candidates, CardRef, PlayerRef};
+use crate::bugreport::refs::{CardRef, PlayerRef};
 use crate::i18n::Lang;
 
 use super::commands::Target;
@@ -293,7 +293,6 @@ pub struct Social {
     /// Whether a game ran at `table` while this player sat at it.
     played_here: bool,
     composer: Composer,
-    card_candidates: Vec<CardRef>,
     active: Option<ConvId>,
     panel_open: bool,
     in_view: InView,
@@ -450,7 +449,6 @@ impl Social {
             notes: tables::TableNotes::default(),
             played_here: false,
             composer: Composer::new(),
-            card_candidates: Vec::new(),
             active: None,
             panel_open: false,
             in_view: InView::default(),
@@ -1458,8 +1456,8 @@ impl Social {
     /// offers nothing [`crate::bugreport::refs::zone_of`] would not), then
     /// the pool; elsewhere the pool.
     pub fn set_card_candidates(&mut self, cards: Vec<CardRef>) {
-        self.card_candidates = cards;
-        self.refresh_candidates();
+        self.composer.set_cards(cards);
+        self.bump();
     }
 
     // -----------------------------------------------------------------
@@ -2311,19 +2309,25 @@ impl Social {
                 .filter_map(|s| s.tag().map(|tag| (tag.to_string(), s.seat)))
                 .collect()
         });
-        let players = self
+        let mut players: Vec<_> = self
             .known_people()
             .into_iter()
+            .filter(|p| p.tag != self.me.tag && !self.contacts.is_blocked(&p.tag))
             .map(|p| PlayerRef {
                 seat: seats.get(&p.tag).copied(),
                 name: p.handle,
                 tag: Some(p.tag),
             })
             .collect();
-        self.composer.set_candidates(Candidates {
-            cards: self.card_candidates.clone(),
-            players,
+        let recent: std::collections::BTreeSet<_> =
+            self.state.recent.iter().map(|p| p.tag.as_str()).collect();
+        players.sort_by_key(|p| match p.tag.as_deref() {
+            Some(tag) if self.contacts.is_friend(tag) => 0,
+            _ if p.seat.is_some() => 1,
+            Some(tag) if recent.contains(tag) => 2,
+            _ => 3,
         });
+        self.composer.set_players(players);
         self.bump();
     }
 

@@ -139,8 +139,19 @@ pub(super) async fn kept() -> &'static Catalog {
     static READ: AtomicBool = AtomicBool::new(false);
     if let Some(shelf) = Shelf::beside_settings(FOLDER)
         && !READ.swap(true, Ordering::Relaxed)
-        && let Some(kept) = shelf.read(CURRENT, MAX_SIGNED_BYTES).await
     {
+        let kept = match shelf.read(CURRENT, MAX_SIGNED_BYTES).await {
+            Some(bytes) => bytes,
+            None => {
+                let Some(bytes) = shelf
+                    .read(baylee_media::PLANE_CATALOG, MAX_SIGNED_BYTES)
+                    .await
+                else {
+                    return catalog();
+                };
+                bytes
+            }
+        };
         let prior = shelf.read(PRIOR, MAX_SIGNED_BYTES).await;
         // Of the page's own revision or below: the page has been replaced since.
         if baylee_media::install_cached(&kept, prior.as_deref()).is_err() {
@@ -161,7 +172,14 @@ pub(super) async fn refreshed() {
         return;
     }
     let url = format!("{ORIGIN}/{CURRENT}");
-    let Ok(Some(bytes)) = ask(&url, MAX_SIGNED_BYTES).await else {
+    let data = match ask(&url, MAX_SIGNED_BYTES).await {
+        Ok(None) if catalog().stickers.is_empty() => {
+            let old = format!("{ORIGIN}/{}", baylee_media::PLANE_CATALOG);
+            ask(&old, MAX_SIGNED_BYTES).await
+        }
+        data => data,
+    };
+    let Ok(Some(bytes)) = data else {
         bevy::log::debug!("Media catalog unavailable, using verified local content");
         return;
     };
@@ -262,6 +280,92 @@ pub(super) async fn plane_file(file: Scene, slot: Rendition, limit: usize) -> Op
         }
     }
     Some(bytes)
+}
+
+/// Use the browser's AVIF image decoder for transparency. It is optional in
+/// WebCodecs. A browser without it can still paint the primary image.
+pub(super) async fn decode_sticker(
+    bytes: Vec<u8>,
+    n: u8,
+    still: bool,
+    stop: &AtomicBool,
+) -> Option<Vec<bevy::prelude::Image>> {
+    use web_sys::js_sys::{Function, Object};
+    use web_sys::{Blob, ImageBitmap, OffscreenCanvas, OffscreenCanvasRenderingContext2d};
+    let data = Uint8Array::from(bytes.as_slice());
+    let canvas = OffscreenCanvas::new(512, 512).ok()?;
+    let cx: OffscreenCanvasRenderingContext2d = canvas.get_context("2d").ok()??.dyn_into().ok()?;
+    let pixels = || super::tile(cx.get_image_data(0., 0., 512., 512.).ok()?.data().0);
+    let field = |v: &JsValue, k: &str| Reflect::get(v, &JsValue::from_str(k)).ok();
+    let method = |v: &JsValue, k: &str| field(v, k)?.dyn_into::<Function>().ok();
+    let decoder = || {
+        let ctor = method(&web_sys::js_sys::global(), "ImageDecoder")?;
+        let options = Object::new();
+        Reflect::set(&options, &"type".into(), &"image/avif".into()).ok()?;
+        Reflect::set(&options, &"data".into(), &data).ok()?;
+        Reflect::set(&options, &"preferAnimation".into(), &JsValue::TRUE).ok()?;
+        Reflect::construct(&ctor, &Array::of1(&options)).ok()
+    };
+    if !still
+        && n > 1
+        && let Some(reader) = decoder()
+    {
+        let decode = method(&reader, "decode")?;
+        let draw = method(&cx, "drawImage")?;
+        let mut frames = Vec::new();
+        for i in 0..n {
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            let options = Object::new();
+            Reflect::set(&options, &"frameIndex".into(), &JsValue::from(i)).ok()?;
+            let promise = decode
+                .call1(&reader, &options)
+                .ok()?
+                .dyn_into::<Promise>()
+                .ok()?;
+            let Ok(result) = JsFuture::from(promise).await else {
+                break;
+            };
+            let frame = field(&result, "image")?;
+            let correct = ["displayWidth", "displayHeight"]
+                .iter()
+                .all(|k| field(&frame, k).and_then(|v| v.as_f64()) == Some(512.));
+            cx.clear_rect(0., 0., 512., 512.);
+            let painted = correct && draw.call3(&cx, &frame, &0.into(), &0.into()).is_ok();
+            method(&frame, "close")?.call0(&frame).ok()?;
+            if !painted {
+                break;
+            }
+            frames.push(pixels()?);
+        }
+        method(&reader, "close")?.call0(&reader).ok()?;
+        if frames.len() == usize::from(n) {
+            return Some(frames);
+        }
+    }
+    if stop.load(Ordering::Relaxed) {
+        return None;
+    }
+    let blob = Blob::new_with_u8_array_sequence(&Array::of1(&data)).ok()?;
+    let bitmap: ImageBitmap = JsFuture::from(
+        web_sys::window()?
+            .create_image_bitmap_with_blob(&blob)
+            .ok()?,
+    )
+    .await
+    .ok()?
+    .dyn_into()
+    .ok()?;
+    cx.clear_rect(0., 0., 512., 512.);
+    let painted = bitmap.width() == 512
+        && bitmap.height() == 512
+        && cx.draw_image_with_image_bitmap(&bitmap, 0., 0.).is_ok();
+    bitmap.close();
+    if !painted {
+        return None;
+    }
+    Some(vec![pixels()?])
 }
 
 /// The page's AVIF decoder reads the same verified first frame as the app.

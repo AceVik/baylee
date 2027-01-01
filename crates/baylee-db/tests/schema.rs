@@ -56,6 +56,8 @@ mod old_friends;
 mod range;
 #[path = "schema/ranked.rs"]
 mod ranked;
+#[path = "schema/replay_links.rs"]
+mod replay_links;
 #[path = "schema/running.rs"]
 mod running;
 #[path = "schema/tallies.rs"]

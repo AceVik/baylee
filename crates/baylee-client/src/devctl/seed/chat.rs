@@ -7,6 +7,50 @@ use serde_json::json;
 const NAMES: [&str; 4] = ["Mira#1000", "Jonas#1001", "Juni#1002", "Seeded#0001"];
 const BASE: usize = 40_000;
 
+pub(super) fn attachment(kind: &str, state: &str) -> Option<Down> {
+    if !matches!(state, "message" | "legacy") {
+        return None;
+    }
+    let mut body = match kind {
+        "sticker" => json!({"text":"[Star]","attachment":{"kind":"sticker","id":16_777_213}}),
+        "face" => json!({"text":"🥳 👍🏽 💖"}),
+        "reaction" => {
+            json!({"text":"🏆","attachment":{"kind":"reaction","id":line_id(BASE+3),"mark":{"face":{"sign":"🏆","tone":0}}}})
+        }
+        "card" => {
+            let card = baylee_cards::all().find(|def| def.name() == "Counterspell")?;
+            json!({"text":format!("[{}]",card.name()),"attachment":{"kind":"card","card":card.index.get()}})
+        }
+        "player" => {
+            json!({"text":format!("[@{}]",NAMES[0]),"mentions":[{"at":[0,NAMES[0].chars().count()+3],"tag":"1000"}]})
+        }
+        "deck" => {
+            json!({"text":"Azorius Skies · Modern · 60 + 3","attachment":crate::social::attach::decks::fixture()})
+        }
+        "replay" => {
+            json!({"text":"Modern · 16:40","attachment":{"kind":"replay","game":line_id(BASE+30)}})
+        }
+        _ => return None,
+    };
+    if state == "legacy" {
+        body.as_object_mut()?.remove("attachment");
+    }
+    let mut frame = lines().pop()?;
+    if let Down::Global {
+        id,
+        at,
+        body: encoded,
+        ..
+    } = &mut frame
+    {
+        // A second plate in the same visit must not look like a retransmission.
+        *id = uuid::Uuid::now_v7().to_string();
+        *at = crate::social::now_ms().max(*at + 32_000);
+        *encoded = body.to_string();
+    }
+    Some(frame)
+}
+
 pub(super) fn friends() -> Vec<Friend> {
     NAMES[..3]
         .iter()
@@ -166,6 +210,76 @@ fn introduce(m: &mut super::Social, now: u64) -> baylee_protocol::social::Person
     me
 }
 
+#[cfg(test)]
+mod panels {
+    use super::super::{LobbyState, SocialHost, answer};
+
+    #[test]
+    fn the_offline_panel_plates_have_results_and_refusals() {
+        use crate::social::{ChatUi, attach::scene};
+        use baylee_client_core::social::{ChatPhrase as P, compose::Kind};
+        let mut world = bevy::prelude::World::new();
+        let mut lobby = LobbyState::new();
+        let mut host = SocialHost::default();
+        let _ = lobby.lobby.play_offline();
+        let _ = answer(
+            r#"{"chat_preview":true}"#,
+            Some(&mut host),
+            Some(&mut lobby),
+            None,
+            None,
+        );
+        let wanted = ["Counterspell", "Lightning Bolt", "Island"]
+            .map(|name| baylee_cards::decks::by_name(name).unwrap().get());
+        let cards = baylee_cards::pool::rows()
+            .iter()
+            .filter(|row| wanted.contains(&row.index))
+            .map(baylee_client_core::PoolCard::from_registry)
+            .collect();
+        host.machine
+            .as_mut()
+            .unwrap()
+            .composer_mut()
+            .set_pool(cards, None);
+        let lang = lobby.lobby.lang();
+        world.insert_resource(host);
+        world.insert_resource(lobby);
+        world.init_resource::<ChatUi>();
+        for (tab, kind, state, word) in [
+            ("card", Kind::Card, "recent", None),
+            ("player", Kind::Player, "", None),
+            ("invitation", Kind::Invitation, "", None),
+            ("deck", Kind::Deck, "preview", Some(P::LinkSendNow)),
+            ("deck", Kind::Deck, "oversize", Some(P::LinkTooBig)),
+            ("deck", Kind::Deck, "read", Some(P::LinkKeep)),
+            ("deck", Kind::Deck, "compare", Some(P::LinkReturn)),
+            ("replay", Kind::Replay, "refused", Some(P::LinkUnavailable)),
+            ("replay", Kind::Replay, "preview", Some(P::LinkTurn)),
+            ("face", Kind::Face, "", Some(P::FaceTone)),
+            ("sticker", Kind::Sticker, "", Some(P::LinkPacks)),
+        ] {
+            let seed = serde_json::json!({"chat_links":tab, "state":state});
+            scene::stage(&seed.to_string(), &mut world.commands());
+            world.flush();
+            let ui = world.resource::<ChatUi>();
+            assert!(ui.shown() && ui.typing);
+            let composer = world.resource::<SocialHost>().machine().unwrap().composer();
+            let s = composer.suggestions().unwrap();
+            assert_eq!(s.kind, kind);
+            assert!(!s.items.is_empty(), "{tab} {state}");
+            if let Some(word) = word {
+                assert!(
+                    s.items
+                        .iter()
+                        .filter_map(|i| composer.suggestion_label(i))
+                        .any(|label| label.contains(word.text(lang))),
+                    "{tab} {state}"
+                );
+            }
+        }
+    }
+}
+
 pub(super) fn album(m: &mut super::Social) -> usize {
     use baylee_protocol::social::Conv;
     let now = crate::social::now_ms();
@@ -256,6 +370,48 @@ pub(super) fn album(m: &mut super::Social) -> usize {
 mod tests {
     use super::super::{LobbyState, SocialHost, answer};
     use baylee_protocol::social::Conv;
+
+    #[test]
+    fn successive_plates_reach_the_chat_decoder_and_keep_the_old_caption() {
+        let mut lobby = LobbyState::new();
+        let mut host = SocialHost::default();
+        let _ = lobby.lobby.play_offline();
+        for kind in [
+            "card", "player", "deck", "replay", "face", "sticker", "reaction",
+        ] {
+            let mut caption = String::new();
+            for state in ["message", "legacy"] {
+                let seed = serde_json::json!({"chat_links": kind, "state": state});
+                let reply = answer(
+                    &seed.to_string(),
+                    Some(&mut host),
+                    Some(&mut lobby),
+                    None,
+                    None,
+                );
+                assert!(reply.contains("\"ok\":true"), "{reply}");
+                let chat = host.machine().unwrap().conversation(&Conv::Global).unwrap();
+                let last = chat
+                    .lines
+                    .iter()
+                    .filter_map(|line| line.body())
+                    .next_back()
+                    .unwrap();
+                if state == "message" {
+                    caption.clone_from(&last.text);
+                    assert_eq!(
+                        last.attachment.is_some(),
+                        !matches!(kind, "face" | "player"),
+                        "{kind}"
+                    );
+                    assert_eq!(!last.mentions.is_empty(), kind == "player");
+                } else {
+                    assert_eq!(last.text, caption, "{kind}");
+                    assert!(last.attachment.is_none(), "{kind}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn preview_requires_offline_and_uses_real_chat_lines() {

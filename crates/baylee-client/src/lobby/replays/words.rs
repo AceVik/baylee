@@ -26,7 +26,7 @@ pub(super) fn house_name(lang: Lang, level: &str) -> String {
 }
 
 /// Who sat there, in the reader's words.
-pub(in crate::lobby) fn seat_name(player: &Player, lang: Lang) -> String {
+pub(crate) fn seat_name(player: &Player, lang: Lang) -> String {
     if player.you {
         ReplayPhrase::You.text(lang).to_string()
     } else if let Some(level) = &player.house {

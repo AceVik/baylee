@@ -766,6 +766,27 @@ fn decide(
         asks.table.extend(heard.skipped.map(Skipped::action));
         return;
     }
+    if let Some(composer) = place
+        .outside
+        .as_deref()
+        .filter(|o| !o.profile && !o.report && !o.account && !o.settings_over_table)
+        .and_then(|o| o.composer)
+    {
+        // The text box owns arrows and Tab, even over a game or the deck builder.
+        use padmap::ShellKey as K;
+        for key in doors.filter_map(|door| composer.key(door, ripe)) {
+            keys.press(key);
+        }
+        if let Some(way) = heard.way {
+            keys.press(K::Arrow(way));
+        }
+        match heard.read {
+            Some(Way::Up) => keys.press(K::PageUp),
+            Some(Way::Down) => keys.press(K::PageDown),
+            _ => {}
+        }
+        return;
+    }
     let at = place.in_shell();
     let unseen = place.unseen();
     for ask in doors.filter_map(|door| padmap::in_shell(door, shifted, at)) {

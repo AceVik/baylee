@@ -64,6 +64,24 @@ pub(crate) fn tell_the_table(
 ) {
     let (profile, account) = (pages.profile(), pages.others());
     keys.set_if_neq(OuterKeys {
+        composer: chat
+            .as_deref()
+            .filter(|ui| {
+                ui.shown()
+                    && ui.typing
+                    && ui.field == crate::social::Field::Composer
+                    && ui.sheet.is_none()
+            })
+            .and_then(|_| social.as_deref()?.machine())
+            .map(|m| {
+                use baylee_client_core::{padmap::MessageBox, social::compose::Kind};
+                match m.composer().suggestions().map(|s| s.kind) {
+                    Some(Kind::Card | Kind::Player | Kind::Face) => MessageBox::Insert,
+                    Some(Kind::Sticker) => MessageBox::Sticker,
+                    Some(_) => MessageBox::Confirm,
+                    None => MessageBox::Draft,
+                }
+            }),
         chat: chat
             .as_deref()
             .is_some_and(crate::social::ChatUi::has_the_caret),

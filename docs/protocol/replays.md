@@ -145,6 +145,43 @@ team or card appears only when the table reveals it to spectators.
 Sharing and archiving affect only the seated routes. Both visitor
 responses carry `Cache-Control: private, no-store`.
 
+### Replay links
+
+All four operations require a signed-in non-guest account and share the
+visitor limits above. Responses with data are private and not cacheable.
+These operations are independent of hidden-card consent.
+
+* `GET /replay-links` gives the caller's `links` (id and game, newest
+  first) and up to 500 eligible `games` (game and nullable format).
+  A client talking to a gateway without this route can still send a
+  seated reference. Only a missing route enables that fallback.
+* `POST /replays/{game}/links` takes exactly 32 binary bytes, the SHA-256
+  digest of a fresh 32-byte random secret drawn on the sender's device.
+  The reply gives a UUIDv7 revocation `id` and `game`. The limit of 100
+  live links per issuer is checked under the account row lock.
+* `DELETE /replay-links/{id}` removes only the caller's link. A repeated
+  deletion and another account's id return the same 204.
+* `POST /replay-links/tape` takes exactly 48 binary bytes, the id in UUID
+  network order followed by the secret. No URL or diagnostic contains
+  the secret. The id alone gives no authority. The linked tape takes
+  the ordinary job budget, record limit and timeout. It has only the
+  spectator perspective, neutral player names and no chat or hidden
+  choices. There is no parameter to change perspective.
+
+Issuing and opening use the same positive opening decision and date
+cutoff as the public room list. Only a person with a non-delegated seat
+in a finished ordinary room with a played result can issue a link.
+Locked rooms, drafts, ranked games, live games and moderation endings
+are excluded. Redemption checks the digest, id, issuer's seat, opening
+decision, result and live game status again after projection. Removing
+the account or public record deletes its links.
+
+The optional `link` in a sealed replay attachment contains the id,
+secret and SHA-256 of the issuing origin. The reader checks against its
+current gateway and never follows an address from a message. The optional
+`turn` (1–9,999) selects the first matching step locally. Older readers
+see only a reference. Global messages cannot carry a link.
+
 ### Archiving a game
 
 `PUT /replays/{game}/archived` `{"archived": true|false}` (any other field is

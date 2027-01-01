@@ -23,7 +23,9 @@ use crate::ranked::played::{self, Own};
 use crate::replays::{self, JobError, Refused};
 use crate::{ErrorBody, Shared, err};
 
+mod links;
 mod players;
+pub(crate) use links::{create_replay_link, linked_tape, list_replay_links, revoke_replay_link};
 pub(crate) use players::{player_replay_tape, player_replays};
 
 /// The most games one page of `GET /replays` lists.

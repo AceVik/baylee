@@ -14,6 +14,54 @@ use crate::ui_button::testing;
 const DOWN: PointerAction = PointerAction::Press(PointerButton::Primary);
 const UP: PointerAction = PointerAction::Release(PointerButton::Primary);
 
+#[test]
+fn plus_and_inline_search_keep_the_conversation_in_place() {
+    use crate::social::window::Part;
+    use baylee_client_core::social::compose::Kind;
+    let mut rig = rig();
+    rig.bob_says("first");
+    rig.open_by_door();
+    rig.composer_says("draft ");
+    rig.frames(4);
+    let list = rig.part(Part::List);
+    let press = |rig: &mut Rig, wanted: ChatPress| {
+        let world = rig.app.world_mut();
+        let at = world
+            .query::<(Entity, &ChatPress)>()
+            .iter(world)
+            .find_map(|(id, p)| (*p == wanted).then_some(id))
+            .expect("control");
+        for action in [DOWN, UP] {
+            testing::frame(&mut rig.app, PointerId::Touch(1), Some(at), &[action]);
+        }
+        rig.frames(2);
+    };
+    press(&mut rig, ChatPress::Share);
+    assert!(rig.ui().typing);
+    assert!(!rig.machine().composer().suggestions().unwrap().inline);
+    for kind in Kind::available(false) {
+        press(&mut rig, ChatPress::LinkKind(*kind));
+        let c = rig.machine().composer();
+        assert_eq!(c.suggestions().unwrap().kind, *kind);
+        assert_eq!(c.text(), "draft ");
+        assert_eq!(rig.part(Part::List), list);
+    }
+    press(&mut rig, ChatPress::Share);
+    assert!(rig.machine().composer().suggestions().is_none());
+    press(&mut rig, ChatPress::LinkKind(Kind::Face));
+    press(&mut rig, ChatPress::LinkKind(Kind::Sticker));
+    assert_eq!(
+        rig.machine().composer().suggestions().unwrap().kind,
+        Kind::Sticker
+    );
+    assert_eq!(rig.part(Part::List), list);
+    press(&mut rig, ChatPress::Share);
+    rig.composer_says("#Light");
+    rig.frames(2);
+    assert!(rig.machine().composer().suggestions().unwrap().inline);
+    assert_eq!(rig.part(Part::List), list);
+}
+
 fn tab(rig: &mut Rig, tab: ChatTab) -> Entity {
     let world = rig.app.world_mut();
     let mut presses = world.query::<(Entity, &ChatPress)>();

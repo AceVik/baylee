@@ -15,7 +15,7 @@ enum Kind {
 struct Run {
     text: String,
     kind: Kind,
-    link: Option<rows::ChatCardLink>,
+    link: Option<(usize, rows::ChatCardLink)>,
 }
 
 impl Run {
@@ -41,10 +41,15 @@ impl Run {
         } else {
             span.remove::<BackgroundColor>();
         }
-        if let Some(link) = &self.link {
-            span.insert((Pickable::default(), link.clone()));
+        if let Some((at, link)) = &self.link {
+            span.insert((Pickable::default(), link.clone(), ChatPress::Exchange(*at)));
         } else {
-            span.remove::<(rows::ChatCardLink, Pickable, crate::lobby::HoverCard)>();
+            span.remove::<(
+                rows::ChatCardLink,
+                Pickable,
+                crate::lobby::HoverCard,
+                ChatPress,
+            )>();
         }
     }
 }
@@ -150,7 +155,7 @@ impl Spans {
                 runs.push(Run {
                     text: text[from..to].to_owned(),
                     kind: if chosen { Kind::Selected } else { Kind::Normal },
-                    link: link.map(|(_, l)| l.clone()),
+                    link: link.map(|(range, l)| (range.start, l.clone())),
                 });
             }
             if focused && selection.is_none() && caret == text.len() {

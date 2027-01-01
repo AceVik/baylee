@@ -16,6 +16,8 @@ use bevy::prelude::*;
 pub struct OuterKeys {
     /// One of the chat's boxes has the caret, or let go of it this frame.
     pub chat: bool,
+    /// A message box owns the controller as well as the keys.
+    pub composer: Option<baylee_client_core::padmap::MessageBox>,
     /// The keyboard cursor stands on the chat's own buttons or its list of
     /// older tables: the chat's as much as its boxes are, but `Enter` and
     /// `Space` press what the cursor stands on.

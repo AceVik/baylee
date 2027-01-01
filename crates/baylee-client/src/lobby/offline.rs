@@ -150,6 +150,52 @@ struct DeckFile {
     decks: Vec<StoredDeck>,
 }
 
+/// Only authored decks. A chat lookup never attempts repair or writes a file.
+pub(super) fn chat_decks() -> Vec<super::chat_decks::Item> {
+    use super::chat_decks::{Item, Rows, Source};
+    let Some(text) = crate::settings::store::read_named(DECKS) else {
+        return Vec::new();
+    };
+    let Ok(file) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return Vec::new();
+    };
+    file.get("decks")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|row| serde_json::from_value::<StoredDeck>(row.clone()).ok())
+        .filter(|d| !d.id.starts_with(BUILTIN))
+        .map(|d| {
+            let format = d.format();
+            let digest = &d.portrait().digest;
+            let info = DeckSummary {
+                id: d.id.clone(),
+                name: d.name.clone(),
+                format: format.clone(),
+                cards: d.cards.len(),
+                sideboard: d.sideboard.len(),
+                copies: digest.copies,
+                side_copies: digest.side_copies,
+                identity: digest.identity.clone(),
+                leaders: digest.leaders.clone(),
+                signature: digest.signature.clone(),
+                updated_at: d.effective_updated_at(),
+                ..Default::default()
+            };
+            Item {
+                info,
+                source: Source::Device(Rows {
+                    name: d.name,
+                    format,
+                    cards: d.cards,
+                    sideboard: d.sideboard,
+                    commanders: d.commanders,
+                }),
+            }
+        })
+        .collect()
+}
+
 /// Every deck in the file that still reads, and no opinion about the rest.
 ///
 /// This is the one document in the client holding work a player *authored*.

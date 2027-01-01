@@ -67,9 +67,6 @@ pub(crate) use form::{DeskScroll, SendSpinner};
 pub(crate) use form::{REPORT, REPORT_CONFIRM};
 #[cfg(any(test, feature = "dev-control"))]
 pub(crate) use refs::ReportPreview;
-/// The compiled pool as `#` candidates, which the chat offers away from a
-/// table too.
-pub(crate) use refs::pool_candidates;
 #[cfg(test)]
 mod tests;
 

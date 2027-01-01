@@ -22,6 +22,7 @@
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Statement, TransactionTrait, Value};
 use uuid::Uuid;
 
+pub mod links;
 pub mod public;
 
 /// Who sat in one seat of a recorded game.

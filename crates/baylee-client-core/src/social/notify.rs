@@ -141,9 +141,11 @@ impl From<Sounds> for Levels {
 /// an alias refuses that as a field given twice.
 #[derive(Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)] // Mirrors the independent switches in ChatPrefs.
 pub(super) struct StoredPrefs {
     history_days: u16,
     timestamps: bool,
+    smileys: bool,
     notices: Option<serde_json::Value>,
     sounds: Option<serde_json::Value>,
     toast_text: bool,
@@ -158,6 +160,7 @@ impl Default for StoredPrefs {
         Self {
             history_days: standard.history_days,
             timestamps: standard.timestamps,
+            smileys: standard.smileys,
             notices: None,
             sounds: None,
             toast_text: standard.toast_text,
@@ -174,6 +177,7 @@ impl From<StoredPrefs> for super::ChatPrefs {
         Self {
             history_days: stored.history_days,
             timestamps: stored.timestamps,
+            smileys: stored.smileys,
             notices: stored
                 .notices
                 .and_then(read)

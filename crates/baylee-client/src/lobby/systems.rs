@@ -1399,6 +1399,15 @@ pub(super) fn came_back(
     // A replay left: another replay asked for from its end sheet (Watch
     // again, Watch from…), else back to the Replays tab, read again.
     if let Screen::Replay(replay) = state.lobby.screen() {
+        if matches!(
+            &replay.source,
+            baylee_client_core::lobby::ReplayRef::Chat { .. }
+        ) {
+            state.lobby.leave_replay();
+            state.replays.public_tape = None;
+            state.replays.next = None;
+            return;
+        }
         let visitor = if let baylee_client_core::lobby::ReplayRef::Visitor { handle, leaf } =
             &replay.source
         {

@@ -66,6 +66,18 @@ fn read_previous(parent: &str) -> Result<Catalog> {
         .then(|| read_catalog(parent, PLANE_CATALOG))
         .transpose()?;
     let catalog = pair(legacy, planes)?;
+    let catalog = if tree.lines().any(|line| {
+        line.split_once('\t')
+            .is_some_and(|(_, name)| name == baylee_media::STICKER_CATALOG)
+    }) {
+        let full = read_catalog(parent, baylee_media::STICKER_CATALOG)?;
+        if full.without_stickers() != catalog {
+            return Err("inconsistent signed sticker catalog".into());
+        }
+        full
+    } else {
+        catalog
+    };
     check_tree(tree, &catalog)?;
     Ok(catalog)
 }
@@ -81,7 +93,11 @@ fn read_catalog(parent: &str, name: &str) -> Result<Catalog> {
 
 fn pair(legacy: Catalog, planes: Option<Catalog>) -> Result<Catalog> {
     match planes {
-        Some(full) if !full.planes.is_empty() && full.legacy() == legacy => Ok(full),
+        Some(full)
+            if full.stickers.is_empty() && !full.planes.is_empty() && full.legacy() == legacy =>
+        {
+            Ok(full)
+        }
         None if legacy.planes.is_empty() => Ok(legacy),
         _ => Err("inconsistent signed media catalogs".into()),
     }
@@ -94,7 +110,7 @@ fn check_tree(tree: &str, catalog: &Catalog) -> Result<()> {
         if !mode.starts_with("100644 blob ") || !names.insert(name) {
             return Err("unexpected media branch entry".into());
         }
-        if name != "catalog.bin" && name != PLANE_CATALOG {
+        if name != "catalog.bin" && name != PLANE_CATALOG && name != baylee_media::STICKER_CATALOG {
             let (digest, ext) = name.split_once('.').ok_or("invalid public file")?;
             if !matches!(ext, "avif" | "mp4")
                 || digest.len() != 64

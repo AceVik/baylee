@@ -1454,11 +1454,24 @@ mod links;
 pub(crate) mod live;
 // PLATFORM-TODO(browser): administration stays out of the page in 0.6.0, and
 // the gateway refuses a browser's requests at `/manage`.
+pub(crate) mod chat_decks;
 #[cfg_attr(target_arch = "wasm32", path = "lobby/manage/page.rs")]
 pub(crate) mod manage;
 pub(crate) mod offline;
 pub(crate) mod outside;
 mod poolfacts;
+/// The same localised card names and set filters as the library, without
+/// changing the open list or sending the search text anywhere.
+pub(crate) fn chat_pool(state: &mut LobbyState, mailbox: &Mailbox) {
+    if state.lobby.offline() || state.lobby.token().is_none() {
+        return;
+    }
+    let request = state.lobby.pool_for_the_table();
+    dispatch(state, mailbox, request);
+    if !state.lobby.builder().pool_facts_asked() {
+        poolfacts::ask(state, mailbox);
+    }
+}
 mod press;
 pub(crate) mod preview;
 mod print_catalog;

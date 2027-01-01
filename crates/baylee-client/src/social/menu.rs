@@ -36,6 +36,7 @@ pub(crate) enum RowPress {
     Options(LineKey),
     Quote,
     React(Reaction),
+    Faces,
     Invite(String),
     Visit(Visit),
     Copy,
@@ -412,14 +413,28 @@ fn shared_action(
     if copy {
         host.copy = match attachment {
             Attachment::Deck { .. } => super::share::decklist(attachment),
-            Attachment::Replay { game } => Some(game.clone()),
+            Attachment::Replay { game, .. } => Some(game.clone()),
             _ => None,
         };
-    } else if let Attachment::Replay { game } = attachment
+    } else if let Attachment::Replay {
+        link: Some(link),
+        turn,
+        ..
+    } = attachment
+        && let Some(lobby) = lobby.as_deref()
+        && ui.watch_link.is_none()
+        && let Some(job) = crate::lobby::replays::links::redeem(lobby, link)
+    {
+        ui.watch_link = Some((job, *turn));
+    } else if let Attachment::Replay {
+        game,
+        link: None,
+        turn,
+    } = attachment
         && let Some(lobby) = lobby
         && let Some(i) = super::share::playable(lobby, &key.conv, game)
     {
-        crate::lobby::replays::watch(lobby, i, None);
+        crate::lobby::replays::reference(lobby, i, *turn);
         ui.open = false;
         ui.typing = false;
     }
@@ -462,6 +477,17 @@ fn presses(
                 ui.follow = true;
             }
             RowPress::React(mark) => host.act(Intent::React(key.clone(), mark)),
+            RowPress::Faces => {
+                super::attach::open(
+                    &mut host,
+                    &mut ui,
+                    lobby.as_deref(),
+                    baylee_client_core::social::compose::Kind::Face,
+                );
+                if let Some(m) = host.machine.as_mut() {
+                    m.composer_mut().react_to(key.clone());
+                }
+            }
             RowPress::GoThere(origin) => host.asks.push(super::UiAsk::Gateways { origin }),
             RowPress::Accept => host.act(Intent::AnswerInvite {
                 id: key.id.clone(),
@@ -613,13 +639,14 @@ fn sync(
             Attachment::Deck { .. } if super::share::decklist(attachment).is_some() => {
                 items.insert(0, (ChatPhrase::CopyChatDeck, RowPress::CopyShare));
             }
-            Attachment::Replay { game } => {
+            Attachment::Replay { game, link, .. } => {
                 items.insert(0, (ChatPhrase::CopyChatReplay, RowPress::CopyShare));
-                if lobby
-                    .as_deref()
-                    .and_then(|l| super::share::playable(l, &line.key.conv, game))
-                    .is_some()
-                {
+                if lobby.as_deref().is_some_and(|l| {
+                    link.as_ref().map_or_else(
+                        || super::share::playable(l, &line.key.conv, game).is_some(),
+                        |link| crate::lobby::replays::links::can_watch(l, link),
+                    )
+                }) {
                     items.insert(0, (ChatPhrase::WatchButton, RowPress::Watch));
                 }
             }
@@ -746,6 +773,7 @@ fn sync(
 pub(super) fn reaction_ink(mark: Reaction) -> (char, Color) {
     match mark {
         Reaction::Heart => (glyph::HEART, Color::srgb(1., 0.46, 0.56)),
+        Reaction::Face { sign, .. } => (sign, palette::CANDLE),
         Reaction::Yes => (glyph::CHECK, super::rows::TEAM_INK),
         Reaction::GoodGame => (glyph::TROPHY, palette::CANDLE),
         Reaction::Star => (glyph::DIAMOND, super::rows::GLOBAL_INK),
@@ -773,7 +801,7 @@ fn reactions(commands: &mut Commands, fonts: &UiFonts) -> Entity {
         let (icon, ink) = reaction_ink(mark);
         let bg = ink.with_alpha(0.10);
         let (text, font) = if mark == Reaction::GoodGame {
-            (mark.text().to_owned(), tf_bold(fonts, z(13.)))
+            (mark.text(), tf_bold(fonts, z(13.)))
         } else {
             (icon.to_string(), icon_tf(fonts, z(14.)))
         };
@@ -784,7 +812,7 @@ fn reactions(commands: &mut Commands, fonts: &UiFonts) -> Entity {
                 Node {
                     flex_grow: 1.,
                     flex_basis: Val::Px(0.),
-                    height: fpx(34.),
+                    height: fpx(44.),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border_radius: BorderRadius::all(zpx(8.)),
@@ -797,6 +825,26 @@ fn reactions(commands: &mut Commands, fonts: &UiFonts) -> Entity {
             .id();
         commands.entity(row).add_child(button);
     }
+    let more = commands
+        .spawn((
+            UiButton,
+            RowPress::Faces,
+            Node {
+                height: fpx(44.),
+                width: fpx(44.),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            children![(
+                Text::new("🙂"),
+                tf_bold(fonts, z(18.)),
+                TextColor(palette::CANDLE),
+                Pickable::IGNORE
+            )],
+        ))
+        .id();
+    commands.entity(row).add_child(more);
     row
 }
 
@@ -812,7 +860,7 @@ fn spawn_row_menu_item(
         RowPress::Quote => (glyph::QUOTE, false),
         RowPress::Invite(_) => (glyph::FRIENDS, false),
         RowPress::Visit(visit) => (visit.icon(), false),
-        RowPress::Options(_) | RowPress::React(_) => (glyph::MORE, false),
+        RowPress::Options(_) | RowPress::React(_) | RowPress::Faces => (glyph::MORE, false),
         RowPress::Copy | RowPress::CopyShare => (glyph::LOG, false),
         RowPress::Watch | RowPress::Accept => (glyph::PLAY, false),
         RowPress::GoThere(_) => (glyph::GLOBE, false),

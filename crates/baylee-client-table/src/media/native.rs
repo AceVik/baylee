@@ -70,7 +70,8 @@ pub(crate) fn installed() -> &'static Catalog {
     }
     LOCAL.get_or_init(|| {
         if let Some(dir) = home()
-            && let Some(data) = read(&dir.join(CURRENT))
+            && let Some(data) =
+                read(&dir.join(CURRENT)).or_else(|| read(&dir.join(baylee_media::PLANE_CATALOG)))
             && baylee_media::install_cached(&data, read(&dir.join(PRIOR)).as_deref()).is_err()
         {
             bevy::log::warn!("Rejected the cached media catalog");
@@ -79,14 +80,17 @@ pub(crate) fn installed() -> &'static Catalog {
     })
 }
 
-fn latest() -> Option<Vec<u8>> {
-    let mut request = ehttp::Request::get(format!("{ORIGIN}/{CURRENT}"));
+fn latest(name: &str) -> Option<Vec<u8>> {
+    let mut request = ehttp::Request::get(format!("{ORIGIN}/{name}"));
     request.timeout = Some(Duration::from_secs(3));
     let (tx, rx) = mpsc::sync_channel(1);
     crate::transport::fetch_limited(request, MAX_SIGNED_BYTES, move |result| {
         let _ = tx.send(result);
     });
     let response = rx.recv_timeout(Duration::from_secs(4)).ok()?.ok()?;
+    if name == CURRENT && response.status == 404 && catalog().stickers.is_empty() {
+        return latest(baylee_media::PLANE_CATALOG);
+    }
     (response.status == 200).then_some(response.bytes)
 }
 
@@ -110,7 +114,7 @@ fn refresh() {
         return;
     }
     CHECKED.get_or_init(|| {
-        let Some(bytes) = latest() else {
+        let Some(bytes) = latest(CURRENT) else {
             bevy::log::debug!("Media catalog unavailable, using verified local content");
             return;
         };
@@ -186,6 +190,40 @@ fn plane_origin() -> Option<String> {
         Deployment::Live => PLANE_ORIGIN.to_owned(),
         here @ Deployment::Staging => here.play().to_owned(),
     })
+}
+
+#[allow(clippy::unused_async)] // Decoding runs on a worker. The page awaits the browser.
+pub(super) async fn decode_sticker(
+    bytes: Vec<u8>,
+    n: u8,
+    still: bool,
+    stop: &std::sync::atomic::AtomicBool,
+) -> Option<Vec<bevy::prelude::Image>> {
+    use baylee_avif::{Frame, Player, sticker::BOUNDS};
+    let mut frames = Vec::new();
+    let mut player = if still {
+        None
+    } else {
+        Some(Player::open(bytes.clone().into(), &BOUNDS, 1).ok()?)
+    };
+    let mut frame = Frame::default();
+    for _ in 0..n {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
+        if let Some(player) = &mut player {
+            player.advance(&mut frame).ok()?;
+        } else {
+            frame = Player::sticker(&bytes).ok()?;
+        }
+        if frame.alpha.is_none() || frame.width != 512 || frame.height != 512 {
+            return None;
+        }
+        let mut pixels = Vec::new();
+        frame.to_rgba(&mut pixels);
+        frames.push(super::tile(pixels)?);
+    }
+    Some(frames)
 }
 
 /// Only a digest from a verified plane can choose a public file.

@@ -16,6 +16,40 @@ fn sample() -> Catalog {
         }),
         artwork: vec![[9; 32], [10; 32]],
         planes: Vec::new(),
+        stickers: Vec::new(),
+    }
+}
+
+#[test]
+fn stickers_require_a_separate_signature_and_bounded_inventory() {
+    let item = |id: u32, n: u8, len: u32| {
+        format!(
+            "{id}\tSpring\tBloom\tflower blossom\t{n}\t{len}\t{}",
+            hex(&[222; 32])
+        )
+    };
+    let mut catalog = baseline().clone();
+    catalog.stickers = Sticker::parse(&item(1, 72, 4_000_000)).unwrap();
+    let mut bytes = sign(&catalog, &key()).unwrap();
+    let public = key().verifying_key().to_bytes();
+    assert_eq!(verify(&bytes, &public).unwrap(), catalog);
+    assert!(catalog.legacy().stickers.is_empty());
+    assert!(catalog.without_stickers().stickers.is_empty());
+    bytes[DOMAIN.len()] = 2;
+    assert!(verify(&bytes, &public).is_err());
+    for bad in [
+        item(0, 1, 1),
+        item(u32::MAX, 1, 1),
+        item(1, 0, 1),
+        item(1, 73, 1),
+        item(1, 1, 0),
+        item(1, 1, 4_000_001),
+        item(1, 1, 1).replace("Bloom", &"a".repeat(49)),
+        item(1, 1, 1).replace("Spring", &"a".repeat(33)),
+        item(1, 1, 1).replace("flower blossom", &"a".repeat(193)),
+        format!("{}\n{}", item(1, 1, 1), item(1, 1, 1)),
+    ] {
+        assert!(Sticker::parse(&bad).is_err());
     }
 }
 
@@ -244,8 +278,29 @@ fn the_signed_plane_table_is_bounded_and_authenticated() {
     catalog.artwork = (1..=8192_u32).map(|i| digest(&i.to_be_bytes())).collect();
     catalog.artwork.sort_unstable();
     let full = sign(&catalog, &key()).unwrap();
-    assert_eq!(full.len(), MAX_SIGNED_BYTES);
+    assert_eq!(full.len(), V1_MAX + planes::MAX_BYTES);
+    assert_eq!(full.len(), 303_097);
     assert_eq!(check(&full).unwrap(), catalog);
+    catalog.stickers = (1..=256)
+        .map(|id| Sticker {
+            id,
+            pack: "p".repeat(32),
+            word: "w".repeat(48),
+            tags: "t".repeat(192),
+            frames: 72,
+            file: Scene {
+                length: 4_000_000,
+                digest: digest(format!("sticker {id}").as_bytes()),
+            },
+        })
+        .collect();
+    let full = sign(&catalog, &key()).unwrap();
+    assert_eq!(full.len(), MAX_SIGNED_BYTES);
+    assert_eq!(full.len(), 383_995);
+    assert_eq!(check(&full).unwrap(), catalog);
+    catalog.stickers.push(catalog.stickers[0].clone());
+    assert_eq!(sign(&catalog, &key()), Err(Error::Sticker));
+    catalog.stickers.clear();
     catalog.planes.push(world(129));
     assert_eq!(sign(&catalog, &key()), Err(Error::Plane));
 }

@@ -24,7 +24,7 @@ fn find_source(
         .gateway_name()
         .unwrap_or_else(|| state.gateway.clone());
     match source {
-        ReplayRef::Visitor { .. } => state
+        ReplayRef::Visitor { .. } | ReplayRef::Chat { .. } => state
             .replays
             .public_tape
             .clone()
@@ -125,6 +125,7 @@ pub(in crate::lobby) fn open_replay(
     }
     let lang = state.lobby.lang();
     let entry = state.replays.watching.clone();
+    let reference = state.replays.reference_start.take();
     match find_source(&state, &handover.source, kept) {
         Ok((source, offers, place)) => {
             let origin = crate::replay::Origin {
@@ -142,13 +143,20 @@ pub(in crate::lobby) fn open_replay(
                     .map(|&seat| baylee_core::ids::PlayerId::new(seat))
                     .collect(),
             };
-            let host = crate::replay::ReplayHost::new(
+            let mut host = crate::replay::ReplayHost::new(
                 source,
                 handover.perspective,
                 handover.verify,
                 offers,
                 origin,
             );
+            match (&handover.source, reference) {
+                (ReplayRef::Chat { turn: Some(turn) }, _) => host.from_turn(*turn),
+                (ReplayRef::Hosted { game }, Some((id, turn))) if game == &id => {
+                    host.from_turn(turn);
+                }
+                _ => {}
+            }
             state.connected = true;
             commands.insert_resource(host.into_installed());
             opens.write(DuelCommand::Open);
@@ -184,9 +192,13 @@ fn a_visitors_tape_offers_no_seat_or_shared_hands() {
         handle: "Juniper#1234".into(),
         leaf: 7,
     };
+    let chat = ReplayRef::Chat { turn: Some(7) };
     assert!(find_source(&state, &source, Some(vec![1])).is_err());
+    assert!(find_source(&state, &chat, Some(vec![1])).is_err());
     state.replays.public_tape = Some(Arc::new(vec![2]));
-    let (found, offers, _) = find_source(&state, &source, Some(vec![1])).unwrap();
-    assert!(matches!(found, crate::replay::ReplaySource::Tape { gzip } if *gzip == [2]));
-    assert!(offers.public && !offers.seat && !offers.all_hands);
+    for reference in [source, chat] {
+        let (found, offers, _) = find_source(&state, &reference, Some(vec![1])).unwrap();
+        assert!(matches!(found, crate::replay::ReplaySource::Tape { gzip } if *gzip == [2]));
+        assert!(offers.public && !offers.seat && !offers.all_hands);
+    }
 }

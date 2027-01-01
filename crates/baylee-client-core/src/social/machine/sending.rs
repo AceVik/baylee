@@ -92,6 +92,10 @@ impl Social {
         rng: &mut dyn Entropy,
         out: &mut Vec<Effect>,
     ) {
+        if *conv == Conv::Global && body.holds_replay_link() {
+            self.answer(ChatPhrase::SendNotAllowed, Vec::new(), now_ms);
+            return;
+        }
         let Some(_) = self.members(conv) else {
             self.answer(ChatPhrase::SendNotAllowed, Vec::new(), now_ms);
             return;

@@ -5,7 +5,6 @@ use super::*;
 
 mod draft;
 mod mounted;
-mod sharing;
 pub(super) use mounted::Mounted;
 
 /// What the chip says for a target.
@@ -69,7 +68,7 @@ fn mount(
     // On a phone the line is a text field's height, and what stands in it
     // lies inside its border.
     let phone = super::super::zoom::a_sheet();
-    let control = super::super::zoom::by_layout(40., [40., 34., 29.]);
+    let control = super::super::zoom::by_layout(44., [40., 34., 29.]);
     // Keep a single line easy to tap inside the phone's 40-unit frame.
     let field_padding = super::super::zoom::by_layout(8., [4., 3., 2.]);
     let chip = commands
@@ -216,8 +215,8 @@ fn mount(
         .spawn((
             UiButton,
             Node {
-                width: zpx(control),
-                height: zpx(control),
+                width: fpx(control),
+                height: fpx(control),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
@@ -244,15 +243,16 @@ fn mount(
         ))
         .add_child(field)
         .id();
-    if !machine.me().guest {
+    {
         let add = commands
             .spawn((
                 UiButton,
                 ChatPress::Share,
+                super::stops::one("attach"),
                 Node {
                     // The sign stands as far from the words as from the rim.
-                    width: zpx(if phone { control } else { control * 0.75 }),
-                    height: zpx(control),
+                    width: fpx(if phone { control } else { control * 0.75 }),
+                    height: fpx(control),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border_radius: BorderRadius::all(zpx(7.)),
@@ -261,7 +261,7 @@ fn mount(
                 },
                 BackgroundColor(Color::NONE),
                 Feel::tinting_to(Color::NONE, inks.accent.with_alpha(0.13)),
-                super::super::hint_bundle(ChatPhrase::ShareInChat.text(lang)),
+                super::super::hint_bundle(ChatPhrase::LinkAdd.text(lang)),
                 children![(
                     Text::new(glyph::PLUS.to_string()),
                     icon_tf(fonts, z(12.)),
@@ -272,84 +272,38 @@ fn mount(
             .id();
         commands.entity(frame).add_child(add);
     }
+    let faces = commands
+        .spawn((
+            UiButton,
+            ChatPress::LinkKind(baylee_client_core::social::compose::Kind::Face),
+            super::stops::one("faces"),
+            Node {
+                width: fpx(control),
+                height: fpx(control),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.,
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            Feel::tinting_to(Color::NONE, inks.accent.with_alpha(0.13)),
+            super::super::hint_bundle(ChatPhrase::LinkFaces.text(lang)),
+            children![(
+                Text::new("🙂"),
+                tf(fonts, z(18.)),
+                TextColor(inks.soft),
+                Pickable::IGNORE
+            )],
+        ))
+        .id();
     commands
         .entity(frame)
-        .add_children(&[chip, sep, viewport, send]);
+        .add_children(&[chip, sep, viewport, faces, send]);
     commands.entity(row).add_child(frame);
     (
         row,
         Some(mounted::Editor::new(frame, field, send, icon, chip, sep)),
     )
-}
-
-fn suggestions(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    suggest: &[&str],
-    highlight: usize,
-    inks: Inks,
-) -> Entity {
-    let pop = commands
-        .spawn((
-            ChatSurface,
-            crate::hud::Scrolls,
-            ScrollPosition::default(),
-            Pickable::default(),
-            Node {
-                position_type: PositionType::Absolute,
-                bottom: Val::Percent(100.0),
-                max_height: Val::Vh(44.),
-                overflow: Overflow::scroll_y(),
-                left: zpx(10.0),
-                width: zpx(320.0),
-                max_width: Val::Percent(93.0),
-                flex_direction: FlexDirection::Column,
-                // A menu of the kit's: its radius, ground and rim.
-                padding: UiRect::all(zpx(6.0)),
-                border: UiRect::all(zpx(1.0)),
-                border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BackgroundColor(inks.ground.with_alpha(1.0)),
-            crate::shellkit::glass::ground_of(
-                inks.hour.look(),
-                crate::shellkit::glass::Density::Solid,
-            ),
-            crate::shellkit::glass::rim_of(inks.hour.look()),
-            crate::shellkit::surfaces::elevation_popover(),
-            stacked(30),
-        ))
-        .id();
-    for (i, label) in suggest.iter().take(6).enumerate() {
-        let lit = i == highlight;
-        let row = commands
-            .spawn((
-                UiButton,
-                ChatPress::Suggestion((*label).to_owned()),
-                Node {
-                    height: zpx(40.),
-                    flex_shrink: 0.,
-                    overflow: Overflow::clip(),
-                    align_items: AlignItems::Center,
-                    padding: UiRect::axes(zpx(8.0), zpx(3.0)),
-                    border_radius: BorderRadius::all(Val::Px(
-                        crate::shellkit::tokens::RADIUS_CONTROL,
-                    )),
-                    ..default()
-                },
-                BackgroundColor(if lit { inks.lit } else { Color::NONE }),
-                children![(
-                    Text::new(*label),
-                    TextLayout::no_wrap(),
-                    tf(fonts, z(12.0)),
-                    TextColor(if lit { inks.ink } else { inks.soft }),
-                    Pickable::IGNORE,
-                )],
-            ))
-            .id();
-        commands.entity(pop).add_child(row);
-    }
-    pop
 }
 
 /// The box's placeholder (§8).
@@ -461,8 +415,13 @@ pub(super) fn composer_cursor_drag(
     if buttons.just_pressed(MouseButton::Left) && rel.cursor_over() {
         ui.typing = true;
         ui.field = Field::Composer;
-        *anchor = Some(byte);
-        machine.composer_mut().place(byte, None);
+        if machine.composer_mut().exchange(byte) {
+            ui.links = default();
+            *anchor = None;
+        } else {
+            *anchor = Some(byte);
+            machine.composer_mut().place(byte, None);
+        }
     } else if let Some(start) = *anchor
         && (machine.composer().buffer().cursor() != byte
             || machine.composer().buffer().selection().is_some() != (start != byte))

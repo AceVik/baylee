@@ -76,9 +76,22 @@ pub(super) fn presses(
     for press in clicked {
         if !matches!(
             press,
-            ChatPress::Share | ChatPress::ShareNext(_) | ChatPress::ShareConfirm
+            ChatPress::Share
+                | ChatPress::Field
+                | ChatPress::Exchange(_)
+                | ChatPress::LinkKind(_)
+                | ChatPress::LinkSearch
+                | ChatPress::Suggestion(_)
         ) {
             ui.share = None;
+            ui.links = default();
+            if let Some(m) = host
+                .machine
+                .as_mut()
+                .filter(|m| m.composer().suggestions().is_some())
+            {
+                m.composer_mut().dismiss();
+            }
         }
         if press != ChatPress::Start {
             ui.chip_menu = false;
@@ -114,25 +127,17 @@ pub(super) fn presses(
                 });
             }
             ChatPress::Share => {
-                if ui.share.take().is_none()
-                    && let (Some(machine), Some(lobby)) = (host.machine(), lobby.as_deref())
-                {
-                    ui.share = super::super::share::Selection::open(machine, lobby);
-                    if ui.share.is_none() {
-                        ui.hint = Some((ChatPhrase::SendNotAllowed, 4.));
-                    }
-                    ui.typing = false;
-                }
+                super::super::attach::toggle(&mut host, ui, lobby.as_deref());
             }
-            ChatPress::ShareNext(forward) => {
-                if let Some(selected) = ui.share.as_mut() {
-                    selected.step(forward);
-                }
+            ChatPress::LinkKind(kind) => {
+                super::super::attach::open(&mut host, ui, lobby.as_deref(), kind);
             }
-            ChatPress::ShareConfirm => {
-                if let (Some(selected), Some(lobby)) = (ui.share.take(), lobby.as_deref()) {
-                    selected.confirm(&mut host, lobby, ui);
+            ChatPress::LinkSearch => {
+                if let Some(machine) = host.machine.as_mut() {
+                    machine.composer_mut().focus_search();
                 }
+                ui.typing = true;
+                ui.field = Field::Composer;
             }
             ChatPress::Tab(view) => {
                 // A tab of the folded head opens the window on it.
@@ -229,18 +234,23 @@ pub(super) fn presses(
                     }
                 }
             }
-            ChatPress::Suggestion(label) => {
-                if let Some(machine) = host.machine.as_mut() {
-                    let composer = machine.composer_mut();
-                    if let Some(list) = composer.suggestions()
-                        && let Some(index) = list.items.iter().position(|item| {
-                            composer.suggestion_label(item) == Some(label.as_str())
-                        })
-                    {
-                        composer.choose(index);
-                    }
+            ChatPress::Suggestion(pick) => {
+                super::super::attach::pick(&mut host, ui, lobby.as_deref(), &pick);
+            }
+            ChatPress::ReadDeck(key) => {
+                if let Some(lobby) = lobby.as_deref() {
+                    super::super::attach::decks::received(&mut host, ui, lobby, &key);
                 }
-                ui.typing = true;
+            }
+            ChatPress::Exchange(at) => {
+                if let Some(m) = host.machine.as_mut()
+                    && m.composer().suggestions().is_none()
+                    && m.composer_mut().exchange(at)
+                {
+                    ui.links = default();
+                    ui.typing = true;
+                    ui.field = Field::Composer;
+                }
             }
             ChatPress::Older(press) => older::press(&mut host, ui, press),
             ChatPress::Filter(kind) => {

@@ -124,13 +124,16 @@ pub(super) fn validate(dir: &Path, catalog: &Catalog, signed: bool) -> Result<()
         let name = entry.file_name();
         if !entry.file_type()?.is_file()
             || !(names.iter().any(|expected| name == expected.as_str())
-                || signed && (name == MANIFEST || name == PLANE_CATALOG))
+                || signed
+                    && (name == MANIFEST
+                        || name == PLANE_CATALOG
+                        || name == baylee_media::STICKER_CATALOG))
         {
             return Err(Error::Files);
         }
         count += 1;
     }
-    if count != names.len() + 2 * usize::from(signed) {
+    if count != names.len() + 3 * usize::from(signed) {
         return Err(Error::Files);
     }
     for (name, scene) in names.into_iter().zip(catalog.scenes) {

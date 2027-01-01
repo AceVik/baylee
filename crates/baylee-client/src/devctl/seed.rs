@@ -59,6 +59,10 @@ struct Seed {
     lines: usize,
     /// A short, linked conversation in an offline, memory-only social session.
     chat_preview: bool,
+    /// Open a composer panel in the memory-only preview.
+    chat_links: Option<String>,
+    #[serde(rename = "state")]
+    link_state: Option<String>,
     /// A multilingual conversation and its participants, for the offline chat plates.
     chat_album: bool,
     /// What the gateway's administration says, as if a list had just brought
@@ -460,9 +464,10 @@ pub(super) fn answer(
     mut duel: Option<&mut Duel>,
     pictures: Option<&mut Pictures>,
 ) -> String {
-    let Ok(seed) = serde_json::from_str::<Seed>(body) else {
+    let Ok(mut seed) = serde_json::from_str::<Seed>(body) else {
         return "{\"error\":\"not a seed\"}".to_string();
     };
+    seed.chat_preview |= seed.chat_links.is_some();
     let offline = lobby.as_deref().is_some_and(|state| state.lobby.offline());
     if let Some(kind) = seed.deck_board.as_deref() {
         return deck_board::answer(lobby, kind);
@@ -930,6 +935,11 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
     frames.extend(said(&seed.said, me));
     if seed.chat_preview {
         frames.extend(chat::lines());
+        if let (Some(kind), Some(state)) = (&seed.chat_links, &seed.link_state)
+            && let Some(message) = chat::attachment(kind, state)
+        {
+            frames.push(message);
+        }
     }
     let taken = frames.len();
     for frame in frames {

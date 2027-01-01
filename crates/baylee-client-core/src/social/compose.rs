@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, VecDeque};
 use baylee_core::ids::CardIndex;
 use baylee_view::SeenIn;
 
-use crate::bugreport::refs::{self, Candidates, CardRef, RefPrint, Sigil, Span, Trigger};
+use crate::bugreport::refs::{self, Candidates, CardRef, RefPrint, Sigil, Span};
 use crate::textbuf::{Dir, Step, TextBuffer};
 
 use super::ChatTab;
@@ -19,6 +19,12 @@ use super::commands::Target;
 use super::convs::{Body, BodyLink, BodyMention, BodyPrint, COMPOSE_LIMIT, ConvId};
 use super::text::MAX_LINE_BREAKS;
 use super::words::ChatPhrase;
+
+mod cards;
+pub mod faces;
+mod picker;
+pub use cards::{Nearby, RECENT};
+pub use picker::{Kind, Source, Suggest, SuggestItem};
 
 /// How many sent lines `↑` walks back through (this session only).
 pub const SENT_KEPT: usize = 32;
@@ -104,26 +110,6 @@ pub struct ComposeContext {
     pub names: Vec<String>,
 }
 
-/// One suggestion in the popover.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SuggestItem {
-    /// A card, by its index in the composer's candidates.
-    Card(usize),
-    /// A player, by its index in the composer's candidates.
-    Player(usize),
-}
-
-/// The popover above the caret.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Suggest {
-    /// What is being typed.
-    pub trigger: Trigger,
-    /// The suggestions, best first.
-    pub items: Vec<SuggestItem>,
-    /// The highlighted one.
-    pub highlight: usize,
-}
-
 /// A card a right-press offers to link (§11.9): every place that shows a
 /// card sends one, and only an open composer reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,8 +141,12 @@ enum Draft {
 /// The chat box.
 #[derive(Clone, Debug, Default)]
 pub struct Composer {
+    faces: faces::Faces,
     buffer: TextBuffer,
     candidates: Candidates,
+    catalog: std::sync::Arc<cards::Catalog>,
+    nearby: Nearby,
+    editions: BTreeMap<u32, Vec<cards::Edition>>,
     picked: Vec<CardRef>,
     sent: VecDeque<String>,
     /// Where `↑` stands in `sent`, and the text that was typed before.
@@ -164,7 +154,7 @@ pub struct Composer {
     target: Target,
     quoted: Option<super::LineKey>,
     suggest: Option<Suggest>,
-    draft: BTreeMap<Draft, String>,
+    draft: BTreeMap<Draft, (String, Vec<CardRef>)>,
     own_card_hinted: bool,
     /// Tab's last completion: the prefix typed and the index into the names.
     completing: Option<(String, usize)>,
@@ -191,6 +181,7 @@ impl Composer {
 
     /// Places the caret and optional selection anchor (in byte offsets).
     pub fn place(&mut self, cursor: usize, anchor: Option<usize>) {
+        self.dismiss();
         self.buffer.place(cursor, anchor);
         self.recall = None;
         self.completing = None;
@@ -207,6 +198,7 @@ impl Composer {
     pub fn set_target(&mut self, target: Target) {
         if self.target != target {
             self.quoted = None;
+            self.suggest = None;
         }
         self.target = target;
     }
@@ -223,8 +215,8 @@ impl Composer {
 
     /// What `#` and `@` may name here.
     pub fn set_candidates(&mut self, candidates: Candidates) {
-        self.candidates = candidates;
-        self.refresh();
+        self.candidates.players = candidates.players;
+        self.set_cards(candidates.cards);
     }
 
     /// The candidates `#` and `@` offer.
@@ -245,6 +237,7 @@ impl Composer {
         match item {
             SuggestItem::Card(i) => self.candidates.cards.get(*i).map(|c| c.name.as_str()),
             SuggestItem::Player(i) => self.candidates.players.get(*i).map(|p| p.name.as_str()),
+            SuggestItem::Choice(i) => self.suggest.as_ref()?.choices.get(*i).map(String::as_str),
         }
     }
 
@@ -270,6 +263,7 @@ impl Composer {
     /// `/r Bob#0012 ` (its `R`). An empty prefix keeps the draft.
     pub fn open_with(&mut self, prefix: &str) {
         if !prefix.is_empty() {
+            self.suggest = None;
             self.buffer = TextBuffer::new(prefix);
             self.picked.clear();
         }
@@ -283,12 +277,13 @@ impl Composer {
     }
 
     fn stash(&mut self, key: Draft) {
+        let links = std::mem::take(&mut self.picked);
         self.quoted = None;
         let text = self.buffer.text().to_string();
         if text.is_empty() {
             self.draft.remove(&key);
         } else {
-            self.draft.insert(key, text);
+            self.draft.insert(key, (text, links));
         }
         self.buffer.clear();
         self.suggest = None;
@@ -321,7 +316,8 @@ impl Composer {
     }
 
     fn restore(&mut self, key: &Draft) {
-        if let Some(text) = self.draft.remove(key) {
+        if let Some((text, links)) = self.draft.remove(key) {
+            self.picked = links;
             self.buffer = TextBuffer::new(&text);
             self.refresh();
         }
@@ -330,6 +326,9 @@ impl Composer {
     /// Text typed (after each change, as the field reports it: a browser or
     /// an IME types for the client).
     pub fn typed(&mut self, text: &str) {
+        if self.search_text(text) {
+            return;
+        }
         let room = COMPOSE_LIMIT.saturating_sub(self.chars());
         // Hidden characters (bidi controls, zero-width, BOM) are dropped as
         // a paste drops them: a receiver would clean them out and lose the
@@ -344,28 +343,49 @@ impl Composer {
         }
         self.buffer.insert(&clean);
         self.after_edit();
+        self.substitute(false);
     }
 
     /// The whole text as a system's own keyboard holds it, with its caret and
     /// selection in bytes. Cleaned and held to the limit as [`Self::typed`]
     /// is.
     pub fn written(&mut self, text: &str, cursor: usize, anchor: Option<usize>) {
+        if self.write_search(text, cursor, anchor) {
+            return;
+        }
         let clean: String = text
             .chars()
             .filter(|c| !c.is_control() && !super::text::is_hidden(*c))
             .take(COMPOSE_LIMIT)
             .collect();
+        let restore = self
+            .buffer
+            .cursor()
+            .checked_sub(1)
+            .is_some_and(|p| self.buffer.text().get(..p) == Some(clean.as_str()))
+            && self.buffer.text().ends_with(' ');
+        if restore && self.undo_face() {
+            return;
+        }
         self.buffer.set(&clean, cursor, anchor);
         self.after_edit();
+        self.substitute(false);
     }
 
     /// Answers a key.
     pub fn key(&mut self, key: ComposerKey, ctx: &ComposeContext) -> ComposerOutcome {
+        if matches!(key, ComposerKey::Backspace) && self.undo_face() {
+            return ComposerOutcome::Changed;
+        }
+        if let Some(outcome) = self.picker_key(&key) {
+            return outcome;
+        }
         if !matches!(key, ComposerKey::Tab | ComposerKey::ShiftTab) {
             self.completing = None;
         }
         match key {
             ComposerKey::Enter => {
+                self.substitute(true);
                 if self.take_suggestion() {
                     ComposerOutcome::Changed
                 } else if self.buffer.text().trim().is_empty() {
@@ -441,6 +461,7 @@ impl Composer {
     /// own hand, a card it is looking at) is linked, with
     /// [`ChatPhrase::OwnCardHint`] the first time.
     pub fn insert_card(&mut self, card: LinkedCard) -> Option<ChatPhrase> {
+        self.dismiss();
         let zone = match card.seen {
             Some(seen) => match refs::zone_of(seen) {
                 Some(zone) => Some(zone),
@@ -613,6 +634,7 @@ impl Composer {
     }
 
     fn after_edit(&mut self) {
+        self.faces.undo = None;
         self.recall = None;
         self.completing = None;
         // A picked card no bracket names any more is forgotten.
@@ -622,41 +644,9 @@ impl Composer {
         self.refresh();
     }
 
-    /// Re-reads the trigger at the caret and the suggestions for it.
-    fn refresh(&mut self) {
-        let Some(trigger) = refs::trigger(self.buffer.text(), self.buffer.cursor()) else {
-            self.suggest = None;
-            return;
-        };
-        let items: Vec<SuggestItem> = match trigger.sigil {
-            Sigil::Card => refs::best(&self.candidates.cards, &trigger.query)
-                .into_iter()
-                .map(SuggestItem::Card)
-                .collect(),
-            Sigil::Player => refs::best_players(&self.candidates.players, &trigger.query)
-                .into_iter()
-                .map(SuggestItem::Player)
-                .collect(),
-        };
-        if items.is_empty() {
-            self.suggest = None;
-            return;
-        }
-        let highlight = self
-            .suggest
-            .as_ref()
-            .filter(|s| s.trigger.at.start == trigger.at.start)
-            .map_or(0, |s| s.highlight.min(items.len() - 1));
-        self.suggest = Some(Suggest {
-            trigger,
-            items,
-            highlight,
-        });
-    }
-
     /// Takes the highlighted suggestion; `false` when none is up.
     fn take_suggestion(&mut self) -> bool {
-        let Some(suggest) = self.suggest.take() else {
+        let Some(suggest) = self.suggest.as_ref() else {
             return false;
         };
         let Some(item) = suggest.items.get(suggest.highlight) else {
@@ -668,7 +658,6 @@ impl Composer {
                     return false;
                 };
                 let name = card.name.clone();
-                self.picked.push(card);
                 (Sigil::Card, name)
             }
             SuggestItem::Player(i) => {
@@ -677,10 +666,18 @@ impl Composer {
                 };
                 (Sigil::Player, player.name.clone())
             }
+            SuggestItem::Choice(i) if suggest.kind == Kind::Face => return self.insert_face(*i),
+            SuggestItem::Choice(_) => return false,
         };
         let text = self.buffer.text().to_string();
-        let at = suggest.trigger.at;
-        let written = refs::taken(sigil, &name);
+        let at = suggest.at.clone();
+        if text.get(at.clone()).is_none() {
+            return false;
+        }
+        let mut written = refs::taken(sigil, &name);
+        if text[at.end..].starts_with(char::is_whitespace) {
+            written.pop();
+        }
         let mut next = String::with_capacity(text.len() + written.len());
         next.push_str(&text[..at.start]);
         next.push_str(&written);
@@ -689,21 +686,19 @@ impl Composer {
             return false;
         }
         let caret = at.start + written.len();
+        if let SuggestItem::Card(i) = item {
+            self.nearby.remember(self.candidates.cards[*i].card.get());
+            let card = self.candidates.cards[*i].clone();
+            self.picked.retain(|p| p.name != card.name);
+            self.picked.push(card);
+        }
+        self.suggest = None;
         self.buffer.set(&next, caret, None);
-        self.recall = None;
-        self.refresh();
+        self.after_edit();
         true
     }
 
     fn vertical(&mut self, dir: Dir) -> ComposerOutcome {
-        if let Some(suggest) = &mut self.suggest {
-            let n = suggest.items.len();
-            suggest.highlight = match dir {
-                Dir::Left => (suggest.highlight + n - 1) % n,
-                Dir::Right => (suggest.highlight + 1) % n,
-            };
-            return ComposerOutcome::Changed;
-        }
         let text = self.buffer.text();
         let caret = self.buffer.cursor();
         let line_start = text[..caret].rfind('\n').map_or(0, |i| i + 1);

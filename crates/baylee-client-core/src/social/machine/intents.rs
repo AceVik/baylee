@@ -416,15 +416,22 @@ impl Social {
             }
             Intent::NoticeSeen => self.prefs.notice_seen = true,
             Intent::Share(conv, body) => {
-                if guest_refused(self) {
+                if (conv == Conv::Global
+                    || matches!(body.attachment, Some(Attachment::Replay { .. })))
+                    && guest_refused(self)
+                {
                     return;
                 }
                 let approved = self.target_conv(self.composer.target()).as_ref() == Some(&conv)
                     && body.attachment.as_ref().is_some_and(|a| {
                         a.valid()
                             && match a {
-                                Attachment::Deck { .. } => true,
-                                Attachment::Replay { .. } => matches!(conv, Conv::Dm { .. }),
+                                Attachment::Deck { .. }
+                                | Attachment::Card { .. }
+                                | Attachment::Sticker { .. } => true,
+                                Attachment::Replay { link, .. } => {
+                                    link.is_none() || conv != Conv::Global
+                                }
                                 _ => false,
                             }
                     });
@@ -432,9 +439,7 @@ impl Social {
                     self.answer(ChatPhrase::SendNotAllowed, Vec::new(), now_ms);
                     return;
                 };
-                if !serde_json::to_vec(&body)
-                    .is_ok_and(|data| data.len() <= baylee_protocol::social::MAX_BODY_BYTES)
-                {
+                if !body.fits_chat() {
                     self.answer(ChatPhrase::SendTooLarge, Vec::new(), now_ms);
                     return;
                 }
@@ -452,11 +457,12 @@ impl Social {
             }
             Intent::React(key, mark) => {
                 let context = Attachment::Reaction { id: key.id, mark };
-                if context.original(self, &key.conv).is_some()
+                if context.valid()
+                    && context.original(self, &key.conv).is_some()
                     && !(self.me.guest && key.conv == Conv::Global)
                 {
                     let body = Body {
-                        text: mark.text().to_owned(),
+                        text: mark.text(),
                         attachment: Some(context),
                         ..Body::default()
                     };

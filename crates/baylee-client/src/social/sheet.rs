@@ -132,6 +132,7 @@ pub(crate) enum SheetPress {
     ShareTable,
     History,
     Timestamps,
+    Smileys,
     RemoveDevice(String),
     Forget,
     Unblock(String),
@@ -241,6 +242,10 @@ fn presses(
             }
             SheetPress::Timestamps => {
                 chat.timestamps = !chat.timestamps;
+                super::window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
+            }
+            SheetPress::Smileys => {
+                chat.smileys = !chat.smileys;
                 super::window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
             }
             SheetPress::RemoveDevice(id) => host.act(Intent::RemoveDevice { id }),
@@ -915,6 +920,14 @@ fn sync(
                 ChatPhrase::KindTimestamps.text(lang),
                 chat.timestamps,
                 SheetPress::Timestamps,
+            ));
+            kids.push(switch(
+                &mut commands,
+                &fonts,
+                lang,
+                ChatPhrase::FaceAuto.text(lang),
+                chat.smileys,
+                SheetPress::Smileys,
             ));
             kids.push(words(
                 &mut commands,

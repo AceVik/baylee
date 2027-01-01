@@ -69,6 +69,9 @@ recipient even if the contact disappears.
 
 ## Reading the chat window
 
+Use the [link panel](chat-links.md) to add a card, deck, replay, player
+or invitation to a conversation.
+
 - **One window, two frames.** At a table the log's panel is the chat window
   while a social session exists (`sync_log` leaves the panel to
   `social::window`); the log is one of its tabs and drawn incrementally as

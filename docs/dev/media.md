@@ -24,6 +24,7 @@ that first rollout, use the following decision table.
 | Login or gateway selection | Replace the public `world` movies and publish a new catalog. |
 | Lobby | Replace the public `tavern` movies and publish a new catalog. |
 | Plane in the same six formats | [Stage the public files](#public-planechase-worlds) before publishing the new inventory. Clients from 0.6.0, which read catalog v2, show it. |
+| Chat sticker | [Stage the AVIF](#chat-stickers) and publish its entry in catalog v3. |
 | First frame on a fresh offline installation | Update the embedded PNG and ship a client. |
 | Decoder, unsupported layout, catalog format or verification key | Plan the migration and ship client support before switching content. |
 | Scryfall images and avatars | Check format, size and decoding limits separately. Keep them out of the catalog. |
@@ -142,6 +143,35 @@ together. Change only the plane URLs in `media/native.rs` and
 `planeworld/pictures.rs` remove the `warm` pass and its caller. Pass the
 size from the graphics setting and decoder choice into `Movie::read`
 in `vista/loops/plane.rs` for the exact track check.
+
+### Chat stickers
+
+The [sticker inventory](../../media/stickers.tsv) contains public labels
+and reviewed full-file digests. The artwork stays outside the repository.
+For each new drawing, assign a permanent number from 1 through 16,777,215.
+Keep the rows in increasing order. The first number in a pack is its cover.
+
+1. Encode one transparent 512 × 512 AVIF, at most 4,000,000 bytes. Use
+   a still with two local items, colour and auxiliary alpha, one extent
+   each (`iloc` version 0, 32-bit offset and length, no base offset).
+   For animation, use two aligned tracks, colour and alpha, looping at
+   exactly 24 frames per second for 2 to 72 frames. Check the final
+   file with `baylee_avif::sticker::check` and both decoders.
+2. Put the final file at `/play/assets/planes/<sha256>.avif` on each
+   play site using the same immutable store as the planes. Check the
+   hosted bytes against the digest before publishing. Retain earlier files.
+3. Add a tab-separated row with the number, pack, fallback word, search
+   terms including translations, frame count (1 for a still), byte count
+   and lowercase SHA-256. Pack, word and terms take at most 32, 48 and
+   192 UTF-8 bytes respectively. Use no brackets or control characters.
+   The signed inventory holds at most 256 stickers. Raise the media
+   revision and follow [publication](#publish-and-verify).
+
+Clients read `catalog-v3.bin`. With an empty sticker table this file has
+the same signed contents as v2. Stage it in the first publication before
+releasing a client that fetches it. Older clients keep using v1 or v2.
+The client requests a picture only when it enters view, verifies the
+whole file and keeps it in the plane cache. See [chat links](../client/chat-links.md#stickers).
 
 ### Private sleeves and playmats
 
@@ -274,7 +304,7 @@ target/tools/media-publish check target/media-preview
 ## Publish and verify
 
 The [media workflow](../../.github/workflows/media.yml) runs on pushes to
-`main` changing the revision, approval list, plane table or source movies. An application
+`main` changing the revision, approval list, plane or sticker table or source movies. An application
 tag or key-only change does not trigger it. A manual run **publishes**.
 
 ```sh
@@ -286,10 +316,11 @@ The build checks the previous signed catalogs and every hosted plane file.
 Only `media-publish sign`
 receives the seed, in a job that first checks the program against the SHA-256
 the build names ([releasing](../releasing.md#signing)). A separate job
-publishes `catalog-v2.bin`, `catalog.bin` and the eight login and lobby
-movies to `media-v1`, retaining older URLs. The two inventories have the
-same revision, scenes and private approvals. Only v2 carries the plane
-entries. The first upgrade accepts a branch with v1 alone. Retry conflicts
+publishes `catalog-v3.bin`, `catalog-v2.bin`, `catalog.bin` and the eight login and lobby
+movies to `media-v1`, retaining older URLs. All three inventories have the
+same revision, scenes and private approvals. Both v2 and v3 carry the plane
+entries. Only v3 carries stickers. The first upgrade accepts a branch
+with v1 alone or with v1 and v2. Retry conflicts
 from current `main`.
 
 Before releasing the client, use tools built from the published commit.
@@ -300,6 +331,7 @@ target/tools/media-deploy
 target/tools/media-publish prepare target/media-live
 curl --fail --silent --show-error --max-filesize 300K --output target/media-live/catalog.bin https://raw.githubusercontent.com/AceVik/baylee/media-v1/catalog.bin
 curl --fail --silent --show-error --max-filesize 300K --output target/media-live/catalog-v2.bin https://raw.githubusercontent.com/AceVik/baylee/media-v1/catalog-v2.bin
+curl --fail --silent --show-error --max-filesize 375K --output target/media-live/catalog-v3.bin https://raw.githubusercontent.com/AceVik/baylee/media-v1/catalog-v3.bin
 target/tools/media-publish check target/media-live
 cargo tools planes online
 ```

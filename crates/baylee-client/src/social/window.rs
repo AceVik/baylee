@@ -153,8 +153,8 @@ pub(crate) enum ChatPress {
     SearchAll,
     DismissQuote,
     Share,
-    ShareNext(bool),
-    ShareConfirm,
+    LinkKind(baylee_client_core::social::compose::Kind),
+    LinkSearch,
     /// The lock opens the encryption sheet.
     Lock,
     /// The head's cross.
@@ -170,7 +170,9 @@ pub(crate) enum ChatPress {
     /// The send button.
     Send,
     /// A suggestion's row.
-    Suggestion(String),
+    Suggestion(super::attach::Pick),
+    Exchange(usize),
+    ReadDeck(baylee_client_core::social::LineKey),
     /// The tables sat at before.
     Older(OlderPress),
     /// A filter box.
@@ -332,6 +334,7 @@ impl Frame {
 
 /// Installs the window's systems.
 pub(crate) fn install(app: &mut App) {
+    super::attach::install(app);
     crate::ui_button::install(app);
     stops::install(app);
     app.add_systems(
@@ -466,6 +469,7 @@ fn swatch_of(duel: Option<&Duel>, tag: Option<&str>) -> Option<Color> {
 
 type NewLobbyLink = (
     Added<rows::ChatCardLink>,
+    Without<crate::lobby::HoverCard>,
     Without<crate::adventure_marks::AdventureCardLink>,
 );
 

@@ -78,6 +78,15 @@ pub struct BodyPrint {
     pub lang: String,
 }
 
+impl BodyPrint {
+    /// Only canonical ids and short catalogue language codes reach the cache.
+    pub fn valid(&self) -> bool {
+        baylee_protocol::social::valid_uuid(&self.scryfall_id)
+            && (2..=4).contains(&self.lang.len())
+            && self.lang.bytes().all(|b| b.is_ascii_lowercase())
+    }
+}
+
 /// A player a body mentions: `[@Name#tag]` at `at`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BodyMention {
@@ -88,6 +97,23 @@ pub struct BodyMention {
 }
 
 impl Body {
+    /// The message must stay inside the sealed channel, including on retry.
+    pub fn holds_replay_link(&self) -> bool {
+        matches!(
+            &self.attachment,
+            Some(super::Attachment::Replay { link: Some(_), .. })
+        )
+    }
+
+    /// Budget the exact bytes that will be sealed, including JSON escaping.
+    pub fn fits_chat(&self) -> bool {
+        self.attachment
+            .as_ref()
+            .is_none_or(super::Attachment::valid)
+            && serde_json::to_vec(self)
+                .is_ok_and(|b| b.len() <= baylee_protocol::social::MAX_BODY_BYTES)
+    }
+
     /// The body as it is shown and kept: without the password an invitation carries.
     #[must_use]
     pub fn kept(&self) -> Self {
@@ -148,6 +174,16 @@ impl Body {
         // Such a line keeps no evidence for a report, so it says nothing of its own.
         let attachment = self.attachment.filter(|attachment| match attachment {
             super::Attachment::Table(to) => to.valid() && to.words() == text,
+            super::Attachment::Card { .. } => attachment.valid(),
+            super::Attachment::Sticker { .. } => {
+                attachment.valid()
+                    && text
+                        .strip_prefix('[')
+                        .and_then(|s| s.strip_suffix(']'))
+                        .is_some_and(|s| {
+                            !s.trim().is_empty() && s.len() <= 48 && !s.contains(['[', ']', '\n'])
+                        })
+            }
             _ => true,
         });
         Some(Self {

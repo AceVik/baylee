@@ -41,7 +41,7 @@ mod table;
 mod tests;
 
 pub use crate::notices::About;
-pub use attachment::{Attachment, Reaction};
+pub use attachment::{Attachment, Reaction, ReplayLink};
 pub use baylee_seal::Entropy;
 /// Baylee Central's status types: what a person chose, what the client is
 /// doing, and how a friend is shown (`docs/client/contacts.md` §"The contact
@@ -97,6 +97,8 @@ pub struct ChatPrefs {
     pub history_days: u16,
     /// Timestamps on lines.
     pub timestamps: bool,
+    /// Replace a typed smiley at the end of a word.
+    pub smileys: bool,
     /// How loud each kind of notice is. Read from the older per-kind sound
     /// switches (`sounds`) where a blob has only those.
     pub notices: crate::notices::Levels,
@@ -115,6 +117,7 @@ impl Default for ChatPrefs {
         Self {
             history_days: 30,
             timestamps: true,
+            smileys: true,
             notices: crate::notices::Levels::default(),
             toast_text: true,
             notice_seen: false,

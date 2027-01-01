@@ -32,6 +32,7 @@ use bevy::prelude::*;
 use crate::lobby::LobbyState;
 use baylee_client_core::notices::About;
 
+pub(crate) mod attach;
 pub(crate) mod card;
 mod central;
 pub(crate) mod drawer;
@@ -410,6 +411,11 @@ pub struct ChatUi {
     pub search_all: bool,
     /// Explicit, account-bound preview before sending a deck or replay.
     share: Option<share::Selection>,
+    watch_link: Option<(crate::lobby::replays::links::Job, Option<u32>)>,
+    decks: Option<attach::decks::Book>,
+    inspect: Option<attach::Pick>,
+    stickers: Option<attach::stickers::Shelf>,
+    links: attach::Loading,
     /// Where it stands in the waiting room's page (`window::room`), in the
     /// interface's pixels; `None` anywhere else.
     pub(crate) room: Option<Rect>,
@@ -477,6 +483,11 @@ impl Default for ChatUi {
             history_find: None,
             search_all: false,
             share: None,
+            watch_link: None,
+            decks: None,
+            inspect: None,
+            stickers: None,
+            links: default(),
             room: None,
             older: None,
             older_armed: None,

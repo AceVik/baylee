@@ -1,7 +1,71 @@
 //! One background refresh shared by public scenery and private cosmetics.
 //! All local and network reads happen on media workers.
+pub use baylee_media::Sticker;
 pub use baylee_media::approved;
 use baylee_media::{Plane, Rendition};
+use std::sync::atomic::AtomicBool;
+
+/// Only the active, verified catalogue supplies filenames and labels.
+#[must_use]
+pub fn stickers() -> &'static [Sticker] {
+    &catalog().stickers
+}
+
+/// The id from a message is never an offset, filename or size.
+#[must_use]
+pub fn sticker(id: u32) -> Option<&'static Sticker> {
+    let rows = stickers();
+    rows.binary_search_by_key(&id, |s| s.id)
+        .ok()
+        .and_then(|i| rows.get(i))
+}
+
+/// Read on a media worker. The AVIF objects share the plane store and its
+/// cache budget. Each is verified in full before opening either decoder.
+pub async fn sticker_frames(
+    id: u32,
+    motion: bool,
+    stop: &AtomicBool,
+) -> Option<Vec<bevy::prelude::Image>> {
+    let row = sticker(id)?;
+    let n = usize::try_from(row.file.length).ok()?;
+    if !(1..=4_000_000).contains(&n) {
+        return None;
+    }
+    let bytes = back::plane_file(row.file, Rendition::Av1, n).await?;
+    if stop.load(std::sync::atomic::Ordering::Relaxed)
+        || sticker(id) != Some(row)
+        || !row.file.matches(&bytes)
+    {
+        return None;
+    }
+    baylee_avif::sticker::check(&bytes, row.frames).ok()?;
+    back::decode_sticker(
+        bytes,
+        if motion { row.frames } else { 1 },
+        row.frames == 1,
+        stop,
+    )
+    .await
+}
+
+/// Cache the display size. At most 4.5 MiB for a complete loop.
+fn tile(pixels: Vec<u8>) -> Option<bevy::prelude::Image> {
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    let input = image::RgbaImage::from_raw(512, 512, pixels)?;
+    let scaled = image::imageops::resize(&input, 128, 128, image::imageops::FilterType::Triangle);
+    Some(bevy::prelude::Image::new(
+        Extent3d {
+            width: 128,
+            height: 128,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        scaled.into_raw(),
+        TextureFormat::Rgba8UnormSrgb,
+        bevy::asset::RenderAssetUsages::RENDER_WORLD,
+    ))
+}
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) use baylee_media::baseline;
@@ -24,9 +88,9 @@ pub(crate) use page::{digest, fetch, is_published, keep_film, kept_film, scene_u
 /// Where newer artwork is published.
 const ORIGIN: &str = "https://raw.githubusercontent.com/AceVik/baylee/media-v1";
 /// The signed catalog, there and among the files kept here.
-const CURRENT: &str = baylee_media::PLANE_CATALOG;
+const CURRENT: &str = baylee_media::STICKER_CATALOG;
 /// The one it replaced here.
-const PRIOR: &str = "prior-v2.bin";
+const PRIOR: &str = "prior-v3.bin";
 
 pub(crate) use back::plane_still;
 

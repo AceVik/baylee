@@ -21,6 +21,7 @@ use baylee_client_core::replay::{Perspective, Verify};
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 
+pub(crate) mod links;
 mod local;
 mod open;
 mod share;
@@ -31,7 +32,8 @@ pub(super) use share::{ShareAnswer, hear_share, share_answered, share_from_the_e
 use share::{ShareAsked, archive, refusal, send_share, shares};
 #[cfg(test)]
 use words::house_name;
-pub(super) use words::{local_offset, local_time, seat_deck, seat_name};
+pub(crate) use words::seat_name;
+pub(super) use words::{local_offset, local_time, seat_deck};
 
 /// Whether this build keeps records and plays a replay: a computer, a page and
 /// an Android phone. No iPhone has been watched doing it.
@@ -68,6 +70,8 @@ pub(crate) enum Online {
 pub(crate) struct ReplaysUi {
     /// Already projected by the gateway. Never a source of seat views.
     pub(super) public_tape: Option<Arc<Vec<u8>>>,
+    /// Once only, for a reference that opens the reader's own hosted game.
+    reference_start: Option<(String, u32)>,
     /// Every entry.
     pub(crate) library: Library,
     /// Which source and result are shown (the query is the search field's).
@@ -120,6 +124,7 @@ impl ReplaysUi {
 
     /// The list is read again on the next visit.
     pub(crate) fn forget_visit(&mut self) {
+        self.reference_start = None;
         self.visits = self.visits.wrapping_add(1);
         self.local_read = false;
         self.online = Online::Unasked;
@@ -289,6 +294,7 @@ pub(super) fn refresh_for_ranked(state: &mut LobbyState, mailbox: &Mailbox) {
 /// Opens entry `i` (the list's own index) from `perspective`, or the
 /// viewer's seat.
 pub(crate) fn watch(state: &mut LobbyState, i: usize, perspective: Option<Perspective>) {
+    state.replays.reference_start = None;
     let Some(entry) = state.replays.library.entries().get(i).cloned() else {
         return;
     };
@@ -311,6 +317,18 @@ pub(crate) fn watch(state: &mut LobbyState, i: usize, perspective: Option<Perspe
         from_end_screen: false,
         ai_seats,
     });
+}
+
+/// Open only a game the current library identifies. The moment is local
+/// navigation and gives no additional access to a record.
+pub(crate) fn reference(state: &mut LobbyState, i: usize, turn: Option<u32>) {
+    watch(state, i, None);
+    if let Some(turn) = turn
+        && let Screen::Replay(handover) = state.lobby.screen()
+        && let ReplayRef::Hosted { game } = &handover.source
+    {
+        state.replays.reference_start = Some((game.clone(), turn));
+    }
 }
 
 /// The gateway did not take a change: the list, which shows this client's own
@@ -368,7 +386,7 @@ pub(super) fn archived_page(state: &mut LobbyState, page: &ReplayPage) {
 }
 
 /// Asks the gateway for a page of the account's games.
-pub(super) fn ask_online(state: &mut LobbyState, mailbox: &Mailbox, offset: u64) {
+pub(crate) fn ask_online(state: &mut LobbyState, mailbox: &Mailbox, offset: u64) {
     if !state.can_use_server_replays() {
         return;
     }

@@ -85,8 +85,14 @@ pub(super) fn mark_read(
     let changed = previous.is_some() && *previous != account;
     *previous = account;
     if changed || account.is_none() {
+        if ui.links.active() {
+            ui.links = default();
+        }
         if ui.share.is_some() {
             ui.share = None;
+        }
+        if ui.decks.is_some() {
+            ui.decks = None;
         }
         if ui.row_menu.is_some() {
             ui.row_menu = None;
@@ -104,9 +110,14 @@ pub(super) fn mark_read(
     };
     if ui.share.as_ref().is_some_and(|s| {
         !visible
+            || !ui.typing
+            || ui.field != Field::Composer
+            || machine.composer().suggestions().is_none()
             || machine.target_conv(machine.composer().target()).as_ref() != Some(s.destination())
     }) {
         ui.share = None;
+        machine.composer_mut().dismiss();
+        ui.links = default();
     }
     let focused = window_focused(&windows);
     let shown = if covered(machine, &ui)

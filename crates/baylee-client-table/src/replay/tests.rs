@@ -319,6 +319,25 @@ fn submit_changes_nothing() {
 }
 
 #[test]
+fn a_chat_moment_uses_the_first_step_of_a_real_turn_or_starts_at_zero() {
+    let first = GAME
+        .tape
+        .frames
+        .iter()
+        .position(|f| f.place.turn == 3)
+        .unwrap();
+    assert!(first > 0);
+    for (turn, step) in [(3, first), (9999, 0), (u32::MAX, 0)] {
+        let mut host = host_of(tape_source());
+        host.from_turn(turn);
+        open(&mut host);
+        assert_eq!(host.replay().unwrap().step, step);
+        ask(&mut host, Command::Start);
+        assert_eq!(host.replay().unwrap().step, 0);
+    }
+}
+
+#[test]
 fn a_replay_watches() {
     let mut host = host_of(tape_source());
     assert!(host.watching(), "before the tape is in");

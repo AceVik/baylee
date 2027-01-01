@@ -47,6 +47,7 @@ impl Fixture {
                 scenes,
                 artwork: vec![digest(b"must stay local")],
                 planes: baseline().planes.clone(),
+                stickers: Vec::new(),
             },
         }
     }
@@ -95,7 +96,7 @@ fn signer_uses_only_the_compiled_catalog_and_public_files() {
     f.sign().unwrap();
     f.check().unwrap();
     f.reject_before_key();
-    assert_eq!(f.dir.read_dir().unwrap().count(), 10);
+    assert_eq!(f.dir.read_dir().unwrap().count(), 11);
     let signed = fs::read(f.dir.join(PLANE_CATALOG)).unwrap();
     assert_eq!(verify(&signed, &public()).unwrap(), f.catalog);
     let legacy = fs::read(f.dir.join(MANIFEST)).unwrap();

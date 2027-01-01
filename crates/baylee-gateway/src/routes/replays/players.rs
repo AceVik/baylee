@@ -29,7 +29,11 @@ fn absent() -> Refusal {
     err(StatusCode::NOT_FOUND, "no such game")
 }
 
-async fn visitor(state: &Shared, addr: SocketAddr, headers: &HeaderMap) -> Result<String, Refusal> {
+pub(super) async fn visitor(
+    state: &Shared,
+    addr: SocketAddr,
+    headers: &HeaderMap,
+) -> Result<String, Refusal> {
     let session = crate::authed_session(state, headers).await?;
     if session.guest {
         return Err(err(

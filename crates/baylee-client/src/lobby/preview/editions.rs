@@ -108,12 +108,28 @@ fn compact(printings: Vec<Printing>) -> Vec<Printing> {
             collector_number: p.collector_number,
             lang: p.lang,
             layout: p.layout,
+            released_at: p.released_at,
             ..default()
         })
         .collect()
 }
 
 impl Catalog {
+    /// Chat owns a separate, bounded cache. It never opens the builder's picker.
+    pub(crate) fn for_chat(&mut self, state: &LobbyState, id: u32) -> Option<&[Printing]> {
+        if self.epoch != state.gateway_epoch {
+            *self = Self {
+                epoch: state.gateway_epoch,
+                ..default()
+            };
+        }
+        self.poll();
+        if !self.known.contains_key(&id) {
+            self.ask(state, id);
+        }
+        self.known.get(&id).map(Vec::as_slice)
+    }
+
     fn poll(&mut self) {
         let Some((id, inbox)) = &mut self.pending else {
             return;
@@ -170,6 +186,7 @@ impl Catalog {
                         + p.collector_number.len()
                         + p.lang.len()
                         + p.layout.len()
+                        + p.released_at.len()
                         <= 256
                 })
             {

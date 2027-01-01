@@ -42,7 +42,7 @@ pub(crate) fn install(app: &mut App) {
                     .before(crate::outside::TellTheTable)
                     .before(crate::input::keyboard)
                     .run_if(profile_allows_keys),
-                feed_candidates,
+                super::attach::cards::feed,
                 typing
                     .before(crate::outside::TellTheTable)
                     .before(crate::input::keyboard)
@@ -210,6 +210,7 @@ fn typing(
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
     phase: Option<Res<State<DuelPhase>>>,
     questions: Option<Res<crate::log_assistant::dialog::Held>>,
+    lobby: Option<Res<crate::lobby::LobbyState>>,
 ) {
     if questions.is_some_and(|held| held.0) {
         typed.clear();
@@ -290,6 +291,9 @@ fn typing(
         }
         if ui.field != Field::Composer {
             other_box(&mut host, ui, &key, command, shift);
+            continue;
+        }
+        if super::attach::key(&mut host, ui, lobby.as_deref(), &key, command, shift) {
             continue;
         }
         if alt && key.logical_key == Key::ArrowUp {
@@ -401,7 +405,7 @@ pub(super) fn has_the_caret(
     match ui.field {
         Field::Composer => {
             if let Some(machine) = host.machine() {
-                let words = machine.composer().buffer();
+                let words = machine.composer().input();
                 soft.serve(Place::Chat, FieldKind::Message, words);
             }
         }
@@ -704,6 +708,8 @@ fn let_go_on_a_press_elsewhere(
         seen.get() && finger.map_or(at.cursor_over(), |p| node.contains_point(*place, p))
     });
     if !inside {
+        ui.share = None;
+        ui.links = default();
         ui.typing = false;
         ui.walking = false;
         if ui.field == Field::Entry {
@@ -773,63 +779,6 @@ fn link_a_right_pressed_card(
         && let Some(hint) = machine.insert_card(card)
     {
         ui.hint = Some((hint, 0.0));
-    }
-}
-
-/// What `#` offers: at a table the seat's own view (`refs::candidates`) and
-/// the cards its log named; elsewhere the compiled pool. Refresh just before
-/// the composer can parse input, so ordinary game updates never build the pool.
-fn feed_candidates(
-    mut host: ResMut<SocialHost>,
-    ui: Res<ChatUi>,
-    duel: Option<Res<Duel>>,
-    texts: Option<Res<crate::cardtext::CardTexts>>,
-    lobby: Option<Res<crate::lobby::LobbyState>>,
-    phase: Option<Res<State<DuelPhase>>>,
-    mut fed: Local<Option<(bool, u64, usize, u64)>>,
-) {
-    if !host.active() {
-        *fed = None;
-        return;
-    }
-    if !ui.typing || ui.field != Field::Composer {
-        return;
-    }
-    let at_table = phase.is_some_and(|p| *p.get() != DuelPhase::Closed);
-    let duel = duel.filter(|_| at_table);
-    let now = (
-        at_table,
-        duel.as_ref()
-            .and_then(|d| d.view.as_ref())
-            .map_or(0, |v| v.seq),
-        duel.as_ref().map_or(0, |d| d.log.len()),
-        texts.as_ref().map_or(0, |t| t.generation()),
-    );
-    if *fed == Some(now) {
-        return;
-    }
-    // Away from a table the pool is big: loaded once, when the box first
-    // opens.
-    if !at_table && fed.is_some_and(|f| !f.0) {
-        return;
-    }
-    *fed = Some(now);
-    let cards = if at_table {
-        let mut list =
-            crate::report::references(duel.as_deref(), texts.as_deref(), lobby.as_deref()).cards;
-        let mut seen: std::collections::HashSet<(baylee_core::ids::CardIndex, u8)> =
-            list.iter().map(|c| (c.card, c.face)).collect();
-        for card in crate::report::pool_candidates(&[]) {
-            if seen.insert((card.card, card.face)) {
-                list.push(card);
-            }
-        }
-        list
-    } else {
-        crate::report::pool_candidates(&[])
-    };
-    if let Some(machine) = host.machine.as_mut() {
-        machine.set_card_candidates(cards);
     }
 }
 

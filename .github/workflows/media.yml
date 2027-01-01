@@ -9,6 +9,7 @@ on:
       - media/revision
       - media/approved.sha256
       - media/planes.tsv
+      - media/stickers.tsv
       - 'crates/baylee-client-table/src/vista/loops/*.avif'
       - 'crates/baylee-client-table/src/vista/loops/*.mp4'
   workflow_dispatch:
@@ -128,7 +129,7 @@ jobs:
       - if: needs.build.outputs.parent != ''
         run: git read-tree HEAD
       - working-directory: prepared
-        run: git --git-dir=../.git --work-tree=. add -f -- *.avif *.mp4 catalog.bin catalog-v2.bin
+        run: git --git-dir=../.git --work-tree=. add -f -- *.avif *.mp4 catalog.bin catalog-v2.bin catalog-v3.bin
       - run: git -c 'user.name=github-actions[bot]' -c 'user.email=41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Publish public Baylee media for $GITHUB_SHA"
       # A concurrent update makes this ordinary fast-forward push fail.
       - name: Publish media-v1

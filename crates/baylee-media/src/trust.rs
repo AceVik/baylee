@@ -35,6 +35,8 @@ pub fn baseline() -> &'static Catalog {
                 .expect("media revision"),
             scenes: SCENES,
             artwork: list(include_str!("../../../media/approved.sha256")),
+            stickers: super::Sticker::parse(include_str!("../../../media/stickers.tsv"))
+                .expect("checked stickers"),
             planes: super::Plane::parse(include_str!("../../../media/planes.tsv"))
                 .expect("checked plane renditions"),
         };

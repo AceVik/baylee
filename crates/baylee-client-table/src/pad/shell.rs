@@ -58,6 +58,8 @@ fn strokes(key: ShellKey) -> Vec<(KeyCode, Key)> {
     match key {
         ShellKey::Enter => vec![(KeyCode::Enter, Key::Enter)],
         ShellKey::ShiftEnter => vec![shift, (KeyCode::Enter, Key::Enter)],
+        ShellKey::ShiftRight => vec![shift, (KeyCode::ArrowRight, Key::ArrowRight)],
+        ShellKey::ShiftSpace => vec![shift, (KeyCode::Space, Key::Space)],
         ShellKey::Escape => vec![(KeyCode::Escape, Key::Escape)],
         ShellKey::Space => vec![(KeyCode::Space, Key::Space)],
         ShellKey::Minus => vec![(KeyCode::Minus, Key::Character("-".into()))],

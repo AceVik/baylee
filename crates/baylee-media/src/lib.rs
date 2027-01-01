@@ -12,6 +12,8 @@
 #![forbid(unsafe_code)]
 
 mod planes;
+mod stickers;
+pub use stickers::Sticker;
 mod trust;
 pub use planes::{PLANE_ORIGIN, PLANE_PATH, Plane, Rendition};
 pub use trust::{
@@ -28,7 +30,10 @@ const MIN_SIGNED_BYTES: usize = DOMAIN.len() + 1 + 8 + 8 * (4 + 32) + 2 + SIGNAT
 const V1_MAX: usize = MIN_SIGNED_BYTES + MAX_ARTWORK * 32;
 
 /// Hard upper bound on a complete catalog including its signature.
-pub const MAX_SIGNED_BYTES: usize = V1_MAX + planes::MAX_BYTES;
+pub const MAX_SIGNED_BYTES: usize = V1_MAX + planes::MAX_BYTES + stickers::MAX_BYTES;
+
+/// Name of the inventory that includes sticker packs.
+pub const STICKER_CATALOG: &str = "catalog-v3.bin";
 
 /// Name of the signed inventory with plane artwork on the media branch.
 pub const PLANE_CATALOG: &str = "catalog-v2.bin";
@@ -80,6 +85,8 @@ pub struct Catalog {
     pub artwork: Vec<[u8; 32]>,
     /// Public paintings in strictly increasing Oracle ID order.
     pub planes: Vec<Plane>,
+    /// Public chat pictures, sorted by stable id.
+    pub stickers: Vec<Sticker>,
 }
 
 /// A rejection never contains the input, keys or signature.
@@ -103,6 +110,9 @@ pub enum Error {
     /// Unknown, duplicate, incomplete or oversized plane rendition.
     #[error("invalid media plane list")]
     Plane,
+    /// Invalid pack entry, id, duration or file.
+    #[error("invalid media sticker list")]
+    Sticker,
     /// Incorrect length or a non-hexadecimal character.
     #[error("invalid hexadecimal encoding")]
     Hex,
@@ -117,6 +127,7 @@ impl Catalog {
             scenes: self.scenes,
             artwork: self.artwork.clone(),
             planes: Vec::new(),
+            stickers: Vec::new(),
         }
     }
 
@@ -151,7 +162,8 @@ impl Catalog {
                 return Err(Error::Scene);
             }
         }
-        self.validate_planes()
+        self.validate_planes()?;
+        self.validate_stickers()
     }
 }
 
@@ -176,7 +188,10 @@ pub fn verify(bytes: &[u8], public_key: &[u8; 32]) -> Result<Catalog, Error> {
         .ok_or(Error::Format)?;
     let mut fields = body.strip_prefix(DOMAIN).ok_or(Error::Format)?;
     let [version] = take(&mut fields)?;
-    if !matches!(version, 1 | 2) || (version == 1 && bytes.len() > V1_MAX) {
+    if !matches!(version, 1..=3)
+        || (version == 1 && bytes.len() > V1_MAX)
+        || (version == 2 && bytes.len() > V1_MAX + planes::MAX_BYTES)
+    {
         return Err(Error::Format);
     }
     let key = VerifyingKey::from_bytes(public_key).map_err(|_| Error::Signature)?;
@@ -193,8 +208,13 @@ pub fn verify(bytes: &[u8], public_key: &[u8; 32]) -> Result<Catalog, Error> {
         return Err(Error::Artwork);
     }
     let (artwork, mut tail) = fields.split_at_checked(count * 32).ok_or(Error::Format)?;
-    let planes = if version == 2 {
+    let planes = if version >= 2 {
         planes::read(&mut tail)?
+    } else {
+        Vec::new()
+    };
+    let stickers = if version == 3 {
+        stickers::read(&mut tail)?
     } else {
         Vec::new()
     };
@@ -206,6 +226,7 @@ pub fn verify(bytes: &[u8], public_key: &[u8; 32]) -> Result<Catalog, Error> {
         scenes,
         artwork: artwork.as_chunks::<32>().0.to_vec(),
         planes,
+        stickers,
     };
     catalog.validate()?;
     Ok(catalog)
@@ -224,7 +245,13 @@ pub fn sign(catalog: &Catalog, key: &ed25519_dalek::SigningKey) -> Result<Vec<u8
     let count = u16::try_from(catalog.artwork.len()).map_err(|_| Error::Artwork)?;
     let mut output = Vec::with_capacity(MIN_SIGNED_BYTES + catalog.artwork.len() * 32);
     output.extend_from_slice(DOMAIN);
-    output.push(if catalog.planes.is_empty() { 1 } else { 2 });
+    output.push(if !catalog.stickers.is_empty() {
+        3
+    } else if catalog.planes.is_empty() {
+        1
+    } else {
+        2
+    });
     output.extend_from_slice(&catalog.revision.to_be_bytes());
     for scene in &catalog.scenes {
         scene.write(&mut output);
@@ -233,6 +260,9 @@ pub fn sign(catalog: &Catalog, key: &ed25519_dalek::SigningKey) -> Result<Vec<u8
     output.extend_from_slice(catalog.artwork.as_flattened());
     if !catalog.planes.is_empty() {
         planes::write(&mut output, &catalog.planes)?;
+    }
+    if !catalog.stickers.is_empty() {
+        stickers::write(&mut output, &catalog.stickers)?;
     }
     let signature = key.try_sign(&output).map_err(|_| Error::Signature)?;
     output.extend_from_slice(&signature.to_bytes());

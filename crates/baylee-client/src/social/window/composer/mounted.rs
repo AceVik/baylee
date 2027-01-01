@@ -9,9 +9,8 @@ pub(in crate::social::window) struct Mounted {
     chrome: Option<u64>,
     row: Option<Entity>,
     editor: Option<Editor>,
-    menu: Option<(u64, Entity)>,
+    menu: crate::social::attach::Mounted,
     context: Option<ContextBar>,
-    sharing: Option<(u64, Entity)>,
     /// A search has the room above a system's keyboard, and the box to write in
     /// is put away.
     pub(in crate::social::window) searches: bool,
@@ -90,15 +89,6 @@ impl Mounted {
             self.chrome = Some(chrome);
         }
         let inks = frame.inks();
-        sharing::sync(
-            &mut self.sharing,
-            commands,
-            parent,
-            fonts,
-            lang,
-            machine,
-            ui,
-        );
         let context = if let Some(buffer) = &ui.history_find {
             let mut query = buffer.text().to_owned();
             if ui.typing && ui.field == Field::History {
@@ -137,29 +127,8 @@ impl Mounted {
             return;
         };
         editor.sync(commands, fonts, lang, machine, ui, inks);
-        let suggestions = c
-            .suggestions()
-            .filter(|_| ui.typing && ui.field == Field::Composer);
-        let labels: Vec<_> = suggestions.map_or_default(|s| {
-            s.items
-                .iter()
-                .take(6)
-                .filter_map(|item| c.suggestion_label(item))
-                .collect()
-        });
-        let highlight = suggestions.map_or(0, |s| s.highlight);
-        let key = (!labels.is_empty()).then(|| key_of(&(&labels, highlight)));
-        if key == self.menu.map(|(k, _)| k) {
-            return;
-        }
-        if let Some((_, old)) = self.menu.take() {
-            commands.entity(old).despawn();
-        }
-        if let Some(key) = key {
-            let pop = super::suggestions(commands, fonts, &labels, highlight, inks);
-            commands.entity(parent).add_child(pop);
-            self.menu = Some((key, pop));
-        }
+        self.menu
+            .sync(commands, parent, fonts, lang, machine, ui, inks);
     }
 }
 
@@ -371,7 +340,8 @@ impl Editor {
         inks: Inks,
     ) {
         let c = machine.composer();
-        let focused = ui.typing && ui.field == Field::Composer;
+        let focused =
+            ui.typing && ui.field == Field::Composer && c.suggestions().is_none_or(|s| s.inline);
         if self.focused != focused {
             self.focused = focused;
             commands

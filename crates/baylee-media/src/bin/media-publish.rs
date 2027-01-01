@@ -141,20 +141,28 @@ fn publish(
     load_key: impl FnOnce() -> Result<SigningKey>,
 ) -> Result<()> {
     files::validate(dir, catalog, false)?;
-    let (signed, legacy) = {
+    let (signed, planes, legacy) = {
         // The key exists only while signing the compiled baseline. There
         // is no path for an artifact-supplied list of approved cosmetics.
         let key = load_key()?;
         if key.verifying_key().to_bytes() != public {
             return Err(Error::Key);
         }
-        (sign(catalog, &key)?, sign(&catalog.legacy(), &key)?)
+        (
+            sign(catalog, &key)?,
+            sign(&catalog.without_stickers(), &key)?,
+            sign(&catalog.legacy(), &key)?,
+        )
     };
-    if verify(&signed, &public)? != *catalog || verify(&legacy, &public)? != catalog.legacy() {
+    if verify(&signed, &public)? != *catalog
+        || verify(&legacy, &public)? != catalog.legacy()
+        || verify(&planes, &public)? != catalog.without_stickers()
+    {
         return Err(Error::Mismatch);
     }
     files::write_new(&dir.join(MANIFEST), &legacy)?;
-    files::write_new(&dir.join(PLANE_CATALOG), &signed)?;
+    files::write_new(&dir.join(PLANE_CATALOG), &planes)?;
+    files::write_new(&dir.join(baylee_media::STICKER_CATALOG), &signed)?;
     check(dir, catalog, &public)
 }
 
@@ -162,7 +170,11 @@ fn check(dir: &Path, catalog: &Catalog, public: &[u8; 32]) -> Result<()> {
     files::validate(dir, catalog, true)?;
     let bytes = files::read(&dir.join(PLANE_CATALOG), MAX_SIGNED_BYTES)?;
     let legacy = files::read(&dir.join(MANIFEST), MAX_SIGNED_BYTES)?;
-    if verify(&bytes, public)? != *catalog || verify(&legacy, public)? != catalog.legacy() {
+    let full = files::read(&dir.join(baylee_media::STICKER_CATALOG), MAX_SIGNED_BYTES)?;
+    if verify(&full, public)? != *catalog
+        || verify(&bytes, public)? != catalog.without_stickers()
+        || verify(&legacy, public)? != catalog.legacy()
+    {
         return Err(Error::Mismatch);
     }
     Ok(())

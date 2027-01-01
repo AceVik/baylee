@@ -66,6 +66,199 @@ fn send(c: &mut Composer, text: &str) {
     c.sent();
 }
 
+fn matches(c: &mut Composer, query: &str) -> Vec<usize> {
+    c.browse(crate::social::compose::Kind::Card, Vec::new());
+    c.typed(query);
+    c.suggestions()
+        .unwrap()
+        .items
+        .iter()
+        .filter_map(|s| {
+            if let SuggestItem::Card(i) = s {
+                Some(*i)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn chat_rank_categories_precede_proximity_and_near_misses() {
+    let mut c = Composer::new();
+    c.set_cards(vec![
+        card_ref("Belt", 1),
+        card_ref("Thunderbolt", 2),
+        card_ref("Lightning Bolt", 3),
+        card_ref("Bolt Bend", 4),
+        card_ref("Bolt", 5),
+        card_ref("Silver Bolt", 6),
+    ]);
+    c.set_nearby(crate::social::compose::Nearby {
+        table: vec![3, 1],
+        ..Default::default()
+    });
+    assert_eq!(matches(&mut c, "bolt"), vec![4, 3, 2, 5, 1, 0]);
+    assert_eq!(matches(&mut c, "bolt light"), vec![2]);
+    assert_eq!(matches(&mut c, "bol"), vec![4, 3, 2, 5, 1]);
+    assert_eq!(matches(&mut c, "lightzzng"), vec![2]);
+    assert!(matches(&mut c, "lizzzning").is_empty());
+}
+
+#[test]
+fn both_names_fold_and_the_builder_interprets_fields() {
+    let mut c = Composer::new();
+    let mut row = crate::PoolCard::from_registry(&baylee_cards::pool::rows()[0]);
+    row.name = "Éclât-d’azur".to_owned();
+    row.english_name = "Blue Spark".to_owned();
+    row.colors = "U".to_owned();
+    row.cmc = 3;
+    c.set_pool(vec![row], None);
+    assert_eq!(matches(&mut c, "eclatdazur"), vec![0]);
+    assert_eq!(matches(&mut c, "spark c:u mv:3"), vec![0]);
+    assert!(matches(&mut c, "spark c:r").is_empty());
+    assert!(matches(&mut c, "spark mv:4").is_empty());
+}
+
+#[test]
+fn recent_card_links_are_unique_and_bounded() {
+    let mut nearby = crate::social::compose::Nearby::default();
+    for i in 0..30 {
+        nearby.remember(i);
+    }
+    nearby.remember(15);
+    assert_eq!(nearby.recent.len(), 24);
+    assert_eq!(&nearby.recent[..2], &[15, 29]);
+    assert_eq!(nearby.recent.last(), Some(&6));
+    let mut c = composer();
+    assert!(matches(&mut c, "").is_empty());
+    matches(&mut c, "bolt");
+    assert!(c.choose(0));
+    assert_eq!(matches(&mut c, ""), vec![0]);
+}
+
+#[test]
+fn exchanging_a_second_copy_does_not_replace_the_first() {
+    let mut c = composer();
+    c.typed("α [Lightning Bolt] β [Lightning Bolt] γ");
+    let at = c.text().rfind('[').unwrap();
+    assert!(c.exchange(at));
+    c.typed("elves");
+    assert!(c.choose(0));
+    assert_eq!(c.text(), "α [Lightning Bolt] β [Llanowar Elves] γ");
+}
+
+#[test]
+fn exchanging_a_link_preserves_surrounding_unicode_and_a_picture_only_removes_the_trigger() {
+    let mut c = composer();
+    c.typed("α [Lightning Bolt] β");
+    assert!(!c.exchange(0));
+    assert!(c.exchange(6));
+    c.typed("elves");
+    assert!(c.choose(0));
+    assert_eq!(c.text(), "α [Llanowar Elves] β");
+    let mut c = Composer::new();
+    let row = crate::PoolCard::from_registry(&baylee_cards::pool::rows()[0]);
+    let index = row.index;
+    c.set_pool(vec![row], None);
+    c.typed("α #");
+    c.set_nearby(crate::social::compose::Nearby {
+        table: vec![index],
+        ..Default::default()
+    });
+    let body = c.picture(0).expect("a local card");
+    let json = serde_json::to_value(&body).unwrap();
+    assert_eq!(json["attachment"]["card"], index);
+    assert!(
+        json["attachment"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .all(|k| matches!(k.as_str(), "kind" | "card" | "print"))
+    );
+    assert_eq!(
+        serde_json::from_value::<crate::social::Body>(json).unwrap(),
+        body
+    );
+    assert_eq!(c.text(), "α ");
+    assert_eq!(c.nearby().recent, vec![index]);
+}
+
+#[test]
+fn only_matching_prints_are_offered_newest_first_and_a_draft_keeps_its_choice() {
+    let mut c = Composer::new();
+    let mut row = crate::PoolCard::from_registry(&baylee_cards::pool::rows()[0]);
+    let index = row.index;
+    row.name = "Spark".to_owned();
+    row.oracle_id = "oracle".to_owned();
+    c.set_pool(vec![row], None);
+    let print = |id: &str, year: &str| crate::deckbuilder::Printing {
+        lang: "en".to_owned(),
+        scryfall_id: id.to_owned(),
+        set: year.to_owned(),
+        released_at: year.to_owned(),
+        ..Default::default()
+    };
+    let old = "2f40613b-1bde-4939-86ad-6bd40f9db0d6";
+    let new = "3f40613b-1bde-4939-86ad-6bd40f9db0d6";
+    let mut other = print(new, "2030");
+    other.oracle_id = "other".to_owned();
+    c.editions(
+        index,
+        &[
+            print(old, "2000"),
+            print(new, "2020"),
+            print("../", "2021"),
+            other,
+        ],
+    );
+    assert_eq!(c.edition(0), Some(("2020", 2)));
+    c.cycle_print(0);
+    c.cycle_print(0);
+    c.typed("#spark");
+    assert!(c.choose(0));
+    c.stash_draft(&ConvId::Global);
+    c.cycle_print(0);
+    c.restore_draft(&ConvId::Global);
+    let body = c.body().unwrap().1;
+    assert_eq!(body.links[0].print.as_ref().unwrap().scryfall_id, old);
+}
+
+#[test]
+#[ignore = "timing sample, run with optimisations on the target device"]
+fn chat_card_search_bench() {
+    let rows = baylee_cards::pool::rows();
+    let mut c = Composer::new();
+    c.set_pool(
+        rows.iter()
+            .cycle()
+            .take(34_000)
+            .map(crate::PoolCard::from_registry)
+            .collect(),
+        None,
+    );
+    for q in [
+        "b",
+        "bolt",
+        "blot",
+        "lightning",
+        "ligxtninx",
+        "bolt light",
+        "c:r mv:1",
+    ] {
+        let mut elapsed = Vec::new();
+        for _ in 0..31 {
+            c.browse(crate::social::compose::Kind::Card, Vec::new());
+            let started = std::time::Instant::now();
+            c.typed(std::hint::black_box(q));
+            elapsed.push(started.elapsed());
+            std::hint::black_box(c.suggestions());
+        }
+        elapsed.sort_unstable();
+        println!("{q}  median {:?}  p95 {:?}", elapsed[15], elapsed[29]);
+    }
+}
+
 fn linked(seen: Option<SeenIn>, face_down: bool) -> LinkedCard {
     LinkedCard {
         card: CardIndex::new(7),
@@ -131,11 +324,12 @@ fn enter_after_taking_a_suggestion_submits_a_body_with_the_link() {
 }
 
 #[test]
-fn a_hash_with_no_candidates_raises_no_popover_and_enter_submits() {
+fn an_empty_result_cannot_send_the_unfinished_draft() {
     let mut c = Composer::new();
     c.typed("see #lig");
-    assert!(c.suggestions().is_none());
-    assert_eq!(key(&mut c, ComposerKey::Enter), ComposerOutcome::Submit);
+    assert!(c.suggestions().unwrap().items.is_empty());
+    assert_eq!(key(&mut c, ComposerKey::Enter), ComposerOutcome::Changed);
+    assert_eq!(c.text(), "see #lig");
 }
 
 #[test]
@@ -181,6 +375,24 @@ fn at_offers_players_and_taking_one_writes_a_bracketed_mention() {
 }
 
 #[test]
+fn mentions_resolve_same_name_by_full_tag_beyond_six_matches() {
+    let mut c = Composer::new();
+    c.set_players(
+        (1000..1015)
+            .map(|i| player_ref(&format!("Écho#{i}"), Some(&i.to_string())))
+            .collect(),
+    );
+    c.typed("@echo");
+    assert_eq!(c.suggestions().unwrap().items.len(), 15);
+    c.typed("#1012");
+    assert_eq!(c.suggestions().unwrap().items, [SuggestItem::Player(12)]);
+    assert!(c.choose(0));
+    let body = c.body().unwrap().1;
+    assert_eq!(body.mentions[0].tag, "1012");
+    assert_eq!(body.text, "[@Écho#1012]");
+}
+
+#[test]
 fn choosing_a_row_takes_that_suggestion_whatever_was_highlighted() {
     let mut c = composer();
     c.typed("#l");
@@ -207,15 +419,16 @@ fn choosing_a_row_that_is_not_there_or_with_no_popover_takes_nothing() {
 // --- Esc -----------------------------------------------------------------
 
 #[test]
-fn esc_closes_the_popover_first_and_the_box_second() {
+fn esc_clears_the_query_then_closes_the_picker_then_the_box() {
     let mut c = composer();
     c.typed("#lig");
     assert!(c.suggestions().is_some());
     assert_eq!(key(&mut c, ComposerKey::Esc), ComposerOutcome::Changed);
+    assert_eq!(c.text(), "#");
+    assert_eq!(key(&mut c, ComposerKey::Esc), ComposerOutcome::Changed);
     assert!(c.suggestions().is_none());
-    assert_eq!(c.text(), "#lig", "the text stays");
     assert_eq!(key(&mut c, ComposerKey::Esc), ComposerOutcome::Close);
-    assert_eq!(c.text(), "#lig", "closing keeps the draft in the box");
+    assert_eq!(c.text(), "#", "closing keeps the draft in the box");
 }
 
 #[test]
@@ -224,6 +437,107 @@ fn esc_without_a_popover_closes_the_box() {
     assert_eq!(key(&mut c, ComposerKey::Esc), ComposerOutcome::Close);
     c.typed("hello");
     assert_eq!(key(&mut c, ComposerKey::Esc), ComposerOutcome::Close);
+}
+
+#[test]
+fn plus_search_uses_the_caret_and_keeps_the_rest_of_the_draft() {
+    use crate::social::compose::Kind;
+    let mut c = composer();
+    c.typed("α here β");
+    c.place("α ".len(), Some("α here ".len()));
+    c.browse(Kind::Card, Vec::new());
+    c.typed("lig");
+    assert_eq!(c.input().text(), "lig");
+    assert_eq!(c.text(), "α here β");
+    key(&mut c, ComposerKey::Enter);
+    assert_eq!(c.text(), "α [Lightning Bolt] β");
+    assert_eq!(c.body().unwrap().1.links[0].at, [2, 18]);
+}
+
+#[test]
+fn bare_prefix_opens_and_a_tag_still_belongs_to_the_player() {
+    use crate::social::compose::Kind;
+    for (text, kind) in [
+        ("#", Kind::Card),
+        ("@", Kind::Player),
+        ("@Bob#001", Kind::Player),
+    ] {
+        let mut c = composer();
+        c.typed(text);
+        assert_eq!(c.suggestions().unwrap().kind, kind);
+    }
+    let mut c = composer();
+    c.typed("Bob#0012");
+    assert!(c.suggestions().is_none());
+}
+
+#[test]
+fn list_keys_are_bounded_even_while_an_answer_replaces_a_list() {
+    use crate::social::compose::Kind;
+    let mut c = composer();
+    c.browse(Kind::Deck, Vec::new());
+    for k in [
+        ComposerKey::Up,
+        ComposerKey::End,
+        ComposerKey::PageDown,
+        ComposerKey::Down,
+    ] {
+        key(&mut c, k);
+        assert_eq!(c.suggestions().unwrap().highlight, 0);
+    }
+    c.replace_choices((0..11).map(|i| i.to_string()).collect());
+    for (k, expected) in [
+        (ComposerKey::End, 10),
+        (ComposerKey::PageUp, 6),
+        (ComposerKey::Home, 0),
+        (ComposerKey::PageDown, 4),
+    ] {
+        key(&mut c, k);
+        assert_eq!(c.suggestions().unwrap().highlight, expected);
+    }
+    c.typed("10");
+    assert_eq!(c.suggestions().unwrap().items, [SuggestItem::Choice(10)]);
+    assert_eq!(c.suggestions().unwrap().highlight, 0);
+    key(&mut c, ComposerKey::Esc);
+    assert!(c.input().is_empty());
+    assert_eq!(c.suggestions().unwrap().items.len(), 11);
+}
+
+#[test]
+fn accepting_on_a_controller_cannot_send_a_draft_or_an_invitation() {
+    use crate::padmap::{Door, MessageBox, ShellKey};
+    for mode in [MessageBox::Draft, MessageBox::Confirm] {
+        assert_eq!(mode.key(Door::Accept, true), None);
+        assert_eq!(mode.key(Door::Send, false), None);
+        assert_eq!(mode.key(Door::Send, true), Some(ShellKey::Enter));
+    }
+    assert_eq!(
+        MessageBox::Insert.key(Door::Accept, true),
+        Some(ShellKey::Enter)
+    );
+    assert_eq!(
+        MessageBox::Insert.key(Door::Next, true),
+        Some(ShellKey::Tab)
+    );
+}
+
+#[test]
+fn a_paste_and_a_phone_both_respect_the_search_limit() {
+    use crate::social::compose::Kind;
+    let mut c = composer();
+    c.typed("draft");
+    c.browse(Kind::Card, Vec::new());
+    let text = "\n\u{202e}猫".repeat(100);
+    key(&mut c, ComposerKey::Paste(text.clone()));
+    assert_eq!(c.input().text(), "猫".repeat(96));
+    c.written(&text, usize::MAX, Some(0));
+    assert_eq!(c.input().text(), "猫".repeat(96));
+    c.typed("L");
+    assert_eq!(c.input().text(), "L");
+    c.dismiss();
+    assert_eq!(c.text(), "draft");
+    assert_eq!(Kind::Player.next(true, true), Kind::Invitation);
+    assert_eq!(Kind::Player.next(true, false), Kind::Card);
 }
 
 // --- Up and Down through what was sent ------------------------------------
@@ -365,25 +679,33 @@ fn names() -> ComposeContext {
 }
 
 #[test]
-fn tab_takes_the_suggestion_before_anything_else() {
+fn tab_changes_kind_and_preserves_the_draft() {
     let mut c = composer();
     c.set_target(Target::Table);
     c.typed("/w Bo #lig");
     assert!(c.suggestions().is_some());
     assert_eq!(c.key(ComposerKey::Tab, &names()), ComposerOutcome::Changed);
-    assert_eq!(c.text(), "/w Bo [Lightning Bolt] ");
+    assert_eq!(c.text(), "/w Bo #lig");
+    assert_eq!(
+        c.suggestions().unwrap().kind,
+        crate::social::compose::Kind::Deck
+    );
     assert_eq!(*c.target(), Target::Table, "the tab stays");
 }
 
 #[test]
-fn shift_tab_takes_the_suggestion_too() {
+fn shift_tab_wraps_to_players() {
     let mut c = composer();
     c.typed("#lig");
     assert_eq!(
         c.key(ComposerKey::ShiftTab, &names()),
         ComposerOutcome::Changed
     );
-    assert_eq!(c.text(), "[Lightning Bolt] ");
+    assert_eq!(c.text(), "#lig");
+    assert_eq!(
+        c.suggestions().unwrap().kind,
+        crate::social::compose::Kind::Player
+    );
     assert_eq!(*c.target(), Target::Sticky);
 }
 

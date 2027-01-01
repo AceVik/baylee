@@ -8776,6 +8776,231 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/replays/{game}/links":
+    post:
+      summary: Create a revocable spectator link
+      description: >-
+        A registered seated player submits the 32-byte SHA-256 digest of a new random
+        secret. Only completed open rooms are eligible.
+      operationId: create_replay_link
+      tags:
+      - Replays
+      parameters:
+      - name: game
+        in: path
+        required: true
+        description: Game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplayLink"
+        "400":
+          description: Wrong digest size
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - Registration required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No eligible record or link slot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many lookups
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /replay-links:
+    get:
+      summary: List the caller's live spectator links
+      operationId: list_replay_links
+      tags:
+      - Replays
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplayLinks"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - Registration required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many lookups
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/replay-links/{id}":
+    delete:
+      summary: Revoke one of the caller's spectator links
+      operationId: revoke_replay_link
+      tags:
+      - Replays
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Revocation id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "204":
+          description: No link of that id remains under this account
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - Registration required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many lookups
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /replay-links/tape:
+    post:
+      summary: Redeem a spectator link
+      description: >-
+        Supply the 16-byte revocation id and the 32-byte secret in the body. There is
+        no seat or perspective parameter.
+      operationId: linked_tape
+      tags:
+      - Replays
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid request length
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - Registration required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: Missing, revoked or ineligible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: Record exceeds 8 MiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many lookups or jobs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "502":
+          description: Projection failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: |-
+            - The account store is unavailable
+            - Replay service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "504":
+          description: Projection timed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   "/players/{handle}/replays":
     get:
       summary: Finished games shown in a player's public profile
@@ -17009,6 +17234,20 @@ components:
       - default
       - description
       - masked
+    EligibleReplay:
+      type: object
+      properties:
+        game:
+          type: string
+          description: Eligible hosted game.
+        format:
+          type:
+          - string
+          - "null"
+          description: Deck format when known.
+      required:
+      - game
+      - format
     EndCounts:
       type: object
       properties:
@@ -24097,6 +24336,34 @@ components:
       - room
       - ranked
       description: The table that made the recording.
+    ReplayLink:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Revocation id. Cannot open a replay.
+        game:
+          type: string
+          description: Hosted game in the player's own library.
+      required:
+      - id
+      - game
+    ReplayLinks:
+      type: object
+      properties:
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReplayLink"
+          description: Live links the caller can revoke.
+        games:
+          type: array
+          items:
+            $ref: "#/components/schemas/EligibleReplay"
+          description: Latest eligible game ids and formats.
+      required:
+      - links
+      - games
     ReplayListing:
       type: object
       properties:

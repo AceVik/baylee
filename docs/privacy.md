@@ -306,8 +306,9 @@ of its host.
 
 ## Friends and chat (beta.8)
 
-**What the gateway can't read.** Message text, card links and mentions are
-end-to-end encrypted on the sender's device for the recipients' devices
+**What the gateway can't read.** Outside the public lobby, message text,
+card links, mentions and attachments are end-to-end encrypted on the
+sender's device for the recipients' devices
 (`docs/protocol/social.md` §"Friends and chat"). The gateway stores the
 ciphertext until each device has it, at most `BAYLEE_SOCIAL_KEEP_DAYS` (14
 unless set, 1 to 30; 1 day to a guest), and holds no key that opens it.
@@ -352,6 +353,31 @@ those seats have no account.
 requests, blocks, group memberships and every message still waiting for or
 from it. Its groups pass to the member who joined first. Signing a guest
 out deletes it, and the client deletes its local chat folder and keys.
+
+**Picker history on this device.** For a registered player the client
+keeps the last 24 linked card numbers, 16 recently used smileys, skin
+tone, 24 recent sticker numbers and up to 128 favourite sticker numbers
+in local settings. These lists are separate from message history. They
+contain no search text, recipient or message. Guests keep them in memory.
+A displayed card can request a printing or thumbnail from the usual card
+services. Sticker files come from the public media store by digest.
+
+### Replay links in messages
+
+The sender chooses a finished game they played at an open table.
+Anyone signed in with the link can watch the spectator replay. Recipients
+can pass it on. The recording shown through a link has no private cards,
+seat questions or chat. Human seats have neutral labels. A public lobby
+message can carry only a game reference, which gives nobody access.
+
+The gateway keeps the issuer, game, revocation id and a digest. The random
+secret travels in the sealed message and, on opening the replay, in the
+body of a request to the issuing gateway. It never goes into a URL or
+the list of shares. The client keeps the link with the encrypted message
+history and withholds report evidence for that message. A sender can
+revoke it in the replay picker. Deleting the issuing account or the
+record also ends access. Revocation cannot recall copies already watched
+or downloaded. See [replay links](protocol/replays.md#replay-links).
 
 ## Adventure development realm
 
@@ -1477,6 +1503,7 @@ Kept apart from the table above so the two strands' rows merge cleanly.
 | The moment from which an unsaid choice reads yes (the beta.7 deploy) | gateway Postgres `replay_share_cutoff` (one time) | indefinitely | nothing |
 | First eligible recording for visitors | gateway Postgres `player_replay_cutoff` (one time) | indefinitely | nothing |
 | Public settings at the opening of a ranked duel or open table | gateway Postgres `player_replay` (game id, game type, enabled modes) | with the record | nothing |
+| Spectator links issued in chat | gateway Postgres `replay_link` (id, account, game, SHA-256 digest) | until revoked, account deletion or removal of the public record | the issuing player revokes a link |
 | A game an account archived in its replay list | gateway Postgres `replay_archived` (account id, game id, when) | while archived, at most until the account is deleted | unarchiving, or the account's deletion |
 | Whose seat bridge played a seat of a recorded game | gateway Postgres `game_record_seat.delegated_by` (the host's account id; `account_id` stays `NULL`) | until that account is deleted | the account's deletion sets it to `NULL`; the record stays |
 | Report count per account (a host's seat bridge's report counted on the host's) | gateway memory | an hour | the limiter itself; a report the service did not take is not counted |

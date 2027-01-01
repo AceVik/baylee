@@ -17,7 +17,8 @@ use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "chat",
     stops: &[
-        "tab", "more", "older", "larger", "fold", "close", "back", "delete", "row", "answer",
+        "tab", "more", "older", "larger", "fold", "close", "attach", "faces", "back", "delete",
+        "row", "answer",
     ],
     modal: true,
 };

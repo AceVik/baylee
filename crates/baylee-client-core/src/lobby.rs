@@ -108,6 +108,12 @@ pub enum ReplayRef {
         /// Which Games leaf to return to.
         leaf: usize,
     },
+    /// A spectator tape received on the selected gateway. No capability
+    /// travels beyond the network request.
+    Chat {
+        /// The first turn to show, if the tape has it.
+        turn: Option<u32>,
+    },
 }
 
 impl Default for Screen {

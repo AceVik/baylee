@@ -342,6 +342,10 @@ pub enum ShellKey {
     Enter,
     /// A row's other answer: the other zone of the deck builder.
     ShiftEnter,
+    /// Step through the selected card's printings.
+    ShiftRight,
+    /// Open the smiley picker.
+    ShiftSpace,
     /// One step back.
     Escape,
     /// A row's window.
@@ -360,6 +364,39 @@ pub enum ShellKey {
     Arrow(Way),
     /// A digit: a bookmark of the profile's book.
     Digit(u8),
+}
+
+/// Which action is safe under the cursor in a message box. Only Send may
+/// confirm a snapshot or invitation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MessageBox {
+    /// Editing the draft.
+    Draft,
+    /// Insert a link.
+    Insert,
+    /// Offer to send something immediately.
+    Confirm,
+    /// Send or mark a sticker.
+    Sticker,
+}
+
+impl MessageBox {
+    /// The composer's controller map while the caret owns the keys.
+    pub fn key(self, door: Door, ripe: bool) -> Option<ShellKey> {
+        use ShellKey as K;
+        match door {
+            Door::Third => Some(K::Space),
+            Door::Read if self == Self::Draft => Some(K::ShiftSpace),
+            Door::Read if self != Self::Confirm => Some(K::ShiftRight),
+            Door::Previous => Some(K::BackTab),
+            Door::Next => Some(K::Tab),
+            Door::Back => Some(K::Escape),
+            Door::Accept if ripe && self == Self::Insert => Some(K::Enter),
+            Door::Send if ripe && self == Self::Insert => Some(K::ShiftEnter),
+            Door::Send if ripe => Some(K::Enter),
+            _ => None,
+        }
+    }
 }
 
 /// What a button asks of the shell.

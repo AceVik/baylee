@@ -447,12 +447,13 @@ pub(super) fn scryfall_links(
     mut clicks: MessageReader<bevy::picking::events::PointerClick>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mut spans: Query<(Entity, &rows::ChatCardLink, &mut TextSpan, &mut TextColor)>,
+    cards: Query<(), With<rows::ChatCardLink>>,
     mut hovered_span: Local<Option<Entity>>,
     mut decorated: Local<Option<(Entity, String, Color)>>,
     mut pin: ResMut<Pinned>,
     help: Option<Res<crate::ui_button::TouchHelp>>,
 ) {
-    if pin.0.is_some_and(|(span, _)| !spans.contains(span))
+    if pin.0.is_some_and(|(span, _)| !cards.contains(span))
         || keys
             .as_deref()
             .is_some_and(|k| k.just_pressed(KeyCode::Escape))

@@ -547,6 +547,7 @@ fn content(
                 );
                 return;
             }
+            super::attach::cards::picture(commands, row, body);
             let faded = 1.;
             let private = matches!(conv, Conv::Dm { .. });
             let body_col = inks.ink;
@@ -636,10 +637,14 @@ fn content(
                     inks.soft,
                 );
             }
-            if let Some(social::Attachment::Deck {
+            if let Some(social::Attachment::Sticker { id }) = &body.attachment {
+                super::attach::stickers::picture(commands, row, machine, *id, 112.);
+                span(commands, body.text.clone(), tf(fonts, z(inks.pt)), body_col);
+            } else if let Some(social::Attachment::Deck {
                 commanders, main, ..
             }) = &body.attachment
             {
+                super::attach::decks::draw(commands, row, body, &line.key, inks);
                 span(
                     commands,
                     glyph::LIBRARY.to_string(),
@@ -713,10 +718,21 @@ fn content(
                 && body.text == mark.text()
             {
                 let (icon, ink) = super::menu::reaction_ink(*mark);
-                span(commands, icon.to_string(), icon_tf(fonts, z(inks.pt)), ink);
+                if matches!(mark, social::Reaction::Face { .. }) {
+                    span(commands, mark.text(), tf(fonts, z(inks.pt * 1.6)), ink);
+                } else {
+                    span(commands, icon.to_string(), icon_tf(fonts, z(inks.pt)), ink);
+                }
                 if *mark == social::Reaction::GoodGame {
                     span(commands, "  GG".to_owned(), tf_bold(fonts, z(inks.pt)), ink);
                 }
+            } else if social::compose::faces::large(&body.text) {
+                span(
+                    commands,
+                    body.text.clone(),
+                    tf(fonts, z(inks.pt * 1.85)),
+                    body_col,
+                );
             } else {
                 for (text, piece) in pieces(body) {
                     match piece {
@@ -739,9 +755,7 @@ fn content(
                                 WHISPER_INK.with_alpha(faded)
                             };
                             let id = span(commands, shown, tf_bold(fonts, z(inks.pt)), mention_col);
-                            let whom = machine.person(&tag);
-                            commands.entity(id).insert(Pickable::default());
-                            person_link(commands, id, &whom.handle, whom.guest, false);
+                            super::attach::players::mention(commands, id, machine, body, &text);
                         }
                         Piece::Link(link) => {
                             let font = TextFont {
@@ -754,6 +768,10 @@ fn content(
                     }
                 }
             }
+            let marks = span(commands, String::new(), tf(fonts, z(inks.pt)), inks.accent);
+            commands
+                .entity(marks)
+                .insert(super::attach::faces::Marks(line.key.clone()));
         }
     }
 }

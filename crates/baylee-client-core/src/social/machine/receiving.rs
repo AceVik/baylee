@@ -26,6 +26,7 @@ impl Social {
         let Some(body) = serde_json::from_str::<Body>(raw_body)
             .ok()
             .and_then(Body::checked)
+            .filter(|b| !b.holds_replay_link())
         else {
             return;
         };
@@ -341,7 +342,8 @@ impl Social {
             .and_then(|to| self.told(&from, &conv, to, &header.id, header.ts.min(msg.at), now_ms));
         // What proves a line to a reader of reports holds all of it, so also the
         // password of the table it invites to: such a line stands without.
-        let secret = body.invitation().is_some_and(|to| to.key.is_some());
+        let secret =
+            body.holds_replay_link() || body.invitation().is_some_and(|to| to.key.is_some());
         let body = body.kept();
         let evidence = (!mine && !secret).then(|| Evidence {
             sealed: Delivered {

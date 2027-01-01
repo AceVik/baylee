@@ -141,6 +141,8 @@ fn share_requires_a_stable_recipient_and_round_trips_as_encrypted_metadata() {
     let deck = Body {
         text: "deck".to_owned(),
         attachment: Some(Attachment::Deck {
+            name: None,
+            format: None,
             main: vec![(20, 1), (29, 10)],
             side: vec![(35, 1)],
             commanders: vec![20],
@@ -161,6 +163,42 @@ fn share_requires_a_stable_recipient_and_round_trips_as_encrypted_metadata() {
         alice.message_lines(DM_AB).len(),
         2,
         "a stale confirmation cannot send"
+    );
+}
+
+#[test]
+fn a_replay_link_can_travel_only_in_a_sealed_conversation() {
+    use crate::social::{Attachment, ReplayLink};
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob replay?");
+    bob.deliver(&mut gw);
+    let id = "01901234-abcd-7abc-8000-0123456789ab".to_owned();
+    let body = Body {
+        text: "replay".into(),
+        attachment: Some(Attachment::Replay {
+            game: id.clone(),
+            turn: Some(7),
+            link: Some(Box::new(ReplayLink {
+                id,
+                origin: [7; 32],
+                secret: [9; 32],
+            })),
+        }),
+        ..Body::default()
+    };
+    bob.act(&mut gw, Intent::Panel(Some(Conv::Global)));
+    let out = bob.act(&mut gw, Intent::Share(Conv::Global, body.clone()));
+    assert!(
+        !out.iter()
+            .any(|e| matches!(e, Effect::Up(Up::Global { .. })))
+    );
+    let conv = only_key(&bob, DM_AB).conv;
+    bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
+    bob.act(&mut gw, Intent::Share(conv, body.clone()));
+    alice.deliver(&mut gw);
+    assert_eq!(
+        alice.message_lines(DM_AB).last().unwrap().body(),
+        Some(&body)
     );
 }
 

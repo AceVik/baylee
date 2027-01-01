@@ -1,110 +1,17 @@
 //! Share a snapshot, never a URL, a file or a credential. Only the player
 //! who opens the chooser can send anything, and only to the reviewed target.
 
-use super::{ChatUi, SocialHost};
+pub(super) use super::attach::replays::Selection;
 use crate::lobby::{LobbyState, replays};
 use baylee_client_core::deckbuilder::{DeckBuilder, Zone};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::lobby::Screen;
 use baylee_client_core::replay::library::{Entry, EntrySource};
-use baylee_client_core::social::{Attachment, Body, ChatPhrase, ConvId, Intent, Social};
+use baylee_client_core::social::{Attachment, Body, ConvId};
 use baylee_core::ids::CardIndex;
-use baylee_protocol::social::Conv;
 use std::fmt::Write as _;
 
-/// A selection made on this device. The send button must still validate it.
-#[derive(Debug)]
-pub(super) struct Selection {
-    destination: ConvId,
-    sender: String,
-    origin: u64,
-    choices: Vec<Body>,
-    index: usize,
-}
-
-impl Selection {
-    pub(super) fn open(machine: &Social, lobby: &LobbyState) -> Option<Self> {
-        if machine.me().guest {
-            return None;
-        }
-        let destination = machine.target_conv(machine.composer().target())?;
-        let mut choices: Vec<_> = deck(lobby.lobby.builder()).into_iter().collect();
-        if let Some(tag) = destination.partner(&machine.me().tag) {
-            let partner = machine.person(tag);
-            choices.extend(
-                lobby
-                    .replays
-                    .library
-                    .entries()
-                    .iter()
-                    .filter(|entry| {
-                        eligible(lobby, entry)
-                            && entry.players.iter().any(|other| {
-                                !other.you
-                                    && !other.former
-                                    && !other.model
-                                    && other.name == partner.handle
-                            })
-                    })
-                    .filter_map(replay)
-                    .take(100),
-            );
-        }
-        Some(Self {
-            destination,
-            sender: machine.me().tag.clone(),
-            origin: super::window::key_of(&(
-                &machine.me().handle,
-                &machine.me().gateway,
-                &lobby.gateway,
-            )),
-            choices,
-            index: 0,
-        })
-    }
-
-    pub(super) fn destination(&self) -> &ConvId {
-        &self.destination
-    }
-
-    pub(super) fn current(&self) -> Option<&Body> {
-        self.choices.get(self.index)
-    }
-
-    pub(super) fn position(&self) -> (usize, usize) {
-        (self.index + 1, self.choices.len())
-    }
-
-    pub(super) fn step(&mut self, forward: bool) {
-        let count = self.choices.len().max(1);
-        self.index = (self.index + if forward { 1 } else { count - 1 }) % count;
-    }
-
-    pub(super) fn confirm(self, host: &mut SocialHost, lobby: &LobbyState, ui: &mut ChatUi) {
-        let Some(body) = self.current().cloned() else {
-            return;
-        };
-        // Re-check the account, target, card list and the local replay lookup
-        // in case the machine changed while this popup was on screen.
-        if host
-            .machine()
-            .and_then(|m| Self::open(m, lobby))
-            .is_some_and(|now| {
-                now.sender == self.sender
-                    && now.origin == self.origin
-                    && now.destination == self.destination
-                    && now.choices.contains(&body)
-            })
-        {
-            host.act(Intent::Share(self.destination, body));
-            ui.follow = true;
-        } else {
-            ui.hint = Some((ChatPhrase::SendStale, 4.));
-        }
-    }
-}
-
-fn deck(builder: &DeckBuilder) -> Option<Body> {
+pub(super) fn deck(builder: &DeckBuilder) -> Option<Body> {
     if builder.entries(Zone::Main).is_empty() || !builder.missing().is_empty() {
         return None;
     }
@@ -139,6 +46,8 @@ fn deck(builder: &DeckBuilder) -> Option<Body> {
     };
     let text = format!("Deck · {name}  ({count})");
     let attachment = Attachment::Deck {
+        name: (!name.trim().is_empty()).then_some(name),
+        format: Some(builder.format().to_owned()),
         main,
         side,
         commanders,
@@ -160,6 +69,7 @@ pub(super) fn decklist(attachment: &Attachment) -> Option<String> {
         main,
         side,
         commanders,
+        ..
     } = attachment
     else {
         return None;
@@ -184,7 +94,7 @@ pub(super) fn decklist(attachment: &Attachment) -> Option<String> {
     (remaining.is_empty() && !text.is_empty()).then_some(text)
 }
 
-fn eligible(lobby: &LobbyState, entry: &Entry) -> bool {
+pub(super) fn eligible(lobby: &LobbyState, entry: &Entry) -> bool {
     replays::SHOWN
         && lobby.can_use_server_replays()
         && entry.ended.is_some()
@@ -194,26 +104,10 @@ fn eligible(lobby: &LobbyState, entry: &Entry) -> bool {
             if gateway == &lobby.gateway && baylee_protocol::social::valid_uuid(game))
 }
 
-fn replay(entry: &Entry) -> Option<Body> {
-    let EntrySource::Hosted { game, .. } = &entry.source else {
-        return None;
-    };
-    let date = time::OffsetDateTime::from_unix_timestamp(i64::try_from(entry.started / 1000).ok()?)
-        .ok()?;
-    Some(Body {
-        text: format!("Replay · {} · {}", date.date(), game),
-        attachment: Some(Attachment::Replay { game: game.clone() }),
-        ..Body::default()
-    })
-}
-
 /// Only resolve against the active account's authenticated library. Never
 /// dispatch a raw game ID from an incoming message to the network.
-pub(super) fn playable(lobby: &LobbyState, conv: &ConvId, game: &str) -> Option<usize> {
-    if !matches!(conv, Conv::Dm { .. })
-        || !matches!(lobby.lobby.screen(), Screen::Table)
-        || lobby.lobby.awaiting().is_some()
-    {
+pub(super) fn playable(lobby: &LobbyState, _conv: &ConvId, game: &str) -> Option<usize> {
+    if !matches!(lobby.lobby.screen(), Screen::Table) || lobby.lobby.awaiting().is_some() {
         return None;
     }
     lobby.replays.library.entries().iter().position(|entry| {
@@ -232,6 +126,8 @@ mod tests {
         let id = card.index.get();
         let name = card.name();
         let share = Attachment::Deck {
+            name: None,
+            format: None,
             main: vec![(id, 2)],
             side: vec![(id, 1)],
             commanders: vec![id],

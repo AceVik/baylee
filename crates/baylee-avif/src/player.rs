@@ -39,6 +39,24 @@ pub struct Player {
 }
 
 impl Player {
+    /// Decode both items of a reviewed, transparent 512-square still.
+    ///
+    /// # Errors
+    /// A box, extent, coded dimension or output plane is invalid.
+    pub fn sticker(bytes: &[u8]) -> Result<Frame, Error> {
+        let (colour, alpha) = crate::sticker::still(bytes)?;
+        let read = |sample: &[u8], mask: bool| {
+            // The plane decoder limits the pixel count and checks the exact
+            // dimensions. Alpha is monochrome, unlike the landscape profile.
+            let mut frame = Frame::default();
+            Decoder::open(1, 512 * 512)?.decode(sample, 512, 512, Some(&mut frame), mask)?;
+            Ok::<_, Error>(frame)
+        };
+        let mut frame = read(colour, false)?;
+        frame.alpha = Some(read(alpha, true)?.y);
+        Ok(frame)
+    }
+
     /// Decode one approved, opaque still from the landscape publisher. Its
     /// single media box holds exactly the AV1 sample. There are no auxiliary
     /// planes, tiles, or external data references to follow. As with loops,
