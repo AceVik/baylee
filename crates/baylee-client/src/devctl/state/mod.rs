@@ -316,6 +316,7 @@ pub(super) struct Believed<'w, 's> {
             Option<&'static crate::lobby::DuelExit>,
             &'static bevy::ui::ComputedNode,
             &'static bevy::ui::UiGlobalTransform,
+            Has<bevy::ui::InteractionDisabled>,
         ),
     >,
     /// The updater's buttons (the notice's "Restart now" among them), which
@@ -1231,16 +1232,17 @@ fn lobby_controls_json(believed: &Believed) -> String {
     let rows: Vec<String> = believed
         .exits
         .iter()
-        .map(|(entity, press, marked, node, place)| {
+        .map(|(entity, press, marked, node, place, off)| {
             let scale = node.inverse_scale_factor * believed.ui();
             let size = node.size() * scale;
             let mid = place.translation * scale;
             format!(
-                "{{\"press\":{press},\"entity\":{entity},\"duel_exit\":{marked},\
+                "{{\"press\":{press},\"entity\":{entity},\"duel_exit\":{marked},\"live\":{live},\
                  \"at_x\":{x:.1},\"at_y\":{y:.1},\"w\":{w:.1},\"h\":{h:.1}}}",
                 press = quoted(&format!("{press:?}")),
                 entity = entity.index(),
                 marked = marked.is_some(),
+                live = !off,
                 x = mid.x,
                 y = mid.y,
                 w = size.x,
@@ -2288,7 +2290,7 @@ fn buttons_json(believed: &Believed) -> String {
         .as_ref()
         .is_some_and(|phase| *phase.get() == crate::DuelPhase::Finished)
     {
-        for (_, press, marked, node, place) in &believed.exits {
+        for (_, press, marked, node, place, _) in &believed.exits {
             if marked.is_some() {
                 push(
                     "exit",

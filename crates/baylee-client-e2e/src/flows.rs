@@ -152,6 +152,10 @@ impl Client {
                 s.at_rest() && s.control(HOUSE).is_some()
             })?;
         }
+        // It waits for the answer that is still out: a deck being saved.
+        self.wait_until("the house to be ready", |s| {
+            s.control(HOUSE).is_some_and(|house| house.live)
+        })?;
         self.activate(press(HOUSE))?;
         self.wait_for(
             "the house game's first view",

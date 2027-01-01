@@ -149,7 +149,8 @@ fn next_key(screen: &Screen, kind: &str, of: &Value, standing: &mut Standing) ->
             return "Enter";
         }
         let wanted = count(&of["min"]).max(count(&of["count"])).max(1);
-        if kind == "Arrange" || picked(screen) >= wanted {
+        // A search that finds nothing is only looked through.
+        if kind == "Arrange" || of["max"] == 0 || picked(screen) >= wanted {
             return SEND;
         }
         // Letters go to the filter. Walk to another row after each pick.
@@ -522,8 +523,9 @@ mod tests {
     use serde_json::json;
 
     fn answer(state: Value, kind: &str) -> (&'static str, &'static str) {
+        let of = state["interaction"]["pending"][kind].clone();
         let screen = Screen::new(state, (1366., 768.));
-        let key = next_key(&screen, kind, &Value::Null, &mut Standing::default());
+        let key = next_key(&screen, kind, &of, &mut Standing::default());
         (key, button_for(key, &screen, kind, 0))
     }
 
@@ -537,6 +539,11 @@ mod tests {
             "interaction":{"pending":{"ChooseCards":{"min":0}}}
         });
         assert_eq!(answer(search, "ChooseCards"), ("ArrowDown", "south"));
+        let nothing = json!({
+            "browser":{"open":true,"for_choice":true},
+            "interaction":{"pending":{"ChooseCards":{"min":0,"max":0,"options":[]}}}
+        });
+        assert_eq!(answer(nothing, "ChooseCards"), (SEND, "north"));
         let triggers = json!({
             "browser":{"open":true,"for_choice":true},
             "interaction":{"pending":{"Arrange":{"prompt":"TriggerOrder"}}}

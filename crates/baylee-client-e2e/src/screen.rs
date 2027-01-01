@@ -230,6 +230,9 @@ pub struct Control {
     pub press: String,
     /// Where it is drawn.
     pub rect: Rect,
+    /// Whether it takes a press now; only the lobby says of a control that
+    /// it does not.
+    pub live: bool,
     /// The list it was read from.
     pub list: ControlList,
 }
@@ -875,6 +878,7 @@ fn controls(state: &Value) -> Vec<Control> {
                     number(row, "w"),
                     number(row, "h"),
                 ),
+                live: row["live"] != false,
                 list,
             });
         }
@@ -893,6 +897,7 @@ fn controls(state: &Value) -> Vec<Control> {
                 number(row, "w"),
                 number(row, "h"),
             ),
+            live: true,
             list: ControlList::Chat,
         });
     }
