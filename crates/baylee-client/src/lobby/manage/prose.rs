@@ -138,9 +138,10 @@ impl Reader<'_> {
                             tf(kit.fonts, size),
                             TextColor(kit.look().ink),
                             TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
+                            // No least width: a text takes one it is given for the width
+                            // it wants, and zero breaks it after every letter.
                             Node {
                                 max_width: percent(100),
-                                min_width: px_fixed(0.0),
                                 ..default()
                             },
                             Pickable::IGNORE,

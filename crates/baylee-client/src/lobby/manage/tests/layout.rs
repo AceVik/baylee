@@ -483,3 +483,33 @@ fn the_list_folds_to_its_icons_in_a_low_window_and_the_page_says_its_name() {
         assert!(high.iter().any(|seen| seen == text), "{text}: {high:?}");
     }
 }
+
+/// A paragraph is a row of runs, which no reading of the plain texts sees: it runs
+/// across its plate instead of falling down it a letter at a time.
+#[test]
+fn a_reports_prose_runs_across_its_plate() {
+    for size in SIZES {
+        let mut app = bench(size, Lang::En);
+        seed::page(
+            &mut app.world_mut().resource_mut::<Page>(),
+            30,
+            "reports prose",
+        );
+        settle(&mut app);
+        let world = app.world_mut();
+        let mut runs =
+            world.query_filtered::<(&Text, &Children, &ComputedNode), With<TextLayout>>();
+        let mut paragraphs = 0;
+        for (text, children, node) in runs.iter(world) {
+            if !text.is_empty() || children.is_empty() {
+                continue;
+            }
+            paragraphs += 1;
+            // One sign after a link is narrow too, on its one line.
+            let (wide, high) = (node.size().x, node.size().y);
+            let falls = high > 90.0 && high > wide * 2.0;
+            assert!(!falls, "{size:?}: {:?} is a column", node.size());
+        }
+        assert!(paragraphs > 5, "{paragraphs}");
+    }
+}

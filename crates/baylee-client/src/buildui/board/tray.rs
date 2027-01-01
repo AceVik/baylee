@@ -75,6 +75,12 @@ pub(in crate::buildui) fn results(
             .add_child(face)
             .id();
         let name = buildui::cell(commands, kit, &card.name, kit.m.small, tokens::INK, false);
+        // A long name ends in its dots at the tile's edge.
+        commands.entity(name).insert(Node {
+            max_width: Val::Percent(94.),
+            overflow: Overflow::clip_x(),
+            ..default()
+        });
         commands
             .entity(count)
             .entry::<Node>()
