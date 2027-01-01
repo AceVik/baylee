@@ -53,6 +53,7 @@ pub(in crate::buildui) fn header(commands: &mut Commands, env: &Env, kids: &mut 
 }
 
 #[derive(PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // what the bar shows, side by side
 pub(in crate::buildui) struct BarKey {
     order: Order,
     query: TextBuffer,
@@ -60,6 +61,7 @@ pub(in crate::buildui) struct BarKey {
     overview: Overview,
     tray: bool,
     multi: bool,
+    fitted: bool,
     selected: usize,
     colours: [(u16, u32); 5],
     hits: usize,
@@ -85,10 +87,21 @@ pub(in crate::buildui) fn key(env: &Env) -> BarKey {
         overview: deck.overview(env.lang()),
         tray: board.tray,
         multi: board.multi,
+        fitted: board.size.is_none(),
         selected: board.selection.cards.len(),
         colours: deck.board_colours(),
         lands: deck.library_counts().lands,
         average: deck.statistics().average_mana,
+    }
+}
+
+fn sign(order: Order) -> char {
+    match order {
+        Order::Mana => icons::CHART,
+        Order::Type => icons::CREATURE,
+        Order::Colour => icons::ARTIST,
+        Order::Rarity => icons::DIAMOND,
+        Order::Grid => icons::GRIP,
     }
 }
 
@@ -107,14 +120,21 @@ pub(in crate::buildui) fn toolbar(commands: &mut Commands, holder: Entity, env: 
     let kit = env.kit;
     let lang = env.lang();
     let phone = kit.m.frame == Frame::Phone;
-    let mut row = vec![controls::chip(
+    let orders = Order::ALL.map(|order| (sign(order), caption(order).text(lang)));
+    let mut row = vec![controls::segmented_icons(
         commands,
         kit,
-        caption(model.order).text(lang),
-        false,
-        None,
-        false,
-        (Action::Order.press(), stop("board-group")),
+        &orders,
+        Order::ALL
+            .iter()
+            .position(|order| *order == model.order)
+            .unwrap_or_default(),
+        |i| {
+            (
+                Action::Order(Order::ALL[i]).press(),
+                Stop::item(BUILDER, "board-group", u8::try_from(i).unwrap_or_default()),
+            )
+        },
     )];
     let search = crate::lobby::text_field(
         commands,
@@ -155,16 +175,14 @@ pub(in crate::buildui) fn toolbar(commands: &mut Commands, holder: Entity, env: 
     }
     let slider = super::gestures::slider(commands, kit);
     row.push(slider);
-    row.push(controls::chip(
-        commands,
-        kit,
-        Phrase::MemorialFit.text(lang),
-        false,
-        None,
-        false,
-        (Action::Fit.press(), stop("board-fit")),
-    ));
     for (icon, on, action, id, hint) in [
+        (
+            icons::EXPAND,
+            model.fitted,
+            Action::Fit,
+            "board-fit",
+            Phrase::MemorialFit,
+        ),
         (
             icons::CHECK,
             model.multi,

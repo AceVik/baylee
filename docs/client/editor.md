@@ -146,11 +146,12 @@ They keep up to 64 edits during this visit, including edits already saved.
 
 The board starts with the mana curve. The number in each heading counts
 copies and the line below it shows their share of the deck. A commander
-stands separately on the left. Lands come last. Press the grouping button
-to step through type, colour, rarity, a flat grid and back to mana value.
-The sideboard opens under the main deck. The summary compares coloured
-mana symbols in costs with lands that can supply each colour. Press the
-legality mark for the deck check.
+stands separately on the left. Lands come last. The five pictures beside
+the search group the deck by mana value, type, colour or rarity, or lay it
+out as a flat grid. Point at a card to lift it out of its column.
+The sideboard opens under the main deck as one fanned row. The summary
+compares coloured mana symbols in costs with lands that can supply each
+colour. Press the legality mark for the deck check.
 
 Fit uses spare width to continue long columns. Once a name would be too
 short to press, scroll down for the rest. Drag the size control, pinch or

@@ -237,3 +237,42 @@ fn a_batch_is_one_edit_and_an_invalid_row_moves_nothing() {
     assert!(deck.batch(&cards, Batch::Remove));
     assert!(deck.main.is_empty());
 }
+
+#[test]
+fn a_sideboard_fans_into_one_row_and_wraps_only_when_it_must() {
+    let mut deck = deck(60);
+    for slot in 0..15 {
+        assert!(deck.add(slot, Zone::Side));
+    }
+    let side = |deck: &DeckBuilder| {
+        let mut columns = deck.board_columns(Order::Mana);
+        columns.retain(|c| c.heading == Heading::Side);
+        columns
+    };
+    let area = Area {
+        width: 1500.,
+        height: 180.,
+        bar: 22.,
+        size: Some(128.),
+    };
+    let row = area.layout(&side(&deck));
+    assert_eq!(row.places.len(), 15);
+    assert!(row.places.iter().all(|p| p.rect.y == 0.));
+    for pair in row.places.windows(2) {
+        assert!(pair[0].reach < pair[0].rect.width);
+        assert!(pair[0].rect.x + pair[0].reach <= pair[1].rect.x);
+    }
+    let last = row.places.last().unwrap();
+    assert!(last.rect.x + last.rect.width <= area.width);
+    assert_eq!(last.reach.to_bits(), last.rect.width.to_bits());
+    // A press near a fanned card's hidden half belongs to its neighbour.
+    let mut selection = Selection::default();
+    let at = row.places[1].rect.x + 4.;
+    selection.enclose(&row, [at, 20.], [at + 1., 21.]);
+    assert_eq!(selection.cards, [row.places[1].card]);
+    for slot in 15..50 {
+        assert!(deck.add(slot, Zone::Side));
+    }
+    let rows = area.layout(&side(&deck));
+    assert!(rows.height > row.height);
+}

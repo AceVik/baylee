@@ -53,6 +53,21 @@ pub struct Place {
     pub rect: Bounds,
     /// Only this part of the picture takes presses and box selection.
     pub exposed: f32,
+    /// How much of its width does, where cards lie over one another sideways.
+    pub reach: f32,
+}
+
+impl Place {
+    /// The part no other card lies over.
+    #[must_use]
+    pub const fn open(&self) -> Bounds {
+        Bounds {
+            x: self.rect.x,
+            y: self.rect.y,
+            width: self.reach,
+            height: self.exposed,
+        }
+    }
 }
 
 /// Measured contents of a board or sideboard.
@@ -182,26 +197,7 @@ impl Area {
                 y = out.height + GAP;
             }
             if grid {
-                let left = x;
-                for &card in &col.cards {
-                    if x + width + gutter > self.width {
-                        x = left;
-                        y += height + GAP;
-                    }
-                    let rect = Bounds {
-                        x,
-                        y,
-                        width,
-                        height,
-                    };
-                    out.places.push(Place {
-                        card,
-                        rect,
-                        exposed: height,
-                    });
-                    out.height = out.height.max(y + height);
-                    x += pitch;
-                }
+                x = self.spread(col, &mut out, [x, y], [width, gutter]);
                 continue;
             }
             let n = col.cards.len().max(1);
@@ -243,6 +239,7 @@ impl Area {
                         card,
                         rect,
                         exposed,
+                        reach: width,
                     });
                     out.height = out.height.max(top + height);
                 }
@@ -250,5 +247,44 @@ impl Area {
             x += head.width + GAP;
         }
         out
+    }
+
+    /// Whole pictures in rows from `at` on. Returns where the next would stand.
+    fn spread(self, col: &Column, out: &mut Layout, at: [f32; 2], size: [f32; 2]) -> f32 {
+        let [left, mut y] = at;
+        let [width, gutter] = size;
+        let (height, pitch) = (width * 1.4, width + gutter + GAP);
+        // A sideboard stays one row for as long as every card shows enough of
+        // itself to be told apart.
+        let gaps = units(col.cards.len().saturating_sub(1).max(1));
+        let fan = ((self.width - left - width - gutter) / gaps).floor();
+        let fanned =
+            col.heading == Heading::Side && fan < pitch && fan >= self.bar.max(width * 0.4);
+        let (step, reach) = if fanned { (fan, fan) } else { (pitch, width) };
+        let mut x = left;
+        for (i, &card) in col.cards.iter().enumerate() {
+            if x + width + gutter > self.width {
+                x = left;
+                y += height + GAP;
+            }
+            out.places.push(Place {
+                card,
+                rect: Bounds {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+                exposed: height,
+                reach: if i + 1 == col.cards.len() {
+                    width
+                } else {
+                    reach
+                },
+            });
+            out.height = out.height.max(y + height);
+            x += step;
+        }
+        x
     }
 }

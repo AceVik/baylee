@@ -11,6 +11,9 @@ use baylee_client_core::deckbuilder::{
 };
 use bevy::{picking::hover::PickingInteraction, prelude::*};
 
+/// A print's own rounding, as a share of its width.
+const CORNER: Val = Val::Percent(4.9);
+
 pub(super) fn absolute(r: Bounds) -> Node {
     Node {
         position_type: PositionType::Absolute,
@@ -37,7 +40,7 @@ pub(super) fn face(
                 width: full,
                 height: full,
                 flex_direction: FlexDirection::Column,
-                border_radius: BorderRadius::all(px_fixed(5.)),
+                border_radius: BorderRadius::all(CORNER),
                 overflow: Overflow::clip(),
                 padding: UiRect::all(px_fixed(4.)),
                 ..default()
@@ -83,7 +86,7 @@ pub(super) fn face(
         commands.entity(holder).add_child(rules);
         return (holder, None);
     }
-    let picture = lobby::thumbnails::spawn_sized(commands, hover, full, full, px_fixed(5.));
+    let picture = lobby::thumbnails::spawn_sized(commands, hover, full, full, CORNER);
     commands
         .entity(picture)
         .insert(BackgroundColor(Color::NONE))
@@ -120,8 +123,6 @@ pub(super) fn spawn(commands: &mut Commands, kit: Kit, state: &LobbyState, p: Pl
             lobby::carry::Row(c.slot, c.zone),
             MenuOpener(BuildMenu::Deck(c.row)),
             hover.clone(),
-            Outline::new(px_fixed(2.), px_fixed(0.), Color::NONE),
-            UiTransform::default(),
             Node::default(),
         ))
         .id();
@@ -129,6 +130,11 @@ pub(super) fn spawn(commands: &mut Commands, kit: Kit, state: &LobbyState, p: Pl
         commands.entity(id).insert(Target::Leader);
     }
     let (picture, thumb) = face(commands, kit, state, c.slot, &hover);
+    // On the whole card: what lies over it covers its ring as well.
+    commands.entity(picture).insert((
+        Outline::new(px_fixed(2.), px_fixed(0.), Color::NONE),
+        UiTransform::default(),
+    ));
     if let Some(thumb) = thumb {
         lobby::preview::editions::track(commands, id, thumb, c.slot, &entry.print);
     }
@@ -152,9 +158,10 @@ pub(super) fn spawn(commands: &mut Commands, kit: Kit, state: &LobbyState, p: Pl
             BackgroundColor(tokens::PANEL),
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Percent(100.),
-                top: px_fixed(0.),
-                padding: UiRect::horizontal(px_fixed(3.)),
+                display: Display::None,
+                top: px_fixed(4.),
+                padding: UiRect::axes(px_fixed(4.), px_fixed(1.)),
+                border_radius: BorderRadius::all(px_fixed(5.)),
                 ..default()
             },
             Pickable::IGNORE,
@@ -170,10 +177,17 @@ pub(super) fn spawn(commands: &mut Commands, kit: Kit, state: &LobbyState, p: Pl
 }
 
 pub(super) fn position(commands: &mut Commands, tile: &Tile, p: Place) {
-    commands.entity(tile.id).insert(absolute(Bounds {
-        height: p.exposed,
-        ..p.rect
-    }));
+    commands.entity(tile.id).insert(absolute(p.open()));
+    // Beside the print where there is room, else on the part that shows.
+    let count = if p.reach < p.rect.width {
+        p.reach - 30.
+    } else {
+        p.rect.width + 2.
+    };
+    commands
+        .entity(tile.count)
+        .entry::<Node>()
+        .and_modify(move |mut n| n.left = px_fixed(count));
     commands
         .entity(tile.picture)
         .entry::<Node>()
@@ -183,6 +197,9 @@ pub(super) fn position(commands: &mut Commands, tile: &Tile, p: Place) {
             n.width = px_fixed(p.rect.width);
         });
 }
+
+/// In front of every stack; a board holds at most 250 rows.
+pub(super) const RAISED: i32 = 600;
 
 pub(super) struct Controls {
     pub id: Entity,
@@ -212,9 +229,10 @@ impl Controls {
                 Node {
                     position_type: PositionType::Absolute,
                     align_items: AlignItems::Center,
+                    border_radius: BorderRadius::all(px_fixed(10.)),
                     ..default()
                 },
-                ZIndex(600),
+                ZIndex(RAISED + 1),
                 BackgroundColor(tokens::PANEL),
                 Pickable::IGNORE,
             ))
@@ -249,8 +267,17 @@ impl Controls {
         {
             commands.entity(button).insert(action.press());
         }
-        let x = p.rect.x.min(area.width - area.hit * 3.).max(0.);
-        let y = (p.rect.y + 18.).min(area.bottom - area.hit).max(area.top);
+        // Under the name of the card itself, which stands in front of its
+        // stack, and touching the bar that raised it: the pointer gets there
+        // without crossing another card.
+        let wide = area.hit.mul_add(3., 16.);
+        let x = (p.rect.width - wide)
+            .mul_add(0.5, p.rect.x)
+            .min(area.width - wide)
+            .max(0.);
+        let y = (p.rect.y + (p.rect.height * 0.115).min(p.exposed - 4.))
+            .min(area.bottom - area.hit)
+            .max(area.top);
         commands
             .entity(self.id)
             .entry::<Node>()

@@ -32,17 +32,14 @@ pub enum Order {
 }
 
 impl Order {
-    /// Cycle through the five layouts.
-    #[must_use]
-    pub const fn next(self) -> Self {
-        match self {
-            Self::Mana => Self::Type,
-            Self::Type => Self::Colour,
-            Self::Colour => Self::Rarity,
-            Self::Rarity => Self::Grid,
-            Self::Grid => Self::Mana,
-        }
-    }
+    /// All five, in the order the picker shows them.
+    pub const ALL: [Self; 5] = [
+        Self::Mana,
+        Self::Type,
+        Self::Colour,
+        Self::Rarity,
+        Self::Grid,
+    ];
 }
 
 /// Headings in reading order.

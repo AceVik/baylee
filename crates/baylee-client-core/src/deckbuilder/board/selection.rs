@@ -1,4 +1,4 @@
-use super::{Bounds, Card, Layout};
+use super::{Card, Layout};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// One step with arrows or a controller.
@@ -74,13 +74,7 @@ impl Selection {
         self.cards = layout
             .places
             .iter()
-            .filter_map(|p| {
-                let hit = Bounds {
-                    height: p.exposed,
-                    ..p.rect
-                };
-                hit.intersects(a, b).then_some(p.card)
-            })
+            .filter_map(|p| p.open().intersects(a, b).then_some(p.card))
             .collect();
         self.anchor = self.cards.first().copied();
         self.cursor = self.cards.last().copied();

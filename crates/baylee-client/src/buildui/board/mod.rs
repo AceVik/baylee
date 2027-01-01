@@ -56,7 +56,7 @@ impl State {
 pub(crate) enum Action {
     View(bool),
     History(bool),
-    Order,
+    Order(Order),
     Side,
     Tray,
     Next,
@@ -202,7 +202,7 @@ pub(crate) fn act(state: &mut ResMut<LobbyState>, action: Action) -> Option<Buil
                 state.build.board.selection = Selection::default();
             }
         }
-        Action::Order => state.build.board.order = state.build.board.order.next(),
+        Action::Order(order) => state.build.board.order = order,
         Action::Side => {
             state.build.board.side = !state.build.board.side;
             if !state.build.board.side {
@@ -386,7 +386,12 @@ fn surface(commands: &mut Commands, kit: Kit, panel: Entity, zone: Zone) {
         ))
         .id();
     if main {
-        commands.entity(id).insert(stop("board-cards"));
+        // The card under the cursor carries the focus, not the whole glass.
+        // (A stop gets its ring as it is added, so this comes after it.)
+        commands
+            .entity(id)
+            .insert(stop("board-cards"))
+            .insert(Outline::new(px_fixed(0.), px_fixed(0.), Color::NONE));
     } else {
         commands.entity(id).insert(Strip);
     }

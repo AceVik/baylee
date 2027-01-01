@@ -6,6 +6,7 @@ use baylee_client_core::deckbuilder::board::{Area, Bounds, Card, Column, Heading
 use baylee_core::deckrow::PrintChoice;
 use bevy::{picking::hover::PickingInteraction, prelude::*};
 
+#[allow(clippy::struct_excessive_bools)] // what the tile wears already
 struct Mounted {
     tile: cards::Tile,
     card: Card,
@@ -14,6 +15,8 @@ struct Mounted {
     dim: bool,
     selected: bool,
     hover: bool,
+    raised: bool,
+    layer: i32,
 }
 
 #[derive(Default)]
@@ -166,25 +169,31 @@ impl Canvas {
                     dim: false,
                     selected: false,
                     hover: false,
+                    raised: false,
+                    layer: 0,
                 });
                 self.tiles.last_mut().expect("just mounted")
             };
             if fresh || moved {
                 cards::position(commands, &m.tile, place);
-                commands
-                    .entity(m.tile.id)
-                    .insert(ZIndex(i32::try_from(i).unwrap_or_default()));
+                m.layer = i32::try_from(i).unwrap_or_default();
+                m.raised = false;
+                commands.entity(m.tile.id).insert(ZIndex(m.layer));
             }
             let count = c.copies(deck);
             if count != m.count {
                 m.count = count;
                 commands
                     .entity(m.tile.count)
-                    .insert(Text::new(if count > 1 {
-                        format!("×{count}")
-                    } else {
-                        String::new()
-                    }));
+                    .insert(Text::new(format!("×{count}")))
+                    .entry::<Node>()
+                    .and_modify(move |mut n| {
+                        n.display = if count > 1 {
+                            Display::Flex
+                        } else {
+                            Display::None
+                        };
+                    });
             }
             let dim = self.hits.as_ref().is_some_and(|hits| !hits.contains(&c));
             if m.dim != dim {
@@ -200,6 +209,8 @@ impl Canvas {
         }
     }
 
+    /// Rings the chosen cards and takes the one being worked on out of its
+    /// stack, so the whole of it shows where it lies. Returns that card.
     fn highlight(
         &mut self,
         commands: &mut Commands,
@@ -207,48 +218,58 @@ impl Canvas {
         state: &LobbyState,
         picking: &Query<&PickingInteraction>,
         still: bool,
+        ring: Option<Card>,
     ) -> Option<Card> {
+        let touched = |e: Entity| picking.get(e).is_ok_and(|p| *p != PickingInteraction::None);
         let selection = &state.build.board.selection;
-        let mut tool = None;
+        let cursor = selection.cursor.or(ring);
+        // The buttons lie over the card: on them, it is still the one meant.
+        let hot = self
+            .tools
+            .as_ref()
+            .filter(|t| t.buttons.iter().any(|e| touched(*e)))
+            .and_then(|t| t.card)
+            .or_else(|| {
+                self.tiles
+                    .iter()
+                    .find(|m| touched(m.tile.id))
+                    .map(|m| m.card)
+            });
+        let covered = state.build.covered() || state.lobby.builder().picker().is_some();
+        let tool = hot
+            .or_else(|| cursor.filter(|c| self.tiles.iter().any(|m| m.card == *c)))
+            .filter(|_| !covered);
         for m in &mut self.tiles {
-            let hot = picking
-                .get(m.tile.id)
-                .is_ok_and(|p| *p != PickingInteraction::None);
-            let selected = selection.cards.contains(&m.card) || selection.cursor == Some(m.card);
-            if m.hover != hot || m.selected != selected {
-                m.hover = hot;
+            let hover = hot == Some(m.card);
+            let selected = selection.cards.contains(&m.card) || cursor == Some(m.card);
+            if m.hover != hover || m.selected != selected {
+                m.hover = hover;
                 m.selected = selected;
-                commands.entity(m.tile.id).insert(Outline::new(
-                    px_fixed(2.),
-                    px_fixed(0.),
-                    if selected {
-                        tokens::ACCENT
-                    } else if hot {
-                        tokens::GOLD
-                    } else {
-                        Color::NONE
-                    },
+                let lift = if hover && !still { -4. } else { 0. };
+                commands.entity(m.tile.picture).insert((
+                    Outline::new(
+                        px_fixed(2.),
+                        px_fixed(0.),
+                        if selected {
+                            tokens::ACCENT
+                        } else if hover {
+                            tokens::GOLD
+                        } else {
+                            Color::NONE
+                        },
+                    ),
+                    UiTransform::from_translation(Val2::px(0., lift)),
                 ));
-                let lift = if hot && !still { -4. } else { 0. };
-                commands
-                    .entity(m.tile.picture)
-                    .insert(UiTransform::from_translation(Val2::px(0., lift)));
             }
-            if hot || tool.is_none() && selection.cursor == Some(m.card) {
-                tool = Some(m.card);
+            let raised = tool == Some(m.card);
+            if m.raised != raised {
+                m.raised = raised;
+                commands.entity(m.tile.id).insert(ZIndex(if raised {
+                    cards::RAISED
+                } else {
+                    m.layer
+                }));
             }
-        }
-        if state.build.covered() || state.lobby.builder().picker().is_some() {
-            return None;
-        }
-        if let Some(tools) = &self.tools
-            && tools.buttons.iter().any(|e| {
-                picking
-                    .get(*e)
-                    .is_ok_and(|p| *p != PickingInteraction::None)
-            })
-        {
-            return tools.card;
         }
         if self.tools.is_none()
             && let Some(c) = tool
@@ -268,7 +289,13 @@ pub(crate) fn draw(
     mut state: ResMut<LobbyState>,
     fonts: Option<Res<UiFonts>>,
     prefs: Res<crate::prefs::Prefs>,
-    mut surfaces: Query<(Entity, &Surface, &ComputedNode, &mut ScrollPosition)>,
+    mut surfaces: Query<(
+        Entity,
+        &Surface,
+        &ComputedNode,
+        &mut ScrollPosition,
+        Option<&Outline>,
+    )>,
     mut panels: Query<(&mut Node, Has<Tray>), Or<(With<Tray>, With<Strip>)>>,
     picking: Query<&PickingInteraction>,
     mut memory: Local<[Canvas; 2]>,
@@ -292,7 +319,7 @@ pub(crate) fn draw(
             node.display = display;
         }
     }
-    for (parent, surface, computed, mut scroll) in &mut surfaces {
+    for (parent, surface, computed, mut scroll, focus) in &mut surfaces {
         let zone = surface.0;
         let side = zone == Zone::Side;
         if side && !state.build.board.side {
@@ -348,6 +375,11 @@ pub(crate) fn draw(
             state,
             &picking,
             prefs.all().reduce_motion,
+            // The keys are here and have chosen nothing yet.
+            focus
+                .filter(|o| o.color != Color::NONE)
+                .and_then(|_| layout.places.first())
+                .map(|p| p.card),
         );
         cache.position_tools(
             &mut commands,
