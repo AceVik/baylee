@@ -24,7 +24,7 @@ pub(super) mod submitted;
 /// got, and an offline reply goes round exactly the loop a networked one
 /// does.
 #[allow(clippy::too_many_lines)]
-pub(super) fn dispatch(state: &mut LobbyState, mailbox: &Mailbox, request: Option<LobbyRequest>) {
+pub(crate) fn dispatch(state: &mut LobbyState, mailbox: &Mailbox, request: Option<LobbyRequest>) {
     let Some(request) = request else {
         return;
     };

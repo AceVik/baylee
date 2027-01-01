@@ -1281,6 +1281,9 @@ fn account_json(believed: &Believed) -> String {
                 "entrance_active": believed.entrance.as_ref().is_some_and(|entrance| entrance.active()),
                 "journey_active": believed.journey.as_ref().is_some_and(|journey| journey.active()),
                 "builder": {
+                    "board":state.build.board.active,
+                    "tray":state.build.board.tray,
+                    "side_open":state.build.board.side,
                     "scoped": state.lobby.scoped_builder(),
                     "dirty": state.lobby.builder().dirty(),
                     "saveable": state.lobby.builder().saveable(),

@@ -95,7 +95,7 @@ impl SectionKey {
 }
 
 /// The section a card is filed under.
-fn section_of(card: &PoolCard, grouping: Grouping) -> SectionKey {
+pub(super) fn section_of(card: &PoolCard, grouping: Grouping) -> SectionKey {
     match grouping {
         Grouping::Type => SectionKey::Type(card.group()),
         Grouping::ManaValue => card.bucket().map_or(SectionKey::Lands, |bucket| {

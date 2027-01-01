@@ -27,6 +27,8 @@ use bevy::prelude::*;
 /// The holders the tree was drawn with; `None` where this shape has no such
 /// section.
 pub(crate) struct Holders {
+    pub(super) board: Option<Entity>,
+    pub(super) strip: Option<Entity>,
     pub(crate) header: Entity,
     pub(crate) toolbar: Option<Entity>,
     pub(crate) pool_list: Option<Entity>,
@@ -47,6 +49,8 @@ impl Default for Holders {
     fn default() -> Self {
         Self {
             header: Entity::PLACEHOLDER,
+            board: None,
+            strip: None,
             toolbar: None,
             pool_list: None,
             pool_over: None,
@@ -67,6 +71,8 @@ impl Default for Holders {
 /// What makes the whole tree be drawn again.
 #[derive(Clone, PartialEq, Debug)]
 struct Whole {
+    board: bool,
+    visit: u64,
     lang: Lang,
     adventure: bool,
     layout: Layout,
@@ -85,9 +91,11 @@ impl Whole {
     fn of(env: &Env) -> Self {
         Self {
             lang: env.lang(),
+            board: env.ui().board.active,
+            visit: env.deck().visit(),
             adventure: env.deck().adventure(),
             layout: env.layout,
-            pane: env.layout.one_pane().then_some(env.ui().pane),
+            pane: (env.layout.one_pane() && !env.ui().board.active).then_some(env.ui().pane),
             popover: format!("{:?}|{}", env.state.header_menu, env.state.front_menu),
             draft: crate::lobby::drafting::over_the_builder(env.state, env.lang()),
             bans: env.state.lobby.bans_version().map(str::to_owned),
@@ -99,6 +107,7 @@ impl Whole {
 #[derive(Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)] // independent facts the bar shows
 struct HeaderKey {
+    history: [Option<String>; 2],
     /// A draft's clock stands in the header.
     clock: bool,
     adventure_edits: Option<u32>,
@@ -379,6 +388,8 @@ struct TransferKey {
 #[derive(Default)]
 #[allow(clippy::option_option)] // not drawn yet, or drawn from no dialog
 struct Keys {
+    board: Option<super::board::BarKey>,
+    strip: Option<(bool, u32)>,
     header: Option<HeaderKey>,
     title: Option<TitleKey>,
     toolbar: Option<ToolbarKey>,
@@ -439,6 +450,26 @@ impl Retained {
         let mut drawn = 0;
         let h = &self.holders;
         let k = &mut self.keys;
+        if let Some(at) = h.board {
+            drawn += redraw(
+                commands,
+                Some(at),
+                &mut k.board,
+                super::board::key(env),
+                |c, at| {
+                    super::board::toolbar(c, at, env);
+                },
+            );
+            drawn += redraw(
+                commands,
+                h.strip,
+                &mut k.strip,
+                (env.ui().board.side, env.deck().counts().side),
+                |c, at| {
+                    super::board::strip(c, at, env);
+                },
+            );
+        }
         let header_redrawn = redraw(
             commands,
             Some(h.header),
@@ -457,24 +488,26 @@ impl Retained {
             k.title = Some(now_title);
             drawn += 1;
         }
-        drawn += redraw(
-            commands,
-            h.toolbar,
-            &mut k.toolbar,
-            toolbar_key(env),
-            |c, at| {
-                super::pool::toolbar(c, at, env);
-            },
-        );
-        drawn += redraw(
-            commands,
-            h.pool_list,
-            &mut k.list,
-            list_key(env),
-            |c, at| {
-                super::pool::list(c, at, env);
-            },
-        );
+        if !env.ui().board.active || env.ui().board.tray {
+            drawn += redraw(
+                commands,
+                h.toolbar,
+                &mut k.toolbar,
+                toolbar_key(env),
+                |c, at| {
+                    super::pool::toolbar(c, at, env);
+                },
+            );
+            drawn += redraw(
+                commands,
+                h.pool_list,
+                &mut k.list,
+                list_key(env),
+                |c, at| {
+                    super::pool::list(c, at, env);
+                },
+            );
+        }
         let keep_gear_scroll = k.over.as_ref().is_some_and(|old| old.panel.is_some())
             && env.deck().pool_panel().is_some();
         let now_over = over_key(env);
@@ -634,6 +667,7 @@ fn header_key(env: &Env) -> HeaderKey {
     let deck = env.deck();
     let state = env.state;
     HeaderKey {
+        history: [false, true].map(|redo| env.ui().board.history.hint(deck, redo)),
         clock: state.draft_clock(),
         adventure_edits: deck.adventure().then(|| deck.changes()),
         editing: deck.editing().map(str::to_owned),
@@ -918,7 +952,8 @@ fn menu_key(env: &Env) -> MenuKey {
 fn sheet_key(env: &Env) -> SheetKey {
     let deck = env.deck();
     let ui = env.ui();
-    let phone_filters = ui.rail && matches!(env.layout, Layout::Rail | Layout::PhoneSingle);
+    let phone_filters =
+        ui.rail && (ui.board.active || matches!(env.layout, Layout::Rail | Layout::PhoneSingle));
     SheetKey {
         check: (ui.check_sheet || deck.list_editor().is_some()).then(|| check_key(env)),
         leaving: env.state.confirm_leave,

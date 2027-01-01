@@ -25,6 +25,9 @@ pub(crate) fn search_has_caret(env: &Env) -> bool {
 /// Whether the pool's filters are read on a phone (search, *Filters · n*,
 /// the count line), not on the chip row.
 fn compact(env: &Env) -> bool {
+    if env.ui().board.active {
+        return true;
+    }
     matches!(env.layout, Layout::Rail | Layout::PhoneSingle)
 }
 
@@ -232,6 +235,9 @@ pub(super) fn toolbar(commands: &mut Commands, holder: Entity, env: &Env) {
     first.push(gear);
     let top = line(commands, kit, &first);
     commands.entity(holder).add_child(top);
+    if ui.board.active && env.state.commander_pick.is_none() {
+        return;
+    }
 
     // ---- the one chip row (not on a phone, where Filters · n holds it)
     if !compact(env) {
@@ -745,9 +751,11 @@ fn sort_controls(commands: &mut Commands, env: &Env) -> Entity {
 /// The list: skeleton rows while the pool is on its way, then the rows,
 /// and the footer bar with key hints on the left and `"X von Y Karten"` on the right.
 pub(super) fn list(commands: &mut Commands, holder: Entity, env: &Env) {
-    commands
-        .entity(holder)
-        .insert(crate::lobby::carry::Target::Pool);
+    if !env.ui().board.active {
+        commands
+            .entity(holder)
+            .insert(crate::lobby::carry::Target::Pool);
+    }
     let kit = env.kit;
     let m = kit.m;
     let lang = env.lang();
@@ -792,9 +800,17 @@ pub(super) fn list(commands: &mut Commands, holder: Entity, env: &Env) {
         commands.entity(list_box).add_child(said);
     } else {
         let content = virtual_rows::pool(commands, env, results);
-        super::mount_virtual_list(commands, list_box, env, List::Pool, "pool", content);
+        let id = if env.ui().board.active {
+            "tray-cards"
+        } else {
+            "pool"
+        };
+        super::mount_virtual_list(commands, list_box, env, List::Pool, id, content);
     }
 
+    if env.ui().board.active {
+        return;
+    }
     let foot = commands
         .spawn((
             Node {

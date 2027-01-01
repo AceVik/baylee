@@ -85,7 +85,7 @@ impl LibraryStatistics {
 /// Conservative text-based estimate, not the card's colour identity: symbols in
 /// costs and rules that do not add mana are not sources. Conditional abilities,
 /// fetches and unusual production text can be missed.
-fn source_colours(card: &PoolCard) -> [bool; 5] {
+pub(super) fn source_colours(card: &PoolCard) -> [bool; 5] {
     let mut found = [false; 5];
     if card.basic_land {
         let basic = card

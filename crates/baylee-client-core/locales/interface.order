@@ -7514,3 +7514,8 @@ ManagePictureFailed
 ManagePictureOpen
 ManageZoomIn
 ManageZoomOut
+BuildViewBoard
+BuildFindInDeck
+BuildRedo
+BuildMulti
+BuildBatchRefused

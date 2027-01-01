@@ -42,7 +42,7 @@ pub(crate) enum Target {
 }
 
 #[derive(Resource, Default)]
-pub(super) struct Hand {
+pub(crate) struct Hand {
     pub active: bool,
     pub cancelled: bool,
     pub spent: bool,
@@ -258,6 +258,18 @@ impl Held {
             &mut self.offset,
         );
         let hit = board.hit();
+        if page.state.build.board.active
+            && !page.state.build.board.side
+            && hit.is_some_and(|p| p.target == Target::Tab(DeckTab::Side) && p.reason.is_none())
+        {
+            c.queue(|world: &mut World| {
+                if let Some(mut state) = world.get_resource_mut::<LobbyState>()
+                    && state.build.board.active
+                {
+                    state.build.board.side = true;
+                }
+            });
+        }
         if !up {
             if !hit.is_some_and(|p| p.strip) {
                 page.scroll(at, dt);

@@ -111,6 +111,9 @@ fn spawn_list(commands: &mut Commands, env: &Env, list: VirtualList, scroll_y: f
 /// One pitch and column count for loading and live rows.
 fn pool_geometry(env: &Env) -> (f32, usize) {
     let m = env.card_controls().kit.m;
+    if env.ui().board.active {
+        return super::board::geometry(m);
+    }
     let pitch = match env.ui().pool_view {
         PoolView::List => env.pool_pitch(),
         PoolView::Compact => (m.hit + m.scaled(3.0)).round(),
@@ -173,8 +176,12 @@ pub(super) fn loading_pool(commands: &mut Commands, env: &Env) -> Entity {
 /// The pool's rows, for `slots` in order (list, compact, or grid; optionally grouped by type).
 #[allow(clippy::too_many_lines)]
 pub(super) fn pool(commands: &mut Commands, env: &Env, slots: Vec<usize>) -> Entity {
-    let view = env.ui().pool_view;
-    let grouped = env.ui().pool_grouped;
+    let view = if env.ui().board.active {
+        PoolView::Grid
+    } else {
+        env.ui().pool_view
+    };
+    let grouped = env.ui().pool_grouped && !env.ui().board.active;
     let head_h = env.head_pitch();
     let (pitch, cols) = pool_geometry(env);
     let mut items = Vec::new();
@@ -398,6 +405,9 @@ fn mount(
         Item::PoolCompact(slot, order) => {
             rows::pool_compact_row(commands, kit, state, prefs, slot, order, top, height)
         }
+        Item::PoolGrid(ref cells, cols) if state.build.board.active => Some(super::board::results(
+            commands, kit, state, cells, cols, top, height,
+        )),
         Item::PoolGrid(ref cells, cols) => Some(rows::pool_grid_row(
             commands, kit, state, prefs, cells, cols, top, height,
         )),

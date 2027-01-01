@@ -1483,9 +1483,9 @@ impl DeckBuilder {
     }
 
     fn room_in_zone(&self, slot: usize, zone: Zone) -> bool {
-        let Some(card) = self.pool.get(slot) else {
+        if self.pool.get(slot).is_none() {
             return false;
-        };
+        }
         // The realm's only copy limit is the owned stock. It applies
         // to spells and basic lands alike.
         if self.adventure() {
@@ -1496,11 +1496,17 @@ impl DeckBuilder {
             Zone::Main => counts.main,
             Zone::Side => counts.side,
         };
+        filled < MAX_DECK_CARDS
+            && self.within_copy_limit(slot, usize::from(self.count_of(slot, zone)) + 1)
+    }
+
+    pub(super) fn within_copy_limit(&self, slot: usize, count: usize) -> bool {
+        let card = &self.pool[slot];
         // The largest number any format takes, whatever format the deck is
         // held to: a deck over its own format's is told so and kept.
-        let room = formats::copy_limit(Shape::Constructed, CardIndex::new(card.index))
-            .is_none_or(|limit| usize::from(self.count_of(slot, zone)) < limit);
-        filled < MAX_DECK_CARDS && (card.basic_land || room)
+        card.basic_land
+            || formats::copy_limit(Shape::Constructed, CardIndex::new(card.index))
+                .is_none_or(|limit| count <= limit)
     }
 
     /// Adds one copy, up to what the format allows.
@@ -1871,7 +1877,10 @@ impl DeckBuilder {
     pub fn cycle_focus(&mut self) {
         self.focus_on(match self.focus {
             BuildField::Search => BuildField::Name,
-            BuildField::Name | BuildField::PickerSet | BuildField::Assist => BuildField::Search,
+            BuildField::Name
+            | BuildField::PickerSet
+            | BuildField::Assist
+            | BuildField::DeckSearch => BuildField::Search,
             BuildField::ListName => BuildField::ListSearch,
             BuildField::ListSearch => BuildField::ListName,
             BuildField::ImportName => BuildField::ImportSearch,
@@ -1884,6 +1893,7 @@ impl DeckBuilder {
     pub fn focused_text(&self) -> &str {
         match self.focus {
             BuildField::Search => self.search.field.text(),
+            BuildField::DeckSearch => self.deck_search.text(),
             BuildField::Name => self.name.text(),
             BuildField::PickerSet => self.buffer(BuildField::PickerSet).text(),
             BuildField::ListName
@@ -1899,7 +1909,8 @@ impl DeckBuilder {
         match self.focus {
             BuildField::Search => self.set_text(value),
             BuildField::Name => self.set_name(value),
-            field @ (BuildField::PickerSet
+            field @ (BuildField::DeckSearch
+            | BuildField::PickerSet
             | BuildField::ListName
             | BuildField::ListSearch
             | BuildField::Assist
@@ -1918,6 +1929,7 @@ impl DeckBuilder {
     pub fn buffer(&self, field: BuildField) -> &crate::textbuf::TextBuffer {
         match field {
             BuildField::Search => &self.search.field,
+            BuildField::DeckSearch => &self.deck_search,
             BuildField::Name => &self.name,
             BuildField::Assist => &self.assist,
             BuildField::PickerSet => self
@@ -1954,6 +1966,7 @@ impl DeckBuilder {
         }
         let buffer = match field {
             BuildField::Search => &mut self.search.field,
+            BuildField::DeckSearch => &mut self.deck_search,
             BuildField::Name => &mut self.name,
             BuildField::Assist => &mut self.assist,
             BuildField::PickerSet => {
@@ -1994,7 +2007,7 @@ impl DeckBuilder {
                 }
             }
             BuildField::ListSearch => self.refilter_list(),
-            BuildField::ImportName | BuildField::ImportSearch => {}
+            BuildField::ImportName | BuildField::ImportSearch | BuildField::DeckSearch => {}
             BuildField::Assist => {
                 // Central refuses a longer prompt whole: the box holds no more.
                 let text = self.assist.text();
@@ -2015,7 +2028,8 @@ impl DeckBuilder {
         match self.focus {
             BuildField::Search => self.type_char(ch),
             BuildField::Name => self.type_name(ch),
-            field @ (BuildField::PickerSet
+            field @ (BuildField::DeckSearch
+            | BuildField::PickerSet
             | BuildField::ListName
             | BuildField::ListSearch
             | BuildField::Assist
@@ -2031,7 +2045,8 @@ impl DeckBuilder {
         match self.focus {
             BuildField::Search => self.backspace(),
             BuildField::Name => self.backspace_name(),
-            field @ (BuildField::PickerSet
+            field @ (BuildField::DeckSearch
+            | BuildField::PickerSet
             | BuildField::ListName
             | BuildField::ListSearch
             | BuildField::Assist

@@ -15,7 +15,7 @@ use baylee_client_core::deckcheck::format_name;
 use baylee_client_core::deckled::Parted;
 
 /// A standing's mark and ink.
-fn sign(standing: Standing) -> (char, Color) {
+pub(super) fn sign(standing: Standing) -> (char, Color) {
     match standing {
         Standing::Legal => (mark::CHECK, tokens::READY),
         Standing::Illegal => (mark::WARN, tokens::DANGER),

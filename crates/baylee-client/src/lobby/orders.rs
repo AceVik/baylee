@@ -376,7 +376,7 @@ pub(crate) const ALL: [&TabOrder; 15] = [
 ];
 
 /// The places that read the arrows themselves, and which of them.
-const WALKED: [Walked; 9] = [
+const WALKED: [Walked; 11] = [
     Walked {
         table: HOME.name,
         ids: &[],
@@ -413,6 +413,18 @@ const WALKED: [Walked; 9] = [
         table: crate::buildui::BUILDER,
         ids: &["pool", "deck"],
         along: Along::Down,
+        keeps: Keeps::Cursor,
+    },
+    Walked {
+        table: crate::buildui::BUILDER,
+        ids: &["tray-cards", "board-cards"],
+        along: Along::Both,
+        keeps: Keeps::Cursor,
+    },
+    Walked {
+        table: crate::buildui::BUILDER,
+        ids: &["board-size"],
+        along: Along::Across,
         keeps: Keeps::Cursor,
     },
     Walked {

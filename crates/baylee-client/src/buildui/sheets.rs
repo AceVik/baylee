@@ -162,11 +162,34 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
         }
         BuildMenu::Deck(at) => {
             let zone = super::deck::shown_zone(env);
+            let leader = env
+                .ui()
+                .board
+                .selection
+                .cursor
+                .filter(|c| env.ui().board.active && c.leader && c.row == at && c.zone == zone);
             let to = match zone {
                 Zone::Main => Phrase::BuildMoveToSide,
                 Zone::Side => Phrase::BuildMoveToMain,
             };
-            if !deck.adventure() {
+            if let Some(c) = leader {
+                items.push(item(
+                    Phrase::BuildMoveToMain.text(lang),
+                    BuildPress::RemoveCommander(c.slot),
+                ));
+                if deck.commanders().len() == 1 {
+                    items.push(item(
+                        Phrase::BuildPartner.text(lang),
+                        BuildPress::ChooseCommander(true),
+                    ));
+                }
+                items.push(item(
+                    to.text(lang),
+                    BuildPress::Board(super::board::Action::Batch(
+                        baylee_client_core::deckbuilder::board::Batch::Move(Zone::Side),
+                    )),
+                ));
+            } else if !deck.adventure() {
                 items.push(item(to.text(lang), BuildPress::MoveRow(at)));
             }
             if deck.limited().is_none() {
@@ -178,6 +201,12 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
             if !deck.adventure()
                 && let Some(entry) = deck.entries(zone).get(at)
             {
+                if env.ui().board.active && deck.can_partner(entry.slot) {
+                    items.push(item(
+                        Phrase::BuildPartner.text(lang),
+                        BuildPress::AddPartner(entry.slot),
+                    ));
+                }
                 if deck.card(entry.slot).is_some_and(|c| c.commander)
                     && !deck.is_commander(entry.slot)
                 {
@@ -219,7 +248,12 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
             items.push(MenuItem {
                 glyph: None,
                 destructive: true,
-                ..item(Phrase::BuildRemoveAll.text(lang), BuildPress::RemoveAll(at))
+                ..item(
+                    Phrase::BuildRemoveAll.text(lang),
+                    leader.map_or(BuildPress::RemoveAll(at), |c| {
+                        BuildPress::Board(super::board::Action::Less(c))
+                    }),
+                )
             });
         }
     }
@@ -281,7 +315,9 @@ pub(super) fn sheet(commands: &mut Commands, holder: Entity, env: &Env) {
     }
     let surface = if env.state.confirm_leave {
         Some(leave(commands, env))
-    } else if ui.rail && matches!(env.layout, Layout::Rail | Layout::PhoneSingle) {
+    } else if ui.rail
+        && (ui.board.active || matches!(env.layout, Layout::Rail | Layout::PhoneSingle))
+    {
         Some(filters(commands, env))
     } else if let Some(list) = env.deck().list_editor() {
         Some(super::lists::sheet(commands, env, list))

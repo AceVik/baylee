@@ -173,6 +173,9 @@ pub(super) fn builder_keys(
         if (state.build.covered() && !in_a_list) || state.confirm_leave {
             continue;
         }
+        if !in_a_list && crate::buildui::board::key_press(state, codes, &key, mailbox) {
+            continue;
+        }
         match state.build.nav {
             Nav::Field => type_key(
                 state,
@@ -207,6 +210,8 @@ pub(super) enum Open {
     Renaming,
     /// Words in the search.
     Search,
+    Find,
+    Tray,
 }
 
 pub(super) fn innermost(state: &LobbyState) -> Option<Open> {
@@ -226,6 +231,16 @@ pub(super) fn innermost(state: &LobbyState) -> Option<Open> {
         (state.build.rail, Open::Rail),
         (panel, Open::Panel),
         (renaming, Open::Renaming),
+        (
+            state.build.board.active && state.build.board.tray,
+            Open::Tray,
+        ),
+        (
+            state.build.board.active
+                && (deck.focus() == BuildField::DeckSearch && state.build.nav == Nav::Field
+                    || !deck.buffer(BuildField::DeckSearch).text().is_empty()),
+            Open::Find,
+        ),
         (!deck.text().is_empty(), Open::Search),
     ]
     .into_iter()
@@ -268,16 +283,30 @@ fn escape(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled) {
             state.lobby.builder_mut().focus_on(BuildField::Search);
             crate::buildui::move_nav(state, Nav::Idle);
         }
+        Some(Open::Tray) => {
+            crate::buildui::board::act(state, crate::buildui::board::Action::Tray);
+        }
+        Some(Open::Find) => {
+            state.lobby.builder_mut().edit_buffer(
+                BuildField::DeckSearch,
+                baylee_client_core::textbuf::TextBuffer::clear,
+            );
+            crate::buildui::move_nav(state, Nav::Deck(0));
+        }
         Some(Open::Search) => {
             state.lobby.builder_mut().set_text("");
             scrolled.set(List::Pool, 0.0);
         }
+        None if state.build.nav == Nav::Field => crate::buildui::move_nav(state, Nav::Idle),
         None => {}
     }
 }
 
 /// Where a `+` lands: the list the deck side shows, or with Shift the other.
-fn target(state: &LobbyState, other: bool) -> Zone {
+pub(super) fn target(state: &LobbyState, other: bool) -> Zone {
+    if state.build.board.active {
+        return if other { Zone::Side } else { Zone::Main };
+    }
     let shown = state
         .build
         .zone()
@@ -355,6 +384,20 @@ fn pool_key(
         state.lobby.builder_mut().focus_on(BuildField::Search);
         crate::buildui::move_nav(state, Nav::Field);
         return;
+    }
+    if state.build.board.active {
+        let cols = state.build.board.tray_columns.max(1);
+        let step = match key.key_code {
+            KeyCode::ArrowLeft => Some(at.saturating_sub(1)),
+            KeyCode::ArrowRight => Some(at + 1),
+            KeyCode::ArrowDown => Some(at + cols),
+            KeyCode::ArrowUp => Some(at.saturating_sub(cols)),
+            _ => None,
+        };
+        if let Some(to) = step {
+            walked_to(state, Nav::Pool(to.min(shown.len() - 1)));
+            return;
+        }
     }
     if let Some(to) = walk(key, at, shown.len()) {
         walked_to(state, Nav::Pool(to));
@@ -450,12 +493,30 @@ fn add_row(state: &mut ResMut<LobbyState>, row: usize, zone: Zone) {
 }
 
 /// Adds a pool card, asking for required construction choices first.
-fn add_pool_card(
+pub(super) fn add_pool_card(
     state: &mut ResMut<LobbyState>,
     mailbox: &super::Mailbox,
     slot: usize,
     zone: Zone,
 ) {
+    if state.build.board.active
+        && let Some(partner) = state.commander_pick
+    {
+        let deck = state.lobby.builder_mut();
+        let ok = if partner {
+            deck.add_partner(slot)
+        } else {
+            deck.set_commander(slot)
+        };
+        if ok {
+            deck.set_text("");
+            state.commander_pick = None;
+            state.build.board.arriving = Some((slot, Zone::Main));
+        } else {
+            state.lobby.tell_refusal(Phrase::BadgeNoLeader, &[]);
+        }
+        return;
+    }
     let spires = state
         .lobby
         .builder()
@@ -466,6 +527,9 @@ fn add_pool_card(
         super::http::dispatch(state, mailbox, request);
     } else if !state.lobby.builder_mut().add(slot, zone) {
         state.lobby.tell_refusal(Phrase::NoRoomForCopy, &[]);
+    } else if state.build.board.active {
+        state.build.board.arriving = Some((slot, zone));
+        state.build.board.side |= zone == Zone::Side;
     }
 }
 
@@ -493,6 +557,9 @@ fn type_key(
         match field {
             // Enter in the search adds the top result (today's behaviour,
             // KEYBOARD §7.7).
+            BuildField::DeckSearch => {
+                crate::buildui::board::act(state, crate::buildui::board::Action::Next);
+            }
             BuildField::Search => {
                 let zone = target(state, shifted(codes));
                 if let Some(slot) = state.lobby.builder().results().first().copied() {

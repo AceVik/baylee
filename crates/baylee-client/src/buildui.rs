@@ -47,6 +47,7 @@ pub(crate) mod transfer;
 pub(crate) mod virtual_rows;
 
 mod assist;
+pub(crate) mod board;
 mod deck;
 pub(crate) mod draft;
 pub(crate) mod focus;
@@ -80,6 +81,18 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
     stops: &[
         "back",
         "title",
+        "view",
+        "undo",
+        "redo",
+        "board-group",
+        "deck-search",
+        "board-hit",
+        "board-size",
+        "board-fit",
+        "board-add",
+        "board-side",
+        "board-select",
+        "board-batch",
         "import",
         "export",
         "appearance",
@@ -111,6 +124,7 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "assist-undo",
         "assist-examples",
         "pool",
+        "tray-cards",
         "commander",
         "leader",
         "lands",
@@ -118,6 +132,8 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "group",
         "collapse",
         "deck",
+        "board-cards",
+        "board-actions",
         "advisor",
         "goldfish",
         "lab-card",
@@ -295,6 +311,7 @@ impl Nav {
 #[derive(Clone, Debug, Default, PartialEq)]
 #[allow(clippy::struct_excessive_bools)] // independent view facts, one each
 pub(crate) struct BuildUi {
+    pub(crate) board: board::State,
     /// The deck side's tab.
     pub(crate) tab: DeckTab,
     /// The pane a one-pane frame shows.
@@ -609,19 +626,21 @@ pub(crate) fn builder(
         header,
         ..retained::Holders::default()
     };
-    if show_pool {
+    if ui.board.active {
+        board::mount(commands, env, body, &mut holders);
+    } else if show_pool {
         let panel = pool::panel(commands, env, &mut holders);
         commands.entity(body).add_child(panel);
     }
-    if show_deck {
+    if show_deck && !ui.board.active {
         let panel = deck::panel(commands, env, &mut holders);
         commands.entity(body).add_child(panel);
     }
-    if show_rail {
+    if show_rail && !ui.board.active {
         let rail = deck::rail_panel(commands, env, &mut holders);
         commands.entity(body).add_child(rail);
     }
-    if env.layout == Layout::Single {
+    if env.layout == Layout::Single && !ui.board.active {
         holders.tabbar = Some(holder(
             commands,
             root,

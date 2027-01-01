@@ -284,6 +284,65 @@ fn ring(app: &mut App, on: Entity) {
     app.update();
 }
 
+#[test]
+fn deck_board_keeps_a_card_and_the_tray_in_reach() {
+    use crate::buildui::board::Action;
+    for window in [
+        (1600., 900., InputClass::Pointer),
+        (844., 390., InputClass::Touch),
+        (915., 412., InputClass::Touch),
+    ] {
+        let mut app = laid_out(window);
+        to_decks(&mut app);
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.build = crate::buildui::BuildUi::opened();
+        state.lobby.build_deck();
+        state.lobby.builder_mut().add(0, Zone::Main);
+        settle(&mut app);
+        press(&mut app, Action::View(true).press());
+        let mut original = None;
+        for tray in [false, true] {
+            if tray {
+                press(&mut app, Action::Tray.press());
+            }
+            let off = cut_off(&mut app);
+            let mut query =
+                app.world_mut()
+                    .query::<(Entity, &Press, &ComputedNode, &bevy::ui::UiGlobalTransform)>();
+            let mut pool = false;
+            let mut picture = None;
+            for (id, press, node, at) in query.iter(app.world()) {
+                let Press::Build(action) = press else {
+                    continue;
+                };
+                match action {
+                    BuildPress::Board(Action::Select(_)) => picture = Some(id),
+                    BuildPress::AddFromPool(..) if node.size().y > 0. => {
+                        pool = true;
+                        continue;
+                    }
+                    BuildPress::Board(
+                        Action::View(_) | Action::Tray | Action::Side | Action::History(_),
+                    ) => {}
+                    _ => continue,
+                }
+                assert!(
+                    node.size().min_element() >= 28.
+                        && (0.0..window.0).contains(&at.translation.x)
+                        && (0.0..window.1).contains(&at.translation.y),
+                    "{window:?} {press:?} {:?} at {:?}",
+                    node.size(),
+                    at.translation
+                );
+            }
+            assert_eq!(pool, tray, "{window:?}");
+            let id = picture.expect("card laid out");
+            assert_eq!(*original.get_or_insert(id), id, "a resize retains the card");
+            assert!(off.is_empty(), "{window:?} {off:?}");
+        }
+    }
+}
+
 /// The deck's rows are one stop with a cursor in it. Past the last of them lies
 /// what is wrong with the deck.
 #[test]

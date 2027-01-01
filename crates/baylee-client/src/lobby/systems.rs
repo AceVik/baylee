@@ -978,9 +978,24 @@ pub(super) fn softkeys(
                         .builder_mut()
                         .edit_buffer(field, |buf| buf.place(cursor, anchor));
                 }
-                // Nothing to submit: a deck is saved from the bar, and
-                // closing the keyboard is what "done" means here.
                 SoftKey::Submit => {
+                    if state.build.board.active
+                        && state.build.board.tray
+                        && state.lobby.builder().focus() == BuildField::Search
+                        && let Some(&slot) = state.lobby.builder().results().first()
+                    {
+                        super::editing::add_pool_card(
+                            &mut state,
+                            &mailbox,
+                            slot,
+                            baylee_client_core::deckbuilder::Zone::Main,
+                        );
+                        continue;
+                    }
+                    if state.lobby.builder().focus() == BuildField::DeckSearch {
+                        crate::buildui::board::act(&mut state, crate::buildui::board::Action::Next);
+                        continue;
+                    }
                     if state.lobby.builder().focus() == BuildField::PickerSet {
                         state.lobby.builder_mut().picker_choose_set();
                     }

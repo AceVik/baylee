@@ -173,7 +173,10 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
     kids.push(title_slot);
     kids.push(spring(commands));
 
-    if env.layout == Layout::PhoneSingle {
+    if deck.limited().is_none() {
+        super::board::header(commands, env, &mut kids);
+    }
+    if env.layout == Layout::PhoneSingle && !env.ui().board.active {
         let shown = usize::from(env.ui().pane != Pane::Pool);
         let switch = controls::segmented(
             commands,

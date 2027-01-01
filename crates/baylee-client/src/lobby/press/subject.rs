@@ -35,6 +35,11 @@ impl Subject {
         let builder = state.lobby.builder();
         let zone = builder.zone();
         Some(match press {
+            B::Board(action) => {
+                let c = action.card()?;
+                let row = c.entry(builder)?;
+                Self::Row(builder.card(c.slot)?.index, c.zone, row.print.clone())
+            }
             B::SampleBottom(i) => {
                 Self::Card(builder.card(*state.build.hand_sim.hand.get(i)?)?.index)
             }

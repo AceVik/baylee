@@ -24,6 +24,7 @@ pub(crate) struct MenuOpener(pub(crate) BuildMenu);
 fn stop_of(nav: Nav, field: BuildField) -> Option<&'static str> {
     match nav {
         Nav::Field if field == BuildField::Name => Some("title"),
+        Nav::Field if field == BuildField::DeckSearch => Some("deck-search"),
         Nav::Field => Some("search"),
         Nav::Pool(_) => Some("pool"),
         Nav::Deck(_) => Some("deck"),
@@ -34,13 +35,13 @@ fn stop_of(nav: Nav, field: BuildField) -> Option<&'static str> {
 /// The keyboard place a focused stop means.
 fn nav_of(id: &str, now: Nav, renaming: bool) -> Nav {
     match id {
-        "search" => Nav::Field,
+        "search" | "deck-search" => Nav::Field,
         "title" if renaming => Nav::Field,
-        "pool" => match now {
+        "pool" | "tray-cards" => match now {
             Nav::Pool(at) => Nav::Pool(at),
             _ => Nav::Pool(0),
         },
-        "deck" => match now {
+        "deck" | "board-cards" => match now {
             Nav::Deck(at) => Nav::Deck(at),
             _ => Nav::Deck(0),
         },
@@ -139,7 +140,14 @@ pub(crate) fn follow(
     // The keyboard model moved: the focus follows it.
     if state.build.nav_epoch != seen.epoch {
         seen.epoch = state.build.nav_epoch;
-        let target = stop_of(state.build.nav, field).and_then(|id| find(id, BUILDER, None));
+        let target = stop_of(state.build.nav, field).and_then(|id| {
+            let id = match (state.build.board.active, id) {
+                (true, "pool") => "tray-cards",
+                (true, "deck") => "board-cards",
+                _ => id,
+            };
+            find(id, BUILDER, None)
+        });
         if let Some(entity) = target
             && focus.get() != Some(entity)
         {
@@ -165,6 +173,9 @@ pub(crate) fn follow(
                 let nav = nav_of(stop.id, state.build.nav, renaming);
                 if stop.id == "search" && field != BuildField::Search {
                     state.lobby.builder_mut().focus_on(BuildField::Search);
+                }
+                if stop.id == "deck-search" && field != BuildField::DeckSearch {
+                    state.lobby.builder_mut().focus_on(BuildField::DeckSearch);
                 }
                 if nav != state.build.nav {
                     state.build.nav = nav;
@@ -264,6 +275,7 @@ pub(crate) fn scroll_to_the_cursor(
 /// window's foot, once both have been laid out; then shows it.
 #[allow(clippy::type_complexity)] // the menu and the button it opened from
 pub(crate) fn place_menus(
+    state: Res<LobbyState>,
     mut menus: Query<(
         Entity,
         &PlacedMenu,
@@ -273,7 +285,12 @@ pub(crate) fn place_menus(
     )>,
     children: Query<&Children>,
     mut tree: ParamSet<(
-        Query<(&MenuOpener, &ComputedNode, &UiGlobalTransform)>,
+        Query<(
+            &MenuOpener,
+            &ComputedNode,
+            &UiGlobalTransform,
+            Option<&crate::lobby::Press>,
+        )>,
         Query<&mut UiGlobalTransform>,
     )>,
     (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
@@ -295,8 +312,16 @@ pub(crate) fn place_menus(
             let openers = tree.p0();
             openers
                 .iter()
-                .find(|(opener, ..)| opener.0 == menu.0)
-                .map(|(_, at, place)| {
+                .find(|(opener, _, _, press)| {
+                    opener.0 == menu.0
+                        && match press {
+                            Some(crate::lobby::Press::Build(crate::lobby::BuildPress::Board(
+                                super::board::Action::Select(c),
+                            ))) => Some(*c) == state.build.board.selection.cursor,
+                            _ => true,
+                        }
+                })
+                .map(|(_, at, place, _)| {
                     let s = at.inverse_scale_factor();
                     let half = at.size() * s * 0.5;
                     let mid = place.translation * s;

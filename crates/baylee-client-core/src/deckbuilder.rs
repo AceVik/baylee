@@ -682,7 +682,7 @@ pub struct Entry {
 /// A struct rather than a tuple because it is five things now, and the two
 /// that are easiest to swap by accident — the printing and the note — are
 /// both optional and both about the same row.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Held {
     count: u16,
     name: String,
@@ -1087,6 +1087,8 @@ pub struct Counts {
 /// was made here rather than in the renderer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BuildField {
+    /// Find a card among the deck's own rows.
+    DeckSearch,
     /// The search box over the pool.
     #[default]
     Search,
@@ -1119,6 +1121,7 @@ impl BuildField {
 #[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent facts: unsaved, naming, rules text, stubs shown
 pub struct DeckBuilder {
+    deck_search: crate::textbuf::TextBuffer,
     limited: Option<limited::Collection>,
     pool_revision: u64,
     pool: Vec<PoolCard>,
@@ -1273,6 +1276,7 @@ pub struct DeckBuilder {
 }
 
 pub mod advisor;
+pub mod board;
 mod builder;
 pub mod goldfish;
 mod leaders;

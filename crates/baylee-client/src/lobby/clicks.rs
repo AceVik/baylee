@@ -174,6 +174,62 @@ fn shifted(press: Press, codes: Option<&ButtonInput<KeyCode>>) -> Press {
     press
 }
 
+fn board_click(
+    click: &PointerClick,
+    c: baylee_client_core::deckbuilder::board::Card,
+    codes: Option<&ButtonInput<KeyCode>>,
+) -> Option<Press> {
+    use crate::buildui::board::Action;
+    let pressed = |keys| codes.is_some_and(|k| k.any_pressed(keys));
+    let action =
+        if click.button == PointerButton::Secondary || crate::ui_button::held_long(click, None) {
+            Action::Menu(c)
+        } else if click.button != PointerButton::Primary {
+            return None;
+        } else if pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+            Action::Range(c)
+        } else if pressed([KeyCode::ControlLeft, KeyCode::ControlRight])
+            || pressed([KeyCode::SuperLeft, KeyCode::SuperRight])
+        {
+            Action::Toggle(c)
+        } else if click.count >= 2 {
+            Action::Open(c)
+        } else {
+            Action::Select(c)
+        };
+    Some(action.press())
+}
+
+fn clicked_controls(
+    pointer: &mut MessageReader<PointerClick>,
+    presses: &Query<&Press>,
+    parents: &Query<&ChildOf>,
+    board: bool,
+    codes: Option<&ButtonInput<KeyCode>>,
+    rested: &super::gateway::Rested,
+) -> (Vec<Entity>, Vec<(Entity, Press)>) {
+    let mut board_clicks = Vec::new();
+    let raw_clicked: Vec<Entity> = pointer
+        .read()
+        .filter(|click| {
+            use crate::buildui::board::Action;
+            if board
+                && let Some(control) = in_lineage_entity(click.entity, presses, parents)
+                && let Ok(Press::Build(BuildPress::Board(Action::Select(c)))) = presses.get(control)
+            {
+                let Some(action) = board_click(click, *c, codes) else {
+                    return false;
+                };
+                board_clicks.push((click.entity, action));
+                return true;
+            }
+            click.button == PointerButton::Primary && !rested.took(click, parents)
+        })
+        .map(|click| click.entity)
+        .collect();
+
+    (raw_clicked, board_clicks)
+}
 /// Turns a click on a lobby control into an intent.
 ///
 /// What every press passes through is here; what one press does is in its
@@ -268,11 +324,14 @@ pub(super) fn clicks(
         pointer.clear();
         return;
     }
-    let raw_clicked: Vec<Entity> = pointer
-        .read()
-        .filter(|click| click.button == PointerButton::Primary && !rested.took(click, &parents))
-        .map(|click| click.entity)
-        .collect();
+    let (raw_clicked, board_clicks) = clicked_controls(
+        &mut pointer,
+        &presses,
+        &parents,
+        state.build.board.active,
+        codes.as_deref(),
+        &rested,
+    );
     for target in deepest_entities(&raw_clicked, &parents) {
         // Drawn anew since it was clicked: what it did is remembered, and a
         // node that did nothing is not a click beside the control.
@@ -318,7 +377,10 @@ pub(super) fn clicks(
             }
             remember_click_pulse(control, &pulse_targets, &mut pulse_memory);
         }
-        let press = shifted(press, codes.as_deref());
+        let press = board_clicks
+            .iter()
+            .find(|(e, _)| *e == target)
+            .map_or_else(|| shifted(press, codes.as_deref()), |(_, p)| *p);
         let cx = Cx {
             state: &mut state,
             prefs: &mut prefs,

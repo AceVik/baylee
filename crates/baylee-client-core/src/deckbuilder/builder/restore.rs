@@ -31,6 +31,7 @@ impl DeckBuilder {
         }
         self.reset_rows();
         self.name.clear();
+        self.deck_search.clear();
         self.editing = None;
         self.in_place = true;
         self.visit = self.visit.wrapping_add(1);

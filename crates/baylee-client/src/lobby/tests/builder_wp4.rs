@@ -43,6 +43,40 @@ fn save_states(app: &mut App) -> usize {
         .count()
 }
 
+#[test]
+fn deck_board_shares_the_list_and_undo_across_view_changes() {
+    use crate::buildui::board::Action;
+    for (width, height) in [(1600., 900.), (844., 390.), (915., 412.)] {
+        let mut app = builder_at(width, height);
+        let read = |app: &App| {
+            let state = app.world().resource::<LobbyState>();
+            let deck = state.lobby.builder();
+            (deck.visit(), deck.counts().main, deck.text().to_owned())
+        };
+        let before = read(&app);
+        press(&mut app, Action::View(true).press());
+        app.update();
+        assert!(app.world().resource::<LobbyState>().build.board.active);
+        assert_eq!(before, read(&app));
+        press(&mut app, Action::Tray.press());
+        app.update();
+        assert!(app.world().resource::<LobbyState>().build.board.tray);
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .lobby
+            .builder_mut()
+            .remove(0, Zone::Main);
+        app.update();
+        assert_eq!(read(&app).1, 0);
+        press(&mut app, Action::View(false).press());
+        app.update();
+        press(&mut app, Action::History(false).press());
+        assert_eq!(before, read(&app));
+        press(&mut app, Action::History(true).press());
+        assert_eq!(read(&app).1, 0);
+    }
+}
+
 fn rebuilds(app: &App) -> UiRebuilds {
     *app.world().resource::<UiRebuilds>()
 }

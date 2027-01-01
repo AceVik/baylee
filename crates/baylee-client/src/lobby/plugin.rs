@@ -296,6 +296,7 @@ impl Plugin for LobbyPlugin {
                         (
                             shell::parting::leave,
                             shell::parting::go,
+                            crate::buildui::board::prepare,
                             ui.before(crate::shellkit::controls::animate_toggles),
                         )
                             .chain(),
@@ -344,6 +345,12 @@ impl Plugin for LobbyPlugin {
                         (
                             crate::buildui::virtual_rows::update,
                             crate::buildui::virtual_rows::in_deck,
+                            (
+                                crate::buildui::board::gestures,
+                                crate::buildui::board::draw,
+                                crate::buildui::board::arrive,
+                            )
+                                .chain(),
                             crate::buildui::focus::light_the_cursor,
                             crate::buildui::focus::scroll_to_the_cursor,
                             crate::buildui::focus::place_menus,

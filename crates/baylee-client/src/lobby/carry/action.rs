@@ -18,6 +18,7 @@ use baylee_client_core::deckbuilder::DeckBuilder;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Card {
+    Board(baylee_client_core::deckbuilder::board::Card),
     Search(usize),
     Row(usize),
     Leader(usize),
@@ -26,14 +27,20 @@ pub(super) enum Card {
 impl Card {
     pub(super) fn slot(self, deck: &DeckBuilder) -> Option<usize> {
         match self {
+            Self::Board(c) => Some(c.entry(deck)?.slot),
             Self::Search(slot) | Self::Leader(slot) => Some(slot),
             Self::Row(at) => Some(deck.entries(deck.zone()).get(at)?.slot),
         }
     }
 
-    fn from(press: B) -> Option<Self> {
+    fn from(press: B, board: bool) -> Option<Self> {
         match press {
-            B::Inspect(i) | B::PickPrint(i) => Some(Self::Search(i)),
+            B::Board(crate::buildui::board::Action::Select(c)) if c.leader => {
+                Some(Self::Leader(c.slot))
+            }
+            B::Board(crate::buildui::board::Action::Select(c)) => Some(Self::Board(c)),
+            B::AddFromPool(..) if !board => None,
+            B::AddFromPool(i, _) | B::Inspect(i) | B::PickPrint(i) => Some(Self::Search(i)),
             B::InspectRow(i) | B::PickRowPrint(i) => Some(Self::Row(i)),
             B::InspectCommander(i) | B::PickCommanderPrint(i) => Some(Self::Leader(i)),
             _ => None,
@@ -44,10 +51,10 @@ impl Card {
         let mut places = Vec::new();
         let main = Target::Tab(DeckTab::Main);
         let side = Target::Tab(DeckTab::Side);
-        let source = if let Self::Row(_) = self {
-            Some(deck.zone())
-        } else {
-            None
+        let source = match self {
+            Self::Board(c) => Some(c.zone),
+            Self::Row(_) => Some(deck.zone()),
+            _ => None,
         };
         if source != Some(Zone::Main) {
             places.push(main);
@@ -87,6 +94,14 @@ impl Card {
                 return Err(Phrase::NoRoomForCopy);
             }
             return Ok(vec![B::MoveRow(at), lead]);
+        }
+        if let Self::Board(c) = self
+            && c.zone == Zone::Side
+        {
+            if !deck.can_move_entry(c.row, Zone::Side, Zone::Main) {
+                return Err(Phrase::NoRoomForCopy);
+            }
+            return Ok(vec![B::SetTab(DeckTab::Side), B::MoveRow(c.row), lead]);
         }
         if deck.commander_row(slot).is_none() && !deck.can_add(slot, Zone::Main) {
             return Err(Phrase::NoRoomForCopy);
@@ -130,8 +145,19 @@ impl Card {
             Zone::Side
         };
         match self {
+            Self::Board(c) if target == Target::Pool => {
+                Ok(vec![B::Board(crate::buildui::board::Action::Less(c))])
+            }
+            Self::Board(c) if deck.can_move_entry(c.row, c.zone, zone) => {
+                let tab = if c.zone == Zone::Main {
+                    DeckTab::Main
+                } else {
+                    DeckTab::Side
+                };
+                Ok(vec![B::SetTab(tab), B::MoveRow(c.row)])
+            }
             Self::Search(_) if deck.can_add(slot, zone) => {
-                let shown = state.build.zone().unwrap_or_else(|| deck.zone());
+                let shown = super::super::editing::target(state, false);
                 Ok(vec![B::AddFromPool(slot, zone != shown)])
             }
             Self::Row(at) if target == Target::Pool || deck.drafted() => Ok(vec![B::RemoveRow(at)]),
@@ -199,7 +225,7 @@ impl Grip {
         let mut folders = Vec::new();
         let (source, name, places) = match press {
             Press::Build(action) if matches!(lobby.screen(), Screen::Build) => {
-                let card = Card::from(action)?;
+                let card = Card::from(action, state.build.board.active)?;
                 let deck = lobby.builder();
                 if deck.picker().is_some()
                     || deck.inspecting().is_some()

@@ -171,6 +171,68 @@ fn replacing_the_catalog_never_moves_the_new_card_at_the_old_slot() {
 }
 
 #[test]
+fn deck_board_accepts_tray_and_zone_drops_then_undoes_the_bin() {
+    use crate::buildui::{DeckTab, board::Action};
+    use baylee_client_core::deckbuilder::board::Card;
+    let mut app = editor();
+    press(&mut app, Action::View(true).press());
+    press(&mut app, Action::Tray.press());
+    let at = Vec2::new(520., 260.);
+    let scale = app.world().get_resource::<UiScale>().map_or(1., |ui| ui.0);
+    let target = app
+        .world_mut()
+        .spawn((
+            carry::Target::Tab(DeckTab::Main),
+            ComputedNode {
+                size: Vec2::new(420., 200.),
+                inverse_scale_factor: 1. / scale,
+                ..default()
+            },
+            bevy::ui::UiGlobalTransform::from_translation(at),
+        ))
+        .id();
+    let drag = |app: &mut App, source, destination| {
+        app.world_mut().entity_mut(target).insert(destination);
+        grip(app, PointerId::Mouse, source);
+        step(app, PointerId::Mouse, at, false);
+        if destination == carry::Target::Tab(DeckTab::Side) {
+            assert!(app.world().resource::<LobbyState>().build.board.side);
+        }
+        step(app, PointerId::Mouse, at, true);
+    };
+    let card = |zone| {
+        BuildPress::Board(Action::Select(Card {
+            zone,
+            row: 0,
+            slot: 0,
+            leader: false,
+        }))
+    };
+    drag(
+        &mut app,
+        BuildPress::AddFromPool(0, false),
+        carry::Target::Tab(DeckTab::Main),
+    );
+    assert_eq!(deck(&app).counts().main, 1);
+    drag(
+        &mut app,
+        card(Zone::Main),
+        carry::Target::Tab(DeckTab::Side),
+    );
+    assert_eq!(deck(&app).counts().side, 1);
+    drag(
+        &mut app,
+        card(Zone::Side),
+        carry::Target::Tab(DeckTab::Main),
+    );
+    assert_eq!(deck(&app).counts().main, 1);
+    drag(&mut app, card(Zone::Main), carry::Target::Pool);
+    assert_eq!(deck(&app).counts().main, 0);
+    press(&mut app, Action::History(false).press());
+    assert_eq!(deck(&app).counts().main, 1);
+}
+
+#[test]
 fn the_sideboard_drop_is_one_press_even_if_the_source_unmounts() {
     let mut app = editor();
     let row = down(&mut app, PointerId::Mouse);

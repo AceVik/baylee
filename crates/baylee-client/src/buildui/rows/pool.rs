@@ -356,7 +356,12 @@ pub(crate) fn pool_row_at(
 
 /// The count badge: how many the deck holds, both lists together; hidden
 /// at none.
-fn badge(commands: &mut Commands, kit: Kit, slot: usize, deck: &DeckBuilder) -> Entity {
+pub(in crate::buildui) fn badge(
+    commands: &mut Commands,
+    kit: Kit,
+    slot: usize,
+    deck: &DeckBuilder,
+) -> Entity {
     let held = deck.count_of(slot, Zone::Main) + deck.count_of(slot, Zone::Side);
     let owned = available(deck, slot);
     let m = kit.m;

@@ -311,9 +311,16 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         }
         // The builder's doors (`docs/client/editor.md`), while nothing stands
         // over it.
-        ShellAction::Search if builder => Some(Press::Build(BuildPress::FocusBuild(
-            baylee_client_core::deckbuilder::BuildField::Search,
-        ))),
+        ShellAction::Search if builder => {
+            use baylee_client_core::deckbuilder::BuildField;
+            Some(Press::Build(BuildPress::FocusBuild(
+                if state.build.board.active {
+                    BuildField::DeckSearch
+                } else {
+                    BuildField::Search
+                },
+            )))
+        }
         ShellAction::SaveDeck if builder => Some(Press::Build(BuildPress::SaveDeck)),
         ShellAction::ImportDeck if builder && !state.lobby.busy() => {
             Some(Press::Build(BuildPress::OpenImport))

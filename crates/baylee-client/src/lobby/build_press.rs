@@ -11,6 +11,7 @@ use baylee_client_core::lobby::ListFor;
 /// export dialogs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum BuildPress {
+    Board(crate::buildui::board::Action),
     /// Open the import dialog over the builder.
     OpenImport,
     /// Open the export dialog over the builder.
@@ -354,6 +355,17 @@ impl BuildPress {
             state.build.menu = None;
         }
         match self {
+            Self::Board(action) => {
+                if let Some(next) = crate::buildui::board::act(state, action) {
+                    next.handle(Cx {
+                        state,
+                        prefs,
+                        scrolled,
+                        mailbox,
+                        settings: cx.settings,
+                    });
+                }
+            }
             // A press on the transfer dialog's panel only keeps it from
             // reaching the shade behind.
             BuildPress::TransferNothing => {}
@@ -484,6 +496,9 @@ impl BuildPress {
                 }
             }
             BuildPress::FocusBuild(field) => {
+                if field == BuildField::Search && state.build.board.active {
+                    state.build.board.tray = true;
+                }
                 let deck = state.lobby.builder_mut();
                 // A tap in the search box shuts the builder and takes the
                 // caret, which is the way back out of it — the same rule the
@@ -681,6 +696,9 @@ impl BuildPress {
                 state.lobby.builder_mut().move_entry(at, from, to);
             }
             BuildPress::ChooseCommander(partner) => {
+                if state.build.board.active {
+                    state.build.board.tray = true;
+                }
                 state.commander_pick = Some(partner);
                 if state.build.pane != Pane::Pool {
                     state.build.pane = Pane::Pool;
@@ -704,6 +722,9 @@ impl BuildPress {
                     state.lobby.builder_mut().set_commander(slot)
                 };
                 if accepted {
+                    if state.build.board.active {
+                        state.build.board.arriving = Some((slot, Zone::Main));
+                    }
                     state.commander_pick = None;
                     if state.build.pane == Pane::Pool {
                         state.build.pane = Pane::Deck;
@@ -852,24 +873,8 @@ impl BuildPress {
                 state.build.collapsed = if all { Vec::new() } else { keys };
             }
             BuildPress::AddFromPool(slot, other) => {
-                let shown = state
-                    .build
-                    .zone()
-                    .unwrap_or_else(|| state.lobby.builder().zone());
-                let zone = match (shown, other) {
-                    (zone, false) => zone,
-                    (Zone::Main, true) => Zone::Side,
-                    (Zone::Side, true) => Zone::Main,
-                };
-                let spires = state.lobby.builder().card(slot).is_some_and(|card| {
-                    card.index == baylee_core::generated::index::CRYPTIC_SPIRES.get()
-                });
-                if spires {
-                    let request = state.lobby.builder_mut().open_picker(slot, zone);
-                    dispatch(state, mailbox, request);
-                } else if !state.lobby.builder_mut().add(slot, zone) {
-                    state.lobby.tell_refusal(Phrase::NoRoomForCopy, &[]);
-                }
+                let zone = super::editing::target(state, other);
+                super::editing::add_pool_card(state, mailbox, slot, zone);
             }
             BuildPress::RemoveAll(at) => {
                 let zone = state.lobby.builder().zone();
@@ -1203,8 +1208,10 @@ pub(super) fn activate_focused(
         return;
     };
     let ours = stop.table == crate::buildui::BUILDER || stop.table == crate::buildui::BUILDER_SHEET;
-    let typed = matches!(stop.id, "search" | "pool" | "deck")
-        || (stop.id == "title" && state.build.nav == crate::buildui::Nav::Field);
+    let typed = matches!(
+        stop.id,
+        "search" | "pool" | "deck" | "deck-search" | "tray-cards" | "board-cards"
+    ) || (stop.id == "title" && state.build.nav == crate::buildui::Nav::Field);
     if !ours || typed || disabled {
         return;
     }

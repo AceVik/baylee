@@ -19,6 +19,7 @@ use baylee_protocol::social::{Down, Friend, Person, Place, Presence, Sender, Sho
 use bevy::prelude::{Commands, World};
 
 mod chat;
+mod deck_board;
 
 /// Where `portraits` go: the pictures' work (`crate::portraits`).
 pub(super) type Pictures = crate::portraits::PictureWork;
@@ -31,6 +32,7 @@ const SEEDED_AT_MS: u64 = 1_790_000_000_000;
 #[serde(default)]
 #[allow(clippy::struct_excessive_bools)] // Independent switches for the offline scene.
 struct Seed {
+    deck_board: Option<String>,
     /// Trial composition (1 to 40, zero restores the dealt world).
     plane_world: Option<usize>,
     plane_mats: Option<bool>,
@@ -458,6 +460,9 @@ pub(super) fn answer(
         return "{\"error\":\"not a seed\"}".to_string();
     };
     let offline = lobby.as_deref().is_some_and(|state| state.lobby.offline());
+    if let Some(kind) = seed.deck_board.as_deref() {
+        return deck_board::answer(lobby, kind);
+    }
     if let Err(message) = stage_scene(&seed, duel.as_deref_mut(), offline) {
         return serde_json::json!({"error":message}).to_string();
     }

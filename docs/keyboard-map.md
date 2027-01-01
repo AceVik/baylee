@@ -57,6 +57,27 @@ back to the home. On the unfolded list `Tab` also walks the search, the order
 and the filter chips, `↑` `↓` go between those rows and the tables, `←` `→`
 along the chips, and `Esc` folds it first.
 
+### Editing a deck
+
+In the [deck editor](client/editor.md#laying-out-the-deck), letters type
+while a field has the caret. Use Tab to move to the board or a control.
+
+| Key | Action |
+| --- | --- |
+| `V` | Switch between list and board |
+| `Ctrl`+`Z` | Undo a deck edit in either view |
+| `Ctrl`+`Shift`+`Z` or `Ctrl`+`Y` | Redo it |
+| `A` on the board | Open or close the pool tray |
+| `Ctrl`+`F` on the board | Find cards in the deck. Enter steps through the hits |
+| Arrows or direction pad | Walk the stacks or tray pictures |
+| `Enter` in the tray | Add one to the deck. Hold Shift for the sideboard |
+| `Enter` or `Space` on a card | Open the sheet. In multiple selection, Enter toggles the card |
+| Menu key, `Shift`+`F10` or `Shift`+`Enter` | Open the card menu. On a controller use Shift and Accept |
+| `+`, `−` or `Delete` | Add one copy, take one out or delete the selection |
+| `Shift`+`Delete` | Remove all copies of the selected rows |
+| `Ctrl`+press, `Shift`+press or Shift+arrow | Toggle a card or extend a range |
+| `Ctrl`+wheel | Resize the board cards |
+
 ### The player’s book
 
 In the profile's book the focus starts on what waits, or else on the open

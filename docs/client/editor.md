@@ -137,9 +137,45 @@ and what a new deck's first save learns (its id) reaches the saves behind it,
 so leaving under a `POST` still makes one deck. Discard takes back what had
 not gone out; a deck deleted under its `POST` is deleted when that lands.
 
+## Laying out the deck
+
+Use the two pictures in the header to switch between list and board. The
+device remembers this choice for ordinary decks. Both views work on the same
+open deck. The undo and redo arrows tell you which card or name would change.
+They keep up to 64 edits during this visit, including edits already saved.
+
+The board starts with the mana curve. The number in each heading counts
+copies and the line below it shows their share of the deck. A commander
+stands separately on the left. Lands come last. Press the grouping button
+to step through type, colour, rarity, a flat grid and back to mana value.
+The sideboard opens under the main deck. The summary compares coloured
+mana symbols in costs with lands that can supply each colour. Press the
+legality mark for the deck check.
+
+Fit uses spare width to continue long columns. Once a name would be too
+short to press, scroll down for the rest. Drag the size control, pinch or
+hold Ctrl and turn the wheel to change size. Press Fit or double-press the
+size control to return.
+
+* **Find in deck** takes the [pool search language](filter.md). Other
+  cards dim in place. Press the hit count to step through matches, including
+  the sideboard.
+* **Add** opens the pool on the right, or below on a phone. Press a picture
+  for one copy, or drag it to the main deck, sideboard or commander. The
+  tray stays open. Drag a card from the deck to the other list to move it,
+  or to the removal target to take one copy out.
+* Press a card for its copy controls. Double-press opens its sheet.
+  A right press, long press or the three dots opens its row menu.
+  To edit several rows, turn on multiple selection and press the cards,
+  or draw a rectangle from an empty space. The selection bar moves or
+  removes all selected copies or sets their finish together. A refused
+  change leaves the whole selection in place.
+
+See the [keyboard map](../keyboard-map.md#editing-a-deck) for the shortcuts.
+
 ## The editor in the shell
 
-The editor uses `crate::shellkit` with the pool on the left, three fifths, the deck on the
+The list view uses `crate::shellkit` with the pool on the left, three fifths, the deck on the
 right; on Narrow (960 × 700) one pane and a bottom tab bar Pool · Deck n ·
 Stats; on a phone the pool and a 260-px deck rail (commander, Main n ·
 Sideboard n, the last three added, Stats as a sheet), and at 640 one pane with

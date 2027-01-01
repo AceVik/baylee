@@ -121,6 +121,7 @@ impl Default for AdventureSettings {
 /// Everything the client remembers.
 #[derive(Resource, Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)] // Independent choices saved on this device.
 pub struct ClientSettings {
     /// Scale factor for the card preview tooltip.
     pub preview_scale: f32,
@@ -134,6 +135,8 @@ pub struct ClientSettings {
     /// The modifier key (Cmd or Alt) toggles the face for as long as it is
     /// held; this is for players who want to read text all the time.
     pub prefer_text_view: bool,
+    /// Last view of the deck editor on this device.
+    pub deck_board: bool,
     /// Where the zone browser was left standing, and how big.
     ///
     /// Here and not in `Preferences`, which travels with the account over
@@ -415,6 +418,7 @@ impl Default for ClientSettings {
             preview_scale: 1.0,
             lang: "en".to_string(),
             prefer_text_view: false,
+            deck_board: false,
             zone_browser: None,
             zone_view: baylee_client_core::browser::ViewMode::default(),
             zone_habits: baylee_client_core::browser::habit::Habits::default(),
@@ -1357,6 +1361,7 @@ mod tests {
             preview_scale: 1.75,
             lang: "de".to_string(),
             prefer_text_view: true,
+            deck_board: true,
             zone_browser: Some(baylee_client_core::browser::Placement {
                 left: 40.0,
                 top: 24.0,
@@ -1543,6 +1548,7 @@ mod tests {
         assert!((read.preview_scale - 1.75).abs() < f32::EPSILON);
         assert_eq!(read.lang, "de");
         assert!(read.prefer_text_view);
+        assert!(read.deck_board);
         assert_eq!(read.reveals, written.reveals);
         assert_eq!(
             unknown.reveals,
@@ -1610,6 +1616,7 @@ mod tests {
             serde_json::from_str(r#"{"preview_scale":1.25}"#).expect("decodes");
         assert_eq!(settings.lang, "en");
         assert!(!settings.prefer_text_view);
+        assert!(!settings.deck_board);
     }
 
     /// The gateway address decides where card text comes from, so a trailing

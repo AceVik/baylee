@@ -488,6 +488,7 @@ pub(super) fn keyboard(
     }
     if matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().picker().is_some() {
         let row = state.build.nav;
+        let cursor = state.build.board.cursor();
         super::editing::builder_keys(
             &mut keys,
             &codes,
@@ -499,11 +500,17 @@ pub(super) fn keyboard(
         );
         // A controller goes on to what lies past the end of a list.
         if row == state.build.nav
+            && cursor == state.build.board.cursor()
             && matches!(
                 row,
                 crate::buildui::Nav::Pool(_) | crate::buildui::Nav::Deck(_)
             )
-            && codes.any_just_pressed([KeyCode::ArrowUp, KeyCode::ArrowDown])
+            && codes.any_just_pressed([
+                KeyCode::ArrowUp,
+                KeyCode::ArrowDown,
+                KeyCode::ArrowLeft,
+                KeyCode::ArrowRight,
+            ])
         {
             stayed.write(crate::shellkit::focus::spatial::Stayed);
         }
