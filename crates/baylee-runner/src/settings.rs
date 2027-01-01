@@ -97,8 +97,8 @@ impl Default for Settings {
             vm_cpus: 8,
             vm_memory_mb: 16_384,
             vm_disk_gb: 120,
-            runner_version: "2.338.0".to_owned(),
-            runner_sha256: "df4cebda25c86a886ed204e49fee63f5c2e7cec5f447b5c98440a826bbdf9df2"
+            runner_version: "2.339.1".to_owned(),
+            runner_sha256: "7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962"
                 .to_owned(),
         }
     }
