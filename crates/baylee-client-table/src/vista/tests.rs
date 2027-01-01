@@ -426,8 +426,20 @@ fn the_paintings_rest_while_a_game_is_played() {
         "the cover shows them"
     );
     assert_eq!(go(&mut app, DuelPhase::Playing), 0);
+    // A painting whose file is still being read is held by that read.
+    let held_on = |app: &App| {
+        let server = app.world().resource::<AssetServer>();
+        server.get_path(first).is_some()
+    };
+    for _ in 0..1_000 {
+        if !held_on(&app) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        app.update();
+    }
+    assert!(!held_on(&app), "somebody still holds one");
     let server = app.world().resource::<AssetServer>();
-    assert!(server.get_path(first).is_none(), "somebody still holds one");
     let art = app.world().resource::<VistaArt>();
     assert!(
         matches!(art.ready(server), Ok(false)),
