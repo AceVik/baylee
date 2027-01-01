@@ -1109,6 +1109,9 @@ fn choose_line(lang: Lang, noun: Phrase, min: u32, max: u32) -> String {
 /// [`choose_line`] with the counted noun already written.
 fn choose_line_of(lang: Lang, noun: &str, min: u32, max: u32) -> String {
     match (min, max) {
+        // A search that finds nothing is asked all the same: the player looks
+        // through the library and says so.
+        (0, 0) => Phrase::BrowseNothingHere.text(lang).to_string(),
         (0, m) => Phrase::ChooseUpTo.fill(lang, &[&m.to_string(), noun]),
         (a, b) if a == b => Phrase::ChooseExactly.fill(lang, &[&a.to_string(), noun]),
         (a, b) => Phrase::ChooseBetween.fill(lang, &[&a.to_string(), &b.to_string(), noun]),

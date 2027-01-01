@@ -594,6 +594,11 @@ fn four_card_choices_read_as_four_different_decisions() {
         .headline(lang, Turn::Mine, None, false)
     };
 
+    // A search that finds nothing says so, and not "up to 0 cards".
+    assert_eq!(
+        line(ChoicePrompt::SearchLibrary, 0, 0, Lang::En),
+        "Nothing here can be chosen."
+    );
     assert_eq!(
         line(ChoicePrompt::SearchLibrary, 1, 1, Lang::En),
         "Choose 1 card from your library"
