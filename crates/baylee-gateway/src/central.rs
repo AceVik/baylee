@@ -20,6 +20,7 @@ use zeroize::Zeroizing;
 mod challenges;
 mod link;
 mod place;
+mod ranked_watch;
 pub(crate) mod replays;
 mod routes;
 mod sync;
@@ -56,6 +57,7 @@ pub(crate) struct Bridge {
     metadata: Option<baylee_account::gateway::GatewayMetadata>,
     legacy: bool,
     in_flight: tokio::sync::Semaphore,
+    visiting: tokio::sync::Semaphore,
     pending: tokio::sync::Semaphore,
     /// Central's keys and what it revoked, for this link.
     trust: trust::Trust,
@@ -422,6 +424,7 @@ impl Bridge {
             metadata,
             legacy,
             in_flight: tokio::sync::Semaphore::new(IN_FLIGHT),
+            visiting: tokio::sync::Semaphore::new(4),
             profiles: replays::Profiles::default(),
             pending: tokio::sync::Semaphore::new(PENDING),
             sync: tokio::sync::Notify::new(),

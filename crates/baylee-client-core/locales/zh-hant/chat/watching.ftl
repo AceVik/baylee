@@ -1,5 +1,11 @@
 AllowFriendWatch = 允許好友觀戰
 
+FriendWatchHelp = 包括排名賽。
+
+FriendWatchTwoHosts = 無法觀戰由兩台伺服器共同主持的排名賽。
+
+FriendWatchOlder = 觀戰排名賽需要更新的版本。
+
 FriendWatching = { $name } 正在觀戰
 
 WatchAtGateway = 在 { $gateway } 觀戰

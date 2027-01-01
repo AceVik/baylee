@@ -13,6 +13,10 @@ pub(crate) mod watched {
 pub(crate) enum Page {}
 
 impl Page {
+    pub(crate) const fn is_open(&self) -> bool {
+        match *self {}
+    }
+
     pub(crate) const fn asks_something(&self) -> bool {
         match *self {}
     }

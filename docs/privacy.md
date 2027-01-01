@@ -188,8 +188,11 @@ report, passes it only to the friends that are shown the account (never while it
 chose offline, never across a block), and forgets it with the socket; it is
 never stored or logged (Central's `central:docs/website/push-socket.md`
 §"Tables"). A friend's client keeps it in memory while its own socket stands.
-For a running game both sharing switches must be on and the table must allow
-spectators. Turning either switch off leaves only “Playing” and ends the
+For a running game both sharing switches must be on. Friends may watch a
+public table that allows spectators or a ranked duel on a single host.
+For a ranked duel Central confirms the player's seat and checks friendship
+and blocks with both players. Friends see the format. Both players see
+the number watching. Turning either switch off leaves only “Playing” and ends the
 visits of friends. The table stays open to ordinary spectators while its host
 allows them. A friend following the player is identified to that player alone. The gateway sees both accounts. For Central
 accounts both switches travel with the account's preferences in Central

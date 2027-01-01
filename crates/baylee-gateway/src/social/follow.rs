@@ -10,6 +10,11 @@ use std::{collections::BTreeMap, time::Duration};
 use tokio::{sync::oneshot, time::Instant};
 use uuid::Uuid;
 
+mod ranked;
+pub(super) use ranked::RankedOffer;
+pub(crate) use ranked::ranked_duel;
+
+/// The ordinary spectator door, also used for public presence and rematches.
 pub(crate) fn open(game: &LobbyGame) -> bool {
     game.state == crate::LobbyState::Playing
         && game.allow_spectators
@@ -17,12 +22,21 @@ pub(crate) fn open(game: &LobbyGame) -> bool {
         && game.public_in_lobby()
 }
 
-pub(super) fn offer(
+pub(super) async fn offer(
     state: &Shared,
-    account: &str,
+    live: &crate::sessions::Live,
     id: &str,
     previous: Option<String>,
 ) -> Option<Down> {
+    if previous.is_none()
+        && let Some(binding) = ranked::here(state, id)
+    {
+        return ranked::offer(state, live, id, binding).await;
+    }
+    room_offer(state, live.account(), id, previous)
+}
+
+fn room_offer(state: &Shared, account: &str, id: &str, previous: Option<String>) -> Option<Down> {
     let lobby = state.lobby.lock();
     let game = lobby.games.get(id)?;
     if let Some(parent) = &previous {
@@ -151,14 +165,18 @@ pub(crate) async fn visit(
             tag: tag.clone(),
         },
     );
+    let binding = ranked::here(state, game);
     let local_checks = async {
-        while stands(state, &player, viewer, live.is_central()) {
+        while stands(state, &player, viewer, live.is_central())
+            && binding.is_none_or(|b| ranked::current(state, game, b, &player).is_some())
+        {
             tokio::time::sleep(CHECK).await;
         }
     };
     tokio::select! {
         () = local_checks => (),
         () = until_refused(&state.social, &player, game, &tag), if live.is_central() => (),
+        () = ranked::until_refused(state, game, binding, &player, live) => (),
     }
 }
 
@@ -196,11 +214,37 @@ pub(crate) async fn authorize(
     tag: &str,
 ) -> Result<(String, String), (StatusCode, Json<ErrorBody>)> {
     let began = Instant::now();
-    let answer = decide(state, session, game, tag).await;
+    let answer = tokio::time::timeout_at(began + ANSWER, decide(state, session, game, tag))
+        .await
+        .unwrap_or_else(|_| Err(deny()));
     if session.central && matches!(answer, Err((StatusCode::FORBIDDEN, _))) {
         tokio::time::sleep_until(began + ANSWER).await;
     }
     answer
+}
+
+fn deny() -> (StatusCode, Json<ErrorBody>) {
+    err(
+        StatusCode::FORBIDDEN,
+        "this table does not allow spectators",
+    )
+}
+
+fn room_seat(state: &Shared, session: &Session, game: &str, player: &str, tag: i32) -> Option<()> {
+    let binding = {
+        let lobby = state.lobby.lock();
+        let table = lobby.games.get(game)?;
+        let seat = table.resumable_seat(player)?;
+        if !open(table) || table.resumable_seat(&session.account_id).is_some() {
+            return None;
+        }
+        table.seats.get(seat)?.central_session.clone()
+    };
+    match (binding, session.central) {
+        (None, false) => Some(()),
+        (Some(key), true) if signed_tag(&state.sessions, &key, player) == Some(tag) => Some(()),
+        _ => None,
+    }
 }
 
 async fn decide(
@@ -209,12 +253,6 @@ async fn decide(
     game: &str,
     tag: &str,
 ) -> Result<(String, String), (StatusCode, Json<ErrorBody>)> {
-    let deny = || {
-        err(
-            StatusCode::FORBIDDEN,
-            "this table does not allow spectators",
-        )
-    };
     let unavailable = |_| err(StatusCode::SERVICE_UNAVAILABLE, "account store unavailable");
     if session.guest || !state.social.on() {
         return Err(deny());
@@ -228,22 +266,13 @@ async fn decide(
     if target.guest || target.id == viewer_id || person(&target).tag != tag {
         return Err(deny());
     }
+    let ranked = ranked::here(state, game);
     let current = || {
-        let lobby = state.lobby.lock();
-        let table = lobby.games.get(game)?;
-        let seat = table.resumable_seat(&player)?;
-        if !open(table) || table.resumable_seat(&session.account_id).is_some() {
-            return None;
+        if let Some(binding) = ranked {
+            let (_, signed) = ranked::current(state, game, binding, &player)?;
+            return (session.central && signed == target.tag).then_some(());
         }
-        let binding = table.seats.get(seat)?.central_session.clone();
-        drop(lobby);
-        match (binding, session.central) {
-            (None, false) => Some(()),
-            (Some(key), true) if signed_tag(&state.sessions, &key, &player) == Some(target.tag) => {
-                Some(())
-            }
-            _ => None,
-        }
+        room_seat(state, session, game, &player, target.tag)
     };
     current().ok_or_else(deny)?;
     let viewer = if session.central {
@@ -283,15 +312,18 @@ async fn decide(
             .online_account(&player)
             .is_some_and(|p| p.status != Status::Invisible)
     {
-        // An older client never answers. The status is the one an older
-        // gateway gives for this whole ticket, and the viewer's client then
-        // takes the ordinary door, as before there were named visits.
+        // Only a public table may fall back to an ordinary ticket.
         return Err(err(
             StatusCode::UNPROCESSABLE_ENTITY,
             "this player's client knows no named visits",
         ));
     }
     if !sharing() {
+        return Err(deny());
+    }
+    if let Some(binding) = ranked
+        && !ranked::allowed(state, game, binding, &player, &session.key).await
+    {
         return Err(deny());
     }
     if session.central {

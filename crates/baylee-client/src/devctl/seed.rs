@@ -49,6 +49,8 @@ struct Seed {
     sharing: Option<baylee_client_core::prefs::TableSharing>,
     /// Name a human chair on an existing public spectator stream.
     watch_seat: Option<usize>,
+    /// Show the ranked mark beside that friend.
+    watch_ranked: bool,
     /// An invitation from a seeded friend to a waiting table on the local stack.
     table_invitation: Option<String>,
     /// Alternate presence snapshots for the offline contacts film.
@@ -398,7 +400,11 @@ fn stage_scene(
             .ok_or("expected a player")?
             .display_name;
         let tag = baylee_client_core::social::tag_of(name).ok_or("expected a player tag")?;
-        table.watching_friend = Some((tag.to_owned(), name.clone()));
+        table.watching_friend = Some(baylee_client_table::WatchingFriend {
+            tag: tag.to_owned(),
+            name: name.clone(),
+            ranked: seed.watch_ranked,
+        });
     }
     if let Some(hold) = seed.hold_house_turn {
         let table = duel
@@ -1018,7 +1024,15 @@ fn watch_friends() -> Vec<Friend> {
                 5 => None,
                 _ => Some(Place::Playing {
                     game: (i < 2).then(|| format!("watch-{i}")),
-                    name: ["Commander", "Mana AI", "", "Garden", "", ""][i].into(),
+                    name: [
+                        baylee_protocol::social::ranked_table("standard").unwrap(),
+                        "Mana AI",
+                        "",
+                        "Garden",
+                        "",
+                        "",
+                    ][i]
+                        .into(),
                     seats: if i == 4 { 0 } else { 2 },
                     running_secs: 0,
                 }),
@@ -1232,7 +1246,7 @@ mod tests {
     }
 
     #[test]
-    fn friend_watch_seed_offers_only_the_three_public_games_and_the_waiting_room() {
+    fn friend_watch_seed_offers_a_ranked_duel_two_public_games_and_a_waiting_room() {
         use crate::social::friend_table::{Action, Visit};
         let mut state = LobbyState::new();
         let _ = state.lobby.play_offline();
@@ -1253,6 +1267,11 @@ mod tests {
         let machine = host.machine().unwrap();
         assert!(machine.contacts().settings.share_table);
         assert!(!machine.contacts().settings.friend_watch);
+        assert!(matches!(
+            &machine.contacts().friend("fa01").unwrap().presence.place,
+            Some(Place::Playing { name, .. })
+                if baylee_protocol::social::ranked_format(name) == Some("standard")
+        ));
         for (tag, expected) in [
             ("fa01", Some(Action::Watch)),
             ("fa02", Some(Action::Watch)),

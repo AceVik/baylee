@@ -202,7 +202,11 @@ watched table from lobby memory, else `building`/`house` as the client says
 (`{"t":"presence","status":…,"activity":…}`), else `lobby`. A place names its
 `game` only when the friend has `share_table` on and the room has no
 password. A playing seat also needs `friend_watch` and an open spectator
-door. Otherwise the playing place has no name, seats, time or game id.
+door or a confirmed ranked offer. For a ranked duel the seated client
+reports the confirmed game and format through Central's friend presence.
+The gateway keeps the offer with the online account. A ranked visitor
+has no table membership or watching presence. Without an offer or an open
+table the playing place has no name, seats, time or game id.
 See [Watching a friend](watching.md#watching-a-friend) for the social frames.
 Pushed on a change, at most once a second per account (the running
 time of a game is not a change); an account's last socket closing pushes

@@ -16,6 +16,8 @@ pub struct Reservation {
     ai_seats: Option<u8>,
     /// How long a host waits for the answer to its start.
     start_takes: std::time::Duration,
+    friends: Vec<(u8, u8)>,
+    blocks: Vec<(u8, u8)>,
 }
 
 /// A finished match, as the stub names it to its players.
@@ -56,6 +58,11 @@ pub(super) fn book(shared: &Shared, body: &[u8]) -> Option<serde_json::Value> {
     let request: serde_json::Value = serde_json::from_slice(body).ok()?;
     let mut public = shared.public.lock().unwrap();
     match request["operation"].as_str()? {
+        "ranked_watch" => {
+            let held = shared.ranked.lock().unwrap();
+            let allowed = held.as_ref()?.visit(&request);
+            Some(json!({"result":"ranked_watch", "allowed":allowed}))
+        }
         "gateway_players" => {
             let accounts = shared.accounts.lock().unwrap();
             let ids = request["accounts"].as_array()?;
@@ -96,6 +103,34 @@ pub(super) fn book(shared: &Shared, body: &[u8]) -> Option<serde_json::Value> {
             )
         }
         _ => None,
+    }
+}
+
+impl Reservation {
+    fn visit(&self, query: &serde_json::Value) -> bool {
+        use central_api::ranked::SeatProof;
+        use serde_json::json;
+        let proof = |key| json!(SeatProof::from_sid(&super::sid_of(key)).unwrap());
+        let seats = self.aliases.map(|(key, _)| key);
+        let Some(player) = seats.into_iter().find(|&k| proof(k) == query["player"]) else {
+            return false;
+        };
+        if self.finished.is_some()
+            || self.assignment.game.is_none()
+            || query["match_id"] != json!(self.assignment.match_id)
+            || query["game"] != json!(self.assignment.game)
+        {
+            return false;
+        }
+        query["viewer"].is_null()
+            || self.friends.iter().any(|&(seat, friend)| {
+                seat == player
+                    && proof(friend) == query["viewer"]
+                    && !seats.contains(&friend)
+                    && seats.iter().all(|&s| {
+                        !self.blocks.contains(&(s, friend)) && !self.blocks.contains(&(friend, s))
+                    })
+            })
     }
 }
 
@@ -217,8 +252,17 @@ impl Stub {
             attempts: 0,
             ai_seats,
             start_takes: std::time::Duration::ZERO,
+            friends: Vec::new(),
+            blocks: Vec::new(),
         });
         id
+    }
+
+    pub fn ranked_contacts(&self, friends: Vec<(u8, u8)>, blocks: Vec<(u8, u8)>) {
+        let mut held = self.shared.ranked.lock().unwrap();
+        let game = held.as_mut().expect("a match");
+        game.friends = friends;
+        game.blocks = blocks;
     }
 
     /// Central holds a started game for so long before its host hears of it.

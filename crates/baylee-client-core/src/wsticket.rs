@@ -89,6 +89,8 @@ pub enum TicketAnswer {
     Gone,
     /// `403`: the gateway answered, and the answer was no.
     Refused,
+    /// Two hosts certify the seats of this ranked duel.
+    TwoHosts,
     /// `422`: a gateway, or a friend's client, older than this kind of
     /// ticket. The ordinary one may still do.
     Unsupported,
@@ -116,6 +118,11 @@ impl TicketAnswer {
             },
             401 => Self::Unauthorized,
             403 => Self::Refused,
+            409 if serde_json::from_slice::<Refused>(body)
+                .is_ok_and(|said| said.error == baylee_protocol::social::TWO_HOSTS) =>
+            {
+                Self::TwoHosts
+            }
             422 => Self::Unsupported,
             404 if serde_json::from_slice::<Refused>(body)
                 .is_ok_and(|said| said.error == baylee_protocol::NO_SUCH_GAME) =>
@@ -190,6 +197,7 @@ impl TicketDial {
                 Step::Unauthorized
             }
             TicketAnswer::Gone
+            | TicketAnswer::TwoHosts
             | TicketAnswer::Refused
             | TicketAnswer::Unsupported
             | TicketAnswer::Failed(_) => {
@@ -346,6 +354,10 @@ mod tests {
         assert_eq!(TicketAnswer::read(401, b"{}"), TicketAnswer::Unauthorized);
         assert_eq!(TicketAnswer::read(403, b"{}"), TicketAnswer::Refused);
         assert_eq!(TicketAnswer::read(422, b"no"), TicketAnswer::Unsupported);
+        assert_eq!(
+            TicketAnswer::read(409, br#"{"error":"two hosts run this ranked duel"}"#),
+            TicketAnswer::TwoHosts
+        );
         assert!(matches!(
             TicketAnswer::read(200, b"nope"),
             TicketAnswer::Failed(_)

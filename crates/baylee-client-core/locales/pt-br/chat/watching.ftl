@@ -1,5 +1,11 @@
 AllowFriendWatch = Amigos podem me assistir jogar
 
+FriendWatchHelp = Isso inclui os duelos ranqueados.
+
+FriendWatchTwoHosts = Não é possível assistir a um duelo ranqueado em dois servidores.
+
+FriendWatchOlder = É necessária uma versão mais recente para assistir a duelos ranqueados.
+
 FriendWatching = { $name } está assistindo
 
 WatchAtGateway = Assistir em { $gateway }

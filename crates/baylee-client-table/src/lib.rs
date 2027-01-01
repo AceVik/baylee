@@ -590,6 +590,17 @@ pub enum HoverSpot {
 /// and the camera lands where something happens (the owner, 08.10.2026).
 pub const FOLLOW_DWELL: f32 = 1.0;
 
+/// The friend this client visited, from the contacts drawer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WatchingFriend {
+    /// The public tag of the friend.
+    pub tag: String,
+    /// The name shown in contacts.
+    pub name: String,
+    /// Ranked duels require a named ticket even on reconnect.
+    pub ranked: bool,
+}
+
 /// The client's own state for one duel.
 #[derive(Resource, Default)]
 // This is the client's bag of screen state, and each bool is a different
@@ -1219,7 +1230,7 @@ pub struct Duel {
     /// How many watch the table, as the engine last said.
     pub spectators: u32,
     /// A named spectator visit, held only by its viewer.
-    pub watching_friend: Option<(String, String)>,
+    pub watching_friend: Option<WatchingFriend>,
     /// What an administrator who follows the game unseen is shown beside the
     /// public table, and nobody else (`administrator`).
     pub administrator: Option<baylee_client_core::administrator::Administrator>,

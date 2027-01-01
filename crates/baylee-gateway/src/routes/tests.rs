@@ -101,6 +101,39 @@ fn friend_watch_follows_the_host_for_teams_and_never_opens_private_games() {
 }
 
 #[test]
+fn only_named_visits_can_ask_to_watch_a_single_host_ranked_duel() {
+    let mut game = table(LobbyState::Playing, false);
+    let id = uuid::Uuid::now_v7();
+    game.ranked = Some(crate::ranked::Binding::single_host(id));
+    for ordinary in [false, true] {
+        game.allow_spectators = ordinary;
+        assert!(!game.public_in_lobby());
+        assert!(!crate::social::follow::open(&game));
+        assert!(watch::watch_door(&game, None, true).is_ok());
+        assert_eq!(
+            watch::watch_door(&game, None, false).unwrap_err().0,
+            StatusCode::NOT_FOUND
+        );
+    }
+    game.pod.push("draft".into());
+    assert!(watch::watch_door(&game, None, true).is_err());
+    game.pod.clear();
+    for partner in [true, false] {
+        game.ranked = Some(crate::ranked::Binding::mirrored(id, partner));
+        assert_eq!(
+            watch::watch_door(&game, None, true).unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            watch::watch_door(&game, None, false).unwrap_err().0,
+            StatusCode::NOT_FOUND
+        );
+    }
+    game.state = LobbyState::Over;
+    assert!(watch::watch_door(&game, None, true).is_err());
+}
+
+#[test]
 fn a_spectator_is_let_into_a_running_table_that_allows_one() {
     let refused = |state, spectators| {
         may_watch(&table(state, spectators), None)

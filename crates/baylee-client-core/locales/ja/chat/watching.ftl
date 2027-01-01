@@ -1,5 +1,11 @@
 AllowFriendWatch = フレンドの観戦を許可する
 
+FriendWatchHelp = ランク戦も含みます。
+
+FriendWatchTwoHosts = 2台のサーバーで行われるランク戦は観戦できません。
+
+FriendWatchOlder = ランク戦の観戦には新しいバージョンが必要です。
+
 FriendWatching = { $name } が観戦しています
 
 WatchAtGateway = { $gateway } で観戦

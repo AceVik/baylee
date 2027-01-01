@@ -124,6 +124,29 @@ pub const MAX_REPORT_NOTE: usize = 2000;
 // Tags, devices and conversation ids.
 // ---------------------------------------------------------------------------
 
+/// Ranked offers use the existing table name so older readers can show
+/// the format too. This is a label only, never evidence of a seat.
+#[must_use]
+pub fn ranked_table(format: &str) -> Option<&'static str> {
+    match format {
+        "standard" => Some("Ranked · Standard"),
+        "highlander" => Some("Ranked · Highlander"),
+        "commander" => Some("Ranked · Commander"),
+        _ => None,
+    }
+}
+
+/// A named ticket cannot open a duel run by two hosts.
+pub const TWO_HOSTS: &str = "two hosts run this ranked duel";
+
+/// The format of a ranked presence label.
+#[must_use]
+pub fn ranked_format(name: &str) -> Option<&'static str> {
+    ["standard", "highlander", "commander"]
+        .into_iter()
+        .find(|key| ranked_table(key) == Some(name))
+}
+
 /// Whether `tag` is a tag as the gateway renders one: lowercase hex, four to
 /// eight digits, no leading zero past the fourth digit.
 #[must_use]
