@@ -16,6 +16,7 @@ pub mod orders;
 pub mod page_site;
 pub mod pipeline;
 mod quick;
+pub use quick::read_key as staging_key;
 pub mod reboot;
 pub mod settings;
 pub mod sh;

@@ -1,5 +1,6 @@
 //! `push` and `key`: the builder's steps, the package's way to the staging
 //! machine, and what became of it there.
+use super::Push;
 use super::{
     commits::{Local, There},
     hosts::Hosts,
@@ -8,6 +9,8 @@ use super::{
     status::{self, Outcome},
 };
 use crate::run;
+mod desktop;
+mod publish;
 use anyhow::{Context, Result, bail};
 use std::{
     fmt::Write as _,
@@ -119,7 +122,7 @@ impl<'a> Builder<'a> {
     }
 
     /// The checkout at `commit`, and the commit's own packer.
-    fn prepare(&self, commit: &str) -> Result<()> {
+    fn checkout(&self, commit: &str) -> Result<()> {
         let nothing = |_: &str| {};
         self.work(
             "the checkout",
@@ -130,7 +133,11 @@ impl<'a> Builder<'a> {
             "cleaning the checkout",
             &["git", "clean", "-q", "-fd", "-e", "target"],
             nothing,
-        )?;
+        )
+    }
+
+    fn prepare(&self, commit: &str) -> Result<()> {
+        self.checkout(commit)?;
         self.work(
             "building the packer",
             &[
@@ -145,7 +152,7 @@ impl<'a> Builder<'a> {
                 "--bin",
                 "baylee-server-package",
             ],
-            nothing,
+            |_| {},
         )
     }
 
@@ -192,7 +199,7 @@ pub fn key(hosts: &Hosts) -> Result<i32> {
 }
 
 /// `cargo dev staging push`.
-pub fn push(hosts: &Hosts, force: bool) -> Result<i32> {
+pub fn push(hosts: &Hosts, options: &Push) -> Result<i32> {
     let started = Instant::now();
     let local = Local {
         root: run::enter_root()?,
@@ -200,7 +207,7 @@ pub fn push(hosts: &Hosts, force: bool) -> Result<i32> {
     let head = head(&local)?;
     let builder = Builder::of(hosts)?;
     let mut steps = Steps::default();
-    let ended = steps_of_a_push(hosts, &builder, &local, &head, force, &mut steps);
+    let ended = steps_of_a_push(hosts, &builder, &local, &head, options, &mut steps);
     steps
         .0
         .push(("in all".into(), started.elapsed().as_secs_f64()));
@@ -228,26 +235,64 @@ fn steps_of_a_push(
     builder: &Builder<'_>,
     local: &Local,
     head: &str,
-    force: bool,
+    options: &Push,
     steps: &mut Steps,
 ) -> Result<Option<Outcome>> {
     let machine = &hosts.machine;
-    steps.run("commits to both machines", || {
-        let to = |host, src| There { host, src }.bring(local, head);
-        std::thread::scope(|scope| {
-            let there = scope.spawn(|| to(machine, MACHINE_SRC));
-            let here = to(builder.host, &builder.src);
-            let there = there.join().unwrap_or_else(|_| bail!("a thread failed"));
-            here.context("the builder")
-                .and(there.context("the machine"))
-        })
-    })?;
+    let desktop = (options.client || options.client_only)
+        .then(|| desktop::Targets::new(hosts, options))
+        .transpose()?;
+    steps.run(
+        if options.client_only {
+            "commits to builder"
+        } else {
+            "commits to both machines"
+        },
+        || {
+            let to = |host, src| There { host, src }.bring(local, head);
+            if options.client_only {
+                return to(builder.host, &builder.src);
+            }
+            std::thread::scope(|scope| {
+                let there = scope.spawn(|| to(machine, MACHINE_SRC));
+                let here = to(builder.host, &builder.src);
+                let there = there.join().unwrap_or_else(|_| bail!("a thread failed"));
+                here.context("the builder")
+                    .and(there.context("the machine"))
+            })
+        },
+    )?;
     let turn = steps.run("waiting for the builder", || {
         Turn::of_push(builder.host, builder.dir, head)
     })?;
     let Some(turn) = turn else {
         return Ok(None);
     };
+    if let Some(targets) = desktop {
+        let summary = targets.publish(hosts, builder, local, head, steps)?;
+        println!("staging: {summary}");
+        if options.client_only {
+            return Ok(Some(Outcome::Desktop(summary)));
+        }
+    }
+    if !options.force
+        && let Some(said) = machine.ask(&[DEPLOYER, "status"])?
+        && status::outcome(&said, head, &[]) == Outcome::Answers
+    {
+        println!("staging: servers unchanged");
+        return Ok(Some(Outcome::Answers));
+    }
+    servers(builder, machine, head, options.force, turn, steps)
+}
+
+fn servers(
+    builder: &Builder<'_>,
+    machine: &Host,
+    head: &str,
+    force: bool,
+    turn: Turn,
+    steps: &mut Steps,
+) -> Result<Option<Outcome>> {
     steps.run("checkout and packer", || {
         builder.host.must(
             "emptying the last package",

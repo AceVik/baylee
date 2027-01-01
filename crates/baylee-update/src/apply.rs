@@ -72,7 +72,7 @@ impl Claim {
 const JOURNAL: &str = "journal.json";
 pub(crate) const STAGED: &str = "staged.json";
 const APPLIED: &str = "applied.json";
-const FAILED: &str = "failed.json";
+pub(crate) const FAILED: &str = "failed.json";
 
 /// Where the running client is installed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,7 +107,7 @@ pub enum Unplaceable {
     Translocated,
     /// A program path with no folder around it.
     NoFolder,
-    /// A staging client ([`crate::staging`]): releases are live's.
+    /// Staging has no public key provisioned.
     Staging,
 }
 
@@ -119,7 +119,7 @@ impl std::fmt::Display for Unplaceable {
             Self::NotABundle => "the program is not inside an app bundle",
             Self::Translocated => "macOS runs this app from a read-only copy (App Translocation)",
             Self::NoFolder => "the program has no folder",
-            Self::Staging => "a staging client takes no updates",
+            Self::Staging => "no staging public key",
         })
     }
 }

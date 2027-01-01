@@ -87,6 +87,7 @@ fn hook_mentions(graph: &[u8]) -> usize {
                 || l.contains("feature \"fuzz\"")
                 || l.contains("baylee-engine feature \"test-support\"")
                 || l.contains("baylee-gamehost feature \"simulation\"")
+                || l.contains("baylee-client feature \"dev-control\"")
                 || l.contains("baylee-client-mcp feature \"dev-control\"")
                 || l.contains("baylee-client-table feature \"dev-control\"")
                 || l.contains("baylee-client-world feature \"dev-control\"")
@@ -118,8 +119,7 @@ fn foresight_mentions(graph: &[u8]) -> usize {
 /// [`verification_hooks_unshipped`] leaves the training crates out and would
 /// not see one of their defaults enable `simulation`. The whole workspace's
 /// graph, inverted on the crates that own a hook, must name none. The control:
-/// the trainer's own build turns gamehost's `simulation` on, and the
-/// development seal enables `dev-software`. The graph must show both.
+/// the trainer, development seal and filming client must each show their hook.
 pub fn verification_hooks_not_unified(steps: &mut Steps) {
     let started = Instant::now();
     let inverted = |extra: &[&str]| {
@@ -133,6 +133,8 @@ pub fn verification_hooks_not_unified(steps: &mut Steps) {
         "baylee-engine",
         "-i",
         "baylee-cards",
+        "-i",
+        "baylee-client",
         "-i",
         "baylee-client-world",
         "-i",
@@ -150,28 +152,40 @@ pub fn verification_hooks_not_unified(steps: &mut Steps) {
         "-i",
         "baylee-quick",
     ]);
+    let filming = inverted(&[
+        "-p",
+        "baylee-client",
+        "--features",
+        "dev-control",
+        "-i",
+        "baylee-client",
+    ]);
     let secs = started.elapsed().as_secs();
-    match (unified, development) {
-        (Some(unified), Some(dev)) if unified.status.success() && dev.status.success() => {
+    match (unified, development, filming) {
+        (Some(unified), Some(dev), Some(client))
+            if unified.status.success() && dev.status.success() && client.status.success() =>
+        {
             let leaks = hook_mentions(&unified.stdout);
             let graph = String::from_utf8_lossy(&dev.stdout);
             let trainer = graph.contains("baylee-gamehost feature \"simulation\"");
             let software = graph.contains("baylee-quick feature \"dev-software\"");
-            if leaks == 0 && trainer && software {
+            let harness = String::from_utf8_lossy(&client.stdout)
+                .contains("baylee-client feature \"dev-control\"");
+            if leaks == 0 && trainer && software && harness {
                 println!(
-                    "STEP verification-hooks-unified ok (0 in the --workspace graph, simulation and software seal in development, {secs}s)"
+                    "STEP verification-hooks-unified ok (0 in the --workspace graph, simulation, software seal and desktop harness in development, {secs}s)"
                 );
                 steps.record(true);
             } else {
                 println!(
-                    "STEP verification-hooks-unified FAILED - {leaks} hooks in the --workspace graph (must be 0), development controls simulation={trainer}, software={software}"
+                    "STEP verification-hooks-unified FAILED - {leaks} hooks in the --workspace graph (must be 0), development controls simulation={trainer}, software={software}, harness={harness}"
                 );
                 steps.record(false);
             }
         }
-        (unified, development) => {
+        (unified, development, filming) => {
             println!("STEP verification-hooks-unified FAILED - cargo tree did not run");
-            for out in [unified, development]
+            for out in [unified, development, filming]
                 .into_iter()
                 .flatten()
                 .filter(|o| !o.status.success())
@@ -268,6 +282,15 @@ pub fn verification_hooks_unshipped(steps: &mut Steps) {
 mod tests {
     use super::{foresight_mentions, hook_mentions};
 
+    #[test]
+    #[ignore = "runs the all-target shipped-features graph checks"]
+    fn staging_harness_stays_out_of_the_shipped_graph() {
+        let mut steps = super::Steps::default();
+        super::verification_hooks_unshipped(&mut steps);
+        super::verification_hooks_not_unified(&mut steps);
+        assert_eq!(steps.finish(), 0);
+    }
+
     /// Every hook the shipped graph must not name is counted, the engine's
     /// `test-support` and gamehost's `simulation` included, and a feature of
     /// the same name elsewhere is not: `baylee-client-core` has its own
@@ -283,6 +306,7 @@ baylee-engine feature \"test-support\"
 baylee-client-core feature \"test-support\"
 baylee-gamehost feature \"simulation\"
 baylee-gamehost feature \"foresight\"
+baylee-client feature \"dev-control\"
 baylee-client-mcp feature \"dev-control\"
 baylee-client-table feature \"dev-control\"
 baylee-client-world feature \"dev-control\"
@@ -292,7 +316,7 @@ baylee-account-worker feature \"trial\"
 baylee-quick feature \"dev-software\"
 baylee-engine feature \"default\"
 ";
-        assert_eq!(hook_mentions(graph), 10);
+        assert_eq!(hook_mentions(graph), 11);
         assert_eq!(foresight_mentions(graph), 1);
         assert_eq!(hook_mentions(b"baylee-engine feature \"default\"\n"), 0);
         assert_eq!(

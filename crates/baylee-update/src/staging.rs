@@ -6,8 +6,10 @@
 //! same installation may run beside it. It is read from the arguments of each start and
 //! written into no record, because those are frozen (`bootstrap`).
 //!
-//! That folder holds no downloaded generation. So a staging client is always the one its
-//! package brought, and no update of live's reaches it.
+//! Only a staging start looks at this folder's generations.
+
+mod index;
+pub use index::{Index, LINUX, MAC, Package, Pin, Signed, build, version};
 
 use crate::apply::Install;
 use std::ffi::OsString;
@@ -19,6 +21,56 @@ pub const FLAG: &str = "--staging";
 
 /// The state folder beside live's `baylee`.
 pub const FOLDER: &str = "baylee-staging";
+
+/// Name of the staging bundle, including inside a generation.
+pub const BUNDLE: &str = "Baylee Staging.app";
+
+/// Only quick desktop packages carry this stamp. Never read it at run time.
+pub const STAMP: Option<&str> = option_env!("BAYLEE_STAGING_VERSION");
+
+/// The version before the first staging build, for an ordinary package
+/// explicitly started on staging.
+pub const FIRST: &str = "0.0.0-staging.0";
+
+/// The public pin installed by `cargo dev staging client` for starting an
+/// ordinary package with the switch. Quick packages always use their own.
+///
+/// # Errors
+/// No per-user state folder.
+pub fn public_file() -> io::Result<std::path::PathBuf> {
+    Ok(crate::launch::state_root()?.join(FOLDER).join("client.pub"))
+}
+
+/// Only called after this start has chosen staging.
+///
+/// # Errors
+/// No staging trust anchor has been provisioned.
+pub fn pinned() -> io::Result<Pin> {
+    match option_env!("BAYLEE_STAGING_PUBLIC") {
+        Some(key) => Pin::parse(key),
+        None => Pin::parse(&std::fs::read_to_string(public_file()?)?),
+    }
+}
+
+/// The name inside a generation is independent of any rename of the original.
+pub(crate) fn program(install: &Install) -> &'static str {
+    if install.os == crate::plan::Os::MacOs && separate(install) {
+        BUNDLE
+    } else {
+        install.os.program()
+    }
+}
+
+/// Only a managed staging installation can receive a staging archive.
+#[must_use]
+pub fn separate(install: &Install) -> bool {
+    install
+        .state
+        .as_deref()
+        .and_then(Path::parent)
+        .and_then(Path::file_name)
+        .is_some_and(|name| name == FOLDER)
+}
 
 /// Whether these arguments ask for staging. Only what stands before a `baylee:` link
 /// counts: the system puts a link behind the command it registered, and nothing a link
@@ -46,7 +98,7 @@ pub fn take(args: &mut Vec<OsString>) -> bool {
 ///
 /// # Errors
 /// It has no state folder of live's shape. Going on in that one would share it.
-pub(crate) fn beside(mut install: Install) -> io::Result<Install> {
+pub fn beside(mut install: Install) -> io::Result<Install> {
     let state = install.state.as_deref().and_then(|state| {
         let root = state.parent().and_then(Path::parent)?;
         Some(root.join(FOLDER).join(state.file_name()?))

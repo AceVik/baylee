@@ -114,5 +114,6 @@ DeleteGatewayDataHint = Deine Decks, Einstellungen und Freunde auf diesem Gatewa
 ClockMinutes = { $count } Min.
 RunningMinutes = { $count } Min.
 StagingMark = STAGING
+StagingHarness = STAGING · dev-control
 StagingUpdatesOff = Das ist ein Staging-Client. Er bekommt keine Updates: Installiere stattdessen ein neueres Paket.
 GatewayOtherDeployment = Diese Adresse gehört zum anderen System von Baylee. Ein für Staging gestarteter Client spielt nur dort, jeder andere nur live.

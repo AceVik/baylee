@@ -67,16 +67,18 @@ struct Attempts {
 /// ([`launch::ask`]), here already and not in the second stage, so that no attempt is
 /// written down for them.
 ///
-/// A staging client ([`crate::staging`]) is started by this package's own logic, never
-/// by a generation's launcher: the generations are live's updates.
+/// The staging launcher supplies its own switch before looking up any generation.
 ///
 /// # Errors
 /// As [`launch::run`], and a launcher outside any package layout.
-pub fn start(exe: &Path, os: Os, args: Vec<OsString>) -> io::Result<ExitStatus> {
+pub fn start(exe: &Path, os: Os, mut args: Vec<OsString>) -> io::Result<ExitStatus> {
+    if crate::staging::STAMP.is_some() && !crate::staging::asked(&args) {
+        args.insert(0, crate::staging::FLAG.into());
+    }
     let question = question::among(&args);
     let staging = crate::staging::asked(&args);
     if let Some((install, version)) = handed() {
-        if staging && question.is_none() {
+        if staging && !crate::staging::separate(&install) && question.is_none() {
             // From a first stage that knows no staging yet and counted this one.
             went_well(&install);
             return launch::run(&install, &version, false, args);
@@ -86,16 +88,14 @@ pub fn start(exe: &Path, os: Os, args: Vec<OsString>) -> io::Result<ExitStatus> 
         };
         // From a first stage that knows no questions yet and counted this one.
         went_well(&install);
-        return launch::ask(&install, &version, question);
+        return launch::ask(&install, &version, question, staging);
     }
     let install = Install::around_launcher(exe, os).map_err(io::Error::other)?;
     let version = launch::package_version();
     if let Some(question) = question {
-        return launch::ask(&install, &version, question);
+        return launch::ask(&install, &version, question, staging);
     }
-    let handed = (!staging)
-        .then(|| hand_on(&install, &version, &args))
-        .flatten();
+    let handed = hand_on(&install, &version, &args);
     match handed {
         Some(status) => Ok(status),
         None => launch::run(&install, &version, false, args),
@@ -117,6 +117,11 @@ fn handed() -> Option<(Install, Version)> {
 /// (`crate::relaunch`). It is neither read here nor put anywhere else.
 fn hand_on(install: &Install, version: &Version, args: &[OsString]) -> Option<ExitStatus> {
     let (install, _) = launch::placed(install).ok()?;
+    let install = if crate::staging::asked(args) {
+        crate::staging::beside(install).ok()?
+    } else {
+        install
+    };
     let generation = launch::newer_generation(&install, version)?;
     let launcher = launcher_of(&install, generation)?;
     note_the_attempt(&install, generation)?;
@@ -137,7 +142,7 @@ fn hand_on(install: &Install, version: &Version, args: &[OsString]) -> Option<Ex
 fn launcher_of(install: &Install, generation: Uuid) -> Option<PathBuf> {
     let folder = Path::new("versions").join(generation.to_string());
     let file = match install.os {
-        Os::MacOs => Path::new(install.os.program())
+        Os::MacOs => Path::new(crate::staging::program(install))
             .join("Contents/MacOS")
             .join(relaunch::MAC_LAUNCHER),
         Os::Windows | Os::Linux => PathBuf::from(install.os.program()),
@@ -156,6 +161,11 @@ fn note_the_attempt(install: &Install, generation: Uuid) -> Option<()> {
         .filter(|attempts| attempts.generation == generation)
         .map_or(0, |attempts| attempts.count);
     if count >= MOST_ATTEMPTS {
+        if crate::staging::separate(install)
+            && let Err(error) = launch::roll_back(install, generation)
+        {
+            eprintln!("Baylee Staging: rollback deferred: {error}");
+        }
         return None;
     }
     let count = count + 1;

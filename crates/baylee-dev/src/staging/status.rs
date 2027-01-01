@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// What became of a push on the machine.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Outcome {
+    Desktop(String),
     /// `/info` names the commit, built clean.
     Answers,
     /// It is staged and waits; the deployer's own words.
@@ -19,12 +20,13 @@ pub(super) enum Outcome {
 impl Outcome {
     /// Whether the push did all it could.
     pub(super) fn good(&self) -> bool {
-        matches!(self, Self::Answers | Self::Waits(_))
+        matches!(self, Self::Answers | Self::Waits(_) | Self::Desktop(_))
     }
 
     pub(super) fn says(&self, commit: &str) -> String {
         let commit = &commit[..10.min(commit.len())];
         match self {
+            Self::Desktop(summary) => format!("{commit} desktop: {summary}"),
             Self::Answers => format!("{commit} runs on the staging machine"),
             Self::Waits(why) => format!(
                 "{commit} is on the staging machine and not live yet: {why}. Its timer goes on by itself (`cargo dev staging status`)"

@@ -254,6 +254,8 @@ pub(super) struct AppState {
     /// The supervisor that started this gateway, where one did
     /// (`supervised.rs`).
     pub(super) supervised: Option<crate::supervised::Supervised>,
+    /// Only the staging gateway watches the desktop index.
+    pub(super) staging_client: Mutex<Option<String>>,
     /// A supervised gateway's hold on its database (`hold.rs`).
     pub(super) hold: Option<crate::hold::Hold>,
 }

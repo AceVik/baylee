@@ -11,7 +11,11 @@ use super::{DOOR, arrived};
 /// itself if one ran).
 #[must_use]
 pub fn start() -> bool {
+    use baylee_client_core::deployment::{self, Deployment};
     use baylee_update::link::{Door, Knock};
+    if deployment::current() == Deployment::Staging {
+        return true;
+    }
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let link = baylee_update::link::among(&args);
     let launched = crate::update::native::launched_stage();

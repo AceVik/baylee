@@ -94,7 +94,67 @@ pub(crate) async fn listing(state: &Shared, account_id: &str) -> LobbyListing {
 /// change of it moves the lobby (`supervised::start`), which pushes it to
 /// every client, at a table too.
 fn known_release(state: &Shared) -> Option<String> {
+    if state.central.endpoint() == &baylee_account::Endpoint::staging() {
+        return state.staging_client.lock().clone();
+    }
     crate::parts::update(state)?.available
+}
+
+/// A hint only. The client fetches the signed index itself and neither
+/// asks this gateway for a URL nor trusts a signature supplied by it.
+pub(crate) fn watch_staging_client(state: &Shared) {
+    if state.central.endpoint() != &baylee_account::Endpoint::staging() {
+        return;
+    }
+    let weak = std::sync::Arc::downgrade(state);
+    tokio::spawn(async move {
+        use tokio::io::AsyncReadExt as _;
+        while let Some(state) = weak.upgrade() {
+            let mut bytes = Vec::new();
+            if let Ok(file) =
+                tokio::fs::File::open("/var/lib/baylee-staging/desktop/index.json").await
+                && file.take(16 * 1024).read_to_end(&mut bytes).await.is_ok()
+                && let Some(version) = staging_hint(&bytes)
+            {
+                let mut last = state.staging_client.lock();
+                if last.as_ref() != Some(&version) {
+                    *last = Some(version);
+                    drop(last);
+                    state.lobby_moved();
+                }
+            }
+            drop(state);
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        }
+    });
+}
+
+fn staging_hint(bytes: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let version = value.get("index")?.get("version")?.as_str()?;
+    let rest = version.strip_prefix("0.0.0-staging.")?;
+    rest.strip_suffix(".dev-control")
+        .unwrap_or(rest)
+        .parse::<u64>()
+        .ok()?;
+    (version.len() <= 48).then(|| version.to_owned())
+}
+
+#[test]
+fn only_a_staging_build_is_a_desktop_hint() {
+    for version in [
+        "0.0.0-staging.12",
+        "0.0.0-staging.13.dev-control",
+        "1.0.0",
+        "elsewhere",
+    ] {
+        let body = serde_json::json!({"index": {"version": version}}).to_string();
+        assert_eq!(
+            staging_hint(body.as_bytes()).is_some(),
+            version.contains("staging")
+        );
+    }
+    assert_eq!(staging_hint(b"{"), None);
 }
 
 /// One page of the listing, searched and counted.

@@ -8,7 +8,8 @@ machine.
 
 **In short.** `cargo dev staging push` builds the committed `HEAD` on one
 machine, signs it, and deploys it on another that is set up like a live
-server. A live server never takes what it builds.
+server. Add `--client` for the desktop packages or use `--client-only` for
+those alone. A live installation refuses staging signatures.
 
 ## The two machines
 
@@ -59,6 +60,9 @@ let it run once before the first push.
 ```sh
 cargo dev staging push           # the committed HEAD, built, sent and deployed
 cargo dev staging push --force   # the same, and end open games there
+cargo dev staging push --client  # servers and desktop packages
+cargo dev staging push --client-only  # desktop packages alone
+cargo dev staging client         # fetch, install and open Baylee Staging
 cargo dev staging status         # what runs there, what is staged, the last push
 cargo dev staging key            # the staging key's public half
 ```
@@ -87,6 +91,43 @@ ends with an error. What ran there before goes on running.
 
 One build runs at a time. A second push waits for the first. If a third one
 comes meanwhile, the second gives up and the third is built.
+
+## Desktop packages
+
+The operator gives the account named by `machine` a directory of its own
+at `/var/lib/baylee-staging/desktop`. The gateway and web server need read
+and search access. Serve only `index.json` and the named desktop archives
+under `https://staging.home.baylee.app/desktop/`. Keep the index uncached.
+
+In the same `staging.toml`, set `client_key` to the public base64 line
+printed by `cargo dev staging key`. Get that line directly from the
+builder's operator. Never take it from the download site. To install the
+client alone, this one setting suffices. The optional
+`client_target = "client-target"` names the warm Cargo folder under
+`build_dir` on Linux and under `~/Library/Caches/baylee-staging` on the Mac.
+
+Run `cargo dev staging push --client`. On a Mac the Apple Silicon build
+runs locally alongside the builder's Linux x86-64 build. On other hosts
+only Linux is built. Skip a target with `--no-mac` or `--no-linux`. Use
+`--harness` for filming. The version then ends in `.dev-control` and the
+mark says so too. Both targets use the incremental `quick` profile.
+An unchanged target already on the site needs no build or transfer.
+
+The Mac makes `Baylee Staging.app` with an ad hoc signature and sends its
+archive to the builder. The builder signs each archive and the index with
+the staging key. The index names the source commit, version, targets,
+archive names, sizes, SHA-256 digests and signatures. A new number is
+reserved before building. Keep `desktop-number` on the builder across
+cleanups. Each transfer finishes under a temporary name and its digest
+is checked before renaming. Replacing the index publishes the build.
+The site retains the archives of the last three publications.
+
+Run `cargo dev staging client` once with Baylee Staging closed. This
+installs the newest package over HTTPS and opens it. On a Mac open
+`~/Applications/Baylee Staging.app` thereafter. On Linux use **Baylee
+Staging** in the application menu. Its files live under
+`$XDG_DATA_HOME/baylee-staging` (by default `~/.local/share/baylee-staging`).
+The [updater](client/update.md#staging-updates) takes over from there.
 
 ## What is trusted
 
@@ -118,6 +159,6 @@ or one from before `--from`, `push` uses the one in the package, as
 
 - The browser client and the feedback service's web page. The ones installed
   stay as they are.
-- The desktop and mobile clients, Baylee Central and the website.
+- The mobile clients, Baylee Central and the website.
 - Taking the tested files live. A quick build is for testing only; a release
   is still built by the [release pipeline](releasing/server.md).

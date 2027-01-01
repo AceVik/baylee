@@ -15,6 +15,28 @@ browser build has no updater (the page is the update), and neither has an
 iOS one; both compile `baylee-update` out. `update::controls` draws its
 switches on a desktop alone.
 
+### Staging updates
+
+The [staging desktop package](../staging.md#desktop-packages) checks only
+`https://staging.home.baylee.app/desktop/index.json`. It checks at startup,
+every two minutes in the lobby and when the staging gateway names a newer
+build. A gateway can prompt a check. It cannot supply an address or key.
+At a table or in the world the client holds even a manual check and waits
+to install. The usual switches for checking and installing still apply.
+
+The launcher and updater share a staging state directory. Each installation
+remembers the newest signed index seen, even if its own target is absent.
+It can resume from that index or take a higher number. Changing the source
+back to an older commit requires a new signed build. After two starts
+where a generation's launcher fails to admit the runtime, the next start
+restores the previous generation or the original package. The index number
+stays put.
+
+An ordinary release started with `--staging` uses the public key installed
+by `cargo dev staging client`. Without it the client leaves updates off.
+
+### Release checks
+
 **Checking.** A thread of its own (`baylee_update::service`) asks
 `https://api.github.com/repos/AceVik/baylee/releases?per_page=10` at start,
 every hour, and at once when a gateway names a newer version ("Expecting",
@@ -377,8 +399,9 @@ would send, by the same path (`update/native/dev.rs`): `offered` (`size`,
 directly), and `simulate` (`size`, `ms`): a whole download in real time
 through the updater's own meter on a line whose speed wanders (filling the
 sparkline with a simulated retry around 40%), then verifying, unpacking and
-ready. Point `BAYLEE_UPDATE_API` at a closed loopback port, and the real
-check makes no request off the machine.
+ready. For release tests, point `BAYLEE_UPDATE_API` at a closed loopback
+port to keep requests local. Staging ignores the test feed and key
+overrides. Switch automatic checks off before filming a simulated update.
 
 **macOS quarantine.** Files the client writes are not quarantined: macOS
 marks a download with `com.apple.quarantine` only when the program that

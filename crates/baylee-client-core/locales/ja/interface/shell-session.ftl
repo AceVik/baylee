@@ -109,5 +109,6 @@ DeleteGatewayDataHint = このGatewayのデッキ、設定、フレンドは完�
 ClockMinutes = { $count }分
 RunningMinutes = { $count }分
 StagingMark = STAGING
+StagingHarness = STAGING · dev-control
 StagingUpdatesOff = これはステージング用クライアントです。更新は受け取りません。新しいパッケージをインストールしてください。
 GatewayOtherDeployment = このアドレスはBayleeの別のシステムのものです。ステージング用に起動したクライアントはそこでのみ、それ以外は通常のシステムでのみプレイできます。

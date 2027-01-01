@@ -110,5 +110,6 @@ DeleteGatewayDataHint = Vos decks, paramètres et amis sur ce gateway seront dé
 ClockMinutes = { $count } min
 RunningMinutes = { $count } min
 StagingMark = STAGING
+StagingHarness = STAGING · dev-control
 StagingUpdatesOff = Ceci est un client de staging. Il ne reçoit pas de mises à jour : installez plutôt un paquet plus récent.
 GatewayOtherDeployment = Cette adresse appartient à l’autre système de Baylee. Un client lancé pour le staging ne joue que là, et tout autre client uniquement sur le système normal.

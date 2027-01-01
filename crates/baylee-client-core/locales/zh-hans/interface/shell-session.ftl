@@ -109,5 +109,6 @@ DeleteGatewayDataHint = 你在此 Gateway 上的 Deck、设置和好友将永久
 ClockMinutes = { $count } 分钟
 RunningMinutes = { $count } 分钟
 StagingMark = STAGING
+StagingHarness = STAGING · dev-control
 StagingUpdatesOff = 这是 staging 客户端。它不接收更新，请改为安装较新的安装包。
 GatewayOtherDeployment = 此地址属于 Baylee 的另一套系统。为 staging 启动的客户端只能在那里游戏，其他客户端只能在正式系统游戏。

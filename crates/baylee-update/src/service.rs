@@ -73,6 +73,8 @@ pub enum Command {
     /// all with [`Settings::check`] off; a paused or cancelled download stays
     /// so.
     Hint(Version),
+    /// Wake a staging worker when a table opens or the lobby returns.
+    Activity,
     /// Stop the download under way, keeping what has arrived, and start
     /// none until [`Command::Resume`].
     Pause,
@@ -118,6 +120,7 @@ impl Report {
 pub struct Service {
     commands: Sender<Command>,
     control: Arc<Control>,
+    staging: bool,
     /// The switches as last set, to see which of them is switched.
     settings: Mutex<Settings>,
     /// Everything the thread says, in order.
@@ -161,9 +164,46 @@ impl Service {
         dev: bool,
         pace: Pace,
     ) -> std::io::Result<Self> {
+        Self::spawn(checker, context, settings, dev, pace, None)
+    }
+
+    /// Check only the pinned staging inventory. A table holds requests,
+    /// including one the player asked for, until the lobby returns.
+    ///
+    /// # Errors
+    /// When the system refuses a thread.
+    pub fn staging(
+        pin: crate::staging::Pin,
+        context: Context,
+        settings: Settings,
+        dev: bool,
+        seated: bool,
+    ) -> std::io::Result<Self> {
+        let version = context.current.to_string();
+        Self::spawn(
+            move |control| Checker::staging(pin, &version, control),
+            context,
+            settings,
+            dev,
+            Pace::default(),
+            Some(seated),
+        )
+    }
+
+    pub(crate) fn spawn(
+        checker: impl FnOnce(Arc<Control>) -> Checker + Send + 'static,
+        context: Context,
+        settings: Settings,
+        dev: bool,
+        pace: Pace,
+        staging: Option<bool>,
+    ) -> std::io::Result<Self> {
         let (commands, inbox) = mpsc::channel();
         let (answers, reports) = mpsc::channel();
         let control = Arc::new(Control::default());
+        if staging == Some(true) {
+            control.behave(Manners::Hold);
+        }
         let shared = Arc::clone(&control);
         std::thread::Builder::new()
             .name("baylee-update".into())
@@ -187,6 +227,7 @@ impl Service {
         Ok(Self {
             commands,
             control,
+            staging: staging.is_some(),
             settings: Mutex::new(settings),
             reports,
         })
@@ -201,7 +242,7 @@ impl Service {
             Command::Cancel => self.control.cancel(),
             Command::Resume | Command::CheckNow => self.control.run(),
             Command::Settings(next) => self.switch(next),
-            Command::Hint(_) => {}
+            Command::Hint(_) | Command::Activity => {}
         }
         let _ = self.commands.send(command);
     }
@@ -222,8 +263,16 @@ impl Service {
     /// How a download behaves towards a game that is on: at once, one under
     /// way included.
     pub fn behave(&self, manners: Manners) {
+        let manners = if self.staging && manners != Manners::Free {
+            Manners::Hold
+        } else {
+            manners
+        };
         if self.control.manners() != manners {
             self.control.behave(manners);
+            if self.staging {
+                self.send(Command::Activity);
+            }
         }
     }
 
@@ -277,7 +326,8 @@ impl Worker<'_> {
         self.checker.set_parallel(self.settings.parallel);
         let mut due = self.settings.check.then(Instant::now);
         loop {
-            let wait = match due.filter(|_| self.held.is_none()) {
+            let playing = self.checker.is_staging() && control.manners() != Manners::Free;
+            let wait = match due.filter(|_| self.held.is_none() && !playing) {
                 Some(at) => at.saturating_duration_since(Instant::now()),
                 // Nothing to do before the player says something.
                 None => Duration::MAX,
@@ -312,6 +362,12 @@ impl Worker<'_> {
                         }
                     }
                 }
+                Ok(Command::Hint(version)) if self.checker.is_staging() => {
+                    if self.settings.check && self.new_build(&version) {
+                        self.heard = Some(version);
+                        due = Some(Instant::now());
+                    }
+                }
                 Ok(Command::Hint(version)) => {
                     self.heard = Some(version);
                     if self.settings.check && self.heed() {
@@ -329,7 +385,7 @@ impl Worker<'_> {
                     }
                     self.held = Some(Held::Cancelled);
                 }
-                Err(RecvTimeoutError::Timeout) => {}
+                Ok(Command::Activity) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             if self.say_what_is_awaited().is_none() {
@@ -368,6 +424,9 @@ impl Worker<'_> {
 
     /// Takes the last hint to the schedule; whether to look at once.
     fn heed(&mut self) -> bool {
+        if self.checker.is_staging() {
+            return true;
+        }
         self.heard
             .as_ref()
             .is_some_and(|version| self.schedule.hint(version, Instant::now()))
@@ -377,13 +436,25 @@ impl Worker<'_> {
     /// made its share of them.
     fn at_once(&self) -> Instant {
         let now = Instant::now();
+        if self.checker.is_staging() {
+            return now;
+        }
         let held = self.checker.held().unwrap_or_default();
         now + held.max(self.schedule.spared(now))
     }
 
     fn next(&mut self) -> Instant {
         let now = Instant::now();
+        if self.checker.is_staging() {
+            return now + Duration::from_mins(2);
+        }
         now + self.schedule.wait(now, pace::chance(), self.checker.held())
+    }
+
+    fn new_build(&self, version: &Version) -> bool {
+        let number = |v: &Version| crate::staging::build(&v.to_string()).map(|(n, _)| n);
+        number(version) > number(&self.context.current)
+            && number(version) > self.heard.as_ref().and_then(number)
     }
 
     fn say_what_is_awaited(&mut self) -> Option<()> {

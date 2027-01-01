@@ -152,7 +152,10 @@ impl Plugin for LinksPlugin {
     /// the app finishes launching.
     #[cfg(target_os = "macos")]
     fn finish(&self, _app: &mut App) {
-        macos::listen();
+        use baylee_client_core::deployment::{self, Deployment};
+        if deployment::current() == Deployment::Live {
+            macos::listen();
+        }
     }
 }
 

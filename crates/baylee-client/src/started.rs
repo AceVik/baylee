@@ -15,7 +15,7 @@ use arguments::Asked;
 pub fn for_something_else() -> bool {
     let mut args: Vec<OsString> = std::env::args_os().skip(1).collect();
     // First of all: where this process reads and writes hangs on it, a helper's too.
-    if staging::take(&mut args) {
+    if staging::take(&mut args) || staging::STAMP.is_some() {
         deployment::choose(Deployment::Staging);
         baylee_keyring::stand_apart(Deployment::Staging.name());
     }
@@ -25,7 +25,10 @@ pub fn for_something_else() -> bool {
             baylee_client::console::join_callers();
             match question {
                 Question::Help => say!("{}", arguments::HELP),
-                Question::Version => say!("baylee-client {}", baylee_build::short()),
+                Question::Version => say!(
+                    "baylee-client {}",
+                    staging::STAMP.unwrap_or(baylee_build::short())
+                ),
             }
             return true;
         }
