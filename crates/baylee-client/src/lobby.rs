@@ -1436,6 +1436,7 @@ pub(crate) fn diagnostics(state: &LobbyState) -> String {
 mod gateway;
 #[cfg(feature = "dev-control")]
 pub(crate) use gateway::Staged as StagedGateway;
+pub(crate) mod chat_decks;
 mod hint;
 mod history;
 pub(crate) mod home;
@@ -1452,7 +1453,6 @@ mod links;
     not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
 pub(crate) mod live;
-pub(crate) mod chat_decks;
 // PLATFORM-TODO(browser): administration stays out of the page in 0.6.0, and
 // the gateway refuses a browser's requests at `/manage`.
 #[cfg_attr(target_arch = "wasm32", path = "lobby/manage/page.rs")]

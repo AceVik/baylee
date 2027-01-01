@@ -175,8 +175,14 @@ GRANT SELECT, INSERT, DELETE, UPDATE (set_at, until, reason)
 -- else; the sweep deletes.
 GRANT SELECT, INSERT (month, country, event, count), UPDATE (count)
   ON central_identity.country_counts TO central_runtime;
+GRANT SELECT, INSERT, UPDATE (last_country,source,words,birth,signed_in_by,first_sign_in,client_language,system,machine,version)
+  ON central_identity.account_about TO central_runtime;
+GRANT SELECT, INSERT ON central_identity.account_days TO central_runtime;
+GRANT SELECT, INSERT, DELETE ON central_identity.suspensions, central_identity.announcements TO central_runtime;
+GRANT SELECT ON central_identity.heartbeat_history, central_identity.sweep_status TO central_runtime;
+GRANT EXECUTE ON FUNCTION central_identity.change_season(uuid,uuid,text) TO central_runtime;
 
--- Ranked authority. Only the operator publishes seasons. The host offer and the
+-- Ranked authority. Direct season writes belong to the operator. The host offer and the
 -- two occupied seats can change during a match, but its identity, players,
 -- commitments remain immutable across verified routing changes. Receipts are append-only.
 GRANT SELECT ON central_identity.ranked_seasons, central_identity.ranked_hosts,
