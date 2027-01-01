@@ -1,6 +1,7 @@
 //! Artwork on a computer and a phone: a cache on disk, filled over HTTPS by the
 //! workers that need it.
 use super::{CURRENT, ORIGIN, PRIOR};
+use baylee_client_core::deployment::{self, Deployment};
 use baylee_media::{
     Catalog, MAX_SIGNED_BYTES, PLANE_ORIGIN, PLANE_PATH, Rendition, Scene, baseline, catalog,
 };
@@ -180,7 +181,6 @@ fn plane_origin() -> Option<String> {
     if let Some(port) = crate::harness::plane_port() {
         return Some(format!("http://127.0.0.1:{port}"));
     }
-    use baylee_client_core::deployment::{self, Deployment};
     // Staging's page serves the same files as live's.
     network_allowed().then(|| match deployment::current() {
         Deployment::Live => PLANE_ORIGIN.to_owned(),
