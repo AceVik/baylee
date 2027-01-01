@@ -345,16 +345,24 @@ pub fn attach_tooltip(commands: &mut Commands, owner: Entity, kit: Kit, reason: 
 /// keyboard-focused while disabled. Spawning at the root keeps tooltips above
 /// every dialog and free of parent `Overflow::clip()` surfaces.
 pub fn tooltip(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
+    const WIDEST: f32 = 300.0;
     let words = commands
         .spawn((
             Text::new(text),
             tf(kit.fonts, kit.m.small),
             TextColor(kit.look().ink),
             TextLayout::new(Justify::Left, LineBreak::WordBoundary),
+            Node {
+                // On the words too: the box's height is taken before its own
+                // widest is applied, and was a line short of a sentence that
+                // wrapped. 22 is what its padding and border take.
+                max_width: kit.m.px(WIDEST - 22.0),
+                ..default()
+            },
             Pickable::IGNORE,
         ))
         .id();
-    tooltip_sheet(commands, kit, 300.0, &[words])
+    tooltip_sheet(commands, kit, WIDEST, &[words])
 }
 
 /// The tooltip box with more than one line in it: `parts` under each other,
@@ -435,6 +443,62 @@ mod tests {
         assert_eq!(world.get::<Text>(words).unwrap().0, "Add a name first");
         let face = world.get::<Children>(button).unwrap()[0];
         assert!(world.get::<Children>(face).unwrap().contains(&key));
+    }
+
+    /// A reason longer than the box is wide takes two lines, and the box is
+    /// as high as both.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[test]
+    fn a_tooltip_holds_every_line_of_a_sentence_that_wraps() {
+        use crate::TextSize;
+
+        let (mut app, fonts) = crate::testing::layout_app();
+        for step in [TextSize::Xs, TextSize::M, TextSize::Xl] {
+            let kit = Kit {
+                fonts: &fonts,
+                m: ShellMetrics::of(super::super::super::Viewport::desktop(1280.0, 800.0), step),
+                language: baylee_client_core::Lang::En,
+            };
+            let mut commands = app.world_mut().commands();
+            let tips = [
+                "One line",
+                "The operator of this server does not allow that from here, and says so at length",
+            ]
+            .map(|text| tooltip(&mut commands, kit, text));
+            let root = commands
+                .spawn(Node {
+                    // As the window is to a node that has no parent: it is
+                    // laid out as a grid's child, where a row's came out right.
+                    display: Display::Grid,
+                    align_items: AlignItems::Start,
+                    justify_items: JustifyItems::Start,
+                    width: px_fixed(1280.0),
+                    height: px_fixed(800.0),
+                    ..default()
+                })
+                .add_children(&tips)
+                .id();
+            app.world_mut().flush();
+            for tip in tips {
+                app.world_mut().get_mut::<Node>(tip).unwrap().display = Display::Flex;
+            }
+            app.update();
+            app.update();
+            let high = |e: Entity| app.world().get::<ComputedNode>(e).unwrap().size().y;
+            let [one, two] = tips.map(|tip| {
+                let words = high(app.world().get::<Children>(tip).unwrap()[0]);
+                let room = high(tip) - words;
+                assert!(
+                    words > 0.0 && room > 0.0,
+                    "{step:?}: {words} in {}",
+                    high(tip)
+                );
+                (words, room)
+            });
+            assert!(two.0 > one.0 * 1.5, "{step:?}: the sentence has to wrap");
+            assert!((two.1 - one.1).abs() < 1.5, "{step:?}: {two:?} and {one:?}");
+            app.world_mut().entity_mut(root).despawn();
+        }
     }
 
     #[test]
