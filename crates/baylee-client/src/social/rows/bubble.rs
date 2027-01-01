@@ -690,12 +690,12 @@ fn mount(
     c.entity(line).add_child(surface);
     content(c, surface, fonts, lang, m, conv, l, inks, style, swatch);
     if !l.hidden && l.body().is_some() {
+        // A line with a head of its own says the time there already.
+        let timed = style.timestamps && !tight && g.joined;
         let buttons = c
             .spawn((
                 Node {
-                    width: zpx(
-                        3. * action_side() + if style.timestamps && !tight { 40. } else { 0. }
-                    ),
+                    width: zpx(3. * action_side() + if timed { 40. } else { 0. }),
                     height: zpx(action_side()),
                     flex_shrink: 0.,
                     flex_direction: if mine {
@@ -712,7 +712,7 @@ fn mount(
         c.entity(line).add_child(buttons);
         c.entity(row).insert(Actions {
             slot: buttons,
-            stamp: (style.timestamps && !tight).then_some(l.at),
+            stamp: timed.then_some(l.at),
             lang,
             inks: *inks,
         });
