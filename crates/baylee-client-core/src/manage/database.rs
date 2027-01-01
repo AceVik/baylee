@@ -157,3 +157,66 @@ impl Backup {
         }
     }
 }
+
+/// The database as of one reading.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Detail {
+    /// When read.
+    pub at: String,
+    /// Current size.
+    pub bytes: u64,
+    /// Up to 512 tables.
+    pub tables: Vec<TableUse>,
+    /// Size history, migrations, connections, statements and locks.
+    pub readings: Vec<Reading>,
+    /// Last run and drill.
+    pub backup: Option<Run>,
+    /// Age at the time of the reading.
+    pub backup_age_secs: Option<u64>,
+}
+
+/// A backup and its restore drill.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Run {
+    /// The backup stamp.
+    #[serde(flatten)]
+    pub stamp: Backup,
+    /// Result, including failure where reported.
+    pub drill_ok: Option<bool>,
+}
+
+/// Scans since the statistics reset.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TableUse {
+    /// Table name.
+    pub table: String,
+    /// Total space.
+    pub bytes: u64,
+    /// Estimated live rows.
+    pub rows: u64,
+    /// Dead rows.
+    pub dead: u64,
+    /// Space used by indexes.
+    pub index_bytes: u64,
+    /// Index scans.
+    pub indexed: u64,
+    /// Sequential scans.
+    pub sequential: u64,
+}
+
+/// One item from the database.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Reading {
+    /// Migration, growth, connection, statement or lock.
+    pub series: String,
+    /// Name, day, state or kind.
+    pub label: String,
+    /// Unix seconds, bytes or count.
+    pub amount: i64,
+    /// Age of the oldest statement or lock wait.
+    pub oldest_secs: Option<i64>,
+}

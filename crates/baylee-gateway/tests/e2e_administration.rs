@@ -184,6 +184,13 @@ pub(crate) fn answer<T: DeserializeOwned>(house: &House, bearer: &str, question:
 /// lacks, or an answer, is a page that was built from something else.
 fn same_shape(at: &str, real: &Value, made: &Value) {
     match (real, made) {
+        // Field names on a log line depend on the event.
+        (Value::Object(real), Value::Object(made)) if at.ends_with(".lines[].values") => {
+            assert!(
+                real.values().chain(made.values()).all(Value::is_string),
+                "{at}"
+            );
+        }
         (Value::Object(real), Value::Object(made)) => {
             let keys = |of: &serde_json::Map<String, Value>| {
                 of.keys()

@@ -16,7 +16,7 @@ const ROUTES: &str = " account admin agent art auth banlists bans cards catalog 
 /// `text` in one line, without what looks like one of them, and without the
 /// marks nobody sees, which turn the direction of what stands behind them or
 /// part a word that would be found in one piece.
-pub(super) fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     let text: String = text.chars().filter(|c| !unseen(*c)).collect();
     let parts = |c: char| c.is_whitespace() || c.is_control() || "()[]{}<>\"'`,;=|".contains(c);
     let mut clean = String::with_capacity(text.len());

@@ -18,6 +18,12 @@ pub struct Sought {
     pub format: Option<String>,
     /// That this account sat in.
     pub player: Option<Uuid>,
+    /// Another player at the same table.
+    pub against: Option<Uuid>,
+    /// The player's result.
+    pub result: Option<String>,
+    /// Only games somebody reported.
+    pub reported: bool,
     /// That somebody of this name sat in.
     pub named: Option<super::players::Sought>,
     /// Begun on this UTC day, `2026-12-24`.
@@ -120,20 +126,28 @@ pub async fn finished(
                     'name', o.display_name, 'tag', o.tag, 'mind', t.name, \
                     'colours', x.colours, 'commander', x.commander, \
                     'won', coalesce(x.seat = ANY(p.winners), false)) ORDER BY x.seat), '[]'::json)::text \
-                  FROM {SAT} x LEFT JOIN account o ON o.id = x.account_id \
+                  FROM {SAT} x LEFT JOIN account o ON o.id = x.account_id AND p.kind <> 'ranked' \
                   LEFT JOIN game_tally_seat t ON t.game_id = x.game_id AND t.seat = x.seat \
                   WHERE x.game_id = p.game_id) AS chairs \
                  FROM {PLAYED} p \
                  WHERE {settled} \
                  AND ($2::text IS NULL OR p.kind = $2) \
                  AND ($3::text IS NULL OR p.format = $3) \
-                 AND ($4::uuid IS NULL OR p.game_id IN \
-                    (SELECT s.game_id FROM {SAT} s WHERE s.account_id = $4)) \
+                 AND ($4::uuid IS NULL OR (p.kind <> 'ranked' AND p.game_id IN \
+                    (SELECT s.game_id FROM {SAT} s WHERE s.account_id = $4))) \
+                 AND ($10::text IS NULL OR EXISTS \
+                    (SELECT FROM {SAT} s WHERE s.account_id = $4 AND s.game_id = p.game_id \
+                     AND CASE $10::text WHEN 'won' THEN s.seat = ANY(p.winners) \
+                     WHEN 'lost' THEN cardinality(p.winners)>0 AND s.seat <> ALL(p.winners) \
+                     WHEN 'drawn' THEN p.end_reason='Draw' WHEN 'unfinished' THEN p.ended_at IS NULL \
+                     ELSE false END)) \
+                 AND ($11::uuid IS NULL OR p.game_id IN (SELECT game_id FROM {SAT} WHERE account_id=$11)) \
+                 AND (NOT $12 OR p.game_id IN (SELECT game_id FROM game_reported)) \
                  AND ($5::date IS NULL OR (p.started_at >= $5::date::timestamp AT TIME ZONE 'UTC' \
                     AND p.started_at < ($5::date + 1)::timestamp AT TIME ZONE 'UTC')) \
                  AND ($6::text IS NULL OR (p.started_at, p.game_id) < \
                     (SELECT b.started_at, b.game_id FROM {PLAYED} b WHERE b.game_id = $6)) \
-                 AND ($8::text IS NULL OR p.game_id IN \
+                 AND ($8::text IS NULL OR p.kind <> 'ranked' AND p.game_id IN \
                     (SELECT s.game_id FROM {SAT} s JOIN account a ON a.id = s.account_id \
                      WHERE {named})) \
                  ORDER BY p.started_at DESC, p.game_id DESC LIMIT $7",
@@ -152,6 +166,9 @@ pub async fn finished(
                 limit.into(),
                 sought.named.as_ref().map(|sought| sought.name.clone()).into(),
                 sought.named.as_ref().and_then(|sought| sought.tag).into(),
+                sought.result.clone().into(),
+                sought.against.into(),
+                sought.reported.into(),
             ],
         ))
         .await?;

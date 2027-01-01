@@ -148,6 +148,8 @@ fn a_record_adds_up_to_its_chairs_and_the_cards_of_people() {
     ];
     let tally = add_up(&packed(&lines), &game(["person", "house"], &[0])).expect("a record");
     assert_eq!((tally.began, tally.acts), (Some(1), true));
+    assert_eq!(tally.game_type.as_deref(), Some("Duel"));
+    assert_eq!(tally.decks.len(), 1);
     let person = SeatTally {
         who: "person",
         name: None,

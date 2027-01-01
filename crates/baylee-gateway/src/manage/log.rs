@@ -9,6 +9,11 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Json;
 use axum::routing::get;
+use axum::{
+    body::Bytes,
+    http::header,
+    response::{IntoResponse, Response},
+};
 use baylee_db::manage::{faults, log};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -31,14 +36,23 @@ const DAYS: [(u16, u32); 3] = [(1, 3_600), (7, 21_600), (30, 86_400)];
 pub(super) fn routes() -> Router<Shared> {
     Router::new()
         .route("/manage/log", get(lines))
+        .route("/manage/log/download", get(download))
         .route("/manage/errors", get(errors))
 }
 
 /// Which lines `GET /manage/log` shows.
 /// @openapi
-#[derive(Deserialize)]
+#[derive(Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct LogAsked {
+pub(super) struct LogAsked {
+    /// @description Exact program part, up to 128 bytes.
+    part: Option<String>,
+    /// @description Forward from this cursor, exclusive.
+    after: Option<i64>,
+    /// @description Inclusive lower bound in Unix seconds.
+    from: Option<i64>,
+    /// @description Exclusive upper bound in Unix seconds.
+    until: Option<i64>,
     /// @description The least grave there is to be; every line where it is left
     /// out.
     /// @openapi enum: [error, warn, info]
@@ -54,6 +68,7 @@ struct LogAsked {
 /// @openapi
 #[derive(Serialize)]
 pub(crate) struct ManageLog {
+    cursor: Option<i64>,
     /// @description The lines, the newest first, 100 at most.
     lines: Vec<LogLine>,
     /// @description What to ask for as `before` to go on, `null` at the end.
@@ -68,6 +83,9 @@ pub(crate) struct ManageLog {
 /// @openapi
 #[derive(Serialize)]
 pub(crate) struct LogLine {
+    cursor: i64,
+    message: String,
+    values: BTreeMap<String, String>,
     /// @description When it was written.
     /// @openapi format: date-time
     at: String,
@@ -109,7 +127,70 @@ async fn lines(
     State(state): State<Shared>,
     Query(asked): Query<LogAsked>,
 ) -> Result<Json<ManageLog>, Refusal> {
+    read(&state, asked, A_PAGE).await.map(Json)
+}
+
+/// @route GET /manage/log/download
+/// @scope public
+/// @operation-id `manage_log_download`
+/// @summary At most 5000 filtered log lines as a JSON Lines file
+/// @tag Administration
+/// @security bearer
+/// @query-params `$LogAsked`
+/// @return 200: `{type: string, format: binary}` "Redacted JSON lines"
+/// @return 400: `$ErrorBody` "Invalid filters"
+/// @insert `ManageRefusals`
+async fn download(
+    State(state): State<Shared>,
+    Query(asked): Query<LogAsked>,
+) -> Result<Response, Refusal> {
+    let make = async {
+        let rows = read(&state, asked.clone(), 5000).await?;
+        let mut bytes = Vec::new();
+        for line in rows.lines {
+            serde_json::to_writer(&mut bytes, &line)
+                .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "cannot write log"))?;
+            bytes.push(b'\n');
+        }
+        Ok::<_, Refusal>(Bytes::from(bytes))
+    };
+    let bytes = state
+        .manage
+        .download
+        .for_time(asked.clone(), std::time::Duration::from_secs(60), make)
+        .await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/x-ndjson"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=log.jsonl",
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+async fn read(state: &Shared, asked: LogAsked, limit: usize) -> Result<ManageLog, Refusal> {
     let refused = |why| Err(err(StatusCode::BAD_REQUEST, why));
+    if [asked.before, asked.after]
+        .into_iter()
+        .flatten()
+        .any(|n| !(0..=253_402_300_799_999_999).contains(&n))
+        || [asked.from, asked.until]
+            .into_iter()
+            .flatten()
+            .any(|n| !(0..=253_402_300_799).contains(&n))
+        || asked
+            .part
+            .as_ref()
+            .is_some_and(|s| s.is_empty() || s.len() > 128)
+        || asked.before.is_some() && asked.after.is_some()
+        || asked.from.zip(asked.until).is_some_and(|(a, b)| a >= b)
+    {
+        return refused("invalid log window");
+    }
     let level = match asked.level.as_deref() {
         None | Some("info") => INFO,
         Some("warn") => WARN,
@@ -124,11 +205,23 @@ async fn lines(
     let sought = Sought {
         level,
         find,
-        before: asked.before,
+        before: asked
+            .before
+            .into_iter()
+            .chain(asked.until.map(|t| t * 1_000_000))
+            .min(),
+        after: asked
+            .after
+            .into_iter()
+            .chain(asked.from.map(|t| t * 1_000_000 - 1))
+            .max(),
+        part: asked.part,
+        forward: asked.after.is_some(),
     };
     // One more than is shown says whether there is another page.
-    let (mut lines, whole) = logring::page(&sought, A_PAGE + 1);
-    let in_memory = lines.len() > A_PAGE
+    let (mut lines, whole) = logring::page(&sought, limit + 1);
+    let in_memory = !sought.forward
+        && lines.len() > limit
         && lines
             .last()
             .zip(whole)
@@ -136,21 +229,38 @@ async fn lines(
     if !in_memory {
         let before = sought.before.and_then(logring::moment);
         let before = before.unwrap_or_else(|| OffsetDateTime::now_utc() + time::Duration::DAY);
-        let most = u32::try_from(A_PAGE + 1).unwrap_or(u32::MAX);
+        let most = u32::try_from(limit + 1).unwrap_or(5001);
         let asked = (level.into(), sought.find.as_deref());
-        let kept = log::page(&state.db, before, asked, most)
+        let tx = baylee_db::manage::players::searching(&state.db)
             .await
             .map_err(|e| db_failed(&e))?;
-        lines = both(lines, kept, A_PAGE + 1);
+        let kept = log::filtered(
+            &tx,
+            before,
+            asked,
+            most,
+            sought.after.and_then(logring::moment),
+            sought.part.as_deref(),
+            sought.forward,
+        )
+        .await
+        .map_err(|e| db_failed(&e))?;
+        tx.commit().await.map_err(|e| db_failed(&e))?;
+        lines = both(lines, kept, limit + 1, sought.forward);
     }
-    let more = lines.len() > A_PAGE;
-    lines.truncate(A_PAGE);
-    Ok(Json(ManageLog {
+    let more = lines.len() > limit;
+    lines.truncate(limit);
+    Ok(ManageLog {
+        cursor: lines.iter().map(|line| line.at).max().or(asked.after),
         next: lines.last().filter(|_| more).map(|line| line.at),
         lines: lines
             .iter()
             .filter_map(|line| {
+                let (message, values) = logring::fields(&line.said);
                 Some(LogLine {
+                    cursor: line.at,
+                    message,
+                    values,
                     at: iso(logring::moment(line.at)?),
                     level: word(line.level),
                     part: line.part.to_string(),
@@ -159,12 +269,17 @@ async fn lines(
             })
             .collect(),
         whole_since: whole.and_then(logring::moment).map(iso),
-    }))
+    })
 }
 
 /// The newest `most` of the lines in memory and of those in the store, each
 /// once: the store has the ring's own lines too.
-fn both(lines: Vec<logring::Line>, kept: Vec<log::Line>, most: usize) -> Vec<logring::Line> {
+fn both(
+    lines: Vec<logring::Line>,
+    kept: Vec<log::Line>,
+    most: usize,
+    forward: bool,
+) -> Vec<logring::Line> {
     let kept = kept.into_iter().map(|line| logring::Line {
         at: i64::try_from(line.at.unix_timestamp_nanos() / 1_000).unwrap_or(0),
         level: u8::try_from(line.level).unwrap_or(ERROR),
@@ -172,7 +287,11 @@ fn both(lines: Vec<logring::Line>, kept: Vec<log::Line>, most: usize) -> Vec<log
         said: line.said.into(),
     });
     let all: BTreeMap<i64, logring::Line> = kept.chain(lines).map(|line| (line.at, line)).collect();
-    all.into_values().rev().take(most).collect()
+    if forward {
+        all.into_values().take(most).collect()
+    } else {
+        all.into_values().rev().take(most).collect()
+    }
 }
 
 /// Over how long `GET /manage/errors` counts.
@@ -180,6 +299,8 @@ fn both(lines: Vec<logring::Line>, kept: Vec<log::Line>, most: usize) -> Vec<log
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ErrorsAsked {
+    #[serde(default)]
+    hourly: bool,
     /// @description How many days back.
     /// @openapi enum: [1, 7, 30]
     days: u16,
@@ -241,27 +362,41 @@ pub(crate) struct FaultNow {
 /// @insert `ManageRefusals`
 async fn errors(
     State(state): State<Shared>,
-    Query(ErrorsAsked { days }): Query<ErrorsAsked>,
-) -> Result<Json<ManageErrors>, Refusal> {
+    Query(ErrorsAsked { days, hourly }): Query<ErrorsAsked>,
+) -> Result<Response, Refusal> {
     let Some((_, step_secs)) = DAYS.into_iter().find(|(of, _)| *of == days) else {
         return Err(err(
             StatusCode::BAD_REQUEST,
             "errors are shown for 1, 7 or 30 days",
         ));
     };
+    if hourly {
+        let result = state
+            .manage
+            .hourly
+            .or(days, counted(&state, days, 3600))
+            .await?;
+        return Ok(Json(result.as_ref()).into_response());
+    }
+    Ok(Json(counted(&state, days, step_secs).await?).into_response())
+}
+
+async fn counted(state: &Shared, days: u16, step_secs: u32) -> Result<ManageErrors, Refusal> {
     let step = i64::from(step_secs);
     let steps = i64::from(days) * 86_400 / step;
     let first = OffsetDateTime::now_utc().unix_timestamp() / step - steps + 1;
     let from =
         OffsetDateTime::from_unix_timestamp(first * step).unwrap_or(OffsetDateTime::UNIX_EPOCH);
     let failed = |e: sea_orm::DbErr| db_failed(&e);
-    let kinds = faults::since(&state.db, from, MAX_KINDS)
+    let tx = baylee_db::manage::players::searching(&state.db)
         .await
         .map_err(failed)?;
+    let kinds = faults::since(&tx, from, MAX_KINDS).await.map_err(failed)?;
     let names = kinds.iter().map(|kind| kind.what.clone()).collect();
-    let came = faults::steps(&state.db, names, from, step)
+    let came = faults::steps(&tx, names, from, step)
         .await
         .map_err(failed)?;
+    tx.commit().await.map_err(failed)?;
     let kinds = kinds
         .into_iter()
         .map(|kind| {
@@ -282,11 +417,11 @@ async fn errors(
             }
         })
         .collect::<Vec<_>>();
-    Ok(Json(ManageErrors {
+    Ok(ManageErrors {
         days,
         from: iso(from),
         step_secs,
         steps: usize::try_from(steps).unwrap_or(0),
         kinds,
-    }))
+    })
 }

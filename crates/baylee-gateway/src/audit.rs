@@ -94,7 +94,8 @@ pub(crate) async fn written<T>(
         object: said.object.as_deref(),
         value: said.value.as_deref(),
     };
-    let line = match audit::begin(&state.db, &order).await {
+    let was = observed(state, said, "requested").await;
+    let line = match audit::begin_seen(&state.db, &order, was).await {
         Ok(line) => Some(line),
         Err(why) if by.door == By::CONSOLE => {
             tracing::warn!(
@@ -115,11 +116,119 @@ pub(crate) async fn written<T>(
         Err(_) => Some(false),
     };
     if let Some(line) = line
-        && let Err(why) = audit::end(&state.db, line, done).await
+        && let Err(why) = audit::end_seen(
+            &state.db,
+            line,
+            done,
+            observed(
+                state,
+                said,
+                match done {
+                    Some(true) => "accepted",
+                    Some(false) => "refused",
+                    None => "pending",
+                },
+            )
+            .await,
+        )
+        .await
     {
         tracing::warn!(target: LOG, "how an administrator's order ended could not be written: {why}");
     }
     answer
+}
+
+/// Snapshot only public state. For requests handed to another process the
+/// observable change is whether it accepted the request.
+async fn observed(state: &Shared, order: &Said, outcome: &str) -> Option<String> {
+    use crate::settings::{Limit, Switch};
+    let key = order.object.as_deref().unwrap_or_default();
+    let switch = |on| {
+        if on {
+            "on".to_owned()
+        } else {
+            "off".to_owned()
+        }
+    };
+    let value = match order.action {
+        "limit.set" => state
+            .settings
+            .limit(Limit::of(key)?)
+            .is
+            .map_or_else(|| "unlimited".into(), |v| v.to_string()),
+        "switch.set" if key == "updates" => crate::parts::update(state).map_or_else(
+            || "unavailable".into(),
+            |u| crate::manage::updates::mode_word(u.mode).into(),
+        ),
+        "switch.set" => switch(state.settings.on(Switch::of(key)?)),
+        "auth_mode.set" => state.auth_mode().as_str().to_owned(),
+        "central.link" | "central.unlink" => switch(state.connected()),
+        "terms.publish" if outcome == "accepted" => key.to_owned(),
+        "terms.publish" => state
+            .terms
+            .current()
+            .map_or_else(|| "absent".into(), |t| t.version.clone()),
+        "maintenance.begin" | "maintenance.end" => state.maintenance.planned().map_or_else(
+            || "off".into(),
+            |p| {
+                format!(
+                    "{} to {} end_games={}",
+                    p.begins.unix_timestamp(),
+                    p.ends.unix_timestamp(),
+                    p.end_games
+                )
+            },
+        ),
+        "log.level" => state.log.raised().map_or_else(
+            || "normal".into(),
+            |r| format!("{} until {}", r.part.key(), r.until.unix_timestamp()),
+        ),
+        "game.close" | "table.remove" => {
+            let lobby = state.lobby.lock();
+            lobby.games.get(key).map_or_else(
+                || "absent".into(),
+                |g| {
+                    if order.action == "table.remove" {
+                        switch(
+                            g.seats
+                                .iter()
+                                .any(|s| s.account_id.is_some() && s.account_id == order.value),
+                        )
+                    } else {
+                        format!("{:?}", g.state)
+                    }
+                },
+            )
+        }
+        "ai.enable" | "ai.disable" => {
+            let (host, id) = key.split_once('/')?;
+            let agents = state.seathosts.lock();
+            switch(
+                agents
+                    .hosts
+                    .get(host)?
+                    .profiles
+                    .iter()
+                    .find(|p| p.id == id)?
+                    .enabled,
+            )
+        }
+        "account.ban"
+        | "account.unban"
+        | "account.delete"
+        | "card.block"
+        | "card.unblock"
+        | "announcement.make"
+        | "announcement.end"
+        | "llm.access.policy"
+        | "llm.access.allow"
+        | "llm.access.disallow" => audit::observed(&state.db, order.action, key)
+            .await
+            .ok()
+            .flatten()?,
+        _ => outcome.to_owned(),
+    };
+    said(&value)
 }
 
 #[cfg(test)]

@@ -282,7 +282,10 @@ pub async fn run(state: &Shared, ask: Ask) -> Result<Vec<u8>, JobError> {
     if let Some(why) = crate::maintenance::refusal(state) {
         return Err(JobError::Held(why));
     }
-    let record = match baylee_db::records::for_projection(&state.db, &ask.game_id).await {
+    let read = baylee_db::manage::players::searching(&state.db)
+        .await
+        .map_err(|_| JobError::Failed)?;
+    let record = match baylee_db::records::for_projection(&read, &ask.game_id).await {
         Ok(Some(record)) => record,
         Ok(None) => return Err(JobError::Failed),
         Err(e) => {
@@ -290,6 +293,7 @@ pub async fn run(state: &Shared, ask: Ask) -> Result<Vec<u8>, JobError> {
             return Err(JobError::Failed);
         }
     };
+    read.commit().await.map_err(|_| JobError::Failed)?;
     let (variant, specialized, min_link) =
         execution::requirements(&record.data).ok_or(JobError::Failed)?;
     let job_id = format!("{JOB_PREFIX}{}", auth::new_id());

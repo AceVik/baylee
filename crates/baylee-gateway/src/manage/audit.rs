@@ -25,6 +25,18 @@ pub(super) fn routes() -> Router<Shared> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct OrdersAsked {
+    /// @description Display name, tag, or console name.
+    who: Option<String>,
+    /// @description Exact action.
+    what: Option<String>,
+    /// @description One order by id.
+    id: Option<Uuid>,
+    /// @description Unix seconds, inclusive.
+    from: Option<i64>,
+    /// @description Unix seconds, exclusive.
+    until: Option<i64>,
+    /// @description Orders about this player.
+    player: Option<Uuid>,
     /// @description Older than this one: the `next` of the page before.
     /// @openapi format: uuid
     before: Option<Uuid>,
@@ -48,6 +60,8 @@ pub(crate) struct ManageOrders {
 /// @openapi
 #[derive(Serialize)]
 pub(crate) struct Ordered {
+    was: Option<String>,
+    became: Option<String>,
     /// @description Its id.
     /// @openapi format: uuid
     id: String,
@@ -137,6 +151,8 @@ fn shown(line: Line, hands: &Hands, named: &Named) -> Ordered {
         _ => None,
     };
     Ordered {
+        was: line.was,
+        became: line.became,
         id: line.id.to_string(),
         at: iso(line.at),
         by: hands.named(&line.admin),
@@ -170,14 +186,39 @@ async fn orders(
     State(state): State<Shared>,
     Query(asked): Query<OrdersAsked>,
 ) -> Result<Json<ManageOrders>, Refusal> {
-    let (lines, more) = audit::page(&state.db, asked.before)
+    if asked.who.as_ref().is_some_and(|s| {
+        s.trim().is_empty() || s.chars().count() > 100 || s.chars().any(char::is_control)
+    }) || asked.what.as_ref().is_some_and(|s| {
+        s.is_empty()
+            || s.len() > 40
+            || !s
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_'))
+    }) || [asked.from, asked.until]
+        .into_iter()
+        .flatten()
+        .any(|t| !(0..=253_402_300_799).contains(&t))
+        || asked.from.zip(asked.until).is_some_and(|(a, b)| a >= b)
+    {
+        return Err(crate::err(
+            axum::http::StatusCode::BAD_REQUEST,
+            "invalid order filter",
+        ));
+    }
+    let filter = audit::Filter {
+        player: asked.player,
+        who: asked.who,
+        what: asked.what,
+        from: asked.from,
+        until: asked.until,
+        id: asked.id,
+    };
+    let db = baylee_db::manage::players::searching(&state.db)
         .await
         .map_err(|e| db_failed(&e))?;
-    let hands = Hands::of(
-        &state,
-        lines.iter().map(|line| line.admin.clone()).collect(),
-    )
-    .await?;
+    let (lines, more) = audit::filtered(&db, asked.before, &filter)
+        .await
+        .map_err(|e| db_failed(&e))?;
     let ids = lines
         .iter()
         .filter_map(|line| match about(&line.action) {
@@ -188,9 +229,13 @@ async fn orders(
         })
         .filter_map(|id| Uuid::parse_str(id).ok())
         .collect();
-    let named = audit::named(&state.db, ids)
-        .await
-        .map_err(|e| db_failed(&e))?;
+    let named = audit::named(&db, ids).await.map_err(|e| db_failed(&e))?;
+    db.commit().await.map_err(|e| db_failed(&e))?;
+    let hands = Hands::of(
+        &state,
+        lines.iter().map(|line| line.admin.clone()).collect(),
+    )
+    .await?;
     Ok(Json(ManageOrders {
         next: lines
             .last()

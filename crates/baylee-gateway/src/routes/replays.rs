@@ -634,6 +634,46 @@ async fn project(
     lens: Lens,
     verify: TapeVerify,
 ) -> Result<Response, Refusal> {
+    let tape = project_bytes(state, account, game_id, bytes, lens, verify).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/gzip"),
+            (header::CACHE_CONTROL, "private, no-store"),
+        ],
+        tape,
+    )
+        .into_response())
+}
+
+/// One anonymous, spectator-only projection after the administration checks.
+pub(crate) async fn public_projection(
+    state: &Shared,
+    account: &str,
+    game_id: String,
+    bytes: u64,
+    seats: usize,
+) -> Result<Vec<u8>, Refusal> {
+    check_service(state)?;
+    let names = (1..=seats).map(|seat| seat.to_string()).collect();
+    project_bytes(
+        state,
+        account,
+        game_id,
+        bytes,
+        Lens::public(names),
+        TapeVerify::Stop,
+    )
+    .await
+}
+
+async fn project_bytes(
+    state: &Shared,
+    account: &str,
+    game_id: String,
+    bytes: u64,
+    lens: Lens,
+    verify: TapeVerify,
+) -> Result<Vec<u8>, Refusal> {
     if bytes > replays::MAX_RECORD_BYTES {
         return Err(err(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -680,14 +720,7 @@ async fn project(
         JobError::TooLarge => err(StatusCode::BAD_GATEWAY, "the replay is too large"),
         JobError::Failed => err(StatusCode::BAD_GATEWAY, "the replay could not be made"),
     })?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, "application/gzip"),
-            (header::CACHE_CONTROL, "private, no-store"),
-        ],
-        tape,
-    )
-        .into_response())
+    Ok(tape)
 }
 
 /// `PUT /replays/{game}/share`'s body.

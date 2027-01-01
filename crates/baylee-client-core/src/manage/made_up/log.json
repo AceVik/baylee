@@ -1,6 +1,6 @@
 {
   "lines": [
-    {"at": "2026-12-24T18:29:50.876544Z", "level": "info", "part": "baylee_gateway::lobby", "said": "table game-7 is open: commander, 4 chairs"},
+    {"at": "2026-12-24T18:29:50.876544Z", "level": "info", "part": "baylee_gateway::lobby", "said": "table game-7 is open: commander, 4 chairs", "message": "table game-7 is open: commander, 4 chairs", "values": {}, "cursor": 1798136990876544},
     {"at": "2026-12-24T18:28:23.882635Z", "level": "info", "part": "baylee_gateway::cardtable", "said": "the card table is renewed: 31024 cards"},
     {"at": "2026-12-24T18:27:41.468632Z", "level": "info", "part": "baylee_companions::updates", "said": "looked for a new version: 0.5.2 is the newest"},
     {"at": "2026-12-24T18:24:51.418Z", "level": "info", "part": "baylee_gateway::lobby", "said": "table game-3 is over after 41 minutes"},
@@ -48,5 +48,6 @@
     {"at": "2026-12-24T17:15:54.494533Z", "level": "info", "part": "baylee_gateway::cardtable", "said": "the card table is renewed: 31024 cards"}
   ],
   "next": 1798132395417776,
+  "cursor": 1798136990876544,
   "whole_since": "2026-12-23T23:05:12Z"
 }

@@ -306,6 +306,8 @@ fn an_account_that_is_deleted_leaves_the_audit() {
     let page = house.read(&admin, "/manage/orders");
     let (newest, handle) = (&page["orders"][0], &page["orders"][1]["player"]["handle"]);
     assert_eq!(newest["action"], "account.unban", "{page}");
+    assert_eq!(newest["was"], "banned");
+    assert_eq!(newest["became"], "active");
     assert_eq!(
         (&newest["done"], &newest["door"]),
         (&json!(true), &json!("client"))

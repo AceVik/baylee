@@ -98,6 +98,8 @@ draft), the game and `admin=<the account's id at Central>`, never the reason,
 and a line of the store's `audit` (below, "What the audit keeps"). Reading is not
 logged, and neither is following a game.
 
+See also [Inspecting a gateway](inspection.md) for the read-only routes.
+
 ### More of the administration from the client
 
 The rest of what the console knows of games, players and cards, a longer view of
@@ -441,9 +443,8 @@ lost. The sums are kept for 90 days.
 - A language model is called what its program called itself, which nobody
   checked. When such a program answers without asking its model, no record says
   so; `stood_in` counts only answers the house gave because the program was gone.
-- The turn and the life totals of a running game (`turn`, `life`) are `null`:
-  the gateway runs no live games and does not open the frames it passes on. Whose
-  answer is waited for it knows from the question the engine sends to that seat.
+- The list of tables leaves `turn` and `life` empty. A [single game's
+  progress](inspection.md#one-game) comes separately from the engine.
 - The day of measurements begins with the process and is held in memory. An hour
   nobody measured is a gap (`null`), not a zero.
 

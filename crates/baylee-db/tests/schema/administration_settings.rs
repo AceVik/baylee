@@ -103,6 +103,7 @@ async fn sums_are_counted_anew_from_records_that_are_still_here() {
             seats: Vec::new(),
             cards: vec![card],
             acts: true,
+            ..Tally::default()
         };
         tallies::keep(db, game, Some(&tally)).await.expect("kept");
     }

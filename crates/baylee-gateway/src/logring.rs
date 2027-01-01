@@ -39,6 +39,7 @@ mod repeats;
 mod ring;
 mod store;
 
+pub(crate) use clean::clean as blotted;
 use clean::{clean, clean_fields};
 pub(crate) use store::settle;
 
@@ -246,6 +247,9 @@ fn short(said: &str) -> String {
 /// What a page of the log asks for.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sought {
+    pub(crate) after: Option<i64>,
+    pub(crate) part: Option<String>,
+    pub(crate) forward: bool,
     /// The least grave there is to be.
     pub(crate) level: u8,
     /// Words to be found, in small letters.
@@ -270,18 +274,41 @@ fn of(lines: &[Line], sought: &Sought, most: usize) -> Vec<Line> {
     let found = |line: &&Line| {
         line.level <= sought.level
             && sought.before.is_none_or(|before| line.at < before)
+            && sought.after.is_none_or(|after| line.at > after)
+            && sought
+                .part
+                .as_deref()
+                .is_none_or(|part| line.part.as_ref() == part)
             && sought.find.as_ref().is_none_or(|find| {
                 let whole = format!("{} {}", line.part, line.said);
                 whole.to_lowercase().contains(find)
             })
     };
-    lines
-        .iter()
-        .rev()
-        .filter(found)
-        .take(most)
-        .cloned()
-        .collect()
+    let selected = lines.iter().filter(found);
+    if sought.forward {
+        selected.take(most).cloned().collect()
+    } else {
+        selected.rev().take(most).cloned().collect()
+    }
+}
+
+/// Split only what survived the original field filter and blotting.
+pub(crate) fn fields(said: &str) -> (String, std::collections::BTreeMap<String, String>) {
+    let mut fields = std::collections::BTreeMap::new();
+    let mut end = said.len();
+    let starts: Vec<_> = clean::words(said)
+        .filter_map(|(at, word)| clean::field(word).map(|name| (at, name)))
+        .collect();
+    for (at, name) in starts.into_iter().rev() {
+        if !CUT.contains(&name) {
+            fields.insert(
+                name.to_owned(),
+                said[at + name.len() + 1..end].trim().to_owned(),
+            );
+        }
+        end = at;
+    }
+    (said[..end].trim_end().to_owned(), fields)
 }
 
 /// Writes what is grave to the store for as long as the process runs.

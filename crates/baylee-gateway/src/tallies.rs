@@ -209,6 +209,15 @@ fn add_up(packed: &[u8], game: &Untallied) -> Option<Tally> {
 }
 
 fn tally(preset: &GamePreset, chairs: Vec<Chair>, acts: Option<&Acts>, game: &Untallied) -> Tally {
+    use sha2::{Digest, Sha256};
+    let house = &preset.house_rules;
+    let kind = baylee_core::preset::GameType::resolve(
+        preset.seats.len(),
+        preset.seats.iter().any(|s| s.team.is_some()),
+        house.two_headed_giant,
+        house.game_type.as_ref(),
+    );
+    let mut decks = Vec::new();
     let mut cards: BTreeMap<u32, CardTally> = BTreeMap::new();
     let mut seats = Vec::new();
     for (at, (chair, spec)) in chairs.into_iter().zip(&preset.seats).enumerate() {
@@ -219,6 +228,23 @@ fn tally(preset: &GamePreset, chairs: Vec<Chair>, acts: Option<&Acts>, game: &Un
         );
         let deck = || spec.deck.iter().chain(&spec.commanders);
         if who == "person" {
+            let mut list = Vec::new();
+            for (group, entries) in [(0_u8, &spec.deck), (1, &spec.commanders)] {
+                list.extend(entries.iter().map(|e| (group, e.card.get())));
+            }
+            list.sort_unstable();
+            let mut key = Sha256::new();
+            for (group, card) in &list {
+                key.update([*group]);
+                key.update(card.to_le_bytes());
+            }
+            if !list.is_empty() {
+                decks.push(format!(
+                    "{}-{}",
+                    list.len(),
+                    crate::report::hex(&key.finalize())
+                ));
+            }
             let won = i16::try_from(at).is_ok_and(|seat| game.winners.contains(&seat));
             for card in deck()
                 .map(|entry| entry.card.get())
@@ -247,6 +273,8 @@ fn tally(preset: &GamePreset, chairs: Vec<Chair>, acts: Option<&Acts>, game: &Un
         }
     }
     Tally {
+        game_type: Some(format!("{kind:?}")),
+        decks,
         began: acts.and_then(|acts| acts.began).map(i16::from),
         acts: acts.is_some(),
         seats,

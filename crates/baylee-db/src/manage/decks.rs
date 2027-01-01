@@ -55,6 +55,10 @@ pub async fn of(db: &impl ConnectionTrait, account: Uuid) -> Result<Vec<Deck>, D
 /// The record of a finished game: how much there is of it, and who sat there.
 #[derive(Clone, Debug, PartialEq, Eq, FromQueryResult)]
 pub struct Recorded {
+    /// Only known ordinary games may disclose their inputs.
+    pub kind: Option<String>,
+    /// Number of seats, including ones no account holds.
+    pub seats: i64,
     /// Its bytes, compressed; 0 where it is gone.
     pub bytes: i64,
     /// The accounts that sat there and still are.
@@ -70,10 +74,12 @@ pub struct Recorded {
 pub async fn recorded(db: &impl ConnectionTrait, game: &str) -> Result<Option<Recorded>, DbErr> {
     db.query_one_raw(Statement::from_sql_and_values(
         db.get_database_backend(),
-        "SELECT (SELECT coalesce(sum(octet_length(c.data)), 0)::bigint \
+        "SELECT r.kind, (SELECT count(*) FROM game_record_seat s WHERE s.game_id = r.game_id) AS seats, \
+             (SELECT coalesce(sum(octet_length(c.data)), 0)::bigint \
                  FROM game_record_chunk c WHERE c.game_id = r.game_id) AS bytes, \
-             ARRAY(SELECT s.account_id FROM game_record_seat s \
-                 WHERE s.game_id = r.game_id AND s.account_id IS NOT NULL ORDER BY s.seat) AS sat \
+             ARRAY(SELECT who FROM game_record_seat s, \
+                 LATERAL unnest(ARRAY[s.account_id, s.delegated_by]) who \
+                 WHERE s.game_id = r.game_id AND who IS NOT NULL ORDER BY s.seat) AS sat \
          FROM game_record r WHERE r.game_id = $1 AND r.complete",
         [game.into()],
     ))

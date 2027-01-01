@@ -64,18 +64,41 @@ pub async fn page(
     (level, find): (i16, Option<&str>),
     most: u32,
 ) -> Result<Vec<Line>, DbErr> {
+    filtered(db, before, (level, find), most, None, None, false).await
+}
+
+/// A bounded window. Forward readers get the oldest unseen lines first.
+///
+/// # Errors
+/// When the query fails.
+pub async fn filtered(
+    db: &impl ConnectionTrait,
+    before: OffsetDateTime,
+    (level, find): (i16, Option<&str>),
+    most: u32,
+    after: Option<OffsetDateTime>,
+    part: Option<&str>,
+    forward: bool,
+) -> Result<Vec<Line>, DbErr> {
+    let order = if forward { "ASC" } else { "DESC" };
     Line::find_by_statement(Statement::from_sql_and_values(
         db.get_database_backend(),
-        "SELECT at, level, part, said FROM log_line \
+        format!(
+            "SELECT at, level, part, said FROM log_line \
          WHERE at < $1 AND at >= now() - make_interval(days => $5) AND level <= $2 \
              AND ($3::text IS NULL OR strpos(lower(part || ' ' || said), lower($3)) > 0) \
-         ORDER BY at DESC, id DESC LIMIT $4",
+             AND ($6::timestamptz IS NULL OR at > $6) \
+             AND ($7::text IS NULL OR part = $7) \
+         ORDER BY at {order}, id {order} LIMIT $4"
+        ),
         [
             before.into(),
             level.into(),
             find.into(),
             i64::from(most).into(),
             KEPT_DAYS.into(),
+            after.into(),
+            part.into(),
         ],
     ))
     .all(db)

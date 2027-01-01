@@ -34,6 +34,7 @@ mod host;
 pub(crate) mod machine;
 pub(crate) mod places;
 mod quarters;
+pub(crate) mod resources;
 pub(crate) mod sensors;
 pub(crate) mod statements;
 mod traffic;
@@ -54,6 +55,10 @@ pub const KEEP: usize = 720;
 /// One engine process in a sample.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct GameSample {
+    #[serde(skip)]
+    pub resources: baylee_worker::resources::Process,
+    #[serde(skip)]
+    pub relay: Option<f64>,
     pub game_id: String,
     pub pid: u32,
     /// Cores used over the interval (0.5 is half a core); `None` on the
@@ -66,6 +71,8 @@ pub struct GameSample {
 /// One point of the ring.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Sample {
+    #[serde(skip)]
+    pub resources: baylee_worker::resources::Process,
     /// Unix seconds.
     pub at: u64,
     /// Share of all cores busy over the interval, 0 to 1.
@@ -296,7 +303,15 @@ impl Metrics {
 
     /// What was measured in the quarter of an hour that began at `at`.
     fn quarter(&self, at: u64) -> Vec<(&'static str, f64)> {
-        self.inner.lock().day.quarter(at)
+        let inner = self.inner.lock();
+        let mut measured = inner.day.quarter(at);
+        resources::quarter(&inner.ring, at, &mut measured);
+        if !measured.is_empty()
+            && let Some(size) = inner.db_size
+        {
+            measured.push(("db_size", float(size)));
+        }
+        measured
     }
 
     /// One more request served.
@@ -501,6 +516,8 @@ fn derive(
             });
             let cpu = before.and_then(|b| cores(b.ticks, proc_.ticks));
             GameSample {
+                resources: proc_.resources,
+                relay: None,
                 game_id: proc_.game_id.clone(),
                 pid: proc_.pid,
                 cpu,
@@ -510,7 +527,15 @@ fn derive(
         .collect();
     games.extend(reading.remote.iter().cloned());
     let (relay, all) = relayed(prev, reading, secs);
+    let rates: HashMap<_, _> = relay
+        .iter()
+        .map(|r| (r.game_id.as_str(), r.bytes))
+        .collect();
+    for game in &mut games {
+        game.relay = rates.get(game.game_id.as_str()).copied();
+    }
     let sample = Sample {
+        resources: reading.resources,
         at,
         cpu,
         load1: reading.load.map(|l| l[0]),
@@ -744,6 +769,7 @@ mod tests {
             sockets: Some(7),
             host_uptime: Some(99),
             procs: vec![ProcReading {
+                resources: baylee_worker::resources::Process::default(),
                 game_id: "g1".into(),
                 pid: 10,
                 ticks,
@@ -847,6 +873,12 @@ mod tests {
             waited,
         };
         let far = GameSample {
+            resources: baylee_worker::resources::Process {
+                open_files: Some(8),
+                anonymous_kib: Some(4),
+                ..Default::default()
+            },
+            relay: None,
             game_id: "far".into(),
             pid: 77,
             cpu: Some(0.5),
@@ -876,6 +908,11 @@ mod tests {
         let t0 = Instant::now();
         m.tick(first, 100, t0);
         m.tick(second, 105, t0 + Duration::from_secs(5));
+        let (_, history, _) = m.processes(Some("far"));
+        let history = serde_json::to_value(history).unwrap();
+        assert_eq!(history[0]["anonymous"], 4096);
+        assert_eq!(history[0]["open_files"], 8);
+        assert!(m.quarter(0).contains(&("engines.open_files", 8.0)));
         let snap = serde_json::to_value(m.snapshot("now", 0, &Span::default())).unwrap();
         let now = &snap["now"];
         assert!((now["gateway_cpu"].as_f64().unwrap() - 1.0).abs() < 1e-6);

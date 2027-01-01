@@ -192,3 +192,73 @@ pub struct Engine {
     /// Since when its game is played.
     pub since: Option<String>,
 }
+
+/// Process samples, disk categories and daily means.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Resources {
+    /// Gateway, then engines.
+    pub current: Vec<ProcessSample>,
+    /// One process over the last hour.
+    pub history: Vec<ProcessSample>,
+    /// Space by kind.
+    pub disk: Vec<DiskUse>,
+    /// Daily means of gateway and combined engine usage.
+    pub daily: Vec<DailyUse>,
+}
+
+/// Counters where the host supplies them. Sizes are bytes.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ProcessSample {
+    /// Unix seconds.
+    pub at: u64,
+    /// Absent for the gateway.
+    pub game: Option<String>,
+    /// Cores used.
+    pub cpu: Option<f32>,
+    /// Resident memory.
+    pub rss: Option<u64>,
+    /// Anonymous pages.
+    pub anonymous: Option<u64>,
+    /// File-backed pages.
+    pub files: Option<u64>,
+    /// Shared pages.
+    pub shared: Option<u64>,
+    /// Descriptor count.
+    pub open_files: Option<u32>,
+    /// Storage reads since process start.
+    pub read_bytes: Option<u64>,
+    /// Storage writes since process start.
+    pub written_bytes: Option<u64>,
+    /// Game bytes relayed per second.
+    pub relay_per_sec: Option<f64>,
+    /// Host network bytes received per second.
+    pub received_per_sec: Option<f64>,
+    /// Host network bytes sent per second.
+    pub sent_per_sec: Option<f64>,
+}
+
+/// Files in one category.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DiskUse {
+    /// Category without a path.
+    pub kind: String,
+    /// Known size.
+    pub bytes: u64,
+    /// Whether counting finished.
+    pub whole: bool,
+}
+
+/// One series on one day.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DailyUse {
+    /// Midnight UTC in Unix seconds.
+    pub at: i64,
+    /// Metric.
+    pub what: String,
+    /// Mean of quarter-hour measurements.
+    pub mean: f64,
+}

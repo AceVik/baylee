@@ -12,6 +12,7 @@ fn told(mark: &str) -> Vec<Line> {
         level: INFO,
         find: Some(mark.to_lowercase()),
         before: None,
+        ..Sought::default()
     };
     page(&sought, 50).0
 }
@@ -280,6 +281,7 @@ fn a_page_goes_on_where_the_last_one_ended() {
         level: INFO,
         find: None,
         before,
+        ..Sought::default()
     };
     assert_eq!(
         said(all(None), 2),

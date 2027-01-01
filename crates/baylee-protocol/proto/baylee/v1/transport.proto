@@ -424,6 +424,13 @@ message EngineUsage {
     optional uint32 cpu_millicores = 3;
     // Resident memory in bytes.
     uint64 rss = 4;
+    // Linux process totals where known, never paths or file names.
+    optional uint32 anonymous_kib = 5;
+    optional uint32 file_kib = 6;
+    optional uint32 shared_kib = 7;
+    optional uint32 open_files = 8;
+    optional uint64 read_bytes = 9;
+    optional uint64 written_bytes = 10;
   }
   repeated Engine engines = 1;
   uint32 cores = 2;
@@ -806,6 +813,16 @@ message RankedSeatProjection {
   bytes envelope = 4;
 }
 
+// Engine to gateway only. A spectator's log, without a view or a seat.
+message GameProgress {
+  uint32 turn = 1;
+  uint32 active = 2;
+  uint64 actions = 3;
+  repeated sint32 life = 4;
+  uint32 first = 5;
+  repeated string lines = 6;
+}
+
 message Envelope {
   // 1 was `Hello`, which nothing ever sent (#271).
   reserved 1;
@@ -899,6 +916,7 @@ message Envelope {
     // either.
     AdministratorFrame administrator_frame = 55;
     AdministratorTable administrator_table = 56;
+    GameProgress game_progress = 57;
   }
 
 }

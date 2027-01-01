@@ -57,6 +57,8 @@ pub(crate) struct BackupNow {
     /// @description When one was last restored and found whole.
     /// @openapi format: date-time
     pub(crate) tested_at: Option<String>,
+    /// @description How the last restore drill ended, if reported.
+    pub(crate) drill_ok: Option<bool>,
 }
 
 /// The file, and what it said when it was last whole.
@@ -146,6 +148,7 @@ fn read(stamp: &Path) -> Option<(BackupNow, bool)> {
         bytes: number("bytes"),
         secs: number("secs"),
         tested_at: moment("tested_at"),
+        drill_ok: said.get("drill_ok").and_then(Value::as_bool),
     };
     Some((backup, !(new && (broken || text.is_empty()))))
 }
@@ -222,10 +225,12 @@ mod tests {
         assert!(!backup.ok);
         assert_eq!(backup.good_at.as_deref(), Some("2026-12-28T03:00:00Z"));
         assert_eq!((backup.secs, backup.tested_at), (Some(12), None));
-        let good = r#"{"ok": true, "bytes": 5, "tested_at": "2026-12-27T03:00:00Z"}"#;
+        let good =
+            r#"{"ok": true, "bytes": 5, "tested_at": "2026-12-27T03:00:00Z", "drill_ok": false}"#;
         failed.write(good, 0);
         let good = failed.stamp.now().await.expect("a backup");
         assert_eq!((good.ok, good.bytes), (true, Some(5)));
+        assert_eq!(good.drill_ok, Some(false));
         assert_eq!(good.tested_at.as_deref(), Some("2026-12-27T03:00:00Z"));
     }
 

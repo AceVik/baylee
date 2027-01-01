@@ -56,6 +56,14 @@ struct GamesAsked {
     /// @description That this account sat in, by its id at this gateway.
     /// @openapi format: uuid
     player: Option<String>,
+    /// @description Another account at the table, with player.
+    against: Option<uuid::Uuid>,
+    /// @description How the player fared.
+    /// @openapi enum: [won, lost, drawn, unfinished]
+    result: Option<String>,
+    /// @description Restrict to games somebody reported.
+    #[serde(default)]
+    reported: bool,
     /// @description That somebody of this name sat in: a part of a display name,
     /// a tag as `#af03`, or both, at most 64 characters. A ranked chair has no
     /// name here.
@@ -104,7 +112,19 @@ impl GamesAsked {
         if self.before.as_ref().is_some_and(|id| id.len() > 64) {
             return refused("not a game's id");
         }
+        if (self.against.is_some() || self.result.is_some()) && player.is_none()
+            || self.against.is_some() && self.against == player
+            || self
+                .result
+                .as_deref()
+                .is_some_and(|s| !matches!(s, "won" | "lost" | "drawn" | "unfinished"))
+        {
+            return refused("not a player's result or opponent");
+        }
         Ok(Sought {
+            against: self.against,
+            result: self.result,
+            reported: self.reported,
             kind: self.kind,
             format: self.format,
             player,
@@ -119,7 +139,7 @@ impl GamesAsked {
 }
 
 /// Whether `text` is a day of the calendar, `2026-12-24`.
-fn is_day(text: &str) -> bool {
+pub(super) fn is_day(text: &str) -> bool {
     let mut parts = text.split('-');
     let mut part = |digits: usize| {
         parts
@@ -314,6 +334,9 @@ mod tests {
                 kind: None,
                 format: None,
                 player: None,
+                against: None,
+                result: None,
+                reported: false,
                 name: None,
                 day: None,
                 before: None,

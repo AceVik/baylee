@@ -424,6 +424,7 @@ mod tests {
                 bytes: None,
                 secs: None,
                 tested_at: None,
+                drill_ok: None,
             }),
             ..Facts::default()
         }

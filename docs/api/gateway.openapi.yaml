@@ -1936,6 +1936,79 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/manage/players/{id}/activity":
+    get:
+      summary: A player's connections, finished play and bans
+      operationId: manage_activity
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The account's id at this gateway
+        schema:
+          type: string
+          format: uuid
+      - name: before
+        in: query
+        required: false
+        description: Only bans before this one.
+        schema:
+          type: string
+          format: uuid
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: The account's activity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerActivity"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /manage/statistics/ai:
     get:
       summary: How the AIs do at a gateway, for its administrator
@@ -2037,6 +2110,46 @@ paths:
       tags:
       - Administration
       parameters:
+      - name: who
+        in: query
+        required: false
+        description: Display name, tag, or console name.
+        schema:
+          type: string
+      - name: what
+        in: query
+        required: false
+        description: Exact action.
+        schema:
+          type: string
+      - name: id
+        in: query
+        required: false
+        description: One order by id.
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: false
+        description: Unix seconds, inclusive.
+        schema:
+          type: integer
+          format: int64
+      - name: until
+        in: query
+        required: false
+        description: Unix seconds, exclusive.
+        schema:
+          type: integer
+          format: int64
+      - name: player
+        in: query
+        required: false
+        description: Orders about this player.
+        schema:
+          type: string
+          format: uuid
       - name: before
         in: query
         required: false
@@ -2817,6 +2930,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /manage/configuration:
+    get:
+      summary: Effective gateway configuration and redacted TOML
+      operationId: manage_configuration
+      tags:
+      - Administration
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Configuration"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /manage/statistics/connections:
     get:
       summary: How connections held at a gateway, for its administrator
@@ -3053,6 +3218,298 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/manage/games/{id}/timeline":
+    get:
+      summary: Public totals at each turn and the replay path
+      operationId: manage_timeline
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameTimeline"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No readable game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: Game still running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/manage/games/{id}/tape":
+    get:
+      summary: Anonymous spectator replay of a finished game
+      operationId: manage_game_tape
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: Gzip JSON Lines tape
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No readable game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: Game still running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/manage/games/{id}/running":
+    get:
+      summary: Running engine, sockets, questions and public game log
+      operationId: manage_running_game
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunningGame"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No running game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/manage/games/{id}/record":
+    get:
+      summary: Up to 100 JSON lines of a finished game whose hidden cards may be read
+      operationId: manage_record
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Game id
+        schema:
+          type: string
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordPage"
+        "400":
+          description: Bad offset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No readable record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: Game still running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /manage/games:
     get:
       summary: A gateway's finished games, for its administrator
@@ -3094,6 +3551,30 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: against
+        in: query
+        required: false
+        description: Another account at the table, with player.
+        schema:
+          type: string
+          format: uuid
+      - name: result
+        in: query
+        required: false
+        description: How the player fared.
+        schema:
+          type: string
+          enum:
+          - won
+          - lost
+          - drawn
+          - unfinished
+      - name: reported
+        in: query
+        required: false
+        description: Restrict to games somebody reported.
+        schema:
+          type: boolean
       - name: name
         in: query
         required: false
@@ -3178,6 +3659,33 @@ paths:
       tags:
       - Administration
       parameters:
+      - name: part
+        in: query
+        required: false
+        description: Exact program part, up to 128 bytes.
+        schema:
+          type: string
+      - name: after
+        in: query
+        required: false
+        description: Forward from this cursor, exclusive.
+        schema:
+          type: integer
+          format: int64
+      - name: from
+        in: query
+        required: false
+        description: Inclusive lower bound in Unix seconds.
+        schema:
+          type: integer
+          format: int64
+      - name: until
+        in: query
+        required: false
+        description: Exclusive upper bound in Unix seconds.
+        schema:
+          type: integer
+          format: int64
       - name: level
         in: query
         required: false
@@ -3255,6 +3763,118 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /manage/log/download:
+    get:
+      summary: At most 5000 filtered log lines as a JSON Lines file
+      operationId: manage_log_download
+      tags:
+      - Administration
+      parameters:
+      - name: part
+        in: query
+        required: false
+        description: Exact program part, up to 128 bytes.
+        schema:
+          type: string
+      - name: after
+        in: query
+        required: false
+        description: Forward from this cursor, exclusive.
+        schema:
+          type: integer
+          format: int64
+      - name: from
+        in: query
+        required: false
+        description: Inclusive lower bound in Unix seconds.
+        schema:
+          type: integer
+          format: int64
+      - name: until
+        in: query
+        required: false
+        description: Exclusive upper bound in Unix seconds.
+        schema:
+          type: integer
+          format: int64
+      - name: level
+        in: query
+        required: false
+        description: The least grave there is to be; every line where it is left out.
+        schema:
+          type: string
+          enum:
+          - error
+          - warn
+          - info
+      - name: find
+        in: query
+        required: false
+        description: >-
+          Words that stand in the line or in the name of its part, as they are and in
+          either case; at most 100 characters.
+        schema:
+          type: string
+      - name: before
+        in: query
+        required: false
+        description: "Only lines older than this: `next` of the page before."
+        schema:
+          type: integer
+          format: int64
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: Redacted JSON lines
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid filters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /manage/errors:
     get:
       summary: What went wrong at a gateway, by its kind, for its administrator
@@ -3268,6 +3888,11 @@ paths:
       tags:
       - Administration
       parameters:
+      - name: hourly
+        in: query
+        required: false
+        schema:
+          type: boolean
       - name: days
         in: query
         required: true
@@ -3284,12 +3909,6 @@ paths:
       security:
       - bearer: []
       responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ManageErrors"
         "400":
           description: Another number of days
           content:
@@ -3518,6 +4137,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ManageDatabase"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/database/detail:
+    get:
+      summary: Table and index use, size history, migrations, activity, locks and backup
+      operationId: manage_database_detail
+      tags:
+      - Administration
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseDetail"
         "401":
           description: >-
             The bearer is no administrator's session, or Central's last word on it is older
@@ -4493,6 +5164,220 @@ paths:
               description: Seconds to wait, where it is a read's bound
         "503":
           description: The gateway's database or Central's keys are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/statistics/range:
+    get:
+      summary: Compare up to 400 UTC days with the period before, as JSON or CSV
+      operationId: manage_statistics_range
+      tags:
+      - Administration
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: until
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: csv
+        in: query
+        required: false
+        schema:
+          type: boolean
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: Both periods, or CSV when requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RangeCounts"
+        "400":
+          description: Invalid date range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/machine/resources:
+    get:
+      summary: Process memory, file descriptors, storage and network traffic
+      operationId: manage_resources
+      tags:
+      - Administration
+      parameters:
+      - name: game
+        in: query
+        required: false
+        description: An engine's game for the last hour, otherwise the gateway.
+        schema:
+          type: string
+      - name: days
+        in: query
+        required: false
+        description: Daily means over the last 1 to 90 UTC days.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resources"
+        "400":
+          description: Invalid game id or period
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/search:
+    get:
+      summary: Look up a public name or key across the gateway
+      operationId: manage_search
+      tags:
+      - Administration
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResults"
+        "400":
+          description: A search needs 1 to 64 characters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -12068,6 +12953,11 @@ components:
           - "null"
           description: When one was last restored and found whole.
           format: date-time
+        drill_ok:
+          type:
+          - boolean
+          - "null"
+          description: How the last restore drill ended, if reported.
       required:
       - at
       - ok
@@ -12075,6 +12965,7 @@ components:
       - bytes
       - secs
       - tested_at
+      - drill_ok
       description: A backup.
     BalanceSums:
       type: object
@@ -13367,6 +14258,18 @@ components:
       - now
       - before
       description: A count of the period beside that of the one before it.
+    Configuration:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/EffectiveSetting"
+        toml:
+          type: string
+      required:
+      - rows
+      - toml
     ConnectionCounts:
       type: object
       properties:
@@ -14158,6 +15061,80 @@ components:
       - kinds
       - formats
       description: "Counts for each day: every list has one number a day."
+    DailyUse:
+      type: object
+      properties:
+        at:
+          type: integer
+          format: int64
+        what:
+          type: string
+        mean:
+          type: number
+          format: double
+      required:
+      - at
+      - what
+      - mean
+    DatabaseDetail:
+      type: object
+      properties:
+        at:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+        tables:
+          type: array
+          items:
+            $ref: "#/components/schemas/TableUse"
+        readings:
+          type: array
+          items:
+            $ref: "#/components/schemas/DatabaseReading"
+        backup:
+          anyOf:
+          - $ref: "#/components/schemas/BackupNow"
+          - type: "null"
+        backup_age_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+      required:
+      - at
+      - bytes
+      - tables
+      - readings
+      - backup
+      - backup_age_secs
+    DatabaseReading:
+      type: object
+      properties:
+        series:
+          type: string
+          enum:
+          - migration
+          - growth
+          - connection
+          - statement
+          - lock
+        label:
+          type: string
+        amount:
+          type: integer
+          format: int64
+          description: Unix seconds for migrations, bytes for growth, otherwise a count.
+        oldest_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+      required:
+      - series
+      - label
+      - amount
+      - oldest_secs
     DayHistory:
       type: object
       properties:
@@ -15311,6 +16288,21 @@ components:
       - pictures
       - art
       description: A place this gateway keeps files in.
+    DiskUse:
+      type: object
+      properties:
+        kind:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        whole:
+          type: boolean
+      required:
+      - kind
+      - bytes
+      - whole
     DraftAction:
       oneOf:
       - type: string
@@ -15988,6 +16980,28 @@ components:
           description: Plains, Island, Swamp, Mountain and Forest in that order.
           items:
             $ref: "#/components/schemas/DraftCard"
+    EffectiveSetting:
+      type: object
+      properties:
+        name:
+          type: string
+        value:
+          type: string
+        source:
+          type: string
+        default:
+          type: string
+        description:
+          type: string
+        masked:
+          type: boolean
+      required:
+      - name
+      - value
+      - source
+      - default
+      - description
+      - masked
     EndCounts:
       type: object
       properties:
@@ -16338,41 +17352,6 @@ components:
       - status
       - text
       description: A kind, as an answer tells it.
-    FaultNow:
-      type: object
-      properties:
-        times:
-          type: integer
-          format: int64
-          description: How often.
-        first_at:
-          type: string
-          description: When it came for the first time in 90 days.
-          format: date-time
-        last_at:
-          type: string
-          description: When it came last.
-          format: date-time
-        builds:
-          type: array
-          items:
-            type: string
-          description: The builds it came in.
-        line:
-          type: array
-          items:
-            type: integer
-            format: int64
-          description: How often in each step.
-      required:
-      - times
-      - first_at
-      - last_at
-      - builds
-      - line
-      allOf:
-      - $ref: "#/components/schemas/Fault"
-      description: A kind of error, and how often it came.
     Finish:
       type: string
       enum:
@@ -16708,6 +17687,21 @@ components:
       - cpu
       - rss
       description: One engine process in a sample.
+    GameTimeline:
+      type: object
+      properties:
+        turns:
+          type: array
+          items:
+            $ref: "#/components/schemas/TurnPoint"
+        stop:
+          type: string
+        tape:
+          type: string
+      required:
+      - turns
+      - stop
+      - tape
     Games:
       type: object
       properties:
@@ -18754,6 +19748,15 @@ components:
     LogLine:
       type: object
       properties:
+        cursor:
+          type: integer
+          format: int64
+        message:
+          type: string
+        values:
+          type: object
+          additionalProperties:
+            type: string
         at:
           type: string
           description: When it was written.
@@ -18772,6 +19775,9 @@ components:
           type: string
           description: What it says, with what looks like an address or a key blotted out.
       required:
+      - cursor
+      - message
+      - values
       - at
       - level
       - part
@@ -19189,42 +20195,6 @@ components:
       - statements_since
       - backup
       description: "`GET /manage/database`."
-    ManageErrors:
-      type: object
-      properties:
-        days:
-          type: integer
-          format: int32
-          minimum: 0
-          maximum: 65535
-          description: How many days back this goes.
-        from:
-          type: string
-          description: When the first step began, a whole hour.
-          format: date-time
-        step_secs:
-          type: integer
-          format: int64
-          minimum: 0
-          maximum: 4294967295
-          description: How long a step is, in seconds.
-        steps:
-          type: integer
-          format: int64
-          minimum: 0
-          description: How many steps there are.
-        kinds:
-          type: array
-          items:
-            $ref: "#/components/schemas/FaultNow"
-          description: What went wrong, by its kind, the most frequent first, 100 at most.
-      required:
-      - days
-      - from
-      - step_secs
-      - steps
-      - kinds
-      description: "`GET /manage/errors`."
     ManageGameDecks:
       type: object
       properties:
@@ -19337,6 +20307,30 @@ components:
       - version
       - since
       description: A release that is not installed because an administrator said so.
+    ManageHit:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - player
+          - running
+          - finished
+          - table
+          - card
+          - setting
+          - switch
+          - log
+          - order
+        id:
+          type: string
+          description: The id, card index, variable name or log part which opens the hit.
+        label:
+          type: string
+      required:
+      - kind
+      - id
+      - label
     ManageLimit:
       type: object
       properties:
@@ -19406,6 +20400,11 @@ components:
     ManageLog:
       type: object
       properties:
+        cursor:
+          type:
+          - integer
+          - "null"
+          format: int64
         lines:
           type: array
           items:
@@ -19426,6 +20425,7 @@ components:
             What is older are warnings and errors, kept for 7 days.
           format: date-time
       required:
+      - cursor
       - lines
       - next
       - whole_since
@@ -21248,6 +22248,14 @@ components:
     Ordered:
       type: object
       properties:
+        was:
+          type:
+          - string
+          - "null"
+        became:
+          type:
+          - string
+          - "null"
         id:
           type: string
           description: Its id.
@@ -21295,6 +22303,8 @@ components:
           - "null"
           description: Whether it was carried out; `null` where nobody wrote how it ended.
       required:
+      - was
+      - became
       - id
       - at
       - by
@@ -21570,6 +22580,71 @@ components:
       description: Which planes are in the planar deck.
     Play:
       type: object
+    PlayGroup:
+      type: object
+      properties:
+        by:
+          type: string
+        label:
+          type:
+          - string
+          - "null"
+        games:
+          type: integer
+          format: int64
+        wins:
+          type: integer
+          format: int64
+        lost:
+          type:
+          - integer
+          - "null"
+          format: int64
+        timed:
+          type:
+          - integer
+          - "null"
+          format: int64
+        answer_ns:
+          type:
+          - integer
+          - "null"
+          format: int64
+      required:
+      - by
+      - label
+      - games
+      - wins
+      - lost
+      - timed
+      - answer_ns
+    PlayerActivity:
+      type: object
+      properties:
+        connections:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+          description: One opening time in Unix seconds per live connection.
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlayGroup"
+        bans:
+          type: array
+          items:
+            $ref: "#/components/schemas/BanShown"
+        next:
+          type:
+          - string
+          - "null"
+      required:
+      - connections
+      - groups
+      - bans
+      - next
     PlayerLookup:
       type: object
       properties:
@@ -22445,6 +23520,94 @@ components:
       - have
       - need
       description: Not the exact size a singleton shape takes.
+    ProcessSample:
+      type: object
+      properties:
+        at:
+          type: integer
+          format: int64
+          minimum: 0
+        game:
+          type:
+          - string
+          - "null"
+        cpu:
+          type:
+          - number
+          - "null"
+          format: float
+        rss:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+        anonymous:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+        files:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+        shared:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+        open_files:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+        read_bytes:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+        written_bytes:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+        relay_per_sec:
+          type:
+          - number
+          - "null"
+          format: double
+        received_per_sec:
+          type:
+          - number
+          - "null"
+          format: double
+        sent_per_sec:
+          type:
+          - number
+          - "null"
+          format: double
+      required:
+      - at
+      - game
+      - cpu
+      - rss
+      - anonymous
+      - files
+      - shared
+      - open_files
+      - read_bytes
+      - written_bytes
+      - relay_per_sec
+      - received_per_sec
+      - sent_per_sec
     Profile:
       type: object
       properties:
@@ -22508,6 +23671,82 @@ components:
       - tag
       - handle
       description: What `GET /players/{handle}` answers.
+    RangeCounts:
+      type: object
+      properties:
+        from:
+          type: string
+        until:
+          type: string
+        before_from:
+          type: string
+        before_until:
+          type: string
+        listed_from:
+          type: integer
+          format: int64
+        conversions:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: No link between guests and accounts is stored.
+        more:
+          type: boolean
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/RangeRow"
+      required:
+      - from
+      - until
+      - before_from
+      - before_until
+      - listed_from
+      - conversions
+      - more
+      - rows
+    RangeRow:
+      type: object
+      properties:
+        current:
+          type: boolean
+        series:
+          type: string
+        day:
+          type:
+          - string
+          - "null"
+        label:
+          type: string
+        "n":
+          type: integer
+          format: int64
+        eligible:
+          type:
+          - integer
+          - "null"
+          format: int64
+        seconds:
+          type:
+          - number
+          - "null"
+          format: double
+        turns:
+          type:
+          - number
+          - "null"
+          format: double
+      required:
+      - current
+      - series
+      - day
+      - label
+      - "n"
+      - eligible
+      - seconds
+      - turns
     RankedCheck:
       type: object
       properties:
@@ -22630,6 +23869,27 @@ components:
           description: "`true` (also when absent) says ready, `false` takes it back."
           default: true
       description: Whether the caller is ready to play.
+    RecordPage:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            type: object
+        next:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+      required:
+      - lines
+      - next
+      - total
     RedeemBody:
       type: object
       properties:
@@ -23014,6 +24274,30 @@ components:
       - pending
       - friends
       description: "Where a friend request stands: `pending` (sent, unanswered) or `friends` (they had asked already)."
+    Resources:
+      type: object
+      properties:
+        current:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProcessSample"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProcessSample"
+        disk:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiskUse"
+        daily:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyUse"
+      required:
+      - current
+      - history
+      - disk
+      - daily
     ResultCounts:
       type: object
       properties:
@@ -23223,6 +24507,97 @@ components:
       description: >-
         The formats a table admits, the bans that hold for them and whether they must
         be kept.
+    RunningGame:
+      type: object
+      properties:
+        id:
+          type: string
+        local:
+          type: boolean
+        two_hosts:
+          type: boolean
+        engine:
+          type: boolean
+        sockets:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+        spectators:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+        waiting:
+          type: array
+          items:
+            $ref: "#/components/schemas/WaitingSeat"
+        at:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+        samples:
+          anyOf:
+          - $ref: "#/components/schemas/GameColumns"
+          - type: "null"
+        turn:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+        active:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+        actions:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+        life:
+          type:
+          - array
+          - "null"
+          items:
+            type: integer
+            format: int32
+        first:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+        lines:
+          type: array
+          items:
+            type: string
+          description: Public `LogEntry` JSON, oldest first.
+      required:
+      - id
+      - local
+      - two_hosts
+      - engine
+      - sockets
+      - spectators
+      - waiting
+      - at
+      - samples
+      - turn
+      - active
+      - actions
+      - life
+      - first
+      - lines
     SampleShown:
       type: object
       properties:
@@ -23403,6 +24778,15 @@ components:
       - english_name
       - type_line
       description: One printing that matched a catalog search.
+    SearchResults:
+      type: object
+      properties:
+        hits:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManageHit"
+      required:
+      - hits
     SeatAction:
       type: string
       enum:
@@ -23632,6 +25016,31 @@ components:
       - setup
       - assign
       description: A pending decision visible to the two participants and the host.
+    SeatPoint:
+      type: object
+      properties:
+        life:
+          type: integer
+          format: int32
+        cards:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+        library:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+        used_ms:
+          type: integer
+          format: int64
+          minimum: 0
+      required:
+      - life
+      - cards
+      - library
+      - used_ms
     Sent:
       type: string
       enum:
@@ -24473,6 +25882,37 @@ components:
       description: >-
         What a table holds a deck to, in full. A gateway before 0.5.0 leaves it out,
         and `format` and `list` beside it are then all there is.
+    TableUse:
+      type: object
+      properties:
+        table:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+        rows:
+          type: integer
+          format: int64
+        dead:
+          type: integer
+          format: int64
+        index_bytes:
+          type: integer
+          format: int64
+        indexed:
+          type: integer
+          format: int64
+        sequential:
+          type: integer
+          format: int64
+      required:
+      - table
+      - bytes
+      - rows
+      - dead
+      - index_bytes
+      - indexed
+      - sequential
     TagBody:
       type: object
       properties:
@@ -24894,6 +26334,27 @@ components:
       - given_up
       - other
       description: The games that ended on one turn.
+    TurnPoint:
+      type: object
+      properties:
+        turn:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+        active:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeatPoint"
+      required:
+      - turn
+      - active
+      - seats
     Unlisted:
       type: object
       properties:
@@ -25012,6 +26473,20 @@ components:
       - standard-loops
       - tower
       description: A separately built engine artifact; never selected within the rules hot path.
+    WaitingSeat:
+      type: object
+      properties:
+        seat:
+          type: integer
+          format: int64
+          minimum: 0
+        waited_ms:
+          type: integer
+          format: int64
+          minimum: 0
+      required:
+      - seat
+      - waited_ms
     WatchGrant:
       type: object
       properties:

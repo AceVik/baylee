@@ -166,7 +166,7 @@ impl ManageWaiting {
     }
 }
 
-const fn mode_word(mode: Mode) -> &'static str {
+pub(crate) const fn mode_word(mode: Mode) -> &'static str {
     match mode {
         Mode::Install => "install",
         Mode::Tell => "tell",

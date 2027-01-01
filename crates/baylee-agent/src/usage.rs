@@ -24,7 +24,7 @@ pub fn wanted(gateway: &str) -> bool {
 
 /// How many engines one message names. A frame from an agent is at most
 /// 64 KiB and a bigger one ends its link, which would end its games; this many
-/// take half of that.
+/// fit even with a 64-byte id if the two disk counters are left out.
 const MOST: usize = 512;
 
 /// Reads processes and remembers the last reading, from which a share of a
@@ -71,7 +71,14 @@ impl Sampler {
             .zip(&pids)
             .filter_map(|((game_id, pid), at)| {
                 let process = self.system.process(*at)?;
+                let resources = baylee_worker::resources::process(*pid);
                 Some(v1::engine_usage::Engine {
+                    anonymous_kib: resources.anonymous_kib,
+                    file_kib: resources.file_kib,
+                    shared_kib: resources.shared_kib,
+                    open_files: resources.open_files,
+                    read_bytes: resources.read_bytes,
+                    written_bytes: resources.written_bytes,
                     game_id: game_id.clone(),
                     pid: *pid,
                     // Percent of one core; ten thousandths to a percent.
@@ -107,7 +114,15 @@ fn thousandths(percent: f32) -> u32 {
 
 /// `usage` on the wire.
 #[must_use]
-pub fn report(usage: v1::EngineUsage) -> Envelope {
+pub fn report(mut usage: v1::EngineUsage) -> Envelope {
+    // Keep every engine on a busy agent. Drop just the two optional
+    // lifetime counters if they would make the frame too large.
+    if prost::Message::encoded_len(&usage) > 60 * 1024 - 16 {
+        for engine in &mut usage.engines {
+            engine.read_bytes = None;
+            engine.written_bytes = None;
+        }
+    }
     Envelope {
         msg: Some(v1::envelope::Msg::EngineUsage(usage)),
     }
@@ -155,7 +170,13 @@ mod tests {
     fn a_message_fits_the_link_however_many_engines_there_are() {
         let engines: Vec<_> = (0..MOST)
             .map(|n| v1::engine_usage::Engine {
-                game_id: format!("ranked-replica-0193c0de-0000-7000-8000-{n:012}"),
+                game_id: format!("{n:064}"),
+                anonymous_kib: Some(u32::MAX),
+                file_kib: Some(u32::MAX),
+                shared_kib: Some(u32::MAX),
+                open_files: Some(u32::MAX),
+                read_bytes: Some(u64::MAX),
+                written_bytes: Some(u64::MAX),
                 pid: u32::MAX,
                 cpu_millicores: Some(u32::MAX),
                 rss: u64::MAX,

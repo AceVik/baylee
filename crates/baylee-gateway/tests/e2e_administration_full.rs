@@ -19,7 +19,7 @@ use baylee_client_core::manage::games::Played;
 use std::time::{Duration, Instant};
 
 #[path = "../../baylee-db/tests/schema/crowd.rs"]
-mod crowd;
+pub(crate) mod crowd;
 
 /// How long the client waits for an answer (`baylee_account::http`).
 const CLIENT_WAITS: Duration = Duration::from_secs(10);

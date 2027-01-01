@@ -215,10 +215,11 @@ from sync and normal history pruning and remain until removed locally.
 | The UTC day an account was here last | Postgres `account` (`last_here`) | until the next such day | the account's deletion |
 | Bans: reason, start, end, who ordered and who lifted each | Postgres `account_ban` | as long as the account | the account's deletion |
 | That a Tower fight ended here: when, its turns, who won, the engine's build, and whose it was | Postgres `tower_game` | indefinitely | the account's deletion cuts the link to it |
-| What a finished game adds up to: who began, and of each chair whether a person, the house or which model sat there, how many cards its deck had, how many answers it gave and how its connection held | Postgres `game_tally`, `game_tally_seat` | as long as the game's record | with the record; the account behind a chair is in the record's own rows only |
+| What a finished game adds up to: who began, which game type it was, and of each chair whether a person, the house or which model sat there, how many cards its deck had, how many answers it gave and how its connection held | Postgres `game_tally`, `game_tally_seat` | as long as the game's record | with the record; the account behind a chair is in the record's own rows only |
 | Sums that name nobody: for each day and card in how many decks it was and what became of them, for each hour how fast the games answered, for each day how many accounts came back | Postgres `card_day`, `answer_hour`, `people_day` | indefinitely | nothing |
+| For each day and deck how often people played it: the SHA-256 fingerprint of its sorted cards and commanders, with no player and no game. Whoever holds the same list can compute the same fingerprint | Postgres `deck_day` | indefinitely | nothing |
 | That somebody reported a fault in a game, and when; not who | Postgres `game_reported` | as long as the game's record | with the record |
-| What administrators ordered here from the game client or at the console: when, which administrator (their account at Central, or the name given at the console), what, on which account, card, table or setting, with which value, and whether it was done; never a reason or a text | Postgres `audit` | one year; the account it was about until that account's deletion | a line older than a year goes with the next order; the deletion of the account it was about takes the id out and leaves the line, without saying whom it concerned. The administrator who ordered stays named for the year |
+| What administrators ordered here from the game client or at the console: when, which administrator (their account at Central, or the name given at the console), what, on which account, card, table or setting, with which value, whether it was done, and the state before and after as a word or a number (`was`, `became`: a limit, `banned` or `active`); never a reason or a text | Postgres `audit` | one year; the account it was about until that account's deletion | a line older than a year goes with the next order; the deletion of the account it was about takes the id out and leaves the line, without saying whom it concerned. The administrator who ordered stays named for the year |
 | Which administrator set a limit, a switch or a threshold last, and when | Postgres `setting` (`changed_by`) | until it is set again | the deletion of the administrator's own data here takes the id out |
 | What the gateway's machine measured, by the quarter of an hour: processor, memory, disk, network, requests, errors, answer times, how many people were here and games ran, and when the gateway started in which version; nobody named | Postgres `machine_quarter` | 90 days | a quarter older than that goes with the next one |
 | Warnings and errors of the gateway's own log: when, which part of the program, what it said; no account, no name and no address | Postgres `log_line` | 7 days | an older line goes with the next one |
@@ -804,7 +805,12 @@ of the administration from the client"):
   list, out of the game's record. A ranked chair has no name here: an
   administrator of Central is told it by Central, in their own client, with
   rating and rank, under the same switch of Central's as above, and the gateway
-  does not learn it. No action, no chat.
+  does not learn it. [Inspecting a game](protocol/inspection.md#one-game)
+  also shows the spectator log during play, then an anonymous public tape
+  and totals by turn. With both watch switches on, administrators can read
+  the finished record, including decks, seed, decisions and their times.
+  Ranked games, games with their own viewing rules and the administrator's
+  own games are excluded. Hidden Teams records stay private. No chat.
 - **Sums** over a period: commanders, colours and cards from five decks on, and
   since 0.6.0 those of a single deck where that same setting is on.
 - **The gateway's log and errors** (0.6.0): its last 20,000 lines in memory, and
@@ -812,9 +818,28 @@ of the administration from the client"):
   programs without the audit's; a field that would name a person, an address or a
   key is left out, and what looks like one inside the words, or like a file's
   path, is blotted out. An error is counted by the words the program has for it, never by what was sent.
+- The gateway counts identical decks by day with a fingerprint of
+  their sorted cards and commanders. That count has no player or game
+  id. The fingerprint never leaves the store. A comparison gives each
+  list a number within that comparison. Weekly return counts use
+  dates played under the same account. Guests and registered players
+  have no common identifier for measuring conversion.
+- Process figures give sizes, traffic and file counts. Individual
+  process readings stay in memory for an hour. Only totals and means
+  without game identifiers go into the 90-day history.
+- Database activity shows counts, lock modes and statement kinds and
+  ages. The database sends no query text, parameter, address or user
+  name in these figures.
+- The opening time of each connection disappears with it. For finished
+  games the gateway keeps counts of lost connections and total engine
+  response time by seat. Administrators can group play by UTC hour, format,
+  colours and commander. A reported game says nothing about who reported it.
 - **What happened** since the asking administrator was last here: their own client
   says since when, and the gateway keeps that nowhere. Other administrators'
-  orders are a number there; who gave them stands in the audit.
+  orders are a number there. The audit names who gave them and records
+  states before and after the operation, such as a limit or whether an
+  account was banned. The snapshots contain no account identifier,
+  message or reason.
 - **What it writes:** a ban as below, a card block, an announcement, and in the
   log the act, the id it was about and the administrator's account at Central,
   never what was typed. A line said to a table is in memory for two minutes.
@@ -1424,6 +1449,7 @@ Kept apart from the table above so the two strands' rows merge cleanly.
 | --- | --- | --- | --- |
 | Game record (every input, all hands and libraries) | gateway Postgres `game_record`, `game_record_chunk` | indefinitely, for training the house AI and balancing decks (the owner's decision, 13.10.2026: never deleted) | nothing: a player archives it in their list, an account's deletion anonymises it |
 | Who sat in which seat of a recorded game | gateway Postgres `game_record_seat` (account id) | until the account is deleted | the account's deletion sets it to `NULL`; the record stays |
+| How many of a seat's answers were timed and how long the engine took over them together | gateway Postgres `game_record_seat` (`timed`, `answer_ns`) | with the record | nothing; the account's deletion cuts the link as above |
 | A seat's mana stream (#574): how its player paid for spells and abilities, as the game client wrote it (each payment's suggestion, the sources, the hand, the taps and how each was chosen, the corrections, their times in milliseconds since the stream began, the record lines they became; the client's build and planner; the Elo Central showed the client, when it showed one) | gateway Postgres `mana_stream`, `mana_line` (game, seat, lines; no account id) | with the record, without a limit | the record's removal; nothing else deletes it |
 | The player key of a mana stream: HMAC-SHA256 of the account id under `BAYLEE_TRAINING_KEY`, the same for every game of the account, and how many recorded games the account had played before | gateway Postgres `mana_stream.player_key` and its head | until the account is deleted | the account's deletion empties the key wherever a stream holds it (`mana::forget_player`); the stream stays, tied to no other game |
 | Mana comparison counts, model, mode, client, format, seat count, disagreement samples and terms version | gateway Postgres `mana_compare` | with the game record, without a time limit | removing the record deletes the batches. Account deletion clears the pseudonymous player key (`mana_compare::forget_player`) |

@@ -66,6 +66,8 @@ enum Entry {
 /// §"Replays").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ending {
+    /// Count and total latency per chair.
+    pub timings: Vec<(u64, u64)>,
     /// Ordered human-seat evidence for a validated Adventure encounter only.
     pub world: Option<PartyEnding>,
     /// The winning seats; empty for a draw.
@@ -146,6 +148,11 @@ impl Store for Database {
     }
 
     async fn finish(&mut self, ending: Ending) -> Result<(), String> {
+        if let Err(e) =
+            baylee_db::manage::activity::timed(&self.db, &self.game_id, &ending.timings).await
+        {
+            tracing::warn!("could not keep answer times: {e}");
+        }
         if let (Some(party), Some(turn)) = (ending.world, ending.turn) {
             return baylee_db::world_encounter::finish(
                 &self.db,

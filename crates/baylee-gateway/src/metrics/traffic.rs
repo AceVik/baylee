@@ -26,6 +26,7 @@ const TIMED: usize = 8;
 
 /// One game's counters, since it was made.
 pub struct Traffic {
+    public: Mutex<Option<baylee_protocol::v1::GameProgress>>,
     /// What the times below count from.
     born: Instant,
     /// Frames passed on, in every direction.
@@ -37,6 +38,8 @@ pub struct Traffic {
     asked: [AtomicU64; TIMED],
     /// How many answers were timed.
     answers: AtomicU64,
+    timed: [AtomicU64; TIMED],
+    elapsed: [AtomicU64; TIMED],
     /// How long they took together, in nanoseconds.
     waited: AtomicU64,
     /// Per chair, the question it holds or held last.
@@ -57,10 +60,13 @@ impl Default for Traffic {
     fn default() -> Self {
         Self {
             born: Instant::now(),
+            public: Mutex::default(),
             frames: AtomicU64::new(0),
             bytes: AtomicU64::new(0),
             asked: [const { AtomicU64::new(0) }; TIMED],
             answers: AtomicU64::new(0),
+            timed: [const { AtomicU64::new(0) }; TIMED],
+            elapsed: [const { AtomicU64::new(0) }; TIMED],
             waited: AtomicU64::new(0),
             questions: [const { Mutex::new(None) }; TIMED],
         }
@@ -77,6 +83,47 @@ pub struct Totals {
 }
 
 impl Traffic {
+    pub(crate) fn progress(&self, mut next: baylee_protocol::v1::GameProgress) {
+        if next.life.len() > TIMED
+            || next.lines.len() > 100
+            || next.lines.iter().map(String::len).sum::<usize>() > 32 * 1024
+        {
+            return;
+        }
+        let mut held = self.public.lock();
+        if let Some(mut old) = held.take()
+            && let Ok(keep) = usize::try_from(next.first.saturating_sub(old.first))
+            && keep <= old.lines.len()
+            && old.first <= next.first
+        {
+            old.lines.truncate(keep);
+            old.lines.append(&mut next.lines);
+            next.first = old.first;
+            next.lines = old.lines;
+            let mut size = 0;
+            let count = next
+                .lines
+                .iter()
+                .rev()
+                .take(100)
+                .take_while(|line| {
+                    size += line.len();
+                    size <= 32 * 1024
+                })
+                .count();
+            let skip = next.lines.len() - count;
+            next.first = next
+                .first
+                .saturating_add(u32::try_from(skip).unwrap_or_default());
+            next.lines.drain(..skip);
+        }
+        *held = Some(next);
+    }
+
+    pub(crate) fn latest(&self) -> Option<baylee_protocol::v1::GameProgress> {
+        self.public.lock().clone()
+    }
+
     /// A frame of `bytes` was passed on.
     fn passed(&self, bytes: usize) {
         self.frames.fetch_add(1, Ordering::Relaxed);
@@ -110,7 +157,18 @@ impl Traffic {
         let waited = self.now().saturating_sub(since);
         self.answers.fetch_add(1, Ordering::Relaxed);
         self.waited.fetch_add(waited, Ordering::Relaxed);
+        self.timed[seat].fetch_add(1, Ordering::Relaxed);
+        self.elapsed[seat].fetch_add(waited, Ordering::Relaxed);
         super::answer_times::answered(waited);
+    }
+
+    /// Per seat, how many actions we timed and their combined nanoseconds.
+    pub(crate) fn timings(&self) -> Vec<(u64, u64)> {
+        self.timed
+            .iter()
+            .zip(&self.elapsed)
+            .map(|(n, t)| (n.load(Ordering::Relaxed), t.load(Ordering::Relaxed)))
+            .collect()
     }
 
     /// The engine sent `frame` to everybody who watches.
@@ -259,6 +317,42 @@ mod tests {
         assert!(!acts(&[]) && !answers(&[]) && !acts(&[0xff]));
     }
 
+    /// An engine sends its last lines again, since a repeat may have folded into
+    /// them: they take the place of what was held, and nothing comes twice.
+    #[test]
+    fn the_end_of_a_games_log_replaces_what_was_held_of_it() {
+        let told = |first: u32, lines: std::ops::Range<u32>, word: &str| v1::GameProgress {
+            turn: first + 1,
+            first,
+            lines: lines.map(|n| format!("{n}{word}")).collect(),
+            ..Default::default()
+        };
+        let traffic = Traffic::default();
+        assert!(traffic.latest().is_none());
+        traffic.progress(told(0, 0..3, "a"));
+        traffic.progress(told(1, 1..4, "b"));
+        let held = traffic.latest().unwrap();
+        assert_eq!((held.turn, held.first), (2, 0));
+        assert_eq!(held.lines, ["0a", "1b", "2b", "3b"]);
+        // No more than a hundred, the newest.
+        traffic.progress(told(4, 4..104, "c"));
+        let held = traffic.latest().unwrap();
+        assert_eq!((held.first, held.lines.len()), (4, 100));
+        assert_eq!(held.lines[99], "103c");
+        // A gap, and an engine that began anew: only what it says now.
+        traffic.progress(told(200, 200..201, "d"));
+        assert_eq!(traffic.latest().unwrap().lines, ["200d"]);
+        traffic.progress(told(0, 0..1, "e"));
+        assert_eq!(traffic.latest().unwrap().lines, ["0e"]);
+        // More than an engine may say is not taken.
+        traffic.progress(told(1, 1..102, "f"));
+        traffic.progress(v1::GameProgress {
+            lines: vec!["x".repeat(32 * 1024 + 1)],
+            ..Default::default()
+        });
+        assert_eq!(traffic.latest().unwrap().lines, ["0e"]);
+    }
+
     #[test]
     fn an_answer_is_timed_from_the_first_action_it_answers() {
         let act = frame(Msg::PlayerAction(v1::PlayerActionMsg::default()));
@@ -279,6 +373,8 @@ mod tests {
         traffic.seat_told(0, &view);
         let totals = traffic.totals();
         assert_eq!(totals.answers, 1);
+        assert_eq!(traffic.timings()[0], (1, totals.waited));
+        assert_eq!(traffic.timings()[1], (0, 0));
         assert!(totals.waited >= 2_000_000, "{totals:?}");
         assert_eq!(totals.frames, 7);
         assert_eq!(

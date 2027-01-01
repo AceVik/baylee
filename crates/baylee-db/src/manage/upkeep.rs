@@ -102,7 +102,7 @@ pub async fn count_anew(db: &DatabaseConnection) -> Result<Anew, DbErr> {
     // Nobody adds a game to the sums while they are emptied. In the order the
     // reader takes them, so that neither waits for the other.
     work.execute_unprepared(
-        "LOCK TABLE game_record, game_tally, game_tally_seat, game_reported, card_day \
+        "LOCK TABLE game_record, game_tally, deck_day, game_tally_seat, game_reported, card_day \
          IN SHARE ROW EXCLUSIVE MODE",
     )
     .await?;
@@ -112,6 +112,7 @@ pub async fn count_anew(db: &DatabaseConnection) -> Result<Anew, DbErr> {
         return Ok(Anew::Gone(gone));
     }
     work.execute_unprepared("DELETE FROM card_day").await?;
+    work.execute_unprepared("DELETE FROM deck_day").await?;
     work.execute_unprepared("DELETE FROM game_tally").await?;
     work.execute_unprepared("DELETE FROM counted_since WHERE what = 'acts'")
         .await?;

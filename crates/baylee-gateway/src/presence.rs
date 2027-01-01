@@ -65,10 +65,10 @@ struct Open {
 }
 
 /// One account's open sockets.
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 struct Here {
-    /// How many.
-    count: usize,
+    /// Admission times of the sockets still open.
+    connections: Vec<u64>,
     /// When the first of them opened, in Unix seconds. It goes with the last:
     /// how long somebody is here is known while they are, and kept nowhere.
     since: u64,
@@ -96,6 +96,7 @@ pub(crate) struct Presence {
 
 /// One open socket. Dropping the guard marks it closed.
 pub(crate) struct Present {
+    admitted: u64,
     /// The map it counts in.
     open: Arc<Mutex<Open>>,
     /// Whose socket it is.
@@ -244,17 +245,18 @@ impl Presence {
 
     /// Track an open socket until its guard drops.
     pub(crate) fn enter(&self, account_id: &str) -> Present {
+        let admitted = auth::now_secs();
         let first = {
             let mut open = self.open.lock();
             let here = open
                 .sockets
                 .entry(account_id.to_owned())
                 .or_insert_with(|| Here {
-                    count: 0,
-                    since: auth::now_secs(),
+                    connections: Vec::new(),
+                    since: admitted,
                 });
-            here.count += 1;
-            let first = here.count == 1 && counts_as_player(account_id);
+            here.connections.push(admitted);
+            let first = here.connections.len() == 1 && counts_as_player(account_id);
             open.players += usize::from(first);
             first
         };
@@ -264,6 +266,7 @@ impl Presence {
             wake.came_or_went(Instant::now());
         }
         Present {
+            admitted,
             open: Arc::clone(&self.open),
             account_id: account_id.to_owned(),
             wake: self.wake.clone(),
@@ -279,6 +282,17 @@ impl Presence {
                 .iter()
                 .filter(|id| counts_as_player(id) && !open.sockets.contains_key(*id))
                 .count()
+    }
+
+    /// Opening times only, without an address or a session id.
+    pub(crate) fn connections(&self, id: &str) -> Vec<u64> {
+        self.open.lock().sockets.get(id).map_or_default(|here| {
+            here.connections
+                .iter()
+                .take(SOCKETS_PER_HOLDER)
+                .copied()
+                .collect()
+        })
     }
 
     /// Whether `account_id` holds a socket open now.
@@ -318,8 +332,10 @@ impl Drop for Present {
         let last = {
             let mut open = self.open.lock();
             if let Some(here) = open.sockets.get_mut(&self.account_id) {
-                here.count = here.count.saturating_sub(1);
-                if here.count == 0 {
+                if let Some(at) = here.connections.iter().position(|&t| t == self.admitted) {
+                    here.connections.remove(at);
+                }
+                if here.connections.is_empty() {
                     open.sockets.remove(&self.account_id);
                     let last = counts_as_player(&self.account_id);
                     open.players -= usize::from(last);

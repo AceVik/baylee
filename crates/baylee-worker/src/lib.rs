@@ -11,6 +11,7 @@ use std::{fmt, io, io::Write, time::Duration};
 pub mod frame;
 #[cfg(feature = "log")]
 pub mod log;
+pub mod resources;
 #[cfg(feature = "watch")]
 mod watch;
 #[cfg(feature = "watch")]

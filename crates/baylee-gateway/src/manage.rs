@@ -59,13 +59,16 @@
 //! the administrator's account at Central and without the words that were
 //! typed.
 
+mod activity;
 mod ai_results;
 mod audit;
 mod balance;
 mod card_use;
 mod cards;
+mod configuration;
 mod connections;
 mod decks;
+mod detail;
 mod games;
 mod log;
 mod looks;
@@ -79,6 +82,9 @@ mod own;
 mod people;
 mod period;
 mod players;
+mod range;
+mod resources;
+mod search;
 mod settings;
 mod statistics;
 mod tables;
@@ -178,10 +184,18 @@ pub(crate) struct Limits {
     pub(crate) alerts: Alerts,
     /// What the database last told of itself.
     database: machine::database::Held,
+    inspection: minute::Minute<(), machine::database::DatabaseDetail>,
     /// What the store kept of the machine.
     machine: machine::Held,
     /// What the front page tells out of the store.
     today: today::Held,
+    detail: detail::Cache,
+    download: Held<log::LogAsked, Bytes>,
+    hourly: minute::Minute<u16, log::ManageErrors>,
+    daily: minute::Minute<u8, Vec<resources::DailyUse>>,
+    range: minute::Minute<(time::Date, time::Date), range::RangeCounts>,
+    find: Held<String, search::SearchResults>,
+    activity: minute::Minute<uuid::Uuid, Vec<baylee_db::manage::activity::Group>>,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
     metrics: Held<Since, (Arc<MetricsSnapshot>, usize)>,
 }
@@ -213,10 +227,19 @@ impl<K: PartialEq + Send + 'static, T: Clone + Send + 'static> Held<K, T> {
 
     /// The answer to `asked`, from `make` where none is held.
     async fn or<E>(&self, asked: K, make: impl Future<Output = Result<T, E>>) -> Result<T, E> {
+        self.for_time(asked, SHARED_FOR, make).await
+    }
+
+    async fn for_time<E>(
+        &self,
+        asked: K,
+        duration: Duration,
+        make: impl Future<Output = Result<T, E>>,
+    ) -> Result<T, E> {
         let mut held = self.0.lock().await;
         if let Some((at, of, answer)) = held.as_ref()
             && *of == asked
-            && at.elapsed() < SHARED_FOR
+            && at.elapsed() < duration
         {
             return Ok(answer.clone());
         }
@@ -224,12 +247,12 @@ impl<K: PartialEq + Send + 'static, T: Clone + Send + 'static> Held<K, T> {
         *held = Some((tokio::time::Instant::now(), asked, answer.clone()));
         let holder = Arc::downgrade(&self.0);
         tokio::spawn(async move {
-            tokio::time::sleep(SHARED_FOR).await;
+            tokio::time::sleep(duration).await;
             if let Some(holder) = holder.upgrade() {
                 holder
                     .lock()
                     .await
-                    .take_if(|(at, ..)| at.elapsed() >= SHARED_FOR);
+                    .take_if(|(at, ..)| at.elapsed() >= duration);
             }
         });
         Ok(answer)
@@ -286,8 +309,16 @@ impl Limits {
             choosing: tokio::sync::Mutex::default(),
             hands,
             database: machine::database::Held::default(),
+            inspection: minute::Minute::default(),
             machine: machine::Held::default(),
             today: today::Held::default(),
+            detail: detail::Cache::default(),
+            download: Held::new(),
+            hourly: minute::Minute::default(),
+            daily: minute::Minute::default(),
+            range: minute::Minute::default(),
+            find: Held::new(),
+            activity: minute::Minute::default(),
             live: Held::new(),
             metrics: Held::new(),
             alerts: Alerts::default(),
@@ -324,6 +355,7 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .route("/manage/games/{id}/close", post(close))
         .route("/manage/games/{id}/watch", post(watch))
         .merge(statistics::routes())
+        .merge(range::routes())
         .merge(card_use::routes())
         .merge(balance::routes())
         .merge(people::routes())
@@ -332,12 +364,17 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .merge(modes::routes())
         .merge(games::routes())
         .merge(players::routes())
+        .merge(search::routes())
+        .merge(activity::routes())
         .merge(decks::routes())
+        .merge(detail::routes())
         .merge(looks::routes())
         .merge(cards::routes())
+        .merge(configuration::routes())
         .merge(notices::routes())
         .merge(tables::routes())
         .merge(machine::routes())
+        .merge(resources::routes())
         .merge(log::routes())
         .merge(today::routes())
         .merge(settings::routes())
@@ -437,6 +474,9 @@ async fn guard(
     let Some(admin) = admin else {
         return refused();
     };
+    if request.uri().query().is_some_and(|q| q.len() > 2048) {
+        return err(StatusCode::BAD_REQUEST, "query too long").into_response();
+    }
     request.extensions_mut().insert(admin);
     next.run(request).await
 }

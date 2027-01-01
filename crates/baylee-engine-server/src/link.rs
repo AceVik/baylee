@@ -51,5 +51,11 @@ where
     T: recording::Transport,
 {
     send_batch(ws, told).await?;
-    send_batch(ws, &runner.administrators_frames()).await
+    let mut extra = runner.administrators_frames();
+    if let Some(progress) = runner.public_progress() {
+        extra.push(Envelope {
+            msg: Some(baylee_protocol::v1::envelope::Msg::GameProgress(progress)),
+        });
+    }
+    send_batch(ws, &extra).await
 }

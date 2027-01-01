@@ -19,6 +19,10 @@ pub struct Orders {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Ordered {
+    /// Observed state before the change, where recorded.
+    pub was: Option<String>,
+    /// Observed state when the order returned.
+    pub became: Option<String>,
     /// Its id.
     pub id: String,
     /// When it was given.

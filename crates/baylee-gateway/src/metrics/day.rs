@@ -393,6 +393,7 @@ mod tests {
 
     fn sample(at: u64, db_ms: Option<f64>) -> Sample {
         Sample {
+            resources: baylee_worker::resources::Process::default(),
             at,
             cpu: Some(0.5),
             load1: None,

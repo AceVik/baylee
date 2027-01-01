@@ -104,3 +104,37 @@ pub struct KeptDeck {
     #[serde(flatten)]
     pub lines: super::games::DeckLines,
 }
+
+/// One account's play and connections.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Activity {
+    /// The Unix second each open connection began.
+    pub connections: Vec<u64>,
+    /// Finished play.
+    pub groups: Vec<PlayGroup>,
+    /// Bans, newest first.
+    pub bans: Vec<Ban>,
+    /// Before this ban for the next page.
+    pub next: Option<String>,
+}
+
+/// One row of the player's figures.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PlayGroup {
+    /// All, format, commander, colours or UTC hour.
+    pub by: String,
+    /// Where known.
+    pub label: Option<String>,
+    /// Games played.
+    pub games: u64,
+    /// Games won.
+    pub wins: u64,
+    /// Connections lost where counted.
+    pub lost: Option<u64>,
+    /// Answers timed.
+    pub timed: Option<u64>,
+    /// Nanoseconds waited in total.
+    pub answer_ns: Option<u64>,
+}

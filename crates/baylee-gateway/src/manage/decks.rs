@@ -114,7 +114,7 @@ fn lines(cards: &[DeckEntry]) -> Vec<String> {
 ///
 /// A ranked chair is a pseudonym here and no account: Central gives nobody the
 /// administration who plays a ranked match.
-fn meets(state: &Shared, account: &str, others: &[String]) -> bool {
+pub(super) fn meets(state: &Shared, account: &str, others: &[String]) -> bool {
     let mut others = others.iter().filter(|other| *other != account).peekable();
     if others.peek().is_none() {
         return false;

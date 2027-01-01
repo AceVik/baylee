@@ -461,7 +461,7 @@
   "errors": {"last_5m": 0, "last_hour": 2, "last_24h": 117},
   "backup": {
     "at": "2026-12-24T03:15:20Z", "ok": true, "good_at": "2026-12-24T03:15:20Z", "bytes": 734003200,
-    "secs": 96, "tested_at": "2026-12-20T04:10:00Z"
+    "secs": 96, "tested_at": "2026-12-20T04:10:00Z", "drill_ok": true
   },
   "card_table": {"cards": 31204, "age_secs": 25200, "kept": true, "trouble": null, "retry_secs": null},
   "parts": [

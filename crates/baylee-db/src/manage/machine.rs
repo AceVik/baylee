@@ -257,6 +257,12 @@ pub struct Table {
     pub rows: i64,
     /// Rows that were deleted or changed and still take room.
     pub dead: i64,
+    /// Scans using an index since the statistics reset.
+    pub indexed: i64,
+    /// Sequential scans.
+    pub sequential: i64,
+    /// Space taken by indexes.
+    pub index_bytes: i64,
     /// When it was last cleared of them, RFC 3339.
     pub cleared_at: Option<String>,
     /// When its rows were last looked at for the planner, RFC 3339.
@@ -271,7 +277,8 @@ pub struct Table {
 pub async fn tables(db: &impl ConnectionTrait, most: u32) -> Result<Vec<Table>, DbErr> {
     let sql = concat!(
         "SELECT s.relname AS name, pg_total_relation_size(s.relid) AS size, \
-                s.n_live_tup AS rows, s.n_dead_tup AS dead, ",
+                s.n_live_tup AS rows, s.n_dead_tup AS dead, coalesce(s.idx_scan,0) AS indexed, \
+                s.seq_scan AS sequential,pg_indexes_size(s.relid) AS index_bytes, ",
         iso!("greatest(s.last_vacuum, s.last_autovacuum)"),
         " AS cleared_at, ",
         iso!("greatest(s.last_analyze, s.last_autoanalyze)"),
@@ -322,4 +329,50 @@ pub async fn table_names(db: &impl ConnectionTrait) -> Result<Vec<String>, DbErr
     .iter()
     .map(|row| row.try_get("", "name"))
     .collect()
+}
+
+/// Migrations, database size by UTC day, connection states, active statement
+/// kinds and lock modes. No statement text leaves the database.
+#[derive(FromQueryResult)]
+pub struct Reading {
+    /// Which of the five series.
+    pub series: String,
+    /// Its label.
+    pub label: String,
+    /// Bytes, seconds since the epoch or count according to series.
+    pub amount: i64,
+    /// Oldest active statement or lock wait in seconds, where known.
+    pub oldest: Option<i64>,
+}
+
+/// Inspect the current database in one read-only transaction.
+///
+/// # Errors
+/// If the read fails or a lock takes too long.
+pub async fn inspect(db: &DatabaseConnection) -> Result<(i64, Vec<Table>, Vec<Reading>), DbErr> {
+    let read = super::players::searching(db).await?;
+    read.execute_unprepared("SET LOCAL lock_timeout='1s'")
+        .await?;
+    let size = figures(&read).await?.size;
+    let tables = tables(&read, 512).await?;
+    let rows=Reading::find_by_statement(Statement::from_string(read.get_database_backend(),
+        "WITH activity AS (
+          SELECT state,query_start,CASE upper(substring(ltrim(query) FROM '^[a-zA-Z]+'))
+            WHEN 'SELECT' THEN 'select' WHEN 'UPDATE' THEN 'update' WHEN 'DELETE' THEN 'delete'
+            WHEN 'INSERT' THEN 'insert' WHEN 'WITH' THEN 'with' WHEN 'COPY' THEN 'copy'
+            WHEN 'ALTER' THEN 'alter' WHEN 'VACUUM' THEN 'vacuum' ELSE 'other' END AS kind
+          FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid())
+        (SELECT 'migration' AS series,version AS label,applied_at AS amount,NULL::bigint AS oldest
+         FROM seaql_migrations ORDER BY applied_at DESC,version DESC LIMIT 512)
+        UNION ALL (SELECT 'growth',to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD'),avg(value)::bigint,NULL::bigint
+         FROM machine_quarter WHERE what='db_size' GROUP BY 2 ORDER BY 2 DESC LIMIT 90)
+        UNION ALL (SELECT 'connection',coalesce(state,'unknown'),count(*),NULL::bigint FROM activity GROUP BY 2)
+        UNION ALL (SELECT 'statement',kind,count(*),greatest(0,extract(epoch FROM now()-min(query_start)))::bigint
+         FROM activity WHERE state='active' GROUP BY kind)
+        UNION ALL (SELECT 'lock',concat(locktype,' ',mode,CASE WHEN granted THEN ' held' ELSE ' waiting' END),count(*),
+           extract(epoch FROM now()-min(waitstart))::bigint FROM pg_locks
+           WHERE pid IN (SELECT pid FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid())
+           GROUP BY 2 ORDER BY 2 LIMIT 256)")).all(&read).await?;
+    read.commit().await?;
+    Ok((size, tables, rows))
 }

@@ -60,6 +60,9 @@ mod m20261227_000046_ranked_opening;
 mod m20261229_000047_central_unlinked;
 mod m20261229_000048_administration_desk;
 mod m20261230_000049_player_replays;
+mod m20270101_000050_answers;
+mod m20270101_000051_play;
+mod m20270101_000052_audit_states;
 
 /// The migrator the gateway runs on connect.
 pub struct Migrator;
@@ -155,6 +158,9 @@ impl MigratorTrait for Migrator {
             Box::new(m20261229_000047_central_unlinked::Migration),
             Box::new(m20261229_000048_administration_desk::Migration),
             Box::new(m20261230_000049_player_replays::Migration),
+            Box::new(m20270101_000050_answers::Migration),
+            Box::new(m20270101_000051_play::Migration),
+            Box::new(m20270101_000052_audit_states::Migration),
         ]
     }
 }

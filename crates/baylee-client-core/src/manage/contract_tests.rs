@@ -1001,3 +1001,36 @@ fn a_running_table_has_the_words_of_a_finished_game() {
         assert!(same, "{kind:?}");
     }
 }
+
+#[test]
+fn inspection_reads_answers_of_another_age() {
+    use super::{configuration, database, detail, machine, ordered, players, range, search};
+    lenient::<configuration::Configuration>(
+        r#"{"rows":[{"name":"DATABASE_URL","value":"set","masked":true}],"toml":"..."}"#,
+    );
+    lenient::<detail::RunningGame>(
+        r#"{"id":"g","waiting":[{"seat":0,"waited_ms":123}],"samples":{"rss":[42,null]}}"#,
+    );
+    lenient::<detail::GameTimeline>(
+        r#"{"turns":[{"turn":1,"seats":[{"life":20,"cards":7,"used_ms":200}]}],"tape":"/manage/games/g/tape"}"#,
+    );
+    lenient::<detail::RecordPage>(r#"{"lines":[{"kind":"end"}],"total":1}"#);
+    lenient::<players::Activity>(
+        r#"{"connections":[3],"groups":[{"by":"hour","label":"18","games":2}],"bans":[]}"#,
+    );
+    lenient::<database::Detail>(
+        r#"{"tables":[{"table":"audit","indexed":3}],"backup":{"bytes":800,"drill_ok":false},"readings":[{"series":"growth","amount":42}]}"#,
+    );
+    lenient::<range::Counts>(
+        r#"{"rows":[{"series":"return_1","n":9,"eligible":11}],"conversions":null}"#,
+    );
+    lenient::<machine::Resources>(
+        r#"{"current":[{"anonymous":80,"files":42}],"daily":[{"mean":5.5}],"disk":[{"kind":"state","bytes":42}]}"#,
+    );
+    lenient::<ordered::Orders>(r#"{"orders":[{"action":"limit.set","was":"10","became":"40"}]}"#);
+    let hits = r#"{"hits":[{"kind":"tomorrow","label":"new"},{"kind":"log","id":"engine"}]}"#;
+    lenient::<search::Results>(hits);
+    let found: search::Results = read(hits);
+    assert_eq!(found.hits[0].kind, search::Kind::Other);
+    assert_eq!(found.hits[1].kind, search::Kind::Log);
+}

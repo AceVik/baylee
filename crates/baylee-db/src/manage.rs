@@ -15,6 +15,7 @@
 //! [`tallies`] keeps. The answers are rows of this crate's own; the gateway
 //! writes them out field by field.
 
+pub mod activity;
 pub mod ai_results;
 pub mod audit;
 pub mod balance;
@@ -31,6 +32,8 @@ pub mod notices;
 pub mod people;
 mod period;
 pub mod players;
+pub mod range;
+pub mod search;
 pub mod settings;
 pub mod statistics;
 pub mod tallies;

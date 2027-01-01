@@ -23,7 +23,9 @@ const TABLES: u32 = 10;
 const STATEMENTS: usize = 40;
 
 pub(super) fn routes() -> Router<Shared> {
-    Router::new().route("/manage/database", get(database))
+    Router::new()
+        .route("/manage/database", get(database))
+        .route("/manage/database/detail", get(detail))
 }
 
 /// `GET /manage/database`.
@@ -163,4 +165,93 @@ async fn database(State(state): State<Shared>) -> Result<Json<ManageDatabase>, R
         statements_since: iso(since),
         backup: backup::last().await,
     }))
+}
+
+/// @openapi
+#[derive(Serialize, Clone)]
+pub(crate) struct DatabaseDetail {
+    at: String,
+    bytes: i64,
+    tables: Vec<TableUse>,
+    readings: Vec<DatabaseReading>,
+    backup: Option<BackupNow>,
+    backup_age_secs: Option<i64>,
+}
+
+/// @openapi
+#[derive(Serialize, Clone)]
+struct TableUse {
+    table: String,
+    bytes: i64,
+    rows: i64,
+    dead: i64,
+    index_bytes: i64,
+    indexed: i64,
+    sequential: i64,
+}
+
+/// @openapi
+#[derive(Serialize, Clone)]
+struct DatabaseReading {
+    /// @openapi enum: [migration, growth, connection, statement, lock]
+    series: String,
+    label: String,
+    /// @description Unix seconds for migrations, bytes for growth, otherwise a count.
+    amount: i64,
+    oldest_secs: Option<i64>,
+}
+
+/// @route GET /manage/database/detail
+/// @scope public
+/// @operation-id `manage_database_detail`
+/// @summary Table and index use, size history, migrations, activity, locks and backup
+/// @tag Administration
+/// @security bearer
+/// @insert `ManageRefusals`
+async fn detail(State(state): State<Shared>) -> Result<Json<DatabaseDetail>, Refusal> {
+    let answer = state
+        .manage
+        .inspection
+        .or((), async {
+            let (bytes, tables, readings) =
+                store::inspect(&state.db).await.map_err(|e| db_failed(&e))?;
+            let backup = backup::last().await;
+            let now = OffsetDateTime::now_utc();
+            let backup_age_secs = backup
+                .as_ref()
+                .and_then(|b| {
+                    OffsetDateTime::parse(&b.at, &time::format_description::well_known::Rfc3339)
+                        .ok()
+                })
+                .map(|then| (now - then).whole_seconds().max(0));
+            Ok(DatabaseDetail {
+                at: iso(now),
+                bytes,
+                backup,
+                backup_age_secs,
+                tables: tables
+                    .into_iter()
+                    .map(|t| TableUse {
+                        table: t.name,
+                        bytes: t.size,
+                        rows: t.rows,
+                        dead: t.dead,
+                        index_bytes: t.index_bytes,
+                        indexed: t.indexed,
+                        sequential: t.sequential,
+                    })
+                    .collect(),
+                readings: readings
+                    .into_iter()
+                    .map(|r| DatabaseReading {
+                        series: r.series,
+                        label: r.label,
+                        amount: r.amount,
+                        oldest_secs: r.oldest,
+                    })
+                    .collect(),
+            })
+        })
+        .await?;
+    Ok(Json((*answer).clone()))
 }

@@ -43,6 +43,15 @@ pub(super) fn heard(said: v1::EngineUsage, games: &[String], at: Instant) -> Usa
             pid: engine.pid,
             cpu: engine.cpu_millicores.map(|n| n as f32 / 1000.0),
             rss: engine.rss,
+            resources: baylee_worker::resources::Process {
+                anonymous_kib: engine.anonymous_kib,
+                file_kib: engine.file_kib,
+                shared_kib: engine.shared_kib,
+                open_files: engine.open_files,
+                read_bytes: engine.read_bytes,
+                written_bytes: engine.written_bytes,
+            },
+            relay: None,
         });
     }
     Usage {
@@ -65,6 +74,7 @@ mod tests {
             pid: 7,
             cpu_millicores: cpu,
             rss: 100,
+            ..Default::default()
         }
     }
 

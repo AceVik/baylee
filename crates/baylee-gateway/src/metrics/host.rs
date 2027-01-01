@@ -7,6 +7,7 @@ pub const DISK_PATH: &str = "/";
 /// One engine process as read at one instant.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProcReading {
+    pub resources: baylee_worker::resources::Process,
     /// The game the process runs.
     pub game_id: String,
     pub pid: u32,
@@ -19,6 +20,7 @@ pub struct ProcReading {
 /// Raw values at one instant, from which a sample is derived.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reading {
+    pub resources: baylee_worker::resources::Process,
     /// CPU jiffies: `(busy, total)` over every core.
     pub cpu: Option<(u64, u64)>,
     /// Each core's, `(busy, total)`.
@@ -143,6 +145,7 @@ pub fn read(games: &[(String, u32)]) -> Reading {
         disk: disk(),
         net: text("/proc/net/dev").as_deref().and_then(net_of),
         sockets: sockets_of_self(),
+        resources: baylee_worker::resources::process(std::process::id()),
         host_uptime: text("/proc/uptime").as_deref().and_then(uptime_of),
         own: text("/proc/self/stat")
             .as_deref()
@@ -155,6 +158,7 @@ pub fn read(games: &[(String, u32)]) -> Reading {
                     .as_deref()
                     .and_then(proc_of)?;
                 Some(ProcReading {
+                    resources: baylee_worker::resources::process(*pid),
                     game_id: game_id.clone(),
                     pid: *pid,
                     ticks,

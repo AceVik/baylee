@@ -54,7 +54,10 @@ pub(super) fn of_name(name: &str, tag: &str) -> String {
 
 /// What a search is read in: no part of it takes longer than three seconds, for one
 /// by a part of a name reads every name there is.
-pub(super) async fn searching(db: &DatabaseConnection) -> Result<DatabaseTransaction, DbErr> {
+///
+/// # Errors
+/// When the store cannot start a bounded read.
+pub async fn searching(db: &DatabaseConnection) -> Result<DatabaseTransaction, DbErr> {
     let read = db
         .begin_with_config(None, Some(AccessMode::ReadOnly))
         .await?;
@@ -210,33 +213,50 @@ pub async fn one(
     else {
         return Ok(None);
     };
-    let bans = db
+    let bans = bans(db, id, None)
+        .await?
+        .into_iter()
+        .map(|(_, b)| b)
+        .collect();
+    Ok(Some((player(&row)?, bans)))
+}
+
+/// One page of bans, including those lifted or expired.
+///
+/// # Errors
+/// When the query fails.
+pub async fn bans(
+    db: &impl ConnectionTrait,
+    id: Uuid,
+    before: Option<Uuid>,
+) -> Result<Vec<(Uuid, Ban)>, DbErr> {
+    db
         .query_all_raw(Statement::from_sql_and_values(
-            backend,
+            db.get_database_backend(),
             format!(
-                "SELECT reason, {} AS at, {} AS until, banned_by, {} AS lifted_at, lifted_by \
+                "SELECT id, reason, {} AS at, {} AS until, banned_by, {} AS lifted_at, lifted_by \
                  FROM account_ban WHERE account_id = $1 \
+                 AND ($2::uuid IS NULL OR (banned_at,id) < (SELECT banned_at,id FROM account_ban WHERE id=$2 AND account_id=$1)) \
                  ORDER BY banned_at DESC, id DESC LIMIT {BANS}",
                 iso!("banned_at"),
                 iso!("until"),
                 iso!("lifted_at"),
             ),
-            [id.into()],
+            [id.into(),before.into()],
         ))
         .await?
         .iter()
         .map(|row| {
-            Ok(Ban {
+            Ok((row.try_get("", "id")?, Ban {
                 reason: row.try_get("", "reason")?,
                 at: row.try_get("", "at")?,
                 until: row.try_get("", "until")?,
                 by: row.try_get("", "banned_by")?,
                 lifted_at: row.try_get("", "lifted_at")?,
                 lifted_by: row.try_get("", "lifted_by")?,
-            })
+            }))
         })
-        .collect::<Result<_, DbErr>>()?;
-    Ok(Some((player(&row)?, bans)))
+        .collect()
 }
 
 /// Those of `hands`, account ids at Baylee Central, that have an account here,

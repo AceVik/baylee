@@ -50,6 +50,6 @@
   "statements_since": "2026-12-24T05:10:00Z",
   "backup": {
     "at": "2026-12-24T03:15:20Z", "ok": true, "good_at": "2026-12-24T03:15:20Z", "bytes": 734003200,
-    "secs": 96, "tested_at": "2026-12-20T04:10:00Z"
+    "secs": 96, "tested_at": "2026-12-20T04:10:00Z", "drill_ok": true
   }
 }

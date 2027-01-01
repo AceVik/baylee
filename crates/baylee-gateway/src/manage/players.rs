@@ -49,9 +49,11 @@ impl Hands {
         hands.retain(|hand| uuid::Uuid::parse_str(hand).is_ok());
         hands.sort_unstable();
         hands.dedup();
-        let known = store::known(&state.db, hands)
+        let db = store::searching(&state.db)
             .await
             .map_err(|e| db_failed(&e))?;
+        let known = store::known(&db, hands).await.map_err(|e| db_failed(&e))?;
+        db.commit().await.map_err(|e| db_failed(&e))?;
         Ok(Self(
             known
                 .into_iter()
@@ -143,7 +145,7 @@ pub(crate) struct BanShown {
     lifted_by: Option<String>,
 }
 
-fn ban_shown(ban: &store::Ban, hands: &Hands) -> BanShown {
+pub(super) fn ban_shown(ban: &store::Ban, hands: &Hands) -> BanShown {
     BanShown {
         reason: ban.reason.clone(),
         at: ban.at.clone(),
@@ -174,7 +176,7 @@ fn player_shown(state: &Shared, row: &store::Player, hands: &Hands) -> PlayerSho
 }
 
 /// Everybody who banned one of `bans` or lifted it.
-fn ordering<'a>(bans: impl Iterator<Item = &'a store::Ban>) -> Vec<String> {
+pub(super) fn ordering<'a>(bans: impl Iterator<Item = &'a store::Ban>) -> Vec<String> {
     let mut hands = Vec::new();
     for ban in bans {
         hands.push(ban.by.clone());

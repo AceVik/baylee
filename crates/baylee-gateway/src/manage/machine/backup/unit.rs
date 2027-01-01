@@ -115,6 +115,7 @@ fn joined(unit: Option<Unit>, stamp: Option<BackupNow>, named: bool, now: i64) -
             bytes: same.and_then(|stamp| stamp.bytes),
             secs: Some(secs),
             tested_at: same.and_then(|stamp| stamp.tested_at.clone()),
+            drill_ok: same.and_then(|stamp| stamp.drill_ok),
         })
     });
     let looked_now = now.saturating_sub(unit.at) < NOW;
@@ -148,6 +149,7 @@ mod tests {
             bytes: Some(7),
             secs: Some(50),
             tested_at: Some("2026-12-27T03:00:00Z".into()),
+            drill_ok: Some(true),
         }
     }
 

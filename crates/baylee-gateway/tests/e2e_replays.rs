@@ -221,7 +221,7 @@ fn start_ai_game(port: u16, token: &str, extra: &str) -> (String, String) {
 
 /// Sits at an open game's table, waits for the curtain and concedes, and
 /// returns once the record is whole.
-async fn concede_and_wait(gw: &Gateway, game: &str, seat_token: &str) {
+pub(crate) async fn concede_and_wait(gw: &Gateway, game: &str, seat_token: &str) {
     let mut ws = common::dial_seat(gw.port, game, seat_token).await;
     read_until(&mut ws, "the curtain", |msg| match msg {
         v1::envelope::Msg::Curtain(_) => Some(()),

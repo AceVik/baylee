@@ -6,6 +6,8 @@
       "by": "Edda#1040",
       "door": "client",
       "action": "maintenance.begin",
+      "was": "off",
+      "became": "1798138800 to 1798142400 end_games=false",
       "object": null,
       "value": "starts_in=50 minutes=60 end_games=false",
       "player": null,

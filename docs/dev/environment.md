@@ -23,6 +23,14 @@ has `admin` and `export-reports`. Tower reads a separate configuration.
 
 ## Gateway (`baylee-gateway`)
 
+[Configuration in the client](../protocol/inspection.md#configuration)
+shows the effective settings and their sources. Add each new variable
+to the public list or the presence-only list in
+`crates/baylee-gateway/src/manage/configuration.rs`.
+
+- `BAYLEE_CENTRAL_PULSE` controls activity counts on the directory
+  heartbeat. Use `0` to leave them out.
+
 - `BAYLEE_TOWER_ORIGIN`: canonical HTTPS origin of the separate Baylee Tower
   authority. Required together with `BAYLEE_TOWER_HOST_TOKEN`; leaving both unset
   disables Tower v2 hosting. No alternate origin or engine fallback is selected.
@@ -96,6 +104,7 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_BACKUP_STAMP` (a file; unset = the page says nothing of backups): whoever makes the backups writes it when one is finished, and the gateway shows administrators in the client when it was last written (`GET /manage/server`, `GET /manage/database`). An empty file, or any text that is not the following, is a good backup of the moment the file was written. As a JSON object of at most 64 KiB it may also say, each field optional: `ok` (`true`, or anything else for one that failed), `bytes`, `secs` (how long it took), `good_at` (when the last good one was finished, for a failed one) and `tested_at` (when one was last restored and found whole), both RFC 3339. An object that breaks off is never a good backup; within ten seconds of the file's last change it, or an empty file, is one that is being written, and what was said before still holds. The gateway makes no backup. Where the helper of `BAYLEE_HOST_ORDERS` knows how the service that makes them last ended, that is shown, and the stamp adds the size and the last restore of the same run.
 - `RUST_LOG` (what the process writes to its output; unset = errors only, and for an agent and its engines `warn,baylee_agent::life=info`: every warning and error, and when the agent and each engine began and ended): in the gateway it does not touch what administrators read in the client, which is always from `info` on and only of this repository's own programs (`docs/protocol/orders.md` §"More of the administration from the client").
 - `BAYLEE_MCP_OPERATOR_SHA256` enables `/mcp/operator` on the existing loopback admin listener. Supply the lowercase SHA-256 digest of a separately generated 256-bit bearer written as lowercase hexadecimal. Provision the bearer to its MCP client through a secret store. The digest must differ from the digests of the console, agent, hosted-agent and feedback credentials. See [Gateway operator MCP](../protocol/administration.md#gateway-operator-mcp).
+- The backup stamp may include `drill_ok`, a boolean giving the result of the last restore drill, including a failed one. Leave it out if unknown.
 - `BAYLEE_MCP_OPERATOR_EXPIRES_UNIX` optionally sets the positive Unix timestamp at which the operator bearer stops authorizing requests. Update or remove the configured digest and restart the Gateway to rotate or disable it.
 - `BAYLEE_MCP_SEAT_HOST` enables Gateway-managed hosted seats. Give the absolute path to the installed `baylee-mcp-seat-host` build. Set `BAYLEE_PUBLIC_URL` to the canonical HTTPS origin routed by a same-host proxy over loopback. A numeric loopback HTTP origin is accepted for development. The optional report permission uses the existing Gateway feedback configuration. See [hosted seats](../history/2026-12-30-proposals/hosted-mcp.md#route-hosted-seats-through-gateway).
 - `BAYLEE_CENTRAL_CONFIG_FILE` (the operator's file linking the gateway to Baylee Central: the official gateway's `bridge`, or a registered gateway's `origin`, `credential`, `heartbeat` and `metadata`; read once at start, never logged; it takes precedence over a pasted token; `docs/central-login.md`).

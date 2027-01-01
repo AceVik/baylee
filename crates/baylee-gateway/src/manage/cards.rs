@@ -144,7 +144,7 @@ fn ordering(rows: &[CardBlock]) -> Vec<String> {
 
 /// The cards whose name has `text` in it, those that begin with it first, and
 /// how many there are.
-fn found(text: &str) -> (Vec<&'static Row>, usize) {
+pub(super) fn found(text: &str) -> (Vec<&'static Row>, usize) {
     let text = text.to_lowercase();
     let mut begin = Vec::new();
     let mut hold = Vec::new();

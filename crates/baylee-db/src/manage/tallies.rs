@@ -135,6 +135,10 @@ pub async fn record(db: &impl ConnectionTrait, game: &str) -> Result<Vec<Vec<u8>
 /// What a game adds up to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
+    /// The table rules resolved from the preset.
+    pub game_type: Option<String>,
+    /// Decks to count for the day, without the seat that played them.
+    pub decks: Vec<String>,
     /// The seat whose turn was the first, where its record says it.
     pub began: Option<i16>,
     /// Whether its record says what its cards did.
@@ -208,10 +212,22 @@ pub async fn keep(db: &DatabaseConnection, game: &str, tally: Option<&Tally>) ->
     };
     read.execute_raw(Statement::from_sql_and_values(
         backend,
-        "INSERT INTO game_tally (game_id, began) VALUES ($1, $2)",
-        [game.into(), tally.began.into()],
+        "INSERT INTO game_tally (game_id, began,game_type) VALUES ($1, $2,$3)",
+        [
+            game.into(),
+            tally.began.into(),
+            tally.game_type.clone().into(),
+        ],
     ))
     .await?;
+    if !tally.decks.is_empty() {
+        read.execute_raw(Statement::from_sql_and_values(backend,
+            "INSERT INTO deck_day(day,signature,plays)
+             SELECT (started_at AT TIME ZONE 'UTC')::date, d, count(*) FROM game_record CROSS JOIN unnest($2::text[]) d
+             WHERE game_id=$1 GROUP BY 1,2 ORDER BY 1,2
+             ON CONFLICT(day,signature) DO UPDATE SET plays=deck_day.plays+excluded.plays",
+             [game.into(),tally.decks.clone().into()])).await?;
+    }
     for (seat, of) in (0_i16..).zip(&tally.seats) {
         read.execute_raw(Statement::from_sql_and_values(
             backend,

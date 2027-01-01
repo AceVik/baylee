@@ -36,6 +36,8 @@ impl Level {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Log {
+    /// Ask for lines after this cursor to follow without gaps.
+    pub cursor: Option<i64>,
     /// A page of it, the newest first.
     pub lines: Vec<LogLine>,
     /// What to ask for to go on; none at the end.
@@ -48,6 +50,12 @@ pub struct Log {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct LogLine {
+    /// Exclusive cursor in Unix microseconds.
+    pub cursor: i64,
+    /// The blotted words before the fields.
+    pub message: String,
+    /// Blotted fields.
+    pub values: std::collections::BTreeMap<String, String>,
     /// When it was written.
     pub at: String,
     /// How grave it is.

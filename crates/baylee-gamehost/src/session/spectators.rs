@@ -101,6 +101,18 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         self.unseen.count = count;
     }
 
+    /// Recent public lines for the engine link. Reading these must never
+    /// advance a spectator's cursor or seal a repeat in the record.
+    #[must_use]
+    pub fn public_lines(&self, from: usize) -> LogTail {
+        let end = self.log.len();
+        let start = from.min(end).max(end.saturating_sub(100));
+        LogTail {
+            from: u32::try_from(start).unwrap_or(u32::MAX),
+            entries: self.log.told(SPECTATOR, start, end),
+        }
+    }
+
     /// The public view as it stands, built for no seat.
     #[must_use]
     pub fn spectator_view(&self) -> SpectatorView {

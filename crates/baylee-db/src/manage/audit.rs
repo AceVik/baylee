@@ -50,6 +50,10 @@ pub struct Line {
     pub value: Option<String>,
     /// Whether it was carried out; `None` where nobody wrote how it ended.
     pub done: Option<bool>,
+    /// State observed before the order.
+    pub was: Option<String>,
+    /// State observed when it returned.
+    pub became: Option<String>,
 }
 
 /// Writes the line of an order and answers its id. Those older than
@@ -60,17 +64,29 @@ pub struct Line {
 ///
 /// When the insert fails: the order is not to be carried out then.
 pub async fn begin(db: &impl ConnectionTrait, order: &Begun<'_>) -> Result<Uuid, DbErr> {
+    begin_seen(db, order, None).await
+}
+
+/// Start a line with a non-identifying state, where available.
+///
+/// # Errors
+/// When the line cannot be inserted.
+pub async fn begin_seen(
+    db: &impl ConnectionTrait,
+    order: &Begun<'_>,
+    was: Option<String>,
+) -> Result<Uuid, DbErr> {
     db.query_one_raw(Statement::from_sql_and_values(
         db.get_database_backend(),
         "WITH old AS (DELETE FROM audit WHERE at < now() - make_interval(days => $6)) \
-         INSERT INTO audit (admin, door, action, object, value) \
+         INSERT INTO audit (admin, door, action, object, value, was) \
          VALUES ($1, $2, $3::text, \
              CASE WHEN $3::text LIKE 'account.%' THEN \
                  (SELECT a.id::text FROM account a WHERE a.id = $4::text::uuid) \
                  ELSE $4::text END, \
              CASE WHEN $3::text = 'table.remove' THEN \
                  (SELECT a.id::text FROM account a WHERE a.id = $5::text::uuid) \
-                 ELSE $5::text END) \
+                 ELSE $5::text END,$7) \
          RETURNING id",
         [
             order.admin.into(),
@@ -79,6 +95,7 @@ pub async fn begin(db: &impl ConnectionTrait, order: &Begun<'_>) -> Result<Uuid,
             order.object.into(),
             order.value.into(),
             i32::try_from(KEPT_DAYS).unwrap_or(i32::MAX).into(),
+            was.into(),
         ],
     ))
     .await?
@@ -94,9 +111,22 @@ pub async fn begin(db: &impl ConnectionTrait, order: &Begun<'_>) -> Result<Uuid,
 ///
 /// When the update fails.
 pub async fn end(db: &impl ConnectionTrait, line: Uuid, done: Option<bool>) -> Result<(), DbErr> {
+    end_seen(db, line, done, None).await
+}
+
+/// Finish a line with the resulting state.
+///
+/// # Errors
+/// When the update fails.
+pub async fn end_seen(
+    db: &impl ConnectionTrait,
+    line: Uuid,
+    done: Option<bool>,
+    became: Option<String>,
+) -> Result<(), DbErr> {
     db.execute_raw(Statement::from_sql_and_values(
         db.get_database_backend(),
-        "UPDATE audit SET done = $2, \
+        "UPDATE audit SET done = $2, became=$3, \
              object = CASE WHEN action LIKE 'account.%' THEN \
                  (SELECT a.id::text FROM account a WHERE a.id = audit.object::uuid) \
                  ELSE object END, \
@@ -104,7 +134,7 @@ pub async fn end(db: &impl ConnectionTrait, line: Uuid, done: Option<bool>) -> R
                  (SELECT a.id::text FROM account a WHERE a.id = audit.value::uuid) \
                  ELSE value END \
          WHERE id = $1",
-        [line.into(), done.into()],
+        [line.into(), done.into(), became.into()],
     ))
     .await
     .map(drop)
@@ -142,11 +172,49 @@ pub async fn page(
     db: &impl ConnectionTrait,
     before: Option<Uuid>,
 ) -> Result<(Vec<Line>, bool), DbErr> {
+    filtered(db, before, &Filter::default()).await
+}
+
+/// Bounded filters on the displayed fields.
+#[derive(Default)]
+pub struct Filter {
+    /// Subject.
+    pub player: Option<Uuid>,
+    /// Exact entry.
+    pub id: Option<Uuid>,
+    /// Display name, tag or console name.
+    pub who: Option<String>,
+    /// Action.
+    pub what: Option<String>,
+    /// Inclusive start in Unix seconds.
+    pub from: Option<i64>,
+    /// Exclusive end in Unix seconds.
+    pub until: Option<i64>,
+}
+
+/// Orders about one player, or all players.
+///
+/// # Errors
+/// When the query fails.
+pub async fn filtered(
+    db: &impl ConnectionTrait,
+    before: Option<Uuid>,
+    filter: &Filter,
+) -> Result<(Vec<Line>, bool), DbErr> {
+    let name = filter.who.as_deref().map(super::players::Sought::parse);
     let mut lines = Line::find_by_statement(Statement::from_sql_and_values(
         db.get_database_backend(),
-        "SELECT id, at, admin, door, action, object, value, done FROM audit \
-         WHERE $1::uuid IS NULL OR id < $1 ORDER BY id DESC LIMIT $2",
-        [before.into(), i64::from(A_PAGE + 1).into()],
+        format!("SELECT id, at, admin, door, action, object, value, done, was, became FROM audit \
+         WHERE ($1::uuid IS NULL OR id < $1) AND ($3::text IS NULL OR \
+         action LIKE 'account.%' AND object=$3 OR action='table.remove' AND value=$3)
+         AND ($4::text IS NULL OR action=$4) AND ($5::bigint IS NULL OR at>=to_timestamp($5))
+         AND ($6::bigint IS NULL OR at<to_timestamp($6)) AND ($7::uuid IS NULL OR id=$7)
+         AND ($8::text IS NULL OR (door='console' AND admin !~* '^[a-f0-9-]{{32,36}}$' AND strpos(lower(admin),lower($8))>0)
+         OR admin IN (SELECT l.central_id::text FROM central_account_link l JOIN account a ON a.id=l.account_id WHERE {}))
+         ORDER BY id DESC LIMIT $2",super::players::of_name("$9","$10")),
+        [before.into(), i64::from(A_PAGE + 1).into(),filter.player.map(|p|p.to_string()).into(),
+        filter.what.clone().into(),filter.from.into(),filter.until.into(),filter.id.into(),filter.who.clone().into(),
+        name.as_ref().map(|n|n.name.clone()).into(),name.and_then(|n|n.tag).into()],
     ))
     .all(db)
     .await?;
@@ -192,4 +260,49 @@ pub async fn named(db: &impl ConnectionTrait, ids: Vec<Uuid>) -> Result<Named, D
         }
     }
     Ok(named)
+}
+
+/// Read only a count, policy word or state of an order's object.
+///
+/// # Errors
+/// If the bounded read fails.
+pub async fn observed(
+    db: &sea_orm::DatabaseConnection,
+    action: &str,
+    object: &str,
+) -> Result<Option<String>, DbErr> {
+    let sql = match action {
+        "account.ban" | "account.unban" | "account.delete" => {
+            "SELECT CASE WHEN banned_at IS NOT NULL AND (banned_until IS NULL OR banned_until>now()) THEN 'banned' ELSE 'active' END AS state FROM account WHERE id=$1::text::uuid"
+        }
+        "card.block" => {
+            "SELECT count(*)::text AS state FROM card_block WHERE card_index=$1::text::integer AND lifted_at IS NULL AND (until IS NULL OR until>now())"
+        }
+        "card.unblock" => {
+            "SELECT count(*)::text AS state FROM card_block WHERE id=$1::text::uuid AND lifted_at IS NULL AND (until IS NULL OR until>now())"
+        }
+        "announcement.make" | "announcement.end" => {
+            "SELECT count(*)::text AS state FROM announcement WHERE ended_at IS NULL AND until>now() AND ($1::text='' OR id::text=$1)"
+        }
+        "llm.access.policy" => {
+            "SELECT concat(policy,' default=',default_for_registered) AS state FROM llm_profile_access WHERE profile_id=$1"
+        }
+        "llm.access.allow" | "llm.access.disallow" => {
+            "SELECT count(*)::text AS state FROM llm_profile_allow WHERE profile_id=$1"
+        }
+        _ => return Ok(None),
+    };
+    let read = super::players::searching(db).await?;
+    let row = read
+        .query_one_raw(Statement::from_sql_and_values(
+            read.get_database_backend(),
+            sql,
+            [object.into()],
+        ))
+        .await?;
+    read.commit().await?;
+    Ok(Some(match row {
+        Some(row) => row.try_get("", "state")?,
+        None => "absent".to_owned(),
+    }))
 }

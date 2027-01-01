@@ -111,4 +111,41 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
     pub fn session(&self) -> Option<&Session<D, R>> {
         self.session.as_ref()
     }
+
+    /// Public facts for a gateway. Re-send the last eight lines because
+    /// a repeat can still fold into any of them.
+    pub fn public_progress(&mut self) -> Option<baylee_protocol::v1::GameProgress> {
+        let session = self.session.as_ref()?;
+        if self.progress.is_some_and(|(seq, _)| seq == session.seq()) {
+            return None;
+        }
+        let from = self.progress.map_or(0, |(_, end)| end.saturating_sub(8));
+        let tail = session.public_lines(from);
+        self.progress = Some((
+            session.seq(),
+            usize::try_from(tail.from).ok()? + tail.entries.len(),
+        ));
+        let state = session.state();
+        let mut bytes = 0;
+        let mut lines = Vec::new();
+        for line in tail.entries.iter().rev() {
+            let json = serde_json::to_string(line).ok()?;
+            bytes += json.len();
+            if bytes > 32 * 1024 {
+                break;
+            }
+            lines.push(json);
+        }
+        lines.reverse();
+        Some(baylee_protocol::v1::GameProgress {
+            turn: state.turn.number,
+            active: u32::from(state.turn.active.get()),
+            actions: session.decision_seq(),
+            life: state.players.iter().map(|p| p.life).collect(),
+            first: tail
+                .from
+                .saturating_add(u32::try_from(tail.entries.len() - lines.len()).ok()?),
+            lines,
+        })
+    }
 }

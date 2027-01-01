@@ -72,6 +72,7 @@ async fn a_game_is_added_up_once_and_its_cards_by_the_day() {
         acts: true,
         seats: vec![chair("person", None), chair("house", Some("expert"))],
         cards: vec![card(7, 1, 1, 1), card(9, 0, 0, 0)],
+        ..Tally::default()
     };
     for _ in 0..2 {
         tallies::keep(db, "won-0", Some(&tally))
