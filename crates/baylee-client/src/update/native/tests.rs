@@ -915,3 +915,22 @@ fn a_restart_keeps_a_staging_client_on_staging() {
         assert_eq!(args.len(), 1 + usize::from(resume));
     }
 }
+
+/// Releases are live's: nothing ever asks for one in a staging client, whatever its
+/// player's switches say.
+#[test]
+fn a_staging_client_has_nothing_that_looks_for_updates() {
+    let (base, install) = installed();
+    let started = |here| {
+        let prefs = UpdatePrefs {
+            check: false,
+            install: false,
+            parallel: false,
+        };
+        let build = build(&install, false);
+        start(here, &build, prefs, &mut Notes::default()).is_some()
+    };
+    assert!(started(Deployment::Live));
+    assert!(!started(Deployment::Staging));
+    let _ = fs::remove_dir_all(base);
+}

@@ -392,8 +392,7 @@ fn begun() -> Begun {
     }
     // Releases are live's. The launcher's session above is a staging client's too, and
     // everything from here on is the updater's.
-    let updates = deployment::current() == Deployment::Live;
-    if !updates {
+    if deployment::current() == Deployment::Staging {
         build.install = Err(Unplaceable::Staging);
         place = UpdatePlace::default();
         notes.info(format!("updates: off: {}", Unplaceable::Staging));
@@ -403,7 +402,7 @@ fn begun() -> Begun {
     // recovery has not finished is refused.
     let mut notice = on_start(&build, &mut notes);
     notice.current = build.version.to_string();
-    let service = updates.then(|| start(&build, prefs, &mut notes)).flatten();
+    let service = start(deployment::current(), &build, prefs, &mut notes);
     if let Some(ms) = after_start(Instant::now()) {
         notes.info(format!("updates: begun {ms} ms after the process started"));
     }
@@ -517,7 +516,16 @@ fn release_page(version: &str) -> String {
     format!("https://github.com/AceVik/baylee/releases/tag/v{version}")
 }
 
-fn start(build: &Build, prefs: UpdatePrefs, notes: &mut Notes) -> Option<Service> {
+/// The checks and downloads, which a live client alone has: releases are live's.
+fn start(
+    here: Deployment,
+    build: &Build,
+    prefs: UpdatePrefs,
+    notes: &mut Notes,
+) -> Option<Service> {
+    if here == Deployment::Staging {
+        return None;
+    }
     let context = Context {
         current: build.version.clone(),
         target: build.target.clone(),

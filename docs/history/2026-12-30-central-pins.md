@@ -9,7 +9,8 @@ For its side of staging (docs/central-login.md §"Staging") Baylee pins Central'
 `c365ae1258de5800ec8ecae58912321cdb710a1d`, the merge of its pull request 232. The
 tree of `crates/central-crypto` there is `e6245bb832b1498dd71a54096dbbd4a78cd7cc6c`,
 the same as at the pin before it, so nothing was reviewed again. Baylee's reverse
-edges are unchanged.
+edges are unchanged. `baylee-ops` now reads the names of the deployments from
+`central-api`, which has no `central-crypto` below it.
 
 On 30.12.2026 Baylee pins Central `90f9f9eaf24b599de2c861a0c0c766d4298c1480`
 (its main branch, #229) for another player's book: past seasons, deck covers, the
