@@ -50,6 +50,7 @@ pub mod friend_table;
 /// The chat's light, which the table's glass panels wear too; the chat cues it
 /// ([`cue_glass`]).
 pub(crate) use crate::chatglass as glass;
+pub(crate) mod call;
 pub(crate) mod keys;
 pub(crate) mod media;
 pub use media::{
@@ -1114,6 +1115,7 @@ pub(crate) fn install(app: &mut App) {
     crate::notices::install(app);
     sheet::install(app);
     media::install(app);
+    call::install(app);
     vault_ui::install(app);
     #[cfg(not(target_arch = "wasm32"))]
     crate::portraits::install(app);
