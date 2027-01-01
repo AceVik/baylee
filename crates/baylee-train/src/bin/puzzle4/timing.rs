@@ -253,7 +253,7 @@ fn capture(
     model: &Arc<BatchedNet4>,
     puzzle: &Puzzle,
     file: &Path,
-    comparison: Contrast<'_>,
+    comparison: &Contrast<'_>,
     mode: Mode,
 ) -> Result<Capture> {
     let good = comparison.preferred;
@@ -417,7 +417,7 @@ pub(super) fn export(
                 rejected_line: &bad[at..],
                 verify_mana: verify_mana && pair.split == "fit",
             };
-            let result = capture(model, &puzzle, &raw, comparison, mode)
+            let result = capture(model, &puzzle, &raw, &comparison, mode)
                 .with_context(|| format!("{} at action {at}", file.display()))?;
             let mut row = match result {
                 Capture::Skipped(mut info) => {
@@ -464,19 +464,36 @@ pub(super) fn export(
             ensure!(windows.contains(&0), "need a first-decision comparison");
         }
     }
+    write_pairs(
+        model,
+        out,
+        mode,
+        verify_mana,
+        coverage.len(),
+        &skipped,
+        rows,
+    )
+}
+
+fn write_pairs(
+    model: &BatchedNet4,
+    out: &Path,
+    mode: Mode,
+    verify_mana: bool,
+    coverage: usize,
+    skipped: &[Value],
+    rows: Vec<Value>,
+) -> Result<()> {
     let mut output = match mode {
         Mode::Timing => {
             ensure!(
-                coverage.len() == 4,
+                coverage == 4,
                 "both timing directions needed in both splits"
             );
             json!({"contract":"sol_timing_v2"})
         }
         Mode::Choice => {
-            ensure!(
-                coverage.len() == 2,
-                "need accepted comparisons in fit and dev"
-            );
+            ensure!(coverage == 2, "need accepted comparisons in fit and dev");
             json!({"contract":"sol_choice_v1","skipped":skipped})
         }
     };
