@@ -48,10 +48,23 @@ fn bench((width, height): (u32, u32), lang: Lang) -> App {
         .init_resource::<Page>();
     crate::ui_button::install(&mut app);
     // Under a question the page is hidden: what is seen is told by this alone.
-    app.init_resource::<Assets<Mesh>>()
+    app.add_message::<crate::shellkit::focus::Activated>()
+        .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>()
         .add_plugins(bevy::camera::visibility::VisibilityPlugin)
-        .add_systems(Update, (typed, ask, draw::draw, question::draw).chain())
+        .add_systems(
+            Update,
+            (
+                typed,
+                ask,
+                draw::draw,
+                super::super::code::update,
+                super::super::picture::update,
+                super::super::picture::position,
+                question::draw,
+            )
+                .chain(),
+        )
         .add_systems(
             PostUpdate,
             (
@@ -322,6 +335,58 @@ fn each_section_can_explain_why_it_has_no_readings() {
     }
 }
 
+#[test]
+fn a_photo_fits_the_page_and_grows_over_it() {
+    use super::super::{Action, look::Preview, picture::Stage};
+    for (width, height) in [(844, 390), (1440, 900)] {
+        let mut app = bench((width, height), Lang::En);
+        seed::page(
+            &mut app.world_mut().resource_mut::<Page>(),
+            40,
+            "reports picture",
+        );
+        let mut loaded = None;
+        for _ in 0..500 {
+            app.update();
+            let world = app.world_mut();
+            loaded = world
+                .query::<(&Action, &ComputedNode)>()
+                .iter(world)
+                .find_map(|(a, n)| {
+                    if let Action::Look(preview @ Preview::Picture(..)) = a {
+                        Some((preview.clone(), n.size().y * n.inverse_scale_factor()))
+                    } else {
+                        None
+                    }
+                });
+            if loaded.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let (preview, thumb) = loaded.expect("the bundled picture");
+        assert!(thumb > 0.0 && thumb <= 321.0, "{thumb}");
+        app.world_mut().resource_mut::<Page>().preview = Some(preview);
+        settle(&mut app);
+        let world = app.world_mut();
+        let stage = world
+            .query_filtered::<&ComputedNode, With<Stage>>()
+            .single(world)
+            .unwrap();
+        assert!(stage.size().y > UVec2::new(width, height).as_vec2().y * 0.55);
+        let mut buttons = 0;
+        for (action, node, _) in world.query::<(&Action, &ComputedNode, &Stop)>().iter(world) {
+            if matches!(action, Action::Zoom(_) | Action::Dismiss) {
+                buttons += 1;
+                if height < 500 {
+                    assert!(node.size().min_element() >= 43.99);
+                }
+            }
+        }
+        assert_eq!(buttons, 3);
+    }
+}
+
 /// What a page says while nothing came, when it is refused, and what it asks.
 #[test]
 fn the_states_and_the_questions_stand_at_every_size() {
@@ -331,6 +396,12 @@ fn the_states_and_the_questions_stand_at_every_size() {
         let window = UVec2::from(size).as_vec2();
         for spec in [
             "overview loading",
+            "log code",
+            "reports prose",
+            "reports picture",
+            "reports broken-picture",
+            "notices open",
+            "log part1 open",
             "statistics refused",
             "tables old",
             "overview older",

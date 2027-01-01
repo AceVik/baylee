@@ -224,7 +224,7 @@ fn lines(cx: &Cx<'_>) -> Page {
         let at = seconds(&line.at).unwrap_or(0);
         let key = format!("{} {}", line.at, line.part);
         let when = format!("{}:{:02}", cx.clock.moment(lang, at), at.rem_euclid(60));
-        Row::new(
+        let mut row = Row::new(
             key.clone(),
             vec![
                 Cell::ordered(when, at as f64),
@@ -240,8 +240,17 @@ fn lines(cx: &Cx<'_>) -> Page {
             section: Section::Log,
             under: None,
             table: "log",
-            key,
-        }))
+            key: key.clone(),
+        }));
+        if matches!(&cx.desk.detail, Some(Detail::Line { table: "log", key: wanted, .. }) if *wanted == key) {
+            row.replaces = Some(3);
+            row.detail.push(Block::Code {
+                lang: super::super::code::Language::Log,
+                title: cx.text(Phrase::ManageLogTitle),
+                text: format!("{} {} {}: {}", line.at, line.level.key().to_ascii_uppercase(), line.part, line.said),
+            });
+        }
+        row
     });
     let table = Table {
         id: "log",

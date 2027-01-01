@@ -37,6 +37,10 @@ pub struct Ordered {
     pub object: Option<String>,
     /// The value it gave it.
     pub value: Option<String>,
+    /// The two snapshots, where supplied with the order.
+    pub before: Option<serde_json::Value>,
+    /// The result as recorded, independent of the requested value.
+    pub after: Option<serde_json::Value>,
     /// The account it is about, unless that is deleted.
     pub player: Option<Player>,
     /// The card it is about.

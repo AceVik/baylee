@@ -152,6 +152,57 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   a refused session (`401`) is a right that ended: then everything read under
   it is gone from the page.
 
+## Reading a report or a log line
+
+The report author's words, notes and the text of an opened announcement
+can have headings, emphasis, lists, quotes, tables and code. The name of
+the author or their role and the warning on a model's report stand
+outside those words. A card in the lobby still shows the announcement as
+plain text.
+
+Only `Block::Prose` reads this subset of Markdown. `Block::Words` remains
+literal. No formatting reaches the next block. The reader limits input
+to 64 KiB, eight levels and 256 parts, limits links, cells and spans too,
+and marks a cut. It replaces control and direction marks, keeps HTML as
+text and treats a picture as a link with its description. It never loads
+the picture. A link shows its actual host beside its label. Point at it
+for the full address. Only HTTP and HTTPS addresses without credentials
+can open, after you confirm the address in a separate question.
+
+Open a log line to see the time, the level in letters, the part that wrote
+it and the message together. Crash details, the value of an order and any
+before and after snapshots or AI instructions supplied in the answer have
+the same viewer. A missing value stays absent.
+
+Press a line number to copy that line. *Copy all* includes folded lines.
+Use the arrows beside a JSON object or array to fold it. Search looks
+inside folds too. Enter goes to the next hit and Shift+Enter to the
+previous one. Long lines can wrap or continue to the right.
+On a phone they wrap to start with.
+
+Only the rows in the viewer have text on screen. Search and copy stop
+at the same limit as the display. The viewer says when the first MiB,
+20,000 lines or 4,000 characters on one line cut the text short.
+
+## Looking at a picture
+
+On an account page a portrait appears if the client already has one
+for that exact Central name and tag. A cached sleeve must belong to the
+active account's collection. Both borrow the texture already checked by
+the client. Neither a name in a report nor a URL can request an image.
+
+`Block::Picture` can also take a file already in hand, such as a report
+attachment. The current report answer carries no such files. The account
+photo reader checks PNG, JPEG or WebP on a worker thread. It accepts up
+to 25 MiB, 16 to 16,384 pixels per side, 64 million pixels and at most
+256 MB of decoded samples. The decoder has a 384 MB allocation budget.
+The page drops the job and its image handles when it goes away.
+
+The picture takes at most 320 points of height. A broken file leaves
+its description and an explanation in the same space. Press the picture
+to see it over the page, use + and − to zoom and drag to look around.
+Escape returns to the page.
+
 ## Refreshing and following a table
 
 A page names what it wants to know while it is said (`desk/wanted.rs`), so
@@ -173,8 +224,10 @@ window its words are the largest step, because the canvas is drawn smaller.
 `/seed {"manage":40,"manage_tab":"statistics"}` stands the page over made-up
 answers (`lobby/manage/seed.rs`): the section's key, and after it `part1` to
 `part3`, `open`, `found`, `ask`, `loading`, `refused`, `old`, `older`, `gateway`,
-`unwatched` or `ended`. The layout tests draw every section, part, detail and
-question of it in four sizes and hold them against overlaps and cut words.
+`unwatched` or `ended`. For the readers, set `manage_tab` to `log code`,
+`log long-code` (20,000 lines), `reports prose`, `reports picture` or
+`reports broken-picture`. The layout tests draw every section, part, detail
+and question of it in five sizes and hold them against overlaps and cut words.
 
 Following a game hands the table a ticket the page has bought already, so a
 refusal is said on the page; every later dial asks for a new one, and with it

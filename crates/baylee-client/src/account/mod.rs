@@ -9,7 +9,7 @@
 
 // PLATFORM(browser): a page has no session at Central; the website does all of
 // this there.
-mod desk;
+pub(crate) mod desk;
 
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub(crate) use desk::show_sample;

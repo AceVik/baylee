@@ -263,9 +263,13 @@ pub(super) fn draw(
     mut roots: Query<(Entity, &mut Visibility), With<Root>>,
     slots: Query<(Entity, &Slot)>,
     mut scrolled: Query<&mut ScrollPosition>,
+    previews: Query<(Entity, &super::look::Root)>,
     parents: Query<&ChildOf>,
 ) {
     if !page.is_open() {
+        for (root, _) in &previews {
+            commands.entity(root).try_despawn();
+        }
         if drawn.shell.is_some() {
             for (root, _) in &roots {
                 commands.entity(root).try_despawn();
@@ -296,6 +300,7 @@ pub(super) fn draw(
         m: metrics,
         language: lang,
     };
+    super::look::draw(&mut commands, kit, &page, &previews);
     let low = windows
         .iter()
         .next()

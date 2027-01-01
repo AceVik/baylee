@@ -9,11 +9,13 @@
 //! for that nobody looks at.
 
 pub mod central_orders;
+pub mod code;
 pub mod moments;
 pub mod orders;
 pub mod own;
 mod pages;
 pub mod plot;
+pub mod prose;
 mod seated;
 pub mod section;
 pub mod sheet;

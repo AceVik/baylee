@@ -966,3 +966,26 @@ MaintenanceIn = 점검까지 { $time }
 MaintenanceNow = 점검 중
 SaidToEverybody = Gateway에서
 SaidToTheTable = 내 테이블에
+
+ManageCodeFind = 텍스트 검색…
+ManageCodeWrap = 줄 바꿈
+ManageCodeStraight = 줄 바꿈 해제
+ManageCodeAll = 모두 복사
+ManageCodeLine = 줄 복사
+ManageCodeFold = 접기
+ManageCodeExpand = 펼치기
+ManageCodeCut = 처음 부분만 표시합니다. 제한은 1 MiB, 20,000줄 또는 한 줄에 4,000자입니다.
+ManageCodeBefore = 변경 전
+ManageCodeAfter = 변경 후
+ManageCodePrompt = AI 지침
+
+ManageReportAuthor = 신고 작성자의 글
+ManageProseCut = 텍스트의 일부만 표시합니다.
+ManageVisitTitle = 브라우저에서 이 주소를 여시겠습니까?
+ManageVisitGo = 링크 열기
+
+ManagePictureReading = 사진을 읽는 중…
+ManagePictureFailed = 사진을 표시할 수 없습니다.
+ManagePictureOpen = 사진 크게 보기
+ManageZoomIn = 확대
+ManageZoomOut = 축소

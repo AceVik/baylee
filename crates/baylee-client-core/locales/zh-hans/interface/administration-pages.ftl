@@ -966,3 +966,26 @@ MaintenanceIn = { $time }后维护
 MaintenanceNow = 正在维护
 SaidToEverybody = 来自 Gateway
 SaidToTheTable = 致你的牌桌
+
+ManageCodeFind = 搜索文本…
+ManageCodeWrap = 自动换行
+ManageCodeStraight = 不换行
+ManageCodeAll = 全部复制
+ManageCodeLine = 复制此行
+ManageCodeFold = 收起
+ManageCodeExpand = 展开
+ManageCodeCut = 只显示开头。上限为 1 MiB、20,000 行或每行 4,000 个字符。
+ManageCodeBefore = 更改前
+ManageCodeAfter = 更改后
+ManageCodePrompt = AI 指令
+
+ManageReportAuthor = 报告作者的文字
+ManageProseCut = 只显示部分文字。
+ManageVisitTitle = 在浏览器中打开此地址？
+ManageVisitGo = 打开链接
+
+ManagePictureReading = 正在读取图片…
+ManagePictureFailed = 无法显示这张图片。
+ManagePictureOpen = 查看大图
+ManageZoomIn = 放大
+ManageZoomOut = 缩小

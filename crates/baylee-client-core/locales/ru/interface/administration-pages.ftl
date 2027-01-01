@@ -999,3 +999,26 @@ MaintenanceIn = Работы через { $time }
 MaintenanceNow = Идут работы
 SaidToEverybody = От шлюза
 SaidToTheTable = Вашему столу
+
+ManageCodeFind = Поиск в тексте…
+ManageCodeWrap = Переносить строки
+ManageCodeStraight = Без переноса
+ManageCodeAll = Копировать всё
+ManageCodeLine = Копировать строку
+ManageCodeFold = Свернуть
+ManageCodeExpand = Развернуть
+ManageCodeCut = Показано только начало. Предел — 1 МиБ, 20 000 строк или 4 000 символов в строке.
+ManageCodeBefore = До
+ManageCodeAfter = После
+ManageCodePrompt = Инструкции для ИИ
+
+ManageReportAuthor = Текст автора отчёта
+ManageProseCut = Показана только часть текста.
+ManageVisitTitle = Открыть этот адрес в браузере?
+ManageVisitGo = Открыть ссылку
+
+ManagePictureReading = Загрузка изображения…
+ManagePictureFailed = Не удалось показать изображение.
+ManagePictureOpen = Открыть изображение целиком
+ManageZoomIn = Увеличить
+ManageZoomOut = Уменьшить

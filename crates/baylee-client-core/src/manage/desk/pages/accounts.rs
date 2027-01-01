@@ -209,6 +209,14 @@ pub(super) fn account(cx: &Cx<'_>, id: Id) -> Page {
         page.push(Block::Controls(orders));
     }
     page.push(Block::Facts(facts));
+    if let Some(tag) = account.tag
+        && let Some(name) = handle(account.display_name.as_deref(), Some(tag))
+    {
+        page.push(Block::Picture {
+            source: super::super::sheet::PictureSource::Portrait(name),
+            alt: cx.text(Phrase::RowPicture),
+        });
+    }
     page.extend(held.map(|bar| {
         let why = Phrase::ManageBarredWhy.fill(lang, &[&bar.reason]);
         Block::Note(why, Tone::Quiet)
@@ -524,7 +532,7 @@ pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
             )
         })
         .collect();
-    Ok(vec![
+    let mut blocks = vec![
         Block::Heading(called),
         Block::Controls(vec![games, daily, switch]),
         Block::Facts(facts),
@@ -546,7 +554,18 @@ pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
             empty: Some(cx.text(Phrase::ManageNothingYet)),
             ..Table::default()
         }),
-    ])
+    ];
+    if let Some(text) = &player.prompt {
+        blocks.insert(
+            3,
+            Block::Code {
+                lang: super::super::code::Language::Plain,
+                title: cx.text(Phrase::ManageCodePrompt),
+                text: text.clone(),
+            },
+        );
+    }
+    Ok(blocks)
 }
 
 /// One step of a setting within its bounds.

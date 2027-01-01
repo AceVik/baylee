@@ -977,3 +977,26 @@ MaintenanceIn = Wartung in { $time }
 MaintenanceNow = Wartung jetzt
 SaidToEverybody = Mitteilung des Gateways
 SaidToTheTable = An deinen Tisch
+
+ManageCodeFind = Im Text suchen…
+ManageCodeWrap = Zeilen umbrechen
+ManageCodeStraight = Ohne Umbruch
+ManageCodeAll = Alles kopieren
+ManageCodeLine = Zeile kopieren
+ManageCodeFold = Einklappen
+ManageCodeExpand = Ausklappen
+ManageCodeCut = Du siehst nur den Anfang. Die Grenze liegt bei 1 MiB, 20.000 Zeilen oder 4.000 Zeichen pro Zeile.
+ManageCodeBefore = Vorher
+ManageCodeAfter = Nachher
+ManageCodePrompt = Anweisungen für die KI
+
+ManageReportAuthor = Text des Verfassers
+ManageProseCut = Du siehst nur einen Teil des Textes.
+ManageVisitTitle = Diese Adresse im Browser öffnen?
+ManageVisitGo = Link öffnen
+
+ManagePictureReading = Bild wird geladen …
+ManagePictureFailed = Dieses Bild lässt sich nicht anzeigen.
+ManagePictureOpen = Bild groß ansehen
+ManageZoomIn = Vergrößern
+ManageZoomOut = Verkleinern

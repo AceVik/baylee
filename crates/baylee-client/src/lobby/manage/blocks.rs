@@ -97,7 +97,10 @@ pub(super) fn renew(
 fn names_of(block: &Block) -> usize {
     match block {
         Block::Halves(a, b) => names_of(a) + names_of(b),
+        Block::Prose { text } => baylee_client_core::manage::desk::prose::controls(text),
         Block::Plot(_)
+        | Block::Code { .. }
+        | Block::Picture { .. }
         | Block::Table(_)
         | Block::Controls(_)
         | Block::Settings(_)
@@ -228,6 +231,11 @@ fn draw(commands: &mut Commands, room: Room, block: &Block, at: usize) -> Kept {
         Block::Timeline(timeline) => lines::happened(commands, room, timeline, stops::part(at)),
         Block::Gauges(of) => gauges::gauges(commands, kit, of),
         Block::Cores(of) => gauges::cores(commands, kit, of),
+        Block::Prose { text } => super::prose::draw(commands, room, text, at),
+        Block::Picture { source, alt } => super::picture::draw(commands, room, source, alt, at),
+        Block::Code { lang, text, title } => {
+            super::code::draw(commands, room, *lang, text, title, stops::part(at))
+        }
     };
     Kept::Plain {
         block: Box::new(block.clone()),

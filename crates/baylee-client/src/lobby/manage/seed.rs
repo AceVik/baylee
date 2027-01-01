@@ -55,6 +55,95 @@ enum Mood {
 pub(super) struct Stood {
     who: MadeUp,
     mood: Mood,
+    sample: Option<(Section, Sample)>,
+}
+
+#[derive(Clone, Copy)]
+enum Sample {
+    Code,
+    Scroll,
+    Prose,
+    Picture,
+    Broken,
+}
+
+impl Sample {
+    fn named(word: &str) -> Option<Self> {
+        match word {
+            "code" => Some(Self::Code),
+            "long-code" => Some(Self::Scroll),
+            "prose" => Some(Self::Prose),
+            "picture" => Some(Self::Picture),
+            "broken-picture" => Some(Self::Broken),
+            _ => None,
+        }
+    }
+
+    fn blocks(self, lang: Lang) -> Vec<Block> {
+        use baylee_client_core::i18n::Phrase;
+        use baylee_client_core::manage::desk::code::Language;
+        let code = |lang, title: &str, text: &str| Block::Code {
+            lang,
+            title: title.to_owned(),
+            text: text.to_owned(),
+        };
+        match self {
+            Self::Picture | Self::Broken => {
+                use baylee_client_core::manage::desk::sheet::PictureSource;
+                let bytes: &[u8] = if matches!(self, Self::Picture) {
+                    include_bytes!("../../../assets/awards/bug-hunter.webp")
+                } else {
+                    b"broken"
+                };
+                vec![Block::Picture {
+                    source: PictureSource::Bytes(bytes.into()),
+                    alt: Phrase::AwardBugHunter.text(lang).to_owned(),
+                }]
+            }
+            Self::Prose => vec![
+                Block::Heading(Phrase::ManageReportAuthor.text(lang).to_owned()),
+                Block::Prose { text: "# A missing turn\n\nAfter **three turns**, the *second* player saw ~~two~~ one extra card in `hand`.\n\n> The table was still open.\n\n1. Open a table\n  - [x] Invite a friend\n  - [ ] Finish the game\n\nStep | Expected | Seen\n--- | --- | ---\nDraw | 1 | 2\nEnd | 7 | 8\n\n---\n\n[Steps to reproduce](https://example.org/steps) · ![Board position](https://example.org/board.png)\n\n```json\n{\n  \"turn\": 3,\n  \"cards\": [1, 2]\n}\n```".to_owned() },
+            ],
+            Self::Scroll => vec![Block::Code {
+                lang: Language::Log,
+                title: Phrase::ManageLogTitle.text(lang).to_owned(),
+                text: "17:32:05 INFO gateway: table opened seats=2\n".repeat(20_000),
+            }],
+            Self::Code => vec![
+                code(
+                    Language::Json,
+                    "JSON",
+                    r#"{
+  "table": "Autumn",
+  "seats": [
+    { "side": "north", "life": 16 },
+    { "side": "south", "life": 20 }
+  ],
+  "turn": 4,
+  "finished": false
+}"#,
+                ),
+                code(
+                    Language::Log,
+                    Phrase::ManageLogTitle.text(lang),
+                    "17:32:05 INFO gateway: table opened seats=2\n17:33:12 WARN engine: slow answer elapsed=721ms\n17:33:15 ERROR engine: connection lost seat=1",
+                ),
+                code(
+                    Language::Diff,
+                    "diff",
+                    "@@ -1 +1 @@\n-timeout = 30\n+timeout = 45",
+                ),
+                code(
+                    Language::Plain,
+                    Phrase::ManageCodePrompt.text(lang),
+                    "Choose a legal play. Keep one land in reserve.",
+                ),
+                code(Language::Toml, "TOML", "[table]\nseats = 2\nopen = true  # lobby"),
+                code(Language::Sql, "SQL", "SELECT name, seats FROM tables\nWHERE open = true ORDER BY name;"),
+                code(Language::Rust, "Rust", "fn seats_left(seats: u8, taken: u8) -> u8 {\n    seats.saturating_sub(taken)\n}"),
+            ],
+        }
+    }
 }
 
 impl Stood {
@@ -73,6 +162,13 @@ pub(super) fn preview(stood: Option<&Stood>, mut sheet: super::Sheet, lang: Lang
     use baylee_client_core::i18n::Phrase;
     use baylee_client_core::manage::desk::section::Side;
     use baylee_client_core::manage::desk::sheet::State;
+    if let Some((section, sample)) = stood.and_then(|s| s.sample)
+        && section == sheet.section
+    {
+        sheet.blocks = sample.blocks(lang);
+        sheet.controls.clear();
+        return sheet;
+    }
     let state = match stood.map(|stood| stood.mood) {
         Some(Mood::Empty) => State::Empty(Phrase::ManageNothingYet.text(lang).to_owned()),
         Some(Mood::Unsupported) => {
@@ -124,6 +220,7 @@ pub(super) fn stand(page: &mut Page, desk: Desk) {
         made_up: Some(Stood {
             who: MadeUp::default(),
             mood: Mood::Answers,
+            sample: None,
         }),
         ..Page::default()
     };
@@ -229,9 +326,13 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
     if has("ended") {
         desk.take(&Wanted::Overview, Err(Trouble::RightEnded), 0.0);
     }
+    let sample = words
+        .iter()
+        .find_map(|word| Sample::named(word))
+        .map(|sample| (desk.sheet(Lang::En, CLOCK, 0.0).section, sample));
     *page = Page {
         desk,
-        made_up: Some(Stood { who, mood }),
+        made_up: Some(Stood { who, mood, sample }),
         ..Page::default()
     };
     let asked = words.iter().find_map(|word| {

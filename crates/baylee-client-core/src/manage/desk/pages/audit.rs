@@ -232,6 +232,35 @@ fn row(cx: &Cx<'_>, order: &Ordered) -> Row {
             Cell::text(door),
         ],
     );
+    if matches!(&cx.desk.detail, Some(Detail::Line { table: "orders", key, .. }) if *key == order.id)
+    {
+        use super::super::code::Language;
+        for (snapshot, caption) in [
+            (&order.before, Phrase::ManageCodeBefore),
+            (&order.after, Phrase::ManageCodeAfter),
+        ] {
+            if let Some(value) = snapshot {
+                row.detail.push(Block::Code {
+                    lang: Language::Json,
+                    title: cx.text(caption),
+                    text: serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string()),
+                });
+            }
+        }
+        if row.detail.is_empty()
+            && let Some(value) = &order.value
+        {
+            // Keep a translated duration or setting alongside the raw value.
+            if row.cells[4].text == *value {
+                row.replaces = Some(4);
+            }
+            row.detail.push(Block::Code {
+                lang: Language::Toml,
+                title: cx.text(Phrase::ManageValue),
+                text: value.clone(),
+            });
+        }
+    }
     row.leads.extend(order.player.as_ref().map(|player| {
         Control::press(
             player.handle.clone(),

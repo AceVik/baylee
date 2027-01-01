@@ -83,7 +83,11 @@ pub(super) fn shortcuts(
                 ])
         })
     {
-        if let Some((field, _)) = find.iter().find(|(_, field)| **field == Field::Find) {
+        if let Some((field, _)) = find
+            .iter()
+            .find(|(_, field)| **field == Field::Find)
+            .or_else(|| find.iter().find(|(_, field)| **field == Field::Source))
+        {
             focus.set(field, FocusCause::Navigated);
             ring.0 = true;
         }

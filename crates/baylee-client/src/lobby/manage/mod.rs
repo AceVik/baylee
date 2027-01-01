@@ -37,12 +37,16 @@ use bevy::prelude::*;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 mod blocks;
+mod code;
 pub(super) mod draw;
 mod gauges;
 mod keys;
 mod lines;
+mod look;
 mod paint;
+mod picture;
 mod plot;
+mod prose;
 mod question;
 #[cfg(any(test, feature = "dev-control"))]
 pub(crate) mod seed;
@@ -75,6 +79,14 @@ pub(crate) enum Action {
     Do(Act),
     /// Opens the thing the chart shows where one points.
     Pointed(&'static str),
+    /// Ask about an external address or inspect a picture.
+    Look(look::Preview),
+    /// Open the exact address in the question.
+    Visit(baylee_client_core::manage::desk::prose::Address),
+    /// Close the closer look.
+    Dismiss,
+    /// Magnify the open picture or step back towards its original fit.
+    Zoom(bool),
 }
 
 /// Which text the kit edits on the page.
@@ -84,6 +96,8 @@ pub(crate) enum Field {
     Find,
     /// What is typed under a question.
     Reason,
+    /// Search kept by just one viewer.
+    Source,
 }
 
 /// What a page was said for: another of these, and it is said again.
@@ -102,6 +116,8 @@ const NOTED_EVERY: i64 = 600;
 pub(crate) struct Page {
     open: bool,
     just_closed: bool,
+    preview: Option<look::Preview>,
+    zoom: u8,
     /// The page stands again after a game that was followed from it.
     back: bool,
     /// When the store last heard of this visit, in Unix seconds.
@@ -135,7 +151,7 @@ impl Page {
 
     /// Whether the page stands and asks the administrator something.
     pub(crate) fn asks_something(&self) -> bool {
-        self.open && self.desk.asked().is_some()
+        self.open && (self.desk.asked().is_some() || self.preview.is_some())
     }
 
     /// Whether the page has the keys: while it stands, and the frame it
@@ -371,6 +387,9 @@ pub(super) fn install(app: &mut App) {
                 note_the_visit,
                 ask,
                 draw::draw,
+                code::update.after(baylee_client_kit::scroll::scroll_lists),
+                picture::update,
+                picture::position,
                 question::draw,
                 clear_behind,
             )
@@ -572,7 +591,9 @@ fn act(
         return;
     }
     let escaped = codes.is_some_and(|codes| codes.just_pressed(KeyCode::Escape));
-    let escape = escaped.then_some(if page.desk.asked().is_some() {
+    let escape = escaped.then_some(if page.preview.is_some() {
+        Action::Dismiss
+    } else if page.desk.asked().is_some() {
         Action::Do(Act::Cancel)
     } else {
         Action::Close
@@ -580,12 +601,23 @@ fn act(
     let now = time.elapsed_secs_f64();
     let lang = state.as_deref().map_or_default(|state| state.lobby.lang());
     for action in pressed.into_iter().chain(escape) {
+        if page.preview.is_some() {
+            look::answer(&mut page, &action, state.as_deref());
+            return;
+        }
         let act = match action {
+            Action::Look(preview) => {
+                if !page.asks_something() && !page.right_ended() {
+                    page.preview = Some(preview);
+                    page.zoom = 0;
+                }
+                return;
+            }
+            Action::Visit(_) | Action::Dismiss | Action::Zoom(_) | Action::Nothing => continue,
             Action::Close => {
                 page.close();
                 return;
             }
-            Action::Nothing => continue,
             Action::Refresh => {
                 if !page.asks_something()
                     && !page.right_ended()
@@ -681,6 +713,11 @@ fn typed(
                     field.value = field.value.chars().take(most).collect();
                 }
             }
+            Field::Source => {
+                if let Some((end, _)) = field.value.char_indices().nth(4_000) {
+                    field.value.truncate(end);
+                }
+            }
         }
     }
 }
@@ -725,6 +762,9 @@ fn ask(time: Res<Time>, state: Option<Res<LobbyState>>, right: Res<Right>, mut p
     #[cfg(any(test, feature = "dev-control"))]
     page.made_up_answers(now);
     page.say(lang, now);
+    if page.right_ended() {
+        page.preview = None;
+    }
     if page.is_made_up() {
         return;
     }

@@ -3,6 +3,7 @@
 //! only what changed.
 
 mod layout;
+mod rich;
 
 use super::*;
 use crate::hud::UiFonts;
@@ -27,13 +28,25 @@ fn app() -> App {
         .init_resource::<ButtonInput<KeyCode>>()
         .init_resource::<InputFocus>()
         .init_resource::<UiFonts>()
+        .init_resource::<Assets<Image>>()
         .init_resource::<Right>()
         .init_resource::<LobbyState>();
     crate::ui_button::install(&mut app);
     testing::install(&mut app);
     app.init_resource::<Page>().add_systems(
         Update,
-        (act, typed, hear, ask, draw::draw, question::draw).chain(),
+        (
+            act,
+            typed,
+            hear,
+            ask,
+            draw::draw,
+            code::update,
+            picture::update,
+            picture::position,
+            question::draw,
+        )
+            .chain(),
     );
     app
 }
@@ -579,7 +592,10 @@ fn a_central_administrator_finds_central_at_every_gateway() {
     use crate::lobby::header::{HeaderMenu, HeaderPress};
     use crate::lobby::tests::{headless, press, stocked};
     let mut app = headless();
+    // The gateway menu shows Central's actions only in a Central session.
+    let _jobs = central::queued_for_test(&mut app.world_mut().resource_mut::<LobbyState>());
     stocked(&mut app);
+    app.update();
     let (send, receive) = mpsc::sync_channel(1);
     send.send(Told {
         gateway: Some(false),

@@ -555,6 +555,8 @@ pub struct AiPlayer {
     pub kind: String,
     /// The mind's key, `house:expert`.
     pub profile: String,
+    /// Instructions, only where the answer includes them.
+    pub prompt: Option<String>,
     /// The mind as players read it.
     pub label: String,
     /// Whether it is switched on.
@@ -745,7 +747,7 @@ pub struct Report {
 pub struct ReportPage {
     /// What the list says.
     pub report: Report,
-    /// Its text. A player's text: shown as it is, never followed.
+    /// The author's own text. It cannot issue a command or fetch an image.
     pub text: String,
     /// The game it is about.
     pub game: Option<String>,

@@ -1,5 +1,4 @@
-//! Bug reports. Their text, their notes and their crashes are words somebody
-//! else wrote: shown as they are, never read as anything else.
+//! Keep the author and the model warning outside the report's own words.
 
 use super::super::orders::{Intent, report_state};
 use super::super::wanted::{AtCentral, REPORTS_A_PAGE, Wanted};
@@ -233,19 +232,27 @@ pub(super) fn report(cx: &Cx<'_>, id: Id) -> Page {
     } else {
         &page.text
     };
-    blocks.push(Block::Words {
-        label: cx.text(Phrase::ManageReportWords),
+    blocks.push(Block::Heading(cx.text(Phrase::ManageReportAuthor)));
+    blocks.push(Block::Prose {
         text: text.to_owned(),
     });
     blocks.push(Block::Facts(facts));
-    if let Some(crash) = &report.crash {
-        let place = page
-            .crash_location
-            .as_ref()
-            .map_or_else(String::new, |place| format!("\n{place}"));
-        blocks.push(Block::Words {
-            label: cx.text(Phrase::ManageReportCrash),
-            text: format!("{crash}{place}"),
+    if let Some(commit) = &page.commit {
+        blocks.push(Block::Code {
+            lang: super::super::code::Language::Plain,
+            title: cx.text(Phrase::ManageBuild),
+            text: commit.clone(),
+        });
+    }
+    if report.crash.is_some() || page.crash_location.is_some() {
+        blocks.push(Block::Code {
+            lang: super::super::code::Language::Rust,
+            title: cx.text(Phrase::ManageReportCrash),
+            text: [report.crash.as_deref(), page.crash_location.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("\n"),
         });
     }
     for note in &page.notes {
@@ -256,8 +263,12 @@ pub(super) fn report(cx: &Cx<'_>, id: Id) -> Page {
         } else {
             Phrase::ManageNoteByOther
         };
-        blocks.push(Block::Words {
-            label: format!("{} · {}", cx.text(whose), cx.clock.moment(lang, note.at)),
+        blocks.push(Block::Heading(format!(
+            "{} · {}",
+            cx.text(whose),
+            cx.clock.moment(lang, note.at)
+        )));
+        blocks.push(Block::Prose {
             text: note.text.clone(),
         });
     }

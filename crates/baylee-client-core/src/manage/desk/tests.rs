@@ -68,6 +68,8 @@ fn control_words(control: &Control, words: &mut Vec<String>) {
 fn block_words(block: &Block, lang: Lang, words: &mut Vec<String>) {
     match block {
         Block::Heading(text)
+        | Block::Picture { alt: text, .. }
+        | Block::Prose { text }
         | Block::Note(text, _)
         | Block::State(State::Empty(text) | State::Refused(text, _)) => words.push(text.clone()),
         Block::Tiles(tiles) => {
@@ -112,6 +114,7 @@ fn block_words(block: &Block, lang: Lang, words: &mut Vec<String>) {
             }
         }
         Block::Words { label, text } => words.extend([label.clone(), text.clone()]),
+        Block::Code { title, text, .. } => words.extend([title.clone(), text.clone()]),
         Block::State(State::Loading) => {}
         Block::Status(status) => {
             words.push(status.text.clone());

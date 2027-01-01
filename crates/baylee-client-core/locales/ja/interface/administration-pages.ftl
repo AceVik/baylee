@@ -966,3 +966,26 @@ MaintenanceIn = メンテナンスまで{ $time }
 MaintenanceNow = メンテナンス中
 SaidToEverybody = Gatewayから
 SaidToTheTable = あなたの卓へ
+
+ManageCodeFind = テキストを検索…
+ManageCodeWrap = 自動改行する
+ManageCodeStraight = 自動改行しない
+ManageCodeAll = すべてコピー
+ManageCodeLine = 行をコピー
+ManageCodeFold = 閉じる
+ManageCodeExpand = 開く
+ManageCodeCut = 先頭のみ表示。上限は1 MiB、20,000行、1行4,000文字です。
+ManageCodeBefore = 変更前
+ManageCodeAfter = 変更後
+ManageCodePrompt = AIへの指示
+
+ManageReportAuthor = 報告者の文章
+ManageProseCut = テキストの一部のみ表示しています。
+ManageVisitTitle = このアドレスをブラウザで開きますか？
+ManageVisitGo = リンクを開く
+
+ManagePictureReading = 画像を読み込んでいます…
+ManagePictureFailed = 画像を表示できませんでした。
+ManagePictureOpen = 画像を大きく表示
+ManageZoomIn = 拡大
+ManageZoomOut = 縮小

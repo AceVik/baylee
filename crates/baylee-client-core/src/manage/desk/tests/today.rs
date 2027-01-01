@@ -327,5 +327,9 @@ fn the_log_stands_still_while_somebody_reads_back() {
     let lines = desk.sheet(Lang::En, CLOCK, 0.0).blocks;
     let line = table(&lines, "log").rows[3].opens.clone();
     press(&mut desk, line.expect("a line opens"));
+    let open = desk.sheet(Lang::En, CLOCK, 0.0);
+    assert!(open.blocks.iter().any(|block| matches!(block, Block::Code {
+        lang: crate::manage::desk::code::Language::Log, text, ..
+    } if text.contains(&table(&lines, "log").rows[3].cells[3].text))));
     assert!(!due(&desk, 60.0), "the line in front would go");
 }

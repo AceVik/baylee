@@ -483,6 +483,11 @@ pub(super) fn notices(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                         .map_or_else(|| Cell::unknown(lang), Cell::text),
                 ],
             );
+            if matches!(&cx.desk.detail, Some(Detail::Line { table: "notices", key, .. }) if *key == said.id) {
+                row.replaces = Some(2);
+                row.detail.push(Block::Heading(cx.text(Phrase::ManageSectionNotices)));
+                row.detail.push(Block::Prose { text: said.said(lang).to_owned() });
+            }
             if told.shown {
                 row.presses.push(danger(
                     cx,

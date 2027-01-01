@@ -31,6 +31,73 @@ fn the_winning_seat_is_known_even_when_the_name_is_not() {
 }
 
 #[test]
+fn an_order_only_shows_the_values_it_came_with() {
+    let mut desk = desk();
+    press(&mut desk, Act::Section(Section::Orders));
+    let ask = Question::Orders { before: None };
+    let answer = ask
+        .answered(
+            br#"{"orders":[
+        {"id":"1","value":"1200","action":"limit.set"},
+        {"id":"2","before":{"on":true},"after":{"on":false}}
+    ]}"#,
+        )
+        .unwrap();
+    desk.take(&Wanted::Gateway(ask), Ok(answer), 0.0);
+    for (id, expected) in [("1", vec!["1200"]), ("2", vec!["true", "false"])] {
+        press(
+            &mut desk,
+            Act::Open(Detail::Line {
+                section: Section::Orders,
+                table: "orders",
+                under: None,
+                key: id.to_owned(),
+            }),
+        );
+        let open = desk.sheet(Lang::En, CLOCK, 0.0);
+        let code: Vec<_> = open
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Code { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(code.len(), expected.len());
+        for (text, value) in code.iter().zip(expected) {
+            assert!(text.contains(value));
+        }
+        press(&mut desk, Act::Back);
+    }
+}
+
+#[test]
+fn an_ai_players_instructions_are_source_only_when_supplied() {
+    let mut desk = desk();
+    press(&mut desk, Act::Section(Section::AiPlayers));
+    let player = AiPlayer {
+        prompt: Some("**keep**".to_owned()),
+        ..AiPlayer::default()
+    };
+    let id = player.account;
+    central(
+        &mut desk,
+        AtCentral::AiPlayers,
+        Answer::AiPlayers {
+            players: vec![player],
+            most_daily_games: None,
+        },
+    );
+    press(&mut desk, Act::Open(Detail::Ai(id)));
+    let open = desk.sheet(Lang::En, CLOCK, 0.0);
+    assert!(
+        open.blocks
+            .iter()
+            .any(|b| matches!(b, Block::Code { text, .. } if text == "**keep**"))
+    );
+}
+
+#[test]
 fn a_programs_settings_and_a_sign_in_are_different() {
     let mut desk = desk();
     press(&mut desk, Act::Section(Section::AiPlayers));
@@ -143,6 +210,11 @@ fn only_the_exact_warning_can_be_set_apart() {
             report: Box::new(ReportPage {
                 report: report.clone(),
                 text,
+                crash_location: Some("example.rs:40".to_owned()),
+                notes: vec![crate::manage::central::Note {
+                    text: "**repeated**".to_owned(),
+                    ..Default::default()
+                }],
                 ..ReportPage::default()
             }),
         },
@@ -158,11 +230,26 @@ fn only_the_exact_warning_can_be_set_apart() {
         .blocks
         .iter()
         .filter_map(|block| match block {
-            Block::Words { text, .. } => Some(text.as_str()),
+            Block::Words { text, .. } => Some(("literal", text.as_str())),
+            Block::Prose { text } => Some(("prose", text.as_str())),
+            Block::Code { text, .. } => Some(("source", text.as_str())),
             _ => None,
         })
         .collect();
-    assert_eq!(parts, [WARNING, BODY]);
+    assert_eq!(
+        parts,
+        [
+            ("literal", WARNING),
+            ("prose", BODY),
+            ("source", "example.rs:40"),
+            ("prose", "**repeated**"),
+        ]
+    );
+    for pair in sheet.blocks.windows(2) {
+        if matches!(pair[1], Block::Prose { .. }) {
+            assert!(matches!(pair[0], Block::Heading(_)));
+        }
+    }
 }
 
 #[test]

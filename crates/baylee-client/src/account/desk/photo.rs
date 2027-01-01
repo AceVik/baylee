@@ -30,6 +30,9 @@ pub(crate) enum Trouble {
 
 /// Decodes a file upright and no larger than [`WORKED`].
 pub(crate) fn read(bytes: &[u8]) -> Result<RgbaImage, Trouble> {
+    if bytes.len() as u64 > baylee_client_core::picture::MAX_FILE {
+        return Err(Trouble::Bytes);
+    }
     let format = image::guess_format(bytes)
         .ok()
         .filter(|f| matches!(f, ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP))
@@ -203,6 +206,12 @@ mod tests {
     /// no picture gets further than its first bytes.
     #[test]
     fn a_hostile_file_is_refused() {
+        let mut file = encoded(&halves(16, 16), ImageFormat::Png);
+        file.resize(
+            usize::try_from(baylee_client_core::picture::MAX_FILE).unwrap() + 1,
+            0,
+        );
+        assert_eq!(read(&file), Err(Trouble::Bytes));
         // Too long a side, and sides that are fine alone and together 256
         // megapixels. The checksum is right, so it is the size that refuses.
         for (width, height) in [(60_000, 60_000), (16_385, 16), (16_000, 16_000)] {

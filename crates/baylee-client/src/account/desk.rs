@@ -8,7 +8,7 @@
 //! before stands only while it is read again: after a change that nobody
 //! confirmed, and after a read that failed, it is not shown as current.
 
-mod photo;
+pub(crate) mod photo;
 
 use super::{AccountPress, Site};
 use crate::filepick::{self, Answer, Kind};

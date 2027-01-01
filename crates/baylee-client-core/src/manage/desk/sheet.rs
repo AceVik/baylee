@@ -65,6 +65,49 @@ pub enum Block {
     Gauges(Vec<Gauge>),
     /// How busy each core of a machine is.
     Cores(Cores),
+    /// Source as received, with a caption outside it.
+    Code {
+        /// How to recognise the tokens.
+        lang: super::code::Language,
+        /// Original spelling, also used for copies.
+        text: String,
+        /// Whose or which.
+        title: String,
+    },
+    /// A bounded reading of Markdown, with authorship outside the text.
+    Prose {
+        /// The words supplied by the author.
+        text: String,
+    },
+    /// Local pixels. A link in prose cannot supply a source.
+    Picture {
+        /// Where the client already has the picture.
+        source: PictureSource,
+        /// What it shows, also when the file is broken.
+        alt: String,
+    },
+}
+
+/// Never a path or a network location. Attachments and verified sleeve
+/// files can share their bytes with the viewer.
+#[derive(Clone, PartialEq, Eq)]
+pub enum PictureSource {
+    /// A file already obtained by its owner.
+    Bytes(std::sync::Arc<[u8]>),
+    /// A portrait already worn by this exact Central handle.
+    Portrait(String),
+    /// An owned sleeve from the current session's verified collection.
+    Sleeve(super::super::central::Id),
+}
+
+impl std::fmt::Debug for PictureSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Bytes(file) => f.debug_tuple("Bytes").field(&file.len()).finish(),
+            Self::Portrait(_) => f.write_str("Portrait"),
+            Self::Sleeve(_) => f.write_str("Sleeve"),
+        }
+    }
 }
 
 /// How all of it is.
@@ -684,6 +727,10 @@ pub struct Row {
     pub presses: Vec<Control>,
     /// Where it leads on, on its own page.
     pub leads: Vec<Control>,
+    /// Full text for the open row.
+    pub detail: Vec<Block>,
+    /// The cell already shown in full in the detail, if any.
+    pub replaces: Option<usize>,
     /// The page shows this one's alone; pressed again, all of them.
     pub chosen: bool,
 }

@@ -1214,3 +1214,26 @@ MaintenanceIn = Maintenance in { $time }
 MaintenanceNow = Maintenance now
 SaidToEverybody = From the gateway
 SaidToTheTable = To your table
+
+ManageCodeFind = Find in text…
+ManageCodeWrap = Wrap lines
+ManageCodeStraight = Don’t wrap
+ManageCodeAll = Copy all
+ManageCodeLine = Copy line
+ManageCodeFold = Fold
+ManageCodeExpand = Expand
+ManageCodeCut = Only the beginning is shown. Limit of 1 MiB, 20,000 lines or 4,000 characters per line.
+ManageCodeBefore = Before
+ManageCodeAfter = After
+ManageCodePrompt = AI instructions
+
+ManageReportAuthor = Report author’s words
+ManageProseCut = Only part of this text is shown.
+ManageVisitTitle = Open this address in your browser?
+ManageVisitGo = Open link
+
+ManagePictureReading = Loading picture…
+ManagePictureFailed = This picture couldn’t be displayed.
+ManagePictureOpen = View full picture
+ManageZoomIn = Zoom in
+ManageZoomOut = Zoom out

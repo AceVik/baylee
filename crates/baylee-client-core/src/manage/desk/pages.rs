@@ -228,7 +228,10 @@ fn line(cx: &Cx<'_>, page: &[Block], table: &str, key: &str) -> Vec<Block> {
         return vec![nothing(cx, Phrase::ManageNotFound)];
     };
     let mut blocks = Vec::new();
-    let named = row.cells.get(table.about);
+    let named = row
+        .cells
+        .get(table.about)
+        .filter(|_| row.replaces != Some(table.about));
     let named = named.filter(|cell| cell.text.chars().count() < LONG);
     if let Some(cell) = named {
         blocks.push(Block::Heading(cell.text.clone()));
@@ -238,8 +241,9 @@ fn line(cx: &Cx<'_>, page: &[Block], table: &str, key: &str) -> Vec<Block> {
         blocks.push(Block::Controls(presses));
     }
     let mut facts = Vec::new();
+    blocks.extend_from_slice(&row.detail);
     for (at, (column, cell)) in table.columns.iter().zip(&row.cells).enumerate() {
-        if at == table.about && named.is_some() {
+        if row.replaces == Some(at) || (at == table.about && named.is_some()) {
             continue;
         }
         if cell.text.chars().count() < LONG {

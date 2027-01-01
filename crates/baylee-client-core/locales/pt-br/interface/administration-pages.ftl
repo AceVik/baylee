@@ -977,3 +977,26 @@ MaintenanceIn = Manutenção em { $time }
 MaintenanceNow = Manutenção agora
 SaidToEverybody = Do Gateway
 SaidToTheTable = Para a sua mesa
+
+ManageCodeFind = Buscar no texto…
+ManageCodeWrap = Quebrar linhas
+ManageCodeStraight = Sem quebra
+ManageCodeAll = Copiar tudo
+ManageCodeLine = Copiar linha
+ManageCodeFold = Recolher
+ManageCodeExpand = Expandir
+ManageCodeCut = Só o início aparece. O limite é de 1 MiB, 20.000 linhas ou 4.000 caracteres por linha.
+ManageCodeBefore = Antes
+ManageCodeAfter = Depois
+ManageCodePrompt = Instruções da IA
+
+ManageReportAuthor = Texto do autor do relatório
+ManageProseCut = Só parte do texto aparece.
+ManageVisitTitle = Abrir este endereço no navegador?
+ManageVisitGo = Abrir link
+
+ManagePictureReading = Carregando imagem…
+ManagePictureFailed = Não foi possível exibir a imagem.
+ManagePictureOpen = Ver imagem inteira
+ManageZoomIn = Ampliar
+ManageZoomOut = Reduzir
