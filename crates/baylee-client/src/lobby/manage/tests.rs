@@ -592,10 +592,7 @@ fn a_central_administrator_finds_central_at_every_gateway() {
     use crate::lobby::header::{HeaderMenu, HeaderPress};
     use crate::lobby::tests::{headless, press, stocked};
     let mut app = headless();
-    // The gateway menu shows Central's actions only in a Central session.
-    let _jobs = central::queued_for_test(&mut app.world_mut().resource_mut::<LobbyState>());
     stocked(&mut app);
-    app.update();
     let (send, receive) = mpsc::sync_channel(1);
     send.send(Told {
         gateway: Some(false),
