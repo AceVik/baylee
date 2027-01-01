@@ -62,7 +62,7 @@ fn rms(frames: &[[f32; 2]]) -> f32 {
 #[test]
 fn every_embedded_file_parses() {
     for (track, seconds, frames) in LENGTHS {
-        let stream = ogg::Stream::parse(track.bytes()).expect("parses");
+        let stream = ogg::Stream::parse(track.bytes(), 2).expect("parses");
         assert!(stream.packets() > 0, "{track:?}");
         assert_eq!(stream.length, frames, "{track:?}");
         // The table's seconds are `ffprobe`'s, which count the 312-sample
@@ -269,14 +269,14 @@ fn a_restarted_voice_repeats_itself_exactly() {
 #[test]
 fn a_malformed_buffer_is_an_error() {
     let bytes = Track::StingerCall.bytes();
-    assert!(ogg::Stream::parse(&[]).is_err());
-    assert!(ogg::Stream::parse(b"OggS").is_err());
-    assert!(ogg::Stream::parse(&[0u8; 4096]).is_err());
-    let whole = ogg::Stream::parse(bytes).expect("parses").length;
+    assert!(ogg::Stream::parse(&[], 2).is_err());
+    assert!(ogg::Stream::parse(b"OggS", 2).is_err());
+    assert!(ogg::Stream::parse(&[0u8; 4096], 2).is_err());
+    let whole = ogg::Stream::parse(bytes, 2).expect("parses").length;
     for cut in (0..600).chain((600..bytes.len()).step_by(97)) {
         // Cut inside a page: an error. Cut exactly between two pages: a
         // shorter stream that is still a valid one, never the whole.
-        match ogg::Stream::parse(&bytes[..cut]) {
+        match ogg::Stream::parse(&bytes[..cut], 2) {
             Err(_) => {}
             Ok(stream) => assert!(stream.length < whole, "cut at {cut}"),
         }
@@ -285,7 +285,7 @@ fn a_malformed_buffer_is_an_error() {
     for at in (0..bytes.len()).step_by(101) {
         let mut broken = bytes.to_vec();
         broken[at] ^= 0x5A;
-        let error = ogg::Stream::parse(&broken).expect_err("a flipped byte");
+        let error = ogg::Stream::parse(&broken, 2).expect_err("a flipped byte");
         checksums += usize::from(error == ogg::Malformed::Checksum);
     }
     assert!(checksums > 0, "the page checksum is what catches most");

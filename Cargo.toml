@@ -74,6 +74,7 @@ baylee-deckio = { path = "crates/baylee-deckio" }
 baylee-draft = { path = "crates/baylee-draft" }
 baylee-protocol = { path = "crates/baylee-protocol" }
 baylee-view = { path = "crates/baylee-view" }
+baylee-audio = { path = "crates/baylee-audio" }
 baylee-client-core = { path = "crates/baylee-client-core" }
 baylee-client = { path = "crates/baylee-client" }
 baylee-client-table = { path = "crates/baylee-client-table" }
