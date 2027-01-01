@@ -268,7 +268,9 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     }
     if state.central_ready() {
         others(commands, content, kit, state);
-        administration(commands, foot, kit, state);
+    }
+    administration(commands, foot, kit, state);
+    if state.central_ready() {
         act(
             commands,
             foot,
