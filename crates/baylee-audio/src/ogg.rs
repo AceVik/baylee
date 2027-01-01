@@ -1,6 +1,7 @@
-//! A bounded reader for the Ogg-Opus files we ship (RFC 3533, RFC 7845).
+//! Ogg-Opus files (RFC 3533, RFC 7845): a bounded reader for the music we ship
+//! and the recordings people send, and the writer of those recordings.
 //!
-//! It walks the pages once, checks every page's CRC, and indexes the audio
+//! The reader walks the pages once, checks every page's CRC, and indexes the audio
 //! packets so the decoder can be fed one at a time. Every length it reads is
 //! checked against what is left of the buffer; malformed input is an error,
 //! never a panic. A packet that continues across a page boundary is not one
@@ -9,7 +10,7 @@
 
 /// What is wrong with a buffer that is not one of our Ogg-Opus files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Malformed {
+pub enum Malformed {
     /// It ends inside a page or a packet.
     Truncated,
     /// A page does not start with `OggS` version 0.
@@ -19,7 +20,8 @@ pub(crate) enum Malformed {
     /// A second logical stream, or a page that should continue a packet and
     /// does not (or the other way round).
     Framing,
-    /// The `OpusHead` is missing or not stereo, mapping family 0.
+    /// The `OpusHead` is missing, has other channels than were asked for, or
+    /// is not mapping family 0.
     Head,
     /// An audio packet is empty, too long or has an impossible TOC.
     Packet,
@@ -37,7 +39,7 @@ const MAX_HEADER: usize = 1 << 20;
 /// §4.6).
 const PRE_ROLL: usize = 3840;
 /// The most samples one Opus packet holds per channel: 120 ms at 48 kHz.
-pub(crate) const MAX_FRAMES: usize = 5760;
+pub const MAX_FRAMES: usize = 5760;
 
 /// Where an audio packet's bytes are.
 #[derive(Clone, Copy, Debug)]
@@ -50,25 +52,25 @@ struct Packet {
 
 /// One indexed Ogg-Opus stream.
 #[derive(Debug)]
-pub(crate) struct Stream<'a> {
+pub struct Stream<'a> {
     data: &'a [u8],
     joined: Vec<u8>,
     packets: Vec<Packet>,
     /// Samples (per channel, at 48 kHz) the decoder emits before the music
     /// starts (`OpusHead` pre-skip).
-    pub(crate) pre_skip: usize,
+    pub pre_skip: usize,
     /// The playable length in samples per channel: the last granule
     /// position less the pre-skip (RFC 7845 §4.4 end trimming).
-    pub(crate) length: usize,
+    pub length: usize,
     /// Every packet's decoded length added up, pre-skip included.
-    pub(crate) decoded: usize,
+    pub decoded: usize,
     /// The header's output gain, as an amplitude factor.
-    pub(crate) gain: f32,
+    pub gain: f32,
 }
 
 impl Stream<'static> {
     /// A stream with nothing in it: a length of 0 never yields a frame.
-    pub(crate) const fn silent() -> Self {
+    pub const fn silent() -> Self {
         Self {
             data: &[],
             joined: Vec::new(),
@@ -82,8 +84,11 @@ impl Stream<'static> {
 }
 
 impl<'a> Stream<'a> {
-    /// Indexes a whole file.
-    pub(crate) fn parse(data: &'a [u8]) -> Result<Self, Malformed> {
+    /// Indexes a whole file of this many channels.
+    ///
+    /// # Errors
+    /// What is wrong with the first part that is not as it has to be.
+    pub fn parse(data: &'a [u8], channels: u8) -> Result<Self, Malformed> {
         let mut stream = Self {
             data,
             joined: Vec::new(),
@@ -120,11 +125,11 @@ impl<'a> Stream<'a> {
                     let from = start.take().unwrap_or(body);
                     if carrying {
                         carry.extend_from_slice(&data[from..from + len]);
-                        stream.finish(Piece::Joined(&carry), &mut headers)?;
+                        stream.finish(Piece::Joined(&carry), &mut headers, channels)?;
                         carry.clear();
                         carrying = false;
                     } else {
-                        stream.finish(Piece::Whole(from, len), &mut headers)?;
+                        stream.finish(Piece::Whole(from, len), &mut headers, channels)?;
                     }
                     len = 0;
                 }
@@ -156,7 +161,12 @@ impl<'a> Stream<'a> {
         Ok(stream)
     }
 
-    fn finish(&mut self, piece: Piece<'_>, headers: &mut u8) -> Result<(), Malformed> {
+    fn finish(
+        &mut self,
+        piece: Piece<'_>,
+        headers: &mut u8,
+        channels: u8,
+    ) -> Result<(), Malformed> {
         let data = self.data;
         let bytes = match piece {
             Piece::Whole(from, len) => &data[from..from + len],
@@ -164,7 +174,7 @@ impl<'a> Stream<'a> {
         };
         match *headers {
             0 => {
-                self.head(bytes)?;
+                self.head(bytes, channels)?;
                 *headers = 1;
                 return Ok(());
             }
@@ -201,12 +211,12 @@ impl<'a> Stream<'a> {
         Ok(())
     }
 
-    fn head(&mut self, bytes: &[u8]) -> Result<(), Malformed> {
+    fn head(&mut self, bytes: &[u8], channels: u8) -> Result<(), Malformed> {
         // Magic, version, channels, pre-skip, input rate, gain, family.
         if bytes.len() < 19 || !bytes.starts_with(b"OpusHead") || bytes[8] >> 4 != 0 {
             return Err(Malformed::Head);
         }
-        if bytes[9] != 2 || bytes[18] != 0 {
+        if bytes[9] != channels || bytes[18] != 0 {
             return Err(Malformed::Head);
         }
         self.pre_skip = usize::from(u16::from_le_bytes([bytes[10], bytes[11]]));
@@ -218,7 +228,7 @@ impl<'a> Stream<'a> {
 
     /// Where to start decoding to hear it from this sample on: the packet, and
     /// how many samples to throw away first.
-    pub(crate) fn seek(&self, sample: usize) -> (usize, usize) {
+    pub fn seek(&self, sample: usize) -> (usize, usize) {
         let wanted = self.pre_skip + sample;
         let early = wanted.saturating_sub(PRE_ROLL);
         let (mut at, mut index) = (0, 0);
@@ -232,13 +242,12 @@ impl<'a> Stream<'a> {
     }
 
     /// How many audio packets it holds.
-    #[cfg(test)]
-    pub(crate) fn packets(&self) -> usize {
+    pub fn packets(&self) -> usize {
         self.packets.len()
     }
 
     /// One audio packet's bytes.
-    pub(crate) fn packet(&self, index: usize) -> Option<&[u8]> {
+    pub fn packet(&self, index: usize) -> Option<&[u8]> {
         let packet = self.packets.get(index)?;
         let from = packet.start as usize;
         let to = from + packet.len as usize;
@@ -342,9 +351,67 @@ fn crc(page: &[u8], hole: usize) -> u32 {
     })
 }
 
+/// Writes a mono file of `length` samples at 48 kHz from its packets, in pages
+/// of a second. Names nobody and nothing: the stream is number 0, its writer
+/// has no name, and there is no comment.
+pub fn write(packets: &[Vec<u8>], pre_skip: u16, length: usize) -> Vec<u8> {
+    const PACKETS: usize = 50;
+    let mut out = Vec::with_capacity(packets.iter().map(Vec::len).sum::<usize>() * 51 / 50 + 200);
+    let mut head = b"OpusHead\x01\x01".to_vec();
+    head.extend_from_slice(&pre_skip.to_le_bytes());
+    head.extend_from_slice(&48_000u32.to_le_bytes());
+    head.extend_from_slice(&[0; 3]);
+    page(&mut out, 2, 0, 0, &[head]);
+    // No writer's name and no comments, both of length zero.
+    page(&mut out, 0, 0, 1, &[b"OpusTags\0\0\0\0\0\0\0\0".to_vec()]);
+    let end = usize::from(pre_skip) + length;
+    let mut at = 0;
+    for (number, part) in packets.chunks(PACKETS).enumerate() {
+        at += part
+            .iter()
+            .filter_map(|packet| duration(packet))
+            .sum::<usize>();
+        let last = (number + 1) * PACKETS >= packets.len();
+        let granule = if last { end } else { at };
+        page(
+            &mut out,
+            if last { 4 } else { 0 },
+            granule as u64,
+            number as u32 + 2,
+            part,
+        );
+    }
+    out
+}
+
+/// Appends one page that holds these packets whole.
+fn page(out: &mut Vec<u8>, kind: u8, granule: u64, number: u32, packets: &[Vec<u8>]) {
+    let from = out.len();
+    out.extend_from_slice(b"OggS\0");
+    out.push(kind);
+    out.extend_from_slice(&granule.to_le_bytes());
+    out.extend_from_slice(&[0; 4]);
+    out.extend_from_slice(&number.to_le_bytes());
+    out.extend_from_slice(&[0; 4]);
+    let segments = out.len();
+    out.push(0);
+    for packet in packets {
+        out.extend(std::iter::repeat_n(255, packet.len() / 255));
+        out.push((packet.len() % 255) as u8);
+    }
+    // Fifty packets of at most 1275 bytes would need 300; ours stay far below.
+    debug_assert!(out.len() - segments - 1 <= 255);
+    out[segments] = (out.len() - segments - 1) as u8;
+    for packet in packets {
+        out.extend_from_slice(packet);
+    }
+    let sum = crc(&out[from..], 22);
+    out[from + 22..from + 26].copy_from_slice(&sum.to_le_bytes());
+}
+
 /// How many samples per channel at 48 kHz an Opus packet holds, read from
 /// its TOC byte (RFC 6716 §3.1); `None` for an impossible one.
-pub(crate) fn duration(packet: &[u8]) -> Option<usize> {
+pub fn duration(packet: &[u8]) -> Option<usize> {
     let toc = *packet.first()?;
     let config = toc >> 3;
     let frame = match config {

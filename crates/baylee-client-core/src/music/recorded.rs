@@ -24,7 +24,7 @@ use opus_decoder::OpusDecoder;
 use std::sync::OnceLock;
 
 pub(super) mod feed;
-pub(crate) mod ogg;
+use baylee_audio::ogg;
 
 impl Track {
     /// Index just the requested bed on the decoder worker. Starting the title
@@ -35,7 +35,7 @@ impl Track {
         LIBRARY[self as usize].get_or_init(|| {
             // The files are ours and checked by the tests: a failure
             // here is a broken build, and plays a silent track.
-            ogg::Stream::parse(self.bytes()).unwrap_or_else(|_| ogg::Stream::silent())
+            ogg::Stream::parse(self.bytes(), 2).unwrap_or_else(|_| ogg::Stream::silent())
         })
     }
 }

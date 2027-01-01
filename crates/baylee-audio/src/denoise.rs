@@ -15,11 +15,12 @@
 mod kernel;
 mod net;
 mod small;
-mod spectrum;
+pub(crate) mod spectrum;
 mod weights;
 
 use std::sync::{Arc, OnceLock};
 
+use crate::echo::{Found, Rest};
 use net::{Answer, BANDS, Heard, LOW, Net, TAPS, Weights};
 use realfft::num_complex::Complex32;
 use spectrum::{BINS, Spectrum, Stft};
@@ -28,7 +29,7 @@ use spectrum::{BINS, Spectrum, Stft};
 pub const FRAME: usize = 480;
 
 /// Frames the network looks ahead.
-const AHEAD: usize = 2;
+pub(crate) const AHEAD: usize = 2;
 
 /// The weight of the past in the running means, one second long.
 const KEEP: f32 = 0.99;
@@ -103,7 +104,17 @@ impl Denoiser {
         let spectrum = self.analysed.forward(frame);
         let heard = self.hear(&spectrum);
         let answer = self.net.step(&self.weights, &heard);
-        self.apply(&answer, &spectrum, true, frame);
+        self.apply(&answer, &spectrum, true, 1.0, frame);
+        answer.speech
+    }
+
+    /// Takes what is left of an echo out of the frame, then cleans it.
+    pub fn run_after(&mut self, rest: &mut Rest, found: &Found, frame: &mut [f32; FRAME]) -> f32 {
+        let mut spectrum = self.analysed.forward(frame);
+        let open = rest.run(found, &mut spectrum);
+        let heard = self.hear(&spectrum);
+        let answer = self.net.step(&self.weights, &heard);
+        self.apply(&answer, &spectrum, true, open, frame);
         answer.speech
     }
 
@@ -117,7 +128,7 @@ impl Denoiser {
         let heard = self.hear(&listened);
         let answer = self.net.step(&self.weights, &heard);
         let spectrum = self.applied.forward(frame);
-        self.apply(&answer, &spectrum, false, frame);
+        self.apply(&answer, &spectrum, false, 1.0, frame);
         answer.speech
     }
 
@@ -151,7 +162,14 @@ impl Denoiser {
     }
 
     /// Filters the frame two before this one and turns it back into sound.
-    fn apply(&mut self, answer: &Answer, newest: &Spectrum, deep: bool, out: &mut [f32; FRAME]) {
+    fn apply(
+        &mut self,
+        answer: &Answer,
+        newest: &Spectrum,
+        deep: bool,
+        open: f32,
+        out: &mut [f32; FRAME],
+    ) {
         self.at = (self.at + 1) % TAPS;
         self.past[self.at] = *newest;
         // The oldest frame is number 0, the newest 4.
@@ -172,6 +190,11 @@ impl Denoiser {
         if rest > 0.0 {
             for (clean, original) in clean.iter_mut().zip(original) {
                 *clean = *clean * (1.0 - rest) + original * rest;
+            }
+        }
+        if open < 1.0 {
+            for bin in &mut clean {
+                *bin *= open;
             }
         }
         self.applied.backward(&mut clean, out);

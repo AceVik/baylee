@@ -2,7 +2,7 @@
 
 #![allow(clippy::cast_precision_loss, reason = "a sound of seconds")]
 
-use baylee_voice::denoise::{Denoiser, FRAME, Strength};
+use baylee_audio::denoise::{Denoiser, FRAME, Strength};
 
 /// A made-up voice: a buzz with a wandering pitch and three formants' worth of
 /// overtones, in syllables, and a hiss under it. Seconds of 48 000 samples.

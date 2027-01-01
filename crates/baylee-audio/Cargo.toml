@@ -1,0 +1,19 @@
+[package]
+name = "baylee-audio"
+description = "Recordings, voices and Ogg-Opus files for the client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+opus-decoder.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+opurs = "0.1"
+realfft = "3.5"

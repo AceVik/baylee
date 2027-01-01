@@ -8,7 +8,7 @@ use realfft::num_complex::Complex32;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
 
 use super::FRAME;
-use super::net::BANDS;
+pub use super::net::BANDS;
 
 const WINDOW: usize = 2 * FRAME;
 pub const BINS: usize = FRAME + 1;
@@ -17,7 +17,7 @@ pub type Spectrum = [Complex32; BINS];
 
 /// How many bins each band takes, on the scale of hearing. The network's
 /// original computes them from 24.7 * 9.265 and a least width of two.
-const WIDTHS: [usize; BANDS] = [
+pub const WIDTHS: [usize; BANDS] = [
     2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 5, 7, 7, 8, 10, 12, 13, 15, 18, 20, 24, 28, 31, 37,
     42, 50, 56, 67,
 ];

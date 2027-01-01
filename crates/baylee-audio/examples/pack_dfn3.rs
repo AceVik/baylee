@@ -1,7 +1,7 @@
 //! Writes `models/dfn3.bin` from the three ONNX files of `DeepFilterNet3`.
 //!
 //! ```text
-//! cargo run -p baylee-voice --example pack_dfn3 -- <folder with enc.onnx, erb_dec.onnx, df_dec.onnx> <file>
+//! cargo run -p baylee-audio --example pack_dfn3 -- <folder with enc.onnx, erb_dec.onnx, df_dec.onnx> <file>
 //! ```
 //!
 //! ONNX is protocol buffers: a length-delimited tree of numbered fields. The
