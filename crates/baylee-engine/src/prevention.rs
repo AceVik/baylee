@@ -301,6 +301,7 @@ impl ChosenSource {
                     resolved_subtype: self.chosen_subtype,
                     reference: None,
                     event_mana_value: None,
+                    event_amount: None,
                 },
                 self.chosen_color,
                 self.chosen_subtype,

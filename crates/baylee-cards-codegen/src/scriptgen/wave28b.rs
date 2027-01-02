@@ -1423,7 +1423,7 @@ impl Tx<'_> {
 
     /// Extends `PutCounterAll` with `ValidCardsDesc$`, secondary `ValidCards2$`
     /// / `CounterType2$` / `CounterNum2$` pairs (*Ajani Steadfast*, *Brokers
-    /// Ascendancy*, *Dueling Coach*, …), and Renew's `ValidCards$ *.targetedBy`
+    /// Ascendancy*, *Dueling Coach*, â¦), and Renew's `ValidCards$ *.targetedBy`
     /// targeting pattern (*Kheru Goldkeeper*, *Sagu Pummeler*).
     #[allow(clippy::too_many_lines)]
     fn wave28b_put_counter_all(
@@ -2322,6 +2322,7 @@ impl Tx<'_> {
         self.in_discard_hand_may = matches!(price, Some(OptionalTriggerPrice::DiscardHand));
         self.in_resolution_chosen_x =
             matches!(price, Some(OptionalTriggerPrice::ChooseNumberPay { .. }));
+        self.paid_x_compared.set(false);
         let mut chain = Chain::default();
         let chain_ok = self.chain(&body, &mut chain);
         self.cost_sacrifices_self = false;
@@ -2340,6 +2341,7 @@ impl Tx<'_> {
                 many => format!("Effect::Sequence(&[{}])", many.join(", ")),
             };
             let has_targets = chain.target.is_some() || chain.second_target.is_some();
+            let price = self.paid_x_settled(price, &chain)?;
             Self::wave28b_wrap_optional_trigger_price(
                 price,
                 &raw_effects,
@@ -2467,6 +2469,8 @@ impl Tx<'_> {
                     pay_kind: "VariablePayKind::Energy",
                     prompt: "NumberChoiceKind::EnergyPayment",
                     max: format!("Amount::Fixed({n})"),
+                    first: String::new(),
+                    compared: false,
                 },
             ));
         }
@@ -2496,6 +2500,7 @@ impl Tx<'_> {
                     &parts,
                     "VariablePayKind::Life",
                     "NumberChoiceKind::Choice",
+                    "",
                 );
             }
             let saved_unclaimed = self.unclaimed.borrow().clone();
@@ -2507,11 +2512,25 @@ impl Tx<'_> {
             self.body.statics.truncate(saved_statics);
             return None;
         }
+        // `{X}{R}`: what is beside the X is paid whatever X is.
+        if let Some(beside) = cost.strip_prefix("X ") {
+            let (mana, others) = self.cost_pieces(beside)?;
+            if !others.is_empty() || mana.is_empty() || mana.contains("{X}") {
+                return self.deny(format!("a price of `{cost}`"));
+            }
+            return self.wave28b_choose_number_pay_price(
+                &parts,
+                "VariablePayKind::GenericMana",
+                "NumberChoiceKind::ManaPayment",
+                &mana,
+            );
+        }
         if cost == "X" {
             return self.wave28b_choose_number_pay_price(
                 &parts,
                 "VariablePayKind::GenericMana",
                 "NumberChoiceKind::ManaPayment",
+                "",
             );
         }
         if let Some(tap_inner) = cost
@@ -2669,9 +2688,21 @@ impl Tx<'_> {
         parts: &[&str],
         pay_kind: &'static str,
         prompt: &'static str,
+        first: &str,
     ) -> Option<(String, OptionalTriggerPrice)> {
-        if parts.iter().any(|p| p.starts_with("ValidTgts$")) {
+        if pay_kind != "VariablePayKind::GenericMana"
+            && parts.iter().any(|p| p.starts_with("ValidTgts$"))
+        {
             return None;
+        }
+        // "You may pay {X}, where X is …": nobody chooses that one (CR 107.3c).
+        if pay_kind == "VariablePayKind::GenericMana"
+            && self
+                .svars
+                .get("X")
+                .is_some_and(|x| x.trim() != "Count$xPaid")
+        {
+            return self.deny("a price of an X that is defined".to_string());
         }
         let xmax_raw = parts
             .iter()
@@ -2701,6 +2732,8 @@ impl Tx<'_> {
                 pay_kind,
                 prompt,
                 max,
+                first: first.to_string(),
+                compared: false,
             },
         ))
     }
@@ -2711,6 +2744,7 @@ impl Tx<'_> {
         max: &str,
         effects: &str,
         has_targets: bool,
+        compared: bool,
     ) -> Option<String> {
         if pay_kind == "VariablePayKind::Energy"
             && !effects.contains("Amount::ResolutionChosenNumber")
@@ -2745,9 +2779,11 @@ impl Tx<'_> {
                 )
             });
         }
-        if has_targets
-            || effects.contains("Effect::ReflexiveTrigger")
-            || !effects.contains("Amount::ResolutionChosenNumber")
+        let keeps_it =
+            effects.contains(super::paid_x::WHEN_X) || effects.contains(super::paid_x::KEEPS_X);
+        if has_targets && pay_kind != "VariablePayKind::GenericMana"
+            || effects.contains("Effect::ReflexiveTrigger") && !keeps_it
+            || !effects.contains("Amount::ResolutionChosenNumber") && !compared
         {
             return None;
         }
@@ -2835,7 +2871,19 @@ impl Tx<'_> {
                 pay_kind,
                 prompt,
                 max,
-            } => Self::wrap_choose_number_pay_price(pay_kind, prompt, &max, effects, has_targets)?,
+                first,
+                compared,
+            } => {
+                let chosen = Self::wrap_choose_number_pay_price(
+                    pay_kind,
+                    prompt,
+                    &max,
+                    effects,
+                    has_targets,
+                    compared,
+                )?;
+                super::paid_x::behind_the_rest(chosen, &first, compared)
+            }
             OptionalTriggerPrice::Together(price) => price.effect("PlayerRel::You", effects, ""),
         })
     }
@@ -3107,11 +3155,13 @@ impl Tx<'_> {
                 st.take("AffectedZone").as_deref(),
                 None | Some("Battlefield")
             )
-            || st.take("Affected").as_deref() != Some("Creature.RememberedPlayerCtrl")
             || st.take("AddHiddenKeyword").as_deref()
                 != Some("This card doesn't untap during your next untap step.")
-            || !st.exhausted()
         {
+            return None;
+        }
+        let affected = st.take("Affected")?;
+        if !st.exhausted() {
             return None;
         }
         let tr_body = self.svars.get(triggers.trim())?.clone();
@@ -3129,9 +3179,22 @@ impl Tx<'_> {
         if !tr.exhausted() || !self.wave28b_exiles_self_effect(&exec) {
             return None;
         }
-        Some(vec![
-            "Effect::TargetPlayersCreaturesDontUntapNextUntap".to_string(),
-        ])
+        if affected == "Creature.RememberedPlayerCtrl" {
+            return Some(vec![
+                "Effect::TargetPlayersCreaturesDontUntapNextUntap".to_string(),
+            ]);
+        }
+        // "Creatures and lands target opponent controls".
+        let kinds: Option<Vec<&str>> = affected
+            .split(',')
+            .map(|kind| kind.strip_suffix(".RememberedPlayerCtrl"))
+            .collect();
+        let expr = self.filter_expr(&kinds?.join(","))?;
+        let filter = self.body.filter_static("HELD", &expr);
+        Some(vec![format!(
+            "Effect::DontUntapNextUntapStep {{ who: PlayerRel::Chosen, filter: &{filter}, \
+             hold: UntapHold::AllInThatStep }}"
+        )])
     }
 
     fn wave28b_effect_draw_debt(

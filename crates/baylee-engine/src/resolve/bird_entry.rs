@@ -26,6 +26,20 @@ pub(super) fn register(
 }
 
 pub(super) fn grant(state: &mut GameState, res: &Resolution, n: u32) {
+    carry(state, res, crate::object::Rider::EntryP1P1(n), true);
+}
+
+/// Has the spell that triggered the ability carry `rider`, if it is `worth` a
+/// thing and the spell is still on the stack.
+pub(super) fn carry(
+    state: &mut GameState,
+    res: &Resolution,
+    rider: crate::object::Rider,
+    worth: bool,
+) {
+    if !worth {
+        return;
+    }
     let Some(reference) = super::subjects::event(state, res) else {
         return;
     };
@@ -33,6 +47,6 @@ pub(super) fn grant(state: &mut GameState, res: &Resolution, n: u32) {
         && let Some(object) = state.object_mut(reference.object)
         && object.zone == crate::zone::Zone::Stack
     {
-        object.riders.push(crate::object::Rider::EntryP1P1(n));
+        object.riders.push(rider);
     }
 }

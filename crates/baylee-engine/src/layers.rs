@@ -554,6 +554,7 @@ fn applies(
                 resolved_subtype: None,
                 reference: None,
                 event_mana_value: None,
+                event_amount: None,
             },
         ),
         EffectFilter::DslControlledBy(filter, seats) => {
@@ -571,6 +572,7 @@ fn applies(
                         resolved_subtype: None,
                         reference: None,
                         event_mana_value: None,
+                        event_amount: None,
                     },
                 )
         }
@@ -589,6 +591,7 @@ fn applies(
                         resolved_subtype: Some(*subtype),
                         reference: None,
                         event_mana_value: None,
+                        event_amount: None,
                     },
                 )
         }
@@ -605,6 +608,7 @@ fn applies(
                 resolved_subtype: None,
                 reference: crate::effects::still_the_object(state, *id, *version),
                 event_mana_value: None,
+                event_amount: None,
             },
         ),
     }
@@ -868,6 +872,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::HasAttached(_)
         | Filter::BlockedThisTurnBy(_)
         | Filter::GreatestPowerOfItsController(_)
+        | Filter::GreatestManaValueOfItsController(_)
         | Filter::SharesNameWithAnotherPermanent
         | Filter::SharesNameWithPermanent(_)
         | Filter::SharesNameWithCardInGraveyard(_)
@@ -1303,6 +1308,7 @@ fn apply(
         resolved_subtype: None,
         reference: None,
         event_mana_value: None,
+        event_amount: None,
     };
     match &context.text.modifier(fx.modifier) {
         Modifier::AnimateNoncreatureArtifact

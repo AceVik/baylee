@@ -1126,6 +1126,8 @@ impl GameState {
                     !matches!(
                         r,
                         crate::object::Rider::EntryP1P1(_)
+                            | crate::object::Rider::EntryCounters(..)
+                            | crate::object::Rider::ExiledAsItResolves { .. }
                             | crate::object::Rider::EntryFinality
                             | crate::object::Rider::Dashed
                             | crate::object::Rider::Blitzed

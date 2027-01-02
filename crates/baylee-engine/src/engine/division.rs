@@ -276,6 +276,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 resolved_subtype: None,
                 reference: trigger.event_object,
                 event_mana_value: trigger.event_mana_value,
+                event_amount: None,
             },
             trigger.source_version,
             0,

@@ -47,13 +47,23 @@ static DROUGHT_ABILITIES: &[AbilityDef] = &[baylee_cards_dsl::static_ability!(
     Modifier::PlayersCantGainLife(PlayerRel::EachPlayer)
 )];
 static STRONGEST: Filter = Filter::GreatestPowerOfItsController(&Filter::CREATURE);
-static EDICT_ABILITIES: &[AbilityDef] = &[free(
-    &[Effect::SacrificeFilter {
-        who: PlayerRel::EachOpponent,
-        filter: &STRONGEST,
-    }],
-    None,
-)];
+static COSTLIEST: Filter = Filter::GreatestManaValueOfItsController(&Filter::CREATURE);
+static EDICT_ABILITIES: &[AbilityDef] = &[
+    free(
+        &[Effect::SacrificeFilter {
+            who: PlayerRel::EachOpponent,
+            filter: &STRONGEST,
+        }],
+        None,
+    ),
+    free(
+        &[Effect::SacrificeFilter {
+            who: PlayerRel::EachOpponent,
+            filter: &COSTLIEST,
+        }],
+        None,
+    ),
+];
 static SALVE_ABILITIES: &[AbilityDef] = &[spell!(&[Effect::GainLife {
     amount: Amount::Fixed(3),
 }])];
@@ -276,6 +286,36 @@ fn each_opponent_gives_up_one_of_their_own_strongest() {
     settle(&mut engine, me());
     assert!(objects(&engine, ZoneLocation::Battlefield, TWIN).is_empty());
     for left in [BEAR, HASTY, WYRM] {
+        on_board(&engine, left);
+    }
+}
+
+/// A mana value is compared among their own (CR 202.3), and a greater one on
+/// my side changes nothing.
+#[test]
+fn each_opponent_gives_up_one_of_their_own_costliest() {
+    let mut engine = table(&[EDICT, TREE], &[], &[BEAR, WYRM, HASTY], &[]);
+    let edict = on_board(&engine, EDICT);
+    activate(&mut engine, me(), edict, 1);
+    walk_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
+    let wyrm = on_board(&engine, WYRM);
+    let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
+        unreachable!()
+    };
+    assert_eq!(options, [wyrm]);
+    engine
+        .apply(
+            them(),
+            PlayerAction::ChooseObjects {
+                objects: vec![wyrm],
+            },
+        )
+        .expect("the one there is");
+    settle(&mut engine, me());
+    assert!(objects(&engine, ZoneLocation::Battlefield, WYRM).is_empty());
+    for left in [BEAR, HASTY, TREE] {
         on_board(&engine, left);
     }
 }

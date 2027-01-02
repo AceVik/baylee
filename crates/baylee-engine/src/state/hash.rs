@@ -3717,6 +3717,19 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u8(61);
                 amount.hash(h);
             }
+            Rider::EntryCounters(kind, amount) => {
+                h.u8(255);
+                h.u16(1702);
+                kind.hash(h);
+                amount.hash(h);
+            }
+            Rider::ExiledAsItResolves { by, source, what } => {
+                h.u8(255);
+                h.u16(1703);
+                h.u8(by.get());
+                source.hash(h);
+                what.hash(h);
+            }
             Rider::EntryFinality => h.u8(72),
             Rider::Dashed => h.u8(14),
             Rider::EventDeparture(p, toughness) => {
@@ -4658,6 +4671,11 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(786);
             filter_hash(h, inner);
         }
+        F::GreatestManaValueOfItsController(inner) => {
+            h.u8(255);
+            h.u16(1701);
+            filter_hash(h, inner);
+        }
         F::ManaValueParity { odd } => {
             h.u8(255);
             h.u16(780);
@@ -4745,6 +4763,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::BlockedThisTurnBy(inner)
         | F::LowestManaValueOnBattlefield(inner)
         | F::GreatestPowerOfItsController(inner)
+        | F::GreatestManaValueOfItsController(inner)
         | F::SharesAColorWith(inner)
         | F::SharesColorWithMostCommon(inner)
         | F::SharesCreatureTypeWith(inner)

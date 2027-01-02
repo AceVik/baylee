@@ -288,6 +288,15 @@ impl HeuristicAgent {
                 }
                 Some(greatest && object.power.is_some())
             }
+            Filter::GreatestManaValueOfItsController(inner) if zone == ZoneRef::Battlefield => {
+                let mut greatest = recur(inner)?;
+                for other in view.battlefield.iter().filter(|other| {
+                    other.controller == object.controller && other.mana_value > object.mana_value
+                }) {
+                    greatest &= !self.filter_matches(inner, view, other, zone, this)?;
+                }
+                Some(greatest)
+            }
             Filter::HasType(t) => Some(object.types.intersects(*t)),
             Filter::LacksType(t) => Some(!object.types.intersects(*t)),
             Filter::HasSupertype(t) => Some(object.supertypes.contains(*t)),
@@ -731,6 +740,7 @@ impl HeuristicAgent {
         | Filter::NotControlledByReferenceController
         | Filter::LowestManaValueOnBattlefield(_)
         | Filter::GreatestPowerOfItsController(_)
+        | Filter::GreatestManaValueOfItsController(_)
         | Filter::CmcEqualsYourUnspentMana
         | Filter::ControlledByChooser
         | Filter::CmcAtMostAmount(_)

@@ -39,6 +39,8 @@ impl KeptNumber {
 pub(super) struct Kept {
     /// "That many": the number, or how many cards or permanents it was.
     pub(super) number: bool,
+    /// X: the number is what was paid.
+    pub(super) paid_x: bool,
     /// "That card's mana value": exactly one card was moved, and it.
     pub(super) one_card: bool,
 }
@@ -223,6 +225,7 @@ impl Tx<'_> {
             "Count$TriggerRememberAmount" | "TriggerRemembered$Amount" if kept.number => {
                 "Amount::EventAmount"
             }
+            "Count$xPaid" if kept.paid_x => "Amount::EventAmount",
             "TriggerRemembered$CardManaCost" if kept.one_card => "Amount::EventManaValue",
             _ => return None,
         };

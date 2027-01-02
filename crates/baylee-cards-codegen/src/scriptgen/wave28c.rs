@@ -974,7 +974,6 @@ impl Tx<'_> {
             Self::wave28c_effect_cant_target,
             Self::wave28c_effect_stack_prevent_damage,
             Self::wave28c_effect_assign_unblocked,
-            Self::wave28c_effect_misstep_dont_untap,
             Self::wave28c_effect_multi_lock_or_player_combat,
             Self::wave28c_effect_attached_or_locked_set,
             Self::wave28c_effect_source_lifetime_lock,
@@ -1240,71 +1239,6 @@ impl Tx<'_> {
             &["Modifier::MayAssignCombatDamageAsThoughUnblocked".to_string()],
             duration,
         )
-    }
-
-    /// "Creatures target player controls don't untap during that player's next
-    /// untap step" (*Misstep* -> `Effect::TargetPlayersCreaturesDontUntapNextUntap`).
-    /// Strictly rejects lands (*Mana Vapors*, *Exhaustion*).
-    fn wave28c_effect_misstep_dont_untap(
-        &mut self,
-        p: &mut Params,
-        target: Option<&str>,
-    ) -> Option<Vec<String>> {
-        if !matches!(
-            target,
-            Some(
-                "TargetSpec::AnyPlayer"
-                    | "TargetSpec::AnyOpponent"
-                    | "TargetSpec::Player(PlayerRel::Chosen)"
-            )
-        ) || p.has("ReplacementEffects")
-        {
-            return None;
-        }
-        if p.take("Duration").as_deref() != Some("Permanent")
-            || p.take("RememberObjects").as_deref() != Some("Targeted")
-        {
-            return None;
-        }
-        p.take("IsCurse");
-        let statics = p.take("StaticAbilities")?;
-        let triggers = p.take("Triggers")?;
-        if statics.contains(',') || triggers.contains(',') || !p.exhausted() {
-            return None;
-        }
-        let sbody = self.svars.get(statics.trim())?.clone();
-        let (smode, mut st) = Params::parse(&sbody)?;
-        st.drop_prose();
-        if smode != "Continuous"
-            || !matches!(
-                st.take("AffectedZone").as_deref(),
-                None | Some("Battlefield")
-            )
-            || st.take("Affected").as_deref() != Some("Creature.RememberedPlayerCtrl")
-            || st.take("AddHiddenKeyword").as_deref()
-                != Some("This card doesn't untap during your next untap step.")
-            || !st.exhausted()
-        {
-            return None;
-        }
-        let tbody = self.svars.get(triggers.trim())?.clone();
-        let (tmode, mut tp) = Params::parse(&tbody)?;
-        tp.drop_prose();
-        if tmode != "Phase"
-            || tp.take("Phase").as_deref() != Some("Untap")
-            || tp.take("ValidPlayer").as_deref() != Some("Player.IsRemembered")
-            || !matches!(tp.take("TriggerZones").as_deref(), None | Some("Command"))
-            || tp.take("Static").as_deref() != Some("True")
-        {
-            return None;
-        }
-        let exec = tp.take("Execute")?;
-        if !tp.exhausted() || !self.exiles_itself(exec.trim()) {
-            return None;
-        }
-        Some(vec![
-            "Effect::TargetPlayersCreaturesDontUntapNextUntap".to_string(),
-        ])
     }
 
     /// 6a/6b. Multi-mode `CantAttack,CantBlock[,CantBeActivated]` on targeted

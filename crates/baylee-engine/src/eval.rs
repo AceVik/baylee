@@ -78,7 +78,7 @@ pub(crate) use targets::{
     DistinctGroupPool, can_complete_target_groups, defenders_target_filter,
     retain_distinct_group_options,
 };
-pub(crate) use targets::{asks_for_one_player, names_only_players};
+pub(crate) use targets::{asks_for_one_player, event_number_for_targets, names_only_players};
 pub use targets::{
     asks_player_by_player, choice_options, choice_options_with_context,
     eligible_same_controller_groups, first_target_players, living_players_in_turn_order,
@@ -110,6 +110,7 @@ pub fn live_context(state: &GameState, source: ObjectId) -> RuleContext {
             resolved_subtype: None,
             reference: None,
             event_mana_value: None,
+            event_amount: None,
         };
     }
     RuleContext {
@@ -126,6 +127,7 @@ pub fn live_context(state: &GameState, source: ObjectId) -> RuleContext {
         resolved_subtype: None,
         reference: None,
         event_mana_value: None,
+        event_amount: None,
     }
 }
 
@@ -824,6 +826,15 @@ pub(crate) fn matches_projected_with_choices(
                         .filter_map(|other| other.characteristics().power)
                         .all(|other| other <= power)
                 })
+        }
+        Filter::GreatestManaValueOfItsController(inner) => {
+            matches(inner)
+                && state
+                    .battlefield_seen()
+                    .filter_map(|id| state.object(id))
+                    .filter(|other| other.controller == obj.controller)
+                    .filter(|other| matches_with_context(inner, state, other, you, context))
+                    .all(|other| other.characteristics().mana_value() <= chars.mana_value())
         }
         Filter::SameNameAsLinkedExile => {
             let version = exiling_version(state, context.source);

@@ -200,7 +200,12 @@ pub(super) fn finish(state: &mut GameState, entry: Attempt) {
             .object_mut(entry.object)
             .expect("successful entry")
             .riders
-            .retain(|rider| !matches!(rider, crate::object::Rider::EntryP1P1(_)));
+            .retain(|rider| {
+                !matches!(
+                    rider,
+                    crate::object::Rider::EntryP1P1(_) | crate::object::Rider::EntryCounters(..)
+                )
+            });
         let was_spell = entry.cause == Cause::Spell;
         let object_id = entry.object;
         let attacking = entry.attacking;

@@ -514,63 +514,6 @@ impl Tx<'_> {
             .then(|| format!("Effect::AsPlayer {{ who: {who}, effects: &[{effect}] }}"))
     }
 
-    /// "Each opponent sacrifices a creature with the greatest power among
-    /// creatures that player controls" (*Crackling Doom*): the script has
-    /// every opponent choose first and all of the chosen sacrificed then,
-    /// which is what [`Effect::SacrificeFilter`] does (CR 101.4). Gives the
-    /// effects and what the chain goes on with.
-    ///
-    /// [`Effect::SacrificeFilter`]: baylee_cards_dsl::Effect::SacrificeFilter
-    pub(super) fn lane_effects_greatest_power_sacrifice(
-        &mut self,
-        p: &Params,
-        sub: Option<&str>,
-    ) -> Option<(Vec<String>, Option<String>)> {
-        let mut p = p.clone();
-        p.drop_prose();
-        let who = match p.take("RepeatPlayers")?.as_str() {
-            "Player.Opponent" | "Opponent" => "PlayerRel::EachOpponent",
-            "Player" => "PlayerRel::EachPlayer",
-            _ => return None,
-        };
-        let line = |name: &str| {
-            let (api, mut line) = Params::parse(self.svars.get(name.trim())?)?;
-            line.drop_prose();
-            Some((api, line))
-        };
-        let (api, mut choose) = line(&p.take("RepeatSubAbility")?)?;
-        if !p.exhausted()
-            || api != "ChooseCard"
-            || choose.take("Defined").as_deref() != Some("Player.IsRemembered")
-            || choose.take("Choices").as_deref()
-                != Some("Creature.greatestPowerControlledByRemembered")
-            || choose.take("Mandatory").as_deref() != Some("True")
-            || choose.take("RememberChosen").as_deref() != Some("True")
-        {
-            return None;
-        }
-        choose.take("Reveal");
-        choose.take("AILogic");
-        let (api, mut sacrifice) = line(sub?)?;
-        if !choose.exhausted()
-            || api != "SacrificeAll"
-            || sacrifice.take("ValidCards").as_deref() != Some("Card.IsRemembered")
-        {
-            return None;
-        }
-        let next = sacrifice.take("SubAbility");
-        if !sacrifice.exhausted() {
-            return None;
-        }
-        Some((
-            vec![format!(
-                "Effect::SacrificeFilter {{ who: {who}, \
-                 filter: &Filter::GreatestPowerOfItsController(&Filter::CREATURE) }}"
-            )],
-            next,
-        ))
-    }
-
     /// "Change a target of target spell or ability to this creature"
     /// (*Spellskite*), "if target spell has only one target and that target
     /// is a creature, change that spell's target to another creature"

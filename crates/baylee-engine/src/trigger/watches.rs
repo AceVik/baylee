@@ -72,6 +72,7 @@ fn collect_granted_state_triggers(
             resolved_subtype: None,
             reference: None,
             event_mana_value: None,
+            event_amount: None,
         };
         if in_flight(permanent, key)
             || !eval::condition_holds_with_context(state, obj.controller, context, **condition)
@@ -925,6 +926,7 @@ pub(super) fn attack_watch_triggers(
                     resolved_subtype: None,
                     reference: None,
                     event_mana_value: None,
+                    event_amount: None,
                 };
                 for entry in events.iter().filter(|entry| entry.seq > after) {
                     let GameEvent::ManaProduced {

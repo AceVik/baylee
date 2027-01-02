@@ -55,6 +55,7 @@ pub(crate) fn defender_fits_effect(
         resolved_subtype: None,
         reference: None,
         event_mana_value: None,
+        event_amount: None,
     };
     fits(what, state, defender, fx.controller, context)
 }

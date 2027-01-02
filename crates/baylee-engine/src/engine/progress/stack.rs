@@ -157,6 +157,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 crate::object::Rider::EventManaValue(value) => Some(value),
                 _ => None,
             }),
+            event_amount: None,
         };
         crate::engine::division::StackDivision::of(
             effects,
@@ -1979,12 +1980,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.omen_def(spell).is_some() {
             endings.push(SpellEnding::Omen);
         }
-        // Alone it needs no name: the card goes to the graveyard, and the
-        // move itself finds the replacement.
+        // A replacement alone needs no name: the card goes to the graveyard,
+        // and the move itself finds it. What an ability said of this one spell
+        // (Feather, the Redeemed) is never found there.
         let graveyard = ZoneLocation::Graveyard(obj.owner);
-        if !endings.is_empty()
-            && crate::replacement::graveyard_destination(&self.state, spell, graveyard).destination
-                != graveyard
+        if super::exiled_spell::said_of(obj).is_some()
+            || !endings.is_empty()
+                && crate::replacement::graveyard_destination(&self.state, spell, graveyard)
+                    .destination
+                    != graveyard
         {
             endings.push(SpellEnding::Exile);
         }
@@ -2358,6 +2362,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             if let Some(obj) = self.state.object_mut(spell) {
                 obj.kind = ObjectKind::Card;
+            }
+            if ending == Some(SpellEnding::Exile)
+                && super::exiled_spell::exile(&mut self.state, spell)
+            {
+                return;
             }
             // Buyback (CR 702.27a) replaces the graveyard of CR 608.2n with
             // its owner's hand, here and nowhere else: a spell that is

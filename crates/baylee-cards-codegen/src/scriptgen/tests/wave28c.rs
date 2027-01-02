@@ -1113,15 +1113,6 @@ fn wave28c_p3_refusal_guards() {
          SVar:X:Count$xPaid"
     ));
 
-    // Mana Vapors / Exhaustion (lands don't untap) stay refused.
-    assert!(refused_w28c(
-        "Name:Mana Vapors\nManaCost:1 U\nTypes:Sorcery\n\
-         A:SP$ Effect | ValidTgts$ Player | StaticAbilities$ DontUntap | Triggers$ RemoveEffect | Duration$ Permanent | RememberObjects$ Targeted\n\
-         SVar:DontUntap:Mode$ Continuous | AffectedZone$ Battlefield | Affected$ Land.RememberedPlayerCtrl | AddHiddenKeyword$ This card doesn't untap during your next untap step.\n\
-         SVar:RemoveEffect:Mode$ Phase | Phase$ Untap | ValidPlayer$ Player.IsRemembered | TriggerZones$ Command | Static$ True | Execute$ ExileEffect\n\
-         SVar:ExileEffect:DB$ ChangeZone | Defined$ Self | Origin$ Command | Destination$ Exile"
-    ));
-
     // Tidebinder Mage (Forge Duration$ AsLongAsInPlay vs Oracle "as long as you control") stays refused.
     assert!(refused_w28c(
         "Name:Tidebinder Mage\nManaCost:U U\nTypes:Creature Merfolk Wizard\nPT:2/2\n\

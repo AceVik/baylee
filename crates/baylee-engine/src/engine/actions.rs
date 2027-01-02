@@ -1749,6 +1749,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                         resolved_subtype: None,
                                         reference: trigger.event_object,
                                         event_mana_value: None,
+                                        event_amount: None,
                                     },
                                 );
                                 match self.ask_next_opponent_with_context(
@@ -1964,6 +1965,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                         resolved_subtype: None,
                                         reference: None,
                                         event_mana_value: None,
+                                        event_amount: None,
                                     },
                                     None,
                                     self.trigger_wall_only(&trigger),

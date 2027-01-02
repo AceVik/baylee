@@ -550,12 +550,6 @@ fn wave28b_honest_refusal_boundaries() {
         "Name:BadNonCombatDamageSource\nManaCost:2 W\nTypes:Enchantment\n\
          T:Mode$ DamageDealtOnce | ValidSource$ Creature.OppCtrl | TriggerZones$ Battlefield | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ TriggeredSourceLKICopy | CounterType$ P1P1 | CounterNum$ 1",
-        // ChooseNumberEx X payment into ImmediateTrigger (ReflexiveTrigger does not propagate chosen_number).
-        "Name:BadReflexiveChosenX\nManaCost:1 G\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Creature.Other+YouCtrl | TriggerZones$ Battlefield | Execute$ TrigImmediateTrig\n\
-         SVar:TrigImmediateTrig:AB$ ImmediateTrigger | Cost$ X | Execute$ TrigPutCounter\n\
-         SVar:TrigPutCounter:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ X\n\
-         SVar:X:Count$xPaid",
         // Multi-target SP$ Animate | SetPower$ X cannot lower SetPTByCountFilter across ModifyTargets.
         "Name:BadMultiTargetAnimateCountPT\nManaCost:1 G\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TargetMin$ 0 | TargetMax$ 2 | SubAbility$ DBAnimate\n\
@@ -1180,15 +1174,6 @@ fn wave28b_p3_pumps_counters_and_multi_energy() {
 #[test]
 fn wave28b_p3_honest_refusal_boundaries() {
     for bad in [
-        // Mana Vapors affects lands, not creatures — must not reuse TargetPlayersCreaturesDontUntapNextUntap.
-        "Name:BadManaVapors\nManaCost:1 U\nTypes:Sorcery\n\
-         A:SP$ Effect | ValidTgts$ Player | StaticAbilities$ DontUntap | Triggers$ RemoveEffect | \
-         Duration$ Permanent | RememberObjects$ Targeted\n\
-         SVar:DontUntap:Mode$ Continuous | AffectedZone$ Battlefield | Affected$ Land.RememberedPlayerCtrl | \
-         AddHiddenKeyword$ This card doesn't untap during your next untap step.\n\
-         SVar:RemoveEffect:Mode$ Phase | Phase$ Untap | ValidPlayer$ Player.IsRemembered | \
-         TriggerZones$ Command | Static$ True | Execute$ ExileEffect\n\
-         SVar:ExileEffect:DB$ ChangeZone | Defined$ Self | Origin$ Command | Destination$ Exile",
         // Sacrificed$CardCounters without sacrificing CARDNAME itself must stay refused.
         "Name:BadSacOtherCounters\nManaCost:3\nTypes:Artifact\n\
          A:AB$ Draw | Cost$ T Sac<1/Creature> | NumCards$ X\n\

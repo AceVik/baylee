@@ -17,4 +17,11 @@ Bennie Bracks, Ellyn Harbreeze, Idol of Oblivion and Thalisse missed copies.
 What a copied permanent spell becomes is not created in any revision
 (CR 111.13).
 
+## A target measured by the number of the event
+
+"Target creature card with mana value X or less, where X is the amount of
+damage": the trigger's targets are chosen, and looked at again as it resolves,
+by the number its event had (CR 603.3d, 608.2b). Below revision 10 that number
+was 0 there, so Venerable Warsinger found only cards with mana value 0.
+
 No question is new.

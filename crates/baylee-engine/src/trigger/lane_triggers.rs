@@ -5,6 +5,7 @@
 use crate::event::{DamageTarget, GameEvent, JournalEntry};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
+use crate::zone::ZoneLocation;
 use baylee_cards_dsl::{
     AbilityDef, ActivatedUse, CounterDonor, CounterKind, DealtTo, Effect, Filter, KeywordAction,
     OncePer, PlayerRel, Trigger,
@@ -200,8 +201,27 @@ pub(super) fn amount(
         Trigger::AttackersNumber { attackers, .. } => {
             attackers_number(attackers, event, batch, state, you, context)
         }
+        Trigger::CycledThis => x_it_was_cycled_for(event, state),
         _ => None,
     }
+}
+
+/// The X of the cycling ability, which is still on the stack (CR 107.3e).
+/// There is none where the cost has no {X}.
+fn x_it_was_cycled_for(event: &GameEvent, state: &GameState) -> Option<u32> {
+    let GameEvent::Cycled { object, .. } = event else {
+        return None;
+    };
+    let on_stack = state
+        .zones
+        .list(ZoneLocation::Stack)
+        .iter()
+        .rev()
+        .filter_map(|&id| state.object(id))
+        .find(|held| held.ability.is_some_and(|at| at.source == *object))?;
+    definition(state, on_stack.id)
+        .filter(costs_x)
+        .map(|_| on_stack.x_value)
 }
 
 /// The sources of the damage, or the permanents a spell was cast at: "those

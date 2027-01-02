@@ -168,6 +168,7 @@ fn rule_context_hash_writes_nothing_for_unset_resolved_subtype() {
         resolved_subtype: None,
         reference,
         event_mana_value: None,
+        event_amount: None,
     };
     let mut manual = crate::hasher::Hasher::new();
     source.hash(&mut manual);

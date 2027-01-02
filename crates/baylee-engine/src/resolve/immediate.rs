@@ -920,6 +920,24 @@ pub(super) fn exec_immediate(
             bird_entry::grant(state, res, n);
             None
         }
+        Effect::EventSpellEntersWith { kind, amount } => {
+            let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
+            bird_entry::carry(state, res, crate::object::Rider::EntryCounters(kind, n), n > 0);
+            None
+        }
+        Effect::ExileEventSpellAsItResolves(what) => {
+            let source = baylee_core::ids::DamageSourceRef {
+                object: res.source,
+                version: source_version(state, res).unwrap_or(0),
+            };
+            let rider = crate::object::Rider::ExiledAsItResolves {
+                by: you,
+                source,
+                what,
+            };
+            bird_entry::carry(state, res, rider, true);
+            None
+        }
         Effect::AddCombatMana { color, amount } => {
             mana::add_combat_mana(state, res, color, amount);
             None
@@ -4954,6 +4972,12 @@ pub(super) fn exec_immediate(
                     filter: crate::effects::EffectFilter::Dsl(filter),
                     modifier: baylee_cards_dsl::Modifier::DoesNotUntap,
                 });
+            }
+            None
+        }
+        Effect::DontUntapNextUntapStep { who, filter, hold } => {
+            for player in players_of(who, state, you, res) {
+                super::untap_suppression::hold(state, res, player, filter, hold);
             }
             None
         }

@@ -614,6 +614,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::EventAbility(source)
         | Rider::CreatedBy(source)
         | Rider::LinkedPermanent(source)
+        | Rider::ExiledAsItResolves { source, .. }
         | Rider::ReanimatedCreature {
             creature: source, ..
         }
@@ -678,6 +679,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::Buyback
         | Rider::Uncounterable
         | Rider::EntryP1P1(_)
+        | Rider::EntryCounters(..)
         | Rider::EntryFinality
         | Rider::Prepared
         | Rider::Saddled

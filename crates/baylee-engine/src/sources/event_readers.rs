@@ -22,6 +22,7 @@ fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
         | F::BlockedThisTurnBy(inner)
         | F::LowestManaValueOnBattlefield(inner)
         | F::GreatestPowerOfItsController(inner)
+        | F::GreatestManaValueOfItsController(inner)
         | F::SharesAColorWith(inner)
         | F::SharesColorWithMostCommon(inner)
         | F::SharesCreatureTypeWith(inner)
@@ -676,6 +677,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::AddManaFor { who, .. }
         | Effect::ReorderTopLibraryOf { who, .. }
         | Effect::TapAllOf { who, .. }
+        | Effect::DontUntapNextUntapStep { who, .. }
         | Effect::LoseUnspentMana { who, .. }
         | Effect::ExileTopToPlay { who, .. }
         | Effect::ExileAllButBottom { who, .. }

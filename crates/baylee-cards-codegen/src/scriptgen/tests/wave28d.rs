@@ -517,21 +517,14 @@ fn wave28d_peek_and_reveal_and_dig_until() {
         wand.abilities[0]
     );
 
-    // Refusals: Inscribed Tablet (bottomed cards would be conflated with picked cards when 0 picked);
-    // DigUntil rest without RandomOrder$ True.
-    for bad in [
-        "Name:InscribedTablet\nManaCost:1\nTypes:Artifact\n\
-         A:AB$ Dig | Cost$ 1 T Sac<1/CARDNAME> | DigNum$ 5 | Reveal$ True | ChangeNum$ 1 | RememberChanged$ True | ChangeValid$ Land | RestRandomOrder$ True | SubAbility$ DBDraw\n\
-         SVar:DBDraw:DB$ Draw | ConditionDefined$ Remembered | ConditionPresent$ Card | ConditionCompare$ EQ0",
-        "Name:NonRandomWand\nManaCost:3\nTypes:Artifact\n\
+    // Refusal: DigUntil rest without RandomOrder$ True.
+    let bad = "Name:NonRandomWand\nManaCost:3\nTypes:Artifact\n\
          A:AB$ DigUntil | Cost$ 4 T | ValidTgts$ Opponent | Valid$ Instant,Sorcery | \
          FoundDestination$ Exile | RevealedDestination$ Exile | RememberFound$ True | RememberRevealed$ True | SubAbility$ DBPlay\n\
          SVar:DBPlay:DB$ Play | Defined$ Remembered | ValidSA$ Spell.Instant,Spell.Sorcery | WithoutManaCost$ True | Optional$ True | ForgetPlayed$ True | SubAbility$ DBRest\n\
          SVar:DBRest:DB$ ChangeZoneAll | ChangeType$ Card.IsRemembered | Origin$ Exile | Destination$ Library | LibraryPosition$ -1 | SubAbility$ DBCleanup\n\
-         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
-    ] {
-        assert!(refused_w28d(bad), "must refuse:\n{bad}");
-    }
+         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True";
+    assert!(refused_w28d(bad), "must refuse:\n{bad}");
 }
 
 #[test]

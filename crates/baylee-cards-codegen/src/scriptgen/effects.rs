@@ -1672,7 +1672,7 @@ impl Tx<'_> {
             && !p.has("NumDef")
             && !targets_here
             && (target.is_none() || prior_target_used)
-            && p.peek("Defined").is_none()
+            && (p.peek("Defined").is_none() || p.peek("Defined") == Some("Targeted"))
         {
             p.take("KW");
             p.take("Duration");
@@ -1680,6 +1680,22 @@ impl Tx<'_> {
             let valid = p.take("ValidCards")?;
             let expr = self.filter_expr(&valid)?;
             let name = self.body.filter_static("FREEZE_ALL", &expr);
+            if p.take("Defined").is_some() {
+                // The script says nothing of whose untap step is meant.
+                let hold = if self.zones_prints(&["during that player's next untap step"]) {
+                    "ThoseInThatStep"
+                } else if self.zones_prints(&["during their controller's next untap step"]) {
+                    "ThoseInTheirStep"
+                } else {
+                    return None;
+                };
+                return (target == Some("TargetSpec::Player(PlayerRel::Chosen)")).then(|| {
+                    vec![format!(
+                        "Effect::DontUntapNextUntapStep {{ who: PlayerRel::Chosen, \
+                         filter: &{name}, hold: UntapHold::{hold} }}"
+                    )]
+                });
+            }
             return Some(vec![format!(
                 "Effect::SuppressUntap {{ target: TargetSpec::Object(&{name}), steps: 1 }}"
             )]);
@@ -5391,7 +5407,7 @@ impl Tx<'_> {
         if !spec.cast_only
             && let Some(count) = fixed_count
             && matches!(
-                spec.window,
+                spec.window.as_str(),
                 "PlayWindow::ThisTurn"
                     | "PlayWindow::UntilYourNextTurn"
                     | "PlayWindow::UntilYourNextUpkeep"
@@ -6476,7 +6492,10 @@ impl Tx<'_> {
             Some("AsLongAsControl") if !self.on_a_spell => "PlayWindow::WhileYouControlSource",
             Some("UntilYourNextEndStep") => "PlayWindow::UntilYourNextEndStep",
             Some("Permanent") => {
-                if desc_lower.contains("you control") {
+                if desc_lower.contains("you control")
+                    && !sp.has("CheckSVar")
+                    && !sp.has("IsPresent")
+                {
                     return self
                         .deny("exile permission tied to continuing to control the source".into());
                 }
@@ -6559,6 +6578,12 @@ impl Tx<'_> {
             Some(other) => {
                 return self.deny(format!("exile play `MayPlayPlayer$ {other}`"));
             }
+        };
+        let window = if window == "PlayWindow::WhileExiled" && caster.is_none() {
+            self.earlier_playable_while(&mut sp)
+                .unwrap_or_else(|| window.to_string())
+        } else {
+            window.to_string()
         };
         if self.zones2_looks_at_exile() && sp.peek("MayLookAt") == Some("True") {
             sp.take("MayLookAt");
@@ -24832,7 +24857,7 @@ struct ChooseCardFollowup {
 }
 
 pub(super) struct ExilePermissionSpec {
-    window: &'static str,
+    window: String,
     cast_only: bool,
     spell_types: Option<String>,
     extra_filter: Option<String>,

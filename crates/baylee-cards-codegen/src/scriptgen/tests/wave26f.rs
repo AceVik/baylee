@@ -689,14 +689,6 @@ fn wave26f_token_found_goad_and_peer_refusals() {
          SVar:DBGoad:DB$ Goad | Defined$ Remembered | Duration$ UntilEndOfCombat | SubAbility$ DBCleanup\n\
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True"
     ));
-    assert!(refused_with_tokens(
-        "Name:UnclosedRememberTokens\nManaCost:2 R\nTypes:Enchantment\n\
-         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | \
-         Execute$ TrigToken\n\
-         SVar:TrigToken:DB$ Token | TokenScript$ r_1_1_goblin | RememberTokens$ True | \
-         SubAbility$ DBGoad\n\
-         SVar:DBGoad:DB$ Goad | Defined$ Remembered"
-    ));
     assert!(refused(
         "Name:RestrictedModalTrigger\nManaCost:2 W\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | \

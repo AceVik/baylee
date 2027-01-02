@@ -82,6 +82,7 @@ pub(crate) fn note_boards(state: &mut GameState, leaving: &[PlayerId]) {
             resolved_subtype: None,
             reference: None,
             event_mana_value: None,
+            event_amount: None,
         };
         let you = watch.controller;
         // What is phased out is treated as though it did not exist (CR

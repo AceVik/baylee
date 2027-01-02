@@ -446,6 +446,10 @@ pub struct RuleContext {
     /// checks so `Filter::CmcEqualsAmount(&Amount::EventManaValue)` resolves
     /// accurately even after the triggering spell leaves the stack.
     pub event_mana_value: Option<u32>,
+    /// The number of the triggering event, for the same two moments: "target
+    /// creature card with mana value X or less, where X is the amount of
+    /// damage" is measured by it (`eval::event_number_for_targets`).
+    pub event_amount: Option<u32>,
 }
 
 impl std::hash::Hash for RuleContext {
@@ -457,6 +461,7 @@ impl std::hash::Hash for RuleContext {
             resolved_subtype,
             reference,
             event_mana_value,
+            event_amount,
         } = self;
         source.hash(state);
         text.hash(state);
@@ -471,6 +476,9 @@ impl std::hash::Hash for RuleContext {
         }
         if let Some(mv) = event_mana_value {
             mv.hash(state);
+        }
+        if let Some(number) = event_amount {
+            number.hash(state);
         }
     }
 }

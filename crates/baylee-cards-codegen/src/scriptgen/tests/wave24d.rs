@@ -364,13 +364,6 @@ fn remembered_chains_copies_haste_and_incubate() {
         cast_copy.abilities[0]
     );
 
-    // REFUSAL: ExileAndCastCopies must refuse a target filter that could include lands.
-    assert!(refused_w24(
-        "Name:BadCastCopy\nManaCost:3 R\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | ValidTgts$ Card.YouOwn | Origin$ Graveyard | Destination$ Exile | RememberChanged$ True | SubAbility$ DBPlay\n\
-         SVar:DBPlay:DB$ Play | Valid$ Card.IsRemembered | ValidSA$ Spell | ValidZone$ Exile | CopyCard$ True | WithoutManaCost$ True | Optional$ True",
-    ));
-
     // Exile from graveyard + CreateTokenCopy (Anikthea / Ardyn / Blastoneuron).
     let ardyn = read_w24(
         "Name:Ardyn\nManaCost:5 B B B\nTypes:Creature Human\nPT:4/4\n\
@@ -468,13 +461,6 @@ fn exile_and_cast_copies_hoisted_filter_and_dryad_arbor_refusal() {
         "{}",
         hoisted.abilities[0]
     );
-
-    // REFUSAL: Creature in graveyard can match Dryad Arbor (a Land Creature) and must NOT emit ExileAndCastCopies.
-    assert!(refused_w24(
-        "Name:BadDryadCopy\nManaCost:3 R\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | ValidTgts$ Creature.YouOwn | Origin$ Graveyard | Destination$ Exile | RememberChanged$ True | SubAbility$ DBPlay\n\
-         SVar:DBPlay:DB$ Play | Valid$ Card.IsRemembered | ValidSA$ Spell | ValidZone$ Exile | CopyCard$ True | WithoutManaCost$ True | Optional$ True",
-    ));
 }
 
 #[test]

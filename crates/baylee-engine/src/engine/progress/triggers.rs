@@ -457,6 +457,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_subtype: None,
             reference: trigger.event_object,
             event_mana_value: trigger.event_mana_value,
+            event_amount: eval::event_number_for_targets(&self.state, trigger.event_amount),
         };
         (
             eval::target_options_in_domain(
@@ -720,6 +721,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_subtype: None,
             reference: first_obj.or(t.event_object),
             event_mana_value: None,
+            event_amount: None,
         };
         let mut object_list =
             eval::target_options_in_domain(&spec, &self.state, t.controller, ctx, None, wall_only);
@@ -768,6 +770,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_subtype: None,
             reference: t.event_object,
             event_mana_value: None,
+            event_amount: None,
         };
         let req_satisfied = |req: baylee_cards_dsl::TargetReq| {
             let req = self.settle_trigger_count(t, req);
@@ -1694,6 +1697,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 resolved_subtype: None,
                                 reference: t.event_object,
                                 event_mana_value: None,
+                                event_amount: None,
                             };
                             let div = crate::engine::division::effects_divided_spec(
                                 effects,
@@ -1756,6 +1760,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                     resolved_subtype: None,
                                     reference: t.event_object,
                                     event_mana_value: None,
+                                    event_amount: None,
                                 },
                                 None,
                                 wall_only,
@@ -1867,6 +1872,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                     resolved_subtype: None,
                                     reference: t.event_object,
                                     event_mana_value: None,
+                                    event_amount: None,
                                 },
                                 None,
                                 self.trigger_wall_only(&t),
@@ -1939,6 +1945,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             resolved_subtype: None,
                             reference: None,
                             event_mana_value: None,
+                            event_amount: None,
                         },
                         None,
                         self.trigger_wall_only(&t),
@@ -2003,6 +2010,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             resolved_subtype: None,
                             reference: None,
                             event_mana_value: None,
+                            event_amount: None,
                         },
                         None,
                         self.trigger_wall_only(&t),

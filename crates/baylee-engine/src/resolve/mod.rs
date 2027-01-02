@@ -889,6 +889,7 @@ impl Resolution {
             // remembers its Wall as that).
             reference: self.targets.first().copied().or(self.event_object),
             event_mana_value: None,
+            event_amount: None,
         }
     }
 
@@ -2361,6 +2362,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::GreatestPowerOfItsController(f)
+        | Filter::GreatestManaValueOfItsController(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)

@@ -57,6 +57,7 @@ pub(super) fn prevents(
                 resolved_subtype: effect.filter.chosen_subtype(),
                 reference: None,
                 event_mana_value: None,
+                event_amount: None,
             },
         )
 }

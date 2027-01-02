@@ -2043,6 +2043,8 @@ impl Tx<'_> {
                 && self.trigger_mode.is_none()
             {
                 "Amount::ManaSpentToCast".to_string()
+            } else if let Some(paid) = self.paid_x_to_compare(number) {
+                paid
             } else {
                 self.dynamic_filter_amount(number, 0)?
             };

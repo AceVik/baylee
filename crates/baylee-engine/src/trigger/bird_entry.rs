@@ -35,6 +35,7 @@ fn matching_event<'a>(
                         resolved_subtype: None,
                         reference: None,
                         event_mana_value: None,
+                        event_amount: None,
                     },
                 )
             })

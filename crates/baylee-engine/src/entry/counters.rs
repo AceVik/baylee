@@ -318,6 +318,9 @@ fn prepare(state: &mut GameState, entry: &mut Attempt) {
                 };
                 entry.counters.push((None, CounterKind::P1P1, amount));
             }
+            if let Rider::EntryCounters(kind, amount) = rider {
+                entry.counters.push((None, *kind, *amount));
+            }
         }
         if prospective.riders.contains(&Rider::ImpendingPaid)
             && let Some((n @ 1.., _)) = prospective

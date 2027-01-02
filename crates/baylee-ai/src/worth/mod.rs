@@ -3288,6 +3288,14 @@ impl HeuristicAgent {
                     && o.status.contains(ObjectStatus::TAPPED))
                     .map(|o| -self.untap_worth(view,o)).sum()
             }
+            // What untaps anyway is worth the turn it stays tapped; one that is
+            // not tapped yet is not held by anything.
+            Effect::DontUntapNextUntapStep { who, filter, .. } => {
+                let players = self.players(view, *who, aim)?;
+                on_board(filter)?.into_iter().filter(|o| players.contains(&o.controller)
+                    && o.status.contains(ObjectStatus::TAPPED))
+                    .map(|o| -self.untap_worth(view,o)).sum()
+            }
             Effect::DestroyTargetedAbilitySource => {
                 let source = subject.and_then(|ability| match ability.stack_item {
                     Some(baylee_view::StackItem::Ability { source, .. }) =>
@@ -4005,6 +4013,7 @@ impl HeuristicAgent {
             | Effect::NoteActivationMana
             // The spell does what it does; only its card goes elsewhere.
             | Effect::InsteadOfGraveyard { .. }
+            | Effect::ExileEventSpellAsItResolves(_)
             | Effect::LinkRemembered
             | Effect::HoldRemembered(_)
             | Effect::HoldRememberedWhereFound

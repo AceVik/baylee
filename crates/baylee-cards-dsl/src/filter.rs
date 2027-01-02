@@ -903,6 +903,11 @@ pub enum Filter {
     /// This object dealt damage to a player or object this turn, including
     /// itself. [`Self::DealtDamageThisTurn`] checks the recipient instead.
     HasDealtDamageThisTurn,
+    // Lane codegen-061.
+    /// [`Self::GreatestPowerOfItsController`] with the mana value: "a creature
+    /// or planeswalker with the greatest mana value among creatures and
+    /// planeswalkers they control" (*Soul Shatter*), ties included.
+    GreatestManaValueOfItsController(&'static Filter),
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

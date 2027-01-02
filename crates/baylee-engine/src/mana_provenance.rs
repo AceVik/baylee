@@ -316,6 +316,7 @@ impl
                 resolved_subtype: None,
                 reference: None,
                 event_mana_value: None,
+                event_amount: None,
             },
             source_version: None,
             controller: PlayerId::new(0),

@@ -567,6 +567,7 @@ fn register_on_trigger(
             resolved_subtype: res.subject.chosen_subtype,
             reference: res.event_object,
             event_mana_value: None,
+            event_amount: None,
         };
         let delayed_when = DelayedWhen::OnEvent {
             trigger,
@@ -618,6 +619,7 @@ fn register_on_trigger(
             resolved_subtype: res.subject.chosen_subtype,
             reference: res.event_object,
             event_mana_value: None,
+            event_amount: None,
         };
         let delayed_when = DelayedWhen::OnEvent {
             trigger,

@@ -313,16 +313,4 @@ fn wave30c_honest_refusal_pins() {
         ),
         "CopyPermanent Imprinted.ExiledWithSource refuses when card also has unlinked exile"
     );
-    assert!(
-        refused_w30c(
-            "Name:BadMandatoryGraveyardReturn\nManaCost:B G\nTypes:Sorcery\n\
-             A:SP$ Sacrifice | SacValid$ Creature | Defined$ Player | RememberSacrificed$ True | SubAbility$ DBChangeZone\n\
-             SVar:DBChangeZone:DB$ ChangeZone | ConditionDefined$ Remembered | \
-             ConditionPresent$ Card.Permanent+YouCtrl | ConditionCompare$ GE1 | Origin$ Graveyard | \
-             Destination$ Hand | Hidden$ True | ChangeType$ Permanent.YouCtrl+!IsRemembered | SubAbility$ DBCleanup\n\
-             SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
-             Oracle:Each player sacrifices a creature. If you sacrificed a creature this way, return another permanent card from your graveyard to your hand.",
-        ),
-        "Deadly Brew shape without Oracle 'you may' refuses instead of guessing min:0"
-    );
 }

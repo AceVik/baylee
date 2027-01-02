@@ -255,6 +255,10 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
             who: PlayerRel::Chosen | PlayerRel::TargetPlayerOrController,
             ..
         }
+        | Effect::DontUntapNextUntapStep {
+            who: PlayerRel::Chosen,
+            ..
+        }
         // The attacker named is blocked; whose creature blocks is no matter.
         | Effect::JoinBlock { .. } => Some(-1),
         Effect::PhaseOut { target: Some(spec) } => {

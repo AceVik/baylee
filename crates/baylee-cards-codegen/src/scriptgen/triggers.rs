@@ -3701,6 +3701,7 @@ impl Tx<'_> {
         self.in_discard_hand_may = matches!(price, Some(OptionalTriggerPrice::DiscardHand));
         self.in_resolution_chosen_x =
             matches!(price, Some(OptionalTriggerPrice::ChooseNumberPay { .. }));
+        self.paid_x_compared.set(false);
         let is_attackers_at_target = trigger.starts_with("Trigger::AttackersDeclaredAtTarget");
         let is_loyalty_activated = trigger.starts_with("Trigger::LoyaltyAbilityActivated");
         let is_exact_attack = trigger.starts_with("Trigger::AttackWithExactly");
@@ -3720,6 +3721,10 @@ impl Tx<'_> {
         let saved_unclaimed = self.unclaimed.borrow().clone();
         self.reflexive_ability = None;
         self.reflexive_may_follow = true;
+        let kept = self.reflexive_kept.replace(super::lane_reflexive::Kept {
+            paid_x: trigger == "Trigger::CycledThis" && self.cycles_for_x,
+            ..self.reflexive_kept.get()
+        });
         let mut chain_ok = if self.wave29c_is_sac_dependent_ab_dig_until(&body) {
             self.wave29c_trigger_sac_dig_until(&body, &mut chain)
         } else if is_exact_attack {
@@ -3733,6 +3738,7 @@ impl Tx<'_> {
         } else {
             self.chain(&body, &mut chain)
         };
+        self.reflexive_kept.set(kept);
         self.reflexive_may_follow = false;
         if chain_ok.is_none() && is_attackers_at_target {
             let mut at_chain = Chain::default();
@@ -4118,6 +4124,7 @@ impl Tx<'_> {
         }
         let effects = match price {
             Some(price) => {
+                let price = self.paid_x_settled(price, &chain)?;
                 if matches!(
                     price,
                     OptionalTriggerPrice::ExileSelfFromGraveyard { reflexive: true }
@@ -4839,10 +4846,13 @@ impl Tx<'_> {
             }
         };
         let done_this_way = p.peek("ConditionPresent").map(str::to_string);
-        let (when, once, extra_cond) = if let Some((when, extra)) = counted {
+        let paid_x = self.in_resolution_chosen_x && counted.is_none() && number.is_none();
+        let (mut when, once, extra_cond) = if let Some((when, extra)) = counted {
             (when, true, extra)
         } else if let Some(number) = &number {
             (number.when(), true, None)
+        } else if paid_x && !p.has("ConditionDefined") && !p.has("ConditionPresent") {
+            (super::paid_x::WHEN_X.to_string(), true, None)
         } else if matches!(
             p.peek("ConditionDefined"),
             Some("Remembered" | "RememberedLKI")
@@ -4906,14 +4916,18 @@ impl Tx<'_> {
         let saved_kept = self.reflexive_kept.replace(super::lane_reflexive::Kept {
             number: when.starts_with("ReflexiveWhen::Number(")
                 || (once && when.starts_with("ReflexiveWhen::ThisWay(")),
+            paid_x,
             one_card: once && Self::reflexive_moves_one_card(&when, chain),
         });
+        // In the body X is a number that is over and done with.
+        let paying = std::mem::take(&mut self.in_resolution_chosen_x);
         let modes = self.reflexive_modes(p, optional);
         let body = match &modes {
             Ok(Some(modes)) => Some((modes.clone(), None)),
             Ok(None) => self.parse_delayed_body(p, None, optional),
             Err(()) => None,
         };
+        self.in_resolution_chosen_x = paying;
         self.reflexive_kept.set(saved_kept);
         let keeps_player = self.lane_filter_reflexive_player.replace(saved_player)
             == Some(super::lane_filter::ReflexivePlayer::DamagedAsked);
@@ -4932,6 +4946,15 @@ impl Tx<'_> {
             || effects.contains("Effect::TapEventObject")
             || effects.contains("Amount::Event");
         let remember = match raw_rem.as_deref() {
+            // Nought was paid too, and there may be something to match it.
+            None if paid_x && self.paid_x_compared.get() => {
+                when = "ReflexiveWhen::Always".to_string();
+                super::paid_x::KEEPS_X
+            }
+            _ if paid_x && self.paid_x_compared.get() => {
+                return self.deny("a reflexive trigger that keeps X and an object".to_string());
+            }
+            None if paid_x => "TriggerRemember::None",
             None if (self.cost_sacrifices_other || self.cost_sacrifices_self) && reads_event => {
                 "TriggerRemember::SacrificedObject"
             }

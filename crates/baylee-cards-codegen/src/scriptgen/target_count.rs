@@ -248,7 +248,10 @@ impl Tx<'_> {
                 most: then.max(otherwise),
             });
         }
-        let amount = self.amount_or_count_ext(raw)?;
+        let amount = match self.reflexive_amount(raw) {
+            Some(kept) => kept,
+            None => self.amount_or_count_ext(raw)?,
+        };
         // Only an enters trigger has an X when its targets are chosen; every
         // other trigger, a delayed or a reflexive one of a spell with an X
         // among them, would count 0.

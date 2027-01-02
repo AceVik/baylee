@@ -120,6 +120,7 @@ impl DamageWork {
                                     resolved_subtype: chosen_subtype,
                                     reference: None,
                                     event_mana_value: None,
+                                    event_amount: None,
                                 };
                                 Some(crate::eval::amount_with_context(
                                     &amt,
@@ -424,6 +425,7 @@ fn push_scaled_damage_candidate(
                     resolved_subtype: chosen_subtype,
                     reference: None,
                     event_mana_value: None,
+                    event_amount: None,
                 },
                 None,
             );
@@ -484,6 +486,7 @@ pub(super) fn damage_source_matches_effect(
             resolved_subtype: chosen_subtype,
             reference: None,
             event_mana_value: None,
+            event_amount: None,
         },
         chosen_color,
         chosen_subtype,
@@ -531,6 +534,7 @@ pub(super) fn damage_recipients_match(
                         resolved_subtype: chosen_subtype,
                         reference: None,
                         event_mana_value: None,
+                        event_amount: None,
                     },
                 )
             }),
@@ -554,6 +558,7 @@ pub(super) fn damage_recipients_match(
                         resolved_subtype: state.object(source).and_then(|o| o.chosen_subtype),
                         reference: None,
                         event_mana_value: None,
+                        event_amount: None,
                     },
                 )
             }),

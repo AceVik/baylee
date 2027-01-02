@@ -624,6 +624,13 @@ pub fn stack_retarget_options(
     stack_target_options_impl(state, obj, spec, None, true)
 }
 
+/// The number a trigger's event had, for a target measured by it: "with mana
+/// value X or less, where X is the amount of damage" (CR 603.3d, 608.2b).
+// COMPAT(rules_revision 10): below it such a target was measured by 0.
+pub(crate) fn event_number_for_targets(state: &GameState, number: Option<u32>) -> Option<u32> {
+    number.filter(|_| state.rules_revision >= 10)
+}
+
 fn stack_target_options_impl(
     state: &GameState,
     obj: &GameObject,
@@ -652,6 +659,13 @@ fn stack_target_options_impl(
             .map(|reference| reference.object)
             .or(obj.event_object),
         event_mana_value,
+        event_amount: event_number_for_targets(
+            state,
+            obj.riders.iter().find_map(|rider| match rider {
+                crate::object::Rider::EventAmount(number) => Some(*number),
+                _ => None,
+            }),
+        ),
     };
     let is_spell = obj.kind != crate::object::ObjectKind::AbilityOnStack;
     let mut objects = target_pair::stack_options(state, obj, spec, context, reference, retargeting)

@@ -281,6 +281,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::TapAll { .. }
         | Effect::ToggleTapAll { .. }
         | Effect::TapAllOf { .. }
+        | Effect::DontUntapNextUntapStep { .. }
         | Effect::UntapTarget
         | Effect::UntapTargetSlot(_)
         | Effect::UntapSelf

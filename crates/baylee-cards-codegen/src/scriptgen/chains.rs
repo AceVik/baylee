@@ -815,9 +815,7 @@ impl Tx<'_> {
                 chain.effects.push(effect);
                 return self.chain_sub_ability(sub, chain);
             }
-            if let Some((effects, next)) =
-                self.lane_effects_greatest_power_sacrifice(&p, sub.as_deref())
-            {
+            if let Some((effects, next)) = self.earlier_strongest_sacrificed(&p, sub.as_deref()) {
                 chain.effects.extend(effects);
                 return self.chain_sub_ability(next, chain);
             }

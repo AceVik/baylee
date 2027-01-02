@@ -164,7 +164,10 @@ pub use effect::{
     TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.
-pub use effect::{AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour};
+pub use effect::{
+    AskNeeds, CardPick, ExiledSpell, ExiledSpellThen, LibraryPlace, PickFrom, SearchShuffle,
+    SpellDetour, UntapHold,
+};
 // League cards, 23.12.2026.
 pub use effect::{HiddenCards, HiddenSight};
 pub use filter::{

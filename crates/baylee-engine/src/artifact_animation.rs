@@ -113,6 +113,7 @@ fn printed_effects(state: &GameState, source: ObjectId) -> Vec<(ContinuousEffect
                 resolved_subtype: None,
                 reference: None,
                 event_mana_value: None,
+                event_amount: None,
             };
             if ability.condition.is_some_and(|condition| {
                 !crate::eval::condition_holds_with_context(

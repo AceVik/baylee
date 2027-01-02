@@ -7774,6 +7774,38 @@ pub enum Effect {
     /// No creature untaps during the target player's next untap step,
     /// including creatures controlled by other players (Blinding Beam).
     CreaturesDontUntapDuringTargetPlayersNextUntap,
+    // Lane codegen-061.
+    /// "That creature enters with X additional +1/+1 counters on it", said of
+    /// the spell this ability triggered on: it carries them, and they are on
+    /// the permanent it becomes as that enters (CR 614.1c, 614.12). A spell
+    /// that has left the stack gets none.
+    /// [`Self::EventSpellEntersWithP1P1`] is the older spelling for a fixed
+    /// number of +1/+1 counters.
+    EventSpellEntersWith {
+        /// The kind of counter.
+        kind: CounterKind,
+        /// How many, counted as this resolves.
+        amount: Amount,
+    },
+    /// "Exile that card instead of putting it into your graveyard as it
+    /// resolves", said of the spell this ability triggered on. A spell that is
+    /// countered, or whose targets are all illegal, does not resolve and goes
+    /// where it goes (CR 608.2b, 608.2n, 701.6a), and so does one that another
+    /// player owns.
+    ExileEventSpellAsItResolves(ExiledSpell),
+    /// Permanents a player controls don't untap during the next untap step
+    /// (CR 502.3): "creatures and lands target opponent controls don't untap
+    /// during their next untap step".
+    /// [`Self::TargetPlayersCreaturesDontUntapNextUntap`] is the older
+    /// spelling for the creatures of a targeted player.
+    DontUntapNextUntapStep {
+        /// Whose permanents.
+        who: PlayerRel,
+        /// Which of them.
+        filter: &'static Filter,
+        /// Which ones are meant, and in whose untap step.
+        hold: UntapHold,
+    },
 }
 
 /// What [`Effect::Conjure`] brings into the game.

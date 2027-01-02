@@ -1390,7 +1390,11 @@ impl Tx<'_> {
         if let Some((_, extra)) = rest.split_once(':') {
             return self.deny(format!("a `Cycling` with a fourth field `{extra}`"));
         }
-        let (mana, mut parts) = self.cost_pieces(rest)?;
+        // An X is announced with the ability, whatever line names it.
+        let has_x = std::mem::replace(&mut self.has_x, true);
+        let cost = self.cost_pieces(rest);
+        self.has_x = has_x;
+        let (mana, mut parts) = cost?;
         parts.push("DiscardSelf".to_string());
         let cost = crate::body::cost_literal(&mana, &parts);
         self.body.abilities.push(format!(

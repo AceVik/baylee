@@ -1285,6 +1285,7 @@ mod tests {
             resolved_subtype: None,
             reference: None,
             event_mana_value: None,
+            event_amount: None,
         };
         state.text_changes.replace(
             identity,

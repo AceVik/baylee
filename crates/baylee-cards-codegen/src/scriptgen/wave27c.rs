@@ -975,6 +975,7 @@ impl Tx<'_> {
         if !closed_by_cleanup
             && ((!self.on_a_spell && !self.preceded_by_cleanup)
                 || self.wave27c_has_unvisited_remembered(&visited))
+            && !self.earlier_asked_only_here(&visited)
         {
             return None;
         }
@@ -1398,9 +1399,10 @@ impl Tx<'_> {
                     || sp.has("ForgetOnMoved")
                     || body.contains("Remembered"))
             {
-                then_chain
-                    .effects
-                    .extend(self.values_after_damage(&api, &sp)?);
+                then_chain.effects.extend(
+                    self.values_after_damage(&api, &sp)
+                        .or_else(|| self.earlier_captured_step(&api, &sp))?,
+                );
                 cursor = sp.take("SubAbility");
                 continue;
             }
@@ -1475,7 +1477,10 @@ impl Tx<'_> {
                 then_chain.effects.truncate(effects);
                 self.body.statics.truncate(statics);
                 let refused = self.unclaimed.replace(unclaimed);
-                let Some(read) = self.values_after_damage(&api, &sp) else {
+                let Some(read) = self
+                    .values_after_damage(&api, &sp)
+                    .or_else(|| self.earlier_captured_step(&api, &sp))
+                else {
                     *self.unclaimed.borrow_mut() = refused;
                     return None;
                 };
@@ -2121,7 +2126,7 @@ impl Tx<'_> {
                 .is_some_and(|text| text.contains("sacrifice it and draw "))
     }
 
-    fn remembered_condition(p: &Params) -> Option<(Params, String, String)> {
+    pub(super) fn remembered_condition(p: &Params) -> Option<(Params, String, String)> {
         if !matches!(
             p.peek("ConditionDefined"),
             Some("Remembered" | "RememberedLKI")
@@ -2242,7 +2247,7 @@ impl Tx<'_> {
             }
         }
 
-        None
+        self.earlier_remembered_condition(p, effects)
     }
 
     // =========================================================================

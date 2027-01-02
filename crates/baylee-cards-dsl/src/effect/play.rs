@@ -152,6 +152,43 @@ pub enum SpellDetour {
     LibraryBottom,
 }
 
+/// What a spell's card is in exile once it was exiled as it resolved
+/// ([`super::Effect::ExileEventSpellAsItResolves`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub struct ExiledSpell {
+    /// "With a dream counter on it": the kind and how many.
+    pub counter: Option<(super::CounterKind, u8)>,
+    /// "If you do, …".
+    pub then: ExiledSpellThen,
+}
+
+/// The rest of the sentence that exiles a resolving spell ([`ExiledSpell`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum ExiledSpellThen {
+    /// Nothing more.
+    Stays,
+    /// "Return it to your hand at the beginning of the next end step."
+    ReturnsToHandAtNextEndStep,
+    /// "If the exiled card doesn't have suspend, it gains suspend."
+    GainsSuspend,
+    /// "It becomes plotted."
+    BecomesPlotted,
+}
+
+/// Which permanents [`super::Effect::DontUntapNextUntapStep`] holds.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum UntapHold {
+    /// All that match in that player's untap step, later ones too: the
+    /// sentence changes no characteristic (CR 611.2c).
+    AllInThatStep,
+    /// "Those creatures don't untap during that player's next untap step":
+    /// the ones that match as it resolves.
+    ThoseInThatStep,
+    /// "They don't untap during their controller's next untap step": the ones
+    /// that match as it resolves, in the step of whoever controls each.
+    ThoseInTheirStep,
+}
+
 /// A place in a library ([`super::Effect::PutInLibrary`]).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum LibraryPlace {

@@ -5544,7 +5544,6 @@ fn wave22b_remember_changed_dig_mill_and_exile_play_unlocks() {
 
     for bad in [
         "Name:BadZonePlay\nManaCost:1 R\nTypes:Sorcery\nA:SP$ Dig | DigNum$ 1 | DestinationZone$ Exile | RememberChanged$ True | SubAbility$ E\nSVar:E:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ S\nSVar:S:Mode$ Continuous | Affected$ Card.IsRemembered | AffectedZone$ Exile | MayPlay$ True | EffectZone$ Graveyard",
-        "Name:BadStackable\nManaCost:1 R\nTypes:Sorcery\nA:SP$ Dig | DigNum$ 1 | DestinationZone$ Exile | RememberChanged$ True | SubAbility$ E\nSVar:E:DB$ Effect | RememberObjects$ Remembered | Stackable$ True | StaticAbilities$ S\nSVar:S:Mode$ Continuous | Affected$ Card.IsRemembered | AffectedZone$ Exile | MayPlay$ True",
         "Name:BadOptDigEx\nManaCost:R\nTypes:Instant\nA:SP$ Dig | DigNum$ 1 | DestinationZone$ Exile | Optional$ True",
     ] {
         assert!(refused(bad), "must refuse: {bad}");

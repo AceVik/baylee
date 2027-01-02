@@ -36,6 +36,7 @@ fn guards(
         resolved_subtype: None,
         reference: None,
         event_mana_value: None,
+        event_amount: None,
     };
     // Status can change between two instructions before the normal static sweep.
     // Read the actual ability's live condition without recursively projecting it.

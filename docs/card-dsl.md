@@ -3318,6 +3318,9 @@ Triggers, reflexive events and amounts:
   effect draws one card (CR 702.29a) or searches the library for one card into
   hand (typecycling, CR 702.29e-f).
   Sorcery-speed transmute (CR 702.53a) is excluded.
+  Where the cycling cost has an {X}, `Amount::EventAmount` is that X
+  (CR 107.3e): in the effects, in a target's filter and in the number of
+  targets.
 - **`Trigger::Cycled { by, filter }`** is "Whenever [a player | you | an
   opponent] cycles a [matching] card" (CR 702.29a, CR 702.29f), evaluated on
   the battlefield against `by` (`PlayerRel`) and the cycled card's
@@ -4655,6 +4658,17 @@ countered. `TargetSpec::EventObject` names the exact spell which caused it.
 with a Bird-creature filter; the delayed trigger is created by the mana
 ability, regardless of how that mana is later spent. Separate activations can
 all trigger from the same next matching spell.
+`Effect::EventSpellEntersWith { kind, amount }` is the same for counters of any
+kind and a number counted as the trigger resolves: "that creature enters with X
+additional +1/+1 counters on it, where X is its mana value" is
+`Amount::EventManaValue`.
+
+`Effect::ExileEventSpellAsItResolves(ExiledSpell { counter, then })` is said of
+the spell that triggered: "exile that card with a dream counter on it instead
+of putting it into your graveyard as it resolves" (CR 614.1a). `then` is what
+comes with it: `Stays`, `ReturnsToHandAtNextEndStep`, `GainsSuspend` or
+`BecomesPlotted`. A spell that is countered goes to the graveyard as usual,
+and a permanent spell is not exiled.
 
 `Effect::Explore { target }` has the named creature explore using its
 controller's library. The top card is revealed: a land goes to hand; otherwise
@@ -5959,6 +5973,12 @@ first target creature would deal the next time it would deal damage this
 turn, optionally gaining life equal to the damage prevented.
 `Effect::TargetPlayersCreaturesDontUntapNextUntap` prevents creatures the
 target player controls from untapping during that player's next untap step.
+`Effect::DontUntapNextUntapStep { who, filter, hold }` is the sentence for any
+permanents. `UntapHold` says which step and which permanents are meant:
+`AllInThatStep` is whatever `who` controls in their next untap step,
+`ThoseInThatStep` is what they control now, held in that same step, and
+`ThoseInTheirStep` is what they control now, each held in its controller's next
+untap step (CR 502.3).
 `Effect::AddManaAmountFor { who, color, amount }` adds `amount` of `color`
 mana for each matching player. `Effect::ExchangeControlOfEventAndTarget`
 exchanges control of the triggering event permanent and the first target
@@ -7092,7 +7112,8 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "Gain control of target spell" is `Effect::GainControlOfSpell { target }`; "you may choose new targets for it" stays its own effect behind it.
 - "Exchange your life total with this creature's toughness" is `Effect::ExchangeLifeWithSource { player, toughness }`. If either half can't happen, neither does (`CR 701.12a`).
 - "Loses all creature types" is `Modifier::LoseAllCreatureTypes`; "becomes the creature type of your choice" is written behind it, never before.
-- "The greatest power among creatures that player controls" is `Filter::GreatestPowerOfItsController(&filter)`. It is asked for each permanent about its own controller, so one filter serves "each opponent sacrifices".
+- "The greatest power among creatures that player controls" is `Filter::GreatestPowerOfItsController(&filter)`. It is asked for each permanent about its own controller, so one filter serves "each opponent sacrifices". `Filter::GreatestManaValueOfItsController(&filter)` is the same for "with the greatest mana value".
+- "You may pay {X}. When you do, … X …" is `ChooseNumberEx` with `ReflexiveWhen::Always` and `TriggerRemember::Counting(&Amount::ResolutionChosenNumber)` inside a `MayDo`: X may be nought, and that is not the same as not paying. Where X only says how many counters or how much damage, `ReflexiveWhen::Number(Amount::ResolutionChosenNumber)` needs no `MayDo`. What is paid beside the X, `{R}` of `{X}{R}`, is a `PlayerMayPayManaThen` around it.
 - "Change the target of target spell to this creature" is `Effect::ChangeOneTarget { from, to, sole }` (`CR 115.7b`): one target changes and the others stay. `sole` is "if target spell has only one target". "Choose new targets for that spell", on what triggered, is `Effect::ChooseNewTargetsOfEvent`.
 - What "any player may" pay is an `AnyPlayerCost`: life, a discard, tapping what a filter names, or any of these with `OfOpponents(&cost)` for "any opponent may".
 - "Time travel" is `Effect::TimeTravel` (`CR 701.56a`), written as often as the card says it. The two questions are the permanents and suspended cards that get a time counter, then the ones that lose one.

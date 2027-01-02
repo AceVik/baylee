@@ -2270,7 +2270,12 @@ impl Tx<'_> {
         let mut p = p.clone();
         p.take("SubAbility");
         p.take("IsCurse");
-        p.take("ForgetOnMoved");
+        if !matches!(
+            p.take("ForgetOnMoved").as_deref(),
+            None | Some("Battlefield")
+        ) {
+            return None;
+        }
         let each = |filter: &str, effect: &str| {
             Some(vec![format!(
                 "Effect::ForEachRemembered {{ filter: &{filter}, effects: &[{effect}] }}"

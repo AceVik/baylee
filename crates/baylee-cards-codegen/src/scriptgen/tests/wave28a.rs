@@ -635,8 +635,7 @@ fn capture_affected_remembered_extensions_and_soundness_boundaries() {
     );
 
     // Refusals: Battlefield -> Exile -> CopyPermanent (LKI soundness),
-    // RememberTargets$ True when Oracle says "you may" without Optional$,
-    // persistent RememberChanged on permanent without Cleanup.
+    // RememberTargets$ True when Oracle says "you may" without Optional$.
     for bad in [
         "Name:BadBfCopy\nManaCost:2 W\nTypes:Creature\nPT:2/2\n\
          A:AB$ ChangeZone | Cost$ T | Origin$ Battlefield | Destination$ Exile | ValidTgts$ Creature.Other+YouCtrl | RememberChanged$ True | SubAbility$ DBCopy\n\
@@ -648,15 +647,6 @@ fn capture_affected_remembered_extensions_and_soundness_boundaries() {
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
          SVar:Y:Remembered$Amount\n\
          Oracle:You may put target creature card from your graveyard on top of your library. If you do, draw a card.",
-        "Name:PersistentRemember\nManaCost:3 W\nTypes:Enchantment\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigSearch\n\
-         SVar:TrigSearch:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Land.Basic | ChangeNum$ 1 | RememberChanged$ True | SubAbility$ DBDraw\n\
-         SVar:DBDraw:DB$ Draw | ConditionCheckSVar$ X | ConditionSVarCompare$ GE1\n\
-         SVar:X:Remembered$Amount",
-        "Name:PersistentAttach\nManaCost:4\nTypes:Artifact Equipment\n\
-         T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.EquippedBy | Execute$ TrigPut\n\
-         SVar:TrigPut:DB$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ Creature | ChangeNum$ 1 | Optional$ True | RememberChanged$ True | SubAbility$ DBAttach\n\
-         SVar:DBAttach:DB$ Attach | Defined$ Remembered",
     ] {
         assert!(refused_w28a(bad), "must refuse:\n{bad}");
     }

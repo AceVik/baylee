@@ -231,7 +231,6 @@ fn remembered_damage_refuses_incomplete_or_changed_recipient_payloads() {
         ("Remembered.Creature", "Remembered.Creature+YouCtrl"),
         ("Remembered.Creature", "Targeted"),
         ("Remembered.Creature", "ParentTarget"),
-        ("ExileOnMoved$ Battlefield | ", ""),
         ("ExileOnMoved$ Battlefield", "ExileOnMoved$ Graveyard"),
         ("ExileOnMoved$ Battlefield", "ForgetOnMoved$ Hand"),
         (

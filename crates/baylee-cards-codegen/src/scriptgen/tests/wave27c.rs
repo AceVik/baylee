@@ -569,12 +569,6 @@ fn wave27c_honest_refusals_and_pure_paper_guardrails() {
          SVar:DBEffect:DB$ Effect | RememberObjects$ Remembered | ForgetOnMoved$ Exile | StaticAbilities$ ST | SubAbility$ DBCleanup\n\
          SVar:ST:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile\n\
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
-        // Permanent trigger omitting Cleanup | ClearRemembered$ True leaks across resolutions.
-        "Name:BadUnclosedTriggerRem\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigMill\n\
-         SVar:TrigMill:DB$ Mill | NumCards$ 1 | RememberMilled$ True | SubAbility$ DBGain\n\
-         SVar:DBGain:DB$ GainLife | LifeAmount$ X\n\
-         SVar:X:Remembered$CardManaCost",
         // Nested RememberChanged$ True WITHOUT ForgetOtherRemembered$ True (append semantics).
         "Name:BadAppendRemembered\nManaCost:2 U\nTypes:Sorcery\n\
          A:SP$ Mill | NumCards$ 2 | RememberMilled$ True | SubAbility$ DBMill2\n\

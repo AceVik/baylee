@@ -112,6 +112,7 @@ fn graveyard_count_counts_cards_in_both_graveyards_and_the_subject_itself() {
                 resolved_subtype: None,
                 reference: None,
                 event_mana_value: None,
+                event_amount: None,
             },
             &mut read_board
         ),

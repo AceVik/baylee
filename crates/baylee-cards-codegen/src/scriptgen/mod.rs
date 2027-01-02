@@ -60,6 +60,7 @@ mod delayed_sacrifice;
 mod diagnose;
 mod dig;
 mod divided_damage;
+mod earlier_step;
 mod effects;
 mod event_cards;
 mod face_down_search;
@@ -117,6 +118,7 @@ mod meld;
 mod names;
 mod numeric_conditions;
 mod offered_search;
+mod paid_x;
 mod planes;
 mod player_count;
 mod prevention;
@@ -632,6 +634,7 @@ struct ScriptFlags {
     has_x_kicker: bool,
     has_flash: bool,
     has_delve: bool,
+    cycles_for_x: bool,
     has_linked_named_card: bool,
     static_reads_exiled_with: bool,
     is_split_front: bool,
@@ -782,6 +785,10 @@ struct Tx<'a> {
     lane_effects2_yes: Option<String>,
     /// What the body of an `ImmediateTrigger` may ask while it is read.
     reflexive_kept: std::cell::Cell<lane_reflexive::Kept>,
+    /// Whether the card is cycled for an X (`paid_x`).
+    cycles_for_x: bool,
+    /// Whether what was read compared something with an X paid on resolution.
+    paid_x_compared: std::cell::Cell<bool>,
     /// Whether the body of a printed triggered ability is being read, which
     /// a reflexive ability with modes may stand after.
     reflexive_may_follow: bool,
@@ -1067,6 +1074,7 @@ impl<'a> Tx<'a> {
             has_x_kicker: Self::wave29b_script_has_x_kicker(script),
             has_flash: script.keywords.iter().any(|k| k.trim() == "Flash"),
             has_delve: script.keywords.iter().any(|kw| kw == "Delve"),
+            cycles_for_x: script.keywords.iter().any(|kw| paid_x::cycles_for_x(kw)),
             has_linked_named_card: script
                 .rules
                 .iter()
@@ -1146,6 +1154,7 @@ impl<'a> Tx<'a> {
             has_flash: f.has_flash,
             has_single_kicker: f.has_single_kicker,
             has_delve: f.has_delve,
+            cycles_for_x: f.cycles_for_x,
             dual_kicker_remap: None,
             trigger_is_self: false,
             trigger_about_self_attacking: false,
@@ -1154,6 +1163,7 @@ impl<'a> Tx<'a> {
             reflexive_may_follow: false,
             reflexive_ability: None,
             reflexive_kept: std::cell::Cell::default(),
+            paid_x_compared: std::cell::Cell::default(),
             excess_damage_var: None,
             zones2: lane_zones2::State::default(),
             trigger_changes_zone_to_graveyard: false,

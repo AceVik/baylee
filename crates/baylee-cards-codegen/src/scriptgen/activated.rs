@@ -57,6 +57,11 @@ pub(super) enum OptionalTriggerPrice {
         pay_kind: &'static str,
         prompt: &'static str,
         max: String,
+        /// The mana paid beside the chosen number: `{R}` of `{X}{R}`.
+        first: String,
+        /// Whether what follows compares something with the number, so that
+        /// nought is not the same as not paying.
+        compared: bool,
     },
     /// A price no other variant spells (lane "faults").
     Together(super::lane_faults::Together),

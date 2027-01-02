@@ -1113,6 +1113,7 @@ fn matches_at(
         | Filter::NotControlledByReferenceController
         | Filter::LowestManaValueOnBattlefield(_)
         | Filter::GreatestPowerOfItsController(_)
+        | Filter::GreatestManaValueOfItsController(_)
         | Filter::SameNameAsLinkedExile
         | Filter::SharesColorWithExiledWithSource
         | Filter::CmcAtMostSnowManaSpent

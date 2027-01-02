@@ -1442,6 +1442,9 @@ impl Effect {
             | Effect::Surveil { .. }
             | Effect::Explore { .. }
             | Effect::EventSpellEntersWithP1P1 { .. }
+            | Effect::EventSpellEntersWith { .. }
+            | Effect::ExileEventSpellAsItResolves(_)
+            | Effect::DontUntapNextUntapStep { .. }
             | Effect::AddCombatMana { .. }
             | Effect::ScryFor { .. }
             | Effect::ExileLibraryAndShuffleHand { .. }

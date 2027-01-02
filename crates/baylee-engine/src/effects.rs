@@ -1830,6 +1830,7 @@ pub(crate) fn matches_filter(
                 resolved_subtype: None,
                 reference: None,
                 event_mana_value: None,
+                event_amount: None,
             },
         ),
         EffectFilter::DslControlledBy(filter, seats) => {
@@ -1846,6 +1847,7 @@ pub(crate) fn matches_filter(
                         resolved_subtype: None,
                         reference: None,
                         event_mana_value: None,
+                        event_amount: None,
                     },
                 )
         }
@@ -1863,6 +1865,7 @@ pub(crate) fn matches_filter(
                         resolved_subtype: Some(*subtype),
                         reference: None,
                         event_mana_value: None,
+                        event_amount: None,
                     },
                 )
         }
@@ -1878,6 +1881,7 @@ pub(crate) fn matches_filter(
                 resolved_subtype: None,
                 reference: still_the_object(state, *id, *version),
                 event_mana_value: None,
+                event_amount: None,
             },
         ),
     }

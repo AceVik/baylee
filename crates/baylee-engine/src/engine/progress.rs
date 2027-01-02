@@ -19,6 +19,7 @@ use baylee_core::ids::{AbilityRef, SeatSet};
 mod delayed;
 mod ending;
 mod entering;
+mod exiled_spell;
 mod future_attacks;
 mod lifetimes;
 mod untap_returns;

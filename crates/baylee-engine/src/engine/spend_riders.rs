@@ -202,13 +202,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if from != Zone::Stack {
             return false;
         }
-        let amounts: SmallVec<[u32; 2]> =
+        let amounts: SmallVec<[(CounterKind, u32); 2]> =
             self.state.object(id).map_or_else(SmallVec::new, |object| {
                 object
                     .riders
                     .iter()
-                    .filter_map(|rider| match rider {
-                        Rider::EntryP1P1(amount) => Some(*amount),
+                    .filter_map(|rider| match *rider {
+                        Rider::EntryP1P1(amount) => Some((CounterKind::P1P1, amount)),
+                        Rider::EntryCounters(kind, amount) => Some((kind, u32::from(amount))),
                         _ => None,
                     })
                     .collect()
@@ -219,14 +220,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Some(object) = self.state.object_mut(id) {
             object
                 .riders
-                .retain(|rider| !matches!(rider, Rider::EntryP1P1(_)));
+                .retain(|rider| !matches!(rider, Rider::EntryP1P1(_) | Rider::EntryCounters(..)));
         }
-        for amount in amounts {
+        for (kind, amount) in amounts {
             let Ok(amount) = u16::try_from(amount) else {
                 self.state.numeric_failure = Some("mana entry counter amount exceeds u16");
                 return true;
             };
-            crate::replacement::put_counters(&mut self.state, id, CounterKind::P1P1, amount);
+            crate::replacement::put_counters(&mut self.state, id, kind, amount);
         }
         true
     }

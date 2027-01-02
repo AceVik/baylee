@@ -1520,6 +1520,21 @@ pub enum Rider {
     /// So many counters of a kind are what the event of the triggered ability
     /// on the stack put (`PendingTrigger::event_counters`).
     CounterJustPut(baylee_cards_dsl::CounterKind, u16),
+    // Lane codegen-061.
+    /// The permanent this spell becomes enters with so many counters of a
+    /// kind more (`Effect::EventSpellEntersWith`).
+    EntryCounters(baylee_cards_dsl::CounterKind, u16),
+    /// This spell's card is exiled as the spell resolves, and not put into the
+    /// graveyard of the player who owns it
+    /// (`Effect::ExileEventSpellAsItResolves`).
+    ExiledAsItResolves {
+        /// Whose ability said so.
+        by: PlayerId,
+        /// Its source, for what the ability does later.
+        source: baylee_core::ids::DamageSourceRef,
+        /// What the card is in exile.
+        what: baylee_cards_dsl::ExiledSpell,
+    },
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1649,6 +1664,8 @@ impl Rider {
             // carries its dash to the stack and the battlefield, and
             // `move_object` ends these where the spell's object ends.
             | Self::EntryP1P1(_)
+            | Self::EntryCounters(..)
+            | Self::ExiledAsItResolves { .. }
             | Self::EntryFinality
             | Self::Dashed
             | Self::Mutating

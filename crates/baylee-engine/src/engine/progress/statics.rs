@@ -366,6 +366,7 @@ impl crate::state::GameState {
                     resolved_subtype: None,
                     reference: None,
                     event_mana_value: None,
+                    event_amount: None,
                 };
                 !crate::eval::condition_holds_with_context(self, controller, context, condition)
             })

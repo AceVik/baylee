@@ -421,6 +421,7 @@ fn a_chosen_source_criterion_freezes_words_but_rechecks_the_damage_sources_color
         resolved_subtype: None,
         reference: None,
         event_mana_value: None,
+        event_amount: None,
     };
     assert_eq!(
         options_with_context(&mut state, &RED, P, context),

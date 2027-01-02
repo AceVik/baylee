@@ -93,6 +93,7 @@ impl<L: super::CardLookup, D: super::LoopDetection> Engine<L, D> {
             resolved_subtype: None,
             reference: t.event_object,
             event_mana_value: None,
+            event_amount: None,
         };
         let (x, ..) = super::abilities::etb_announced_from_source(
             &self.state,
