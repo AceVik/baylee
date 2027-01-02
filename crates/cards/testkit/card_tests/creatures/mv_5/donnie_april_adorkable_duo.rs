@@ -30,8 +30,8 @@ fn the_two_modes_have_different_players() {
             Pending::ChooseCastMode {
                 player, options, ..
             } => {
-                let first = usize::try_from(options[0].index).unwrap();
-                e.apply(player, PlayerAction::ChooseMode(first)).unwrap();
+                let both = usize::try_from(options.last().unwrap().index).unwrap();
+                e.apply(player, PlayerAction::ChooseMode(both)).unwrap();
             }
             Pending::ChoosePlayer { player, options } => {
                 let to = if aimed.is_empty() { P0 } else { P1 };

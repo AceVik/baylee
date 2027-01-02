@@ -17,7 +17,10 @@ fn an_opponent_splits_the_two_cards_found() {
     lk::float(&mut e, P0, &[(ManaColor::Black, 6)]);
     lk::cast_until_asked(&mut e, P0, demon);
     lk::may(&mut e, P0, true);
-    lk::choose(&mut e, &[bolt, growth]);
+    lk::choose(&mut e, &[bolt]);
+    let (_, left) = lk::card_choice(&mut e);
+    assert!(!left.contains(&bolt) && left.contains(&growth));
+    lk::choose(&mut e, &[growth]);
     for _ in 0..3 {
         match e.pending().clone() {
             Pending::ChoosePlayer { player, options } => {

@@ -121,6 +121,7 @@ cce643fb-cd88-457c-8f13-c203554df675	Twenty-Toed Toad	engine-gap: once it has le
 c7a50ece-4fe4-4e54-9319-b92a4144445d	Vampiric Embrace	reader-gap: the Aura's own trigger is given to the creature, which can lose it and may be another player's
 258921f2-df26-4d8a-ad34-8f44d0158ae7	Varchild's War-Riders	reader-gap: the cumulative upkeep is chosen as it goes on the stack and not as it resolves (CR 702.24a)
 86851bdb-9b2f-4407-97a1-a6a9f2e0ef66	Vronos, Masked Inquisitor	engine-gap: the phasing of the two targets is two delayed abilities, one after another
+071f5b4b-6a1e-4dc3-9c08-b79713191811	Rocco, Street Chef	engine-gap: each exiled card is playable by its own player until the next end step of Rocco's controller, but a play window counts the turns of the player who may play the card (CR 109.5)
 3aeb28ac-8ed2-4a90-a631-d84361ac6acc	Zirilan of the Claw	reader-gap: "permanent card" is dropped, so a Dragon instant is offered
 # Fourth bundle of the reader lanes (23.12.2026)
 380429d5-82db-449c-b9b9-3e82ab987972	Orim's Thunder	reader-gap: the damage counts the second target's mana value, not the destroyed permanent's

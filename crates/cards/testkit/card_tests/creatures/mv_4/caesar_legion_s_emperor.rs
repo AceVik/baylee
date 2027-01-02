@@ -24,7 +24,6 @@ fn a_sacrifice_buys_soldiers_and_damage() {
         },
     )
     .unwrap();
-    let mut modes = Vec::new();
     for _ in 0..30 {
         if lk::life(&e, P1) < life {
             break;
@@ -43,14 +42,12 @@ fn a_sacrifice_buys_soldiers_and_damage() {
                 player, options, ..
             } => {
                 assert_eq!(lk::zone_of(&e, bears), Zone::Graveyard);
-                // The Soldiers, then the damage.
-                let pick = if modes.is_empty() {
-                    0
-                } else {
-                    options.len() - 1
-                };
-                modes.push(options[pick].index);
-                let index = usize::try_from(options[pick].index).unwrap();
+                // The first and the third mode, each a bit of the set.
+                let pick = options
+                    .iter()
+                    .find(|o| matches!(o.kind, baylee_engine::choice::CastModeKind::Modes(0b101)))
+                    .expect("any two of the three");
+                let index = usize::try_from(pick.index).unwrap();
                 e.apply(player, PlayerAction::ChooseMode(index)).unwrap();
             }
             Pending::ChooseBlockers { .. } => lk::block(&mut e, &[]),

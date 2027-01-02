@@ -13,18 +13,21 @@ fn ghost_spider_grows_by_what_is_played_from_exile() {
     let (bolt, forest) = (index::LIGHTNING_BOLT, basic_forest());
     let mut e = lk::game_now(SEED, &[], &[], &[gwen, bolt, bolt, forest], &[]);
     let exiled = lk::put_on_top(&mut e, P0, bolt);
+    lk::float(&mut e, P0, &[(ManaColor::Red, 2)]);
+    let card = in_hand(&e, P0, gwen).unwrap();
+    lk::cast_card(&mut e, P0, card, &[], &[], &[]);
+    lk::settle(&mut e);
+    assert_eq!(lk::zone_of(&e, exiled), Zone::Exile);
+    let hero = lk::obj(&e, P0, gwen);
     lk::float(
         &mut e,
         P0,
         &[
-            (ManaColor::Red, 7),
+            (ManaColor::Red, 5),
             (ManaColor::Blue, 1),
             (ManaColor::White, 1),
         ],
     );
-    lk::cast_at(&mut e, P0, gwen, &[], &[]);
-    assert_eq!(lk::zone_of(&e, exiled), Zone::Exile);
-    let hero = lk::obj(&e, P0, gwen);
     lk::use_ability(&mut e, P0, gwen, 1, &[], &[]);
     assert_eq!(pt(&e, hero), (4, 4));
     lk::cast_at(&mut e, P0, bolt, &[], &[P1]);

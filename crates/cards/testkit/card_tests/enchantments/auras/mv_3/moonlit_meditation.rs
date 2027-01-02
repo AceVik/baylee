@@ -20,7 +20,7 @@ fn declining_once_leaves_the_rest_of_the_turn_alone() {
             &[],
         );
         let bears = lk::obj(&e, P0, index::GRIZZLY_BEARS);
-        lk::float(&mut e, P0, &[(ManaColor::White, 4), (ManaColor::Blue, 3)]);
+        lk::float(&mut e, P0, &[(ManaColor::White, 7), (ManaColor::Blue, 1)]);
         cast_with_floating(&mut e, P0, meditation);
         let Pending::ChooseTargets { options, .. } = e.pending().clone() else {
             panic!("a target was expected, got {:?}", e.pending());
