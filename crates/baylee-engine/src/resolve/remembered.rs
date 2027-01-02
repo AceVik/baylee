@@ -878,11 +878,16 @@ pub(super) fn exec_for_each_remembered(
             return copies.create(state, res, originals);
         }
         // COMPAT(rules_revision 10): a separate creation for each permanent.
-        if state.rules_revision >= 10
-            && steps.len() > 1
-            && super::tokens::create_for_each_remembered(state, res, effects, &steps)
-        {
-            return None;
+        if state.rules_revision >= 10 && steps.len() > 1 {
+            let controllers = steps.iter().filter_map(|step| match step {
+                super::wave3_ops::RepeatStep::Remembered(permanent) => {
+                    Some(permanent.lki.controller)
+                }
+                _ => None,
+            });
+            if super::tokens::create_for_each(state, res, effects, controllers) {
+                return None;
+            }
         }
         steps.reverse();
         res.subject

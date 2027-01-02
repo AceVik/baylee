@@ -19,21 +19,36 @@ static COG: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 /// "Destroy all artifacts. For each permanent put into a graveyard this way,
-/// its controller creates a Cog."
-static BLASTS: &[AbilityDef] = &[free(
-    &[Effect::CaptureAffected {
-        first: &[Effect::destroy(TargetSpec::Object(&Filter::ARTIFACT))],
-        then: &[Effect::ForEachRemembered {
-            filter: &Filter::InZone(ZoneRef::Graveyard),
+/// its controller creates a Cog." And the same said of all that are destroyed,
+/// without a target.
+static BLASTS: &[AbilityDef] = &[
+    free(
+        &[Effect::CaptureAffected {
+            first: &[Effect::destroy(TargetSpec::Object(&Filter::ARTIFACT))],
+            then: &[Effect::ForEachRemembered {
+                filter: &Filter::InZone(ZoneRef::Graveyard),
+                effects: &[Effect::CreateTokensFor {
+                    player: PlayerRel::EventPlayer,
+                    token: &COG,
+                    amount: Amount::Fixed(1),
+                }],
+            }],
+        }],
+        Some(TargetReq::up_to(TargetSpec::Object(&Filter::ARTIFACT), 5)),
+    ),
+    free(
+        &[Effect::DestroyAllThenForEachDestroyed {
+            filter: &Filter::ARTIFACT,
+            no_regen: true,
             effects: &[Effect::CreateTokensFor {
-                player: PlayerRel::EventPlayer,
+                player: PlayerRel::ControllerOfEvent,
                 token: &COG,
                 amount: Amount::Fixed(1),
             }],
         }],
-    }],
-    Some(TargetReq::up_to(TargetSpec::Object(&Filter::ARTIFACT), 5)),
-)];
+        None,
+    ),
+];
 /// "If one or more tokens would be created under your control, those tokens
 /// plus an additional Spare are created instead."
 static ADDS: &[AbilityDef] = &[AbilityDef::Replacement(
@@ -49,7 +64,8 @@ static ADDS: &[AbilityDef] = &[AbilityDef::Replacement(
 #[test]
 fn a_players_tokens_are_made_at_the_same_time() {
     // COMPAT(rules_revision 10): an older game made them one after another.
-    for (revision, spares) in [(9, 2), (baylee_core::preset::RULES_REVISION, 1)] {
+    let now = baylee_core::preset::RULES_REVISION;
+    for (revision, spares, all) in [(9, 2, false), (now, 1, false), (9, 2, true), (now, 1, true)] {
         let plain = |index, name, types, abilities| {
             card(
                 index,
@@ -75,16 +91,18 @@ fn a_players_tokens_are_made_at_the_same_time() {
         let relics = objects(&engine, ZoneLocation::Battlefield, RELIC);
         assert_eq!(relics.len(), 3);
         let blast = the(&engine, ZoneLocation::Battlefield, BLAST);
-        activate(&mut engine, me(), blast, 0);
-        engine
-            .apply(
-                me(),
-                PlayerAction::ChooseTargets {
-                    objects: relics,
-                    players: vec![],
-                },
-            )
-            .expect("all three");
+        activate(&mut engine, me(), blast, u32::from(all));
+        if !all {
+            engine
+                .apply(
+                    me(),
+                    PlayerAction::ChooseTargets {
+                        objects: relics,
+                        players: vec![],
+                    },
+                )
+                .expect("all three");
+        }
         settle(&mut engine, me());
         let tokens = |seat, types| {
             engine

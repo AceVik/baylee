@@ -105,7 +105,22 @@ pub(super) fn execute(
         // own choice, even when several had the same controller.
         batch.remaining.reverse();
         batch.collected = true;
+        // COMPAT(rules_revision 10): a separate creation for each creature,
+        // so Peregrin Took added a Food to each.
+        if state.rules_revision >= 10 && batch.remaining.len() > 1 {
+            let controllers: Vec<PlayerId> = batch.remaining.iter().map(|r| r.controller).collect();
+            if super::tokens::create_for_each(state, res, effects, controllers.into_iter())
+                && let Some(batch) = res.subject.destruction_batches.last_mut()
+            {
+                batch.remaining.clear();
+            }
+        }
     }
+    let batch = res
+        .subject
+        .destruction_batches
+        .last_mut()
+        .expect("batch above");
     if let Some(receipt) = batch.remaining.pop() {
         res.event_object = Some(receipt.identity.object);
         res.subject.set_event_player(Some(receipt.controller));

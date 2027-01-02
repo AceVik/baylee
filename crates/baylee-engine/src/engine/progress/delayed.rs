@@ -319,16 +319,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 else {
                     return false;
                 };
-                let owner = object.owner;
+                // "You may cast this card" is said to whoever controls the
+                // ability (CR 109.5), and a copy of it has its own controller
+                // (CR 707.10). Without the stack, below revision 10, it is
+                // always the owner.
                 let from_suspend = self.object_has_suspend(object);
                 let rebound = object.riders.contains(&crate::object::Rider::Rebound);
                 // COMPAT(rules_revision 2): below it the cast of a rebounding
                 // or a suspended card is begun at once, without asking
                 // whether its owner wants it.
                 if (rebound || from_suspend) && self.state.rules_revision >= 2 {
-                    return self.offer_exile_free_cast(owner, card, from_suspend);
+                    return self.offer_exile_free_cast(controller, card, from_suspend);
                 }
-                let _ = self.start_exile_free_cast(owner, card, from_suspend);
+                let _ = self.start_exile_free_cast(controller, card, from_suspend);
                 self.awaiting_answer
             }
             crate::state::DelayedAction::CastFreeOrBottom { card, version } => {

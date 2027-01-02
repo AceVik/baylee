@@ -1964,9 +1964,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if obj.riders.contains(&crate::object::Rider::Buyback) {
             endings.push(SpellEnding::Hand);
         }
+        // "If this spell was cast from your hand": from the hand of whoever
+        // controls it now, and a hand is its owner's (CR 109.5, 702.88a).
+        // COMPAT(rules_revision 10): below it any hand would do, and a spell
+        // somebody had taken over rebounded to its owner.
+        let from_your_hand = obj.cast_history.was_from_hand()
+            && (self.state.rules_revision < 10 || obj.controller == obj.owner);
         // Ojer Pakpatiq's grant is how most spells come to have this beside
         // one of the others.
-        if obj.cast_history.was_from_hand()
+        if from_your_hand
             && characteristics
                 .keywords
                 .contains(baylee_cards_dsl::KeywordSet::REBOUND)

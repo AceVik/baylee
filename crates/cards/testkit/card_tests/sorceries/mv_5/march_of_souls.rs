@@ -82,3 +82,45 @@ fn march_of_souls_destroys_without_regeneration_and_creates_spirits() {
             .contains(KeywordSet::FLYING)
     );
 }
+
+/// One player's Spirits are made together (CR 608.2f), so Peregrin Took adds
+/// one Food to them and not one for each creature that was destroyed.
+#[test]
+fn march_of_souls_makes_a_players_spirits_at_the_same_time() {
+    use baylee_card_testkit::card_tests::legends_kit as kit;
+    use baylee_core::mana::ManaColor;
+    use kit::{P0, P1};
+    // COMPAT(rules_revision 10): an older game made them one after another.
+    for (revision, foods) in [(9, 2), (baylee_core::preset::RULES_REVISION, 1)] {
+        let mut e = Duel::new(SEED, plains())
+            .battlefield(
+                0,
+                &[
+                    index::PEREGRIN_TOOK,
+                    index::GRIZZLY_BEARS,
+                    index::GRIZZLY_BEARS,
+                ],
+            )
+            .battlefield(1, &[index::GRIZZLY_BEARS])
+            .hand(0, &[index::TAMIYO_S_SAFEKEEPING, march_of_souls()])
+            .at_revision(revision)
+            .start();
+        keep_mulligans(&mut e);
+        reach_main_phase(&mut e, P0);
+        let took = kit::obj(&e, P0, index::PEREGRIN_TOOK);
+        kit::float(&mut e, P0, &[(ManaColor::Green, 1), (ManaColor::White, 5)]);
+        // Indestructible, he is there to see the tokens.
+        kit::cast_at(&mut e, P0, index::TAMIYO_S_SAFEKEEPING, &[took], &[]);
+        kit::cast_at(&mut e, P0, march_of_souls(), &[], &[]);
+        let count = |seat, name: &str| {
+            kit::token_names(&e, seat)
+                .iter()
+                .filter(|token| *token == name)
+                .count()
+        };
+        assert_eq!(count(P0, "Spirit"), 2, "revision {revision}");
+        assert_eq!(count(P1, "Spirit"), 1, "revision {revision}");
+        assert_eq!(count(P0, "Food"), foods, "revision {revision}");
+        assert_eq!(count(P1, "Food"), 0);
+    }
+}

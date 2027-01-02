@@ -52,6 +52,7 @@ mod command_and_combat_wave3;
 mod compleated;
 mod conjured_cards;
 mod control;
+mod copied_cast_from_exile;
 mod cost_deeds;
 mod cost_paid_instead;
 mod cost_reductions_and_kicker;

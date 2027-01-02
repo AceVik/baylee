@@ -691,13 +691,14 @@ pub fn create_tokens(
 
 /// "For each [of those permanents], its controller creates [tokens]": one
 /// creation for each player, of all the tokens that are theirs, so a
-/// replacement sees them all. `false`, and nothing done, for instructions
-/// that say anything else.
-pub(super) fn create_for_each_remembered(
+/// replacement sees them all. `controllers` names one player for each of the
+/// permanents. `false`, and nothing done, for instructions that say anything
+/// else.
+pub(super) fn create_for_each(
     state: &mut GameState,
     res: &mut Resolution,
     effects: &[Effect],
-    steps: &[super::wave3_ops::RepeatStep],
+    controllers: impl Iterator<Item = PlayerId>,
 ) -> bool {
     let [
         Effect::CreateTokensFor {
@@ -710,11 +711,7 @@ pub(super) fn create_for_each_remembered(
         return false;
     };
     let mut counts: smallvec::SmallVec<[(PlayerId, u32); 4]> = smallvec::SmallVec::new();
-    for step in steps {
-        let super::wave3_ops::RepeatStep::Remembered(permanent) = step else {
-            continue;
-        };
-        let player = permanent.lki.controller;
+    for player in controllers {
         match counts.iter_mut().find(|(who, _)| *who == player) {
             Some((_, count)) => *count = count.saturating_add(*each),
             None => counts.push((player, *each)),
