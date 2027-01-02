@@ -387,7 +387,7 @@ pub(super) fn draw(
         subtitle,
         kind,
     );
-    let (both, ready);
+    let (both, ready, comes);
     let mut body = said.text(lang);
     if matches!(
         action,
@@ -414,7 +414,15 @@ pub(super) fn draw(
         };
         body = &ready;
     }
+    let soon = unready.is_some_and(|deck| super::preview::any_comes(&deck.missing));
+    if soon {
+        comes = format!("{body}\n{}", Phrase::CardsSoon.text(lang));
+        body = &comes;
+    }
     let hint = dialog_body(commands, fonts, metrics, body);
+    if soon {
+        commands.entity(hint).insert(crate::shellkit::waiting::Soon);
+    }
     if let Some(deck) = unready.filter(|deck| !deck.missing.is_empty()) {
         let strip = missing_strip(commands, &deck.missing);
         commands.entity(hint).insert_child(0, strip);

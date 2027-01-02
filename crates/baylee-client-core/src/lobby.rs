@@ -38,6 +38,7 @@ pub mod shelf;
 pub mod strips;
 pub mod tablerules;
 mod team_names;
+pub mod wanted;
 
 use crate::deckbuilder::DeckBuilder;
 use crate::i18n::{Lang, Phrase};

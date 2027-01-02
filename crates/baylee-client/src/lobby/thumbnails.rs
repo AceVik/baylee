@@ -519,10 +519,14 @@ pub(super) fn prefetch_art(
     mut state: ResMut<LobbyState>,
     mut cache: ResMut<ArtCache>,
     mut portraits: Local<super::central::decks::portraits::Backfill>,
+    mut wanted: Local<super::central::decks::wanted::Wanted>,
+    time: Option<Res<Time<Real>>>,
     mut asked: Local<Vec<String>>,
     mut artists: ResMut<artists::Lookup>,
 ) {
     portraits.poll(&mut state);
+    let now = time.map_or(0.0, |time| time.elapsed_secs_f64());
+    wanted.poll(&state, &portraits, now);
     artists.poll(&mut state);
     if !state.is_changed() {
         return;

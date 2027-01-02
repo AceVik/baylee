@@ -1120,6 +1120,15 @@ fn waiting_cards(commands: &mut Commands, env: &Env) -> Option<Entity> {
     );
     let head = line(commands, kit, &[sign, many]);
     let hint = surfaces::prose(commands, kit, Phrase::ImportWaitingHint.text(lang), true);
+    let comes = deck.waiting_slots().into_iter().any(|slot| {
+        let why = deck.card(slot).and_then(PoolCard::waiting);
+        why.is_some_and(|why| why.soon().is_some())
+    });
+    let soon = comes.then(|| {
+        let said = surfaces::prose(commands, kit, Phrase::CardsSoon.text(lang), true);
+        commands.entity(said).insert(waiting::Soon);
+        said
+    });
     // Rows of one length: eight cards are four and four, not seven and one.
     let (wide, most) = if m.touch() { (76.0, 8) } else { (104.0, 7) };
     let pictures: Vec<Entity> = deck
@@ -1183,7 +1192,9 @@ fn waiting_cards(commands: &mut Commands, env: &Env) -> Option<Entity> {
                 BorderColor::all(tokens::MISSING),
                 Pickable::IGNORE,
             ))
-            .add_children(&[head, hint, grid])
+            .add_children(&[head, hint])
+            .add_children(soon.as_slice())
+            .add_child(grid)
             .id(),
     )
 }

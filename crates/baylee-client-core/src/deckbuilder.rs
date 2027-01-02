@@ -421,6 +421,16 @@ impl Waiting {
             Self::Never(why) => why.phrase(),
         }
     }
+
+    /// That a card in a deck is written first. Nothing of the kind is said of
+    /// a card that stays out.
+    #[must_use]
+    pub const fn soon(self) -> Option<Phrase> {
+        match self {
+            Self::Yet | Self::InPart => Some(Phrase::CardSoon),
+            Self::Never(_) => None,
+        }
+    }
 }
 
 /// What a name a deck row gives reaches in the pool

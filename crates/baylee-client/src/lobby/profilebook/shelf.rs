@@ -611,10 +611,11 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
     let deck = &shown.deck;
     let warned = |group: Group<'a>| {
         let notices = shown.notices.iter().enumerate();
-        notices.fold(group, |group, (at, notice)| {
+        let group = notices.fold(group, |group, (at, notice)| {
             let sign = Some(warning(shown, at));
             words::line(group, pen, sign, (Hand::Sans, 15.0, RED), notice.as_str())
-        })
+        });
+        if shown.soon { soon(group, pen) } else { group }
     };
     let says = |group: Group<'a>, ways: bool| {
         let quiet = (Hand::Sans, 15.0, FADED);
@@ -688,6 +689,16 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
         return seen(says(group, false));
     }
     says(warned(named(seen(group))), ways)
+}
+
+/// That the cards in decks are written first, so those it waits for are.
+fn soon<'a>(group: Group<'a>, pen: &Pen) -> Group<'a> {
+    let text = Phrase::CardsSoon.text(pen.lang);
+    let high = tall(pen, 15.0) * pen.lines(text, 15.0, pen.wide) + 6.0;
+    group.row(high, move |c, pen, row, w| {
+        pen.long(c, row, (Hand::Sans, 15.0, FADED), text, (0.0, 2.0, w));
+        c.entity(row).insert(crate::shellkit::waiting::Soon);
+    })
 }
 
 /// How far the deck has come. What that takes stands at the page's foot

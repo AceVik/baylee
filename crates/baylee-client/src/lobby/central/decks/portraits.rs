@@ -156,6 +156,14 @@ pub(in crate::lobby) struct Backfill {
 }
 
 impl Backfill {
+    /// Whether this deck was tried as it is now and could not be read.
+    pub(in crate::lobby) fn gave_up(&self, handle: &Handle, row: &Row) -> bool {
+        super::id(&row.id).is_ok_and(|id| {
+            let revision = handle.listed_deck_revision(id);
+            revision.is_ok_and(|revision| self.failed.contains(&(id, revision)))
+        })
+    }
+
     pub(in crate::lobby) fn poll(&mut self, state: &mut ResMut<LobbyState>) {
         if self.idle && !state.is_changed() {
             return;

@@ -67,6 +67,8 @@ pub(crate) struct Shown {
     pub notices: Vec<String>,
     /// How many of its cards no game takes yet, which the first of them says.
     pub waits: usize,
+    /// Whether one of those can still be written.
+    pub soon: bool,
     /// Its variants, its folder and its tags.
     pub filed: Vec<String>,
     /// How far it has come with the games played with it, and what that
@@ -188,6 +190,7 @@ fn mine(at: usize, deck: &DeckSummary, state: &LobbyState, told: &Told, kept: &P
             .map(|style| style.text(lang)),
         notices: notices.collect(),
         waits: usize::try_from(deck.unplayable).unwrap_or(usize::MAX),
+        soon: crate::lobby::preview::any_comes(&deck.missing),
         filed,
         step: Some(how_far(stats, lang)),
         unplayed: stats.games_played == 0,

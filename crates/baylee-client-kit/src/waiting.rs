@@ -209,8 +209,14 @@ pub fn on_picture(
     }
 }
 
+/// On whatever says that the cards in decks are written first. A screen says it
+/// once, so a preview over it leaves it out.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Soon;
+
 /// The marks on the large preview of a card: the frame, and a panel that says
-/// the sign's word and its whole sentence. It covers the lower part of the
+/// the sign's word and its whole sentence, and where `soon`, that a card in a
+/// deck is written first. It covers the lower part of the
 /// art, or the card's foot where the card is drawn as text and has no art.
 pub fn on_preview(
     commands: &mut Commands,
@@ -218,6 +224,7 @@ pub fn on_preview(
     lang: Lang,
     why: Waiting,
     art: bool,
+    soon: bool,
 ) -> Entity {
     let head = commands
         .spawn((
@@ -245,15 +252,21 @@ pub fn on_preview(
             ],
         ))
         .id();
-    let said = commands
-        .spawn((
-            Text::new(why.phrase().text(lang)),
-            tf(fonts, 13.0),
-            TextColor(tokens::MISSING_INK),
-            TextLayout::justify(Justify::Center),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let soon = why.soon().filter(|_| soon);
+    let said: Vec<Entity> = std::iter::once(why.phrase())
+        .chain(soon)
+        .map(|phrase| {
+            commands
+                .spawn((
+                    Text::new(phrase.text(lang)),
+                    tf(fonts, 13.0),
+                    TextColor(tokens::MISSING_INK),
+                    TextLayout::justify(Justify::Center),
+                    Pickable::IGNORE,
+                ))
+                .id()
+        })
+        .collect();
     let panel = commands
         .spawn((
             Node {
@@ -279,7 +292,8 @@ pub fn on_preview(
             BackgroundColor(tokens::MISSING_GROUND),
             Pickable::IGNORE,
         ))
-        .add_children(&[head, said])
+        .add_child(head)
+        .add_children(&said)
         .id();
     commands
         .spawn((

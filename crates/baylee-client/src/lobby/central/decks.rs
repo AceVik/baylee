@@ -11,7 +11,10 @@ use baylee_client_core::{
     Phrase,
     deckbuilder::saves::DeckSave,
     i18n::Lang,
-    lobby::library::{self, Request as LibraryRequest},
+    lobby::{
+        DeckSummary as Row,
+        library::{self, Request as LibraryRequest},
+    },
 };
 use std::{
     collections::BTreeMap,
@@ -30,6 +33,7 @@ pub(in crate::lobby) mod rated;
 pub(crate) use play::{play_commanders, play_rows};
 pub(in crate::lobby) use portraits::summaries;
 mod shared;
+pub(in crate::lobby) mod wanted;
 use rated::RatedCards;
 
 /// The library's current revisions. Pickers and the shelf read them in every
@@ -41,6 +45,8 @@ pub(super) struct Listed(Arc<Mutex<Heads>>);
 
 #[derive(Default)]
 struct Heads {
+    /// Whether Central has sent its list, which may be an empty one.
+    came: bool,
     revisions: BTreeMap<Uuid, u64>,
     /// The rated cards of revisions this session has read or written. A
     /// saved revision never changes, so an entry cannot go stale.
@@ -75,6 +81,7 @@ impl Listed {
         let mut heads = self.heads();
         heads.cards.retain(|(id, _), _| revisions.contains_key(id));
         heads.revisions = revisions;
+        heads.came = true;
     }
 
     fn learn(&self, id: Uuid, revision: u64, cards: Option<RatedCards>) {
@@ -152,6 +159,14 @@ impl Handle {
     /// The revision the library lists, also while the worker is on the network.
     pub(crate) fn listed_deck_revision(&self, id: Uuid) -> Result<u64, Error> {
         self.listed.get(id).ok_or(Error::Conflict)
+    }
+
+    /// Whether `decks` are the whole library as Central listed it, and not one
+    /// that is still on its way.
+    pub(in crate::lobby) fn lists(&self, decks: &[Row]) -> bool {
+        let heads = self.listed.heads();
+        let listed = |deck: &Row| id(&deck.id).is_ok_and(|id| heads.revisions.contains_key(&id));
+        heads.came && heads.revisions.len() == decks.len() && decks.iter().all(listed)
     }
 
     /// The rated cards of a revision this session has seen.

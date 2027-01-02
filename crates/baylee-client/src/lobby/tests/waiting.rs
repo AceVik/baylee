@@ -135,3 +135,103 @@ fn a_deck_whose_card_came_says_so_once() {
     assert_eq!(said(&app), note);
     assert!(waited(&app).is_empty(), "and not again at the next start");
 }
+
+/// How often the page says that the cards in decks are written first.
+fn says_soon(app: &mut App) -> usize {
+    let said = [Phrase::CardSoon, Phrase::CardsSoon].map(|phrase| phrase.text(Lang::En));
+    let mut texts = app.world_mut().query::<&Text>();
+    let texts = texts.iter(app.world());
+    texts
+        .map(|text| said.iter().filter(|said| text.0.contains(**said)).count())
+        .sum()
+}
+
+/// A card that is not written yet and will be, and one that stays out.
+fn one_to_come() -> [&'static baylee_cards::pool::PoolCard; 2] {
+    let waits = |never: bool| {
+        baylee_cards::pool::every_row().iter().find(|card| {
+            let index = baylee_core::ids::CardIndex::new(card.index);
+            card.never.is_some() == never && !baylee_cards::plays(index)
+        })
+    };
+    [false, true].map(|never| waits(never).expect("such a card"))
+}
+
+/// Puts a deck that waits for these cards on the shelf.
+fn waits_for(app: &mut App, cards: &[u32]) {
+    let deck = DeckSummary {
+        id: "d1".to_string(),
+        name: "Allytifact".to_string(),
+        cards: 60,
+        copies: 60,
+        unplayable: u32::try_from(cards.len()).unwrap(),
+        missing: cards.to_vec(),
+        ..Default::default()
+    };
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.lobby.apply(LobbyEvent::Decks(vec![deck]));
+    app.update();
+}
+
+#[test]
+fn a_card_that_comes_is_said_to_come_soon_once_and_another_never() {
+    let [comes, never] = one_to_come().map(|card| card.index);
+    for (cards, said) in [(vec![never, comes], 1), (vec![never], 0)] {
+        // Where the deck is turned away.
+        let mut app = with_an_orb();
+        waits_for(&mut app, &cards);
+        press(&mut app, Press::Play(PlayPress::CreateTable));
+        app.update();
+        assert!(app.world().resource::<LobbyState>().confirmation.is_some());
+        assert_eq!(says_soon(&mut app), said, "turned away: {cards:?}");
+        // On its own page, in a large window and on a phone.
+        for size in [(1600.0, 960.0), (844.0, 390.0)] {
+            let mut app = headless();
+            let mut window = Window::default();
+            window.resolution.set(size.0, size.1);
+            app.world_mut().spawn((window, bevy::window::PrimaryWindow));
+            stocked(&mut app);
+            waits_for(&mut app, &cards);
+            to_decks(&mut app);
+            looked_at(&mut app);
+            assert_eq!(says_soon(&mut app), said, "its page at {size:?}: {cards:?}");
+        }
+    }
+}
+
+/// The report of an import.
+#[test]
+fn an_import_says_once_that_its_cards_come() {
+    let [comes, never] = one_to_come();
+    for (named, said) in [(vec![comes, never], 1), (vec![never], 0)] {
+        let mut app = headless();
+        app.insert_resource(ClientSettings::default());
+        sized(&mut app, 1280.0);
+        stocked(&mut app);
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.lobby.apply(LobbyEvent::Pool {
+                cards: named.iter().copied().map(PoolCard::from_registry).collect(),
+                has_text: true,
+                keeps_waiting: true,
+            });
+        }
+        app.update();
+        to_decks(&mut app);
+        press(&mut app, Press::Decks(DecksPress::Import));
+        let rows: Vec<String> = named
+            .iter()
+            .map(|card| format!("1 {}", card.english_name))
+            .collect();
+        super::transfer::paste(&mut app, &rows.join("\n"));
+        press(&mut app, Press::Build(BuildPress::ImportTake));
+        app.update();
+        assert_eq!(says_soon(&mut app), said, "{rows:?}");
+        for card in &named {
+            let deck = app.world().resource::<LobbyState>().lobby.builder();
+            let slot = deck.slot_of(&card.english_name).expect("in the pool");
+            let why = deck.card(slot).and_then(PoolCard::waiting).expect("waits");
+            assert_eq!(why.soon().is_some(), card.never.is_none());
+        }
+    }
+}

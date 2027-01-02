@@ -1103,7 +1103,9 @@ fn waiting_panel(
     let lang = kit.lang();
     let mut kids = vec![waiting::tag(commands, kit, why, m.text)];
     let reason = why.phrase().text(lang).to_owned();
-    for line in std::iter::once(reason).chain(card.note.clone()) {
+    let soon = why.soon().map(|soon| soon.text(lang).to_owned());
+    let says_soon = soon.is_some();
+    for line in std::iter::once(reason).chain(card.note.clone()).chain(soon) {
         kids.push(
             commands
                 .spawn((
@@ -1129,6 +1131,9 @@ fn waiting_panel(
         ))
         .add_children(&kids)
         .id();
+    if says_soon {
+        commands.entity(words).insert(waiting::Soon);
+    }
     let panel = commands
         .spawn((
             Node {

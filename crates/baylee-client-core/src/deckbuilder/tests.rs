@@ -1441,6 +1441,11 @@ fn what_a_red_sign_says_comes_from_the_row() {
         row(r#","coverage":"unimplemented","never":"weather""#).waiting(),
         Some(Waiting::Never(Never::Other))
     );
+    // What stays out is not said to come.
+    let soon = |why: Waiting| why.soon();
+    assert_eq!(soon(Waiting::Yet), Some(crate::i18n::Phrase::CardSoon));
+    assert_eq!(soon(Waiting::InPart), Some(crate::i18n::Phrase::CardSoon));
+    assert_eq!(soon(Waiting::Never(Never::Dexterity)), None);
 }
 
 #[test]

@@ -112,8 +112,8 @@ impl Portrait {
         static REVISION: OnceLock<String> = OnceLock::new();
         REVISION.get_or_init(|| {
             let mut hash = Sha256::new();
-            // v2 preserves per-copy colour choices during legality checks.
-            hash.update(b"baylee/deck-analysis/v2");
+            // v3 knows every card the deck waits for, and not the first eight.
+            hash.update(b"baylee/deck-analysis/v3");
             hash.update(env!("CARGO_PKG_VERSION"));
             for card in baylee_cards::formats::EUROPEAN_BANS {
                 hash.update(card.get().to_le_bytes());
