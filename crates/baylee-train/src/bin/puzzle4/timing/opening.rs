@@ -9,6 +9,9 @@ use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 use std::path::Path;
 
+#[cfg(test)]
+mod tests;
+
 pub(super) fn check_menu(
     menu: &EncodedCandidates4,
     good: &PlayerAction,

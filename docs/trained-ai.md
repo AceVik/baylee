@@ -1732,6 +1732,15 @@ and the checks on unrestricted play remain separate requirements.
 Report the number of skipped comparisons alongside the full blind results,
 which include puzzles without a training label.
 
+For a choice between passing and casting, count every command at the
+first priority window. An untapped mana source can add both an activation
+and an announcement before payment, even if payment would fail. Inspect
+the engine question and the ungrouped Encoder 7 menu as well as Encoder 11.
+The [opening tests](../crates/baylee-train/src/bin/puzzle4/timing/opening/tests.rs)
+exercise cost reductions and alternative payments with an empty mana pool.
+They follow each cast through payment to the stack. A legal cast alone
+cannot establish whether casting now or waiting wins.
+
 Ordinary two-command openings keep `sol_choice_v1`. One decision can have
 three commands when the only alternatives to passing are tapping the same
 unmodified basic land directly or through its indexed mana ability. Rust
