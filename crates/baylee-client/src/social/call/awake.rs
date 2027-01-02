@@ -13,10 +13,6 @@ use super::state::{Calls, Stage};
 #[cfg_attr(target_os = "macos", path = "awake/macos.rs")]
 #[cfg_attr(windows, path = "awake/windows.rs")]
 #[cfg_attr(target_os = "linux", path = "awake/linux.rs")]
-#[cfg_attr(
-    not(any(target_os = "macos", windows, target_os = "linux")),
-    path = "awake/other.rs"
-)]
 mod system;
 
 /// What a call needs of the machine.
