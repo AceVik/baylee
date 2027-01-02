@@ -49,8 +49,9 @@ impl Wanted {
             return None;
         }
         let cards = cards(decks, |deck| portraits.gave_up(&handle, deck))?;
-        let due = self.said.due((gateway, handle.library_epoch()), cards, now);
-        self.waits = due.is_none();
+        let session = (gateway, handle.library_epoch());
+        let due = self.said.due(session, cards.clone(), now);
+        self.waits = self.said.waits(&cards);
         due
     }
 }

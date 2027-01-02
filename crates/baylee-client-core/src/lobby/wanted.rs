@@ -61,6 +61,13 @@ impl<S: PartialEq> Said<S> {
         self.last = Some((cards.clone(), now));
         Some(cards)
     }
+
+    /// Whether another list than the last one is still to be said, when its time
+    /// comes.
+    #[must_use]
+    pub fn waits(&self, cards: &[u32]) -> bool {
+        matches!(&self.last, Some((last, _)) if last != cards)
+    }
 }
 
 #[cfg(test)]
@@ -102,10 +109,12 @@ mod tests {
         let mut said = Said::default();
         assert_eq!(said.due(1, vec![4], 10.0), Some(vec![4]));
         assert_eq!(said.due(1, vec![4], 900.0), None);
+        assert!(!said.waits(&[4]), "nothing is left to say");
         assert_eq!(said.due(1, vec![4, 7], 901.0), Some(vec![4, 7]));
         // A deck that is being built is not followed card by card.
         assert_eq!(said.due(1, vec![4, 7, 8], 905.0), None);
         assert_eq!(said.due(1, vec![4, 9], 1_080.0), None);
+        assert!(said.waits(&[4, 9]), "its time comes without a change");
         assert_eq!(said.due(1, vec![4, 9], 1_081.0), Some(vec![4, 9]));
         // The next session says it again, and an empty list too.
         assert_eq!(said.due(2, vec![4, 9], 1_082.0), Some(vec![4, 9]));
