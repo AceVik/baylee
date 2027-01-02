@@ -77,8 +77,8 @@ fn asked(act: Act, calls: &Calls) -> Option<Press> {
     let call = calls.call.as_ref()?;
     let talks = matches!(call.stage, Stage::Talking | Stage::Mending);
     match act {
-        // The answer to a video call shows oneself only by its own button.
-        Act::Answer if call.stage == Stage::Incoming => Some(Press::Take { film: call.film }),
+        // Nobody is seen by mistake: the camera has a button and a key.
+        Act::Answer if call.stage == Stage::Incoming => Some(Press::Take { film: false }),
         Act::End if call.stage == Stage::Incoming => Some(Press::Decline),
         Act::End if talks || matches!(call.stage, Stage::Outgoing { .. }) => Some(Press::HangUp),
         Act::Microphone if talks && !call.deaf => Some(Press::Mute(!call.own.muted)),

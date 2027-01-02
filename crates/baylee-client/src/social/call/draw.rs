@@ -162,16 +162,10 @@ fn answers(c: &mut Commands, pen: &Pen, call: &Call, side: f32) -> Vec<Entity> {
             } else {
                 (P::CallAccept, Tone::Take)
             };
-            let act = (!call.film).then_some(Act::Answer);
-            let voice = round(glyph::PHONE, tip, act, tone);
+            let voice = round(glyph::PHONE, tip, Some(Act::Answer), tone);
             all.push(pen.round(c, Press::Take { film: false }, &voice));
             if call.film {
-                let film = round(
-                    glyph::VIDEO,
-                    P::CallAcceptVideo,
-                    Some(Act::Answer),
-                    Tone::Take,
-                );
+                let film = round(glyph::VIDEO, P::CallAcceptVideo, None, Tone::Take);
                 all.push(pen.round(c, Press::Take { film: true }, &film));
             }
             all

@@ -198,3 +198,116 @@ pub(super) fn follow(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::social::{
+        OsEntropy,
+        call::{Stage, tests::call},
+    };
+    use baylee_client_core::social::{ChatPrefs, ChatView, Me};
+    use baylee_protocol::social::{Conv, Down, Friend, Person, Presence, Shown, Snapshot};
+
+    /// Alice, who has a friend `0012` and talks to a stranger `0099` too.
+    fn machine(guest: bool) -> Social {
+        let me = Me {
+            tag: "af03".into(),
+            handle: "Alice#af03".into(),
+            guest,
+            gateway: "http://127.0.0.1:1".into(),
+        };
+        let (mut social, _) =
+            Social::start(me, None, None, ChatPrefs::default(), 1_000, &mut OsEntropy);
+        let friends = vec![Friend {
+            person: Person {
+                handle: "Bob#0012".into(),
+                tag: "0012".into(),
+                guest: false,
+            },
+            since: 0,
+            presence: Presence {
+                status: Shown::Online,
+                place: None,
+            },
+        }];
+        let snapshot = Down::Snapshot(Snapshot {
+            friends,
+            ..Snapshot::default()
+        });
+        let _ = social.on_frame(snapshot, 1_000, &mut OsEntropy);
+        social
+    }
+
+    fn ready(stage: Option<Stage>) -> Calls {
+        Calls {
+            ready: true,
+            call: stage.map(call),
+            ..default()
+        }
+    }
+
+    #[test]
+    fn a_friend_is_offered_a_call_and_nobody_else() {
+        let alice = machine(false);
+        let free = ready(None);
+        assert_eq!(offered(Some(&free), &alice, "0012"), Some(Offer::Free));
+        assert_eq!(offered(Some(&free), &alice, "0099"), None, "a stranger");
+        assert_eq!(
+            offered(Some(&free), &machine(true), "0012"),
+            None,
+            "a guest"
+        );
+        // Where calls do not work nothing offers one.
+        assert_eq!(offered(Some(&Calls::default()), &alice, "0012"), None);
+        assert_eq!(offered(None, &alice, "0012"), None);
+        let busy = ready(Some(Stage::Talking));
+        assert_eq!(offered(Some(&busy), &alice, "0012"), Some(Offer::Busy));
+        let over = ready(Some(Stage::Over(super::super::End::HungUp)));
+        assert_eq!(offered(Some(&over), &alice, "0012"), Some(Offer::Free));
+    }
+
+    #[test]
+    fn the_buttons_of_a_chat_follow_whom_it_is_with_and_whether_one_talks() {
+        let with = |tag| ChatView::With(Conv::dm("af03", tag).unwrap());
+        let mut app = App::new();
+        app.insert_resource(SocialHost {
+            machine: Some(machine(false)),
+            ..default()
+        })
+        .insert_resource(ready(None))
+        .insert_resource(ChatUi {
+            view: with("0012"),
+            ..default()
+        })
+        .add_systems(Update, follow);
+        let head = app
+            .world_mut()
+            .spawn((UiButton, Node::default(), Ringer::Head { film: true }))
+            .id();
+        app.update();
+        let ring = Press::Ring {
+            tag: "0012".into(),
+            film: true,
+        };
+        let world = app.world();
+        assert_eq!(world.get::<Press>(head), Some(&ring));
+        assert!(!world.entity(head).contains::<InteractionDisabled>());
+        // During a call it stays, switched off, and says why.
+        app.insert_resource(ready(Some(Stage::Talking)));
+        app.update();
+        let world = app.world();
+        assert!(world.entity(head).contains::<InteractionDisabled>());
+        assert_eq!(world.get::<Node>(head).unwrap().display, Display::Flex);
+        let why = P::CallDuring.text(Lang::En);
+        assert_eq!(world.get::<HoverHint>(head).unwrap().0, why);
+        // In a conversation with somebody else it is gone, and armed no more.
+        app.insert_resource(ready(None));
+        app.world_mut().resource_mut::<ChatUi>().view = with("0099");
+        app.update();
+        let world = app.world();
+        assert_eq!(world.get::<Node>(head).unwrap().display, Display::None);
+        assert_eq!(world.get::<Visibility>(head), Some(&Visibility::Hidden));
+        assert_eq!(world.get::<Press>(head), None);
+    }
+}
