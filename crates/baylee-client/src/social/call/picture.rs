@@ -336,9 +336,16 @@ fn inner(room: Vec2, own: Option<(Vec2, Vec2)>, full: bool) -> ([f32; 3], f32) {
     ([right, top, buttons], fits.clamp(0.4, 1.))
 }
 
+/// The [`Middle`] and the [`Portrait`] in it.
+type Inside<'w, 's> = (
+    Query<'w, 's, &'static mut Node, (With<Middle>, Without<Theirs>, Without<Own>)>,
+    Query<'w, 's, &'static mut UiTransform, With<Portrait>>,
+);
+
 type Picture<'a> = (&'a mut ImageNode, &'a mut Node, &'a ComputedNode);
 
 /// Lays both pictures into the surface, and says how large theirs is.
+#[allow(clippy::too_many_arguments)] // a Bevy system: both pictures and what lies over them
 pub(super) fn fill(
     zoom: Res<zoom::Zoom>,
     placed: Res<Placed>,
@@ -346,8 +353,7 @@ pub(super) fn fill(
     images: Option<Res<Assets<Image>>>,
     mut theirs: Query<Picture, (With<Theirs>, Without<Own>)>,
     mut own: Query<Picture, With<Own>>,
-    mut middles: Query<&mut Node, (With<Middle>, Without<Theirs>, Without<Own>)>,
-    mut portraits: Query<&mut UiTransform, With<Portrait>>,
+    (mut middles, mut portraits): Inside,
     mut calls: ResMut<Calls>,
 ) {
     let Some(images) = images else { return };
