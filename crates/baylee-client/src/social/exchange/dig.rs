@@ -16,6 +16,8 @@ const OPENS: Duration = Duration::from_secs(5);
 const TURNS: Duration = Duration::from_millis(1);
 /// More than any frame of a call.
 const MOST: usize = 4096;
+/// How many frames that came may wait. More than this is no call, and late.
+const WAITING: usize = 512;
 
 struct Web {
     to: WsSender,
@@ -31,7 +33,9 @@ impl Web {
             match event {
                 ewebsock::WsEvent::Opened => opened = true,
                 ewebsock::WsEvent::Message(ewebsock::WsMessage::Binary(frame)) => {
-                    self.came.push_back(frame);
+                    if self.came.len() < WAITING {
+                        self.came.push_back(frame);
+                    }
                 }
                 ewebsock::WsEvent::Message(_) => {}
                 ewebsock::WsEvent::Closed | ewebsock::WsEvent::Error(_) => return Err(Closed),

@@ -122,7 +122,7 @@ impl Net {
     /// All there are, for the call. It asks for them because it needs a way.
     pub(crate) fn places(&mut self, now: Instant) -> Vec<(SocketAddr, Place)> {
         if let Some(relay) = &mut self.relay {
-            relay.asks = now;
+            relay.hurry(now);
         }
         self.told = self.by_server();
         let all = self.own.iter().filter(|_| self.direct);
@@ -146,7 +146,7 @@ impl Net {
 
     /// When [`Net::tick`] has something to do.
     pub(crate) fn wait(&self) -> Option<Instant> {
-        Some(self.relay.as_ref()?.asks)
+        Some(self.relay.as_ref()?.asks())
     }
 
     /// It is `now`. Gives `false` when the server cannot be reached at the

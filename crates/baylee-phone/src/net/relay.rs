@@ -21,6 +21,9 @@ use crate::desk::Word;
 const PATIENT: Duration = Duration::from_secs(3);
 /// How many frames may wait to go through a tunnel. More would only be late.
 const QUEUE: usize = 64;
+/// How many frames a tunnel brings before it looks whether something is to be
+/// sent, or nobody wants it any more.
+const TURN: usize = 64;
 /// How soon a tunnel looks at both its ends.
 const TURNS: Duration = Duration::from_millis(2);
 
@@ -61,10 +64,12 @@ pub(super) struct Relay {
     /// How many ways were tried in vain since the last that worked.
     tried: usize,
     /// When to say hello again.
-    pub asks: Instant,
+    asks: Instant,
     /// Since when no hello was answered.
     since: Option<Instant>,
     joined: bool,
+    /// And it is the one over which the last hello went.
+    settled: bool,
     /// What the relay said of a socket: how the outside sees it.
     outside: Option<(SocketAddr, SocketAddr)>,
     to: Sender<Word>,
@@ -105,6 +110,7 @@ impl Relay {
             asks: now,
             since: None,
             joined: false,
+            settled: false,
             outside: None,
             to,
             waiting,
@@ -194,7 +200,28 @@ impl Relay {
         self.via = None;
         self.tried = 0;
         self.since = None;
+        self.settled = false;
         self.asks = now;
+    }
+
+    /// The line looks for a way, so that it should not wait for this one.
+    pub(super) fn hurry(&mut self, now: Instant) {
+        self.asks = self.asks.min(self.again(now));
+    }
+
+    /// When to answer that the relay wants to hear from here once more.
+    ///
+    /// At once while there is no way yet. Once there is one, somebody on the
+    /// way may have sent a copy of the last hello from elsewhere, and the next
+    /// one would say that it belongs there. The answer to the hello itself
+    /// comes before this, and then it does not.
+    fn again(&self, now: Instant) -> Instant {
+        if self.settled { now + HELLO_RETRY } else { now }
+    }
+
+    /// When the next hello is due.
+    pub(super) fn asks(&self) -> Instant {
+        self.asks
     }
 
     /// Passes a datagram on.
@@ -219,15 +246,17 @@ impl Relay {
             Some(Heard::Packet(datagram)) => {
                 return Brought::Packet(frame.len() - datagram.len());
             }
-            Some(Heard::Again { outside }) => {
-                self.asks = now;
+            // What it says of the outside may be meant for such a copy.
+            Some(Heard::Again { .. }) => {
+                self.asks = self.asks.min(self.again(now));
                 self.since = None;
-                outside
+                None
             }
             Some(Heard::Joined { outside }) => {
                 self.asks = now + HELLO_EVERY;
                 self.since = None;
                 self.joined = true;
+                self.settled = true;
                 outside
             }
         };
@@ -261,7 +290,7 @@ fn run(
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        loop {
+        for _ in 0..TURN {
             let bytes = match tunnel.heard() {
                 Ok(Some(bytes)) => bytes,
                 Ok(None) => break,
@@ -288,3 +317,6 @@ fn run(
 pub(super) fn is_a_name(address: SocketAddr) -> bool {
     matches!(address.ip(), IpAddr::V4(ip) if ip.octets()[..3] == [198, 51, 100])
 }
+
+#[cfg(test)]
+mod tests;
