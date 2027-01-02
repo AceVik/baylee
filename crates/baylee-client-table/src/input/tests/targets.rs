@@ -421,3 +421,58 @@ fn issue_112_timing_and_cost_refusals_are_distinct() {
         assert!(duel.outbox().is_empty());
     }
 }
+
+/// One's own permanent is no target for Cyclonic Rift ("you don't
+/// control"), and the press says why. A card the question does not rule out
+/// by its controller gets no such reason.
+#[test]
+fn a_press_on_ones_own_permanent_says_it_must_be_somebody_elses() {
+    use baylee_client_core::i18n::{Phrase, Refusal};
+    use baylee_client_core::test_support::{ViewBuilder, printed, token};
+    use baylee_core::generated::index::CYCLONIC_RIFT;
+    use baylee_engine::choice::{Pending, TargetPrompt};
+
+    let me = baylee_core::ids::PlayerId::new(0);
+    let mine = token(7, 0, "Relic", 0, 0);
+    let theirs = token(8, 1, "Their Relic", 0, 0);
+    let untargetable = token(9, 1, "Hexproof Relic", 0, 0);
+    let line = baylee_cards::lines::mode_line(CYCLONIC_RIFT, 0, 0).expect("printed");
+    let mut rift = printed(90, 0, "Cyclonic Rift", 1);
+    rift.rules = Some(baylee_view::RulesFace {
+        card: CYCLONIC_RIFT,
+        face: 0,
+    });
+    let mut view = ViewBuilder::new(2)
+        .with_battlefield(0, [mine.clone()])
+        .with_battlefield(1, [theirs.clone(), untargetable.clone()])
+        .build();
+    view.targeting = Some(baylee_view::TargetingContext {
+        source: rift,
+        text: Some(baylee_view::StackText {
+            face: 0,
+            line: line.line,
+            of: line.of,
+        }),
+        whole_spell: false,
+        second: false,
+        batch_count: 1,
+        side: None,
+    });
+    let mut duel = crate::Duel::default();
+    duel.receive_view(view);
+    duel.receive_choice(Pending::ChooseTargets {
+        player: me,
+        options: vec![theirs.id],
+        player_options: vec![],
+        min: 1,
+        max: 1,
+        reason: TargetPrompt::Targets,
+    });
+    crate::rebuild_board(&mut duel);
+    let why = Some(Refusal::Said(Phrase::TargetMustBeTheirs));
+    super::activate_card(&mut duel, mine.id);
+    assert_eq!(duel.last_error, why);
+    duel.last_error = None;
+    super::activate_card(&mut duel, untargetable.id);
+    assert_ne!(duel.last_error, why, "its controller is not the reason");
+}

@@ -9,6 +9,13 @@ GuardPutAside = The question is put aside. Open it again to answer.
 # The game does not offer what the player asked for, now.
 GuardNotOffered = The game does not offer that right now.
 
+# A press on a card the question does not take, where its own words say whose
+# it must be (Cyclonic Rift: "you don't control").
+TargetMustBeTheirs = Only something you don’t control can be chosen.
+
+# The same where the card must be your own.
+TargetMustBeYours = Only something you control can be chosen.
+
 # On the bar a question leaves behind when it is put aside: opens it again.
 GuardBack = Back to the choice
 

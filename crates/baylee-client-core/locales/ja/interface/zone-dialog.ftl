@@ -1,6 +1,8 @@
 GuardAnswerFirst = 先に質問に答えてください。あなたの回答待ちです。
 GuardPutAside = 質問はわきに置かれています。答えるにはもう一度開いてください。
 GuardNotOffered = 今はその操作を選べません。
+TargetMustBeTheirs = 自分がコントロールしていないものだけを選べます。
+TargetMustBeYours = 自分がコントロールしているものだけを選べます。
 GuardBack = 選択に戻る
 GuardBy = { $card }による
 GuardAsideTip = わきに置いてテーブルを見ます。選択はそのまま残ります。

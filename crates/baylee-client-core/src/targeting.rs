@@ -7,7 +7,7 @@ use baylee_view::PlayerView;
 mod asking;
 pub mod preview;
 
-pub use asking::decided_as_it_resolves;
+pub use asking::{Whose, decided_as_it_resolves, whose};
 
 /// The two distinct namespaces legal targeting may name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
