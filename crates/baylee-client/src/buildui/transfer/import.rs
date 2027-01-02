@@ -1140,6 +1140,11 @@ fn waiting_cards(commands: &mut Commands, env: &Env) -> Option<Entity> {
                 Press::Build(BuildPress::Replace(slot)),
                 Pickable::default(),
             ));
+            let copies = deck.copies_everywhere(slot);
+            if copies > 1 {
+                let badge = copies_badge(commands, kit, copies);
+                commands.entity(picture).add_child(badge);
+            }
             Some(picture)
         })
         .collect();
@@ -1148,6 +1153,7 @@ fn waiting_cards(commands: &mut Commands, env: &Env) -> Option<Entity> {
             Node {
                 width: Val::Percent(100.0),
                 flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::Center,
                 column_gap: m.px(10.0),
                 row_gap: m.px(10.0),
                 ..default()
@@ -1168,13 +1174,39 @@ fn waiting_cards(commands: &mut Commands, env: &Env) -> Option<Entity> {
                     border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                     ..default()
                 },
-                BackgroundColor(tokens::MISSING.with_alpha(0.1)),
+                BackgroundColor(waiting::GROUND),
                 BorderColor::all(tokens::MISSING),
                 Pickable::IGNORE,
             ))
             .add_children(&[head, hint, grid])
             .id(),
     )
+}
+
+/// How many copies the deck holds, at the picture's foot.
+fn copies_badge(commands: &mut Commands, kit: Kit, copies: u32) -> Entity {
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                right: px_fixed(0.0),
+                bottom: px_fixed(0.0),
+                padding: UiRect::axes(px_fixed(6.0), px_fixed(1.0)),
+                border_radius: BorderRadius::top_left(px_fixed(6.0))
+                    .with_bottom_right(px_fixed(6.0)),
+                ..default()
+            },
+            BackgroundColor(tokens::MISSING),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Text::new(format!("\u{d7}{copies}")),
+            tf_bold(kit.fonts, kit.m.small),
+            TextColor(tokens::MISSING_INK),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id()
 }
 
 /// A finished import's buttons: another one, the missing cards' replacement

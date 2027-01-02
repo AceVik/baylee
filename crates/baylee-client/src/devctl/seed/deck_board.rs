@@ -131,6 +131,7 @@ mod tests {
         for scene in [
             "deck",
             "search",
+            "grid",
             "only",
             "card",
             "replace",

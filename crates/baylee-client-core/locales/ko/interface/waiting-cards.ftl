@@ -1,11 +1,11 @@
 CardNotYet = 아직 사용 불가
 CardNever = 추가 예정 없음
-CardNotYetTip = 아직 사용할 수 없습니다. Deck에 넣어 둘 수 있지만, 카드가 추가되거나 교체될 때까지 그 Deck으로 게임할 수 없습니다.
-CardInPartTip = 아직 사용할 수 없습니다: 지금은 이 카드의 일부만 작동합니다.
-CardNeverDexterity = 추가 예정 없음: 손으로 던지거나 튕기는 카드라서 화면으로 판정할 수 없습니다.
-CardNeverSubgame = 추가 예정 없음: 게임 안에서 두 번째 게임을 시작하는 카드입니다.
-CardNeverUnset = 추가 예정 없음: 재미로 인쇄된, 규칙을 벗어난 카드입니다.
-CardNeverDigital = 추가 예정 없음: 종이로 인쇄된 적이 없는 카드입니다.
+CardNotYetTip = Deck에 넣어 둘 수 있지만, 카드가 추가되거나 교체될 때까지 그 Deck으로 게임할 수 없습니다.
+CardInPartTip = 지금은 이 카드의 일부만 작동합니다.
+CardNeverDexterity = 손으로 던지거나 튕기는 카드라서 화면으로 판정할 수 없습니다.
+CardNeverSubgame = 게임 안에서 두 번째 게임을 시작하는 카드입니다.
+CardNeverUnset = 재미로 인쇄된, 규칙을 벗어난 카드입니다.
+CardNeverDigital = 종이로 인쇄된 적이 없는 카드입니다.
 CardNeverOther = 이 카드는 추가되지 않습니다.
 OfferAll = 모든 카드
 OfferAllTip = 모든 카드, 사용 가능한 카드 먼저

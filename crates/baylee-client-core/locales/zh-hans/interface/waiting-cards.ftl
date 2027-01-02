@@ -1,11 +1,11 @@
 CardNotYet = 尚不可用
 CardNever = 不会推出
-CardNotYetTip = 尚不可用。Deck 可以保留这张牌，但在它推出或被替换之前，任何对局都不接受该 Deck。
-CardInPartTip = 尚不可用：目前这张牌只有部分效果能运作。
-CardNeverDexterity = 不会推出：这张牌需要用手抛掷或弹动，屏幕无法判定。
-CardNeverSubgame = 不会推出：这张牌会在对局中再开一局。
-CardNeverUnset = 不会推出：这张牌为趣味而印制，超出规则。
-CardNeverDigital = 不会推出：这张牌从未印制过实体版。
+CardNotYetTip = Deck 可以保留这张牌，但在它推出或被替换之前，任何对局都不接受该 Deck。
+CardInPartTip = 目前这张牌只有部分效果能运作。
+CardNeverDexterity = 这张牌需要用手抛掷或弹动，屏幕无法判定。
+CardNeverSubgame = 这张牌会在对局中再开一局。
+CardNeverUnset = 这张牌为趣味而印制，超出规则。
+CardNeverDigital = 这张牌从未印制过实体版。
 CardNeverOther = 这张牌不会推出。
 OfferAll = 所有牌
 OfferAllTip = 所有牌，可用的排在前面

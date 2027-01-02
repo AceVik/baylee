@@ -307,7 +307,7 @@ fn tile(commands: &mut Commands, env: &Env, nth: usize, offer: &Offered) -> Opti
     let lang = env.lang();
     let deck = env.deck();
     let card = deck.card(offer.slot)?;
-    let wide = if m.touch() { 92.0 } else { 128.0 };
+    let wide = if m.touch() { 104.0 } else { 128.0 };
     let hover = print_hover(deck, card, None, lang);
     let picture = crate::lobby::thumbnails::spawn_sized(
         commands,
@@ -318,18 +318,12 @@ fn tile(commands: &mut Commands, env: &Env, nth: usize, offer: &Offered) -> Opti
     );
     commands.entity(picture).insert(Pickable::IGNORE);
     let name = elided(commands, kit, &card.name, true, tokens::INK);
-    let why = if offer.why.is_empty() {
-        Phrase::ReplaceNotHere.text(lang).to_owned()
-    } else {
-        let said: Vec<&str> = offer
-            .why
-            .iter()
-            .take(2)
-            .map(|why| why.phrase().text(lang))
-            .collect();
-        said.join(" \u{b7} ")
-    };
-    let why = elided(commands, kit, &why, false, tokens::MUTED);
+    // The telling one alone: two do not fit under a picture.
+    let why = offer
+        .why
+        .first()
+        .map_or(Phrase::ReplaceNotHere, |why| why.phrase());
+    let why = elided(commands, kit, why.text(lang), false, tokens::MUTED);
     Some(
         commands
             .spawn((

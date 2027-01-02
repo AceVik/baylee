@@ -47,7 +47,7 @@ pub(super) fn waiting_strip(commands: &mut Commands, env: &Env) -> Option<Entity
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::MISSING.with_alpha(0.16)),
+            BackgroundColor(waiting::GROUND),
             BorderColor::all(tokens::MISSING),
             crate::lobby::HoverHint(named),
             Pickable::default(),
@@ -105,6 +105,59 @@ pub(super) fn waiting_strip(commands: &mut Commands, env: &Env) -> Option<Entity
         commands.entity(strip).add_child(replace);
     }
     Some(strip)
+}
+
+/// The same in one button, for the deck board and the phone's rail, which have
+/// no room for the strip: it opens the replacement, which has them all.
+pub(super) fn waiting_button(commands: &mut Commands, env: &Env) -> Option<Entity> {
+    let kit = env.kit;
+    let m = kit.m;
+    let lang = env.lang();
+    let deck = env.deck();
+    let named = deck.waiting_line(lang)?;
+    let &first = deck.waiting_slots().first()?;
+    let sign = glyph(
+        commands,
+        kit,
+        crate::hud::glyph::HOURGLASS,
+        m.small,
+        tokens::DANGER,
+    );
+    let said = format!(
+        "{} \u{b7} {}",
+        deck.counts().waiting,
+        Phrase::CardNotYet.text(lang)
+    );
+    let said = cell(commands, kit, &said, m.small, tokens::DANGER, true);
+    let button = commands
+        .spawn((
+            Role::Row,
+            Node {
+                min_height: if m.touch() {
+                    px_fixed(m.hit)
+                } else {
+                    m.px(24.0)
+                },
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                column_gap: m.px(7.0),
+                padding: UiRect::axes(m.px(10.0), m.px(2.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(waiting::GROUND),
+            crate::ambience::Feel::tinting_to(waiting::GROUND, waiting::GROUND_HOT),
+            BorderColor::all(tokens::MISSING),
+            Press::Build(BuildPress::Replace(first)),
+            stop("waiting"),
+            crate::lobby::HoverHint(named),
+            Pickable::default(),
+        ))
+        .add_children(&[sign, said])
+        .id();
+    Some(button)
 }
 
 /// The overview's status bar at the bottom of the deck column: matches the

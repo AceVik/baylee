@@ -246,7 +246,10 @@ fn lay_out(room: Room, table: &Table) -> Layout {
             // Words behind a number stand off from it.
             let apart = apart(kit, table, at);
             let cells = widest(at) * 1.03;
-            if column.number {
+            if column.least.is_infinite() {
+                // Only for the copy: there is never room for it.
+                (f32::INFINITY, f32::INFINITY)
+            } else if column.number {
                 let needs = step(kit, head.max(cells));
                 (needs, needs)
             } else {

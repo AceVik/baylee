@@ -406,7 +406,13 @@ impl Waiting {
         }
     }
 
-    /// The sentence a tooltip and the card's own window say.
+    /// What a tooltip says: the word, and under it the reason.
+    #[must_use]
+    pub fn tip(self, lang: Lang) -> String {
+        format!("{}\n{}", self.badge().text(lang), self.phrase().text(lang))
+    }
+
+    /// The reason in a sentence, to stand with the word and not repeat it.
     #[must_use]
     pub const fn phrase(self) -> Phrase {
         match self {

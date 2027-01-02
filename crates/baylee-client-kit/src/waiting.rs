@@ -24,7 +24,39 @@ use bevy::prelude::*;
 pub const NEVER: char = '\u{f05e}';
 
 /// A picture at least this wide has room for the words in every language.
-pub const WORDS_FROM: f32 = 104.0;
+pub const WORDS_FROM: f32 = 136.0;
+
+/// The ground of a row, a strip or a panel about such a card. Thin: a deck may
+/// have a page of them, and the sign and the words are what says it.
+pub const GROUND: Color = Color::srgba(0.76, 0.16, 0.15, 0.05);
+/// The same under the pointer.
+pub const GROUND_HOT: Color = Color::srgba(0.76, 0.16, 0.15, 0.11);
+
+/// The band with the words on a picture that changes its size, as on the deck
+/// board: [`fit_bands`] takes it away while the picture is too narrow.
+#[derive(Component)]
+pub struct Band;
+
+/// Shows a picture's band only while its words have room.
+pub fn fit_bands(
+    mut bands: Query<(&ChildOf, &mut Node), With<Band>>,
+    pictures: Query<&ComputedNode, Changed<ComputedNode>>,
+) {
+    for (picture, mut band) in &mut bands {
+        let Ok(picture) = pictures.get(picture.parent()) else {
+            continue;
+        };
+        let wide = picture.size().x * picture.inverse_scale_factor();
+        let shown = if wide >= WORDS_FROM {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if band.display != shown {
+            band.display = shown;
+        }
+    }
+}
 
 /// The sign's shape for a reason.
 #[must_use]
@@ -63,7 +95,7 @@ pub fn tag(commands: &mut Commands, kit: Kit, why: Waiting, size: f32) -> Entity
                 flex_shrink: 0.0,
                 ..default()
             },
-            HoverHint(why.phrase().text(kit.lang()).to_owned()),
+            HoverHint(why.tip(kit.lang())),
             Pickable::default(),
         ))
         .add_children(&[sign, word])
@@ -82,15 +114,16 @@ pub fn sign(commands: &mut Commands, kit: Kit, why: Waiting, size: f32) -> Entit
                 flex_shrink: 0.0,
                 ..default()
             },
-            HoverHint(why.phrase().text(kit.lang()).to_owned()),
+            HoverHint(why.tip(kit.lang())),
             Pickable::default(),
         ))
         .id()
 }
 
-/// The marks on a picture, to be its children: the frame, the sign in the
-/// upper left corner (the one part of a stacked card that always shows) and,
-/// with `words`, the band over the lower part of the art.
+/// The marks on a picture, to be its children: the frame, the sign and, with
+/// `words`, the band over the lower part of the art. The sign of such a large
+/// picture hangs at the edge under the name, which a stacked card still shows
+/// and which stays readable; a thumbnail has it in the corner.
 pub fn on_picture(
     fonts: &UiFonts,
     lang: Lang,
@@ -119,6 +152,7 @@ pub fn on_picture(
         if let Some(word) = word {
             picture
                 .spawn((
+                    Band,
                     Node {
                         position_type: PositionType::Absolute,
                         left: px_fixed(0.0),
@@ -145,16 +179,24 @@ pub fn on_picture(
                 Node {
                     position_type: PositionType::Absolute,
                     left: px_fixed(0.0),
-                    top: px_fixed(0.0),
+                    top: if words {
+                        Val::Percent(11.5)
+                    } else {
+                        px_fixed(0.0)
+                    },
                     width: px_fixed(side),
                     height: px_fixed(side),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    border_radius: BorderRadius::top_left(radius).with_bottom_right(px_fixed(6.0)),
+                    border_radius: if words {
+                        BorderRadius::right(px_fixed(6.0))
+                    } else {
+                        BorderRadius::top_left(radius).with_bottom_right(px_fixed(6.0))
+                    },
                     ..default()
                 },
                 BackgroundColor(tokens::MISSING),
-                HoverHint(why.phrase().text(lang).to_owned()),
+                HoverHint(why.tip(lang)),
                 Pickable::default(),
             ))
             .with_child((

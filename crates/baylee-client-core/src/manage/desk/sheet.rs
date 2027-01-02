@@ -732,6 +732,15 @@ impl Column {
         self
     }
 
+    /// In the copy of the table and on a row's own page, never in the table:
+    /// what a program reads and a person does not.
+    #[must_use]
+    pub fn only_copied(mut self) -> Self {
+        self.least = f32::INFINITY;
+        self.spare = u8::MAX;
+        self
+    }
+
     /// Takes so much of the room left over.
     #[must_use]
     pub fn growing(mut self, grow: f32) -> Self {

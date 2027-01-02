@@ -1,11 +1,11 @@
 CardNotYet = まだ使用不可
 CardNever = 実装予定なし
-CardNotYetTip = まだ使用できません。デッキに入れておけますが、カードが追加されるか差し替えるまで、そのデッキでは対戦できません。
-CardInPartTip = まだ使用できません：このカードは一部しか動作しません。
-CardNeverDexterity = 実装予定なし：手で投げたり弾いたりするカードで、画面では判定できません。
-CardNeverSubgame = 実装予定なし：ゲームの中で別のゲームを始めるカードです。
-CardNeverUnset = 実装予定なし：遊びで印刷された、ルールの外にあるカードです。
-CardNeverDigital = 実装予定なし：紙で印刷されたことのないカードです。
+CardNotYetTip = デッキに入れておけますが、カードが追加されるか差し替えるまで、そのデッキでは対戦できません。
+CardInPartTip = このカードは一部しか動作しません。
+CardNeverDexterity = 手で投げたり弾いたりするカードで、画面では判定できません。
+CardNeverSubgame = ゲームの中で別のゲームを始めるカードです。
+CardNeverUnset = 遊びで印刷された、ルールの外にあるカードです。
+CardNeverDigital = 紙で印刷されたことのないカードです。
 CardNeverOther = このカードの実装予定はありません。
 OfferAll = すべてのカード
 OfferAllTip = すべてのカード（使用できるものが先）

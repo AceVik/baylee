@@ -1,11 +1,11 @@
 CardNotYet = Ainda não jogável
 CardNever = Não virá
-CardNotYetTip = Ainda não jogável. O deck pode manter este card, mas nenhuma partida aceita o deck até o card chegar ou ser substituído.
-CardInPartTip = Ainda não jogável: por enquanto só parte deste card funciona.
-CardNeverDexterity = Não virá: este card é lançado com a mão, algo que nenhuma tela pode julgar.
-CardNeverSubgame = Não virá: este card começa uma segunda partida dentro da partida.
-CardNeverUnset = Não virá: este card foi impresso por diversão e foge das regras.
-CardNeverDigital = Não virá: este card nunca foi impresso em papel.
+CardNotYetTip = O deck pode manter este card, mas nenhuma partida aceita o deck até o card chegar ou ser substituído.
+CardInPartTip = Por enquanto só parte deste card funciona.
+CardNeverDexterity = Este card é lançado com a mão, algo que nenhuma tela pode julgar.
+CardNeverSubgame = Este card começa uma segunda partida dentro da partida.
+CardNeverUnset = Este card foi impresso por diversão e foge das regras.
+CardNeverDigital = Este card nunca foi impresso em papel.
 CardNeverOther = Este card não virá.
 OfferAll = Todos os cards
 OfferAllTip = Todos os cards, os jogáveis primeiro

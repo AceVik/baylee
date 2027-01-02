@@ -67,10 +67,7 @@ pub(super) fn row_ground(card: &PoolCard) -> (Color, Color) {
     if card.plays() {
         (ROW_GROUND, ROW_HOT)
     } else {
-        (
-            tokens::MISSING.with_alpha(0.14),
-            tokens::MISSING.with_alpha(0.24),
-        )
+        (waiting::GROUND, waiting::GROUND_HOT)
     }
 }
 

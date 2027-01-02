@@ -196,6 +196,13 @@ pub(crate) fn window(
         ))
         .id();
 
+    // First of all: nothing else about the card matters as much.
+    if let Some(why) = card.waiting() {
+        let replaced = deck.limited().is_none() && deck.copies_everywhere(slot) > 0;
+        let said = waiting_panel(commands, kit, card, why, replaced.then_some(slot));
+        commands.entity(right).add_child(said);
+    }
+
     let oracle_box = oracle(commands, kit, card);
     commands.entity(right).add_child(oracle_box);
 
@@ -254,25 +261,7 @@ pub(crate) fn window(
         commands.entity(deck_box).add_child(fav_row);
     }
     commands.entity(right).add_child(deck_box);
-    if let Some(why) = card.waiting() {
-        let said = waiting_panel(commands, kit, card, why);
-        commands.entity(right).add_child(said);
-        if deck.limited().is_none() && deck.copies_everywhere(slot) > 0 {
-            let replace = controls::button_compact_squared(
-                commands,
-                kit,
-                None,
-                Phrase::CardReplace.text(lang),
-                Weight::Secondary,
-                Live::Yes,
-                (
-                    Press::Build(BuildPress::Replace(slot)),
-                    crate::lobby::HoverHint(Phrase::CardReplaceTip.text(lang).to_owned()),
-                ),
-            );
-            commands.entity(said).add_child(replace);
-        }
-    } else if let Some(untested) = coverage_tag(commands, kit, card) {
+    if let Some(untested) = coverage_tag(commands, kit, card) {
         commands.entity(right).add_child(untested);
     }
     if let Some(block) = deck.blocked(card.index) {
@@ -1099,47 +1088,77 @@ fn wrap(commands: &mut Commands, kit: Kit, children: &[Entity]) -> Entity {
 }
 
 /// Why no game takes the card, in a red panel: the sign and its word, the
-/// sentence, and what the card's author noted is missing.
+/// reason, what the card's author noted is missing, and at the side the way to
+/// replace it in the deck that holds it.
 fn waiting_panel(
     commands: &mut Commands,
     kit: Kit,
     card: &PoolCard,
     why: baylee_client_core::deckbuilder::Waiting,
+    held: Option<usize>,
 ) -> Entity {
     let m = kit.m;
+    let lang = kit.lang();
+    let mut kids = vec![waiting::tag(commands, kit, why, m.text)];
+    let reason = why.phrase().text(lang).to_owned();
+    for line in std::iter::once(reason).chain(card.note.clone()) {
+        kids.push(
+            commands
+                .spawn((
+                    Text::new(line),
+                    tf(kit.fonts, m.small),
+                    TextColor(tokens::INK),
+                    Pickable::IGNORE,
+                ))
+                .id(),
+        );
+    }
+    let words = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                row_gap: m.px(4.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&kids)
+        .id();
     let panel = commands
         .spawn((
             Node {
                 width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(4.0),
-                padding: UiRect::axes(m.px(10.0), m.px(8.0)),
+                align_items: AlignItems::Center,
+                column_gap: m.px(12.0),
+                padding: UiRect::axes(m.px(12.0), m.px(9.0)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::MISSING.with_alpha(0.14)),
+            BackgroundColor(waiting::GROUND),
             BorderColor::all(tokens::MISSING),
             Pickable::IGNORE,
         ))
+        .add_child(words)
         .id();
-    let head = waiting::tag(commands, kit, why, m.text);
-    let mut lines = vec![why.phrase().text(kit.lang()).to_owned()];
-    lines.extend(card.note.clone());
-    let said = lines.into_iter().map(|line| {
-        commands
-            .spawn((
-                Text::new(line),
-                tf(kit.fonts, m.small),
-                TextColor(tokens::INK),
-                Pickable::IGNORE,
-            ))
-            .id()
-    });
-    let kids: Vec<Entity> = std::iter::once(head)
-        .chain(said.collect::<Vec<_>>())
-        .collect();
-    commands.entity(panel).add_children(&kids);
+    if let Some(slot) = held {
+        let replace = controls::button_compact_squared(
+            commands,
+            kit,
+            None,
+            Phrase::CardReplace.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            (
+                Press::Build(BuildPress::Replace(slot)),
+                crate::lobby::HoverHint(Phrase::CardReplaceTip.text(lang).to_owned()),
+            ),
+        );
+        commands.entity(panel).add_child(replace);
+    }
     panel
 }
 

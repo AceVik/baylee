@@ -364,6 +364,7 @@ impl Plugin for LobbyPlugin {
                             (thumbnails::load_art, thumbnails::palette::paint).chain(),
                             thumbnails::fade_art,
                             deck_frame::animate_deck_frames,
+                            crate::shellkit::waiting::fit_bands,
                         ),
                         thumbnails::quantities,
                         waiting,

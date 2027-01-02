@@ -1,6 +1,6 @@
 //! Decks with cards no game takes yet, wherever the builder shows them.
 
-use crate::buildui::{BuildUi, Nav};
+use crate::buildui::{BuildUi, Nav, PoolView};
 use crate::lobby::LobbyState;
 use baylee_client_core::deckbuilder::transfer::Shown;
 use baylee_client_core::deckbuilder::{BuildField, PoolCard};
@@ -61,7 +61,11 @@ pub(super) fn open(state: &mut LobbyState, scene: &str) -> Option<serde_json::Va
     }
     match scene {
         "search" => {
-            deck.set_text("orb");
+            deck.set_text("ob nixilis");
+        }
+        "grid" => {
+            deck.set_text("chandra");
+            state.build.pool_view = PoolView::Grid;
         }
         "only" => deck.show_only_waiting(true),
         "card" => {

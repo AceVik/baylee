@@ -5,22 +5,22 @@ CardNotYet = Not playable yet
 CardNever = Will not come
 
 # Why a card wears the red sign: nobody has written it yet.
-CardNotYetTip = Not playable yet. A deck may keep this card, but no game takes the deck until the card arrives or is replaced.
+CardNotYetTip = A deck may keep this card, but no game takes the deck until the card arrives or is replaced.
 
 # Why a card wears the red sign: only part of what it says works.
-CardInPartTip = Not playable yet: only part of what this card says works so far.
+CardInPartTip = Only part of what this card says works so far.
 
 # Why a card will not come: it asks for a real hand, like flipping it onto the table.
-CardNeverDexterity = Will not come: this card is thrown or flicked by hand, which no screen can judge.
+CardNeverDexterity = This card is thrown or flicked by hand, which no screen can judge.
 
 # Why a card will not come: it starts another game inside the game.
-CardNeverSubgame = Will not come: this card starts a second game inside the game.
+CardNeverSubgame = This card starts a second game inside the game.
 
 # Why a card will not come: an Un-set card that leaves the rules on purpose.
-CardNeverUnset = Will not come: this card was printed for fun and steps outside the rules.
+CardNeverUnset = This card was printed for fun and steps outside the rules.
 
 # Why a card will not come: it exists only in online games.
-CardNeverDigital = Will not come: this card was never printed on paper.
+CardNeverDigital = This card was never printed on paper.
 
 # Why a card will not come, for a reason only a newer server knows.
 CardNeverOther = This card will not come.

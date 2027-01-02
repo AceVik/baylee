@@ -460,9 +460,6 @@ fn use_cells(cx: &Cx<'_>, now: Use, before: Use, acts: bool, reports: bool) -> V
     cells
 }
 
-/// A column no room is wide enough for: a copy has it, and the row's own page.
-const ONLY_COPIED: f32 = 1000.0;
-
 /// The figures over the wanted cards.
 fn wanted_tiles(cx: &Cx<'_>, told: &WantedCards, found: &[&WantedCard]) -> Block {
     let lang = cx.lang;
@@ -605,7 +602,7 @@ pub(super) fn wanted(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
             note: Some(cx.text(Phrase::ManageWantedHow)),
             about: 1,
             columns: vec![
-                Column::text("Oracle ID", ONLY_COPIED).spare(u8::MAX),
+                Column::text("Oracle ID", 0.0).only_copied(),
                 Column::text(cx.text(Phrase::ManageCard), 14.0).growing(2.0),
                 Column::text(cx.text(Phrase::FilterKeySet), 4.5)
                     .growing(0.2)
