@@ -77,7 +77,7 @@ pub(in crate::social) fn caption(text: &str) -> &str {
         .map_or(text, |(_, own)| own.trim())
 }
 
-fn reason(f: Failure) -> P {
+pub(super) fn reason(f: Failure) -> P {
     match f {
         Failure::Gone => P::MediaGone,
         Failure::Broken => P::MediaBroken,
@@ -292,7 +292,7 @@ pub(super) fn instead(
 }
 
 /// A picture's own proportions, in the room a line gives it.
-fn fitted(w: u32, h: u32) -> Vec2 {
+pub(super) fn fitted(w: u32, h: u32) -> Vec2 {
     let most = if zoom::a_sheet() {
         Vec2::new(210., 150.)
     } else if zoom::layout() == ChatLayout::Roomy {
@@ -305,7 +305,7 @@ fn fitted(w: u32, h: u32) -> Vec2 {
 }
 
 /// A frame of at least a finger's size with the picture in its middle.
-fn tile(c: &mut Commands, image: Handle<Image>, size: Vec2) -> Entity {
+pub(super) fn tile(c: &mut Commands, image: Handle<Image>, size: Vec2) -> Entity {
     let picture = c
         .spawn((
             // The impression has four by three texels for a picture of any shape.
@@ -400,6 +400,9 @@ pub(super) fn refresh(
             continue;
         };
         let own = sender == m.me().tag;
+        if own {
+            files.landed(key, file.id);
+        }
         let prefs = &m.prefs().pictures;
         let sound = file.description.what == api::Kind::Voice;
         let friend = m.contacts().is_friend(sender);
@@ -804,7 +807,7 @@ impl Files {
 
     /// The picture can still be turned and cropped.
     fn editing(&self) -> bool {
-        self.page.image.is_some() && self.page.sealed.is_none() && !self.waits()
+        self.page.image.is_some() && !self.waits()
     }
 
     fn tools(&self, c: &mut Commands, fonts: &UiFonts, lang: Lang) -> Vec<Entity> {

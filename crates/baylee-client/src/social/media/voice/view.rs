@@ -193,6 +193,45 @@ fn height(level: u8) -> Val {
     zpx(3. + f32::from(level) / 12.)
 }
 
+/// The levels of a recording that is only looked at.
+pub(in crate::social::media) fn still(c: &mut Commands, levels: &[u8]) -> Entity {
+    let track = c
+        .spawn((
+            Node {
+                width: zpx(150.),
+                flex_shrink: 1.,
+                min_width: px(0),
+                height: fpx(34.),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    bars(c, track, levels, |_| tokens::MUTED);
+    track
+}
+
+fn bars(c: &mut Commands, track: Entity, levels: &[u8], ink: impl Fn(usize) -> Color) {
+    for (n, &level) in levels.iter().take(codec::BARS).enumerate() {
+        let bar = c
+            .spawn((
+                Node {
+                    height: height(level),
+                    width: percent(1.3),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(ink(n)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        c.entity(track).add_child(bar);
+    }
+}
+
 /// The levels of a recording, filled as far as it has played.
 fn wave(
     c: &mut Commands,
@@ -228,26 +267,13 @@ fn wave(
             hint_bundle(P::VoiceSeek.text(lang)),
         ));
     }
-    for (n, &level) in levels.iter().take(codec::BARS).enumerate() {
-        let color = if recording || (active && n < usize::from(player.position)) {
+    bars(c, track, levels, |n| {
+        if recording || (active && n < usize::from(player.position)) {
             tokens::ACCENT
         } else {
             tokens::MUTED
-        };
-        let bar = c
-            .spawn((
-                Node {
-                    height: height(level),
-                    width: percent(1.3),
-                    border_radius: BorderRadius::MAX,
-                    ..default()
-                },
-                BackgroundColor(color),
-                Pickable::IGNORE,
-            ))
-            .id();
-        c.entity(track).add_child(bar);
-    }
+        }
+    });
     track
 }
 
@@ -320,7 +346,7 @@ fn dot(c: &mut Commands, side: f32, ink: Color) -> Entity {
     .id()
 }
 
-fn time(c: &mut Commands, fonts: &UiFonts, ms: u32) -> Entity {
+pub(in crate::social::media) fn time(c: &mut Commands, fonts: &UiFonts, ms: u32) -> Entity {
     let id = panel::words(c, fonts, duration(ms), tokens::INK, 13.);
     c.entity(id).insert(Node {
         flex_shrink: 0.,

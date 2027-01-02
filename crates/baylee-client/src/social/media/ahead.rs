@@ -114,10 +114,7 @@ impl Ahead {
 
 /// What is looked at or heard before it is sent.
 fn wanted(page: &Page) -> Option<What> {
-    let reviewing = page.target.is_some()
-        && page.sealed.is_none()
-        && !page.crop
-        && page.transfer == Transfer::Prepared;
+    let reviewing = page.target.is_some() && !page.crop && page.transfer == Transfer::Prepared;
     reviewing.then(|| What::of(page)).flatten()
 }
 

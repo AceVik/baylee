@@ -107,7 +107,9 @@ pub(super) fn fill(
         let words = trouble
             .map(super::super::standing::Trouble::phrase)
             .or_else(|| {
-                let backup = backup.filter(|_| !drawn.editor.searches);
+                // That all is well, or will be in a moment, stands behind the lock.
+                let failed = super::super::vault_access::SyncStatus::Failed;
+                let backup = backup.filter(|s| *s == failed && !drawn.editor.searches);
                 backup.map(super::super::vault_access::SyncStatus::phrase)
             })
             .filter(|_| ui.tab() != ChatTab::Log && ui.older.is_none())

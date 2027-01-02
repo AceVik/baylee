@@ -190,6 +190,49 @@ fn heading(m: &Social, conv: &ConvId, l: &ChatLine, lang: Lang) -> Option<String
     prefix(m, conv, l, lang)
 }
 
+/// The place of something that is no line yet: a row, and the ground an own
+/// line has.
+pub(in crate::social) fn own_ground(c: &mut Commands, inks: &Inks, room: Room) -> (Entity, Entity) {
+    let tight = room.tight();
+    let ground = c
+        .spawn((
+            Node {
+                max_width: percent(if tight { 100. } else { 92. * 0.82 }),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
+                row_gap: zpx(4.),
+                padding: UiRect::axes(zpx(room.of([10., 8., 4.])), zpx(room.of([6., 3., 0.]))),
+                border: UiRect::right(zpx(2.)),
+                border_radius: radius(Grouping::default(), true, room),
+                ..default()
+            },
+            BorderColor::all(Color::NONE),
+            BackgroundColor(if tight {
+                Color::NONE
+            } else {
+                inks.accent.with_alpha(0.14)
+            }),
+        ))
+        .id();
+    let row = c
+        .spawn((
+            Node {
+                flex_shrink: 0.,
+                justify_content: if tight {
+                    JustifyContent::Start
+                } else {
+                    JustifyContent::End
+                },
+                margin: UiRect::top(zpx(room.gap(false))),
+                ..default()
+            },
+            crate::ui_button::OwnTouch,
+        ))
+        .add_child(ground)
+        .id();
+    (row, ground)
+}
+
 fn edge(l: &ChatLine) -> Color {
     if l.state == LineState::Failed {
         palette::DANGER
