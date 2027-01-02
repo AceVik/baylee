@@ -36,7 +36,9 @@ fn a_copied_rebound_spell_does_not_schedule_a_cast_of_a_vanished_copy() {
         .delayed
         .iter()
         .filter_map(|d| match d.action {
-            baylee_engine::state::DelayedAction::CastFromExileWithoutPaying { card, .. } => {
+            // The ability, and below revision 10 the cast itself.
+            baylee_engine::state::DelayedAction::Trigger { source: card, .. }
+            | baylee_engine::state::DelayedAction::CastFromExileWithoutPaying { card, .. } => {
                 Some(card)
             }
             _ => None,

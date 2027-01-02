@@ -158,7 +158,8 @@ async fn listen() {
         tracing::info!(%peer, "client connected");
         let games = games.clone();
         tokio::spawn(async move {
-            if let Err(err) = handle_connection(stream, games).await {
+            // Boxed because a whole session passes through it.
+            if let Err(err) = Box::pin(handle_connection(stream, games)).await {
                 tracing::warn!(%peer, %err, "connection closed with error");
             }
         });

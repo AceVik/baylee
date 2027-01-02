@@ -326,7 +326,9 @@ pub fn pass_until(
     engine: &mut Engine<RegistryLookup>,
     pred: impl Fn(&Engine<RegistryLookup>) -> bool,
 ) {
-    for _ in 0..100 {
+    // Enough for three turns of both players with an ability in each upkeep
+    // (suspend).
+    for _ in 0..150 {
         if pred(engine) {
             return;
         }
