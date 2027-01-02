@@ -25,6 +25,7 @@ use super::{Puzzle, SEAT, TEAMS, advent, authored};
 
 mod mana_binding;
 mod opening;
+mod tap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -255,7 +256,7 @@ impl ManaBudget {
 
 struct Contrast<'a> {
     prefix: &'a [PlayerAction],
-    preferred: &'a PlayerAction,
+    preferred_line: &'a [PlayerAction],
     rejected_line: &'a [PlayerAction],
     verify_mana: bool,
 }
@@ -286,6 +287,32 @@ fn observe_prefix(
     }
 }
 
+fn timing_row(
+    menu: &EncodedCandidates4,
+    pending: &Pending,
+    view: &baylee_view::PlayerView,
+    good: &PlayerAction,
+    bad: &PlayerAction,
+) -> Result<Value> {
+    ensure!(
+        matches!(pending, Pending::Priority { .. })
+            && view.owed.is_none()
+            && view.casting.is_none(),
+        "not ordinary priority"
+    );
+    // Other legal actions stay visible but unlabelled.
+    let (prefer_pass, tap) = contrast(good, bad)?;
+    let index = |action| {
+        encode_executed_action4(menu, pending, action)
+            .map(|t| usize::from(t.single_idx))
+            .context("missing action")
+    };
+    let pass = index(&PlayerAction::PassPriority)?;
+    let tap = index(tap)?;
+    ensure!(pass != tap, "pass and tap share a candidate");
+    Ok(json!({"pass":pass,"taps":[tap],"prefer_pass":prefer_pass}))
+}
+
 fn capture(
     model: &Arc<BatchedNet4>,
     puzzle: &Puzzle,
@@ -294,7 +321,10 @@ fn capture(
     mode: Mode,
     opening: Option<&opening::Binding>,
 ) -> Result<Capture> {
-    let good = comparison.preferred;
+    let good = comparison
+        .preferred_line
+        .first()
+        .context("missing preferred action")?;
     let bad = comparison
         .rejected_line
         .first()
@@ -314,7 +344,8 @@ fn capture(
         opening::check_view(binding, &view, &pending)?;
     }
     let (_, menu) = net.policy_encoding(&view, &pending, &TEAMS);
-    if opening.is_some() {
+    let check_alias = opening.is_some() && menu.candidates.len() == 3;
+    if opening.is_some() && !check_alias {
         opening::check_menu(&menu, good, bad)?;
     }
     let kind = format!("{:?}", menu.pending_kind);
@@ -322,32 +353,26 @@ fn capture(
         |reason: &str| Capture::Skipped(json!({"kind":kind,"reason":reason,"head":menu.head}));
     let mut check_tap = false;
     let mut row = match mode {
-        Mode::Timing => {
-            ensure!(
-                matches!(pending, Pending::Priority { .. })
-                    && view.owed.is_none()
-                    && view.casting.is_none(),
-                "not ordinary priority"
-            );
-            // Other legal actions stay visible but unlabelled.
-            let (prefer_pass, tap) = contrast(good, bad)?;
-            let index = |action| {
-                encode_executed_action4(&menu, &pending, action)
-                    .map(|t| usize::from(t.single_idx))
-                    .context("missing action")
-            };
-            let pass = index(&PlayerAction::PassPriority)?;
-            let tap = index(tap)?;
-            ensure!(pass != tap, "pass and tap share a candidate");
-            json!({"pass":pass,"taps":[tap],"prefer_pass":prefer_pass})
-        }
+        Mode::Timing => timing_row(&menu, &pending, &view, good, bad)?,
         Mode::Choice => {
             let (preferred, rejected) = match choice_indices(&menu, &pending, good, bad) {
                 Ok(pair) => pair,
                 Err(reason) => return Ok(skip(reason)),
             };
             check_tap = *good == PlayerAction::PassPriority && exact_tap(&menu, rejected, bad);
-            json!({"preferred":preferred,"rejected":rejected,"kind":kind})
+            let mut row = json!({"preferred":preferred,"rejected":rejected,"kind":kind});
+            if check_alias {
+                let alias = tap::certify(
+                    puzzle,
+                    comparison,
+                    &menu,
+                    &view,
+                    &pending,
+                    (preferred, rejected),
+                )?;
+                row["tap_alias"] = json!(alias);
+            }
+            row
         }
     };
     net.set_capture(Some(RowCapture4::create(file, &json!({}))?));
@@ -401,6 +426,22 @@ struct Start {
 pub(super) struct Prepared<'a> {
     base: &'a Path,
     starts: Vec<Start>,
+}
+
+impl Prepared<'_> {
+    fn check_mode(&self, mode: Mode, verify_mana: bool) -> Result<()> {
+        ensure!(
+            !verify_mana || mode == Mode::Choice,
+            "mana evidence needs choice pairs"
+        );
+        if self.starts.iter().any(|start| start.opening.is_some()) {
+            ensure!(
+                mode == Mode::Choice && self.starts.iter().all(|start| start.opening.is_some()),
+                "opening pins require a fully bound choice export"
+            );
+        }
+        Ok(())
+    }
 }
 
 // Reject invalid starts anywhere in the manifest before loading the model.
@@ -469,10 +510,7 @@ pub(super) fn export(
     mode: Mode,
     verify_mana: bool,
 ) -> Result<()> {
-    ensure!(
-        !verify_mana || mode == Mode::Choice,
-        "mana evidence needs choice pairs"
-    );
+    prepared.check_mode(mode, verify_mana)?;
     let mut menus = BTreeSet::new();
     let mut coverage = BTreeSet::new();
     let mut rows = Vec::new();
@@ -514,7 +552,7 @@ pub(super) fn export(
             let raw = out.join(format!("{}.rows", rows.len()));
             let comparison = Contrast {
                 prefix: &good[..at],
-                preferred: &good[at],
+                preferred_line: &good[at..],
                 rejected_line: &bad[at..],
                 verify_mana: verify_mana && pair.split == "fit",
             };
@@ -610,9 +648,8 @@ fn write_pairs(
         .as_deref()
         .context("missing checkpoint digest")?;
     output["source_sha256"] = json!(source);
-    if verify_mana {
-        output["mana_contract"] = json!("sol_expired_tap_v1");
-        output["mana_binding_sha256"] = json!(hex(&mana_binding::digest(source, &rows)?));
+    if mode == Mode::Choice {
+        mana_binding::bind(&mut output, source, &rows, verify_mana)?;
     }
     output["rows"] = Value::Array(rows);
     atomic_json(&out.join("pairs.json"), &output)

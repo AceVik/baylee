@@ -20,14 +20,17 @@ from torch.nn import functional as F
 
 from export_onnx4 import load_export_checkpoint
 from model4 import INPUT_NAMES
+from model4.config import CAND_FEAT_WIDTH11
 from model5.deliberation import Deliberation, G3_DEPTHS, NEG
 
 
 CONTRACT = "sol_timing_v1"
 MULTI_CONTRACT = "sol_timing_v2"
 CHOICE_CONTRACT = "sol_choice_v1"
+TAP_CONTRACT = "sol_choice_tap_v2"
 MANA_CONTRACT = "sol_expired_tap_v1"
-CONTRACTS = (CONTRACT, MULTI_CONTRACT, CHOICE_CONTRACT)
+CHOICE_CONTRACTS = (CHOICE_CONTRACT, TAP_CONTRACT)
+CONTRACTS = (CONTRACT, MULTI_CONTRACT, *CHOICE_CONTRACTS)
 METRIC_BATCH_SIZE = 32
 DTYPES = {"bool": torch.bool, "f32": torch.float32, "i64": torch.int64}
 INTEGER_INPUTS = {"edge_index", "edge_type", "cand_entity_idx", "cand_seat_idx",
@@ -54,6 +57,48 @@ def validate_choice(row):
             "preferred and rejected must be distinct legal candidates and baseline must be legal")
 
 
+def validate_opening(row):
+    """Cross-check a pinned opening. Only Rust can certify the two commands' effects."""
+    tensors = row["tensors"]
+    mask = tensors["cand_mask"]["data"]
+    count = len(mask)
+    require(row.get("kind") == "Priority" and row.get("prefix_len") == 0
+            and count == (3 if "tap_alias" in row else 2) and all(mask),
+            "expected a complete opening priority menu")
+    width = CAND_FEAT_WIDTH11
+    feat = tensors.get("cand_feat", {})
+    values = feat.get("data")
+    require(feat.get("dtype") == "f32" and feat.get("dims") == [1, count, width]
+            and isinstance(values, list) and len(values) == count * width
+            and all(type(v) in (int, float) and math.isfinite(v) for v in values),
+            "invalid opening candidate features")
+    # Encoder 11 retains the priority action flags and group size from Encoder 7.
+    flags = [values[i:i+6] for i in range(0, len(values), width)]
+    passes = [i for i, f in enumerate(flags) if f[0] == 1]
+    require(len(passes) == 1 and passes[0] in (row["preferred"], row["rejected"])
+            and ("mana_waste" not in row or passes[0] == row["preferred"]),
+            "opening must compare passing with another action")
+    if count == 2:
+        return
+    alias = row["tap_alias"]
+    require(isinstance(alias, list) and all(type(i) is int for i in alias)
+            and sorted(alias) == [0, 1, 2] and alias[0] == passes[0],
+            "expected distinct pass, direct and indexed tap indices")
+    passing, direct, indexed = alias
+    require(all(flags[i] == [int(j == column) for j in range(6)]
+                for i, column in zip(alias, (0, 5, 4), strict=True))
+            and all(values[i * width + 46] == 0 for i in (direct, indexed)),
+            "expected an ungrouped direct and indexed tap")
+    entities = tensors.get("cand_entity_idx", {})
+    ids = entities.get("data")
+    visible = tensors.get("entity_mask", {}).get("data")
+    require(entities.get("dtype") == "i64" and entities.get("dims") == [1, count]
+            and isinstance(ids, list) and len(ids) == count and all(type(i) is int for i in ids)
+            and ids[passing] == -1 and ids[direct] == ids[indexed]
+            and isinstance(visible, list) and 0 <= ids[direct] < len(visible)
+            and visible[ids[direct]] is True, "tap aliases must reference the same visible entity")
+
+
 def mana_inputs_digest(tensors):
     """Hash the captured tensor bytes without relying on Rust's float formatting."""
     digest = hashlib.sha256()
@@ -67,7 +112,7 @@ def mana_inputs_digest(tensors):
     return digest.digest()
 
 
-def check_mana_binding(data):
+def mana_binding_digest(data):
     """Match puzzle4's ordered export, including rows without a penalty."""
     bindings = []
     seen = set()
@@ -81,8 +126,24 @@ def check_mana_binding(data):
                          row["split"], row["preferred"], row["rejected"], row["baseline"],
                          charge, list(fingerprint)])
     encoded = json.dumps([data["source_sha256"], bindings], separators=(",", ":")).encode()
-    require(data["mana_binding_sha256"] == hashlib.sha256(encoded).hexdigest(),
-            "mana evidence no longer matches the exported decisions")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def tap_binding_digest(mana_digest, rows):
+    aliases = [row.get("tap_alias") for row in rows]
+    encoded = json.dumps([TAP_CONTRACT, mana_digest, aliases], separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def check_mana_binding(data):
+    # Tap evidence always binds the entire ordered input, even without a penalty.
+    digest = mana_binding_digest(data)
+    if "mana_binding_sha256" in data:
+        require(data["mana_binding_sha256"] == digest,
+                "mana evidence no longer matches the exported decisions")
+    if data["contract"] == TAP_CONTRACT:
+        require(data.get("tap_binding_sha256") == tap_binding_digest(digest, data["rows"]),
+                "tap evidence no longer matches the exported decisions")
 
 
 def validate_mana(data, *, require_binding=False):
@@ -90,10 +151,9 @@ def validate_mana(data, *, require_binding=False):
     proofs = [row for row in data["rows"] if "mana_waste" in row]
     bound = "mana_binding_sha256" in data
     require(not require_binding or bound, "mana penalty needs a fresh bound puzzle4 export")
-    if "mana_contract" not in data and not proofs and not bound:
-        return
-    require(data["contract"] == CHOICE_CONTRACT and data.get("mana_contract") == MANA_CONTRACT,
-            "expected replay-verified choice pairs for mana supervision")
+    if "mana_contract" in data or proofs or bound:
+        require(data["contract"] in CHOICE_CONTRACTS and data.get("mana_contract") == MANA_CONTRACT,
+                "expected replay-verified choice pairs for mana supervision")
     turns, games = Counter(), Counter()
     for row in sorted(proofs, key=lambda r: r["prefix_len"]):
         proof = row["mana_waste"]
@@ -109,7 +169,7 @@ def validate_mana(data, *, require_binding=False):
         require(proof["milli"] == debit, "inconsistent mana budget")
         turns[key] += debit
         games[sha] += debit
-    if bound:
+    if bound or data["contract"] == TAP_CONTRACT:
         check_mana_binding(data)
 
 
@@ -119,6 +179,11 @@ def read_pairs(path, source, *, require_binding=False):
     contract = data["contract"]
     require(contract in CONTRACTS, "expected Sol timing or choice pairs")
     require(data["source_sha256"] == source, "pairs and net.pt have different SHA-256 digests")
+    require("tap_alias" not in data and ("tap_binding_sha256" in data) == (contract == TAP_CONTRACT),
+            "tap binding requires the tap choice contract")
+    if contract == TAP_CONTRACT:
+        require(data.get("skipped", []) == [] and any("tap_alias" in row for row in data["rows"]),
+                "expected a complete opening export with at least one tap alias")
     positions = {}
     decisions = set()
     windows = set()
@@ -131,8 +196,12 @@ def read_pairs(path, source, *, require_binding=False):
         split = row["split"]
         require(split in ("fit", "dev"), "unknown split")
         require(positions.setdefault(sha, split) == split, f"position in both splits {sha}")
-        if contract == CHOICE_CONTRACT:
+        require("tap_binding_sha256" not in row and ("tap_alias" not in row or contract == TAP_CONTRACT),
+                "unexpected tap evidence in decision")
+        if contract in CHOICE_CONTRACTS:
             validate_choice(row)
+            if contract == TAP_CONTRACT:
+                validate_opening(row)
         else:
             require(type(row["prefer_pass"]) is bool, f"{sha} needs a boolean preference")
         if contract != CONTRACT:
@@ -142,7 +211,7 @@ def read_pairs(path, source, *, require_binding=False):
             decisions.add(decision)
             prefix = row.get("prefix_len")
             require(type(prefix) is int and prefix >= 0, f"invalid prefix_len for {decision}")
-            if prefix or contract == CHOICE_CONTRACT:
+            if prefix or contract in CHOICE_CONTRACTS:
                 require((sha, prefix) not in windows, f"repeated decision point {sha} at {prefix}")
                 windows.add((sha, prefix))
                 continue
@@ -152,7 +221,7 @@ def read_pairs(path, source, *, require_binding=False):
         require(sha not in roots, f"repeated root position {sha}")
         roots.add(sha)
         directions.add((split, row["prefer_pass"]))
-    if contract == CHOICE_CONTRACT:
+    if contract in CHOICE_CONTRACTS:
         require(set(positions.values()) == {"fit", "dev"}, "choice pairs need both fit and dev")
     else:
         require(directions == {(s, p) for s in ("fit", "dev") for p in (False, True)},
@@ -179,7 +248,7 @@ def inputs_for(row, device, contract=CONTRACT):
     require(inputs["thinking_steps"].tolist() == [3], "need a K3 capture")
     mask = inputs["cand_mask"]
     require(mask.ndim == 2, "expected one candidate menu")
-    if contract != CHOICE_CONTRACT:
+    if contract not in CHOICE_CONTRACTS:
         valid = set(mask[0].nonzero().flatten().tolist())
         taps = row["taps"]
         require(isinstance(taps, list) and taps, "missing mana taps")
@@ -246,16 +315,29 @@ class ChoiceCase(Menu):
     kind: str | None = None
     mana_milli: int = 0
     tap_reachable: bool = False
+    tap_alias: list[int] | None = None
 
     def compared(self):
+        if self.tap_alias is not None:
+            return tuple(self.tap_alias)
         return (self.preferred, self.rejected)
 
     def margin(self, logits):
+        if self.tap_alias is not None:
+            # One greedy decision. Either spelling can become the highest tap.
+            passing, direct, indexed = self.tap_alias
+            gap = logits[passing] - torch.maximum(logits[direct], logits[indexed])
+            return gap if self.preferred == passing else -gap
         return logits[self.preferred] - logits[self.rejected]
 
     def score(self, top):
-        return dict(preferred=self.preferred, rejected=self.rejected, kind=self.kind,
-                    correct=top == self.preferred)
+        result = dict(preferred=self.preferred, rejected=self.rejected, kind=self.kind,
+                      correct=top == self.preferred)
+        if self.tap_alias is not None:
+            result["tap_alias"] = self.tap_alias
+            if self.preferred != self.tap_alias[0]:
+                result["correct"] = top in self.tap_alias[1:]
+        return result
 
 
 def strictly_outside(offered, compared, capacity):
@@ -285,9 +367,10 @@ def cache_case(net, row, device, contract=CONTRACT, *, depth_inputs=None):
         hook.remove()
     sha = row["position_sha256"]
     require(len(captures) == 1 and torch.isfinite(full).all(), f"invalid K3 output for {sha}")
-    if contract == CHOICE_CONTRACT:
+    if contract in CHOICE_CONTRACTS:
         case = ChoiceCase(sha, row["split"], row["preferred"], row["rejected"], captures[0],
-                          row["decision_sha256"], row["prefix_len"], row.get("kind"))
+                          row["decision_sha256"], row["prefix_len"], row.get("kind"),
+                          tap_alias=row.get("tap_alias"))
     else:
         case = Case(sha, row["split"], row["prefer_pass"], row["pass"], row["taps"], captures[0],
                     row.get("decision_sha256"), row.get("prefix_len", 0))
@@ -466,12 +549,12 @@ def recompose(checkpoint, net, trial, source, digest, contract=CONTRACT):
     result = {k: checkpoint[k] for k in keep if k in checkpoint}
     result["state_dict"] = merged
     result["pilot_weights_only"] = True
-    key = "sol_choice" if contract == CHOICE_CONTRACT else "sol_timing"
+    key = "sol_choice" if contract in CHOICE_CONTRACTS else "sol_timing"
     result[key] = {k: trial[k] for k in ("contract", "source_sha256", "pairs_sha256", "optimizer_updates")}
     if "trust_kl" in trial:
         result[key]["trust_kl"] = trial["trust_kl"]
     if "mana_penalty" in trial:
-        require(contract == CHOICE_CONTRACT and trial["mana_penalty"] == MANA_CONTRACT,
+        require(contract in CHOICE_CONTRACTS and trial["mana_penalty"] == MANA_CONTRACT,
                 "invalid mana penalty contract")
         result[key]["mana_penalty"] = MANA_CONTRACT
     result["step_num"] = updates

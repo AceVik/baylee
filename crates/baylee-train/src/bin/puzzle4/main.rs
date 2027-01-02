@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 mod authored;
 mod calendar;
+mod tap_equivalence;
 mod timing;
 mod waste;
 

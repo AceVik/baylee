@@ -1727,11 +1727,26 @@ the model, and checks each continuation before using it. It requires the
 first action to differ, a choice between passing and one other action at
 the scheduled priority window, matching observation digests and the
 corresponding step in the captured K3 inputs. A skipped decision fails
-the bound export. The normal `sol_choice_v1` output and mana binding stay
-unchanged. Pins check consistency only. Admission, split independence and
-the checks on unrestricted play remain separate requirements.
+the bound export. Pins check consistency only. Admission, split independence
+and the checks on unrestricted play remain separate requirements.
 Report the number of skipped comparisons alongside the full blind results,
 which include puzzles without a training label.
+
+Ordinary two-command openings keep `sol_choice_v1`. One decision can have
+three commands when the only alternatives to passing are tapping the same
+unmodified basic land directly or through its indexed mana ability. Rust
+checks the source, payment, mana produced and observations. It follows
+both commands along the submitted continuation and requires the engine
+states, including their turn histories, to converge before accepting the
+pair. This establishes equivalence along that line only.
+
+An export with such a pair uses `sol_choice_tap_v2`. Each affected row
+records the pass, direct and indexed candidate indices in `tap_alias`.
+`tap_binding_sha256` binds the ordered aliases to the existing mana digest.
+The trainer compares the higher tap logit with the pass logit once and
+counts either tap as correct when tapping wins. The K3 check and KL loss
+still use the original candidates. The mana penalty applies only to
+the recorded command.
 
 Run `python3 tools/trainer/train_puzzle5.py --init G3_DIR --pairs NEW_DIR/pairs.json --out NEW_TRIAL --device cuda --cycles 8 --lr 0.00005`
 with the matching `trajectory_cache4` on PATH. The trainer checks the
