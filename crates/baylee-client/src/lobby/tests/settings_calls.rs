@@ -87,8 +87,9 @@ fn the_microphone_is_open_only_while_its_level_is_looked_at() {
         Press::Settings(SettingsPress::Section(Section::Audio)),
     );
     app.update();
-    app.update();
     assert_eq!(asked(&mut app), [Ask::Listen(false)]);
+    app.update();
+    assert_eq!(asked(&mut app), []);
 }
 
 #[test]
