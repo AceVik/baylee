@@ -163,7 +163,8 @@ mod tests {
         gliding.translation.y += 0.01;
         let read = quad(gliding).aim(&lens, &[], &[]).unwrap();
         let arrived = [quad(right), quad(left)];
-        let under = lens.on_plane(read, left.translation.y).unwrap();
+        // Where the line of sight meets the table, under the cards.
+        let under = lens.on_plane(read, 0.0).unwrap();
         assert!(!arrived[0].covers(under), "the land that was meant is gone");
         assert!(arrived[1].covers(under), "its neighbour lies there");
     }
