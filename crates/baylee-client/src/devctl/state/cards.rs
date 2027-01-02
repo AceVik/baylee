@@ -153,6 +153,24 @@ pub(super) fn cards_json(believed: &Believed, duel: &Duel, window: Vec2) -> Stri
     format!("[{}]", rows.join(","))
 }
 
+/// The point at which `object` is clicked, out of [`cards_json`]'s rows. A
+/// card of the table has none while the cards there are `moving`.
+pub(super) fn point_of(rows: &str, moving: bool, object: u32) -> Result<Vec2, &'static str> {
+    let rows: Vec<Value> = serde_json::from_str(rows).unwrap_or_default();
+    let row = rows
+        .iter()
+        .find(|row| row["object"] == object)
+        .ok_or("that card is not in sight")?;
+    if moving && row["zone"] == "table" {
+        return Err("the cards are still moving, ask again");
+    }
+    let at = |key: &str| row[key].as_f64().map(|v| v as f32);
+    at("at_x")
+        .zip(at("at_y"))
+        .map(Vec2::from)
+        .ok_or("that card is not in sight")
+}
+
 /// One card of the answer, wherever it is drawn.
 fn card_row(
     duel: &Duel,
@@ -221,4 +239,22 @@ fn name_of(duel: &Duel, object: baylee_core::ids::ObjectId) -> String {
                 .map(|item| item.name.clone())
         })
         .map_or_else(|| "null".to_string(), |name| quoted(&name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A click that names its card gets that card's own point, and none
+    /// while the table's cards are on their way.
+    #[test]
+    fn a_named_card_is_clicked_where_it_lies_and_not_while_it_glides() {
+        let rows = r#"[{"object":7,"zone":"hand","at_x":10.5,"at_y":20.0},
+                       {"object":8,"zone":"table","at_x":30.0,"at_y":40.0}]"#;
+        assert_eq!(point_of(rows, false, 8), Ok(Vec2::new(30.0, 40.0)));
+        assert!(point_of(rows, true, 8).is_err());
+        assert_eq!(point_of(rows, true, 7), Ok(Vec2::new(10.5, 20.0)));
+        assert!(point_of(rows, false, 9).is_err());
+        assert!(point_of("null", false, 8).is_err());
+    }
 }

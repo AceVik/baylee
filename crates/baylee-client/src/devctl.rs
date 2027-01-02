@@ -1773,7 +1773,22 @@ fn pump(
                 None => "{\"error\":\"no primary window\"}".to_string(),
             },
             "/pointer" => {
-                match move_pointer(&job.body, &mut windows, &mut moves, &mut window_events) {
+                let size = windows
+                    .single()
+                    .map_or(Vec2::ZERO, |(_, w)| Vec2::new(w.width(), w.height()));
+                let card = field(&job.body, "object").map(|object| {
+                    let object = object.parse().map_err(|_| "object is not a number")?;
+                    state::card_point(&believed, size, object)
+                });
+                match card.transpose().map_err(str::to_owned).and_then(|card| {
+                    move_pointer(
+                        &job.body,
+                        card,
+                        &mut windows,
+                        &mut moves,
+                        &mut window_events,
+                    )
+                }) {
                     Err(err) => format!("{{\"error\":\"{err}\"}}"),
                     // Both shapes go on the queue, and a bare move with them:
                     // it is the move that goes missing, so the aim-again
@@ -2137,7 +2152,8 @@ fn press_chord(
 /// Moves the cursor, and says which button (if any) is to be clicked there.
 ///
 /// Coordinates are *logical* pixels — what a bevy UI node's `Node` measures
-/// in — so a Retina display needs no doubling on the caller's side.
+/// in — so a Retina display needs no doubling on the caller's side. `card` is
+/// where the card the body names is now, and goes before the body's own.
 ///
 /// Two things are updated, not one, because two different consumers read two
 /// different places: [`Window::cursor_position`] is what this client's own hit
@@ -2147,20 +2163,26 @@ fn press_chord(
 /// earlier version clicking at whatever position the pointer had never left.
 fn move_pointer(
     body: &str,
+    card: Option<Vec2>,
     windows: &mut Query<(Entity, &mut Window), With<PrimaryWindow>>,
     moves: &mut MessageWriter<CursorMoved>,
     window_events: &mut MessageWriter<WindowEvent>,
 ) -> Result<(Vec2, Option<ButtonDeed>), String> {
     let (entity, mut window) = windows.single_mut().map_err(|_| "no primary window")?;
-    let at = match (field(body, "x"), field(body, "y")) {
-        (Some(x), Some(y)) => {
+    let given = match (card, field(body, "x"), field(body, "y")) {
+        (Some(card), ..) => Some(card),
+        (None, Some(x), Some(y)) => {
             let x: f32 = x.parse().map_err(|_| "x is not a number")?;
             let y: f32 = y.parse().map_err(|_| "y is not a number")?;
-            let at = Vec2::new(x, y);
-            aim_cursor(at, entity, &mut window, moves, window_events);
-            at
+            Some(Vec2::new(x, y))
         }
-        _ => window.cursor_position().ok_or("no x/y and no cursor")?,
+        _ => None,
+    };
+    let at = if let Some(at) = given {
+        aim_cursor(at, entity, &mut window, moves, window_events);
+        at
+    } else {
+        window.cursor_position().ok_or("no x/y and no cursor")?
     };
     Ok((at, button_deed(body)?))
 }

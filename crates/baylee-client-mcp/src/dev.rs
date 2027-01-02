@@ -20,8 +20,12 @@ struct Key {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Point {
-    x: f32,
-    y: f32,
+    /// Logical window coordinates.
+    x: Option<f32>,
+    y: Option<f32>,
+    /// A card by its `object` in `dev_state`'s `cards`, in place of `x` and
+    /// `y`: it is clicked where it lies now, and not while cards move.
+    object: Option<u32>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -52,7 +56,12 @@ impl Tools for Dev {
         vec![
             tool::<Empty>("dev_state", "Read the current test client UI state.", true),
             tool::<Key>("dev_key", "Press and release a named key.", false),
-            tool::<Point>("dev_click", "Click at logical window coordinates.", false),
+            tool::<Point>(
+                "dev_click",
+                "Click a card by its object number, or at logical window coordinates. Name the \
+                 card where there is one: its coordinates in dev_state are those of that moment.",
+                false,
+            ),
             tool::<Text>(
                 "dev_text",
                 "Type text into the focused test control.",
@@ -86,11 +95,25 @@ impl Tools for Dev {
                 ("key", json!({ "name": name, "shift": shift }))
             }
             "dev_click" => {
-                let Point { x, y } = args(request)?;
-                if x < 0.0 || y < 0.0 || x > 32_768.0 || y > 32_768.0 {
-                    return Ok(failed("Click coordinates are out of range."));
-                }
-                ("pointer", json!({ "x": x, "y": y, "press": true }))
+                let body = match args(request)? {
+                    Point {
+                        object: Some(object),
+                        x: None,
+                        y: None,
+                    } => json!({ "object": object, "press": true }),
+                    Point {
+                        object: None,
+                        x: Some(x),
+                        y: Some(y),
+                    } => {
+                        if x < 0.0 || y < 0.0 || x > 32_768.0 || y > 32_768.0 {
+                            return Ok(failed("Click coordinates are out of range."));
+                        }
+                        json!({ "x": x, "y": y, "press": true })
+                    }
+                    _ => return Ok(failed("Give either an object, or x and y.")),
+                };
+                ("pointer", body)
             }
             "dev_text" => {
                 let Text { text } = args(request)?;
