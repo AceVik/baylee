@@ -599,6 +599,11 @@ impl SubtypeSet {
         crate::generated::subtypes::land::FOREST,
     ]);
 
+    /// Every land type but the five basic ones: Desert, Gate, Urza's and the
+    /// rest (CR 205.3i).
+    pub const NONBASIC_LANDS: Self =
+        crate::generated::subtypes::ALL_LAND_TYPES.difference(Self::BASIC_LANDS);
+
     /// Every creature type — what changeling grants (CR 702.73).
     pub const ALL_CREATURE: Self = crate::generated::subtypes::ALL_CREATURE_TYPES;
 }

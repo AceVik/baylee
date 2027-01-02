@@ -897,6 +897,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::OfSourceChosenCardType
         | Filter::HasSubtype(_)
         | Filter::MatchesChosenTypeOfSource
+        | Filter::HasNonbasicLandType
         | Filter::SharesCreatureTypeWithOtherTarget
         | Filter::SharesTypeWithReference(_)
         | Filter::SharesCardTypeWithRemembered
@@ -913,6 +914,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
                     | Modifier::ReplaceCreatureTypes(_)
                     | Modifier::LoseAllCreatureTypes
                     | Modifier::AllBasicLandTypes
+                    | Modifier::AllLandTypes
                     | Modifier::SetLandType(_)
                     | Modifier::SetLandTypeToChosen
                     | Modifier::SetLandTypeToSecondChosen
@@ -1504,6 +1506,9 @@ fn apply(
             c.subtypes = c.subtypes.difference(baylee_core::generated::subtypes::ALL_LAND_TYPES);
         }
         Modifier::AllBasicLandTypes => c.subtypes = c.subtypes.union(SubtypeSet::BASIC_LANDS),
+        Modifier::AllLandTypes => {
+            c.subtypes = c.subtypes.union(baylee_core::generated::subtypes::ALL_LAND_TYPES);
+        }
         // CR 305.7: the old land types go and the new one comes, and the
         // land loses every ability its rules text gives it — the keywords
         // here, the rest through `rules_text_lost`, which

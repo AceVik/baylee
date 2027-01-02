@@ -279,6 +279,7 @@ fn in_every_condition() {
         Condition::AttachedMatches(&SEEN),
         Condition::CanSacrifice(&SEEN),
         Condition::SacrificedForCost(&SEEN),
+        Condition::ReturnedForCost(&SEEN),
         Condition::ControlMoreThanEachOtherPlayer(&SEEN),
         Condition::FirstMatchingSpellThisTurn(&SEEN),
         Condition::CapturedMatches(&SEEN),

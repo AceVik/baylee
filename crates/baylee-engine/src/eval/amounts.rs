@@ -815,6 +815,10 @@ pub(crate) fn amount_with_event_amount(
             turn_history_seats(*who, state, you, Some(context.source))
                 .map_or(0, |seats| seats_that_lost_life(state, &seats))
         }
+        Amount::PlayersWhoHaveLost => {
+            u32::try_from(state.players.iter().filter(|player| player.has_lost()).count())
+                .unwrap_or(u32::MAX)
+        }
         Amount::CardsDiscardedThisTurn(who) => {
             turn_history_seats(*who, state, you, Some(context.source))
                 .map_or(0, |seats| cards_discarded_for_seats(state, &seats))

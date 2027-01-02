@@ -3,8 +3,27 @@ use super::{AwaitingOp, Flow, GameState, Pending, Resolution, run, subjects};
 use baylee_cards_dsl::{Duration, Filter, KeywordSet, Modifier, TargetSpec};
 use baylee_core::{
     generated::subtypes::{ALL_LAND_TYPES, land},
-    ids::SubtypeId,
+    ids::{PlayerId, SubtypeId},
+    types::SubtypeSet,
 };
+
+/// "Choose a nonbasic land type."
+pub(super) fn choose_nonbasic_type(res: &mut Resolution, player: PlayerId) -> Pending {
+    res.awaiting = Some(AwaitingOp::ChooseNonbasicLandType);
+    Pending::ChooseSubtype {
+        player,
+        options: SubtypeSet::NONBASIC_LANDS.iter().collect(),
+    }
+}
+
+fn resume_nonbasic_type(state: &mut GameState, res: &mut Resolution, subtype: SubtypeId) -> Flow {
+    let since = state.journal.last_seq();
+    res.awaiting = None;
+    if SubtypeSet::NONBASIC_LANDS.contains(subtype) {
+        res.subject.chosen_subtype = Some(subtype);
+    }
+    super::finish_choice(state, res, since)
+}
 
 const LANDWALKS: [(SubtypeId, KeywordSet); 5] = [
     (land::PLAINS, KeywordSet::PLAINSWALK),
@@ -50,11 +69,11 @@ pub(super) fn choose(
     }
 }
 
-/// Resume a resolution-time subtype choice (landwalk or creature type).
-/// The engine validates the offered answer.
+/// Resume a resolution-time subtype choice. The engine validates the offered
+/// answer.
 ///
 /// # Panics
-/// If the suspended resolution is neither a landwalk nor a creature-type choice.
+/// If the suspended resolution asks for no subtype.
 #[must_use]
 pub fn resume_with_subtype(
     state: &mut GameState,
@@ -63,6 +82,9 @@ pub fn resume_with_subtype(
 ) -> Flow {
     if matches!(res.awaiting, Some(AwaitingOp::ChooseBasicLandType)) {
         return super::wave18c::resume_basic_land(state, res, subtype);
+    }
+    if matches!(res.awaiting, Some(AwaitingOp::ChooseNonbasicLandType)) {
+        return resume_nonbasic_type(state, res, subtype);
     }
     if matches!(res.awaiting, Some(AwaitingOp::ChooseCreatureType { .. })) {
         return super::creature_type::resume(state, res, subtype);

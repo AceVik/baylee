@@ -1123,6 +1123,50 @@ fn landwalk_subtype_choice_uses_matching_snow_lands_and_allows_desert() {
     );
 }
 
+/// A nonbasic land type is named for our own lands: the one most of them have,
+/// whatever the other seat plays.
+#[test]
+fn a_nonbasic_land_type_is_named_after_our_own_lands() {
+    use baylee_core::generated::subtypes::land;
+    use baylee_core::types::SubtypeSet;
+
+    let land = |id, seat, subtype| PublicObject {
+        name: "Land".into(),
+        types: TypeSet::LAND,
+        subtypes: SubtypeSet::from_slice(&[subtype]),
+        power: None,
+        toughness: None,
+        ..permanent(obj(id), PlayerId::new(seat), 0)
+    };
+    let v = view(
+        0,
+        &[20, 20],
+        vec![
+            land(1, 0, land::FOREST),
+            land(2, 0, land::FOREST),
+            land(3, 0, land::FOREST),
+            land(4, 0, land::DESERT),
+            land(5, 0, land::GATE),
+            land(6, 0, land::GATE),
+            land(7, 1, land::DESERT),
+            land(8, 1, land::DESERT),
+        ],
+    );
+    let pending = Pending::ChooseSubtype {
+        player: v.seat,
+        options: SubtypeSet::NONBASIC_LANDS.iter().collect(),
+    };
+    let context = baylee_engine::engine::DecisionContext {
+        source: Some(obj(1)),
+        effects: &[baylee_cards_dsl::Effect::ChooseNonbasicLandType],
+        ..Default::default()
+    };
+    assert_eq!(
+        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(&v, &pending, &context),
+        PlayerAction::ChooseSubtype(land::GATE)
+    );
+}
+
 #[test]
 fn a_graveyard_choice_values_the_card_for_its_recipient() {
     let owner = PlayerId::new(0);

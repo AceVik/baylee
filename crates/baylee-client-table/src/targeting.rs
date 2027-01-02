@@ -785,6 +785,9 @@ fn matches_at(
         Filter::LacksType(t) => !object.types.intersects(*t),
         Filter::HasSupertype(t) => object.supertypes.contains(*t),
         Filter::HasSubtype(s) => object.subtypes.contains(*s),
+        Filter::HasNonbasicLandType => object
+            .subtypes
+            .intersects(baylee_core::types::SubtypeSet::NONBASIC_LANDS),
         Filter::HasColor(c) => object.colors.intersects(*c),
         Filter::IsColorless => object.colors.is_colorless(),
         Filter::Monocolored => object.colors.len() == 1,

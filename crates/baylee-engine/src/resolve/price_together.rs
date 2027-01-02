@@ -126,6 +126,7 @@ fn payable(state: &GameState, res: &Resolution, player: PlayerId, price: &PriceT
     (life == 0 || state.can_pay_life(player, life))
         && cost_deeds::payable(state, player, res.source, price.cost.parts)
         && super::may_clause_possible(state, res, price.paid)
+        && super::milling::can_be_offered(state, res, player, price.paid)
         && questions(&price.cost)
             .iter()
             .all(|asked| suffice(state, asked, &options(state, res, player, asked, 0, &[])))

@@ -222,6 +222,7 @@ impl Amount {
             | Self::TotalCountersOnSource
             | Self::DistinctColorsAmong(_)
             | Self::OpponentsAttackedThisTurn
+            | Self::PlayersWhoHaveLost
             | Self::CreaturesDiedThisTurn => true,
             Self::CountOf { zone, .. } => zone_is_known(*zone),
             Self::ControlledCount { who, .. }

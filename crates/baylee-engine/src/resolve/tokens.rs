@@ -689,6 +689,48 @@ pub fn create_tokens(
     )
 }
 
+/// "For each [of those permanents], its controller creates [tokens]": one
+/// creation for each player, of all the tokens that are theirs, so a
+/// replacement sees them all. `false`, and nothing done, for instructions
+/// that say anything else.
+pub(super) fn create_for_each_remembered(
+    state: &mut GameState,
+    res: &mut Resolution,
+    effects: &[Effect],
+    steps: &[super::wave3_ops::RepeatStep],
+) -> bool {
+    let [
+        Effect::CreateTokensFor {
+            player: PlayerRel::EventPlayer | PlayerRel::ControllerOfEvent,
+            token,
+            amount: Amount::Fixed(each),
+        },
+    ] = effects
+    else {
+        return false;
+    };
+    let mut counts: smallvec::SmallVec<[(PlayerId, u32); 4]> = smallvec::SmallVec::new();
+    for step in steps {
+        let super::wave3_ops::RepeatStep::Remembered(permanent) = step else {
+            continue;
+        };
+        let player = permanent.lki.controller;
+        match counts.iter_mut().find(|(who, _)| *who == player) {
+            Some((_, count)) => *count = count.saturating_add(*each),
+            None => counts.push((player, *each)),
+        }
+    }
+    counts.sort_by_key(|(player, _)| state.apnap_distance(*player));
+    let mut made = Vec::new();
+    for (player, count) in counts {
+        made.extend(create_tokens_with_text(
+            state, player, token, None, count, res.text,
+        ));
+    }
+    remember_created_tokens(state, res, &made);
+    true
+}
+
 pub(super) fn create_tokens_with_text(
     state: &mut GameState,
     controller: PlayerId,

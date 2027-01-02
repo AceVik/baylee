@@ -21,4 +21,5 @@ For the messages a language model reads, see [the seat protocol](llm-protocol.md
   and [Tower](tower.md). Manage a gateway from [the console](administration.md)
   or [the client](orders.md).
 - **Keep an older game working.** Check [versions](history.md), [records](records.md)
-  and [rules revisions](rules-revision.md), including [7–9](revisions-7-9.md).
+  and [rules revisions](rules-revision.md), including [7–9](revisions-7-9.md)
+  and [10](revision-10.md).

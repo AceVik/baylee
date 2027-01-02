@@ -516,6 +516,7 @@ fn condition_reads_crime_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> bo
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
         | Condition::SacrificedForCost(f)
+        | Condition::ReturnedForCost(f)
         | Condition::DiscardedForCost(f)
         | Condition::ObjectMatches { filter: f, .. } => filter_reads_crime(f, depth + 1),
         Condition::EventBlockedByOthers { some, none } => {
@@ -830,6 +831,7 @@ fn condition_reads_expend_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> b
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
         | Condition::SacrificedForCost(f)
+        | Condition::ReturnedForCost(f)
         | Condition::DiscardedForCost(f)
         | Condition::ObjectMatches { filter: f, .. } => filter_reads_expend(f, depth + 1),
         Condition::EventBlockedByOthers { some, none } => {
@@ -1513,6 +1515,51 @@ pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {
     })
 }
 
+/// Whether `ability` is a "when you cast this spell" that says X: the spell's
+/// own X (CR 107.3i), unlike that of a trigger about other spells.
+pub(crate) fn own_cast_says_x(ability: &baylee_cards_dsl::AbilityDef) -> bool {
+    use baylee_cards_dsl::parts::{Part, Parts};
+    use baylee_cards_dsl::{AbilityDef, Amount, Effect, Filter, Trigger};
+    let x_targets = match ability {
+        AbilityDef::Triggered {
+            trigger: Trigger::SpellCast(Filter::This),
+            targets,
+            ..
+        } => targets.is_some_and(|wanted| wanted.count_is_x),
+        AbilityDef::ModalTriggered {
+            trigger: Trigger::SpellCast(Filter::This),
+            modes,
+            ..
+        } => modes
+            .iter()
+            .any(|mode| mode.targets.is_some_and(|wanted| wanted.count_is_x)),
+        _ => return false,
+    };
+    x_targets
+        || ability.any_part(&mut |part| {
+            matches!(
+                part,
+                Part::Amount(
+                    Amount::X | Amount::NegX | Amount::DoubleX | Amount::XPlusCommanderCasts
+                ) | Part::Filter(
+                    Filter::CmcAtMostX | Filter::CmcExactlyX | Filter::TwiceCmcExactlyX
+                ) | Part::Effect(Effect::GainLifeDoubleX)
+            )
+        })
+}
+
+/// Whether a card, or an ability's effects, ask what was returned to a hand
+/// for the cost (`Condition::ReturnedForCost`).
+pub(crate) fn asks_what_was_returned(of: &(impl baylee_cards_dsl::parts::Parts + ?Sized)) -> bool {
+    use baylee_cards_dsl::parts::Part;
+    of.any_part(&mut |part| {
+        matches!(
+            part,
+            Part::Condition(baylee_cards_dsl::Condition::ReturnedForCost(_))
+        )
+    })
+}
+
 /// Whether `def` triggers on cards a player's spells and abilities exile from
 /// a library (`Trigger::ExiledFromLibraryBy`).
 pub(crate) fn card_reads_library_exiles(def: &CardDef) -> bool {
@@ -1846,6 +1893,7 @@ fn cond_matches(
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
         | Condition::SacrificedForCost(f)
+        | Condition::ReturnedForCost(f)
         | Condition::DiscardedForCost(f)
         | Condition::ObjectMatches { filter: f, .. } => {
             filter_matches(f, cond_pred, amt_pred, depth + 1)
@@ -2491,6 +2539,7 @@ fn cond_reads_cast_origin_zone(cond: &baylee_cards_dsl::Condition, depth: u8) ->
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
         | Condition::SacrificedForCost(f)
+        | Condition::ReturnedForCost(f)
         | Condition::DiscardedForCost(f)
         | Condition::ObjectMatches { filter: f, .. } => filter_reads_cast_origin_zone(f, depth + 1),
         Condition::EventBlockedByOthers { some, none } => {

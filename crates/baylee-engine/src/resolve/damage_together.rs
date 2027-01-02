@@ -186,6 +186,7 @@ fn of_a_kind(filter: &Filter, depth: u8) -> bool {
         | Filter::IsToken
         | Filter::HasType(_)
         | Filter::HasSubtype(_)
+        | Filter::HasNonbasicLandType
         | Filter::HasSupertype(_)
         | Filter::HasColor(_)
         | Filter::ControlledByYou

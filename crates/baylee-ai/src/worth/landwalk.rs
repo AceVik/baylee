@@ -1,4 +1,5 @@
-//! Landwalk choices and their value against each defender's actual lands.
+//! Landwalk choices and their value against each defender's actual lands, and
+//! the land type a spell names for the lands of its controller.
 use super::Origin;
 use crate::HeuristicAgent;
 use baylee_cards_dsl::{Duration, Effect, Filter, KeywordSet};
@@ -97,7 +98,25 @@ pub(super) fn chosen_worth(
     Some(best)
 }
 
-/// Answer a subtype question only when its current clause is a landwalk choice.
+/// The offered type most of our own lands have; none when no land has one.
+fn most_common_among_ours(view: &PlayerView, options: &[SubtypeId]) -> Option<SubtypeId> {
+    let count = |subtype: SubtypeId| {
+        view.battlefield_of(view.seat)
+            .filter(|object| {
+                object.types.contains(TypeSet::LAND) && object.subtypes.contains(subtype)
+            })
+            .count()
+    };
+    options
+        .iter()
+        .copied()
+        .map(|subtype| (count(subtype), std::cmp::Reverse(subtype)))
+        .max()
+        .filter(|(count, _)| *count > 0)
+        .map(|(_, std::cmp::Reverse(subtype))| subtype)
+}
+
+/// Answer a subtype question only when its current clause asks for a land type.
 pub(crate) fn subtype_choice(
     agent: &HeuristicAgent,
     view: &PlayerView,
@@ -107,6 +126,7 @@ pub(crate) fn subtype_choice(
     let lands = match context.effects.first() {
         Some(Effect::ChooseLandwalk { lands, .. }) => *lands,
         Some(Effect::ChooseSourceLandwalk { .. }) => &Filter::Any,
+        Some(Effect::ChooseNonbasicLandType) => return most_common_among_ours(view, options),
         _ => return None,
     };
     let origin = Origin::of(view, context.source?);

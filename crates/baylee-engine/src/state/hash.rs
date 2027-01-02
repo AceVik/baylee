@@ -2209,6 +2209,20 @@ fn exiled_situation(
     }
 }
 
+/// Written only where a card asks what was returned.
+fn returned_situation(
+    h: &mut Hasher,
+    state: &GameState,
+    paid: &crate::object::PaidRecord,
+    position: &impl Fn(ObjectId) -> u32,
+) {
+    if let Some((id, version)) = paid.returned {
+        h.u16(1601);
+        h.u32(position(id));
+        hash_damage_source(h, state, id, version);
+    }
+}
+
 /// Hashes one object as a *situation*: everything a player could observe
 /// about it, with object references reduced to canonical positions.
 ///
@@ -2311,6 +2325,7 @@ fn hash_object_situation(
             h.u16(690);
             h.u8(helper.get());
         }
+        returned_situation(h, state, paid, position);
     }
     // And which creature station tapped: its power is what the counters
     // will be.
@@ -4676,6 +4691,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(1600);
         }
+        F::HasNonbasicLandType => {
+            h.u8(255);
+            h.u16(1601);
+        }
         // Lane effects2.
         F::PreparedSpell => {
             h.u8(255);
@@ -4863,6 +4882,7 @@ fn condition_filter_depth_exceeds(cond: &baylee_cards_dsl::Condition, depth: u8)
         | C::AttachedMatches(f)
         | C::CanSacrifice(f)
         | C::SacrificedForCost(f)
+        | C::ReturnedForCost(f)
         | C::DiscardedForCost(f)
         | C::ObjectMatches { filter: f, .. } => filter_amount_depth_exceeds(f, depth),
         C::EventBlockedByOthers { some, none } => {

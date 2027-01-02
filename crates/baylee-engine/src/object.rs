@@ -1877,6 +1877,10 @@ pub struct PaidRecord {
     /// Another player who spent mana on this spell (assist, CR 702.132a), kept
     /// only while a card asks for them (`Trigger::SpellCastWithHelp`).
     pub helped_by: Option<PlayerId>,
+    /// Exact incarnation returned to its owner's hand to pay this object's
+    /// cost, kept only for a spell or ability that asks for it
+    /// (`Condition::ReturnedForCost`).
+    pub returned: Option<(ObjectId, u32)>,
 }
 
 impl PaidRecord {
@@ -1908,6 +1912,7 @@ impl std::hash::Hash for PaidRecord {
             crafted_materials,
             exiled,
             helped_by,
+            returned,
         } = self;
         discarded.hash(h);
         source_after_cost.hash(h);
@@ -1936,6 +1941,9 @@ impl std::hash::Hash for PaidRecord {
         }
         if let Some(helper) = helped_by {
             (690_u16, helper).hash(h);
+        }
+        if let Some(returned) = returned {
+            (1601_u16, returned).hash(h);
         }
     }
 }

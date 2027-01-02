@@ -180,6 +180,12 @@ pub enum MoveSubject {
     /// still the card the ability came from, and every surviving target,
     /// moved as one event.
     SourceAndTargets(TargetSpec),
+    // 02.01.2027.
+    /// "Put that card onto the battlefield", said of a permanent that left it:
+    /// the card of the event in the public zone it went to (CR 400.7), which
+    /// is exile when something sent it there instead. A card that has moved
+    /// on since is another object and stays where it is.
+    EventObjectWhereItWent,
 }
 
 /// Action taken on the moved permanent if the source permanent of
@@ -7774,6 +7780,11 @@ pub enum Effect {
     /// No creature untaps during the target player's next untap step,
     /// including creatures controlled by other players (Blinding Beam).
     CreaturesDontUntapDuringTargetPlayersNextUntap,
+    // March from Velis Vel.
+    /// "Choose a nonbasic land type" (CR 205.3i): the chosen type is what
+    /// [`Filter::MatchesChosenTypeOfSource`] asks for in the rest of this
+    /// resolution, as with [`Self::ChooseBasicLandType`].
+    ChooseNonbasicLandType,
 }
 
 /// What [`Effect::Conjure`] brings into the game.

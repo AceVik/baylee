@@ -195,6 +195,11 @@ pub(crate) fn check_code_matches_the_printing(
         let (Some(printed), Some(code)) = (printed(key), field_number(face, field)) else {
             continue;
         };
+        // Loyalty X is that many counters as it enters (CR 306.5b), which
+        // `check-faces` asks for.
+        if key == "loyalty" && printed == "X" {
+            continue;
+        }
         // `*` is not a number the code got wrong — it is a
         // characteristic-defining ability (CR 208.2), and the printing
         // names no value at all. The code still has to write one, because

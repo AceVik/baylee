@@ -877,6 +877,13 @@ pub(super) fn exec_for_each_remembered(
             });
             return copies.create(state, res, originals);
         }
+        // COMPAT(rules_revision 10): a separate creation for each permanent.
+        if state.rules_revision >= 10
+            && steps.len() > 1
+            && super::tokens::create_for_each_remembered(state, res, effects, &steps)
+        {
+            return None;
+        }
         steps.reverse();
         res.subject
             .repeat_frames

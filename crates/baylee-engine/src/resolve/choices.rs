@@ -150,6 +150,7 @@ pub(super) fn exec_choice(
         }
         Effect::ChooseCreatureType { exclude } => Some(super::creature_type::choose(res, exclude)),
         Effect::ChooseBasicLandType => Some(super::wave18c::choose_basic_land(res, you)),
+        Effect::ChooseNonbasicLandType => Some(super::landwalk::choose_nonbasic_type(res, you)),
         Effect::AnyPlayerMayPayManaAmount {
             mana,
             on_payment,
@@ -1512,6 +1513,7 @@ pub(super) fn exec_choice(
             };
             if !may_clause_possible(state, res, effects)
                 || !lane_effects2::draw_can_be_offered(state, res, player, effects)
+                || !super::milling::can_be_offered(state, res, player, effects)
             {
                 return None;
             }
@@ -1540,7 +1542,10 @@ pub(super) fn exec_choice(
             let gone = matches!(then, [Effect::AddCounterSource { .. }, ..])
                 && !subjects::source(state, res)
                     .is_some_and(|source| subjects::on_battlefield(state, source));
-            if gone || !may_clause_possible(state, res, then) {
+            if gone
+                || !may_clause_possible(state, res, then)
+                || !super::milling::can_be_offered(state, res, you, then)
+            {
                 return run_nested(state, res, otherwise);
             }
             res.awaiting = Some(AwaitingOp::MayDo {
@@ -1633,6 +1638,7 @@ pub(super) fn exec_choice(
             if key.is_some_and(|key| state.once_each_turn_taken(key, you))
                 || !may_clause_possible(state, res, effects)
                 || !lane_effects2::draw_can_be_offered(state, res, you, effects)
+                || !super::milling::can_be_offered(state, res, you, effects)
             {
                 return None;
             }

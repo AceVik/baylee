@@ -136,6 +136,7 @@ fn touched(ability: &StaticAbility) -> &'static [Field] {
         | Modifier::AllCreatureTypes
         | Modifier::ReplaceCreatureTypes(_)
         | Modifier::AllBasicLandTypes
+        | Modifier::AllLandTypes
         | Modifier::AddChosenBasicLandType
         | Modifier::AddChosenSubtype => &[Field::Subtypes],
         // CR 305.7: the land types, and the keywords its text gave it.

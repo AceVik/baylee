@@ -255,6 +255,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             mode_index,
         } = completion;
         paid.fixed_mana_cost = fixed_mana_cost;
+        if !crate::state::reads::asks_what_was_returned(effects) {
+            paid.returned = None;
+        }
         let activated = granted.as_ref().map(|grant| grant.definition).or_else(|| {
             let (_, list) = self.activating_abilities.as_ref()?;
             list.abilities.get(ability_index as usize).copied()

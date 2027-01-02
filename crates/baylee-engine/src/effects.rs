@@ -148,6 +148,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::ReplaceCreatureTypes(_)
         | Modifier::LoseAllCreatureTypes
         | Modifier::AllBasicLandTypes
+        | Modifier::AllLandTypes
         | Modifier::SetLandType(_)
         | Modifier::SetLandTypeToChosen
         | Modifier::SetLandTypeToSecondChosen
@@ -2277,6 +2278,7 @@ mod tests {
             Modifier::AllCreatureTypes,
             Modifier::ReplaceCreatureTypes(SubtypeId::new(1)),
             Modifier::AllBasicLandTypes,
+            Modifier::AllLandTypes,
             Modifier::SetLandType(SubtypeId::new(1)),
             Modifier::SetLandTypeToChosen,
             Modifier::SetLandTypeToSecondChosen,
@@ -3279,7 +3281,8 @@ mod tests {
         // GrantsUnearthManaCost gives one, as GrantsUnearth does (+1 -> 104).
         // Revealing draws and forbidding casts change rules (+2 -> 272).
         // Drawing during opponents' draw steps changes a turn-based action.
-        assert_eq!((locking, all.len() - locking), (104, 273));
+        // AllLandTypes gives types, as AllCreatureTypes does (+1 -> 105).
+        assert_eq!((locking, all.len() - locking), (105, 273));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

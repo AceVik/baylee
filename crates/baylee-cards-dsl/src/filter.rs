@@ -903,6 +903,12 @@ pub enum Filter {
     /// This object dealt damage to a player or object this turn, including
     /// itself. [`Self::DealtDamageThisTurn`] checks the recipient instead.
     HasDealtDamageThisTurn,
+    // Wonderscape Sage.
+    /// It has a nonbasic land type (CR 205.3i): any land type but Plains,
+    /// Island, Swamp, Mountain and Forest. Whether its supertype is basic is
+    /// another question: an Urborg that is only a Swamp has none, and a basic
+    /// land given one has it.
+    HasNonbasicLandType,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

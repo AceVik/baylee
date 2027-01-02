@@ -3517,6 +3517,7 @@ fn exec_once(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<
         | Effect::SoulbondPair { .. }
         | Effect::Clash { .. }
         | Effect::ChooseBasicLandType
+        | Effect::ChooseNonbasicLandType
         | Effect::AnyPlayerMayPayManaAmount { .. }
         | Effect::AnyPlayerMayPayCost { .. }
         | Effect::PayLifeOrEnterTapped { .. } => exec_choice(state, res, op),

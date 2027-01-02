@@ -101,6 +101,7 @@ fn counts_without_sizes(amount: &Amount) -> bool {
     match amount {
         Amount::Devotion { .. }
         | Amount::HighestOpponentHandSize
+        | Amount::PlayersWhoHaveLost
         | Amount::CardsDrawnThisTurn(_)
         | Amount::YourSpeed => true,
         Amount::CountOf { filter, .. }

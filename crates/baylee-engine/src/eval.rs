@@ -54,7 +54,7 @@ pub(crate) use conditions::{
     TriggerEventContext, attached_for_ability, condition_reads_attacked_player,
     condition_reads_event, condition_reads_event_amount, condition_with_event,
     condition_with_event_amount, counters_placed_on_source_this_turn, discarded_for_cost,
-    evolve_holds, intervening_if_for_event, sacrificed_for_cost,
+    evolve_holds, intervening_if_for_event, returned_for_cost, sacrificed_for_cost,
 };
 pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
@@ -364,6 +364,9 @@ pub(crate) fn matches_projected_with_choices(
         Filter::LacksType(t) => !chars.types.intersects(*t),
         Filter::HasSupertype(t) => chars.supertypes.contains(*t),
         Filter::HasSubtype(s) => chars.subtypes.contains(*s),
+        Filter::HasNonbasicLandType => chars
+            .subtypes
+            .intersects(baylee_core::types::SubtypeSet::NONBASIC_LANDS),
         Filter::HasWatermark => obj.watermark().is_some(),
         Filter::SharesWatermarkWithSource => obj.watermark().is_some_and(|mark| {
             state

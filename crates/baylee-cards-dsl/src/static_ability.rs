@@ -2713,6 +2713,11 @@ pub enum Modifier {
     /// The controller draws during each opponent's draw step as a
     /// turn-based action (Teferi, Who Slows the Sunset).
     DrawDuringOpponentsDrawSteps,
+    // Omo, Queen of Vesuva.
+    /// Affected lands are every land type in addition to their other types
+    /// (CR 205.3i): basic and nonbasic ones alike, with the mana abilities of
+    /// the basic ones (CR 305.6). Their card types and supertypes stay.
+    AllLandTypes,
 }
 
 /// What is done another way ([`Modifier::DoesInstead`]).
@@ -3438,6 +3443,7 @@ impl Modifier {
             | Self::ReplaceCreatureTypes(_)
             | Self::LoseAllCreatureTypes
             | Self::AllBasicLandTypes
+            | Self::AllLandTypes
             | Self::SetLandType(_)
             | Self::SetLandTypeToChosen
             | Self::SetLandTypeToSecondChosen
@@ -4751,6 +4757,7 @@ mod tests {
                 Layer::Type,
             ),
             (Modifier::AllBasicLandTypes, Layer::Type),
+            (Modifier::AllLandTypes, Layer::Type),
             (Modifier::SetLandType(SubtypeId::new(1)), Layer::Type),
             (Modifier::SetLandTypeToChosen, Layer::Type),
             (Modifier::SetLandTypeToSecondChosen, Layer::Type),

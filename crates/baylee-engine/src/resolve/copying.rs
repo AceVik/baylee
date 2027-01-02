@@ -275,6 +275,7 @@ pub(super) fn copy_spell(
         Box::new(crate::object::PaidRecord {
             sacrificed_lki: paid.sacrificed_lki,
             sacrificed: paid.sacrificed,
+            returned: paid.returned,
             sacrificed_many: paid.sacrificed_many.clone(),
             exiled: paid.exiled.clone(),
             source_after_cost: paid.source_after_cost,

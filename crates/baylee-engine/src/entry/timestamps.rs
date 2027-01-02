@@ -128,6 +128,7 @@ const fn weight(modifier: Modifier, layer: Layer, itself: bool) -> Weight {
             | Modifier::AddSubtype(_)
             | Modifier::AllCreatureTypes
             | Modifier::AllBasicLandTypes
+            | Modifier::AllLandTypes
                 if itself =>
             {
                 Weight::None

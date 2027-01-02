@@ -120,6 +120,7 @@ pub(super) fn prepare(
                 exiled: paid.exiled.clone(),
                 sacrificed_lki: paid.sacrificed_lki,
                 sacrificed: paid.sacrificed,
+                returned: paid.returned,
                 source_after_cost: paid.source_after_cost,
                 tapped: paid.tapped,
                 ..PaidRecord::default()

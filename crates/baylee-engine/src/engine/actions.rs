@@ -2072,6 +2072,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 resolve::AwaitingOp::LandwalkChoice { .. }
                                     | resolve::AwaitingOp::ChooseCreatureType { .. }
                                     | resolve::AwaitingOp::ChooseBasicLandType
+                                    | resolve::AwaitingOp::ChooseNonbasicLandType
                             )
                         )
                     }) =>

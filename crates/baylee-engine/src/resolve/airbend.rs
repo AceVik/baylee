@@ -32,6 +32,8 @@ pub(super) fn airbend(state: &mut GameState, res: &Resolution, what: MoveSubject
         MoveSubject::SourceAndTargets(target) => {
             super::reanimation::source_and_targets(state, res, target).into_vec()
         }
+        // Nothing airbends a card that has left.
+        MoveSubject::EventObjectWhereItWent => vec![],
         // Permanents: nothing airbends every spell on the stack.
         MoveSubject::AllInZone { zone, filter } => {
             debug_assert_eq!(zone, ZoneSel::Battlefield);
