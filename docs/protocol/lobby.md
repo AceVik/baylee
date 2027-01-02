@@ -23,7 +23,7 @@ is already yours, [reclaim it](seat-socket.md#reclaiming-a-chair).
 | `DELETE /account` `{}` | **leave for good.** `204`; `403` for a banned account |
 | `GET /me` | **who am I.** `{id, email, username, guest, display_name, tag, handle}` |
 | `GET /players/{handle}` | **who is that.** `{id, display_name, tag, handle}`, `400` without a `#`, `404` for nobody |
-| `GET /decks` | **decks.** `[{id, name, format, cards, sideboard, copies, side_copies, identity, commanders, leaders, signature, unplayable, updated_at, sleeve, playmat}]` |
+| `GET /decks` | **decks.** `[{id, name, format, cards, sideboard, copies, side_copies, identity, commanders, leaders, signature, unplayable, missing, updated_at, sleeve, playmat}]` |
 | `GET /decks/{id}` | **one deck.** `{id, kind, name, format, description, cards:[…], sideboard:[…], commanders:[…], version}` |
 | `POST /decks` `{name, cards:["N Card Name"], sideboard, commanders, format?, description?, summary?, sleeve?, playmat?}` | **save a deck.** `{deck_id}`; `403` for a sleeve or mat the caller did not upload |
 | `PUT /decks/{id}` — same body, and `versioned?` (default `true`) | **edit one.** `{archived}`: whether this save kept the state it replaced |
@@ -239,7 +239,10 @@ absence as empty.
 `updated_at` is the last save, in unix seconds (the list is ordered by it,
 newest first). `unplayable` counts the deck's copies this build cannot play,
 sideboard and commanders included: a card with no script or only part of one,
-or a name it does not know. `signature` is the picture of a deck **without**
+or a name it does not know. `missing` names the first of them by `CardIndex`,
+each once and at most eight, the commanders first, so a client can say which
+without reading the deck; it is left out when there are none, and by a gateway
+before 0.6.1. `signature` is the picture of a deck **without**
 commanders, shaped as a `leaders` entry: its most expensive non-land card by
 the front face's mana value, the first in the deck's order on a tie, in the
 printing its row names; `null` for a deck with commanders (its `leaders` are

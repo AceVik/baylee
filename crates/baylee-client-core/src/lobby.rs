@@ -444,6 +444,10 @@ pub struct DeckSummary {
     /// The copies in it no game takes yet, sideboard and commanders among them.
     #[serde(default)]
     pub unplayable: u32,
+    /// The first of those cards by their place in the card ledger. Empty from
+    /// a gateway before 0.6.1.
+    #[serde(default)]
+    pub missing: Vec<u32>,
     /// The picture of a deck without commanders: its signature card,
     /// shaped as a [`Leader`] (WG-3). `None` for a commander deck,
     /// whose [`Self::leaders`] are its picture.

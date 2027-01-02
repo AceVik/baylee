@@ -205,6 +205,7 @@ impl Portrait {
         deck.legality = self.legality;
         deck.identity = self.digest.identity;
         deck.unplayable = self.digest.unplayable;
+        deck.missing = self.digest.missing;
         deck.copies = self.digest.copies;
         deck.side_copies = self.digest.side_copies;
         deck.leaders = self.digest.leaders;

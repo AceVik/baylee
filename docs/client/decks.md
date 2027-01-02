@@ -122,13 +122,15 @@ them. What the client does with them:
   A table that asks for a card's name is lent only cards the engine knows, and so
   are a room's starting cards.
 - **The deck says it once**, at its foot: "3 cards cannot be played yet", with a
-  press that lists only those and one that opens the replacement. Counts, curve,
-  colours and covers take such cards as any other.
+  press that lists only those and one that opens the replacement. The deck board
+  and the phone's rail have one red button for both, and the deck's page in the
+  book leads to the replacement beside "Edit". Counts, curve, colours and covers
+  take such cards as any other.
 - **Nothing takes the deck to a game.** `DeckSummary::ready` is asked wherever a
   deck is chosen, `shelf::not_ready` says why, and pressing Play all the same asks
-  one question with the way to the replacement in it. The gateway refuses it at
-  every door whatever a client does (`409` with `unplayable`), and the client
-  says that refusal in its own words.
+  one question that names and shows the cards, with the way to the replacement in
+  it. The gateway refuses it at every door whatever a client does (`409` with
+  `unplayable`), and the client says that refusal in its own words.
 - **Replacing** (`deckbuilder::replace`, `buildui/replace.rs`) puts the card on the
   left and what could stand in for it on the right: cards of the same type, cost
   and colours whose words are close, legal in the deck's format, each with the

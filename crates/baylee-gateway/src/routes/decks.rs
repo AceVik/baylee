@@ -82,6 +82,7 @@ pub(crate) async fn list_decks(
                 leaders: digest.leaders,
                 signature: digest.signature,
                 unplayable: digest.unplayable,
+                missing: digest.missing,
                 updated_at: d.updated_at,
                 sleeve: d.sleeve,
                 playmat: d.playmat,
@@ -187,6 +188,10 @@ pub(crate) struct DeckRow {
     /// @description How many main-deck cards, counting copies, this build
     /// cannot play.
     unplayable: u32,
+    /// @description The first of those cards by `CardIndex`, each once, at
+    /// most eight, the commanders first; left out when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    missing: Vec<u32>,
     /// @description When it was last saved, in unix seconds.
     updated_at: u64,
     /// @description The image id of its sleeve (`GET /images/{id}`), `null`

@@ -44,6 +44,11 @@ fn listed(app: &mut App, unplayable: u32) {
             copies: 60,
             updated_at: 7,
             unplayable,
+            missing: baylee_cards::decks::known_by_name("Chaos Orb")
+                .filter(|_| unplayable > 0)
+                .map(baylee_core::ids::CardIndex::get)
+                .into_iter()
+                .collect(),
             ..Default::default()
         }]));
     app.update();
@@ -53,14 +58,22 @@ fn listed(app: &mut App, unplayable: u32) {
 fn a_deck_that_waits_is_repaired_instead_of_played() {
     let mut app = with_an_orb();
     press(&mut app, Press::Play(PlayPress::CreateTable));
-    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    let state = app.world_mut().resource_mut::<LobbyState>();
     assert!(state.play.sheet.is_none(), "it opens no table");
     assert!(
         matches!(&state.confirmation, Some(Destructive::NotReady { deck }) if deck == "d1"),
         "and asks"
     );
+    app.update();
+    let asked = app
+        .world_mut()
+        .query::<&Text>()
+        .iter(app.world())
+        .any(|text| text.0.contains("2 cards") && text.0.contains("Chaos Orb"));
+    assert!(asked, "the question names the card");
 
     // "Repair" opens the deck on its first missing card.
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
     let request = crate::lobby::confirm::accept(&mut state);
     assert!(
         matches!(&request, Some(LobbyRequest::LoadDeck { deck_id }) if deck_id == "d1"),

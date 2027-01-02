@@ -401,10 +401,24 @@ pub(super) fn draw(
     }
     if let Some(deck) = unready {
         let many = client_core::lobby::shelf::unplayable_badge(lang, deck.unplayable);
-        ready = format!("{many}\n{body}");
+        // An older gateway says how many, and not which.
+        let names = super::http::named_cards(
+            deck.missing
+                .iter()
+                .map(|card| baylee_core::ids::CardIndex::new(*card)),
+        );
+        ready = if names.is_empty() {
+            format!("{many}\n{body}")
+        } else {
+            format!("{many}: {names}\n{body}")
+        };
         body = &ready;
     }
     let hint = dialog_body(commands, fonts, metrics, body);
+    if let Some(deck) = unready.filter(|deck| !deck.missing.is_empty()) {
+        let strip = missing_strip(commands, &deck.missing);
+        commands.entity(hint).insert_child(0, strip);
+    }
     let cancel = split_button(
         commands,
         fonts,
@@ -1060,11 +1074,43 @@ fn headed(
     head
 }
 
+/// The cards a deck waits for, small and side by side; pointing at one shows
+/// it large.
+fn missing_strip(commands: &mut Commands, cards: &[u32]) -> Entity {
+    let pictures: Vec<Entity> = cards
+        .iter()
+        .take(baylee_core::deckdigest::MISSING)
+        .map(|card| {
+            let hover = super::hover_of_index(*card);
+            let picture =
+                super::thumbnails::spawn_sized(commands, &hover, px(30), px(42), px_fixed(3.0));
+            commands
+                .entity(picture)
+                .insert((hover, Pickable::default()));
+            picture
+        })
+        .collect();
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                column_gap: px(5),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&pictures)
+        .id()
+}
+
 fn dialog_body(commands: &mut Commands, fonts: &UiFonts, metrics: Metrics, text: &str) -> Entity {
     commands
         .spawn((
             Node {
                 width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(10),
                 padding: UiRect::axes(px(14), px(12)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),

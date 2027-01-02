@@ -10,7 +10,7 @@
 
 use baylee_cards_dsl::CardDef;
 use baylee_core::color::ColorSet;
-use baylee_core::deckdigest::{Digest, Leader};
+use baylee_core::deckdigest::{Digest, Leader, MISSING};
 use baylee_core::deckrow;
 use baylee_core::types::TypeSet;
 
@@ -54,6 +54,17 @@ pub fn digest(cards: &[String], sideboard: &[String], commanders: &[String]) -> 
         .chain(&side)
         .filter(|r| !plays(&r.name))
         .fold(0u32, |n, r| n.saturating_add(r.count));
+
+    let mut missing = Vec::new();
+    let leading = commanders.iter().map(String::as_str);
+    for name in leading.chain(main.iter().chain(&side).map(|r| r.name.as_str())) {
+        if let Some(card) = named(name).filter(|card| !card.is_fully_read()) {
+            let index = card.index.get();
+            if missing.len() < MISSING && !missing.contains(&index) {
+                missing.push(index);
+            }
+        }
+    }
 
     let mut missing_leaders = 0u32;
     let leaders = commanders
@@ -109,6 +120,7 @@ pub fn digest(cards: &[String], sideboard: &[String], commanders: &[String]) -> 
         identity,
         leaders,
         unplayable,
+        missing,
         signature,
     }
 }
@@ -335,8 +347,18 @@ mod tests {
             &["Falling Star".to_owned()],
         );
         assert_eq!(d.unplayable, 7, "{d:?}");
+        // Named once each, the one that leads first, and no name of no card.
+        let index = |name| crate::decks::known_by_name(name).unwrap().get();
+        assert_eq!(
+            d.missing,
+            [
+                index("Falling Star"),
+                index(&stub.english_name),
+                index("Chaos Orb")
+            ]
+        );
         let clean = digest(&rows(&[&format!("4 {}", fine.english_name)]), &[], &[]);
-        assert_eq!(clean.unplayable, 0);
+        assert_eq!((clean.unplayable, clean.missing.len()), (0, 0));
     }
 
     /// Without a commander a deck is pictured by its most expensive spell,

@@ -399,6 +399,10 @@ pub fn read_lines(
 /// rows and `[commander]` lines, where a commander is a bare card name. `#`
 /// starts a comment.
 ///
+/// These are the lists the trainer, the benchmarks and the engine's tests were
+/// measured with, so a card with no script yet stays in them and does nothing,
+/// as it always did. A player's table asks [`LoadedDeck::unplayable`] first.
+///
 /// # Errors
 /// When the text has no header, an unknown section, a card row before the
 /// header, or names a card the pool does not have.
@@ -441,7 +445,13 @@ pub fn house_deck(text: &str) -> Result<LoadedDeck, String> {
         }
     }
     let name = name.ok_or("no [deck:Name] header")?;
-    from_lines(&name, &main, &side, &commanders)
+    let deck = read_lines(&name, &main, &side, &commanders)?;
+    // The engine has to have the card, script or not.
+    if let Some(card) = deck.cards().find(|card| by_index(card.index).is_none()) {
+        let card = crate::known(card.index).map_or("?", CardDef::name);
+        return Err(format!("unknown card: {card}"));
+    }
+    Ok(deck)
 }
 
 /// Every deck the acceptance text names, in the order it names them.

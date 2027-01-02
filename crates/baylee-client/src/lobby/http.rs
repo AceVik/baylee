@@ -1096,6 +1096,11 @@ pub(super) fn cannot_be_played(
     lang: Lang,
     cards: impl IntoIterator<Item = baylee_core::ids::CardIndex>,
 ) -> String {
+    Phrase::DeckNotReadyWhy.fill(lang, &[&named_cards(cards)])
+}
+
+/// The first of these cards by name, and a sign that there are more.
+pub(super) fn named_cards(cards: impl IntoIterator<Item = baylee_core::ids::CardIndex>) -> String {
     /// How many of them are named.
     const NAMED: usize = 8;
     let mut names = cards
@@ -1105,7 +1110,7 @@ pub(super) fn cannot_be_played(
     if names.next().is_some() {
         said.push("\u{2026}");
     }
-    Phrase::DeckNotReadyWhy.fill(lang, &[&said.join(", ")])
+    said.join(", ")
 }
 
 pub(super) fn gateway_error(lang: Lang, response: &ehttp::Response) -> String {

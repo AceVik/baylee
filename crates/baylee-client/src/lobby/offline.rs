@@ -544,6 +544,7 @@ impl Offline {
                             leaders: digest.leaders,
                             signature: digest.signature,
                             unplayable: digest.unplayable,
+                            missing: digest.missing,
                             updated_at: d.effective_updated_at(),
                             // Nothing is blocked where no gateway is asked.
                             blocked: Vec::new(),
