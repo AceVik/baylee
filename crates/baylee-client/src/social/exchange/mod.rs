@@ -285,7 +285,12 @@ impl Exchange {
     }
 
     fn treat(&mut self, wants: &Wants) {
-        let noise = if wants.quiet {
+        // A hum is no voice, and the filter would take it away for a noise.
+        #[cfg(feature = "dev-control")]
+        let hums = crate::devctl::silent();
+        #[cfg(not(feature = "dev-control"))]
+        let hums = false;
+        let noise = if wants.quiet && !hums {
             Strength::Full
         } else {
             Strength::Limited(0.0)
