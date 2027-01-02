@@ -81,6 +81,7 @@ fn with_movie<T>(codec: Codec, sound: bool, then: impl FnOnce(Movie<'_>) -> T) -
                 .zip(&pictures)
                 .map(|(ms, coded)| Picture { ms, coded })
                 .collect(),
+            cut: (0, 0),
         },
         sound: sound.then(|| Sound {
             channels: 1,
@@ -204,4 +205,27 @@ fn a_movie_outside_the_limits_is_not_written() {
     }
     // AV1's pictures come in the order they are shown.
     refused(Codec::Av1, |m| m.video.pictures.swap(1, 2));
+}
+
+#[test]
+fn only_av1_has_something_cut_off_and_less_than_a_block() {
+    for codec in EVERY {
+        with_movie(codec, false, |mut movie| {
+            for cut in [(2, 0), (0, 14), (62, 14)] {
+                movie.video.cut = cut;
+                if codec == Codec::Av1 {
+                    let file = movie.write().unwrap();
+                    let same = Movie::read(&file, file.len()).unwrap() == movie;
+                    assert!(same, "{cut:?}");
+                    assert_eq!(movie.size(), Ok((128 - cut.0, 96 - cut.1)));
+                } else {
+                    assert_eq!(movie.write(), Err(Error::Foreign("cut")));
+                }
+            }
+            for cut in [(64, 0), (0, 16), (200, 0)] {
+                movie.video.cut = cut;
+                assert_eq!(movie.write(), Err(Error::Foreign("cut")));
+            }
+        });
+    }
 }

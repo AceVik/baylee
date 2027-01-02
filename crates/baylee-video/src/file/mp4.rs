@@ -331,7 +331,7 @@ fn movie_box(movie: &Movie<'_>, checked: &Checked, at: u32) -> Result<Vec<u8>, E
         skip: late,
         clock: CLOCK,
         length: movie.ms,
-        size: checked.size,
+        size: checked.coded,
         handler: *b"vide",
         table: Table {
             sizes: pictures.iter().map(|p| p.coded.len()).collect(),
@@ -343,7 +343,7 @@ fn movie_box(movie: &Movie<'_>, checked: &Checked, at: u32) -> Result<Vec<u8>, E
     };
     let mut out = Vec::new();
     let mut entry = Vec::new();
-    picture_entry(&mut entry, &movie.video.setup, checked.size)?;
+    picture_entry(&mut entry, &movie.video.setup, checked.coded)?;
     fill(&mut out, *b"moov", |out| {
         full(out, *b"mvhd", 0, |out| {
             words(out, &[0, 0, CLOCK, movie.ms, 0x1_0000, 0x0100_0000, 0, 0]);
@@ -585,7 +585,11 @@ pub(super) fn read(file: &[u8]) -> Result<Movie<'_>, Error> {
         }
     }
     Ok(Movie {
-        video: Video { setup, pictures },
+        video: Video {
+            setup,
+            pictures,
+            cut: (0, 0),
+        },
         sound,
         ms,
     })

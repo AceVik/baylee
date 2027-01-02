@@ -3,6 +3,7 @@
 //! | What | Where | Reads outside input |
 //! | --- | --- | --- |
 //! | The file: `WebM` with AV1 and Opus, or MP4 with H.265 or H.264 and AAC | [`file`] | yes, safe Rust only |
+//! | The pictures in memory, and the encoders | [`frame`], [`encode`] | no |
 //! | What an encoder puts out, and what of it goes into a file | [`stream`] | yes, safe Rust only |
 //!
 //! Nothing but pictures, sound and their times is written. A file that came
@@ -12,10 +13,13 @@
 #![deny(unsafe_code)]
 
 mod bits;
+pub mod encode;
 pub mod file;
+pub mod frame;
 pub mod stream;
 
 pub use file::{Movie, Sound, Video};
+pub use frame::{Planes, Size};
 pub use stream::{Codec, Setup};
 
 /// Why a file or an encoder's output is not used.

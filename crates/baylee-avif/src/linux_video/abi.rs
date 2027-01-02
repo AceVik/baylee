@@ -3,10 +3,10 @@
 //! library-owned objects is allocated by size, embedded or passed by value.
 #![allow(unsafe_code)]
 
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
-use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::OnceLock;
+
+use crate::linux_library::Library;
 
 pub(super) type Ptr = *mut c_void;
 
@@ -66,25 +66,22 @@ macro_rules! api {
         }
 
         impl Api {
-            fn symbols(handle: Ptr, major: u32) -> Option<Self> {
+            fn symbols(library: &Library) -> Option<Self> {
                 let api = Self {
                     $($name: {
-                        let name = concat!(stringify!($name), "\0");
-                        // SAFETY: handle is live and name is a static C string.
-                        let address = unsafe { libc::dlsym(handle, name.as_ptr().cast()) };
-                        if address.is_null() {
-                            return None;
-                        }
+                        let name = concat!(stringify!($name), "\0").as_bytes();
+                        let address = library.symbol(CStr::from_bytes_with_nul(name).ok()?)?;
                         // SAFETY: POSIX dlsym supports the function pointer
                         // cast. The table below lists the public C signatures
                         // for the selected SONAME. We call only the two stable
                         // version functions until BOTH ABI majors match.
-                        unsafe { std::mem::transmute::<Ptr, unsafe extern "C" fn($($arg),*) $(-> $out)?>(address) }
+                        unsafe { std::mem::transmute::<Ptr, unsafe extern "C" fn($($arg),*) $(-> $out)?>(address.as_ptr()) }
                     },)+
                 };
                 // SAFETY: both version functions take no arguments and
                 // return an unsigned version in all supported releases.
                 let (codec, util) = unsafe { ((api.avcodec_version)(), (api.avutil_version)()) };
+                let major = library.major();
                 (codec >> 16 == major && util >> 16 == major - 2).then_some(api)
             }
         }
@@ -116,71 +113,8 @@ api! {
     av_hwframe_transfer_data(Ptr, Ptr, c_int) -> c_int;
 }
 
-fn system_library(path: &Path) -> Option<CString> {
-    // Reject redirects into a writable tree, including writable parents.
-    let path = path.canonicalize().ok()?;
-    for ancestor in path.ancestors() {
-        let metadata = ancestor.metadata().ok()?;
-        if metadata.uid() != 0 || metadata.mode() & 0o022 != 0 {
-            return None;
-        }
-    }
-    CString::new(path.as_os_str().as_encoded_bytes()).ok()
-}
-
-impl Api {
-    fn load(path: &CStr, major: u32) -> Option<Self> {
-        if !(61..=63).contains(&major) {
-            return None;
-        }
-        // SAFETY: called only with verified, fixed, NUL-terminated system
-        // paths. No bare soname, current directory, URL or media-derived path.
-        let handle = unsafe { libc::dlopen(path.as_ptr(), libc::RTLD_LOCAL | libc::RTLD_NOW) };
-        if handle.is_null() {
-            return None;
-        }
-        let api = Self::symbols(handle, major);
-        if api.is_none() {
-            // SAFETY: exactly one open handle. No symbols escaped. On
-            // success the OnceLock retains symbols until process exit.
-            unsafe { libc::dlclose(handle) };
-        }
-        api
-    }
-}
-
 pub(super) fn system() -> Option<&'static Api> {
     static API: OnceLock<Option<Api>> = OnceLock::new();
-    API.get_or_init(|| {
-        if ["LD_LIBRARY_PATH", "LD_PRELOAD", "LIBVA_DRIVERS_PATH"]
-            .iter()
-            .any(|k| std::env::var_os(k).is_some_and(|s| !s.is_empty()))
-            || std::env::var_os("LIBVA_DRIVER_NAME").is_some_and(|name| {
-                name.as_encoded_bytes()
-                    .iter()
-                    .any(|b| !b.is_ascii_alphanumeric() && !matches!(b, b'_' | b'-'))
-            })
-        {
-            return None;
-        }
-        for major in [63, 62, 61] {
-            for directory in [
-                #[cfg(target_arch = "x86_64")]
-                "/usr/lib/x86_64-linux-gnu",
-                #[cfg(target_arch = "aarch64")]
-                "/usr/lib/aarch64-linux-gnu",
-                "/usr/lib64",
-                "/usr/lib",
-            ] {
-                let library = Path::new(directory).join(format!("libavcodec.so.{major}"));
-                if let Some(path) = system_library(&library)
-                    && let Some(api) = Api::load(&path, major)
-                {
-                    return Some(api);
-                }
-            }
-        }
-        None
-    })
-    .as_ref()
+    API.get_or_init(|| Api::symbols(&Library::avcodec(&[63, 62, 61])?))
+        .as_ref()
 }

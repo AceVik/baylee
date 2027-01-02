@@ -20,6 +20,8 @@ pub const MOST_SIDE: u32 = 3840;
 pub const MOST_SHORT_SIDE: u32 = 2160;
 /// The shortest side.
 pub const LEAST_SIDE: u32 = 32;
+/// The widest and highest block a chip fills up to.
+const BLOCK: (u32, u32) = (64, 16);
 /// Samples in a second of sound, and its clock.
 pub const RATE: u32 = 48_000;
 
@@ -41,6 +43,10 @@ pub struct Video<'a> {
     pub setup: Setup,
     /// In the order they are decoded.
     pub pictures: Vec<Picture<'a>>,
+    /// How many pixels at the right and at the bottom of each decoded picture
+    /// belong to none: some chips write AV1 only in whole blocks. Otherwise
+    /// the stream itself says where a picture ends, and both are 0.
+    pub cut: (u32, u32),
 }
 
 /// One coded picture.
@@ -66,7 +72,8 @@ pub struct Sound<'a> {
 
 /// What is known of a movie whose every part has been looked at.
 struct Checked {
-    size: (u32, u32),
+    /// As it is decoded, before anything is cut off.
+    coded: (u32, u32),
     /// For each picture, whether reading can start with it.
     keys: Vec<bool>,
 }
@@ -104,12 +111,21 @@ impl<'a> Movie<'a> {
         }
     }
 
-    /// The size of every picture.
+    /// The size of every picture as it is shown.
     ///
     /// # Errors
     /// The headers are damaged.
     pub fn size(&self) -> Result<(u32, u32), Error> {
-        Ok(self.video.setup.shape()?.size)
+        let (coded, cut) = (self.video.setup.shape()?.size, self.video.cut);
+        let blocks = matches!(self.video.setup, Setup::Av1(_));
+        if cut != (0, 0) && !(blocks && cut.0 < BLOCK.0 && cut.1 < BLOCK.1) {
+            return Err(Error::Foreign("cut"));
+        }
+        coded
+            .0
+            .checked_sub(cut.0)
+            .zip(coded.1.checked_sub(cut.1))
+            .ok_or(Error::Foreign("cut"))
     }
 
     fn check(&self) -> Result<Checked, Error> {
@@ -146,7 +162,10 @@ impl<'a> Movie<'a> {
         if let Some(sound) = &self.sound {
             sound.check(self)?;
         }
-        Ok(Checked { size, keys })
+        Ok(Checked {
+            coded: self.video.setup.shape()?.size,
+            keys,
+        })
     }
 }
 

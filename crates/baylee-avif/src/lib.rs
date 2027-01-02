@@ -55,6 +55,8 @@ mod dav1d;
 mod frame;
 mod hevc;
 #[cfg(target_os = "linux")]
+pub mod linux_library;
+#[cfg(target_os = "linux")]
 mod linux_video;
 #[cfg(not(target_arch = "wasm32"))]
 mod motion;

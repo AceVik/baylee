@@ -15,6 +15,9 @@ const DURATION: u32 = 0x4489;
 const TRACKS: u32 = 0x1654_AE6B;
 const ENTRY: u32 = 0xAE;
 const PRIVATE: u32 = 0x63A2;
+const PICTURE: u32 = 0xE0;
+const CUT_BOTTOM: u32 = 0x54AA;
+const CUT_RIGHT: u32 = 0x54DD;
 const CUES: u32 = 0x1C53_BB6B;
 const CLUSTER: u32 = 0x1F43_B675;
 const TIME: u32 = 0xE7;
@@ -88,7 +91,7 @@ fn tracks(
     out: &mut Vec<u8>,
     movie: &Movie<'_>,
     header: &[u8],
-    size: (u32, u32),
+    coded: (u32, u32),
 ) -> Result<(), Error> {
     let shape = movie.video.setup.shape()?;
     // The record of the AV1 file formats: its version, the profile with the
@@ -99,9 +102,16 @@ fn tracks(
     nest(out, TRACKS, |out| {
         nest(out, ENTRY, |out| {
             entry(out, VIDEO_TRACK, 1, b"V_AV1", &private);
-            nest(out, 0xE0, |out| {
-                number(out, 0xB0, size.0.into());
-                number(out, 0xBA, size.1.into());
+            nest(out, PICTURE, |out| {
+                number(out, 0xB0, coded.0.into());
+                number(out, 0xBA, coded.1.into());
+                let (right, bottom) = movie.video.cut;
+                if bottom != 0 {
+                    number(out, CUT_BOTTOM, bottom.into());
+                }
+                if right != 0 {
+                    number(out, CUT_RIGHT, right.into());
+                }
                 nest(out, 0x55B0, |out| {
                     // BT.709 in the limited range.
                     for name in [0x55B1, 0x55B9, 0x55BA, 0x55BB] {
@@ -190,7 +200,7 @@ pub(super) fn write(movie: &Movie<'_>, header: &[u8], checked: &Checked) -> Resu
     }
     let mut front = Vec::new();
     info(&mut front, movie.ms);
-    tracks(&mut front, movie, header, checked.size)?;
+    tracks(&mut front, movie, header, checked.coded)?;
     let cued = clusters.iter().filter(|c| c.1).count();
     let mut mark = Vec::new();
     id(&mut mark, CUES);
@@ -246,6 +256,12 @@ fn next<'a>(cursor: &mut Cursor<'a>) -> Result<Option<(u32, &'a [u8])>, Error> {
     Ok(Some((name, cursor.take(len)?)))
 }
 
+/// A number. What does not fit comes out as another, and the file is not ours.
+fn whole(body: &[u8]) -> u32 {
+    body.iter()
+        .fold(0, |number, &byte| number << 8 | u32::from(byte))
+}
+
 fn find(body: &[u8], name: u32) -> Result<&[u8], Error> {
     let mut cursor = Cursor { rest: body };
     while let Some((found, body)) = next(&mut cursor)? {
@@ -268,6 +284,9 @@ pub(super) fn read(file: &[u8]) -> Result<Movie<'_>, Error> {
     };
     let (_, video) = next(&mut entries)?.ok_or(Error::Short)?;
     let header = find(video, PRIVATE)?.get(4..).ok_or(Error::Short)?;
+    let picture = find(video, PICTURE)?;
+    // None is none cut off; what is too large for the field is no cut of ours.
+    let cut = |name| find(picture, name).map_or(0, whole);
     let mut sound = match next(&mut entries)? {
         None => None,
         Some((_, entry)) => {
@@ -288,9 +307,7 @@ pub(super) fn read(file: &[u8]) -> Result<Movie<'_>, Error> {
         if name != CLUSTER {
             continue;
         }
-        let from = find(cluster, TIME)?
-            .iter()
-            .fold(0u32, |time, &byte| time << 8 | u32::from(byte));
+        let from = whole(find(cluster, TIME)?);
         let mut blocks = Cursor { rest: cluster };
         while let Some((name, block)) = next(&mut blocks)? {
             if name != BLOCK {
@@ -312,6 +329,7 @@ pub(super) fn read(file: &[u8]) -> Result<Movie<'_>, Error> {
         video: Video {
             setup: Setup::Av1(header.to_vec()),
             pictures,
+            cut: (cut(CUT_RIGHT), cut(CUT_BOTTOM)),
         },
         sound,
         ms,
