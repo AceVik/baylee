@@ -386,7 +386,7 @@ fn wave29c_dig_remember_changed_sac_and_mill() {
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
     );
     assert!(
-        mindseeker.abilities[0].contains("PlaySource::Subject(TargetSpec::EventObject)"),
+        mindseeker.abilities[0].contains("PlaySource::Remembered"),
         "{}",
         mindseeker.abilities[0]
     );

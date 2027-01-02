@@ -3370,7 +3370,7 @@ fn wave10c_spellcast_hand_atoms_svar_conditions_and_divide() {
     assert!(
         paradox
             .statics
-            .contains("Filter::Not(&Filter::CastFromHand)")
+            .contains("Filter::Not(&Filter::And(&[Filter::CastFromHand, Filter::OwnedByYou]))")
     );
     assert!(paradox.statics.contains("Filter::CastFromHand"));
     let origin_discount = read(

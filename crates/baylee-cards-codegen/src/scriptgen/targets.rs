@@ -1215,12 +1215,14 @@ impl Tx<'_> {
             "wasCastFromYourHand"
                 if self.on_a_spell || self.trigger_mode.as_deref() == Some("SpellCast") =>
             {
-                "Filter::CastFromHand".to_string()
+                // A card in your hand is yours; out of another player's hand
+                // it is theirs.
+                "Filter::And(&[Filter::CastFromHand, Filter::OwnedByYou])".to_string()
             }
             "!wasCastFromYourHand"
                 if self.on_a_spell || self.trigger_mode.as_deref() == Some("SpellCast") =>
             {
-                "Filter::Not(&Filter::CastFromHand)".to_string()
+                "Filter::Not(&Filter::And(&[Filter::CastFromHand, Filter::OwnedByYou]))".to_string()
             }
             "wasCastFromTheirHand" if self.trigger_mode.as_deref() == Some("SpellCast") => {
                 "Filter::CastFromHand".to_string()

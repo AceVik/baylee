@@ -1710,6 +1710,7 @@ impl Tx<'_> {
         if sa_owner.is_some() {
             return None;
         }
+        let asks_the_spell = sa_filter.is_some();
         let mut clauses: Vec<String> = Vec::new();
         if zone_raw == "Graveyard" {
             clauses.push("Filter::InZone(ZoneRef::Graveyard)".to_string());
@@ -1762,6 +1763,17 @@ impl Tx<'_> {
         };
         let filter_name = self.body.filter_static("PLAY_REM", &filter_expr);
         *p = probe;
+        // "An instant or sorcery spell from among them" is asked of each
+        // spell a card could be cast as (CR 601.3e), which only the offer of
+        // the cast itself can do.
+        if asks_the_spell && !copy {
+            return Some(vec![format!(
+                "Effect::Play {{ source: PlaySource::Remembered, filter: &{filter_name}, \
+                 controller: PlayerRel::You, count: PlayCount::One, cost: {cost}, \
+                 cast_only: true, copy: false, \
+                 exile_instead_of_graveyard: {exile_instead_of_graveyard}, optional: true }}"
+            )]);
+        }
         Some(vec![format!(
             "Effect::ChooseCardEx {{ chooser: PlayerRel::You, zone: ChooseZone::Remembered, \
              filter: &{filter_name}, min: 0, max: Amount::Fixed(1), reveal_chosen: false, \

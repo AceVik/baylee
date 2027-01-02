@@ -26,7 +26,7 @@ fn stands_alone(words: &str, name: &str) -> bool {
     let noun = name.to_lowercase();
     // A type can occur in two clauses, one of them with the noun. Do
     // not widen both when the wording can refer to different sets.
-    if printed_with_the_noun(words, &noun) != 0 {
+    if printed_with_the_noun(words, &noun) != 0 || is_a_kind_of_creature(words, &noun) {
         return false;
     }
     let many = plural(&noun);
@@ -55,6 +55,41 @@ fn stands_alone(words: &str, name: &str) -> bool {
                 .iter()
                 .any(|s| before.ends_with(s))
         })
+}
+
+/// "Each creature you control that's a Food or a Golem": the types are said
+/// of a creature, however far they stand from the noun.
+fn is_a_kind_of_creature(words: &str, noun: &str) -> bool {
+    words.match_indices("creature").any(|(at, _)| {
+        let sentence = words[at..].split('.').next().unwrap_or_default();
+        let Some((between, kinds)) = ["that's ", "that are ", "that is "]
+            .iter()
+            .filter_map(|said| sentence.split_once(said))
+            .min_by_key(|(between, _)| between.len())
+        else {
+            return false;
+        };
+        // Another clause starts a selection of its own.
+        if between.contains([',', ';', ':']) {
+            return false;
+        }
+        let mut listed = true;
+        for word in kinds.split_whitespace() {
+            let name = word.trim_end_matches(',');
+            if matches!(name, "a" | "an" | "or" | "and" | "and/or") {
+                listed = true;
+                continue;
+            }
+            if !listed {
+                break;
+            }
+            if name == noun || name == plural(noun) {
+                return true;
+            }
+            listed = word.ends_with(',');
+        }
+        false
+    })
 }
 
 /// A selection or the same selection in a count. Keep the other atoms,
@@ -292,6 +327,39 @@ mod tests {
         assert_eq!(
             corrected(dig, "put all cards of the chosen type into your hand").as_deref(),
             Some("DB$ Dig | DigNum$ 3 | ChangeValid$ Card.ChosenType")
+        );
+    }
+
+    /// "Each creature you control that's a Food or a Golem" and "a creature
+    /// that's a Goblin" select creatures; "Goblins you control" does not.
+    #[test]
+    fn a_creature_that_is_a_golem_is_a_creature() {
+        let filter = "Creature.Food+YouCtrl,Creature.Golem+YouCtrl";
+        assert_eq!(
+            selector(
+                filter,
+                "each creature you control that's a food or a golem gets +2/+2 and has trample.",
+                false
+            ),
+            None
+        );
+        assert_eq!(
+            selector(
+                "Creature.Goblin+YouCtrl",
+                "creatures you control that are goblins, elves, or dwarves have haste.",
+                false
+            ),
+            None
+        );
+        // Another sentence of the card has a noun of its own.
+        assert_eq!(
+            selector(
+                "Creature.Goblin+YouCtrl",
+                "goblins you control have haste. target creature that's a dwarf gets +1/+0.",
+                false
+            )
+            .as_deref(),
+            Some("Card.Goblin+YouCtrl")
         );
     }
 }

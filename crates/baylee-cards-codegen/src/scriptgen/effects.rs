@@ -5350,6 +5350,11 @@ impl Tx<'_> {
         if let Some(cname) = next_sub {
             self.consume_optional_remember_cleanup(cname, sub)?;
         }
+        // `ExileTopToPlay` is yours alone; the loop over what was exiled
+        // gives each card to its owner.
+        if spec.caster.is_some() {
+            return None;
+        }
         let cond_filter = match cond_present.as_deref() {
             Some(raw) => {
                 if fixed_count != Some(1) {
@@ -6560,6 +6565,11 @@ impl Tx<'_> {
         }
         if let Some(key) = sp.first_key() {
             return self.deny(format!("unclaimed parameter `StaticAbility.{key}`"));
+        }
+        // The window follows the turns of the player who may play the card,
+        // and "your next turn" is not that player's.
+        if caster.is_some() && window.contains("Your") {
+            return self.deny("another player's exile play until a turn of yours".into());
         }
         Some(ExilePermissionSpec {
             window,
