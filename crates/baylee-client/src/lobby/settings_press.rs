@@ -375,10 +375,9 @@ impl SettingsPress {
                 state.settings_view.jump = Some(row);
             }
             SettingsPress::ResetSection(section) => {
-                let signed_in = state.lobby.token().is_some();
                 if crate::settingsui::section_has_editable_rows(
                     section,
-                    signed_in,
+                    state.signed_in(),
                     crate::settingsui::builds(),
                 ) {
                     state.confirmation =

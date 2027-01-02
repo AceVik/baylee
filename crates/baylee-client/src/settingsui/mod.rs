@@ -102,7 +102,7 @@ const fn sidebar(frame: Frame) -> bool {
 pub(crate) fn screen(commands: &mut Commands, root: Entity, view: &View, kit: Kit) {
     let state = view.state;
     let lang = state.lobby.lang();
-    let signed_in = state.lobby.token().is_some();
+    let signed_in = state.signed_in();
     let side = sidebar(kit.m.frame);
     let body = commands
         .spawn((
@@ -679,8 +679,7 @@ fn panel_head(commands: &mut Commands, view: &View, kit: Kit, lang: Lang) -> Ent
         // them back unseen.
         let keys_unseen = section == Section::Controls && kit.m.touch();
         if resettable(section) && !keys_unseen {
-            let signed_in = view.state.lobby.token().is_some();
-            let editable = section_has_editable_rows(section, signed_in, view.builds);
+            let editable = section_has_editable_rows(section, view.state.signed_in(), view.builds);
             let live = if editable {
                 controls::Live::Yes
             } else {

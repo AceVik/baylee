@@ -975,6 +975,13 @@ impl LobbyState {
         false
     }
 
+    /// Whether the account's own settings can be changed. They are kept with
+    /// it at Central, so no gateway has to be connected; one without Central
+    /// keeps them for the accounts that sign in there.
+    pub(crate) fn signed_in(&self) -> bool {
+        self.central_ready() || self.lobby.token().is_some()
+    }
+
     pub(crate) fn central_ready(&self) -> bool {
         self.central
             .as_ref()

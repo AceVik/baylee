@@ -29,9 +29,6 @@ const fn act(press: AccountPress) -> Press {
 /// Draws the section.
 pub(super) fn account(out: &mut Out, view: &View) {
     let state = view.state;
-    // The account's rows answer wherever it is signed in: at the gateway or
-    // at Central.
-    out.signed_in |= state.central_ready();
     identity(out, view);
     if state.central_ready() {
         central::rows(out, view);
