@@ -5,9 +5,9 @@ use super::{
     *,
 };
 use crate::{
-    Movie, Setup, Video,
+    Movie, Planes, Setup, Video,
     decode::{Maker, Reader, tests::apart},
-    encode::tests::picture,
+    encode::{self, tests::picture},
     file::Picture,
 };
 
@@ -173,5 +173,60 @@ fn seen(codec: Codec, size: Size, shown: &[Sample], mended: bool) {
             assert!(off < 1.3, "{name}: {off}");
         }
         assert_eq!(reader.next(to, &mut out), Ok(None));
+    }
+}
+
+/// A message that is done does not take a call with it, and the other way
+/// round: NVIDIA's driver would.
+#[test]
+fn whoever_came_first_may_leave_first() {
+    if crate::alone("live::tests::whoever_came_first_may_leave_first") {
+        return;
+    }
+    let size = Size::new(640, 384).unwrap();
+    let (rate, bits) = (30, 900_000);
+    let config = encode::Config {
+        size,
+        rate,
+        aim: encode::Aim::Bits(bits),
+    };
+    let planes = Planes::new(size);
+    let message = |encoder: &mut dyn encode::Encoder, at: u32| {
+        encoder
+            .push(&planes, at * 33, at == 0, &mut Vec::new())
+            .unwrap();
+    };
+    let call = |coder: &mut dyn Coder, at: u32| {
+        let from = if at == 0 { From::Nothing } else { From::Last };
+        let how = How {
+            from,
+            ..How::default()
+        };
+        coder.code(&nv12(size, at), how, &mut Vec::new()).unwrap();
+    };
+    // At a camera's pace: the driver's thread looks around now and then.
+    let wait = || std::thread::sleep(std::time::Duration::from_millis(33));
+
+    let aim = Aim { size, rate, bits };
+    let (Ok(mut file), Ok(mut coder)) = (encode::open(Codec::H265, config), open(Codec::H265, aim))
+    else {
+        return;
+    };
+    for at in 0..10 {
+        message(&mut *file, at);
+        call(&mut *coder, at);
+    }
+    drop(file);
+    for at in 10..40 {
+        call(&mut *coder, at);
+        wait();
+    }
+    // Now the call is the older one.
+    let mut file = encode::open(Codec::H265, config).unwrap();
+    message(&mut *file, 0);
+    drop(coder);
+    for at in 1..30 {
+        message(&mut *file, at);
+        wait();
     }
 }

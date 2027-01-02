@@ -77,6 +77,10 @@ impl Mark {
     }
 }
 
+/// So many pictures lie between two that stand for themselves, unless the
+/// encoder begins anew: each of them weighs several others.
+const APART: u32 = 8;
+
 /// One that the encoder keeps.
 #[derive(Clone, Copy)]
 struct Kept {
@@ -95,6 +99,8 @@ pub struct Sent {
     kept: Vec<Option<Kept>>,
     /// The next one is for somebody who lost something.
     mend: bool,
+    /// The last one that stood for itself.
+    whole: u32,
     /// Every second one is loose.
     loose: bool,
 }
@@ -109,6 +115,7 @@ impl Sent {
             from: [None; TOLD as usize],
             kept: vec![None; keeps.into()],
             mend: false,
+            whole: 0,
             loose: false,
         }
     }
@@ -118,10 +125,11 @@ impl Sent {
         self.loose = loose;
     }
 
-    /// The encoder starts over, for instance with another size.
-    pub fn anew(&mut self) {
+    /// Another encoder goes on, for instance with another size. It has none
+    /// of the pictures, and can keep so many.
+    pub fn anew(&mut self, keeps: u8) {
         self.last = None;
-        self.kept.fill(None);
+        self.kept = vec![None; keeps.into()];
     }
 
     /// The other side needs one that it can begin with.
@@ -172,6 +180,8 @@ impl Sent {
         let from = match (self.last, known) {
             (Some(_), _) if !self.mend => From::Last,
             (Some(_), Some(place)) => From::Kept(place),
+            // Whoever asks all the time would fill the line with them.
+            (Some(_), None) if number - self.whole < APART => From::Last,
             _ => From::Nothing,
         };
         let loose = self.loose && from == From::Last && number % 2 == 1;
@@ -189,7 +199,6 @@ impl Sent {
     pub fn made(&mut self, how: How, made: Made) -> Mark {
         let number = self.next;
         self.next += 1;
-        self.mend = false;
         let needs = match how.from {
             _ if made.key => None,
             From::Nothing => None,
@@ -198,7 +207,9 @@ impl Sent {
         };
         if needs.is_none() {
             self.kept.fill(None);
+            self.whole = number;
         }
+        self.mend &= how.from == From::Last && needs.is_some();
         let place = made
             .kept
             .and_then(|place| self.kept.get_mut(usize::from(place)));
@@ -511,6 +522,24 @@ mod tests {
     }
 
     #[test]
+    fn nobody_gets_one_whole_picture_after_another() {
+        let mut sent = Sent::new(0);
+        let whole: Vec<u32> = (0..40)
+            .filter(|_| {
+                sent.mend();
+                make(&mut sent).back == 0
+            })
+            .collect();
+        assert_eq!(whole, [0, 8, 16, 24, 32]);
+        // What was asked for too soon is not forgotten.
+        let mut sent = Sent::new(0);
+        make(&mut sent);
+        sent.mend();
+        let whole = (1..20).filter(|_| make(&mut sent).back == 0);
+        assert_eq!(whole.collect::<Vec<u32>>(), [8]);
+    }
+
+    #[test]
     fn a_decoder_that_cannot_go_back_begins_anew() {
         let (mut sent, mut had) = (Sent::new(2), Had::new(false));
         sent.loose(true);
@@ -579,7 +608,7 @@ mod tests {
         assert_eq!(had.judge(mark).0, Verdict::Good);
         // And another encoder begins with one as well.
         assert_eq!(sent.next().from, From::Last);
-        sent.anew();
+        sent.anew(2);
         assert_eq!(sent.next().from, From::Nothing);
     }
 

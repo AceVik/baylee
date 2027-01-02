@@ -10,7 +10,7 @@ mod layout;
 use std::{
     ffi::{CStr, c_int, c_void},
     ptr::null_mut,
-    sync::OnceLock,
+    sync::{Arc, Mutex, OnceLock, PoisonError, Weak},
 };
 
 use super::{
@@ -185,9 +185,52 @@ fn find() -> Option<Driver> {
     }
 }
 
+/// The card's context. All sessions use the same one, since each takes time
+/// and memory.
+struct Card(Ptr);
+
+// SAFETY: a context may be named and destroyed from any thread. Nothing else
+// is done with it here.
+unsafe impl Send for Card {}
+// SAFETY: the same, and nothing changes it.
+unsafe impl Sync for Card {}
+
+impl Card {
+    /// The one in use, or a new one.
+    fn get(driver: &'static Driver) -> Result<Arc<Self>, Refused> {
+        static CARD: Mutex<Weak<Card>> = Mutex::new(Weak::new());
+        let mut last = CARD.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(card) = last.upgrade() {
+            return Ok(card);
+        }
+        let (mut device, mut card, mut popped) = (0, Self(null_mut()), null_mut());
+        // SAFETY: places of ours for each answer. The new context is taken off
+        // this thread again: the encoder puts it there itself when it needs it.
+        unsafe {
+            check("the card", (driver.init)(0))?;
+            check("the card", (driver.device)(&raw mut device, 0))?;
+            check("the card", (driver.context)(&raw mut card.0, SLEEP, device))?;
+            check("the card", (driver.pop)(&raw mut popped))?;
+        }
+        let card = Arc::new(card);
+        *last = Arc::downgrade(&card);
+        Ok(card)
+    }
+}
+
+impl Drop for Card {
+    fn drop(&mut self) {
+        if let Some(driver) = driver().filter(|_| !self.0.is_null()) {
+            // SAFETY: the last session that used it is closed.
+            unsafe { (driver.drop)(self.0) };
+        }
+    }
+}
+
 pub(super) struct Session {
     driver: &'static Driver,
-    card: Ptr,
+    /// Goes after everything that lies on it.
+    card: Arc<Card>,
     encoder: Ptr,
     /// The places of a picture and of what comes out.
     input: Ptr,
@@ -214,8 +257,16 @@ unsafe impl Send for Session {}
 impl Drop for Session {
     fn drop(&mut self) {
         let calls = &self.driver.calls;
+        let mut end = picture::Picture::new(picture::VERSION);
+        end.put(picture::FLAGS, picture::END);
+        if self.number > 0 {
+            // The library wants to hear of the end before its places go.
+            // SAFETY: a running encoder, and a structure of this version that
+            // names no places.
+            unsafe { (calls.encode)(self.encoder, (&raw mut end).cast()) };
+        }
         // SAFETY: each place holds an object that is given back once, or null
-        // and then nothing is called. The card's context goes last.
+        // and then nothing is called. The card's context is still there.
         unsafe {
             if !self.input.is_null() {
                 (calls.drop_input)(self.encoder, self.input);
@@ -226,9 +277,6 @@ impl Drop for Session {
             if !self.encoder.is_null() {
                 (calls.close)(self.encoder);
             }
-            if !self.card.is_null() {
-                (self.driver.drop)(self.card);
-            }
         }
     }
 }
@@ -238,7 +286,7 @@ impl Session {
         let driver = driver().ok_or(missing("a driver of NVIDIA's"))?;
         let mut session = Self {
             driver,
-            card: null_mut(),
+            card: Card::get(driver)?,
             encoder: null_mut(),
             input: null_mut(),
             output: null_mut(),
@@ -252,22 +300,9 @@ impl Session {
             kept: [None; KEPT as usize],
             anew: false,
         };
-        let mut device = 0;
-        let mut popped = null_mut();
-        // SAFETY: places of ours for each answer. The new context is taken off
-        // this thread again: the encoder puts it there itself when it needs it.
-        unsafe {
-            check("the card", (driver.init)(0))?;
-            check("the card", (driver.device)(&raw mut device, 0))?;
-            check(
-                "the card",
-                (driver.context)(&raw mut session.card, SLEEP, device),
-            )?;
-            check("the card", (driver.pop)(&raw mut popped))?;
-        }
         let mut opening = opening::Opening::new(opening::VERSION);
         opening.put(opening::KIND, opening::CUDA);
-        opening.put_long(opening::DEVICE, session.card.expose_provenance() as u64);
+        opening.put_long(opening::DEVICE, session.card.0.expose_provenance() as u64);
         opening.put(opening::API, layout::API);
         // SAFETY: a structure of this version, and a place for the encoder.
         // What is put there has to be closed even if the call fails.
@@ -632,5 +667,9 @@ impl Coder for Session {
 
     fn keeps(&self) -> u8 {
         KEPT as u8
+    }
+
+    fn swift(&self, size: Size) -> bool {
+        size.wide <= self.most.wide && size.high <= self.most.high
     }
 }

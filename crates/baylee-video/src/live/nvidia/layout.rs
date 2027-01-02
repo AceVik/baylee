@@ -294,6 +294,7 @@ pub mod picture {
     pub const FLAGS: usize = 16;
     pub const KEY: u32 = 2;
     pub const HEADERS: u32 = 4;
+    pub const END: u32 = 8;
     pub const NUMBER: usize = 20;
     pub const TIME: usize = 24;
     pub const FROM: usize = 40;

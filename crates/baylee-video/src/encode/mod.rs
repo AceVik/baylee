@@ -5,6 +5,8 @@ pub(crate) mod apple;
 #[cfg(target_os = "linux")]
 mod linux;
 
+#[cfg(target_os = "linux")]
+use crate::turn::{NVIDIA, Turn};
 use crate::{Codec, Size, frame::Planes};
 
 /// What an encoder is asked for.
@@ -74,6 +76,23 @@ pub trait Encoder {
     fn finish(&mut self, out: &mut Vec<Packet>) -> Result<(), Refused>;
 }
 
+#[cfg(target_os = "linux")]
+impl<T: Encoder + Send + 'static> Encoder for Turn<T> {
+    fn push(
+        &mut self,
+        planes: &Planes,
+        ms: u32,
+        key: bool,
+        out: &mut Vec<Packet>,
+    ) -> Result<(), Refused> {
+        (**self).push(planes, ms, key, out)
+    }
+
+    fn finish(&mut self, out: &mut Vec<Packet>) -> Result<(), Refused> {
+        (**self).finish(out)
+    }
+}
+
 /// Opens the hardware's encoder for a kind of stream.
 ///
 /// # Errors
@@ -83,10 +102,14 @@ pub fn open(codec: Codec, config: Config) -> Result<Box<dyn Encoder>, Refused> {
     #[cfg(target_vendor = "apple")]
     return Ok(Box::new(apple::Session::open(codec, config)?));
     #[cfg(target_os = "linux")]
-    return Ok(Box::new(
-        linux::Session::open(linux::Maker::Nvidia, codec, config)
-            .or_else(|_| linux::Session::open(linux::Maker::Vaapi, codec, config))?,
-    ));
+    return match NVIDIA.open(|| linux::Session::open(linux::Maker::Nvidia, codec, config)) {
+        Ok(session) => Ok(Box::new(session)),
+        Err(_) => Ok(Box::new(linux::Session::open(
+            linux::Maker::Vaapi,
+            codec,
+            config,
+        )?)),
+    };
     #[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
     {
         let _ = (codec, config);

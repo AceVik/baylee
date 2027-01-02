@@ -43,6 +43,9 @@ pub mod stream;
 // Numbers of a picture, far below where a number of this kind rounds.
 #[allow(clippy::cast_precision_loss)]
 mod tone;
+// PLATFORM(mobile): no NVIDIA card there.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod turn;
 // The same. And what is made twice, once for wider registers, has those only
 // where it is inlined.
 #[allow(clippy::cast_precision_loss, clippy::inline_always)]

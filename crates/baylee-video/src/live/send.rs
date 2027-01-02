@@ -12,7 +12,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{Aim, Coder, How, mark::Sent, open};
+use super::{
+    Aim, Coder,
+    colours::{Colours, settle},
+    mark::Sent,
+    open,
+};
 use crate::{
     Codec, Size,
     encode::Refused,
@@ -30,6 +35,44 @@ pub struct Wish {
     pub bits: u32,
 }
 
+/// What a camera saw: its light, and its colours in pairs of blue and red
+/// difference, half as wide and half as high.
+#[derive(Clone, Copy, Debug)]
+pub struct Seen<'a> {
+    /// Pixels in a line and lines, both even.
+    pub size: (u32, u32),
+    /// The light, `size.0` bytes in each line.
+    pub bright: Lines<'a>,
+    /// The colours, as many bytes in each of half as many lines.
+    pub colour: Lines<'a>,
+    /// What the numbers stand for.
+    pub colours: Colours,
+    /// When it was taken, in microseconds of any clock.
+    pub at: u64,
+}
+
+/// Lines of bytes, each `stride` after the one before. Behind the last one
+/// nothing needs to follow.
+#[derive(Clone, Copy, Debug)]
+pub struct Lines<'a> {
+    /// All of them.
+    pub bytes: &'a [u8],
+    /// Bytes from one line to the next.
+    pub stride: usize,
+}
+
+impl Lines<'_> {
+    /// Whether there are so many of this length.
+    fn hold(self, wide: u32, high: u32) -> bool {
+        let (wide, high) = (wide as usize, high as usize);
+        let before = high
+            .checked_sub(1)
+            .and_then(|high| high.checked_mul(self.stride));
+        let needed = before.and_then(|before| before.checked_add(wide));
+        wide <= self.stride && needed.is_some_and(|needed| needed <= self.bytes.len())
+    }
+}
+
 /// A picture on its way to the other side.
 #[derive(Debug)]
 pub struct Packet {
@@ -37,6 +80,7 @@ pub struct Packet {
     pub coded: Vec<u8>,
     /// When it was taken, as [`Sender::push`] was told.
     pub at: u64,
+    /// What it is coded in.
     pub size: Size,
     /// It stands for itself.
     pub key: bool,
@@ -97,7 +141,6 @@ type Open = dyn Fn(Codec, Aim) -> Result<Box<dyn Coder>, Refused> + Send + Sync;
 pub struct Sender {
     shared: Arc<Shared>,
     codec: Codec,
-    thread: Option<JoinHandle<()>>,
 }
 
 impl Sender {
@@ -116,7 +159,9 @@ impl Sender {
             sent: Sent::new(0),
             now: None,
             next: None,
+            size: None,
             refused: None,
+            missed: 0,
             purse: Purse::default(),
             out,
         };
@@ -126,17 +171,12 @@ impl Sender {
             (state.broken, state.end) = (broken, true);
         };
         let thread = std::thread::Builder::new().name("call-pictures".into());
-        let thread = thread.spawn(run).ok();
-        if thread.is_none() {
+        if thread.spawn(run).is_err() {
             let (what, code) = ("a thread", 0);
             let mut state = shared.state();
             (state.broken, state.end) = (Some(Refused { what, code }), true);
         }
-        Self {
-            shared,
-            codec,
-            thread,
-        }
+        Self { shared, codec }
     }
 
     /// From the next picture on; none at all with `None`.
@@ -144,11 +184,10 @@ impl Sender {
         self.shared.state().wish = wish.filter(|wish| wish.rate > 0 && wish.bits > 0);
     }
 
-    /// Takes a camera's picture of `size`, which is even: its light and then
-    /// its colours in pairs, line after line without a gap. It was taken `at`
-    /// so many microseconds of any clock. Says whether it is coded, unless a
-    /// newer one comes first.
-    pub fn push(&self, nv12: &[u8], size: (u32, u32), at: u64) -> bool {
+    /// Takes a camera's picture and is done with it when this returns. Says
+    /// whether it is coded, unless a newer one comes first.
+    pub fn push(&self, seen: &Seen<'_>) -> bool {
+        let (size, at) = (seen.size, seen.at);
         let came = Instant::now();
         let (to, goal, wish, mut room) = {
             let mut state = self.shared.state();
@@ -158,7 +197,8 @@ impl Sender {
             let Some(goal) = fits(size, wish.side, self.codec) else {
                 return false;
             };
-            if nv12.len() != bytes(size) || !state.turn(at, wish.rate) {
+            let whole = seen.bright.hold(size.0, size.1) && seen.colour.hold(size.0, size.1 / 2);
+            if !whole || !state.turn(at, wish.rate) {
                 return false;
             }
             let now = state.now.filter(|now| part(size, *now).is_some());
@@ -174,7 +214,8 @@ impl Sender {
         };
         let to_ = (to.wide, to.high);
         room.resize(bytes(to_), 0);
-        show(&part.of(nv12, size), to_, &mut room);
+        show(&part.of(seen), to_, &mut room);
+        settle(&mut room, to_, seen.colours);
         let picture = Picture {
             nv12: room,
             size: to,
@@ -216,12 +257,11 @@ impl Sender {
 }
 
 impl Drop for Sender {
+    /// The encoder closes by itself, which may take a while. The packet of a
+    /// picture that it is at still comes.
     fn drop(&mut self) {
         self.shared.state().end = true;
         self.shared.wake.notify_one();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
     }
 }
 
@@ -230,8 +270,9 @@ impl State {
     fn turn(&mut self, at: u64, rate: u32) -> bool {
         let every = 1_000_000 / u64::from(rate);
         // A camera is not exactly on time, and a clock may be set anew.
+        let early = (every / 4).min(10_000);
         let due = self.due.filter(|due| at.abs_diff(*due) <= 2 * every);
-        if due.is_some_and(|due| at + every / 4 < due) {
+        if due.is_some_and(|due| at + early < due) {
             return false;
         }
         self.due = Some(due.unwrap_or(at) + every);
@@ -288,19 +329,17 @@ fn part(size: (u32, u32), to: Size) -> Option<Part> {
 }
 
 impl Part {
-    /// Itself, in a picture of this size.
-    fn of(self, nv12: &[u8], size: (u32, u32)) -> Surface<'_> {
-        let (wide, high) = (size.0 as usize, size.1 as usize);
-        let (bright, colour) = nv12.split_at(wide * high);
+    /// Itself, in what a camera saw.
+    fn of<'a>(self, seen: &Seen<'a>) -> Surface<'a> {
         let (x, y) = self.from;
-        let plane = |samples| Plane {
-            samples: Samples::Eight(samples),
-            pitch: wide,
+        let plane = |lines: Lines<'a>, y: usize| Plane {
+            samples: Samples::Eight(&lines.bytes[y * lines.stride + x..]),
+            pitch: lines.stride,
         };
         Surface {
             size: self.size,
-            bright: plane(&bright[y * wide + x..]),
-            colour: Colour::Pairs(plane(&colour[y / 2 * wide + x..])),
+            bright: plane(seen.bright, y),
+            colour: Colour::Pairs(plane(seen.colour, y / 2)),
         }
     }
 }
@@ -347,6 +386,9 @@ impl Purse {
     }
 }
 
+/// After so many pictures that no encoder takes there is no hope.
+const MISSED: u32 = 30;
+
 /// An open encoder and what it was told.
 type Coding = (Box<dyn Coder>, Aim);
 
@@ -359,8 +401,12 @@ struct Work<F> {
     now: Option<Coding>,
     /// The one for another size.
     next: Option<Next>,
+    /// The size that pictures should come in from now on.
+    size: Option<Size>,
     /// This size is not to be had.
     refused: Option<Size>,
+    /// So many pictures in a row were of such a size.
+    missed: u32,
     purse: Purse,
     out: F,
 }
@@ -375,7 +421,6 @@ impl<F: FnMut(Packet)> Work<F> {
         while let Some(picture) = self.wait() {
             let free = self.code(picture)?;
             let mut state = self.shared.state();
-            state.now = self.takes();
             // One that waits, one that is made and one that comes.
             if state.free.len() < 3 {
                 state.free.push(free);
@@ -410,63 +455,77 @@ impl<F: FnMut(Packet)> Work<F> {
         Some(picture)
     }
 
-    /// The size that the next pictures should come in.
-    fn takes(&mut self) -> Option<Size> {
+    /// Sees to it that the encoder takes this picture, and that another one
+    /// is there for the next ones if they should be of another size. False if
+    /// this one has a size that is not to be had.
+    fn turn(&mut self, picture: &Picture) -> Result<bool, Refused> {
+        let Wish { rate, .. } = picture.wish;
+        let bits = self.purse.bits(picture.wish);
+        let to = |size| Aim { size, rate, bits };
+        let (size, aim) = (picture.size, to(picture.size));
+        if let Some(Next::Open(coding)) = self.next.take_if(|next| next.takes(size)) {
+            self.begin(coding);
+        }
+        let before = self.now.as_ref().map(|(_, aim)| aim.size);
+        let follows = |(coder, now): &mut Coding| {
+            let able = now.size == size || coder.swift(size);
+            let fine = *now == aim || able && coder.aim(aim).is_ok();
+            *now = aim;
+            fine
+        };
+        match self.now.take().map(|mut now| (follows(&mut now), now)) {
+            Some((true, now)) if before == Some(size) => self.now = Some(now),
+            Some((true, now)) => self.begin(now),
+            last => match (self.open)(self.codec, aim) {
+                // Nothing else could be done meanwhile.
+                Ok(coder) => self.begin((coder, aim)),
+                Err(refused) => {
+                    // What ran until now still does, for the sizes it takes.
+                    let (_, (coder, _)) = last.ok_or(refused)?;
+                    let size = before.ok_or(refused)?;
+                    self.now = Some((coder, to(size)));
+                    self.refused = Some(picture.size);
+                    self.missed += 1;
+                    self.shared.state().now = Some(size);
+                    return if self.missed < MISSED {
+                        Ok(false)
+                    } else {
+                        Err(refused)
+                    };
+                }
+            },
+        }
+        self.missed = 0;
+        self.prepare(size, to(picture.goal));
+        // Before the packet is out, since whoever gets it may ask for more.
+        self.shared.state().now = self.size;
+        Ok(true)
+    }
+
+    /// Gets ready for pictures of another size than this one.
+    fn prepare(&mut self, size: Size, aim: Aim) {
+        let goal = aim.size;
         if let Some(Next::Opening(size, opening)) = self.next.take_if(|next| next.done()) {
             match opening.join() {
                 Ok(Ok(coding)) => self.next = Some(Next::Open(coding)),
                 _ => self.refused = Some(size),
             }
         }
-        match (&self.next, &self.now) {
-            (Some(Next::Open((_, aim))), _) | (_, Some((_, aim))) => Some(aim.size),
-            _ => None,
-        }
-    }
-
-    /// Sees to it that the encoder takes this picture, and that another one
-    /// is opened if the next ones should be of another size.
-    fn turn(&mut self, picture: &Picture) -> Result<(), Refused> {
-        let Wish { rate, .. } = picture.wish;
-        let bits = self.purse.bits(picture.wish);
-        let to = |size| Aim { size, rate, bits };
-        self.takes();
-        if let Some(Next::Open((_, aim))) = &self.next
-            && aim.size == picture.size
-            && let Some(Next::Open(coding)) = self.next.take()
-        {
-            self.begin(coding);
-        }
-        let fits = |coding: &mut Coding| {
-            let (coder, aim) = coding;
-            let same = aim.size == picture.size;
-            if *aim == to(picture.size) {
-                return true;
-            }
-            let fine = (same || coder.swift(picture.size)) && coder.aim(to(picture.size)).is_ok();
-            *aim = to(picture.size);
-            fine
+        // Meanwhile somebody may have thought better of it.
+        self.next
+            .take_if(|next| matches!(next, Next::Open(_)) && !next.takes(goal));
+        let swift = |(coder, _): &Coding| coder.swift(goal);
+        self.size = match &self.next {
+            Some(Next::Open(_)) => Some(goal),
+            None if self.now.as_ref().is_some_and(swift) => Some(goal),
+            _ => Some(size),
         };
-        let before = self.now.as_ref().map(|(_, aim)| aim.size);
-        if !self.now.as_mut().is_some_and(fits) {
-            // Nothing else can be done meanwhile.
-            self.now = None;
-            let coder = (self.open)(self.codec, to(picture.size))?;
-            self.begin((coder, to(picture.size)));
-        } else if before != Some(picture.size) {
-            self.sent.anew();
+        if self.size == Some(goal) || self.next.is_some() || self.refused == Some(goal) {
+            return;
         }
-
-        let goal = picture.goal;
-        if goal == picture.size || self.next.is_some() || self.refused == Some(goal) {
-            return Ok(());
-        }
-        let (open, codec, aim) = (self.open.clone(), self.codec, to(goal));
+        let (open, codec) = (self.open.clone(), self.codec);
         let open = move || {
-            let mut coder = open(codec, aim)?;
-            // The first picture takes some encoders far longer than others.
-            let grey = vec![128; bytes((goal.wide, goal.high))];
-            coder.code(&grey, How::default(), &mut Vec::new())?;
+            let coder = open(codec, aim)?;
             Ok((coder, aim))
         };
         let thread = std::thread::Builder::new().name("call-encoder".into());
@@ -474,15 +533,15 @@ impl<F: FnMut(Packet)> Work<F> {
             Ok(opening) => self.next = Some(Next::Opening(goal, opening)),
             Err(_) => self.refused = Some(goal),
         }
-        Ok(())
     }
 
     fn begin(&mut self, coding: Coding) {
-        if self.now.is_none() && self.sent.next().from == super::From::Nothing {
-            self.sent = self.sent.with(coding.0.keeps());
+        self.sent.anew(coding.0.keeps());
+        if let Some(last) = self.now.replace(coding) {
+            // Closing takes some encoders several pictures' time.
+            let thread = std::thread::Builder::new().name("call-encoder".into());
+            let _ = thread.spawn(move || drop(last));
         }
-        self.sent.anew();
-        self.now = Some(coding);
         self.refused = None;
     }
 
@@ -490,7 +549,9 @@ impl<F: FnMut(Packet)> Work<F> {
     fn code(&mut self, picture: Picture) -> Result<Vec<u8>, Refused> {
         let mut coded = Vec::new();
         let begin = Instant::now();
-        self.turn(&picture)?;
+        if !self.turn(&picture)? {
+            return Ok(picture.nv12);
+        }
         let mut how = self.sent.next();
         let code = |now: &mut Option<Coding>, how, coded: &mut Vec<u8>| {
             let gone = Refused {
@@ -500,16 +561,15 @@ impl<F: FnMut(Packet)> Work<F> {
             let (coder, _) = now.as_mut().ok_or(gone)?;
             coder.code(&picture.nv12, how, coded)
         };
-        let made = match code(&mut self.now, how, &mut coded) {
-            Ok(made) => made,
+        let made = if let Ok(made) = code(&mut self.now, how, &mut coded) {
+            made
+        } else {
             // A driver may have been replaced, or the card was asleep.
-            Err(_) => {
-                self.now = None;
-                coded.clear();
-                self.turn(&picture)?;
-                how = self.sent.next();
-                code(&mut self.now, how, &mut coded)?
-            }
+            self.now = None;
+            coded.clear();
+            let _ = self.turn(&picture)?;
+            how = self.sent.next();
+            code(&mut self.now, how, &mut coded)?
         };
         self.purse.spend(coded.len(), picture.wish);
         if !coded.is_empty() {
@@ -532,4 +592,11 @@ impl Next {
     fn done(&self) -> bool {
         matches!(self, Self::Opening(_, opening) if opening.is_finished())
     }
+
+    fn takes(&self, size: Size) -> bool {
+        matches!(self, Self::Open((_, aim)) if aim.size == size)
+    }
 }
+
+#[cfg(test)]
+mod tests;

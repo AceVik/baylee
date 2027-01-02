@@ -436,7 +436,7 @@ impl Session {
             }
             Gear::new(codec, aim, false, false)
         })?;
-        Ok(Self {
+        let mut session = Self {
             codec,
             aim,
             deep,
@@ -446,7 +446,13 @@ impl Session {
             kept: [None; KEPT],
             told: None,
             gear,
-        })
+        };
+        // The first picture takes it ten times as long as any other, so that
+        // is none of the camera's.
+        let crate::Size { wide, high } = aim.size;
+        let grey = vec![128; crate::view::bytes((wide, high))];
+        session.code(&grey, How::default(), &mut Vec::new())?;
+        Ok(session)
     }
 }
 

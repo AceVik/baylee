@@ -7,6 +7,8 @@
 //!
 //! | What | Where |
 //! | --- | --- |
+//! | What a camera gives becomes packets, always the newest and in any size | [`send`] |
+//! | What a camera means by its numbers | [`colours`] |
 //! | What each picture needs of earlier ones, and what the other side has | [`mark`] |
 //! | The hardware of NVIDIA | `nvidia` |
 //! | That of AMD and Intel | `vulkan` |
@@ -14,14 +16,18 @@
 
 #[cfg(target_vendor = "apple")]
 mod apple;
+pub mod colours;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod library;
 pub mod mark;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod nvidia;
+pub mod send;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod vulkan;
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use crate::turn::{NVIDIA, Turn};
 use crate::{Codec, Size, encode::Refused};
 
 /// What an encoder is asked for.
@@ -94,6 +100,32 @@ pub trait Coder: Send {
 
     /// How many pictures it can keep.
     fn keeps(&self) -> u8;
+
+    /// Whether [`Self::aim`] goes over to this size within a picture's time.
+    /// Otherwise a second encoder is better opened beside this one.
+    fn swift(&self, size: Size) -> bool {
+        let _ = size;
+        false
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+impl<T: Coder + 'static> Coder for Turn<T> {
+    fn code(&mut self, nv12: &[u8], how: How, out: &mut Vec<u8>) -> Result<Made, Refused> {
+        (**self).code(nv12, how, out)
+    }
+
+    fn aim(&mut self, aim: Aim) -> Result<(), Refused> {
+        (**self).aim(aim)
+    }
+
+    fn keeps(&self) -> u8 {
+        (**self).keeps()
+    }
+
+    fn swift(&self, size: Size) -> bool {
+        (**self).swift(size)
+    }
 }
 
 /// Opens the hardware's encoder for a kind of stream.
@@ -102,7 +134,7 @@ pub trait Coder: Send {
 /// [`Refused`] when this machine has none for it, or none for this size.
 pub fn open(codec: Codec, aim: Aim) -> Result<Box<dyn Coder>, Refused> {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    return match nvidia::Session::open(codec, aim) {
+    return match NVIDIA.open(|| nvidia::Session::open(codec, aim)) {
         Ok(session) => Ok(Box::new(session)),
         Err(_) => Ok(Box::new(vulkan::Session::open(codec, aim)?)),
     };
