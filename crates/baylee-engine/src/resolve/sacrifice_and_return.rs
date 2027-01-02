@@ -2,7 +2,6 @@
 //! card to the battlefield" (`Effect::SacrificeAndReturnTogether`).
 
 use super::{Resolution, reanimation, subjects};
-use crate::object::ObjectKind;
 use crate::state::GameState;
 use crate::zone::Zone;
 
@@ -39,11 +38,5 @@ pub(super) fn run(state: &mut GameState, res: &Resolution) {
         // It can't enter. The entry step after this effect still makes the
         // sacrifice.
         state.entries.unstage(card);
-        if let Some(object) = state
-            .object_mut(card)
-            .filter(|object| object.zone == Zone::Graveyard)
-        {
-            object.kind = ObjectKind::Card;
-        }
     }
 }
