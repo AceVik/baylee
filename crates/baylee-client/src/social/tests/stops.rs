@@ -103,6 +103,17 @@ fn enter_on_a_keyboard_attached_to_a_phone_sends() {
     assert_eq!(enter(None), "", "it was sent");
 }
 
+/// The small window about what a tab shows goes before anything else does.
+#[test]
+fn escape_shuts_what_a_tab_shows_and_leaves_the_chat_open() {
+    let mut rig = writing();
+    let tab = rig.ui().tab();
+    rig.app.world_mut().resource_mut::<ChatUi>().filters = Some(tab);
+    rig.frames(2);
+    escape(&mut rig);
+    assert!(rig.ui().filters.is_none() && rig.ui().open);
+}
+
 /// `Alt`+`↑`, from the box to the buttons.
 fn to_the_buttons(rig: &mut Rig) {
     let alt = Some(KeyCode::AltLeft);

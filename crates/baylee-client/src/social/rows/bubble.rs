@@ -374,6 +374,20 @@ impl Bubble {
                         })
                         .id();
                     c.entity(self.surface).add_child(id);
+                    if l.body().and_then(|b| b.media()).is_some() {
+                        // Over the picture's corner, so that it does not move the
+                        // picture when it comes.
+                        c.entity(id)
+                            .insert(BackgroundColor(Color::BLACK.with_alpha(0.55)))
+                            .entry::<Node>()
+                            .and_modify(|mut n| {
+                                n.position_type = PositionType::Absolute;
+                                n.right = zpx(4.);
+                                n.bottom = zpx(4.);
+                                n.margin = UiRect::ZERO;
+                                n.border_radius = BorderRadius::MAX;
+                            });
+                    }
                     id
                 });
                 c.entity(id).insert(crate::social::hint_bundle(notice_text(

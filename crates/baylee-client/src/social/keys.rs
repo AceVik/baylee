@@ -92,6 +92,12 @@ fn doors_by_key(
         typed.clear();
         return;
     }
+    // What a tab shows is asked in a small window of its own, which goes first.
+    if ui.filters.is_some() && ui.sheet.is_none() && codes.just_pressed(KeyCode::Escape) {
+        ui.filters = None;
+        ui.swallow = true;
+        return;
+    }
     if ui.typing || ui.sheet == Some(super::sheet::Sheet::Media) || !host.active() {
         return;
     }
