@@ -34,7 +34,13 @@ struct Journal {
     connected: bool,
     last_presence: Option<(Fence, bool, Instant)>,
     sampled: u64,
+    /// A certified position the socket has not brought, and since when.
+    behind: Option<(u64, Instant)>,
 }
+
+/// How long a certified move may take to come over the socket. Central hears
+/// of it and the host sends it at the same moment.
+const OVERDUE: Duration = Duration::from_secs(10);
 
 struct Proposal {
     id: Id,
@@ -343,6 +349,36 @@ impl Binding {
             j.installed = None;
             j.connected = false;
         }
+    }
+
+    /// Whether the socket has stopped bringing what Central certifies: it can
+    /// stay open for minutes after its route is gone, and nothing else at the
+    /// table would say so while the clock runs. Each certified move brings
+    /// both seats a view, whoever made it.
+    pub(super) fn overdue(&self, now: Instant) -> bool {
+        let mut j = self.table.lock();
+        let j = &mut *j;
+        let certified = j
+            .status
+            .as_ref()
+            .filter(|s| s.fence == self.fence && s.phase == Phase::Playing)
+            .map_or(0, |s| s.head.position)
+            .max(j.acknowledged);
+        let shown = match j.shown {
+            Some(head) if self.has_view && j.installed == Some(self.instance) => head.position,
+            _ => certified,
+        };
+        if shown >= certified {
+            j.behind = None;
+            return false;
+        }
+        // Where something came since, the line works and is only slow.
+        let since = match j.behind {
+            Some((at, since)) if at == shown => since,
+            _ => now,
+        };
+        j.behind = Some((shown, since));
+        now.duration_since(since) >= OVERDUE
     }
 
     pub(super) fn hold(&self) -> Option<Phrase> {

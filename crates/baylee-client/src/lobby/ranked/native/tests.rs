@@ -1147,3 +1147,58 @@ fn a_running_game_is_not_given_back() {
         assert_eq!(worker.deck_rejection, None);
     }
 }
+
+/// A running ranked game whose socket is gone: the host refuses the seat once
+/// (it restarts, say), Central's status stays the same, and the seat is asked
+/// for again while its clock runs. At the desk the refusal waits for the
+/// player.
+#[test]
+fn a_seat_refused_in_a_running_game_is_asked_for_again() {
+    use baylee_account::ranked::replica::{ConsentState, Fence, Head, Phase, SeatStatus};
+    let queue = assigned(*Uuid::now_v7().as_bytes());
+    let QueueState::Assigned { assignment, .. } = &queue else {
+        unreachable!()
+    };
+    let status = SeatStatus {
+        fence: Fence {
+            match_id: assignment.match_id,
+            generation: 1,
+        },
+        host_id: assignment.host_id,
+        origin: assignment.origin.clone(),
+        game: assignment.game,
+        phase: Phase::Playing,
+        head: Head {
+            position: 266,
+            chain: [1; 32],
+        },
+        consent: ConsentState::Ready,
+        clock: None,
+    };
+    let mut worker = Worker::default();
+    worker.played = Some(assignment.match_id);
+    worker.observe(queue);
+    worker.needs_deck = false;
+    worker.table.observe(status.clone());
+    assert!(
+        worker.seat_to_take(false, true).is_some(),
+        "the socket is gone"
+    );
+
+    let refused = SeatReply {
+        host: None,
+        play: Err(Error::Rejected),
+        refused: None,
+    };
+    finish(&mut worker, 0, Reply::Seat(Box::new(refused)));
+    assert!(
+        worker.seat_to_take(false, true).is_none(),
+        "Central is asked first"
+    );
+    // The next status says what the last one said.
+    worker.table.observe(status);
+    worker.recheck = false;
+    assert!(worker.seat_to_take(false, true).is_some());
+    worker.played = None;
+    assert!(worker.seat_to_take(true, false).is_none(), "the desk waits");
+}
