@@ -31,9 +31,10 @@ use crate::hud::{UiFonts, icon_tf, tf, tf_bold};
 use crate::lobby::{BuildPress, LobbyState, Metrics, Press, Scrolled};
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::{Stop, TabOrder};
-use crate::shellkit::{Frame, Role, px_fixed, tokens};
+use crate::shellkit::{Frame, Role, px_fixed, tokens, waiting};
 use baylee_client_core::deckbuilder::{
-    CURVE_BUCKETS, Coverage, DeckBuilder, Group, Grouping, SectionKey, Sort, Zone, rarity_label,
+    CURVE_BUCKETS, Coverage, DeckBuilder, Group, Grouping, Offer, PoolCard, SectionKey, Sort, Zone,
+    rarity_label,
 };
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::images::FinishTreatment;
@@ -43,6 +44,7 @@ use bevy::prelude::*;
 pub(crate) mod cardwindow;
 pub(crate) mod print_picker;
 pub(crate) mod reader;
+mod replace;
 pub(crate) mod transfer;
 pub(crate) mod virtual_rows;
 
@@ -116,7 +118,7 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "filters",
         "hide-deck",
         "hide-side",
-        "playable",
+        "offer",
         "pool-group",
         "sort-menu",
         "sort",
@@ -128,6 +130,8 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "commander",
         "leader",
         "lands",
+        "waiting",
+        "replace",
         "tabs",
         "group",
         "collapse",
@@ -137,6 +141,7 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "advisor",
         "goldfish",
         "lab-card",
+        "offer",
         "lit",
         "curve-bucket",
         "stats-turn",
@@ -370,6 +375,11 @@ pub(crate) struct BuildUi {
     pub(crate) naming_new: bool,
     /// Pool slot awaiting explicit Tower Run card-sale confirmation.
     pub(crate) confirm_sell: Option<usize>,
+    /// The deck was opened to replace its missing cards: the replacement opens
+    /// on the first of them as soon as the deck is there.
+    pub(crate) repair: bool,
+    /// The card last replaced, and what the toast with its Undo says.
+    pub(crate) replaced: Option<(usize, String)>,
 }
 
 /// Eligibility of a pool card for authoritative sale inside a Tower Run's
@@ -657,6 +667,7 @@ pub(crate) fn builder(
     holders.sheet = Some(overlay_holder(commands, root));
     holders.picker = Some(overlay_holder(commands, root));
     holders.transfer = Some(overlay_holder(commands, root));
+    holders.replace = Some(overlay_holder(commands, root));
     Retained::new(commands, env, holders, assets, cards)
 }
 
@@ -1109,6 +1120,7 @@ pub(crate) fn chips_in_words(deck: &DeckBuilder, lang: Lang) -> Option<String> {
                 phrase.fill(lang, &[&cmc.to_string()])
             }
             Chip::PlayableOnly => Phrase::FilterChipPlayable.text(lang).to_string(),
+            Chip::MissingOnly => Phrase::FilterChipMissing.text(lang).to_string(),
             Chip::HideInDeck => Phrase::FilterChipHideInDeck.text(lang).to_string(),
             Chip::HideInSideboard => Phrase::FilterChipHideInSide.text(lang).to_string(),
         })
@@ -1128,15 +1140,27 @@ pub(crate) fn treatment(finish: Finish) -> FinishTreatment {
     }
 }
 
-/// What a list says about a card the engine does not play as printed.
-pub(crate) fn coverage_mark(coverage: Coverage) -> Option<(Phrase, Color)> {
-    match coverage {
-        Coverage::Implemented => None,
-        // Playable, but no test has played it yet: a quiet mark of its own.
-        Coverage::Generated => Some((Phrase::CoverageGenerated, tokens::READY)),
-        Coverage::Partial => Some((Phrase::CoveragePartial, tokens::GOLD)),
-        Coverage::Unimplemented => Some((Phrase::CoverageStub, tokens::DANGER)),
+/// What a row says about how far its card can be played: the red sign and its
+/// word for one no game takes, a quiet word for one no test has played yet.
+pub(crate) fn coverage_tag(commands: &mut Commands, kit: Kit, card: &PoolCard) -> Option<Entity> {
+    if let Some(why) = card.waiting() {
+        return Some(waiting::tag(commands, kit, why, kit.m.small * 0.9));
     }
+    (card.coverage == Coverage::Generated).then(|| {
+        commands
+            .spawn((
+                Text::new(Phrase::CoverageGenerated.text(kit.lang())),
+                tf_bold(kit.fonts, kit.m.small * 0.9),
+                TextColor(tokens::READY),
+                TextLayout::no_wrap(),
+                Node {
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id()
+    })
 }
 
 /// The colour a mana symbol's disc is drawn in. Muted rather than saturated:

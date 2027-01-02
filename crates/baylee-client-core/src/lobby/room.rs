@@ -260,7 +260,10 @@ impl Lobby {
             .iter()
             .enumerate()
             .filter(|(_, c)| {
-                presets::permanent(c) && crate::cardsearch::pool_card_matches(&parsed, c, surface)
+                // A table starts with cards the engine knows.
+                c.plays()
+                    && presets::permanent(c)
+                    && crate::cardsearch::pool_card_matches(&parsed, c, surface)
             })
             .take(8)
             .map(|(at, _)| at)

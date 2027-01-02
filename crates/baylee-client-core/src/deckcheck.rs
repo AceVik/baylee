@@ -60,7 +60,7 @@ pub fn format_name(format: &str, lang: Lang) -> &str {
 /// a card when nothing has a better name for it.
 #[must_use]
 pub fn english_name(card: u32) -> String {
-    baylee_cards::by_index(CardIndex::new(card))
+    baylee_cards::known(CardIndex::new(card))
         .map_or_else(|| format!("#{card}"), |def| def.name().to_string())
 }
 

@@ -295,6 +295,7 @@ pub(crate) fn printing_picker(
                 back_url: None,
                 finish: treatment(picker.finish()),
                 index: None,
+                waiting: None,
             },
         );
         commands.entity(thumb).insert((

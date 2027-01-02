@@ -58,7 +58,7 @@ DeckMeta = { $count } · SB { $sideboard }
 DecksNextGame = 次のゲーム
 DecksUnplayable =
     { $count ->
-       *[other] { $count }枚は動作しません
+       *[other] { $count }枚がまだ使用できません
     }
 DecksBlockedOne = { $card }はここでブロックされています
 DecksBlockedMany = { $count }枚はここでブロックされています

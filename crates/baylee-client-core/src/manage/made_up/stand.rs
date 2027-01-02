@@ -14,7 +14,7 @@ use super::super::desk::{Act, Desk, Detail};
 use super::{
     AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, DATABASE, ERRORS,
     GAME_DECKS, GAMES, LOG, MACHINE, MODES, ORDERS, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER,
-    SET, SETS, SETTINGS, STATISTICS, TABLES, TODAY, central,
+    SET, SETS, SETTINGS, STATISTICS, TABLES, TODAY, WANTED_CARDS, central,
 };
 use crate::i18n::Lang;
 use crate::manage::asks::{Question, Sought};
@@ -591,6 +591,7 @@ const fn of_gateway(question: &Question) -> &'static str {
     match question {
         Question::Statistics { .. } => STATISTICS,
         Question::CardUse { .. } => CARD_USE,
+        Question::WantedCards { .. } => WANTED_CARDS,
         Question::Balance { .. } => BALANCE,
         Question::People { .. } => PEOPLE,
         Question::Connections { .. } => CONNECTIONS,

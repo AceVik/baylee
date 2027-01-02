@@ -76,6 +76,7 @@ impl Plugin for LobbyPlugin {
         central::install_security(app);
         app.add_systems(Update, play::create::last::keep.after(poll));
         app.add_systems(Update, lend_the_pool.after(poll));
+        app.add_systems(Update, decks::say_what_plays_now.after(poll));
         // `poll` also takes seats and opens duels, so it rests while a table
         // is open; what became of the end sheet's consent is heard there.
         app.add_systems(

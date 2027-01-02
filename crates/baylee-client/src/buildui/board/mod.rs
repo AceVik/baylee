@@ -94,6 +94,7 @@ impl Action {
 pub(crate) fn prepare(
     mut state: ResMut<LobbyState>,
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
+    mut scrolled: ResMut<crate::lobby::Scrolled>,
 ) {
     if !matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().limited().is_some() {
         return;
@@ -112,6 +113,12 @@ pub(crate) fn prepare(
     }
     if !state.is_changed() {
         return;
+    }
+    if state.build.repair && !state.lobby.builder().entries(Zone::Main).is_empty() {
+        state.build.repair = false;
+        if let Some(&slot) = state.lobby.builder().waiting_slots().first() {
+            crate::lobby::replace_card(&mut state, &mut scrolled, slot);
+        }
     }
     let state = state.bypass_change_detection();
     let deck = state.lobby.builder();

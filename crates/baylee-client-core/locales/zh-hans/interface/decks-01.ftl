@@ -58,7 +58,7 @@ DeckMeta = { $count } · SB { $sideboard }
 DecksNextGame = 下一局
 DecksUnplayable =
     { $count ->
-       *[other] { $count } 张牌无法使用
+       *[other] { $count } 张牌尚不可用
     }
 DecksBlockedOne = { $card } 在此被禁用
 DecksBlockedMany = { $count } 张牌在此被禁用

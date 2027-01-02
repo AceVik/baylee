@@ -130,6 +130,7 @@ fn scoped_lobby_preserves_normal_editor_and_late_gateway_pool_targets_the_librar
     let _ = lobby.apply(crate::lobby::LobbyEvent::Pool {
         cards: Vec::new(),
         has_text: false,
+        keeps_waiting: true,
     });
     assert_eq!(lobby.builder().pool().len(), 4);
     assert!(lobby.close_scoped_builder());

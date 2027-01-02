@@ -35,6 +35,7 @@ use crate::manage::cards::Coverage;
 use crate::manage::central::{AiSettings, Id, ReportState};
 use crate::manage::games::{Game, Played};
 use crate::manage::log::Level;
+use crate::manage::wanted_cards::Which;
 use crate::manage::{History, say};
 
 use moments::Clock;
@@ -159,6 +160,8 @@ pub enum Act {
     List(CardList),
     /// Cards of a coverage.
     Coverage(Option<Coverage>),
+    /// Others of the cards decks wait for.
+    Waiting(Which),
     /// Games among people alone.
     PeopleOnly(bool),
     /// Ranked games by who sat there.
@@ -244,6 +247,7 @@ struct Filters {
     day: Option<i64>,
     list: CardList,
     coverage: Option<Coverage>,
+    wanted: Which,
     people_only: bool,
     seats: Seats,
     ladder: Option<String>,
@@ -260,6 +264,7 @@ impl Default for Filters {
             day: None,
             list: CardList::default(),
             coverage: None,
+            wanted: Which::default(),
             people_only: false,
             seats: Seats::default(),
             ladder: None,
@@ -638,6 +643,7 @@ impl Desk {
                 }
                 Question::Statistics { .. } => Section::Statistics,
                 Question::CardUse { .. } => Section::CardUse,
+                Question::WantedCards { .. } => Section::WantedCards,
                 Question::Balance { .. } => Section::Balance,
                 Question::People { .. } => Section::Hours,
                 Question::Connections { .. } => Section::Connections,
@@ -809,6 +815,7 @@ impl Desk {
                 self.filters.format = format;
                 self.first_page("games");
                 self.first_page("matches");
+                self.first_page("wanted-cards");
             }
             Act::Day(day) => {
                 self.filters.day = day;
@@ -832,6 +839,10 @@ impl Desk {
             Act::Coverage(coverage) => {
                 self.filters.coverage = coverage;
                 self.first_page("card-use");
+            }
+            Act::Waiting(which) => {
+                self.filters.wanted = which;
+                self.first_page("wanted-cards");
             }
             Act::PeopleOnly(only) => self.filters.people_only = only,
             Act::Seats(seats) => {

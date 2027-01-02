@@ -1557,7 +1557,7 @@ use systems::{
 // into files stays an internal matter: every other module still says
 // `crate::lobby::button`.
 
-pub(crate) use build_press::BuildPress;
+pub(crate) use build_press::{BuildPress, replace as replace_card};
 pub(crate) use decks::DecksPress;
 pub(crate) use end_screen::EndPress;
 pub(crate) use field::{FieldLook, FieldStops, FieldTail, Masked, text_field, text_field_with};

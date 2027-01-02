@@ -48,11 +48,6 @@ CheckCardsUnknown =
         [one] Eine Karte konnte nicht geprüft werden: Die Tabelle sagt zu ihr in diesem Format nichts.
        *[other] { $count } Karten konnten nicht geprüft werden: Die Tabelle sagt zu ihnen in diesem Format nichts.
     }
-CheckUnscripted =
-    { $count ->
-        [one] Eine Karte hat kein Skript: Sie ist erlaubt und bewirkt im Spiel nichts.
-       *[other] { $count } Karten haben kein Skript: Sie sind erlaubt und bewirken im Spiel nichts.
-    }
 ProblemUnknownCard = { $card } kennt dieser Build nicht.
 ProblemTooFew = { $have } Karten im Deck; es braucht mindestens { $need }.
 ProblemWrongSize = { $have } Karten im Deck; es braucht genau { $need }.

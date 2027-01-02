@@ -362,6 +362,15 @@ pub struct ClientSettings {
         skip_serializing_if = "std::collections::BTreeMap::is_empty"
     )]
     pub manage_visits: std::collections::BTreeMap<String, baylee_client_core::manage::today::Visit>,
+    /// The decks that held a card no game took yet when they were last listed, by
+    /// their id, with the time of their last save: once every card plays, the
+    /// player is told (`baylee_client_core::lobby::shelf::came_to_play`).
+    #[serde(
+        default,
+        deserialize_with = "baylee_client_core::graphics::lenient",
+        skip_serializing_if = "std::collections::BTreeMap::is_empty"
+    )]
+    pub waiting_decks: std::collections::BTreeMap<String, u64>,
     /// The provider whose name the assistant's privacy sentence was said
     /// for on this device (`lobby::assistant`): it stands above the first
     /// request, and again when Central names another provider. Empty: never.
@@ -453,6 +462,7 @@ impl Default for ClientSettings {
             ranked_gateway_terms: std::collections::BTreeMap::new(),
             ranked_last_format: std::collections::BTreeMap::new(),
             manage_visits: std::collections::BTreeMap::new(),
+            waiting_decks: std::collections::BTreeMap::new(),
             assistant_told: String::new(),
             last_table: None,
             new_year_greeted: None,
@@ -1481,6 +1491,7 @@ mod tests {
                 "0193-ann".to_string(),
                 "commander".to_string(),
             )]),
+            waiting_decks: std::collections::BTreeMap::from([("0193-deck".to_string(), 7)]),
             manage_visits: std::collections::BTreeMap::from([(
                 "https://play.example".to_string(),
                 baylee_client_core::manage::today::Visit {
@@ -1528,6 +1539,7 @@ mod tests {
         assert_eq!(read.ranked_gateway_terms, written.ranked_gateway_terms);
         assert_eq!(read.ranked_last_format, written.ranked_last_format);
         assert_eq!(read.manage_visits, written.manage_visits);
+        assert_eq!(read.waiting_decks, written.waiting_decks);
         assert_eq!(read.last_table, written.last_table);
         assert_eq!(
             read.assistant_told, "DeepSeek",

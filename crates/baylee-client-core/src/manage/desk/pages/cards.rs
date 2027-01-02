@@ -1,18 +1,22 @@
 //! Cards, their blocks, how complete the sets are, and what people do with
 //! the cards.
 
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
+
 use super::super::moments::seconds;
 use super::super::orders::Intent;
 use super::super::wanted::Wanted;
 use super::super::{Answered, Question};
 use super::{
-    Act, Block, COVERAGES, Cell, Column, Control, Cx, Detail, Higher, Page, Phrase, Row, State,
-    Table, Tile, Tone, coverage, coverage_tone, danger, nothing, people,
+    Act, Block, COVERAGES, Cell, Column, Control, Cx, Detail, Higher, Lang, Page, Phrase, Row,
+    State, Table, Tile, Tone, coverage, coverage_tone, danger, nothing, people,
 };
-use crate::manage::asks::CARDS_A_PAGE;
+use crate::manage::asks::{CARDS_A_PAGE, WANTED_A_PAGE};
 use crate::manage::card_use::{CardList, CardUse, Use};
-use crate::manage::cards::SetLine;
+use crate::manage::cards::{Coverage, SetLine};
 use crate::manage::sums::change;
+use crate::manage::wanted_cards::{DeckSum, FormatSum, WantedCard, WantedCards, Which};
 
 const A_PAGE: u32 = 50;
 
@@ -454,6 +458,175 @@ fn use_cells(cx: &Cx<'_>, now: Use, before: Use, acts: bool, reports: bool) -> V
         cells.push(faults(now.reported));
     }
     cells
+}
+
+/// A column no room is wide enough for: a copy has it, and the row's own page.
+const ONLY_COPIED: f32 = 1000.0;
+
+/// The figures over the wanted cards.
+fn wanted_tiles(cx: &Cx<'_>, told: &WantedCards, found: &[&WantedCard]) -> Block {
+    let lang = cx.lang;
+    let open = found.iter().filter(|card| Which::Open.holds(card)).count();
+    let part = found.iter().filter(|card| Which::Part.holds(card)).count();
+    let share = told.waiting.decks as f64 / told.stored.decks.max(1) as f64;
+    let of =
+        |some, all| Phrase::ManageOfTotal.fill(lang, &[&lang.grouped(some), &lang.grouped(all)]);
+    let mut decks = Tile::new(
+        cx.text(Phrase::ManageWantedDecks),
+        lang.grouped(told.waiting.decks),
+    );
+    decks.meter = Some(share.clamp(0.0, 1.0) as f32);
+    decks.note = Some(of(told.waiting.decks, told.stored.decks));
+    let mut accounts = Tile::new(
+        cx.text(Phrase::ManageWantedAccounts),
+        lang.grouped(told.waiting.accounts),
+    );
+    accounts.note = Some(of(told.waiting.accounts, told.stored.accounts));
+    let mut cards = Tile::new(cx.text(Phrase::ManageWantedOpen), lang.grouped(open as u64));
+    cards.note = Some(Phrase::ManageWantedInPart.fill_count(lang, part, &[]));
+    Block::Tiles(vec![cards, decks, accounts])
+}
+
+/// One wanted card. `most` is what the first of the list has.
+fn wanted_row(lang: Lang, card: &WantedCard, sum: DeckSum, most: u64) -> Row {
+    let named = |of: &FormatSum| {
+        let name = super::format(lang, Some(&of.format));
+        format!("{name} {}", lang.grouped(of.accounts))
+    };
+    let mut formats = Cell::text(
+        card.formats
+            .iter()
+            .map(named)
+            .collect::<Vec<_>>()
+            .join(" \u{b7} "),
+    );
+    formats.copied = Some(
+        card.formats
+            .iter()
+            .map(|of| format!("{}:{}", of.format, of.accounts))
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
+    let mut how = match card.never {
+        Some(_) => Cell::text(Phrase::CardNever.text(lang)).meant(Tone::Quiet),
+        None if card.coverage == Coverage::Partial => {
+            Cell::text(coverage(lang, card.coverage)).meant(Tone::Warn)
+        }
+        None => Cell::text(Phrase::ManageWantedMissing.text(lang)).meant(Tone::Bad),
+    };
+    how.copied = Some(
+        card.never
+            .clone()
+            .unwrap_or_else(|| card.coverage.key().to_owned()),
+    );
+    let mut name = Cell::text(card.name.clone());
+    name.card = Some(card.card);
+    Row::new(
+        card.card.to_string(),
+        vec![
+            Cell::text(card.oracle_id.clone()),
+            name,
+            Cell::text(card.set.to_uppercase()),
+            how,
+            Cell::count(lang, sum.accounts).barred(sum.accounts as f64 / most as f64),
+            Cell::count(lang, sum.decks),
+            formats,
+        ],
+    )
+}
+
+/// The cards the stored decks wait for. Its table is copied with the columns
+/// `cargo run -p xtask -- wanted` reads, in this order.
+pub(super) fn wanted(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
+    let lang = cx.lang;
+    let filters = &cx.desk.filters;
+    let ask = |page: usize| {
+        Wanted::Gateway(Question::WantedCards {
+            offset: page as u32 * WANTED_A_PAGE,
+        })
+    };
+    let Answered::WantedCards(first) = cx.get(&ask(0))? else {
+        return Err(State::Loading);
+    };
+    let mut found: Vec<&WantedCard> = first.cards.iter().collect();
+    for page in 1..=cx.further("wanted-cards") {
+        let Some(Answered::WantedCards(next)) = cx.know(&ask(page)) else {
+            break;
+        };
+        found.extend(&next.cards);
+    }
+    let named = |which| match which {
+        Which::Open => Phrase::ManageWantedOpen,
+        Which::Part => Phrase::ManageWantedPart,
+        Which::Never => Phrase::ManageWantedNever,
+    };
+    let lists = Which::ALL.into_iter().map(|which| {
+        let here = filters.wanted == which;
+        (cx.text(named(which)), Act::Waiting(which), here)
+    });
+    controls.push(cx.choice(None, lists.collect()));
+    let chosen = filters.format.as_deref();
+    let mut formats: BTreeSet<&str> = chosen.into_iter().collect();
+    formats.extend(
+        found
+            .iter()
+            .flat_map(|card| card.formats.iter().map(|of| &*of.format)),
+    );
+    if formats.len() > 1 || chosen.is_some() {
+        let any = cx.text(Phrase::ManageAnyFormat);
+        let mut options = vec![(any, Act::Format(None), chosen.is_none())];
+        options.extend(formats.into_iter().map(|key| {
+            (
+                super::format(lang, Some(key)),
+                Act::Format(Some(key.to_owned())),
+                chosen == Some(key),
+            )
+        }));
+        controls.push(cx.choice(None, options));
+    }
+    controls.push(cx.find(Phrase::ManageFindHere));
+
+    let mut listed: Vec<(&WantedCard, DeckSum)> = found
+        .iter()
+        .filter(|card| filters.wanted.holds(card))
+        .filter_map(|card| Some((*card, card.sum(chosen)?)))
+        .collect();
+    listed.sort_by_key(|(card, sum)| (Reverse(sum.accounts), Reverse(sum.decks), card.card));
+    let most = listed.first().map_or(1, |(_, sum)| sum.accounts.max(1));
+    let rows = listed
+        .into_iter()
+        .map(|(card, sum)| wanted_row(lang, card, sum, most))
+        .collect();
+    Ok(vec![
+        wanted_tiles(cx, first, &found),
+        Block::Table(Table {
+            id: "wanted-cards",
+            title: Some(cx.text(named(filters.wanted))),
+            note: Some(cx.text(Phrase::ManageWantedHow)),
+            about: 1,
+            columns: vec![
+                Column::text("Oracle ID", ONLY_COPIED).spare(u8::MAX),
+                Column::text(cx.text(Phrase::ManageCard), 14.0).growing(2.0),
+                Column::text(cx.text(Phrase::FilterKeySet), 4.5)
+                    .growing(0.2)
+                    .spare(4),
+                Column::text(cx.text(Phrase::ManageCoverage), 8.0)
+                    .growing(0.5)
+                    .spare(3),
+                Column::number(cx.text(Phrase::ManageAccounts), 6.0),
+                Column::number(cx.text(Phrase::RoomDecks), 5.0).spare(1),
+                Column::text(cx.text(Phrase::ManageFormats), 12.0)
+                    .growing(1.5)
+                    .spare(2),
+            ],
+            rows,
+            per_page: 15,
+            total: (first.total > found.len() as u64).then_some(first.total),
+            more: (found.len() as u64) < first.total,
+            empty: Some(cx.text(Phrase::ManageWantedNone)),
+            ..Table::default()
+        }),
+    ])
 }
 
 /// Each coverage with how much of it is played. A row shows its cards alone.

@@ -109,6 +109,7 @@ fn offline_play_asks_for_its_pool_again_after_a_sign_out() {
             ..PoolCard::default()
         }],
         has_text: false,
+        keeps_waiting: true,
     });
     assert!(lobby.builder().loaded());
     lobby.sign_out();

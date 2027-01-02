@@ -45,7 +45,7 @@ pub enum Shown {
     Unknown,
     /// The rows whose card the engine does not play yet
     /// ([`super::super::Coverage::Unimplemented`]).
-    Stubs,
+    Waiting,
 }
 
 /// One row of the review.
@@ -117,7 +117,7 @@ pub struct Totals {
     /// Rows whose name the pool does not know (none until it has arrived).
     pub unknown: usize,
     /// Rows whose card the engine does not play yet.
-    pub stubs: usize,
+    pub waiting: usize,
 }
 
 /// What taking the review would do that the player is asked about first.
@@ -269,20 +269,20 @@ impl Review {
         loaded && row.slot.is_none()
     }
 
-    /// The main deck's cards that will not play as printed, by the name the
-    /// player reads, once each, and how many copies: what the deck check will
-    /// say of the same list once it is taken (`DeckBuilder::shaky_names`),
-    /// so the review does not call it all playable where the check then
-    /// counts eight cards short (QA 07.12.2026).
+    /// The cards no game takes, by the name the player reads, once each, and
+    /// how many copies: what the deck check will say of the same list once it
+    /// is taken (`DeckBuilder::waiting_names`), so the review does not call it
+    /// all playable where the check then counts eight cards short (QA
+    /// 07.12.2026). The maybeboard is not taken and not counted.
     #[must_use]
-    pub fn shaky(&self, deck: &DeckBuilder) -> (Vec<String>, u64) {
+    pub fn waiting(&self, deck: &DeckBuilder) -> (Vec<String>, u64) {
         let mut names: Vec<String> = Vec::new();
         let mut copies = 0;
-        for row in self.rows.iter().filter(|row| row.card.zone == Zone::Main) {
+        for row in self.rows.iter().filter(|row| row.card.zone != Zone::Maybe) {
             let Some(card) = row.slot.and_then(|slot| deck.card(slot)) else {
                 continue;
             };
-            if card.coverage.trustworthy() {
+            if card.plays() {
                 continue;
             }
             copies += u64::from(row.card.count);
@@ -312,7 +312,7 @@ impl Review {
                     let show = match self.shown {
                         Shown::All => true,
                         Shown::Unknown => Self::unknown(row, loaded),
-                        Shown::Stubs => stub(deck, row),
+                        Shown::Waiting => waits(deck, row),
                     };
                     if show {
                         rows.push(at);
@@ -343,8 +343,8 @@ impl Review {
             if unknown {
                 totals.unknown += 1;
             }
-            if stub(deck, row) {
-                totals.stubs += 1;
+            if waits(deck, row) {
+                totals.waiting += 1;
             }
             if row.card.zone != Zone::Maybe && !unknown {
                 totals.taking += copies;
@@ -404,11 +404,11 @@ impl Review {
     }
 }
 
-/// Whether a row's card is one the engine does not play yet.
-fn stub(deck: &DeckBuilder, row: &ReviewRow) -> bool {
+/// Whether a row's card is one no game takes.
+fn waits(deck: &DeckBuilder, row: &ReviewRow) -> bool {
     row.slot
         .and_then(|slot| deck.card(slot))
-        .is_some_and(|card| card.coverage == super::super::Coverage::Unimplemented)
+        .is_some_and(|card| !card.plays())
 }
 
 /// A printing choice says nothing: the row plays the default printing.

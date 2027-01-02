@@ -62,8 +62,8 @@ ImportRawTextTip = 貼り付けたとおりのテキストを表示
 ImportDeckNameLabel = デッキ名
 ImportShowAll = すべて { $count }
 ImportShowUnknown = 不明 { $count }
-ImportShowStubs = 仮置き { $count }
-ImportShowStubsTip = Bayleeでまだ印刷どおりに動作しないカード
+ImportShowStubs = まだ使用不可 { $count }
+ImportShowStubsTip = まだどの対戦でも使えない実在のカードです。赤い印付きでデッキに残り、いつでも差し替えられます。
 ImportSearchHint = カードを追加：名前、タイプ、テキスト…
 ImportReplaceHint = 意図したカードを検索…
 ImportReplacing = 「{ $name }」を置き換え：意図したカードを選択してください。
@@ -114,10 +114,6 @@ ImportAddingTo = 「{ $deck }」に追加中
 ImportPasteOver = クリップボードを再読み込みしてこのリストを置き換えます。
 ImportClearTip = ダイアログを空にして最初からやり直します。
 ExportKeys = ← → 形式 · Ctrl/Cmd+Cでコピー · Ctrl/Cmd+Sで保存 · Escで閉じる
-ImportNoneStubsShaky =
-    { $count ->
-       *[other] 仮置きはありません。{ $count }枚はまだ完全に実装されていません：{ $names }。
-    }
 ImportPublicFile = この公開ファイルを{ $site }から直接取得します。ダウンロードするのはファイルのみです。テキストをAIに送るかは別途選択します。
 ImportFetch = ファイルを読み込む
 ImportUndoAssistant = AIによる読み取りを破棄

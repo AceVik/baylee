@@ -486,8 +486,8 @@ pub(in crate::lobby) fn summary(value: DeckSummary) -> baylee_client_core::lobby
         .commanders
         .iter()
         .filter_map(|name| {
-            let index = baylee_cards::decks::by_name(name)?;
-            let def = baylee_cards::by_index(index)?;
+            let index = baylee_cards::decks::known_by_name(name)?;
+            let def = baylee_cards::known(index)?;
             colors = colors.union(def.color_identity);
             led_by.push(index);
             Some(baylee_core::deckdigest::Leader {

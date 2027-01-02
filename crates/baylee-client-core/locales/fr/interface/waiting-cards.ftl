@@ -1,0 +1,52 @@
+CardNotYet = Pas encore jouable
+CardNever = Ne viendra pas
+CardNotYetTip = Pas encore jouable. Le deck peut garder cette carte, mais aucune partie ne l’accepte tant qu’elle n’est pas arrivée ou remplacée.
+CardInPartTip = Pas encore jouable : seule une partie de cette carte fonctionne pour l’instant.
+CardNeverDexterity = Ne viendra pas : cette carte se lance à la main, ce qu’aucun écran ne peut juger.
+CardNeverSubgame = Ne viendra pas : cette carte lance une seconde partie dans la partie.
+CardNeverUnset = Ne viendra pas : cette carte a été imprimée pour rire et sort des règles.
+CardNeverDigital = Ne viendra pas : cette carte n’a jamais été imprimée sur papier.
+CardNeverOther = Cette carte ne viendra pas.
+OfferAll = Toutes les cartes
+OfferAllTip = Toutes les cartes, les jouables d’abord
+OfferMissing = Pas encore jouables seulement
+FilterChipMissing = pas encore jouables seulement
+GatewayKeepsNoWaiting = Ce serveur est plus ancien et ne peut pas garder ces cartes : { $names }. Remplacez-les pour enregistrer le deck ici.
+DeckWaitingShow = Les afficher
+DeckWaitingAll = Afficher tout le deck
+CardReplace = Remplacer
+CardReplaceTip = Choisir une carte à jouer à sa place
+ReplaceTitle = Remplacer { $card }
+ReplaceHint =
+    { $count ->
+        [one] La carte choisie prend sa place.
+       *[other] La carte choisie prend la place des { $count } exemplaires.
+    }
+ReplaceSearchHint = Chercher parmi les cartes jouables
+ReplaceNone = Aucune carte ne convient. Essayez d’autres mots.
+ReplaceWhyWords = Texte proche
+ReplaceWhyCost = Même coût
+ReplaceWhyKind = Même type
+ReplaceNotHere = Pas légale dans ce deck
+ReplaceMore = Manquent aussi
+ReplaceDone = { $new } remplace maintenant { $old }.
+DeckRepair = Remplacer des cartes
+DeckNotReady = Ce deck n’est pas prêt
+DeckNotReadyWhy = Aucune partie n’accepte encore ce deck. Pas jouables : { $cards }
+ImportWaitingHint = Elles restent dans votre deck. Remplacez-les pour jouer maintenant, ou gardez-les jusqu’à leur arrivée.
+DeckReadyNow = { $deck } est maintenant jouable : toutes les cartes sont là.
+DeckNotReadyHint = Remplacez-les pour jouer maintenant, ou choisissez un autre deck.
+ManageSectionWanted = Cartes attendues
+ManageWantedOpen = À venir
+ManageWantedPart = À moitié faites
+ManageWantedNever = Ne viendront pas
+ManageWantedDecks = Decks en attente
+ManageWantedAccounts = Comptes en attente
+ManageWantedInPart =
+    { $count ->
+        [one] dont { $count } à moitié faite
+       *[other] dont { $count } à moitié faites
+    }
+ManageWantedMissing = Manquante
+ManageWantedHow = Compté d’après les decks enregistrés ici, en sommes seulement. Les decks gardés par Baylee Central n’y sont pas. Copiée en texte, la liste ordonne nos prochaines cartes.
+ManageWantedNone = Aucun deck d’ici n’attend une telle carte.

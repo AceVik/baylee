@@ -1,9 +1,10 @@
-//! The gateway receives only the registered cards it must execute. Private
-//! deck notes and library metadata have no representation in this projection.
+//! The gateway receives only the names of real cards. Private deck notes and
+//! library metadata have no representation in this projection. A card no game
+//! takes goes along too: the gateway's refusal then names it.
 use baylee_account::Error;
 
 fn card(name: &str) -> Result<&str, Error> {
-    baylee_cards::decks::by_name(name)
+    baylee_cards::decks::known_by_name(name)
         .map(|_| name)
         .ok_or(Error::Rejected)
 }

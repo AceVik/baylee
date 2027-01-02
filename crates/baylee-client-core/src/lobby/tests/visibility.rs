@@ -150,6 +150,7 @@ fn room_board_search_understands_card_query_syntax() {
             },
         ],
         has_text: true,
+        keeps_waiting: true,
     });
 
     lobby.set_field(Field::RoomBoard(0), "t:land");

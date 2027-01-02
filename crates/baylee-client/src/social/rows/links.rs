@@ -9,8 +9,10 @@ use std::sync::OnceLock;
 fn named(name: &str) -> Option<Piece> {
     static INDEX: OnceLock<HashMap<&'static str, u32>> = OnceLock::new();
     let index = INDEX.get_or_init(|| {
-        baylee_cards::all()
-            .map(|card| (card.name(), card.index.get()))
+        baylee_cards::unbuilt::all()
+            .iter()
+            .map(|card| (card.def.name(), card.def.index.get()))
+            .chain(baylee_cards::all().map(|card| (card.name(), card.index.get())))
             .collect()
     });
     index.get(name).map(|&card| {

@@ -11,7 +11,6 @@ use crate::{
     ui_button::UiButton,
 };
 use bevy::prelude::*;
-use std::collections::BTreeMap;
 
 /// The cover, which opens the list.
 pub(in crate::social::attach) fn cover(
@@ -68,21 +67,17 @@ pub(in crate::social::attach) fn figures(
 }
 
 fn stats(c: &mut Commands, button: Entity, main: &[(u32, u16)], inks: &Inks) {
-    let mut counts = BTreeMap::<u32, u32>::new();
-    for &(id, n) in main {
-        *counts.entry(id).or_default() += u32::from(n);
-    }
     let mut curve = [0_u32; 8];
     let mut identity = String::new();
-    for r in baylee_cards::pool::rows() {
-        let Some(n) = counts.get(&r.index) else {
+    for &(id, n) in main {
+        let Some(r) = baylee_cards::pool::row_of(baylee_core::ids::CardIndex::new(id)) else {
             continue;
         };
         let card = baylee_client_core::PoolCard::from_registry(r);
         if let Some(bucket) = card.bucket()
             && let Some(bin) = curve.get_mut(bucket)
         {
-            *bin += *n;
+            *bin += u32::from(n);
         }
         identity.push_str(&card.identity);
     }

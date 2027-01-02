@@ -5,6 +5,7 @@ use super::press::Cx;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 use crate::buildui::{BuildMenu, DeckTab, Pane};
+use baylee_client_core::deckbuilder::Offer;
 use baylee_client_core::lobby::ListFor;
 
 /// A control of the deck builder, its printing picker, and its import and
@@ -90,8 +91,20 @@ pub(crate) enum BuildPress {
     SetCmc(u32),
     /// Show only one rarity, or all of them again.
     SetRarity(Option<baylee_client_core::deckbuilder::Rarity>),
-    /// Hide the cards the engine does not play properly, or stop hiding them.
-    TogglePlayable,
+    /// Offer the cards a game takes, all of them, or those none takes yet.
+    SetOffer(Offer),
+    /// List only the deck's cards no game takes, or the whole deck again.
+    ShowWaiting(bool),
+    /// Look for a card to take in the place of this one, by its slot.
+    Replace(usize),
+    /// Take this card for every copy of the one being replaced.
+    ReplaceTake(usize),
+    /// Put the card replaced last back.
+    ReplaceUndo,
+    /// Empty the replacement's search.
+    ReplaceClear,
+    /// Put the replacement away.
+    ReplaceClose,
     /// Cycle the sort direction (`Asc -> Desc -> Unset -> Asc`).
     CycleSort,
     /// Open or close the sort-criterion dropdown menu.
@@ -300,6 +313,70 @@ fn leave_the_builder(state: &mut ResMut<LobbyState>, mailbox: &Mailbox) {
     state.read_book(Chapter::Decks);
     let request = state.lobby.close_builder();
     dispatch(state, mailbox, request);
+}
+
+/// Opens the replacement on a card of the deck, over whatever showed it.
+pub(crate) fn replace(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled, slot: usize) {
+    let deck = state.lobby.builder_mut();
+    deck.stop_inspecting();
+    deck.close_transfer();
+    if !deck.replace_open(slot) {
+        return;
+    }
+    state.build.menu = None;
+    scrolled.set(List::Replace, 0.0);
+    // PLATFORM(mobile): the system keyboard would cover the proposals.
+    if !cfg!(any(target_os = "android", target_os = "ios")) {
+        state
+            .lobby
+            .builder_mut()
+            .focus_on(BuildField::ReplaceSearch);
+        crate::buildui::move_nav(state, crate::buildui::Nav::Field);
+    }
+}
+
+/// Takes `new` for every copy of the card being replaced, and offers the undo.
+pub(super) fn replace_take(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled, new: usize) {
+    let lang = state.lobby.lang();
+    let deck = state.lobby.builder_mut();
+    let Some(old) = deck
+        .replacing()
+        .map(baylee_client_core::deckbuilder::replace::Replacing::slot)
+    else {
+        return;
+    };
+    if deck.replace_with(new).is_none() {
+        return;
+    }
+    let name = |slot| deck.card(slot).map_or("", |card| card.name.as_str());
+    let said = Phrase::ReplaceDone.fill(lang, &[name(old), name(new)]);
+    let done = deck.replacing().is_none();
+    state.build.replaced = Some((old, said));
+    state.undo = Some(super::decks::Undo {
+        kind: super::decks::UndoKind::Replace,
+        left: super::decks::UNDO_SECS,
+    });
+    scrolled.set(List::Replace, 0.0);
+    if done {
+        replace_close(state);
+    }
+}
+
+pub(super) fn replace_close(state: &mut ResMut<LobbyState>) {
+    state.lobby.builder_mut().replace_close();
+    state.lobby.builder_mut().focus_on(BuildField::Search);
+    crate::buildui::move_nav(state, crate::buildui::Nav::Idle);
+}
+
+/// Puts the replaced card back, and its replacement open again: whoever takes
+/// a choice back is about to make another.
+pub(super) fn replace_undo(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled) {
+    let Some((old, _)) = state.build.replaced.take() else {
+        return;
+    };
+    state.undo = None;
+    crate::buildui::board::act(state, crate::buildui::board::Action::History(false));
+    replace(state, scrolled, old);
 }
 
 impl BuildPress {
@@ -753,7 +830,25 @@ impl BuildPress {
                 state.lobby.builder_mut().set_rarity(rarity);
                 scrolled.set(List::Pool, 0.0);
             }
-            BuildPress::TogglePlayable => state.lobby.builder_mut().toggle_playable_only(),
+            BuildPress::SetOffer(offer) => {
+                state.lobby.builder_mut().set_offer(offer);
+                scrolled.set(List::Pool, 0.0);
+            }
+            BuildPress::Replace(slot) => replace(state, scrolled, slot),
+            BuildPress::ReplaceTake(slot) => replace_take(state, scrolled, slot),
+            BuildPress::ReplaceUndo => replace_undo(state, scrolled),
+            BuildPress::ReplaceClear => {
+                scrolled.set(List::Replace, 0.0);
+                state.lobby.builder_mut().edit_buffer(
+                    BuildField::ReplaceSearch,
+                    baylee_client_core::textbuf::TextBuffer::clear,
+                );
+            }
+            BuildPress::ReplaceClose => replace_close(state),
+            BuildPress::ShowWaiting(only) => {
+                state.lobby.builder_mut().show_only_waiting(only);
+                scrolled.set(List::Deck, 0.0);
+            }
             BuildPress::CycleSort => {
                 state.lobby.builder_mut().cycle_sort_dir();
                 scrolled.set(List::Pool, 0.0);

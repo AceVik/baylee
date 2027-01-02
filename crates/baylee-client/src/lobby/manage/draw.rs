@@ -167,6 +167,7 @@ pub(super) const fn icon(section: Section) -> char {
         Section::Players | Section::Registrations => glyph::FRIENDS,
         Section::Cards => glyph::LAYERS,
         Section::CardUse => '\u{f200}',
+        Section::WantedCards => '\u{f0ae}',
         Section::Statistics => '\u{f080}',
         Section::Balance => '\u{f24e}',
         Section::Hours => glyph::CLOCK,

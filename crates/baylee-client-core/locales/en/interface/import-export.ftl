@@ -223,12 +223,12 @@ ImportShowAll = All { $count }
 # Arguments: count
 ImportShowUnknown = Unknown { $count }
 
-# The import's row filter: cards the engine does not play yet. `$count` how many.
+# The import's row filter: cards no game takes yet. `$count` how many.
 # Arguments: count
-ImportShowStubs = Placeholders { $count }
+ImportShowStubs = Not playable yet { $count }
 
-# Tooltip of the placeholder filter.
-ImportShowStubsTip = Cards Baylee cannot play as printed yet
+# Tooltip of that filter.
+ImportShowStubsTip = Real cards that no game takes yet. They stay in the deck, marked red, and you can replace them any time.
 
 # Placeholder of the import's card search.
 ImportSearchHint = Add a card: name, type, text…
@@ -368,15 +368,6 @@ ImportClearTip = Empty the dialog and start over.
 
 # The export dialog's keys.
 ExportKeys = ← → format · Ctrl/Cmd+C copies · Ctrl/Cmd+S saves · Esc closes
-
-# The import's filter for placeholders is empty, but some of the cards play
-# with a gap or untested: the same cards the deck check names.
-# Arguments: names, count
-ImportNoneStubsShaky =
-    { $count ->
-        [one] No placeholders. { $count } card is not fully implemented yet: { $names }.
-       *[other] No placeholders. { $count } cards are not fully implemented yet: { $names }.
-    }
 
 # Arguments: site
 ImportPublicFile = Request this public file directly from { $site }. Only the file is downloaded. Sending its text to AI is a separate choice.

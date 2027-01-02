@@ -34,7 +34,7 @@ pub(in crate::social) fn picture(c: &mut Commands, parent: Entity, body: &Body) 
     let Some(Attachment::Card { card, print }) = &body.attachment else {
         return;
     };
-    if baylee_cards::by_index(baylee_core::ids::CardIndex::new(*card)).is_none() {
+    if baylee_cards::known(baylee_core::ids::CardIndex::new(*card)).is_none() {
         return;
     }
     let art = hover(*card, print.as_ref());
@@ -172,7 +172,7 @@ pub(in crate::social) fn feed(
     );
     if fed.catalog != Some(revision) || m.composer().candidates().cards.is_empty() {
         let rows = if pool.is_empty() {
-            baylee_cards::pool::rows()
+            baylee_cards::pool::every_row()
                 .iter()
                 .map(PoolCard::from_registry)
                 .collect()

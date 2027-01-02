@@ -43,10 +43,6 @@ CheckCardsUnknown =
     { $count ->
        *[other] 无法检查 { $count } 张牌：牌表中没有它们在此赛制的信息。
     }
-CheckUnscripted =
-    { $count ->
-       *[other] { $count } 张牌没有脚本：可以使用，但在游戏中没有作用。
-    }
 ProblemUnknownCard = 此版本不认识 { $card }。
 ProblemTooFew = Deck 中有 { $have } 张牌；至少需要 { $need } 张。
 ProblemWrongSize = Deck 中有 { $have } 张牌；需要恰好 { $need } 张。

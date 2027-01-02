@@ -185,7 +185,7 @@ impl Book {
                 .leaders
                 .first()
                 .or(d.signature.as_ref())
-                .and_then(|card| baylee_cards::decks::by_name(&card.name))
+                .and_then(|card| baylee_cards::decks::known_by_name(&card.name))
                 .map(baylee_core::ids::CardIndex::get);
             let step = if d.cards > 240 {
                 label.push_str(" · ");

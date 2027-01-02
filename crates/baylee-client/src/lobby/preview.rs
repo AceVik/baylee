@@ -42,6 +42,9 @@ pub struct HoverCard {
     /// The pool card's registry index, for its text face (#259). The face is
     /// built when the row is hovered, not for every row the list spawns.
     pub index: Option<u32>,
+    /// Why no game takes the card, where none does: every picture drawn from
+    /// this wears the red sign for it.
+    pub waiting: Option<baylee_client_core::deckbuilder::Waiting>,
 }
 
 /// The card the pointer is over, and where the pointer was.
@@ -694,6 +697,18 @@ pub(super) fn preview(
         });
         face(&back, crate::flip::Side::Back);
     }
+    if let (Some(why), Some(fonts)) = (card.waiting, reading.fonts.as_deref()) {
+        let lang = reading
+            .state
+            .as_deref()
+            .map_or(Lang::En, |state| state.lobby.lang());
+        let sign =
+            crate::shellkit::waiting::on_preview(&mut commands, fonts, lang, why, text.is_none());
+        commands
+            .entity(sign)
+            .insert((crate::flip::Side::Front, Visibility::Inherited));
+        commands.entity(frame).add_child(sign);
+    }
 }
 
 /// Smoothly animates the card preview's entrance and exit (`appear: 0.0 <-> 1.0`).
@@ -831,11 +846,9 @@ pub(super) fn despawn_preview(mut commands: Commands, previews: Query<Entity, Wi
     }
 }
 
-/// The compiled pool's row for `index`, as the builder's pool has it.
+/// This build's own row for `index`, as the builder's pool has it.
 fn compiled_row(index: u32) -> Option<baylee_client_core::deckbuilder::PoolCard> {
-    baylee_cards::pool::rows()
-        .iter()
-        .find(|row| row.index == index)
+    baylee_cards::pool::row_of(baylee_core::ids::CardIndex::new(index))
         .map(client_core::deckbuilder::PoolCard::from_registry)
 }
 
@@ -848,6 +861,7 @@ pub(crate) fn hover_of_index(index: u32) -> HoverCard {
             back_url: None,
             finish: FinishTreatment::Plain,
             index: Some(index),
+            waiting: None,
         },
         |row| hover_of_card(&row),
     )
@@ -883,6 +897,7 @@ pub(crate) fn hover_of_card(card: &baylee_client_core::deckbuilder::PoolCard) ->
             .flatten(),
         finish: FinishTreatment::Plain,
         index: Some(card.index),
+        waiting: card.waiting(),
     }
 }
 
@@ -928,6 +943,7 @@ pub(crate) fn hover_of_entry(
             .flatten(),
         finish: crate::buildui::treatment(finish),
         index: Some(card.index),
+        waiting: card.waiting(),
     }
 }
 

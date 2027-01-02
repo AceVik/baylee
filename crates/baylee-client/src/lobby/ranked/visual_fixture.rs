@@ -114,6 +114,7 @@ pub(crate) fn deck_sample(state: &mut LobbyState, sample: &str) -> bool {
         state.lobby.apply(LobbyEvent::Pool {
             cards,
             has_text: true,
+            keeps_waiting: true,
         });
         seed_editions(state);
         return true;

@@ -166,16 +166,10 @@ pub(super) fn hero(
             commands.entity(pips).add_child(discs);
         }
         commands.entity(words).add_child(pips);
-        // The gateway will refuse this deck while it holds a blocked card:
-        // say which and why before the press, not only after it.
-        if let Some(block) = deck.blocked.first() {
-            let said = parts::line(
-                commands,
-                kit,
-                &block.sentence(lang),
-                kit.m.small,
-                tokens::DANGER,
-            );
+        // The gateway will refuse this deck as it stands: say why before the
+        // press, not only after it.
+        if let Some(why) = shelf::not_ready(lang, deck) {
+            let said = parts::line(commands, kit, &why, kit.m.small, tokens::DANGER);
             commands.entity(words).add_child(said);
         }
         if !phone {

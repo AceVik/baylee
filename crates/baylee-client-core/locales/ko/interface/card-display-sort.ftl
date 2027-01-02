@@ -43,10 +43,6 @@ CheckCardsUnknown =
     { $count ->
        *[other] 카드 { $count }장을 확인하지 못했습니다. 테이블에 이 포맷의 정보가 없습니다.
     }
-CheckUnscripted =
-    { $count ->
-       *[other] 카드 { $count }장에 스크립트가 없습니다. 사용은 가능하지만 게임에서 아무 효과가 없습니다.
-    }
 ProblemUnknownCard = { $card } 카드를 이 빌드에서 알 수 없습니다.
 ProblemTooFew = Deck에 카드가 { $have }장 있습니다. 최소 { $need }장이 필요합니다.
 ProblemWrongSize = Deck에 카드가 { $have }장 있습니다. 정확히 { $need }장이 필요합니다.

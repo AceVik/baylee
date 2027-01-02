@@ -63,6 +63,11 @@ pub(crate) enum Destructive {
     /// (`account`).
     // PLATFORM(browser): asked by the account page of a Central session.
     SignOutOthers(usize),
+    /// The deck for the next game holds cards no game takes yet: not a loss
+    /// to confirm but a way on, which opens the deck to replace them.
+    NotReady {
+        deck: String,
+    },
     /// Signing out with a chair or an unfinished deck.
     SignOut {
         at_table: bool,
@@ -90,9 +95,25 @@ impl Destructive {
             Destructive::RemovePicture => "remove-picture",
             Destructive::TakeName(_) => "take-name",
             Destructive::SignOutOthers(_) => "sign-out-others",
+            Destructive::NotReady { .. } => "deck-not-ready",
             Destructive::SignOut { .. } => "sign-out",
         }
     }
+}
+
+/// Whether the deck for the next game cannot be taken to one. Asks then
+/// whether to repair it, in place of a request the gateway would refuse.
+pub(super) fn not_ready(state: &mut LobbyState) -> bool {
+    let Some(deck) = state
+        .lobby
+        .next_deck()
+        .filter(|deck| deck.unplayable > 0)
+        .map(|deck| deck.id.clone())
+    else {
+        return false;
+    };
+    state.confirmation = Some(Destructive::NotReady { deck });
+    true
 }
 
 pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
@@ -144,6 +165,13 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
             None
         }
         Destructive::LeaveHosting(game) => state.lobby.leave_table(&game),
+        Destructive::NotReady { deck } => {
+            let index = state.lobby.decks().iter().position(|d| d.id == deck)?;
+            state.commander_pick = None;
+            state.build = crate::buildui::BuildUi::opened();
+            state.build.repair = true;
+            state.lobby.edit_deck(index)
+        }
         Destructive::RemovePlayer { game, seat, player } => {
             let request = state.lobby.remove_player(&game, seat, &player);
             if request.is_none() && state.lobby.busy() {
@@ -260,6 +288,7 @@ pub(super) fn draw(
                 .map_or("", |g| g.name.as_str()),
             Phrase::LeaveHostingHint,
         ),
+        Destructive::NotReady { .. } => (Phrase::DeckNotReady, "", Phrase::DeckNotReadyHint),
         Destructive::RemovePlayer { player, .. } => (
             Phrase::RemovePlayerQuestion,
             player.as_str(),
@@ -325,9 +354,13 @@ pub(super) fn draw(
             return;
         }
     };
-    // Neither deletes anything, though a name is taken for good.
+    let unready = match action {
+        Destructive::NotReady { deck } => state.lobby.decks().iter().find(|d| &d.id == deck),
+        _ => None,
+    };
+    // None of them deletes anything, though a name is taken for good.
     let (kind, tone) = match action {
-        Destructive::TakeName(_) | Destructive::SignOutOthers(_) => {
+        Destructive::TakeName(_) | Destructive::SignOutOthers(_) | Destructive::NotReady { .. } => {
             (DialogKind::Warning, SplitTone::Accent)
         }
         _ => (DialogKind::Destructive, SplitTone::Danger),
@@ -344,7 +377,7 @@ pub(super) fn draw(
         Destructive::SignOutGuest {
             to_gateways: true, ..
         } => Some(guest_handle(state)),
-        _ => None,
+        _ => unready.map(|deck| deck.name.as_str()),
     };
     let head = dialog_header(
         commands,
@@ -354,7 +387,7 @@ pub(super) fn draw(
         subtitle,
         kind,
     );
-    let both;
+    let (both, ready);
     let mut body = said.text(lang);
     if matches!(
         action,
@@ -365,6 +398,11 @@ pub(super) fn draw(
     ) {
         both = format!("{body}\n{}", Phrase::BuildDiscardBody.text(lang));
         body = &both;
+    }
+    if let Some(deck) = unready {
+        let many = client_core::lobby::shelf::unplayable_badge(lang, deck.unplayable);
+        ready = format!("{many}\n{body}");
+        body = &ready;
     }
     let hint = dialog_body(commands, fonts, metrics, body);
     let cancel = split_button(
@@ -379,6 +417,7 @@ pub(super) fn draw(
     let yes_phrase = match action {
         Destructive::ForgetGateway(_) | Destructive::RemovePlayer { .. } => Phrase::SeatRemove,
         Destructive::DeleteBuildDeck(_) => Phrase::Delete,
+        Destructive::NotReady { .. } => Phrase::DeckRepair,
         Destructive::SignOutGuest {
             to_gateways: true, ..
         } => Phrase::ShellSwitchGateway,

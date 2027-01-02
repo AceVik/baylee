@@ -441,7 +441,7 @@ pub struct DeckSummary {
     /// The last save, in unix seconds (WG-3); zero from an older gateway.
     #[serde(default)]
     pub updated_at: u64,
-    /// Main-deck copies this build cannot play (WG-3).
+    /// The copies in it no game takes yet, sideboard and commanders among them.
     #[serde(default)]
     pub unplayable: u32,
     /// The picture of a deck without commanders: its signature card,

@@ -42,18 +42,51 @@ fn builder() -> DeckBuilder {
     b
 }
 
-/// Everything the builder offers has to come from the pool, and the pool
-/// is what the engine can play. A card that is only a stub is hidden by
-/// default: offering it would be offering a card that does nothing.
+/// Every real card is found: what a game takes first, whatever the order, and
+/// what none takes after it. The filter asks for either half alone.
 #[test]
-fn a_stub_is_hidden_until_it_is_asked_for() {
+fn a_card_no_game_takes_is_found_after_the_ones_to_play_with() {
     let mut b = DeckBuilder::new();
     let mut cards = pool();
-    cards[4].coverage = Coverage::Unimplemented;
+    cards[1].coverage = Coverage::Unimplemented;
+    cards[4].coverage = Coverage::Partial;
     b.set_pool(cards, true);
-    assert_eq!(b.results().len(), 4);
-    b.toggle_playable_only();
-    assert_eq!(b.results().len(), 5, "asking for them shows them");
+    let names = |b: &DeckBuilder| -> Vec<String> {
+        b.results()
+            .iter()
+            .map(|slot| b.card(*slot).unwrap().name.clone())
+            .collect()
+    };
+    assert_eq!(b.offer(), Offer::All, "nothing is hidden by default");
+    assert_eq!(
+        names(&b),
+        [
+            "Forest",
+            "Lightning Bolt",
+            "Wrath of God",
+            "Grizzly Bears",
+            "Sol Ring"
+        ]
+    );
+    b.set_sort(Sort::Cost);
+    b.cycle_sort_dir();
+    assert_eq!(
+        names(&b),
+        [
+            "Wrath of God",
+            "Lightning Bolt",
+            "Forest",
+            "Grizzly Bears",
+            "Sol Ring"
+        ]
+    );
+    b.set_offer(Offer::Playable);
+    assert_eq!(b.results().len(), 3);
+    b.set_offer(Offer::Missing);
+    assert_eq!(names(&b), ["Grizzly Bears", "Sol Ring"]);
+    assert!(b.filtered(), "Clear has something to clear");
+    b.clear_filters();
+    assert_eq!(b.results().len(), 5);
 }
 
 /// Search reaches the name a player knows, whichever of the two it is,
@@ -117,22 +150,24 @@ fn a_key_the_builder_does_not_know_hides_everything() {
     assert_eq!(crate::cardquery::render(b.query()), "frobnicate:yes");
 }
 
-/// `playable_only` is a switch and never a term: the box stays empty, so
-/// the placeholder shows and clearing the box does not offer stubs.
+/// Which cards are offered is a switch and never a term: the box stays empty,
+/// so the placeholder shows. The same question can still be written out.
 #[test]
-fn hiding_the_stubs_is_not_something_typed_in_the_box() {
+fn what_is_offered_is_not_something_typed_in_the_box() {
     let mut b = DeckBuilder::new();
     let mut cards = pool();
     cards[4].coverage = Coverage::Unimplemented;
     b.set_pool(cards, true);
+    b.set_offer(Offer::Playable);
     assert!(b.query().is_anything(), "nothing was typed");
     assert_eq!(b.results().len(), 4);
-    // And it is still askable on purpose.
-    b.toggle_playable_only();
-    b.set_text("is:stub");
-    let hits = b.results();
-    assert_eq!(hits.len(), 1);
-    assert_eq!(b.card(hits[0]).unwrap().name, "Sol Ring");
+    b.set_offer(Offer::All);
+    for query in ["is:stub", "-is:playable"] {
+        b.set_text(query);
+        let hits = b.results();
+        assert_eq!(hits.len(), 1, "{query}");
+        assert_eq!(b.card(hits[0]).unwrap().name, "Sol Ring");
+    }
 }
 
 /// A color filter asks "what could a deck of these colors play", so a card
@@ -454,12 +489,6 @@ fn a_card_can_be_read_without_being_added() {
 #[test]
 fn a_card_is_found_under_any_name_it_was_printed_with() {
     let mut builder = DeckBuilder::default();
-    // `PoolCard::default()` is a **stub**, and the shipped builder hides
-    // stubs. This test passed before that was true of `DeckBuilder::default`
-    // — which is the defect it was written beside rather than a change to
-    // what it is about: it asks how a card is found by name, so the cards it
-    // asks about have to be cards the builder would offer at all.
-    builder.toggle_playable_only();
     builder.set_pool(
         vec![
             PoolCard {
@@ -514,7 +543,6 @@ fn a_card_is_found_under_any_name_it_was_printed_with() {
 #[test]
 fn a_two_faced_card_is_found_by_either_of_its_faces() {
     let mut builder = DeckBuilder::default();
-    builder.toggle_playable_only();
     builder.set_pool(
         vec![PoolCard {
             index: 1,
@@ -563,7 +591,6 @@ fn a_two_faced_card_is_found_by_either_of_its_faces() {
 #[test]
 fn the_double_faced_filter_follows_the_rules_and_not_the_pictures() {
     let mut builder = DeckBuilder::default();
-    builder.toggle_playable_only();
     builder.set_pool(
         vec![
             PoolCard {
@@ -1284,38 +1311,23 @@ fn a_button_in_the_filter_panel_writes_the_box_and_the_results_follow() {
 /// the invisible second truth the line exists to abolish, and a chip reported
 /// while it filters nothing is a line that teaches the player to ignore it.
 ///
-/// `playable_only` is deliberately in here although `filtered` leaves it out.
-/// The two answer different questions and the counter-half below is what
-/// keeps that from reading as an oversight.
+/// By default there is none: every real card is offered.
 #[test]
 fn the_panel_is_told_about_every_chip_that_is_filtering() {
     let mut b = builder();
 
-    // The default: nothing picked, and the switch already on.
-    assert_eq!(
-        b.chips_in_force(),
-        vec![Chip::PlayableOnly],
-        "the switch is on before anybody touches anything, and it hides the \
-         most of the four"
-    );
-    assert!(
-        !b.filtered(),
-        "this test's premise: `filtered` says no while a chip is filtering, \
-         which is the disagreement the line is for"
-    );
-
-    b.toggle_playable_only();
     assert!(
         b.chips_in_force().is_empty(),
-        "with the switch off and nothing picked there is no second filter"
+        "nothing picked hides nothing"
     );
+    assert!(!b.filtered());
 
     // One at a time, each in its own place in the order.
     b.toggle_color('G');
     b.toggle_color('R');
     b.set_kind(Some("Creature"));
     b.set_cmc(Some(1));
-    b.toggle_playable_only();
+    b.set_offer(Offer::Playable);
     assert_eq!(
         b.chips_in_force(),
         vec![
@@ -1336,37 +1348,98 @@ fn the_panel_is_told_about_every_chip_that_is_filtering() {
         vec![Chip::Colors(&['G', 'R']), Chip::PlayableOnly],
         "the bar and the type cleared, the colours did not"
     );
+    b.set_offer(Offer::Missing);
+    assert!(b.chips_in_force().contains(&Chip::MissingOnly));
 }
 
-/// The builder a player actually gets hides the stubs.
-///
-/// Asked of a **fresh `Lobby`** and not of a `DeckBuilder` built here, which
-/// is the whole point: `DeckBuilder::new` set `playable_only: true` and was
-/// called by nothing outside these tests, so every test in this file was
-/// green about a configuration the client never had. `Lobby` derives
-/// `Default`, the flag shipped `false`, and the builder offered 648 stubs
-/// while three separate comments said it hid them.
-///
-/// A test that reaches for `DeckBuilder::new()` here would pass against the
-/// old code and prove nothing. This one is red against it.
+/// A deck with cards no game takes: kept and saved like any other, said out
+/// loud with every list counted, and its lists can show those cards alone. An
+/// older gateway refuses such a deck, so there the save waits instead of
+/// failing.
 #[test]
-fn the_builder_a_player_is_handed_hides_what_the_engine_cannot_play() {
-    let lobby = crate::lobby::Lobby::default();
-    assert!(
-        lobby.builder().playable_only(),
-        "the shipped deck builder offers cards the engine cannot play"
-    );
-
-    // And the switch still switches, or "always on" would pass the line above.
+fn a_deck_with_missing_cards_is_saved_and_says_which() {
     let mut b = builder();
     let mut cards = pool();
-    cards[4].coverage = Coverage::Unimplemented;
+    cards[1].coverage = Coverage::Unimplemented;
+    cards[4].coverage = Coverage::Partial;
     b.set_pool(cards, true);
-    let hidden = b.results().len();
-    b.toggle_playable_only();
+    for (name, zone, copies) in [
+        ("Lightning Bolt", Zone::Main, 4),
+        ("Sol Ring", Zone::Main, 2),
+        ("Grizzly Bears", Zone::Side, 3),
+        ("Sol Ring", Zone::Side, 1),
+    ] {
+        let slot = b.slot_of(name).unwrap();
+        for _ in 0..copies {
+            assert!(b.add(slot, zone), "{name} may be in a deck");
+        }
+    }
+    assert!(b.saveable());
+    assert_eq!(b.counts().waiting, 6, "the sideboard counts");
+    assert_eq!(b.waiting_names(), ["Sol Ring", "Grizzly Bears"]);
+    let said = b.problems(Lang::En);
+    let line = said
+        .iter()
+        .find(|p| p.message.contains("Sol Ring, Grizzly Bears"))
+        .expect("the deck names them");
+    assert!(!line.blocking);
+    assert!(line.message.starts_with("6 cards cannot be played yet"));
+
+    let rows = |b: &DeckBuilder, zone| -> usize {
+        b.sections(zone, Grouping::Type)
+            .iter()
+            .map(|section| section.rows.len())
+            .sum()
+    };
+    b.show_only_waiting(true);
+    assert_eq!((rows(&b, Zone::Main), rows(&b, Zone::Side)), (1, 2));
+    b.show_only_waiting(false);
+    assert_eq!((rows(&b, Zone::Main), rows(&b, Zone::Side)), (2, 2));
+
+    b.set_refuses_waiting(true);
+    assert!(!b.saveable(), "the save would be refused");
     assert!(
-        b.results().len() > hidden,
-        "turning it off admitted nothing, so the flag is drawn and not read"
+        b.problems(Lang::En)
+            .iter()
+            .any(|p| p.blocking && p.message.contains("Sol Ring, Grizzly Bears"))
+    );
+
+    // Nothing left to show alone: the whole deck is there again.
+    b.show_only_waiting(true);
+    let mut cards = pool();
+    for card in &mut cards {
+        card.coverage = Coverage::Implemented;
+    }
+    b.set_pool(cards, true);
+    assert!(!b.only_waiting());
+    assert!(b.saveable());
+    assert_eq!(rows(&b, Zone::Main), 2);
+}
+
+/// A gateway from before 0.6.1 sends a stub without `never`, and a newer one
+/// may give a reason this client has no words for.
+#[test]
+fn what_a_red_sign_says_comes_from_the_row() {
+    let row = |extra: &str| -> PoolCard {
+        serde_json::from_str(&format!(
+            r#"{{"index":1,"name":"A","english_name":"A","mana_cost":"","cmc":0,"colors":"",
+                "identity":"","type_line":"Artifact","kinds":["Artifact"],"stats":null{extra}}}"#
+        ))
+        .expect("a pool row")
+    };
+    assert_eq!(row("").waiting(), Some(Waiting::Yet));
+    assert_eq!(
+        row(r#","coverage":"partial","note":"half""#).waiting(),
+        Some(Waiting::InPart)
+    );
+    assert_eq!(row(r#","coverage":"generated""#).waiting(), None);
+    assert_eq!(
+        row(r#","coverage":"unimplemented","never":"dexterity""#).waiting(),
+        Some(Waiting::Never(Never::Dexterity))
+    );
+    assert_eq!(
+        row(r#","coverage":"unimplemented","never":"weather""#).waiting(),
+        Some(Waiting::Never(Never::Other))
     );
 }
 
@@ -2184,9 +2257,8 @@ fn cards_in_deck_and_sideboard_are_hidden_by_default_and_shown_when_toggled_off(
     assert!(b.hide_in_deck());
     assert!(b.hide_in_sideboard());
     assert!(!b.filtered(), "default switches do not mark filters dirty");
-    assert_eq!(
-        b.chips_in_force(),
-        vec![Chip::PlayableOnly],
+    assert!(
+        b.chips_in_force().is_empty(),
         "empty zones hide nothing yet"
     );
 

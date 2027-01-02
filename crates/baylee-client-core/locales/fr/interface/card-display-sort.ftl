@@ -49,11 +49,6 @@ CheckCardsUnknown =
         [one] Une carte n’a pas pu être vérifiée : le catalogue ne dit rien à son sujet dans ce format.
        *[other] { $count } cartes n’ont pas pu être vérifiées : le catalogue ne dit rien à leur sujet dans ce format.
     }
-CheckUnscripted =
-    { $count ->
-        [one] Une carte n’a pas de script : elle est autorisée mais ne fait rien en partie.
-       *[other] { $count } cartes n’ont pas de script : elles sont autorisées mais ne font rien en partie.
-    }
 ProblemUnknownCard = { $card } est inconnue de cette version.
 ProblemTooFew = { $have } cartes dans le deck ; il en faut au moins { $need }.
 ProblemWrongSize = { $have } cartes dans le deck ; il en faut exactement { $need }.

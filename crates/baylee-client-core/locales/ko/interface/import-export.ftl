@@ -62,8 +62,8 @@ ImportRawTextTip = 붙여넣은 그대로 텍스트 표시
 ImportDeckNameLabel = DECK 이름
 ImportShowAll = 전체 { $count }
 ImportShowUnknown = 알 수 없음 { $count }
-ImportShowStubs = 미구현 { $count }
-ImportShowStubsTip = Baylee에서 아직 인쇄된 대로 플레이할 수 없는 카드
+ImportShowStubs = 아직 사용 불가 { $count }
+ImportShowStubsTip = 아직 어떤 게임에서도 쓸 수 없는 실제 카드입니다. 빨간 표시와 함께 Deck에 남으며 언제든 교체할 수 있습니다.
 ImportSearchHint = 카드 추가: 이름, 유형, 텍스트…
 ImportReplaceHint = 원래 의도한 카드 검색…
 ImportReplacing = “{ $name }” 교체 중: 원래 의도한 카드를 선택하세요.
@@ -114,10 +114,6 @@ ImportAddingTo = “{ $deck }”에 추가 중
 ImportPasteOver = 클립보드를 다시 읽어 이 목록을 교체합니다.
 ImportClearTip = 대화 상자를 비우고 처음부터 시작합니다.
 ExportKeys = ← → 포맷 · Ctrl/Cmd+C 복사 · Ctrl/Cmd+S 저장 · Esc 닫기
-ImportNoneStubsShaky =
-    { $count ->
-       *[other] 미구현 카드는 없습니다. 카드 { $count }장이 아직 완전히 구현되지 않았습니다: { $names }.
-    }
 ImportPublicFile = { $site }에서 이 공개 파일을 직접 요청합니다. 파일만 다운로드합니다. 텍스트를 AI에 보내는 것은 별도의 선택입니다.
 ImportFetch = 파일 불러오기
 ImportUndoAssistant = AI 읽기 결과 버리기

@@ -56,6 +56,7 @@ pub use baylee_client_kit::states;
 pub use baylee_client_kit::surfaces;
 pub use baylee_client_kit::text;
 pub use baylee_client_kit::tokens;
+pub use baylee_client_kit::waiting;
 
 pub use metrics::{ShellMetrics, px_fixed};
 pub use role::Role;

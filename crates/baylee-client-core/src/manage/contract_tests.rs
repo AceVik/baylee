@@ -103,6 +103,7 @@ fn an_answer_of_another_age_is_read() {
     lenient::<super::settings::Settings>(made_up::SETTINGS);
     lenient::<super::ordered::Orders>(made_up::ORDERS);
     lenient::<CardUse>(made_up::CARD_USE);
+    lenient::<super::wanted_cards::WantedCards>(made_up::WANTED_CARDS);
     lenient::<Machine>(made_up::MACHINE);
     lenient::<Database>(made_up::DATABASE);
     lenient::<Today>(made_up::TODAY);
@@ -759,6 +760,13 @@ fn what_is_asked_of_the_machine_names_its_address() {
     );
     assert_eq!(path(Question::Errors { days: 7 }), "/manage/errors?days=7");
     assert_eq!(path(Question::Today { since: None }), "/manage/today");
+}
+
+#[test]
+fn a_list_is_asked_for_page_by_page() {
+    let wanted = |offset| Question::WantedCards { offset }.path();
+    assert_eq!(wanted(0), "/manage/cards/wanted");
+    assert_eq!(wanted(500), "/manage/cards/wanted?offset=500");
 }
 
 #[test]

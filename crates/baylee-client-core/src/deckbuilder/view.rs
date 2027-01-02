@@ -134,9 +134,11 @@ impl DeckBuilder {
     /// One zone's rows in sections, sections in their printed order and
     /// rows in deck-list order inside each. A commander stands in its own
     /// place above the list, so neither its row nor its copy is in one
-    /// ([`Self::listed`]).
+    /// ([`Self::listed`]). Only the cards no game takes while
+    /// [`Self::only_waiting`] says so.
     #[must_use]
     pub fn sections(&self, zone: Zone, grouping: Grouping) -> Vec<Section> {
+        let only_waiting = self.only_waiting();
         let mut out: Vec<Section> = Vec::new();
         for (at, entry) in self.entries(zone).iter().enumerate() {
             let copies = u32::from(self.listed(at, zone));
@@ -146,6 +148,9 @@ impl DeckBuilder {
             let Some(card) = self.pool.get(entry.slot) else {
                 continue;
             };
+            if only_waiting && card.plays() {
+                continue;
+            }
             let key = section_of(card, grouping);
             if let Some(section) = out.iter_mut().find(|s| s.key == key) {
                 section.cards += copies;

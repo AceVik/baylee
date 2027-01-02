@@ -159,7 +159,7 @@ impl Portrait {
                 continue;
             };
             let Some(card) =
-                baylee_cards::decks::by_name(&row.name).and_then(baylee_cards::by_index)
+                baylee_cards::decks::known_by_name(&row.name).and_then(baylee_cards::known)
             else {
                 unresolved += u64::from(row.count);
                 continue;

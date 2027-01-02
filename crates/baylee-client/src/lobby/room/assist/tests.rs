@@ -111,6 +111,7 @@ impl Server {
             LobbyRequest::LoadPool => LobbyEvent::Pool {
                 cards: pool_cards(),
                 has_text: true,
+                keeps_waiting: true,
             },
             change @ (LobbyRequest::Seating { .. }
             | LobbyRequest::SetSeat { .. }

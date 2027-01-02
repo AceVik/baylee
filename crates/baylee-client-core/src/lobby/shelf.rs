@@ -11,6 +11,8 @@
 //! - The tile's **lines**: the meta line (cards, sideboard, when saved) and
 //!   the badge line (format, next game, what will not play), never one line.
 
+use std::collections::BTreeMap;
+
 use super::DeckSummary;
 use crate::deckled::Led;
 use crate::i18n::{Lang, Phrase};
@@ -50,6 +52,13 @@ impl DeckSummary {
     #[must_use]
     pub fn picture(&self) -> Option<&Leader> {
         self.leaders.first().or(self.signature.as_ref())
+    }
+
+    /// Whether a game may take it as it stands: no card blocked on the gateway
+    /// and none that cannot be played yet ([`not_ready`] says which).
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        self.blocked.is_empty() && self.unplayable == 0
     }
 
     /// The art its tile shows, against the art base in force.
@@ -276,11 +285,7 @@ pub fn badges(lang: Lang, deck: &DeckSummary, next: bool) -> Vec<String> {
         said.push(Phrase::DecksNextGame.text(lang).to_string());
     }
     if deck.unplayable > 0 {
-        said.push(Phrase::DecksUnplayable.fill_count(
-            lang,
-            usize::try_from(deck.unplayable).unwrap_or(usize::MAX),
-            &[],
-        ));
+        said.push(unplayable_badge(lang, deck.unplayable));
     }
     // A deck its gateway calls illegal now, which it may have become after it
     // was saved: told here, and refused nowhere.
@@ -289,6 +294,58 @@ pub fn badges(lang: Lang, deck: &DeckSummary, next: bool) -> Vec<String> {
     }
     said.extend(blocked_badge(lang, &deck.blocked));
     said
+}
+
+/// Why no game takes this deck as it stands, in a sentence: a card blocked on
+/// the gateway, or cards no game takes yet. The gateway refuses both, so they
+/// are said where the deck is chosen and not only after the press.
+#[must_use]
+pub fn not_ready(lang: Lang, deck: &DeckSummary) -> Option<String> {
+    if let Some(card) = deck.blocked.first() {
+        return Some(card.sentence(lang));
+    }
+    (deck.unplayable > 0).then(|| unplayable_badge(lang, deck.unplayable))
+}
+
+/// "3 cards cannot be played yet".
+#[must_use]
+pub fn unplayable_badge(lang: Lang, copies: u32) -> String {
+    Phrase::DecksUnplayable.fill_count(lang, usize::try_from(copies).unwrap_or(usize::MAX), &[])
+}
+
+/// How many waiting decks a device remembers, the newest decks first.
+const WAITING_KEPT: usize = 500;
+
+/// Whether `kept`, the decks that waited for a card with their last save, says
+/// something else than `decks` does.
+#[must_use]
+pub fn waiting_differs(kept: &BTreeMap<String, u64>, decks: &[DeckSummary]) -> bool {
+    // The oldest of too many would be taken in and dropped again for ever.
+    let full = kept.len() >= WAITING_KEPT;
+    let too_old = |id: &String| full && kept.keys().next().is_some_and(|first| id < first);
+    decks.iter().any(|deck| {
+        let waits = (deck.unplayable > 0).then_some(&deck.updated_at);
+        kept.get(&deck.id) != waits && !(waits.is_some() && too_old(&deck.id))
+    })
+}
+
+/// Brings `kept` up to `decks` and names those that play now although they were
+/// not saved again: their cards came with an update. Decks that are not listed,
+/// another account's, stay as they were.
+pub fn came_to_play(kept: &mut BTreeMap<String, u64>, decks: &[DeckSummary]) -> Vec<String> {
+    let mut names = Vec::new();
+    for deck in decks {
+        if deck.unplayable > 0 {
+            kept.insert(deck.id.clone(), deck.updated_at);
+        } else if kept.remove(&deck.id) == Some(deck.updated_at) {
+            names.push(deck.name.clone());
+        }
+    }
+    // Ids are made in the order of time.
+    while kept.len() > WAITING_KEPT {
+        kept.pop_first();
+    }
+    names
 }
 
 /// Favourites (S-11): kept in the account's preferences by deck id, and a
@@ -489,6 +546,34 @@ mod tests {
             blocked_badge(Lang::De, &two).as_deref(),
             Some("2 Karten hier gesperrt")
         );
+    }
+
+    #[test]
+    fn a_deck_whose_cards_arrived_is_named_once_and_an_edited_one_is_not() {
+        let deck = |id: &str, unplayable, updated_at| DeckSummary {
+            id: id.into(),
+            name: format!("Deck {id}"),
+            unplayable,
+            updated_at,
+            ..DeckSummary::default()
+        };
+        let mut kept = BTreeMap::new();
+        let before = [deck("a", 2, 10), deck("b", 1, 10), deck("c", 0, 10)];
+        assert!(waiting_differs(&kept, &before));
+        assert!(came_to_play(&mut kept, &before).is_empty());
+        assert!(!waiting_differs(&kept, &before));
+        // Somebody else signs in, whose decks say nothing of these.
+        assert!(!waiting_differs(&kept, &[deck("x", 0, 5)]));
+        // An update brought the cards of one; the other's were replaced.
+        let after = [deck("a", 0, 10), deck("b", 0, 11), deck("c", 0, 10)];
+        assert!(waiting_differs(&kept, &after));
+        assert_eq!(came_to_play(&mut kept, &after), ["Deck a"]);
+        assert!(came_to_play(&mut kept, &after).is_empty(), "said once");
+        let many: Vec<_> = (0..600).map(|n| deck(&format!("{n:04}"), 1, 1)).collect();
+        came_to_play(&mut kept, &many);
+        assert_eq!(kept.len(), WAITING_KEPT);
+        assert!(!waiting_differs(&kept, &many), "and is not written again");
+        assert!(kept.contains_key("0599") && !kept.contains_key("0000"));
     }
 
     /// The blocked badge closes the line, after the unplayable one.

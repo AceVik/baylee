@@ -588,7 +588,7 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
                 BuildPress::ToggleColor(_)
                     | BuildPress::SetKind(_)
                     | BuildPress::SetCmc(_)
-                    | BuildPress::TogglePlayable
+                    | BuildPress::SetOffer(_)
                     | BuildPress::CycleSort
                     | BuildPress::ClearFilters
             )

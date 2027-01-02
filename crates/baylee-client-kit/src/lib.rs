@@ -55,6 +55,7 @@ pub mod surfaces;
 pub mod text;
 pub mod tokens;
 pub mod tooltip;
+pub mod waiting;
 
 #[cfg(test)]
 mod testing;

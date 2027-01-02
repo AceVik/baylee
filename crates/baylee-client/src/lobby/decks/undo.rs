@@ -42,7 +42,12 @@ pub(in crate::lobby) fn undo_clock(
         && state.lobby.awaiting().is_none()
         && state.reads(Chapter::Decks);
     let left = undo.left - time.delta_secs();
-    let over = left <= 0.0 || (undo.kind == UndoKind::Delete && !on_decks);
+    let over = left <= 0.0
+        || match undo.kind {
+            UndoKind::Delete => !on_decks,
+            UndoKind::Restore => false,
+            UndoKind::Replace => !matches!(state.lobby.screen(), Screen::Build),
+        };
     if !over {
         if let Some(u) = state.bypass_change_detection().undo.as_mut() {
             u.left = left;
@@ -56,6 +61,7 @@ pub(in crate::lobby) fn undo_clock(
             dispatch(&mut state, &mailbox, request);
         }
         UndoKind::Restore => state.lobby.forget_restore(),
+        UndoKind::Replace => state.build.replaced = None,
     }
 }
 

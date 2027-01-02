@@ -808,6 +808,9 @@ pub struct Cell {
     pub copied: Option<String>,
     /// What stands beside it once one points at it: the server's own word.
     pub hint: Option<String>,
+    /// The card it names, by `CardIndex`: its picture stands before the words
+    /// and the whole card beside them once one points at the row.
+    pub card: Option<u32>,
 }
 
 impl Cell {

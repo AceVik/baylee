@@ -484,7 +484,7 @@ fn pick_deck(state: &mut LobbyState, i: usize) {
     s.focus(None);
     s.deck = None;
     s.failure = Some(Phrase::LibraryReadFailed);
-    let Some(deck) = state.lobby.decks().get(i).filter(|d| d.blocked.is_empty()) else {
+    let Some(deck) = state.lobby.decks().get(i).filter(|d| d.ready()) else {
         return;
     };
     if let Some(offline) = &state.offline {

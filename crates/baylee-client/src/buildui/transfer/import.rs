@@ -88,7 +88,8 @@ pub(in crate::buildui) fn import_dialog(
             header = SheetHeader::new(Phrase::ImportDone.text(lang))
                 .icon_colored(sign::GOOD, tokens::GAIN);
             said(commands, kit, &mut body, &lines);
-            done_foot(commands, kit, lang, &mut footer);
+            body.extend(waiting_cards(commands, env));
+            done_foot(commands, env, &mut footer);
         }
         (Stage::Ready { .. }, Some(review)) => {
             summary = print_summary(review, lang);
@@ -204,7 +205,7 @@ fn bar(commands: &mut Commands, kit: Kit, children: &[Entity]) -> Entity {
 /// That box stands out of the flow: a sheet that is as tall as its content
 /// asks every child how tall it would like to be, and a list in the flow
 /// answers with all of its rows.
-fn list_frame(commands: &mut Commands, kit: Kit) -> (Entity, Entity) {
+pub(in crate::buildui) fn list_frame(commands: &mut Commands, kit: Kit) -> (Entity, Entity) {
     let frame = commands
         .spawn((
             Node {
@@ -241,24 +242,6 @@ fn list_frame(commands: &mut Commands, kit: Kit) -> (Entity, Entity) {
         .id();
     commands.entity(frame).add_child(inside);
     (frame, inside)
-}
-
-/// What the placeholder filter says when it shows no row: every card plays,
-/// or, where some play with a gap or untested, which ones — the cards the
-/// deck check names once the list is taken, so the two never disagree (QA
-/// 07.12.2026: "Every card here is playable" here, "8 cards are not fully
-/// implemented" there).
-fn stubs_said(review: &Review, deck: &DeckBuilder, lang: Lang) -> String {
-    let (names, copies) = review.shaky(deck);
-    if names.is_empty() {
-        Phrase::ImportNoneStubs.text(lang).to_string()
-    } else {
-        Phrase::ImportNoneStubsShaky.fill_count(
-            lang,
-            usize::try_from(copies).unwrap_or(usize::MAX),
-            &[&names.join(", ")],
-        )
-    }
 }
 
 /// Something said in the middle of the list's frame.
@@ -744,12 +727,12 @@ fn review_face(
     let stubs = controls::chip(
         commands,
         kit,
-        &Phrase::ImportShowStubs.fill(lang, &[&count(totals.stubs)]),
-        review.shown() == Shown::Stubs,
+        &Phrase::ImportShowStubs.fill(lang, &[&count(totals.waiting)]),
+        review.shown() == Shown::Waiting,
         None,
         false,
         (
-            Press::Build(BuildPress::ImportShow(Shown::Stubs)),
+            Press::Build(BuildPress::ImportShow(Shown::Waiting)),
             crate::lobby::HoverHint(Phrase::ImportShowStubsTip.text(lang).to_string()),
         ),
     );
@@ -816,7 +799,7 @@ fn review_face(
                     mark::CHECK,
                     Phrase::ImportNoneUnknown.text(lang).to_string(),
                 ),
-                Shown::Stubs => (mark::CHECK, stubs_said(review, deck, lang)),
+                Shown::Waiting => (mark::CHECK, Phrase::ImportNoneStubs.text(lang).to_string()),
             };
             let said = states::empty(commands, kit, mark, &said, None);
             centred(commands, inside, said);
@@ -1107,8 +1090,97 @@ fn question(commands: &mut Commands, kit: Kit, lang: Lang, asking: Asking) -> En
 
 // --------------------------------------------------------------- the report
 
-/// A finished import's buttons: another one, or Close, which Enter presses.
-fn done_foot(commands: &mut Commands, kit: Kit, lang: Lang, footer: &mut Vec<Entity>) {
+/// The most pictures the report shows; the deck shows the rest.
+const PICTURED: usize = 18;
+
+/// The deck's cards no game takes, with their pictures: how many, that they
+/// are kept, and a press on each to replace it. `None` where every card plays.
+fn waiting_cards(commands: &mut Commands, env: &Env) -> Option<Entity> {
+    let kit = env.kit;
+    let m = kit.m;
+    let lang = env.lang();
+    let deck = env.deck();
+    let copies = deck.counts().waiting;
+    if copies == 0 {
+        return None;
+    }
+    let sign = glyph(
+        commands,
+        kit,
+        crate::hud::glyph::HOURGLASS,
+        m.text,
+        tokens::DANGER,
+    );
+    let many = words(
+        commands,
+        kit,
+        &Phrase::DecksUnplayable.fill_count(lang, copies as usize, &[]),
+        m.text,
+        tokens::DANGER,
+    );
+    let head = line(commands, kit, &[sign, many]);
+    let hint = surfaces::prose(commands, kit, Phrase::ImportWaitingHint.text(lang), true);
+    let wide = if m.touch() { 76.0 } else { 104.0 };
+    let pictures: Vec<Entity> = deck
+        .waiting_slots()
+        .into_iter()
+        .take(PICTURED)
+        .filter_map(|slot| {
+            let card = deck.card(slot)?;
+            let hover = print_hover(deck, card, None, lang);
+            let picture = crate::lobby::thumbnails::spawn_sized(
+                commands,
+                &hover,
+                m.px(wide),
+                m.px(wide * 7.0 / 5.0),
+                px_fixed(6.0),
+            );
+            commands.entity(picture).insert((
+                hover,
+                Press::Build(BuildPress::Replace(slot)),
+                Pickable::default(),
+            ));
+            Some(picture)
+        })
+        .collect();
+    let grid = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: m.px(10.0),
+                row_gap: m.px(10.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&pictures)
+        .id();
+    Some(
+        commands
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: m.px(8.0),
+                    padding: UiRect::all(m.px(12.0)),
+                    border: UiRect::all(px_fixed(1.0)),
+                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                    ..default()
+                },
+                BackgroundColor(tokens::MISSING.with_alpha(0.1)),
+                BorderColor::all(tokens::MISSING),
+                Pickable::IGNORE,
+            ))
+            .add_children(&[head, hint, grid])
+            .id(),
+    )
+}
+
+/// A finished import's buttons: another one, the missing cards' replacement
+/// where there are any, or Close, which Enter presses.
+fn done_foot(commands: &mut Commands, env: &Env, footer: &mut Vec<Entity>) {
+    let (kit, lang) = (env.kit, env.lang());
     footer.push(controls::button_with_icon(
         commands,
         kit,
@@ -1119,5 +1191,16 @@ fn done_foot(commands: &mut Commands, kit: Kit, lang: Lang, footer: &mut Vec<Ent
         None,
         Press::Build(BuildPress::ImportAnother),
     ));
+    if let Some(&first) = env.deck().waiting_slots().first() {
+        footer.push(controls::button(
+            commands,
+            kit,
+            Phrase::DeckRepair.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            None,
+            Press::Build(BuildPress::Replace(first)),
+        ));
+    }
     footer.push(close_button(commands, kit, lang, Weight::Primary));
 }

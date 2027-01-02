@@ -62,7 +62,8 @@ the page that owns it. These rules also apply to the table and client core.
 - Size both shell and table. `Frame::classify` uses raw height below 500 for
   Phone, then effective widths below 760, 1180 and 2560 for Compact, Narrow
   and Wide, then Vast. `Metrics::of` is width only.
-- Build from the playable pool. Separate save errors from legality advice.
+- Build from every real card. One that no game takes yet wears the red mark
+  (`shellkit::waiting`, `docs/client/decks.md` §"Cards nobody can play yet"). Separate save errors from legality advice.
   Preserve sideboards and print choices. Keep one save in flight and replace
   the waiting save with the latest edit. Group history by visit. Give drag
   actions buttons and keys. See [decks](../../docs/client/decks.md) and

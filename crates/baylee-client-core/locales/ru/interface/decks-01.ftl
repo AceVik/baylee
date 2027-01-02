@@ -70,10 +70,10 @@ DeckMeta = { $count } · СБ { $sideboard }
 DecksNextGame = следующая игра
 DecksUnplayable =
     { $count ->
-        [one] { $count } карта не работает
-        [few] { $count } карты не работают
-        [many] { $count } карт не работают
-       *[other] { $count } карты не работает
+        [one] { $count } карта пока не играбельна
+        [few] { $count } карты пока не играбельны
+        [many] { $count } карт пока не играбельны
+       *[other] { $count } карты пока не играбельны
     }
 DecksBlockedOne = { $card } здесь заблокирована
 DecksBlockedMany = Здесь заблокировано карт: { $count }

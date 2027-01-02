@@ -44,6 +44,9 @@ pub const MAX_LINE: usize = 200;
 /// How many cards a page of [`Question::CardUse`] has.
 pub const CARDS_A_PAGE: u32 = 50;
 
+/// How many a page of [`Question::WantedCards`] has.
+pub const WANTED_A_PAGE: u32 = 500;
+
 /// Which finished games.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sought {
@@ -80,6 +83,12 @@ pub enum Question {
         /// Only those of this coverage.
         coverage: Option<Coverage>,
         /// How many to skip; a page has [`CARDS_A_PAGE`].
+        offset: u32,
+    },
+    /// The cards the decks stored there wait for. Answered with
+    /// [`super::wanted_cards::WantedCards`].
+    WantedCards {
+        /// How many to skip; a page has [`WANTED_A_PAGE`].
         offset: u32,
     },
     /// Who wins. Answered with [`super::balance::Balance`].
@@ -229,6 +238,7 @@ impl Question {
                     ],
                 )
             }
+            Self::WantedCards { offset } => paged("/manage/cards/wanted", "q", "", *offset),
             Self::Balance { days, people_only } => {
                 let only = if *people_only {
                     "&people_only=true"

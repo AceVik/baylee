@@ -63,6 +63,7 @@ fn the_card_pool_is_fetched_once() {
             ..PoolCard::default()
         }],
         has_text: false,
+        keeps_waiting: true,
     });
     assert!(lobby.builder().loaded());
     lobby.close_builder();
@@ -86,6 +87,7 @@ fn signing_out_forgets_the_pool() {
             ..PoolCard::default()
         }],
         has_text: false,
+        keeps_waiting: true,
     });
     let drawn = lobby.builder().pool_revision();
     lobby.sign_out();
@@ -107,6 +109,7 @@ fn signing_out_forgets_the_pool() {
             ..PoolCard::default()
         }],
         has_text: false,
+        keeps_waiting: true,
     });
     assert_ne!(
         lobby.builder().pool_revision(),
@@ -225,6 +228,7 @@ fn a_deck_loaded_before_the_pool_still_resolves() {
             ..PoolCard::default()
         }],
         has_text: false,
+        keeps_waiting: true,
     });
     assert_eq!(lobby.builder().name(), "Trees");
     assert_eq!(
@@ -252,6 +256,7 @@ fn the_builder_refuses_to_save_what_the_gateway_would_reject() {
             ..PoolCard::default()
         }],
         has_text: false,
+        keeps_waiting: true,
     });
     assert_eq!(lobby.builder().save(), None, "nameless and empty");
     lobby.builder_mut().set_name("Trees");
@@ -977,6 +982,7 @@ fn history_opens_on_a_newly_autosaved_deck_before_list_decks_catches_up() {
             ..PoolCard::default()
         }],
         has_text: false,
+        keeps_waiting: true,
     });
     lobby.builder_mut().set_name("Fresh");
     lobby.builder_mut().add(0, Zone::Main);

@@ -184,7 +184,7 @@ pub(in crate::lobby::room) fn draw(
                         .decks()
                         .iter()
                         .enumerate()
-                        .filter(|(_, d)| d.blocked.is_empty())
+                        .filter(|(_, d)| d.ready())
                         .map(|(i, d)| (d.name.clone(), Press::Deck(i))),
                 )
                 .collect()

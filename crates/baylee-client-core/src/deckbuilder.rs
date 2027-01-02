@@ -62,12 +62,86 @@ pub enum Chip<'a> {
     /// The one of the four that does not map to a single query term: it is
     /// `mv:3 -t:land`, two terms, which is why the chips stayed chips.
     Cmc(u32),
-    /// The switch that hides what the engine cannot play as printed.
+    /// Only cards a game takes ([`Offer::Playable`]).
     PlayableOnly,
+    /// Only cards no game takes yet ([`Offer::Missing`]).
+    MissingOnly,
     /// The switch that hides cards already in the main deck (`Zone::Main`).
     HideInDeck,
     /// The switch that hides cards already in the sideboard (`Zone::Side`).
     HideInSideboard,
+}
+
+/// Which cards the pool lists, by whether a game takes them.
+///
+/// Every real card is found unless the player asks for less: a deck is
+/// brought here with the cards it has, and what cannot be played yet is
+/// marked and not hidden. The playable ones always stand first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Offer {
+    /// Only cards a game takes.
+    Playable,
+    /// All of them, the playable ones first.
+    #[default]
+    All,
+    /// Only the ones no game takes yet.
+    Missing,
+}
+
+impl Offer {
+    /// The three, in the order a control shows them.
+    pub const ALL: [Self; 3] = [Self::Playable, Self::All, Self::Missing];
+
+    /// Whether a card belongs in the list.
+    #[must_use]
+    pub fn admits(self, card: &PoolCard) -> bool {
+        match self {
+            Self::Playable => card.plays(),
+            Self::All => true,
+            Self::Missing => !card.plays(),
+        }
+    }
+}
+
+/// Why a card that cannot be played will stay that way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Never {
+    /// It is played with the hands: thrown, flicked or stacked.
+    Dexterity,
+    /// It starts a second game inside the game.
+    Subgame,
+    /// It was printed for fun, outside the rules.
+    Unset,
+    /// It was only ever released for online play.
+    Digital,
+    /// A reason a newer gateway gives.
+    #[serde(other)]
+    Other,
+}
+
+impl Never {
+    fn of(word: &str) -> Self {
+        match word {
+            "dexterity" => Self::Dexterity,
+            "subgame" => Self::Subgame,
+            "unset" => Self::Unset,
+            "digital" => Self::Digital,
+            _ => Self::Other,
+        }
+    }
+
+    /// The reason in plain words.
+    #[must_use]
+    pub const fn phrase(self) -> Phrase {
+        match self {
+            Self::Dexterity => Phrase::CardNeverDexterity,
+            Self::Subgame => Phrase::CardNeverSubgame,
+            Self::Unset => Phrase::CardNeverUnset,
+            Self::Digital => Phrase::CardNeverDigital,
+            Self::Other => Phrase::CardNeverOther,
+        }
+    }
 }
 
 /// How many of the newest additions [`DeckBuilder::last_added`] keeps.
@@ -85,28 +159,27 @@ pub enum Coverage {
     /// Every printed sentence read in full by codegen, but no card test
     /// plays it yet. Playable, and marked apart from `Implemented`.
     Generated,
-    /// Playable, with a gap its author described.
+    /// Read in part, with a gap its author described. No game takes it.
     Partial,
-    /// A stub. It exists in the registry, so a deck holding it saves, but the
-    /// card does nothing.
+    /// No script at all. A deck may hold it and no game takes it.
     #[default]
     Unimplemented,
 }
 
 impl Coverage {
-    /// Whether a deck holding this card plays as printed.
+    /// Whether a game takes this card.
     ///
-    /// `Generated` does: it is rules-complete and admitted to Ranked
-    /// (`docs/play/banlists-and-formats.md`), only untested. Just
-    /// `Partial` and `Unimplemented` are told they may not play as printed
-    /// (report 01a2638f).
+    /// `Generated` is rules-complete and admitted to Ranked
+    /// (`docs/play/banlists-and-formats.md`), only untested. `Partial` and
+    /// `Unimplemented` cards may be in a deck and are in no game
+    /// (`docs/play/deck-format.md` §"Cards nobody can play yet").
     #[must_use]
     pub fn trustworthy(self) -> bool {
         matches!(self, Self::Implemented | Self::Generated)
     }
 }
 
-/// One card in the playable pool, as `GET /pool` sends it.
+/// One card of the pool, as `GET /pool` sends it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 // Five flags, and clippy would rather have a state machine. They are not
 // states: a pool row is a *wire record* of independent printed facts, and
@@ -145,6 +218,9 @@ pub struct PoolCard {
     /// Why a partial card is only partly there.
     #[serde(default)]
     pub note: Option<String>,
+    /// Why a card no game takes will stay one; `None` while it may still come.
+    #[serde(default)]
+    pub never: Option<Never>,
     /// Whether it may lead a commander deck.
     #[serde(default)]
     pub commander: bool,
@@ -226,7 +302,9 @@ impl PoolCard {
             type_line: card.type_line.clone(),
             kinds: card.kinds.iter().map(|k| (*k).to_string()).collect(),
             stats: card.stats.clone(),
-            oracle_text: String::new(),
+            // A card with no script carries its own words; the others' words
+            // come with the card text, in the player's language.
+            oracle_text: card.oracle_text.clone(),
             coverage: match card.coverage {
                 "implemented" => Coverage::Implemented,
                 "generated" => Coverage::Generated,
@@ -234,6 +312,7 @@ impl PoolCard {
                 _ => Coverage::Unimplemented,
             },
             note: card.note.map(str::to_string),
+            never: card.never.map(Never::of),
             commander: card.commander,
             partners: card.partners.clone(),
             basic_land: card.basic_land,
@@ -246,6 +325,25 @@ impl PoolCard {
             flavor_names: card.flavor_names.clone(),
             shared_flavor_names: card.shared_flavor_names.clone(),
         }
+    }
+
+    /// Whether a game takes the card.
+    #[must_use]
+    pub fn plays(&self) -> bool {
+        self.coverage.trustworthy()
+    }
+
+    /// What its red sign says, or `None` for a card a game takes.
+    #[must_use]
+    pub fn waiting(&self) -> Option<Waiting> {
+        if self.plays() {
+            return None;
+        }
+        Some(match self.never {
+            Some(why) => Waiting::Never(why),
+            None if self.coverage == Coverage::Partial => Waiting::InPart,
+            None => Waiting::Yet,
+        })
     }
 
     /// Whether this card belongs to a type, by its English name.
@@ -284,6 +382,38 @@ impl PoolCard {
             return None;
         }
         Some((self.cmc as usize).min(CURVE_BUCKETS - 1))
+    }
+}
+
+/// Why no game takes a card: what its red sign says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waiting {
+    /// Nobody has written it yet.
+    Yet,
+    /// It is written in part; the card's note says what is missing.
+    InPart,
+    /// It will not come.
+    Never(Never),
+}
+
+impl Waiting {
+    /// The sign's word, short enough for a tile.
+    #[must_use]
+    pub const fn badge(self) -> Phrase {
+        match self {
+            Self::Yet | Self::InPart => Phrase::CardNotYet,
+            Self::Never(_) => Phrase::CardNever,
+        }
+    }
+
+    /// The sentence a tooltip and the card's own window say.
+    #[must_use]
+    pub const fn phrase(self) -> Phrase {
+        match self {
+            Self::Yet => Phrase::CardNotYetTip,
+            Self::InPart => Phrase::CardInPartTip,
+            Self::Never(why) => why.phrase(),
+        }
     }
 }
 
@@ -1075,8 +1205,9 @@ pub struct Counts {
     pub creatures: u32,
     /// Everything else in the deck.
     pub spells: u32,
-    /// Cards in the deck the engine does not fully implement.
-    pub shaky: u32,
+    /// Cards no game takes, commanders and sideboard included: what stands
+    /// between this deck and a table.
+    pub waiting: u32,
 }
 
 /// A text box in the builder.
@@ -1106,6 +1237,8 @@ pub enum BuildField {
     ImportName,
     /// The search over the pool in the import's review.
     ImportSearch,
+    /// The search for a card to take in another's place.
+    ReplaceSearch,
 }
 
 impl BuildField {
@@ -1119,9 +1252,11 @@ impl BuildField {
 
 /// The deck builder's whole state.
 #[derive(Clone, Debug, Default)]
-#[allow(clippy::struct_excessive_bools)] // independent facts: unsaved, naming, rules text, stubs shown
+#[allow(clippy::struct_excessive_bools)] // independent facts: unsaved, naming, rules text, what a save may hold
 pub struct DeckBuilder {
     deck_search: crate::textbuf::TextBuffer,
+    /// The replacement open over the builder.
+    replacing: Option<replace::Replacing>,
     limited: Option<limited::Collection>,
     pool_revision: u64,
     pool: Vec<PoolCard>,
@@ -1154,21 +1289,19 @@ pub struct DeckBuilder {
     kind: Option<String>,
     cmc: Option<u32>,
     rarity: Option<baylee_cardtext::Rarity>,
-    /// Whether cards the engine cannot play as printed are shown.
-    ///
-    /// Stored **inverted**, because the switch a player sees is "playable
-    /// only" and its intended default is *on*. `DeckBuilder` is reached
-    /// through `Lobby`, which derives `Default`, so a `playable_only: bool`
-    /// field shipped as `false` however carefully `DeckBuilder::new` set it —
-    /// and `new` turned out to be called by nothing but tests, which is how
-    /// the builder offered 648 stubs by default while three separate comments
-    /// said it hid them. A flag whose `Default` *is* the intention cannot
-    /// drift that way again.
-    show_unplayable: bool,
+    /// Which cards the list offers, by whether a game takes them.
+    offer: Offer,
+    /// Whether the deck's lists show only its cards no game takes
+    /// ([`Self::only_waiting`]).
+    only_waiting: bool,
+    /// Whether the gateway a save goes to refuses a deck with cards no game
+    /// takes: one from before 0.6.1. Stored as the refusal, so that no gateway
+    /// at all, and every new one, is the default.
+    refuses_waiting: bool,
     /// Whether cards already in the main deck (`Zone::Main` / commander) are
-    /// shown in the pool. Stored **inverted** for the same reason as
-    /// [`Self::show_unplayable`]: [`Self::hide_in_deck`] defaults to `true`
-    /// everywhere (`Lobby::default()`, `DeckBuilder::new()`,
+    /// shown in the pool. Stored **inverted**, because this struct is reached
+    /// through `Lobby`, which derives `Default`: [`Self::hide_in_deck`]
+    /// defaults to `true` everywhere (`Lobby::default()`, `DeckBuilder::new()`,
     /// `DeckBuilder::forget_pool()`).
     show_in_deck: bool,
     /// Whether cards already in the sideboard (`Zone::Side`) are shown in the
@@ -1282,6 +1415,7 @@ pub mod goldfish;
 mod leaders;
 pub mod legality;
 pub mod limited;
+pub mod replace;
 pub mod saves;
 pub mod statistics;
 pub mod transfer;
@@ -1303,6 +1437,8 @@ pub fn rarity_label(rarity: Rarity, lang: Lang) -> &'static str {
     .text(lang)
 }
 
+#[cfg(test)]
+mod compat_tests;
 #[cfg(test)]
 mod edits_tests;
 #[cfg(test)]

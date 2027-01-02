@@ -94,13 +94,6 @@ BuildManaValueUp = Mana value { $mana_value }+
 # A colour section: two colours or more.
 BuildMulticolour = Multicoloured
 
-# The deck's footer: one card the engine does not fully play.
-BuildShakyOne = 1 card is not fully implemented
-
-# The deck's footer: `$count` cards the engine does not fully play.
-# Arguments: count
-BuildShakyMany = { $count } cards are not fully implemented
-
 # Stats: the curve's heading.
 BuildManaCurve = Mana curve
 

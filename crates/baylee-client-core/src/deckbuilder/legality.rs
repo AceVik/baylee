@@ -514,13 +514,7 @@ impl DeckBuilder {
         if !unchecked.cards.is_empty() {
             notices.push(Phrase::CheckCardsUnknown.fill_count(lang, unchecked.cards.len(), &[]));
         }
-        if !self.report.unscripted.is_empty() {
-            notices.push(Phrase::CheckUnscripted.fill_count(
-                lang,
-                self.report.unscripted.len(),
-                &[],
-            ));
-        }
+        notices.extend(self.waiting_line(lang));
         Overview {
             standing,
             headline,

@@ -219,7 +219,7 @@ fn rows_are_counted_moved_and_removed() {
     );
     let totals = review(&b).totals(&b);
     assert_eq!(
-        (totals.main, totals.side, totals.maybe, totals.stubs),
+        (totals.main, totals.side, totals.maybe, totals.waiting),
         (4, 2, 0, 1)
     );
 
@@ -255,7 +255,7 @@ fn the_filter_shows_the_rows_to_look_at() {
         [(In::Main, 4, vec![2]), (In::Side, 1, vec![4])],
         "a list's count is the whole list's"
     );
-    b.import_show(Shown::Stubs);
+    b.import_show(Shown::Waiting);
     let stubs = review(&b).sections(&b);
     assert_eq!(stubs.len(), 1);
     assert_eq!(stubs[0].rows, [3]);
@@ -495,9 +495,8 @@ fn a_new_paste_starts_a_new_review_and_closing_takes_the_caret_back() {
 }
 
 /// QA 07.12.2026: the import said "Every card here is playable" and the
-/// deck check then counted eight cards that are not fully implemented, and
-/// neither named them. Both read the same status now — anything short of
-/// `Implemented` — and name the same cards.
+/// deck check then counted eight cards that are not, and neither named them.
+/// Both ask the same question now (`PoolCard::plays`) and name the same cards.
 #[test]
 fn the_review_and_the_deck_check_name_the_same_cards_short_of_implemented() {
     let mut partial_pool = pool();
@@ -507,16 +506,17 @@ fn the_review_and_the_deck_check_name_the_same_cards_short_of_implemented() {
     b.set_pool(partial_pool, true);
     b.open_import();
     b.import_paste("4 Lightning Helix\n4 Chain Lightning\n4 Lightning Bolt\n24 Forest\n");
-    let (names, copies) = review(&b).shaky(&b);
+    let (names, copies) = review(&b).waiting(&b);
     assert_eq!(names, ["Lightning Helix", "Chain Lightning"]);
     assert_eq!(copies, 8);
-    b.import_show(Shown::Stubs);
-    assert!(
-        review(&b).sections(&b).is_empty(),
-        "no placeholder: the filter's own rows stay empty"
+    b.import_show(Shown::Waiting);
+    assert_eq!(
+        review(&b).sections(&b)[0].rows.len(),
+        2,
+        "the filter lists the rows that are named"
     );
     assert!(b.import_take(Lang::En));
-    assert_eq!(b.shaky_names(), ["Lightning Helix", "Chain Lightning"]);
+    assert_eq!(b.waiting_names(), ["Lightning Helix", "Chain Lightning"]);
     let said: Vec<String> = b
         .problems(Lang::En)
         .into_iter()
@@ -524,7 +524,7 @@ fn the_review_and_the_deck_check_name_the_same_cards_short_of_implemented() {
         .collect();
     assert!(
         said.iter()
-            .any(|m| m.contains("8 cards are not fully implemented")
+            .any(|m| m.contains("8 cards cannot be played yet")
                 && m.contains("Lightning Helix, Chain Lightning")),
         "{said:?}"
     );
@@ -542,10 +542,10 @@ fn generated_cards_are_not_called_unimplemented() {
     b.set_pool(generated_pool, true);
     b.open_import();
     b.import_paste("4 Lightning Helix\n4 Chain Lightning\n4 Lightning Bolt\n24 Forest\n");
-    let (names, copies) = review(&b).shaky(&b);
+    let (names, copies) = review(&b).waiting(&b);
     assert_eq!(names, ["Chain Lightning"]);
     assert_eq!(copies, 4);
     assert!(b.import_take(Lang::En));
-    assert_eq!(b.shaky_names(), ["Chain Lightning"]);
-    assert_eq!(b.counts().shaky, 4);
+    assert_eq!(b.waiting_names(), ["Chain Lightning"]);
+    assert_eq!(b.counts().waiting, 4);
 }

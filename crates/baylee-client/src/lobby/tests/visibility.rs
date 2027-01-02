@@ -25,6 +25,7 @@ fn offline_app() -> App {
         state.lobby.apply(LobbyEvent::Pool {
             cards: pool_cards(),
             has_text: true,
+            keeps_waiting: true,
         });
     }
     settle(&mut app);

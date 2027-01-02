@@ -3,14 +3,13 @@
 #[allow(clippy::wildcard_imports)] // the builder module's shared vocabulary
 use super::*;
 
-/// The ink a deck's card is named in: blocked here, or not to be relied on.
+/// The ink a deck's card is named in: red for one no game here takes, be it
+/// blocked or not written yet.
 pub(crate) fn card_ink(deck: &DeckBuilder, card: &PoolCard) -> Color {
-    if deck.blocked(card.index).is_some() {
+    if deck.blocked(card.index).is_some() || !card.plays() {
         tokens::DANGER
-    } else if card.coverage.trustworthy() {
-        tokens::INK
     } else {
-        tokens::MUTED
+        tokens::INK
     }
 }
 
@@ -45,7 +44,8 @@ pub(crate) fn check_mark(
     Some(badge)
 }
 
-/// One deck row: print, name (and its printing), pips, `− n +`, `⋯`. Its
+/// One deck row: print, name (and its printing), pips, `− n +`, `⋯`. A card
+/// no game takes says so under its name, on a red ground. Its
 /// number is the copies the list holds, one fewer than the deck's for a card
 /// that leads it.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one row: where, which, and what it reads
@@ -69,15 +69,16 @@ pub(crate) fn deck_row(
     let hover = crate::buildui::print_hover(deck, card, Some(&entry.print), state.lobby.lang());
     let mut row_node = frame(kit, top, height);
     row_node.column_gap = m.px(6.0);
+    let (ground, hot) = row_ground(card);
     let row = commands
         .spawn((
             Role::Row,
             row_node,
-            BackgroundColor(ROW_GROUND),
-            crate::ambience::Feel::tinting_to(ROW_GROUND, ROW_HOT),
+            BackgroundColor(ground),
+            crate::ambience::Feel::tinting_to(ground, hot),
             Press::Build(BuildPress::InspectRow(at)),
             hover.clone(),
-            DeckRowAt(order),
+            DeckRowAt(order, ground),
             crate::lobby::carry::Row(entry.slot, zone),
         ))
         .id();
@@ -101,16 +102,12 @@ pub(crate) fn deck_row(
     // Stack the optional printing badge directly under the card name instead of
     // competing with it horizontally, so long German names stay readable and
     // print marks never collapse to an illegible `...`.
+    let mut under = Vec::new();
+    if let Some(why) = card.waiting() {
+        under.push(waiting::tag(commands, kit, why, m.small * 0.85));
+    }
     let chosen = print_mark(&entry.print);
-    let show_print = !chosen.is_empty() && deck.limited().is_none();
-    let name = cell(commands, kit, &card.name, m.text, ink, false);
-    let title_block = if show_print {
-        commands.entity(name).insert(Node {
-            width: Val::Percent(100.0),
-            min_width: px_fixed(0.0),
-            overflow: Overflow::clip_x(),
-            ..default()
-        });
+    if !chosen.is_empty() && deck.limited().is_none() {
         let mark = cell(
             commands,
             kit,
@@ -119,9 +116,32 @@ pub(crate) fn deck_row(
             tokens::ACCENT,
             false,
         );
+        under.push(mark);
+    }
+    let name = cell(commands, kit, &card.name, m.text, ink, false);
+    let title_block = if under.is_empty() {
+        commands.entity(name).insert(Node {
+            min_width: m.px(92.0),
+            flex_shrink: 1.0,
+            flex_grow: 2.0,
+            flex_basis: px_fixed(0.0),
+            overflow: Overflow::clip_x(),
+            ..default()
+        });
+        name
+    } else {
+        commands.entity(name).insert(Node {
+            width: Val::Percent(100.0),
+            min_width: px_fixed(0.0),
+            overflow: Overflow::clip_x(),
+            ..default()
+        });
+        let mark = line(commands, kit, &under);
         commands.entity(mark).insert(Node {
             width: Val::Percent(100.0),
             min_width: px_fixed(0.0),
+            align_items: AlignItems::Center,
+            column_gap: m.px(6.0),
             overflow: Overflow::clip_x(),
             ..default()
         });
@@ -143,16 +163,6 @@ pub(crate) fn deck_row(
             .id();
         commands.entity(col).add_children(&[name, mark]);
         col
-    } else {
-        commands.entity(name).insert(Node {
-            min_width: m.px(92.0),
-            flex_shrink: 1.0,
-            flex_grow: 2.0,
-            flex_basis: px_fixed(0.0),
-            overflow: Overflow::clip_x(),
-            ..default()
-        });
-        name
     };
     let mut kids = vec![thumb, r_dot, title_block];
     if is_deck_fav || is_global_fav {

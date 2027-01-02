@@ -15,6 +15,7 @@ use crate::manage::asks::{Order, Question, Sought};
 use crate::manage::central::Answer;
 use crate::manage::games::Played;
 use crate::manage::made_up::stand::{MadeUp, NOW, pages};
+use crate::manage::wanted_cards::Which;
 use crate::manage::{Kind, Stage};
 
 mod machine;
@@ -834,6 +835,50 @@ fn a_copied_table_is_what_was_found_in_its_order() {
     // A chart's numbers too.
     let effects = press(&mut desk, Act::Copy("games-by-day"));
     assert!(matches!(&effects[..], [Effect::Copy(text)] if text.lines().count() > 20));
+}
+
+/// The copy of the wanted cards is what `cargo run -p xtask -- wanted` reads: it
+/// counts on these columns, whatever language they are named in.
+#[test]
+fn the_wanted_cards_are_copied_as_a_list_of_work() {
+    let mut desk = turned(Section::WantedCards, MadeUp::default());
+    let listed = |desk: &mut Desk| -> Vec<Vec<String>> {
+        let effects = press(desk, Act::Copy("wanted-cards"));
+        let [Effect::Copy(text)] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        let lines = text.lines().skip(1);
+        lines
+            .map(|line| line.split('\t').map(str::to_owned).collect())
+            .collect()
+    };
+    let rows = listed(&mut desk);
+    assert!(rows.len() > 10 && rows.iter().all(|row| row.len() == 7));
+    assert_eq!(rows[0][0].len(), 36, "an Oracle id first");
+    assert_eq!(
+        rows[0][1..],
+        [
+            "Ob Nixilis Reignited",
+            "BFZ",
+            "unimplemented",
+            "18",
+            "23",
+            "commander:11 modern:5 vintage:3"
+        ]
+    );
+    assert!(rows.iter().all(|row| row[1] != "Chaos Orb"), "it stays out");
+    press(&mut desk, Act::Waiting(Which::Never));
+    let rows = listed(&mut desk);
+    assert!(
+        rows.iter()
+            .any(|row| row[1] == "Chaos Orb" && row[3] == "dexterity")
+    );
+    // A format has its own sums and its own order.
+    press(&mut desk, Act::Waiting(Which::Open));
+    press(&mut desk, Act::Format(Some("commander".into())));
+    let rows = listed(&mut desk);
+    assert_eq!(rows[0][1], "Polukranos, World Eater");
+    assert_eq!(rows[0][4..6], ["13", "16"]);
 }
 
 #[test]

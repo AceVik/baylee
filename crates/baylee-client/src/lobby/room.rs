@@ -130,7 +130,7 @@ pub(super) fn deck_request(
     let game = state.lobby.games().get(index)?;
     let seat = game.seats.iter().find(|seat| seat.seat == chair)?;
     if !can_pick_deck(game, seat, super::lan::alone(state))
-        || !state.lobby.decks().get(deck)?.blocked.is_empty()
+        || !state.lobby.decks().get(deck)?.ready()
     {
         return None;
     }

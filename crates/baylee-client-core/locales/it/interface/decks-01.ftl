@@ -62,8 +62,8 @@ DeckMeta = { $count } · SB { $sideboard }
 DecksNextGame = prossima partita
 DecksUnplayable =
     { $count ->
-        [one] { $count } carta non giocherà
-       *[other] { $count } carte non giocheranno
+        [one] { $count } carta non ancora giocabile
+       *[other] { $count } carte non ancora giocabili
     }
 DecksBlockedOne = { $card } bloccata qui
 DecksBlockedMany = { $count } carte bloccate qui

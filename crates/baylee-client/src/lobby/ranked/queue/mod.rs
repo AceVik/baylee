@@ -39,7 +39,7 @@ pub(super) fn effective_format(state: &LobbyState) -> Format {
 /// A Central summary may only carry counts. Reject known faults here,
 /// then verify every copy when freezing the selected registration.
 pub(super) fn candidate(deck: &DeckSummary) -> bool {
-    !deck.legality.illegal() && deck.blocked.is_empty() && deck.unplayable == 0
+    !deck.legality.illegal() && deck.ready()
 }
 
 pub(super) fn choices(state: &LobbyState) -> impl Iterator<Item = (uuid::Uuid, &DeckSummary)> {

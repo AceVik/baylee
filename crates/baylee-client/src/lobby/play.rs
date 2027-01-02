@@ -634,13 +634,13 @@ pub(super) fn mini_tiles(
         commands.entity(row).add_child(waiting);
         return row;
     }
-    // A house deck holding a card blocked on this gateway is not offered
-    // here: one press would copy it and the game would be refused (its own
+    // A house deck the gateway would refuse (a blocked card, a missing one) is
+    // not offered here: one press would copy it and the game would be refused (its own
     // tile on the House shelf says why). The index stays the shelf's.
     for (index, deck) in house
         .iter()
         .enumerate()
-        .filter(|(_, deck)| deck.blocked.is_empty())
+        .filter(|(_, deck)| deck.ready())
         .take(3)
     {
         let tile = commands
@@ -933,6 +933,11 @@ impl PlayPress {
             settings,
         } = cx;
         match self {
+            PlayPress::PlayHouse
+            | PlayPress::CreateTable
+            | PlayPress::Join(_)
+            | PlayPress::JoinProtected
+                if super::confirm::not_ready(state) => {}
             PlayPress::PlayHouse => {
                 let level = difficulty(state.play.difficulty);
                 let request = state.lobby.play_house(level);

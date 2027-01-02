@@ -55,7 +55,7 @@ pub(crate) struct ReportPreview {
 /// the cards of `first` (the deck being built) ahead of the rest.
 #[must_use]
 pub(crate) fn pool_candidates(first: &[u32]) -> Vec<CardRef> {
-    let rows = baylee_cards::pool::rows();
+    let rows = baylee_cards::pool::every_row();
     let card = |row: &baylee_cards::pool::PoolCard| CardRef {
         name: row.name.clone(),
         english: row.english_name.clone(),
