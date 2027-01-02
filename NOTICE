@@ -242,6 +242,8 @@ from Mirelo SFX Text to Sound on Higgsfield, made from a text prompt alone,
 under Higgsfield's terms above. The ring over it is synthesised by art/baylee/foley/coin.rs. The dice's two taps, dice-body and
 dice-tip, were edited from two ElevenLabs Sound Effects v2 generations of 19
 December 2026, under the ElevenLabs terms above.
+The four sounds of a call (call-ring, call-back, call-joined, call-over) are
+synthesised by art/baylee/foley/call.rs, with no recording and no model.
 See docs/legal.md section 5 and art/baylee/foley/README.md.
 
 Dice and coins (30 December 2026)

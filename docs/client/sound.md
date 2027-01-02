@@ -18,13 +18,19 @@ listening at the right moment.
 
 ### Shared recordings for short effects
 
-The client embeds 29 short stereo WAV masters. The effect sources, edits
+The client embeds 44 short stereo WAV masters. The effect sources, edits
 and attribution are listed in `NOTICE` and `docs/legal.md`. The table,
 Tower and chat map events to clips in `sound::bank`. They share the same
 lazy Bevy audio cache and respect the interface volume, device mix, focus
 and mute controls. A clip enters the cache on its first audible use. Silent
 and headless runs drain events without decoding audio. The existing music
 stream, score and soundtrack preferences remain independent.
+
+A call with a friend has four sounds of its own (`sound::CallSound`, played by
+`social::call::ring`). They belong to none of the four groups: a ring is heard
+behind other windows too, at the loudness set for it under Calls, and only
+silencing everything silences it. A device that was asked for quiet does not
+ring.
 
 The table distinguishes a land drop, a spell cast and an activated ability
 by their log events. `Cues::note_plays` reads only the new suffix of the

@@ -4,6 +4,7 @@
 
 mod balance;
 mod bank;
+mod call;
 mod duck;
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,7 @@ use bevy::prelude::*;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+pub use call::{CallSound, CallTone};
 pub use duck::Duck;
 
 /// Register the effect stream only on a device with audio enabled.
@@ -87,7 +89,7 @@ impl Finale {
             // the build-up must not resurrect a notification.
             let playback = EffectPlayback {
                 voice: bank::duel(ending, 0),
-                channel: group(ending.cue),
+                group: Group::Mixed(group(ending.cue)),
             };
             if effects.voices.is_some() && effects.gain(&playback) > 0. {
                 self.verdict = Some(ending);
@@ -129,21 +131,24 @@ impl Effects<'_, '_> {
 
     fn gain(&self, playback: &EffectPlayback) -> f32 {
         playback.gain(
-            self.mix(),
+            self.settings.as_deref(),
             self.prefs.as_deref(),
             crate::quality::focused(&self.windows),
         )
     }
 
     fn play(&mut self, voice: Voice, channel: Channel, pan: Pan) -> bool {
-        let playback = EffectPlayback { voice, channel };
+        self.start(voice, Group::Mixed(channel), pan).is_some()
+    }
+
+    /// Starts a voice that can be heard, `None` where it cannot.
+    fn start(&mut self, voice: Voice, group: Group, pan: Pan) -> Option<Entity> {
+        let playback = EffectPlayback { voice, group };
         let gain = self.gain(&playback);
         if gain <= 0.0 {
-            return false;
+            return None;
         }
-        let (Some(voices), Some(sources)) = (&mut self.voices, &mut self.sources) else {
-            return false;
-        };
+        let (voices, sources) = (self.voices.as_mut()?, self.sources.as_mut()?);
         let recording = Recording(voice.clip, pan);
         let handle = voices
             .handles
@@ -155,9 +160,10 @@ impl Effects<'_, '_> {
         if let Some(ms) = voice.stop_ms {
             settings = settings.with_duration(Duration::from_millis(ms));
         }
-        self.commands
+        let playing = self
+            .commands
             .spawn((playback, AudioPlayer(handle.clone()), settings));
-        true
+        Some(playing.id())
     }
 
     /// A die, or a coin, touches the felt: the `die`th of `of` on the table,
@@ -399,20 +405,33 @@ fn audible(beats: &[Beat], mix: AudioMix, mut room: f32) -> Vec<Beat> {
     wanted
 }
 
+/// What a sound's loudness hangs on.
+#[derive(Clone, Copy)]
+enum Group {
+    /// One of the device's four groups, and the account's table sounds.
+    Mixed(Channel),
+    Call(CallSound),
+}
+
 /// A playing short cue. The music mixer has its own lifecycle.
 #[derive(Component)]
 pub struct EffectPlayback {
     voice: Voice,
-    channel: Channel,
+    group: Group,
 }
 
 impl EffectPlayback {
-    fn gain(&self, mix: AudioMix, prefs: Option<&Prefs>, focused: bool) -> f32 {
+    fn gain(&self, settings: Option<&ClientSettings>, prefs: Option<&Prefs>, focused: bool) -> f32 {
+        let mix = settings.map_or_else(AudioMix::default, |s| s.audio);
+        let channel = match self.group {
+            Group::Mixed(channel) => channel,
+            Group::Call(sound) => return self.voice.gain * sound.gain(mix, settings),
+        };
         if self.voice.clip == Clip::Priority && !mix.priority_cue {
             return 0.0;
         }
         let level = prefs.map_or_else(Loudness::default, |p| p.all().sound);
-        self.voice.gain * level.gain() * mix.channel_gain(self.channel, focused)
+        self.voice.gain * level.gain() * mix.channel_gain(channel, focused)
     }
 }
 
@@ -426,10 +445,9 @@ pub fn silence_effects(
     if playing.is_empty() {
         return;
     }
-    let mix = settings.map_or_else(AudioMix::default, |s| s.audio);
     let focused = crate::quality::focused(&windows);
     for (playing, mut sink) in &mut playing {
-        let gain = playing.gain(mix, prefs.as_deref(), focused);
+        let gain = playing.gain(settings.as_deref(), prefs.as_deref(), focused);
         if (sink.volume().to_linear() - gain).abs() > f32::EPSILON {
             sink.set_volume(Volume::Linear(gain));
         }

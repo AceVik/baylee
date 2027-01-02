@@ -132,3 +132,9 @@ coin-ring      coin-ring    0    600    0  1.00  0.78
 coin-ring      coin-felt  330    450    0  1.00  0.62
 coin-tap       coin-tap     0    150    0  1.00  0.66
 coin-tap       coin-felt  330    395    0  1.55  0.58
+
+# A call: it rings here, it rings there, both are connected, it is over.
+call-ring      call-ring    0   1940    0  1.00  1.00
+call-back      call-back    0   1490    0  1.00  1.00
+call-joined    call-joined  0    690    0  1.00  1.00
+call-over      call-over    0    790    0  1.00  1.00
