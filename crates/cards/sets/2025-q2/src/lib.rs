@@ -385,6 +385,8 @@ pub mod formation_breaker;
 pub mod fortress_kin_guard;
 #[path = "tdm/fresh_start.rs"]
 pub mod fresh_start;
+#[path = "fin/freya_crescent.rs"]
+pub mod freya_crescent;
 #[path = "fin/from_father_to_son.rs"]
 pub mod from_father_to_son;
 #[path = "tdm/frontline_rush.rs"]
@@ -413,6 +415,8 @@ pub mod genji_glove;
 pub mod gigantoad;
 #[path = "fin/giott_king_of_the_dwarves.rs"]
 pub mod giott_king_of_the_dwarves;
+#[path = "tdm/glacial_dragonhunt.rs"]
+pub mod glacial_dragonhunt;
 #[path = "ptdm/glacierwood_siege.rs"]
 pub mod glacierwood_siege;
 #[path = "fin/gladiolus_amicitia.rs"]
@@ -697,6 +701,8 @@ pub mod poison_the_waters;
 pub mod professor_hojo;
 #[path = "fic/protection_magic.rs"]
 pub mod protection_magic;
+#[path = "tdc/protector_of_the_wastes.rs"]
+pub mod protector_of_the_wastes;
 #[path = "fin/pu_pu_ufo.rs"]
 pub mod pu_pu_ufo;
 #[path = "tdm/purging_stormbrood.rs"]
@@ -953,6 +959,8 @@ pub mod summon_good_king_mog_xii;
 pub mod summon_ixion;
 #[path = "fin/summon_knights_of_round.rs"]
 pub mod summon_knights_of_round;
+#[path = "fic/summon_kujata.rs"]
+pub mod summon_kujata;
 #[path = "fin/summon_leviathan.rs"]
 pub mod summon_leviathan;
 #[path = "fin/summon_primal_garuda.rs"]

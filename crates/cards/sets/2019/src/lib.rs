@@ -1583,6 +1583,8 @@ pub mod resolute_rider;
 pub mod resolute_watchdog;
 #[path = "m20/retributive_wand.rs"]
 pub mod retributive_wand;
+#[path = "mh1/return_from_extinction.rs"]
+pub mod return_from_extinction;
 #[path = "eld/return_of_the_wildspeaker.rs"]
 pub mod return_of_the_wildspeaker;
 #[path = "war/return_to_nature.rs"]
@@ -1611,6 +1613,8 @@ pub mod rising_populace;
 pub mod road_of_return;
 #[path = "pwar/roalesk_apex_hybrid.rs"]
 pub mod roalesk_apex_hybrid;
+#[path = "pwar/role_reversal.rs"]
+pub mod role_reversal;
 #[path = "eld/rosethorn_acolyte.rs"]
 pub mod rosethorn_acolyte;
 #[path = "eld/rosethorn_halberd.rs"]
@@ -1639,6 +1643,8 @@ pub mod rubblebelt_rioters;
 pub mod rubblebelt_runner;
 #[path = "mh1/ruination_rioter.rs"]
 pub mod ruination_rioter;
+#[path = "eld/run_away_together.rs"]
+pub mod run_away_together;
 #[path = "mh1/saddled_rimestag.rs"]
 pub mod saddled_rimestag;
 #[path = "mh1/sadistic_obsession.rs"]

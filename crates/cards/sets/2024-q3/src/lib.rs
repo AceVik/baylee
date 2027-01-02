@@ -221,6 +221,8 @@ pub mod coruscation_mage;
 pub mod cracked_skull;
 #[path = "dsc/cramped_vents.rs"]
 pub mod cramped_vents;
+#[path = "dsk/creeping_peeper.rs"]
+pub mod creeping_peeper;
 #[path = "blb/cruelclaw_s_heist.rs"]
 pub mod cruelclaw_s_heist;
 #[path = "blb/crumb_and_get_it.rs"]
@@ -763,6 +765,8 @@ pub mod origin_of_the_hidden_ones;
 pub mod orphans_of_the_wheat;
 #[path = "blb/otterball_antics.rs"]
 pub mod otterball_antics;
+#[path = "dsk/overgrown_zealot.rs"]
+pub mod overgrown_zealot;
 #[path = "dsk/overlord_of_the_balemurk.rs"]
 pub mod overlord_of_the_balemurk;
 #[path = "dsk/overlord_of_the_boilerbilges.rs"]
@@ -1211,6 +1215,8 @@ pub mod veteran_guardmouse;
 pub mod veteran_survivor;
 #[path = "dsk/vicious_clown.rs"]
 pub mod vicious_clown;
+#[path = "dsk/victor_valgavoth_s_seneschal.rs"]
+pub mod victor_valgavoth_s_seneschal;
 #[path = "acr/viewpoint_synchronization.rs"]
 pub mod viewpoint_synchronization;
 #[path = "dsk/vile_mutilator.rs"]

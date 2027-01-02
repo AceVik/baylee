@@ -207,6 +207,8 @@ pub mod chief_magistrate_of_mercadia;
 pub mod chief_miles_o_brien;
 #[path = "trc/chief_montgomery_scott.rs"]
 pub mod chief_montgomery_scott;
+#[path = "mbc/chira_all_in.rs"]
+pub mod chira_all_in;
 #[path = "trc/christine_chapel_combat_medic.rs"]
 pub mod christine_chapel_combat_medic;
 #[path = "fra/clash_of_elements.rs"]

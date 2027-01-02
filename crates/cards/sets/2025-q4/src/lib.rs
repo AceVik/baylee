@@ -197,6 +197,8 @@ pub mod earthen_ally;
 pub mod earthshape;
 #[path = "tle/eel_hounds.rs"]
 pub mod eel_hounds;
+#[path = "ptla/elemental_teachings.rs"]
+pub mod elemental_teachings;
 #[path = "tle/elephant_mandrill.rs"]
 pub mod elephant_mandrill;
 #[path = "tle/elephant_rat.rs"]
@@ -395,6 +397,8 @@ pub mod lo_and_li_twin_tutors;
 pub mod long_feng_grand_secretariat;
 #[path = "tle/longshot_rebel_bowman.rs"]
 pub mod longshot_rebel_bowman;
+#[path = "tla/lost_days.rs"]
+pub mod lost_days;
 #[path = "tle/lost_in_memories.rs"]
 pub mod lost_in_memories;
 #[path = "tle/lost_in_the_spirit_world.rs"]
@@ -687,6 +691,8 @@ pub mod vengeful_villagers;
 pub mod vindictive_warden;
 #[path = "tla/walltop_sentries.rs"]
 pub mod walltop_sentries;
+#[path = "tle/wan_shi_tong_all_knowing.rs"]
+pub mod wan_shi_tong_all_knowing;
 #[path = "ptla/wan_shi_tong_librarian.rs"]
 pub mod wan_shi_tong_librarian;
 #[path = "tla/wandering_musicians.rs"]

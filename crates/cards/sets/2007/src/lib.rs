@@ -33,6 +33,8 @@ pub mod amoeboid_changeling;
 pub mod ana_battlemage;
 #[path = "lrw/ancient_amphitheater.rs"]
 pub mod ancient_amphitheater;
+#[path = "fut/angel_of_salvation.rs"]
+pub mod angel_of_salvation;
 #[path = "lrw/arbiter_of_knollridge.rs"]
 pub mod arbiter_of_knollridge;
 #[path = "fut/arc_blade.rs"]

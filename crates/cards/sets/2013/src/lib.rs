@@ -1375,6 +1375,8 @@ pub mod weapon_surge;
 pub mod wear;
 #[path = "ths/whip_of_erebos.rs"]
 pub mod whip_of_erebos;
+#[path = "gtc/whispering_madness.rs"]
+pub mod whispering_madness;
 #[path = "gtc/wight_of_precinct_six.rs"]
 pub mod wight_of_precinct_six;
 #[path = "ths/wild_celebrants.rs"]

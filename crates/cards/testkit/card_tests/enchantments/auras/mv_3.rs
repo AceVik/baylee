@@ -44,6 +44,7 @@ mod lure;
 mod maddening_wind;
 mod maggot_therapy;
 mod momentum;
+mod moonlit_meditation;
 mod pariah;
 mod phyrexian_boon;
 mod quicksilver_dagger;

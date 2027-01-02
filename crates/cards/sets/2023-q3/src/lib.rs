@@ -83,6 +83,8 @@ pub mod bramble_familiar;
 pub mod brave_the_wilds;
 #[path = "woe/break_the_spell.rs"]
 pub mod break_the_spell;
+#[path = "woc/brenard_ginger_sculptor.rs"]
+pub mod brenard_ginger_sculptor;
 #[path = "cmm/cacophony_unleashed.rs"]
 pub mod cacophony_unleashed;
 #[path = "cmm/calamity_of_the_titans.rs"]
@@ -443,6 +445,8 @@ pub mod slumbering_keepguard;
 pub mod snaremaster_sprite;
 #[path = "pwoe/song_of_totentanz.rs"]
 pub mod song_of_totentanz;
+#[path = "woc/songbirds_blessing.rs"]
+pub mod songbirds_blessing;
 #[path = "cmm/sparkshaper_visionary.rs"]
 pub mod sparkshaper_visionary;
 #[path = "woe/spell_stutter.rs"]

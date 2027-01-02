@@ -235,6 +235,8 @@ pub mod donatello_the_brains;
 pub mod donatello_turtle_techie;
 #[path = "tmt/donatello_way_with_machines.rs"]
 pub mod donatello_way_with_machines;
+#[path = "tmc/donnie_april_adorkable_duo.rs"]
+pub mod donnie_april_adorkable_duo;
 #[path = "ecl/dose_of_dawnglow.rs"]
 pub mod dose_of_dawnglow;
 #[path = "tmc/double_jump.rs"]
@@ -243,6 +245,8 @@ pub mod double_jump;
 pub mod dread_tiller;
 #[path = "tmt/dream_beavers.rs"]
 pub mod dream_beavers;
+#[path = "ecl/dream_harvest.rs"]
+pub mod dream_harvest;
 #[path = "ecl/dream_seizer.rs"]
 pub mod dream_seizer;
 #[path = "ecl/dundoolin_weaver.rs"]
@@ -455,6 +459,8 @@ pub mod kinscaer_sentry;
 pub mod kirol_attentive_first_year;
 #[path = "ecl/kithkeeper.rs"]
 pub mod kithkeeper;
+#[path = "tmt/kitsune_dragon_s_daughter.rs"]
+pub mod kitsune_dragon_s_daughter;
 #[path = "tmt/kitsune_s_technique.rs"]
 pub mod kitsune_s_technique;
 #[path = "tmt/krang_master_mind.rs"]
@@ -555,6 +561,8 @@ pub mod mighty_mutanimals;
 pub mod mind_transfer_protocol;
 #[path = "ecl/mirrorform.rs"]
 pub mod mirrorform;
+#[path = "ecl/mirrormind_crown.rs"]
+pub mod mirrormind_crown;
 #[path = "ecl/mischievous_sneakling.rs"]
 pub mod mischievous_sneakling;
 #[path = "ecl/mistmeadow_council.rs"]
@@ -923,6 +931,8 @@ pub mod turtles_in_time;
 pub mod tweeze;
 #[path = "ecl/twinflame_travelers.rs"]
 pub mod twinflame_travelers;
+#[path = "ecl/unbury.rs"]
+pub mod unbury;
 #[path = "tmt/uneasy_alliance.rs"]
 pub mod uneasy_alliance;
 #[path = "ecl/unexpected_assistance.rs"]

@@ -209,6 +209,8 @@ pub mod coldsteel_heart;
 pub mod commandeer;
 #[path = "dis/condemn.rs"]
 pub mod condemn;
+#[path = "tsp/conflagrate.rs"]
+pub mod conflagrate;
 #[path = "csp/controvert.rs"]
 pub mod controvert;
 #[path = "tsp/coral_trickster.rs"]

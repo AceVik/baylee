@@ -61,6 +61,8 @@ pub mod baloth_prime;
 pub mod beamsaw_prospector;
 #[path = "om1/beetle_legacy_criminal.rs"]
 pub mod beetle_legacy_criminal;
+#[path = "om1/behold_the_sinister_six.rs"]
+pub mod behold_the_sinister_six;
 #[path = "eoe/beyond_the_quiet.rs"]
 pub mod beyond_the_quiet;
 #[path = "eoe/biomechan_engineer.rs"]
@@ -71,6 +73,8 @@ pub mod biorganic_carapace;
 pub mod biosynthic_burst;
 #[path = "eoe/biotech_specialist.rs"]
 pub mod biotech_specialist;
+#[path = "om1/black_cat_cunning_thief.rs"]
+pub mod black_cat_cunning_thief;
 #[path = "eoe/blooming_stinger.rs"]
 pub mod blooming_stinger;
 #[path = "eoe/brightspear_zealot.rs"]
@@ -271,6 +275,8 @@ pub mod grendel_spawn_of_knull;
 pub mod grow_extra_arms;
 #[path = "om1/guy_in_the_chair.rs"]
 pub mod guy_in_the_chair;
+#[path = "om1/gwen_stacy.rs"]
+pub mod gwen_stacy;
 #[path = "om1/gwenom_remorseless.rs"]
 pub mod gwenom_remorseless;
 #[path = "eoe/haliya_ascendant_cadet.rs"]
@@ -445,6 +451,8 @@ pub mod molten_man_inferno_incarnate;
 pub mod monoist_circuit_feeder;
 #[path = "eoe/monoist_sentry.rs"]
 pub mod monoist_sentry;
+#[path = "eoe/moonlit_meditation.rs"]
+pub mod moonlit_meditation;
 #[path = "om1/morbius_the_living_vampire.rs"]
 pub mod morbius_the_living_vampire;
 #[path = "om1/morlun_devourer_of_spiders.rs"]
@@ -609,6 +617,8 @@ pub mod seedship_impact;
 pub mod selfcraft_mechan;
 #[path = "om1/selfless_police_captain.rs"]
 pub mod selfless_police_captain;
+#[path = "om1/shadow_of_the_goblin.rs"]
+pub mod shadow_of_the_goblin;
 #[path = "eoe/shattered_wings.rs"]
 pub mod shattered_wings;
 #[path = "om1/shocker_unshakable.rs"]

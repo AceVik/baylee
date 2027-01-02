@@ -83,6 +83,8 @@ pub mod breakneck_berserker;
 pub mod bretagard_stronghold;
 #[path = "khm/brinebarrow_intruder.rs"]
 pub mod brinebarrow_intruder;
+#[path = "khm/burning_rune_demon.rs"]
+pub mod burning_rune_demon;
 #[path = "khm/calamity_bearer.rs"]
 pub mod calamity_bearer;
 #[path = "khm/canopy_tactician.rs"]
@@ -285,6 +287,8 @@ pub mod jarl_of_the_forsaken;
 pub mod jaspera_sentinel;
 #[path = "khm/kardur_doomscourge.rs"]
 pub mod kardur_doomscourge;
+#[path = "khm/karfell_harbinger.rs"]
+pub mod karfell_harbinger;
 #[path = "khm/karfell_kennel_master.rs"]
 pub mod karfell_kennel_master;
 #[path = "khm/kaya_s_onslaught.rs"]
@@ -347,6 +351,8 @@ pub mod provoke_the_trolls;
 pub mod quakebringer;
 #[path = "khm/raiders_karve.rs"]
 pub mod raiders_karve;
+#[path = "khm/raise_the_draugr.rs"]
+pub mod raise_the_draugr;
 #[path = "khm/rally_the_ranks.rs"]
 pub mod rally_the_ranks;
 #[path = "khm/rampage_of_the_valkyries.rs"]
@@ -463,6 +469,8 @@ pub mod surtland_elementalist;
 pub mod surtland_flinger;
 #[path = "khm/surtland_frostpyre.rs"]
 pub mod surtland_frostpyre;
+#[path = "khm/svella_ice_shaper.rs"]
+pub mod svella_ice_shaper;
 #[path = "khm/tergrid_s_shadow.rs"]
 pub mod tergrid_s_shadow;
 #[path = "khm/the_bears_of_littjara.rs"]
@@ -471,6 +479,8 @@ pub mod the_bears_of_littjara;
 pub mod the_bloodsky_massacre;
 #[path = "khm/the_three_seasons.rs"]
 pub mod the_three_seasons;
+#[path = "khm/the_trickster_god_s_heist.rs"]
+pub mod the_trickster_god_s_heist;
 #[path = "khm/the_world_tree.rs"]
 pub mod the_world_tree;
 #[path = "khm/thornmantle_striker.rs"]

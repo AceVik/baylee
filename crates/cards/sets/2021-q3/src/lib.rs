@@ -697,6 +697,8 @@ pub mod precipitous_drop;
 pub mod price_of_loyalty;
 #[path = "afr/priest_of_ancient_lore.rs"]
 pub mod priest_of_ancient_lore;
+#[path = "afc/prosper_tome_bound.rs"]
+pub mod prosper_tome_bound;
 #[path = "afr/prosperous_innkeeper.rs"]
 pub mod prosperous_innkeeper;
 #[path = "mic/prowling_geistcatcher.rs"]
@@ -801,6 +803,8 @@ pub mod sigardian_zealot;
 pub mod silver_bolt;
 #[path = "afr/silver_raven.rs"]
 pub mod silver_raven;
+#[path = "mid/siphon_insight.rs"]
+pub mod siphon_insight;
 #[path = "mid/skaab_wrangler.rs"]
 pub mod skaab_wrangler;
 #[path = "afr/skeletal_swarming.rs"]
@@ -875,6 +879,8 @@ pub mod sylvan_shepherd;
 pub mod tapping_at_the_window;
 #[path = "afr/targ_nar_demon_fang_gnoll.rs"]
 pub mod targ_nar_demon_fang_gnoll;
+#[path = "afr/tasha_s_hideous_laughter.rs"]
+pub mod tasha_s_hideous_laughter;
 #[path = "mid/tavern_ruffian.rs"]
 pub mod tavern_ruffian;
 #[path = "mid/teferi_who_slows_the_sunset.rs"]
@@ -901,6 +907,8 @@ pub mod tireless_hauler;
 pub mod tomb_tyrant;
 #[path = "mid/tovolar_s_huntmaster.rs"]
 pub mod tovolar_s_huntmaster;
+#[path = "afr/treasure_chest.rs"]
+pub mod treasure_chest;
 #[path = "afr/treasure_vault.rs"]
 pub mod treasure_vault;
 #[path = "afr/trelasarra_moon_dancer.rs"]
@@ -913,6 +921,8 @@ pub mod triumphant_adventurer;
 pub mod true_polymorph;
 #[path = "mid/turn_the_earth.rs"]
 pub mod turn_the_earth;
+#[path = "mid/unblinking_observer.rs"]
+pub mod unblinking_observer;
 #[path = "afr/underdark_basilisk.rs"]
 pub mod underdark_basilisk;
 #[path = "afc/underdark_rift.rs"]

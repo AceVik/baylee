@@ -47,6 +47,8 @@ pub mod aethersquall_ancient;
 pub mod aetherstorm_roc;
 #[path = "kld/aethertorch_renegade.rs"]
 pub mod aethertorch_renegade;
+#[path = "kld/aetherworks_marvel.rs"]
+pub mod aetherworks_marvel;
 #[path = "ogw/affa_protector.rs"]
 pub mod affa_protector;
 #[path = "soi/aim_high.rs"]
@@ -717,6 +719,8 @@ pub mod goblin_spymaster;
 pub mod goldnight_castigator;
 #[path = "soi/gone_missing.rs"]
 pub mod gone_missing;
+#[path = "kld/gonti_lord_of_luxury.rs"]
+pub mod gonti_lord_of_luxury;
 #[path = "emn/graf_harvest.rs"]
 pub mod graf_harvest;
 #[path = "soi/graf_mole.rs"]

@@ -95,6 +95,7 @@ mod saproling_infestation;
 mod seal_of_cleansing;
 mod search_for_azcanta;
 mod serra_s_blessing;
+mod shadow_of_the_goblin;
 mod shared_triumph;
 mod shivan_harvest;
 mod smoke;

@@ -287,6 +287,8 @@ pub mod duskshell_crawler;
 pub mod eager_first_year;
 #[path = "mh2/echoing_return.rs"]
 pub mod echoing_return;
+#[path = "pstx/ecological_appreciation.rs"]
+pub mod ecological_appreciation;
 #[path = "pstx/efreet_flamepainter.rs"]
 pub mod efreet_flamepainter;
 #[path = "pstx/elemental_expressionist.rs"]
@@ -303,6 +305,8 @@ pub mod endurance;
 pub mod enthusiastic_study;
 #[path = "stx/environmental_sciences.rs"]
 pub mod environmental_sciences;
+#[path = "c21/esix_fractal_bloom.rs"]
+pub mod esix_fractal_bloom;
 #[path = "pmh2/esper_sentinel.rs"]
 pub mod esper_sentinel;
 #[path = "stx/essence_infusion.rs"]
@@ -351,6 +355,8 @@ pub mod fast;
 pub mod feast_of_sanity;
 #[path = "stx/field_trip.rs"]
 pub mod field_trip;
+#[path = "c21/fiery_encore.rs"]
+pub mod fiery_encore;
 #[path = "mh2/filigree_attendant.rs"]
 pub mod filigree_attendant;
 #[path = "stx/first_day_of_class.rs"]
@@ -985,6 +991,8 @@ pub mod tivash_gloom_summoner;
 pub mod tome_shredder;
 #[path = "mh2/tormod_s_cryptkeeper.rs"]
 pub mod tormod_s_cryptkeeper;
+#[path = "pstx/torrent_sculptor.rs"]
+pub mod torrent_sculptor;
 #[path = "pmh2/tourach_dread_cantor.rs"]
 pub mod tourach_dread_cantor;
 #[path = "mh2/tourach_s_canticle.rs"]

@@ -569,6 +569,8 @@ pub mod fervent_strike;
 pub mod fiery_finish;
 #[path = "dom/fiery_intervention.rs"]
 pub mod fiery_intervention;
+#[path = "dom/fight_with_fire.rs"]
+pub mod fight_with_fire;
 #[path = "dom/final_parting.rs"]
 pub mod final_parting;
 #[path = "gs1/fire_omen_crane.rs"]
@@ -1093,6 +1095,8 @@ pub mod multani_yavimaya_s_avatar;
 pub mod murmuring_mystic;
 #[path = "grn/muse_drake.rs"]
 pub mod muse_drake;
+#[path = "rix/mutiny.rs"]
+pub mod mutiny;
 #[path = "m19/mystic_archaeologist.rs"]
 pub mod mystic_archaeologist;
 #[path = "dom/naban_dean_of_iteration.rs"]
@@ -1667,6 +1671,8 @@ pub mod the_immortal_sun;
 pub mod the_mending_of_dominaria;
 #[path = "dom/the_mirari_conjecture.rs"]
 pub mod the_mirari_conjecture;
+#[path = "grn/thief_of_sanity.rs"]
+pub mod thief_of_sanity;
 #[path = "m19/thorn_lieutenant.rs"]
 pub mod thorn_lieutenant;
 #[path = "grn/thought_erasure.rs"]

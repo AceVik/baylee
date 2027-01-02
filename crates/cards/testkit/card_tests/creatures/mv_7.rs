@@ -378,6 +378,7 @@ fn life_of(engine: &Engine<RegistryLookup>, seat: usize) -> i32 {
 mod akroma_vision_of_ixidor;
 mod amugaba;
 mod ancestor_s_chosen;
+mod ancient_bronze_dragon;
 mod angel_of_despair;
 mod angel_of_retribution;
 mod angel_of_serenity;

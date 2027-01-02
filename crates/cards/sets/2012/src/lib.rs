@@ -273,6 +273,8 @@ pub mod cryptborn_horror;
 pub mod curse_of_bloodletting;
 #[path = "dka/curse_of_exhaustion.rs"]
 pub mod curse_of_exhaustion;
+#[path = "pw12/curse_of_thirst.rs"]
+pub mod curse_of_thirst;
 #[path = "avr/cursebreak.rs"]
 pub mod cursebreak;
 #[path = "rtr/cyclonic_rift.rs"]
@@ -1187,6 +1189,8 @@ pub mod teleportal;
 pub mod temporal_mastery;
 #[path = "rtr/tenement_crasher.rs"]
 pub mod tenement_crasher;
+#[path = "avr/terminus.rs"]
+pub mod terminus;
 #[path = "rtr/terrus_wurm.rs"]
 pub mod terrus_wurm;
 #[path = "dka/thalia_guardian_of_thraben.rs"]

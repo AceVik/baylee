@@ -39,6 +39,8 @@ pub mod ambitious_dragonborn;
 pub mod amethyst_dragon;
 #[path = "snc/an_offer_you_can_t_refuse.rs"]
 pub mod an_offer_you_can_t_refuse;
+#[path = "clb/ancient_bronze_dragon.rs"]
+pub mod ancient_bronze_dragon;
 #[path = "clb/ancient_copper_dragon.rs"]
 pub mod ancient_copper_dragon;
 #[path = "clb/ancient_gold_dragon.rs"]

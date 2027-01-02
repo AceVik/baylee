@@ -57,6 +57,8 @@ pub mod assemble_the_players;
 pub mod atomize;
 #[path = "mkm/audience_with_trostani.rs"]
 pub mod audience_with_trostani;
+#[path = "mkm/aurelia_the_law_above.rs"]
+pub mod aurelia_the_law_above;
 #[path = "mkm/auspicious_arrival.rs"]
 pub mod auspicious_arrival;
 #[path = "pip/automated_assembly_line.rs"]
@@ -107,6 +109,8 @@ pub mod burden_of_proof;
 pub mod buried_in_the_garden;
 #[path = "pip/butch_de_loria_tunnel_snake.rs"]
 pub mod butch_de_loria_tunnel_snake;
+#[path = "pip/caesar_legion_s_emperor.rs"]
+pub mod caesar_legion_s_emperor;
 #[path = "mkm/call_a_surprise_witness.rs"]
 pub mod call_a_surprise_witness;
 #[path = "mkm/candlestick.rs"]
@@ -531,6 +535,8 @@ pub mod paladin_danse_steel_maverick;
 pub mod paladin_elizabeth_taggerdy;
 #[path = "mkc/panoptic_projektor.rs"]
 pub mod panoptic_projektor;
+#[path = "pip/perception_bobblehead.rs"]
+pub mod perception_bobblehead;
 #[path = "mkm/perimeter_enforcer.rs"]
 pub mod perimeter_enforcer;
 #[path = "mkm/person_of_interest.rs"]
@@ -717,6 +723,8 @@ pub mod thinking_cap;
 pub mod thrill_kill_disciple;
 #[path = "mkm/thundering_falls.rs"]
 pub mod thundering_falls;
+#[path = "mkm/tin_street_gossip.rs"]
+pub mod tin_street_gossip;
 #[path = "mkm/topiary_panther.rs"]
 pub mod topiary_panther;
 #[path = "mkm/torch_the_witness.rs"]
@@ -757,6 +765,8 @@ pub mod unscrupulous_agent;
 pub mod unshakable_tail;
 #[path = "mkm/unyielding_gatekeeper.rs"]
 pub mod unyielding_gatekeeper;
+#[path = "pip/v_a_t_s.rs"]
+pub mod v_a_t_s;
 #[path = "pip/vault_112_sadistic_simulation.rs"]
 pub mod vault_112_sadistic_simulation;
 #[path = "pip/vault_11_voter_s_dilemma.rs"]

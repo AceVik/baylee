@@ -627,6 +627,8 @@ pub mod flawless_maneuver;
 pub mod flicker_of_fate;
 #[path = "iko/flourishing_fox.rs"]
 pub mod flourishing_fox;
+#[path = "thb/flummoxed_cyclops.rs"]
+pub mod flummoxed_cyclops;
 #[path = "iko/flycatcher_giraffid.rs"]
 pub mod flycatcher_giraffid;
 #[path = "iko/footfall_crater.rs"]
@@ -1177,6 +1179,8 @@ pub mod nahiri_heir_of_the_ancients;
 pub mod nahiri_s_binding;
 #[path = "thb/naiad_of_hidden_coves.rs"]
 pub mod naiad_of_hidden_coves;
+#[path = "iko/narset_of_the_ancient_way.rs"]
+pub mod narset_of_the_ancient_way;
 #[path = "c20/nascent_metamorph.rs"]
 pub mod nascent_metamorph;
 #[path = "cmr/natural_reclamation.rs"]
@@ -1209,6 +1213,8 @@ pub mod nexus_wardens;
 pub mod niambi_esteemed_speaker;
 #[path = "pznr/nighthawk_scavenger.rs"]
 pub mod nighthawk_scavenger;
+#[path = "pthb/nightmare_shepherd.rs"]
+pub mod nightmare_shepherd;
 #[path = "cmr/nightshade_harvester.rs"]
 pub mod nightshade_harvester;
 #[path = "iko/nightsquad_commando.rs"]

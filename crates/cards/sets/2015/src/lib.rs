@@ -1269,6 +1269,8 @@ pub mod sheltered_aerie;
 pub mod shielded_by_faith;
 #[path = "dtk/shieldhide_dragon.rs"]
 pub mod shieldhide_dragon;
+#[path = "frf/shifting_loyalties.rs"]
+pub mod shifting_loyalties;
 #[path = "frf/shockmaw_dragon.rs"]
 pub mod shockmaw_dragon;
 #[path = "bfz/shrine_of_the_forsaken_gods.rs"]

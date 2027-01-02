@@ -135,6 +135,8 @@ pub mod boromir_gondor_s_hope;
 pub mod botanical_brawler;
 #[path = "ltr/brandywine_farmer.rs"]
 pub mod brandywine_farmer;
+#[path = "ltr/breaking_of_the_fellowship.rs"]
+pub mod breaking_of_the_fellowship;
 #[path = "moc/bright_palm_soul_awakener.rs"]
 pub mod bright_palm_soul_awakener;
 #[path = "moc/brimaz_blight_of_oreskos.rs"]
@@ -771,6 +773,8 @@ pub mod mount_doom;
 pub mod mushroom_watchdogs;
 #[path = "mom/mutagen_connoisseur.rs"]
 pub mod mutagen_connoisseur;
+#[path = "mom/nahiri_s_warcrafting.rs"]
+pub mod nahiri_s_warcrafting;
 #[path = "mat/narset_enlightened_exile.rs"]
 pub mod narset_enlightened_exile;
 #[path = "ltr/nasty_end.rs"]
@@ -847,6 +851,8 @@ pub mod phyrexian_awakening;
 pub mod phyrexian_censor;
 #[path = "mom/phyrexian_pegasus.rs"]
 pub mod phyrexian_pegasus;
+#[path = "mat/pia_nalaar_consul_of_revival.rs"]
+pub mod pia_nalaar_consul_of_revival;
 #[path = "mom/pile_on.rs"]
 pub mod pile_on;
 #[path = "ltr/pippin_s_bravery.rs"]
@@ -1083,6 +1089,8 @@ pub mod streetwise_negotiator;
 pub mod strider_ranger_of_the_north;
 #[path = "ltc/subjugate_the_hobbits.rs"]
 pub mod subjugate_the_hobbits;
+#[path = "ltc/summons_of_saruman.rs"]
+pub mod summons_of_saruman;
 #[path = "mom/sun_blessed_guardian.rs"]
 pub mod sun_blessed_guardian;
 #[path = "mom/sunfall.rs"]
@@ -1109,6 +1117,8 @@ pub mod tarkir_duneshaper;
 pub mod taunt_from_the_rampart;
 #[path = "moc/teferi_s_talent.rs"]
 pub mod teferi_s_talent;
+#[path = "mom/temporal_cleansing.rs"]
+pub mod temporal_cleansing;
 #[path = "mom/tenured_oilcaster.rs"]
 pub mod tenured_oilcaster;
 #[path = "mom/terror_of_towashi.rs"]

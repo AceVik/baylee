@@ -447,6 +447,8 @@ pub mod the_weatherseed_treaty;
 pub mod the_world_spell;
 #[path = "dmu/thran_portal.rs"]
 pub mod thran_portal;
+#[path = "dmu/threats_undetected.rs"]
+pub mod threats_undetected;
 #[path = "dmu/tidepool_turtle.rs"]
 pub mod tidepool_turtle;
 #[path = "dmc/tiller_engine.rs"]
@@ -489,6 +491,8 @@ pub mod uurg_spawn_of_turg;
 pub mod valiant_veteran;
 #[path = "dmu/vanquisher_s_axe.rs"]
 pub mod vanquisher_s_axe;
+#[path = "dmu/vesuvan_duplimancy.rs"]
+pub mod vesuvan_duplimancy;
 #[path = "dmu/viashino_branchrider.rs"]
 pub mod viashino_branchrider;
 #[path = "dmu/vineshaper_prodigy.rs"]

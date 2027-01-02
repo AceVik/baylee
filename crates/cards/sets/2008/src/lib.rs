@@ -571,6 +571,8 @@ pub mod guttural_response;
 pub mod gwyllion_hedge_mage;
 #[path = "eve/hag_hedge_mage.rs"]
 pub mod hag_hedge_mage;
+#[path = "eve/hallowed_burial.rs"]
+pub mod hallowed_burial;
 #[path = "eve/harvest_gwyllion.rs"]
 pub mod harvest_gwyllion;
 #[path = "eve/hatchet_bully.rs"]
@@ -993,6 +995,8 @@ pub mod prismwake_merrow;
 pub mod prison_term;
 #[path = "ala/protomatter_powder.rs"]
 pub mod protomatter_powder;
+#[path = "shm/puca_s_mischief.rs"]
+pub mod puca_s_mischief;
 #[path = "eve/puncture_blast.rs"]
 pub mod puncture_blast;
 #[path = "shm/puncture_bolt.rs"]
@@ -1101,6 +1105,8 @@ pub mod rip_clan_crasher;
 pub mod rise_of_the_hobgoblins;
 #[path = "shm/rite_of_consumption.rs"]
 pub mod rite_of_consumption;
+#[path = "mor/rivals_duel.rs"]
+pub mod rivals_duel;
 #[path = "shm/river_s_grasp.rs"]
 pub mod river_s_grasp;
 #[path = "eve/riverfall_mimic.rs"]

@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod dack_fayden;
 mod grist_the_hunger_tide;
 mod liliana_of_the_veil;
 mod oko_lorwyn_liege;

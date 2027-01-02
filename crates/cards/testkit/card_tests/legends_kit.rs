@@ -1203,3 +1203,51 @@ pub fn decline_optional_target(e: &mut Engine<RegistryLookup>) {
     assert!(stack_is_empty(e));
     assert!(matches!(e.pending(), Pending::Priority { .. }));
 }
+
+/// Casts `card` from wherever it is offered and answers the announcement: the
+/// numbers in the order they are asked, these targets, the first way to cast
+/// it and the first cards a cost may take. The spell is then on the stack.
+#[track_caller]
+pub fn cast_card(
+    e: &mut Engine<RegistryLookup>,
+    seat: PlayerId,
+    card: ObjectId,
+    numbers: &[u32],
+    objects: &[ObjectId],
+    players: &[PlayerId],
+) {
+    e.apply(seat, PlayerAction::CastSpell { card })
+        .expect("the card is offered");
+    finish_announcing(e, numbers, objects, players);
+}
+
+/// The answers of [`cast_card`], for a cast an effect has begun.
+#[track_caller]
+pub fn finish_announcing(
+    e: &mut Engine<RegistryLookup>,
+    numbers: &[u32],
+    objects: &[ObjectId],
+    players: &[PlayerId],
+) {
+    let mut numbers = numbers.iter().copied();
+    for _ in 0..12 {
+        match e.pending().clone() {
+            Pending::ChooseNumber { player, .. } => {
+                let n = numbers.next().expect("a number was not expected");
+                e.apply(player, PlayerAction::ChooseNumber(n)).unwrap();
+            }
+            Pending::ChooseTargets { .. } => aim(e, objects, players),
+            Pending::ChooseCastMode {
+                player, options, ..
+            } => {
+                let first = usize::try_from(options[0].index).unwrap();
+                e.apply(player, PlayerAction::ChooseMode(first)).unwrap();
+            }
+            Pending::ChooseCards { options, min, .. } => {
+                choose(e, &options[..usize::from(min)]);
+            }
+            _ => return,
+        }
+    }
+    panic!("still announcing: {:?}", e.pending());
+}

@@ -661,6 +661,7 @@ mod viashino_heretic;
 mod viashino_outrider;
 mod viashino_sandstalker;
 mod vicious_kavu;
+mod victor_valgavoth_s_seneschal;
 mod vigilant_sentry;
 mod vihaan_goldwaker;
 mod viridian_shaman;

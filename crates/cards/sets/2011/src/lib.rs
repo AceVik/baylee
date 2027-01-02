@@ -573,6 +573,8 @@ pub mod isolated_chapel;
 pub mod isolation_cell;
 #[path = "m12/jace_memory_adept.rs"]
 pub mod jace_memory_adept;
+#[path = "m12/jace_s_archivist.rs"]
+pub mod jace_s_archivist;
 #[path = "m12/jade_mage.rs"]
 pub mod jade_mage;
 #[path = "nph/jin_gitaxias_core_augur.rs"]
@@ -599,6 +601,8 @@ pub mod kite_shield;
 pub mod koth_s_courier;
 #[path = "isd/kruin_outlaw.rs"]
 pub mod kruin_outlaw;
+#[path = "mbs/kuldotha_flamefiend.rs"]
+pub mod kuldotha_flamefiend;
 #[path = "mbs/kuldotha_ringleader.rs"]
 pub mod kuldotha_ringleader;
 #[path = "isd/laboratory_maniac.rs"]
@@ -1281,6 +1285,8 @@ pub mod whispering_specter;
 pub mod white_sun_s_zenith;
 #[path = "nph/wing_splicer.rs"]
 pub mod wing_splicer;
+#[path = "isd/witchbane_orb.rs"]
+pub mod witchbane_orb;
 #[path = "isd/woodland_cemetery.rs"]
 pub mod woodland_cemetery;
 #[path = "isd/woodland_sleuth.rs"]

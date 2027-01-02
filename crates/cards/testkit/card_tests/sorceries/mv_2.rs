@@ -97,6 +97,7 @@ mod steadfastness;
 mod stitch_together;
 mod stump_stomp;
 mod summer_bloom;
+mod summons_of_saruman;
 mod surging_dementia;
 mod sylvan_scrying;
 mod talara_s_bane;

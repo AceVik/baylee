@@ -9226,6 +9226,40 @@ pub static HUMAN_0_1_WHITE_A98EA4067: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// colorless snow artifact Icy Manalith.
+pub static ICY_MANALITH_SNOW_ARTIFACT_A20C146E5: TokenDef = TokenDef {
+    name: "Icy Manalith",
+    types: TypeSet::ARTIFACT,
+    supertypes: SupertypeSet::SNOW,
+    abilities: &[mana_ability!(&[Effect::mana_of_any_color()])],
+    ..TokenDef::DEFAULT
+};
+
+/// red Mark of the Rani with enchant creature.
+pub static MARK_OF_THE_RANI_RED_ENCHANT_CREATURE_A84E37C25: TokenDef = TokenDef {
+    name: "Mark of the Rani",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::ENCHANTMENT,
+    subtypes: &[enchantment::AURA],
+    abilities: &[
+        spell!(
+            &[Effect::AttachSelf {
+                target: TargetSpec::Object(&Filter::CREATURE)
+            }],
+            targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
+        ),
+        static_ability!(
+            Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),
+            Modifier::ModifyPT(2, 2)
+        ),
+        static_ability!(
+            Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),
+            Modifier::Goaded
+        ),
+    ],
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -10714,6 +10748,8 @@ pub static ALL: &[&TokenDef] = &[
     &CONSTRUCT_ARTIFACT_3_1_RED_HASTE,
     &BIRD_SOLDIER_4_4_WHITE_FLYING,
     &HUMAN_0_1_WHITE_A98EA4067,
+    &ICY_MANALITH_SNOW_ARTIFACT_A20C146E5,
+    &MARK_OF_THE_RANI_RED_ENCHANT_CREATURE_A84E37C25,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -11409,6 +11445,8 @@ pub static GENERATED: &[&TokenDef] = &[
     &CONSTRUCT_ARTIFACT_3_1_RED_HASTE,
     &BIRD_SOLDIER_4_4_WHITE_FLYING,
     &HUMAN_0_1_WHITE_A98EA4067,
+    &ICY_MANALITH_SNOW_ARTIFACT_A20C146E5,
+    &MARK_OF_THE_RANI_RED_ENCHANT_CREATURE_A84E37C25,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

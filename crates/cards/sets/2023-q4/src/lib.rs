@@ -631,6 +631,8 @@ pub mod sentinel_of_the_nameless_city;
 pub mod sergeant_john_benton;
 #[path = "lci/shipwreck_sentry.rs"]
 pub mod shipwreck_sentry;
+#[path = "who/sibylline_soothsayer.rs"]
+pub mod sibylline_soothsayer;
 #[path = "lcc/singer_of_swift_rivers.rs"]
 pub mod singer_of_swift_rivers;
 #[path = "lci/sinuous_benthisaur.rs"]
@@ -733,12 +735,16 @@ pub mod the_indomitable;
 pub mod the_master_mesmerist;
 #[path = "who/the_moment.rs"]
 pub mod the_moment;
+#[path = "who/the_rani.rs"]
+pub mod the_rani;
 #[path = "who/the_sea_devils.rs"]
 pub mod the_sea_devils;
 #[path = "who/the_sixth_doctor.rs"]
 pub mod the_sixth_doctor;
 #[path = "who/the_sound_of_drums.rs"]
 pub mod the_sound_of_drums;
+#[path = "who/the_tenth_doctor.rs"]
+pub mod the_tenth_doctor;
 #[path = "who/the_third_doctor.rs"]
 pub mod the_third_doctor;
 #[path = "who/the_thirteenth_doctor.rs"]

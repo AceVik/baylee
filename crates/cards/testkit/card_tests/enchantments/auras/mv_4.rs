@@ -26,6 +26,7 @@ mod one_with_the_stars;
 mod patriarch_s_desire;
 mod pattern_of_rebirth;
 mod serra_s_embrace;
+mod songbirds_blessing;
 mod steal_artifact;
 mod strength_of_unity;
 mod takklemaggot;

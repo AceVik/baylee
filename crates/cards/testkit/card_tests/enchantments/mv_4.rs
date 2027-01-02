@@ -243,6 +243,7 @@ mod total_war;
 mod treasure_trove;
 mod vance_s_blasting_cannons;
 mod vernal_bloom;
+mod vesuvan_duplimancy;
 mod vigilante_justice;
 mod volrath_s_dungeon;
 mod whirlwind_of_thought;

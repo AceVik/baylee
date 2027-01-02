@@ -963,6 +963,8 @@ pub mod sosuke_s_summons;
 pub mod soulsworn_jury;
 #[path = "rav/sparkmage_apprentice.rs"]
 pub mod sparkmage_apprentice;
+#[path = "rav/spawnbroker.rs"]
+pub mod spawnbroker;
 #[path = "rav/spectral_searchlight.rs"]
 pub mod spectral_searchlight;
 #[path = "sok/spiraling_embers.rs"]
@@ -999,6 +1001,8 @@ pub mod strength_in_numbers;
 pub mod sunder_from_within;
 #[path = "rav/sundering_vitae.rs"]
 pub mod sundering_vitae;
+#[path = "rav/sunforger.rs"]
+pub mod sunforger;
 #[path = "rav/sunhome_enforcer.rs"]
 pub mod sunhome_enforcer;
 #[path = "rav/sunhome_fortress_of_the_legion.rs"]

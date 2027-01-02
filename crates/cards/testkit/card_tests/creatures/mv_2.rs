@@ -193,6 +193,7 @@ mod grimclaw_bats;
 mod grizzly_bears;
 mod guardian_of_solitude;
 mod gust_walker;
+mod gwen_stacy;
 mod halimar_excavator;
 mod hapatra_vizier_of_poisons;
 mod harvester_druid;

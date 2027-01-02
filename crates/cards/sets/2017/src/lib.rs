@@ -635,6 +635,8 @@ pub mod god_pharaoh_s_faithful;
 pub mod god_pharaoh_s_gift;
 #[path = "aer/gonti_s_aether_heart.rs"]
 pub mod gonti_s_aether_heart;
+#[path = "aer/gonti_s_machinations.rs"]
+pub mod gonti_s_machinations;
 #[path = "pxln/goring_ceratops.rs"]
 pub mod goring_ceratops;
 #[path = "akh/graceful_cat.rs"]

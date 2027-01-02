@@ -59,6 +59,8 @@ pub mod archmage_s_newt;
 pub mod archway_of_innovation;
 #[path = "mh3/arena_of_glory.rs"]
 pub mod arena_of_glory;
+#[path = "mh3/argent_dais.rs"]
+pub mod argent_dais;
 #[path = "otj/arid_archway.rs"]
 pub mod arid_archway;
 #[path = "otj/armored_armadillo.rs"]
@@ -217,6 +219,8 @@ pub mod dead_before_sunrise;
 pub mod deadeye_duelist;
 #[path = "mh3/deceptive_landscape.rs"]
 pub mod deceptive_landscape;
+#[path = "mh3/deem_inferior.rs"]
+pub mod deem_inferior;
 #[path = "otj/deepmuck_desperado.rs"]
 pub mod deepmuck_desperado;
 #[path = "otj/demonic_ruckus.rs"]
@@ -1065,6 +1069,8 @@ pub mod vihaan_goldwaker;
 pub mod visage_bandit;
 #[path = "mh3/voidpouncer.rs"]
 pub mod voidpouncer;
+#[path = "mh3/voltstorm_angel.rs"]
+pub mod voltstorm_angel;
 #[path = "otj/voracious_varmint.rs"]
 pub mod voracious_varmint;
 #[path = "otj/vraska_joins_up.rs"]
