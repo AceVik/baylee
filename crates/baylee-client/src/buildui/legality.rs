@@ -123,11 +123,8 @@ pub(super) fn waiting_button(commands: &mut Commands, env: &Env) -> Option<Entit
         m.small,
         tokens::DANGER,
     );
-    let said = format!(
-        "{} \u{b7} {}",
-        deck.counts().waiting,
-        Phrase::CardNotYet.text(lang)
-    );
+    let many = usize::try_from(deck.counts().waiting).unwrap_or(usize::MAX);
+    let said = Phrase::DeckWaitingShort.fill_count(lang, many, &[]);
     let said = cell(commands, kit, &said, m.small, tokens::DANGER, true);
     let button = commands
         .spawn((

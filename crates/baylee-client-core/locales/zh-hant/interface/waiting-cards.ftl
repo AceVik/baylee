@@ -49,3 +49,7 @@ ManageWantedMissing = 缺少
 ManageWantedHow = 根據此處儲存的 Deck 統計，僅含總數，不含 Baylee Central 中的 Deck。複製為文字後，可用來安排接下來的牌。
 ManageWantedNone = 此處沒有 Deck 在等待這樣的牌。
 ReplaceWhyFrame = 類別和費用
+DeckWaitingShort =
+    { $count ->
+       *[other] { $count } 張尚不可用
+    }

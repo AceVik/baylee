@@ -244,8 +244,7 @@ fn matter(
             return whole.clone();
         }
         // A narrow row says it in fewer words rather than in half a sentence.
-        let few = Phrase::CardNotYet.text(pen.lang);
-        format!("{} \u{b7} {few}", shown.waits)
+        Phrase::DeckWaitingShort.fill_count(pen.lang, shown.waits, &[])
     });
     let wrong = notice.is_some();
     let said = notice.unwrap_or_else(|| {

@@ -51,3 +51,8 @@ ManageWantedMissing = Fehlt
 ManageWantedHow = Gezählt aus den hier gespeicherten Decks, nur als Summen. Decks bei Baylee Central sind nicht dabei. Als Text kopiert, ordnet die Liste unsere nächsten Karten.
 ManageWantedNone = Hier wartet kein Deck auf so eine Karte.
 ReplaceWhyFrame = Typ und Kosten
+DeckWaitingShort =
+    { $count ->
+        [one] { $count } noch nicht spielbar
+       *[other] { $count } noch nicht spielbar
+    }

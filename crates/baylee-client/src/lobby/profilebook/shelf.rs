@@ -609,13 +609,16 @@ fn back(c: &mut Commands, pen: &Pen, hold: Entity) {
 /// what can be done with it.
 fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group<'a> {
     let deck = &shown.deck;
+    let warned = |group: Group<'a>| {
+        let notices = shown.notices.iter().enumerate();
+        notices.fold(group, |group, (at, notice)| {
+            let sign = Some(warning(shown, at));
+            words::line(group, pen, sign, (Hand::Sans, 15.0, RED), notice.as_str())
+        })
+    };
     let says = |group: Group<'a>, ways: bool| {
         let quiet = (Hand::Sans, 15.0, FADED);
         let mut group = group;
-        for (at, notice) in shown.notices.iter().enumerate() {
-            let sign = Some(warning(shown, at));
-            group = words::line(group, pen, sign, (Hand::Sans, 15.0, RED), notice.as_str());
-        }
         if let Some(led_by) = &shown.led_by {
             let look = (Hand::Slant, 17.0, INK);
             group = words::line(group, pen, None, look, led_by.as_str());
@@ -641,7 +644,8 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
         }
         group
     };
-    // On a low page what can be done with the deck comes first.
+    // On a low page what can be done with the deck comes first, under what
+    // keeps it from being played.
     let low = pen.tall * pen.s / pen.point < 380.0;
     // The picture takes the room the words leave it.
     let name = match (deck.rating, deck.played) {
@@ -650,7 +654,7 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
         (None, None) => 86.0,
     };
     let filing = if ways { 0.0 } else { 190.0 };
-    let rest: f32 = says(Group::bare(Side::Right), ways)
+    let rest: f32 = says(warned(Group::bare(Side::Right)), ways)
         .rows
         .iter()
         .map(|row| row.h)
@@ -675,14 +679,15 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
     };
     let group = Group::bare(Side::Right);
     if low {
+        let group = warned(named(group));
         let group = if ways && !facts.aside {
-            what_to_do(named(group), facts, shown, pen)
+            what_to_do(group, facts, shown, pen)
         } else {
-            named(group)
+            group
         };
         return seen(says(group, false));
     }
-    says(named(seen(group)), ways)
+    says(warned(named(seen(group))), ways)
 }
 
 /// How far the deck has come. What that takes stands at the page's foot

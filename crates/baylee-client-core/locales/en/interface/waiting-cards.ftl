@@ -147,3 +147,11 @@ ManageWantedNone = No deck here waits for such a card.
 
 # Under a card offered as a replacement: what it has in common with the missing one. At most 16 letters.
 ReplaceWhyFrame = Type and cost
+
+# How many of a deck's cards no game takes yet, where there is no room for a sentence: on a red button, or beside an hourglass in a narrow row.
+# Arguments: count
+DeckWaitingShort =
+    { $count ->
+        [one] { $count } not playable yet
+       *[other] { $count } not playable yet
+    }
