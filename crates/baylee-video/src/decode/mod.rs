@@ -8,6 +8,8 @@
 #[cfg(target_vendor = "apple")]
 mod apple;
 mod av1;
+#[cfg(any(target_os = "windows", test))]
+mod headers;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "windows")]
@@ -79,6 +81,9 @@ pub enum Maker {
     /// What Windows decodes with, on the card if that can.
     #[cfg(target_os = "windows")]
     Media,
+    /// The card alone, for H.265 and AV1.
+    #[cfg(target_os = "windows")]
+    Card,
     /// AV1 on the processor, with what is in this crate.
     Own,
 }
@@ -103,6 +108,8 @@ impl Maker {
         Self::System,
         #[cfg(target_os = "windows")]
         Self::Media,
+        #[cfg(target_os = "windows")]
+        Self::Card,
         Self::Own,
     ];
 
@@ -134,6 +141,8 @@ impl Maker {
             }
             #[cfg(target_os = "windows")]
             Self::Media => Ok(Box::new(microsoft::Session::open(setup, shape, of)?)),
+            #[cfg(target_os = "windows")]
+            Self::Card => Ok(Box::new(microsoft::Direct::open(setup, shape)?)),
             Self::Own => match setup.codec() {
                 Codec::Av1 => Ok(Box::new(av1::Session::open(shape, of)?)),
                 _ => Err(Refused {

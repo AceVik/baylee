@@ -2,7 +2,10 @@
 //! to the same pictures, and AV1 is decoded by this crate on every machine.
 
 use super::*;
-use crate::file::tests::with_movie;
+use crate::{
+    Video,
+    file::{Picture, tests::with_movie},
+};
 
 const SIZE: (u32, u32) = (128, 96);
 
@@ -25,16 +28,32 @@ pub(crate) fn apart(a: &[u8], b: &[u8]) -> f64 {
     sum as f64 / a.len() as f64
 }
 
+/// Whether `BAYLEE_VIDEO_DECODERS`, as `media,card` for instance, says that
+/// this machine has it.
+pub(crate) fn demanded(maker: Maker) -> bool {
+    let name = format!("{maker:?}").to_lowercase();
+    std::env::var("BAYLEE_VIDEO_DECODERS").is_ok_and(|all| all.split(',').any(|one| one == name))
+}
+
+/// Whether this machine has to have it, for pictures of a size that every card
+/// takes.
+pub(crate) fn must(maker: Maker, codec: Codec) -> bool {
+    let able = match format!("{maker:?}").as_str() {
+        "Card" => codec != Codec::H264,
+        // The others come from a store.
+        "Media" => codec == Codec::H264,
+        _ => true,
+    };
+    everywhere(maker, codec) || able && demanded(maker)
+}
+
 /// Whether no machine with this system is without this decoder.
 pub(crate) fn everywhere(maker: Maker, codec: Codec) -> bool {
     match format!("{maker:?}").as_str() {
         "Apple" => codec != Codec::Av1,
         "System" => true,
         // Editions of Windows without media features have none.
-        "Media" => {
-            codec == Codec::H264
-                && std::env::var_os("BAYLEE_VIDEO_DECODERS").is_some_and(|all| all == "media")
-        }
+        "Media" => codec == Codec::H264 && demanded(maker),
         "Own" => codec == Codec::Av1,
         _ => false,
     }
@@ -176,7 +195,7 @@ fn every_picture_of_a_call_comes_before_the_next_one() {
             let mut decoder = match maker.open(&setup, shape, Use::Live) {
                 Ok(decoder) => decoder,
                 Err(refused) => {
-                    assert!(!everywhere(*maker, codec), "{codec:?} {maker:?}: {refused}");
+                    assert!(!must(*maker, codec), "{codec:?} {maker:?}: {refused}");
                     continue;
                 }
             };
@@ -196,6 +215,50 @@ fn every_picture_of_a_call_comes_before_the_next_one() {
                 let source: Vec<u8> = samples.map(|sample| (sample >> 8) as u8).collect();
                 let off = apart(&seen[..bright], &source);
                 assert!(off < 4., "{name}: {off}");
+            }
+        }
+    }
+}
+
+/// Decoders are exact: what two of them make of one stream is the same, with
+/// every tool the encoders here have.
+#[test]
+fn what_encoders_rarely_use_is_read_alike() {
+    if crate::alone("decode::tests::what_encoders_rarely_use_is_read_alike") {
+        return;
+    }
+    for codec in [Codec::Av1, Codec::H265] {
+        let (setup, pictures) = headers::tests::tools(codec);
+        let ms = 33 * pictures.len() as u32;
+        let movie = Movie {
+            video: Video {
+                setup,
+                pictures: pictures
+                    .iter()
+                    .map(|(ms, coded)| Picture { ms: *ms, coded })
+                    .collect(),
+                cut: (0, 0),
+            },
+            sound: None,
+            ms,
+        };
+        let size = movie.size().unwrap();
+        let mut first: Option<(Maker, Vec<_>)> = None;
+        for maker in Maker::ALL.iter().rev() {
+            let Ok(mut reader) = Reader::open_by(&movie, std::slice::from_ref(maker)) else {
+                assert!(!must(*maker, codec), "{codec:?} {maker:?}");
+                continue;
+            };
+            let all = all(&mut reader, size);
+            assert_eq!(all.len(), pictures.len(), "{codec:?} {maker:?}");
+            println!("{codec:?} {maker:?}: {}", all.len());
+            if let Some((other, seen)) = &first {
+                for (one, two) in all.iter().zip(seen) {
+                    let name = format!("{codec:?} {maker:?} {other:?} {}", one.0);
+                    assert!(one == two, "{name}: {}", apart(&one.1, &two.1));
+                }
+            } else {
+                first = Some((*maker, all));
             }
         }
     }

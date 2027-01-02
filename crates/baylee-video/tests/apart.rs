@@ -43,8 +43,16 @@ fn main() {
     for (name, file) in FILES {
         // Linux has H.264 and H.265 only from the system, which may lack them,
         // and Windows has H.264 in every edition with media features.
-        let media = std::env::var_os("BAYLEE_VIDEO_DECODERS").is_some_and(|all| all == "media");
-        let must = cfg!(target_os = "macos") || name == "AV1" || media && name == "H.264";
+        // `BAYLEE_VIDEO_DECODERS` says what this machine has. A card alone
+        // wants larger pictures than the last three.
+        let demanded = std::env::var("BAYLEE_VIDEO_DECODERS").unwrap_or_default();
+        let has = |name| demanded.split(',').any(|one| one == name);
+        let must = match name {
+            "AV1" => true,
+            "H.264" => cfg!(target_os = "macos") || has("media"),
+            "hardware H.265" => cfg!(target_os = "macos") || has("card"),
+            _ => cfg!(target_os = "macos"),
+        };
         let shown = plays(file);
         assert!(shown.is_some() || !must, "{name} does not play");
         let _ = writeln!(std::io::stdout(), "{name}: {shown:?}");

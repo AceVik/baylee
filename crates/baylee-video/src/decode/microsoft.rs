@@ -2,13 +2,16 @@
 //!
 //! Its own decoder of H.264 is in every edition with media features. Those of
 //! H.265 and AV1 come from its store, and few players have them
-//! ([`transform`]). Both take the graphics card where it can, and that of
-//! H.264 and H.265 the processor otherwise.
+//! ([`transform`]). All take the graphics card where it can, and those of
+//! H.264 and H.265 the processor otherwise. Where they are missing, the card
+//! decodes without them ([`direct`]).
 
 #![allow(unsafe_code)]
 
+mod direct;
 mod transform;
 
+pub(super) use direct::Session as Direct;
 pub(super) use transform::Session;
 
 use std::sync::OnceLock;
@@ -33,8 +36,8 @@ fn profile(codec: Codec, shape: Shape) -> GUID {
     }
 }
 
-/// Whether this edition of Windows has a decoder for it. To ask takes a moment,
-/// so it is asked once.
+/// Whether this edition of Windows has a decoder for it, or the card. To ask
+/// takes a moment, so it is asked once.
 pub(super) fn knows(codec: Codec) -> bool {
     static H265: OnceLock<bool> = OnceLock::new();
     static H264: OnceLock<bool> = OnceLock::new();
@@ -43,7 +46,10 @@ pub(super) fn knows(codec: Codec) -> bool {
         Codec::H265 => &H265,
         Codec::H264 => &H264,
     };
-    *known.get_or_init(|| transform::all(codec).is_ok_and(|all| !all.is_empty()))
+    *known.get_or_init(|| {
+        let media = transform::all(codec).is_ok_and(|all| !all.is_empty());
+        media || codec == Codec::H265 && direct::knows(codec)
+    })
 }
 
 /// A picture as the decoders here want it: units behind start codes instead of
@@ -83,16 +89,21 @@ fn stream(setup: &Setup, coded: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decode::{Maker, tests::demanded};
 
     #[test]
     fn who_is_asked_twice_says_the_same() {
         for codec in [Codec::H265, Codec::H264] {
             let all = transform::all(codec).is_ok_and(|all| !all.is_empty());
-            assert_eq!([knows(codec), knows(codec)], [all; 2]);
+            let known = knows(codec);
+            assert!(known == knows(codec) && known >= all);
         }
         // Editions without media features have none.
-        if std::env::var_os("BAYLEE_VIDEO_DECODERS").is_some_and(|all| all == "media") {
+        if demanded(Maker::Media) {
             assert!(knows(Codec::H264));
+        }
+        if demanded(Maker::Card) {
+            assert!(knows(Codec::H265));
         }
     }
 

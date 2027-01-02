@@ -3,7 +3,7 @@ use crate::{
     Movie, Setup, Video,
     decode::{
         Maker, Reader,
-        tests::{apart, everywhere},
+        tests::{apart, must},
     },
     file::Picture,
 };
@@ -134,10 +134,7 @@ fn seen(movie: &Movie<'_>, maker: Maker, codec: Codec, size: Size) {
     let mut reader = match Reader::open_by(movie, std::slice::from_ref(&maker)) {
         Ok(reader) => reader,
         Err(refused) => {
-            let demanded = std::env::var("BAYLEE_VIDEO_DECODERS").unwrap_or_default();
-            let maker_name = format!("{maker:?}").to_lowercase();
-            let due = everywhere(maker, codec) || demanded.split(',').any(|n| n == maker_name);
-            assert!(!due, "{name}: {refused}");
+            assert!(!must(maker, codec), "{name}: {refused}");
             return;
         }
     };

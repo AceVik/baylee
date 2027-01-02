@@ -13,6 +13,12 @@ impl<'a> Bits<'a> {
         Self { bytes, at: 0 }
     }
 
+    /// How many bits were read.
+    #[cfg(any(target_os = "windows", test))]
+    pub fn at(&self) -> usize {
+        self.at
+    }
+
     /// The next `count` bits, at most 32.
     pub fn take(&mut self, count: u32) -> Result<u32, Error> {
         debug_assert!(count <= 32);
