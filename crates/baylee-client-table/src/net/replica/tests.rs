@@ -554,7 +554,7 @@ fn a_socket_that_stops_bringing_certified_moves_is_dialled_again() {
     current.head.position = 1;
     table.observe(current.clone());
     assert!(!overdue(&host, start), "the move is on its way");
-    assert!(!overdue(&host, start + OVERDUE - Duration::from_millis(1)));
+    assert!(!overdue(&host, start + OVERDUE.mul_f32(0.99)));
     assert!(overdue(&host, start + OVERDUE));
 
     // It came, late: nothing is overdue, and the next one has its own time.

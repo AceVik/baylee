@@ -142,7 +142,6 @@ fn names_later_targets(effects: &'static [Effect]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::prelude::*;
 
     static ARTIFACT: TargetSpec = TargetSpec::Object(&Filter::ARTIFACT);
