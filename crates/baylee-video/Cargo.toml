@@ -11,15 +11,24 @@ description = "The videos people send each other: encoders asked of the hardware
 [lints]
 workspace = true
 
+# Starts itself again as the process it tests, which the usual harness cannot.
+[[test]]
+name = "apart"
+harness = false
+
 [dependencies]
 thiserror.workspace = true
-
-[dev-dependencies]
-opus-decoder.workspace = true
 
 # What the system itself codes with and reads videos with.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 opurs = "0.1"
+# Received sound, both without `unsafe`.
+opus-decoder.workspace = true
+symphonia-codec-aac = "0.6.1"
+symphonia-core = { version = "0.6.1", default-features = false }
+# The orders to the process that reads files.
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 
 # AV1 where neither the hardware nor the system reads it. Both decoders are in
 # the client already, by way of `baylee-avif`, which says why there are two.

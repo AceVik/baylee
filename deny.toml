@@ -76,11 +76,18 @@ allow = [
     # https://blueoakcouncil.org/license/1.0.0
     "BlueOak-1.0.0",
 ]
+# AAC of a received video is decoded by Symphonia, unchanged. The Mozilla
+# licence covers its own files, whose source is on crates.io, and names the
+# AGPL among those it may be combined with (§3.3).
+#
 # Baylee Central central:LICENSE.md §2.3 permits building its unmodified
 # server for interoperability tests. These are the server crates used by
 # the local provisioning helper. The shipped-features gate checks their
 # licence stays out of normal and build dependencies outside that helper.
 exceptions = [
+    { crate = "symphonia-codec-aac", allow = ["MPL-2.0"] },
+    { crate = "symphonia-common", allow = ["MPL-2.0"] },
+    { crate = "symphonia-core", allow = ["MPL-2.0"] },
     { crate = "central-funding@0.1.0", allow = ["LicenseRef-Baylee-Central-Source-Available-1.2"] },
     { crate = "central-identity@0.1.0", allow = ["LicenseRef-Baylee-Central-Source-Available-1.2"] },
     { crate = "central-mail@0.1.0", allow = ["LicenseRef-Baylee-Central-Source-Available-1.2"] },

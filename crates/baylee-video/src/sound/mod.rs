@@ -3,6 +3,9 @@
 
 #[cfg(target_vendor = "apple")]
 mod apple;
+// PLATFORM(browser): a page reads no videos yet and stays small without it.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod hear;
 #[cfg(target_os = "linux")]
 mod linux;
 

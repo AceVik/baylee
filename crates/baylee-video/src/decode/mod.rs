@@ -61,6 +61,13 @@ pub enum Maker {
 }
 
 impl Maker {
+    /// Those that no file can take over, since they are safe Rust: on a Mac
+    /// and a phone even the one of this crate is not.
+    pub const SAFE: &[Self] = &[
+        #[cfg(not(any(target_arch = "wasm32", target_arch = "aarch64")))]
+        Self::Own,
+    ];
+
     /// Those of this system, the best first.
     pub const ALL: &[Self] = &[
         #[cfg(target_vendor = "apple")]

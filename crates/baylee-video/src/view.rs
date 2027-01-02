@@ -264,8 +264,34 @@ pub fn within(size: (u32, u32), room: (u32, u32)) -> (u32, u32) {
     let share = (f64::from(room.0) / f64::from(size.0))
         .min(f64::from(room.1) / f64::from(size.1))
         .min(1.);
-    let side = |side: u32| ((f64::from(side) * share / 2.).round() as u32 * 2).clamp(2, side);
+    let side =
+        |side: u32| ((f64::from(side) * share / 2.).round() as u32 * 2).clamp(2, side.max(2) & !1);
     (side(size.0), side(size.1))
+}
+
+/// What [`show`] made as straight RGBA, for small pictures that are drawn
+/// without a shader.
+pub fn rgba(nv12: &[u8], size: (u32, u32)) -> Vec<u8> {
+    let (wide, high) = (size.0 as usize, size.1 as usize);
+    let (bright, colour) = nv12.split_at(wide * high);
+    let mut out = Vec::with_capacity(wide * high * 4);
+    for (y, line) in bright.chunks_exact(wide).enumerate() {
+        let pairs = colour[y / 2 * wide..][..wide].as_chunks::<2>().0;
+        for (x, light) in line.iter().enumerate() {
+            // Every second pixel stands between two of them.
+            let (a, b) = (pairs[x / 2], pairs[x.div_ceil(2).min(pairs.len() - 1)]);
+            let of = |at: usize| f32::midpoint(a[at].into(), b[at].into()) - 128.;
+            let (light, blue, red) = ((f32::from(*light) - 16.) * 1.164_38, of(0), of(1));
+            let whole = |value: f32| value.round().clamp(0., 255.) as u8;
+            out.extend([
+                whole(light + 1.792_74 * red),
+                whole(light - 0.213_25 * blue - 0.532_91 * red),
+                whole(light + 2.112_40 * blue),
+                255,
+            ]);
+        }
+    }
+    out
 }
 
 /// The bytes a picture of this size has.
@@ -295,7 +321,7 @@ pub(crate) fn show(surface: &Surface<'_>, to: (u32, u32), out: &mut [u8]) {
     };
     let (bright, colour) = out.split_at_mut(wide * high);
     let pixels = (from_wide * from_high).max(wide * high);
-    let most = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let most = crate::threads();
     let threads = (pixels >> 18).clamp(1, THREADS.min(most));
     let lines = (high / 2).div_ceil(threads);
     std::thread::scope(|scope| {

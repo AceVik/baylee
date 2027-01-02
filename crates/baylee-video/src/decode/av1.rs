@@ -19,9 +19,7 @@ use super::Refused;
 const AHEAD: u32 = 3;
 
 fn threads() -> u32 {
-    std::thread::available_parallelism()
-        .map_or(2, std::num::NonZero::get)
-        .min(8) as u32
+    crate::threads().min(8) as u32
 }
 
 const fn refused(what: &'static str) -> Refused {

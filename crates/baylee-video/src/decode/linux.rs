@@ -317,9 +317,7 @@ impl Session {
 
 fn threads(maker: Maker) -> usize {
     if maker == Maker::System {
-        std::thread::available_parallelism()
-            .map_or(2, std::num::NonZero::get)
-            .min(THREADS)
+        crate::threads().min(THREADS)
     } else {
         1
     }

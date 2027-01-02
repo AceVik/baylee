@@ -92,6 +92,16 @@ pub(crate) fn with_movie<T>(codec: Codec, sound: bool, then: impl FnOnce(Movie<'
     })
 }
 
+/// One of them without sound, as a file on the disk.
+pub(crate) fn written(codec: Codec) -> std::path::PathBuf {
+    let name = format!("baylee-video-{}-{codec:?}.mp4", std::process::id());
+    let path = std::env::temp_dir().join(name);
+    with_movie(codec, false, |movie| {
+        std::fs::write(&path, movie.write().unwrap()).unwrap();
+    });
+    path
+}
+
 const EVERY: [Codec; 3] = [Codec::Av1, Codec::H265, Codec::H264];
 
 #[test]

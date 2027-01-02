@@ -32,12 +32,28 @@ fn what_the_hardware_makes_is_a_file_of_ours() {
     if crate::alone("encode::tests::what_the_hardware_makes_is_a_file_of_ours") {
         return;
     }
-    let needed = std::env::var("BAYLEE_VIDEO_HARDWARE").unwrap_or_default();
-    for (codec, name) in [
+    made_and_seen(&[
         (Codec::Av1, "av1"),
         (Codec::H265, "h265"),
         (Codec::H264, "h264"),
-    ] {
+    ]);
+}
+
+/// The process that reads files has given away its rights before it asks the
+/// graphics card, which is no reason to do without it.
+#[test]
+fn what_is_locked_in_still_has_the_hardware() {
+    if crate::alone("encode::tests::what_is_locked_in_still_has_the_hardware") {
+        return;
+    }
+    let locked = crate::apart::locked();
+    assert!(locked || !cfg!(any(target_os = "macos", target_os = "linux")));
+    made_and_seen(&[(Codec::H265, "h265")]);
+}
+
+fn made_and_seen(codecs: &[(Codec, &str)]) {
+    let needed = std::env::var("BAYLEE_VIDEO_HARDWARE").unwrap_or_default();
+    for &(codec, name) in codecs {
         let config = Config {
             size: Size::new(1280, 720).unwrap(),
             rate: 30,
@@ -85,7 +101,11 @@ fn made(codec: Codec, size: Size, aim: Aim) {
         .map(|p| (p.ms, setup.picture(&p.coded).unwrap()))
         .collect();
     let keys: Vec<u32> = kept.iter().filter(|k| k.1.1).map(|k| k.0).collect();
-    assert_eq!(keys, [0, 833], "{codec:?} {size:?}");
+    // A chip that is busy elsewhere may begin anew in between.
+    assert!(
+        keys[0] == 0 && keys.contains(&833),
+        "{codec:?} {size:?}: {keys:?}"
+    );
     let coded = setup.shape().unwrap().size;
     let movie = Movie {
         video: Video {

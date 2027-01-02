@@ -49,9 +49,7 @@ impl Light {
 fn all<const HLG: bool>(planes: &mut Planes) {
     let size = planes.size();
     let (wide, high) = (size.wide as usize, size.high as usize);
-    let threads = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZero::get)
-        .min(THREADS);
+    let threads = crate::threads().min(THREADS);
     let pairs = (high / 2).div_ceil(threads);
     let (bright, colour) = planes.samples_mut().split_at_mut(wide * high);
     std::thread::scope(|scope| {
