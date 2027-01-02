@@ -8,7 +8,9 @@
 //! - Twice is two time travels, each with its own answers.
 
 use super::*;
-use baylee_cards_dsl::CounterKind;
+use baylee_cards_dsl::{
+    Amount, CounterKind, Filter, RemoveCounterCount, RemoveCounterSubject, TargetSpec,
+};
 use baylee_core::mana::ManaCost;
 
 const LOOP: u32 = 7583;
@@ -17,9 +19,31 @@ const RELIC: u32 = 7585;
 const IDOL: u32 = 7586;
 const LATER: u32 = 7587;
 const BEAR: u32 = 7588;
+const WINDER: u32 = 99_790;
 
 static LOOP_ABILITIES: &[AbilityDef] = &[free(&[Effect::TimeTravel], None)];
 static TWICE_ABILITIES: &[AbilityDef] = &[free(&[Effect::TimeTravel, Effect::TimeTravel], None)];
+/// "Target permanent or suspended card": one more counter, two fewer, back to
+/// its owner's hand.
+static WINDER_ABILITIES: &[AbilityDef] = &[
+    free(
+        &[Effect::AddCounter {
+            kind: CounterKind::Time,
+            amount: Amount::Fixed(1),
+        }],
+        Some(TargetReq::one(EITHER)),
+    ),
+    free(
+        &[Effect::RemoveCounters {
+            subject: RemoveCounterSubject::Targets,
+            kind: Some(CounterKind::Time),
+            count: RemoveCounterCount::Exact(Amount::Fixed(2)),
+        }],
+        Some(TargetReq::one(EITHER)),
+    ),
+    free(&[Effect::bounce(EITHER)], Some(TargetReq::one(EITHER))),
+];
+const EITHER: TargetSpec = TargetSpec::PermanentOrSuspended(&Filter::Any);
 static LATER_ABILITIES: &[AbilityDef] = &[AbilityDef::Suspend {
     counters: 1,
     cost: ManaCost::parse("{G}"),
@@ -41,6 +65,7 @@ fn table(tool: u32, exiled: &[u32]) -> Bench {
         vec![
             thing(LOOP, "Loop", LOOP_ABILITIES),
             thing(TWICE, "Twice", TWICE_ABILITIES),
+            thing(WINDER, "Winder", WINDER_ABILITIES),
             thing(RELIC, "Relic", &[]),
             thing(IDOL, "Idol", &[]),
             card(
@@ -205,4 +230,60 @@ fn twice_asks_twice() {
     say(&mut engine, vec![relic]);
     settle(&mut engine, me());
     assert_eq!(left(&engine, relic), 3);
+}
+
+/// Uses the winder's `index` on `target`, which was offered.
+#[track_caller]
+fn wind(engine: &mut Bench, index: u32, target: ObjectId) -> Vec<ObjectId> {
+    let winder = of(engine, me(), WINDER);
+    activate(engine, me(), winder, index);
+    let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
+        panic!("a target was expected, got {:?}", engine.pending());
+    };
+    let action = PlayerAction::ChooseTargets {
+        objects: vec![target],
+        players: Vec::new(),
+    };
+    engine.apply(me(), action).expect("offered");
+    walk_until(engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. }) || e.state().zones.stack_is_empty()
+    });
+    options
+}
+
+/// CR 702.62b: the card in exile that has the counter without suspend is no
+/// target, and the last counter casts the card as its own ability says.
+#[test]
+fn a_suspended_card_is_a_target_beside_every_permanent() {
+    let mut engine = table(WINDER, &[LATER, BEAR]);
+    let later = the(&engine, ZoneLocation::Exile(me()), LATER);
+    let bear = the(&engine, ZoneLocation::Exile(me()), BEAR);
+    let theirs = of(&engine, them(), RELIC);
+    let offered = wind(&mut engine, 0, later);
+    assert!(offered.contains(&later) && offered.contains(&theirs));
+    assert!(!offered.contains(&bear), "the other has no suspend");
+    assert_eq!(left(&engine, later), 2);
+    wind(&mut engine, 0, theirs);
+    wind(&mut engine, 1, theirs);
+    assert_eq!(left(&engine, theirs), 0, "no more than it has");
+    wind(&mut engine, 1, later);
+    if let Pending::YesNo { player, .. } = *engine.pending() {
+        engine
+            .apply(player, PlayerAction::YesNo(true))
+            .expect("cast it");
+    }
+    settle(&mut engine, me());
+    assert_eq!(
+        objects(&engine, ZoneLocation::Battlefield, LATER),
+        vec![later]
+    );
+}
+
+#[test]
+fn a_suspended_card_goes_back_to_its_owners_hand() {
+    let mut engine = table(WINDER, &[LATER]);
+    let later = the(&engine, ZoneLocation::Exile(me()), LATER);
+    wind(&mut engine, 2, later);
+    assert_eq!(the(&engine, ZoneLocation::Hand(me()), LATER), later);
+    assert_eq!(left(&engine, later), 0, "it is another object (CR 400.7)");
 }

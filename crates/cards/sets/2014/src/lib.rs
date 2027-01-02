@@ -267,6 +267,8 @@ pub mod countermand;
 pub mod courser_of_kruphix;
 #[path = "m15/covenant_of_blood.rs"]
 pub mod covenant_of_blood;
+#[path = "ktk/crackling_doom.rs"]
+pub mod crackling_doom;
 #[path = "ktk/cranial_archive.rs"]
 pub mod cranial_archive;
 #[path = "ktk/crater_s_claws.rs"]
@@ -275,6 +277,8 @@ pub mod crater_s_claws;
 pub mod creeperhulk;
 #[path = "m15/crowd_s_favor.rs"]
 pub mod crowd_s_favor;
+#[path = "c14/crown_of_doom.rs"]
+pub mod crown_of_doom;
 #[path = "jou/cruel_feeding.rs"]
 pub mod cruel_feeding;
 #[path = "m15/cruel_sadist.rs"]

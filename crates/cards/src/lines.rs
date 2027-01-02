@@ -1240,6 +1240,8 @@ mod tests {
     /// The cards added for 0.5.0 bring Magik, Illyana Rasputin (Darkchild's
     /// upkeep trigger and ability).
     /// Gwen Stacy comes with the cards added for 0.6.1 (Ghost-Spider).
+    /// Later cards for 0.6.1 add Catapult Fodder, Faithbound Judge, Jugan
+    /// Defends the Temple and The Emperor of Palamecia.
     #[test]
     fn the_back_of_a_card_is_a_rarity() {
         let named: Vec<&str> = crate::generated::BY_INDEX
@@ -1387,8 +1389,10 @@ mod tests {
         "Biolume Egg",
         "Bloodsworn Squire",
         "Brine Comber",
+        "Catapult Fodder",
         "Concealing Curtains",
         "Edgar, Charmed Groom",
+        "Faithbound Judge",
         "Foreboding Statue",
         "Henrika Domnathi",
         "Howlpack Piper",
@@ -1404,6 +1408,7 @@ mod tests {
         "Wolfkin Outcast",
         "Azusa's Many Journeys",
         "Fable of the Mirror-Breaker",
+        "Jugan Defends the Temple",
         "Teachings of the Kirin",
         "The Fall of Lord Konda",
         "The Kami War",
@@ -1502,6 +1507,7 @@ mod tests {
         "Sidequest: Catch a Fish",
         "Sidequest: Hunt the Mark",
         "Sidequest: Raise a Chocobo",
+        "The Emperor of Palamecia",
         "Ultimecia, Time Sorceress",
         "Venat, Heart of Hydaelyn",
         "Vincent Valentine",

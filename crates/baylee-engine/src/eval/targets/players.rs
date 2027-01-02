@@ -3,7 +3,7 @@
 use crate::eval::players_for_source;
 use crate::object::GameObject;
 use crate::state::GameState;
-use baylee_cards_dsl::{PlayerRel, TargetSpec};
+use baylee_cards_dsl::{PlayerRel, PlayerTest, TargetSpec};
 use baylee_core::ids::PlayerId;
 
 fn effect_players(
@@ -111,6 +111,45 @@ pub fn target_player_options_from(
     you: PlayerId,
     context: crate::text_changes::RuleContext,
 ) -> Vec<PlayerId> {
+    player_options_of(state, spec, you, context, None)
+}
+
+/// Whether `test` is true of `player`, for an effect of `source`.
+pub(crate) fn player_test_holds(
+    state: &GameState,
+    test: PlayerTest,
+    player: PlayerId,
+    you: PlayerId,
+    source: Option<baylee_core::ids::DamageSourceRef>,
+) -> bool {
+    match test {
+        PlayerTest::OtherThan(rel) => {
+            crate::eval::players_for_source(rel, state, you, source.map(|s| s.object))
+                .is_some_and(|excluded| !excluded.contains(&player))
+        }
+        PlayerTest::OtherThanPlayer(excluded) => player != excluded,
+        PlayerTest::LostLifeThisTurn => state.per_turn.life_lost[usize::from(player.get())],
+        PlayerTest::DealtDamageBySource { combat } => source.is_some_and(|source| {
+            state.per_turn.damage_log.iter().any(|dealt| {
+                dealt.source == source
+                    && dealt.to == crate::event::DamageTarget::Player(player)
+                    && (dealt.combat || !combat)
+            })
+        }),
+    }
+}
+
+/// [`target_player_options_from`] for a source that may have left: `source` is
+/// the object an ability on the stack came from (CR 113.7a), and without one
+/// the source is the object as it is.
+#[allow(clippy::too_many_lines)]
+pub(super) fn player_options_of(
+    state: &GameState,
+    spec: &TargetSpec,
+    you: PlayerId,
+    context: crate::text_changes::RuleContext,
+    source: Option<baylee_core::ids::DamageSourceRef>,
+) -> Vec<PlayerId> {
     if !matches!(
         spec,
         TargetSpec::AnyTarget
@@ -120,6 +159,7 @@ pub fn target_player_options_from(
             | TargetSpec::PlayerWhoAttackedThisTurn
             | TargetSpec::ActiveOpponent
             | TargetSpec::AnyTeammate
+            | TargetSpec::PlayerWho(_)
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..)
             | TargetSpec::OpponentOrObject(_)
@@ -147,6 +187,7 @@ pub fn target_player_options_from(
     let active_only = matches!(spec, TargetSpec::ActiveOpponent);
     let self_only = matches!(spec, TargetSpec::Player(PlayerRel::You));
     let attacked_only = matches!(spec, TargetSpec::PlayerWhoAttackedThisTurn);
+    let source = source.or_else(|| state.source_identity(context.source));
     // Build the small seat sets once instead of rescanning all effects for
     // each potential player target.
     let protection = PlayerProtection::collect(state, you);
@@ -189,6 +230,11 @@ pub fn target_player_options_from(
                     .attacked
                     .iter()
                     .any(|&(_, _, who)| who == p.id)
+            {
+                return false;
+            }
+            if let TargetSpec::PlayerWho(test) = spec
+                && !player_test_holds(state, *test, p.id, you, source)
             {
                 return false;
             }
@@ -258,7 +304,10 @@ pub fn target_player_options_from(
 pub(crate) const fn names_only_players(spec: &TargetSpec) -> bool {
     matches!(
         spec,
-        TargetSpec::AnyPlayer | TargetSpec::AnyOpponent | TargetSpec::AnyTeammate
+        TargetSpec::AnyPlayer
+            | TargetSpec::AnyOpponent
+            | TargetSpec::AnyTeammate
+            | TargetSpec::PlayerWho(_)
     )
 }
 
@@ -316,6 +365,7 @@ pub fn targeted_players(obj: &GameObject, spec: &TargetSpec) -> baylee_core::ids
             | TargetSpec::PlayerWhoAttackedThisTurn
             | TargetSpec::ActiveOpponent
             | TargetSpec::AnyTeammate
+            | TargetSpec::PlayerWho(_)
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..)
             | TargetSpec::OpponentOrObject(_)

@@ -255,6 +255,8 @@ pub mod devouring_rage;
 pub mod disruption_aura;
 #[path = "chk/distress.rs"]
 pub mod distress;
+#[path = "5dn/door_to_nothingness.rs"]
+pub mod door_to_nothingness;
 #[path = "chk/dosan_the_falling_leaf.rs"]
 pub mod dosan_the_falling_leaf;
 #[path = "dst/dragon_s_claw.rs"]
@@ -1133,6 +1135,8 @@ pub mod wayfarer_s_bauble;
 pub mod wear_away;
 #[path = "dst/whispersilk_cloak.rs"]
 pub mod whispersilk_cloak;
+#[path = "chk/wicked_akuba.rs"]
+pub mod wicked_akuba;
 #[path = "dst/wirefly_hive.rs"]
 pub mod wirefly_hive;
 #[path = "dst/wurm_s_tooth.rs"]

@@ -1849,6 +1849,7 @@ pub(super) fn recipients(
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
         | TargetSpec::AnyTeammate
+        | TargetSpec::PlayerWho(_)
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => players(res.target_players).collect(),
         // "This creature": the source, which nothing chose (#147, the rule
@@ -1871,6 +1872,7 @@ pub(super) fn recipients(
         | TargetSpec::Spell(_)
         | TargetSpec::StackOrBattlefield(_)
         | TargetSpec::ObjectOrCardInAnyGraveyard(_)
+        | TargetSpec::PermanentOrSuspended(_)
         | TargetSpec::CardInGraveyard(..)
         | TargetSpec::CardInPlayersGraveyard(..)
         | TargetSpec::CardInGraveyardBelowEvent(..)

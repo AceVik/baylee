@@ -66,6 +66,7 @@ pub(super) fn counter_choice_recipients(
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
         | TargetSpec::AnyTeammate
+        | TargetSpec::PlayerWho(_)
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => {
             (Vec::new(), live_players(res.target_players))
@@ -104,6 +105,7 @@ pub(super) fn counter_choice_recipients(
         | TargetSpec::Spell(_)
         | TargetSpec::StackOrBattlefield(_)
         | TargetSpec::ObjectOrCardInAnyGraveyard(_)
+        | TargetSpec::PermanentOrSuspended(_)
         | TargetSpec::CardInGraveyard(..)
         | TargetSpec::CardInPlayersGraveyard(..)
         | TargetSpec::CardInGraveyardBelowEvent(..)

@@ -23,7 +23,7 @@ card!(
     scryfall_id = "b0f1597f-1dc7-465e-8fcb-0afe61bcca46",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Gwen Stacy",

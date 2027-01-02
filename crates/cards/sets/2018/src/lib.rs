@@ -1835,6 +1835,8 @@ pub mod vraska_s_conquistador;
 pub mod vraska_s_scorn;
 #[path = "grn/vraska_s_stoneglare.rs"]
 pub mod vraska_s_stoneglare;
+#[path = "rix/vraska_scheming_gorgon.rs"]
+pub mod vraska_scheming_gorgon;
 #[path = "m19/wall_of_mist.rs"]
 pub mod wall_of_mist;
 #[path = "grn/wand_of_vertebrae.rs"]

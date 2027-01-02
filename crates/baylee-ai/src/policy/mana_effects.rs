@@ -697,6 +697,14 @@ impl TargetMatchCtx<'_> {
         })
     }
 
+    fn suspended_matches(&self, spec_filter: &Filter) -> bool {
+        self.view.exile.iter().flatten().any(|o| {
+            o.suspended
+                && self.filter_ok(spec_filter, o, ZoneRef::Exile, Some(self.caster_source))
+                && self.filter_ok(self.target_filter, o, ZoneRef::Exile, self.rule_source)
+        })
+    }
+
     fn clause_matches(&self, req: &TargetReq) -> bool {
         if !req.count_is_x && !req.count_is_times_kicked && req.max == 0 {
             return false;
@@ -755,6 +763,9 @@ impl TargetMatchCtx<'_> {
             TargetSpec::ObjectOrCardInAnyGraveyard(f) => {
                 self.bf_matches(f, |_| true) || self.gy_matches(f, None)
             }
+            TargetSpec::PermanentOrSuspended(f) => {
+                self.bf_matches(f, |_| true) || self.suspended_matches(f)
+            }
             TargetSpec::ThisObject => {
                 self.view
                     .battlefield
@@ -784,6 +795,7 @@ impl TargetMatchCtx<'_> {
             | TargetSpec::PlayerWhoAttackedThisTurn
             | TargetSpec::ActiveOpponent
             | TargetSpec::AnyTeammate
+            | TargetSpec::PlayerWho(_)
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..) => false,
         }

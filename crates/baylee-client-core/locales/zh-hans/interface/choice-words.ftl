@@ -126,6 +126,8 @@ FacedControllerToken = 其操控者派出一个{ $token }衍生物
 FacedControllerTokens = 其操控者派出{ $count }个{ $token }衍生物
 SideBrotherhood = 兄弟会
 SideEnclave = 英克雷
+SideMirran = 秘罗地
+SidePhyrexian = 非瑞克西亚
 SideNonAuraEnchantment = 非灵气结界
 NounCardsForFaceDownPile =
     { $count ->

@@ -85,6 +85,7 @@ mod remembered_controller;
 mod respellings;
 mod saga_ward_convoke;
 mod several_players;
+mod stack_targets;
 mod static_supertypes;
 mod target_count;
 mod target_damage;

@@ -127,6 +127,8 @@ pub mod bewildering_blizzard;
 pub mod black_mage_s_rod;
 #[path = "fin/black_waltz_no_3.rs"]
 pub mod black_waltz_no_3;
+#[path = "fin/blazing_bomb.rs"]
+pub mod blazing_bomb;
 #[path = "fin/blitzball_shot.rs"]
 pub mod blitzball_shot;
 #[path = "fic/blitzball_stadium.rs"]
@@ -201,6 +203,8 @@ pub mod cloud_ex_soldier;
 pub mod cloud_of_darkness;
 #[path = "fin/cloud_planet_s_champion.rs"]
 pub mod cloud_planet_s_champion;
+#[path = "fic/cloud_s_limit_break.rs"]
+pub mod cloud_s_limit_break;
 #[path = "fin/cloudbound_moogle.rs"]
 pub mod cloudbound_moogle;
 #[path = "fin/coeurl.rs"]
@@ -367,6 +371,8 @@ pub mod felothar_the_steadfast;
 pub mod feral_deathgorger;
 #[path = "fin/fight_on.rs"]
 pub mod fight_on;
+#[path = "fin/fire_magic.rs"]
+pub mod fire_magic;
 #[path = "tdm/fire_rim_form.rs"]
 pub mod fire_rim_form;
 #[path = "fic/fishing_gear.rs"]
@@ -475,6 +481,8 @@ pub mod hraesvelgr_of_the_first_brood;
 pub mod humbling_elder;
 #[path = "fin/ice_flan.rs"]
 pub mod ice_flan;
+#[path = "fin/ice_magic.rs"]
+pub mod ice_magic;
 #[path = "tdm/iceridge_serpent.rs"]
 pub mod iceridge_serpent;
 #[path = "fin/ignis_scientia.rs"]
@@ -581,12 +589,16 @@ pub mod lindblum_industrial_regency;
 pub mod lion_heart;
 #[path = "fin/locke_cole.rs"]
 pub mod locke_cole;
+#[path = "fic/locke_treasure_hunter.rs"]
+pub mod locke_treasure_hunter;
 #[path = "fin/loporrit_scout.rs"]
 pub mod loporrit_scout;
 #[path = "fic/lord_jyscal_guado.rs"]
 pub mod lord_jyscal_guado;
 #[path = "ptdm/lotuslight_dancers.rs"]
 pub mod lotuslight_dancers;
+#[path = "fin/louisoix_s_sacrifice.rs"]
+pub mod louisoix_s_sacrifice;
 #[path = "tdm/loxodon_battle_priest.rs"]
 pub mod loxodon_battle_priest;
 #[path = "fic/lulu_stern_guardian.rs"]
@@ -661,6 +673,8 @@ pub mod narset_jeskai_waymaster;
 pub mod narset_s_rebuke;
 #[path = "ptdm/nature_s_rhythm.rs"]
 pub mod nature_s_rhythm;
+#[path = "tdc/neriv_crackling_vanguard.rs"]
+pub mod neriv_crackling_vanguard;
 #[path = "ptdm/neriv_heart_of_the_storm.rs"]
 pub mod neriv_heart_of_the_storm;
 #[path = "ptdm/new_way_forward.rs"]
@@ -699,6 +713,8 @@ pub mod poised_practitioner;
 pub mod poison_the_waters;
 #[path = "fic/professor_hojo.rs"]
 pub mod professor_hojo;
+#[path = "fin/prompto_argentum.rs"]
+pub mod prompto_argentum;
 #[path = "fic/protection_magic.rs"]
 pub mod protection_magic;
 #[path = "tdc/protector_of_the_wastes.rs"]
@@ -759,6 +775,8 @@ pub mod reputable_merchant;
 pub mod rescue_leopard;
 #[path = "fin/resentful_revelation.rs"]
 pub mod resentful_revelation;
+#[path = "fin/restoration_magic.rs"]
+pub mod restoration_magic;
 #[path = "fin/retrieve_the_esper.rs"]
 pub mod retrieve_the_esper;
 #[path = "tdc/reunion_of_the_house.rs"]
@@ -811,6 +829,8 @@ pub mod sage_s_nouliths;
 pub mod sagu_pummeler;
 #[path = "tdm/sagu_wildling.rs"]
 pub mod sagu_wildling;
+#[path = "fin/sahagin.rs"]
+pub mod sahagin;
 #[path = "tdm/salt_road_packbeast.rs"]
 pub mod salt_road_packbeast;
 #[path = "tdm/salt_road_skirmish.rs"]
@@ -1023,6 +1043,8 @@ pub mod the_destined_warrior;
 pub mod the_destined_white_mage;
 #[path = "fin/the_earth_crystal.rs"]
 pub mod the_earth_crystal;
+#[path = "fin/the_emperor_of_palamecia.rs"]
+pub mod the_emperor_of_palamecia;
 #[path = "fic/the_falcon_airship_restored.rs"]
 pub mod the_falcon_airship_restored;
 #[path = "fin/the_final_days.rs"]
@@ -1033,6 +1055,8 @@ pub mod the_fire_crystal;
 pub mod the_gold_saucer;
 #[path = "fin/the_lunar_whale.rs"]
 pub mod the_lunar_whale;
+#[path = "fin/the_prima_vista.rs"]
+pub mod the_prima_vista;
 #[path = "fin/the_regalia.rs"]
 pub mod the_regalia;
 #[path = "ptdm/the_sibsig_ceremony.rs"]
@@ -1043,6 +1067,8 @@ pub mod the_wandering_minstrel;
 pub mod the_wind_crystal;
 #[path = "fin/thief_s_knife.rs"]
 pub mod thief_s_knife;
+#[path = "fin/thunder_magic.rs"]
+pub mod thunder_magic;
 #[path = "ptdm/thunder_of_unity.rs"]
 pub mod thunder_of_unity;
 #[path = "fin/tidus_blitzball_star.rs"]
@@ -1053,6 +1079,8 @@ pub mod tidus_yuna_s_guardian;
 pub mod tip_the_scales;
 #[path = "fin/tonberry.rs"]
 pub mod tonberry;
+#[path = "fin/torgal_a_fine_hound.rs"]
+pub mod torgal_a_fine_hound;
 #[path = "fin/town_greeter.rs"]
 pub mod town_greeter;
 #[path = "tdm/trade_route_envoy.rs"]
@@ -1085,6 +1113,8 @@ pub mod ultimate_magic_holy;
 pub mod ultimecia_temporal_threat;
 #[path = "fin/ultimecia_time_sorceress.rs"]
 pub mod ultimecia_time_sorceress;
+#[path = "fin/ultros_obnoxious_octopus.rs"]
+pub mod ultros_obnoxious_octopus;
 #[path = "fic/umaro_raging_yeti.rs"]
 pub mod umaro_raging_yeti;
 #[path = "tdm/unburied_earthcarver.rs"]

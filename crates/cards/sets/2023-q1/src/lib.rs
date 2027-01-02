@@ -295,6 +295,8 @@ pub mod nahiri_the_unforgiving;
 pub mod necrogen_rotpriest;
 #[path = "one/necrosquito.rs"]
 pub mod necrosquito;
+#[path = "onc/neyali_suns_vanguard.rs"]
+pub mod neyali_suns_vanguard;
 #[path = "one/nimraiser_paladin.rs"]
 pub mod nimraiser_paladin;
 #[path = "one/nissa_ascended_animist.rs"]

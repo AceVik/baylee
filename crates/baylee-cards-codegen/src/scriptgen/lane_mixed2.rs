@@ -91,6 +91,7 @@ impl Tx<'_> {
         let source = match valid {
             "Card" | "Card,Emblem" | "Emblem,Card" => "Filter::Any".to_string(),
             "Card.Colorless,Emblem" => self.filter_expr("Card.Colorless")?,
+            "Card.nonCreature,Emblem" => self.filter_expr("Card.nonCreature")?,
             _ if valid.contains("Emblem") => return None,
             _ => self.filter_expr(valid)?,
         };

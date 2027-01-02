@@ -441,6 +441,8 @@ pub mod malamet_scythe;
 pub mod malamet_veteran;
 #[path = "lci/malamet_war_scribe.rs"]
 pub mod malamet_war_scribe;
+#[path = "lci/malcolm_alluring_scoundrel.rs"]
+pub mod malcolm_alluring_scoundrel;
 #[path = "lci/malicious_eclipse.rs"]
 pub mod malicious_eclipse;
 #[path = "lci/marauding_brinefang.rs"]
@@ -725,6 +727,8 @@ pub mod the_eleventh_hour;
 pub mod the_everflowing_well;
 #[path = "who/the_fifth_doctor.rs"]
 pub mod the_fifth_doctor;
+#[path = "who/the_first_doctor.rs"]
+pub mod the_first_doctor;
 #[path = "who/the_flux.rs"]
 pub mod the_flux;
 #[path = "who/the_fugitive_doctor.rs"]

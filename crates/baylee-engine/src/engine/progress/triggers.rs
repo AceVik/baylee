@@ -515,6 +515,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     | TargetSpec::Player(_)
                     | TargetSpec::AnyPlayer
                     | TargetSpec::AnyOpponent
+                    | TargetSpec::PlayerWho(_)
                     | TargetSpec::PlayerOrObject(_)
                     | TargetSpec::OpponentOrObject(_)
             )

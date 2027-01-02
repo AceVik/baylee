@@ -16,7 +16,7 @@ card!(
     oracle_id = "f343b6f9-41c3-419b-a57c-a7b08603ef5c",
     scryfall_id = "854b6898-c480-435b-8952-a077c7977cec",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shadow of the Goblin",
         mana_cost = mana!("{1}{R}"),

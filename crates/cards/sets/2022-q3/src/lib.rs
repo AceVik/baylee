@@ -107,6 +107,8 @@ pub mod cryptic_spires;
 pub mod crystal_grotto;
 #[path = "dmu/cult_conscript.rs"]
 pub mod cult_conscript;
+#[path = "dmu/cut_down.rs"]
+pub mod cut_down;
 #[path = "dmu/deathbloom_gardener.rs"]
 pub mod deathbloom_gardener;
 #[path = "dmu/destroy_evil.rs"]
@@ -207,6 +209,8 @@ pub mod hurloon_battle_hymn;
 pub mod idyllic_beachfront;
 #[path = "dmu/impede_momentum.rs"]
 pub mod impede_momentum;
+#[path = "dmu/inscribed_tablet.rs"]
+pub mod inscribed_tablet;
 #[path = "dmc/iridian_maelstrom.rs"]
 pub mod iridian_maelstrom;
 #[path = "dmu/jaya_s_firenado.rs"]
@@ -305,6 +309,8 @@ pub mod pixie_illusionist;
 pub mod plaza_of_heroes;
 #[path = "dmu/prayer_of_binding.rs"]
 pub mod prayer_of_binding;
+#[path = "dmc/primeval_spawn.rs"]
+pub mod primeval_spawn;
 #[path = "dmu/protect_the_negotiators.rs"]
 pub mod protect_the_negotiators;
 #[path = "dmu/queen_allenal_of_ruadach.rs"]

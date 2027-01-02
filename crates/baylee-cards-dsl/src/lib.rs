@@ -156,7 +156,7 @@ pub use effect::{
     ManaValueBound, ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest,
     MoveCounterSource, MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate,
     NumberChoiceKind, PaymentKind, PeekPickDest, PeekRestDest, PlayCostMode, PlayCount, PlaySource,
-    PlayWindow, PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen,
+    PlayWindow, PlayerFilter, PlayerRel, PlayerTest, PriceTogether, ReflexiveEvent, ReflexiveWhen,
     RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest,
     SearchCount, SearchDest, SearchDistinct, SecretNumberChoice, SkippedPart, SourceLeaveAction,
     SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser, TargetConstraint,

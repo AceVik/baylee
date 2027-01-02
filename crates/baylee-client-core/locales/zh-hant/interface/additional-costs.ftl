@@ -1,6 +1,7 @@
 CostChoiceHeading = 選擇支付方式
 CostChoiceMana = 支付{ $mana }
 CostChoiceCreature = 犧牲一個生物
+CostChoiceLegendaryCreature = 犧牲一個傳奇生物
 CostChoiceArtifact = 犧牲一個神器
 CostChoiceCreatureEnchantment = 犧牲一個生物或結界
 CostChoiceCreatureWalker = 犧牲一個生物或鵬洛客

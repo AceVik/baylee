@@ -18,7 +18,7 @@ card!(
     scryfall_id = "cdd0062f-6b2a-49c4-bf47-9b05f16ca6eb",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     keywords = KeywordSet::VIGILANCE.union(KeywordSet::TRAMPLE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Venerable Warsinger",
         mana_cost = mana!("{1}{R}{W}"),

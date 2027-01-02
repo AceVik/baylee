@@ -1383,7 +1383,7 @@ pub mod prelude {
         ManaValueBound, ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest,
         MoveCounterSource, MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate,
         NumberChoiceKind, PaymentKind, PeekPickDest, PeekRestDest, PlayCostMode, PlayCount,
-        PlaySource, PlayWindow, PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent,
+        PlaySource, PlayWindow, PlayerFilter, PlayerRel, PlayerTest, PriceTogether, ReflexiveEvent,
         ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound,
         RevealUntilRest, SearchDest, SecretNumberChoice, SkippedPart, SourceLeaveAction,
         SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser, TargetConstraint,

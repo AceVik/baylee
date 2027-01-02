@@ -303,6 +303,7 @@ mod iron_bully;
 mod jangling_automaton;
 mod junk_diver;
 mod kiln_walker;
+mod liberator_urza_s_battlethopter;
 mod machinesmith_automaton;
 mod marble_gargoyle;
 mod metalworker;

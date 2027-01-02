@@ -115,24 +115,28 @@ fn the_census_tells_a_filter_it_can_read_from_one_it_cannot() {
 /// turn history (`DealtDamageThisTurn`, `EnteredThisTurn`, `EnteredCurrentZoneThisTurn`,
 /// `PutIntoGraveyardThisTurn`, `BlockedThisTurn`, `BlockedThisTurnBy`,
 /// `PlayerWhoAttackedThisTurn`, `CastFromZone`), the source of an activated
-/// ability on the stack (`ActivatedAbilityFrom` with a filter of its own),
+/// ability on the stack (`ActivatedAbilityFrom` and `AbilityFrom` with a filter
+/// of their own), what a spell targets (`TargetsYou`), a keyword ability
+/// (`WithAbility`),
 /// team membership (`ControlledByYourTeam`), or wire-untranslated counters (`CountersAtLeast`).
 ///
 /// An X the spell has not announced is none of these: the count asks for some
 /// X, and [`crate::xpreview`] lights what the number on the dial would take.
 /// Nor is the kind of an ability on the stack, where a card or token prints
 /// it (`super::stack_ability`).
-const EXPECTED_BLIND: [&str; 18] = [
+const EXPECTED_BLIND: [&str; 21] = [
     "Avenging Arrow",
     "Backslide",
     "Combo Attack",
     "Cradle to Grave",
     "Crushing Pain",
+    "Emerald Dragon",
     "Executioner's Swing",
     "Fatal Blow",
     "Fire and Brimstone",
     "Glyph of Delusion",
     "Grim Return",
+    "Hindering Light",
     "Interdict",
     "Laquatus's Disdain",
     "Mirrodin Avenged",
@@ -140,6 +144,7 @@ const EXPECTED_BLIND: [&str; 18] = [
     "Reenact the Crime",
     "Rust",
     "Sizzling Barrage",
+    "Thraben Exorcism",
     "You Are Already Dead",
 ];
 
@@ -240,11 +245,13 @@ fn the_pools_targets_are_a_population_this_client_can_read() {
                     | TargetSpec::CardInPlayersGraveyard(f, _)
                     | TargetSpec::CardInGraveyardBelowEvent(f, _)
                     | TargetSpec::CardInGraveyardBelowValue(f, _, _)
-                    | TargetSpec::ObjectOrCardInAnyGraveyard(f) => *f,
+                    | TargetSpec::ObjectOrCardInAnyGraveyard(f)
+                    | TargetSpec::PermanentOrSuspended(f) => *f,
                     TargetSpec::PlayerWhoAttackedThisTurn
                     | TargetSpec::ActiveOpponent
                     | TargetSpec::OpponentWithMoreThanActivePlayer(_)
                     | TargetSpec::AnyTeammate
+                    | TargetSpec::PlayerWho(_)
                     | TargetSpec::OpponentWithMoreThanPlayer(..) => &Filter::Any,
                 };
                 let probe = match &req.spec {

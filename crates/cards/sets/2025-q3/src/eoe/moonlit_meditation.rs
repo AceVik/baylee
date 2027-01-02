@@ -25,7 +25,7 @@ card!(
     oracle_id = "df702b0c-e011-497f-ae29-9876efac4a4c",
     scryfall_id = "f2a56007-5bca-4edf-9cc4-5f77a273636c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Moonlit Meditation",
         mana_cost = mana!("{2}{U}"),

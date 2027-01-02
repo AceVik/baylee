@@ -129,6 +129,13 @@ fn how_much_mana_was_spent_joins_the_cast_triggers_filter() {
     ] {
         let body = read(&script(said, x));
         assert!(body.statics.contains(filter), "{said}: {}", body.statics);
+        // Only what may have changed is asked again as the ability resolves.
+        assert_eq!(
+            body.abilities[0].contains("condition = Some(Condition::ObjectMatches"),
+            filter.contains("SourcePower"),
+            "{said}: {}",
+            body.abilities[0]
+        );
     }
     // This permanent's own mana value is not the spell's.
     assert!(refused(&script(

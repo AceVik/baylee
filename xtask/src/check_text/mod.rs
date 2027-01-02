@@ -244,6 +244,7 @@ pub(crate) fn check_player_targets_match_the_printing(
         "PlayerWhoAttackedThisTurn",
         "OpponentWithMoreThanActivePlayer",
         "OpponentWithMoreThanPlayer",
+        "PlayerWho",
     ]) {
         return;
     }
@@ -942,6 +943,14 @@ pub(crate) fn check_search_tapped_matches_text(slug: &str, content: &str, proble
 /// Every entry here is a sentence the DSL says another way, and naming the
 /// way is the point: an exception with no reason is a card nobody looked at.
 pub(crate) const SCOPE_EXCEPTIONS: &[(&str, &str)] = &[
+    (
+        "Exhaustion",
+        "DontUntapNextUntapStep names the targeted opponent in `who`, whose permanents the filter is asked of",
+    ),
+    (
+        "Icebreaker Kraken",
+        "DontUntapNextUntapStep names the targeted opponent in `who`, whose permanents the filter is asked of",
+    ),
     (
         "Detection Tower",
         "IgnoreOpponentsHexproof scopes the permission to its controller's spells and abilities, their opponents and those opponents' creatures",

@@ -20,7 +20,7 @@ card!(
     scryfall_id = "246a7176-98bc-4f54-aa61-38747420f178",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Caesar, Legion's Emperor",
         mana_cost = mana!("{1}{R}{W}{B}"),

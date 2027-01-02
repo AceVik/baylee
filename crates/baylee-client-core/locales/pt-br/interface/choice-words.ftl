@@ -178,6 +178,8 @@ FacedControllerToken = o controlador dela cria uma ficha de { $token }
 FacedControllerTokens = o controlador dela cria { $count } fichas de { $token }
 SideBrotherhood = Irmandade
 SideEnclave = Enclave
+SideMirran = Mirraniano
+SidePhyrexian = Phyrexiano
 SideNonAuraEnchantment = Encantamento que não seja Aura
 NounCardsForFaceDownPile =
     { $count ->

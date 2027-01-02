@@ -333,6 +333,8 @@ pub mod cecily_haunted_mage;
 pub mod celestial_messenger;
 #[path = "war/centaur_nurturer.rs"]
 pub mod centaur_nurturer;
+#[path = "m20/cerulean_drake.rs"]
+pub mod cerulean_drake;
 #[path = "c19/chainer_nightmare_adept.rs"]
 pub mod chainer_nightmare_adept;
 #[path = "war/chainwhip_cyclops.rs"]
@@ -663,6 +665,8 @@ pub mod eyekite;
 pub mod eyes_everywhere;
 #[path = "eld/fabled_passage.rs"]
 pub mod fabled_passage;
+#[path = "mh1/face_of_divinity.rs"]
+pub mod face_of_divinity;
 #[path = "eld/fae_of_wishes.rs"]
 pub mod fae_of_wishes;
 #[path = "eld/faeburrow_elder.rs"]
@@ -685,6 +689,8 @@ pub mod farmstead_gleaner;
 pub mod feaster_of_fools;
 #[path = "eld/feasting_troll_king.rs"]
 pub mod feasting_troll_king;
+#[path = "pwar/feather_the_redeemed.rs"]
+pub mod feather_the_redeemed;
 #[path = "eld/fell_the_pheasant.rs"]
 pub mod fell_the_pheasant;
 #[path = "rna/feral_maaka.rs"]
@@ -1271,6 +1277,8 @@ pub mod miles_tails_prower;
 pub mod ministrant_of_obligation;
 #[path = "c19/mire_in_misery.rs"]
 pub mod mire_in_misery;
+#[path = "mh1/mirrodin_besieged.rs"]
+pub mod mirrodin_besieged;
 #[path = "prna/mirror_march.rs"]
 pub mod mirror_march;
 #[path = "eld/mirrormade.rs"]
@@ -1967,6 +1975,8 @@ pub mod syr_elenora_the_discerning;
 pub mod syr_faren_the_hengehammer;
 #[path = "eld/syr_gwyn_hero_of_ashvale.rs"]
 pub mod syr_gwyn_hero_of_ashvale;
+#[path = "m20/tale_s_end.rs"]
+pub mod tale_s_end;
 #[path = "mh1/talisman_of_conviction.rs"]
 pub mod talisman_of_conviction;
 #[path = "mh1/talisman_of_creativity.rs"]
@@ -2251,6 +2261,8 @@ pub mod wicked_guardian;
 pub mod wicked_wolf;
 #[path = "pwar/widespread_brutality.rs"]
 pub mod widespread_brutality;
+#[path = "eld/wildborn_preserver.rs"]
+pub mod wildborn_preserver;
 #[path = "rna/wilderness_reclamation.rs"]
 pub mod wilderness_reclamation;
 #[path = "m20/wildfire_elemental.rs"]

@@ -26,7 +26,7 @@ card!(
     oracle_id = "d1421070-a3cc-4af3-bf91-0f97372f4161",
     scryfall_id = "dd3e42ee-ab13-460b-90fd-86e677abce4f",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sunforger",
         mana_cost = mana!("{3}"),

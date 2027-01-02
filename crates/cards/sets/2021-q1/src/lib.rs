@@ -263,6 +263,8 @@ pub mod horizon_seeker;
 pub mod ice_tunnel;
 #[path = "khm/icebind_pillar.rs"]
 pub mod icebind_pillar;
+#[path = "khm/icebreaker_kraken.rs"]
+pub mod icebreaker_kraken;
 #[path = "khm/icehide_troll.rs"]
 pub mod icehide_troll;
 #[path = "khm/immersturm_predator.rs"]

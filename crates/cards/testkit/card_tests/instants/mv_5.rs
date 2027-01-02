@@ -302,6 +302,7 @@ mod fissure;
 mod flesh_to_dust;
 mod force_of_will;
 mod forge_armor;
+mod gale_s_redirection;
 mod get_the_point;
 mod gush;
 mod hatred;

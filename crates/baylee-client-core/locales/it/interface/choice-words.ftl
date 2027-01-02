@@ -190,6 +190,8 @@ FacedControllerToken = il suo controllore crea una pedina { $token }
 FacedControllerTokens = il suo controllore crea { $count } pedine { $token }
 SideBrotherhood = Confraternita
 SideEnclave = Enclave
+SideMirran = Mirran
+SidePhyrexian = Phyrexiano
 SideNonAuraEnchantment = Incantesimo non Aura
 NounCardsForFaceDownPile =
     { $count ->

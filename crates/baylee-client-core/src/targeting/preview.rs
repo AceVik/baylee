@@ -525,6 +525,7 @@ fn on_player(before: i64, source: u128, effects: &[Effect], count: Count<'_>) ->
                     TargetSpec::AnyTarget
                     | TargetSpec::AnyOpponent
                     | TargetSpec::AnyPlayer
+                    | TargetSpec::PlayerWho(_)
                     | TargetSpec::PlayerOrObject(_)
                     | TargetSpec::OpponentOrObject(_),
             },

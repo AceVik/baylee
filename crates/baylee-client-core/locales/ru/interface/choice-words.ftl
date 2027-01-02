@@ -222,6 +222,8 @@ FacedControllerToken = контролирующий игрок создаёт ф
 FacedControllerTokens = контролирующий игрок создаёт фишки «{ $token }»: { $count }
 SideBrotherhood = Братство
 SideEnclave = Анклав
+SideMirran = Мирранцы
+SidePhyrexian = Фирексийцы
 SideNonAuraEnchantment = Чары, не являющиеся аурой
 NounCardsForFaceDownPile =
     { $count ->

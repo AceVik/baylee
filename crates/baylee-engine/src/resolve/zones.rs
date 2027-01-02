@@ -117,6 +117,7 @@ pub(super) fn spec_object(
         | TargetSpec::Spell(_)
         | TargetSpec::StackOrBattlefield(_)
         | TargetSpec::ObjectOrCardInAnyGraveyard(_)
+        | TargetSpec::PermanentOrSuspended(_)
         | TargetSpec::CardInGraveyard(..)
         | TargetSpec::CardInPlayersGraveyard(..)
         | TargetSpec::CardInGraveyardBelowEvent(..)
@@ -129,6 +130,7 @@ pub(super) fn spec_object(
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
         | TargetSpec::AnyTeammate
+        | TargetSpec::PlayerWho(_)
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
         | TargetSpec::AnyTarget => res.targets.first().copied(),

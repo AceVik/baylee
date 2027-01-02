@@ -264,6 +264,7 @@ fn check(part: Part<'_>) -> Option<&'static str> {
             | TargetSpec::AnyTarget
             | TargetSpec::AnyOpponent
             | TargetSpec::AnyTeammate
+            | TargetSpec::PlayerWho(_)
             | TargetSpec::Player(_)
             | TargetSpec::ThisObject
             | TargetSpec::Spell(_)

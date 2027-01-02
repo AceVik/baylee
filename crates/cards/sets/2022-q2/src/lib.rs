@@ -355,6 +355,8 @@ pub mod ellyn_harbreeze_busybody;
 pub mod elminster_s_simulacrum;
 #[path = "clb/elturel_survivors.rs"]
 pub mod elturel_survivors;
+#[path = "clb/emerald_dragon.rs"]
+pub mod emerald_dragon;
 #[path = "clb/endless_evil.rs"]
 pub mod endless_evil;
 #[path = "clb/erinis_gloom_stalker.rs"]
@@ -419,6 +421,8 @@ pub mod forge_boss;
 pub mod freelance_muscle;
 #[path = "psnc/gala_greeters.rs"]
 pub mod gala_greeters;
+#[path = "clb/gale_s_redirection.rs"]
+pub mod gale_s_redirection;
 #[path = "clb/gale_waterdeep_prodigy.rs"]
 pub mod gale_waterdeep_prodigy;
 #[path = "clb/ganax_astral_hunter.rs"]
@@ -683,6 +687,8 @@ pub mod mr_orfeo_the_boulder;
 pub mod multiclass_baldric;
 #[path = "clb/myconid_spore_tender.rs"]
 pub mod myconid_spore_tender;
+#[path = "clb/myrkul_s_edict.rs"]
+pub mod myrkul_s_edict;
 #[path = "clb/myrkul_s_invoker.rs"]
 pub mod myrkul_s_invoker;
 #[path = "psnc/mysterious_limousine.rs"]
@@ -805,6 +811,8 @@ pub mod raffine_s_silencer;
 pub mod raffine_s_tower;
 #[path = "psnc/raffine_scheming_seer.rs"]
 pub mod raffine_scheming_seer;
+#[path = "clb/raggadragga_goreguts_boss.rs"]
+pub mod raggadragga_goreguts_boss;
 #[path = "clb/raised_by_giants.rs"]
 pub mod raised_by_giants;
 #[path = "snc/rakish_revelers.rs"]
@@ -1029,6 +1037,8 @@ pub mod undercellar_myconid;
 pub mod underdark_explorer;
 #[path = "clb/undermountain_adventurer.rs"]
 pub mod undermountain_adventurer;
+#[path = "psnc/unleash_the_inferno.rs"]
+pub mod unleash_the_inferno;
 #[path = "psnc/unlicensed_hearse.rs"]
 pub mod unlicensed_hearse;
 #[path = "snc/vampire_scrivener.rs"]

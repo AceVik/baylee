@@ -27,6 +27,7 @@ pub(crate) fn x_bounded(
         TargetSpec::ObjectOrCardInAnyGraveyard(f) => {
             (TargetSpec::ObjectOrCardInAnyGraveyard(&ANY), f)
         }
+        TargetSpec::PermanentOrSuspended(f) => (TargetSpec::PermanentOrSuspended(&ANY), f),
         _ => return None,
     };
     crate::eval::reads_announced_x(filter).then_some((widened, filter))

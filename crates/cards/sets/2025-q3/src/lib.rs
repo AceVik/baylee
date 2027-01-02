@@ -179,6 +179,8 @@ pub mod eddie_brock;
 pub mod edge_rover;
 #[path = "om1/eerie_gravestone.rs"]
 pub mod eerie_gravestone;
+#[path = "om1/electro_assaulting_battery.rs"]
+pub mod electro_assaulting_battery;
 #[path = "om1/electro_s_bolt.rs"]
 pub mod electro_s_bolt;
 #[path = "eoe/elegy_acolyte.rs"]
@@ -513,6 +515,8 @@ pub mod pinnacle_kill_ship;
 pub mod planetary_annihilation;
 #[path = "eoe/plasma_bolt.rs"]
 pub mod plasma_bolt;
+#[path = "eoe/possibility_technician.rs"]
+pub mod possibility_technician;
 #[path = "om1/prison_break.rs"]
 pub mod prison_break;
 #[path = "om1/professional_wrestler.rs"]
@@ -687,6 +691,8 @@ pub mod spider_mobile;
 pub mod spider_punk;
 #[path = "om1/spider_rex_daring_dino.rs"]
 pub mod spider_rex_daring_dino;
+#[path = "om1/spider_sense.rs"]
+pub mod spider_sense;
 #[path = "om1/spider_slayer_hatred_honed.rs"]
 pub mod spider_slayer_hatred_honed;
 #[path = "om1/spider_suit.rs"]

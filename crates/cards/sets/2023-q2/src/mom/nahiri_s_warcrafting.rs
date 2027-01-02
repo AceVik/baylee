@@ -16,7 +16,7 @@ card!(
     oracle_id = "48838239-bec4-4a57-9858-425f0a937dc9",
     scryfall_id = "a0453fea-3c88-4eb1-818a-9efa01986852",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nahiri's Warcrafting",
         mana_cost = mana!("{1}{R}{R}"),

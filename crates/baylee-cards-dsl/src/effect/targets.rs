@@ -358,6 +358,33 @@ pub enum TargetSpec {
     ActiveOpponent,
     /// One other member of the controller's team (CR 102.3, 804.2).
     AnyTeammate,
+    /// One player a further test is true of: "another target player", "target
+    /// player who lost life this turn". Appended to preserve replay
+    /// identities.
+    PlayerWho(PlayerTest),
+    /// "Target permanent or suspended card": a permanent the filter matches,
+    /// or a card in exile that is suspended (CR 702.62b) and matches it too.
+    /// Appended to preserve replay identities.
+    PermanentOrSuspended(&'static Filter),
+}
+
+/// What a card says of the player it targets beyond "player" or "opponent"
+/// ([`TargetSpec::PlayerWho`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum PlayerTest {
+    /// "Another target player", "target player other than this artifact's
+    /// owner".
+    OtherThan(PlayerRel),
+    /// The same with the player a trigger's event was about, as it was when the
+    /// trigger went on the stack.
+    OtherThanPlayer(baylee_core::ids::PlayerId),
+    /// "Target player who lost life this turn", whatever they gained since.
+    LostLifeThisTurn,
+    /// "Target player dealt damage by this creature this turn".
+    DealtDamageBySource {
+        /// Combat damage only.
+        combat: bool,
+    },
 }
 
 /// The permanent whose colors an instruction changes.

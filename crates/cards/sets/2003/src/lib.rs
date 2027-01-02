@@ -915,6 +915,8 @@ pub mod sylvan_scrying;
 pub mod synapse_sliver;
 #[path = "mrd/synod_sanctum.rs"]
 pub mod synod_sanctum;
+#[path = "mrd/taj_nar_swordsmith.rs"]
+pub mod taj_nar_swordsmith;
 #[path = "mrd/talisman_of_dominance.rs"]
 pub mod talisman_of_dominance;
 #[path = "mrd/talisman_of_impulse.rs"]

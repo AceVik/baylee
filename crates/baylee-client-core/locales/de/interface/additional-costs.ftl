@@ -1,6 +1,7 @@
 CostChoiceHeading = Wähle, wie du bezahlst
 CostChoiceMana = { $mana } bezahlen
 CostChoiceCreature = Eine Kreatur opfern
+CostChoiceLegendaryCreature = Eine legendäre Kreatur opfern
 CostChoiceArtifact = Ein Artefakt opfern
 CostChoiceCreatureEnchantment = Kreatur oder Verzauberung opfern
 CostChoiceCreatureWalker = Kreatur oder Planeswalker opfern

@@ -16,7 +16,7 @@ card!(
     scryfall_id = "01b44c52-b3a3-4954-adcc-53b79921ea24",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "The Rani",
         mana_cost = mana!("{1}{U}{B}{R}"),

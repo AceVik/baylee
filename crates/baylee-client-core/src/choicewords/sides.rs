@@ -43,6 +43,8 @@ pub(super) fn named(lang: Lang, label: &str) -> Option<String> {
         "Even" => Phrase::FilterEven,
         "Brotherhood" => Phrase::SideBrotherhood,
         "Enclave" => Phrase::SideEnclave,
+        "Mirran" => Phrase::SideMirran,
+        "Phyrexian" => Phrase::SidePhyrexian,
         "Artifact" => Phrase::KindArtifact,
         "Creature" => Phrase::KindCreature,
         "Land" => Phrase::KindLand,

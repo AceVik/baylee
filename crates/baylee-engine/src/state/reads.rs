@@ -2571,6 +2571,7 @@ fn target_spec_reads_cast_origin_zone(spec: &baylee_cards_dsl::TargetSpec) -> bo
         | TargetSpec::Spell(f)
         | TargetSpec::StackOrBattlefield(f)
         | TargetSpec::ObjectOrCardInAnyGraveyard(f)
+        | TargetSpec::PermanentOrSuspended(f)
         | TargetSpec::CardInGraveyard(f, _)
         | TargetSpec::CardInFirstTargetsGraveyard(f)
         | TargetSpec::CardInPlayersGraveyard(f, _)

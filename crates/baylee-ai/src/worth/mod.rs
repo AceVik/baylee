@@ -726,7 +726,8 @@ impl HeuristicAgent {
                 .into_iter()
                 .map(Aim::Player)
                 .collect(),
-            TargetSpec::AnyPlayer => live().map(Aim::Player).collect(),
+            // Which of them the test is true of, the engine's offer says.
+            TargetSpec::AnyPlayer | TargetSpec::PlayerWho(_) => live().map(Aim::Player).collect(),
             TargetSpec::AnyOpponent => live()
                 .filter(|p| self.hostile(*p, me))
                 .map(Aim::Player)
@@ -3543,6 +3544,7 @@ impl HeuristicAgent {
                     | TargetSpec::PlayerWhoAttackedThisTurn
                     | TargetSpec::ActiveOpponent
                     | TargetSpec::AnyTeammate
+                    | TargetSpec::PlayerWho(_)
                     | TargetSpec::OpponentWithMoreThanActivePlayer(_)
                     | TargetSpec::OpponentWithMoreThanPlayer(..) => match aim {
                         Aim::Player(p) => Some(vec![p]),

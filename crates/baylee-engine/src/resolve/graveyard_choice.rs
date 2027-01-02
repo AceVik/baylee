@@ -21,7 +21,13 @@ pub(super) fn start(
         .copied()
         .filter(|card| {
             state.object(*card).is_some_and(|object| {
-                eval::matches_with_context(filter, state, object, you, res.rule_context())
+                // COMPAT(rules_revision 10): below it "with lesser mana value"
+                // was measured by 0, not by what the trigger was about.
+                if state.rules_revision >= 10 {
+                    matches_in_resolution(filter, state, object, you, res, None)
+                } else {
+                    eval::matches_with_context(filter, state, object, you, res.rule_context())
+                }
             })
         })
         .collect();

@@ -126,6 +126,8 @@ FacedControllerToken = コントローラーが{ $token }・トークン１つ�
 FacedControllerTokens = コントローラーが{ $token }・トークン{ $count }つを生成する
 SideBrotherhood = ブラザーフッド
 SideEnclave = エンクレイヴ
+SideMirran = ミラディン
+SidePhyrexian = ファイレクシア
 SideNonAuraEnchantment = オーラでないエンチャント
 NounCardsForFaceDownPile =
     { $count ->

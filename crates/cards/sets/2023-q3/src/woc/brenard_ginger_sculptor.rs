@@ -25,7 +25,7 @@ card!(
     scryfall_id = "ca6bf2e0-7dc3-4166-98a2-aa7edbf132a8",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Brenard, Ginger Sculptor",
         mana_cost = mana!("{1}{G}{W}{U}"),

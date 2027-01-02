@@ -463,6 +463,7 @@ fn uncounted(
             TargetSpec::Player(relation) => hits(relation),
             TargetSpec::AnyOpponent
             | TargetSpec::AnyPlayer
+            | TargetSpec::PlayerWho(_)
             | TargetSpec::AnyTarget
             | TargetSpec::OpponentOrObject(_)
             | TargetSpec::PlayerOrObject(_) => !own,

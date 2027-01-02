@@ -1057,6 +1057,8 @@ pub mod sprouting_phytohydra;
 pub mod squall_drifter;
 #[path = "tsp/squall_line.rs"]
 pub mod squall_line;
+#[path = "dis/squealing_devil.rs"]
+pub mod squealing_devil;
 #[path = "csp/stalking_yeti.rs"]
 pub mod stalking_yeti;
 #[path = "gpt/starved_rusalka.rs"]

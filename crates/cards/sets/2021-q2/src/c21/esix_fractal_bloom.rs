@@ -22,7 +22,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Esix, Fractal Bloom",
         mana_cost = mana!("{4}{G}{U}"),

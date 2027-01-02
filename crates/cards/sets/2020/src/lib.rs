@@ -137,6 +137,8 @@ pub mod athreos_shroud_veiled;
 pub mod atris_oracle_of_half_truths;
 #[path = "znr/attended_healer.rs"]
 pub mod attended_healer;
+#[path = "cmr/aurora_phoenix.rs"]
+pub mod aurora_phoenix;
 #[path = "m21/aven_gagglemaster.rs"]
 pub mod aven_gagglemaster;
 #[path = "c20/avenging_huntbonder.rs"]
@@ -413,6 +415,8 @@ pub mod daysquad_marshal;
 pub mod deadly_alliance;
 #[path = "c20/deadly_rollick.rs"]
 pub mod deadly_rollick;
+#[path = "iko/death_s_oasis.rs"]
+pub mod death_s_oasis;
 #[path = "thb/deathbellow_war_cry.rs"]
 pub mod deathbellow_war_cry;
 #[path = "c20/deflecting_swat.rs"]
@@ -951,6 +955,8 @@ pub mod kinetic_augur;
 pub mod kinnan_bonder_prodigy;
 #[path = "cmr/kinsbaile_courier.rs"]
 pub mod kinsbaile_courier;
+#[path = "pthb/kiora_bests_the_sea_god.rs"]
+pub mod kiora_bests_the_sea_god;
 #[path = "znr/kitesail_cleric.rs"]
 pub mod kitesail_cleric;
 #[path = "pthb/klothys_god_of_destiny.rs"]
@@ -1305,6 +1311,8 @@ pub mod oran_rief_ooze;
 pub mod oread_of_mountain_s_blaze;
 #[path = "m21/ornery_dilophosaur.rs"]
 pub mod ornery_dilophosaur;
+#[path = "c20/otrimi_the_ever_playful.rs"]
+pub mod otrimi_the_ever_playful;
 #[path = "pthb/ox_of_agonas.rs"]
 pub mod ox_of_agonas;
 #[path = "m21/pack_leader.rs"]
@@ -1343,6 +1351,8 @@ pub mod phylath_world_sculptor;
 pub mod phyrexian_triniform;
 #[path = "thb/pious_wayfarer.rs"]
 pub mod pious_wayfarer;
+#[path = "iko/pollywog_symbiote.rs"]
+pub mod pollywog_symbiote;
 #[path = "pthb/polukranos_unchained.rs"]
 pub mod polukranos_unchained;
 #[path = "iko/pouncing_shoreshark.rs"]
@@ -1463,10 +1473,14 @@ pub mod rograkh_son_of_rohgahh;
 pub mod roil_eruption;
 #[path = "znr/roiling_regrowth.rs"]
 pub mod roiling_regrowth;
+#[path = "pznr/roiling_vortex.rs"]
+pub mod roiling_vortex;
 #[path = "m21/rookie_mistake.rs"]
 pub mod rookie_mistake;
 #[path = "znr/roost_of_drakes.rs"]
 pub mod roost_of_drakes;
+#[path = "iko/rooting_moloch.rs"]
+pub mod rooting_moloch;
 #[path = "m21/rousing_read.rs"]
 pub mod rousing_read;
 #[path = "znr/ruin_crab.rs"]
@@ -1687,6 +1701,8 @@ pub mod soul_guide_lantern;
 pub mod soul_of_eternity;
 #[path = "m21/soul_sear.rs"]
 pub mod soul_sear;
+#[path = "pznr/soul_shatter.rs"]
+pub mod soul_shatter;
 #[path = "anb/soulhunter_rakshasa.rs"]
 pub mod soulhunter_rakshasa;
 #[path = "thb/soulreaper_of_mogis.rs"]
@@ -1705,6 +1721,8 @@ pub mod species_specialist;
 pub mod spectator_seating;
 #[path = "iko/spelleater_wolverine.rs"]
 pub mod spelleater_wolverine;
+#[path = "c20/spellpyre_phoenix.rs"]
+pub mod spellpyre_phoenix;
 #[path = "thb/sphinx_mindbreaker.rs"]
 pub mod sphinx_mindbreaker;
 #[path = "znr/spikefield_hazard.rs"]
@@ -2113,6 +2131,8 @@ pub mod zagoth_mamba;
 pub mod zagoth_triome;
 #[path = "pznr/zareth_san_the_trickster.rs"]
 pub mod zareth_san_the_trickster;
+#[path = "iko/zenith_flare.rs"]
+pub mod zenith_flare;
 #[path = "znr/zof_consumption.rs"]
 pub mod zof_consumption;
 #[path = "znr/zulaport_duelist.rs"]

@@ -141,6 +141,15 @@ fn sacrifice(filter: &Filter) -> Option<Phrase> {
     if *filter == Filter::YOUR_CREATURE {
         return Some(Phrase::CostChoiceCreature);
     }
+    if *filter
+        == Filter::And(&[
+            Filter::CREATURE,
+            Filter::HasSupertype(baylee_core::types::SupertypeSet::LEGENDARY),
+            Filter::ControlledByYou,
+        ])
+    {
+        return Some(Phrase::CostChoiceLegendaryCreature);
+    }
     if *filter == Filter::YOUR_ARTIFACT {
         return Some(Phrase::CostChoiceArtifact);
     }

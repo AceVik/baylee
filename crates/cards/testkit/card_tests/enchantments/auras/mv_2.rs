@@ -27,6 +27,7 @@ mod creature_bond;
 mod cunning;
 mod custody_battle;
 mod dance_of_the_dead;
+mod daybreak_coronet;
 mod decomposition;
 mod despondency;
 mod diplomatic_immunity;

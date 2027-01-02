@@ -27,7 +27,8 @@ fn encode_target_req(req: Option<&TargetReq>) -> [f32; 8] {
         | TargetSpec::Player(_)
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
-        | TargetSpec::AnyTeammate => {
+        | TargetSpec::AnyTeammate
+        | TargetSpec::PlayerWho(_) => {
             player = 1.0;
         }
         TargetSpec::OpponentOrObject(_) | TargetSpec::PlayerOrObject(_) => {
@@ -65,7 +66,7 @@ fn encode_target_req(req: Option<&TargetReq>) -> [f32; 8] {
                 creature = 1.0;
             }
         }
-        TargetSpec::ThisObject | TargetSpec::EventObject => {
+        TargetSpec::ThisObject | TargetSpec::EventObject | TargetSpec::PermanentOrSuspended(_) => {
             permanent = 1.0;
         }
     }

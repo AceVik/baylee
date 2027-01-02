@@ -18,7 +18,7 @@ card!(
     scryfall_id = "b5495f34-423e-4012-808c-b267e6fabf2c",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Voltstorm Angel",
         mana_cost = mana!("{3}{W}{W}"),

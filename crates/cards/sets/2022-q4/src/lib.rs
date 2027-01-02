@@ -281,6 +281,8 @@ pub mod giant_cindermaw;
 pub mod giant_ladybug;
 #[path = "bro/gix_s_caress.rs"]
 pub mod gix_s_caress;
+#[path = "bro/gix_s_command.rs"]
+pub mod gix_s_command;
 #[path = "bro/gix_yawgmoth_praetor.rs"]
 pub mod gix_yawgmoth_praetor;
 #[path = "bro/gixian_infiltrator.rs"]
@@ -405,6 +407,8 @@ pub mod legions_to_ashes;
 pub mod let_the_galaxy_burn;
 #[path = "bro/levitating_statue.rs"]
 pub mod levitating_statue;
+#[path = "bro/liberator_urza_s_battlethopter.rs"]
+pub mod liberator_urza_s_battlethopter;
 #[path = "40k/lictor.rs"]
 pub mod lictor;
 #[path = "j22/lita_mechanical_engineer.rs"]
@@ -593,6 +597,8 @@ pub mod rodolf_duskbringer;
 pub mod rootwire_amalgam;
 #[path = "40k/royal_warden.rs"]
 pub mod royal_warden;
+#[path = "j22/runadi_behemoth_caller.rs"]
+pub mod runadi_behemoth_caller;
 #[path = "bro/rust_goliath.rs"]
 pub mod rust_goliath;
 #[path = "bro/saheeli_filigree_master.rs"]
@@ -643,6 +649,8 @@ pub mod siege_veteran;
 pub mod simian_simulacrum;
 #[path = "40k/sister_hospitaller.rs"]
 pub mod sister_hospitaller;
+#[path = "40k/sister_of_silence.rs"]
+pub mod sister_of_silence;
 #[path = "40k/sister_repentia.rs"]
 pub mod sister_repentia;
 #[path = "bro/skitterbeam_battalion.rs"]
@@ -699,6 +707,8 @@ pub mod survivor_of_korlis;
 pub mod suspicious_shambler;
 #[path = "bro/swiftgear_drake.rs"]
 pub mod swiftgear_drake;
+#[path = "bro/symmetry_matrix.rs"]
+pub mod symmetry_matrix;
 #[path = "j22/synchronized_eviction.rs"]
 pub mod synchronized_eviction;
 #[path = "40k/szarekh_the_silent_king.rs"]

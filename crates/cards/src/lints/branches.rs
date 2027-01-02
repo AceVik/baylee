@@ -229,6 +229,7 @@ pub(super) fn target_filter(spec: TargetSpec) -> Option<&'static Filter> {
         | TargetSpec::Spell(f)
         | TargetSpec::StackOrBattlefield(f)
         | TargetSpec::ObjectOrCardInAnyGraveyard(f)
+        | TargetSpec::PermanentOrSuspended(f)
         | TargetSpec::CardInGraveyard(f, _)
         | TargetSpec::CardInFirstTargetsGraveyard(f)
         | TargetSpec::CardInPlayersGraveyard(f, _)
@@ -246,6 +247,7 @@ pub(super) fn target_filter(spec: TargetSpec) -> Option<&'static Filter> {
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
         | TargetSpec::AnyTeammate
+        | TargetSpec::PlayerWho(_)
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
         | TargetSpec::AnyTarget => None,
@@ -346,6 +348,7 @@ pub(super) fn can_target_an_object(spec: TargetSpec) -> bool {
         | TargetSpec::Spell(_)
         | TargetSpec::StackOrBattlefield(_)
         | TargetSpec::ObjectOrCardInAnyGraveyard(_)
+        | TargetSpec::PermanentOrSuspended(_)
         | TargetSpec::CardInGraveyard(..)
         | TargetSpec::CardInGraveyardBelowEvent(..)
         | TargetSpec::CardInGraveyardBelowValue(..)
@@ -360,6 +363,7 @@ pub(super) fn can_target_an_object(spec: TargetSpec) -> bool {
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
         | TargetSpec::AnyTeammate
+        | TargetSpec::PlayerWho(_)
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => false,
     }

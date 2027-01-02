@@ -212,6 +212,7 @@ mod goblin_ringleader;
 mod goblin_settler;
 mod goblin_snowman;
 mod goblin_wizard;
+mod goliath_daydreamer;
 mod gorm_the_great;
 mod graceful_antelope;
 mod grave_defiler;

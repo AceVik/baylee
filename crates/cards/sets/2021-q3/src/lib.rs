@@ -589,6 +589,8 @@ pub mod minion_of_the_mighty;
 pub mod minn_wily_illusionist;
 #[path = "afr/minsc_beloved_ranger.rs"]
 pub mod minsc_beloved_ranger;
+#[path = "afr/monk_class.rs"]
+pub mod monk_class;
 #[path = "afr/monk_of_the_open_hand.rs"]
 pub mod monk_of_the_open_hand;
 #[path = "afr/moon_blessed_cleric.rs"]
@@ -671,6 +673,8 @@ pub mod path_to_the_festival;
 pub mod patrician_geist;
 #[path = "mid/pestilent_wolf.rs"]
 pub mod pestilent_wolf;
+#[path = "mid/phantom_carriage.rs"]
+pub mod phantom_carriage;
 #[path = "afc/phantom_steed.rs"]
 pub mod phantom_steed;
 #[path = "afr/pixie_guide.rs"]
@@ -899,6 +903,8 @@ pub mod the_meathook_massacre;
 pub mod thieves_tools;
 #[path = "afc/thorough_investigation.rs"]
 pub mod thorough_investigation;
+#[path = "mid/thraben_exorcism.rs"]
+pub mod thraben_exorcism;
 #[path = "afr/tiamat.rs"]
 pub mod tiamat;
 #[path = "mid/tireless_hauler.rs"]

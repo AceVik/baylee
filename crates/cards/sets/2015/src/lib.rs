@@ -597,6 +597,8 @@ pub mod gideon_ally_of_zendikar;
 pub mod gideon_s_phalanx;
 #[path = "bfz/gideon_s_reproach.rs"]
 pub mod gideon_s_reproach;
+#[path = "ori/gilt_leaf_winnower.rs"]
+pub mod gilt_leaf_winnower;
 #[path = "dtk/glade_watcher.rs"]
 pub mod glade_watcher;
 #[path = "dtk/glaring_aegis.rs"]

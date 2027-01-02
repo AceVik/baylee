@@ -13,7 +13,7 @@ card!(
     oracle_id = "9d4b1e44-3c66-4b1b-8a1d-308aa4f841f8",
     scryfall_id = "10158a5e-5a03-41ab-85d2-0907ccf32c9b",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dack Fayden",
         mana_cost = mana!("{1}{U}{R}"),

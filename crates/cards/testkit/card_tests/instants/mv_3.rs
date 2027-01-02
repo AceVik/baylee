@@ -161,6 +161,7 @@ mod unchecked_growth;
 mod undermine;
 mod urza_s_rage;
 mod valakut_awakening;
+mod venser_s_diffusion;
 mod verdigris;
 mod void_rend;
 mod voidslime;

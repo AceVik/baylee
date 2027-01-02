@@ -398,6 +398,15 @@ impl Tx<'_> {
             (targets_here, p.take("SubAbility"))
         };
         let second_target_here = !had_second_target && chain.second_target.is_some();
+        // "Damage equal to that permanent's mana value to target creature":
+        // within the second target's scope every amount is about that one.
+        if second_target_here
+            && p.peek("NumDmg")
+                .and_then(|amount| self.svars.get(amount))
+                .is_some_and(|def| def.trim() == "ParentTargeted$CardManaCost")
+        {
+            return self.deny("an amount of the first target dealt to a second".to_string());
+        }
         let third_target_here = !had_third_target && chain.third_target.is_some();
         let chain_single_player = chain.target.as_deref().is_some_and(|t| {
             matches!(
@@ -4647,6 +4656,7 @@ impl Tx<'_> {
                 {
                     self.lane_effects_permanent_or_graveyard_card(valid)
                 }
+                Some("Battlefield,Exile") => self.permanent_or_suspended_target(valid),
                 Some(zone) => return self.deny(format!("a target in `TgtZone$ {zone}`")),
             }
         };
@@ -4662,6 +4672,10 @@ impl Tx<'_> {
         target_type: Option<&str>,
         allow_bare_spell: bool,
     ) -> Option<String> {
+        if let Some(target) = target_type.and_then(|kinds| self.stack_target_of_kinds(valid, kinds))
+        {
+            return Some(target);
+        }
         let any_source = matches!(valid, "Card" | "Card,Emblem" | "Emblem,Card");
         let Some(raw) = target_type else {
             return if allow_bare_spell {
@@ -5955,10 +5969,24 @@ impl Tx<'_> {
             }
             "SkipPhase" => self.skip_phase_effect(p, target, targets_a_player)?,
             "LosesGame" => {
-                if targets_here || targets_a_player || p.take("Defined").as_deref() != Some("You") {
-                    return None;
+                let defined = p.take("Defined");
+                if defined.as_deref() == Some("You") {
+                    if targets_here || targets_a_player {
+                        return None;
+                    }
+                    vec!["Effect::LoseGame".to_string()]
+                } else {
+                    let who =
+                        self.wave11_player_of_line(defined.as_deref(), target, targets_a_player)?;
+                    if who == "PlayerRel::You" {
+                        return None;
+                    }
+                    vec![Self::lane_effects_as_player(
+                        who,
+                        "Amount::Fixed(1)",
+                        "Effect::LoseGame",
+                    )?]
                 }
-                vec!["Effect::LoseGame".to_string()]
             }
             "MoveCounter" => {
                 let exact_two = !self.single_object_target

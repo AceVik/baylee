@@ -82,6 +82,7 @@ mod surging_aether;
 mod temporary_insanity;
 mod thwart;
 mod turnabout;
+mod unleash_the_inferno;
 mod venomous_breath;
 mod violent_eruption;
 mod warpath;

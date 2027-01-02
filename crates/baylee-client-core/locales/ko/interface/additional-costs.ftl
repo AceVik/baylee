@@ -1,6 +1,7 @@
 CostChoiceHeading = 지불 방법 선택
 CostChoiceMana = { $mana } 지불
 CostChoiceCreature = 생물 한 개 희생
+CostChoiceLegendaryCreature = 전설적 생물 한 개 희생
 CostChoiceArtifact = 마법물체 한 개 희생
 CostChoiceCreatureEnchantment = 생물 또는 부여마법 한 개 희생
 CostChoiceCreatureWalker = 생물 또는 플레인즈워커 한 개 희생

@@ -33,6 +33,8 @@ pub mod aquatic_alchemist;
 pub mod archive_dragon;
 #[path = "woc/archmage_of_echoes.rs"]
 pub mod archmage_of_echoes;
+#[path = "pwoe/archon_of_the_wild_rose.rs"]
+pub mod archon_of_the_wild_rose;
 #[path = "woe/archon_s_glory.rs"]
 pub mod archon_s_glory;
 #[path = "woe/armory_mice.rs"]
@@ -163,6 +165,8 @@ pub mod elusive_otter;
 pub mod elvish_archivist;
 #[path = "woe/embereth_veteran.rs"]
 pub mod embereth_veteran;
+#[path = "pwoe/eriette_of_the_charmed_apple.rs"]
+pub mod eriette_of_the_charmed_apple;
 #[path = "woe/eriette_s_tempting_apple.rs"]
 pub mod eriette_s_tempting_apple;
 #[path = "woe/eriette_s_whisper.rs"]

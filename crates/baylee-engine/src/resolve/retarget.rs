@@ -556,6 +556,7 @@ fn write(state: &mut GameState, retarget: &Retarget) {
             TargetSpec::AnyTarget
                 | TargetSpec::AnyPlayer
                 | TargetSpec::AnyOpponent
+                | TargetSpec::PlayerWho(_)
                 | TargetSpec::OpponentOrObject(_)
                 | TargetSpec::PlayerOrObject(_)
         )

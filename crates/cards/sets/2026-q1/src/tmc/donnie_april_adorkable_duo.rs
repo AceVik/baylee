@@ -20,7 +20,7 @@ card!(
     scryfall_id = "7b4bdb8c-e19f-46bd-9743-edc26ee5c8e2",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Donnie & April, Adorkable Duo",
         mana_cost = mana!("{4}{U}"),

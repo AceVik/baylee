@@ -240,6 +240,8 @@ FacedControllerToken = its controller creates a { $token } token
 FacedControllerTokens = its controller creates { $count } { $token } tokens
 SideBrotherhood = Brotherhood
 SideEnclave = Enclave
+SideMirran = Mirran
+SidePhyrexian = Phyrexian
 SideNonAuraEnchantment = Non-Aura enchantment
 # cards for the face-down pile: the player who makes the two piles is asked
 # Arguments: count

@@ -190,6 +190,8 @@ FacedControllerToken = son contrôleur crée un jeton { $token }
 FacedControllerTokens = son contrôleur crée { $count } jetons { $token }
 SideBrotherhood = Confrérie
 SideEnclave = Enclave
+SideMirran = Mirran
+SidePhyrexian = Phyrexian
 SideNonAuraEnchantment = Enchantement non-aura
 NounCardsForFaceDownPile =
     { $count ->

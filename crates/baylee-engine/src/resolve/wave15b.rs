@@ -184,6 +184,7 @@ pub(super) fn resolve_spec_host(
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
         | TargetSpec::AnyTeammate
+        | TargetSpec::PlayerWho(_)
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
         | TargetSpec::AnyTarget

@@ -939,6 +939,7 @@ fn keeps_a_target(
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
         | TargetSpec::AnyTeammate
+        | TargetSpec::PlayerWho(_)
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => !shields_targets(view),
         TargetSpec::Spell(_)
@@ -953,7 +954,8 @@ fn keeps_a_target(
         | TargetSpec::ObjectOfEachOpponent(_) => true,
         TargetSpec::Object(filter)
         | TargetSpec::StackOrBattlefield(filter)
-        | TargetSpec::ObjectOrCardInAnyGraveyard(filter) => {
+        | TargetSpec::ObjectOrCardInAnyGraveyard(filter)
+        | TargetSpec::PermanentOrSuspended(filter) => {
             !shields_targets(view) && outside(filter, None)
         }
         TargetSpec::ObjectControlledBy(filter, player) => {
@@ -3294,9 +3296,12 @@ mod tests {
         // player 1 life. At 49 the same day: Metalworker, whose mana follows a
         // reveal and is counted by it
         // (`mana_a_reveal_counts_is_offered_and_never_planned`).
+        //
+        // Read on 02.01.2027 at 50: Strixhaven Stadium, whose mana puts a
+        // point counter on it.
         assert_eq!(
             gained.len(),
-            49,
+            50,
             "{} cards gained a source: {gained:?}",
             gained.len()
         );

@@ -1312,6 +1312,16 @@ pub(super) fn on_battlefield(state: &GameState, reference: DamageSourceRef) -> b
     })
 }
 
+/// Whether it is the permanent it was, or the suspended card in exile it was
+/// (CR 702.62b), which an instruction about counters may name as well.
+pub(super) fn holds_counters(state: &GameState, reference: DamageSourceRef) -> bool {
+    on_battlefield(state, reference)
+        || is_current(state, reference)
+            && state
+                .object(reference.object)
+                .is_some_and(|o| o.zone == Zone::Exile)
+}
+
 pub(super) fn before(state: &GameState, res: &Resolution) -> (Vec<DamageSourceRef>, u64) {
     let mut refs: Vec<_> = source(state, res).into_iter().collect();
     if let Some(event) = res.event_object {

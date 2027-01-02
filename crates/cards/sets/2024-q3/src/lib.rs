@@ -39,6 +39,8 @@ pub mod alchemist_s_talent;
 pub mod altanak_the_thrice_called;
 #[path = "dsc/aminatou_veil_piercer.rs"]
 pub mod aminatou_veil_piercer;
+#[path = "dsc/ancient_cellarspawn.rs"]
+pub mod ancient_cellarspawn;
 #[path = "dsk/anthropede.rs"]
 pub mod anthropede;
 #[path = "dsk/appendage_amalgam.rs"]
@@ -197,6 +199,8 @@ pub mod cindercone_smite;
 pub mod cindering_cutthroat;
 #[path = "dsk/clammy_prowler.rs"]
 pub mod clammy_prowler;
+#[path = "blb/clement_the_worrywort.rs"]
+pub mod clement_the_worrywort;
 #[path = "blb/clifftop_lookout.rs"]
 pub mod clifftop_lookout;
 #[path = "dsk/clockwork_percussionist.rs"]
@@ -361,6 +365,8 @@ pub mod exorcise;
 pub mod ezio_blade_of_vengeance;
 #[path = "acr/ezio_brash_novice.rs"]
 pub mod ezio_brash_novice;
+#[path = "dsk/fanatic_of_the_harrowing.rs"]
+pub mod fanatic_of_the_harrowing;
 #[path = "dsk/fear_of_abduction.rs"]
 pub mod fear_of_abduction;
 #[path = "dsk/fear_of_being_hunted.rs"]
@@ -391,6 +397,8 @@ pub mod fear_of_surveillance;
 pub mod fear_of_the_dark;
 #[path = "blb/feather_of_flight.rs"]
 pub mod feather_of_flight;
+#[path = "blb/fecund_greenshell.rs"]
+pub mod fecund_greenshell;
 #[path = "blb/feed_the_cycle.rs"]
 pub mod feed_the_cycle;
 #[path = "blb/fell.rs"]
@@ -591,6 +599,8 @@ pub mod jackdaw;
 pub mod jackdaw_savior;
 #[path = "blc/jacked_rabbit.rs"]
 pub mod jacked_rabbit;
+#[path = "acr/jacob_frye.rs"]
+pub mod jacob_frye;
 #[path = "blb/jolly_gerbils.rs"]
 pub mod jolly_gerbils;
 #[path = "dsk/jump_scare.rs"]
@@ -1089,6 +1099,8 @@ pub mod temur_elevator;
 pub mod tender_wildguide;
 #[path = "dsk/the_jolly_balloon_man.rs"]
 pub mod the_jolly_balloon_man;
+#[path = "dsc/the_lord_of_pain.rs"]
+pub mod the_lord_of_pain;
 #[path = "dsc/the_master_of_keys.rs"]
 pub mod the_master_of_keys;
 #[path = "dsk/the_mindskinner.rs"]

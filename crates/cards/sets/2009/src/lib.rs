@@ -1001,6 +1001,8 @@ pub mod skyward_eye_prophets;
 pub mod slaughter_cry;
 #[path = "arb/slave_of_bolas.rs"]
 pub mod slave_of_bolas;
+#[path = "m10/sleep.rs"]
+pub mod sleep;
 #[path = "con_/sludge_strider.rs"]
 pub mod sludge_strider;
 #[path = "zen/soaring_seacliff.rs"]

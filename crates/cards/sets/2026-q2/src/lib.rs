@@ -103,6 +103,8 @@ pub mod archaic_s_agony;
 pub mod archnemesis;
 #[path = "msh/ares_god_of_war.rs"]
 pub mod ares_god_of_war;
+#[path = "psos/ark_of_hunger.rs"]
+pub mod ark_of_hunger;
 #[path = "msc/armed_assailant.rs"]
 pub mod armed_assailant;
 #[path = "msh/armor_wars.rs"]
@@ -865,6 +867,8 @@ pub mod kang_the_conqueror;
 pub mod karolina_dean_runaway;
 #[path = "msh/kid_loki.rs"]
 pub mod kid_loki;
+#[path = "soc/killian_decisive_mentor.rs"]
+pub mod killian_decisive_mentor;
 #[path = "sos/killian_s_confidence.rs"]
 pub mod killian_s_confidence;
 #[path = "msc/killmonger_ruthless_usurper.rs"]
@@ -1531,6 +1535,8 @@ pub mod swordsman_sharp_scoundrel;
 pub mod t_chaka_venerable_king;
 #[path = "msc/t_challa_the_black_panther.rs"]
 pub mod t_challa_the_black_panther;
+#[path = "sos/tablet_of_discovery.rs"]
+pub mod tablet_of_discovery;
 #[path = "sos/tackle_artist.rs"]
 pub mod tackle_artist;
 #[path = "sos/tam_observant_sequencer.rs"]

@@ -319,6 +319,7 @@ mod tatyova_benthic_druid;
 mod telim_tor;
 mod tendershoot_dryad;
 mod the_lady_of_otaria;
+mod the_lord_of_pain;
 mod the_wretched;
 mod thicket_basilisk;
 mod thragtusk;

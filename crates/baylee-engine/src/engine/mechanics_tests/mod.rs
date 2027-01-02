@@ -199,6 +199,7 @@ mod paradigm;
 mod pick_each;
 mod play_receipts;
 mod play_remembered;
+mod player_tests;
 mod powerstone;
 mod preparation;
 mod prevention_shields;

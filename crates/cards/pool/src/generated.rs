@@ -724,6 +724,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_1994::divine_intervention::CARD,
     ),
     (
+        "01590ff3-34fa-47aa-b5da-f0b8c1b031c6",
+        &baylee_cards_2021_q1::icebreaker_kraken::CARD,
+    ),
+    (
         "01591d42-4ef8-471d-beda-d31186bba6a6",
         &baylee_cards_2022_q3::gerrard_s_hourglass_pendant::CARD,
     ),
@@ -2048,6 +2052,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2001::krosan_beast::CARD,
     ),
     (
+        "042c01ec-9f1f-432b-bea9-d64d822cd91e",
+        &baylee_cards_2025_q2::the_emperor_of_palamecia::CARD,
+    ),
+    (
         "042cc9d9-ad13-401f-b2f5-c2f1558d7e44",
         &baylee_cards_2023_q2::arachnoid_adaptation::CARD,
     ),
@@ -2266,6 +2274,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "048cc868-1657-448d-9f2c-97973e73f477",
         &baylee_cards_1999::zodiac_rabbit::CARD,
+    ),
+    (
+        "048f4bb9-c5da-42d4-9af0-bd8754afce1a",
+        &baylee_cards_2007::venser_s_diffusion::CARD,
     ),
     (
         "04936918-7ef3-42fa-b0cd-87d18cb69d2c",
@@ -2928,6 +2940,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2020::roost_of_drakes::CARD,
     ),
     (
+        "05e910aa-cf84-468c-8a48-256588cbbf08",
+        &baylee_cards_2023_q2::rampaging_war_mammoth::CARD,
+    ),
+    (
         "05e9b55e-6329-48ec-b7d7-24c6b9692244",
         &baylee_cards_2009::nicol_bolas_planeswalker::CARD,
     ),
@@ -3560,6 +3576,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2018::scholar_of_stars::CARD,
     ),
     (
+        "0757c5a7-e51b-4c39-bb4d-b32657c10cb4",
+        &baylee_cards_2024_q2::lilah_undefeated_slickshot::CARD,
+    ),
+    (
         "075fd933-689c-4199-85bd-e7994d936145",
         &baylee_cards_2011::fortress_crab::CARD,
     ),
@@ -4010,6 +4030,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "088a63d4-22d2-4061-8aef-2aa3fc348639",
         &baylee_cards_2000::shrieking_mogg::CARD,
+    ),
+    (
+        "088acd15-029b-4091-960a-d5060a364ca9",
+        &baylee_cards_2025_q2::blazing_bomb::CARD,
     ),
     (
         "088c9fa7-65ec-48c6-90cc-9087bc9df43e",
@@ -4946,6 +4970,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "0a746c49-cc44-467a-85b7-3c498559aea7",
         &baylee_cards_2020::daring_fiendbonder::CARD,
+    ),
+    (
+        "0a766368-c982-4cba-9638-c7a56978c240",
+        &baylee_cards_2020::pollywog_symbiote::CARD,
     ),
     (
         "0a79237e-0811-4a8a-bd4d-db3ca91bff22",
@@ -6772,6 +6800,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2006::brine_elemental::CARD,
     ),
     (
+        "0e7b9caf-8285-4386-98bc-9a809827f447",
+        &baylee_cards_1997::exhaustion::CARD,
+    ),
+    (
         "0e8adf34-0834-4027-9cda-18df69239e2b",
         &baylee_cards_2016::embodiment_of_fury::CARD,
     ),
@@ -7126,6 +7158,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "0f5a3a09-2f07-4774-9e0f-e99d9a444166",
         &baylee_cards_2013::aurelia_the_warleader::CARD,
+    ),
+    (
+        "0f5ac364-447b-4c43-9aed-6098dc0bab82",
+        &baylee_cards_2007::daybreak_coronet::CARD,
     ),
     (
         "0f5b0c77-1e3d-46a1-ae0e-03ed79196cd9",
@@ -10728,6 +10764,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2019::oathsworn_knight::CARD,
     ),
     (
+        "16c39265-72d9-4c86-a961-8dd38ff9adcd",
+        &baylee_cards_2024_q2::consign_to_memory::CARD,
+    ),
+    (
         "16c46eaf-7a31-4957-ab7c-ff07fbbd9ddc",
         &baylee_cards_2008::order_of_whiteclay::CARD,
     ),
@@ -10910,6 +10950,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "171a0a09-4aee-466c-aebd-3b0d4c1f51b4",
         &baylee_cards_2026_q2::namor_atlantean_king::CARD,
+    ),
+    (
+        "171a3ac4-0c9c-46ac-b273-089d566cca05",
+        &baylee_cards_2012::altar_of_the_lost::CARD,
     ),
     (
         "1720d38a-c3c1-4294-85c1-a91fc7179d6f",
@@ -11358,6 +11402,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "180eda7c-fca2-403b-85cd-8ffebaf9f408",
         &baylee_cards_2016::palace_jailer::CARD,
+    ),
+    (
+        "180efbd4-0f77-41cc-8ae2-2e6ccf853d10",
+        &baylee_cards_2023_q3::archon_of_the_wild_rose::CARD,
     ),
     (
         "1816b87c-73ba-4bfc-a51e-c982381c067d",
@@ -11840,6 +11888,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2016::cliffhaven_vampire::CARD,
     ),
     (
+        "1916f120-4418-404a-aed5-b95ebf60d3a3",
+        &baylee_cards_2005::dimir_doppelganger::CARD,
+    ),
+    (
         "1917bda6-c0e1-4c80-8009-74c28cf6b8e9",
         &baylee_cards_2026_q4::edgar_moonlit_sovereign::CARD,
     ),
@@ -12232,6 +12284,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2019::wicked_wolf::CARD,
     ),
     (
+        "19cf5798-4600-4a66-b1c7-de77bde157d0",
+        &baylee_cards_2026_q2::tablet_of_discovery::CARD,
+    ),
+    (
         "19d11ca8-a95b-4e6e-a71f-8f9d06c580fd",
         &baylee_cards_1996::urborg_mindsucker::CARD,
     ),
@@ -12402,6 +12458,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "1a2030cc-d7ee-4059-b2d7-fb95ea8e267b",
         &baylee_cards_1997::gravedigger::CARD,
+    ),
+    (
+        "1a20e805-c80b-4710-917b-706d29ec395e",
+        &baylee_cards_2017::hope_of_ghirapur::CARD,
     ),
     (
         "1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961",
@@ -12850,6 +12910,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "1b301478-b14f-4ef8-94e6-9647d582eabe",
         &baylee_cards_2005::golgari_rot_farm::CARD,
+    ),
+    (
+        "1b30210d-10e9-4703-8967-032063bb4f26",
+        &baylee_cards_2022_q3::cut_down::CARD,
     ),
     (
         "1b340f71-502f-48e9-85ed-9af62f356115",
@@ -13548,6 +13612,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2015::monastery_loremaster::CARD,
     ),
     (
+        "1c95b7cf-be4d-4961-9073-3e39487492c8",
+        &baylee_cards_2024_q4::plagon_lord_of_the_beach::CARD,
+    ),
+    (
         "1c96772b-463c-4655-836b-cf6e9dc6319f",
         &baylee_cards_2009::sphinx_of_the_steel_wind::CARD,
     ),
@@ -13642,6 +13710,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "1cbfe1f2-776b-429d-9a60-8da32058a927",
         &baylee_cards_2021_q2::sojourner_s_companion::CARD,
+    ),
+    (
+        "1cc00abb-b130-48a2-95f9-f1f986cd75d4",
+        &baylee_cards_2004::wicked_akuba::CARD,
     ),
     (
         "1ccb8122-9135-4b8d-b1d1-18997fd7e9d2",
@@ -15480,6 +15552,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2024_q2::oasis_gardener::CARD,
     ),
     (
+        "210d1077-6e60-4f06-a8a4-10b842979ac5",
+        &baylee_cards_2023_q2::halo_forager::CARD,
+    ),
+    (
         "2111588d-9af5-4a33-989e-b074d83f0463",
         &baylee_cards_1993::library_of_alexandria::CARD,
     ),
@@ -16818,6 +16894,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "242dfae4-504c-45d4-9a49-f7ab515fd23a",
         &baylee_cards_2009::karrthus_tyrant_of_jund::CARD,
+    ),
+    (
+        "24310f49-2156-4c0d-b3b1-40ca3182474f",
+        &baylee_cards_2025_q2::sahagin::CARD,
     ),
     (
         "24315f60-731a-40bb-85ba-eedba1b011ff",
@@ -20428,6 +20508,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_1994::mana_crypt::CARD,
     ),
     (
+        "2c654772-c786-4966-a46e-9556bbf31d7c",
+        &baylee_cards_2026_q2::ark_of_hunger::CARD,
+    ),
+    (
         "2c6658c3-8c0e-46c9-8127-bc5b77eb0dab",
         &baylee_cards_2015::clutch_of_currents::CARD,
     ),
@@ -21408,6 +21492,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2016::open_the_armory::CARD,
     ),
     (
+        "2ed0c6fc-b8b4-47da-a04b-1d995bdeecb0",
+        &baylee_cards_2021_q2::strixhaven_stadium::CARD,
+    ),
+    (
         "2ed1879a-83b8-48df-a6d2-fe28e912b4c5",
         &baylee_cards_2011::slagstorm::CARD,
     ),
@@ -21742,6 +21830,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "2f6c21a1-d618-497c-bfde-c0f2e1014d99",
         &baylee_cards_2023_q1::sylvok_battle_chair::CARD,
+    ),
+    (
+        "2f6d129c-e6ad-4f35-b8b1-56a101fdd5db",
+        &baylee_cards_2022_q4::symmetry_matrix::CARD,
     ),
     (
         "2f6e9ab8-6951-4c5f-bcde-0e96e0fe87f2",
@@ -22440,6 +22532,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2021_q2::maelstrom_muse::CARD,
     ),
     (
+        "30b20932-0d9a-447f-b934-1daa8c44a678",
+        &baylee_cards_2024_q1::boros_strike_captain::CARD,
+    ),
+    (
         "30b24e8e-3b0e-4d8e-90f3-f66eb7c1858c",
         &baylee_cards_2004::eternal_witness::CARD,
     ),
@@ -22764,6 +22860,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2024_q2::sterling_hound::CARD,
     ),
     (
+        "3180ee4f-66d7-4b73-bc10-9ee0c790ec18",
+        &baylee_cards_2008::flameblast_dragon::CARD,
+    ),
+    (
         "31816924-1430-4581-86e8-325e2ca16217",
         &baylee_cards_2026_q2::agents_of_hydra::CARD,
     ),
@@ -22826,6 +22926,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "31a49fb9-1081-46c3-a352-0444869afdc9",
         &baylee_cards_2002::essence_fracture::CARD,
+    ),
+    (
+        "31af65c3-602b-4ac9-a25f-dccb88f8f751",
+        &baylee_cards_2024_q3::jacob_frye::CARD,
     ),
     (
         "31af78dd-e962-4d9a-b696-f3048be03486",
@@ -24466,6 +24570,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "34f5383b-21fe-45f5-9598-7382ee4c5b12",
         &baylee_cards_2017::goring_ceratops::CARD,
+    ),
+    (
+        "34f83b7a-45a7-40a8-abcb-31d7aae4cea1",
+        &baylee_cards_2020::roiling_vortex::CARD,
     ),
     (
         "34f9a03e-ca95-4d3e-9e63-7297b5513481",
@@ -26668,6 +26776,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2026_q3::mirkwood_meditator::CARD,
     ),
     (
+        "399d19cd-e6fa-4959-8d2a-9f1cfd52dce7",
+        &baylee_cards_2022_q3::inscribed_tablet::CARD,
+    ),
+    (
         "399ea8a4-55f5-4f14-ad7a-7af306959496",
         &baylee_cards_2017::spike_tailed_ceratops::CARD,
     ),
@@ -26890,6 +27002,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "3a1b4d0f-7051-4913-bced-bf7596b36668",
         &baylee_cards_2001::cabal_shrine::CARD,
+    ),
+    (
+        "3a1be8b3-16e2-4fae-bea7-3a98f2f9db38",
+        &baylee_cards_2023_q2::saint_traft_and_rem_karolus::CARD,
     ),
     (
         "3a1efa7e-21d5-47a1-bcd8-7d4616be0d58",
@@ -27308,6 +27424,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2019::oakhame_adversary::CARD,
     ),
     (
+        "3afe854a-7daa-4745-a5d9-04879e5d940a",
+        &baylee_cards_2007::shivan_sand_mage::CARD,
+    ),
+    (
         "3affd37a-d4f6-488a-b30f-8e824b640687",
         &baylee_cards_2024_q2::ral_and_the_implicit_maze::CARD,
     ),
@@ -27710,6 +27830,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "3bb7041c-4f3e-4123-9181-3442ea0c98e8",
         &baylee_cards_2018::dimir_spybug::CARD,
+    ),
+    (
+        "3bba3b36-f8d7-4fd6-892a-797226210b6e",
+        &baylee_cards_2023_q4::malcolm_alluring_scoundrel::CARD,
     ),
     (
         "3bbad38b-7d88-4ff2-9fd3-5081536e7c56",
@@ -28592,6 +28716,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2018::nylea_s_colossus::CARD,
     ),
     (
+        "3d747c43-a09b-4209-b042-2b89156612d8",
+        &baylee_cards_2017::vile_manifestation::CARD,
+    ),
+    (
         "3d772c44-a756-406d-a83f-f671a81513b0",
         &baylee_cards_2005::ghost_lit_raider::CARD,
     ),
@@ -28706,6 +28834,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "3db0207d-d80b-4915-b157-6a3e5b3a154e",
         &baylee_cards_2002::grinning_demon::CARD,
+    ),
+    (
+        "3db16fb8-5650-4568-b975-42ad3d44ebcd",
+        &baylee_cards_2025_q3::electro_assaulting_battery::CARD,
     ),
     (
         "3db19689-73bb-48b2-a464-63615eb6bba0",
@@ -29792,6 +29924,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2014::siren_song_lyre::CARD,
     ),
     (
+        "4012b400-7dcd-43d6-8806-39a3cb743d8f",
+        &baylee_cards_2023_q1::neyali_suns_vanguard::CARD,
+    ),
+    (
         "4013b4c2-c9ed-4d14-90f0-97214ec1fded",
         &baylee_cards_1998::contamination::CARD,
     ),
@@ -29882,6 +30018,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "405674c5-607a-43d3-8b46-8741d2339f80",
         &baylee_cards_1997::phyrexian_marauder::CARD,
+    ),
+    (
+        "4056c1dd-9db4-4ff6-9dc5-a69e8da1d2a6",
+        &baylee_cards_2020::rooting_moloch::CARD,
     ),
     (
         "40578245-2cb8-4a6a-aeff-2252719c2d1c",
@@ -30430,6 +30570,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "416f49e2-feb1-43e7-befc-b0e02181b202",
         &baylee_cards_2021_q3::robe_of_stars::CARD,
+    ),
+    (
+        "416f9656-9247-4ef2-971b-1515fc8e031b",
+        &baylee_cards_2016::immobilizer_eldrazi::CARD,
     ),
     (
         "417312f8-16ca-47a7-b991-906788691700",
@@ -31074,6 +31218,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "42d86827-6459-42fc-86b6-6eb055604c36",
         &baylee_cards_2007::edge_of_autumn::CARD,
+    ),
+    (
+        "42d8ab49-703a-4fd3-84d0-0a3ac1eafca8",
+        &baylee_cards_2025_q2::louisoix_s_sacrifice::CARD,
     ),
     (
         "42de2d46-c98d-4ae5-a53d-97531592529b",
@@ -32076,6 +32224,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2023_q2::kor_halberd::CARD,
     ),
     (
+        "4514777d-0589-4631-978b-ff244167c176",
+        &baylee_cards_2024_q2::vexing_bauble::CARD,
+    ),
+    (
         "451486df-6160-4ff7-b47c-dd3760417a31",
         &baylee_cards_2001::squirrel_mob::CARD,
     ),
@@ -32350,6 +32502,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "45a60f56-35e4-46e5-838f-8b4407a67cd6",
         &baylee_cards_2019::stirring_address::CARD,
+    ),
+    (
+        "45a87131-ae8a-4e6d-9ac0-e52b4795691b",
+        &baylee_cards_2026_q1::splinter_aging_champion::CARD,
     ),
     (
         "45a8c126-5396-4736-a37e-460a50706a98",
@@ -33662,6 +33818,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "48a01671-da1f-4875-bcd5-ca99566ff399",
         &baylee_cards_2016::bastion_mastodon::CARD,
+    ),
+    (
+        "48a1d55e-0b71-4724-ab2a-6d2c87e86b5b",
+        &baylee_cards_2025_q1::webstrike_elite::CARD,
     ),
     (
         "48a53d6e-0320-4b9c-b692-6d0fc00e46cc",
@@ -35152,6 +35312,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2010::sphinx_bone_wand::CARD,
     ),
     (
+        "4b9f463f-3786-4374-bf77-739ae162b3ba",
+        &baylee_cards_2023_q2::elenda_and_azor::CARD,
+    ),
+    (
         "4b9f6a6e-c168-4732-b454-2272d56636da",
         &baylee_cards_2023_q2::shire_scarecrow::CARD,
     ),
@@ -35742,6 +35906,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "4ce00fdf-c4da-492a-81c9-8c93dd0bf620",
         &baylee_cards_2005::mark_of_the_oni::CARD,
+    ),
+    (
+        "4ce156f8-6b0b-41ce-9e8f-b2735c757406",
+        &baylee_cards_2024_q2::flare_of_malice::CARD,
     ),
     (
         "4ce2357f-93e6-40ca-beca-8f4e15adc464",
@@ -38880,6 +39048,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_1998::mogg_maniac::CARD,
     ),
     (
+        "53b99846-3f80-4e9d-ad3c-52a4906b8823",
+        &baylee_cards_2015::gilt_leaf_winnower::CARD,
+    ),
+    (
         "53b9a2cf-2e6e-4ce0-bb9f-f33fb27b7b5e",
         &baylee_cards_2022_q1::skyswimmer_koi::CARD,
     ),
@@ -39844,6 +40016,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_1999::diplomatic_escort::CARD,
     ),
     (
+        "55cec4bc-3de6-4c0d-a4cc-c5a30849fbda",
+        &baylee_cards_2019::wildborn_preserver::CARD,
+    ),
+    (
         "55d01851-2669-4552-b580-088e445ac30c",
         &baylee_cards_2002::vengeful_dreams::CARD,
     ),
@@ -39978,6 +40154,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "56115482-3fd4-45fb-b800-be68c5509cf2",
         &baylee_cards_2000::zap::CARD,
+    ),
+    (
+        "5611b70d-f8d1-4a8f-b9a2-a356264a7c46",
+        &baylee_cards_2023_q4::the_first_doctor::CARD,
     ),
     (
         "56148ae7-a9df-4771-8d53-d9ffb815c884",
@@ -40600,6 +40780,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2025_q3::flight_deck_coordinator::CARD,
     ),
     (
+        "57939644-6f9a-4653-920b-f2d28559a9ca",
+        &baylee_cards_2007::timecrafting::CARD,
+    ),
+    (
         "57947037-91b2-4058-be22-158d3257317e",
         &baylee_cards_2008::cache_raiders::CARD,
     ),
@@ -40698,6 +40882,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "57c9ff89-dd30-467b-bb3e-499eeea8cb94",
         &baylee_cards_2008::idyllic_tutor::CARD,
+    ),
+    (
+        "57ce5ebd-cfac-4bb9-b010-04d0c285be27",
+        &baylee_cards_2024_q3::clement_the_worrywort::CARD,
     ),
     (
         "57cf576b-5a03-4c60-a531-544df2638323",
@@ -43440,6 +43628,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2006::simic_ragworm::CARD,
     ),
     (
+        "5d8ff6a0-7037-4231-b6a9-ad97260bb267",
+        &baylee_cards_2017::sacred_excavation::CARD,
+    ),
+    (
         "5d936655-8e46-4e30-8f9c-4fa1a4d34a17",
         &baylee_cards_2026_q2::storm_shaker_of_skies::CARD,
     ),
@@ -45220,6 +45412,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2005::promise_of_bunrei::CARD,
     ),
     (
+        "615927c2-3fb0-4e64-a1a7-55fb56de1423",
+        &baylee_cards_2020::soul_shatter::CARD,
+    ),
+    (
         "615a149a-2869-4b18-bbbe-9ec1825049d7",
         &baylee_cards_1999::thwart::CARD,
     ),
@@ -45638,6 +45834,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "623903de-3c04-4745-9af3-d7ec9fb2574d",
         &baylee_cards_2022_q3::bite_down::CARD,
+    ),
+    (
+        "623c1873-cd83-4a5f-b391-fd0d2bb89061",
+        &baylee_cards_2025_q2::thunder_magic::CARD,
     ),
     (
         "623d9db1-a3af-4a1c-9643-975de364e073",
@@ -47168,6 +47368,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2006::phyrexian_totem::CARD,
     ),
     (
+        "65b28ec7-1099-4f9d-8d57-2ffd8a5b0e91",
+        &baylee_cards_2021_q3::monk_class::CARD,
+    ),
+    (
         "65b3a40e-1d2b-4b24-996f-c935414ded7d",
         &baylee_cards_1995::chromatic_armor::CARD,
     ),
@@ -47918,6 +48122,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "674c34eb-1080-4811-8f2a-5006e08d98b8",
         &baylee_cards_2014::aerie_worshippers::CARD,
+    ),
+    (
+        "674e2683-31c0-4fee-95fb-98b1201e41e7",
+        &baylee_cards_2019::mirrodin_besieged::CARD,
     ),
     (
         "675281ff-b81f-4e5e-9f85-9f8cd202b50b",
@@ -56724,6 +56932,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2023_q4::graham_o_brien::CARD,
     ),
     (
+        "798a4a6f-7443-4e8e-afcb-0a694fdfcbb3",
+        &baylee_cards_2022_q4::liberator_urza_s_battlethopter::CARD,
+    ),
+    (
         "798aaf78-16d9-474b-a963-f5e9c39aae6e",
         &baylee_cards_2023_q4::cosmium_confluence::CARD,
     ),
@@ -60920,6 +61132,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2016::garrulous_sycophant::CARD,
     ),
     (
+        "83045a9c-57da-411f-80aa-56178d14856b",
+        &baylee_cards_2018::vraska_scheming_gorgon::CARD,
+    ),
+    (
         "8305715e-f711-47d6-8efe-d0efe4ced418",
         &baylee_cards_2017::shefet_dunes::CARD,
     ),
@@ -60934,6 +61150,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "83094dd2-b8e9-4753-a8a0-657b446def60",
         &baylee_cards_2021_q4::fierce_retribution::CARD,
+    ),
+    (
+        "830e3e37-a80c-4b0e-b9af-393ad4ca01d7",
+        &baylee_cards_2021_q4::faithbound_judge::CARD,
     ),
     (
         "83101ba8-a569-4827-8c53-9ca0dfcd59a7",
@@ -61798,6 +62018,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "84cef34a-c3e1-4059-b4cd-c481938a53a5",
         &baylee_cards_1993::diamond_valley::CARD,
+    ),
+    (
+        "84d0c616-2fce-47f4-bfdd-783741a63fd2",
+        &baylee_cards_2020::kiora_bests_the_sea_god::CARD,
     ),
     (
         "84d308ce-c3c5-4612-accc-6e6cc68a33be",
@@ -62692,6 +62916,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2025_q2::shock_brigade::CARD,
     ),
     (
+        "8676f007-bf5f-4312-968c-59f4549f7d51",
+        &baylee_cards_2022_q2::gale_s_redirection::CARD,
+    ),
+    (
         "86783f8d-26c9-4b8c-a697-ab6facafeb67",
         &baylee_cards_2021_q3::grizzly_ghoul::CARD,
     ),
@@ -62976,6 +63204,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2010::pyretic_ritual::CARD,
     ),
     (
+        "86ef86de-104f-4eae-a2db-893b50e95ad7",
+        &baylee_cards_2026_q1::tokka_rahzar_terrible_twos::CARD,
+    ),
+    (
         "86f2890d-3e5a-48db-bb22-a6cb8cbd39ce",
         &baylee_cards_2017::encampment_keeper::CARD,
     ),
@@ -63256,6 +63488,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2001::zoologist::CARD,
     ),
     (
+        "878e5e0d-beb9-4f8d-a640-62140c907e52",
+        &baylee_cards_2024_q3::fanatic_of_the_harrowing::CARD,
+    ),
+    (
         "878e8980-a2cc-4335-aafe-f5166ef48f79",
         &baylee_cards_2005::gruul_scrapper::CARD,
     ),
@@ -63494,6 +63730,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "8806ee05-10d5-4492-b672-2f6bcab94be0",
         &baylee_cards_2024_q1::knowledge_is_power::CARD,
+    ),
+    (
+        "88075828-a76e-412d-b738-182f50e3a133",
+        &baylee_cards_2025_q1::demonic_junker::CARD,
     ),
     (
         "88079144-8d8e-4f98-9bee-3762540c94ca",
@@ -63754,6 +63994,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "88b076a4-46ff-4a41-95a5-2821f4d8944d",
         &baylee_cards_2025_q4::twin_blades::CARD,
+    ),
+    (
+        "88b0bd3b-d832-4059-b0d9-04630917ae94",
+        &baylee_cards_2025_q2::ice_magic::CARD,
     ),
     (
         "88b18901-50cd-461c-b1bc-be900210be8e",
@@ -65292,6 +65536,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2018::jodah_archmage_eternal::CARD,
     ),
     (
+        "8be62f5c-0ab2-4869-97a2-d8a69a3fde95",
+        &baylee_cards_2023_q2::frodo_sauron_s_bane::CARD,
+    ),
+    (
         "8be783b2-7394-411a-8ab5-a8fffe8d714c",
         &baylee_cards_2019::role_reversal::CARD,
     ),
@@ -66572,6 +66820,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2014::dualcaster_mage::CARD,
     ),
     (
+        "8ebb6fe0-3ed1-4cc9-bcb1-5317de199efc",
+        &baylee_cards_2019::tale_s_end::CARD,
+    ),
+    (
         "8ebc4198-7317-4ffb-b8b8-14733c2077ff",
         &baylee_cards_1999::arms_dealer::CARD,
     ),
@@ -67420,6 +67672,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2025_q4::sokka_swordmaster::CARD,
     ),
     (
+        "90b5ed05-7a67-4bd3-a8c4-2a4565d084fc",
+        &baylee_cards_2019::face_of_divinity::CARD,
+    ),
+    (
         "90b98aa7-c8d0-4853-887c-164f8160c3f3",
         &baylee_cards_2002::ixidor_reality_sculptor::CARD,
     ),
@@ -68100,6 +68356,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2003::decree_of_silence::CARD,
     ),
     (
+        "9207facd-fbf9-4faa-ac44-6c0bcac81551",
+        &baylee_cards_2026_q1::goliath_daydreamer::CARD,
+    ),
+    (
         "920c1dd4-c3f6-4020-a6f0-2e8acad2c212",
         &baylee_cards_2017::hour_of_revelation::CARD,
     ),
@@ -68346,6 +68606,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "926d52a5-4db1-46ce-9567-17c28bf56ae7",
         &baylee_cards_2025_q3::weftstalker_ardent::CARD,
+    ),
+    (
+        "9270eb03-4600-40cc-83a5-ea987d5d4978",
+        &baylee_cards_2022_q4::gix_s_command::CARD,
     ),
     (
         "9275108c-7eaf-4edd-aa6d-e5263d5ac7fd",
@@ -68690,6 +68954,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "933a1811-7e1a-4173-b1c9-34b2c858ba68",
         &baylee_cards_2018::orcish_vandal::CARD,
+    ),
+    (
+        "933afaa3-3b23-454c-9465-8f2ba9652b4f",
+        &baylee_cards_2022_q2::myrkul_s_edict::CARD,
     ),
     (
         "933e4e8a-01ea-4f58-8f5e-4f6c43f4e105",
@@ -69068,6 +69336,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2017::gilded_cerodon::CARD,
     ),
     (
+        "93df61b5-6abe-4603-9a6e-cba90a834173",
+        &baylee_cards_2025_q2::cloud_s_limit_break::CARD,
+    ),
+    (
         "93e0fd89-8a0d-4d97-aa22-aafe83d53515",
         &baylee_cards_2018::time_of_ice::CARD,
     ),
@@ -69286,6 +69558,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "945a4a4d-fdfd-4c39-9975-5b22d17a4e70",
         &baylee_cards_2026_q1::sting_slinger::CARD,
+    ),
+    (
+        "945ac15c-780b-44a9-8a8e-011cf1c30876",
+        &baylee_cards_2008::hindering_light::CARD,
     ),
     (
         "945d5351-ce7d-488c-bc63-269ad82b74cb",
@@ -69910,6 +70186,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "95db05eb-2c25-43f2-8e18-dfc64f490634",
         &baylee_cards_2001::aboshan_s_desire::CARD,
+    ),
+    (
+        "95dc1f55-9dad-4a35-ac5e-abc53d442ffb",
+        &baylee_cards_2022_q4::runadi_behemoth_caller::CARD,
     ),
     (
         "95e1c368-b58a-4e69-9583-587560ad558d",
@@ -71980,6 +72260,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2005::nightmare_void::CARD,
     ),
     (
+        "9a5b404c-b55f-47ad-8f5d-322a1ec6650f",
+        &baylee_cards_2006::squealing_devil::CARD,
+    ),
+    (
         "9a639f82-24b6-4b54-8b9e-1fbc0f0094bf",
         &baylee_cards_2018::attendant_of_vraska::CARD,
     ),
@@ -72536,6 +72820,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2018::dread_shade::CARD,
     ),
     (
+        "9b93ff69-f195-4d72-8e1d-574c3e53bca8",
+        &baylee_cards_2009::sleep::CARD,
+    ),
+    (
         "9b97a7fe-c5d9-4698-a49c-183b3f1ce4db",
         &baylee_cards_2019::ransack_the_lab::CARD,
     ),
@@ -72930,6 +73218,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "9c51d843-d155-44ed-ab1f-dfa2ff848f53",
         &baylee_cards_2004::oxidda_golem::CARD,
+    ),
+    (
+        "9c54bd34-667d-415c-ad26-82e0eb0ff409",
+        &baylee_cards_2026_q2::killian_decisive_mentor::CARD,
     ),
     (
         "9c5897cd-f209-4e51-adc2-d791e5671029",
@@ -73422,6 +73714,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "9d6a9a37-a245-4503-baeb-9488553798ab",
         &baylee_cards_2022_q4::gixian_puppeteer::CARD,
+    ),
+    (
+        "9d6ab594-aea9-4f13-8802-f3794ee45425",
+        &baylee_cards_2025_q2::torgal_a_fine_hound::CARD,
     ),
     (
         "9d6fdbd4-ba51-4df1-b383-9b709b36a8d7",
@@ -74752,6 +75048,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2016::guardian_of_pilgrims::CARD,
     ),
     (
+        "a090be5a-b0f2-4c17-8f7d-e742f9de8f6b",
+        &baylee_cards_2024_q3::fecund_greenshell::CARD,
+    ),
+    (
         "a0956c3d-d382-486a-81f1-9aa5cf49b2ab",
         &baylee_cards_2019::thunder_drake::CARD,
     ),
@@ -74766,6 +75066,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "a09cce6f-c957-49d7-af99-a7b2bce786e8",
         &baylee_cards_2012::hover_barrier::CARD,
+    ),
+    (
+        "a09d9754-a321-4018-a237-e613e915b642",
+        &baylee_cards_2025_q2::the_prima_vista::CARD,
     ),
     (
         "a09da13e-f8a3-410e-941a-9912d2cfe7de",
@@ -74986,6 +75290,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "a1180796-6e26-4b45-9263-130620d702e5",
         &baylee_cards_2014::predator_s_howl::CARD,
+    ),
+    (
+        "a11c6601-7e91-4def-bfea-bb34023ef3c6",
+        &baylee_cards_2022_q3::primeval_spawn::CARD,
     ),
     (
         "a11d8372-87fb-40a2-b638-314c6a5af03b",
@@ -75838,6 +76146,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "a30159ae-f6a6-4e29-bca2-769d3657d310",
         &baylee_cards_2018::necrotic_wound::CARD,
+    ),
+    (
+        "a3023de2-61e7-4f46-aa4a-09d08ee7d939",
+        &baylee_cards_2025_q1::valor_s_flagship::CARD,
     ),
     (
         "a30241b4-5e92-44cd-b19b-7d6d59e95ada",
@@ -77876,6 +78188,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2003::berserk_murlodont::CARD,
     ),
     (
+        "a7641ee0-9c0d-4201-9827-a775ed03797c",
+        &baylee_cards_2022_q2::raggadragga_goreguts_boss::CARD,
+    ),
+    (
         "a7656948-4d7d-47f7-b8a1-fc9716155e37",
         &baylee_cards_2007::horde_of_notions::CARD,
     ),
@@ -78168,6 +78484,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2016::stunt_double::CARD,
     ),
     (
+        "a800bec4-bacc-43f9-a773-dd795959935b",
+        &baylee_cards_2025_q2::locke_treasure_hunter::CARD,
+    ),
+    (
         "a8011dce-17fb-46e1-8297-81a4acccbd05",
         &baylee_cards_2026_q2::mister_fantastic::CARD,
     ),
@@ -78342,6 +78662,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "a866fb67-6614-45e6-928e-b4b59d95335f",
         &baylee_cards_2006::phantom_wurm::CARD,
+    ),
+    (
+        "a86710da-e498-4ca1-832c-8ba4abd6fa46",
+        &baylee_cards_2020::spellpyre_phoenix::CARD,
     ),
     (
         "a867be6f-46ce-4a12-a827-9429bd94243f",
@@ -78598,6 +78922,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "a8f5a11f-3291-4ee9-a96d-4fa38af14932",
         &baylee_cards_2001::stormscape_familiar::CARD,
+    ),
+    (
+        "a8f5cfa7-4956-4182-8e44-acf3493239f0",
+        &baylee_cards_2007::dawn_charm::CARD,
     ),
     (
         "a8fdbcdf-479d-4582-9ad5-9fbd4c740c29",
@@ -78862,6 +79190,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "a98c2d81-4add-4292-bbdd-e1b69ff936d4",
         &baylee_cards_2009::planar_cleansing::CARD,
+    ),
+    (
+        "a98cc4d0-a322-4142-aee0-83f39b137616",
+        &baylee_cards_2020::aurora_phoenix::CARD,
     ),
     (
         "a98ea782-1c49-4207-a130-41329087fdf6",
@@ -79140,6 +79472,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2013::messenger_s_speed::CARD,
     ),
     (
+        "aa219936-661b-4ccb-8741-78b70cff2b1a",
+        &baylee_cards_2019::feather_the_redeemed::CARD,
+    ),
+    (
         "aa228a01-7de3-4539-9ebb-b3c546f72b41",
         &baylee_cards_2005::akki_drillmaster::CARD,
     ),
@@ -79166,6 +79502,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "aa2970c8-f2ea-4e06-8b8f-ec89af0012a0",
         &baylee_cards_1994::coral_helm::CARD,
+    ),
+    (
+        "aa2c0d23-8df8-408b-a8c0-c4cd005f078d",
+        &baylee_cards_2021_q4::catapult_fodder::CARD,
     ),
     (
         "aa2da79c-b36c-4120-8d7d-f5571e87e45e",
@@ -80924,6 +81264,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2020::leafkin_avenger::CARD,
     ),
     (
+        "ae005f00-3817-40ca-b8be-069a4085cfee",
+        &baylee_cards_2020::zenith_flare::CARD,
+    ),
+    (
         "ae033eb6-47ec-4b9e-9cdb-6d023aca07d1",
         &baylee_cards_2005::gather_courage::CARD,
     ),
@@ -82392,6 +82736,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2011::sword_of_war_and_peace::CARD,
     ),
     (
+        "b10f6915-96b6-4e87-8171-4d3e96bfd48c",
+        &baylee_cards_2020::death_s_oasis::CARD,
+    ),
+    (
         "b11187ab-f8a8-422b-b550-4495f96de0f2",
         &baylee_cards_2010::it_that_betrays::CARD,
     ),
@@ -82634,6 +82982,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "b193a6df-da22-4e3c-a086-5b02c604089e",
         &baylee_cards_2015::great_horn_krushok::CARD,
+    ),
+    (
+        "b194f277-5045-4391-8b48-d555a6d657a7",
+        &baylee_cards_2024_q3::the_lord_of_pain::CARD,
     ),
     (
         "b196045d-ece1-46ac-a647-b65f04225c10",
@@ -83210,6 +83562,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "b2d3da40-e2f7-4480-9da9-33019d6f4071",
         &baylee_cards_1993::wall_of_air::CARD,
+    ),
+    (
+        "b2d4ce3c-00b1-4a72-b652-4c129475080f",
+        &baylee_cards_2023_q2::kasla_the_broken_halo::CARD,
     ),
     (
         "b2d597b4-f9ba-44b0-a947-0c2ecda2d308",
@@ -83890,6 +84246,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "b43ba23b-ff92-4f52-a4f4-2d0825abb7ed",
         &baylee_cards_2013::way_of_the_thief::CARD,
+    ),
+    (
+        "b43e25d8-1c8b-4316-84f3-c4ec6f77092e",
+        &baylee_cards_2021_q3::thraben_exorcism::CARD,
     ),
     (
         "b43e9772-6ad4-49c7-9557-b18ee1e4587d",
@@ -85080,6 +85440,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2006::blizzard_specter::CARD,
     ),
     (
+        "b6f4b524-1081-4263-b7e4-9aee93131b31",
+        &baylee_cards_2025_q2::ultros_obnoxious_octopus::CARD,
+    ),
+    (
         "b6f67539-9f76-42b2-96a8-575f27ba928e",
         &baylee_cards_1997::jangling_automaton::CARD,
     ),
@@ -85680,6 +86044,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2002::hypnox::CARD,
     ),
     (
+        "b8510b34-0e5f-4639-9db1-1ba40d84b800",
+        &baylee_cards_2024_q3::ancient_cellarspawn::CARD,
+    ),
+    (
         "b8563788-debc-4f97-adf4-b186bf3960e2",
         &baylee_cards_2025_q4::frog_squirrels::CARD,
     ),
@@ -85714,6 +86082,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "b86a5d90-0820-46cb-b43c-c03a423a3a9f",
         &baylee_cards_2015::valakut_predator::CARD,
+    ),
+    (
+        "b86b1878-65a9-48df-9727-1e80683d7e86",
+        &baylee_cards_2007::fury_charm::CARD,
     ),
     (
         "b86ba0aa-89f3-4924-b3c4-f7ca44468e9b",
@@ -86026,6 +86398,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "b917f39a-3176-47ad-afda-08d09b873c02",
         &baylee_cards_2020::fungal_rebirth::CARD,
+    ),
+    (
+        "b919cca5-88c0-4104-b54e-49644fbf78a5",
+        &baylee_cards_2004::door_to_nothingness::CARD,
     ),
     (
         "b91b65b3-b35c-460e-a49b-333000a9a519",
@@ -86506,6 +86882,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "b9fdb740-e5d7-4464-b378-2e0514ca28d8",
         &baylee_cards_2001::atogatog::CARD,
+    ),
+    (
+        "b9fff42d-31cf-4edf-8353-4a3b996bb77b",
+        &baylee_cards_2026_q1::meek_attack::CARD,
     ),
     (
         "ba0082fb-2d4c-489e-8140-93a6fa693fd0",
@@ -91252,6 +91632,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2018::heroic_reinforcements::CARD,
     ),
     (
+        "c4485bf9-e7ff-48b5-a983-02900939ee9d",
+        &baylee_cards_2025_q3::spider_sense::CARD,
+    ),
+    (
         "c44f1a81-269b-4f05-8ff2-e7ce19a93937",
         &baylee_cards_1997::symbol_of_unsummoning::CARD,
     ),
@@ -91580,6 +91964,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2004::psychic_overload::CARD,
     ),
     (
+        "c5054364-2a19-4b70-869b-94d48b7b12c0",
+        &baylee_cards_2020::otrimi_the_ever_playful::CARD,
+    ),
+    (
         "c505d304-9428-4532-87a2-167c69f16969",
         &baylee_cards_2026_q2::pox_plague::CARD,
     ),
@@ -91738,6 +92126,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "c55a4b25-ccc4-49de-9f98-a829c547a64d",
         &baylee_cards_2025_q4::white_lotus_reinforcements::CARD,
+    ),
+    (
+        "c5632f18-7904-4a29-82be-6a6ef8e85e18",
+        &baylee_cards_2022_q2::emerald_dragon::CARD,
     ),
     (
         "c5648a32-98b0-4625-aae1-ae56e0ef0197",
@@ -93232,6 +93624,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2026_q4::yoshimaru_scrappy_stray::CARD,
     ),
     (
+        "c87db803-3490-41bc-af7a-78f99bcd77c8",
+        &baylee_cards_2025_q2::fire_magic::CARD,
+    ),
+    (
         "c87dff29-fa4c-44f4-9de6-d85a347c1720",
         &baylee_cards_2022_q2::ballroom_brawlers::CARD,
     ),
@@ -93518,6 +93914,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "c8f802ad-4621-4f71-b52d-fbc55853dc88",
         &baylee_cards_2026_q4::eye_of_jace::CARD,
+    ),
+    (
+        "c8f827d7-4740-43c8-b494-c9e0479e0bf7",
+        &baylee_cards_2025_q2::neriv_crackling_vanguard::CARD,
     ),
     (
         "c8f8b4ed-8455-45cd-a24c-e2f42cd5e5b1",
@@ -94708,6 +95108,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2026_q2::intrepid_ace::CARD,
     ),
     (
+        "cb88ada9-d3bf-4f0a-817a-c41f0ea9cc78",
+        &baylee_cards_2012::rix_maadi_guildmage::CARD,
+    ),
+    (
         "cb8d80c9-ed58-4f2d-aa8c-c383370c7f1a",
         &baylee_cards_2011::kaalia_of_the_vast::CARD,
     ),
@@ -94814,6 +95218,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "cbad3570-5417-42e6-b3ef-f42194098314",
         &baylee_cards_2022_q1::shigeki_jukai_visionary::CARD,
+    ),
+    (
+        "cbad35cd-9026-43ea-8333-94f3b34459e3",
+        &baylee_cards_2023_q2::gandalf_of_the_secret_fire::CARD,
     ),
     (
         "cbaf8e87-da5b-4120-afec-8fe2db55b835",
@@ -98336,6 +98744,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2004::orochi_sustainer::CARD,
     ),
     (
+        "d305d2dd-578c-4964-a7c2-26490bb2ef2e",
+        &baylee_cards_2022_q2::unleash_the_inferno::CARD,
+    ),
+    (
         "d306de95-a80e-4e85-b7d2-36c6ea769b15",
         &baylee_cards_2024_q3::raven_clan_war_axe::CARD,
     ),
@@ -100320,6 +100732,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2021_q1::renegade_reaper::CARD,
     ),
     (
+        "d72b57e5-1c6e-4f02-968f-7e2dd24f0d3c",
+        &baylee_cards_2023_q2::boromir_warden_of_the_tower::CARD,
+    ),
+    (
         "d72b69aa-fb61-441e-9b62-4534d7a32a69",
         &baylee_cards_1996::harbor_guardian::CARD,
     ),
@@ -101366,6 +101782,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "d95dd8cc-ce7d-4d43-afbd-efaa2d3c7a35",
         &baylee_cards_2002::false_memories::CARD,
+    ),
+    (
+        "d95e7282-b298-4410-baac-01766d6852e3",
+        &baylee_cards_2021_q3::phantom_carriage::CARD,
     ),
     (
         "d95f1797-56f9-41be-a5fe-8398961f4b8b",
@@ -102944,6 +103364,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2023_q2::invasion_of_dominaria::CARD,
     ),
     (
+        "dcbf8d72-3367-43e1-9a71-e674e0ed52d9",
+        &baylee_cards_2003::taj_nar_swordsmith::CARD,
+    ),
+    (
         "dcc29e59-341c-4175-aa54-f535e2c3e355",
         &baylee_cards_2025_q4::sokka_s_charge::CARD,
     ),
@@ -103406,6 +103830,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "ddbd4d8c-9763-43d7-882f-6edf8efffb0a",
         &baylee_cards_2005::hand_of_cruelty::CARD,
+    ),
+    (
+        "ddbe0d17-5cac-417c-afc0-e4aebae83205",
+        &baylee_cards_2025_q2::restoration_magic::CARD,
     ),
     (
         "ddbe6d9b-ea69-449c-a765-b3c16ff60c08",
@@ -105042,6 +105470,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "e13c1703-1184-4a8c-9310-f11e4e673597",
         &baylee_cards_2012::hellhole_flailer::CARD,
+    ),
+    (
+        "e13d7600-0924-42eb-9d65-aa18548624a7",
+        &baylee_cards_2025_q2::prompto_argentum::CARD,
     ),
     (
         "e13edf92-cdba-4c24-b81b-088b1554fde6",
@@ -107668,6 +108100,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2010::sarkhan_the_mad::CARD,
     ),
     (
+        "e70ac420-8540-4a69-820f-ae3e0274ca1a",
+        &baylee_cards_2022_q1::jugan_defends_the_temple::CARD,
+    ),
+    (
         "e70bb7f8-8098-49c5-929c-68f63cd821c5",
         &baylee_cards_2026_q4::kiora_of_salt_and_sand::CARD,
     ),
@@ -110136,6 +110572,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2026_q2::batroc_the_leaper::CARD,
     ),
     (
+        "ebbf84f7-d142-4de5-bfc1-ea86f082d733",
+        &baylee_cards_2025_q3::possibility_technician::CARD,
+    ),
+    (
         "ebc1d343-26f1-4d85-ac3a-610da24c990e",
         &baylee_cards_2015::roil_spout::CARD,
     ),
@@ -110654,6 +111094,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "ecd49d85-9c8c-4cc9-9a83-072ecd433677",
         &baylee_cards_2023_q2::flame_of_anor::CARD,
+    ),
+    (
+        "ecd6587c-3548-4bc1-89e4-9f7fbbc2d2ad",
+        &baylee_cards_2019::cerulean_drake::CARD,
     ),
     (
         "ecd8d7f4-7b11-4097-afc0-ef3c81edd90c",
@@ -111528,6 +111972,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2020::drowsing_tyrannodon::CARD,
     ),
     (
+        "ee81f37b-2a81-46d7-8d2f-9091123846c4",
+        &baylee_cards_2014::crackling_doom::CARD,
+    ),
+    (
         "ee86cce6-c7c1-40a6-896b-cde9b86bb532",
         &baylee_cards_2026_q3::nasty_little_rabbit::CARD,
     ),
@@ -112066,6 +112514,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "ef9b7588-9bf0-4632-ae5d-1dfebc4d88eb",
         &baylee_cards_2011::shared_trauma::CARD,
+    ),
+    (
+        "efa3e524-1591-4036-81ec-74199cee25aa",
+        &baylee_cards_2007::timebender::CARD,
     ),
     (
         "efab5a30-74ee-4959-b7cd-2a5d25d18327",
@@ -114146,6 +114598,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "f43e36ea-6bf5-45bd-a4ad-cc507ae45641",
         &baylee_cards_2026_q2::quandrix_charm::CARD,
+    ),
+    (
+        "f43f5855-f297-4433-984b-18263b734cfc",
+        &baylee_cards_2023_q3::eriette_of_the_charmed_apple::CARD,
     ),
     (
         "f4437cb3-85f7-49b5-bb41-6a948549d987",
@@ -118260,6 +118716,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2009::faerie_mechanist::CARD,
     ),
     (
+        "fcc38b0b-d54a-4ecf-96f7-e09709227735",
+        &baylee_cards_2022_q4::sister_of_silence::CARD,
+    ),
+    (
         "fcc7dd32-2198-446c-9144-e50d56ef53ed",
         &baylee_cards_2007::briarhorn::CARD,
     ),
@@ -119228,6 +119688,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2026_q2::power_boost::CARD,
     ),
     (
+        "fed77e0a-a4a6-4409-9cab-bf0fc2cd9f9b",
+        &baylee_cards_2014::crown_of_doom::CARD,
+    ),
+    (
         "fed7a6ad-68d8-4923-9ef0-619f73bfd6c2",
         &baylee_cards_2017::prepare::CARD,
     ),
@@ -119686,6 +120150,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "ffc95093-24a2-4616-a44a-24788e8df9c8",
         &baylee_cards_2004::trinket_mage::CARD,
+    ),
+    (
+        "ffce416c-90c6-43ed-9019-e5a32accad6d",
+        &baylee_cards_2021_q2::master_symmetrist::CARD,
     ),
     (
         "ffce81c5-1b58-4882-a4e7-6f8d7cb170de",
@@ -121924,7 +122392,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_1997::elite_cat_warrior::CARD),
     Some(&baylee_cards_1997::endless_cockroaches::CARD),
     None,
-    None,
+    Some(&baylee_cards_1997::exhaustion::CARD),
     Some(&baylee_cards_1997::false_peace::CARD),
     Some(&baylee_cards_1997::final_strike::CARD),
     Some(&baylee_cards_1997::fire_dragon::CARD),
@@ -126380,7 +126848,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2003::sunbeam_spellbomb::CARD),
     Some(&baylee_cards_2003::sylvan_scrying::CARD),
     Some(&baylee_cards_2003::synod_sanctum::CARD),
-    None,
+    Some(&baylee_cards_2003::taj_nar_swordsmith::CARD),
     Some(&baylee_cards_2003::talisman_of_dominance::CARD),
     Some(&baylee_cards_2003::talisman_of_impulse::CARD),
     Some(&baylee_cards_2003::talisman_of_indulgence::CARD),
@@ -126645,7 +127113,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2004::desecration_elemental::CARD),
     Some(&baylee_cards_2004::devour_in_shadow::CARD),
     Some(&baylee_cards_2004::disruption_aura::CARD),
-    None,
+    Some(&baylee_cards_2004::door_to_nothingness::CARD),
     None,
     Some(&baylee_cards_2004::dross_crocodile::CARD),
     Some(&baylee_cards_2004::early_frost::CARD),
@@ -127039,7 +127507,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2004::wandering_ones::CARD),
     Some(&baylee_cards_2004::waterveil_cavern::CARD),
     Some(&baylee_cards_2004::wear_away::CARD),
-    None,
+    Some(&baylee_cards_2004::wicked_akuba::CARD),
     Some(&baylee_cards_2004::yamabushi_s_flame::CARD),
     Some(&baylee_cards_2004::yamabushi_s_storm::CARD),
     None,
@@ -127503,7 +127971,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2005::devouring_light::CARD),
     Some(&baylee_cards_2005::dimir_aqueduct::CARD),
     Some(&baylee_cards_2005::dimir_cutpurse::CARD),
-    None,
+    Some(&baylee_cards_2005::dimir_doppelganger::CARD),
     Some(&baylee_cards_2005::dimir_house_guard::CARD),
     Some(&baylee_cards_2005::dimir_machinations::CARD),
     Some(&baylee_cards_2005::dimir_signet::CARD),
@@ -127985,7 +128453,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2006::spell_snare::CARD),
     Some(&baylee_cards_2006::sporeback_troll::CARD),
     Some(&baylee_cards_2006::sprouting_phytohydra::CARD),
-    None,
+    Some(&baylee_cards_2006::squealing_devil::CARD),
     Some(&baylee_cards_2006::steeling_stance::CARD),
     Some(&baylee_cards_2006::stoic_ephemera::CARD),
     Some(&baylee_cards_2006::stomp_and_howl::CARD),
@@ -128456,7 +128924,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2007::damnation::CARD),
     Some(&baylee_cards_2007::darkheart_sliver::CARD),
     Some(&baylee_cards_2007::dash_hopes::CARD),
-    None,
+    Some(&baylee_cards_2007::dawn_charm::CARD),
     Some(&baylee_cards_2007::dead::CARD),
     Some(&baylee_cards_2007::deadly_grub::CARD),
     Some(&baylee_cards_2007::deadwood_treefolk::CARD),
@@ -128479,7 +128947,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2007::frenetic_sliver::CARD),
     Some(&baylee_cards_2007::frozen_aether::CARD),
     None,
-    None,
+    Some(&baylee_cards_2007::fury_charm::CARD),
     Some(&baylee_cards_2007::gaea_s_anthem::CARD),
     Some(&baylee_cards_2007::ghost_tactician::CARD),
     Some(&baylee_cards_2007::giant_dustwasp::CARD),
@@ -128572,8 +129040,8 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2007::teneb_the_harvester::CARD),
     Some(&baylee_cards_2007::tidewalker::CARD),
     Some(&baylee_cards_2007::timbermare::CARD),
-    None,
-    None,
+    Some(&baylee_cards_2007::timebender::CARD),
+    Some(&baylee_cards_2007::timecrafting::CARD),
     None,
     Some(&baylee_cards_2007::treacherous_urge::CARD),
     Some(&baylee_cards_2007::uktabi_drake::CARD),
@@ -128620,7 +129088,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2007::cyclical_evolution::CARD),
     Some(&baylee_cards_2007::dakmor_salvage::CARD),
     None,
-    None,
+    Some(&baylee_cards_2007::daybreak_coronet::CARD),
     Some(&baylee_cards_2007::death_rattle::CARD),
     None,
     None,
@@ -128726,7 +129194,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2007::shapeshifter_s_marrow::CARD),
     None,
-    None,
+    Some(&baylee_cards_2007::shivan_sand_mage::CARD),
     Some(&baylee_cards_2007::skirk_ridge_exhumer::CARD),
     None,
     Some(&baylee_cards_2007::slaughter_pact::CARD),
@@ -128758,7 +129226,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2007::utopia_mycon::CARD),
     Some(&baylee_cards_2007::vedalken_aethermage::CARD),
     Some(&baylee_cards_2007::veilstone_amulet::CARD),
-    None,
+    Some(&baylee_cards_2007::venser_s_diffusion::CARD),
     Some(&baylee_cards_2007::venser_shaper_savant::CARD),
     Some(&baylee_cards_2007::virulent_sliver::CARD),
     Some(&baylee_cards_2007::whetwheel::CARD),
@@ -129721,7 +130189,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2008::feral_hydra::CARD),
     Some(&baylee_cards_2008::filigree_sages::CARD),
     Some(&baylee_cards_2008::fire_field_ogre::CARD),
-    None,
+    Some(&baylee_cards_2008::flameblast_dragon::CARD),
     Some(&baylee_cards_2008::fleshbag_marauder::CARD),
     Some(&baylee_cards_2008::gather_specimens::CARD),
     Some(&baylee_cards_2008::gift_of_the_gargantuan::CARD),
@@ -129736,7 +130204,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2008::guardians_of_akrasa::CARD),
     Some(&baylee_cards_2008::gustrider_exuberant::CARD),
     Some(&baylee_cards_2008::hell_s_thunder::CARD),
-    None,
+    Some(&baylee_cards_2008::hindering_light::CARD),
     Some(&baylee_cards_2008::hissing_iguanar::CARD),
     None,
     Some(&baylee_cards_2008::incurable_ogre::CARD),
@@ -130246,7 +130714,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2009::sign_in_blood::CARD),
     Some(&baylee_cards_2009::silence::CARD),
     Some(&baylee_cards_2009::silvercoat_lion::CARD),
-    None,
+    Some(&baylee_cards_2009::sleep::CARD),
     Some(&baylee_cards_2009::solemn_offering::CARD),
     Some(&baylee_cards_2009::soul_bleed::CARD),
     None,
@@ -131980,7 +132448,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2012::zombie_apocalypse::CARD),
     None,
     None,
-    None,
+    Some(&baylee_cards_2012::altar_of_the_lost::CARD),
     Some(&baylee_cards_2012::archangel_s_light::CARD),
     Some(&baylee_cards_2012::artful_dodge::CARD),
     Some(&baylee_cards_2012::avacyn_s_collar::CARD),
@@ -132669,7 +133137,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2012::righteous_authority::CARD),
     Some(&baylee_cards_2012::risen_sanctuary::CARD),
     Some(&baylee_cards_2012::rites_of_reaping::CARD),
-    None,
+    Some(&baylee_cards_2012::rix_maadi_guildmage::CARD),
     Some(&baylee_cards_2012::rogue_s_passage::CARD),
     Some(&baylee_cards_2012::rootborn_defenses::CARD),
     Some(&baylee_cards_2012::rubbleback_rhino::CARD),
@@ -134067,7 +134535,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2014::chief_of_the_edge::CARD),
     Some(&baylee_cards_2014::chief_of_the_scale::CARD),
     Some(&baylee_cards_2014::clever_impersonator::CARD),
-    None,
+    Some(&baylee_cards_2014::crackling_doom::CARD),
     Some(&baylee_cards_2014::cranial_archive::CARD),
     Some(&baylee_cards_2014::crater_s_claws::CARD),
     Some(&baylee_cards_2014::dazzling_ramparts::CARD),
@@ -134264,7 +134732,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2014::commander_s_sphere::CARD),
     Some(&baylee_cards_2014::containment_priest::CARD),
     Some(&baylee_cards_2014::creeperhulk::CARD),
-    None,
+    Some(&baylee_cards_2014::crown_of_doom::CARD),
     Some(&baylee_cards_2014::daretti_scrap_savant::CARD),
     Some(&baylee_cards_2014::demon_of_wailing_agonies::CARD),
     Some(&baylee_cards_2014::deploy_to_the_front::CARD),
@@ -134777,7 +135245,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2015::ghirapur_aether_grid::CARD),
     Some(&baylee_cards_2015::ghirapur_gearcrafter::CARD),
     Some(&baylee_cards_2015::gideon_s_phalanx::CARD),
-    None,
+    Some(&baylee_cards_2015::gilt_leaf_winnower::CARD),
     Some(&baylee_cards_2015::gnarlroot_trapper::CARD),
     Some(&baylee_cards_2015::goblin_glory_chaser::CARD),
     Some(&baylee_cards_2015::grasp_of_the_hieromancer::CARD),
@@ -135243,7 +135711,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2016::hedron_crawler::CARD),
     Some(&baylee_cards_2016::hissing_quagmire::CARD),
     Some(&baylee_cards_2016::holdout_settlement::CARD),
-    None,
+    Some(&baylee_cards_2016::immobilizer_eldrazi::CARD),
     Some(&baylee_cards_2016::immolating_glare::CARD),
     None,
     Some(&baylee_cards_2016::iona_s_blessing::CARD),
@@ -136284,7 +136752,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2017::hidden_stockpile::CARD),
     Some(&baylee_cards_2017::highspire_infusion::CARD),
     Some(&baylee_cards_2017::hinterland_drake::CARD),
-    None,
+    Some(&baylee_cards_2017::hope_of_ghirapur::CARD),
     Some(&baylee_cards_2017::hungry_flames::CARD),
     Some(&baylee_cards_2017::ice_over::CARD),
     Some(&baylee_cards_2017::illusionist_s_stratagem::CARD),
@@ -136566,7 +137034,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2017::river_serpent::CARD),
     Some(&baylee_cards_2017::ruthless_sniper::CARD),
     Some(&baylee_cards_2017::sacred_cat::CARD),
-    None,
+    Some(&baylee_cards_2017::sacred_excavation::CARD),
     Some(&baylee_cards_2017::samut_voice_of_dissent::CARD),
     Some(&baylee_cards_2017::sandwurm_convergence::CARD),
     Some(&baylee_cards_2017::scaled_behemoth::CARD),
@@ -136825,7 +137293,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2017::unesh_criosphinx_sovereign::CARD),
     Some(&baylee_cards_2017::unquenchable_thirst::CARD),
     Some(&baylee_cards_2017::unraveling_mummy::CARD),
-    None,
+    Some(&baylee_cards_2017::vile_manifestation::CARD),
     Some(&baylee_cards_2017::visage_of_bolas::CARD),
     None,
     Some(&baylee_cards_2017::vizier_of_the_true::CARD),
@@ -137310,7 +137778,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2018::voracious_vampire::CARD),
     Some(&baylee_cards_2018::vraska_s_conquistador::CARD),
     Some(&baylee_cards_2018::vraska_s_scorn::CARD),
-    None,
+    Some(&baylee_cards_2018::vraska_scheming_gorgon::CARD),
     Some(&baylee_cards_2018::warkite_marauder::CARD),
     Some(&baylee_cards_2018::waterknot::CARD),
     Some(&baylee_cards_2018::wayward_swordtooth::CARD),
@@ -138473,7 +138941,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2019::eternal_taskmaster::CARD),
     Some(&baylee_cards_2019::evolution_sage::CARD),
     None,
-    None,
+    Some(&baylee_cards_2019::feather_the_redeemed::CARD),
     Some(&baylee_cards_2019::finale_of_devastation::CARD),
     Some(&baylee_cards_2019::finale_of_eternity::CARD),
     Some(&baylee_cards_2019::finale_of_glory::CARD),
@@ -138687,7 +139155,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2019::everdream::CARD),
     Some(&baylee_cards_2019::excavating_anurid::CARD),
     Some(&baylee_cards_2019::eyekite::CARD),
-    None,
+    Some(&baylee_cards_2019::face_of_divinity::CARD),
     Some(&baylee_cards_2019::faerie_seer::CARD),
     Some(&baylee_cards_2019::fallen_shinobi::CARD),
     Some(&baylee_cards_2019::farmstead_gleaner::CARD),
@@ -138740,7 +139208,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2019::marit_lage_s_slumber::CARD),
     Some(&baylee_cards_2019::martyr_s_soul::CARD),
     None,
-    None,
+    Some(&baylee_cards_2019::mirrodin_besieged::CARD),
     Some(&baylee_cards_2019::mist_syndicate_naga::CARD),
     Some(&baylee_cards_2019::mob::CARD),
     Some(&baylee_cards_2019::moonblade_shinobi::CARD),
@@ -138887,7 +139355,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2019::cavalier_of_night::CARD),
     Some(&baylee_cards_2019::cavalier_of_thorns::CARD),
     Some(&baylee_cards_2019::celestial_messenger::CARD),
-    None,
+    Some(&baylee_cards_2019::cerulean_drake::CARD),
     Some(&baylee_cards_2019::chandra_s_embercat::CARD),
     Some(&baylee_cards_2019::chandra_s_flame_wave::CARD),
     Some(&baylee_cards_2019::chandra_s_regulator::CARD),
@@ -139001,7 +139469,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2019::squad_captain::CARD),
     Some(&baylee_cards_2019::starfield_mystic::CARD),
     Some(&baylee_cards_2019::steadfast_sentry::CARD),
-    None,
+    Some(&baylee_cards_2019::tale_s_end::CARD),
     Some(&baylee_cards_2019::thicket_crasher::CARD),
     Some(&baylee_cards_2019::thirsting_bloodlord::CARD),
     Some(&baylee_cards_2019::thought_distortion::CARD),
@@ -139344,7 +139812,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2019::weaselback_redcap::CARD),
     Some(&baylee_cards_2019::wicked_guardian::CARD),
     Some(&baylee_cards_2019::wicked_wolf::CARD),
-    None,
+    Some(&baylee_cards_2019::wildborn_preserver::CARD),
     Some(&baylee_cards_2019::wildwood_tracker::CARD),
     Some(&baylee_cards_2019::wintermoor_commander::CARD),
     Some(&baylee_cards_2019::wishclaw_talisman::CARD),
@@ -139465,7 +139933,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::ironscale_hydra::CARD),
     Some(&baylee_cards_2020::irreverent_revelers::CARD),
     Some(&baylee_cards_2020::karametra_s_blessing::CARD),
-    None,
+    Some(&baylee_cards_2020::kiora_bests_the_sea_god::CARD),
     Some(&baylee_cards_2020::klothys_s_design::CARD),
     Some(&baylee_cards_2020::klothys_god_of_destiny::CARD),
     None,
@@ -139652,7 +140120,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::netherborn_altar::CARD),
     Some(&baylee_cards_2020::nikara_lair_scavenger::CARD),
     Some(&baylee_cards_2020::obscuring_haze::CARD),
-    None,
+    Some(&baylee_cards_2020::otrimi_the_ever_playful::CARD),
     None,
     Some(&baylee_cards_2020::parasitic_impetus::CARD),
     Some(&baylee_cards_2020::predatory_impetus::CARD),
@@ -139667,7 +140135,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::slippery_bogbonder::CARD),
     Some(&baylee_cards_2020::souvenir_snatcher::CARD),
     Some(&baylee_cards_2020::species_specialist::CARD),
-    None,
+    Some(&baylee_cards_2020::spellpyre_phoenix::CARD),
     Some(&baylee_cards_2020::surly_badgersaur::CARD),
     Some(&baylee_cards_2020::tayam_luminous_enigma::CARD),
     Some(&baylee_cards_2020::tidal_barracuda::CARD),
@@ -139717,7 +140185,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::cubwarden::CARD),
     Some(&baylee_cards_2020::cunning_nightbonder::CARD),
     Some(&baylee_cards_2020::daysquad_marshal::CARD),
-    None,
+    Some(&baylee_cards_2020::death_s_oasis::CARD),
     Some(&baylee_cards_2020::dire_tactics::CARD),
     Some(&baylee_cards_2020::dirge_bat::CARD),
     Some(&baylee_cards_2020::drannith_healer::CARD),
@@ -139826,7 +140294,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::patagia_tiger::CARD),
     Some(&baylee_cards_2020::perimeter_sergeant::CARD),
     Some(&baylee_cards_2020::phase_dolphin::CARD),
-    None,
+    Some(&baylee_cards_2020::pollywog_symbiote::CARD),
     None,
     Some(&baylee_cards_2020::pouncing_shoreshark::CARD),
     Some(&baylee_cards_2020::prickly_marmoset::CARD),
@@ -139842,7 +140310,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::regal_leosaur::CARD),
     Some(&baylee_cards_2020::reptilian_reflection::CARD),
     Some(&baylee_cards_2020::rielle_the_everwise::CARD),
-    None,
+    Some(&baylee_cards_2020::rooting_moloch::CARD),
     Some(&baylee_cards_2020::ruinous_ultimatum::CARD),
     Some(&baylee_cards_2020::rumbling_rockslide::CARD),
     Some(&baylee_cards_2020::sanctuary_lockdown::CARD),
@@ -139905,7 +140373,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::zagoth_crystal::CARD),
     Some(&baylee_cards_2020::zagoth_mamba::CARD),
     Some(&baylee_cards_2020::zagoth_triome::CARD),
-    None,
+    Some(&baylee_cards_2020::zenith_flare::CARD),
     None,
     None,
     Some(&baylee_cards_2020::adherent_of_hope::CARD),
@@ -140311,7 +140779,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::rockslide_sorcerer::CARD),
     Some(&baylee_cards_2020::roil_eruption::CARD),
     Some(&baylee_cards_2020::roiling_regrowth::CARD),
-    None,
+    Some(&baylee_cards_2020::roiling_vortex::CARD),
     Some(&baylee_cards_2020::roost_of_drakes::CARD),
     Some(&baylee_cards_2020::ruin_crab::CARD),
     Some(&baylee_cards_2020::scale_the_heights::CARD),
@@ -140348,7 +140816,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::sneaking_guide::CARD),
     Some(&baylee_cards_2020::soaring_thought_thief::CARD),
     Some(&baylee_cards_2020::song_mad_treachery::CARD),
-    None,
+    Some(&baylee_cards_2020::soul_shatter::CARD),
     Some(&baylee_cards_2020::spare_supplies::CARD),
     Some(&baylee_cards_2020::spikefield_hazard::CARD),
     Some(&baylee_cards_2020::spitfire_lagac::CARD),
@@ -140422,7 +140890,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::ardenn_intrepid_archaeologist::CARD),
     Some(&baylee_cards_2020::armix_filigree_thrasher::CARD),
     Some(&baylee_cards_2020::armored_skyhunter::CARD),
-    None,
+    Some(&baylee_cards_2020::aurora_phoenix::CARD),
     None,
     None,
     None,
@@ -140717,7 +141185,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2021_q1::horizon_seeker::CARD),
     Some(&baylee_cards_2021_q1::ice_tunnel::CARD),
     Some(&baylee_cards_2021_q1::icebind_pillar::CARD),
-    None,
+    Some(&baylee_cards_2021_q1::icebreaker_kraken::CARD),
     Some(&baylee_cards_2021_q1::icehide_troll::CARD),
     Some(&baylee_cards_2021_q1::immersturm_predator::CARD),
     Some(&baylee_cards_2021_q1::immersturm_raider::CARD),
@@ -141066,7 +141534,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2021_q2::marshland_bloodcaster::CARD),
     Some(&baylee_cards_2021_q2::mascot_exhibition::CARD),
     Some(&baylee_cards_2021_q2::mascot_interception::CARD),
-    None,
+    Some(&baylee_cards_2021_q2::master_symmetrist::CARD),
     Some(&baylee_cards_2021_q2::mavinda_students_advocate::CARD),
     Some(&baylee_cards_2021_q2::mentor_s_guidance::CARD),
     Some(&baylee_cards_2021_q2::mercurial_transformation::CARD),
@@ -141182,7 +141650,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2021_q2::stonerise_spirit::CARD),
     Some(&baylee_cards_2021_q2::storm_kiln_artist::CARD),
     None,
-    None,
+    Some(&baylee_cards_2021_q2::strixhaven_stadium::CARD),
     Some(&baylee_cards_2021_q2::study_break::CARD),
     Some(&baylee_cards_2021_q2::study_hall::CARD),
     Some(&baylee_cards_2021_q2::sudden_breakthrough::CARD),
@@ -141668,7 +142136,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2021_q3::minion_of_the_mighty::CARD),
     Some(&baylee_cards_2021_q3::minn_wily_illusionist::CARD),
     Some(&baylee_cards_2021_q3::minsc_beloved_ranger::CARD),
-    None,
+    Some(&baylee_cards_2021_q3::monk_class::CARD),
     Some(&baylee_cards_2021_q3::monk_of_the_open_hand::CARD),
     Some(&baylee_cards_2021_q3::moon_blessed_cleric::CARD),
     None,
@@ -142031,7 +142499,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2021_q3::path_to_the_festival::CARD),
     Some(&baylee_cards_2021_q3::patrician_geist::CARD),
     Some(&baylee_cards_2021_q3::pestilent_wolf::CARD),
-    None,
+    Some(&baylee_cards_2021_q3::phantom_carriage::CARD),
     Some(&baylee_cards_2021_q3::play_with_fire::CARD),
     Some(&baylee_cards_2021_q3::poppet_stitcher::CARD),
     None,
@@ -142098,7 +142566,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2021_q3::teferi_who_slows_the_sunset::CARD),
     Some(&baylee_cards_2021_q3::the_celestus::CARD),
     Some(&baylee_cards_2021_q3::the_meathook_massacre::CARD),
-    None,
+    Some(&baylee_cards_2021_q3::thraben_exorcism::CARD),
     Some(&baylee_cards_2021_q3::tireless_hauler::CARD),
     Some(&baylee_cards_2021_q3::tomb_tyrant::CARD),
     Some(&baylee_cards_2021_q3::tovolar_s_huntmaster::CARD),
@@ -142171,7 +142639,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2021_q4::brine_comber::CARD),
     Some(&baylee_cards_2021_q4::by_invitation_only::CARD),
     Some(&baylee_cards_2021_q4::cartographer_s_survey::CARD),
-    None,
+    Some(&baylee_cards_2021_q4::catapult_fodder::CARD),
     None,
     None,
     None,
@@ -142226,7 +142694,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2021_q4::eruth_tormented_prophet::CARD),
     Some(&baylee_cards_2021_q4::estwald_shieldbasher::CARD),
     Some(&baylee_cards_2021_q4::ethereal_investigator::CARD),
-    None,
+    Some(&baylee_cards_2021_q4::faithbound_judge::CARD),
     Some(&baylee_cards_2021_q4::falkenrath_celebrants::CARD),
     Some(&baylee_cards_2021_q4::falkenrath_forebear::CARD),
     Some(&baylee_cards_2021_q4::fear_of_death::CARD),
@@ -142630,7 +143098,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q1::ironsoul_enforcer::CARD),
     Some(&baylee_cards_2022_q1::isshin_two_heavens_as_one::CARD),
     Some(&baylee_cards_2022_q1::jin_gitaxias_progress_tyrant::CARD),
-    None,
+    Some(&baylee_cards_2022_q1::jugan_defends_the_temple::CARD),
     Some(&baylee_cards_2022_q1::jukai_naturalist::CARD),
     Some(&baylee_cards_2022_q1::jukai_preserver::CARD),
     Some(&baylee_cards_2022_q1::jukai_trainee::CARD),
@@ -143202,7 +143670,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q2::tramway_station::CARD),
     None,
     None,
-    None,
+    Some(&baylee_cards_2022_q2::unleash_the_inferno::CARD),
     Some(&baylee_cards_2022_q2::unlicensed_hearse::CARD),
     None,
     None,
@@ -143372,7 +143840,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2022_q2::elminster_s_simulacrum::CARD),
     Some(&baylee_cards_2022_q2::elturel_survivors::CARD),
-    None,
+    Some(&baylee_cards_2022_q2::emerald_dragon::CARD),
     Some(&baylee_cards_2022_q2::endless_evil::CARD),
     Some(&baylee_cards_2022_q2::erinis_gloom_stalker::CARD),
     Some(&baylee_cards_2022_q2::ettercap::CARD),
@@ -143391,7 +143859,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q2::font_of_magic::CARD),
     None,
     None,
-    None,
+    Some(&baylee_cards_2022_q2::gale_s_redirection::CARD),
     Some(&baylee_cards_2022_q2::gale_waterdeep_prodigy::CARD),
     Some(&baylee_cards_2022_q2::ganax_astral_hunter::CARD),
     Some(&baylee_cards_2022_q2::genasi_enforcers::CARD),
@@ -143474,7 +143942,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q2::moonshae_pixie::CARD),
     Some(&baylee_cards_2022_q2::multiclass_baldric::CARD),
     Some(&baylee_cards_2022_q2::myconid_spore_tender::CARD),
-    None,
+    Some(&baylee_cards_2022_q2::myrkul_s_edict::CARD),
     Some(&baylee_cards_2022_q2::myrkul_s_invoker::CARD),
     None,
     Some(&baylee_cards_2022_q2::mystery_key::CARD),
@@ -143508,7 +143976,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q2::prized_statue::CARD),
     Some(&baylee_cards_2022_q2::pseudodragon_familiar::CARD),
     None,
-    None,
+    Some(&baylee_cards_2022_q2::raggadragga_goreguts_boss::CARD),
     Some(&baylee_cards_2022_q2::raised_by_giants::CARD),
     Some(&baylee_cards_2022_q2::raphael_fiendish_savior::CARD),
     Some(&baylee_cards_2022_q2::rasaad_yn_bashir::CARD),
@@ -143895,7 +144363,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q3::cosmic_epiphany::CARD),
     Some(&baylee_cards_2022_q3::crystal_grotto::CARD),
     Some(&baylee_cards_2022_q3::cult_conscript::CARD),
-    None,
+    Some(&baylee_cards_2022_q3::cut_down::CARD),
     None,
     Some(&baylee_cards_2022_q3::deathbloom_gardener::CARD),
     None,
@@ -143949,7 +144417,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q3::idyllic_beachfront::CARD),
     Some(&baylee_cards_2022_q3::impede_momentum::CARD),
     None,
-    None,
+    Some(&baylee_cards_2022_q3::inscribed_tablet::CARD),
     Some(&baylee_cards_2022_q3::iridian_maelstrom::CARD),
     None,
     None,
@@ -144006,7 +144474,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q3::pixie_illusionist::CARD),
     Some(&baylee_cards_2022_q3::plaza_of_heroes::CARD),
     Some(&baylee_cards_2022_q3::prayer_of_binding::CARD),
-    None,
+    Some(&baylee_cards_2022_q3::primeval_spawn::CARD),
     Some(&baylee_cards_2022_q3::protect_the_negotiators::CARD),
     Some(&baylee_cards_2022_q3::queen_allenal_of_ruadach::CARD),
     Some(&baylee_cards_2022_q3::quirion_beastcaller::CARD),
@@ -144406,7 +144874,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q4::sicarian_infiltrator::CARD),
     Some(&baylee_cards_2022_q4::sister_hospitaller::CARD),
     Some(&baylee_cards_2022_q4::sister_repentia::CARD),
-    None,
+    Some(&baylee_cards_2022_q4::sister_of_silence::CARD),
     None,
     Some(&baylee_cards_2022_q4::skorpekh_destroyer::CARD),
     Some(&baylee_cards_2022_q4::skorpekh_lord::CARD),
@@ -144572,7 +145040,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q4::geology_enthusiast::CARD),
     Some(&baylee_cards_2022_q4::giant_cindermaw::CARD),
     Some(&baylee_cards_2022_q4::gix_s_caress::CARD),
-    None,
+    Some(&baylee_cards_2022_q4::gix_s_command::CARD),
     Some(&baylee_cards_2022_q4::gix_yawgmoth_praetor::CARD),
     Some(&baylee_cards_2022_q4::gixian_infiltrator::CARD),
     Some(&baylee_cards_2022_q4::gixian_puppeteer::CARD),
@@ -144616,7 +145084,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q4::lay_down_arms::CARD),
     Some(&baylee_cards_2022_q4::legions_to_ashes::CARD),
     Some(&baylee_cards_2022_q4::levitating_statue::CARD),
-    None,
+    Some(&baylee_cards_2022_q4::liberator_urza_s_battlethopter::CARD),
     Some(&baylee_cards_2022_q4::loran_of_the_third_path::CARD),
     Some(&baylee_cards_2022_q4::loran_s_escape::CARD),
     Some(&baylee_cards_2022_q4::loran_disciple_of_history::CARD),
@@ -144717,7 +145185,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q4::supply_drop::CARD),
     Some(&baylee_cards_2022_q4::survivor_of_korlis::CARD),
     Some(&baylee_cards_2022_q4::swiftgear_drake::CARD),
-    None,
+    Some(&baylee_cards_2022_q4::symmetry_matrix::CARD),
     Some(&baylee_cards_2022_q4::take_flight::CARD),
     Some(&baylee_cards_2022_q4::tawnos_s_tinkering::CARD),
     None,
@@ -144827,7 +145295,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2022_q4::primeval_herald::CARD),
     Some(&baylee_cards_2022_q4::rampaging_growth::CARD),
     Some(&baylee_cards_2022_q4::rodolf_duskbringer::CARD),
-    None,
+    Some(&baylee_cards_2022_q4::runadi_behemoth_caller::CARD),
     Some(&baylee_cards_2022_q4::skullslither_worm::CARD),
     Some(&baylee_cards_2022_q4::soul_read::CARD),
     Some(&baylee_cards_2022_q4::spectral_hunt_caller::CARD),
@@ -145044,7 +145512,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2023_q1::necrogen_rotpriest::CARD),
     Some(&baylee_cards_2023_q1::necrosquito::CARD),
-    None,
+    Some(&baylee_cards_2023_q1::neyali_suns_vanguard::CARD),
     Some(&baylee_cards_2023_q1::nimraiser_paladin::CARD),
     Some(&baylee_cards_2023_q1::nissa_ascended_animist::CARD),
     Some(&baylee_cards_2023_q1::norn_s_choirmaster::CARD),
@@ -145285,7 +145753,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2023_q2::dreg_recycler::CARD),
     Some(&baylee_cards_2023_q2::dusk_legion_duelist::CARD),
-    None,
+    Some(&baylee_cards_2023_q2::elenda_and_azor::CARD),
     None,
     Some(&baylee_cards_2023_q2::elspeth_s_smite::CARD),
     Some(&baylee_cards_2023_q2::elspeth_s_talent::CARD),
@@ -145332,7 +145800,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q2::grafted_butcher::CARD),
     Some(&baylee_cards_2023_q2::guardian_scalelord::CARD),
     Some(&baylee_cards_2023_q2::guardian_of_ghirapur::CARD),
-    None,
+    Some(&baylee_cards_2023_q2::halo_forager::CARD),
     Some(&baylee_cards_2023_q2::halo_hopper::CARD),
     Some(&baylee_cards_2023_q2::halo_charged_skaab::CARD),
     Some(&baylee_cards_2023_q2::hangar_scrounger::CARD),
@@ -145394,7 +145862,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2023_q2::kami_of_whispered_hopes::CARD),
     Some(&baylee_cards_2023_q2::karsus_depthguard::CARD),
-    None,
+    Some(&baylee_cards_2023_q2::kasla_the_broken_halo::CARD),
     Some(&baylee_cards_2023_q2::katilda_and_lier::CARD),
     None,
     Some(&baylee_cards_2023_q2::khenra_spellspear::CARD),
@@ -145476,7 +145944,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q2::rowan_s_talent::CARD),
     Some(&baylee_cards_2023_q2::ruins_recluse::CARD),
     Some(&baylee_cards_2023_q2::saiba_cryptomancer::CARD),
-    None,
+    Some(&baylee_cards_2023_q2::saint_traft_and_rem_karolus::CARD),
     Some(&baylee_cards_2023_q2::sandstalker_moloch::CARD),
     Some(&baylee_cards_2023_q2::sandsteppe_war_riders::CARD),
     Some(&baylee_cards_2023_q2::schema_thief::CARD),
@@ -145648,7 +146116,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q2::book_of_mazarbul::CARD),
     Some(&baylee_cards_2023_q2::borne_upon_a_wind::CARD),
     Some(&baylee_cards_2023_q2::boromir_gondor_s_hope::CARD),
-    None,
+    Some(&baylee_cards_2023_q2::boromir_warden_of_the_tower::CARD),
     Some(&baylee_cards_2023_q2::brandywine_farmer::CARD),
     Some(&baylee_cards_2023_q2::breaking_of_the_fellowship::CARD),
     Some(&baylee_cards_2023_q2::butterbur_bree_innkeeper::CARD),
@@ -145722,7 +146190,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q2::frodo_baggins::CARD),
     Some(&baylee_cards_2023_q2::frodo_adventurous_hobbit::CARD),
     Some(&baylee_cards_2023_q2::frodo_determined_hero::CARD),
-    None,
+    Some(&baylee_cards_2023_q2::frodo_sauron_s_bane::CARD),
     Some(&baylee_cards_2023_q2::galadhrim_ambush::CARD),
     Some(&baylee_cards_2023_q2::galadhrim_bow::CARD),
     Some(&baylee_cards_2023_q2::galadhrim_guide::CARD),
@@ -145860,7 +146328,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q2::radagast_wizard_of_wilds::CARD),
     Some(&baylee_cards_2023_q2::raise_the_palisade::CARD),
     Some(&baylee_cards_2023_q2::rally_at_the_hornburg::CARD),
-    None,
+    Some(&baylee_cards_2023_q2::rampaging_war_mammoth::CARD),
     Some(&baylee_cards_2023_q2::ranger_s_firebrand::CARD),
     Some(&baylee_cards_2023_q2::rangers_of_ithilien::CARD),
     Some(&baylee_cards_2023_q2::rapacious_guest::CARD),
@@ -146021,7 +146489,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q3::aquatic_alchemist::CARD),
     Some(&baylee_cards_2023_q3::archive_dragon::CARD),
     Some(&baylee_cards_2023_q3::archmage_of_echoes::CARD),
-    None,
+    Some(&baylee_cards_2023_q3::archon_of_the_wild_rose::CARD),
     Some(&baylee_cards_2023_q3::archon_s_glory::CARD),
     Some(&baylee_cards_2023_q3::armory_mice::CARD),
     Some(&baylee_cards_2023_q3::ash_party_crasher::CARD),
@@ -146082,7 +146550,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q3::elusive_otter::CARD),
     Some(&baylee_cards_2023_q3::elvish_archivist::CARD),
     Some(&baylee_cards_2023_q3::embereth_veteran::CARD),
-    None,
+    Some(&baylee_cards_2023_q3::eriette_of_the_charmed_apple::CARD),
     Some(&baylee_cards_2023_q3::eriette_s_tempting_apple::CARD),
     Some(&baylee_cards_2023_q3::eriette_s_whisper::CARD),
     Some(&baylee_cards_2023_q3::expel_the_interlopers::CARD),
@@ -146510,7 +146978,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q4::the_eleventh_hour::CARD),
     None,
     Some(&baylee_cards_2023_q4::the_fifth_doctor::CARD),
-    None,
+    Some(&baylee_cards_2023_q4::the_first_doctor::CARD),
     None,
     None,
     Some(&baylee_cards_2023_q4::the_flux::CARD),
@@ -146579,7 +147047,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q2::galadhrim_brigade::CARD),
     Some(&baylee_cards_2023_q2::galadriel_s_dismissal::CARD),
     Some(&baylee_cards_2023_q2::galadriel_light_of_valinor::CARD),
-    None,
+    Some(&baylee_cards_2023_q2::gandalf_of_the_secret_fire::CARD),
     Some(&baylee_cards_2023_q2::gimli_s_reckless_might::CARD),
     Some(&baylee_cards_2023_q2::isengard_unleashed::CARD),
     Some(&baylee_cards_2023_q2::legolas_s_quick_reflexes::CARD),
@@ -146775,7 +147243,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q4::malamet_scythe::CARD),
     Some(&baylee_cards_2023_q4::malamet_veteran::CARD),
     Some(&baylee_cards_2023_q4::malamet_war_scribe::CARD),
-    None,
+    Some(&baylee_cards_2023_q4::malcolm_alluring_scoundrel::CARD),
     Some(&baylee_cards_2023_q4::malicious_eclipse::CARD),
     Some(&baylee_cards_2023_q4::marauding_brinefang::CARD),
     Some(&baylee_cards_2023_q4::march_of_the_canonized::CARD),
@@ -147323,7 +147791,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q1::apothecary_white::CARD),
     Some(&baylee_cards_2024_q1::ballroom::CARD),
     Some(&baylee_cards_2024_q1::billiard_room::CARD),
-    None,
+    Some(&baylee_cards_2024_q1::boros_strike_captain::CARD),
     Some(&baylee_cards_2024_q1::carnage_interpreter::CARD),
     Some(&baylee_cards_2024_q1::commander_mustard::CARD),
     Some(&baylee_cards_2024_q1::conclave_evangelist::CARD),
@@ -147711,7 +148179,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q2::lazav_familiar_stranger::CARD),
     Some(&baylee_cards_2024_q2::legion_extruder::CARD),
     Some(&baylee_cards_2024_q2::leyline_dowser::CARD),
-    None,
+    Some(&baylee_cards_2024_q2::lilah_undefeated_slickshot::CARD),
     None,
     Some(&baylee_cards_2024_q2::loan_shark::CARD),
     Some(&baylee_cards_2024_q2::lock_and_load::CARD),
@@ -147952,7 +148420,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q2::collective_resistance::CARD),
     Some(&baylee_cards_2024_q2::colossal_dreadmask::CARD),
     Some(&baylee_cards_2024_q2::conduit_goblin::CARD),
-    None,
+    Some(&baylee_cards_2024_q2::consign_to_memory::CARD),
     Some(&baylee_cards_2024_q2::consuming_corruption::CARD),
     Some(&baylee_cards_2024_q2::contaminated_landscape::CARD),
     Some(&baylee_cards_2024_q2::conversion_apparatus::CARD),
@@ -148013,7 +148481,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q2::flare_of_denial::CARD),
     Some(&baylee_cards_2024_q2::flare_of_duplication::CARD),
     Some(&baylee_cards_2024_q2::flare_of_fortitude::CARD),
-    None,
+    Some(&baylee_cards_2024_q2::flare_of_malice::CARD),
     Some(&baylee_cards_2024_q2::foreboding_landscape::CARD),
     Some(&baylee_cards_2024_q2::fowl_strike::CARD),
     Some(&baylee_cards_2024_q2::frogmyr_enforcer::CARD),
@@ -148205,7 +148673,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2024_q2::urza_s_cave::CARD),
     Some(&baylee_cards_2024_q2::utter_insignificance::CARD),
-    None,
+    Some(&baylee_cards_2024_q2::vexing_bauble::CARD),
     Some(&baylee_cards_2024_q2::voidpouncer::CARD),
     None,
     Some(&baylee_cards_2024_q2::voltstorm_angel::CARD),
@@ -148283,7 +148751,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q3::hookblade_veteran::CARD),
     Some(&baylee_cards_2024_q3::hunter_s_bow::CARD),
     Some(&baylee_cards_2024_q3::jackdaw::CARD),
-    None,
+    Some(&baylee_cards_2024_q3::jacob_frye::CARD),
     None,
     Some(&baylee_cards_2024_q3::keen_eyed_raven::CARD),
     Some(&baylee_cards_2024_q3::labyrinth_adversary::CARD),
@@ -148391,7 +148859,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2024_q3::cindering_cutthroat::CARD),
     None,
-    None,
+    Some(&baylee_cards_2024_q3::clement_the_worrywort::CARD),
     Some(&baylee_cards_2024_q3::clifftop_lookout::CARD),
     Some(&baylee_cards_2024_q3::coiling_rebirth::CARD),
     None,
@@ -148431,7 +148899,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q3::essence_channeler::CARD),
     Some(&baylee_cards_2024_q3::evercoat_ursine::CARD),
     Some(&baylee_cards_2024_q3::feather_of_flight::CARD),
-    None,
+    Some(&baylee_cards_2024_q3::fecund_greenshell::CARD),
     Some(&baylee_cards_2024_q3::feed_the_cycle::CARD),
     Some(&baylee_cards_2024_q3::fell::CARD),
     Some(&baylee_cards_2024_q3::festival_of_embers::CARD),
@@ -148788,7 +149256,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q3::acrobatic_cheerleader::CARD),
     Some(&baylee_cards_2024_q3::altanak_the_thrice_called::CARD),
     Some(&baylee_cards_2024_q3::aminatou_veil_piercer::CARD),
-    None,
+    Some(&baylee_cards_2024_q3::ancient_cellarspawn::CARD),
     Some(&baylee_cards_2024_q3::anthropede::CARD),
     Some(&baylee_cards_2024_q3::appendage_amalgam::CARD),
     Some(&baylee_cards_2024_q3::arabella_abandoned_doll::CARD),
@@ -148863,7 +149331,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q3::etched_cornfield::CARD),
     Some(&baylee_cards_2024_q3::exorcise::CARD),
     None,
-    None,
+    Some(&baylee_cards_2024_q3::fanatic_of_the_harrowing::CARD),
     None,
     Some(&baylee_cards_2024_q3::fear_of_abduction::CARD),
     Some(&baylee_cards_2024_q3::fear_of_being_hunted::CARD),
@@ -149053,7 +149521,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q3::suspended_sentence::CARD),
     Some(&baylee_cards_2024_q3::seance_board::CARD),
     Some(&baylee_cards_2024_q3::the_jolly_balloon_man::CARD),
-    None,
+    Some(&baylee_cards_2024_q3::the_lord_of_pain::CARD),
     Some(&baylee_cards_2024_q3::the_master_of_keys::CARD),
     Some(&baylee_cards_2024_q3::the_mindskinner::CARD),
     Some(&baylee_cards_2024_q3::the_rollercrusher_ride::CARD),
@@ -149277,7 +149745,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q4::ozox_the_clattering_king::CARD),
     Some(&baylee_cards_2024_q4::perforating_artist::CARD),
     Some(&baylee_cards_2024_q4::phantasmal_shieldback::CARD),
-    None,
+    Some(&baylee_cards_2024_q4::plagon_lord_of_the_beach::CARD),
     Some(&baylee_cards_2024_q4::pol_jamaar_illusionist::CARD),
     Some(&baylee_cards_2024_q4::preposterous_proportions::CARD),
     Some(&baylee_cards_2024_q4::prideful_parent::CARD),
@@ -149410,7 +149878,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q1::deathless_pilot::CARD),
     Some(&baylee_cards_2025_q1::debris_beetle::CARD),
     Some(&baylee_cards_2025_q1::defend_the_rider::CARD),
-    None,
+    Some(&baylee_cards_2025_q1::demonic_junker::CARD),
     Some(&baylee_cards_2025_q1::detention_chariot::CARD),
     Some(&baylee_cards_2025_q1::district_mascot::CARD),
     Some(&baylee_cards_2025_q1::diversion_unit::CARD),
@@ -149605,7 +150073,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q1::tyrox_saurid_tyrant::CARD),
     Some(&baylee_cards_2025_q1::unstoppable_plan::CARD),
     Some(&baylee_cards_2025_q1::unswerving_sloth::CARD),
-    None,
+    Some(&baylee_cards_2025_q1::valor_s_flagship::CARD),
     Some(&baylee_cards_2025_q1::veloheart_bike::CARD),
     Some(&baylee_cards_2025_q1::venomsac_lagac::CARD),
     Some(&baylee_cards_2025_q1::veteran_beastrider::CARD),
@@ -149616,7 +150084,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q1::walking_sarcophagus::CARD),
     Some(&baylee_cards_2025_q1::wastewood_verge::CARD),
     Some(&baylee_cards_2025_q1::waxen_shapethief::CARD),
-    None,
+    Some(&baylee_cards_2025_q1::webstrike_elite::CARD),
     Some(&baylee_cards_2025_q1::wickerfolk_indomitable::CARD),
     Some(&baylee_cards_2025_q1::wild_roads::CARD),
     Some(&baylee_cards_2025_q1::willowrush_verge::CARD),
@@ -149821,7 +150289,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q2::narset_s_rebuke::CARD),
     Some(&baylee_cards_2025_q2::narset_jeskai_waymaster::CARD),
     Some(&baylee_cards_2025_q2::nature_s_rhythm::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::neriv_crackling_vanguard::CARD),
     Some(&baylee_cards_2025_q2::neriv_heart_of_the_storm::CARD),
     Some(&baylee_cards_2025_q2::new_way_forward::CARD),
     Some(&baylee_cards_2025_q2::nightblade_brigade::CARD),
@@ -150028,7 +150496,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q2::beatrix_loyal_general::CARD),
     Some(&baylee_cards_2025_q2::black_mage_s_rod::CARD),
     Some(&baylee_cards_2025_q2::black_waltz_no_3::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::blazing_bomb::CARD),
     None,
     Some(&baylee_cards_2025_q2::blitzball_shot::CARD),
     Some(&baylee_cards_2025_q2::blitzball_stadium::CARD),
@@ -150055,7 +150523,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q2::clive_s_hideaway::CARD),
     Some(&baylee_cards_2025_q2::clive_ifrit_s_dominant::CARD),
     Some(&baylee_cards_2025_q2::cloud_of_darkness::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::cloud_s_limit_break::CARD),
     Some(&baylee_cards_2025_q2::cloud_ex_soldier::CARD),
     Some(&baylee_cards_2025_q2::cloud_planet_s_champion::CARD),
     Some(&baylee_cards_2025_q2::cloudbound_moogle::CARD),
@@ -150101,7 +150569,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q2::fang_fearless_l_cie::CARD),
     Some(&baylee_cards_2025_q2::fate_of_the_sun_cryst::CARD),
     Some(&baylee_cards_2025_q2::fight_on::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::fire_magic::CARD),
     None,
     Some(&baylee_cards_2025_q2::freya_crescent::CARD),
     Some(&baylee_cards_2025_q2::from_father_to_son::CARD),
@@ -150139,7 +150607,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q2::hope_estheim::CARD),
     Some(&baylee_cards_2025_q2::hraesvelgr_of_the_first_brood::CARD),
     Some(&baylee_cards_2025_q2::ice_flan::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::ice_magic::CARD),
     Some(&baylee_cards_2025_q2::ignis_scientia::CARD),
     Some(&baylee_cards_2025_q2::il_mheg_pixie::CARD),
     Some(&baylee_cards_2025_q2::insomnia_crown_city::CARD),
@@ -150170,10 +150638,10 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q2::lindblum_industrial_regency::CARD),
     Some(&baylee_cards_2025_q2::lion_heart::CARD),
     Some(&baylee_cards_2025_q2::locke_cole::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::locke_treasure_hunter::CARD),
     Some(&baylee_cards_2025_q2::loporrit_scout::CARD),
     Some(&baylee_cards_2025_q2::lord_jyscal_guado::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::louisoix_s_sacrifice::CARD),
     Some(&baylee_cards_2025_q2::lulu_stern_guardian::CARD),
     Some(&baylee_cards_2025_q2::lunatic_pandora::CARD),
     Some(&baylee_cards_2025_q2::lyse_hext::CARD),
@@ -150209,7 +150677,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q2::poison_the_waters::CARD),
     None,
     Some(&baylee_cards_2025_q2::professor_hojo::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::prompto_argentum::CARD),
     Some(&baylee_cards_2025_q2::protection_magic::CARD),
     Some(&baylee_cards_2025_q2::pu_pu_ufo::CARD),
     Some(&baylee_cards_2025_q2::qiqirn_merchant::CARD),
@@ -150230,7 +150698,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q2::relm_s_sketching::CARD),
     Some(&baylee_cards_2025_q2::reno_and_rude::CARD),
     Some(&baylee_cards_2025_q2::resentful_revelation::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::restoration_magic::CARD),
     Some(&baylee_cards_2025_q2::retrieve_the_esper::CARD),
     Some(&baylee_cards_2025_q2::ride_the_shoopuf::CARD),
     None,
@@ -150245,7 +150713,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2025_q2::sabotender::CARD),
     Some(&baylee_cards_2025_q2::sage_s_nouliths::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::sahagin::CARD),
     Some(&baylee_cards_2025_q2::samurai_s_katana::CARD),
     Some(&baylee_cards_2025_q2::sandworm::CARD),
     Some(&baylee_cards_2025_q2::sazh_katzroy::CARD),
@@ -150321,27 +150789,27 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q2::the_crystal_s_chosen::CARD),
     None,
     Some(&baylee_cards_2025_q2::the_earth_crystal::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::the_emperor_of_palamecia::CARD),
     Some(&baylee_cards_2025_q2::the_falcon_airship_restored::CARD),
     Some(&baylee_cards_2025_q2::the_final_days::CARD),
     Some(&baylee_cards_2025_q2::the_fire_crystal::CARD),
     Some(&baylee_cards_2025_q2::the_gold_saucer::CARD),
     Some(&baylee_cards_2025_q2::the_lunar_whale::CARD),
     None,
-    None,
+    Some(&baylee_cards_2025_q2::the_prima_vista::CARD),
     Some(&baylee_cards_2025_q2::the_regalia::CARD),
     Some(&baylee_cards_2025_q2::the_wandering_minstrel::CARD),
     None,
     None,
     Some(&baylee_cards_2025_q2::the_wind_crystal::CARD),
     Some(&baylee_cards_2025_q2::thief_s_knife::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::thunder_magic::CARD),
     Some(&baylee_cards_2025_q2::tidus_blitzball_star::CARD),
     Some(&baylee_cards_2025_q2::tidus_yuna_s_guardian::CARD),
     None,
     None,
     Some(&baylee_cards_2025_q2::tonberry::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::torgal_a_fine_hound::CARD),
     Some(&baylee_cards_2025_q2::town_greeter::CARD),
     Some(&baylee_cards_2025_q2::transpose::CARD),
     Some(&baylee_cards_2025_q2::travel_the_overworld::CARD),
@@ -150356,7 +150824,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2025_q2::ultimecia_temporal_threat::CARD),
     Some(&baylee_cards_2025_q2::ultimecia_time_sorceress::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::ultros_obnoxious_octopus::CARD),
     Some(&baylee_cards_2025_q2::umaro_raging_yeti::CARD),
     Some(&baylee_cards_2025_q2::undercity_dire_rat::CARD),
     Some(&baylee_cards_2025_q2::unexpected_request::CARD),
@@ -150573,7 +151041,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2025_q3::planetary_annihilation::CARD),
     Some(&baylee_cards_2025_q3::plasma_bolt::CARD),
-    None,
+    Some(&baylee_cards_2025_q3::possibility_technician::CARD),
     Some(&baylee_cards_2025_q3::pull_through_the_weft::CARD),
     Some(&baylee_cards_2025_q3::pulsar_squadron_ace::CARD),
     Some(&baylee_cards_2025_q3::quantum_riddler::CARD),
@@ -150742,7 +151210,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q3::eddie_brock::CARD),
     Some(&baylee_cards_2025_q3::eerie_gravestone::CARD),
     Some(&baylee_cards_2025_q3::electro_s_bolt::CARD),
-    None,
+    Some(&baylee_cards_2025_q3::electro_assaulting_battery::CARD),
     Some(&baylee_cards_2025_q3::ezekiel_sims_spider_totem::CARD),
     Some(&baylee_cards_2025_q3::flash_thompson_spider_fan::CARD),
     Some(&baylee_cards_2025_q3::flying_octobot::CARD),
@@ -150847,7 +151315,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q3::spider_mobile::CARD),
     Some(&baylee_cards_2025_q3::spider_punk::CARD),
     Some(&baylee_cards_2025_q3::spider_rex_daring_dino::CARD),
-    None,
+    Some(&baylee_cards_2025_q3::spider_sense::CARD),
     Some(&baylee_cards_2025_q3::spider_slayer_hatred_honed::CARD),
     Some(&baylee_cards_2025_q3::spider_suit::CARD),
     Some(&baylee_cards_2025_q3::spider_uk::CARD),
@@ -151486,7 +151954,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q1::gloom_ripper::CARD),
     Some(&baylee_cards_2026_q1::gnarlbark_elm::CARD),
     Some(&baylee_cards_2026_q1::goldmeadow_nomad::CARD),
-    None,
+    Some(&baylee_cards_2026_q1::goliath_daydreamer::CARD),
     Some(&baylee_cards_2026_q1::grave_venerations::CARD),
     Some(&baylee_cards_2026_q1::gravelgill_scoundrel::CARD),
     Some(&baylee_cards_2026_q1::great_forest_druid::CARD),
@@ -151526,7 +151994,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2026_q1::mass_of_mysteries::CARD),
     Some(&baylee_cards_2026_q1::meanders_guide::CARD),
-    None,
+    Some(&baylee_cards_2026_q1::meek_attack::CARD),
     Some(&baylee_cards_2026_q1::merrow_skyswimmer::CARD),
     Some(&baylee_cards_2026_q1::midnight_tilling::CARD),
     Some(&baylee_cards_2026_q1::mirrorform::CARD),
@@ -151893,7 +152361,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2026_q1::splinter_leo_father_son::CARD),
     Some(&baylee_cards_2026_q1::splinter_s_technique::CARD),
-    None,
+    Some(&baylee_cards_2026_q1::splinter_aging_champion::CARD),
     Some(&baylee_cards_2026_q1::splinter_hamato_yoshi::CARD),
     Some(&baylee_cards_2026_q1::splinter_radical_rat::CARD),
     Some(&baylee_cards_2026_q1::splinter_the_mentor::CARD),
@@ -151916,7 +152384,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     None,
     Some(&baylee_cards_2026_q1::ticked_off::CARD),
-    None,
+    Some(&baylee_cards_2026_q1::tokka_rahzar_terrible_twos::CARD),
     Some(&baylee_cards_2026_q1::tokka_rahzar_unsupervised::CARD),
     Some(&baylee_cards_2026_q1::transdimensional_bovine::CARD),
     Some(&baylee_cards_2026_q1::triceraton_commander::CARD),
@@ -151954,7 +152422,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q2::applied_geometry::CARD),
     Some(&baylee_cards_2026_q2::arcane_omens::CARD),
     Some(&baylee_cards_2026_q2::archaic_s_agony::CARD),
-    None,
+    Some(&baylee_cards_2026_q2::ark_of_hunger::CARD),
     Some(&baylee_cards_2026_q2::arnyn_deathbloom_botanist::CARD),
     Some(&baylee_cards_2026_q2::artistic_process::CARD),
     Some(&baylee_cards_2026_q2::ascendant_dustspeaker::CARD),
@@ -152078,7 +152546,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q2::jadzi_steward_of_fate::CARD),
     Some(&baylee_cards_2026_q2::joined_researchers::CARD),
     Some(&baylee_cards_2026_q2::killian_s_confidence::CARD),
-    None,
+    Some(&baylee_cards_2026_q2::killian_decisive_mentor::CARD),
     Some(&baylee_cards_2026_q2::kinetic_ooze::CARD),
     Some(&baylee_cards_2026_q2::kirol_history_buff::CARD),
     Some(&baylee_cards_2026_q2::landscape_painter::CARD),
@@ -152213,7 +152681,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q2::summoned_dromedary::CARD),
     None,
     None,
-    None,
+    Some(&baylee_cards_2026_q2::tablet_of_discovery::CARD),
     Some(&baylee_cards_2026_q2::tackle_artist::CARD),
     Some(&baylee_cards_2026_q2::tam_observant_sequencer::CARD),
     Some(&baylee_cards_2026_q2::teacher_s_pest::CARD),
@@ -154027,7 +154495,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x3f5365e1deeb2f17;
+pub const POOL_HASH: u64 = 0xa0f02f76c0e4f3b8;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

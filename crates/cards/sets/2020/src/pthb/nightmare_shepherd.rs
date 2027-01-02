@@ -20,7 +20,7 @@ card!(
     scryfall_id = "c03c1ad6-3122-4267-80d6-94ecf1ff3884",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nightmare Shepherd",
         mana_cost = mana!("{2}{B}{B}"),

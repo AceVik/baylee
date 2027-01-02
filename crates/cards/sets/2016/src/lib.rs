@@ -817,6 +817,8 @@ pub mod humble_the_brute;
 pub mod ikra_shidiqi_the_usurper;
 #[path = "cn2/illusionary_informant.rs"]
 pub mod illusionary_informant;
+#[path = "ogw/immobilizer_eldrazi.rs"]
+pub mod immobilizer_eldrazi;
 #[path = "ogw/immolating_glare.rs"]
 pub mod immolating_glare;
 #[path = "kld/impeccable_timing.rs"]

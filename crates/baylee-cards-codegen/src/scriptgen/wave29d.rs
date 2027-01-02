@@ -1034,7 +1034,7 @@ impl Tx<'_> {
             }
             _ => return None,
         };
-        let Some(targets_clause) = self.targets_you_control_filter(&raw_tv) else {
+        let Some(targets_clause) = self.targets_you_or_yours(&raw_tv) else {
             rollback(self);
             return None;
         };

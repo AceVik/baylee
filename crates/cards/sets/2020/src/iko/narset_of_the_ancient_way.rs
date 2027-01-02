@@ -15,7 +15,7 @@ card!(
     oracle_id = "b7ac6e89-941f-4ad9-a437-38ec38ec5263",
     scryfall_id = "300f766f-9609-4105-9ed5-4299c48f7fa7",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Narset of the Ancient Way",
         mana_cost = mana!("{1}{U}{R}{W}"),

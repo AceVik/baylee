@@ -29,6 +29,8 @@ pub mod ajani_s_sunstriker;
 pub mod alchemist_s_apprentice;
 #[path = "avr/alchemist_s_refuge.rs"]
 pub mod alchemist_s_refuge;
+#[path = "dka/altar_of_the_lost.rs"]
+pub mod altar_of_the_lost;
 #[path = "avr/amass_the_components.rs"]
 pub mod amass_the_components;
 #[path = "avr/angel_of_glory_s_rise.rs"]
@@ -977,6 +979,8 @@ pub mod riot_ringleader;
 pub mod risen_sanctuary;
 #[path = "rtr/rites_of_reaping.rs"]
 pub mod rites_of_reaping;
+#[path = "rtr/rix_maadi_guildmage.rs"]
+pub mod rix_maadi_guildmage;
 #[path = "m13/roaring_primadox.rs"]
 pub mod roaring_primadox;
 #[path = "rtr/rogue_s_passage.rs"]

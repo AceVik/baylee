@@ -19,7 +19,7 @@ card!(
     index = index::MIRRORMIND_CROWN,
     oracle_id = "353db389-b829-4e66-85d5-6018bc87c3e0",
     scryfall_id = "061d765e-df27-406a-9ba0-b51b0cbb65da",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mirrormind Crown",
         mana_cost = mana!("{4}"),

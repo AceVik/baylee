@@ -1,6 +1,7 @@
 CostChoiceHeading = Выбери, как заплатить
 CostChoiceMana = Заплатить { $mana }
 CostChoiceCreature = Пожертвовать существо
+CostChoiceLegendaryCreature = Пожертвовать легендарное существо
 CostChoiceArtifact = Пожертвовать артефакт
 CostChoiceCreatureEnchantment = Пожертвовать существо или чары
 CostChoiceCreatureWalker = Пожертвовать существо или planeswalker’а

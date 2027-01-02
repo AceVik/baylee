@@ -2,6 +2,7 @@ CostChoiceHeading = Choose how to pay
 # Arguments: mana
 CostChoiceMana = Pay { $mana }
 CostChoiceCreature = Sacrifice a creature
+CostChoiceLegendaryCreature = Sacrifice a legendary creature
 CostChoiceArtifact = Sacrifice an artifact
 CostChoiceCreatureEnchantment = Sacrifice a creature or enchantment
 CostChoiceCreatureWalker = Sacrifice a creature or planeswalker

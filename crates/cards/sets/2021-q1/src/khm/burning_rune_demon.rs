@@ -17,7 +17,7 @@ card!(
     scryfall_id = "f358a52b-8044-404e-8d04-2ec5903386cc",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Burning-Rune Demon",
         mana_cost = mana!("{4}{B}{B}"),

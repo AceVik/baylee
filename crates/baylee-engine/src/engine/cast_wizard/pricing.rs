@@ -237,10 +237,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         targeted.targets.clone_from(&wizard.targets);
         targeted.target_players = wizard.target_players;
-        if self
-            .wizard_target_req(wizard)
-            .is_some_and(|req| matches!(req.spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent))
-            && let Some(p) = wizard.chosen_player
+        if self.wizard_target_req(wizard).is_some_and(|req| {
+            matches!(
+                req.spec,
+                TargetSpec::AnyPlayer | TargetSpec::AnyOpponent | TargetSpec::PlayerWho(_)
+            )
+        }) && let Some(p) = wizard.chosen_player
         {
             targeted.target_players.insert(p);
         }

@@ -2350,6 +2350,14 @@ A spell or ability "that targets a [matching] permanent you control" uses
 `Filter::TargetsYouControl(&FILTER)`: at least one current target incarnation
 must still be a permanent on the battlefield under your control and match the
 nested filter (CR 115.1, CR 608.2b).
+"Target permanent or suspended card" is `TargetSpec::PermanentOrSuspended`: the
+battlefield, and the cards in exile that are suspended (CR 702.62b). The filter
+is asked of both.
+A target player of whom more is said is `TargetSpec::PlayerWho(test)`:
+"another target player" is `PlayerTest::OtherThan(PlayerRel::You)`, "a player
+other than its owner" `OtherThan(PlayerRel::OwnerOfSource)`, and "who lost life
+this turn" and "dealt damage by this creature this turn" have words of their
+own. The test is asked again as the spell or ability resolves (CR 608.2b).
 "If this would be put into a graveyard from anywhere, exile it instead" (every
 disturb back) is `AbilityDef::Replacement(ReplacementRule::ExileSelfInsteadOfGraveyard)`
 on that face: registered on the battlefield, carried on the stack by the cast.

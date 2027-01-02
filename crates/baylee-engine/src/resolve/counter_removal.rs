@@ -193,7 +193,7 @@ pub(super) fn resume_continue(
 /// Target permanent or player losing counters in [`Effect::RemoveCounters`].
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum RemoveSubjectRef {
-    /// Battlefield permanent incarnation.
+    /// A permanent, or a suspended card in exile, in one incarnation.
     Object(baylee_core::ids::DamageSourceRef),
     /// Living player seat.
     Player(PlayerId),
@@ -306,7 +306,7 @@ fn subject_counter_count(
 ) -> u16 {
     match subj {
         RemoveSubjectRef::Object(r) => {
-            if !subjects::on_battlefield(state, r) {
+            if !subjects::holds_counters(state, r) {
                 return 0;
             }
             state.object(r.object).map_or(0, |o| o.counters.get(kind))
@@ -331,7 +331,7 @@ fn subject_present_kinds(
 ) -> Vec<(baylee_cards_dsl::CounterKind, u16)> {
     match subj {
         RemoveSubjectRef::Object(r) => {
-            if !subjects::on_battlefield(state, r) {
+            if !subjects::holds_counters(state, r) {
                 return Vec::new();
             }
             present_with_counts(state, r.object)
@@ -364,7 +364,7 @@ fn remove_from_subject(
     }
     match subj {
         RemoveSubjectRef::Object(r) => {
-            if subjects::on_battlefield(state, r) {
+            if subjects::holds_counters(state, r) {
                 crate::replacement::remove_counters_by(
                     state,
                     r.object,
@@ -442,7 +442,7 @@ pub(super) fn start_generic(
         baylee_cards_dsl::RemoveCounterSubject::Targets => {
             for id in res.targets.clone() {
                 if let Some(r) =
-                    subjects::target(state, res, id).filter(|r| subjects::on_battlefield(state, *r))
+                    subjects::target(state, res, id).filter(|r| subjects::holds_counters(state, *r))
                 {
                     targets.push(RemoveSubjectRef::Object(r));
                 }

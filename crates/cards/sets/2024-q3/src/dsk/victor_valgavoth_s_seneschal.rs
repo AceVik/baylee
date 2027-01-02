@@ -14,7 +14,7 @@ card!(
     scryfall_id = "51392ece-c9f5-46b0-9dce-0a1a0343a536",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Victor, Valgavoth's Seneschal",
         mana_cost = mana!("{1}{W}{B}"),

@@ -2114,29 +2114,39 @@ impl Tx<'_> {
                 .is_some_and(|s| s.contains("counter target spell with mana value x"))
     }
 
-    fn target_spec_inner(&mut self, valid: &str, api: &str) -> Option<String> {
-        if self.spell_sets_discard_value(valid, api) {
-            return Some("TargetSpec::Spell(&Filter::CmcExactlyX)".to_string());
-        }
+    /// A target that is one player and nothing else.
+    fn one_player_target(&mut self, valid: &str) -> Option<&'static str> {
         // "Target player" and "target opponent" are both a *choice*, and
         // they are different choices: `Player(PlayerRel::Opponent)` would be
         // every opponent and no choice at all. When the corpus script writes
         // `ValidTgts$ Player` on a card whose Oracle text says "target
         // opponent" (Dread Rider), the Oracle restriction wins.
+        if let Some(test) = self.player_test_of(valid) {
+            self.player_test = Some(test.to_string());
+            return Some("TargetSpec::AnyPlayer");
+        }
         if valid == "Player" {
+            self.plain_player_target = true;
             let lower = self.oracle.to_ascii_lowercase();
             if lower.contains("target opponent") && !lower.contains("target player") {
-                return Some("TargetSpec::AnyOpponent".to_string());
+                return Some("TargetSpec::AnyOpponent");
             }
-            return Some("TargetSpec::AnyPlayer".to_string());
+            return Some("TargetSpec::AnyPlayer");
         }
         match valid {
-            "Opponent" | "Player.Opponent" => return Some("TargetSpec::AnyOpponent".to_string()),
-            "Player.attackedWithCreaturesThisTurn" => {
-                return Some("TargetSpec::PlayerWhoAttackedThisTurn".to_string());
-            }
-            "Player.Opponent+Active" => return Some("TargetSpec::ActiveOpponent".to_string()),
-            _ => {}
+            "Opponent" | "Player.Opponent" => Some("TargetSpec::AnyOpponent"),
+            "Player.attackedWithCreaturesThisTurn" => Some("TargetSpec::PlayerWhoAttackedThisTurn"),
+            "Player.Opponent+Active" => Some("TargetSpec::ActiveOpponent"),
+            _ => None,
+        }
+    }
+
+    fn target_spec_inner(&mut self, valid: &str, api: &str) -> Option<String> {
+        if self.spell_sets_discard_value(valid, api) {
+            return Some("TargetSpec::Spell(&Filter::CmcExactlyX)".to_string());
+        }
+        if let Some(spec) = self.one_player_target(valid) {
+            return Some(spec.to_string());
         }
         if matches!(
             valid,

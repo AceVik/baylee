@@ -127,6 +127,8 @@ pub mod deathless_pilot;
 pub mod debris_beetle;
 #[path = "dft/defend_the_rider.rs"]
 pub mod defend_the_rider;
+#[path = "dft/demonic_junker.rs"]
+pub mod demonic_junker;
 #[path = "dft/detention_chariot.rs"]
 pub mod detention_chariot;
 #[path = "dft/district_mascot.rs"]
@@ -481,6 +483,8 @@ pub mod unlucky_cabbage_merchant;
 pub mod unstoppable_plan;
 #[path = "dft/unswerving_sloth.rs"]
 pub mod unswerving_sloth;
+#[path = "dft/valor_s_flagship.rs"]
+pub mod valor_s_flagship;
 #[path = "dft/veloheart_bike.rs"]
 pub mod veloheart_bike;
 #[path = "dft/venomsac_lagac.rs"]
@@ -499,6 +503,8 @@ pub mod walking_sarcophagus;
 pub mod wastewood_verge;
 #[path = "dft/waxen_shapethief.rs"]
 pub mod waxen_shapethief;
+#[path = "dft/webstrike_elite.rs"]
+pub mod webstrike_elite;
 #[path = "dft/wickerfolk_indomitable.rs"]
 pub mod wickerfolk_indomitable;
 #[path = "dft/wild_roads.rs"]

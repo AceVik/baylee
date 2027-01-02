@@ -585,6 +585,8 @@ pub mod mascot_exhibition;
 pub mod mascot_interception;
 #[path = "pmh2/master_of_death.rs"]
 pub mod master_of_death;
+#[path = "stx/master_symmetrist.rs"]
+pub mod master_symmetrist;
 #[path = "pstx/mavinda_students_advocate.rs"]
 pub mod mavinda_students_advocate;
 #[path = "mh2/mental_journey.rs"]
@@ -909,6 +911,8 @@ pub mod storm_god_s_oracle;
 pub mod storm_kiln_artist;
 #[path = "mh2/strike_it_rich.rs"]
 pub mod strike_it_rich;
+#[path = "pstx/strixhaven_stadium.rs"]
+pub mod strixhaven_stadium;
 #[path = "stx/study_break.rs"]
 pub mod study_break;
 #[path = "c21/study_hall.rs"]

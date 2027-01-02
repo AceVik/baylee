@@ -3783,7 +3783,32 @@ impl Tx<'_> {
         res
     }
 
+    /// One rules line. A "target player" with a further test is read as a
+    /// plain one, as every effect knows it, and gets its test at the end.
     pub(super) fn rule(&mut self, kind: char, spec: &str) -> Option<()> {
+        let before = self.body.abilities.len();
+        let outer = (self.player_test.take(), self.plain_player_target);
+        self.plain_player_target = false;
+        let read = self.plain_rule(kind, spec);
+        let (test, plain) = (self.player_test.take(), self.plain_player_target);
+        (self.player_test, self.plain_player_target) = outer;
+        read?;
+        let Some(test) = test else {
+            return Some(());
+        };
+        if plain {
+            return self.deny("two target players, one of them with a test".to_string());
+        }
+        for ability in self.body.abilities.iter_mut().skip(before) {
+            *ability = ability.replace(
+                "TargetSpec::AnyPlayer",
+                &format!("TargetSpec::PlayerWho({test})"),
+            );
+        }
+        Some(())
+    }
+
+    fn plain_rule(&mut self, kind: char, spec: &str) -> Option<()> {
         if self.is_plane()
             && let Some((mode, args)) = Params::parse(spec)
         {

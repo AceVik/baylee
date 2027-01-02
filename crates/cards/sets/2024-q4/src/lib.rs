@@ -243,6 +243,8 @@ pub mod ozox_the_clattering_king;
 pub mod perforating_artist;
 #[path = "j25/phantasmal_shieldback.rs"]
 pub mod phantasmal_shieldback;
+#[path = "j25/plagon_lord_of_the_beach.rs"]
+pub mod plagon_lord_of_the_beach;
 #[path = "j25/pol_jamaar_illusionist.rs"]
 pub mod pol_jamaar_illusionist;
 #[path = "fdn/preposterous_proportions.rs"]

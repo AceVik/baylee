@@ -134,6 +134,7 @@ mod saga_ward_convoke;
 mod set_state;
 mod several_players;
 mod song52;
+mod stack_targets;
 mod statics;
 mod support;
 mod target_count;
@@ -844,6 +845,10 @@ struct Tx<'a> {
     /// inline cast predicate (`+kicked`, `+wasCastFromYourHandByYou`,
     /// `+!wasCastFromExile`) alongside `Trigger::SpellCast(&Filter::This)`.
     trigger_self_spell_cond: Option<String>,
+    /// What the line being read says of its "target player" beyond that
+    /// (`Tx::rule`), and whether it has a "target player" said plainly.
+    player_test: Option<String>,
+    plain_player_target: bool,
     /// True while lowering a granted trigger inside `S:Mode$ Continuous | AddTrigger$`,
     /// whose battlefield zone is inherited from the granting static.
     in_granted_trigger: bool,
@@ -1180,6 +1185,8 @@ impl<'a> Tx<'a> {
             first_time_switch: None,
             has_static_elsewhere: false,
             trigger_self_spell_cond: None,
+            player_test: None,
+            plain_player_target: false,
             in_granted_trigger: false,
             on_printed_trigger: false,
             kicked_branch: None,

@@ -427,6 +427,7 @@ fn in_every_target_spec() {
         TargetSpec::Spell(&SEEN),
         TargetSpec::StackOrBattlefield(&SEEN),
         TargetSpec::ObjectOrCardInAnyGraveyard(&SEEN),
+        TargetSpec::PermanentOrSuspended(&SEEN),
         TargetSpec::CardInFirstTargetsGraveyard(&SEEN),
         TargetSpec::AbilityOnStack(&SEEN),
         TargetSpec::SpellOrAbility(&SEEN),

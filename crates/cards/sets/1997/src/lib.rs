@@ -443,6 +443,8 @@ pub mod everglades;
 pub mod evincar_s_justice;
 #[path = "tmp/excavator.rs"]
 pub mod excavator;
+#[path = "por/exhaustion.rs"]
+pub mod exhaustion;
 #[path = "tmp/extinction.rs"]
 pub mod extinction;
 #[path = "vis/eye_of_singularity.rs"]

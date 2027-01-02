@@ -949,13 +949,18 @@ impl Tx<'_> {
         if valid.contains("Remembered") || valid.contains("EffectSource") {
             return None;
         }
+        let modifier = if mode == "CantBlock" && super::filter_words::asks_its_numbers(&valid) {
+            "Modifier::CantBlock(&Filter::Any)".to_string()
+        } else {
+            format!("Modifier::AddKeyword({kw})")
+        };
         let expr = self.filter_expr(&valid)?;
         p.take("StaticAbilities");
         p.take("Duration");
         p.take("IsCurse");
         let filter = self.body.filter_static("EFFECT", &expr);
         Some(vec![format!(
-            "Effect::continuous(&{filter}, Modifier::AddKeyword({kw}), Duration::UntilEndOfTurn)"
+            "Effect::continuous(&{filter}, {modifier}, Duration::UntilEndOfTurn)"
         )])
     }
 

@@ -181,6 +181,8 @@ pub mod conduit_goblin;
 pub mod conduit_pylons;
 #[path = "otj/congregation_gryff.rs"]
 pub mod congregation_gryff;
+#[path = "mh3/consign_to_memory.rs"]
+pub mod consign_to_memory;
 #[path = "otj/consuming_ashes.rs"]
 pub mod consuming_ashes;
 #[path = "mh3/consuming_corruption.rs"]
@@ -347,6 +349,8 @@ pub mod flare_of_denial;
 pub mod flare_of_duplication;
 #[path = "mh3/flare_of_fortitude.rs"]
 pub mod flare_of_fortitude;
+#[path = "mh3/flare_of_malice.rs"]
+pub mod flare_of_malice;
 #[path = "otj/fleeting_reflection.rs"]
 pub mod fleeting_reflection;
 #[path = "big/fomori_vault.rs"]
@@ -543,6 +547,8 @@ pub mod legion_leadership;
 pub mod lethal_throwdown;
 #[path = "otc/leyline_dowser.rs"]
 pub mod leyline_dowser;
+#[path = "otj/lilah_undefeated_slickshot.rs"]
+pub mod lilah_undefeated_slickshot;
 #[path = "mh3/lion_umbra.rs"]
 pub mod lion_umbra;
 #[path = "otj/loan_shark.rs"]
@@ -1061,6 +1067,8 @@ pub mod vaultborn_tyrant;
 pub mod vengeful_regrowth;
 #[path = "otj/vengeful_townsfolk.rs"]
 pub mod vengeful_townsfolk;
+#[path = "mh3/vexing_bauble.rs"]
+pub mod vexing_bauble;
 #[path = "otj/vial_smasher_gleeful_grenadier.rs"]
 pub mod vial_smasher_gleeful_grenadier;
 #[path = "otc/vihaan_goldwaker.rs"]

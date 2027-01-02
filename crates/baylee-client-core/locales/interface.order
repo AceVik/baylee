@@ -4052,6 +4052,7 @@ AssistNoDeck
 CostChoiceHeading
 CostChoiceMana
 CostChoiceCreature
+CostChoiceLegendaryCreature
 CostChoiceArtifact
 CostChoiceCreatureEnchantment
 CostChoiceCreatureWalker
@@ -5165,6 +5166,8 @@ FacedControllerToken
 FacedControllerTokens
 SideBrotherhood
 SideEnclave
+SideMirran
+SidePhyrexian
 SideNonAuraEnchantment
 NounCardsForFaceDownPile
 ChoosePileForHandOf

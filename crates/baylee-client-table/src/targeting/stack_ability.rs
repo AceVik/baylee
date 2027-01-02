@@ -34,11 +34,20 @@ use baylee_view::{PublicObject, StackItem};
 /// matches: the view's reading of the engine's
 /// `eval::stack_filters::activated_source_matches`.
 pub(super) fn activated_from(object: &PublicObject, of: &Filter) -> Option<bool> {
+    of_kind(object, of, true)
+}
+
+/// Whether `object` is a triggered ability on the stack from such a source.
+pub(super) fn triggered_from(object: &PublicObject, of: &Filter) -> Option<bool> {
+    of_kind(object, of, false)
+}
+
+fn of_kind(object: &PublicObject, of: &Filter, activated: bool) -> Option<bool> {
     let Some(item @ StackItem::Ability { .. }) = &object.stack_item else {
         // A spell or a permanent is no ability at all, whatever its source.
         return Some(false);
     };
-    match (is_activated(item)?, of) {
+    match (is_activated(item)? == activated, of) {
         (false, _) => Some(false),
         (true, Filter::Any) => Some(true),
         (true, _) => None,
@@ -184,9 +193,13 @@ pub(super) mod tests {
         assert_eq!(activated_from(&ping, &Filter::Any), Some(true));
         let draw = row("Elvish Visionary", index_of("Elvish Visionary", triggered));
         assert_eq!(activated_from(&draw, &Filter::Any), Some(false));
+        assert_eq!(triggered_from(&ping, &Filter::Any), Some(false));
+        assert_eq!(triggered_from(&draw, &Filter::Any), Some(true));
+        assert_eq!(triggered_from(&draw, &Filter::ARTIFACT), None);
         let mut spell = printed(91, 1, "Shock", 0);
         spell.stack_item = Some(StackItem::Spell);
         assert_eq!(activated_from(&spell, &Filter::Any), Some(false));
+        assert_eq!(triggered_from(&spell, &Filter::Any), Some(false));
     }
 
     /// The source's own characteristics stay the engine's (CR 113.7a), and

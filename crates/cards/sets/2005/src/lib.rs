@@ -209,6 +209,8 @@ pub mod devouring_light;
 pub mod dimir_aqueduct;
 #[path = "rav/dimir_cutpurse.rs"]
 pub mod dimir_cutpurse;
+#[path = "rav/dimir_doppelganger.rs"]
+pub mod dimir_doppelganger;
 #[path = "psal/dimir_guildmage.rs"]
 pub mod dimir_guildmage;
 #[path = "rav/dimir_house_guard.rs"]

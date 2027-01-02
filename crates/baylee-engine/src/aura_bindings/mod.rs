@@ -60,6 +60,7 @@ fn restriction_from_target_spec(
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
         | TargetSpec::AnyTeammate
+        | TargetSpec::PlayerWho(_)
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)) => Some(EnchantRestriction::Player(spec)),
         TargetSpec::PlayerOrObject(filter) => Some(EnchantRestriction::PlayerOrPermanent {
@@ -248,6 +249,13 @@ fn can_enchant_player_with(
                 crate::eval::players_for_source(rel, state, aura_obj.controller, Some(aura))
                     .is_some_and(|seats| seats.contains(&player))
             }
+            TargetSpec::PlayerWho(test) => crate::eval::player_test_holds(
+                state,
+                test,
+                player,
+                aura_obj.controller,
+                state.source_identity(aura),
+            ),
             TargetSpec::PlayerWhoAttackedThisTurn => state
                 .per_turn
                 .attacked

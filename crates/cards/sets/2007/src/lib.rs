@@ -209,8 +209,12 @@ pub mod darkheart_sliver;
 pub mod dash_hopes;
 #[path = "lrw/dauntless_dourbark.rs"]
 pub mod dauntless_dourbark;
+#[path = "plc/dawn_charm.rs"]
+pub mod dawn_charm;
 #[path = "lrw/dawnfluke.rs"]
 pub mod dawnfluke;
+#[path = "fut/daybreak_coronet.rs"]
+pub mod daybreak_coronet;
 #[path = "plc/dead.rs"]
 pub mod dead;
 #[path = "plc/deadly_grub.rs"]
@@ -343,6 +347,8 @@ pub mod frenetic_sliver;
 pub mod frenzy_sliver;
 #[path = "plc/frozen_aether.rs"]
 pub mod frozen_aether;
+#[path = "plc/fury_charm.rs"]
+pub mod fury_charm;
 #[path = "lrw/gaddock_teeg.rs"]
 pub mod gaddock_teeg;
 #[path = "plc/gaea_s_anthem.rs"]
@@ -841,6 +847,8 @@ pub mod shields_of_velis_vel;
 pub mod shimmering_grotto;
 #[path = "plc/shivan_meteor.rs"]
 pub mod shivan_meteor;
+#[path = "fut/shivan_sand_mage.rs"]
+pub mod shivan_sand_mage;
 #[path = "plc/shivan_wumpus.rs"]
 pub mod shivan_wumpus;
 #[path = "lrw/shriekmaw.rs"]
@@ -981,6 +989,10 @@ pub mod tidewalker;
 pub mod timber_protector;
 #[path = "plc/timbermare.rs"]
 pub mod timbermare;
+#[path = "plc/timebender.rs"]
+pub mod timebender;
+#[path = "plc/timecrafting.rs"]
+pub mod timecrafting;
 #[path = "fut/tolaria_west.rs"]
 pub mod tolaria_west;
 #[path = "fut/tombstalker.rs"]
@@ -1013,6 +1025,8 @@ pub mod veiling_oddity;
 pub mod veilstone_amulet;
 #[path = "plc/venarian_glimmer.rs"]
 pub mod venarian_glimmer;
+#[path = "fut/venser_s_diffusion.rs"]
+pub mod venser_s_diffusion;
 #[path = "fut/venser_shaper_savant.rs"]
 pub mod venser_shaper_savant;
 #[path = "lrw/veteran_of_the_depths.rs"]

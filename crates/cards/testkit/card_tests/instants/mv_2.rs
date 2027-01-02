@@ -298,3 +298,4 @@ fn private_bottom_and_draw(spell: CardIndex, target: CardIndex) {
         );
     }
 }
+mod tale_s_end;

@@ -131,6 +131,8 @@ pub mod boon_bringer_valkyrie;
 pub mod borne_upon_a_wind;
 #[path = "ltc/boromir_gondor_s_hope.rs"]
 pub mod boromir_gondor_s_hope;
+#[path = "ltr/boromir_warden_of_the_tower.rs"]
+pub mod boromir_warden_of_the_tower;
 #[path = "mom/botanical_brawler.rs"]
 pub mod botanical_brawler;
 #[path = "ltr/brandywine_farmer.rs"]
@@ -271,6 +273,8 @@ pub mod easterling_vanguard;
 pub mod eastfarthing_farmer;
 #[path = "ltr/elanor_gardner.rs"]
 pub mod elanor_gardner;
+#[path = "moc/elenda_and_azor.rs"]
+pub mod elenda_and_azor;
 #[path = "ltr/elrond_lord_of_rivendell.rs"]
 pub mod elrond_lord_of_rivendell;
 #[path = "ltr/elrond_master_of_healing.rs"]
@@ -391,6 +395,8 @@ pub mod frodo_adventurous_hobbit;
 pub mod frodo_baggins;
 #[path = "ltr/frodo_determined_hero.rs"]
 pub mod frodo_determined_hero;
+#[path = "ltr/frodo_sauron_s_bane.rs"]
+pub mod frodo_sauron_s_bane;
 #[path = "mom/furnace_gremlin.rs"]
 pub mod furnace_gremlin;
 #[path = "mom/furnace_host_charger.rs"]
@@ -415,6 +421,8 @@ pub mod galadriel_gift_giver;
 pub mod galadriel_light_of_valinor;
 #[path = "ltc/galadriel_s_dismissal.rs"]
 pub mod galadriel_s_dismissal;
+#[path = "ltc/gandalf_of_the_secret_fire.rs"]
+pub mod gandalf_of_the_secret_fire;
 #[path = "ltr/gandalf_s_sanction.rs"]
 pub mod gandalf_s_sanction;
 #[path = "ltr/gandalf_the_grey.rs"]
@@ -505,6 +513,8 @@ pub mod gwaihir_the_windlord;
 pub mod haldir_lorien_lieutenant;
 #[path = "mom/halo_charged_skaab.rs"]
 pub mod halo_charged_skaab;
+#[path = "mom/halo_forager.rs"]
+pub mod halo_forager;
 #[path = "mom/halo_hopper.rs"]
 pub mod halo_hopper;
 #[path = "mom/hangar_scrounger.rs"]
@@ -635,6 +645,8 @@ pub mod kami_of_whispered_hopes;
 pub mod karn_legacy_reforged;
 #[path = "mom/karsus_depthguard.rs"]
 pub mod karsus_depthguard;
+#[path = "moc/kasla_the_broken_halo.rs"]
+pub mod kasla_the_broken_halo;
 #[path = "moc/katilda_and_lier.rs"]
 pub mod katilda_and_lier;
 #[path = "mom/khenra_spellspear.rs"]
@@ -897,6 +909,8 @@ pub mod rally_the_galadhrim;
 pub mod rammas_echor_ancient_shield;
 #[path = "mom/ramosian_greatsword.rs"]
 pub mod ramosian_greatsword;
+#[path = "ltc/rampaging_war_mammoth.rs"]
+pub mod rampaging_war_mammoth;
 #[path = "ltr/ranger_s_firebrand.rs"]
 pub mod ranger_s_firebrand;
 #[path = "ltr/rangers_of_ithilien.rs"]
@@ -951,6 +965,8 @@ pub mod ruins_recluse;
 pub mod rush_the_room;
 #[path = "mom/saiba_cryptomancer.rs"]
 pub mod saiba_cryptomancer;
+#[path = "moc/saint_traft_and_rem_karolus.rs"]
+pub mod saint_traft_and_rem_karolus;
 #[path = "ltc/sam_loyal_attendant.rs"]
 pub mod sam_loyal_attendant;
 #[path = "ltr/sam_s_desperate_rescue.rs"]

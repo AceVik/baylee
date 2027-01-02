@@ -77,6 +77,8 @@ pub mod brine_comber;
 pub mod by_invitation_only;
 #[path = "vow/cartographer_s_survey.rs"]
 pub mod cartographer_s_survey;
+#[path = "vow/catapult_fodder.rs"]
+pub mod catapult_fodder;
 #[path = "pvow/cemetery_prowler.rs"]
 pub mod cemetery_prowler;
 #[path = "vow/ceremonial_knife.rs"]
@@ -169,6 +171,8 @@ pub mod eruth_tormented_prophet;
 pub mod estwald_shieldbasher;
 #[path = "voc/ethereal_investigator.rs"]
 pub mod ethereal_investigator;
+#[path = "pvow/faithbound_judge.rs"]
+pub mod faithbound_judge;
 #[path = "vow/falkenrath_celebrants.rs"]
 pub mod falkenrath_celebrants;
 #[path = "pvow/falkenrath_forebear.rs"]

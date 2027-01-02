@@ -469,6 +469,8 @@ pub mod fists_of_the_demigod;
 pub mod flame_jab;
 #[path = "shm/flame_javelin.rs"]
 pub mod flame_javelin;
+#[path = "ala/flameblast_dragon.rs"]
+pub mod flameblast_dragon;
 #[path = "ala/fleshbag_marauder.rs"]
 pub mod fleshbag_marauder;
 #[path = "eve/flickerwisp.rs"]
@@ -597,6 +599,8 @@ pub mod hellkite_overlord;
 pub mod helm_of_the_ghastlord;
 #[path = "mor/heritage_druid.rs"]
 pub mod heritage_druid;
+#[path = "ala/hindering_light.rs"]
+pub mod hindering_light;
 #[path = "ala/hissing_iguanar.rs"]
 pub mod hissing_iguanar;
 #[path = "eve/hobgoblin_dragoon.rs"]

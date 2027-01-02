@@ -43,6 +43,7 @@ Record a batch in its month's file in `docs/history/`. Give the date, the
 cards or reader rule, what went wrong, the counterexample and the checks.
 Put a repeatable lesson here only if it changes what the next reviewer asks.
 
+- [January 2027](../history/2027-01-card-batches.md)
 - [December 2026](../history/2026-12-card-batches.md)
 - [November 2026](../history/2026-11-card-batches.md)
 - [October 2026](../history/2026-10-card-batches.md)

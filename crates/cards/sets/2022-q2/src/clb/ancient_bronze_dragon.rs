@@ -13,7 +13,7 @@ card!(
     scryfall_id = "781af4dd-9e3c-48af-80e9-b52c427d2120",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ancient Bronze Dragon",
         mana_cost = mana!("{5}{G}{G}"),

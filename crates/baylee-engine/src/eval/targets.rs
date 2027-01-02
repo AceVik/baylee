@@ -2,7 +2,7 @@
 
 mod players;
 
-pub(crate) use players::{asks_for_one_player, names_only_players};
+pub(crate) use players::{asks_for_one_player, names_only_players, player_test_holds};
 pub use players::{
     first_target_players, target_player_options, target_player_options_from, targeted_players,
 };
@@ -12,7 +12,7 @@ use super::{
     defending_player_of, live_context, matches_for_x, matches_with_context, players,
     protected_from, target_domain, target_pair, untargetable_by,
 };
-use crate::object::GameObject;
+use crate::object::{GameObject, ObjectKind};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::ZoneLocation;
@@ -317,7 +317,7 @@ fn target_options_with_kind(
                 && !src_obj.is_some_and(|src| {
                     let spell = is_spell.unwrap_or(
                         src.zone == crate::zone::Zone::Stack
-                            && src.kind != crate::object::ObjectKind::AbilityOnStack,
+                            && src.kind != ObjectKind::AbilityOnStack,
                     );
                     untargetable_by_source_with(state, *id, you, src, spell)
                 })
@@ -375,7 +375,7 @@ pub fn spell_target_options_relative(
         spell = form.project(&spell);
     }
     spell.zone = crate::zone::Zone::Stack;
-    spell.kind = crate::object::ObjectKind::Spell;
+    spell.kind = ObjectKind::Spell;
     spell.controller = you;
     spell.cache.clear();
     let projected = crate::layers::recompute(state, &spell);
@@ -402,7 +402,7 @@ pub fn spell_target_options_relative(
 }
 
 fn aura_target_permitted(state: &GameState, spell: &GameObject, host: ObjectId) -> bool {
-    spell.kind != crate::object::ObjectKind::Spell
+    spell.kind != ObjectKind::Spell
         || !spell
             .characteristics()
             .subtypes
@@ -440,7 +440,7 @@ fn stack_or_battlefield_options(
     let spells = state.zones.list(ZoneLocation::Stack).iter().filter(|id| {
         state
             .object(**id)
-            .is_some_and(|o| o.kind == crate::object::ObjectKind::Spell)
+            .is_some_and(|o| o.kind == ObjectKind::Spell)
     });
     let mut out: Vec<ObjectId> = spells
         .chain(state.battlefield_view().iter())
@@ -453,6 +453,57 @@ fn stack_or_battlefield_options(
         .collect();
     out.sort();
     out.dedup();
+    out
+}
+
+/// What `filter` takes of the objects on the stack whose kind `takes` names.
+fn on_the_stack(
+    filter: &Filter,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    takes: impl Fn(ObjectKind) -> bool,
+) -> Vec<ObjectId> {
+    state
+        .zones
+        .list(ZoneLocation::Stack)
+        .iter()
+        .filter(|id| {
+            state.object(**id).is_some_and(|o| {
+                takes(o.kind) && matches_with_context(filter, state, o, you, context)
+            })
+        })
+        .copied()
+        .collect()
+}
+
+/// The permanents and the suspended cards `filter` takes. A card exiled face
+/// down shows no suspend, and is none (CR 702.62b).
+fn permanent_or_suspended_options(
+    filter: &Filter,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> Vec<ObjectId> {
+    let exiled = (0..state.players.len())
+        .flat_map(|seat| {
+            state
+                .zones
+                .list(ZoneLocation::Exile(PlayerId::new(seat as u8)))
+        })
+        .filter(|id| state.object(**id).is_some_and(|o| state.is_suspended(o)));
+    let mut out: Vec<ObjectId> = state
+        .battlefield_view()
+        .iter()
+        .chain(exiled)
+        .copied()
+        .filter(|id| {
+            state
+                .object(*id)
+                .is_some_and(|o| matches_with_context(filter, state, o, you, context))
+        })
+        .collect();
+    out.sort();
     out
 }
 
@@ -480,21 +531,11 @@ pub fn choice_options_with_context(
         | TargetSpec::ObjectControlledBy(..)
         | TargetSpec::ObjectOfFirstTargetsPlayer(_)
         | TargetSpec::ObjectOfEventPlayer(_) => objects_of_a_player(spec, state, you, context),
-        TargetSpec::Spell(filter) => state
-            .zones
-            .list(ZoneLocation::Stack)
-            .iter()
-            .filter(|id| {
-                // Uncounterable spells are targets like any other (#243):
-                // it is the counter that asks, as it resolves
-                // (`GameObject::can_be_countered`).
-                state.object(**id).is_some_and(|o| {
-                    o.kind == crate::object::ObjectKind::Spell
-                        && matches_with_context(filter, state, o, you, context)
-                })
-            })
-            .copied()
-            .collect(),
+        // Uncounterable spells are targets like any other (#243): it is the
+        // counter that asks, as it resolves (`GameObject::can_be_countered`).
+        TargetSpec::Spell(filter) => on_the_stack(filter, state, you, context, |kind| {
+            kind == ObjectKind::Spell
+        }),
         TargetSpec::CardInGraveyard(filter, rel) => {
             graveyard_options(filter, *rel, state, you, context)
         }
@@ -508,6 +549,9 @@ pub fn choice_options_with_context(
             out.sort();
             out.dedup();
             out
+        }
+        TargetSpec::PermanentOrSuspended(filter) => {
+            permanent_or_suspended_options(filter, state, you, context)
         }
         TargetSpec::CardInFirstTargetsGraveyard(_) | TargetSpec::CardInGraveyardBelowEvent(..) => {
             Vec::new()
@@ -530,33 +574,12 @@ pub fn choice_options_with_context(
             stack_or_battlefield_options(filter, state, you, context)
         }
         TargetSpec::ThisObject => vec![this],
-        TargetSpec::AbilityOnStack(filter) => state
-            .zones
-            .list(ZoneLocation::Stack)
-            .iter()
-            .filter(|id| {
-                state.object(**id).is_some_and(|o| {
-                    o.kind == crate::object::ObjectKind::AbilityOnStack
-                        && matches_with_context(filter, state, o, you, context)
-                })
-            })
-            .copied()
-            .collect(),
-        TargetSpec::SpellOrAbility(filter) => state
-            .zones
-            .list(ZoneLocation::Stack)
-            .iter()
-            .filter(|id| {
-                state.object(**id).is_some_and(|o| {
-                    matches!(
-                        o.kind,
-                        crate::object::ObjectKind::Spell
-                            | crate::object::ObjectKind::AbilityOnStack
-                    ) && matches_with_context(filter, state, o, you, context)
-                })
-            })
-            .copied()
-            .collect(),
+        TargetSpec::AbilityOnStack(filter) => on_the_stack(filter, state, you, context, |kind| {
+            kind == ObjectKind::AbilityOnStack
+        }),
+        TargetSpec::SpellOrAbility(filter) => on_the_stack(filter, state, you, context, |kind| {
+            matches!(kind, ObjectKind::Spell | ObjectKind::AbilityOnStack)
+        }),
         // "Any target" (CR 115.4) is a creature, a planeswalker, a battle
         // or a player. Only the object half is enumerated here; the players
         // come from `target_player_options`, and the two lists are offered
@@ -571,6 +594,7 @@ pub fn choice_options_with_context(
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::ActiveOpponent
         | TargetSpec::AnyTeammate
+        | TargetSpec::PlayerWho(_)
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => vec![],
     };
@@ -661,7 +685,7 @@ fn stack_target_options_impl(
     let updated = updated_attack_target(state, obj, *spec);
     let spec = updated.as_ref().unwrap_or(spec);
     let you = obj.controller;
-    let this = if obj.kind == crate::object::ObjectKind::AbilityOnStack {
+    let this = if obj.kind == ObjectKind::AbilityOnStack {
         obj.ability.map_or(obj.id, |loc| loc.source)
     } else {
         obj.id
@@ -687,7 +711,7 @@ fn stack_target_options_impl(
             }),
         ),
     };
-    let is_spell = obj.kind != crate::object::ObjectKind::AbilityOnStack;
+    let is_spell = obj.kind != ObjectKind::AbilityOnStack;
     let mut objects = target_pair::stack_options(state, obj, spec, context, reference, retargeting)
         .unwrap_or_else(|| {
             target_options_with_x_kind(spec, state, you, context, Some(obj.x_value), Some(is_spell))
@@ -699,7 +723,13 @@ fn stack_target_options_impl(
     objects.retain(|id| *id != obj.id && aura_target_permitted(state, obj, *id));
     (
         objects,
-        target_player_options_from(state, spec, you, context),
+        players::player_options_of(
+            state,
+            spec,
+            you,
+            context,
+            state.recorded_ability_source(obj.id),
+        ),
     )
 }
 
@@ -841,6 +871,7 @@ pub fn one_per_player_seats(state: &GameState, spec: &TargetSpec, you: PlayerId)
         | TargetSpec::Spell(f)
         | TargetSpec::StackOrBattlefield(f)
         | TargetSpec::ObjectOrCardInAnyGraveyard(f)
+        | TargetSpec::PermanentOrSuspended(f)
         | TargetSpec::AbilityOnStack(f)
         | TargetSpec::SpellOrAbility(f)
         | TargetSpec::OpponentOrObject(f)

@@ -9260,6 +9260,18 @@ pub static MARK_OF_THE_RANI_RED_ENCHANT_CREATURE_A84E37C25: TokenDef = TokenDef 
     ..TokenDef::DEFAULT
 };
 
+/// 8/8 blue Kraken with hexproof.
+pub static KRAKEN_8_8_BLUE_HEXPROOF: TokenDef = TokenDef {
+    name: "Kraken",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::KRAKEN],
+    power: Some(8),
+    toughness: Some(8),
+    keywords: KeywordSet::HEXPROOF,
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -10750,6 +10762,7 @@ pub static ALL: &[&TokenDef] = &[
     &HUMAN_0_1_WHITE_A98EA4067,
     &ICY_MANALITH_SNOW_ARTIFACT_A20C146E5,
     &MARK_OF_THE_RANI_RED_ENCHANT_CREATURE_A84E37C25,
+    &KRAKEN_8_8_BLUE_HEXPROOF,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -11447,6 +11460,7 @@ pub static GENERATED: &[&TokenDef] = &[
     &HUMAN_0_1_WHITE_A98EA4067,
     &ICY_MANALITH_SNOW_ARTIFACT_A20C146E5,
     &MARK_OF_THE_RANI_RED_ENCHANT_CREATURE_A84E37C25,
+    &KRAKEN_8_8_BLUE_HEXPROOF,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

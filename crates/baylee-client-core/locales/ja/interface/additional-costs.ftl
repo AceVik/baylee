@@ -1,6 +1,7 @@
 CostChoiceHeading = 支払い方を選ぶ
 CostChoiceMana = { $mana }を支払う
 CostChoiceCreature = クリーチャー１体を生け贄に捧げる
+CostChoiceLegendaryCreature = 伝説のクリーチャー１体を生け贄に捧げる
 CostChoiceArtifact = アーティファクト１つを生け贄に捧げる
 CostChoiceCreatureEnchantment = クリーチャーかエンチャント１つを生け贄に捧げる
 CostChoiceCreatureWalker = クリーチャーかプレインズウォーカー１体を生け贄に捧げる

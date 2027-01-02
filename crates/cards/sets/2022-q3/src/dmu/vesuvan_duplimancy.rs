@@ -15,7 +15,7 @@ card!(
     oracle_id = "6058fab1-9878-42b7-93be-b0a5aa99bd6d",
     scryfall_id = "9a2119bc-a377-4156-89d4-56e7b5b494a8",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vesuvan Duplimancy",
         mana_cost = mana!("{3}{U}"),

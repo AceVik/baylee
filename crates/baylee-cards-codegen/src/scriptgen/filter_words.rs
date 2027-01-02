@@ -86,3 +86,10 @@ impl Tx<'_> {
         ))
     }
 }
+
+/// Whether a group that can't block is told by its power or toughness. They
+/// are compared as blockers are declared (CR 509.1b), which a keyword, given
+/// before they are known, cannot do.
+pub(super) fn asks_its_numbers(valid: &str) -> bool {
+    valid.contains("power") || valid.contains("toughness")
+}

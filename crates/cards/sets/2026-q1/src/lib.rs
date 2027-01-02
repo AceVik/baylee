@@ -371,6 +371,8 @@ pub mod gnarlbark_elm;
 pub mod go_ninja_go;
 #[path = "ecl/goldmeadow_nomad.rs"]
 pub mod goldmeadow_nomad;
+#[path = "ecl/goliath_daydreamer.rs"]
+pub mod goliath_daydreamer;
 #[path = "ecc/grave_venerations.rs"]
 pub mod grave_venerations;
 #[path = "ecl/gravelgill_scoundrel.rs"]
@@ -537,6 +539,8 @@ pub mod mass_of_mysteries;
 pub mod meanders_guide;
 #[path = "tmt/mechanized_ninja_cavalry.rs"]
 pub mod mechanized_ninja_cavalry;
+#[path = "ecl/meek_attack.rs"]
+pub mod meek_attack;
 #[path = "ecl/merrow_skyswimmer.rs"]
 pub mod merrow_skyswimmer;
 #[path = "tmt/metalhead.rs"]
@@ -815,6 +819,8 @@ pub mod south_wind_avatar;
 pub mod spicy_oatmeal_pizza;
 #[path = "ecl/spiral_into_solitude.rs"]
 pub mod spiral_into_solitude;
+#[path = "tmc/splinter_aging_champion.rs"]
+pub mod splinter_aging_champion;
 #[path = "tmt/splinter_hamato_yoshi.rs"]
 pub mod splinter_hamato_yoshi;
 #[path = "tmc/splinter_leo_father_son.rs"]
@@ -897,6 +903,8 @@ pub mod thoughtweft_lieutenant;
 pub mod ticked_off;
 #[path = "ecl/timid_shieldbearer.rs"]
 pub mod timid_shieldbearer;
+#[path = "tmt/tokka_rahzar_terrible_twos.rs"]
+pub mod tokka_rahzar_terrible_twos;
 #[path = "tmc/tokka_rahzar_unsupervised.rs"]
 pub mod tokka_rahzar_unsupervised;
 #[path = "tmt/transdimensional_bovine.rs"]

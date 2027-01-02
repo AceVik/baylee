@@ -81,6 +81,7 @@ pub(crate) use targets::{
 };
 pub(crate) use targets::{
     asks_for_one_player, event_number_for_targets, event_value_for_targets, names_only_players,
+    player_test_holds,
 };
 pub use targets::{
     asks_player_by_player, choice_options, choice_options_with_context,

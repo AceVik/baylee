@@ -126,6 +126,8 @@ FacedControllerToken = 조종자가 { $token } 토큰 한 개 생성
 FacedControllerTokens = 조종자가 { $token } 토큰 { $count }개 생성
 SideBrotherhood = 브라더후드
 SideEnclave = 엔클레이브
+SideMirran = 미라딘
+SidePhyrexian = 피렉시아
 SideNonAuraEnchantment = 마법진이 아닌 부여마법
 NounCardsForFaceDownPile =
     { $count ->

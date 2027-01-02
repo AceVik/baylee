@@ -272,9 +272,13 @@ fn condition_matches(
             {
                 object
             }
-            // The spell whose payment increment asks about (CR 702.191a).
+            // The spell whose payment the clause asks about: increment
+            // (CR 702.191a), and "the amount of mana spent to cast that spell".
             GameEvent::SpellCast { object, .. }
-                if matches!(condition, Condition::EventManaSpentAboveStats) =>
+                if matches!(
+                    condition,
+                    Condition::EventManaSpentAboveStats | Condition::ObjectMatches { .. }
+                ) =>
             {
                 object
             }
@@ -2419,6 +2423,13 @@ impl PendingTrigger {
                     None => spec,
                 }
             }
+            baylee_cards_dsl::TargetSpec::PlayerWho(baylee_cards_dsl::PlayerTest::OtherThan(
+                PlayerRel::EventPlayer,
+            )) => self.event_player.map_or(spec, |player| {
+                baylee_cards_dsl::TargetSpec::PlayerWho(
+                    baylee_cards_dsl::PlayerTest::OtherThanPlayer(player),
+                )
+            }),
             baylee_cards_dsl::TargetSpec::CardInGraveyard(
                 filter,
                 PlayerRel::EventPlayer | PlayerRel::DamagedPlayer,

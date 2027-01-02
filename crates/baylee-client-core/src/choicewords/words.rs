@@ -53,6 +53,7 @@ impl Onto {
             | TargetSpec::AnyOpponent
             | TargetSpec::ActiveOpponent
             | TargetSpec::AnyTeammate
+            | TargetSpec::PlayerWho(_)
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..) => Self::Source,
             TargetSpec::AnyTarget
@@ -66,6 +67,7 @@ impl Onto {
             | TargetSpec::Spell(_)
             | TargetSpec::StackOrBattlefield(_)
             | TargetSpec::ObjectOrCardInAnyGraveyard(_)
+            | TargetSpec::PermanentOrSuspended(_)
             | TargetSpec::CardInGraveyard(..)
             | TargetSpec::CardInFirstTargetsGraveyard(_)
             | TargetSpec::CardInPlayersGraveyard(..)

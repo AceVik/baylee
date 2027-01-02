@@ -89,6 +89,8 @@ pub mod blood_spatter_analysis;
 pub mod bolrac_clan_basher;
 #[path = "pip/boomer_scrapper.rs"]
 pub mod boomer_scrapper;
+#[path = "clu/boros_strike_captain.rs"]
+pub mod boros_strike_captain;
 #[path = "pip/bottle_cap_blast.rs"]
 pub mod bottle_cap_blast;
 #[path = "mkm/branch_of_vitu_ghazi.rs"]

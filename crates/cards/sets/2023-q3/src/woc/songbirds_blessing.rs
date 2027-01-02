@@ -14,7 +14,7 @@ card!(
     oracle_id = "2598294c-a9a7-4bef-a562-23f297a80536",
     scryfall_id = "4d1e229a-ed04-4d8d-90a9-5a451ca81470",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Songbirds' Blessing",
         mana_cost = mana!("{3}{W}"),

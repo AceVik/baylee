@@ -28,4 +28,7 @@ The same holds for "with lesser mana value" when something enters: the death
 of a creature and the casting of a spell kept the mana value for the trigger,
 an arrival did not, and its target was measured by 0.
 
+The same holds for a card chosen in a graveyard as an ability resolves:
+"return a creature card with lesser mana value than the creature that died".
+
 No question is new.

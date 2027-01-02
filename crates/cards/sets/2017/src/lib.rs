@@ -737,6 +737,8 @@ pub mod honored_crop_captain;
 pub mod honored_hydra;
 #[path = "akh/hooded_brawler.rs"]
 pub mod hooded_brawler;
+#[path = "aer/hope_of_ghirapur.rs"]
+pub mod hope_of_ghirapur;
 #[path = "hou/hope_tender.rs"]
 pub mod hope_tender;
 #[path = "akh/horror_of_the_broken_lands.rs"]
@@ -1287,6 +1289,8 @@ pub mod ruthless_knave;
 pub mod ruthless_sniper;
 #[path = "akh/sacred_cat.rs"]
 pub mod sacred_cat;
+#[path = "akh/sacred_excavation.rs"]
+pub mod sacred_excavation;
 #[path = "xln/sailor_of_means.rs"]
 pub mod sailor_of_means;
 #[path = "aer/salvage_scuttler.rs"]
@@ -1649,6 +1653,8 @@ pub mod verdant_rebirth;
 pub mod verdant_sun_s_avatar;
 #[path = "xln/vicious_conquistador.rs"]
 pub mod vicious_conquistador;
+#[path = "hou/vile_manifestation.rs"]
+pub mod vile_manifestation;
 #[path = "c17/vindictive_lich.rs"]
 pub mod vindictive_lich;
 #[path = "xln/vineshaper_mystic.rs"]

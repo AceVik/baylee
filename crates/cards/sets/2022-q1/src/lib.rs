@@ -231,6 +231,8 @@ pub mod ironsoul_enforcer;
 pub mod isshin_two_heavens_as_one;
 #[path = "neo/jin_gitaxias_progress_tyrant.rs"]
 pub mod jin_gitaxias_progress_tyrant;
+#[path = "neo/jugan_defends_the_temple.rs"]
+pub mod jugan_defends_the_temple;
 #[path = "neo/jukai_naturalist.rs"]
 pub mod jukai_naturalist;
 #[path = "neo/jukai_preserver.rs"]

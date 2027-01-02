@@ -110,6 +110,7 @@ mod healer_of_the_glade;
 mod hexdrinker;
 mod hired_claw;
 mod honor_guard;
+mod hope_of_ghirapur;
 mod hurr_jackal;
 mod icatian_javelineers;
 mod icatian_moneychanger;

@@ -250,7 +250,15 @@ impl Tx<'_> {
         // and Esika): what paid for the spell, read as the spell becomes
         // cast, which is when the intervening "if" is first asked and the
         // payment can no longer change (CR 603.4, 601.2h).
-        let spent = self.what_paid_for_the_spell(p);
+        let mut spent = self.what_paid_for_the_spell(p);
+        // What it is measured by may have changed by the time the ability
+        // resolves, so the "if" is asked again there.
+        if let Some(asked_again) = spent.take_if(|spent| spent.contains("Amount::SourcePower")) {
+            let paid = self.body.filter_static("TRIGGER", &asked_again);
+            self.trigger_self_spell_cond = Some(format!(
+                "Condition::ObjectMatches {{ what: &TargetSpec::EventObject, filter: &{paid} }}"
+            ));
+        }
         let valid = Self::cast_by(&valid, whose);
         // CR 110.4b: spells on the stack are not permanents, so `"Permanent"`
         // must keep its permanent-card type union (`card_zone = true`) rather

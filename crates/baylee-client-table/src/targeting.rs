@@ -285,6 +285,10 @@ fn candidates<'v>(
         TargetSpec::StackOrBattlefield(filter) => {
             (spells().chain(view.battlefield.iter()).collect(), *filter)
         }
+        TargetSpec::PermanentOrSuspended(filter) => {
+            let suspended = view.exile.iter().flatten().filter(|o| o.suspended);
+            (view.battlefield.iter().chain(suspended).collect(), *filter)
+        }
         // A graveyard is a public zone (CR 400.3), so the view carries every
         // card in one and this is answerable — it simply was not answered.
         // Which piles the spell may look in is what the printed `PlayerRel`
@@ -969,6 +973,10 @@ fn matches_at(
         // engine compares and the number the player is looking at.
         Filter::PowerAtLeast(n) => object.power.is_some_and(|p| p >= *n),
         Filter::PowerAtMost(n) => object.power.is_some_and(|p| p <= *n),
+        Filter::PowerPlusToughnessAtMost(n) => object
+            .power
+            .zip(object.toughness)
+            .is_some_and(|(p, t)| p.saturating_add(t) <= *n),
         // Against the X of the spell looking for a target, before or after it
         // is announced. The arms are `eval::matches_for_x`'s, one for one.
         Filter::CmcAtMostX => walk.x.reads(|x| object.mana_value <= x)?,
@@ -992,6 +1000,7 @@ fn matches_at(
         }
         Filter::CmcAtMostAmount(_) | Filter::CmcEqualsAmount(_) if walk.open_for(filter) => true,
         Filter::ActivatedAbilityFrom(of) => return stack_ability::activated_from(object, of),
+        Filter::TriggeredAbilityFrom(of) => return stack_ability::triggered_from(object, of),
         // Source-relative choices require a spell already cast; this
         // preflight has no source context.
         // Continuous ability removal and grants are evaluated by the engine.
@@ -1004,7 +1013,6 @@ fn matches_at(
         | Filter::HasNonManaActivatedAbility
         | Filter::WithAbility(_)
         | Filter::PowerAgainstToughness(_)
-        | Filter::PowerPlusToughnessAtMost(_)
         // This preflight has no resolving source or its chosen name.
         | Filter::NamedBySource
         | Filter::MatchesChosenTypeOfSource
@@ -1059,7 +1067,6 @@ fn matches_at(
         // A triggered ability on the stack names no source incarnation a
         // filter could be held against.
         | Filter::AbilityFrom(_)
-        | Filter::TriggeredAbilityFrom(_)
         | Filter::LoyaltyAbility
         | Filter::HasRampage
         | Filter::HasToxic

@@ -281,6 +281,7 @@ impl Reading<'_> {
             TargetSpec::Player(relation) => Struck::Players(self.players(relation)),
             TargetSpec::AnyOpponent => Struck::Players(self.only_opponent()),
             TargetSpec::AnyPlayer
+            | TargetSpec::PlayerWho(_)
             | TargetSpec::AnyTarget
             | TargetSpec::OpponentOrObject(_)
             | TargetSpec::PlayerOrObject(_) => Struck::Open,

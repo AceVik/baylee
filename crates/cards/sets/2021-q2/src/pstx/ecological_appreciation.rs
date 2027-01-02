@@ -17,7 +17,7 @@ card!(
     oracle_id = "0635ab65-fc1a-4e43-9e11-3a1ad3093830",
     scryfall_id = "115f3d72-1aaf-4237-91b9-389256e5e5c8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ecological Appreciation",
         mana_cost = mana!("{X}{2}{G}"),

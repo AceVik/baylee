@@ -21,7 +21,7 @@ card!(
     oracle_id = "aede5485-7b8c-4e29-a3a4-9a3513dc733f",
     scryfall_id = "cbb1bc1f-b1d6-4639-b892-9b1ff6ed65fb",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Summons of Saruman",
         mana_cost = mana!("{X}{U}{R}"),

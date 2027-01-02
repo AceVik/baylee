@@ -178,6 +178,8 @@ FacedControllerToken = der Beherrscher erzeugt einen { $token }-Spielstein
 FacedControllerTokens = der Beherrscher erzeugt { $count } { $token }-Spielsteine
 SideBrotherhood = Bruderschaft
 SideEnclave = Enklave
+SideMirran = Mirraner
+SidePhyrexian = Phyrexianer
 SideNonAuraEnchantment = Verzauberung, die keine Aura ist
 NounCardsForFaceDownPile =
     { $count ->

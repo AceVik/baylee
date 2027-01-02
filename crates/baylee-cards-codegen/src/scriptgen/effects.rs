@@ -3844,7 +3844,11 @@ impl Tx<'_> {
             | "AssignNoCombatDamage"
             | "CantRegenerate"
             | "CantPhaseOut" => {
+                let by_its_numbers = st
+                    .peek("ValidCard")
+                    .is_some_and(super::filter_words::asks_its_numbers);
                 let modifier = match mode {
+                    "CantBlock" if by_its_numbers => "Modifier::CantBlock(&Filter::Any)",
                     "CantBlock" => "Modifier::AddKeyword(KeywordSet::CANT_BLOCK)",
                     "CantAttack" => "Modifier::CantAttack",
                     "AssignNoCombatDamage" => "Modifier::AssignsNoCombatDamage",
@@ -7057,6 +7061,14 @@ impl Tx<'_> {
         single_target: bool,
         prior_target_used: bool,
     ) -> Option<Vec<String>> {
+        // "Return target nonland permanent or suspended card to its owner's
+        // hand": the target says both zones, and no origin does.
+        if let Some(spec) =
+            target.filter(|t| t.starts_with("TargetSpec::PermanentOrSuspended(") && targets_here)
+        {
+            return (p.take("Destination").as_deref() == Some("Hand") && p.exhausted())
+                .then(|| vec![format!("Effect::bounce({spec})")]);
+        }
         if !targets_here
             && !p.has("Origin")
             && let Some(dest) = p.peek("Destination").map(str::to_string)
