@@ -78,6 +78,7 @@ pub enum InView {
 }
 
 mod archive;
+mod calling;
 mod check;
 mod identity;
 mod legacy;
@@ -88,6 +89,7 @@ mod tables;
 mod unopened;
 mod views;
 pub use archive::{ARCHIVE_KEEPS, ArchiveError, MAX_CONVERSATIONS};
+pub use calling::{CallLetter, CannotCall};
 pub use check::{Check, CheckStep, Finding};
 pub use outbox::{Delay, KeyAsk};
 use outbox::{LONGEST_OFFSET_MS, Pending, Unsent, Wait};
@@ -332,6 +334,7 @@ pub struct Social {
     steps: VecDeque<Step>,
     /// The check the player asked for last ([`Intent::Check`]).
     checking: Option<Check>,
+    calling: calling::Calling,
 }
 
 /// What a run of the machine did once and does not do again; never stored.
@@ -475,6 +478,7 @@ impl Social {
             this_run: ThisRun::default(),
             steps: VecDeque::new(),
             checking: None,
+            calling: calling::Calling::default(),
         };
         social.list_kept_convs(now_ms);
         social.prune_seen(now_ms);
@@ -1527,8 +1531,8 @@ impl Social {
         let key = toast.line.as_ref()?;
         let line = self.conversation(&key.conv)?.line(&key.id)?;
         match &line.kind {
-            LineKind::Message { from, mine, body } if !*mine && !line.hidden => {
-                Some((from.clone(), self.in_short(body, lang)))
+            LineKind::Message { from, mine, .. } if !*mine && !line.hidden => {
+                Some((from.clone(), self.in_short(line, lang)?))
             }
             _ => None,
         }
@@ -1708,16 +1712,25 @@ impl Social {
         }
     }
 
-    /// One short line of `body` ([`Body::preview`]).
+    /// One short line of what `line` says ([`Body::preview`]), in the reader's
+    /// own words where the line has a meaning beside its text. `None` for a line
+    /// that is no message.
     #[must_use]
-    pub fn in_short(&self, body: &Body, lang: Lang) -> Body {
-        body.invitation().map_or_else(
-            || body.preview(),
-            |to| Body {
-                text: self.invitation_line(to, lang),
-                ..Body::default()
-            },
-        )
+    pub fn in_short(&self, line: &ChatLine, lang: Lang) -> Option<Body> {
+        let LineKind::Message { mine, body, .. } = &line.kind else {
+            return None;
+        };
+        let text = if let Some(to) = body.invitation() {
+            self.invitation_line(to, lang)
+        } else if let Some(film) = body.missed_call() {
+            super::missed::said(film, *mine).text(lang).to_owned()
+        } else {
+            return Some(body.preview());
+        };
+        Some(Body {
+            text,
+            ..Body::default()
+        })
     }
 
     /// The draft last told by [`Self::on_draft`].

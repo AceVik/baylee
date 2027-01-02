@@ -46,10 +46,14 @@ pub(crate) fn person_link(
     crate::shellkit::avatar::PersonLink::row(person.handle.clone(), person.guest)
 }
 mod effects;
+// PLATFORM(browser): a page has neither the sockets nor the devices of a call.
+#[cfg_attr(target_arch = "wasm32", path = "exchange/page.rs")]
+pub(crate) mod exchange;
 pub mod friend_table;
 /// The chat's light, which the table's glass panels wear too; the chat cues it
 /// ([`cue_glass`]).
 pub(crate) use crate::chatglass as glass;
+pub(crate) mod call;
 pub(crate) mod keys;
 pub(crate) mod media;
 pub use media::{
@@ -57,6 +61,7 @@ pub use media::{
     video_helper_if_asked,
 };
 pub(crate) mod menu;
+mod pull;
 pub(crate) mod rows;
 mod share;
 pub(crate) mod sheet;
@@ -179,6 +184,7 @@ pub struct SocialHost {
     socket: Socket,
     central: Option<central::Bridge>,
     files: media::Files,
+    calls: exchange::Exchange,
     store: Option<Box<dyn social::SecretStore>>,
     disk: Option<ChatHome>,
     /// The state file, waiting out its debounce.
@@ -255,6 +261,7 @@ impl SocialHost {
     /// Ends the session: the socket closes, the state file is written.
     fn end(&mut self) {
         self.flush_save();
+        self.calls.end(self.machine.as_mut());
         self.socket.hang();
         self.socket = Socket::default();
         self.central = None;
@@ -304,6 +311,7 @@ impl SocialHost {
 
     fn put_away(&mut self) {
         central::dispatch(self, now_ms());
+        self.calls.end(self.machine.as_mut());
         // The next frame that could retry a dirty archive may be hours away.
         if let Some(sync) = self.vault.snapshot_owner() {
             sync.queue(true);
@@ -411,6 +419,9 @@ pub struct ChatUi {
     /// The keyboard cursor walks the window's own buttons and the older
     /// tables (`window::stops`): asked for from the composer, never by itself.
     pub walking: bool,
+    /// A call has the keys: the keyboard walks its buttons, or it fills the
+    /// glass (`call::keys`).
+    pub(crate) calling: bool,
     /// The lobby panel is minimised to its tab row.
     pub minimised: bool,
     /// One-line messages with colour bars instead of portraits.
@@ -492,6 +503,7 @@ impl Default for ChatUi {
             typing: false,
             swallow: false,
             walking: false,
+            calling: false,
             minimised: false,
             compact: false,
             history_find: None,
@@ -538,10 +550,10 @@ impl ChatUi {
 
     /// Whether the chat holds every key this frame: the composer or one of
     /// the chat's boxes has the caret, or let go of it this frame, or the
-    /// keyboard cursor walks its buttons.
+    /// keyboard cursor walks its buttons, or a call has them.
     #[must_use]
     pub fn holds_keyboard(&self) -> bool {
-        self.has_the_caret() || self.walking
+        self.has_the_caret() || self.walking || self.calling
     }
 
     /// Whether one of its boxes has them: `Enter` is that box's then, never
@@ -956,8 +968,8 @@ pub(crate) fn waiting(
                 detail: Some(
                     recent
                         .filter(|_| machine.prefs().toast_text)
-                        .and_then(|line| line.body())
-                        .map(|body| machine.in_short(body, lang).text.replace(['\n', '\r'], " "))
+                        .and_then(|line| machine.in_short(line, lang))
+                        .map(|said| said.text.replace(['\n', '\r'], " "))
                         .filter(|s| !s.trim().is_empty())
                         .unwrap_or_else(|| {
                             ChatPhrase::NoticeUnread.fill_count(
@@ -1114,6 +1126,8 @@ pub(crate) fn install(app: &mut App) {
     crate::notices::install(app);
     sheet::install(app);
     media::install(app);
+    call::install(app);
+    exchange::install(app);
     vault_ui::install(app);
     #[cfg(not(target_arch = "wasm32"))]
     crate::portraits::install(app);

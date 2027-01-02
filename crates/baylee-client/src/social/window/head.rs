@@ -138,7 +138,7 @@ pub(super) fn tool(
     fonts: &UiFonts,
     inks: &Inks,
     marked: bool,
-    (glyph, press, tip): (char, ChatPress, String),
+    (glyph, press, tip): (char, impl Bundle, String),
 ) -> Entity {
     let bg = if marked {
         inks.accent.with_alpha(0.14)

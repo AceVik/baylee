@@ -387,6 +387,14 @@ pub struct ClientSettings {
         skip_serializing_if = "is_default_payment"
     )]
     pub mana_payment: baylee_client_core::tableview::ManaPayment,
+    /// Calls with friends: this device's microphone, loudspeaker, camera and
+    /// ring (`baylee_client_core::calls`).
+    #[serde(
+        default,
+        deserialize_with = "baylee_client_core::graphics::lenient",
+        skip_serializing_if = "baylee_client_core::calls::CallSettings::is_default"
+    )]
+    pub calls: baylee_client_core::calls::CallSettings,
     /// How this device is operated: the layout for a finger or a pointer, and
     /// a controller's pictures and its button that confirms
     /// (`baylee_client_core::controls`). This device's, since the controller
@@ -457,6 +465,7 @@ impl Default for ClientSettings {
             last_table: None,
             new_year_greeted: None,
             mana_payment: baylee_client_core::tableview::ManaPayment::default(),
+            calls: baylee_client_core::calls::CallSettings::default(),
             controls: baylee_client_core::controls::Controls::default(),
         }
     }
@@ -1497,6 +1506,11 @@ mod tests {
             )),
             new_year_greeted: Some(2_461_407),
             mana_payment: baylee_client_core::tableview::ManaPayment::Heuristic,
+            calls: baylee_client_core::calls::CallSettings {
+                camera: Some("front".into()),
+                ring_volume: 40,
+                ..Default::default()
+            },
             controls: baylee_client_core::controls::Controls {
                 layout: baylee_client_core::controls::Layout::Touch,
                 pictures: baylee_client_core::controls::Pictures::LettersRight,

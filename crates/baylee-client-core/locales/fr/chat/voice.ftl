@@ -9,5 +9,5 @@ VoiceVolume = Volume des messages vocaux
 VoiceRefused = Autorisez Baylee à utiliser le micro dans les réglages de confidentialité de votre appareil et vérifiez que le micro est branché.
 VoiceWithout = Joindre l’enregistrement déchiffré ? Non
 VoiceWith = Joindre l’enregistrement déchiffré ? Oui
-VoicePermission = Baylee utilise le micro lorsque vous enregistrez un message vocal dans une discussion privée.
+VoicePermission = Baylee utilise le micro lorsque vous enregistrez un message vocal, parlez pendant un appel ou le testez dans les paramètres.
 VoiceEvidenceFailed = Signalement envoyé. Impossible de joindre l’enregistrement.

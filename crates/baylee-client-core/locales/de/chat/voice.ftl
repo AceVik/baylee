@@ -9,5 +9,5 @@ VoiceVolume = Lautstärke der Sprachnachrichten
 VoiceRefused = Erlaube Baylee in den Datenschutzeinstellungen deines Geräts den Zugriff auf das Mikrofon. Prüfe, ob ein Mikrofon angeschlossen ist.
 VoiceWithout = Die entschlüsselte Aufnahme mitschicken? Nein
 VoiceWith = Die entschlüsselte Aufnahme mitschicken? Ja
-VoicePermission = Baylee verwendet das Mikrofon, wenn du im privaten Chat eine Sprachnachricht aufnimmst.
+VoicePermission = Baylee verwendet das Mikrofon, wenn du eine Sprachnachricht aufnimmst, in einem Anruf sprichst oder es in den Einstellungen testest.
 VoiceEvidenceFailed = Meldung gesendet. Die Aufnahme konnte nicht mitgeschickt werden.

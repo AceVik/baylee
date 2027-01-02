@@ -292,6 +292,7 @@ mod tests {
             signed_in: true,
             asked: false,
             column,
+            menu: None,
         };
         account(&mut out, &view);
         app.world_mut().flush();

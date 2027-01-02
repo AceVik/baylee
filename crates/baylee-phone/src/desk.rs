@@ -1,0 +1,521 @@
+//! The thread a call runs on.
+//!
+//! Everything a call is made of happens there, one thing after the other:
+//! what the player wants, letters, datagrams and sound. Each has the time it
+//! came at, and nothing waits for the game's pictures.
+
+use std::io;
+use std::net::IpAddr;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use baylee_call::ring::{Device, End, Stage};
+use baylee_call::talk::{Deed, State, Talk};
+use baylee_call::voice::Treatment;
+use baylee_call::wire::Coding;
+use central_api::call::relay::Place;
+use uuid::Uuid;
+
+use crate::first::Punctual;
+use crate::net::{self, Came, Dig, Net};
+use crate::sound::{Booth, Devices, Level, Sound, Wish};
+
+/// The sound networks keep whole frames on the stack.
+const STACK: usize = 8 << 20;
+/// How often the devices and the own addresses are looked at during a call.
+const LOOKS: Duration = Duration::from_secs(1);
+/// How often the game gets to see how the call does.
+const SHOWS: Duration = Duration::from_millis(50);
+/// Without a call nothing has to happen sooner.
+const RESTS: Duration = Duration::from_secs(5);
+/// How soon the server may be asked again for a place at its relay.
+const ASKS: Duration = Duration::from_secs(8);
+/// How many things are done before the sound has its turn again.
+const AT_ONCE: usize = 64;
+
+/// What the player wants, and what came by post.
+pub enum Order {
+    /// Calls a person on all their devices.
+    Ring {
+        /// The call's name, a version 7 UUID.
+        id: Uuid,
+        /// All of one person.
+        devices: Vec<Device>,
+        /// With pictures.
+        film: bool,
+    },
+    /// Takes the call that rings.
+    Take,
+    /// Declines, takes the ring back or hangs up.
+    Leave,
+    /// The microphone off or on.
+    Mute(bool),
+    /// A letter from somebody who may call, opened.
+    Letter {
+        /// Who sealed it.
+        from: Device,
+        /// What it says.
+        letter: Vec<u8>,
+    },
+    /// The account shows itself as away.
+    Hide(bool),
+    /// What is done to the own voice, from the next call on.
+    Treat(Treatment),
+    /// The devices, at once.
+    Use(Wish),
+    /// Opens the microphone also without a call, so that [`Look::level`] shows
+    /// what it hears. Nothing is kept of it or sent.
+    Listen(bool),
+    /// Whether the other side may see the own addresses, from the next call
+    /// on. If not, the call goes through the server.
+    Direct(bool),
+    /// The server's answer to [`News::Way`], and how to open its tunnel.
+    Way {
+        /// The call it was asked for.
+        call: Uuid,
+        /// The place.
+        place: Place,
+        /// For a network without datagrams.
+        dig: Option<Dig>,
+    },
+}
+
+/// What happened.
+#[derive(Clone, Debug)]
+pub enum News {
+    /// Seal this for these devices, and send it.
+    Tell {
+        /// Who shall read it.
+        to: Vec<Device>,
+        /// What it says.
+        letter: Vec<u8>,
+    },
+    /// The call stands here now; none goes on at `None`.
+    Stage(Option<Stage>),
+    /// Somebody calls.
+    Ringing {
+        /// Who.
+        tag: u32,
+        /// With pictures.
+        film: bool,
+    },
+    /// Ask the server for a place at its relay for this call, and give it as
+    /// [`Order::Way`].
+    Way(Uuid),
+    /// It rings at the other side.
+    Reached,
+    /// It is over.
+    Over(End),
+    /// Leave a line for them that they missed a call.
+    Missed {
+        /// Who.
+        tag: u32,
+        /// With pictures.
+        film: bool,
+    },
+}
+
+/// How a call does at this moment.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Look {
+    /// Who with.
+    pub with: Option<u32>,
+    /// The line and the other side.
+    pub state: Option<State>,
+    /// The devices.
+    pub level: Level,
+    /// It goes through the server.
+    pub relayed: bool,
+    /// Somebody speaks into the microphone, be it off or not.
+    pub speaks: bool,
+    /// What the microphone needed, for the next call's [`Treatment::gain`].
+    pub gain: Option<f32>,
+}
+
+/// What reaches the thread.
+pub(crate) enum Word {
+    Order(Order),
+    Came(Came),
+    Devices(Devices),
+    Addresses(Vec<IpAddr>),
+    Over,
+}
+
+/// What the thread asks of the one that may wait.
+enum Errand {
+    Open(Wish),
+    Close,
+}
+
+/// The calls of one account on this machine.
+pub struct Phone {
+    words: Sender<Word>,
+    news: Receiver<News>,
+    look: Arc<Mutex<Look>>,
+    desk: Option<JoinHandle<()>>,
+}
+
+impl Phone {
+    /// For the account with this tag, with pictures in these codings. `sound`
+    /// is asked on a thread of its own. `wake` is called whenever there is
+    /// news, on the call's own thread, so it must not wait.
+    ///
+    /// # Errors
+    ///
+    /// When the system gives no more threads.
+    pub fn new<S: Sound + 'static>(
+        tag: u32,
+        codings: &[Coding],
+        sound: impl FnOnce() -> S + Send + 'static,
+        wake: impl Fn() + Send + 'static,
+    ) -> io::Result<Self> {
+        let (words, to_desk) = mpsc::channel();
+        let (tell, news) = mpsc::channel();
+        let (errands, to_runner) = mpsc::channel();
+        let look = Arc::<Mutex<Look>>::default();
+        let back = words.clone();
+        std::thread::Builder::new()
+            .name("call devices".into())
+            .spawn(move || run_errands(&mut sound(), &to_runner, &back))?;
+        let (codings, net, seen) = (codings.to_vec(), Net::new(words.clone()), look.clone());
+        let desk = std::thread::Builder::new()
+            .name("call".into())
+            .stack_size(STACK)
+            .spawn(move || {
+                crate::first::go();
+                let now = Instant::now();
+                Desk {
+                    talk: Talk::new(tag, &codings),
+                    tag,
+                    asked: None,
+                    net,
+                    booth: Booth::default(),
+                    wish: Wish::default(),
+                    talks: false,
+                    listens: false,
+                    on: false,
+                    punctual: None,
+                    wait: now,
+                    sound: now,
+                    shows: now,
+                    errands,
+                    tell,
+                    wake: Box::new(wake),
+                    look: seen,
+                }
+                .run(&to_desk);
+            })?;
+        Ok(Self {
+            words,
+            news,
+            look,
+            desk: Some(desk),
+        })
+    }
+
+    /// Asks for something.
+    pub fn order(&self, order: Order) {
+        let _ = self.words.send(Word::Order(order));
+    }
+
+    /// The next thing that happened.
+    #[must_use]
+    pub fn news(&self) -> Option<News> {
+        self.news.try_recv().ok()
+    }
+
+    /// How the call does.
+    #[must_use]
+    pub fn look(&self) -> Look {
+        *self.look.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Ends whatever goes on, and gives the letters that say so.
+    #[must_use]
+    pub fn close(mut self) -> Vec<News> {
+        self.end();
+        self.news.try_iter().collect()
+    }
+
+    fn end(&mut self) {
+        let _ = self.words.send(Word::Over);
+        if let Some(desk) = self.desk.take() {
+            let _ = desk.join();
+        }
+    }
+}
+
+impl Drop for Phone {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+struct Desk {
+    talk: Talk,
+    tag: u32,
+    /// For which call the server was asked for a place, and when.
+    asked: Option<(Uuid, Instant)>,
+    net: Net,
+    booth: Booth,
+    wish: Wish,
+    /// A call that was taken needs the devices.
+    talks: bool,
+    /// The settings do.
+    listens: bool,
+    /// The devices are on, or on their way.
+    on: bool,
+    punctual: Option<Punctual>,
+    /// When the call has to be looked at, the sound, and the game.
+    wait: Instant,
+    sound: Instant,
+    shows: Instant,
+    errands: Sender<Errand>,
+    tell: Sender<News>,
+    wake: Box<dyn Fn() + Send>,
+    look: Arc<Mutex<Look>>,
+}
+
+impl Desk {
+    fn run(mut self, words: &Receiver<Word>) {
+        loop {
+            let now = Instant::now();
+            if self.wait <= now {
+                self.talk.tick(now);
+                self.deeds(now);
+            }
+            if self.on && self.sound <= now {
+                self.sound = self.booth.work(&mut self.talk, now);
+                self.deeds(now);
+            }
+            if self.net.wait().is_some_and(|wait| wait <= now) && !self.net.tick(now) {
+                self.ask(now, true);
+            }
+            if self.shows <= now {
+                self.show();
+                self.shows = now + if self.on { SHOWS } else { RESTS };
+            }
+            let mut next = self.wait.min(self.shows);
+            if self.on {
+                next = next.min(self.sound);
+            }
+            next = self.net.wait().map_or(next, |wait| next.min(wait));
+            let mut word = match words.recv_timeout(next.saturating_duration_since(Instant::now()))
+            {
+                Ok(word) => word,
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => return,
+            };
+            for _ in 0..AT_ONCE {
+                if matches!(word, Word::Over) {
+                    self.talk.leave(Instant::now());
+                    self.deeds(Instant::now());
+                    return;
+                }
+                self.hear(word);
+                let Ok(one) = words.try_recv() else { break };
+                word = one;
+            }
+        }
+    }
+
+    fn hear(&mut self, word: Word) {
+        let now = Instant::now();
+        match word {
+            Word::Came(mut came) => {
+                let (ours, new) = self.net.came(&mut came);
+                if ours {
+                    self.talk.packet(came.at, came.from, came.to, &came.bytes);
+                }
+                if !new.is_empty() {
+                    self.talk.here(&new);
+                }
+            }
+            Word::Devices(devices) if self.on => self.booth.set(devices),
+            Word::Addresses(all) if self.talks => {
+                let changed = self.net.renew(now, &all);
+                if changed.gone {
+                    self.talk.moved(now);
+                } else if !changed.new.is_empty() {
+                    self.talk.here(&changed.new);
+                }
+            }
+            // The call they were for is over.
+            Word::Devices(_) | Word::Addresses(_) | Word::Over => {}
+            Word::Order(order) => self.obey(now, order),
+        }
+        self.deeds(now);
+    }
+
+    fn obey(&mut self, now: Instant, order: Order) {
+        match order {
+            Order::Ring { id, devices, film } => {
+                if !self.talk.ring(now, id, devices, film) {
+                    // The game believes that it rings.
+                    self.tell(News::Stage(None));
+                }
+            }
+            Order::Take => {
+                self.talk.take(now);
+            }
+            Order::Leave => self.talk.leave(now),
+            Order::Mute(mute) => self.talk.mute(mute),
+            Order::Letter { from, letter } => self.talk.letter(now, &from, &letter),
+            Order::Hide(hidden) => self.talk.hide(hidden),
+            Order::Treat(treatment) => self.talk.treat(treatment),
+            Order::Direct(direct) => self.net.direct(direct),
+            Order::Way { call, place, dig } => {
+                if self.talk.id() == Some(call) {
+                    let first = self.talk.with().is_some_and(|with| self.tag < with);
+                    self.net.relay(now, place, dig, first);
+                }
+            }
+            Order::Listen(listens) => {
+                self.listens = listens;
+                self.turn(now);
+            }
+            Order::Use(wish) => {
+                self.wish = wish;
+                if self.on {
+                    let _ = self.errands.send(Errand::Open(self.wish.clone()));
+                }
+            }
+        }
+    }
+
+    /// Does what the call asks for until it waits.
+    fn deeds(&mut self, now: Instant) {
+        loop {
+            let news = match self.talk.poll(now) {
+                Deed::Wait(until) => {
+                    let rests = self.talk.with().is_none();
+                    self.wait = if rests { now + RESTS } else { until };
+                    return;
+                }
+                Deed::Send { from, to, bytes } => {
+                    self.net.send(from, to, &bytes);
+                    continue;
+                }
+                Deed::Places => {
+                    self.net.renew(now, &net::addresses());
+                    let places = self.net.places(now);
+                    self.talk.here(&places);
+                    self.ask(now, self.net.wait().is_none());
+                    continue;
+                }
+                Deed::Tell { to, letter } => News::Tell { to, letter },
+                Deed::Stage(stage) => {
+                    self.stage(now, stage);
+                    News::Stage(stage)
+                }
+                Deed::Ringing { tag, film } => News::Ringing { tag, film },
+                Deed::Reached => News::Reached,
+                // Nobody here shows pictures yet.
+                Deed::Film(_) | Deed::Fresh => continue,
+                Deed::Over(end) => News::Over(end),
+                Deed::Missed { tag, film } => News::Missed { tag, film },
+            };
+            self.tell(news);
+        }
+    }
+
+    fn tell(&self, news: News) {
+        if self.tell.send(news).is_ok() {
+            (self.wake)();
+        }
+    }
+
+    /// Asks the server for a place: once for each call, and again when there
+    /// is still none or it leads nowhere.
+    fn ask(&mut self, now: Instant, again: bool) {
+        let Some(call) = self.talk.id() else { return };
+        let asked = self.asked.filter(|(asked, _)| *asked == call);
+        if asked.is_none_or(|(_, when)| again && now - when > ASKS) {
+            self.asked = Some((call, now));
+            self.tell(News::Way(call));
+        }
+    }
+
+    fn stage(&mut self, now: Instant, stage: Option<Stage>) {
+        match stage {
+            None => {
+                self.net.close();
+                self.talks = false;
+                self.shows = now;
+            }
+            // Nobody listens before the call is taken.
+            Some(Stage::Joining | Stage::Talking | Stage::Mending) => self.talks = true,
+            Some(_) => {}
+        }
+        self.turn(now);
+    }
+
+    /// Switches the devices on or off, as somebody needs them or not.
+    fn turn(&mut self, now: Instant) {
+        let on = self.talks || self.listens;
+        if on == self.on {
+            return;
+        }
+        self.on = on;
+        self.shows = now;
+        if on {
+            self.punctual = Some(Punctual::new());
+            self.sound = now;
+            let _ = self.errands.send(Errand::Open(self.wish.clone()));
+        } else {
+            self.punctual = None;
+            self.booth.clear();
+            let _ = self.errands.send(Errand::Close);
+        }
+    }
+
+    fn show(&self) {
+        let look = Look {
+            with: self.talk.with(),
+            state: self.talk.state(),
+            level: self.booth.level,
+            relayed: self.net.relayed(),
+            speaks: self.talk.speaks(),
+            gain: self.talk.gain(),
+        };
+        *self.look.lock().unwrap_or_else(PoisonError::into_inner) = look;
+    }
+}
+
+/// Opening a device or asking for the own addresses may take its time, so
+/// it does not happen where the sound is.
+fn run_errands(sound: &mut dyn Sound, errands: &Receiver<Errand>, back: &Sender<Word>) {
+    let mut open: Option<Wish> = None;
+    let mut told = Vec::new();
+    loop {
+        let errand = match &open {
+            None => errands.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            Some(_) => errands.recv_timeout(LOOKS),
+        };
+        match errand {
+            Ok(Errand::Open(wish)) => {
+                let _ = back.send(Word::Devices(sound.open(&wish)));
+                open = Some(wish);
+            }
+            Ok(Errand::Close) => {
+                sound.close();
+                open = None;
+                told.clear();
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                let Some(wish) = &open else { continue };
+                if !sound.stands(wish) {
+                    let _ = back.send(Word::Devices(sound.open(wish)));
+                }
+                let now = net::addresses();
+                if now != told {
+                    told.clone_from(&now);
+                    let _ = back.send(Word::Addresses(now));
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}

@@ -4,7 +4,7 @@ use baylee_seal::testkit::Seeded;
 
 mod retries;
 
-pub(super) fn host() -> SocialHost {
+pub(in crate::social) fn host() -> SocialHost {
     let session = Session {
         gateway: "https://gateway.invalid".into(),
         token: "synthetic".into(),

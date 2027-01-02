@@ -1,6 +1,6 @@
 //! Social surfaces supply the shared player card with an address and the
 //! actions that are available for this person right now.
-use super::{SocialHost, drawer::DrawerPress, friend_table::Visit};
+use super::{SocialHost, call::entry, drawer::DrawerPress, friend_table::Visit};
 use crate::{
     hud::{UiFonts, glyph, hint::seat::face, icon_tf},
     lobby::ranked_profile::table::Preview,
@@ -47,6 +47,7 @@ pub(crate) fn fill(
     prefs: Option<&crate::prefs::Prefs>,
     host: Option<&SocialHost>,
     lobby: Option<&crate::lobby::LobbyState>,
+    calls: Option<&super::call::state::Calls>,
     at_table: bool,
     lang: Lang,
 ) {
@@ -75,6 +76,14 @@ pub(crate) fn fill(
         ChatPhrase::WhisperButton,
         DrawerPress::Whisper(tag.clone()),
     ));
+    if let Some(offer) = entry::offered(calls, machine, &tag) {
+        for film in [false, true] {
+            let (mark, words) = offer.button(film);
+            let tag = tag.clone();
+            card.actions
+                .push(Action(mark, words, DrawerPress::Ring { tag, film }));
+        }
+    }
     if let Some(visit) = Visit::offered(machine, &tag, lobby, at_table) {
         card.actions.push(Action(
             visit.icon(),
@@ -140,10 +149,14 @@ pub(crate) fn actions(
                 ChildOf(root),
             ))
             .id();
+        let off = *label == ChatPhrase::CallDuring;
+        if off {
+            commands.entity(id).insert(bevy::ui::InteractionDisabled);
+        }
         commands.spawn((
             Text::new(mark.to_string()),
             icon_tf(fonts, 12. * scale),
-            TextColor(tokens::GOLD),
+            TextColor(if off { tokens::DISABLED } else { tokens::GOLD }),
             Pickable::IGNORE,
             ChildOf(id),
         ));

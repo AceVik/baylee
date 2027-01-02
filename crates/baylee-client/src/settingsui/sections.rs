@@ -790,6 +790,7 @@ pub(crate) fn draw(section: Section, out: &mut Out, view: &View) {
         Section::Graphics => graphics(out, view),
         Section::Audio => audio(out, view),
         Section::Notifications => super::notices::notices(out, view),
+        Section::Calls => super::calls::calls(out, view),
         Section::Display => display(out, view),
         Section::Controls => super::bindings::controls(out, view),
         Section::Gameplay => super::gameplay::gameplay(out, view),

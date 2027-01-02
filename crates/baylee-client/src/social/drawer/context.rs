@@ -3,7 +3,7 @@ use super::{
     DrawerPress, Feel, Lang, STATUS_MENU, Shown, SocialHost, UiButton, UiFonts, Visit,
     choice_phrase, glyph, icon_tf, palette, place_words, tf, tf_bold, tokens, z, zpx,
 };
-use crate::social::{rows, window, zoom};
+use crate::social::{call, hint_bundle, rows, window, zoom};
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
@@ -14,7 +14,7 @@ pub(super) fn sync_context_menu(
     mut commands: Commands,
     host: Res<SocialHost>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
-    ui: Res<ChatUi>,
+    (ui, calls): (Res<ChatUi>, Option<Res<call::state::Calls>>),
     at: Res<DrawerMenuAt>,
     fonts: Res<UiFonts>,
     settings: Option<Res<crate::settings::ClientSettings>>,
@@ -30,6 +30,12 @@ pub(super) fn sync_context_menu(
             label: String,
             press: DrawerPress,
             danger: bool,
+        },
+        /// It stands in its place and says why it does nothing.
+        Off {
+            icon: char,
+            label: String,
+            reason: &'static str,
         },
         Divider,
     }
@@ -64,6 +70,7 @@ pub(super) fn sync_context_menu(
     let group = target
         .strip_prefix("grp:")
         .and_then(|id| machine.contacts().group(id));
+    let call = call::entry::offered(calls.as_deref(), machine, target);
     let menu_key = (
         target.clone(),
         window::key_of(&(
@@ -77,6 +84,7 @@ pub(super) fn sync_context_menu(
             machine.choice() as u8,
             machine.quiet(),
             &friend_header,
+            call,
             group.map(|group| format!("{group:?}")),
         )),
     );
@@ -211,6 +219,27 @@ pub(super) fn sync_context_menu(
             press: DrawerPress::Whisper(tag.clone()),
             danger: false,
         });
+        for film in call.map(|_| [false, true]).into_iter().flatten() {
+            let (icon, words) = call::entry::Offer::Free.button(film);
+            let label = words.text(lang).to_string();
+            entries.push(if call == Some(call::entry::Offer::Busy) {
+                MenuEntry::Off {
+                    icon,
+                    label,
+                    reason: ChatPhrase::CallDuring.text(lang),
+                }
+            } else {
+                MenuEntry::Action {
+                    icon,
+                    label,
+                    press: DrawerPress::Ring {
+                        tag: tag.clone(),
+                        film,
+                    },
+                    danger: false,
+                }
+            });
+        }
         if let Some(visit) = visit {
             entries.push(MenuEntry::Action {
                 icon: visit.icon(),
@@ -390,64 +419,88 @@ pub(super) fn sync_context_menu(
                 } else {
                     tokens::ACCENT
                 };
-                let text_col = if danger { palette::DANGER } else { tokens::INK };
-                let item = commands
-                    .spawn((
-                        UiButton,
-                        press,
-                        Node {
-                            width: Val::Percent(100.0),
-                            min_height: zoom::least(),
-                            flex_direction: FlexDirection::Row,
-                            align_items: AlignItems::Center,
-                            flex_shrink: 0.0,
-                            column_gap: zpx(9.0),
-                            padding: UiRect::axes(zpx(8.0), zpx(5.0)),
-                            border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
-                            ..default()
+                let words = if danger { palette::DANGER } else { tokens::INK };
+                let item = row(&mut commands, &fonts, icon, label, ink, words);
+                commands.entity(item).insert((
+                    UiButton,
+                    press,
+                    Feel::tinting_to(
+                        Color::NONE,
+                        if danger {
+                            palette::DANGER.with_alpha(0.14)
+                        } else {
+                            tokens::SELECTED
                         },
-                        BackgroundColor(Color::NONE),
-                        Feel::tinting_to(
-                            Color::NONE,
-                            if danger {
-                                palette::DANGER.with_alpha(0.14)
-                            } else {
-                                tokens::SELECTED
-                            },
-                        ),
-                        children![
-                            (
-                                Node {
-                                    width: zpx(22.0),
-                                    height: zpx(22.0),
-                                    align_items: AlignItems::Center,
-                                    justify_content: JustifyContent::Center,
-                                    border_radius: BorderRadius::all(zpx(5.0)),
-                                    flex_shrink: 0.0,
-                                    ..default()
-                                },
-                                BackgroundColor(ink.with_alpha(0.16)),
-                                Pickable::IGNORE,
-                                children![(
-                                    Text::new(icon.to_string()),
-                                    icon_tf(&fonts, z(10.5)),
-                                    TextColor(ink),
-                                    Pickable::IGNORE,
-                                )],
-                            ),
-                            (
-                                Text::new(label),
-                                tf_bold(&fonts, z(12.0)),
-                                TextColor(text_col),
-                                Pickable::IGNORE,
-                            ),
-                        ],
-                    ))
-                    .id();
+                    ),
+                ));
+                commands.entity(root).add_child(item);
+            }
+            MenuEntry::Off {
+                icon,
+                label,
+                reason,
+            } => {
+                let ink = tokens::DISABLED;
+                let item = row(&mut commands, &fonts, icon, label, ink, ink);
+                commands.entity(item).insert(hint_bundle(reason));
                 commands.entity(root).add_child(item);
             }
         }
     }
+}
+
+/// One line of the menu: its sign on a small plate, and its words.
+fn row(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    icon: char,
+    label: String,
+    ink: Color,
+    words: Color,
+) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                min_height: zoom::least(),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                flex_shrink: 0.0,
+                column_gap: zpx(9.0),
+                padding: UiRect::axes(zpx(8.0), zpx(5.0)),
+                border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            children![
+                (
+                    Node {
+                        width: zpx(22.0),
+                        height: zpx(22.0),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        border_radius: BorderRadius::all(zpx(5.0)),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    BackgroundColor(ink.with_alpha(0.16)),
+                    Pickable::IGNORE,
+                    children![(
+                        Text::new(icon.to_string()),
+                        icon_tf(fonts, z(10.5)),
+                        TextColor(ink),
+                        Pickable::IGNORE,
+                    )],
+                ),
+                (
+                    Text::new(label),
+                    tf_bold(fonts, z(12.0)),
+                    TextColor(words),
+                    Pickable::IGNORE,
+                ),
+            ],
+        ))
+        .id()
 }
 
 /// Smoothly animates the floating [`DrawerContextMenu`] on open.

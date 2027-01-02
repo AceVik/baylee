@@ -53,6 +53,7 @@ mod remembrance;
 mod report;
 mod scenery;
 mod settings;
+mod settings_calls;
 mod shortcuts;
 mod shutdown;
 mod sign_in;

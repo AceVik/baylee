@@ -142,6 +142,10 @@ impl Bridge {
             status,
         }
     }
+    /// The account's line, once Central has taken this device.
+    pub(super) fn settled(&self) -> Option<&Handle> {
+        self.ready.then_some(&self.handle)
+    }
     /// The job that has Central take this device.
     fn enrolment(&self) -> Job {
         Job::Connect {
@@ -497,4 +501,4 @@ fn keys(host: &mut SocialHost, central: bool, tags: Vec<String>, keys: Vec<wire:
 mod interop;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

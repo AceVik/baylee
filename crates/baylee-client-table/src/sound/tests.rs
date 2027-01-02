@@ -275,7 +275,7 @@ fn a_shared_clip_obeys_the_channel_of_the_action_that_requested_it() {
     assert_eq!(players(&mut app), 1);
     let mut playing = app.world_mut().query::<&EffectPlayback>();
     let reward = playing.single(app.world()).unwrap();
-    assert_eq!(reward.channel, Channel::Interface);
+    assert!(matches!(reward.group, Group::Mixed(Channel::Interface)));
     assert_eq!(reward.voice.clip, Clip::Invite);
 }
 
@@ -660,4 +660,41 @@ fn a_thing_opens_or_refuses_once() {
             "{clip:?}"
         );
     }
+}
+
+#[test]
+fn a_call_rings_behind_other_windows_at_its_own_loudness_and_stops_at_once() {
+    let ring = |change: fn(&mut ClientSettings)| {
+        let mut settings = ClientSettings::default();
+        change(&mut settings);
+        CallSound::Ring.gain(settings.audio, Some(&settings))
+    };
+    let usual = ring(|_| {});
+    assert!(usual > 0.);
+    // Neither the background nor the groups of sounds touch it.
+    assert!((ring(|s| s.audio.mute_in_background = true) - usual).abs() < 1e-6);
+    assert!((ring(|s| s.audio.set_channel(Channel::Chat, 0.)) - usual).abs() < 1e-6);
+    // Its own switch, its own slider and silence for everything do.
+    assert!(ring(|s| s.calls.ring = false).abs() < 1e-6);
+    assert!(ring(|s| s.calls.ring_volume = 30) < usual);
+    assert!(ring(|s| s.audio.muted = true).abs() < 1e-6);
+    // Without the ring one still hears that it rings on the other side.
+    let mut quiet = ClientSettings::default();
+    quiet.calls.ring = false;
+    assert!(CallSound::RingBack.gain(quiet.audio, Some(&quiet)) > 0.);
+
+    let mut app = sink(ClientSettings::default());
+    app.add_systems(
+        Update,
+        (|mut effects: Effects| {
+            effects.call(CallSound::Ring);
+        })
+        .run_if(bevy::ecs::schedule::common_conditions::run_once),
+    );
+    app.update();
+    let world = app.world_mut();
+    let (tone, CallTone(sound)) = world.query::<(Entity, &CallTone)>().single(world).unwrap();
+    assert_eq!(*sound, CallSound::Ring);
+    world.despawn(tone);
+    assert_eq!(players(&mut app), 0);
 }

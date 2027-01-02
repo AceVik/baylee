@@ -43,6 +43,8 @@ pub(crate) enum ShellMenu {
     ChairDeck,
     /// The years the draft's sets are cut to.
     DraftYear,
+    /// The settings' microphones, loudspeakers or cameras.
+    CallDevice(crate::social::call::state::Kind),
     /// A gateway's `⋯`, by its place in [`LobbyState::displayed_gateways`].
     Gateway(usize),
 }
@@ -150,7 +152,7 @@ pub(super) fn draw_headed<'a>(
 /// (from `scroll`, where it was left) where it holds more rows than the
 /// window leaves room for. One of two dozen models is a list to read down,
 /// not a field of chips.
-pub(super) fn draw_select<'a>(
+pub(crate) fn draw_select<'a>(
     commands: &mut Commands,
     root: Entity,
     kit: Kit,
@@ -426,7 +428,7 @@ pub(super) fn place(
 }
 
 /// One menu item, its press, no key cap.
-pub(super) fn item(text: &str, press: Press) -> MenuItem<'_, Press> {
+pub(crate) fn item(text: &str, press: Press) -> MenuItem<'_, Press> {
     MenuItem {
         glyph: None,
         text,
@@ -482,7 +484,7 @@ pub(super) fn animate(
 }
 
 /// Mark the currently selected option through both fill and a check mark.
-pub(super) fn selected(commands: &mut Commands, wanted: Press) {
+pub(crate) fn selected(commands: &mut Commands, wanted: Press) {
     commands.queue(move |world: &mut World| {
         let row = world
             .query::<(Entity, &Press, &Role)>()

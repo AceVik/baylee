@@ -58,16 +58,16 @@ baylee-client-mcp = { path = "crates/baylee-client-mcp" }
 baylee-mcp = { path = "crates/baylee-mcp" }
 rmcp = { version = "=3.17.1", default-features = false }
 schemars = "1"
-central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "cba9ab3d438871881a59ed85ba6d2c12e5b90bba" }
-central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "cba9ab3d438871881a59ed85ba6d2c12e5b90bba" }
-central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "cba9ab3d438871881a59ed85ba6d2c12e5b90bba" }
+central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "eedce19f7a45d72c797b4aeb704145abbc1b675c" }
+central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "eedce19f7a45d72c797b4aeb704145abbc1b675c" }
+central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "eedce19f7a45d72c797b4aeb704145abbc1b675c" }
 # Central's server side, for the gateway's integration tests and the local
 # stack's provisioning helper only: no shipped binary links these.
-central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "cba9ab3d438871881a59ed85ba6d2c12e5b90bba" }
-central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "cba9ab3d438871881a59ed85ba6d2c12e5b90bba" }
-central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "cba9ab3d438871881a59ed85ba6d2c12e5b90bba" }
-central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "cba9ab3d438871881a59ed85ba6d2c12e5b90bba" }
-central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "cba9ab3d438871881a59ed85ba6d2c12e5b90bba" }
+central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "eedce19f7a45d72c797b4aeb704145abbc1b675c" }
+central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "eedce19f7a45d72c797b4aeb704145abbc1b675c" }
+central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "eedce19f7a45d72c797b4aeb704145abbc1b675c" }
+central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "eedce19f7a45d72c797b4aeb704145abbc1b675c" }
+central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "eedce19f7a45d72c797b4aeb704145abbc1b675c" }
 baylee-core = { path = "crates/baylee-core" }
 baylee-cardtext = { path = "crates/baylee-cardtext" }
 baylee-deckio = { path = "crates/baylee-deckio" }
@@ -76,6 +76,7 @@ baylee-protocol = { path = "crates/baylee-protocol" }
 baylee-view = { path = "crates/baylee-view" }
 baylee-audio = { path = "crates/baylee-audio" }
 baylee-call = { path = "crates/baylee-call" }
+baylee-phone = { path = "crates/baylee-phone" }
 baylee-client-core = { path = "crates/baylee-client-core" }
 baylee-client = { path = "crates/baylee-client" }
 baylee-client-table = { path = "crates/baylee-client-table" }
@@ -626,6 +627,10 @@ overflow-checks = false
 opt-level = 3
 debug-assertions = false
 overflow-checks = false
+
+# A camera's pictures, 30 a second, whatever the rest is built with.
+[profile.dev.package.baylee-camera]
+opt-level = 3
 
 # Pictures between players are coded and judged on the sender's device
 # (`baylee_avif::picture`). Without optimisation one takes minutes.

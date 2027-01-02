@@ -22,9 +22,20 @@ places = 1
 unmarked = 0
 raised = "New with calls: a browser has a line, an encryption and codecs of its own, and a page would load ours for nothing."
 
+[baylee-phone]
+places = 1
+unmarked = 0
+raised = "a new crate: runs calls on sockets and devices, which a browser has of its own"
+
+[baylee-camera]
+places = 2
+unmarked = 0
+raised = "New with video calls: a page asks its browser for a camera, and the phones' cameras are still to come."
+
 [baylee-client]
-places = 299
+places = 300
 unmarked = 246
+raised = "One more with calls: a page has neither the sockets nor the devices of one."
 
 [baylee-client-core]
 places = 27

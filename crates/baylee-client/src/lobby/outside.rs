@@ -85,7 +85,7 @@ pub(crate) fn tell_the_table(
         chat: chat
             .as_deref()
             .is_some_and(crate::social::ChatUi::has_the_caret),
-        chat_buttons: chat.as_deref().is_some_and(|ui| ui.walking),
+        chat_buttons: chat.as_deref().is_some_and(|ui| ui.walking || ui.calling),
         report: desk
             .as_deref()
             .is_some_and(crate::report::ReportDesk::holds_keyboard)

@@ -7,15 +7,33 @@
 //! next to a picture is nothing and on a narrow line too much. Sketches help
 //! only where several packets in a row go missing, and have the other side
 //! wait longer for them.
+//!
+//! Where there is room the copies always go along, also while nothing is lost.
+//! Waiting for the first loss means to hear it, and a good wireless line loses
+//! a packet every few seconds and then none for half a minute.
 
 use super::Plan;
 
 /// What the headers of fifty packets a second take, in bits.
 const HEADERS: u64 = 25_000;
-/// From here on the line counts as one that loses something.
+/// A line that carries this much has the copies in any case: a little more
+/// than they take. What a line could carry beyond what is sent nobody knows.
+const AMPLE: u64 = 180_000;
+/// And this much more when a picture goes along, which needs it first.
+const PICTURE: u64 = 500_000;
+/// From here on a narrower line counts as one that loses something.
 const SOME: f32 = 0.01;
 /// The share of a past loss that still counts a second later.
 const KEEP: f32 = 0.93;
+
+impl Plan {
+    /// What a voice takes this way in bits a second, headers and all.
+    #[must_use]
+    pub const fn takes(&self) -> u64 {
+        let told = if self.copies { 3 } else { 1 };
+        self.bits as u64 * told + HEADERS
+    }
+}
 
 /// Chooses the [`Plan`], once a second.
 #[derive(Clone, Copy, Debug, Default)]
@@ -27,9 +45,9 @@ pub struct Care {
 
 impl Care {
     /// `room` is what the voice may take in bits a second, headers and all,
-    /// `loss` the share of packets that went missing in the last second, and
+    /// `film` whether pictures go along, `loss` the share of packets that went missing in the last second, and
     /// `run` how many of them went missing in a row.
-    pub fn look(&mut self, room: u64, loss: f32, run: f32) -> Plan {
+    pub fn look(&mut self, room: u64, film: bool, loss: f32, run: f32) -> Plan {
         let loss = if loss.is_finite() {
             loss.clamp(0., 1.)
         } else {
@@ -44,6 +62,7 @@ impl Care {
         self.loss = loss.max(self.loss * KEEP);
         self.run = run.max(self.run * KEEP);
         self.losing = self.loss >= if self.losing { SOME / 2. } else { SOME };
+        let ample = room >= AMPLE + if film { PICTURE } else { 0 };
         let room = room.saturating_sub(HEADERS);
         let bits = |room: u64, least: u32, most: u32| {
             u32::try_from(room).unwrap_or(most).clamp(least, most)
@@ -56,7 +75,10 @@ impl Care {
             sketch: 0,
         };
         if !self.losing {
-            return plain;
+            return Plan {
+                copies: ample,
+                ..plain
+            };
         }
         // Below a tenth the encoder does not bother to say anything again.
         let loss = self.loss.max(0.1);
@@ -87,23 +109,33 @@ mod tests {
     use super::*;
 
     const WIDE: u64 = 1_000_000;
+    const FAIR: u64 = 170_000;
 
     #[test]
-    fn a_good_line_carries_the_voice_alone_and_well() {
-        let plan = Care::default().look(WIDE, 0., 0.);
-        assert_eq!(
-            (plan.bits, plan.near, plan.copies, plan.sketch),
-            (40_000, false, false, 0)
-        );
+    fn a_good_line_carries_the_voice_well_and_twice_over_where_there_is_room() {
+        for (room, film, copies) in [
+            (FAIR, false, false),
+            (AMPLE, false, true),
+            (AMPLE, true, false),
+            (WIDE, true, true),
+        ] {
+            let plan = Care::default().look(room, film, 0., 0.);
+            assert_eq!(
+                (plan.bits, plan.near, plan.copies, plan.sketch),
+                (40_000, false, copies, 0)
+            );
+            // The encoder is not told of losses that there are none of.
+            assert!(plan.loss < f32::EPSILON);
+        }
     }
 
     #[test]
     fn a_line_that_loses_gets_copies_at_once_and_keeps_them_a_while() {
         let mut care = Care::default();
-        care.look(WIDE, 0., 0.);
-        assert!(care.look(WIDE, 0.05, 1.).copies);
+        care.look(FAIR, false, 0., 0.);
+        assert!(care.look(FAIR, false, 0.05, 1.).copies);
         let calm = (0..10_000)
-            .take_while(|_| care.look(WIDE, 0., 0.).copies)
+            .take_while(|_| care.look(FAIR, false, 0., 0.).copies)
             .count();
         assert!((15..60).contains(&calm), "{calm}");
     }
@@ -112,25 +144,23 @@ mod tests {
     fn a_narrow_line_is_never_given_more_than_it_carries() {
         for room in (0..300_000).step_by(1_000) {
             for loss in [0., 0.02, 0.1, 0.4] {
-                let plan = Care::default().look(room, loss, 5.);
-                let told = if plan.copies { 3 } else { 1 };
-                let takes = u64::from(plan.bits) * told + HEADERS;
+                let plan = Care::default().look(room, false, loss, 5.);
                 let least = if loss > 0. { 41_000 } else { 37_000 };
-                assert!(takes <= room.max(least), "{room} {loss} {plan:?}");
+                assert!(plan.takes() <= room.max(least), "{room} {loss} {plan:?}");
             }
         }
     }
 
     #[test]
     fn only_long_gaps_are_sketched() {
-        assert_eq!(Care::default().look(WIDE, 0.2, 1.2).sketch, 0);
-        assert_eq!(Care::default().look(WIDE, 0.2, 6.).sketch, 20);
-        assert_eq!(Care::default().look(WIDE, 0.02, 6.).sketch, 0);
+        assert_eq!(Care::default().look(WIDE, false, 0.2, 1.2).sketch, 0);
+        assert_eq!(Care::default().look(WIDE, false, 0.2, 6.).sketch, 20);
+        assert_eq!(Care::default().look(WIDE, false, 0.02, 6.).sketch, 0);
     }
 
     #[test]
     fn nonsense_from_the_other_side_is_nothing() {
-        let plan = Care::default().look(WIDE, f32::NAN, f32::INFINITY);
-        assert!(!plan.copies);
+        let plan = Care::default().look(FAIR, false, f32::NAN, f32::INFINITY);
+        assert!(!plan.copies && plan.sketch == 0);
     }
 }

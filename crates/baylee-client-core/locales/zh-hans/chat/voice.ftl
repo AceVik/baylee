@@ -9,5 +9,5 @@ VoiceVolume = 语音消息音量
 VoiceRefused = 请在设备的隐私设置中允许 Baylee 录音，并检查声音输入设备。
 VoiceWithout = 附上解密后的录音？否
 VoiceWith = 附上解密后的录音？是
-VoicePermission = Baylee 需要录音权限，以便在私聊中录制语音消息。
+VoicePermission = Baylee 需要录音权限，以便录制语音消息、进行通话以及在设置中测试麦克风。
 VoiceEvidenceFailed = 举报已发送，录音未能附上。

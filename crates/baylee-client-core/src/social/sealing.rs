@@ -19,6 +19,8 @@ use super::keys::CachedDevice;
 
 /// The kind of a v1 message.
 pub const KIND_TEXT: &str = "text";
+/// The kind of a call's signal (`baylee-central:docs/accounts/calls.md`).
+pub const KIND_CALL: &str = central_api::call::KIND;
 
 /// A message older than this (by its sender's clock) is refused on arrival
 /// (§4.2 step 4), and seen ids are kept this long (§4.6).
@@ -72,6 +74,17 @@ pub fn uuid_ms(id: &str) -> Option<u64> {
 /// A header's bytes: the protocol's [`Header`] as JSON, signed as bytes.
 #[must_use]
 pub fn header_bytes(id: &str, conv: &str, from: &str, dev: &str, ts: u64) -> Vec<u8> {
+    header_of(KIND_TEXT, id, conv, (from, dev), ts)
+}
+
+/// The header of something of this kind.
+pub(super) fn header_of(
+    kind: &str,
+    id: &str,
+    conv: &str,
+    (from, dev): (&str, &str),
+    ts: u64,
+) -> Vec<u8> {
     serde_json::to_vec(&Header {
         v: HEADER_VERSION,
         id: id.to_string(),
@@ -79,7 +92,7 @@ pub fn header_bytes(id: &str, conv: &str, from: &str, dev: &str, ts: u64) -> Vec
         from: from.to_string(),
         dev: dev.to_string(),
         ts,
-        kind: KIND_TEXT.to_string(),
+        kind: kind.to_string(),
     })
     .unwrap_or_default()
 }
@@ -144,24 +157,54 @@ pub fn seal_for(
         device: me.device_id(),
         dk: me.dk(),
     });
-    let sealed =
-        baylee_seal::seal(me, hdr, &plain, &recipients, rng).map_err(|_| SealFault::Key)?;
-    Ok(Outgoing {
-        sealed: Sealed {
-            hdr: url::encode(hdr),
-            n: url::encode(&sealed.n),
-            ct: url::encode(&sealed.ct),
-            epk: url::encode(&sealed.epk),
-            sig: url::encode(&sealed.sig),
-            wraps: sealed
-                .wraps
-                .iter()
-                .map(|w| Wrap {
-                    d: w.device.clone(),
-                    k: url::encode(&w.k),
-                })
-                .collect(),
-        },
+    let sealed = written(me, hdr, &plain, &recipients, rng)?;
+    Ok(Outgoing { sealed })
+}
+
+/// Seals a call's signal for some of a friend's devices, and for none of its
+/// own.
+pub(super) fn seal_signal(
+    me: &DeviceSecrets,
+    hdr: &[u8],
+    letter: &[u8],
+    devices: &[&CachedDevice],
+    rng: &mut dyn Entropy,
+) -> Result<Sealed, SealFault> {
+    if hdr.len() > MAX_HEADER_BYTES || letter.len() > MAX_BODY_BYTES {
+        return Err(SealFault::TooLarge);
+    }
+    let recipients: Vec<Recipient<'_>> = devices
+        .iter()
+        .map(|d| Recipient {
+            device: &d.id,
+            dk: d.dk,
+        })
+        .collect();
+    written(me, hdr, letter, &recipients, rng)
+}
+
+fn written(
+    me: &DeviceSecrets,
+    hdr: &[u8],
+    plain: &[u8],
+    recipients: &[Recipient<'_>],
+    rng: &mut dyn Entropy,
+) -> Result<Sealed, SealFault> {
+    let sealed = baylee_seal::seal(me, hdr, plain, recipients, rng).map_err(|_| SealFault::Key)?;
+    Ok(Sealed {
+        hdr: url::encode(hdr),
+        n: url::encode(&sealed.n),
+        ct: url::encode(&sealed.ct),
+        epk: url::encode(&sealed.epk),
+        sig: url::encode(&sealed.sig),
+        wraps: sealed
+            .wraps
+            .iter()
+            .map(|w| Wrap {
+                d: w.device.clone(),
+                k: url::encode(&w.k),
+            })
+            .collect(),
     })
 }
 
@@ -202,6 +245,16 @@ impl Decoded {
     ///
     /// [`OpenFault::Header`] or [`OpenFault::Mismatch`].
     pub fn read(conv: &str, from: &Sender, delivered: &Delivered) -> Result<Self, OpenFault> {
+        Self::of_kind(KIND_TEXT, conv, from, delivered)
+    }
+
+    /// The same for something of this kind.
+    pub(super) fn of_kind(
+        kind: &str,
+        conv: &str,
+        from: &Sender,
+        delivered: &Delivered,
+    ) -> Result<Self, OpenFault> {
         let field = |text: &str, size: usize, exact: bool| {
             if text.len() > size.div_ceil(3) * 4 {
                 return Err(OpenFault::Header);
@@ -214,7 +267,7 @@ impl Decoded {
         };
         let hdr = field(&delivered.hdr, MAX_HEADER_BYTES, false)?;
         let header: Header = serde_json::from_slice(&hdr).map_err(|_| OpenFault::Header)?;
-        if header.v != HEADER_VERSION || header.kind != KIND_TEXT {
+        if header.v != HEADER_VERSION || header.kind != kind {
             return Err(OpenFault::Header);
         }
         if header.conv != conv || header.from != from.tag || header.dev != from.device {
@@ -239,6 +292,21 @@ impl Decoded {
     /// [`OpenFault::Check`] from `baylee-seal`, [`OpenFault::Body`] for a
     /// body that isn't one.
     pub fn open(&self, me: &DeviceSecrets, sender: &CachedDevice) -> Result<Opened, OpenFault> {
+        let opened = self.plain(me, sender)?;
+        let body: Body = serde_json::from_slice(&opened.body).map_err(|_| OpenFault::Body)?;
+        Ok(Opened {
+            body,
+            mk: opened.mk,
+            plain: opened.body,
+        })
+    }
+
+    /// What was sealed, whatever it is.
+    pub(super) fn plain(
+        &self,
+        me: &DeviceSecrets,
+        sender: &CachedDevice,
+    ) -> Result<baylee_seal::Opened, OpenFault> {
         let envelope = Envelope {
             hdr: &self.hdr,
             n: &self.n,
@@ -251,12 +319,7 @@ impl Decoded {
         if opened.body.len() > MAX_BODY_BYTES {
             return Err(OpenFault::Body);
         }
-        let body: Body = serde_json::from_slice(&opened.body).map_err(|_| OpenFault::Body)?;
-        Ok(Opened {
-            body,
-            mk: opened.mk,
-            plain: opened.body,
-        })
+        Ok(opened)
     }
 }
 

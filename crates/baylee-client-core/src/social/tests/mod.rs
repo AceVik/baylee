@@ -5,6 +5,7 @@ mod smoke;
 
 // Flows through the fake gateway (one writer).
 mod archive;
+mod calling;
 mod check;
 mod deletions;
 mod delivery;
@@ -12,6 +13,7 @@ mod flows;
 mod history_disk;
 mod invitations;
 mod media;
+mod missed;
 mod status;
 
 // Pure units (another writer).

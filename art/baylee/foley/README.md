@@ -1,7 +1,7 @@
 # Baylee sound effects
 
-The client loads 40 short stereo WAV masters from `out/` on first use.
-They serve gameplay, rewards, Tower interactions and chat. Music has its
+The client loads 44 short stereo WAV masters from `out/` on first use.
+They serve gameplay, rewards, Tower interactions, chat and calls. Music has its
 own renderer and assets.
 
 The 24 files prefixed `hf_20261213` in `source/` are original Higgsfield generations made on
@@ -56,6 +56,19 @@ ring. Rebuild the two sources, then the masters:
 ```sh
 rustc --edition 2024 -O coin.rs -o ../../../target/coin && ../../../target/coin
 ../../../target/prepare-foley coin-ring coin-tap
+```
+
+The four `call_` files of 2 January 2027 are our own: a wooden bar over its
+tube, worked out by `call.rs` with no recording and no model behind them.
+`call-ring` walks up a chord of D and back over two low notes, `call-back` is
+the lower tone one hears while it rings there, `call-joined` steps up and
+`call-over` steps down. The client plays a ring every 3.6 seconds and stops it
+the moment the call is answered, so the file itself holds one round and no
+pause. Rebuild the sources, then the masters:
+
+```sh
+rustc --edition 2024 -O call.rs -o ../../../target/call && ../../../target/call
+../../../target/prepare-foley call-ring call-back call-joined call-over
 ```
 
 ## Reproduce the masters

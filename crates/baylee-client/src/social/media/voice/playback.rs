@@ -2,6 +2,7 @@
 //! at the chosen sample without decoding again or waiting on the audio thread,
 //! and a changed speed is heard within 15 ms.
 use super::{ChatUi, Sheet, SocialHost, codec};
+use crate::social::call::state::{Calls, Stage};
 use crate::social::media::LineKey;
 use baylee_audio::stretch::{self, Stretch};
 use bevy::{
@@ -212,14 +213,23 @@ fn update(
 }
 
 /// The game is silent while a voice is recorded, so none of it gets into the
-/// message, and stands back while one is heard.
-fn beside(host: Res<SocialHost>, settings: Option<ResMut<crate::settings::ClientSettings>>) {
+/// message, and stands back while one is heard. In a call it does too, for the
+/// microphone hears it and the friend with it.
+fn beside(
+    host: Res<SocialHost>,
+    calls: Option<Res<Calls>>,
+    settings: Option<ResMut<crate::settings::ClientSettings>>,
+) {
     let Some(mut settings) = settings else { return };
     let files = &host.files;
+    let call = calls.as_ref().and_then(|calls| calls.call.as_ref());
+    let talks = call.is_some_and(|call| matches!(call.stage, Stage::Talking | Stage::Mending));
     let left = if files.page.recording.is_some() {
         0.
     } else if files.voice.request.is_some() || files.screening() {
         0.2
+    } else if talks {
+        0.35
     } else {
         1.
     };

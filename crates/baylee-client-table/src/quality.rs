@@ -98,6 +98,7 @@ pub struct WorldPosition(pub Option<(i16, i16)>);
 
 /// What the pacer watches: when anything was last touched, and whether the
 /// window can be seen.
+#[allow(clippy::struct_excessive_bools)] // four answers, none of which says another
 #[derive(Resource, Default, Debug)]
 pub struct Watch {
     lobby_load: LoadWindow,
@@ -116,6 +117,8 @@ pub struct Watch {
     game: Option<TableMotion>,
     /// Meant to stand behind other windows ([`watched_from_behind`]).
     behind: bool,
+    /// Something goes on that nobody needs to see ([`Watch::keep_going`]).
+    goes_on: bool,
 }
 
 /// Let the video supply all the moving pixels when the device is struggling.
@@ -136,6 +139,13 @@ impl Watch {
     #[must_use]
     pub fn hidden(&self) -> bool {
         self.hidden
+    }
+
+    /// Keeps the client ticking slowly while its window is hidden, as a call
+    /// rings and goes on there too. What wakes a client that stands still is
+    /// an event of its own (`WinitUserEvent::WakeUp`).
+    pub fn keep_going(&mut self, goes_on: bool) {
+        self.goes_on = goes_on;
     }
 
     /// Takes a frame of `dt` seconds drawn at `pace` for the scene it shows,
@@ -850,6 +860,9 @@ fn frame_wait(fps: u32, monitor_mhz: Option<u32>) -> Duration {
     Duration::from_nanos(1_000_000_000 / fps)
 }
 
+/// How often a hidden client does what it has to ([`Watch::keep_going`]).
+const BEHIND: Duration = Duration::from_millis(100);
+
 /// Display-aware update mode:
 /// - [`Pace::Paused`]: `UpdateMode::reactive_low_power(Duration::MAX)` (0 fps
 ///   while minimised or occluded; wakes immediately on window restore/unocclude).
@@ -1053,7 +1066,11 @@ fn pace(
         let phase = phase.as_ref().map_or_default(|p| *p.get());
         watch.measure(time.delta_secs(), pace, phase, exploring, interactive);
     }
-    let mode = update_mode_for_display(pace, waking, in_use.0.vsync, monitor_mhz);
+    let mode = if pace == Pace::Paused && watch.goes_on {
+        UpdateMode::reactive_low_power(BEHIND)
+    } else {
+        update_mode_for_display(pace, waking, in_use.0.vsync, monitor_mhz)
+    };
     if winit.focused_mode != mode || winit.unfocused_mode != mode {
         winit.focused_mode = mode;
         winit.unfocused_mode = mode;
@@ -1427,6 +1444,13 @@ mod tests {
         app.update();
         assert_eq!(wait(&app), Some(Duration::MAX));
         assert_eq!(*app.world().resource::<Resting>(), Resting(true));
+
+        // A call goes on behind it: slowly, and only as long as it does.
+        for (goes_on, paced) in [(true, BEHIND), (false, Duration::MAX)] {
+            app.world_mut().resource_mut::<Watch>().keep_going(goes_on);
+            app.update();
+            assert_eq!(wait(&app), Some(paced));
+        }
 
         // Visible and focused again: immediately back to 60 fps + `Resting(false)`.
         app.world_mut()

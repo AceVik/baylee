@@ -279,7 +279,7 @@ fn no_address_is_named_before_the_call_is_taken() {
 }
 
 #[test]
-fn a_bad_line_gets_copies_and_a_good_one_none() {
+fn a_bad_line_is_hardly_heard() {
     let bad = good().loss(LossModel::Random(RandomLoss::new(
         str0m_netem::Probability::new(0.12),
     )));
@@ -295,9 +295,25 @@ fn a_bad_line_gets_copies_and_a_good_one_none() {
         (invented as f64) < given as f64 * 0.02,
         "{invented} of {given}"
     );
-    let (mut rig, _) = Rig::connected(good());
+}
+
+#[test]
+fn a_packet_lost_now_and_then_is_never_heard() {
+    // A good wireless line: nothing for a while, and then one.
+    let net = good()
+        .jitter(Duration::from_millis(6))
+        .loss(LossModel::Random(RandomLoss::new(
+            str0m_netem::Probability::new(0.01),
+        )));
+    let (mut rig, _) = Rig::connected(net);
     rig.pass(Duration::from_secs(8));
-    assert!(!rig.sides[0].talk.line.as_ref().unwrap().plan.copies);
+    let voices = |rig: &Rig| [0, 1].map(|own| rig.sides[own].talk.state().unwrap().voice);
+    let before = voices(&rig);
+    rig.pass(Duration::from_secs(50));
+    for (before, after) in before.iter().zip(voices(&rig)) {
+        assert!(after.given > before.given + 2_000_000);
+        assert_eq!(after.invented, before.invented);
+    }
 }
 
 #[test]
@@ -381,4 +397,90 @@ fn two_who_call_each_other_at_once_are_in_one_call() {
     for loud in rig.loud(1) {
         assert!(loud > 0.05, "{loud}");
     }
+}
+
+/// Sends the camera's pictures of `seconds`, as large as the line has room
+/// for. A picture that stands for itself is sent when one is asked for.
+fn film(rig: &mut Rig, seconds: u64, most: u64) {
+    rig.sides[0].talk.film(Some(most));
+    let mut fresh = true;
+    for count in 0..seconds * 30 {
+        let asked = |deed: &Deed| matches!(deed, Deed::Fresh);
+        fresh |= rig.sides[0]
+            .deeds
+            .extract_if(.., |deed| asked(deed))
+            .count()
+            > 0;
+        let spare = rig.sides[0].talk.state().unwrap().spare.min(most);
+        let mut picture = vec![0, 0, 0, 1, if fresh { 0x65 } else { 0x41 }];
+        picture.resize((spare / 30 / 8).max(200) as usize, 0x55);
+        let now = rig.now;
+        let talk = &mut rig.sides[0].talk;
+        fresh &= !talk.show(now, count * 3_000, Coding::H264, &picture);
+        rig.drain(0);
+        rig.pass(Duration::from_millis(30));
+        rig.pass(Duration::from_millis(if count % 3 == 0 { 10 } else { 0 }));
+        // Whoever watches asks when a picture is missing.
+        let watcher = &mut rig.sides[1];
+        let holes = watcher.deeds.iter().rev().take(4);
+        if holes
+            .into_iter()
+            .any(|deed| matches!(deed, Deed::Film(film) if !film.follows && !film.fresh))
+        {
+            watcher.talk.ask_fresh();
+            rig.drain(1);
+        }
+    }
+}
+
+fn films(rig: &Rig) -> Vec<&Film> {
+    let deeds = rig.sides[1].deeds.iter();
+    deeds
+        .filter_map(|deed| match deed {
+            Deed::Film(film) => Some(film),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn pictures_go_beside_the_voice_and_take_what_it_leaves() {
+    let (mut rig, _) = Rig::connected(good());
+    let picture = [0, 0, 0, 1, 0x65, 1, 2, 3];
+    let now = rig.now;
+    let shown = rig.sides[0].talk.show(now, 0, Coding::H264, &picture);
+    assert!(!shown, "the camera is off");
+    assert_eq!(rig.sides[0].talk.codings(), ALL);
+
+    film(&mut rig, 8, 2_000_000);
+    let state = rig.sides[0].talk.state().unwrap();
+    assert!(
+        state.spare + 60_000 < state.room && state.spare > 1_500_000,
+        "{state:?}"
+    );
+    assert!(rig.sides[1].talk.state().unwrap().theirs.film);
+    let seen = films(&rig);
+    assert!(seen.len() >= 8 * 30 - 3, "{}", seen.len());
+    assert!(seen.iter().all(|film| film.follows) && seen[0].fresh);
+    for loud in rig.loud(3) {
+        assert!((0.05..0.35).contains(&loud), "{loud}");
+    }
+
+    rig.sides[0].talk.film(None);
+    rig.pass(Duration::from_secs(1));
+    assert!(!rig.sides[1].talk.state().unwrap().theirs.film);
+}
+
+#[test]
+fn a_bad_line_still_shows_nearly_every_picture() {
+    let loss = RandomLoss::new(str0m_netem::Probability::new(0.05));
+    let (mut rig, _) = Rig::connected(good().loss(LossModel::Random(loss)));
+    film(&mut rig, 10, 1_500_000);
+    let seen = films(&rig);
+    let whole = seen
+        .iter()
+        .filter(|film| film.follows || film.fresh)
+        .count();
+    println!("{} of 300 came, {whole} could be shown", seen.len());
+    assert!(whole >= 285, "{whole} of 300");
 }

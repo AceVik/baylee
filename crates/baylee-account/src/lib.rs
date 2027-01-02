@@ -38,7 +38,7 @@ pub use baylee_protocol::player_replays;
 #[cfg(any(feature = "asks", feature = "tower-host"))]
 pub use baylee_tower_api as tower_api;
 pub use central_api::{
-    Bearer, Deployment, Endpoint, Error, SignedToken, Token, admin, advent, assistant, book,
+    Bearer, Deployment, Endpoint, Error, SignedToken, Token, admin, advent, assistant, book, call,
     challenges, chat as chat_api, device, email, funding, gateway, groups, owner, picture, profile,
     ranked, social, terms, wire,
 };
@@ -46,7 +46,7 @@ pub use central_api::{
 pub use central_client as sdk;
 // PLATFORM(browser): pages have neither native file routes nor a local seal.
 #[cfg(all(feature = "client", not(target_arch = "wasm32")))]
-pub use machine::{chat_media, quick};
+pub use machine::{calls, chat_media, quick};
 #[cfg(feature = "asks")]
 pub use said::{
     AccountSummary, Arrival, ArtPages, CreatedInvite, FriendInvites, GatewayDeckImport,

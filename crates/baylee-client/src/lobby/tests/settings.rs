@@ -954,13 +954,16 @@ fn letters_on_the_nav_jump_to_the_section_they_begin() {
         press_key(&mut app, KeyCode::Tab, Key::Tab, &[]);
     }
     assert_eq!(focused(&app).map(|s| s.id), Some("nav"));
+    let section = |app: &App| app.world().resource::<LobbyState>().settings_section();
     press_key(&mut app, KeyCode::KeyC, Key::Character("c".into()), &[]);
+    assert_eq!(section(&app), Section::Calls, "the first with this letter");
+    // The page is drawn anew before the next letter comes.
+    app.update();
     press_key(&mut app, KeyCode::KeyO, Key::Character("o".into()), &[]);
     app.update();
-    let state = app.world().resource::<LobbyState>();
-    assert_eq!(state.settings_section(), Section::Controls);
+    assert_eq!(section(&app), Section::Controls);
     let at = focused(&app).expect("focus");
-    assert_eq!((at.id, at.item), ("nav", 4), "focus on Controls");
+    assert_eq!((at.id, at.item), ("nav", 5), "focus on Controls");
 }
 
 /// The arrangement row says which arrangement is the default: its button
@@ -1442,6 +1445,7 @@ fn mixer_sliders_are_independent_device_controls_and_reset_together() {
             Volume::Channel(Channel::Chat) => 32,
             Volume::Channel(Channel::Battlefield) => 53,
             Volume::Channel(Channel::Atmosphere) => 74,
+            Volume::Ring => 75,
         };
         changed += 1;
     }

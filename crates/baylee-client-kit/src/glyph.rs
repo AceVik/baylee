@@ -346,8 +346,20 @@ pub const PAUSE: char = '\u{f04c}';
 pub const SPEAKER: char = '\u{f028}';
 /// It plays without its sound.
 pub const SILENCED: char = '\u{f6a9}';
-/// A video.
+/// A video, or a camera that is on.
 pub const VIDEO: char = '\u{f03d}';
+/// Call somebody, or take their call.
+pub const PHONE: char = '\u{f095}';
+/// End a call, or decline it.
+pub const PHONE_END: char = '\u{f3dd}';
+/// The camera is off.
+pub const VIDEO_OFF: char = '\u{f4e2}';
+/// The microphone is off.
+pub const MICROPHONE_OFF: char = '\u{f131}';
+/// Back from the whole screen to a window.
+pub const COMPRESS: char = '\u{f066}';
+/// Down to a bar.
+pub const WINDOW_MIN: char = '\u{f2d1}';
 /// Stop what is being recorded or played.
 pub const STOP: char = '\u{f04d}';
 /// Take a part of a picture.

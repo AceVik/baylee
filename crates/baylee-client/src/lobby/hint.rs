@@ -386,6 +386,35 @@ fn lineage(
     None
 }
 
+/// What no hint may be drawn over: a sheet that hangs from the control the
+/// pointer still rests on.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct Uncovered;
+
+/// Whether a hint stands above the control between `top` and `bottom`. It
+/// stands below where there is room, and on the other side of a surface
+/// that hangs there. `None` when it could only cover one.
+fn stands_above(
+    (top, bottom): (f32, f32),
+    canvas: f32,
+    surfaces: impl Iterator<Item = (f32, f32)> + Clone,
+) -> Option<bool> {
+    /// A hint of one line with the air beside it.
+    const ROOM: f32 = 52.;
+    let over = |from: f32, to: f32| surfaces.clone().any(|(a, b)| a < to && b > from);
+    let above = bottom > canvas - 110.;
+    // A control on the surface itself is explained as any other.
+    if over(top + 1., bottom - 1.) {
+        return Some(above);
+    }
+    let (up, down) = (over(top - ROOM, top), over(bottom, bottom + ROOM));
+    match (above, if above { up } else { down }) {
+        (_, false) => Some(above),
+        (true, true) => (!down && bottom + ROOM <= canvas).then_some(false),
+        (false, true) => (!up && top >= ROOM).then_some(true),
+    }
+}
+
 /// Draws the hinted sentence beside its source control (or the pointer), with a
 /// smooth, fast entrance animation.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
@@ -403,6 +432,7 @@ pub(super) fn hint_panel(
     mut word_colors: Query<&mut TextColor, With<HintPanelWords>>,
     hints: Query<&HoverHint>,
     nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
+    kept: Query<(&ComputedNode, &UiGlobalTransform), With<Uncovered>>,
     windows: Query<&Window>,
     fonts: Option<Res<UiFonts>>,
     ui: Option<Res<UiScale>>,
@@ -491,7 +521,15 @@ pub(super) fn hint_panel(
         let box_bottom = center.y + size.y * 0.5;
         let box_left = center.x - size.x * 0.5;
         let box_right = center.x + size.x * 0.5;
-        let place_above = box_bottom > canvas.y - 110.0;
+        let surfaces = kept.iter().filter_map(|(c, t)| {
+            let inv = c.inverse_scale_factor();
+            let (middle, half) = (t.translation * inv, c.size() * inv * 0.5);
+            let beside = (middle.x - center.x).abs() > half.x + size.x * 0.5 + 120.;
+            (!beside).then_some((middle.y - half.y, middle.y + half.y))
+        });
+        let Some(place_above) = stands_above((box_top, box_bottom), canvas.y, surfaces) else {
+            return;
+        };
         let (top, bottom) = if place_above {
             (Val::Auto, px((canvas.y - box_top + 8.0).max(8.0)))
         } else {
@@ -712,6 +750,23 @@ mod tests {
             app.world().resource::<Hinted>().source.is_none(),
             "dual HoverHint + hud::Hint control defers to HUD tooltip in duels"
         );
+    }
+
+    #[test]
+    fn a_hint_keeps_off_the_sheet_beside_its_control() {
+        let stands = |control, sheets: &[(f32, f32)]| {
+            super::stands_above(control, 800., sheets.iter().copied())
+        };
+        assert_eq!(stands((300., 340.), &[]), Some(false));
+        assert_eq!(stands((700., 740.), &[]), Some(true), "near the foot");
+        assert_eq!(stands((300., 340.), &[(348., 500.)]), Some(true));
+        assert_eq!(stands((700., 740.), &[(500., 692.)]), Some(false));
+        assert_eq!(stands((300., 340.), &[(500., 600.)]), Some(false), "far");
+        // No room on the other side: better none than one over the sheet.
+        assert_eq!(stands((20., 60.), &[(68., 200.)]), None);
+        assert_eq!(stands((750., 790.), &[(500., 742.)]), None);
+        // What stands on the sheet itself is explained.
+        assert_eq!(stands((400., 430.), &[(348., 500.)]), Some(false));
     }
 
     #[test]
