@@ -25,7 +25,7 @@ use super::{
 };
 use crate::{
     Codec,
-    decode::Maker,
+    decode::{Maker, reads},
     live::{
         clock::Clock,
         read::{Fate, Live},
@@ -149,7 +149,8 @@ pub(super) fn serve(
                     }
                 });
                 let took = u32::try_from(begun.elapsed().as_micros()).unwrap_or(u32::MAX);
-                let about = [fate as u8, live.seen()];
+                let seen = live.seen().to_be_bytes();
+                let about = [fate as u8, seen[0], seen[1]];
                 tell(
                     out,
                     CAME,
@@ -186,7 +187,7 @@ struct Shelf {
     /// The time of the one that was taken last, and of the first one.
     shown: Option<u64>,
     first: Option<u64>,
-    seen: u8,
+    seen: u16,
     /// Nothing can be read until something is sent that does not need what is
     /// missing.
     lost: bool,
@@ -262,6 +263,19 @@ fn lock(shelf: &Mutex<Shelf>) -> MutexGuard<'_, Shelf> {
 }
 
 impl Scene {
+    /// What it can read there, the smallest streams first.
+    #[must_use]
+    pub fn reads(place: Place) -> Vec<Codec> {
+        let all = [Codec::Av1, Codec::H265, Codec::H264];
+        let beside = |codec: &Codec| *codec == Codec::Av1 && !Maker::SAFE.is_empty();
+        all.into_iter()
+            .filter(|codec| match place {
+                Place::Process => reads(*codec),
+                Place::Thread => beside(codec) || cfg!(test) && reads(*codec),
+            })
+            .collect()
+    }
+
     /// Gets ready. Pictures have to fit into `room`, in pixels.
     #[must_use]
     pub fn start(room: (u32, u32), place: Place) -> Option<Self> {
@@ -365,7 +379,7 @@ impl Scene {
     /// The last picture that could be read, for the sender's
     /// [`arrived`](crate::live::send::Sender::arrived).
     #[must_use]
-    pub fn seen(&self) -> u8 {
+    pub fn seen(&self) -> u16 {
         self.shelf().seen
     }
 

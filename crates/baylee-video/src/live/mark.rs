@@ -20,8 +20,11 @@ const KEEP_EVERY: u32 = 15;
 /// After so many pictures without a word one that is kept is given up for a
 /// later one.
 const KEEP_MOST: u32 = 45;
-/// How many pictures back somebody can say something about.
+/// Of so many pictures it is known what each was made from.
 const TOLD: u32 = 255;
+/// So often something is mended from a picture that is said to be there. Then
+/// it is not, whatever was said.
+const TRIES: u8 = 2;
 /// How far back a picture can say that it needs one.
 const FAR: u32 = (1 << 13) - 1;
 /// Numbers start anew after so many.
@@ -99,6 +102,9 @@ pub struct Sent {
     kept: Vec<Option<Kept>>,
     /// The next one is for somebody who lost something.
     mend: bool,
+    /// How often it was mended from one it should have, and since which
+    /// picture, without a word that one of those arrived.
+    tried: (u8, u32),
     /// The last one that stood for itself.
     whole: u32,
     /// Every second one is loose.
@@ -109,15 +115,29 @@ impl Sent {
     /// Nothing was sent. The encoder can keep so many.
     #[must_use]
     pub fn new(keeps: u8) -> Self {
+        Self::from(0, keeps)
+    }
+
+    /// Goes on where another one of the same call ended: its pictures have
+    /// this number and those after it.
+    #[must_use]
+    pub fn from(first: u32, keeps: u8) -> Self {
         Self {
-            next: 0,
+            next: first,
             last: None,
             from: [None; TOLD as usize],
             kept: vec![None; keeps.into()],
             mend: false,
-            whole: 0,
+            tried: (0, 0),
+            whole: first,
             loose: false,
         }
+    }
+
+    /// The number of the next picture.
+    #[must_use]
+    pub fn number(&self) -> u32 {
+        self.next
     }
 
     /// Whether every second picture is one that no other needs.
@@ -138,7 +158,7 @@ impl Sent {
     }
 
     /// The other side says which one it read last, as [`Had::last`] does.
-    pub fn arrived(&mut self, said: u8) {
+    pub fn arrived(&mut self, said: u16) {
         if said == 0 {
             // It began anew and has nothing.
             for kept in self.kept.iter_mut().flatten() {
@@ -148,19 +168,24 @@ impl Sent {
         }
         let said = u32::from(said) - 1;
         // The newest one with this name.
-        let Some(mut number) = (1..=TOLD)
-            .filter_map(|back| self.next.checked_sub(back))
-            .find(|number| number % TOLD == said)
-        else {
+        let back = (self.next + NUMBERS - 1 - said % NUMBERS) % NUMBERS + 1;
+        let Some(mut number) = self.next.checked_sub(back) else {
             return;
         };
-        // It has that one, the one that was made from, and so on.
+        if number >= self.tried.1 {
+            self.tried.0 = 0;
+        }
+        // It has that one, the one that was made from, and so on, as far back
+        // as that is known.
         loop {
             for kept in self.kept.iter_mut().flatten() {
                 kept.arrived |= kept.number == number;
             }
+            if self.next - number > TOLD {
+                return;
+            }
             match self.from[(number % TOLD) as usize] {
-                Some(from) if from < number && self.next - from <= TOLD => number = from,
+                Some(from) if from < number => number = from,
                 _ => return,
             }
         }
@@ -171,7 +196,8 @@ impl Sent {
     pub fn next(&self) -> How {
         let number = self.next;
         // The newest one that arrived, if it is not too far back.
-        let known = |kept: &Kept| kept.arrived && number - kept.number <= FAR;
+        let fails = self.mend && self.tried.0 >= TRIES;
+        let known = |kept: &Kept| kept.arrived && !fails && number - kept.number <= FAR;
         let known = (0..)
             .zip(&self.kept)
             .filter_map(|(place, kept)| kept.filter(known).map(|kept| (place, kept.number)))
@@ -208,6 +234,11 @@ impl Sent {
         if needs.is_none() {
             self.kept.fill(None);
             self.whole = number;
+            self.tried = (0, 0);
+        } else if matches!(how.from, From::Kept(_)) {
+            let (tries, since) = self.tried;
+            let since = if tries == 0 { number } else { since };
+            self.tried = (tries.saturating_add(1), since);
         }
         self.mend &= how.from == From::Last && needs.is_some();
         let place = made
@@ -341,13 +372,13 @@ impl Had {
     /// The last one that was read, for the sender; 0 for none, and for one
     /// that cannot be used again.
     #[must_use]
-    pub fn last(&self) -> u8 {
+    pub fn last(&self) -> u16 {
         if !self.mends {
             return 0;
         }
         // Numbers count from 2^14 here, which the sender does not know.
-        let last = self.read.back().map(|last| (last - NUMBERS) % TOLD + 1);
-        last.map_or(0, |last| last as u8)
+        let last = self.read.back().map(|last| last % NUMBERS + 1);
+        last.map_or(0, |last| last as u16)
     }
 }
 
@@ -610,6 +641,78 @@ mod tests {
         assert_eq!(sent.next().from, From::Last);
         sent.anew(2);
         assert_eq!(sent.next().from, From::Nothing);
+    }
+
+    /// Whatever the line swallows, and for however long: one that is made from
+    /// what the other side is thought to have can be read there soon after.
+    #[test]
+    fn a_long_silence_never_lasts() {
+        for lost in (1..1200).chain([16_200, 16_383, 16_384, 16_385, 16_500]) {
+            let (mut sent, mut had) = (Sent::new(2), Had::new(true));
+            let arrives = |sent: &mut Sent, had: &mut Had| {
+                let mark = make(sent);
+                let (verdict, name) = had.judge(mark);
+                if verdict == Verdict::Good {
+                    had.read(name, mark);
+                }
+                verdict
+            };
+            for _ in 0..40 {
+                assert_eq!(arrives(&mut sent, &mut had), Verdict::Good);
+                sent.arrived(had.last());
+            }
+            // The other side goes on to say what it had.
+            for _ in 0..lost {
+                make(&mut sent);
+                sent.arrived(had.last());
+            }
+            let dark = (0..40).take_while(|_| {
+                let dark = arrives(&mut sent, &mut had) != Verdict::Good;
+                sent.arrived(had.last());
+                if dark {
+                    sent.mend();
+                }
+                dark
+            });
+            let dark = dark.count();
+            // Half of all names count as older ones than the last.
+            assert!(dark <= 4 || lost > 8192 - 40, "{lost}: {dark}");
+        }
+    }
+
+    /// Nor does it when what the other side says is wrong.
+    #[test]
+    fn a_mend_that_helps_nobody_is_not_tried_for_ever() {
+        let mut sent = Sent::new(2);
+        for _ in 0..40 {
+            let mark = make(&mut sent);
+            sent.arrived(mark.number + 1);
+        }
+        let says = |sent: &Sent| sent.number() as u16;
+        let said = says(&sent);
+        let mut mends = Vec::new();
+        for _ in 0..4 {
+            sent.mend();
+            sent.arrived(said);
+            mends.push(sent.next().from);
+            make(&mut sent);
+        }
+        assert!(
+            matches!(mends[..2], [From::Kept(_), From::Kept(_)]),
+            "{mends:?}"
+        );
+        assert_eq!(mends[2], From::Nothing, "{mends:?}");
+        // One that did help counts for nothing later.
+        for _ in 0..20 {
+            make(&mut sent);
+            sent.arrived(says(&sent));
+        }
+        for _ in 0..6 {
+            sent.mend();
+            assert!(matches!(sent.next().from, From::Kept(_)));
+            make(&mut sent);
+            sent.arrived(says(&sent));
+        }
     }
 
     #[test]

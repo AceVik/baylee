@@ -64,7 +64,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let (out, packets) = channel();
-    let sender = Sender::start(codec, move |packet| {
+    let sender = Sender::start(codec, 0, move |packet| {
         let _ = out.send((Instant::now(), packet));
     });
     let last = all.last().ok_or("no wish")?.0 + 3 * rate;

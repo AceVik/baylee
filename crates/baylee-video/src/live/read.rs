@@ -71,7 +71,7 @@ impl Live {
     }
 
     /// The last picture that was read, for the sender.
-    pub(crate) fn seen(&self) -> u8 {
+    pub(crate) fn seen(&self) -> u16 {
         self.had.last()
     }
 

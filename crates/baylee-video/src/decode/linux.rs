@@ -88,6 +88,20 @@ impl Drop for Session {
     }
 }
 
+/// Whether the distribution's library reads this at all: some leave out what
+/// patents are held on.
+pub(super) fn knows(codec: Codec) -> bool {
+    let name = match codec {
+        Codec::Av1 => c"av1",
+        Codec::H265 => c"hevc",
+        Codec::H264 => c"h264",
+    };
+    // SAFETY: takes a name that ends with a zero, and answers with a pointer
+    // that is only looked at.
+    system()
+        .is_some_and(|api| !unsafe { (api.avcodec_find_decoder_by_name)(name.as_ptr()) }.is_null())
+}
+
 impl Session {
     pub(super) fn open(
         maker: Maker,

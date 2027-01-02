@@ -21,7 +21,7 @@ use super::{
 use crate::{
     Codec, Size,
     encode::Refused,
-    view::{Colour, Plane, Samples, Surface, bytes, show},
+    view::{Colour, Plane, Samples, Surface, bytes, show, within},
 };
 
 /// What the pictures should be from now on.
@@ -82,6 +82,8 @@ pub struct Packet {
     pub at: u64,
     /// What it is coded in.
     pub size: Size,
+    /// Which one of the call it is.
+    pub number: u32,
     /// It stands for itself.
     pub key: bool,
     /// Nobody misses it: the first one to leave out.
@@ -115,7 +117,7 @@ struct State {
     next: Option<Picture>,
     /// Memory of pictures that are done.
     free: Vec<Vec<u8>>,
-    said: Option<u8>,
+    said: Option<u16>,
     mend: bool,
     anew: bool,
     end: bool,
@@ -145,18 +147,25 @@ pub struct Sender {
 
 impl Sender {
     /// Hands each packet to `out`, on a thread of its own. Nothing is coded
-    /// before the first [`Self::wish`].
-    pub fn start(codec: Codec, out: impl FnMut(Packet) + Send + 'static) -> Self {
-        Self::with(codec, Arc::new(open), out)
+    /// before the first [`Self::wish`]. The pictures have the numbers from
+    /// `first` on: higher ones than any earlier sender of the same call gave,
+    /// or the other side takes them for late.
+    pub fn start(codec: Codec, first: u32, out: impl FnMut(Packet) + Send + 'static) -> Self {
+        Self::with(codec, first, Arc::new(open), out)
     }
 
-    fn with(codec: Codec, open: Arc<Open>, out: impl FnMut(Packet) + Send + 'static) -> Self {
+    fn with(
+        codec: Codec,
+        first: u32,
+        open: Arc<Open>,
+        out: impl FnMut(Packet) + Send + 'static,
+    ) -> Self {
         let shared = Arc::<Shared>::default();
         let mut work = Work {
             shared: shared.clone(),
             codec,
             open,
-            sent: Sent::new(0),
+            sent: Sent::from(first, 0),
             now: None,
             next: None,
             size: None,
@@ -235,7 +244,7 @@ impl Sender {
     }
 
     /// What the other side read last, as [`super::mark::Had::last`] says it.
-    pub fn arrived(&self, said: u8) {
+    pub fn arrived(&self, said: u16) {
         self.shared.state().said = Some(said);
     }
 
@@ -278,6 +287,26 @@ impl State {
         self.due = Some(due.unwrap_or(at) + every);
         true
     }
+}
+
+/// What a camera saw, so small that no side is longer than `side`, and in the
+/// colours of every other picture here: for whoever sits in front of it. It
+/// goes to `room`. None if there is no such picture.
+pub fn small(seen: &Seen<'_>, side: u32, room: &mut Vec<u8>) -> Option<(u32, u32)> {
+    let (wide, high) = seen.size;
+    let whole = seen.bright.hold(wide, high) && seen.colour.hold(wide, high / 2);
+    if !whole || wide == 0 || high == 0 || (wide | high) % 2 != 0 {
+        return None;
+    }
+    let to = within(seen.size, (side, side));
+    let all = Part {
+        from: (0, 0),
+        size: (wide as usize, high as usize),
+    };
+    room.resize(bytes(to), 0);
+    show(&all.of(seen), to, room);
+    settle(room, to, seen.colours);
+    Some(to)
 }
 
 /// The size in which a camera's picture goes out: its shape, as nearly as
@@ -573,11 +602,13 @@ impl<F: FnMut(Packet)> Work<F> {
         };
         self.purse.spend(coded.len(), picture.wish);
         if !coded.is_empty() {
+            let number = self.sent.number();
             self.sent.made(how, made).write(self.codec, &mut coded);
             (self.out)(Packet {
                 coded,
                 at: picture.at,
                 size: picture.size,
+                number,
                 key: made.key,
                 loose: made.loose,
                 busy: picture.busy + begin.elapsed(),

@@ -136,6 +136,21 @@ impl Maker {
     }
 }
 
+/// Whether this system has something in the locked process that reads such
+/// pictures. Costs little, and opens no decoder.
+#[must_use]
+pub fn reads(codec: Codec) -> bool {
+    // Ours reads AV1 everywhere.
+    if codec == Codec::Av1 {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    return linux::knows(codec);
+    // VideoToolbox has both since macOS 10.13, in the processor if it must.
+    #[cfg(not(target_os = "linux"))]
+    return cfg!(target_vendor = "apple");
+}
+
 /// The pictures of a movie, in the order they are shown.
 pub struct Reader<'a> {
     movie: &'a Movie<'a>,

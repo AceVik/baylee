@@ -776,6 +776,7 @@ fn what_one_end_says_of_itself_arrives_with_its_voice() {
         side: 240,
         pace: 30,
         late: 5,
+        seen: 16_384,
     };
     line.ends[0].wire.note(note);
     line.talk(Duration::from_millis(300), &mut at);

@@ -96,7 +96,7 @@ fn sender(
 ) -> (Sender, Receiver<Packet>) {
     let (out, packets) = channel();
     let open = move |_, aim| Ok(Box::new(fake(aim)?) as Box<dyn Coder>);
-    let sender = Sender::with(Codec::H264, Arc::new(open), move |packet| {
+    let sender = Sender::with(Codec::H264, 0, Arc::new(open), move |packet| {
         let _ = out.send(packet);
     });
     sender.wish(Some(WISH));

@@ -8,7 +8,7 @@
 use str0m::rtp::{Extension, ExtensionSerializer, ExtensionValues};
 
 const NAME: &str = "urn:baylee:call:note";
-const LEN: usize = 7;
+const LEN: usize = 8;
 
 /// What one end tells the other about itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,6 +30,9 @@ pub struct Note {
     pub pace: u8,
     /// How much later than the voice the pictures come here, in 4 ms.
     pub late: u8,
+    /// The last picture this end could read, by the name its reader gives it;
+    /// 0 before the first one.
+    pub seen: u16,
 }
 
 pub(super) fn extension() -> Extension {
@@ -48,15 +51,17 @@ impl ExtensionSerializer for Beside {
             return 0;
         };
         let flags = u8::from(note.mute) | u8::from(note.film) << 1 | u8::from(note.breaks) << 2;
+        let [high, low] = note.seen.to_be_bytes();
         *room = [
-            flags, note.run, note.lost, note.side, note.pace, note.late, 0,
+            flags, note.run, note.lost, note.side, note.pace, note.late, high, low,
         ];
         LEN
     }
 
     fn parse_value(&self, bytes: &[u8], values: &mut ExtensionValues) -> bool {
         // A later program may say more.
-        let Some([flags, run, lost, side, pace, late, _]) = bytes.first_chunk::<LEN>() else {
+        let Some([flags, run, lost, side, pace, late, high, low]) = bytes.first_chunk::<LEN>()
+        else {
             return false;
         };
         values.user_values.set(Note {
@@ -68,6 +73,7 @@ impl ExtensionSerializer for Beside {
             side: *side,
             pace: *pace,
             late: *late,
+            seen: u16::from_be_bytes([*high, *low]),
         });
         true
     }

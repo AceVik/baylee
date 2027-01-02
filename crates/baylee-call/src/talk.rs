@@ -104,6 +104,20 @@ pub struct State {
     pub theirs: Note,
 }
 
+/// What becomes of the other side's pictures at this end. Each is as in
+/// [`Note`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sight {
+    /// The longer side of the largest picture that helps, in 16 pixels.
+    pub side: u8,
+    /// How many a second this end keeps up with.
+    pub pace: u8,
+    /// How much later than the voice they are seen, in 4 ms.
+    pub late: u8,
+    /// The last one that could be read.
+    pub seen: u16,
+}
+
 /// How many packets went missing, and how many of them in a row, by the gaps
 /// between what arrives. What the library counts misses every packet between
 /// two of its reports, which for a voice alone is most of them.
@@ -279,6 +293,13 @@ impl Talk {
         self.calls.hide(hidden);
     }
 
+    /// Where the call stands. Whoever does as [`Deed::Stage`] says knows it
+    /// already.
+    #[must_use]
+    pub fn stage(&self) -> Option<Stage> {
+        self.calls.stage()
+    }
+
     /// The call's name, the same at both ends.
     #[must_use]
     pub fn id(&self) -> Option<Uuid> {
@@ -382,6 +403,26 @@ impl Talk {
             return false;
         }
         true
+    }
+
+    /// Tells the other side what becomes of its pictures here.
+    pub fn watch(&mut self, sight: Sight) {
+        if let Some(line) = &mut self.line {
+            let Sight {
+                side,
+                pace,
+                late,
+                seen,
+            } = sight;
+            line.note = Note {
+                side,
+                pace,
+                late,
+                seen,
+                ..line.note
+            };
+            line.wire.note(line.note);
+        }
     }
 
     /// Asks the other side for a picture that stands for itself.

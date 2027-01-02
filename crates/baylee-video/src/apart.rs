@@ -214,7 +214,7 @@ struct Came {
     name: u32,
     fate: Fate,
     /// The last one that was read, as the other side counts them.
-    seen: u8,
+    seen: u16,
     /// How long it took, in microseconds.
     took: u32,
 }
@@ -398,14 +398,15 @@ impl Answer {
                 let rgba = exactly(from, len - 12, usize::MAX, Vec::new())?;
                 Some(Self::Tile(Tile { at, size, rgba }))
             }
-            CAME if len == 10 => {
+            CAME if len == 11 => {
                 let name = number(from)?;
-                let mut two = [0; 2];
-                from.read_exact(&mut two).ok()?;
+                let mut about = [0; 3];
+                from.read_exact(&mut about).ok()?;
+                let [fate, seen @ ..] = about;
                 Some(Self::Came(Came {
                     name,
-                    fate: Fate::of(two[0])?,
-                    seen: two[1],
+                    fate: Fate::of(fate)?,
+                    seen: u16::from_be_bytes(seen),
                     took: number(from)?,
                 }))
             }

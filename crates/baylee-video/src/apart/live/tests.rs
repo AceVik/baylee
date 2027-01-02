@@ -69,7 +69,7 @@ fn a_call_goes_on_from_the_next_whole_picture() {
     for at in 0..5 {
         push(at);
         settled(&scene);
-        assert_eq!(scene.seen(), at as u8 + 1);
+        assert_eq!(scene.seen(), at as u16 + 1);
     }
     let seen = shown(&scene);
     assert_eq!(seen.len(), 5);
