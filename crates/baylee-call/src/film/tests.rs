@@ -115,6 +115,11 @@ fn config(net: Net) -> NetemConfig {
 }
 
 fn call(seconds: u64, line: impl Fn(u64) -> Option<Net>) -> Call {
+    weighing(seconds, line, 1.)
+}
+
+/// The same with pictures that need only such a share of what they may weigh.
+fn weighing(seconds: u64, line: impl Fn(u64) -> Option<Net>, share: f64) -> Call {
     let first = line(0).unwrap();
     let mut wires = Line::over(
         config(first),
@@ -188,7 +193,7 @@ fn call(seconds: u64, line: impl Fn(u64) -> Option<Net>) -> Call {
             if ladder.turn(now) {
                 let uneven = 0.8 + 0.4 * ((at * 7919) % 101) as f64 / 101.;
                 let times = if big { 2. } else { uneven };
-                let size = f64::from(bits) / f64::from(rate) / 8. * times;
+                let size = f64::from(bits) / f64::from(rate) / 8. * times * share;
                 let mut picture = vec![0, 0, 0, 1, if big { 0x65 } else { 0x41 }];
                 picture.resize((size as usize).max(200), 0x55);
                 ladder.sent(now, picture.len());
@@ -243,6 +248,17 @@ fn a_steady_line_is_used_without_filling_it_up() {
         assert!(call.took(50) <= 80 && call.took(99) <= 300);
         assert_eq!(call.stood(200), 0);
         assert!(call.mean() > least * 1000, "{}", call.mean());
+    }
+}
+
+#[test]
+fn a_scene_that_needs_little_keeps_its_size() {
+    // Somebody who hardly moves in front of a plain wall.
+    for share in [0.5, 0.2, 0.05] {
+        let call = weighing(180, |_| Some(net(4_000)), share);
+        call.say(&format!("{share} of what they may weigh"));
+        assert_eq!(call.later(30), 0, "{share}");
+        assert!(call.share(30, 1920) > 0.99, "{share}");
     }
 }
 
