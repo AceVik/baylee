@@ -142,11 +142,13 @@ fn face_construction_reads_only_that_faces_printed_defense() {
     let mut state = fresh();
     let name = state.names.intern("Test face");
     assert_eq!(
-        crate::object::Characteristics::from_face(&definition, 0, name).defense,
+        crate::object::Characteristics::from_face(&definition, 0, name, state.rules_revision)
+            .defense,
         Some(8)
     );
     assert_eq!(
-        crate::object::Characteristics::from_face(&definition, 1, name).defense,
+        crate::object::Characteristics::from_face(&definition, 1, name, state.rules_revision)
+            .defense,
         None
     );
 }

@@ -148,7 +148,9 @@ pub(super) fn exec_choice(
                 excluded_supertypes,
             })
         }
-        Effect::ChooseCreatureType { exclude } => Some(super::creature_type::choose(res, exclude)),
+        Effect::ChooseCreatureType { exclude } => {
+            Some(super::creature_type::choose(state, res, exclude))
+        }
         Effect::ChooseBasicLandType => Some(super::wave18c::choose_basic_land(res, you)),
         Effect::ChooseNonbasicLandType => Some(super::landwalk::choose_nonbasic_type(res, you)),
         Effect::AnyPlayerMayPayManaAmount {

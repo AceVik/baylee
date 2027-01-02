@@ -99,13 +99,13 @@ fn plan_buckets_and_orders_each_layer_once() {
     assert_eq!(pt, [2, 5], "each bucket is timestamp-ordered on its own");
 }
 
-/// Changeling is a whole-kind mask, not a scan: every creature type is
-/// set and nothing of another kind is.
+/// `ALL_CREATURE` is a whole-kind mask, not a scan: every creature type the
+/// catalog names is set and nothing of another kind is.
 ///
 /// The count is asked of `kind()` rather than of a range end, because ids
 /// are appended now (#43) and a creature type printed tomorrow will sit
 /// past every other kind's block. A mask holding one id too many would
-/// make a changeling a Saga.
+/// let a changeling, whose types are taken from it, be a Saga.
 #[test]
 fn changeling_sets_exactly_the_creature_types() {
     use baylee_core::generated::subtypes;

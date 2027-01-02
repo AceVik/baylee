@@ -409,7 +409,7 @@ impl SubtypeSet {
     pub const EMPTY: Self = Self([0; SUBTYPE_WORDS]);
     /// Every bit set — all [`Self::CAPACITY`] *possible* subtypes, which is
     /// more than the table assigns. "Every creature type" is
-    /// [`Self::ALL_CREATURE`], and that is the one a card ever means.
+    /// [`Self::EVERY_CREATURE_TYPE`], and that is the one a card ever means.
     pub const ALL: Self = Self([u64::MAX; SUBTYPE_WORDS]);
 
     /// Whether the subtype is present.
@@ -599,13 +599,39 @@ impl SubtypeSet {
         crate::generated::subtypes::land::FOREST,
     ]);
 
+    /// What the subtype catalog names and the rules do not (CR 205.3i,
+    /// 205.3m), because only cards no tournament allows print it. Each keeps
+    /// its id and its kind, but "every creature type" is none of them, and
+    /// nobody chooses one.
+    pub const OUTSIDE_THE_RULES: Self = Self::from_slice(&[
+        crate::generated::subtypes::land::CLOUD,
+        crate::generated::subtypes::creature::AUTOMATON,
+        crate::generated::subtypes::creature::BRAINIAC,
+        crate::generated::subtypes::creature::CHICKEN,
+        crate::generated::subtypes::creature::HEAD,
+        crate::generated::subtypes::creature::MINDLESS_ONE,
+        crate::generated::subtypes::creature::NAGA,
+        crate::generated::subtypes::creature::REVELER,
+        crate::generated::subtypes::creature::RUKH,
+        crate::generated::subtypes::creature::TEDDY,
+        crate::generated::subtypes::creature::URZAN,
+    ]);
+
+    /// Every land type there is (CR 205.3i).
+    pub const EVERY_LAND_TYPE: Self =
+        crate::generated::subtypes::ALL_LAND_TYPES.difference(Self::OUTSIDE_THE_RULES);
+
     /// Every land type but the five basic ones: Desert, Gate, Urza's and the
     /// rest (CR 205.3i).
-    pub const NONBASIC_LANDS: Self =
-        crate::generated::subtypes::ALL_LAND_TYPES.difference(Self::BASIC_LANDS);
+    pub const NONBASIC_LANDS: Self = Self::EVERY_LAND_TYPE.difference(Self::BASIC_LANDS);
 
-    /// Every creature type — what changeling grants (CR 702.73).
+    /// Every subtype a creature is known to print: which *kind* a subtype is.
+    /// What changeling grants is [`Self::EVERY_CREATURE_TYPE`].
     pub const ALL_CREATURE: Self = crate::generated::subtypes::ALL_CREATURE_TYPES;
+
+    /// Every creature type there is (CR 205.3m), which is what changeling
+    /// grants (CR 702.73a).
+    pub const EVERY_CREATURE_TYPE: Self = Self::ALL_CREATURE.difference(Self::OUTSIDE_THE_RULES);
 }
 
 impl core::fmt::Debug for SubtypeSet {
@@ -661,14 +687,37 @@ mod tests {
     #[test]
     fn contains_all_recognises_the_changeling_case() {
         use crate::generated::subtypes;
-        assert!(SubtypeSet::ALL_CREATURE.contains_all(SubtypeSet::ALL_CREATURE));
+        assert!(SubtypeSet::EVERY_CREATURE_TYPE.contains_all(SubtypeSet::EVERY_CREATURE_TYPE));
+        assert!(
+            SubtypeSet::ALL_CREATURE.contains_all(SubtypeSet::EVERY_CREATURE_TYPE),
+            "what an older host sends is still all of them"
+        );
         assert!(
             SubtypeSet::ALL_CREATURE
                 .contains_all(SubtypeSet::from_slice(&[subtypes::creature::WIZARD]))
         );
         assert!(
             !SubtypeSet::from_slice(&[subtypes::creature::WIZARD])
-                .contains_all(SubtypeSet::ALL_CREATURE)
+                .contains_all(SubtypeSet::EVERY_CREATURE_TYPE)
+        );
+    }
+
+    /// The lists of CR 205.3i and 205.3m, counted. A set that prints a new
+    /// type changes the number: look it up in the rules, and a name the rules
+    /// do not have goes to `OUTSIDE_THE_RULES`.
+    #[test]
+    fn every_type_is_a_type_of_the_rules() {
+        use crate::generated::subtypes;
+        assert_eq!(SubtypeSet::EVERY_LAND_TYPE.len(), 17, "CR 205.3i");
+        assert_eq!(SubtypeSet::NONBASIC_LANDS.len(), 12, "CR 205.3i");
+        assert_eq!(SubtypeSet::EVERY_CREATURE_TYPE.len(), 367, "CR 205.3m");
+        assert!(!SubtypeSet::EVERY_LAND_TYPE.contains(subtypes::land::CLOUD));
+        assert!(!SubtypeSet::EVERY_CREATURE_TYPE.contains(subtypes::creature::CHICKEN));
+        assert_eq!(
+            SubtypeSet::OUTSIDE_THE_RULES
+                .difference(subtypes::ALL_LAND_TYPES.union(SubtypeSet::ALL_CREATURE)),
+            SubtypeSet::EMPTY,
+            "each of them is a land or creature type of the catalog"
         );
     }
 

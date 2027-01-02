@@ -172,8 +172,9 @@ pub(super) fn recompute_observing<'a>(
             && c.keywords.contains(KeywordSet::CHANGELING)
         {
             changeling_defined = true;
-            if !c.subtypes.contains_all(SubtypeSet::ALL_CREATURE) {
-                c.to_mut().subtypes = c.subtypes.union(SubtypeSet::ALL_CREATURE);
+            let every = crate::every_type::creature(state.rules_revision);
+            if !c.subtypes.contains_all(every) {
+                c.to_mut().subtypes = c.subtypes.union(every);
             }
         }
         if layer == Layer::Type
@@ -375,11 +376,11 @@ pub(super) fn recompute_observing<'a>(
     }
     // Changeling (CR 702.73) that a later layer gave: every creature type, in
     // eight word ORs.
-    if !changeling_defined
-        && c.keywords.contains(KeywordSet::CHANGELING)
-        && !c.subtypes.contains_all(SubtypeSet::ALL_CREATURE)
-    {
-        c.to_mut().subtypes = c.subtypes.union(SubtypeSet::ALL_CREATURE);
+    if !changeling_defined && c.keywords.contains(KeywordSet::CHANGELING) {
+        let every = crate::every_type::creature(state.rules_revision);
+        if !c.subtypes.contains_all(every) {
+            c.to_mut().subtypes = c.subtypes.union(every);
+        }
     }
     if state.effects.may_guard_permanents() {
         controller = crate::permanent_guards::permitted_controller(state, obj, &c, controller);

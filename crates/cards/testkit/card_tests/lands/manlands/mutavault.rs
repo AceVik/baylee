@@ -35,7 +35,7 @@ fn mutavault_animates_into_a_creature() {
         .characteristics()
         .subtypes;
     assert!(
-        subtypes.contains_all(baylee_core::types::SubtypeSet::ALL_CREATURE),
+        subtypes.contains_all(baylee_core::types::SubtypeSet::EVERY_CREATURE_TYPE),
         "the animated land has every creature type"
     );
 
@@ -52,7 +52,7 @@ fn mutavault_animates_into_a_creature() {
             .expect("Mutavault remains a land")
             .characteristics()
             .subtypes
-            .contains_all(baylee_core::types::SubtypeSet::ALL_CREATURE),
+            .contains_all(baylee_core::types::SubtypeSet::EVERY_CREATURE_TYPE),
         "the granted creature types end with the animation"
     );
 }

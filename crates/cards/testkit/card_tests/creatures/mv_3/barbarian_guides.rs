@@ -66,7 +66,7 @@ fn resolve_landwalk(engine: &mut Engine<RegistryLookup>, chosen: baylee_core::id
     assert_eq!(player, P0);
     assert_eq!(
         options,
-        baylee_core::generated::subtypes::ALL_LAND_TYPES
+        baylee_engine::every_type::land(engine.state().rules_revision)
             .iter()
             .collect::<Vec<_>>(),
         "the Oracle text offers every land type, not only basic land types"

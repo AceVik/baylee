@@ -3,7 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 use baylee_cards_dsl::counters::EVERYTHING;
-use baylee_core::generated::subtypes::{ALL_LAND_TYPES, creature, land};
+use baylee_core::generated::subtypes::{creature, land};
 use baylee_core::mana::ManaColor;
 use baylee_core::types::SubtypeSet;
 
@@ -101,7 +101,7 @@ fn omo_entering_makes_a_land_and_a_creature_everything() {
     pass_until(&mut e, stack_is_empty);
 
     assert_eq!((everything(&e, plains), everything(&e, bears)), (1, 1));
-    assert_eq!(subtypes_of(&e, plains), ALL_LAND_TYPES);
+    assert_eq!(subtypes_of(&e, plains), SubtypeSet::EVERY_LAND_TYPE);
     assert_eq!(
         subtypes_of(&e, island),
         SubtypeSet::from_slice(&[land::ISLAND])
@@ -194,6 +194,6 @@ fn omo_leaves_the_creature_types_of_a_land_creature_alone() {
     assert_eq!(everything(&e, arbor), 1);
     assert_eq!(
         subtypes_of(&e, arbor),
-        ALL_LAND_TYPES.union(SubtypeSet::from_slice(&[creature::DRYAD]))
+        SubtypeSet::EVERY_LAND_TYPE.union(SubtypeSet::from_slice(&[creature::DRYAD]))
     );
 }

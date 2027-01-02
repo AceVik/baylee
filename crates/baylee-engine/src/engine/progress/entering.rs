@@ -766,9 +766,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // order the rule names them, and nothing else.
         let options = match modifier {
             EnterModifier::ChooseBasicLandType => vec![PLAINS, ISLAND, SWAMP, MOUNTAIN, FOREST],
-            EnterModifier::ChooseSubtypeFrom(types) => types.to_vec(),
+            EnterModifier::ChooseSubtypeFrom(types) => {
+                crate::every_type::of_list(types, self.state.rules_revision)
+            }
             // CR 205.3m: every valid creature subtype, never non-creature subtypes.
-            _ => baylee_core::generated::subtypes::ALL_CREATURE_TYPES
+            _ => crate::every_type::creature(self.state.rules_revision)
                 .iter()
                 .collect(),
         };

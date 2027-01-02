@@ -10,7 +10,7 @@ use baylee_cards_dsl::{
     CardDef, Condition, Coverage, Duration, Effect, EnterModifier, FaceDef, Filter, Modifier,
     PlayerRel, SearchDest, TextWordKind, static_ability,
 };
-use baylee_core::generated::subtypes::{ALL_CREATURE_TYPES, creature, land};
+use baylee_core::generated::subtypes::{creature, land};
 use baylee_core::ids::{CardIndex, ObjectId, PlayerId, SeatSet};
 use baylee_core::types::{SubtypeSet, TypeSet};
 use smallvec::SmallVec;
@@ -96,7 +96,8 @@ fn choose_creature_type_offers_all_creature_types_and_honors_exclusion() {
         panic!("expected Pending::ChooseSubtype");
     };
     assert_eq!(player, p0);
-    assert_eq!(options, ALL_CREATURE_TYPES.iter().collect::<Vec<_>>());
+    let every = crate::every_type::creature(state.rules_revision);
+    assert_eq!(options, every.iter().collect::<Vec<_>>());
     assert!(options.contains(&creature::WALL));
     assert!(options.contains(&creature::TALAXIAN));
     assert!(!options.contains(&land::ISLAND));
@@ -113,7 +114,7 @@ fn choose_creature_type_offers_all_creature_types_and_honors_exclusion() {
         panic!("expected Pending::ChooseSubtype");
     };
     assert!(!options.contains(&creature::WALL));
-    assert_eq!(options.len(), ALL_CREATURE_TYPES.len() as usize - 1);
+    assert_eq!(options.len(), every.len() as usize - 1);
 
     // Rejecting a forced excluded answer leaves chosen_subtype unset.
     assert!(matches!(
@@ -594,7 +595,8 @@ fn enter_choose_subtype_offers_all_creature_types_and_only_adds_subtype_with_mod
 
     let (player, options) = cast_and_wait_subtype(&mut engine, p0, plain_id);
     assert_eq!(player, p0);
-    assert_eq!(options, ALL_CREATURE_TYPES.iter().collect::<Vec<_>>());
+    let every = crate::every_type::creature(engine.state().rules_revision);
+    assert_eq!(options, every.iter().collect::<Vec<_>>());
     assert!(options.contains(&creature::TALAXIAN));
     assert!(!options.contains(&land::ISLAND));
     engine
@@ -626,7 +628,12 @@ fn enter_choose_subtype_offers_all_creature_types_and_only_adds_subtype_with_mod
             .subtypes
             .contains(creature::TALAXIAN)
     );
-    let base_subtypes: SubtypeSet =
-        Characteristics::from_face(&THRONE_CHOOSER, 0, throne_obj.base.name).subtypes;
+    let base_subtypes: SubtypeSet = Characteristics::from_face(
+        &THRONE_CHOOSER,
+        0,
+        throne_obj.base.name,
+        engine.state().rules_revision,
+    )
+    .subtypes;
     assert_eq!(throne_obj.base.subtypes, base_subtypes);
 }

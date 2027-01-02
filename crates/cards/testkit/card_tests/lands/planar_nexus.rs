@@ -54,7 +54,8 @@ fn planar_nexus_has_every_nonbasic_land_type_in_every_zone_and_completes_tron() 
     keep_mulligans(&mut e);
     reach_main_phase(&mut e, p0);
     let nexus = on_battlefield(&e, p0, index::PLANAR_NEXUS).unwrap();
-    let expected = subtypes::ALL_LAND_TYPES.difference(SubtypeSet::BASIC_LANDS);
+    let expected = baylee_engine::every_type::land(e.state().rules_revision)
+        .difference(SubtypeSet::BASIC_LANDS);
     assert_eq!(
         e.state().object(nexus).unwrap().characteristics().subtypes,
         expected
@@ -119,7 +120,8 @@ fn planar_nexus_loses_its_land_types_under_evil_presence_and_regains_them_when_i
     e.apply(p0, PlayerAction::PassPriority).unwrap();
     assert_eq!(
         e.state().object(nexus).unwrap().characteristics().subtypes,
-        subtypes::ALL_LAND_TYPES.difference(SubtypeSet::BASIC_LANDS)
+        baylee_engine::every_type::land(e.state().rules_revision)
+            .difference(SubtypeSet::BASIC_LANDS)
     );
 }
 

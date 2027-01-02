@@ -5,7 +5,7 @@ use super::*;
 use baylee_card_testkit::card_tests::partials_w2c_kit::float;
 use baylee_cards_dsl::counters::EVERYTHING;
 use baylee_core::generated::index;
-use baylee_core::generated::subtypes::{ALL_LAND_TYPES, land};
+use baylee_core::generated::subtypes::land;
 use baylee_core::ids::SubtypeId;
 use baylee_core::mana::ManaColor;
 use baylee_core::types::{SubtypeSet, TypeSet};
@@ -70,7 +70,7 @@ fn cast(e: &mut Engine<RegistryLookup>, card: ObjectId, target: ObjectId, kind: 
     assert_eq!(player, P0);
     assert_eq!(
         SubtypeSet::from_slice(&options).union(SubtypeSet::BASIC_LANDS),
-        ALL_LAND_TYPES
+        SubtypeSet::EVERY_LAND_TYPE
     );
     assert!(!options.contains(&land::FOREST), "nonbasic");
     e.apply(P0, PlayerAction::ChooseSubtype(kind)).unwrap();

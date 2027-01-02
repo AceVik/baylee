@@ -213,7 +213,7 @@ fn fixed_source_shield_retains_departed_source_and_consumes_only_its_next_event(
 fn landwalk_choice_offers_all_land_subtypes_and_affects_only_chosen_targets() {
     use baylee_cards_dsl::{Duration, Filter, Modifier};
     use baylee_core::{
-        generated::subtypes::{ALL_LAND_TYPES, land},
+        generated::subtypes::land,
         types::{SubtypeSet, TypeSet},
     };
     let mut state = board();
@@ -241,7 +241,8 @@ fn landwalk_choice_offers_all_land_subtypes_and_affects_only_chosen_targets() {
     ) else {
         panic!("subtype choice");
     };
-    assert_eq!(options, ALL_LAND_TYPES.iter().collect::<Vec<_>>());
+    let every = crate::every_type::land(state.rules_revision);
+    assert_eq!(options, every.iter().collect::<Vec<_>>());
     assert!(crate::combat::can_block(
         &state,
         PlayerId::new(1),

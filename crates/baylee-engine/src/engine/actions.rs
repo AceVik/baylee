@@ -306,9 +306,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 {
                     land_faces.retain(|&face| {
                         let mut face_obj = raw_obj.clone();
-                        face_obj.base = std::sync::Arc::new(
-                            crate::object::Characteristics::from_face(def, face, raw_obj.base.name),
-                        );
+                        face_obj.base =
+                            std::sync::Arc::new(crate::object::Characteristics::from_face(
+                                def,
+                                face,
+                                raw_obj.base.name,
+                                self.state.rules_revision,
+                            ));
                         face_obj.cache.clear();
                         face_obj.face_index = u8::try_from(face).unwrap_or(0);
                         (raw_obj.zone == crate::zone::Zone::Graveyard

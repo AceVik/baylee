@@ -64,7 +64,7 @@ impl GameState {
             return;
         };
         let name = self.names.intern(spell.name);
-        let base = Characteristics::from_face(def, usize::from(face), name);
+        let base = Characteristics::from_face(def, usize::from(face), name, self.rules_revision);
         let timestamp = self.next_timestamp();
         let copy = self.arena.insert_with(|id| {
             let mut object = GameObject::new_bare(id, player, ObjectKind::Card, base);

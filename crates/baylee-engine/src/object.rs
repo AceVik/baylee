@@ -519,7 +519,7 @@ impl Characteristics {
     /// Builds the base characteristics from a card definition face.
     #[must_use]
     #[allow(clippy::too_many_lines)] // the color scan is one flat table
-    pub fn from_face(def: &CardDef, face: usize, name: NameRef) -> Self {
+    pub fn from_face(def: &CardDef, face: usize, name: NameRef, rules_revision: u16) -> Self {
         let face = face.min(def.faces.len() - 1);
         let f = &def.faces[face];
         let mut subtypes = SubtypeSet::from_slice(f.subtypes);
@@ -538,17 +538,16 @@ impl Characteristics {
         // the right place because a CDA is not a continuous effect: it is
         // part of what the object is, wherever it is.
         if def.keywords_for_face(face).contains(KeywordSet::CHANGELING) {
-            subtypes = subtypes.union(SubtypeSet::ALL_CREATURE);
+            subtypes.union_with(crate::every_type::creature(rules_revision));
         }
         if def.keywords_for_face(face).contains(KeywordSet::RANGELING) {
-            subtypes.union_with(baylee_core::generated::subtypes::ALL_LAND_TYPES);
+            subtypes.union_with(crate::every_type::land(rules_revision));
         } else if def
             .keywords_for_face(face)
             .contains(KeywordSet::ALL_NONBASIC_LAND_TYPES)
         {
             subtypes.union_with(
-                baylee_core::generated::subtypes::ALL_LAND_TYPES
-                    .difference(SubtypeSet::BASIC_LANDS),
+                crate::every_type::land(rules_revision).difference(SubtypeSet::BASIC_LANDS),
             );
         }
         let mut produced = ColorSet::EMPTY;
@@ -752,8 +751,8 @@ impl Characteristics {
     /// half's name (`GameState::switch_face`), which is where the names the
     /// pool's locks read are asked (Meddling Mage).
     #[must_use]
-    pub fn of_card(def: &CardDef, name: NameRef) -> Self {
-        let mut whole = Self::from_face(def, 0, name);
+    pub fn of_card(def: &CardDef, name: NameRef, rules_revision: u16) -> Self {
+        let mut whole = Self::from_face(def, 0, name, rules_revision);
         if reads_both_halves(def) {
             let right = &def.faces[1];
             let devoid = def.keywords_for_face(0).contains(KeywordSet::DEVOID)

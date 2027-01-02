@@ -1483,7 +1483,10 @@ fn apply(
         Modifier::RemoveSupertype(types) => c.supertypes = c.supertypes.difference(*types),
         Modifier::RemoveType(t) => c.types = c.types.difference(*t),
         Modifier::AddSubtype(s) => c.subtypes.insert(*s),
-        Modifier::AllCreatureTypes => c.subtypes = c.subtypes.union(SubtypeSet::ALL_CREATURE),
+        Modifier::AllCreatureTypes => {
+            c.subtypes
+                .union_with(crate::every_type::creature(state.rules_revision));
+        }
         Modifier::LoseAllCreatureTypes => {
             c.subtypes = c.subtypes.difference(SubtypeSet::ALL_CREATURE);
         }
@@ -1507,7 +1510,7 @@ fn apply(
         }
         Modifier::AllBasicLandTypes => c.subtypes = c.subtypes.union(SubtypeSet::BASIC_LANDS),
         Modifier::AllLandTypes => {
-            c.subtypes = c.subtypes.union(baylee_core::generated::subtypes::ALL_LAND_TYPES);
+            c.subtypes.union_with(SubtypeSet::EVERY_LAND_TYPE);
         }
         // CR 305.7: the old land types go and the new one comes, and the
         // land loses every ability its rules text gives it — the keywords

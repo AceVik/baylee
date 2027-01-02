@@ -357,14 +357,12 @@ fn expected_subtypes(def: &CardDef, face: &FaceDef) -> SubtypeSet {
     // CR 702.73a: changeling defines every creature type, even on
     // this otherwise empty board. Compare the exact set; no shield.
     if keywords.contains(baylee_cards_dsl::KeywordSet::CHANGELING) {
-        want.union_with(baylee_core::generated::subtypes::ALL_CREATURE_TYPES);
+        want.union_with(SubtypeSet::EVERY_CREATURE_TYPE);
     }
     if keywords.contains(baylee_cards_dsl::KeywordSet::RANGELING) {
-        want.union_with(baylee_core::generated::subtypes::ALL_LAND_TYPES);
+        want.union_with(SubtypeSet::EVERY_LAND_TYPE);
     } else if keywords.contains(baylee_cards_dsl::KeywordSet::ALL_NONBASIC_LAND_TYPES) {
-        want.union_with(
-            baylee_core::generated::subtypes::ALL_LAND_TYPES.difference(SubtypeSet::BASIC_LANDS),
-        );
+        want.union_with(SubtypeSet::NONBASIC_LANDS);
     }
     want
 }
@@ -847,8 +845,7 @@ fn check_changeling_subtypes(def: &CardDef) {
     let c = engine.state().object(object).unwrap().characteristics();
     assert_eq!(
         c.subtypes,
-        SubtypeSet::from_slice(def.faces[0].subtypes)
-            .union(baylee_core::generated::subtypes::ALL_CREATURE_TYPES)
+        SubtypeSet::from_slice(def.faces[0].subtypes).union(SubtypeSet::EVERY_CREATURE_TYPE)
     );
     assert!(mismatch(Field::Subtypes, def, &def.faces[0], c, &name).is_none());
 
@@ -858,7 +855,7 @@ fn check_changeling_subtypes(def: &CardDef) {
         .remove(baylee_core::generated::subtypes::creature::ELF);
     assert!(mismatch(Field::Subtypes, def, &def.faces[0], &missing, &name).is_some());
     let mut extra = c.clone();
-    let noncreature = baylee_core::generated::subtypes::ALL_LAND_TYPES
+    let noncreature = SubtypeSet::EVERY_LAND_TYPE
         .difference(c.subtypes)
         .iter()
         .next()

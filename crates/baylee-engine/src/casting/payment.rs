@@ -448,6 +448,7 @@ pub(crate) fn spending_object(
             def,
             face,
             original.base.name,
+            state.rules_revision,
         ));
         projected.cache.clear();
         projected.face_index = u8::try_from(face).ok()?;

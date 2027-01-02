@@ -3,12 +3,16 @@
 
 use super::{AwaitingOp, Flow, GameState, Pending, Resolution, run, subjects};
 use baylee_cards_dsl::{Duration, Filter, Layer, Modifier};
-use baylee_core::{generated::subtypes::ALL_CREATURE_TYPES, ids::SubtypeId};
+use baylee_core::ids::SubtypeId;
 
 /// Suspend resolution to ask the controller for a creature type, optionally
 /// excluding one forbidden subtype (such as `Wall`).
-pub(super) fn choose(res: &mut Resolution, exclude: Option<SubtypeId>) -> Pending {
-    let options = ALL_CREATURE_TYPES
+pub(super) fn choose(
+    state: &GameState,
+    res: &mut Resolution,
+    exclude: Option<SubtypeId>,
+) -> Pending {
+    let options = crate::every_type::creature(state.rules_revision)
         .iter()
         .filter(|&subtype| Some(subtype) != exclude)
         .collect();
@@ -28,7 +32,9 @@ pub(super) fn resume(state: &mut GameState, res: &mut Resolution, subtype: Subty
     // CR 205.3m / CR 608.2d: only a legal, non-excluded creature type is kept.
     // CR 612.1 / CR 612.3: a word chosen during resolution is not part of the
     // printed rules text, so text-changing effects do not alter it.
-    if ALL_CREATURE_TYPES.contains(subtype) && Some(subtype) != exclude {
+    if crate::every_type::creature(state.rules_revision).contains(subtype)
+        && Some(subtype) != exclude
+    {
         res.subject.chosen_subtype = Some(subtype);
     }
     res.pc += 1;

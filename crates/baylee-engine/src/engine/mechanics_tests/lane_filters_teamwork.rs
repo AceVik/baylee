@@ -625,7 +625,7 @@ fn subtypes_among_permanents_count_each_type_of_the_kind_once() {
     assert_eq!(count(&engine, &CREATURE_TYPES), 3, "Elf, Druid and Shaman");
     assert_eq!(count(&engine, &WALKER_TYPES), 1, "Jace");
     let changed = board(781, Seat::with(&[ROCK, ELF, BLANK]), Seat::default());
-    let all = baylee_core::generated::subtypes::ALL_CREATURE_TYPES
+    let all = crate::every_type::creature(changed.state().rules_revision)
         .iter()
         .count();
     assert_eq!(count(&changed, &CREATURE_TYPES) as usize, all);

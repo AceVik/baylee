@@ -84,6 +84,8 @@ pub mod trigger;
 
 /// Evaluation of DSL data: filters, amounts, target options.
 pub mod eval;
+/// Every creature type and every land type, by rules revision.
+pub mod every_type;
 
 /// Effect resolution: the op interpreter with choice continuations.
 pub mod resolve;

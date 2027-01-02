@@ -487,7 +487,7 @@ impl GameState {
         }
         Arc::make_mut(&mut self.bases).rules.insert(index, def);
         let name = self.names.intern(def.name());
-        let base = Arc::new(Characteristics::of_card(def, name));
+        let base = Arc::new(Characteristics::of_card(def, name, self.rules_revision));
         Arc::make_mut(&mut self.bases)
             .cards
             .insert(index, Arc::clone(&base));

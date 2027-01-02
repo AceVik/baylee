@@ -1373,19 +1373,21 @@ pub(crate) fn face_timing_allows(
     face: usize,
 ) -> bool {
     def.faces.get(face).is_some_and(|f| {
-        let face_timing =
-            timing_allows(state, player, f.types, def.keywords_for_face(face))
-                || state.object(card).is_some_and(|raw| {
-                    let mut face_obj = raw.clone();
-                    if face != 0 || def.faces.len() > 1 {
-                        face_obj.base = std::sync::Arc::new(
-                            crate::object::Characteristics::from_face(def, face, raw.base.name),
-                        );
-                        face_obj.cache.clear();
-                        face_obj.face_index = u8::try_from(face).unwrap_or(0);
-                    }
-                    object_timing_allows(state, player, &face_obj)
-                });
+        let face_timing = timing_allows(state, player, f.types, def.keywords_for_face(face))
+            || state.object(card).is_some_and(|raw| {
+                let mut face_obj = raw.clone();
+                if face != 0 || def.faces.len() > 1 {
+                    face_obj.base = std::sync::Arc::new(crate::object::Characteristics::from_face(
+                        def,
+                        face,
+                        raw.base.name,
+                        state.rules_revision,
+                    ));
+                    face_obj.cache.clear();
+                    face_obj.face_index = u8::try_from(face).unwrap_or(0);
+                }
+                object_timing_allows(state, player, &face_obj)
+            });
         face_timing && permitted_spell_types(state, player, card, f.types, face)
     }) && spell_condition_allows(state, player, card, def, face)
 }
@@ -1505,6 +1507,7 @@ pub(crate) fn spell_as_face(
         def,
         face,
         state.names.printed(def.faces[face].name),
+        state.rules_revision,
     ));
     spell.cache.clear();
     spell.face_index = u8::try_from(face).expect("bounded faces");

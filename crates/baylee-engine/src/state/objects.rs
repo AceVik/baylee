@@ -282,7 +282,7 @@ impl GameState {
     pub fn switch_face(&mut self, id: ObjectId, def: &CardDef, face: usize) {
         let face = face.min(def.faces.len() - 1);
         let name = self.names.intern(def.faces[face].name);
-        let base = crate::object::Characteristics::from_face(def, face, name);
+        let base = crate::object::Characteristics::from_face(def, face, name, self.rules_revision);
         if let Some(obj) = self.object_mut(id) {
             obj.face_index = face as u8;
             obj.base = Arc::new(base);
@@ -313,7 +313,12 @@ impl GameState {
         for (id, def) in split {
             if self.object(id).is_some() {
                 let name = self.names.intern(def.faces[0].name);
-                let left = Arc::new(crate::object::Characteristics::from_face(def, 0, name));
+                let left = Arc::new(crate::object::Characteristics::from_face(
+                    def,
+                    0,
+                    name,
+                    self.rules_revision,
+                ));
                 if let Some(obj) = self.object_mut(id) {
                     if obj.zone == Zone::Battlefield && obj.doors.is_room() {
                         obj.original_base = Some(Arc::clone(&left));
@@ -340,7 +345,12 @@ impl GameState {
             };
             let object = Arc::make_mut(kept);
             let name = object.base.name;
-            object.base = Arc::new(crate::object::Characteristics::from_face(def, 0, name));
+            object.base = Arc::new(crate::object::Characteristics::from_face(
+                def,
+                0,
+                name,
+                self.rules_revision,
+            ));
             object.cache.clear();
         }
     }
@@ -362,7 +372,11 @@ impl GameState {
             .map(Arc::clone);
         let whole = shared.unwrap_or_else(|| {
             let name = self.names.intern(def.faces[0].name);
-            Arc::new(crate::object::Characteristics::of_card(def, name))
+            Arc::new(crate::object::Characteristics::of_card(
+                def,
+                name,
+                self.rules_revision,
+            ))
         });
         if let Some(obj) = self.object_mut(id) {
             obj.face_index = 0;
@@ -410,7 +424,11 @@ impl GameState {
             .map_or_else(
                 || {
                     let name = self.names.intern(def.faces[0].name);
-                    Arc::new(crate::object::Characteristics::of_card(def, name))
+                    Arc::new(crate::object::Characteristics::of_card(
+                        def,
+                        name,
+                        self.rules_revision,
+                    ))
                 },
                 Arc::clone,
             );
@@ -639,6 +657,7 @@ impl GameState {
                 def,
                 1,
                 flipped_name,
+                self.rules_revision,
             ));
             let acquisition = self.next_timestamp();
             let flipped_abilities = crate::object::AbilityList {

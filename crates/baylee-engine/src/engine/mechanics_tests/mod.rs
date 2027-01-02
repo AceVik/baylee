@@ -241,6 +241,7 @@ mod top_face_down;
 mod transforms;
 mod triggers;
 mod turned_face_up;
+mod types_of_the_rules;
 mod unspent_mana_choices;
 pub(super) mod untap_scope;
 mod until_cast;

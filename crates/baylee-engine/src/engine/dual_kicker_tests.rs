@@ -553,7 +553,7 @@ fn battlemage_intervening_if_only_stacks_chosen_kicker_and_survives_lki_departur
         };
         let def = state.bases.card(CardIndex::new(TARGET_CREATURE)).unwrap();
         let name = state.names.intern(def.faces[0].name);
-        let base = crate::object::Characteristics::from_face(def, 0, name);
+        let base = crate::object::Characteristics::from_face(def, 0, name, state.rules_revision);
         let id = state
             .arena
             .insert_with(|id| GameObject::new_card(id, OPP, card_ref, base));

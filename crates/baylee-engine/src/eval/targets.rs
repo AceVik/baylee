@@ -366,8 +366,12 @@ pub fn spell_target_options_relative(
             return Vec::new();
         };
         let name = state.names.find(printed.name).unwrap_or(original.base.name);
-        spell.base =
-            std::sync::Arc::new(crate::object::Characteristics::from_face(def, face, name));
+        spell.base = std::sync::Arc::new(crate::object::Characteristics::from_face(
+            def,
+            face,
+            name,
+            state.rules_revision,
+        ));
         spell.cache.clear();
         spell.face_index = u8::try_from(face).unwrap_or(0);
     }

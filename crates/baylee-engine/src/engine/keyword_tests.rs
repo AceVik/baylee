@@ -1405,7 +1405,7 @@ fn every_ward_in_the_pool_is_one_the_engine_charges() {
 /// makes "everywhere" mean what it says.
 ///
 /// The engine had it in one place only. `layers::recompute_with` unions
-/// `SubtypeSet::ALL_CREATURE` after the projection, and the projection pass
+/// every creature type after the projection, and the projection pass
 /// walks the **battlefield and the stack** — by design, because projecting
 /// every card in every library after every counter moves is the difference
 /// between a long game and no game. So a changeling was every creature type
@@ -1443,9 +1443,9 @@ fn a_changeling_card_is_every_creature_type_outside_the_battlefield() {
             "a changeling card in hand is a {name} card (CR 702.73a)"
         );
     }
-    // And it is not every *other* kind of subtype: `ALL_CREATURE` is the
-    // creature partition of one sorted range, so a union that reached past
-    // it would make Crib Swap a Swamp.
+    // And it is not every *other* kind of subtype: what it has is of the
+    // creature kind alone, and a union that reached past it would make
+    // Crib Swap a Swamp.
     assert!(
         !engine.state().object(card).is_some_and(|o| o
             .characteristics()

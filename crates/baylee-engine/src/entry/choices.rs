@@ -356,8 +356,10 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
                                 };
                                 vec![PLAINS, ISLAND, SWAMP, MOUNTAIN, FOREST]
                             }
-                            EnterModifier::ChooseSubtypeFrom(types) => types.to_vec(),
-                            _ => baylee_core::generated::subtypes::ALL_CREATURE_TYPES
+                            EnterModifier::ChooseSubtypeFrom(types) => {
+                                crate::every_type::of_list(types, state.rules_revision)
+                            }
+                            _ => crate::every_type::creature(state.rules_revision)
                                 .iter()
                                 .collect(),
                         };
@@ -544,9 +546,10 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
                         match opponents.as_slice() {
                             [] => continue,
                             [opp] => {
-                                let options: Vec<_> = baylee_core::types::SubtypeSet::ALL_CREATURE
-                                    .iter()
-                                    .collect();
+                                let options: Vec<_> =
+                                    crate::every_type::creature(state.rules_revision)
+                                        .iter()
+                                        .collect();
                                 return Some(ask(
                                     state,
                                     entry,
@@ -1087,7 +1090,7 @@ pub fn next_question(state: &GameState) -> Option<Pending> {
         }
         Question::EntrySubtypeBy(opp) => Some(Pending::ChooseSubtype {
             player: *opp,
-            options: baylee_core::types::SubtypeSet::ALL_CREATURE
+            options: crate::every_type::creature(state.rules_revision)
                 .iter()
                 .collect(),
         }),

@@ -151,8 +151,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         if wizard.option != Some(CastModeKind::Fused) {
-            spell.base =
-                std::sync::Arc::new(Characteristics::from_face(def, face_idx, obj.base.name));
+            spell.base = std::sync::Arc::new(Characteristics::from_face(
+                def,
+                face_idx,
+                obj.base.name,
+                self.state.rules_revision,
+            ));
             spell.face_index = u8::try_from(face_idx).unwrap_or(0);
         }
         spell.kind = ObjectKind::Spell;

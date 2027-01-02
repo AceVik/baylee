@@ -443,6 +443,7 @@ fn effect_matches_graveyard_land(
                 def,
                 face,
                 obj.base.name,
+                state.rules_revision,
             ));
             prospective.cache.clear();
             prospective.face_index = u8::try_from(face).unwrap_or(0);

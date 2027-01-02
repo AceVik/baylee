@@ -85,7 +85,7 @@ fn nearby_planet_has_all_land_types_and_produces_each_color_but_not_colorless() 
         let planet = on_battlefield(&e, p0, index::NEARBY_PLANET).unwrap();
         assert_eq!(
             e.state().object(planet).unwrap().characteristics().subtypes,
-            subtypes::ALL_LAND_TYPES
+            baylee_engine::every_type::land(e.state().rules_revision)
         );
         // Fixture enters tapped; explicitly untap to exercise the intrinsic offer.
         e.dev_state_mut(p0)

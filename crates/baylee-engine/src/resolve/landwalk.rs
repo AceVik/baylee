@@ -2,7 +2,7 @@
 use super::{AwaitingOp, Flow, GameState, Pending, Resolution, run, subjects};
 use baylee_cards_dsl::{Duration, Filter, KeywordSet, Modifier, TargetSpec};
 use baylee_core::{
-    generated::subtypes::{ALL_LAND_TYPES, land},
+    generated::subtypes::land,
     ids::{PlayerId, SubtypeId},
     types::SubtypeSet,
 };
@@ -64,7 +64,9 @@ pub(super) fn choose(
         options: if basic_only {
             LANDWALKS.iter().map(|(land, _)| *land).collect()
         } else {
-            ALL_LAND_TYPES.iter().collect()
+            crate::every_type::land(state.rules_revision)
+                .iter()
+                .collect()
         },
     }
 }
@@ -100,7 +102,7 @@ pub fn resume_with_subtype(
     };
     // A word chosen during resolution is not a word in the printed rules
     // (CR 612.1, 612.3), so the source's text substitutions do not change it.
-    if ALL_LAND_TYPES.contains(subtype) {
+    if crate::every_type::land(state.rules_revision).contains(subtype) {
         let modifier = if matches!(lands, Filter::Any) {
             LANDWALKS.iter().find(|(land, _)| *land == subtype).map_or(
                 Modifier::LandwalkOfSubtype { subtype, lands },

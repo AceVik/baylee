@@ -188,10 +188,20 @@ fn effect_allows_player(
             .is_some_and(|ps| ps.contains(&player))
 }
 
-fn projected_face_spell(obj: &GameObject, def: &'static CardDef, face: usize) -> GameObject {
+fn projected_face_spell(
+    state: &GameState,
+    obj: &GameObject,
+    def: &'static CardDef,
+    face: usize,
+) -> GameObject {
     let mut projected = obj.clone();
     if face != 0 || def.faces.len() > 1 {
-        projected.base = Arc::new(Characteristics::from_face(def, face, obj.base.name));
+        projected.base = Arc::new(Characteristics::from_face(
+            def,
+            face,
+            obj.base.name,
+            state.rules_revision,
+        ));
         projected.cache.clear();
         projected.face_index = u8::try_from(face).unwrap_or(0);
     }
@@ -232,7 +242,7 @@ fn grant_matches_face(
             return false;
         }
     }
-    let prospective = projected_face_spell(obj, def, face);
+    let prospective = projected_face_spell(state, obj, def, face);
     crate::effects::matches_filter(state, effect, &prospective)
 }
 
@@ -254,7 +264,7 @@ fn evoke_grant_matches_face(
     {
         return None;
     }
-    let prospective = projected_face_spell(obj, def, face);
+    let prospective = projected_face_spell(state, obj, def, face);
     if !crate::effects::matches_filter(state, effect, &prospective) {
         return None;
     }
@@ -394,7 +404,7 @@ fn effect_matches_land_object(
         return false;
     };
     def.land_faces_from_hand().any(|face| {
-        let prospective = projected_face_spell(obj, def, face);
+        let prospective = projected_face_spell(state, obj, def, face);
         crate::effects::matches_filter(state, effect, &prospective)
     })
 }

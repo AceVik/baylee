@@ -232,6 +232,7 @@ pub fn stack_granted_keywords(
         def,
         face_idx,
         obj.base.name,
+        state.rules_revision,
     ));
     prospective.face_index = u8::try_from(face_idx).unwrap_or(0);
     prospective.cache.clear();
@@ -264,6 +265,7 @@ pub(crate) fn collect_stack_modifiers<T>(
         def,
         face_idx,
         obj.base.name,
+        state.rules_revision,
     ));
     prospective.face_index = u8::try_from(face_idx).unwrap_or(0);
     prospective.cache.clear();
@@ -2109,6 +2111,7 @@ pub fn face_adjustment(
         def,
         face,
         object.base.name,
+        state.rules_revision,
     ));
     spell.cache.clear();
     spell.face_index = u8::try_from(face).unwrap_or(0);
@@ -2536,6 +2539,7 @@ fn collect_target_conditional_spell_reductions(
             def,
             face_idx,
             object.base.name,
+            state.rules_revision,
         ));
         raw.cache.clear();
         raw.face_index = u8::try_from(face_idx).unwrap_or(0);
@@ -3153,6 +3157,7 @@ pub(crate) fn preview_cast_metric_bounds_for(
                     def,
                     face_idx,
                     object.base.name,
+                    state.rules_revision,
                 ));
                 raw.cache.clear();
                 raw.face_index = u8::try_from(face_idx).unwrap_or(0);
@@ -3364,6 +3369,7 @@ pub(crate) fn preview_cast_metric_bounds_for(
                 def,
                 face_idx,
                 object.base.name,
+                state.rules_revision,
             ));
             raw.cache.clear();
             raw.face_index = u8::try_from(face_idx).unwrap_or(0);

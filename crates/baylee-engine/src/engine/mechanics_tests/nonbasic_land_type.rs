@@ -3,7 +3,7 @@
 
 use super::*;
 use baylee_cards_dsl::{Amount, Filter, TargetSpec, ZoneSel};
-use baylee_core::generated::subtypes::{ALL_LAND_TYPES, land};
+use baylee_core::generated::subtypes::land;
 use baylee_core::ids::SubtypeId;
 use baylee_core::types::{SubtypeSet, SupertypeSet};
 
@@ -101,7 +101,10 @@ fn the_choice_leaves_out_the_five_basic_types() {
         };
         assert_eq!(player, me());
         let offered = SubtypeSet::from_slice(&options);
-        assert_eq!(offered.union(SubtypeSet::BASIC_LANDS), ALL_LAND_TYPES);
+        assert_eq!(
+            offered.union(SubtypeSet::BASIC_LANDS),
+            SubtypeSet::EVERY_LAND_TYPE
+        );
         assert!(!offered.intersects(SubtypeSet::BASIC_LANDS));
         assert!(
             engine

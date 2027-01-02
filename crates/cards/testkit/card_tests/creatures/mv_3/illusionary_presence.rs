@@ -28,7 +28,9 @@ fn answer_upkeep(
     assert_eq!(player, P0);
     assert_eq!(
         options,
-        subtypes::ALL_LAND_TYPES.iter().collect::<Vec<_>>(),
+        baylee_engine::every_type::land(engine.state().rules_revision)
+            .iter()
+            .collect::<Vec<_>>(),
         "the card offers every land type, not only the five basic types"
     );
     engine

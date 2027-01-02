@@ -5,7 +5,7 @@ use super::*;
 use baylee_cards_dsl::counters::EVERYTHING;
 use baylee_cards_dsl::prelude::static_ability;
 use baylee_cards_dsl::{Amount, Filter, Modifier, TargetSpec};
-use baylee_core::generated::subtypes::{ALL_LAND_TYPES, land};
+use baylee_core::generated::subtypes::land;
 use baylee_core::mana::ManaColor;
 use baylee_core::types::SubtypeSet;
 
@@ -85,7 +85,7 @@ fn a_land_has_every_land_type_and_taps_for_any_color() {
         for other in &wastes {
             let marked = other <= land;
             let expected = if marked {
-                ALL_LAND_TYPES
+                SubtypeSet::EVERY_LAND_TYPE
             } else {
                 SubtypeSet::EMPTY
             };
@@ -134,7 +134,7 @@ fn the_counter_alone_is_no_type() {
         )
         .expect("the land is a target");
     settle(&mut engine, me());
-    assert_eq!(types_of(&engine, waste), ALL_LAND_TYPES);
+    assert_eq!(types_of(&engine, waste), SubtypeSet::EVERY_LAND_TYPE);
     activate(&mut engine, me(), queen, 2);
     settle(&mut engine, me());
     assert_eq!(types_of(&engine, waste), SubtypeSet::EMPTY);

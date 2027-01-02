@@ -95,6 +95,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 def,
                 index,
                 object.base.name,
+                self.state.rules_revision,
             ));
             object.cache.clear();
             object.face_index = u8::try_from(index).unwrap_or(0);
@@ -223,6 +224,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 def,
                 face_idx,
                 object.base.name,
+                self.state.rules_revision,
             ));
             baseline.cache.clear();
             baseline.face_index = u8::try_from(face_idx).unwrap_or(0);

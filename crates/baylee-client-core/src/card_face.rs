@@ -519,7 +519,7 @@ fn subtype_words(types: TypeSet, subtypes: SubtypeSet) -> Vec<String> {
     // Changeling (CR 702.73) sets every creature type at once. Printing three
     // hundred of them is useless to a player and would blow up the layout, so
     // the whole block collapses to the phrase the rules themselves use.
-    let all_creature_types = subtypes.contains_all(SubtypeSet::ALL_CREATURE);
+    let all_creature_types = subtypes.contains_all(SubtypeSet::EVERY_CREATURE_TYPE);
 
     let mut out = Vec::new();
     for (mask, kind) in type_kind_order() {
