@@ -4,6 +4,7 @@ use super::{EncodedCandidates4, Pending, PlayerAction, SEAT, authored, hex};
 use anyhow::{Context as _, Result, ensure};
 use baylee_core::preset::{GamePreset, ScenarioStartStep};
 pub(super) use baylee_train_ops::opening_pins::Binding;
+use baylee_train_ops::opening_pins::scenario::ScenarioBinding;
 use baylee_view::{Phase, PlayerView, Step};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
@@ -11,6 +12,20 @@ use std::path::Path;
 
 #[cfg(test)]
 mod tests;
+
+pub(super) enum Pins {
+    Legacy(Binding),
+    Scenario(ScenarioBinding),
+}
+
+impl Pins {
+    pub(super) fn binding(&self) -> &Binding {
+        match self {
+            Self::Legacy(binding) => binding,
+            Self::Scenario(row) => &row.opening,
+        }
+    }
+}
 
 pub(super) fn check_menu(
     menu: &EncodedCandidates4,

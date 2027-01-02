@@ -1,20 +1,19 @@
-//! Explicit starting conditions for offline preparation. No game is started here.
+//! Offline preparation. Only the explicit first-priority check starts a game.
 
 use super::Position;
 use anyhow::{Result, ensure};
 use baylee_core::preset::{BattlefieldSlot, GamePreset, ScenarioStartStep};
 use baylee_train_ops::files::hex;
-use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
+pub use baylee_train_ops::opening_pins::scenario::FORMAT;
+use baylee_train_ops::opening_pins::scenario::{Object, ScenarioBinding};
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
-use std::fmt;
-use std::marker::PhantomData;
 
+mod menu;
+mod priority;
+pub use priority::Opening;
 #[cfg(test)]
 mod tests;
-
-/// Wire format of a position with explicitly addressed starting permanents.
-pub const FORMAT: &str = "sol_scenario_v1";
 
 /// Identifies both the author's exact document and the resolved starting state.
 /// This is not evidence that the first priority or any continuation is legal.
@@ -58,29 +57,22 @@ impl Prepared {
     pub fn identity(&self) -> &Identity {
         &self.identity
     }
+
+    /// Move the checked start into replay without rebuilding the preset.
+    #[must_use]
+    pub fn into_parts(self) -> (String, GamePreset, Identity) {
+        (self.name, self.preset, self.identity)
+    }
 }
 
-// Derived structs also accept positional arrays. Require objects at every
-// boundary and forward the map directly so duplicate keys remain visible.
-struct Object<T>(T);
-
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct ObjectVisitor<T>(PhantomData<T>);
-
-        impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
-            type Value = Object<T>;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a JSON object")
-            }
-
-            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-                T::deserialize(MapAccessDeserializer::new(map)).map(Object)
-            }
+impl From<&ScenarioBinding> for Identity {
+    fn from(binding: &ScenarioBinding) -> Self {
+        Self {
+            format: binding.format.clone(),
+            start_step: binding.opening.start_step,
+            position_sha256: binding.opening.position_sha256.clone(),
+            preset_sha256: binding.opening.preset_sha256.clone(),
         }
-
-        deserializer.deserialize_map(ObjectVisitor(PhantomData))
     }
 }
 
@@ -163,7 +155,23 @@ pub fn parse(bytes: &[u8]) -> Result<Prepared> {
 /// format, step, original document bytes or the resolved preset.
 pub fn parse_bound(bytes: &[u8], binding: &[u8]) -> Result<Prepared> {
     let Object(expected): Object<Identity> = serde_json::from_slice(binding)?;
+    resolve(bytes, &expected)
+}
+
+/// Reconstruct an admitted start for export without consuming a continuation.
+///
+/// # Errors
+/// Rejects invalid pins or a different document, window, format or preset.
+pub fn parse_for_export(bytes: &[u8], binding: &ScenarioBinding) -> Result<Prepared> {
+    binding.validate()?;
+    resolve(bytes, &Identity::from(binding))
+}
+
+fn resolve(bytes: &[u8], expected: &Identity) -> Result<Prepared> {
     let prepared = parse(bytes)?;
-    ensure!(prepared.identity == expected, "scenario identity mismatch");
+    ensure!(
+        prepared.identity() == expected,
+        "scenario identity mismatch"
+    );
     Ok(prepared)
 }

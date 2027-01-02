@@ -51,6 +51,9 @@ struct Args {
     /// Ordered pins for phase-bound opening pairs. All rows must use this protocol.
     #[arg(long, requires = "choice_pairs")]
     opening_bindings: Option<PathBuf>,
+    /// Ordered pins for strict `sol_scenario_v1` openings. No legacy or alias rows.
+    #[arg(long, requires = "choice_pairs", conflicts_with = "opening_bindings")]
+    scenario_bindings: Option<PathBuf>,
     /// Check for avoidable mana expiry on the rejected branch of fit choices only.
     #[arg(long, requires = "choice_pairs", conflicts_with_all = ["authored", "calendar", "timing_pairs", "traces", "depths"])]
     verify_mana_waste: bool,
@@ -227,7 +230,11 @@ fn main() -> Result<()> {
         Some((timing::prepare(path, None)?, timing::Mode::Timing, false))
     } else if let Some(path) = &args.choice_pairs {
         Some((
-            timing::prepare(path, args.opening_bindings.as_deref())?,
+            if let Some(pins) = &args.scenario_bindings {
+                timing::prepare_scenarios(path, pins)?
+            } else {
+                timing::prepare(path, args.opening_bindings.as_deref())?
+            },
             timing::Mode::Choice,
             args.verify_mana_waste,
         ))

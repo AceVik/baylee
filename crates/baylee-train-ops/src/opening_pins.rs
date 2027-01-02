@@ -11,6 +11,8 @@ use baylee_core::preset::ScenarioStartStep;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+pub mod scenario;
+
 /// Fields shared by the released registration and its final slot.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Assignment<'a> {

@@ -1,4 +1,4 @@
-//! Check a versioned offline position without running the engine or a model.
+//! Check a versioned offline position. Only --opening starts a session.
 
 use anyhow::{Context as _, Result};
 use baylee_cards_pool as _;
@@ -15,6 +15,9 @@ struct Args {
     /// Require the identity from a previous check before returning any result.
     #[arg(long)]
     expect: Option<PathBuf>,
+    /// Also inspect the initial engine question without answering or loading a model.
+    #[arg(long, requires = "expect")]
+    opening: bool,
 }
 
 fn main() -> Result<()> {
@@ -27,7 +30,29 @@ fn main() -> Result<()> {
         scenario::parse(&bytes)?
     };
     let mut out = std::io::stdout().lock();
-    serde_json::to_writer(&mut out, prepared.identity())?;
+    if args.opening {
+        let proof = prepared.first_priority()?;
+        serde_json::to_writer(&mut out, &proof)?;
+    } else {
+        serde_json::to_writer(&mut out, prepared.identity())?;
+    }
     writeln!(out)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Args, Parser as _};
+
+    #[test]
+    fn opening_is_explicit_and_needs_an_independent_identity() {
+        let args = ["puzzle_preset4", "file"];
+        assert!(!Args::try_parse_from(args).unwrap().opening);
+        assert!(Args::try_parse_from(args.into_iter().chain(["--opening"])).is_err());
+        assert!(
+            Args::try_parse_from(args.into_iter().chain(["--expect", "pin", "--opening"]))
+                .unwrap()
+                .opening
+        );
+    }
 }

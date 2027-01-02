@@ -25,7 +25,10 @@ use super::{Puzzle, SEAT, TEAMS, advent, authored};
 
 mod mana_binding;
 mod opening;
+mod scenario;
 mod tap;
+
+pub(super) use scenario::prepare_scenarios;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -51,6 +54,16 @@ fn witness(
     mode: Mode,
     pin: Option<&str>,
 ) -> Result<Vec<PlayerAction>> {
+    let actions = read_actions(path, mode, pin)?;
+    ensure!(
+        puzzle.position_winner(&actions)? == Some(Victor::Player(winner)),
+        "wrong outcome for {}",
+        path.display()
+    );
+    Ok(actions)
+}
+
+fn read_actions(path: &Path, mode: Mode, pin: Option<&str>) -> Result<Vec<PlayerAction>> {
     let bytes = std::fs::read(path)?;
     if let Some(expected) = pin {
         ensure!(
@@ -70,11 +83,6 @@ fn witness(
     ensure!(
         mode == Mode::Timing || !actions.contains(&PlayerAction::Concede),
         "concession in {}",
-        path.display()
-    );
-    ensure!(
-        puzzle.position_winner(&actions)? == Some(Victor::Player(winner)),
-        "wrong outcome for {}",
         path.display()
     );
     Ok(actions)
@@ -319,8 +327,9 @@ fn capture(
     file: &Path,
     comparison: &Contrast<'_>,
     mode: Mode,
-    opening: Option<&opening::Binding>,
+    pins: Option<&opening::Pins>,
 ) -> Result<Capture> {
+    let opening = pins.map(opening::Pins::binding);
     let good = comparison
         .preferred_line
         .first()
@@ -344,7 +353,7 @@ fn capture(
         opening::check_view(binding, &view, &pending)?;
     }
     let (_, menu) = net.policy_encoding(&view, &pending, &TEAMS);
-    let check_alias = opening.is_some() && menu.candidates.len() == 3;
+    let check_alias = matches!(pins, Some(opening::Pins::Legacy(_))) && menu.candidates.len() == 3;
     if opening.is_some() && !check_alias {
         opening::check_menu(&menu, good, bad)?;
     }
@@ -420,7 +429,7 @@ struct Start {
     pair: Pair,
     digest: String,
     puzzle: Puzzle,
-    opening: Option<opening::Binding>,
+    opening: Option<opening::Pins>,
 }
 
 pub(super) struct Prepared<'a> {
@@ -497,7 +506,7 @@ pub(super) fn prepare<'a>(input: &'a Path, pins: Option<&Path>) -> Result<Prepar
             pair,
             digest,
             puzzle,
-            opening,
+            opening: opening.map(opening::Pins::Legacy),
         });
     }
     Ok(Prepared { base, starts })
@@ -524,7 +533,7 @@ pub(super) fn export(
     } in starts
     {
         let file = base.join(pair.position);
-        let pin = opening.as_ref();
+        let pin = opening.as_ref().map(opening::Pins::binding);
         let good = witness(
             &puzzle,
             &base.join(pair.win),
@@ -556,7 +565,7 @@ pub(super) fn export(
                 rejected_line: &bad[at..],
                 verify_mana: verify_mana && pair.split == "fit",
             };
-            let result = capture(model, &puzzle, &raw, &comparison, mode, pin)
+            let result = capture(model, &puzzle, &raw, &comparison, mode, opening.as_ref())
                 .with_context(|| format!("{} at action {at}", file.display()))?;
             let mut row = match result {
                 Capture::Skipped(mut info) => {
@@ -584,6 +593,10 @@ pub(super) fn export(
             row["position_sha256"] = json!(digest);
             row["decision_sha256"] = json!(menu);
             row["prefix_len"] = json!(at);
+            if let Some(opening::Pins::Scenario(pins)) = &opening {
+                // Lineage stays outside the model inputs and the choice labels.
+                row["scenario_binding"] = serde_json::to_value(pins)?;
+            }
             rows.push(row);
             if mode == Mode::Choice || at == 0 {
                 coverage.insert((

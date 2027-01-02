@@ -1631,9 +1631,16 @@ index. A permanent may occur in both lists. No actions precede the setup.
 The tool validates the full preset and prints only its identity. Save
 that JSON privately and pass `--expect IDENTITY_FILE` to require the
 same format, step, SHA-256 of the original file bytes and SHA-256 of
-the complete preset serialized with `serde_json::to_vec`. This check
-does not play a game, prove the first choice or admit training data.
-The existing `puzzle4` inputs remain separate.
+the complete preset serialized with `serde_json::to_vec`. The default
+check does not start a game, prove the first choice or admit training data.
+For an authorized rules check on a cloud CPU, use
+`puzzle_preset4 FILE --expect IDENTITY_FILE --opening`. Take the expected
+identity from the independent assignment. This starts one fresh session
+without answering anything and prints the identity, phase, step and
+digests of the solver's view and question. It requires the solver's own
+first priority, empty pools and stack, and exactly one command besides
+passing. The engine offer, ungrouped Encoder 7 and Encoder 11 must agree
+on the command and its visible source. The check supplies no outcome.
 
 For Sol's curriculum, keep each block of 100 hand-authored positions in
 ordered learning paths. Record the prerequisite, a replayed win and a
@@ -1749,6 +1756,25 @@ the bound export. Pins check consistency only. Admission, split independence
 and the checks on unrestricted play remain separate requirements.
 Report the number of skipped comparisons alongside the full blind results,
 which include puzzles without a training label.
+
+For independently admitted `sol_scenario_v1` starts, use
+`puzzle4 --model G3_FP32_DIR --out NEW_DIR --choice-pairs PAIRS.json --scenario-bindings PINS.json`.
+Keep both manifests independently pinned. Use
+[`opening_pins::scenario::project`](../crates/baylee-train-ops/src/opening_pins/scenario.rs)
+to check the version and complete preset against the approved order,
+final slot, opening and replay, together with all the checks above.
+Each pin has exactly two fields, `format` set to `sol_scenario_v1` and
+`opening` containing the eight fields in the table. Use one format
+throughout the batch. The older `--opening-bindings` accepts its original
+inputs only. The new path never combines alternative commands.
+
+The exporter checks every position and both continuation files for
+every pair before starting a session. It then verifies each first
+question and the two exact opening commands before loading G3.
+Replay uses the same resolved preset and rechecks the continuation
+digests before establishing the winners. Each accepted `sol_choice_v1`
+row carries its `scenario_binding` outside the neural inputs. All
+admission and independent evaluation requirements still apply.
 
 For a choice between passing and casting, count every command at the
 first priority window. An untapped mana source can add both an activation
