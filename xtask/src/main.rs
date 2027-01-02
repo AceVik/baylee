@@ -254,9 +254,17 @@ fn main() -> anyhow::Result<()> {
         Cmd::ReachList {
             scripts,
             out,
+            refused,
             count,
             cache,
-        } => reach_list(&root, &scripts, out.as_deref(), count, &cache),
+        } => reach_list(
+            &root,
+            &scripts,
+            out.as_deref(),
+            refused.as_deref(),
+            count,
+            &cache,
+        ),
         Cmd::CrossRead { scripts, samples } => cross_read(&root, &scripts, samples),
         Cmd::CrCheck { rules, all } => cr_check::run(&root, &rules, all),
         Cmd::LandReport {

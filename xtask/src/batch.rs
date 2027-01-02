@@ -465,7 +465,8 @@ pub(crate) struct Reach {
     held_back: usize,
     non_deck: usize,
     scripted: usize,
-    refused: usize,
+    unscripted: usize,
+    refused: Vec<&'static str>,
     front: usize,
 }
 
@@ -490,10 +491,10 @@ pub(crate) fn reach_measure(
     // Never built, so never proposed (data/unplayable.tsv, A-* Alchemy, data/held-back.tsv).
     let unplayable = unplayable_ids(root)?;
     let held_back_list = held_back_set(root)?;
-    let (mut mine, mut alchemy, mut held_back, mut non_deck, mut scripted, mut refused, mut front) =
-        (0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
-    let mut without_paper = 0;
-    let mut names: Vec<&'static str> = Vec::new();
+    let (mut mine, mut alchemy, mut held_back, mut non_deck, mut scripted, mut front) =
+        (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut without_paper, mut unscripted) = (0usize, 0usize);
+    let (mut names, mut refused): (Vec<&'static str>, Vec<&'static str>) = (Vec::new(), Vec::new());
     // By reference: `ROWS` is a 33 694-element array and not a slice, so
     // `for row in ROWS` copies every one of them onto the stack — measured,
     // because it is a stack overflow before the first script is read and it
@@ -519,6 +520,7 @@ pub(crate) fn reach_measure(
             continue;
         }
         let Some(rel) = script_for(lookup.index(), row.name) else {
+            unscripted += 1;
             continue;
         };
         let text = fs::read_to_string(dir.join(rel))?;
@@ -536,7 +538,7 @@ pub(crate) fn reach_measure(
         {
             names.push(row.name);
         } else {
-            refused += 1;
+            refused.push(row.name);
         }
     }
     Ok(Reach {
@@ -547,6 +549,7 @@ pub(crate) fn reach_measure(
         held_back,
         non_deck,
         scripted,
+        unscripted,
         refused,
         front,
     })
@@ -556,6 +559,7 @@ pub(crate) fn reach_list(
     root: &Path,
     scripts_dir: &Path,
     out: Option<&Path>,
+    refused_out: Option<&Path>,
     count: usize,
     cache: &Path,
 ) -> anyhow::Result<()> {
@@ -567,15 +571,20 @@ pub(crate) fn reach_list(
         held_back,
         non_deck,
         scripted,
+        unscripted,
         refused,
         front,
     } = reach_measure(root, scripts_dir, cache)?;
     println!(
         "reach: {} ledger rows — {mine} already in the pool, {scripted} of the rest have a \
-         reference script, {} of those read in full ({refused} refused)",
+         reference script, {} of those read in full ({} refused)",
         baylee_cards_index::ROWS.len(),
-        names.len()
+        names.len(),
+        refused.len()
     );
+    if unscripted > 0 {
+        println!("reach: {unscripted} ledger row(s) without a reference script");
+    }
     if alchemy > 0 {
         println!("reach: {alchemy} digital Alchemy A-* row(s) skipped");
     }
@@ -594,6 +603,14 @@ pub(crate) fn reach_list(
     // be a lookup quietly answering for one spelling only, and this is the
     // number that says it is doing its job.
     println!("reach: {front} of them were found by their front face alone");
+    if let Some(path) = refused_out {
+        fs::write(path, refused.join("\n") + "\n")?;
+        println!(
+            "reach: {} refused name(s) written to {}",
+            refused.len(),
+            path.display()
+        );
+    }
     if count > 0 && names.len() > count {
         println!("reach: writing the first {count} in ledger order");
         names.truncate(count);

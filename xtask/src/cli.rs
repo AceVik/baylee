@@ -355,6 +355,11 @@ pub(crate) enum Cmd {
         /// `data/card-pool.txt` and `card-batch --cards` both take.
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Write the names whose script is refused here. Given to
+        /// `transcode-report --names`, they rank what the cards outside the
+        /// pool still need.
+        #[arg(long)]
+        refused: Option<PathBuf>,
         /// Write at most this many names. 0 is every one of them.
         ///
         /// The slice is taken in ledger order, which is oldest printing
