@@ -3747,6 +3747,7 @@ pub(super) fn exec_immediate(
                 && let Some(object) = state.object_mut(id)
             {
                 object.x_value = value;
+                follow_own_x(state, id, value);
             }
             None
         }
@@ -4961,6 +4962,7 @@ pub(super) fn exec_immediate(
         | Effect::SoulbondPair { .. }
         | Effect::Clash { .. }
         | Effect::ChooseBasicLandType
+        | Effect::ChooseNonbasicLandType
         | Effect::AnyPlayerMayPayManaAmount { .. }
         | Effect::AnyPlayerMayPayCost { .. }
         | Effect::PayLifeOrEnterTapped { .. } => {
@@ -5976,6 +5978,32 @@ pub(super) fn any_player_sac_or_damage_advance(
     None
 }
 
+/// The X a "when you cast this spell" on the stack says is that spell's, so it
+/// changes with it (CR 107.3i).
+fn follow_own_x(state: &mut GameState, spell: ObjectId, value: u32) {
+    let Some(version) = state.object(spell).map(|object| object.version) else {
+        return;
+    };
+    for id in state.zones.list(crate::zone::ZoneLocation::Stack).clone() {
+        let Some(object) = state.object_mut(id) else {
+            continue;
+        };
+        if object.ability.is_some_and(|ability| {
+            ability.source == spell
+                && object
+                    .riders
+                    .contains(&crate::object::Rider::AbilitySourceVersion(version))
+                && object
+                    .own_abilities
+                    .as_ref()
+                    .and_then(|list| list.get(ability.index as usize))
+                    .is_some_and(crate::state::reads::own_cast_says_x)
+        }) {
+            object.x_value = value;
+        }
+    }
+}
+
 // Resolution-only source-power tests use CR 608.2h's retained value after
 // the source leaves. Activation restrictions still inspect the live source.
 /// The most times an [`Effect::Repeat`] runs its list: a bound on the
@@ -5997,6 +6025,13 @@ pub(super) fn resolution_condition(
             .and_then(eval::color_of_mana)
             .is_some_and(|chosen| chosen == color),
         Condition::DiscardedForCost(filter) => eval::discarded_for_cost(
+            state,
+            res.on_stack,
+            res.controller,
+            res.rule_context(),
+            filter,
+        ),
+        Condition::ReturnedForCost(filter) => eval::returned_for_cost(
             state,
             res.on_stack,
             res.controller,

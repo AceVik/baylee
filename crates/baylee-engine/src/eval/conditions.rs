@@ -90,6 +90,24 @@ pub(crate) fn sacrificed_for_cost(
         .is_some_and(|object| matches_with_context(filter, state, object, you, context))
 }
 
+/// The sibling of [`sacrificed_for_cost`] for a permanent returned to hand.
+pub(crate) fn returned_for_cost(
+    state: &GameState,
+    paid_on: ObjectId,
+    you: PlayerId,
+    context: RuleContext,
+    filter: &Filter,
+) -> bool {
+    state
+        .object(paid_on)
+        .and_then(|object| object.paid.as_ref())
+        .and_then(|paid| paid.returned)
+        .and_then(|(object, version)| {
+            state.source_object(baylee_core::ids::DamageSourceRef { object, version })
+        })
+        .is_some_and(|object| matches_with_context(filter, state, object, you, context))
+}
+
 /// Whether a card's stated [`Condition`] holds right now.
 ///
 /// One vocabulary and one reading, for every ability kind that states a
@@ -185,6 +203,9 @@ pub fn condition_holds_with_context(
         }
         Condition::SacrificedForCost(filter) => {
             sacrificed_for_cost(state, source, you, context, filter)
+        }
+        Condition::ReturnedForCost(filter) => {
+            returned_for_cost(state, source, you, context, filter)
         }
         // These need the triggering incarnation, supplied separately, or a
         // resolution (`resolve::immediate::resolution_condition`).

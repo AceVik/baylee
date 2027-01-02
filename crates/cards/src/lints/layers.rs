@@ -101,12 +101,14 @@ fn counts_without_sizes(amount: &Amount) -> bool {
     match amount {
         Amount::Devotion { .. }
         | Amount::HighestOpponentHandSize
+        | Amount::PlayersWhoHaveLost
         | Amount::CardsDrawnThisTurn(_)
         | Amount::YourSpeed => true,
         Amount::CountOf { filter, .. }
         | Amount::GreatestManaValueAmong(filter)
         | Amount::TotalManaValueInZone { filter, .. }
         | Amount::DistinctCardTypesInZone { filter, .. } => !asks_for_a_size(filter),
+        Amount::Times { base, .. } => counts_without_sizes(base),
         _ => false,
     }
 }

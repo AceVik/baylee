@@ -1743,6 +1743,7 @@ impl Effect {
             | Effect::PutAllCountersFromIntoFound { .. }
             | Effect::DoublePT { .. }
             | Effect::ChooseBasicLandType
+            | Effect::ChooseNonbasicLandType
             | Effect::BecomeChosenBasicLandType { .. }
             | Effect::CounterEventSpellOrAbility
             | Effect::CounterTargetSpellTo(_)

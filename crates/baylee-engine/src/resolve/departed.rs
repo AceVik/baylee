@@ -279,6 +279,7 @@ impl Skip {
             | AwaitingOp::ShieldNextWithThenFromChosenSource { .. } => Skip::Source,
             AwaitingOp::ChooseCardName { .. }
             | AwaitingOp::ChooseBasicLandType
+            | AwaitingOp::ChooseNonbasicLandType
             | AwaitingOp::SecretGuessAnswer { .. }
             | AwaitingOp::ChoosePlayerEx { .. }
             | AwaitingOp::ChooseNumberEx { pay_cost: None, .. }

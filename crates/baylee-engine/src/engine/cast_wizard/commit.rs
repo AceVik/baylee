@@ -224,6 +224,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let mut cast_using_teamwork = false;
         let mut sacrificed_lki = None;
         let mut sacrificed_object = None;
+        let asks_returned = self
+            .state
+            .object(wizard.card)
+            .and_then(|object| object.card)
+            .and_then(|card| self.lookup.card(card.index))
+            .is_some_and(crate::state::reads::asks_what_was_returned);
         let mut spell_cost_exiles: Vec<baylee_core::ids::DamageSourceRef> = Vec::new();
         let mut beheld_cost_power: Option<(Option<baylee_core::ids::DamageSourceRef>, i32, u32)> =
             None;
@@ -348,6 +354,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .ok_or(EngineError::IllegalAction(
                             "an object cost the cast never asked about",
                         ))?;
+                    if asks_returned && matches!(part, CostPart::ReturnToHand(_)) {
+                        paid_mana.returned = self.state.object(chosen).map(|o| (chosen, o.version));
+                    }
                     // Only a sacrifice feeds sentences about the sacrificed
                     // permanent; returning one is a different payment.
                     if matches!(part, CostPart::Sacrifice(_))
@@ -695,6 +704,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .ok_or(EngineError::IllegalAction(
                             "an object cost the cast never asked about",
                         ))?;
+                    if asks_returned && matches!(part, CostPart::ReturnToHand(_)) {
+                        paid_mana.returned = self.state.object(chosen).map(|o| (chosen, o.version));
+                    }
                     if matches!(part, CostPart::BeholdAndExile(_))
                         && self
                             .state
@@ -1515,7 +1527,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // A free cast spent no mana (CR 601.2h pays nothing it was not
         // asked for), whatever its printed cost says.
         let mana_spent_on_spell = paid_mana.mana_spent;
-        if (paid_mana.mana_spent > 0 || sacrificed_lki.is_some())
+        if (paid_mana.mana_spent > 0 || sacrificed_lki.is_some() || paid_mana.returned.is_some())
             && let Some(obj) = self.state.object_mut(card)
         {
             paid_mana.sacrificed_lki = sacrificed_lki;

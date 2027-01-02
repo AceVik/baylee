@@ -1,7 +1,7 @@
 //! Compare every compiled card face with its pinned printing, without fetching.
 
 use crate::printings::{cached_printing, cached_printing_by_id};
-use baylee_cards::dsl::{CardDef, FaceDef};
+use baylee_cards::dsl::{Amount, CardDef, CounterKind, EnterModifier, FaceDef};
 use baylee_core::mana::ManaCost;
 use serde_json::Value;
 use std::path::Path;
@@ -22,6 +22,18 @@ fn printing(root: &Path, card: &CardDef) -> Option<Value> {
         .filter(|data| data["id"] == card.scryfall_id && data["oracle_id"] == card.oracle_id)
 }
 
+fn enters_with_x(face: &FaceDef) -> bool {
+    face.enter_modifiers.iter().any(|modifier| {
+        matches!(
+            modifier,
+            EnterModifier::WithCounters {
+                kind: CounterKind::Loyalty,
+                amount: Amount::X
+            }
+        )
+    })
+}
+
 /// A star is defined by rules text. A missing numeric field on either
 /// side of the comparison still matters, including on the back face.
 fn differences(face: &'static FaceDef, printed: &Value) -> Vec<String> {
@@ -34,6 +46,11 @@ fn differences(face: &'static FaceDef, printed: &Value) -> Vec<String> {
     ] {
         let expected = printed[field].as_str();
         if expected.is_some_and(|s| s.contains('*')) && actual.is_some() {
+            continue;
+        }
+        // Loyalty X is counters the permanent enters with (CR 306.5b), which
+        // the face has to say; its number is 0 anywhere else (CR 107.3g).
+        if field == "loyalty" && expected == Some("X") && actual == Some(0) && enters_with_x(face) {
             continue;
         }
         let value = actual.map(|n| n.to_string());
@@ -169,6 +186,28 @@ mod tests {
         assert_eq!(
             differences(&FACE, &printed),
             ["loyalty printed 4, defined 3"]
+        );
+    }
+
+    #[test]
+    fn loyalty_x_needs_the_counters_it_stands_for() {
+        static BARE: FaceDef = FaceDef {
+            types: TypeSet::PLANESWALKER,
+            loyalty: Some(0),
+            ..FaceDef::DEFAULT
+        };
+        static WITH_X: FaceDef = FaceDef {
+            enter_modifiers: &[EnterModifier::WithCounters {
+                kind: CounterKind::Loyalty,
+                amount: Amount::X,
+            }],
+            ..BARE
+        };
+        let printed = json!({"type_line":"Planeswalker","loyalty":"X"});
+        assert!(differences(&WITH_X, &printed).is_empty());
+        assert_eq!(
+            differences(&BARE, &printed),
+            ["loyalty printed X, defined 0"]
         );
     }
 }

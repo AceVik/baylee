@@ -1105,6 +1105,9 @@ pub fn public_object_matches_basic_filter(
         baylee_cards_dsl::Filter::LacksType(ts) => !obj.types.intersects(*ts),
         baylee_cards_dsl::Filter::HasSupertype(st) => obj.supertypes.contains(*st),
         baylee_cards_dsl::Filter::HasSubtype(sub) => obj.subtypes.contains(*sub),
+        baylee_cards_dsl::Filter::HasNonbasicLandType => obj
+            .subtypes
+            .intersects(baylee_core::types::SubtypeSet::NONBASIC_LANDS),
         baylee_cards_dsl::Filter::HasColor(cs) => obj.colors.intersects(*cs),
         baylee_cards_dsl::Filter::IsColorless => obj.colors.is_empty(),
         baylee_cards_dsl::Filter::Monocolored => obj.colors.len() == 1,

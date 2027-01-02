@@ -10,6 +10,7 @@ mod fathom_fleet_captain;
 mod haldir_lorien_lieutenant;
 mod hamlet_captain;
 mod hungry_lynx;
+mod hydroid_krasis;
 mod jenson_carthalion_druid_exile;
 
 mod abyssal_gatekeeper;
@@ -499,6 +500,7 @@ mod wirewood_herald;
 mod wirewood_hivemaster;
 mod withered_wretch;
 mod wizened_cenn;
+mod wonderscape_sage;
 mod wood_sage;
 mod wretched_anurid;
 mod wu_light_cavalry;

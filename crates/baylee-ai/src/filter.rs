@@ -292,6 +292,11 @@ impl HeuristicAgent {
             Filter::LacksType(t) => Some(!object.types.intersects(*t)),
             Filter::HasSupertype(t) => Some(object.supertypes.contains(*t)),
             Filter::HasSubtype(s) => Some(object.subtypes.contains(*s)),
+            Filter::HasNonbasicLandType => Some(
+                object
+                    .subtypes
+                    .intersects(baylee_core::types::SubtypeSet::NONBASIC_LANDS),
+            ),
             Filter::HasColor(c) => Some(object.colors.intersects(*c)),
             Filter::IsColorless => Some(object.colors.is_colorless()),
             Filter::Monocolored => Some(object.colors.len() == 1),

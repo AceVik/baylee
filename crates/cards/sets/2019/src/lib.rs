@@ -995,6 +995,8 @@ pub mod huatli_s_raptor;
 pub mod huatli_the_sun_s_heart;
 #[path = "rna/humongulus.rs"]
 pub mod humongulus;
+#[path = "prna/hydroid_krasis.rs"]
+pub mod hydroid_krasis;
 #[path = "eld/hypnotic_sprite.rs"]
 pub mod hypnotic_sprite;
 #[path = "mh1/ice_fang_coatl.rs"]

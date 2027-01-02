@@ -128,7 +128,7 @@ an update. Its version need not be the gateway's current one.
 | --- | --- |
 | <a id="rules-revision"></a>[Rules revision](protocol/rules-revision.md) | Compatibility policy, revisions 1–6 and miracle |
 | [Revisions 7–9](protocol/revisions-7-9.md) | Card and engine changes by revision |
-| [Revision 10](protocol/revision-10.md) | Suspend and rebound on the stack |
+| [Revision 10](protocol/revision-10.md) | Suspend and rebound on the stack, a mill that is too large, tokens made together |
 | [Records](protocol/records.md) | Exact replay, recovery and mana data |
 | [Wire versions](protocol/history.md) | How to look up the layout for a version |
 

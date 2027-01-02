@@ -71,6 +71,7 @@ mod king_harald_s_revenge;
 mod kodama_s_reach;
 mod last_caress;
 mod maelstrom_pulse;
+mod march_from_velis_vel;
 mod mind_ravel;
 mod mirror_universe_intrusion;
 mod misguided_rage;

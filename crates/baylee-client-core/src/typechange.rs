@@ -302,6 +302,11 @@ fn reaches(filter: &Filter, object: &PublicObject, source: &PublicObject) -> Opt
         Filter::LacksType(types) => Some(!object.types.intersects(*types)),
         Filter::HasSupertype(types) => Some(object.supertypes.contains(*types)),
         Filter::HasSubtype(subtype) => Some(object.subtypes.contains(*subtype)),
+        Filter::HasNonbasicLandType => Some(
+            object
+                .subtypes
+                .intersects(baylee_core::types::SubtypeSet::NONBASIC_LANDS),
+        ),
         // CR 109.5: "you" is the source's controller.
         Filter::ControlledByYou => Some(object.controller == source.controller),
         _ => None,

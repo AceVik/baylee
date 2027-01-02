@@ -2641,6 +2641,7 @@ dependencies = [
  "baylee-cards-pool",
  "baylee-client-core",
  "baylee-core",
+ "baylee-deckio",
  "baylee-draft",
  "baylee-engine",
  "baylee-gamehost",

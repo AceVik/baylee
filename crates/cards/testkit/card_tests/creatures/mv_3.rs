@@ -10,6 +10,8 @@ mod kellan_the_fae_blooded;
 mod mabel_heir_to_cragflame;
 mod nazgul;
 mod nettling_nuisance;
+mod omo_queen_of_vesuva;
+mod rampant_frogantua;
 mod regal_imperiosaur;
 mod reidane_god_of_the_worthy;
 mod sokka_and_suki;

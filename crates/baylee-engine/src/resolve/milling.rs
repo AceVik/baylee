@@ -1,6 +1,6 @@
 //! Milling batches and the inherent radiation instruction.
 use super::{
-    Amount, Cause, GameState, ObjectId, Pending, PlayerId, PlayerRel, Resolution, amount2,
+    Amount, Cause, Effect, GameState, ObjectId, Pending, PlayerId, PlayerRel, Resolution, amount2,
     players_of,
 };
 use baylee_cards_dsl::CounterKind;
@@ -17,6 +17,37 @@ pub(super) fn mill(
         let _ = mill_player(state, player, n);
     }
     None
+}
+
+/// Whether "`player` may …" can be offered as far as milling goes: who is given
+/// the choice to mill more cards than their library has can't take it
+/// (CR 701.17b). Milling they are told to do is done as far as it goes.
+pub(super) fn can_be_offered(
+    state: &GameState,
+    res: &Resolution,
+    player: PlayerId,
+    offer: &[Effect],
+) -> bool {
+    // COMPAT(rules_revision 10): below it they were asked all the same, and a
+    // yes milled what there was.
+    if state.rules_revision < 10 {
+        return true;
+    }
+    let (amount, whose) = match offer.first() {
+        Some(Effect::CaptureAffected { first, .. } | Effect::Sequence(first)) => {
+            return can_be_offered(state, res, player, first);
+        }
+        Some(Effect::Mill { amount, target }) => (amount, *target),
+        Some(Effect::MillMayTakeOne { amount, .. }) => (amount, PlayerRel::You),
+        _ => return true,
+    };
+    players_of(whose, state, res.controller, res) != [player]
+        || usize::try_from(amount2(amount, state, res.controller, res)).is_ok_and(|n| {
+            n <= state
+                .zones
+                .list(crate::zone::ZoneLocation::Library(player))
+                .len()
+        })
 }
 
 /// The full set is frozen before any move; replacements use the ordinary zone

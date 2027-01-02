@@ -320,6 +320,8 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "M21/mono-green", text: include_str!("../../../../data/decks/precon/M21/mono-green.txt") },
     Precon { key: "M21/stomp-stomp", text: include_str!("../../../../data/decks/precon/M21/stomp-stomp.txt") },
     Precon { key: "M21/to-adventure", text: include_str!("../../../../data/decks/precon/M21/to-adventure.txt") },
+    Precon { key: "M3C/tricky-terrain-collector-s-edition", text: include_str!("../../../../data/decks/precon/M3C/tricky-terrain-collector-s-edition.txt") },
+    Precon { key: "M3C/tricky-terrain", text: include_str!("../../../../data/decks/precon/M3C/tricky-terrain.txt") },
     Precon { key: "MBS/battle-cries", text: include_str!("../../../../data/decks/precon/MBS/battle-cries.txt") },
     Precon { key: "MBS/infect-defile", text: include_str!("../../../../data/decks/precon/MBS/infect-defile.txt") },
     Precon { key: "MBS/path-of-blight", text: include_str!("../../../../data/decks/precon/MBS/path-of-blight.txt") },

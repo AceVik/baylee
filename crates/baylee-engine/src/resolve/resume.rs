@@ -2407,6 +2407,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::LandwalkChoice { .. }
         | AwaitingOp::ChooseCreatureType { .. }
         | AwaitingOp::ChooseBasicLandType
+        | AwaitingOp::ChooseNonbasicLandType
         | AwaitingOp::Colors { .. }
         | AwaitingOp::MoveCounter { .. }
         | AwaitingOp::MoveCounters(_)

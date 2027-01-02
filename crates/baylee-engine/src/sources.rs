@@ -32,6 +32,7 @@ pub(crate) enum Slot {
     DelayedObject(u32),
     GrantedSource,
     Extra(u32, u32),
+    Returned,
 }
 
 /// Targets announced before any payment can change their incarnations.
@@ -481,6 +482,9 @@ impl GameState {
             }
             if let Some((id, version)) = obj.paid.as_ref().and_then(|p| p.sacrificed) {
                 slots.push((Slot::Sacrificed, id, Some(version)));
+            }
+            if let Some((id, version)) = obj.paid.as_ref().and_then(|p| p.returned) {
+                slots.push((Slot::Returned, id, Some(version)));
             }
             if let Some(paid) = &obj.paid {
                 for (i, reference) in paid.discarded.iter().enumerate() {

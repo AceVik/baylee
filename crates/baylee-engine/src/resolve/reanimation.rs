@@ -429,6 +429,12 @@ fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndMod
         baylee_cards_dsl::MoveSubject::SourceAndTargets(target) => {
             source_and_targets(state, res, target)
         }
+        baylee_cards_dsl::MoveSubject::EventObjectWhereItWent => {
+            subjects::event_departed_to(state, res, &[Zone::Graveyard, Zone::Exile])
+                .into_iter()
+                .map(|card| card.object)
+                .collect()
+        }
     };
     move_cards(state, res, spec, raw_candidates, counter_pair, live_source);
 }

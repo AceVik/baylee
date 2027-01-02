@@ -408,6 +408,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::LacksType(_)
         | Filter::HasSupertype(_)
         | Filter::HasSubtype(_)
+        | Filter::HasNonbasicLandType
         | Filter::HasWatermark
         | Filter::SharesWatermarkWithSource
         | Filter::UnCard

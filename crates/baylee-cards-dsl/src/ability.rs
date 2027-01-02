@@ -1001,6 +1001,12 @@ pub enum Condition {
     /// The color chosen earlier in this resolution ([`Effect::ChooseColor`](crate::Effect::ChooseColor)),
     /// or the one the source keeps, is this one.
     ChosenColorIs(baylee_core::color::Color),
+    // Wonderscape Sage.
+    /// The permanent returned to its owner's hand as a cost to cast this
+    /// spell or activate this ability matched the filter as it last existed
+    /// on the battlefield (CR 608.2h). The sibling of
+    /// [`Self::SacrificedForCost`].
+    ReturnedForCost(&'static Filter),
 }
 
 /// Trigger conditions for triggered abilities.

@@ -1169,6 +1169,8 @@ pub mod tel_jilad_fallen;
 pub mod tempered_steel;
 #[path = "m11/temple_bell.rs"]
 pub mod temple_bell;
+#[path = "wwk/terastodon.rs"]
+pub mod terastodon;
 #[path = "wwk/terra_eternal.rs"]
 pub mod terra_eternal;
 #[path = "wwk/thada_adel_acquisitor.rs"]

@@ -17,7 +17,7 @@
 use baylee_core::types::TargetSide;
 
 use baylee_cards_dsl::{
-    AbilityDef, Amount, CounterKind, Effect, Filter, KeywordSet, Modifier, PlayerRel,
+    AbilityDef, Amount, CounterKind, Effect, Filter, KeywordSet, Modifier, PlayerRel, counters,
 };
 
 /// A deliberately partial evaluator: an amount this side of the wire cannot
@@ -149,9 +149,12 @@ const fn counter_benefit(kind: CounterKind) -> Option<i32> {
         | CounterKind::Energy
         | CounterKind::Charge
         | CounterKind::Shield
-        | CounterKind::Level => Some(1),
-        // A lore or a time counter has no sign of its own, and a custom
-        // one means whatever the card that prints it says.
+        | CounterKind::Level
+        // It gives its permanent every land or creature type, and takes
+        // nothing away.
+        | counters::EVERYTHING => Some(1),
+        // A lore or a time counter has no sign of its own, and any other
+        // custom one means whatever the card that prints it says.
         CounterKind::Time
         | CounterKind::Lore
         | CounterKind::Bore

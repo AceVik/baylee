@@ -596,6 +596,7 @@ fn references(object: &GameObject) -> SmallVec<[ObjectId; 4]> {
         named.extend(paid.exiled.iter().map(|card| card.object));
         named.extend(paid.source_after_cost.map(|source| source.object));
         named.extend(paid.sacrificed.map(|(id, _)| id));
+        named.extend(paid.returned.map(|(id, _)| id));
         named.extend(paid.sacrificed_many.iter().map(|&(id, _, _)| id));
         named.extend(paid.spend_riders.iter().map(|(_, id, _)| *id));
         named.extend(paid.tapped.map(|(id, _)| id));

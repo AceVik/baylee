@@ -453,7 +453,10 @@ pub const RETURN_SECS: u32 = 300;
 ///   for the affected cards, choices and other corrected instructions.
 /// - 10 (02.01.2027): suspend's two triggered abilities and rebound's use the
 ///   stack (CR 702.62a, 702.88a). Before, the time counter went, and the
-///   card was offered, as the upkeep began, and nobody could respond.
+///   card was offered, as the upkeep began, and nobody could respond. "You
+///   may mill" more cards than the library holds is not offered
+///   (CR 701.17b). Before, a yes milled what there was. Tokens made "for
+///   each" of several permanents come together for each player.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

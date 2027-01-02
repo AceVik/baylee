@@ -852,6 +852,10 @@ pub enum Amount {
     /// whatever they gained beside it; one who has since lost the game is
     /// counted.
     PlayersWhoLostLifeThisTurn(super::PlayerRel),
+    // Rampant Frogantua.
+    /// How many players have lost the game so far, for whatever reason and
+    /// whoever counts them ("for each player who has lost the game").
+    PlayersWhoHaveLost,
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).

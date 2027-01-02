@@ -250,6 +250,7 @@ fn check(part: Part<'_>) -> Option<&'static str> {
             | Filter::HasType(_)
             | Filter::LacksType(_)
             | Filter::HasSubtype(_)
+            | Filter::HasNonbasicLandType
             | Filter::HasSupertype(_)
             | Filter::HasColor(_)
             | Filter::IsColorless

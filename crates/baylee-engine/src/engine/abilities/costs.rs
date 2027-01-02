@@ -2725,6 +2725,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 .push((src_ref, tapped_ref));
                         }
                     }
+                    // "That land" of an ability that returned one: kept if its
+                    // effects ask (`complete_paid_activation`).
+                    if matches!(part, CostPart::ReturnToHand(_))
+                        && work.next <= cost.parts.len().saturating_sub(cost.imposed)
+                    {
+                        paid.returned = self.state.object(card).map(|o| (card, o.version));
+                    }
                     if matches!(part, CostPart::Discard(_))
                         && let Some(reference) = self.state.source_identity(card)
                     {

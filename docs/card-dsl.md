@@ -7320,3 +7320,41 @@ player": Auras and Curses on a player, whoever controls them (CR 303.4b).
   the stack that matches goes to its owner's exile. That is no countering, so a
   spell that can't be countered goes too, and a copy ceases to exist. Abilities
   are left to `Effect::CounterAll { scope: CounterScope::Abilities, .. }`.
+
+### Every land type, returned lands and the X of a cast (02.01.2027)
+
+- `Modifier::AllLandTypes` is "is every land type in addition to its other
+  types", basic ones included, and brings their mana abilities (CR 305.6).
+  `Modifier::AllCreatureTypes` is its sibling.
+- `Effect::ChooseNonbasicLandType` asks for one land type that is not Plains,
+  Island, Swamp, Mountain or Forest. The rest of the resolution reads it with
+  `Filter::MatchesChosenTypeOfSource`, as after `ChooseBasicLandType`. What has
+  to be decided before the lands lose the type comes before what takes it.
+- `Filter::HasNonbasicLandType` asks for the land types, not for the supertype:
+  a basic Forest that is also a Desert matches, a nonbasic Swamp does not.
+- `Condition::ReturnedForCost(filter)` asks about the permanent returned to its
+  owner's hand as a cost of this spell or ability, as it last was on the
+  battlefield (CR 608.2h). `SacrificedForCost` and `DiscardedForCost` are its
+  siblings.
+- `Amount::X` in a "when you cast this spell" (`Trigger::SpellCast(&Filter::This)`)
+  is the X announced for that spell (CR 107.3i), in its effects and in its
+  number of targets. It stays when the spell is countered and changes when
+  another ability changes the spell's X. In a trigger about other spells X is 0.
+- `Amount::PlayersWhoHaveLost` counts the players who have lost the game, for
+  any reason and at any time. It may stand in `PtCount::Of`.
+- `MoveSubject::EventObjectWhereItWent` is "put that card onto the battlefield"
+  of a permanent that left: the card in the public zone it went to (CR 400.7),
+  exile included. Where the text says "from the graveyard", use
+  `Target(EventObject)` with `expected_origin`.
+- A planeswalker with loyalty X has `loyalty = Some(0)` and
+  `EnterModifier::WithCounters { kind: Loyalty, amount: X }` (CR 306.5b);
+  `xtask check-faces` asks for both.
+- "You may mill N cards" is not offered to a player with a smaller library
+  (CR 701.17b, from rules revision 10). The engine reads it off a `MayDo`,
+  `MayDoElse` or `PlayerMayPayTogether` that begins with the mill, so a card
+  needs no condition of its own. "Mill N cards" mills what there is.
+- "For each permanent put into a graveyard this way, its controller creates …"
+  is `CaptureAffected` around the destruction and
+  `ForEachRemembered { filter: &Filter::InZone(ZoneRef::Graveyard), .. }` with
+  `CreateTokensFor { player: PlayerRel::EventPlayer, .. }` behind it. From rules
+  revision 10 the tokens of one player are created at the same time.

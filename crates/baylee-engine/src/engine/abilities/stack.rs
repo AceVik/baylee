@@ -147,7 +147,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // was paid for the spell that became its source (CR 400.7d, 607.2i),
         // and that is `Effect::IfKicked`'s question of the object on the
         // stack.
-        let announced = etb_announced_from_source(&self.state, source, &abilities, ability_index);
+        let announced = announced_from_source(&self.state, source, &abilities, ability_index);
         let token_source_face = self
             .state
             .object(source)
@@ -208,14 +208,26 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 }
 
-pub(in crate::engine) fn etb_announced_from_source(
+/// The X, the kicks and the kicker mask a triggered ability takes over from
+/// its source: of the spell that became the permanent for its own entering
+/// trigger, and the X of the spell itself for "when you cast this spell"
+/// (CR 107.3i, 107.3m). Any other ability announces nothing.
+pub(in crate::engine) fn announced_from_source(
     state: &crate::state::GameState,
     source: ObjectId,
     abilities: &crate::copiable_abilities::AbilityDefs,
     ability_index: u32,
 ) -> (u32, u8, Option<u8>) {
+    let ability = abilities.get(ability_index as usize);
+    if ability.is_some_and(crate::state::reads::own_cast_says_x) {
+        return (
+            state.object(source).map_or(0, |spell| spell.x_value),
+            0,
+            None,
+        );
+    }
     matches!(
-        abilities.get(ability_index as usize),
+        ability,
         Some(
             baylee_cards_dsl::AbilityDef::Triggered {
                 trigger: baylee_cards_dsl::Trigger::ETB,

@@ -223,6 +223,7 @@ impl HeuristicAgent {
                         .sum(),
                 )
             }
+            MoveSubject::EventObjectWhereItWent => Some(0),
             MoveSubject::AllInZone { filter, .. } => {
                 let source = Some(evaluation.origin.id);
                 view.battlefield.iter().try_fold(0, |sum, o| {

@@ -276,6 +276,8 @@ pub enum AwaitingOp {
     },
     /// A resolution-time basic land type choice (`Effect::ChooseBasicLandType`).
     ChooseBasicLandType,
+    /// The same for a nonbasic one (`Effect::ChooseNonbasicLandType`).
+    ChooseNonbasicLandType,
     /// Optional selection of this permanent for fabricate's counters.
     Fabricate {
         /// Exact source before the choice.
@@ -2450,6 +2452,9 @@ impl AwaitingOp {
                 crate::state::structural_fingerprint(&(92_u8, exclude))
             }
             Self::ChooseBasicLandType => crate::state::structural_fingerprint(&(255_u8, 515_u16)),
+            Self::ChooseNonbasicLandType => {
+                crate::state::structural_fingerprint(&"choose-nonbasic-land-type")
+            }
             Self::ChooseColor => crate::state::structural_fingerprint(&93_u8),
             Self::ChooseTokenCopy { count, spec } => {
                 crate::state::structural_fingerprint(&(96_u8, count, spec))

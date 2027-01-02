@@ -1650,46 +1650,40 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 };
                 self.state
                     .restrict_choices(chooser, &mut options, &mut player_options);
-                let (etb_x, div_total) =
-                    match self.trigger_abilities(&t).get(t.ability_index as usize) {
-                        Some(AbilityDef::Triggered {
-                            trigger, effects, ..
-                        }) => {
-                            let x = if matches!(trigger, &baylee_cards_dsl::Trigger::ETB) {
-                                self.state.object(t.source).map_or(0, |o| o.x_value)
-                            } else {
-                                0
-                            };
-                            let ctx = crate::text_changes::RuleContext {
-                                source: t.source,
-                                text: t.text,
-                                resolved_name: None,
-                                resolved_subtype: None,
-                                reference: t.event_object,
-                                event_mana_value: None,
-                            };
-                            let div = crate::engine::division::effects_divided_spec(
-                                effects,
-                                &self.state,
-                                t.controller,
-                                ctx,
-                                t.source_version,
-                                x,
-                            )
-                            .map(|(_, total)| total);
-                            (x, div)
-                        }
-                        Some(AbilityDef::ModalTriggered {
-                            trigger: baylee_cards_dsl::Trigger::ETB,
-                            ..
-                        }) => (self.state.object(t.source).map_or(0, |o| o.x_value), None),
-                        _ => (0, None),
-                    };
+                let abilities = self.trigger_abilities(&t);
+                let (x, ..) = crate::engine::abilities::announced_from_source(
+                    &self.state,
+                    t.source,
+                    &abilities,
+                    t.ability_index,
+                );
+                let div_total = match abilities.get(t.ability_index as usize) {
+                    Some(AbilityDef::Triggered { effects, .. }) => {
+                        let ctx = crate::text_changes::RuleContext {
+                            source: t.source,
+                            text: t.text,
+                            resolved_name: None,
+                            resolved_subtype: None,
+                            reference: t.event_object,
+                            event_mana_value: None,
+                        };
+                        crate::engine::division::effects_divided_spec(
+                            effects,
+                            &self.state,
+                            t.controller,
+                            ctx,
+                            t.source_version,
+                            x,
+                        )
+                        .map(|(_, total)| total)
+                    }
+                    _ => None,
+                };
                 let etb_kicks = self
                     .state
                     .damage_source(t.source, t.source_version)
                     .map_or(0, |o| u32::from(o.times_kicked));
-                let (min, mut max) = req.bounds_with_kicks(etb_x, etb_kicks);
+                let (min, mut max) = req.bounds_with_kicks(x, etb_kicks);
                 if let Some(total) = div_total {
                     max = max.min(total);
                 }
@@ -1809,7 +1803,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             continue;
                         }
                     }
-                    let total = self.limit_total(req, etb_x, t.event_amount, max, &mut options);
+                    let total = self.limit_total(req, x, t.event_amount, max, &mut options);
                     let offered = options.len() + player_options.len();
                     if u32::try_from(offered).unwrap_or(u32::MAX) < min {
                         // No legal target: the trigger is removed from the stack
