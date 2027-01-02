@@ -18,6 +18,7 @@ use baylee_call::wire::Coding;
 use central_api::call::relay::Place;
 use uuid::Uuid;
 
+use crate::film::{Cinema, Films, Glass, Picture, Shown};
 use crate::first::Punctual;
 use crate::net::{self, Came, Dig, Net};
 use crate::sound::{Booth, Devices, Level, Sound, Wish};
@@ -52,6 +53,11 @@ pub enum Order {
     Leave,
     /// The microphone off or on.
     Mute(bool),
+    /// The camera on or off, for the call that is there or the next one. It is
+    /// off again when that is over, and never on before a call is taken.
+    Film(bool),
+    /// The camera, at once. None is the one that looks at whoever sits there.
+    Through(Option<String>),
     /// A letter from somebody who may call, opened.
     Letter {
         /// Who sealed it.
@@ -132,6 +138,8 @@ pub struct Look {
     pub speaks: bool,
     /// What the microphone needed, for the next call's [`Treatment::gain`].
     pub gain: Option<f32>,
+    /// The pictures.
+    pub film: Shown,
 }
 
 /// What reaches the thread.
@@ -140,6 +148,14 @@ pub(crate) enum Word {
     Came(Came),
     Devices(Devices),
     Addresses(Vec<IpAddr>),
+    /// A picture of the own camera, taken at `at` (1/90 000 s).
+    Filmed {
+        coding: Coding,
+        at: u64,
+        bytes: Vec<u8>,
+    },
+    /// What its pictures would like to weigh, in bits a second.
+    Wants(u64),
     Over,
 }
 
@@ -154,11 +170,12 @@ pub struct Phone {
     words: Sender<Word>,
     news: Receiver<News>,
     look: Arc<Mutex<Look>>,
+    glass: Arc<Glass>,
     desk: Option<JoinHandle<()>>,
 }
 
 impl Phone {
-    /// For the account with this tag, with pictures in these codings. `sound`
+    /// For the account with this tag. Without `cinema` nobody is seen. `sound`
     /// is asked on a thread of its own. `wake` is called whenever there is
     /// news, on the call's own thread, so it must not wait.
     ///
@@ -167,7 +184,7 @@ impl Phone {
     /// When the system gives no more threads.
     pub fn new<S: Sound + 'static>(
         tag: u32,
-        codings: &[Coding],
+        cinema: Option<Cinema>,
         sound: impl FnOnce() -> S + Send + 'static,
         wake: impl Fn() + Send + 'static,
     ) -> io::Result<Self> {
@@ -179,7 +196,10 @@ impl Phone {
         std::thread::Builder::new()
             .name("call devices".into())
             .spawn(move || run_errands(&mut sound(), &to_runner, &back))?;
-        let (codings, net, seen) = (codings.to_vec(), Net::new(words.clone()), look.clone());
+        let codings = cinema.as_ref().map_or_else(Vec::new, Cinema::codings);
+        let glass = Arc::<Glass>::default();
+        let films = cinema.map(|cinema| Films::new(cinema, words.clone(), glass.clone()));
+        let (net, seen) = (Net::new(words.clone()), look.clone());
         let desk = std::thread::Builder::new()
             .name("call".into())
             .stack_size(STACK)
@@ -188,6 +208,7 @@ impl Phone {
                 let now = Instant::now();
                 Desk {
                     talk: Talk::new(tag, &codings),
+                    films,
                     tag,
                     asked: None,
                     net,
@@ -211,6 +232,7 @@ impl Phone {
             words,
             news,
             look,
+            glass,
             desk: Some(desk),
         })
     }
@@ -230,6 +252,27 @@ impl Phone {
     #[must_use]
     pub fn look(&self) -> Look {
         *self.look.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The other side's picture that is to be seen now, if it is not the one
+    /// that was taken last. Asked before each picture the game draws; `old`
+    /// gives the memory of an earlier one back.
+    #[must_use]
+    pub fn theirs(&self, old: Option<Vec<u8>>) -> Option<Picture> {
+        self.glass.theirs(old)
+    }
+
+    /// The same of the own camera: small, and not as in a mirror.
+    #[must_use]
+    pub fn own(&self, old: Option<Vec<u8>>) -> Option<Picture> {
+        self.glass.own(old)
+    }
+
+    /// How many pixels the other side's whole picture takes on the glass, if
+    /// it is seen at all: nothing larger is asked for. Costs nothing when it
+    /// stays as it was.
+    pub fn room(&self, room: (u32, u32)) {
+        self.glass.room(room);
     }
 
     /// Ends whatever goes on, and gives the letters that say so.
@@ -255,6 +298,8 @@ impl Drop for Phone {
 
 struct Desk {
     talk: Talk,
+    /// Where nobody can be seen there are none.
+    films: Option<Films>,
     tag: u32,
     /// For which call the server was asked for a place, and when.
     asked: Option<(Uuid, Instant)>,
@@ -294,7 +339,7 @@ impl Desk {
                 self.ask(now, true);
             }
             if self.shows <= now {
-                self.show();
+                self.show(now);
                 self.shows = now + if self.on { SHOWS } else { RESTS };
             }
             let mut next = self.wait.min(self.shows);
@@ -333,6 +378,17 @@ impl Desk {
                     self.talk.here(&new);
                 }
             }
+            Word::Filmed { coding, at, bytes } => {
+                let gone = self.talk.show(now, at, coding, &bytes);
+                if let Some(films) = self.films.as_ref().filter(|_| !gone) {
+                    films.lost();
+                }
+            }
+            Word::Wants(bits) => {
+                if let Some(films) = &mut self.films {
+                    films.wants(&mut self.talk, bits);
+                }
+            }
             Word::Devices(devices) if self.on => self.booth.set(devices),
             Word::Addresses(all) if self.talks => {
                 let changed = self.net.renew(now, &all);
@@ -354,6 +410,7 @@ impl Desk {
             Order::Ring { id, devices, film } => {
                 if !self.talk.ring(now, id, devices, film) {
                     // The game believes that it rings.
+                    self.film(self.talk.stage());
                     self.tell(News::Stage(None));
                 }
             }
@@ -362,6 +419,16 @@ impl Desk {
             }
             Order::Leave => self.talk.leave(now),
             Order::Mute(mute) => self.talk.mute(mute),
+            Order::Film(wanted) => {
+                if let Some(films) = &mut self.films {
+                    films.want(&mut self.talk, wanted);
+                }
+            }
+            Order::Through(id) => {
+                if let Some(films) = &mut self.films {
+                    films.through(id);
+                }
+            }
             Order::Letter { from, letter } => self.talk.letter(now, &from, &letter),
             Order::Hide(hidden) => self.talk.hide(hidden),
             Order::Treat(treatment) => self.talk.treat(treatment),
@@ -412,8 +479,18 @@ impl Desk {
                 }
                 Deed::Ringing { tag, film } => News::Ringing { tag, film },
                 Deed::Reached => News::Reached,
-                // Nobody here shows pictures yet.
-                Deed::Film(_) | Deed::Fresh => continue,
+                Deed::Film(film) => {
+                    if let Some(films) = &mut self.films {
+                        films.came(now, &mut self.talk, &film);
+                    }
+                    continue;
+                }
+                Deed::Fresh => {
+                    if let Some(films) = &self.films {
+                        films.fresh();
+                    }
+                    continue;
+                }
                 Deed::Over(end) => News::Over(end),
                 Deed::Missed { tag, film } => News::Missed { tag, film },
             };
@@ -449,7 +526,14 @@ impl Desk {
             Some(Stage::Joining | Stage::Talking | Stage::Mending) => self.talks = true,
             Some(_) => {}
         }
+        self.film(stage);
         self.turn(now);
+    }
+
+    fn film(&mut self, stage: Option<Stage>) {
+        if let Some(films) = &mut self.films {
+            films.stage(&mut self.talk, stage);
+        }
     }
 
     /// Switches the devices on or off, as somebody needs them or not.
@@ -471,7 +555,9 @@ impl Desk {
         }
     }
 
-    fn show(&self) {
+    fn show(&mut self, now: Instant) {
+        let films = self.films.as_mut();
+        let film = films.map_or_else(Shown::default, |films| films.tick(now, &mut self.talk));
         let look = Look {
             with: self.talk.with(),
             state: self.talk.state(),
@@ -479,6 +565,7 @@ impl Desk {
             relayed: self.net.relayed(),
             speaks: self.talk.speaks(),
             gain: self.talk.gain(),
+            film,
         };
         *self.look.lock().unwrap_or_else(PoisonError::into_inner) = look;
     }

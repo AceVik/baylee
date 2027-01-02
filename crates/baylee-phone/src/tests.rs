@@ -4,16 +4,18 @@
 #![expect(clippy::cast_precision_loss, reason = "a few seconds of sound")]
 
 use std::f32::consts::TAU;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use baylee_audio::denoise::Strength;
 use baylee_call::ring::{Device, End, Stage};
 use baylee_call::voice::Treatment;
-use baylee_call::wire::Coding;
 use uuid::Uuid;
 
 use super::*;
+use crate::film::eye::{self, Eye, Refused, Shot, Wish};
+use crate::film::{Cinema, Place, Without};
 use crate::sound::made::Made;
 
 mod relay;
@@ -30,11 +32,19 @@ struct Side {
 }
 
 fn side(tag: u32, pitch: u16) -> Side {
+    seated(tag, pitch, None)
+}
+
+fn filmed(tag: u32, pitch: u16, cinema: Cinema) -> Side {
+    seated(tag, pitch, Some(cinema))
+}
+
+fn seated(tag: u32, pitch: u16, cinema: Option<Cinema>) -> Side {
     let played = Arc::<Mutex<Vec<f32>>>::default();
     let kept = played.clone();
     let sound =
         move || Made::new(pitch, 0.0).heard_by(move |sample| kept.lock().unwrap().push(sample));
-    let phone = Phone::new(tag, &[Coding::H264], sound, || {}).unwrap();
+    let phone = Phone::new(tag, cinema, sound, || {}).unwrap();
     phone.order(Order::Treat(Treatment {
         echo: false,
         noise: Strength::Limited(0.0),
@@ -234,4 +244,117 @@ fn the_settings_hear_the_microphone_without_a_call() {
     assert!(side.phone.look().with.is_none());
     side.phone.order(Order::Listen(false));
     assert!(hears(false));
+}
+
+/// A camera that counts how many of it run, and how often one was opened.
+fn counted() -> (Cinema, Arc<(AtomicU32, AtomicU32)>) {
+    struct Counted(Box<dyn Eye>, Arc<(AtomicU32, AtomicU32)>);
+    impl Eye for Counted {
+        fn look(&mut self, most: Duration, to: &mut dyn FnMut(&Shot<'_>)) {
+            self.0.look(most, to);
+        }
+        fn wish(&mut self, wish: Wish) {
+            self.0.wish(wish);
+        }
+        fn pace(&self) -> u32 {
+            self.0.pace()
+        }
+        fn ended(&self) -> Option<Refused> {
+            self.0.ended()
+        }
+    }
+    impl Drop for Counted {
+        fn drop(&mut self) {
+            self.1.0.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+    let count = Arc::<(AtomicU32, AtomicU32)>::default();
+    let (kept, made) = (count.clone(), eye::Made::open(9));
+    let open: eye::Open = Arc::new(move |id, wish| {
+        if id == Some("gone") {
+            return Err(Refused::Missing);
+        }
+        let eye = made(id, wish)?;
+        let others = kept.0.fetch_add(1, Ordering::Relaxed);
+        kept.1.fetch_add(1, Ordering::Relaxed);
+        assert_eq!(others, 0, "two at once");
+        Ok(Box::new(Counted(eye, kept.clone())))
+    });
+    let place = Place::Thread;
+    (Cinema { open, place }, count)
+}
+
+/// The camera runs when it is wanted in a call that was taken, and at no other
+/// time.
+#[test]
+fn a_camera_looks_only_while_it_may() {
+    let (cinema, count) = counted();
+    let mut sides = [side(1, 180), filmed(2, 240, cinema)];
+    let runs = |want: u32| {
+        let count = count.clone();
+        move |_: &[Side; 2]| count.0.load(Ordering::Relaxed) == want
+    };
+    let (long, short) = (Duration::from_secs(5), Duration::from_millis(400));
+    // Nobody rings.
+    sides[1].phone.order(Order::Film(true));
+    assert!(!carry(&mut sides, None, short, runs(1)));
+    sides[0].phone.order(Order::Ring {
+        id: Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0003),
+        devices: vec![sides[1].me.clone()],
+        film: true,
+    });
+    assert!(carry(&mut sides, None, long, |sides| sides[1].rings));
+    // It rings, and nobody took it.
+    assert!(!carry(&mut sides, None, short, runs(1)));
+    sides[1].phone.order(Order::Take);
+    assert!(carry(&mut sides, None, long, runs(1)));
+    let own = || sides[1].phone.own(None);
+    let until = Instant::now() + long;
+    let size = loop {
+        if let Some(picture) = own() {
+            break picture.size;
+        }
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(size, (640, 360));
+    sides[1].phone.order(Order::Film(false));
+    assert!(carry(&mut sides, None, long, runs(0)));
+    carry(&mut sides, None, short, |_| false);
+    assert!(sides[1].phone.own(None).is_none());
+    // Another one, which is not there, and the first again.
+    sides[1].phone.order(Order::Film(true));
+    assert!(carry(&mut sides, None, long, runs(1)));
+    sides[1].phone.order(Order::Through(Some("gone".into())));
+    assert!(carry(&mut sides, None, long, |sides| {
+        let film = sides[1].phone.look().film;
+        !film.on && film.without == Some(Without::Camera(Refused::Missing))
+    }));
+    // Nobody is seen by a camera they did not ask for.
+    sides[1].phone.order(Order::Through(None));
+    assert!(!carry(&mut sides, None, short, runs(1)));
+    sides[1].phone.order(Order::Film(true));
+    assert!(carry(&mut sides, None, long, runs(1)));
+    assert!(carry(&mut sides, None, long, |sides| {
+        sides[1].phone.look().film.without.is_none()
+    }));
+    // The call is over, and the next one begins unseen.
+    sides[0].phone.order(Order::Leave);
+    assert!(carry(&mut sides, None, long, runs(0)));
+    sides[1].phone.order(Order::Ring {
+        id: Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0004),
+        devices: vec![sides[0].me.clone()],
+        film: false,
+    });
+    assert!(!carry(&mut sides, None, short, runs(1)));
+    assert!(sides[1].stage.is_some());
+    // One who rings is seen by themselves at once.
+    sides[1].phone.order(Order::Film(true));
+    assert!(carry(&mut sides, None, long, runs(1)));
+    drop(sides);
+    let until = Instant::now() + long;
+    while count.0.load(Ordering::Relaxed) > 0 {
+        assert!(Instant::now() < until, "it runs on");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }

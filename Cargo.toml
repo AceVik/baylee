@@ -76,6 +76,7 @@ baylee-protocol = { path = "crates/baylee-protocol" }
 baylee-view = { path = "crates/baylee-view" }
 baylee-audio = { path = "crates/baylee-audio" }
 baylee-call = { path = "crates/baylee-call" }
+baylee-camera = { path = "crates/baylee-camera" }
 baylee-phone = { path = "crates/baylee-phone" }
 baylee-client-core = { path = "crates/baylee-client-core" }
 baylee-client = { path = "crates/baylee-client" }
@@ -629,6 +630,12 @@ debug-assertions = false
 overflow-checks = false
 
 # A camera's pictures, 30 a second, whatever the rest is built with.
+[profile.dev.package.baylee-phone]
+opt-level = 3
+
+[profile.dev.package.baylee-video]
+opt-level = 3
+
 [profile.dev.package.baylee-camera]
 opt-level = 3
 

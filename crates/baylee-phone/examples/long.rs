@@ -31,10 +31,10 @@ struct Side {
 
 fn side(tag: u32, real: Option<&Wish>) -> Side {
     let phone = if real.is_some() {
-        Phone::new(tag, &[], device::Machine::default, || {})
+        Phone::new(tag, None, device::Machine::default, || {})
     } else {
         let (pitch, off) = if tag == 1 { (180, 60.0) } else { (240, -40.0) };
-        Phone::new(tag, &[], move || Made::new(pitch, off), || {})
+        Phone::new(tag, None, move || Made::new(pitch, off), || {})
     };
     let phone = phone.expect("threads");
     if let Some(wish) = real {

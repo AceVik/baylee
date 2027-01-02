@@ -10,6 +10,9 @@
 #![deny(unsafe_code)]
 
 mod desk;
+// Sizes, times and weights of pictures, far below where an `f32` rounds.
+#[allow(clippy::cast_precision_loss)]
+pub mod film;
 mod first;
 mod net;
 pub mod sound;
