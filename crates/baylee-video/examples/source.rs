@@ -15,7 +15,7 @@ use std::{
 
 use baylee_video::{
     Planes,
-    source::{Part, look, open},
+    source::{Clip, Part},
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -24,7 +24,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         [path, short, what, ..] => (Path::new(path), short.parse()?, what.as_str()),
         _ => return Err("file short-side pictures|sound|none [from ms]".into()),
     };
-    let look = look(path)?;
+    let begin = Instant::now();
+    let clip = Clip::open(path)?;
+    let look = clip.look();
     let size = look.fit(short).ok_or("its form")?;
     let number = |at: usize, or| words.get(at).map_or(Ok(or), |w| w.parse::<u32>());
     let from = number(3, 0)?;
@@ -34,8 +36,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         ms: number(4, look.ms - from)?,
     };
     writeln!(stderr(), "{look:?}, {} a second, {part:?}", look.rate())?;
+    writeln!(stderr(), "opened in {:.2?}", begin.elapsed())?;
     let begin = Instant::now();
-    let mut source = open(path, part)?;
+    let mut source = clip.read(part)?;
     let (mut planes, mut times) = (Planes::new(size), Vec::new());
     let mut out = stdout().lock();
     while let Some(ms) = source.picture(&mut planes)? {

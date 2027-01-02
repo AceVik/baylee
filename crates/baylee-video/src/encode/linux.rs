@@ -3,23 +3,26 @@
 
 #![allow(unsafe_code)]
 
-mod abi;
-
 use std::{
     ffi::{CStr, CString},
     ptr::{null, null_mut},
 };
 
-use self::abi::{Api, Buffer, Frame, Output, Places, Ptr};
 use super::{Aim, Config, Encoder, Packet, Refused};
-use crate::{Codec, frame::Planes};
+use crate::{
+    Codec,
+    frame::Planes,
+    linux::{
+        Buffer, END, Frame, Output, Ptr, check,
+        codec::{Api, Places, system},
+        missing,
+    },
+};
 
 /// At the latest after so many seconds a file can be entered.
 const KEY_SECONDS: u32 = 5;
 /// No picture of ours is larger once it is coded.
 const MOST_CODED: i32 = 32 << 20;
-/// `AVERROR_EOF`.
-const END: i32 = -0x2046_4F45;
 
 /// Who codes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,18 +30,6 @@ pub(super) enum Maker {
     Nvidia,
     /// Whatever the system's VA-API driver reaches: AMD, Intel.
     Vaapi,
-}
-
-fn check(what: &'static str, code: i32) -> Result<(), Refused> {
-    if code < 0 {
-        Err(Refused { what, code })
-    } else {
-        Ok(())
-    }
-}
-
-const fn missing(what: &'static str) -> Refused {
-    Refused { what, code: 0 }
 }
 
 pub(super) struct Session {
@@ -137,7 +128,7 @@ impl Session {
     }
 
     fn new(maker: Maker, codec: Codec, config: Config, deep: bool) -> Result<Self, Refused> {
-        let api = abi::system().ok_or(missing("the system's libavcodec"))?;
+        let api = system().ok_or(missing("the system's libavcodec"))?;
         let name = match (maker, codec) {
             (Maker::Nvidia, Codec::Av1) => c"av1_nvenc",
             (Maker::Nvidia, Codec::H265) => c"hevc_nvenc",

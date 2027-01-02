@@ -18,12 +18,19 @@ mod bits;
 pub mod encode;
 pub mod file;
 pub mod frame;
+// Times of a file, far below where a number of this kind rounds.
+#[cfg(target_os = "linux")]
+#[allow(clippy::cast_precision_loss)]
+mod linux;
 // Lengths and sizes of a file, far below where an `f64` rounds.
 #[allow(clippy::cast_precision_loss)]
 pub mod make;
 pub mod sound;
 pub mod source;
 pub mod stream;
+// Numbers of a picture, far below where a number of this kind rounds.
+#[allow(clippy::cast_precision_loss)]
+mod tone;
 
 pub use file::{Movie, Sound, Video};
 pub use frame::{Planes, Size};

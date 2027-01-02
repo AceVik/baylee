@@ -3,7 +3,10 @@
 
 #![allow(unsafe_code)]
 
-use std::{path::Path, ptr::NonNull};
+use std::{
+    path::{Path, PathBuf},
+    ptr::NonNull,
+};
 
 use objc2::{
     rc::Retained,
@@ -47,8 +50,31 @@ fn time(ms: u32) -> CMTime {
     unsafe { CMTime::new(i64::from(ms) * 1000, SCALE) }
 }
 
+/// A file that could be opened. Each reader opens it for itself: the system's
+/// objects are not for several threads, and it takes no time.
+pub(super) struct Opened {
+    path: PathBuf,
+    kind: Kind,
+    pub look: Look,
+}
+
+impl Opened {
+    pub(super) fn new(path: &Path, kind: Kind) -> Result<Self, Refused> {
+        Ok(Self {
+            path: path.into(),
+            kind,
+            look: Inside::open(path, kind)?.look,
+        })
+    }
+
+    pub(super) fn read(&self, part: Part) -> Result<Box<dyn Source + '_>, Refused> {
+        let file = Inside::open(&self.path, self.kind)?;
+        Ok(Box::new(Reader::open(&file, part)?))
+    }
+}
+
 /// A file's pictures and, where there is any, its sound.
-struct Opened {
+struct Inside {
     asset: Retained<AVURLAsset>,
     video: Retained<AVAssetTrack>,
     audio: Option<Retained<AVAssetTrack>>,
@@ -57,8 +83,8 @@ struct Opened {
     turn: CGAffineTransform,
 }
 
-impl Opened {
-    fn new(path: &Path, kind: Kind) -> Result<Self, Refused> {
+impl Inside {
+    fn open(path: &Path, kind: Kind) -> Result<Self, Refused> {
         if kind != Kind::Mp4 {
             return Err(missing("this kind of file"));
         }
@@ -159,13 +185,9 @@ fn channels(track: &AVAssetTrack) -> u8 {
     }
 }
 
-pub(super) fn look(path: &Path, kind: Kind) -> Result<Look, Refused> {
-    Ok(Opened::new(path, kind)?.look)
-}
-
 /// One reader for the pictures and one for the sound: a common one stops when
 /// either is not read in time.
-pub(super) struct Reader {
+struct Reader {
     pictures: (Retained<AVAssetReader>, Retained<AVAssetReaderOutput>),
     sound: Option<(Retained<AVAssetReader>, Retained<AVAssetReaderOutput>)>,
     part: Part,
@@ -240,9 +262,8 @@ fn next(
 }
 
 impl Reader {
-    pub(super) fn open(path: &Path, kind: Kind, part: Part) -> Result<Self, Refused> {
-        let file = Opened::new(path, kind)?;
-        let pictures = start(&file.asset, Self::scene(&file, part), part)?;
+    fn open(file: &Inside, part: Part) -> Result<Self, Refused> {
+        let pictures = start(&file.asset, Self::scene(file, part), part)?;
         let sound = match &file.audio {
             None => None,
             Some(track) => {
@@ -269,7 +290,7 @@ impl Reader {
     }
 
     /// The pictures as they are to be shown.
-    fn scene(file: &Opened, part: Part) -> Retained<AVAssetReaderOutput> {
+    fn scene(file: &Inside, part: Part) -> Retained<AVAssetReaderOutput> {
         let (wide, high) = (f64::from(part.size.wide), f64::from(part.size.high));
         let (by_x, by_y) = (
             wide / f64::from(file.look.size.0),

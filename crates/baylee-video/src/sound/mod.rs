@@ -3,6 +3,8 @@
 
 #[cfg(target_vendor = "apple")]
 mod apple;
+#[cfg(target_os = "linux")]
+mod linux;
 
 use crate::{Codec, Sound, encode::Refused};
 
@@ -47,14 +49,13 @@ pub fn encode(codec: Codec, channels: u8, samples: &[f32]) -> Result<Track, Refu
         return Err(missing("sound"));
     }
     if codec == Codec::Av1 {
-        #[cfg(not(target_arch = "wasm32"))]
-        return opus(channels, samples).map_err(|_| missing("Opus"));
-        #[cfg(target_arch = "wasm32")]
-        return Err(missing("Opus"));
+        return opus(channels, samples).ok_or(missing("Opus"));
     }
     #[cfg(target_vendor = "apple")]
     return apple::aac(channels, samples);
-    #[cfg(not(target_vendor = "apple"))]
+    #[cfg(target_os = "linux")]
+    return linux::aac(channels, samples);
+    #[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
     Err(missing("AAC"))
 }
 
@@ -63,14 +64,23 @@ const fn missing(what: &'static str) -> Refused {
 }
 
 /// Bits in a second on average: measured as good as the source for both.
-#[cfg(not(target_arch = "wasm32"))]
-const fn bits(channels: u8) -> u32 {
-    if channels == 1 { 96_000 } else { 160_000 }
+pub(crate) const fn bits(channels: u8) -> u32 {
+    match channels {
+        0 => 0,
+        1 => 96_000,
+        _ => 160_000,
+    }
 }
 
-// PLATFORM(browser): a page reads no videos yet and stays small without it.
+// PLATFORM(browser): a page makes no videos yet and stays small without it.
+#[cfg(target_arch = "wasm32")]
+fn opus(_: u8, _: &[f32]) -> Option<Track> {
+    None
+}
+
+// PLATFORM(browser): as above, the other half.
 #[cfg(not(target_arch = "wasm32"))]
-fn opus(channels: u8, samples: &[f32]) -> opurs::Result<Track> {
+fn opus(channels: u8, samples: &[f32]) -> Option<Track> {
     use opurs::{Application, Bitrate, Channels, Complexity, Encoder, RateControl, SampleRate};
 
     let count = usize::from(channels);
@@ -79,10 +89,10 @@ fn opus(channels: u8, samples: &[f32]) -> opurs::Result<Track> {
     } else {
         Channels::Stereo
     };
-    let mut encoder = Encoder::new(SampleRate::Hz48000, layout, Application::Audio)?;
-    encoder.set_bitrate(Bitrate::try_from(bits(channels))?);
+    let mut encoder = Encoder::new(SampleRate::Hz48000, layout, Application::Audio).ok()?;
+    encoder.set_bitrate(Bitrate::try_from(bits(channels)).ok()?);
     encoder.set_rate_control(RateControl::Vbr);
-    encoder.set_complexity(Complexity::try_from(10)?);
+    encoder.set_complexity(Complexity::try_from(10).ok()?);
     let skip = encoder.lookahead();
     let each = Sound::samples(true) as usize * count;
     let mut frame = vec![0.; each];
@@ -94,10 +104,10 @@ fn opus(channels: u8, samples: &[f32]) -> opurs::Result<Track> {
         let here = &here[..here.len().min(each)];
         frame[..here.len()].copy_from_slice(here);
         frame[here.len()..].fill(0.);
-        let len = encoder.encode_float(&frame, &mut buffer)?;
+        let len = encoder.encode_float(&frame, &mut buffer).ok()?;
         packets.push(buffer[..len].to_vec());
     }
-    Ok(Track {
+    Some(Track {
         channels,
         skip: u16::try_from(skip).unwrap_or(0),
         packets,

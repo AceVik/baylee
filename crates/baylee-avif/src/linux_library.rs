@@ -1,5 +1,5 @@
 //! The distribution's own `libavcodec`, for decoding here and encoding in
-//! `baylee-video`.
+//! `baylee-video`, and its `libavfilter`, which reads whole files there.
 //!
 //! Only a library that root installed is loaded, by its full path: nobody who
 //! can write less than the system can put code into the client this way.
@@ -12,19 +12,27 @@ use std::{
     ptr::NonNull,
 };
 
-/// A loaded `libavcodec`, which brings its `libavutil` along. It stays loaded
-/// until the process ends.
+/// A loaded library, which brings along those it is made of: `libavutil` and,
+/// with `libavfilter`, all the others. It stays loaded until the process ends.
 pub struct Library {
     handle: NonNull<c_void>,
     major: u32,
 }
 
 impl Library {
-    /// The first of these major versions the system has.
-    ///
+    /// The first of these major versions of `libavcodec` the system has.
+    pub fn avcodec(majors: &[u32]) -> Option<Self> {
+        Self::system("avcodec", majors)
+    }
+
+    /// The same of `libavfilter`.
+    pub fn avfilter(majors: &[u32]) -> Option<Self> {
+        Self::system("avfilter", majors)
+    }
+
     /// None where the surroundings name other places for libraries: who sets
     /// those could have the hardware's driver replaced.
-    pub fn avcodec(majors: &[u32]) -> Option<Self> {
+    fn system(name: &str, majors: &[u32]) -> Option<Self> {
         if ["LD_LIBRARY_PATH", "LD_PRELOAD", "LIBVA_DRIVERS_PATH"]
             .iter()
             .any(|k| std::env::var_os(k).is_some_and(|s| !s.is_empty()))
@@ -47,7 +55,7 @@ impl Library {
             ]
             .iter()
             .find_map(|folder| {
-                let path = Path::new(folder).join(format!("libavcodec.so.{major}"));
+                let path = Path::new(folder).join(format!("lib{name}.so.{major}"));
                 let path = installed(&path)?;
                 // SAFETY: a checked, fixed, NUL-terminated path of the
                 // system's. No bare name, current folder or foreign path.
@@ -66,7 +74,7 @@ impl Library {
         self.major
     }
 
-    /// Where a function of its lies.
+    /// Where a function of its, or of one it brought along, lies.
     pub fn symbol(&self, name: &CStr) -> Option<NonNull<c_void>> {
         // SAFETY: the handle is never closed, and the name ends with a zero.
         NonNull::new(unsafe { libc::dlsym(self.handle.as_ptr(), name.as_ptr()) })

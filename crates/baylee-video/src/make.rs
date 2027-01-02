@@ -1,9 +1,9 @@
 //! From a file somebody chose to one they send: as good as the source looks,
 //! as small as that allows, and never over the limit.
 //!
-//! A few short excerpts say how much data the video needs for the quality it
-//! should have. What does not fit then loses a little quality first, down to
-//! where it would begin to show, and after that size: a smaller sharp picture
+//! It is made at the best quality at once, and its first seconds say whether
+//! that fits. What does not fit loses a little quality first, down to where it
+//! would begin to show, and after that size: a smaller sharp picture
 //! is better than a large smeared one, and a large one with a little less
 //! data is better than a small one. Its pace is never touched.
 
@@ -18,7 +18,7 @@ use crate::{
     encode::{self, Aim, Config, Packet, Refused},
     file::{MOST_MS, Picture},
     sound::{self, Track},
-    source::{self, Look, Part},
+    source::{Clip, Look, Part},
 };
 
 /// The quality a video has if there is room for it.
@@ -27,9 +27,8 @@ const BEST: u8 = 55;
 const LEAST: u8 = 45;
 /// The shorter sides a video is made smaller to.
 const SHORT: [u32; 7] = [2160, 1440, 1080, 720, 540, 360, 240];
-/// How long an excerpt is, in milliseconds. Each starts with a whole picture,
-/// so a short one would say too much.
-const EXCERPT: u32 = 1_500;
+/// After so many milliseconds it is clear how much data a video needs.
+const SURE: f64 = 2_000.;
 /// Pictures on the way from the reader to the encoder.
 const AHEAD: usize = 4;
 /// Ten levels more need about this many times the data.
@@ -82,20 +81,21 @@ pub struct Made {
 ///
 /// See [`Failed`].
 pub fn make(path: &Path, order: Order, told: &mut dyn FnMut(f32) -> bool) -> Result<Made, Failed> {
-    let look = source::look(path)?;
+    let clip = Clip::open(path)?;
+    let look = clip.look();
     let bytes = path.metadata().map_or(u64::MAX, |m| m.len());
     let ms = order
         .ms
         .min(MOST_MS)
         .min(look.ms.saturating_sub(order.from));
     let mut work = Work {
-        path,
-        look,
+        clip: &clip,
         from: order.from,
         ms,
         limit: order.limit,
         // No more than the source spends itself: more could not show more.
         source: bytes as f64 * f64::from(ms) / f64::from(look.ms),
+        best: 0.,
         told,
     };
     let mut last = Refused {
@@ -117,14 +117,86 @@ fn levels(times: f64) -> f64 {
     10. * times.ln() / TEN_LEVELS.ln()
 }
 
-struct Work<'a> {
-    path: &'a Path,
+/// What to do with pictures that need so many bytes as they are. `wanted`
+/// may lower the quality only, `room` also the size.
+fn choose(
     look: Look,
+    (size, level): (Size, u8),
+    needed: f64,
+    wanted: f64,
+    room: f64,
+) -> Result<(Size, u8), Failed> {
+    // A little room stays, as what is left of a video is not as the rest.
+    let lower = |room: f64| f64::from(level) - levels(needed / (room * 0.94).max(1.));
+    let enough = lower(wanted).max(f64::from(LEAST));
+    // Always a step, or it would be made the same once more.
+    let next = lower(room).min(enough).min(f64::from(level) - 1.);
+    if next < f64::from(LEAST) && lower(room) >= f64::from(LEAST) {
+        return Ok((size, LEAST));
+    }
+    step(look, size, next)
+}
+
+/// The largest size that does not need a level under [`LEAST`], if this
+/// one would need `level`.
+fn step(look: Look, size: Size, level: f64) -> Result<(Size, u8), Failed> {
+    let smaller = SHORT
+        .iter()
+        .filter_map(|&short| look.fit(short))
+        .filter(|s| s.area() < size.area());
+    std::iter::once(size)
+        .chain(smaller)
+        .find_map(|to| {
+            // Smaller pictures need more data for each of their pixels.
+            let share = (to.area() as f64 / size.area() as f64).powf(0.8);
+            let level = level - levels(share);
+            (level >= f64::from(LEAST)).then(|| (to, level.min(f64::from(BEST)) as u8))
+        })
+        .ok_or(Failed::Size)
+}
+
+struct Work<'a> {
+    clip: &'a Clip,
     from: u32,
     ms: u32,
     limit: usize,
     source: f64,
+    /// How far it has been.
+    best: f32,
     told: &'a mut dyn FnMut(f32) -> bool,
+}
+
+/// Who makes the sound, beside the pictures.
+#[derive(Clone, Copy)]
+struct Hear<'a> {
+    clip: &'a Clip,
+    from: u32,
+    ms: u32,
+}
+
+impl Hear<'_> {
+    fn track(self, codec: Codec) -> Result<Option<Track>, Refused> {
+        let look = self.clip.look();
+        if look.channels == 0 {
+            return Ok(None);
+        }
+        // The smallest picture there is: only what is heard matters here.
+        let part = Part {
+            size: look.fit(SHORT[6]).ok_or(Refused {
+                what: "its form",
+                code: 0,
+            })?,
+            from: self.from,
+            ms: self.ms,
+        };
+        let mut source = self.clip.read(part)?;
+        let mut samples = Vec::new();
+        while source.sound(&mut samples)? {}
+        if samples.iter().all(|s| *s == 0.) {
+            return Ok(None);
+        }
+        sound::encode(codec, look.channels, &samples).map(Some)
+    }
 }
 
 /// A stream with its times, before it becomes a file.
@@ -133,15 +205,9 @@ struct Coded {
     pictures: Vec<(u32, Vec<u8>)>,
 }
 
-impl Coded {
-    fn len(&self) -> usize {
-        self.pictures.iter().map(|p| p.1.len()).sum()
-    }
-}
-
 enum Stop {
     Failed(Failed),
-    /// The pictures up to here, in parts of all, took more than all may.
+    /// All of it would need about so many bytes, and that is too much.
     Over(f64),
 }
 
@@ -153,134 +219,65 @@ impl From<Refused> for Stop {
 
 impl Work<'_> {
     fn with(&mut self, codec: Codec) -> Result<Made, Failed> {
-        // Nothing is read before it is clear that there is an encoder.
-        let size = self.look.fit(SHORT[0]).ok_or(Failed::Size)?;
-        drop(encode::open(codec, self.config(size, Aim::Quality(BEST)))?);
-        let sound = self.sound(codec)?;
-        let heard = sound.as_ref().map_or(0, Track::len);
-        // The pieces around the packets: less than a hundredth, and 4 kB.
-        let room = (self.limit as f64 * 0.99 - 4096. - heard as f64).max(0.);
-        let needed = self.needed(codec, size)?;
-        let wanted = room.min((self.source - heard as f64).max(0.));
-        let (mut size, mut level) = self.choose(size, needed, wanted, room)?;
-        for _ in 0..TRIES {
-            match self.whole(codec, size, level, room) {
-                Ok(coded) => {
-                    let file = self.file(&coded, size, sound.as_ref())?;
-                    if file.len() <= self.limit {
-                        return Ok(Made {
-                            file,
-                            codec,
-                            size,
-                            level,
-                        });
+        let look = self.clip.look();
+        let size = look.fit(SHORT[0]).ok_or(Failed::Size)?;
+        // What the sound takes is known before it is made. The pieces around
+        // the packets are less than a hundredth, and 4 kB.
+        let heard = f64::from(sound::bits(look.channels)) / 8000. * f64::from(self.ms) * 1.05;
+        let room = (self.limit as f64 * 0.99 - 4096. - heard).max(0.);
+        let wanted = room.min((self.source - heard).max(0.));
+        let hear = Hear {
+            clip: self.clip,
+            from: self.from,
+            ms: self.ms,
+        };
+        thread::scope(|scope| {
+            let sound = scope.spawn(move || hear.track(codec));
+            let (mut now, mut aim) = ((size, BEST), wanted);
+            let mut coded = None;
+            for _ in 0..TRIES {
+                match self.whole(codec, now, aim, room) {
+                    Ok(done) => {
+                        coded = Some(done);
+                        break;
                     }
-                    (size, level) = self.less(size, level, 1.)?;
+                    Err(Stop::Failed(failed)) => return Err(failed),
+                    Err(Stop::Over(needed)) => now = choose(look, now, needed, aim, room)?,
                 }
-                Err(Stop::Over(part)) => (size, level) = self.less(size, level, part)?,
-                Err(Stop::Failed(failed)) => return Err(failed),
+                // What the source spends has had its say.
+                aim = room;
             }
-        }
-        Err(Failed::Size)
+            let coded = coded.ok_or(Failed::Size)?;
+            let sound = sound.join().map_err(|_| foreign())??;
+            let file = self.file(&coded, now.0, sound.as_ref())?;
+            if file.len() > self.limit {
+                return Err(Failed::Size);
+            }
+            Ok(Made {
+                file,
+                codec,
+                size: now.0,
+                level: now.1,
+            })
+        })
     }
 
     fn config(&self, size: Size, aim: Aim) -> Config {
         Config {
             size,
-            rate: self.look.rate().round().max(1.) as u32,
+            rate: self.clip.look().rate().round().max(1.) as u32,
             aim,
         }
     }
 
-    fn sound(&self, codec: Codec) -> Result<Option<Track>, Refused> {
-        if self.look.channels == 0 {
-            return Ok(None);
-        }
-        // The smallest picture there is: only what is heard matters here.
-        let part = Part {
-            size: self.look.fit(SHORT[6]).ok_or(Refused {
-                what: "its form",
-                code: 0,
-            })?,
-            from: self.from,
-            ms: self.ms,
-        };
-        let mut source = source::open(self.path, part)?;
-        let mut samples = Vec::new();
-        while source.sound(&mut samples)? {}
-        if samples.iter().all(|s| *s == 0.) {
-            return Ok(None);
-        }
-        sound::encode(codec, self.look.channels, &samples).map(Some)
-    }
-
-    /// How many bytes all pictures need at the best quality.
-    fn needed(&mut self, codec: Codec, size: Size) -> Result<f64, Failed> {
-        if self.ms <= 3 * EXCERPT {
-            return Ok(0.);
-        }
-        let (mut bytes, mut ms) = (0, 0);
-        for at in [1, 5, 8] {
-            let from = self.from + (self.ms - EXCERPT) / 9 * at;
-            let part = Part {
-                size,
-                from,
-                ms: EXCERPT,
-            };
-            let config = self.config(size, Aim::Quality(BEST));
-            let coded = self.code(codec, part, config, &mut |_, _| Ok(()))?;
-            bytes += coded.len();
-            ms += EXCERPT;
-            if !(self.told)(0.) {
-                return Err(Failed::Stopped);
-            }
-        }
-        // A little too much, as each excerpt begins with a whole picture.
-        Ok(bytes as f64 / f64::from(ms) * f64::from(self.ms))
-    }
-
-    /// The best that fits. `wanted` may lower the quality only, `room` also
-    /// the size.
-    fn choose(
-        &self,
-        size: Size,
-        needed: f64,
-        wanted: f64,
+    /// All pictures, unless they turn out to need more than `aim`.
+    fn whole(
+        &mut self,
+        codec: Codec,
+        (size, level): (Size, u8),
+        aim: f64,
         room: f64,
-    ) -> Result<(Size, u8), Failed> {
-        if needed <= 0. {
-            return Ok((size, BEST));
-        }
-        // A little room stays, as excerpts are not the whole.
-        let level = |room: f64| f64::from(BEST) - levels(needed / (room * 0.94).max(1.));
-        let (fits, enough) = (level(room), level(wanted).max(f64::from(LEAST)));
-        self.step(size, fits.min(enough))
-    }
-
-    /// The next step down when `part` of the pictures already took all the room.
-    fn less(&self, size: Size, level: u8, part: f64) -> Result<(Size, u8), Failed> {
-        self.step(size, f64::from(level) - levels(1. / part.max(0.02)) - 1.)
-    }
-
-    /// The largest size that does not need a level under [`LEAST`], if this
-    /// one would need `level`.
-    fn step(&self, size: Size, level: f64) -> Result<(Size, u8), Failed> {
-        let smaller = SHORT
-            .iter()
-            .filter_map(|&short| self.look.fit(short))
-            .filter(|s| s.area() < size.area());
-        std::iter::once(size)
-            .chain(smaller)
-            .find_map(|to| {
-                // Smaller pictures need more data for each of their pixels.
-                let share = (to.area() as f64 / size.area() as f64).powf(0.8);
-                let level = level - levels(share);
-                (level >= f64::from(LEAST)).then(|| (to, level.min(f64::from(BEST)) as u8))
-            })
-            .ok_or(Failed::Size)
-    }
-
-    fn whole(&mut self, codec: Codec, size: Size, level: u8, room: f64) -> Result<Coded, Stop> {
+    ) -> Result<Coded, Stop> {
         let part = Part {
             size,
             from: self.from,
@@ -288,29 +285,24 @@ impl Work<'_> {
         };
         let config = self.config(size, Aim::Quality(level));
         let all = f64::from(self.ms);
-        let (path, told) = (self.path, &mut *self.told);
-        code(path, codec, part, config, &mut |ms, bytes| {
-            let part = f64::from(ms) / all;
-            if bytes as f64 > room {
-                Err(Stop::Over(part))
-            } else if told(part as f32) {
+        let (clip, told, best) = (self.clip, &mut *self.told, &mut self.best);
+        code(clip, codec, part, config, &mut |read, coded, bytes| {
+            let (coded, bytes) = (f64::from(coded), bytes as f64);
+            if coded >= SURE && level > LEAST || bytes > room {
+                // The further it is, the less the rest can change.
+                let needed = bytes / (coded / all).clamp(0.02, 1.);
+                let slack = 1. + 0.5 * (1. - coded / all).clamp(0., 1.);
+                if needed > aim * slack || bytes > room {
+                    return Err(Stop::Over(needed));
+                }
+            }
+            // Made once more it does not begin again for who waits.
+            *best = best.max((f64::from(read) / all) as f32);
+            if told(*best) {
                 Ok(())
             } else {
                 Err(Stop::Failed(Failed::Stopped))
             }
-        })
-    }
-
-    fn code(
-        &self,
-        codec: Codec,
-        part: Part,
-        config: Config,
-        each: &mut dyn FnMut(u32, usize) -> Result<(), Stop>,
-    ) -> Result<Coded, Failed> {
-        code(self.path, codec, part, config, each).map_err(|stop| match stop {
-            Stop::Failed(failed) => failed,
-            Stop::Over(_) => Failed::Size,
         })
     }
 
@@ -343,24 +335,28 @@ impl Work<'_> {
 }
 
 /// Reads on one thread and encodes on this one. `each` hears after every
-/// picture how far it is and how many bytes there are.
+/// picture how far it has read, how far it has coded and how many bytes that
+/// is, and may end it.
 fn code(
-    path: &Path,
+    clip: &Clip,
     codec: Codec,
     part: Part,
     config: Config,
-    each: &mut dyn FnMut(u32, usize) -> Result<(), Stop>,
+    each: &mut dyn FnMut(u32, u32, usize) -> Result<(), Stop>,
 ) -> Result<Coded, Stop> {
-    let mut encoder = encode::open(codec, config)?;
     let (full, read) = sync_channel(AHEAD);
     let (back, empty) = sync_channel(AHEAD + 2);
     for _ in 0..AHEAD + 2 {
         let _ = back.send(Planes::new(part.size));
     }
     thread::scope(|scope| {
-        let reader = scope.spawn(move || read_all(path, part, &full, &empty));
-        let (mut packets, mut first, mut kept, mut bytes) = (Vec::new(), None, Vec::new(), 0);
-        let mut keep = |packets: &mut Vec<Packet>| -> Result<usize, Stop> {
+        let reader = scope.spawn(move || read_all(clip, part, &full, &empty));
+        // Both take a while, so neither waits for the other.
+        let read = read;
+        let mut encoder = encode::open(codec, config)?;
+        let (mut packets, mut first, mut kept) = (Vec::new(), None, Vec::new());
+        let (mut far, mut bytes) = (0, 0);
+        let mut keep = |packets: &mut Vec<Packet>| -> Result<(u32, usize), Stop> {
             for packet in packets.drain(..) {
                 let setup = match &first {
                     Some(setup) => setup,
@@ -368,26 +364,26 @@ fn code(
                 };
                 let (coded, _) = setup.picture(&packet.coded).map_err(|_| foreign())?;
                 bytes += coded.len();
+                far = far.max(packet.ms);
                 kept.push((packet.ms, coded));
             }
-            Ok(bytes)
+            Ok((far, bytes))
         };
         // Ends when the reader has read all or failed, and the reader when
         // nobody listens any more.
-        let read = read;
         let mut start = None;
         while let Ok((planes, ms)) = read.recv() {
             // The first picture of a part can come a little late.
             let start = *start.get_or_insert(ms);
             encoder.push(&planes, ms - start, ms == start, &mut packets)?;
             let _ = back.try_send(planes);
-            let bytes = keep(&mut packets)?;
-            each(ms, bytes)?;
+            let (far, bytes) = keep(&mut packets)?;
+            each(ms, far, bytes)?;
         }
         reader.join().map_err(|_| foreign())??;
         encoder.finish(&mut packets)?;
-        let bytes = keep(&mut packets)?;
-        each(part.ms, bytes)?;
+        let (_, bytes) = keep(&mut packets)?;
+        each(part.ms, part.ms, bytes)?;
         Ok(Coded {
             setup: first.ok_or_else(foreign)?,
             pictures: kept,
@@ -403,12 +399,12 @@ fn foreign() -> Refused {
 }
 
 fn read_all(
-    path: &Path,
+    clip: &Clip,
     part: Part,
     full: &SyncSender<(Planes, u32)>,
     empty: &Receiver<Planes>,
 ) -> Result<(), Refused> {
-    let mut source = source::open(path, part)?;
+    let mut source = clip.read(part)?;
     while let Ok(mut planes) = empty.recv() {
         let Some(ms) = source.picture(&mut planes)? else {
             break;
@@ -424,36 +420,23 @@ fn read_all(
 mod tests {
     use super::*;
 
-    fn work(told: &mut dyn FnMut(f32) -> bool) -> Work<'_> {
-        Work {
-            path: Path::new(""),
-            look: Look {
-                size: (3840, 2160),
-                ms: 20_000,
-                rate: 30.,
-                channels: 2,
-            },
-            from: 0,
-            ms: 20_000,
-            limit: 0,
-            source: 0.,
-            told,
-        }
-    }
+    const LOOK: Look = Look {
+        size: (3840, 2160),
+        ms: 20_000,
+        rate: 30.,
+        channels: 2,
+    };
 
     #[test]
     fn quality_gives_way_before_size_and_both_only_as_far_as_they_must() {
-        let told = &mut |_| true;
-        let work = work(told);
-        let full = work.look.fit(2160).unwrap();
+        let full = LOOK.fit(2160).unwrap();
         let chosen = |room: f64| {
-            let (size, level) = work.choose(full, 40e6, 1e9, room).unwrap();
+            let (size, level) = choose(LOOK, (full, BEST), 40e6, room, room).unwrap();
             (size.high, level)
         };
-        assert_eq!(chosen(1e9), (2160, 55));
         assert_eq!(chosen(25e6).0, 2160);
         assert!((45..55).contains(&chosen(25e6).1));
-        let mut last = chosen(1e9);
+        let mut last = chosen(40e6);
         for room in (1..40).rev() {
             let now = chosen(f64::from(room) * 1e6);
             // Less room is never a larger picture, and no level is under the least.
@@ -461,25 +444,22 @@ mod tests {
             last = now;
         }
         assert!(last.0 < 720);
-        assert_eq!(work.choose(full, 40e6, 1e9, 1e3), Err(Failed::Size));
+        let none = choose(LOOK, (full, BEST), 40e6, 1e3, 1e3);
+        assert_eq!(none, Err(Failed::Size));
     }
 
     #[test]
     fn a_source_that_spends_little_lowers_the_quality_but_never_the_size() {
-        let told = &mut |_| true;
-        let work = work(told);
-        let full = work.look.fit(2160).unwrap();
-        let (size, level) = work.choose(full, 40e6, 1e6, 1e9).unwrap();
-        assert_eq!((size, level), (full, LEAST));
+        let full = LOOK.fit(2160).unwrap();
+        let next = choose(LOOK, (full, BEST), 40e6, 1e6, 1e9).unwrap();
+        assert_eq!(next, (full, LEAST));
     }
 
     #[test]
     fn what_came_out_too_large_is_made_smaller_each_time() {
-        let told = &mut |_| true;
-        let work = work(told);
-        let mut now = (work.look.fit(2160).unwrap(), BEST);
-        for part in [1., 0.9, 0.5] {
-            let next = work.less(now.0, now.1, part).unwrap();
+        let mut now = (LOOK.fit(2160).unwrap(), BEST);
+        for over in [1., 1.01, 1.5, 3.] {
+            let next = choose(LOOK, now, 1e6 * over, 1e6, 1e6).unwrap();
             assert!(next.0.area() < now.0.area() || next.1 < now.1);
             now = next;
         }

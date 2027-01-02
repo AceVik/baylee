@@ -8,6 +8,15 @@ use std::{fs::File, io::Read, path::Path};
 
 #[cfg(target_vendor = "apple")]
 mod apple;
+#[cfg(target_os = "linux")]
+mod linux;
+
+#[cfg(target_vendor = "apple")]
+use apple as system;
+#[cfg(target_os = "linux")]
+use linux as system;
+#[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
+use none as system;
 
 use crate::{
     Planes, Size,
@@ -87,6 +96,7 @@ pub trait Source: Send {
 }
 
 /// Samples of one channel in so many milliseconds.
+#[cfg(any(target_vendor = "apple", target_os = "linux"))]
 const fn samples(ms: u32) -> usize {
     ms as usize * (RATE as usize / 1000)
 }
@@ -145,38 +155,61 @@ impl Kind {
     }
 }
 
-/// What the file at `path` is.
-///
-/// # Errors
-///
-/// [`Refused`] when the system cannot read it or there is no picture in it.
-pub fn look(path: &Path) -> Result<Look, Refused> {
-    let kind = Kind::of(path)?;
-    #[cfg(target_vendor = "apple")]
-    return apple::look(path, kind);
-    #[cfg(not(target_vendor = "apple"))]
-    Err(Refused {
-        what: "any file",
-        code: kind as i32,
-    })
+/// A file that can be read, by as many at once as like.
+pub struct Clip {
+    opened: system::Opened,
 }
 
-/// Starts to read a part of the file at `path`.
-///
-/// # Errors
-///
-/// As [`look`].
-pub fn open(path: &Path, part: Part) -> Result<Box<dyn Source>, Refused> {
-    let kind = Kind::of(path)?;
-    #[cfg(target_vendor = "apple")]
-    return Ok(Box::new(apple::Reader::open(path, kind, part)?));
-    #[cfg(not(target_vendor = "apple"))]
-    {
-        let _ = part;
-        Err(Refused {
-            what: "any file",
-            code: kind as i32,
-        })
+impl Clip {
+    /// Looks into the file at `path`.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] when the system cannot read it or there is no picture in it.
+    pub fn open(path: &Path) -> Result<Self, Refused> {
+        let kind = Kind::of(path)?;
+        system::Opened::new(path, kind).map(|opened| Self { opened })
+    }
+
+    /// What it says about itself.
+    pub const fn look(&self) -> Look {
+        self.opened.look
+    }
+
+    /// Starts to read a part of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] when the system cannot read it after all.
+    pub fn read(&self, part: Part) -> Result<Box<dyn Source + '_>, Refused> {
+        self.opened.read(part)
+    }
+}
+
+/// For systems whose own players are not asked yet.
+#[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
+#[allow(clippy::unused_self)]
+mod none {
+    use super::{Kind, Look, Part, Path, Refused, Source};
+
+    pub(super) struct Opened {
+        pub look: Look,
+    }
+
+    impl Opened {
+        pub(super) fn new(_: &Path, kind: Kind) -> Result<Self, Refused> {
+            Err(Refused {
+                what: "any file",
+                code: kind as i32,
+            })
+        }
+
+        pub(super) fn read(&self, _: Part) -> Result<Box<dyn Source + '_>, Refused> {
+            Err(Refused {
+                what: "any file",
+                code: 0,
+            })
+        }
     }
 }
 
