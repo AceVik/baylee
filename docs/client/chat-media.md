@@ -240,8 +240,8 @@ in front of the one on the glass, and the full pipe makes the process rest.
 
 The codecs are safe Rust on every platform. On Linux and macOS the process
 still locks itself in like the one for videos below, and so does the one that
-reads moving profile pictures. A phone starts no second process, so the same code runs there on a
-thread of its own.
+reads moving profile pictures. A phone starts no second process, so the same
+code runs there on a thread of its own.
 
 What comes back is checked like a stranger's answer: frame sizes against the
 order, and a finished picture by the reader that the other side will use.
@@ -251,9 +251,9 @@ The system's decoders are not safe Rust, so before a received file reaches
 them the process gives up what it does not need: on Linux it locks itself with
 Landlock and a seccomp filter, on macOS in a sandbox that denies by default.
 On Windows nothing of that can be given away later, so the client starts it
-inside: see below. It then opens none of the player's files, starts nothing and reaches no
-network. Where there is no such lock, only decoders in safe Rust read a received
-video. On a phone, which has no second process, that leaves its first
+inside: see below. It then opens none of the player's files, starts nothing and
+reaches no network. Where there is no such lock, only decoders in safe Rust read
+a received video. On a phone, which has no second process, that leaves its first
 impression. Looking into a file the player chose needs its path, and of the
 player's files that process may read this one alone. The system reads it, so
 without a lock it is not read at all: it may be a received video that was saved.
@@ -261,9 +261,9 @@ without a lock it is not read at all: it may be a received video that was saved.
 On Windows the process runs in an `AppContainer` without a single permission,
 as the system's own apps do, so drivers know it. It inherits its three pipes
 and the chosen file and nothing else, is alone in a job that ends with the
-client, may start no program, and has a desktop that no screen shows. It looks
-whether all of that is so before it trusts a decoder of the system's
-(`baylee_video::apart::cage::windows`). What Windows shows every app, some
+client, may start no program nor take more than 6 GiB of memory, and has a
+desktop that no screen shows. It looks whether all of that is so before it
+trusts a decoder of the system's (`baylee_video::apart::cage::windows`). What Windows shows every app, some
 settings among it, it can still read, and take nowhere. That needs no
 administrator. The system keeps an entry for the container, `Baylee.Helper`,
 under `HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer`
