@@ -90,7 +90,10 @@ fn explicit_noun(key: &str, value: &str, words: &str) -> Option<String> {
         "Affected" if words.contains("enchanted permanent ") => {
             ("Creature.EnchantedBy", "Card.EnchantedBy")
         }
-        "ChangeValid" if words.contains("cards of the chosen type") => {
+        "ChangeValid"
+            if words.contains("cards of the chosen type")
+                && !words.contains("creature cards of the chosen type") =>
+        {
             ("Creature.ChosenType", "Card.ChosenType")
         }
         "ChangeValid" if words.contains("a card that shares a creature type") => (
@@ -271,6 +274,24 @@ mod tests {
         assert_eq!(
             selector("Creature.Ally", "other ally creatures you control", false),
             None
+        );
+    }
+
+    /// "Cards of the chosen type" takes any card of it, "creature cards of
+    /// the chosen type" only creatures.
+    #[test]
+    fn a_chosen_type_keeps_the_noun_in_front_of_it() {
+        let dig = "DB$ Dig | DigNum$ 3 | ChangeValid$ Creature.ChosenType";
+        assert_eq!(
+            corrected(
+                dig,
+                "put all creature cards of the chosen type into your hand"
+            ),
+            None
+        );
+        assert_eq!(
+            corrected(dig, "put all cards of the chosen type into your hand").as_deref(),
+            Some("DB$ Dig | DigNum$ 3 | ChangeValid$ Card.ChosenType")
         );
     }
 }
