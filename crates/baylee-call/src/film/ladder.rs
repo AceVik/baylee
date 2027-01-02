@@ -242,6 +242,12 @@ pub struct Ladder {
     wider: Since,
     /// How much of a picture's time the machine works, and the other side's.
     load: f64,
+    /// How much of that grows with the pixels, from 0 to 1, once it is known.
+    /// Waiting for a card that has other things to do does not.
+    grows: Option<f64>,
+    /// When the size last changed, how long a picture took before, and how many
+    /// times the pixels it has since.
+    turned: (Instant, Option<(f64, f64)>),
     slow: Since,
     lags: Since,
     machine: Patience,
@@ -292,6 +298,8 @@ impl Ladder {
             edge: None,
             wider: Since::default(),
             load: 0.,
+            grows: None,
+            turned: (now, None),
             slow: Since::default(),
             lags: Since::default(),
             machine: Patience::new(CALM),
@@ -380,6 +388,7 @@ impl Ladder {
             self.began = true;
             // The first guess of a line is a careful one.
             self.at = self.fitting(room, signs).min(3).min(self.top);
+            self.turned = (now, None);
             self.bits = room;
         }
         if self.rests(now, room) {
@@ -433,7 +442,7 @@ impl Ladder {
             self.top = top;
             self.shrinks = Since::default();
         }
-        self.at = self.at.min(self.top);
+        self.turns(now, self.at.min(self.top));
     }
 
     /// Whether the line has no room for pictures at all.
@@ -543,12 +552,48 @@ impl Ladder {
         !self.long.lasts(now, long || late, LASTS) && signs.loss <= 0.08
     }
 
+    /// Goes to another size, and keeps what there is to compare it with.
+    fn turns(&mut self, now: Instant, at: usize) {
+        if at == self.at {
+            return;
+        }
+        let times = larger(self.at, at);
+        let (since, last) = self.turned;
+        let before = if now.saturating_duration_since(since) >= SLOW {
+            Some((self.load / f64::from(RATES[self.rate]), times))
+        } else {
+            last.map(|(took, so_far)| (took, so_far * times))
+        };
+        self.turned = (now, before);
+        self.load = self.expects(times);
+        self.at = at;
+    }
+
+    /// The load with so many times the pixels.
+    fn expects(&self, times: f64) -> f64 {
+        self.load * (1. + self.grows.unwrap_or(1.) * (times - 1.))
+    }
+
+    /// Whether this machine can do with so many times the pixels.
+    fn carries(&self, times: f64) -> bool {
+        let load = self.expects(times);
+        load < 0.5 || (load < 0.65 && load < self.load * 1.1)
+    }
+
     /// Whether this machine and the other side keep up.
     fn watch_machine(&mut self, now: Instant, signs: &Signs) {
         let each = 1. / f64::from(self.pace(signs));
         let load = signs.busy.as_secs_f64() / each;
         // A single slow picture is none of its business.
         self.load += (load - self.load) * 0.1;
+        if now.saturating_duration_since(self.turned.0) >= SLOW
+            && let Some((took, times)) = self.turned.1.take()
+            && (times - 1.).abs() > 0.1
+            && took > 0.001
+        {
+            let took = self.load / f64::from(RATES[self.rate]) / took;
+            self.grows = Some(((took - 1.) / (times - 1.)).clamp(0., 1.));
+        }
         let theirs = signs.theirs.pace;
         let lags = theirs > 0 && f64::from(theirs) < 0.8 / each;
         let slow = self.slow.lasts(now, self.load > 2. / 3., SLOW);
@@ -558,13 +603,20 @@ impl Ladder {
         }
         self.machine.fell(now);
         let wait = self.machine.wait.max(PENANCE);
-        if self.at > 0 {
-            self.load /= larger(self.at - 1, self.at);
-            self.at -= 1;
-        } else if self.rate + 1 < RATES.len() {
-            self.rate += 1;
-        }
-        self.held = Some((self.at, now + wait));
+        let fewer = self.rate + 1 < RATES.len();
+        let helps = self.grows.is_none_or(|grows| grows > 0.35);
+        // Smaller pictures first, unless they take as long as large ones.
+        let most = if self.at > 0 && (lags || helps || !fewer) {
+            self.turns(now, self.at - 1);
+            self.at
+        } else {
+            if fewer {
+                self.load *= f64::from(RATES[self.rate + 1]) / f64::from(RATES[self.rate]);
+                self.rate += 1;
+            }
+            if helps { self.at } else { SIZES.len() - 1 }
+        };
+        self.held = Some((most, now + wait));
         (self.slow, self.lags) = (Since::default(), Since::default());
     }
 
@@ -576,7 +628,7 @@ impl Ladder {
         if self.at == 0 || !(starved || short) {
             return false;
         }
-        self.at = self.fitting(room, signs).min(self.at - 1);
+        self.turns(now, self.fitting(room, signs).min(self.at - 1));
         self.climb.fell(now);
         (self.short, self.starved) = (Since::default(), Since::default());
         for room in &mut self.room {
@@ -604,11 +656,18 @@ impl Ladder {
             let long = self.room[*at]
                 .0
                 .is_some_and(|since| now.saturating_duration_since(since) >= self.climb.wait);
-            long && self.load * larger(self.at, *at) < 0.5
+            long && self.carries(larger(self.at, *at))
         };
-        if let Some(at) = (self.at + 1..=most).rev().find(goes) {
-            self.load *= larger(self.at, at);
-            self.at = at;
+        // What a larger size costs here is tried once.
+        let next = self.at + 1;
+        let tries = self.grows.is_none() && self.load < 0.65 && next <= most;
+        let tries = tries
+            && self.room[next]
+                .0
+                .is_some_and(|since| now.saturating_duration_since(since) >= CALM);
+        let found = (next..=most).rev().find(goes);
+        if let Some(at) = found.or(tries.then_some(next)) {
+            self.turns(now, at);
             (self.climb.rose, self.machine.rose) = (Some(now), Some(now));
         }
     }

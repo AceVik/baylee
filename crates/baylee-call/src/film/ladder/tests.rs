@@ -364,13 +364,13 @@ fn a_slow_machine_counts_like_a_narrow_line() {
 #[test]
 fn the_number_of_pictures_goes_down_last() {
     // Even the smallest size is too much for it, for two minutes.
-    let slow = |at, _, signs: &mut Signs| {
-        let busy = if (60_000..180_000).contains(&at) {
-            30
+    let slow = |at, side: Option<u32>, signs: &mut Signs| {
+        let times = (side.unwrap_or(320) / 320).pow(2);
+        signs.busy = if (60_000..180_000).contains(&at) {
+            30 * times * MS
         } else {
-            4
+            100 * times * MS / 1000
         };
-        signs.busy = busy * MS;
     };
     let call = call(|_| 8. * MBIT, 900, slow);
     let first = call.rates.iter().position(|rate| *rate < 30).unwrap();
@@ -379,6 +379,22 @@ fn the_number_of_pictures_goes_down_last() {
     assert!(call.rates.iter().all(|rate| *rate >= 15));
     assert_eq!(call.rates.last(), Some(&30), "and comes back");
     assert_eq!(call.last(), Some(1920), "{:?}", call.turns);
+}
+
+#[test]
+fn smaller_pictures_are_not_sent_where_they_take_as_long() {
+    // The card has others to serve: most of the time is waiting for it.
+    for (waits, rate) in [(18, 30), (24, 24), (29, 20), (40, 15)] {
+        let slow = move |_, side: Option<u32>, signs: &mut Signs| {
+            let side = u64::from(side.unwrap_or(320));
+            signs.busy = waits * MS + Duration::from_micros(2_000 * side * side / (1920 * 1920));
+        };
+        let call = call(|_| 8. * MBIT, 900, slow);
+        assert_eq!(call.last(), Some(1920), "{waits}: {:?}", call.turns);
+        assert_eq!(call.rates.last(), Some(&rate), "{waits}");
+        assert!(call.share(30, 1280) > 0.95, "{waits}: {:?}", call.turns);
+        assert!(call.later(60) <= 2, "{waits}: {:?}", call.turns);
+    }
 }
 
 #[test]
