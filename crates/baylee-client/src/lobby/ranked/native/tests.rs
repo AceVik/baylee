@@ -1175,8 +1175,10 @@ fn a_seat_refused_in_a_running_game_is_asked_for_again() {
         consent: ConsentState::Ready,
         clock: None,
     };
-    let mut worker = Worker::default();
-    worker.played = Some(assignment.match_id);
+    let mut worker = Worker {
+        played: Some(assignment.match_id),
+        ..Worker::default()
+    };
     worker.observe(queue);
     worker.needs_deck = false;
     worker.table.observe(status.clone());
