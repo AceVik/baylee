@@ -299,7 +299,7 @@ fn a_voice_crosses_a_line_that_loses_every_tenth_packet() {
         },
     );
     assert!(heard.invented * 100 < heard.given, "{heard:?}");
-    assert!(heard.waiting < 90, "{heard:?}");
+    assert!(heard.waiting <= 100, "{heard:?}");
 }
 
 /// So that the test above is about the copies.
@@ -675,6 +675,7 @@ fn what_one_end_says_of_itself_arrives_with_its_voice() {
         mute: true,
         film: true,
         run: 3,
+        lost: 51,
         side: 240,
         pace: 30,
         late: 5,

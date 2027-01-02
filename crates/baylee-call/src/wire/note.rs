@@ -8,7 +8,7 @@
 use str0m::rtp::{Extension, ExtensionSerializer, ExtensionValues};
 
 const NAME: &str = "urn:baylee:call:note";
-const LEN: usize = 6;
+const LEN: usize = 7;
 
 /// What one end tells the other about itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -19,6 +19,8 @@ pub struct Note {
     pub film: bool,
     /// How many packets of the voice go missing in a row, on average.
     pub run: u8,
+    /// How many of them go missing, in parts of 255.
+    pub lost: u8,
     /// The longer side of the largest picture that helps here, in 16 pixels;
     /// none at all at 0.
     pub side: u8,
@@ -44,19 +46,22 @@ impl ExtensionSerializer for Beside {
             return 0;
         };
         let flags = u8::from(note.mute) | u8::from(note.film) << 1;
-        *room = [flags, note.run, note.side, note.pace, note.late, 0];
+        *room = [
+            flags, note.run, note.lost, note.side, note.pace, note.late, 0,
+        ];
         LEN
     }
 
     fn parse_value(&self, bytes: &[u8], values: &mut ExtensionValues) -> bool {
         // A later program may say more.
-        let Some([flags, run, side, pace, late, _]) = bytes.first_chunk::<LEN>() else {
+        let Some([flags, run, lost, side, pace, late, _]) = bytes.first_chunk::<LEN>() else {
             return false;
         };
         values.user_values.set(Note {
             mute: flags & 1 != 0,
             film: flags & 2 != 0,
             run: *run,
+            lost: *lost,
             side: *side,
             pace: *pace,
             late: *late,

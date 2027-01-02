@@ -29,7 +29,7 @@ const FIRST: Plan = Plan {
     sketch: 0,
 };
 /// What a voice with its copies takes at most, in bits a second.
-const VOICE: u64 = 160_000;
+const VOICE: u64 = 190_000;
 /// The voice never stops, not even of who says nothing. After so long without
 /// any of it the way is taken for broken.
 const DEAF: Duration = Duration::from_millis(2_500);
@@ -104,7 +104,9 @@ pub struct State {
     pub theirs: Note,
 }
 
-/// How many packets went missing in a row, by the gaps between what arrives.
+/// How many packets went missing, and how many of them in a row, by the gaps
+/// between what arrives. What the library counts misses every packet between
+/// two of its reports, which for a voice alone is most of them.
 #[derive(Default)]
 struct Gaps {
     /// The highest number so far, and the one before the last datagram.
@@ -112,6 +114,8 @@ struct Gaps {
     before: Option<u16>,
     count: u32,
     missing: u32,
+    /// How many there should have been.
+    all: u32,
 }
 
 impl Gaps {
@@ -126,20 +130,24 @@ impl Gaps {
     /// fills gaps, but those were lost all the same.
     fn read(&mut self) {
         if let (Some(before), Some(highest)) = (self.before, self.highest) {
-            let missing = highest.wrapping_sub(before).saturating_sub(1);
+            let new = highest.wrapping_sub(before).min(50);
+            let missing = new.saturating_sub(1);
+            self.all += u32::from(new);
             if missing > 0 {
                 self.count += 1;
-                self.missing += u32::from(missing.min(50));
+                self.missing += u32::from(missing);
             }
         }
         self.before = self.highest;
     }
 
-    /// Their mean length since the last time, rounded up.
-    fn run(&mut self) -> u8 {
+    /// Since the last time: the mean length of a gap, and the share that went
+    /// missing in parts of 255, both rounded up.
+    fn tell(&mut self) -> (u8, u8) {
         let run = self.missing.div_ceil(self.count.max(1)).min(50);
-        (self.count, self.missing) = (0, 0);
-        run as u8
+        let lost = (self.missing * 255).div_ceil(self.all.max(1)).min(255);
+        (self.count, self.missing, self.all) = (0, 0, 0);
+        (run as u8, lost as u8)
     }
 }
 
@@ -204,7 +212,11 @@ impl Line {
         if !std::mem::take(&mut self.due) {
             return false;
         }
-        let loss = self.state.health.loss.unwrap_or_default();
+        let share = |lost: u8| f32::from(lost) / 255.;
+        (self.note.run, self.note.lost) = self.gaps.tell();
+        let counted = self.state.health.loss.unwrap_or_default();
+        let loss = counted.max(share(self.state.theirs.lost));
+        self.state.health.loss = Some(loss.max(share(self.note.lost)));
         let run = f32::from(self.state.theirs.run);
         let plan = self.care.look(self.state.room, self.note.film, loss, run);
         // A setting the library refuses leaves it as it was.
@@ -212,7 +224,6 @@ impl Line {
             self.wire.repeat(plan.copies);
             self.plan = plan;
         }
-        self.note.run = self.gaps.run();
         self.wire.note(self.note);
         true
     }

@@ -49,7 +49,7 @@ const MOST_KNOCKED: usize = 32;
 /// The most packets that are kept until their way is known to work.
 const MOST_EARLY: usize = 4;
 /// How many packets back the copies of a voice lie when copies are on.
-const COPIES: [u32; 2] = [1, 2];
+const COPIES: [u32; 3] = [1, 2, 3];
 /// Bits a second the line is taken to carry before anything is measured.
 const FIRST_ROOM: u64 = 600_000;
 
@@ -143,7 +143,7 @@ pub struct Film {
 pub struct Health {
     /// There and back.
     pub trip: Option<Duration>,
-    /// The share of our packets the other side misses.
+    /// The share of the packets that goes missing, on the worse of both ways.
     pub loss: Option<f32>,
 }
 
@@ -512,7 +512,7 @@ impl Wire {
         }
     }
 
-    /// Whether every packet of the voice takes the two before it along.
+    /// Whether every packet of the voice takes the three before it along.
     pub fn repeat(&mut self, on: bool) {
         if let Some(mid) = self.sound {
             self.rtc.direct_api().set_red_send(mid, on);
