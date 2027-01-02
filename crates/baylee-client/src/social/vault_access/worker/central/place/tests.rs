@@ -428,3 +428,71 @@ fn session_handoff_waits_for_the_actual_guard_release_and_is_bounded_and_cancell
     assert!(waiting);
     drop(second.unwrap());
 }
+
+/// Messages that only the damaged folder had name no file after this start.
+/// The files they may have named wait for as long as it lies there.
+#[test]
+fn a_chat_file_outlives_the_damage_to_its_history() {
+    use social::{
+        disk::files::Shelf,
+        media::{Description, Kind, Sealed, api},
+    };
+    use std::{collections::BTreeSet, time::SystemTime};
+    let temp = Temp::new();
+    let keys = DeviceSecrets::generate(&mut OsEntropy);
+    let device = ChatDevice {
+        gateway: session().gateway,
+        tag: session().tag,
+        installation: uuid::Uuid::now_v7().to_string(),
+        device: keys.device_id().into(),
+        key: DeviceKey::new(keys.to_bytes()),
+        retired: false,
+        history: None,
+    };
+    let here = Installation::new(&temp.0, "central-test.chat", &device);
+    let (machine, account) = here.start(None);
+    let state = here.folder.join(social::disk::STATE_FILE);
+    std::fs::write(state, b"truncated").unwrap();
+
+    let about = Description {
+        what: Kind::Picture,
+        width: 4,
+        height: 3,
+        ms: 0,
+        frames: 1,
+        preview: vec![0; 36],
+    };
+    let sealed = Sealed::new(about, b"picture").unwrap();
+    let id = uuid::Uuid::now_v7().into_bytes();
+    let file = sealed.stored(api::Stored { id, expires: 1 }).unwrap();
+    let name = machine.file_names().name(&file.file_id());
+    let held = |aside: bool| {
+        let shelf = Shelf::open(&temp.0, 1 << 20, 0, Box::new(|_| None)).unwrap();
+        let shelf = std::sync::Arc::new(shelf);
+        if !aside {
+            assert!(shelf.put(name, &vec![7; 70_000]));
+        }
+        shelf.hold_to(
+            &BTreeSet::new(),
+            shelf.clock(),
+            Duration::from_hours(30 * 24),
+        );
+        shelf.has(name)
+    };
+    assert!(held(false));
+    let left = temp.0.join(format!("files-1/{name}.left"));
+    let long_ago = || {
+        let file = std::fs::File::options().write(true).open(&left).unwrap();
+        file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    };
+    here.start(Some(account));
+    long_ago();
+    assert!(held(true), "the damaged folder may name it");
+    for entry in std::fs::read_dir(&temp.0).unwrap().flatten() {
+        if entry.file_name().to_string_lossy().contains("damaged") {
+            std::fs::remove_dir_all(entry.path()).unwrap();
+        }
+    }
+    long_ago();
+    assert!(!held(true));
+}

@@ -108,6 +108,11 @@ impl Access {
         self.sync.clone()
     }
 
+    /// The account's own folder on this device, once its chat is open.
+    pub(crate) fn folder(&self) -> Option<std::path::PathBuf> {
+        self.sync.as_ref()?.folder()
+    }
+
     /// Return true when a Central chat ACK was retained until its manifest is durable.
     pub(crate) fn defer_ack(&mut self, upto: u64) -> bool {
         let Some(sync) = &self.sync else {

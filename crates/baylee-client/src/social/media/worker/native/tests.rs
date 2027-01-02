@@ -3,7 +3,10 @@ use super::{
     apart::{self, Apart, Order},
     source, whole,
 };
-use crate::social::media::pictures::{Cut, small, within};
+use crate::social::media::{
+    Cipher,
+    pictures::{Cut, small, within},
+};
 use baylee_client_core::social::media::{
     Description, Kind, MAX_MOVING_SIDE, MAX_MS, MAX_SIDE, MIN_FRAME_MS, Media, Sealed, api, most,
 };
@@ -71,7 +74,7 @@ fn made(file: &Arc<Vec<u8>>, cut: Cut) -> Option<apart::Made> {
 }
 
 /// As it lies with Central: the message's part and the sealed bytes.
-fn sent(made: &apart::Made) -> (Media, Arc<Vec<u8>>) {
+fn sent(made: &apart::Made) -> (Media, Cipher) {
     let about = Description {
         what: Kind::Picture,
         width: made.size.0,
@@ -88,7 +91,7 @@ fn sent(made: &apart::Made) -> (Media, Arc<Vec<u8>>) {
             expires: 1,
         })
         .unwrap();
-    (media, Arc::new(sealed.bytes))
+    (media, Cipher::of(sealed.bytes, None))
 }
 
 fn off(a: &RgbaImage, b: &RgbaImage) -> u64 {
@@ -149,7 +152,7 @@ fn a_picture_goes_out_and_comes_back() {
     let (media, cipher) = sent(&made);
     assert!(off(&whole(&media, &cipher).unwrap(), &image) < 4);
     // And small for the line.
-    let plain = media.open(cipher.as_slice()).unwrap();
+    let plain = cipher.open(&media).unwrap();
     let order = Order::show(&media.description, 90);
     let (tile, _) = apart::first(order, plain, || false).unwrap();
     assert_eq!(tile.dimensions(), (90, 60));
@@ -335,13 +338,13 @@ fn a_reported_picture_is_shown_as_a_jpeg_and_a_film_as_a_sheet_of_it() {
     let still = scene(300, 200, 0);
     let made_still = made(&png(&still), all((300, 200))).unwrap();
     let (media, cipher) = sent(&made_still);
-    let plain = media.open(cipher.as_slice()).unwrap();
+    let plain = cipher.open(&media).unwrap();
     let jpeg = apart::shown(&media.description, plain, || false).unwrap();
     assert!(off(&read(&jpeg), &still) < 6);
 
     let film = made(&gif(96, 54, 40, 50), all((96, 54))).unwrap();
     let (media, cipher) = sent(&film);
-    let plain = media.open(cipher.as_slice()).unwrap();
+    let plain = cipher.open(&media).unwrap();
     let sheet = read(&apart::shown(&media.description, plain, || false).unwrap());
     assert_eq!(sheet.dimensions(), (4 * 96, 4 * 54));
     for (place, at) in [(0, 0), (1, 2), (15, 39)] {

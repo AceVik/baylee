@@ -1,5 +1,6 @@
 //! A moving picture's frames in their time.
 
+use super::super::Cipher;
 use super::apart::{self, Apart, File, Order, Shot};
 use baylee_client_core::social::media::Media;
 use image::RgbaImage;
@@ -22,9 +23,9 @@ pub(crate) struct Reel {
 impl Reel {
     /// Plays a received film from its sealed bytes, no side longer than
     /// `side`.
-    pub fn received(media: Media, cipher: Arc<Vec<u8>>, side: u32) -> Option<Self> {
+    pub fn received(media: Media, cipher: Cipher, side: u32) -> Option<Self> {
         let order = Order::show(&media.description, side);
-        Self::start(order, move || media.open(cipher.as_slice()))
+        Self::start(order, move || cipher.open(&media))
     }
 
     /// Plays a file the player chose.
@@ -76,7 +77,7 @@ impl Reel {
 }
 
 /// All of a received picture, of a film its first frame.
-pub(crate) fn whole(media: &Media, cipher: &[u8]) -> Option<RgbaImage> {
+pub(crate) fn whole(media: &Media, cipher: &Cipher) -> Option<RgbaImage> {
     let order = Order::show(&media.description, u32::MAX);
-    Some(apart::first(order, media.open(cipher)?, || false)?.0)
+    Some(apart::first(order, cipher.open(media)?, || false)?.0)
 }

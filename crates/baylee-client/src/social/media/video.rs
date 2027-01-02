@@ -17,7 +17,7 @@ mod screen;
 mod sound;
 
 use super::{
-    ChatUi, Files, Media, P, Sheet, SocialHost,
+    ChatUi, Cipher, Files, Media, P, Sheet, SocialHost,
     worker::reader::{self, PLACE, Show},
 };
 use bevy::prelude::*;
@@ -151,7 +151,7 @@ impl Video {
     }
 
     /// A received one, from its sealed bytes. It plays at once.
-    pub fn received(media: Media, cipher: Arc<Vec<u8>>, room: (u32, u32)) -> Option<Self> {
+    pub fn received(media: Media, cipher: Cipher, room: (u32, u32)) -> Option<Self> {
         let ms = media.description.ms;
         let show = reader::received(media, cipher, room)?;
         let mut video = Self::of(show, ms, room);

@@ -2,19 +2,23 @@
 #[path = "page/video.rs"]
 pub(in crate::social::media) mod video;
 
-use super::{Flight, Handle, Media, Work};
+use super::{Cipher, Flight, Handle, Media, Spot, Work};
 use std::{sync::Arc, time::Duration};
 
 impl Flight {
     pub(in crate::social::media) fn start(_: &Handle, _: Work) -> Option<Self> {
         None
     }
+
+    pub(in crate::social::media) fn look(_: &Handle, _: Media, spot: Spot) -> Option<Self> {
+        match spot {}
+    }
 }
 
 pub(in crate::social::media) struct Reel;
 
 impl Reel {
-    pub fn received(_: Media, _: Arc<Vec<u8>>, _: u32) -> Option<Self> {
+    pub fn received(_: Media, _: Cipher, _: u32) -> Option<Self> {
         None
     }
 
@@ -28,7 +32,7 @@ impl Reel {
     }
 }
 
-pub(in crate::social::media) fn whole(_: &Media, _: &[u8]) -> Option<image::RgbaImage> {
+pub(in crate::social::media) fn whole(_: &Media, _: &Cipher) -> Option<image::RgbaImage> {
     None
 }
 

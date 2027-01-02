@@ -83,6 +83,7 @@ impl SocialHost {
             | Effect::DeleteAllLocal) => {
                 if matches!(effect, Effect::DeleteAllLocal) {
                     self.save = None;
+                    self.files.leave();
                 }
                 if let Some(disk) = self.disk.as_mut()
                     && let Some(Err(why)) = social::disk::apply(&effect, &mut **disk)

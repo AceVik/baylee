@@ -55,6 +55,12 @@ impl Place {
             .join(format!("central-{}.chat", device.device))
     }
 
+    /// The account's own folder.
+    #[allow(clippy::unnecessary_wraps)] // a page has none
+    pub(super) fn own(&self) -> Option<&Path> {
+        Some(self.context.directory())
+    }
+
     pub(super) fn retire(&self) -> Result<(), Error> {
         self.context.retire()
     }

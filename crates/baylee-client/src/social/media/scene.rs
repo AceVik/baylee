@@ -2,8 +2,8 @@
 //! or a file of this machine. Both take the whole way of a real one, through
 //! the encoder, the seal and the decoder.
 use super::{
-    ChatUi, ConvId, Failure, Files, LineKey, LobbyState, Media, Opened, P, Page, Sealed, Sheet,
-    SocialHost, Transfer, api,
+    ChatUi, Cipher, ConvId, Failure, Files, LineKey, LobbyState, Media, Opened, P, Page, Sealed,
+    Sheet, SocialHost, Transfer, api,
     edit::{Change, Edit},
     film::film_image,
     pictures::small,
@@ -138,7 +138,7 @@ fn video(
             samples: None,
             at: now_ms(),
             tile,
-            cipher: Arc::new(sealed.bytes),
+            cipher: Cipher::of(sealed.bytes, None),
         },
     );
     Some((files, media, false))
@@ -194,6 +194,24 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
             conv: conv.clone(),
             id: uuid::Uuid::now_v7().to_string(),
         };
+        if scene.chat_media.starts_with("files") {
+            let mut files = Files {
+                armed: scene.chat_media == "files-empty",
+                ..default()
+            };
+            files.stage_kept(312_400_000);
+            world.resource_mut::<SocialHost>().files = files;
+            let mut ui = world.resource_mut::<ChatUi>();
+            (ui.open, ui.minimised) = (true, false);
+            ui.sheet = Some(Sheet::Privacy);
+            return;
+        }
+        // The days of a file are counted from its message.
+        let at = if scene.chat_media == "expired" {
+            now_ms() - 40 * 86_400_000
+        } else {
+            now_ms()
+        };
         if scene.chat_media.starts_with("video") {
             let Some((files, media, sheet)) = video(world, &scene, &conv, &key) else {
                 return;
@@ -203,7 +221,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                 return;
             };
             let full = scene.chat_media == "video-full";
-            show(world, files, (conv, from, body, key), sheet, full);
+            show(world, files, (conv, from, body, key, at), sheet, full);
             return;
         }
         let Some(file) = chosen(&scene) else { return };
@@ -277,7 +295,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                         samples: samples.map(Arc::new),
                         at: now_ms(),
                         tile: default(),
-                        cipher: Arc::new(encoded.bytes),
+                        cipher: Cipher::of(encoded.bytes, None),
                     },
                 );
             }
@@ -321,7 +339,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
             }
             "picture" | "full" | "report" => {
                 files.once.insert(key.clone());
-                let sealed = Arc::new(encoded.bytes);
+                let sealed = Cipher::of(encoded.bytes, None);
                 files.keep(
                     key.clone(),
                     Opened {
@@ -342,13 +360,13 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
                 }
             }
             "blurred" => (),
-            "gone" | "broken" => {
+            "gone" | "expired" | "broken" => {
                 files.failed.insert(
                     key.clone(),
-                    if scene.chat_media == "gone" {
-                        Failure::Gone
-                    } else {
+                    if scene.chat_media == "broken" {
                         Failure::Broken
+                    } else {
+                        Failure::Gone
                     },
                 );
             }
@@ -357,7 +375,7 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
         show(
             world,
             files,
-            (conv, from, body, key),
+            (conv, from, body, key, at),
             sheet.is_some(),
             false,
         );
@@ -369,14 +387,14 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
 fn show(
     world: &mut World,
     files: Files,
-    (conv, from, body, key): (ConvId, Person, Body, LineKey),
+    (conv, from, body, key, at): (ConvId, Person, Body, LineKey, u64),
     sheet: bool,
     full: bool,
 ) {
     world.resource_scope(|world, mut host: Mut<SocialHost>| {
         host.act(Intent::NoticeSeen);
         if let Some(m) = host.machine.as_mut() {
-            m.file_seeded_body(&conv, &from, &body, now_ms(), &key.id);
+            m.file_seeded_body(&conv, &from, &body, at, &key.id);
         }
         host.files = files;
         let mut ui = world.resource_mut::<ChatUi>();

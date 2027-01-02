@@ -18,12 +18,13 @@ places = 21
 unmarked = 19
 
 [baylee-client]
-places = 299
+places = 300
 unmarked = 246
+raised = "A device keeps the chat's files sealed in the account's folder. A page keeps no file of an account, since whoever serves it could read them: one module, `kept`, answers for it."
 
 [baylee-client-core]
-places = 27
-unmarked = 25
+places = 26
+unmarked = 22
 
 [baylee-client-kit]
 places = 3

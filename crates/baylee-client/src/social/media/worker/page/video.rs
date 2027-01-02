@@ -2,6 +2,7 @@
 // The same answers as elsewhere, which here depend on nothing.
 #![allow(clippy::unused_self, clippy::unnecessary_wraps)]
 
+use super::super::Cipher;
 use baylee_client_core::social::media::Media;
 use std::{path::PathBuf, sync::Arc};
 
@@ -77,7 +78,7 @@ impl Show {
     pub fn room(&self, _: (u32, u32)) {}
 }
 
-pub fn received(_: Media, _: Arc<Vec<u8>>, _: (u32, u32)) -> Option<Show> {
+pub fn received(_: Media, _: Cipher, _: (u32, u32)) -> Option<Show> {
     None
 }
 

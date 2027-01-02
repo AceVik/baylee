@@ -83,7 +83,8 @@ impl Repairs {
         // A crash between renames leaves an absent cache and a confirmed
         // remote archive. The next startup can populate the cache normally.
         for path in self.damaged {
-            let backup = path.with_extension(format!("damaged-{}", uuid::Uuid::now_v7()));
+            let mut backup = path.with_extension("").into_os_string();
+            backup.push(format!("{}{}", social::disk::DAMAGED, uuid::Uuid::now_v7()));
             fs::rename(&path, backup).map_err(|_| Error::Io)?;
             if path == target {
                 fs::rename(&staged, target).map_err(|_| Error::Io)?;

@@ -7,7 +7,7 @@
 //! acknowledged only when the archive that holds it is at Central.
 use super::{ChatDevice, Error, restore::ensure_running, sync::account_part};
 use baylee_client_core::social::{Social, disk::MemoryDisk, vault::password::Scope};
-use std::{collections::BTreeMap, sync::atomic::AtomicBool};
+use std::{collections::BTreeMap, path::Path, sync::atomic::AtomicBool};
 
 /// This browser's number among the account's installations. It says nothing
 /// about the player and opens nothing.
@@ -40,6 +40,11 @@ impl Place {
         // Without a store this visit has a number of its own.
         let _ = store::keep_named(INSTALLATION, &id);
         Ok(id)
+    }
+
+    #[allow(clippy::unused_self)]
+    pub(super) const fn own(&self) -> Option<&Path> {
+        None
     }
 
     #[allow(clippy::unused_self)]

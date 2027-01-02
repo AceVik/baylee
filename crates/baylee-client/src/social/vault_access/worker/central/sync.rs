@@ -19,7 +19,7 @@ use web_time::Instant;
 pub(crate) struct SyncState {
     local: Mutex<Local>,
     batch: Mutex<()>,
-    _place: Arc<Place>,
+    place: Arc<Place>,
     device: ChatDevice,
     handle: Handle,
     changed: AtomicU64,
@@ -32,6 +32,10 @@ pub(crate) struct SyncState {
 }
 
 impl SyncState {
+    pub(crate) fn folder(&self) -> Option<std::path::PathBuf> {
+        Some(self.place.own()?.to_owned())
+    }
+
     pub(super) fn new(
         place: Arc<Place>,
         local: Local,
@@ -41,7 +45,7 @@ impl SyncState {
         Arc::new(Self {
             local: Mutex::new(local),
             batch: Mutex::new(()),
-            _place: place,
+            place,
             device,
             handle,
             changed: AtomicU64::new(1),

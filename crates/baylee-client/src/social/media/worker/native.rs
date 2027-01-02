@@ -15,20 +15,28 @@ use super::super::{
     pictures::{Cut, small},
     sized,
 };
-use super::{Arc, Done, Failure, Handle, Ordering, Result, State, Work, api, filepick};
+use super::{
+    Arc, Cipher, Done, Failure, Handle, Ordering, Result, Spot, State, Work, api, filepick,
+};
 use crate::filepick::clipboard;
 use apart::Order;
 use baylee_account::chat_media::{Control as _, Fault, Link};
-use baylee_client_core::social::media::{Description, most, sealed_len};
+use baylee_client_core::social::{
+    disk::files::Writer,
+    media::{Description, most, sealed_len},
+};
+use std::sync::atomic::AtomicUsize;
 use video::PLACE;
 
 // A cancelled job keeps its place until the worker has actually returned.
-static ACTIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-struct Permit;
+static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+/// Reading from the disk has places of its own: it waits for no transfer.
+static LOOKING: AtomicUsize = AtomicUsize::new(0);
+struct Permit(&'static AtomicUsize);
 
 impl super::Flight {
     pub(in crate::social::media) fn start(handle: &Handle, work: Work) -> Option<Self> {
-        let permit = Permit::take()?;
+        let permit = Permit::take(&ACTIVE)?;
         let state = Arc::<State>::default();
         let (send, receive) = std::sync::mpsc::sync_channel(1);
         let stop = state.clone();
@@ -53,22 +61,53 @@ impl super::Flight {
                 receive: std::sync::Mutex::new(receive),
             })
     }
+
+    /// Opens a file this device has. Neither the network nor the account's
+    /// worker is asked.
+    pub(in crate::social::media) fn look(owner: &Handle, file: Media, spot: Spot) -> Option<Self> {
+        let permit = Permit::take(&LOOKING)?;
+        let state = Arc::<State>::default();
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        let control = Control {
+            state: state.clone(),
+            owner: owner.clone(),
+        };
+        std::thread::Builder::new()
+            .name("chat file".into())
+            .spawn(move || {
+                let result = match spot.open(&file) {
+                    Some((sealed, plain)) => {
+                        let cipher = Cipher::of(sealed, Some(&spot));
+                        shown(&control, &file, plain, cipher)
+                    }
+                    // Then it is fetched.
+                    None => Ok(Done::Nothing),
+                };
+                drop(permit);
+                let _ = send.send(result);
+            })
+            .ok()?;
+        Some(Self {
+            state,
+            receive: std::sync::Mutex::new(receive),
+        })
+    }
 }
 
 impl Permit {
-    pub fn take() -> Option<Self> {
-        ACTIVE
+    pub fn take(places: &'static AtomicUsize) -> Option<Self> {
+        places
             .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                 (n < super::super::WORKERS).then_some(n + 1)
             })
             .ok()
-            .map(|_| Self)
+            .map(|_| Self(places))
     }
 }
 
 impl Drop for Permit {
     fn drop(&mut self) {
-        ACTIVE.fetch_sub(1, Ordering::Release);
+        self.0.fetch_sub(1, Ordering::Release);
     }
 }
 
@@ -181,8 +220,12 @@ fn stills(
 
 /// The copy a reporter shares: a recording as it came, and a picture or a
 /// video as pictures that the reports' desk reads without a video decoder.
-fn evidence(control: &Control, file: &Media, sealed: &[u8]) -> Option<zeroize::Zeroizing<Vec<u8>>> {
-    let plain = file.open(sealed)?;
+fn evidence(
+    control: &Control,
+    file: &Media,
+    sealed: &Cipher,
+) -> Option<zeroize::Zeroizing<Vec<u8>>> {
+    let plain = sealed.open(file)?;
     match file.description.what {
         api::Kind::Voice => Some(plain),
         api::Kind::Video => {
@@ -206,24 +249,48 @@ fn container(film: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// Fetches a file and makes what its line shows or plays.
-fn download(control: &Control, link: &Link, file: &Media) -> Result {
+/// Fetches a file, keeps it in its `spot` and makes what its line shows or
+/// plays. What came of one that breaks off stays there.
+fn download(control: &Control, link: &Link, file: &Media, spot: Option<&Spot>) -> Result {
     let about = &file.description;
     let expected = sealed_len(about.what, file.len).ok_or(Failure::Broken)?;
+    let mut writer = spot.and_then(|spot| spot.write(expected));
     let bytes = link
-        .download(control, &file.download(), expected)
+        .download(control, &file.download(), expected, |block| {
+            if let Some(writer) = &mut writer {
+                writer.take(block);
+            }
+        })
         .map_err(|fault| failed(control, link, fault))?;
-    let plain = file.open(bytes.as_slice()).ok_or(Failure::Broken)?;
+    let Some(plain) = file.open(bytes.as_slice()) else {
+        if let Some(writer) = writer {
+            writer.discard();
+        }
+        return Err(Failure::Broken);
+    };
+    let kept = writer.is_some_and(Writer::finish);
+    let cipher = Cipher::of(bytes, spot.filter(|_| kept));
+    shown(control, file, plain, cipher)
+}
+
+/// Makes what the line of an opened file shows or plays.
+fn shown(
+    control: &Control,
+    file: &Media,
+    plain: zeroize::Zeroizing<Vec<u8>>,
+    cipher: Cipher,
+) -> Result {
+    let about = &file.description;
     if about.what == api::Kind::Voice {
         let samples = baylee_client_core::social::media::voice::decode(&plain, about.ms)
             .ok_or(Failure::Broken)?;
-        return Ok(Done::Heard(Arc::new(bytes), samples));
+        return Ok(Done::Heard(cipher, samples));
     }
     if about.what == api::Kind::Video {
         // Where nothing plays it, it can still be saved.
         let first = stills(control, plain, 1, super::super::TILE).pop();
         let tile = first.map_or_else(|| impression(&about.preview), |first| sized(&first));
-        return Ok(Done::Opened(Arc::new(bytes), tile));
+        return Ok(Done::Opened(cipher, tile));
     }
     let side = if about.frames > 1 {
         small((about.width, about.height))
@@ -237,7 +304,7 @@ fn download(control: &Control, link: &Link, file: &Media) -> Result {
     } else {
         sized(&first)
     };
-    Ok(Done::Opened(Arc::new(bytes), tile))
+    Ok(Done::Opened(cipher, tile))
 }
 
 fn run(control: &Control, link: &Link, work: Work) -> Result {
@@ -269,7 +336,7 @@ fn run(control: &Control, link: &Link, work: Work) -> Result {
             Ok(Done::Exported)
         }
         Work::Keep(media, cipher, mut path) => {
-            let film = media.open(cipher.as_slice()).ok_or(Failure::Broken)?;
+            let film = cipher.open(&media).ok_or(Failure::Broken)?;
             if media.description.what == api::Kind::Video {
                 path.set_extension(container(&film).ok_or(Failure::Broken)?);
             }
@@ -299,7 +366,7 @@ fn run(control: &Control, link: &Link, work: Work) -> Result {
             }
             recover(control, link, &sealed).map(Done::Stored)
         }
-        Work::Download(file) => download(control, link, &file),
+        Work::Download(file, spot) => download(control, link, &file, spot.as_ref()),
         Work::Delete(id) => match link
             .ask(control, api::Request::Delete { id })
             .map_err(fail)?
@@ -344,7 +411,7 @@ fn recover(
     reconcile(
         file,
         |after| link.ask(control, api::Request::List { after }),
-        |candidate| link.download(control, candidate, file.upload.bytes),
+        |candidate| link.download(control, candidate, file.upload.bytes, |_| ()),
     )
     .map_err(uncertain)
 }

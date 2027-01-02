@@ -1,6 +1,6 @@
 //! No account key or HTTP client reaches the window.
 use super::pictures::Cut;
-use super::{Failure, Media, Sealed, api};
+use super::{Cipher, Failure, Media, Sealed, Spot, api};
 use crate::{filepick, lobby::central::Handle};
 use bevy::image::Image;
 use image::RgbaImage;
@@ -22,13 +22,14 @@ pub(super) enum Work {
     /// milliseconds.
     Film(Arc<std::path::PathBuf>, (u32, u32)),
     Upload(Arc<Sealed>, bool),
-    Download(Media),
+    /// A file, and where it may be kept.
+    Download(Media, Option<Spot>),
     Delete([u8; 16]),
-    Report(Media, String, Option<Arc<Vec<u8>>>),
+    Report(Media, String, Option<Cipher>),
     Copy(Arc<RgbaImage>),
     Save(Arc<RgbaImage>, std::path::PathBuf),
     /// A film or a video as it came, from its sealed bytes.
-    Keep(Media, Arc<Vec<u8>>, std::path::PathBuf),
+    Keep(Media, Cipher, std::path::PathBuf),
 }
 
 pub(super) enum Done {
@@ -41,8 +42,8 @@ pub(super) enum Done {
     Sealed(Arc<Sealed>),
     Stored(api::Stored),
     /// The sealed file and the line's small picture.
-    Opened(Arc<Vec<u8>>, Image),
-    Heard(Arc<Vec<u8>>, Vec<i16>),
+    Opened(Cipher, Image),
+    Heard(Cipher, Vec<i16>),
     Deleted,
     Reported,
     Exported,
@@ -58,6 +59,7 @@ struct State {
     total: AtomicU32,
 }
 
+/// One piece of work on its way. Dropping it ends that.
 pub(super) struct Flight {
     state: Arc<State>,
     receive: Mutex<mpsc::Receiver<Result>>,

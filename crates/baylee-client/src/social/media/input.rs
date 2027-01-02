@@ -271,6 +271,7 @@ impl Files {
     /// Fetch what was let go of, failed for now, or waits to be asked for.
     fn want(&mut self, key: &LineKey) {
         self.parked.remove(key);
+        self.later.remove(key);
         if self.failed.get(key) == Some(&Failure::Busy) {
             self.failed.remove(key);
         }

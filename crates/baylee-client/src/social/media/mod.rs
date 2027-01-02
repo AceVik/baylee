@@ -7,6 +7,10 @@ mod draw;
 mod edit;
 mod film;
 mod input;
+// PLATFORM(browser): a page keeps no file of an account, since whoever serves
+// it could read them.
+#[cfg_attr(target_arch = "wasm32", path = "kept/page.rs")]
+mod kept;
 mod pictures;
 #[cfg(feature = "dev-control")]
 pub(crate) mod scene;
@@ -26,13 +30,14 @@ use baylee_client_core::{
     Lang,
     social::{
         ChatPhrase as P, ConvId, LineKey, Social,
-        media::{Failure, Media, Policy, Sealed, Transfer, api},
+        media::{Failure, FileId, Media, Policy, Sealed, Transfer, api},
     },
     textbuf::TextBuffer,
 };
 use baylee_client_table::beside::Beside;
 use bevy::{asset::RenderAssetUsages, prelude::*};
 use image::RgbaImage;
+use kept::{Cipher, Kept, Spot};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -48,6 +53,13 @@ pub use worker::{FLAG, VIDEO_FLAG, helper_if_asked, video_helper_if_asked};
 /// At most two workers, including preparation. Only visible lines start a download.
 const WORKERS: usize = 2;
 const BUDGET: usize = 200_000_000;
+/// A video comes by itself while it is no larger than this. Any other waits
+/// until somebody wants to see it, comes alone, and is not held in memory once
+/// the disk has it.
+const LIGHT: u32 = 8 << 20;
+/// When a file whose transfer broke off is asked for again without the player,
+/// in milliseconds after it did.
+const LATER: [u64; 3] = [4_000, 20_000, 120_000];
 /// The longer side of a line's picture, twice what is drawn of it.
 const TILE: u32 = 560;
 /// The films that play at once. Each is a process that decodes.
@@ -56,13 +68,31 @@ const MOST_REELS: usize = 3;
 const TILE_BYTES: usize = 560 * 560 * 4 * 4 / 3;
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // none of them follows from another
 pub(super) struct Files {
     asked: bool,
     pub ready: bool,
     retry_at: u64,
     task: Option<Flight>,
+    /// Files on their way from Baylee Central.
     reads: BTreeMap<LineKey, Flight>,
-    gone: BTreeSet<[u8; 16]>,
+    /// Files that are opened from the disk.
+    looks: BTreeMap<LineKey, Flight>,
+    /// The large one among `reads`. There is one at a time, so that a picture
+    /// does not wait for it.
+    large: Option<LineKey>,
+    /// How often one broke off, and when it is tried again.
+    later: BTreeMap<LineKey, (usize, u64)>,
+    gone: BTreeSet<FileId>,
+    /// What this device keeps.
+    kept: Kept,
+    /// What [`Kept::changes`] said when the lines were last held against it.
+    kept_changes: u64,
+    /// The player pressed "empty" once.
+    armed: bool,
+    /// The folder was held against the history, and the removals since
+    /// ([`Social::files_lost`]) whose files are gone too.
+    swept: Option<u64>,
     once: BTreeSet<LineKey>,
     /// Let go of for newer ones. They come back when they are asked for.
     parked: BTreeSet<LineKey>,
@@ -148,19 +178,20 @@ impl Page {
 struct Opened {
     samples: Option<Arc<Vec<i16>>>,
     at: u64,
-    cipher: Arc<Vec<u8>>,
+    cipher: Cipher,
     tile: Handle<Image>,
 }
 
 impl Opened {
-    /// The sealed bytes, the sound and the tile with its halves.
+    /// The sealed bytes that are in memory, the sound and the tile with its
+    /// halves.
     fn cost(&self) -> usize {
         let tile = if self.samples.is_some() {
             0
         } else {
             TILE_BYTES
         };
-        self.cipher.len() + tile + self.samples.as_ref().map_or(0, |v| v.len() * 2)
+        self.cipher.cost() + tile + self.samples.as_ref().map_or(0, |v| v.len() * 2)
     }
 }
 
@@ -209,6 +240,68 @@ impl Files {
     /// Only the sheet does.
     fn touch(&mut self) {
         self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// What the files on this device take up, where it keeps any.
+    pub(super) fn kept_size(&self) -> Option<u64> {
+        self.kept.size()
+    }
+
+    /// Files that take up so much, for a picture of the sheet.
+    #[cfg(any(test, feature = "dev-control"))]
+    pub(super) const fn stage_kept(&mut self, size: u64) {
+        self.kept.staged = Some(size);
+    }
+
+    /// Opens the account's folder once it is known, and lets go of what it
+    /// may not hold any more.
+    fn shelve(
+        &mut self,
+        vault: &super::vault_access::Access,
+        m: &Social,
+        settings: Option<&crate::settings::ClientSettings>,
+        ui: &ChatUi,
+    ) {
+        let most = settings.map_or_else(
+            || crate::settings::ClientSettings::default().chat_files(),
+            crate::settings::ClientSettings::chat_files,
+        );
+        if !self.kept.begun()
+            && let Some(folder) = vault.folder()
+        {
+            self.kept.open(folder, m.file_names(), most);
+        }
+        // While the sheet is open the player is still choosing, and a smaller
+        // limit on the way to a larger one must not cost a file.
+        let choosing = ui.sheet == Some(Sheet::Privacy);
+        if !choosing {
+            self.kept.keep_to(most);
+            self.armed = false;
+        }
+        self.tidy(m, choosing);
+    }
+
+    /// Leaves the account's folder. The next machine may be another account's.
+    fn leave_folder(&mut self) {
+        self.kept.close();
+        self.swept = None;
+    }
+
+    /// Whether the next press on "empty" does it.
+    pub(super) const fn armed(&self) -> bool {
+        self.armed
+    }
+
+    pub(super) fn arm(&mut self, on: bool) {
+        self.armed = on;
+        self.touch();
+    }
+
+    /// Removes the files from this device. What is on the glass stays there
+    /// for this session.
+    pub(super) fn empty(&mut self) {
+        self.kept.empty();
+        self.touch();
     }
 
     fn busy(&self) -> usize {
@@ -266,32 +359,136 @@ impl Files {
         }
     }
 
-    fn read(&mut self, account: &Account, key: &LineKey, file: &Media) {
-        if !self.ready
-            || self.busy() >= WORKERS
-            || self.reads.contains_key(key)
+    /// Opens a line's file, from the disk if it is there, and otherwise from
+    /// Baylee Central while that can be asked (`online`). Says whether it is
+    /// on its way.
+    fn read(
+        &mut self,
+        account: &Account,
+        key: &LineKey,
+        (file, name): (&Media, Option<kept::Name>),
+        online: bool,
+    ) -> bool {
+        if self.reads.contains_key(key)
+            || self.looks.contains_key(key)
             || self.failed.contains_key(key)
-            || self.gone.contains(&file.id)
             || self.history.contains_key(key)
         {
-            return;
+            return false;
         }
-        if let Some(flight) = Flight::start(account, Work::Download(file.clone())) {
-            self.reads.insert(key.clone(), flight);
+        if let Some(spot) = self.kept.here(name) {
+            if let Some(flight) = Flight::look(account, file.clone(), spot) {
+                self.looks.insert(key.clone(), flight);
+                return true;
+            }
+            return false;
+        }
+        let large = file.len > LIGHT;
+        let second = |files: &Self| {
+            let first = files.large.as_ref();
+            large && first.is_some_and(|key| files.reads.contains_key(key))
+        };
+        if !online
+            || !self.ready
+            || !self.kept.settled()
+            || self.busy() >= WORKERS
+            || second(self)
+            || self.gone.contains(&file.file_id())
+        {
+            return false;
+        }
+        let work = Work::Download(file.clone(), self.kept.place(name));
+        let Some(flight) = Flight::start(account, work) else {
+            return false;
+        };
+        self.reads.insert(key.clone(), flight);
+        if large {
+            self.large = Some(key.clone());
+        }
+        true
+    }
+
+    /// Asks again for what broke off, when its time has come.
+    fn resume(&mut self, account: &Account, m: &Social) {
+        let now = super::now_ms();
+        let due = self.later.iter().find(|(_, (_, at))| *at <= now);
+        let Some(key) = due.map(|(key, _)| key.clone()) else {
+            return;
+        };
+        let Some((file, _)) = line(m, &key) else {
+            self.later.remove(&key);
+            return;
+        };
+        let failed = self.failed.remove(&key);
+        let name = self.kept.name(&file.file_id());
+        if self.read(account, &key, (file, name), true) {
+            // Counted, and never due again by itself.
+            self.later.entry(key).and_modify(|later| later.1 = u64::MAX);
+            self.bump();
+        } else if let Some(failed) = failed {
+            self.failed.insert(key, failed);
+        } else {
+            self.later.remove(&key);
         }
     }
 
+    /// Notes that a transfer broke off, and when it goes on.
+    fn broke_off(&mut self, key: &LineKey, now: u64) {
+        let (tries, at) = self.later.entry(key.clone()).or_default();
+        *at = LATER.get(*tries).map_or(u64::MAX, |wait| now + wait);
+        *tries += 1;
+    }
+
+    /// Lets go of the files whose messages were removed. Once for each start
+    /// what this device keeps is held against all of the account's messages.
+    /// `choosing` is true while the player may be on the way through "off" to
+    /// another length of the history.
+    fn tidy(&mut self, m: &Social, choosing: bool) {
+        self.kept.on = m.prefs().history_days > 0;
+        if self.swept.is_none() && !choosing && self.kept.hold_to(|| m.files()) {
+            self.swept = Some(0);
+        }
+        if self.swept.is_some_and(|swept| swept != m.files_lost()) {
+            self.swept = Some(m.files_lost());
+            for file in m.lost_files() {
+                self.kept.forget(&file);
+            }
+        }
+        let changes = self.kept.changes();
+        if self.kept_changes == changes {
+            return;
+        }
+        self.kept_changes = changes;
+        for (key, opened) in &mut self.history {
+            let kept = &self.kept;
+            opened.cipher.lighten(|| {
+                let (file, _) = line(m, key)?;
+                kept.here(kept.name(&file.file_id()))
+            });
+        }
+        let went = self.history.extract_if(.., |_, file| !file.cipher.lasts());
+        for (key, _) in went {
+            // It comes back when it is asked for.
+            self.once.remove(&key);
+            self.parked.insert(key);
+        }
+        self.bump();
+    }
+
     fn poll_reads(&mut self, m: &Social, images: &mut Assets<Image>) {
-        let answers: Vec<_> = self
-            .reads
-            .iter()
+        let all = self.reads.iter().chain(&self.looks);
+        let answers: Vec<_> = all
             .filter_map(|(key, f)| Some((key.clone(), f.poll()?)))
             .collect();
         for (key, result) in answers {
             self.reads.remove(&key);
+            self.looks.remove(&key);
             let Some((file, _)) = line(m, &key) else {
                 continue;
             };
+            if !matches!(result, Err(Failure::Busy)) {
+                self.later.remove(&key);
+            }
             match result {
                 Ok(Done::Opened(cipher, tile)) => {
                     let tile = images.add(tile);
@@ -318,7 +515,10 @@ impl Files {
                 }
                 Err(reason) => {
                     if reason == Failure::Gone {
-                        self.gone.insert(file.id);
+                        self.gone.insert(file.file_id());
+                    }
+                    if reason == Failure::Busy {
+                        self.broke_off(&key, super::now_ms());
                     }
                     // One file says nothing about the service: whether the
                     // session still stands is asked elsewhere.
@@ -382,7 +582,8 @@ impl Files {
                     return;
                 };
                 if let Some((file, _)) = line(m, &key) {
-                    self.gone.insert(file.id);
+                    self.gone.insert(file.file_id());
+                    self.kept.forget(&file.file_id());
                 }
                 self.history.remove(&key);
                 self.close(ui);
@@ -442,11 +643,27 @@ impl Files {
     }
 }
 
+/// Nobody is signed in, or not yet. In most frames nothing changes.
+fn signed_out(files: &mut Files, lobby: &mut ResMut<LobbyState>, ui: &mut ResMut<ChatUi>) {
+    files.leave_folder();
+    if files.asked || files.task.is_some() {
+        *files = Files::default();
+        lobby.files.leave(filepick::Kind::Chat);
+        if ui.sheet == Some(Sheet::Media) {
+            ui.sheet = None;
+        }
+    }
+    if ui.media_ready {
+        ui.media_ready = false;
+    }
+}
+
 fn tick(
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
     lobby: Option<ResMut<LobbyState>>,
     images: Option<ResMut<Assets<Image>>>,
+    settings: Option<Res<crate::settings::ClientSettings>>,
 ) {
     let (Some(mut images), Some(mut lobby)) = (images, lobby) else {
         return;
@@ -456,20 +673,12 @@ fn tick(
         host.central.as_ref().filter(|b| b.handle.is_active()),
         host.machine.as_ref(),
     ) else {
-        if host.files.asked || host.files.task.is_some() {
-            host.files = Files::default();
-            lobby.files.leave(filepick::Kind::Chat);
-            if ui.sheet == Some(Sheet::Media) {
-                ui.sheet = None;
-            }
-        }
-        if ui.media_ready {
-            ui.media_ready = false;
-        }
+        signed_out(&mut host.files, &mut lobby, &mut ui);
         return;
     };
     let files = &mut host.files;
     let account = &bridge.handle;
+    files.shelve(&host.vault, m, settings.as_deref(), &ui);
     if files.asked
         && (files.page.target.is_some() || files.page.line.is_some())
         && (ui.sheet != Some(Sheet::Media)
@@ -521,6 +730,9 @@ fn tick(
         }
     }
     files.poll_reads(m, &mut images);
+    if ready {
+        files.resume(account, m);
+    }
     files.open_what_came(m, &mut ui);
     if let Some(whole) = files.page.sharp.as_mut().and_then(Beside::arrived) {
         files.page.sharp = None;
@@ -542,6 +754,8 @@ fn tick(
     files.tell(&mut ui);
     if let Some(intent) = intent {
         host.act(intent);
+        // Its message is there now, so the file belongs to one.
+        host.files.keep_sent();
     }
 }
 
@@ -568,6 +782,7 @@ fn strangers(
 pub(super) fn install(app: &mut App) {
     voice::install(app);
     video::install(app);
+    kept::install(app);
     app.add_message::<bevy::window::FileDragAndDrop>()
         .add_systems(
             Update,
@@ -608,7 +823,7 @@ mod tests {
                 Opened {
                     samples: None,
                     at,
-                    cipher: Arc::new(vec![0; 64]),
+                    cipher: Cipher::of(vec![0; 64], None),
                     tile: default(),
                 },
             );

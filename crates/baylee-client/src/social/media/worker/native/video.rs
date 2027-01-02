@@ -1,5 +1,6 @@
 //! What reads videos here: a process of its own on a desktop, a thread on a
 //! phone and in a test.
+use super::super::Cipher;
 use baylee_client_core::social::media::Media;
 pub use baylee_video::apart::{Facts, Heard, Picture, Place, Show, Tile};
 use std::{
@@ -28,8 +29,8 @@ pub(crate) const PLACE: Place = if cfg!(test) || !crate::portraits::helper::PLAY
 };
 
 /// Plays a received video from its sealed bytes.
-pub fn received(media: Media, cipher: Arc<Vec<u8>>, room: (u32, u32)) -> Option<Show> {
-    Show::received(move || media.open(cipher.as_slice()), room, PLACE)
+pub fn received(media: Media, cipher: Cipher, room: (u32, u32)) -> Option<Show> {
+    Show::received(move || cipher.open(&media), room, PLACE)
 }
 
 /// What a look into a chosen file finds.

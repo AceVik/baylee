@@ -246,6 +246,7 @@ impl Link {
         control: &dyn Control,
         file: &api::Download,
         expected: u32,
+        mut came: impl FnMut(&[u8]),
     ) -> Result<Vec<u8>, Fault> {
         if !(api::MIN_FILE..=api::MAX_FILE).contains(&expected) {
             return Err(Fault::Rejected);
@@ -282,6 +283,7 @@ impl Link {
                 return Err(Fault::Cancelled);
             }
             reader.read_exact(block).map_err(|_| Fault::Lost)?;
+            came(block);
             come += u32::try_from(block.len()).unwrap_or_default();
             control.progress(come, expected);
         }

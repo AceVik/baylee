@@ -1,8 +1,8 @@
 //! Files on their way out. Who sent one writes on, and it stands at the foot
 //! of its conversation until its line takes the place.
 use super::{
-    Account, Arc, BTreeMap, Beside, ChatUi, ConvId, Failure, Files, Flight, Lang, Opened, P, Page,
-    Sealed, Social, SocialHost, TILE, Transfer, Work,
+    Account, Arc, BTreeMap, Beside, ChatUi, Cipher, ConvId, Failure, FileId, Files, Flight, Lang,
+    Opened, P, Page, Sealed, Social, SocialHost, TILE, Transfer, Work,
     ahead::{Found, What},
     draw::{self, Tone},
     film::film_image,
@@ -54,6 +54,8 @@ pub(super) struct Away {
     parcels: Vec<Parcel>,
     last: u64,
     landed: BTreeMap<[u8; 16], Opened>,
+    /// The last one, for this device to keep.
+    sent: Option<(FileId, Arc<Vec<u8>>)>,
 }
 
 /// The line's small picture, made from what was looked at.
@@ -142,31 +144,37 @@ impl Parcel {
         }
     }
 
-    fn body(&mut self, receipt: super::api::Stored, lang: Lang) -> Option<(Intent, [u8; 16])> {
+    fn body(
+        &mut self,
+        receipt: super::api::Stored,
+        lang: Lang,
+    ) -> Option<(Intent, [u8; 16], FileId)> {
         let media = self.transfer.publish(self.sealed.as_ref()?, receipt)?;
-        let id = media.id;
+        let (id, file) = (media.id, media.file_id());
         let word = match self.what {
             What::Voice(_) => P::VoiceMessage,
             What::Picture(..) => P::MediaPicture,
             What::Video(..) => P::VideoMessage,
         };
         let body = media.body(word.text(lang), &self.words)?;
-        Some((Intent::Share(self.target.clone(), body), id))
+        Some((Intent::Share(self.target.clone(), body), id, file))
     }
 
     /// Everything its line would have to fetch and make again.
-    fn opened(self) -> Option<Opened> {
+    fn opened(self) -> Option<(Opened, Arc<Vec<u8>>)> {
         let sealed = self.sealed?;
         let bytes = Arc::try_unwrap(sealed).map_or_else(|s| s.bytes.clone(), |s| s.bytes);
-        Some(Opened {
+        let bytes = Arc::new(bytes);
+        let opened = Opened {
             samples: match self.what {
                 What::Voice(samples) => Some(samples),
                 What::Picture(..) | What::Video(..) => None,
             },
             at: crate::social::now_ms(),
-            cipher: Arc::new(bytes),
+            cipher: Cipher::Here(bytes.clone()),
             tile: self.tile,
-        })
+        };
+        Some((opened, bytes))
     }
 }
 
@@ -256,8 +264,8 @@ impl Files {
                     Some(Ok(Done::Stored(receipt))) => {
                         if !m.media_allowed(&p.target) {
                             p.transfer = Transfer::Failed(Failure::Refused);
-                        } else if let Some((intent, id)) = p.body(receipt, lang) {
-                            out = Some((i, id, intent));
+                        } else if let Some((intent, id, file)) = p.body(receipt, lang) {
+                            out = Some((i, id, file, intent));
                             break;
                         } else {
                             p.transfer = Transfer::Failed(Failure::Broken);
@@ -282,14 +290,27 @@ impl Files {
             }
             first &= p.failed().is_some();
         }
-        let (i, id, intent) = out?;
-        if let Some(opened) = self.away.parcels.remove(i).opened() {
+        let (i, id, file, intent) = out?;
+        if let Some((opened, sealed)) = self.away.parcels.remove(i).opened() {
+            self.away.sent = Some((file, sealed));
             while self.away.landed.len() >= MOST {
                 self.away.landed.pop_first();
             }
             self.away.landed.insert(id, opened);
         }
         Some(intent)
+    }
+
+    /// The file that was just sent stays on this device as it went out.
+    pub(super) fn keep_sent(&mut self) {
+        if let Some((file, sealed)) = self.away.sent.take() {
+            self.kept.put(&file, &sealed);
+        }
+    }
+
+    /// The account leaves this device, and its files with it.
+    pub(in crate::social) fn leave(&self) {
+        self.kept.burn();
     }
 
     /// A harness scene: one on its way, or one that came to nothing.

@@ -1,14 +1,15 @@
 //! Files in the conversation, and the sheet a picture goes out from.
 use super::{
-    ChatUi, Failure, Files, Lang, LineKey, Media, P, Policy, Press, Social, SocialHost, Transfer,
-    api,
+    ChatUi, Failure, FileId, Files, LIGHT, Lang, LineKey, Media, P, Policy, Press, Social,
+    SocialHost, Transfer, api,
     edit::{Change, count},
+    kept::Name,
     line, stage, video, voice,
 };
 use crate::{
     ambience::Feel,
     card_loading::spinner,
-    hud::{UiFonts, glyph, icon_tf, tf, tf_bold},
+    hud::{UiFonts, glyph, icon_tf, logpanel::TEXT_OWN_HEIGHT, tf, tf_bold},
     settings::ChatLayout,
     shellkit::tokens,
     social::{
@@ -17,7 +18,7 @@ use crate::{
     },
     ui_button::UiButton,
 };
-use baylee_client_core::sizewords::size;
+use baylee_client_core::{sizewords::size, social::media::days_kept};
 use bevy::{
     prelude::*,
     ui::{CalculatedClip, UiGlobalTransform},
@@ -26,7 +27,9 @@ use bevy::{
 #[derive(Component)]
 pub(super) struct Place {
     key: LineKey,
-    drawn: Option<(u64, bool, bool, bool, Lang)>,
+    /// What its file is called here, worked out once.
+    file: Option<(FileId, Option<Name>)>,
+    drawn: Option<(u64, bool, bool, bool, bool, Lang)>,
 }
 
 /// How far a transfer has come, patched without drawing the sheet again.
@@ -61,6 +64,7 @@ pub(in crate::social) fn place(c: &mut Commands, parent: Entity, key: &LineKey) 
         .spawn((
             Place {
                 key: key.clone(),
+                file: None,
                 drawn: None,
             },
             Node {
@@ -91,6 +95,17 @@ pub(super) fn reason(f: Failure) -> P {
         Failure::Refused => P::MediaRefused,
         Failure::Uncertain => P::MediaUncertain,
         Failure::Evidence => P::MediaEvidenceFailed,
+    }
+}
+
+/// Why a file is not there: its days at Baylee Central are over, or it went
+/// before. Nobody is told which other device may still have it.
+fn gone(lang: Lang, sent: u64, now: u64) -> String {
+    let days = days_kept();
+    if now.saturating_sub(sent) >= u64::from(days) * 86_400_000 {
+        P::MediaExpired.fill(lang, &[&days.to_string()])
+    } else {
+        P::MediaTaken.text(lang).to_owned()
     }
 }
 
@@ -267,7 +282,8 @@ fn beside(c: &mut Commands, small: Option<Entity>, field: Entity) -> Entity {
     )
 }
 
-/// A sign and a few words in place of a file.
+/// A sign and a few words in place of a file. They are one text, as a message
+/// is: a row of two would not know how wide the words may be before they wrap.
 pub(super) fn instead(
     c: &mut Commands,
     fonts: &UiFonts,
@@ -275,26 +291,23 @@ pub(super) fn instead(
     words: &str,
     ink: Color,
 ) -> Entity {
-    let sign = c
-        .spawn((
-            Text::new(mark.to_string()),
-            icon_tf(fonts, z(13.)),
-            TextColor(ink),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let text = sheet::words(c, fonts, words.into(), ink, 13.);
-    group(
-        c,
-        &[sign, text],
+    c.spawn((
+        Text::new(mark.to_string()),
+        icon_tf(fonts, z(13.)),
+        TextColor(ink),
         Node {
-            max_width: percent(100),
-            min_height: zoom::least(),
-            align_items: AlignItems::Center,
-            column_gap: zpx(8.),
+            flex_shrink: 1.,
+            overflow: TEXT_OWN_HEIGHT,
             ..default()
         },
-    )
+        Pickable::IGNORE,
+        children![(
+            TextSpan::new(format!("  {words}")),
+            tf(fonts, z(13.)),
+            TextColor(ink),
+        )],
+    ))
+    .id()
 }
 
 /// A picture's own proportions, in the room a line gives it.
@@ -362,10 +375,6 @@ pub(super) fn sign(c: &mut Commands, fonts: &UiFonts, size: f32) -> Entity {
     ))
     .id()
 }
-
-/// A video comes by itself while it is no larger than this. Any other waits
-/// until somebody wants to see it.
-const LIGHT: u32 = 8 << 20;
 
 /// What lies over a video's picture: how long it is, and the way to see it.
 /// The press belongs to the whole picture.
@@ -475,7 +484,7 @@ fn last_waiting(m: &Social, files: &Files, key: &LineKey, sender: &str) -> bool 
             line(m, &l.key).is_some_and(|(file, from)| {
                 from == sender
                     && file.description.what != api::Kind::Voice
-                    && !files.gone.contains(&file.id)
+                    && (files.gone.is_empty() || !files.gone.contains(&file.file_id()))
                     && !files.failed.contains_key(&l.key)
                     && !files.once.contains(&l.key)
             })
@@ -535,7 +544,19 @@ pub(super) fn refresh(
         // A recording comes when it is played, and a picture once the player
         // asked for it. What was let go of for others waits for a press too.
         let asked = files.once.contains(key);
+        let (id_here, name) = match slot.file {
+            Some((id, Some(name))) => (id, Some(name)),
+            Some((id, None)) => (id, files.kept.name(&id)),
+            None => {
+                let id = file.file_id();
+                (id, files.kept.name(&id))
+            }
+        };
+        slot.file = Some((id_here, name));
+        // What is on this device needs no service.
+        let kept = files.kept.here(name).is_some();
         let ready = ui.media_ready
+            || kept
             || files.history.contains_key(key)
             || files.failed.contains_key(key)
             || m.me().gateway.is_empty();
@@ -549,7 +570,7 @@ pub(super) fn refresh(
             && prefs.policy == Policy::Ask
             && !prefs.allowed.contains(sender)
             && last_waiting(m, files, key, sender);
-        let stamp = (files.lines, allowed, show, always, lang);
+        let stamp = (files.lines, allowed, show, always, kept, lang);
         let rect = Rect::from_center_size(pos.translation, node.size());
         let looked_at = allowed
             && visible.get()
@@ -560,12 +581,13 @@ pub(super) fn refresh(
         if looked_at && !video && file.description.frames > 1 {
             files.sees(key);
         }
-        if ui.media_ready
-            && looked_at
-            && (asked || !(sound || video && file.len > LIGHT))
+        // A large video waits for a press only while it has to be fetched.
+        let comes = asked || !(sound || video && file.len > LIGHT && !kept);
+        if looked_at
+            && comes
             && let Some(bridge) = &host.central
         {
-            files.read(&bridge.handle, key, file);
+            files.read(&bridge.handle, key, (file, name), ui.media_ready);
         }
         if slot.drawn == Some(stamp) {
             continue;
@@ -584,19 +606,20 @@ pub(super) fn refresh(
             c.entity(id).add_child(words);
             continue;
         }
-        let error = if files.gone.contains(&file.id) {
+        let error = if files.gone.contains(&id_here) {
             Some(Failure::Gone)
         } else {
             files.failed.get(key).copied()
         };
         if let Some(error) = error {
-            let words = instead(
-                &mut c,
-                &fonts,
-                mark,
-                reason(error).text(lang),
-                tokens::MUTED,
-            );
+            let at = m.conversation(&key.conv).and_then(|c| c.line(&key.id));
+            let said = if error == Failure::Gone {
+                gone(lang, at.map_or(0, |line| line.at), crate::social::now_ms())
+            } else {
+                reason(error).text(lang).to_owned()
+            };
+            let words = instead(&mut c, &fonts, mark, &said, tokens::MUTED);
+            c.entity(id).add_child(words);
             if error == Failure::Busy {
                 let again = tool(
                     &mut c,
@@ -606,9 +629,8 @@ pub(super) fn refresh(
                     Press::Again(key.clone()),
                     Tone::Plain,
                 );
-                c.entity(words).add_child(again);
+                c.entity(id).add_child(again);
             }
-            c.entity(id).add_child(words);
             continue;
         }
         if sound {
@@ -624,7 +646,7 @@ pub(super) fn refresh(
         let picture = tile(&mut c, image, fitted(d.width, d.height));
         c.entity(id).add_child(picture);
         if video {
-            let coming = view.is_none() && allowed && (asked || file.len <= LIGHT);
+            let coming = view.is_none() && allowed && comes;
             let here = view.is_some();
             film(&mut c, &fonts, lang, picture, (file, key), (here, coming));
         } else if view.is_some() {
@@ -1240,4 +1262,102 @@ fn a_caption_loses_only_the_word_that_stands_for_the_file() {
     assert_eq!(caption("[Bild] Der See [heute]"), "Der See [heute]");
     assert_eq!(caption("[Picture]"), "");
     assert_eq!(caption("no mark"), "no mark");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::social::rows::{Grouping, LOBBY_INKS, Room, RowStyle, spawn_row};
+    use bevy::{ecs::system::RunSystemOnce, text::TextLayoutInfo};
+    use std::sync::Arc;
+
+    #[test]
+    fn a_file_that_is_gone_says_why() {
+        const DAY: u64 = 86_400_000;
+        let sent = 1_000;
+        let old = gone(Lang::En, sent, sent + 30 * DAY);
+        assert!(old.contains("30 days"), "{old}");
+        let young = gone(Lang::En, sent, sent + 30 * DAY - 1);
+        assert!(young.contains("taken back"), "{young}");
+        // A clock that runs behind the sender's.
+        assert_eq!(gone(Lang::En, sent, 0), young);
+    }
+
+    /// A friend's message with a picture, in a list as wide as `width`, where
+    /// `said` stands in place of the picture: its ground and the words.
+    fn said_in_a_line(
+        c: &mut Commands,
+        fonts: &UiFonts,
+        (m, key): (&Social, &LineKey),
+        (width, room): (i32, Room),
+        said: &str,
+    ) -> Entity {
+        let list = Node {
+            position_type: PositionType::Absolute,
+            width: px(width),
+            flex_direction: FlexDirection::Column,
+            ..default()
+        };
+        let line = m.conversation(&key.conv).and_then(|c| c.line(&key.id));
+        let style = RowStyle {
+            room,
+            prefix: false,
+            timestamps: true,
+        };
+        let (row, _) = spawn_row(
+            c,
+            fonts,
+            Lang::En,
+            m,
+            &key.conv,
+            line.unwrap(),
+            &LOBBY_INKS,
+            style,
+            None,
+            Grouping::default(),
+        );
+        group(c, &[row], list);
+        instead(c, fonts, glyph::IMAGE, said, tokens::MUTED)
+    }
+
+    /// Text that is given no room of its own is cut off, or stands one word to
+    /// a line.
+    #[test]
+    fn a_reason_of_several_lines_has_its_room() {
+        let (m, key) = super::super::kept::tests::a_message();
+        let m = Arc::new(m);
+        for lang in Lang::SUPPORTED {
+            let (mut app, fonts) = crate::face::testing::layout_app();
+            crate::face::testing::speak(&mut app, lang);
+            let said = gone(lang, 0, u64::MAX);
+            for room in [Room::Full, Room::Snug, Room::Tight] {
+                for width in [280, 400, 560, 700] {
+                    let (m, key, fonts, said) =
+                        (m.clone(), key.clone(), fonts.clone(), said.clone());
+                    let words = app.world_mut().run_system_once(move |mut c: Commands| {
+                        said_in_a_line(&mut c, &fonts, (&m, &key), (width, room), &said)
+                    });
+                    let words = words.unwrap();
+                    let world = app.world_mut();
+                    let mut places =
+                        world.query_filtered::<Entity, (With<Place>, Without<Children>)>();
+                    let place = places.single(world).unwrap();
+                    world.entity_mut(place).add_child(words);
+                    for _ in 0..4 {
+                        app.update();
+                    }
+                    let world = app.world();
+                    let ground = world.get::<ChildOf>(place).unwrap().parent();
+                    let ground = world.get::<ComputedNode>(ground).unwrap().size();
+                    let text = world.get::<TextLayoutInfo>(words).unwrap().size;
+                    let at = format!("{lang:?} {room:?} {width}: {text} on {ground}");
+                    assert!(text.cmple(ground).all(), "{at}");
+                    // Words that wrap have most of the line.
+                    let wraps = text.y > 30.;
+                    assert!(!wraps || text.x > 0.4 * count(width.unsigned_abs()), "{at}");
+                    app.world_mut().despawn(place);
+                }
+            }
+        }
+    }
 }

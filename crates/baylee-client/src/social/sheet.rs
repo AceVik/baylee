@@ -19,6 +19,7 @@ use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold};
 use crate::shellkit::tokens;
 
 pub(crate) mod check;
+mod files;
 
 /// Which sheet stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,6 +138,10 @@ pub(crate) enum SheetPress {
     Smileys,
     Pictures,
     VoiceVolume,
+    /// What the chat's files may take up on this device: the next amount.
+    FilesMost,
+    /// Removes them, when it is pressed twice.
+    FilesEmpty,
     RemoveDevice(String),
     Forget,
     Unblock(String),
@@ -183,6 +188,7 @@ fn presses(
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
     mut prefs: Option<ResMut<crate::prefs::Prefs>>,
+    mut device: Option<ResMut<crate::settings::ClientSettings>>,
     mut forget_armed: Local<bool>,
 ) {
     let mut clicked: Vec<SheetPress> = clicks.read();
@@ -193,6 +199,9 @@ fn presses(
         ui.swallow = true;
     }
     for press in clicked {
+        if host.files.armed() || matches!(press, SheetPress::FilesMost | SheetPress::FilesEmpty) {
+            files::press(&press, &mut host, device.as_deref_mut());
+        }
         let Some(machine) = host.machine() else {
             return;
         };
@@ -278,6 +287,7 @@ fn presses(
                 };
                 super::window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
             }
+            SheetPress::FilesMost | SheetPress::FilesEmpty => (),
             SheetPress::RemoveDevice(id) => host.act(Intent::RemoveDevice { id }),
             SheetPress::Forget => {
                 if *forget_armed {
@@ -975,6 +985,10 @@ fn sync(
             let b = button(&mut commands, &fonts, &history, SheetPress::History, true);
             commands.entity(row).add_children(&[name, b]);
             kids.push(row);
+            let most = settings
+                .as_ref()
+                .map_or_default(|settings| settings.chat_files_mb());
+            kids.extend(files::rows(&mut commands, &fonts, lang, &host, most));
             kids.push(switch(
                 &mut commands,
                 &fonts,
