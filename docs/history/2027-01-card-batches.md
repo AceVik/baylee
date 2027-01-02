@@ -3,6 +3,21 @@
 Dated entries, newest first. What to ask of a card is in
 [How to review a card](../cards/learnings.md).
 
+## 2027-01-02 — The reader: triggers on one kind of event
+
+26 cards, all read from the scripts: "whenever a creature you control explores",
+"whenever a +1/+1 counter is put on", "whenever you copy a spell", "whenever a
+player shuffles", "enters from a graveyard". The four triggers are in
+[the card language](../card-dsl.md#things-done-at-once-22122026).
+
+- **"A counter" is each counter, "one or more counters" is each time.** Three
+  -1/-1 counters on one creature are three triggers for Flourishing Defenses and
+  one for a card that says "one or more". Play such a card with a spell that puts
+  several counters at once.
+- **"Enters from your graveyard" and "you cast it from your graveyard" are two
+  events.** A spell enters from the stack. No permanent does both, so the two
+  halves of Prized Amalgam are two triggers and never fire together.
+
 ## 2027-01-02 — The reader: earlier steps, tested players, suspended cards
 
 202 cards, all read from the scripts, with no definition written by hand: 85

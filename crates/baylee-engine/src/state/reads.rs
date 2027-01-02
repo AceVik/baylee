@@ -2603,6 +2603,9 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::SpellCastUsingSourceMana(f)
         | Trigger::SpellCastWithHelp(f)
         | Trigger::SpellCastOrCopied(f)
+        | Trigger::SpellCopied(f)
+        | Trigger::EntersFrom { filter: f, .. }
+        | Trigger::EachCounterPut { filter: f, .. }
         | Trigger::NthSpellCast { filter: f, .. }
         | Trigger::ChangesZoneAll { filter: f, .. }
         | Trigger::Performs { filter: f, .. }

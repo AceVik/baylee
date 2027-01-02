@@ -29,8 +29,15 @@ fn either(first: &str, second: &str) -> Option<String> {
             .iter()
             .any(|word| trigger.contains(word))
     };
-    (rest == same && one != other && !looks_back(one) && !looks_back(other))
-        .then(|| format!("triggered!(Trigger::AnyOf(&[{one}, {other}]), {rest}"))
+    // "Whenever you cast or copy" is one event.
+    let magecraft = one
+        .strip_prefix("Trigger::SpellCast(")
+        .filter(|cast| other.strip_prefix("Trigger::SpellCopied(") == Some(cast))
+        .map(|cast| format!("Trigger::SpellCastOrCopied({cast}"));
+    (rest == same && one != other && !looks_back(one) && !looks_back(other)).then(|| {
+        let event = magecraft.unwrap_or_else(|| format!("Trigger::AnyOf(&[{one}, {other}])"));
+        format!("triggered!({event}, {rest}")
+    })
 }
 
 /// A `triggered!` text split into its trigger and what follows the comma.
@@ -154,7 +161,9 @@ impl Tx<'_> {
             )));
         }
         if p.peek("Secondary") == Some("True")
-            && (p.peek("ActivationLimit") == Some("1") || self.values_counts_its_resolutions(&p))
+            && (p.peek("ActivationLimit") == Some("1")
+                || mode == "SpellCopy"
+                || self.values_counts_its_resolutions(&p))
         {
             return Some(self.lane_triggers2_second_event(&without(spec, "Secondary$ True")));
         }
@@ -764,7 +773,7 @@ impl Tx<'_> {
 }
 
 /// `line` without the parameter `param`, as written.
-fn without(line: &str, param: &str) -> String {
+pub(super) fn without(line: &str, param: &str) -> String {
     line.split('|')
         .filter(|part| part.trim() != param)
         .collect::<Vec<_>>()

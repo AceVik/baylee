@@ -11481,6 +11481,11 @@ impl Tx<'_> {
             ));
         }
         Some(match base_raw {
+            // Damage dealt to the ability's own source, which may have died of it.
+            "Count$TotalDamageReceivedThisTurn" if !self.on_a_spell => {
+                "Amount::DamageThisTurn { to: DamageTo::Source, by: &Filter::Any, combat: None }"
+                    .to_string()
+            }
             "Count$LastDieRoll" => "Amount::LastDieRoll".to_string(),
             "Count$CoinsWonThisResolution" => "Amount::CoinsWonThisResolution".to_string(),
             "Count$ExcessDamage" => "Amount::ThisWay(ThisWay::ExcessDamage)".to_string(),

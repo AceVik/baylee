@@ -383,6 +383,8 @@ pub mod extravagant_replication;
 pub mod fake_your_own_death;
 #[path = "psnc/falco_spara_pactweaver.rs"]
 pub mod falco_spara_pactweaver;
+#[path = "clb/faldorn_dread_wolf_herald.rs"]
+pub mod faldorn_dread_wolf_herald;
 #[path = "ncc/false_floor.rs"]
 pub mod false_floor;
 #[path = "ncc/family_s_favor.rs"]

@@ -165,6 +165,8 @@ pub mod blinding_flare;
 pub mod blinding_spray;
 #[path = "m15/blood_host.rs"]
 pub mod blood_host;
+#[path = "jou/bloodcrazed_hoplite.rs"]
+pub mod bloodcrazed_hoplite;
 #[path = "ktk/bloodfell_caves.rs"]
 pub mod bloodfell_caves;
 #[path = "ktk/bloodfire_expert.rs"]

@@ -479,6 +479,8 @@ pub mod flickerwisp;
 pub mod floodchaser;
 #[path = "eve/flooded_grove.rs"]
 pub mod flooded_grove;
+#[path = "shm/flourishing_defenses.rs"]
+pub mod flourishing_defenses;
 #[path = "mor/forfend.rs"]
 pub mod forfend;
 #[path = "shm/foxfire_oak.rs"]
@@ -1111,6 +1113,8 @@ pub mod rise_of_the_hobgoblins;
 pub mod rite_of_consumption;
 #[path = "mor/rivals_duel.rs"]
 pub mod rivals_duel;
+#[path = "shm/river_kelpie.rs"]
+pub mod river_kelpie;
 #[path = "shm/river_s_grasp.rs"]
 pub mod river_s_grasp;
 #[path = "eve/riverfall_mimic.rs"]

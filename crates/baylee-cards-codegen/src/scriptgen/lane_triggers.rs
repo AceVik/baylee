@@ -529,7 +529,7 @@ impl Tx<'_> {
         Some(format!("&{}", self.body.filter_static("TRIGGER", &expr)))
     }
 
-    fn lane_triggers_filter(&mut self, valid: &str) -> Option<String> {
+    pub(super) fn lane_triggers_filter(&mut self, valid: &str) -> Option<String> {
         if valid == "Card.Self" {
             return Some("&Filter::This".to_string());
         }

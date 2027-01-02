@@ -495,6 +495,8 @@ pub mod taken_by_nightmares;
 pub mod talion_s_messenger;
 #[path = "pwoe/talion_the_kindly_lord.rs"]
 pub mod talion_the_kindly_lord;
+#[path = "pwoe/tangled_colony.rs"]
+pub mod tangled_colony;
 #[path = "woe/tanglespan_lookout.rs"]
 pub mod tanglespan_lookout;
 #[path = "woe/tattered_ratter.rs"]

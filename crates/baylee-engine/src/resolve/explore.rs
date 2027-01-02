@@ -3,7 +3,7 @@ use super::{
     ArrangePlace, AwaitingOp, Cause, GameEvent, GameState, Pending, Resolution, TargetSpec,
     ZoneLocation, ZonePosition, look_question,
 };
-use baylee_cards_dsl::CounterKind;
+use baylee_cards_dsl::{CounterKind, KeywordAction};
 use baylee_core::types::TypeSet;
 
 pub(super) fn start(
@@ -15,7 +15,7 @@ pub(super) fn start(
         let (creature, ..) = resolve_explorer(state, res, target)?;
         super::deeds_instead::twice(res, state.explores_again(creature));
     }
-    let (_, _, player) = resolve_explorer(state, res, target)?;
+    let (_, _, player, _) = resolve_explorer(state, res, target)?;
     let scries = u8::try_from(
         state
             .replacement_rules
@@ -100,11 +100,18 @@ pub(super) fn resume_scry(
     explore_now(state, res, target)
 }
 
+/// What explores, whether it is still on the battlefield, who controls or
+/// last controlled it, and which permanent it was (CR 701.44c).
 fn resolve_explorer(
     state: &GameState,
     res: &Resolution,
     target: TargetSpec,
-) -> Option<(baylee_core::ids::ObjectId, bool, baylee_core::ids::PlayerId)> {
+) -> Option<(
+    baylee_core::ids::ObjectId,
+    bool,
+    baylee_core::ids::PlayerId,
+    Option<baylee_core::ids::DamageSourceRef>,
+)> {
     let creature = match target {
         TargetSpec::ThisObject => res.source,
         TargetSpec::EventObject => res.event_object?,
@@ -136,11 +143,14 @@ fn resolve_explorer(
             })
             .unwrap_or(res.controller)
     };
-    Some((creature, present, player))
+    Some((creature, present, player, reference))
 }
 
 fn explore_now(state: &mut GameState, res: &mut Resolution, target: TargetSpec) -> Option<Pending> {
-    let (creature, present, player) = resolve_explorer(state, res, target)?;
+    let (creature, present, player, explorer) = resolve_explorer(state, res, target)?;
+    // Told before the last choice, and heard after it: a trigger waits for the
+    // end of the resolution (CR 603.3), when exploring is complete (CR 701.44b).
+    state.note_performed(KeywordAction::Explore, player, explorer);
     let card = state
         .zones
         .list(ZoneLocation::Library(player))
@@ -162,8 +172,10 @@ fn explore_now(state: &mut GameState, res: &mut Resolution, target: TargetSpec) 
                 ZonePosition::Top,
                 Cause::Effect,
             );
+            state.note_performed(KeywordAction::ExploreLand, player, explorer);
             return None;
         }
+        state.note_performed(KeywordAction::ExploreNonland, player, explorer);
     }
     if present {
         crate::replacement::put_counters_by(state, player, creature, CounterKind::P1P1, 1);

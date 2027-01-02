@@ -771,8 +771,9 @@ pub fn cards_in_hand(e: &Engine<RegistryLookup>, seat: PlayerId) -> usize {
 
 /// Lets the stack empty, answering what is asked on the way: yes, the
 /// highest number, the first way or player offered (a target player only where
-/// one is owed), and those of `pick` that a card or
-/// target question offers.
+/// one is owed), those of `pick` that a card or target question offers, and
+/// every card that is put in order into the first pile (surveil and explore
+/// keep it on the library).
 #[track_caller]
 pub fn resolve_with(e: &mut Engine<RegistryLookup>, pick: &[ObjectId]) {
     let picked = |options: &[ObjectId], max: usize| -> Vec<ObjectId> {
@@ -820,6 +821,16 @@ pub fn resolve_with(e: &mut Engine<RegistryLookup>, pick: &[ObjectId]) {
             ),
             Pending::ChoosePlayer { player, options } => {
                 (player, PlayerAction::ChoosePlayer(options[0]))
+            }
+            Pending::Arrange {
+                player,
+                cards,
+                piles,
+                ..
+            } => {
+                let mut into = vec![Vec::new(); piles.len()];
+                into[0] = cards;
+                (player, PlayerAction::Arrange { piles: into })
             }
             other => panic!("resolve_with does not know {other:?}"),
         };

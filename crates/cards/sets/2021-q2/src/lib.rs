@@ -535,6 +535,8 @@ pub mod leech_fanatic;
 pub mod legion_vanguard;
 #[path = "mh2/lens_flare.rs"]
 pub mod lens_flare;
+#[path = "pstx/leonin_lightscribe.rs"]
+pub mod leonin_lightscribe;
 #[path = "stx/letter_of_acceptance.rs"]
 pub mod letter_of_acceptance;
 #[path = "stx/leyline_invocation.rs"]
@@ -565,6 +567,8 @@ pub mod lucid_dreams;
 pub mod maelstrom_muse;
 #[path = "stx/mage_duel.rs"]
 pub mod mage_duel;
+#[path = "stx/mage_hunter.rs"]
+pub mod mage_hunter;
 #[path = "stx/mage_hunters_onslaught.rs"]
 pub mod mage_hunters_onslaught;
 #[path = "pstx/magma_opus.rs"]

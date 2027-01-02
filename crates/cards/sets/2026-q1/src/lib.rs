@@ -561,6 +561,8 @@ pub mod michelangelo_weirdness_to_11;
 pub mod midnight_tilling;
 #[path = "tmt/mighty_mutanimals.rs"]
 pub mod mighty_mutanimals;
+#[path = "tmt/mikey_leo_chaos_order.rs"]
+pub mod mikey_leo_chaos_order;
 #[path = "tmt/mind_transfer_protocol.rs"]
 pub mod mind_transfer_protocol;
 #[path = "ecl/mirrorform.rs"]

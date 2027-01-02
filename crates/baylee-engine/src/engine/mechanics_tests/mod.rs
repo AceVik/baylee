@@ -219,6 +219,7 @@ mod sacrifice_this;
 mod sagas_and_reflexive_triggers;
 mod several_modes;
 mod several_player_targets;
+mod single_events;
 mod spells_cast_by_one_player;
 mod spells_just_cast;
 mod stack_costs;

@@ -217,6 +217,8 @@ pub mod draconic_destiny;
 pub mod drafna_founder_of_lat_nam;
 #[path = "bro/dreams_of_steel_and_oil.rs"]
 pub mod dreams_of_steel_and_oil;
+#[path = "bro/dredging_claw.rs"]
+pub mod dredging_claw;
 #[path = "j22/dutiful_replicator.rs"]
 pub mod dutiful_replicator;
 #[path = "bro/dwarven_forge_chanter.rs"]
@@ -523,6 +525,8 @@ pub mod perennial_behemoth;
 pub mod perimeter_patrol;
 #[path = "bro/phalanx_vanguard.rs"]
 pub mod phalanx_vanguard;
+#[path = "bro/phyrexian_dragon_engine.rs"]
+pub mod phyrexian_dragon_engine;
 #[path = "bro/phyrexian_fleshgorger.rs"]
 pub mod phyrexian_fleshgorger;
 #[path = "40k/pink_horror.rs"]

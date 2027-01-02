@@ -459,6 +459,8 @@ pub mod matzalantli_the_great_door;
 pub mod memory_worm;
 #[path = "lci/mephitic_draught.rs"]
 pub mod mephitic_draught;
+#[path = "lci/merfolk_cave_diver.rs"]
+pub mod merfolk_cave_diver;
 #[path = "lci/might_of_the_ancestors.rs"]
 pub mod might_of_the_ancestors;
 #[path = "lci/miner_s_guidewing.rs"]
@@ -473,6 +475,8 @@ pub mod mist_dancer;
 pub mod nanogene_conversion;
 #[path = "who/nardole_resourceful_cyborg.rs"]
 pub mod nardole_resourceful_cyborg;
+#[path = "lci/nicanzil_current_conductor.rs"]
+pub mod nicanzil_current_conductor;
 #[path = "lci/nurturing_bristleback.rs"]
 pub mod nurturing_bristleback;
 #[path = "lci/oaken_siren.rs"]
@@ -755,6 +759,8 @@ pub mod the_third_doctor;
 pub mod the_thirteenth_doctor;
 #[path = "who/the_toymaker_s_trap.rs"]
 pub mod the_toymaker_s_trap;
+#[path = "who/the_twelfth_doctor.rs"]
+pub mod the_twelfth_doctor;
 #[path = "lci/thousand_moons_crackshot.rs"]
 pub mod thousand_moons_crackshot;
 #[path = "lci/thousand_moons_infantry.rs"]

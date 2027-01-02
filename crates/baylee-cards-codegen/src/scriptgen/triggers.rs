@@ -361,7 +361,11 @@ impl Tx<'_> {
 
     /// `T:Mode$ SpellCastOrCopy` — magecraft ("whenever a player casts or
     /// copies a matching spell", CR 707.10).
-    fn spell_cast_or_copy_trigger(&mut self, p: &mut Params, zoned: bool) -> Option<String> {
+    pub(super) fn spell_cast_or_copy_trigger(
+        &mut self,
+        p: &mut Params,
+        zoned: bool,
+    ) -> Option<String> {
         let granted_zoned = !zoned
             && self.in_granted_trigger
             && !p
@@ -1336,7 +1340,8 @@ impl Tx<'_> {
             "CounterAddedOnce" => self.counter_added_once_trigger(p),
             "CounterAdded" => self
                 .wave29_modal_mana_counter_added_trigger(p)
-                .or_else(|| self.deny("trigger mode `CounterAdded`".to_string())),
+                .or_else(|| self.each_counter_trigger(p)),
+            "Explores" | "SpellCopy" | "Shuffled" => self.event_mode(mode, p, zoned),
             "CounterRemoved" => Self::wave29_modal_mana_counter_removed_trigger(p, zoned)
                 .or_else(|| self.deny("trigger mode `CounterRemoved`".to_string())),
             "PhaseIn" => self.phase_trigger(p, false),
@@ -2103,6 +2108,7 @@ impl Tx<'_> {
             }
             ("Battlefield", "Any") => Some(format!("Trigger::LeavesBattlefield({filter})")),
             ("Battlefield", dest) => self.lane_triggers2_leaves_to(dest, &filter),
+            (origin, "Battlefield") => self.enters_from_trigger(origin, &filter),
             _ => self.deny(format!("trigger on a move from {origin} to {dest}")),
         }
     }
@@ -3010,7 +3016,10 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     pub(super) fn triggered(&mut self, spec: &str) -> Option<()> {
-        if let Some(read) = self.lane_triggers2_triggered(spec) {
+        if let Some(read) = self
+            .asked_of_the_source(spec)
+            .or_else(|| self.lane_triggers2_triggered(spec))
+        {
             return read;
         }
         let is_printed = std::mem::take(&mut self.on_printed_trigger);
@@ -5923,6 +5932,7 @@ impl Tx<'_> {
             | "RolledDie"
             | "RolledDieOnce"
             | "SearchedLibrary"
+            | "Shuffled"
             | "BecomesPlotted"
             | "Plotted"
             | "SpellCastOrCopy"

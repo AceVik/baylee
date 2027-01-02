@@ -204,11 +204,6 @@ fn wave29_modal_mana_counter_added_removed_and_damage_no_source() {
 
     // Soundness refusal pins:
     for bad in [
-        // Uncapped CounterAdded (per-counter != per-batch).
-        "Name:BadBatchCounter\nManaCost:2 G\nTypes:Creature\nPT:1/1\n\
-         T:Mode$ CounterAdded | ValidCard$ Card.Self | TriggerZones$ Battlefield | \
-         CounterType$ P1P1 | Execute$ TrigDraw\n\
-         SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1",
         // CounterRemoved in Exile without NewCounterAmount$ 0 (every counter, not last).
         "Name:BadExileRemoved\nManaCost:2 U\nTypes:Creature\nPT:2/2\nK:Suspend:3:1 U\n\
          T:Mode$ CounterRemoved | ValidCard$ Card.Self | TriggerZones$ Exile | \
@@ -246,24 +241,32 @@ fn wave29_modal_mana_paired_gy_etb_and_refusals() {
         paired.abilities
     );
 
-    // Soundness refusal pins:
-    for bad in [
-        // Unpaired Origin$ Graveyard on non-Self.
-        "Name:BadUnpairedGy\nManaCost:1 B\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ ChangesZone | Origin$ Graveyard | Destination$ Battlefield | \
-         TriggerZones$ Battlefield | ValidCard$ Creature.YouCtrl+Other | Execute$ TrigDraw\n\
-         SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1",
-        // `wasCastFromYourGraveyardByYou` without `YouOwn` would wrongly fire for opponent's graveyard.
-        "Name:BadYourGyNoOwn\nManaCost:G\nTypes:Creature\nPT:1/2\n\
+    // With no owner named the two halves are not one sentence about your
+    // graveyard, so each stays a trigger of its own.
+    let apart = read(
+        "Name:GyNoOwner\nManaCost:G\nTypes:Creature\nPT:1/2\n\
          T:Mode$ ChangesZone | Origin$ Graveyard | Destination$ Battlefield | \
          TriggerZones$ Battlefield | ValidCard$ Card.Self,Creature.YouCtrl | Execute$ TrigDraw\n\
          T:Mode$ ChangesZone | Destination$ Battlefield | TriggerZones$ Battlefield | \
          ValidCard$ Card.Self+wasCastFromYourGraveyardByYou,Creature.YouCtrl+wasCastFromYourGraveyardByYou | \
          Execute$ TrigDraw | Secondary$ True\n\
          SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1",
-    ] {
-        assert!(refused(bad), "must refuse:\n{bad}");
-    }
+    );
+    let [entered, cast] = &apart.abilities[..] else {
+        panic!("two triggers: {:?}", apart.abilities);
+    };
+    assert!(
+        entered.contains("Trigger::EntersFrom { from: ZoneRef::Graveyard, filter: &TRIGGER1 }"),
+        "{entered}"
+    );
+    assert!(cast.contains("(&TRIGGER2)"), "{cast}");
+    assert!(
+        apart.statics.contains(
+            "Filter::CastFromZone(ZoneRef::Graveyard), Filter::OwnedByYou, Filter::WasCastByYou"
+        ),
+        "{}",
+        apart.statics
+    );
 }
 
 #[test]

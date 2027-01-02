@@ -221,6 +221,8 @@ pub mod fatal_fissure;
 pub mod fated_firepower;
 #[path = "ptla/fire_lord_azula.rs"]
 pub mod fire_lord_azula;
+#[path = "ptla/fire_lord_zuko.rs"]
+pub mod fire_lord_zuko;
 #[path = "tle/fire_nation_ambushers.rs"]
 pub mod fire_nation_ambushers;
 #[path = "tle/fire_nation_archers.rs"]

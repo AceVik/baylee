@@ -79,6 +79,7 @@ mod null_rod;
 mod pearl_medallion;
 mod phyrexian_splicer;
 mod powder_keg;
+mod psychogenic_probe;
 mod reito_lantern;
 mod relic_barrier;
 mod rishadan_pawnshop;

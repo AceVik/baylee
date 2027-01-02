@@ -467,6 +467,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::SpellCastUsingSourceMana(_)
         | Trigger::SpellCastWithHelp(_)
         | Trigger::SpellCastOrCopied(_)
+        | Trigger::SpellCopied(_)
         | Trigger::CastThisWithMana(_)
         | Trigger::NthSpellCast { .. }
         | Trigger::InstantCastAfterFirst { .. }
@@ -523,6 +524,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::CycledThis
         | Trigger::Performs { .. }
         | Trigger::CountersPut { .. }
+        | Trigger::EachCounterPut { .. }
+        | Trigger::ShufflesLibrary(_)
         | Trigger::LoyaltyAbilityActivatedFor { .. }
         | Trigger::WhenYouDo
         | Trigger::Cycled { .. } => dst[9] = 1.0,

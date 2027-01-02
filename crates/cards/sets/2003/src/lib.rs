@@ -731,6 +731,8 @@ pub mod proteus_machine;
 pub mod proteus_staff;
 #[path = "mrd/psychic_membrane.rs"]
 pub mod psychic_membrane;
+#[path = "mrd/psychogenic_probe.rs"]
+pub mod psychogenic_probe;
 #[path = "scg/putrid_raptor.rs"]
 pub mod putrid_raptor;
 #[path = "mrd/pyrite_spellbomb.rs"]

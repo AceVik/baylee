@@ -63,6 +63,7 @@ mod divided_damage;
 mod earlier_step;
 mod effects;
 mod event_cards;
+mod event_modes;
 mod face_down_search;
 mod filter_words;
 mod final_portals;

@@ -76,6 +76,15 @@ pub(super) fn hits_with_context(
             .map(|one| hits_with_context(one, event, batch, state, context, you))
             .max()
             .unwrap_or(0),
+        // "Whenever a counter is put on": once for each of them (CR 603.2c).
+        Trigger::EachCounterPut { .. } => match event {
+            GameEvent::CounterChanged { old, new, .. }
+                if super::lane_triggers::matches(trigger, event, batch, state, you, context) =>
+            {
+                u32::from(new.saturating_sub(*old))
+            }
+            _ => 0,
+        },
         Trigger::DrawsExceptFirst(rel) => match event {
             GameEvent::CardsDrawn {
                 player,
@@ -503,6 +512,7 @@ const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEvent
         | Trigger::EntersBattlefieldEvoked
         | Trigger::EntersBattlefieldFromGraveyardOrCast(_)
         | Trigger::EnteredThisFrom(_)
+        | Trigger::EntersFrom { .. }
         | Trigger::ChangesZoneAll {
             destination: Some(baylee_cards_dsl::ZoneRef::Battlefield),
             ..
@@ -1151,6 +1161,28 @@ fn matches(
                 ..
             },
         ) => *object == source && came_from(*origin, *from),
+        (
+            Trigger::EntersFrom {
+                from: origin,
+                filter,
+            },
+            GameEvent::ZoneChanged {
+                object,
+                from,
+                to: Zone::Battlefield,
+                ..
+            },
+        ) => {
+            came_from(*origin, *from)
+                && state
+                    .object(*object)
+                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
+        }
+        (Trigger::ShufflesLibrary(who), GameEvent::Shuffled { player, zone }) => {
+            *zone == Zone::Library
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(player))
+        }
         // "Whenever a [filter] card leaves your graveyard", once per card. The
         // card is read as it is now, which off the battlefield are the printed
         // characteristics it had in the graveyard; one that became a permanent
@@ -1739,7 +1771,10 @@ fn matches(
             Trigger::SpellCast(filter) | Trigger::SpellCastOrCopied(filter),
             GameEvent::SpellCast { object, .. },
         )
-        | (Trigger::SpellCastOrCopied(filter), GameEvent::SpellCopied { object, .. }) => state
+        | (
+            Trigger::SpellCastOrCopied(filter) | Trigger::SpellCopied(filter),
+            GameEvent::SpellCopied { object, .. },
+        ) => state
             .object(*object)
             .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context)),
         (
@@ -2531,6 +2566,7 @@ fn matches(
         (
             Trigger::Performs { .. }
             | Trigger::CountersPut { .. }
+            | Trigger::EachCounterPut { .. }
             | Trigger::DamageAtOnce { .. }
             | Trigger::AttackersNumber { .. }
             | Trigger::DealsCombatDamageToPlayerWithout { .. }

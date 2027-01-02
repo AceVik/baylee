@@ -135,6 +135,7 @@ mod enchanted_evening;
 mod energy_vortex;
 mod festering_evil;
 mod finest_hour;
+mod flourishing_defenses;
 mod gratuitous_violence;
 mod gravitational_shift;
 mod intimidation;

@@ -99,6 +99,8 @@ pub mod briarknit_kami;
 pub mod brightflame;
 #[path = "bok/budoka_pupil.rs"]
 pub mod budoka_pupil;
+#[path = "sok/burning_eye_zubera.rs"]
+pub mod burning_eye_zubera;
 #[path = "psal/burning_tree_bloodscale.rs"]
 pub mod burning_tree_bloodscale;
 #[path = "bok/call_for_blood.rs"]
@@ -831,6 +833,8 @@ pub mod ronin_warclub;
 pub mod roofstalker_wight;
 #[path = "rav/root_kin_ally.rs"]
 pub mod root_kin_ally;
+#[path = "sok/rushing_tide_zubera.rs"]
+pub mod rushing_tide_zubera;
 #[path = "rav/sabertooth_alley_cat.rs"]
 pub mod sabertooth_alley_cat;
 #[path = "rav/sacred_foundry.rs"]

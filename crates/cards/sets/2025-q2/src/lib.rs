@@ -471,6 +471,8 @@ pub mod hermes_overseer_of_elpis;
 pub mod highspire_bell_ringer;
 #[path = "fin/hill_gigas.rs"]
 pub mod hill_gigas;
+#[path = "ptdm/hollowmurk_siege.rs"]
+pub mod hollowmurk_siege;
 #[path = "fin/hope_estheim.rs"]
 pub mod hope_estheim;
 #[path = "tdm/host_of_the_hereafter.rs"]

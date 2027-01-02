@@ -60,6 +60,30 @@ pub(super) fn matches(
                         crate::eval::matches_with_context(filter, state, o, you, context)
                     })
         }
+        (
+            Trigger::EachCounterPut { filter, kind, by },
+            GameEvent::CounterChanged {
+                object,
+                version,
+                kind: changed,
+                old,
+                new,
+                by: Some(placer),
+                ..
+            },
+        ) => {
+            new > old
+                && kind.is_none_or(|kind| kind == *changed)
+                && names(*by, *placer, state, you, context)
+                && state
+                    .source_object(DamageSourceRef {
+                        object: *object,
+                        version: *version,
+                    })
+                    .is_some_and(|o| {
+                        crate::eval::matches_with_context(filter, state, o, you, context)
+                    })
+        }
         (Trigger::DamageAtOnce { .. }, GameEvent::DamageDealt { .. }) => {
             damage_at_once(trigger, event, batch, state, you, context).is_some()
         }

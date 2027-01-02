@@ -2144,6 +2144,35 @@ pub enum Trigger {
     /// "When you planeswalk away from [this plane]" (CR 701.31): heard by
     /// the plane that is turned face down, as it was while it was face up.
     PlaneswalkedAway,
+    // Lane "reader, January 2027" (appended to preserve replay identities).
+    /// "Whenever a +1/+1 counter is put on this creature": once for each
+    /// counter, those it enters with included (CR 122.6, 603.2c).
+    /// `EventObject` is what received it. "One or more counters" is
+    /// [`Self::CountersPut`] or [`Self::CountersPlaced`].
+    EachCounterPut {
+        /// What receives it.
+        filter: &'static Filter,
+        /// Which kind counts; any without one.
+        kind: Option<crate::CounterKind>,
+        /// Who puts it.
+        by: crate::PlayerRel,
+    },
+    /// "Whenever you copy a spell": a copy put onto the stack, which is not
+    /// cast (CR 707.10). The filter names whose spell it is.
+    /// [`Self::SpellCastOrCopied`] is both.
+    SpellCopied(&'static Filter),
+    /// "Whenever another creature enters from your graveyard": what it is as it
+    /// enters, and the zone it came from. [`Self::EnteredThisFrom`] says it of
+    /// the source alone.
+    EntersFrom {
+        /// Where it was.
+        from: crate::ZoneRef,
+        /// What enters.
+        filter: &'static Filter,
+    },
+    /// "Whenever a player shuffles their library" (CR 701.24), with no card or
+    /// one card in it as well (CR 701.24e). `EventPlayer` is whose it is.
+    ShufflesLibrary(crate::PlayerRel),
 }
 
 /// What [`Trigger::AtOnce`] hears of several objects at one time.
@@ -2218,6 +2247,15 @@ pub enum KeywordAction {
     /// many they are. No keyword action of the rules, only what one sentence
     /// lists.
     LeaveToChance,
+    // Lane "reader, January 2027", appended to preserve replay identities.
+    /// A permanent explores (CR 701.44b), also one that has left the
+    /// battlefield, as it was last there (CR 701.44c).
+    Explore,
+    /// A permanent explores and a land card was revealed.
+    ExploreLand,
+    /// A permanent explores and a card that is no land was revealed; with an
+    /// empty library there is neither.
+    ExploreNonland,
 }
 
 /// The mana [`Trigger::TappedForManaOf`] asks for.

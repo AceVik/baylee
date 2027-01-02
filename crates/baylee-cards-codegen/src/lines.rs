@@ -643,7 +643,9 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::EntersBattlefield(_) | T::EntersBattlefieldFromGraveyardOrCast(_) => &["enter"],
         T::EntersBattlefieldEvoked => &["evoke"],
         T::CycledThis | T::Cycled { .. } => &["cycle"],
-        T::EnteredThisFrom(_) => &["enters"],
+        T::EnteredThisFrom(_) | T::EntersFrom { .. } => &["enters"],
+        T::ShufflesLibrary(_) => &["shuffle"],
+        T::SpellCopied(_) => &["copy", "copies"],
         T::Discarded { .. }
         | T::DiscardedThis
         | T::DiscardedThisByOpponent
@@ -733,7 +735,9 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::TappedForMana { .. } => &["for mana"],
         // Forsaken Monument, "Whenever you tap a permanent for {C}".
         T::TappedForManaOf { .. } => &["for mana", "for {c}"],
-        T::CountersPlaced { .. } | T::CountersReach { .. } => &["counter"],
+        T::CountersPlaced { .. } | T::CountersReach { .. } | T::EachCounterPut { .. } => {
+            &["counter"]
+        }
         T::ClassLevelGained(_) => &["this class becomes level"],
         // Divine Intervention, "When you remove the last intervention counter".
         T::LastCounterRemoved { .. } => &["remove the last", "is removed"],
@@ -839,6 +843,9 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
             baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
             baylee_cards_dsl::KeywordAction::Connive => &["connives"],
             baylee_cards_dsl::KeywordAction::LeaveToChance => &["at random"],
+            baylee_cards_dsl::KeywordAction::Explore
+            | baylee_cards_dsl::KeywordAction::ExploreLand
+            | baylee_cards_dsl::KeywordAction::ExploreNonland => &["explores"],
         },
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::CountersPutTogether { .. } => &["counters"],
@@ -915,6 +922,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::NthCardDrawnInTurn { who: rel, .. }
         | Trigger::SearchesLibrary(rel)
         | Trigger::SearchesOwnLibrary(rel)
+        | Trigger::ShufflesLibrary(rel)
         | Trigger::GainsLife(rel)
         | Trigger::LosesLife(rel)
         | Trigger::LosesExactLifeTo { who: rel, .. }
@@ -1002,6 +1010,9 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::SpellCastUsingSourceMana(filter)
         | Trigger::SpellCastWithHelp(filter)
         | Trigger::SpellCastOrCopied(filter)
+        | Trigger::SpellCopied(filter)
+        | Trigger::EntersFrom { filter, .. }
+        | Trigger::EachCounterPut { filter, .. }
         | Trigger::Exerted(filter)
         | Trigger::Enlisted(filter)
         | Trigger::TappedForTeamwork(filter)

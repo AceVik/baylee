@@ -475,6 +475,8 @@ pub mod fires_of_undeath;
 pub mod firewing_phoenix;
 #[path = "m13/flames_of_the_firebrand.rs"]
 pub mod flames_of_the_firebrand;
+#[path = "dka/flayer_of_the_hatebound.rs"]
+pub mod flayer_of_the_hatebound;
 #[path = "m13/flinthoof_boar.rs"]
 pub mod flinthoof_boar;
 #[path = "avr/flowering_lumberknot.rs"]

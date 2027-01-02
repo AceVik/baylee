@@ -1231,6 +1231,8 @@ pub mod primal_druid;
 pub mod primeval_protector;
 #[path = "c16/prismatic_geoscope.rs"]
 pub mod prismatic_geoscope;
+#[path = "psoi/prized_amalgam.rs"]
+pub mod prized_amalgam;
 #[path = "kld/propeller_pioneer.rs"]
 pub mod propeller_pioneer;
 #[path = "ogw/prophet_of_distortion.rs"]

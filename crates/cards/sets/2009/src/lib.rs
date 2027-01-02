@@ -199,6 +199,8 @@ pub mod controlled_instincts;
 pub mod convincing_mirage;
 #[path = "con_/corrupted_roots.rs"]
 pub mod corrupted_roots;
+#[path = "zen/cosi_s_trickster.rs"]
+pub mod cosi_s_trickster;
 #[path = "con_/countersquall.rs"]
 pub mod countersquall;
 #[path = "con_/court_homunculus.rs"]

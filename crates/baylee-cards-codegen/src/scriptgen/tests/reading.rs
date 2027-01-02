@@ -1137,24 +1137,30 @@ fn costless_mayhem_is_only_a_land_permission_and_preserves_other_refusals() {
 }
 
 #[test]
-fn graveyard_self_entry_keeps_the_origin_and_rejects_other_objects() {
+fn graveyard_entry_keeps_the_origin_and_says_whose_it_is() {
     let script = "Types:Land\nK:Mayhem\nT:Mode$ ChangesZone | Origin$ Graveyard | Destination$ Battlefield | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ Loss\nSVar:Loss:DB$ LoseLife | Defined$ You | LifeAmount$ 2";
     let body = read(script);
     assert_eq!(body.keywords, ["KeywordSet::MAYHEM"]);
     assert!(body.abilities[0].contains("Trigger::EnteredThisFrom(ZoneRef::Graveyard)"));
     assert!(body.abilities[0].contains("Effect::LoseLife"));
     for (from, to) in [
-        ("Card.Self", "Card"),
-        ("Card.Self", "Land.YouCtrl"),
-        ("Card.Self", "Card.Self+tapped"),
         ("Origin$ Graveyard", "Origin$ Graveyard,Exile"),
-        ("Origin$ Graveyard", "Origin$ Exile"),
         ("Destination$ Battlefield", "Destination$ Hand"),
         ("TriggerZones$ Battlefield", "TriggerZones$ Graveyard"),
         (" | Execute$", " | UnknownOriginRule$ True | Execute$"),
     ] {
         assert!(refused(&script.replace(from, to)), "{from} -> {to}");
     }
+    let other = read(&script.replace("Card.Self", "Land.YouCtrl"));
+    assert!(
+        other.abilities[0].contains(
+            "Trigger::EntersFrom { from: ZoneRef::Graveyard, filter: &Filter::YOUR_LAND }"
+        ),
+        "{:?}",
+        other.abilities
+    );
+    let exiled = read(&script.replace("Origin$ Graveyard", "Origin$ Exile"));
+    assert!(exiled.abilities[0].contains("Trigger::EnteredThisFrom(ZoneRef::Exile)"));
 }
 
 #[test]

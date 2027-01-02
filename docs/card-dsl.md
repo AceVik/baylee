@@ -7041,6 +7041,21 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 
 ## Things done at once (22.12.2026)
 
+- Exploring (`CR 701.44`) is a `KeywordAction` in three readings: `Explore` is
+  "whenever a creature you control explores", `ExploreLand` and
+  `ExploreNonland` "explores a land card" and "explores a nonland card". Each is
+  noted as the process is complete, also where no card was revealed and for a
+  creature that has left, as it was last on the battlefield (`CR 701.44b`,
+  `701.44c`).
+- `Trigger::EachCounterPut { filter, kind, by }`: "whenever a +1/+1 counter is
+  put on", once for each counter; `kind: None` takes every kind.
+  `Trigger::CountersPut` is "one or more counters", once for the permanent.
+- `Trigger::SpellCopied(&spell)`: "whenever you copy a spell", never a spell
+  that is cast. `SpellCastOrCopied` takes both (magecraft).
+- `Trigger::EntersFrom { from, filter }`: a permanent the filter names enters
+  from that zone. `EnteredThisFrom` is the same for the source itself.
+- `Trigger::ShufflesLibrary(who)`: a player shuffles their library, once for
+  each time (`CR 701.24`). `EventPlayer` is that player.
 - `Trigger::Performs { action, who, filter }`: a player, or a permanent of theirs, does what a `KeywordAction` names. `FaceDilemma` (`CR 700.17`) is "whenever you face a dilemma": one or more modes are chosen for a spell as it is cast, for an activated ability as it is activated or for a triggered ability as it goes on the stack, once for each however many modes. A copy has its modes already, a choice made while something resolves (`Effect::ChooseOne`) chooses no mode, and overload, which the pool writes as a second mode with its own cost, is none either. `Connive` (`CR 701.50`) is "whenever a creature you control connives", also for one that has left, as it was last on the battlefield (`CR 701.50c`). `PlayerRel::EventPlayer` is the player, `TargetSpec::EventObject` the permanent.
 - `Condition::FacedDilemmaThisTurn(rel)`: "if you faced a dilemma this turn". `PerTurn::dilemmas_faced` is kept, and hashed, only in a game where a card asks.
 - `Trigger::CountersPut { by, filter }`: "whenever you put one or more counters on a Goblin you control", once for each permanent, whatever the kinds and the number (`Amount::EventAmount`). Counters a permanent enters with are put on it (`CR 122.6`). `Trigger::CountersPlaced` is the older form for one kind.

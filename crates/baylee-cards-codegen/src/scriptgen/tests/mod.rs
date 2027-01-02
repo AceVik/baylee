@@ -23,6 +23,7 @@ mod divided_damage;
 mod dredge;
 mod earlier_step;
 mod effects;
+mod event_modes;
 mod exile_event_card;
 mod exile_trig_and_dig_hand;
 mod filter_bindings;

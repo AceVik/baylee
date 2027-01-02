@@ -899,6 +899,8 @@ pub mod kabira_outrider;
 pub mod kabira_takedown;
 #[path = "m21/kaervek_the_spiteful.rs"]
 pub mod kaervek_the_spiteful;
+#[path = "c20/kalamax_the_stormsire.rs"]
+pub mod kalamax_the_stormsire;
 #[path = "cmr/kamahl_heart_of_krosa.rs"]
 pub mod kamahl_heart_of_krosa;
 #[path = "cmr/kamahl_s_will.rs"]

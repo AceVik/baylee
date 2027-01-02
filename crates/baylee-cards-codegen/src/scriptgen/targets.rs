@@ -2713,7 +2713,7 @@ impl Tx<'_> {
             "TriggeredActivator"
                 if matches!(
                     trigger,
-                    Some("SpellCast" | "AbilityCast" | "LoyaltyAbilityActivated")
+                    Some("SpellCast" | "SpellCopy" | "AbilityCast" | "LoyaltyAbilityActivated")
                 ) =>
             {
                 "PlayerRel::EventPlayer"
@@ -2781,6 +2781,7 @@ impl Tx<'_> {
                             | "Discarded"
                             | "LandPlayed"
                             | "SearchedLibrary"
+                            | "Shuffled"
                             | "Drawn"
                     )
                 ) =>

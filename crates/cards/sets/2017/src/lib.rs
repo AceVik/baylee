@@ -931,6 +931,8 @@ pub mod looming_altisaur;
 pub mod lord_of_the_accursed;
 #[path = "hou/lurching_rotbeast.rs"]
 pub mod lurching_rotbeast;
+#[path = "xln/lurking_chupacabra.rs"]
+pub mod lurking_chupacabra;
 #[path = "akh/luxa_river_shrine.rs"]
 pub mod luxa_river_shrine;
 #[path = "hou/magmaroth.rs"]
@@ -1351,6 +1353,8 @@ pub mod seraph_of_the_suns;
 pub mod servo_schematic;
 #[path = "pxln/settle_the_wreckage.rs"]
 pub mod settle_the_wreckage;
+#[path = "pxln/shadowed_caravel.rs"]
+pub mod shadowed_caravel;
 #[path = "akh/shadowstorm_vizier.rs"]
 pub mod shadowstorm_vizier;
 #[path = "xln/shaper_apprentice.rs"]
@@ -1723,6 +1727,8 @@ pub mod weldfast_engineer;
 pub mod whir_of_invention;
 #[path = "hou/wildfire_eternal.rs"]
 pub mod wildfire_eternal;
+#[path = "xln/wildgrowth_walker.rs"]
+pub mod wildgrowth_walker;
 #[path = "xln/wily_goblin.rs"]
 pub mod wily_goblin;
 #[path = "aer/wind_kin_raiders.rs"]

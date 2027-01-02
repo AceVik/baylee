@@ -421,6 +421,8 @@ pub mod far;
 pub mod fatal_fumes;
 #[path = "ths/fate_foretold.rs"]
 pub mod fate_foretold;
+#[path = "pgtc/fathom_mage.rs"]
+pub mod fathom_mage;
 #[path = "ths/favored_hoplite.rs"]
 pub mod favored_hoplite;
 #[path = "ths/felhide_minotaur.rs"]
