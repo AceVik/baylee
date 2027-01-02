@@ -451,10 +451,13 @@ pub const RETURN_SECS: u32 = 300;
 ///   the last tapped state. Optional triggers can require a target before
 ///   the decision on resolution. See the revision list in docs/protocol.md
 ///   for the affected cards, choices and other corrected instructions.
+/// - 10 (02.01.2027): suspend's two triggered abilities and rebound's use the
+///   stack (CR 702.62a, 702.88a). Before, the time counter went, and the
+///   card was offered, as the upkeep began, and nobody could respond.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
-pub const RULES_REVISION: u16 = 9;
+pub const RULES_REVISION: u16 = 10;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
 const fn is_zero(value: &u16) -> bool {

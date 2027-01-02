@@ -2329,10 +2329,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.state.delayed.push(crate::state::DelayedTrigger {
                     controller: owner,
                     when: crate::state::DelayedWhen::NextUpkeep,
-                    action: crate::state::DelayedAction::CastFromExileWithoutPaying {
-                        card: spell,
-                        version: self.state.object(spell).map_or(0, |o| o.version),
-                    },
+                    action: exile_keywords::rebound_action(&self.state, spell),
                 });
                 return;
             }

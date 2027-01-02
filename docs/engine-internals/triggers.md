@@ -347,6 +347,13 @@ card *as it resolves*, and one that never resolved has done neither.
 Flashback is the rider that does apply, because CR 702.34a exiles the card
 "any time it would leave the stack".
 
+Suspend's countdown and its cast, and rebound's cast, belong to a card in
+exile, which no battlefield scan reaches. `engine/progress/exile_keywords.rs`
+reads them off the journal (`StepChanged` into an upkeep, the last
+`CounterChanged` of a time counter) as synthetic triggers controlled by the
+card's owner, and `Rider::KeywordTrigger` says on the stack object which of
+them it is. Below rules revision 10 they skipped the stack.
+
 ### State triggers (CR 603.8)
 "When you control no Islands, sacrifice this creature" triggers on a state
 and not on an event: `Trigger::State(&Condition)`. No journal entry matches

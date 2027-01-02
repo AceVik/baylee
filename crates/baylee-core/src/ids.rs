@@ -188,6 +188,15 @@ impl AbilityRef {
     /// about where several cards say so (CR 616.1): whether this card's is
     /// the one that applies.
     pub const UNSPENT_MANA: u32 = u32::MAX - 8;
+    /// Suspend's second ability, "at the beginning of your upkeep, if this
+    /// card is suspended, remove a time counter from it" (CR 702.62a).
+    pub const SUSPEND_COUNTDOWN: u32 = u32::MAX - 9;
+    /// Suspend's third ability, "when the last time counter is removed from
+    /// this card, if it's exiled, you may play it" (CR 702.62a).
+    pub const SUSPEND_CAST: u32 = u32::MAX - 10;
+    /// Rebound's "at the beginning of your next upkeep, you may cast this
+    /// card from exile" (CR 702.88a).
+    pub const REBOUND: u32 = u32::MAX - 11;
 
     /// The lowest reserved index. Real ability indices are positions in a
     /// card's ability list and never come close; reserving the top of the
@@ -195,7 +204,7 @@ impl AbilityRef {
     /// shockland's entry choice, a kicker — be addressed by the same
     /// handle, so "always yes for this card's question" works for them
     /// too.
-    pub const FIRST_RESERVED: u32 = u32::MAX - 8;
+    pub const FIRST_RESERVED: u32 = u32::MAX - 11;
 
     /// Whether this handle names a real entry in the card's ability list.
     #[must_use]
@@ -524,6 +533,9 @@ mod tests {
             ("COMMANDER_ZONE", AbilityRef::COMMANDER_ZONE),
             ("COMMANDER_REPLACE", AbilityRef::COMMANDER_REPLACE),
             ("UNSPENT_MANA", AbilityRef::UNSPENT_MANA),
+            ("SUSPEND_COUNTDOWN", AbilityRef::SUSPEND_COUNTDOWN),
+            ("SUSPEND_CAST", AbilityRef::SUSPEND_CAST),
+            ("REBOUND", AbilityRef::REBOUND),
         ];
         for (i, (name, value)) in reserved.iter().enumerate() {
             for (other, other_value) in &reserved[i + 1..] {

@@ -1072,15 +1072,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         }
         let scan_from = self.trigger_scan_seq;
+        // COMPAT(rules_revision 10): below it the cast is asked about at once
+        // (`exile_keywords`).
+        let at_once = self.suspend_skips_the_stack();
         for entry in &self.state.journal.entries()[scan_from as usize..] {
-            if let crate::event::GameEvent::CounterChanged {
-                object,
-                version,
-                kind: baylee_cards_dsl::CounterKind::Time,
-                old,
-                new: 0,
-                ..
-            } = entry.event
+            if at_once
+                && let crate::event::GameEvent::CounterChanged {
+                    object,
+                    version,
+                    kind: baylee_cards_dsl::CounterKind::Time,
+                    old,
+                    new: 0,
+                    ..
+                } = entry.event
                 && old > 0
                 && let Some(owner) = self
                     .state
@@ -1106,6 +1110,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.collect_squad_and_offspring_triggers(scan_from, &mut found);
         self.collect_gift_etb_triggers(scan_from, &mut found);
         self.collect_impending_end_step_triggers(scan_from, &mut found);
+        self.collect_suspend_triggers(scan_from, &mut found);
         crate::trigger::bird_entry::consume(&mut self.state, scan_from);
         crate::trigger::record_targeted_this_turn(&mut self.state, scan_from);
         crate::trigger::first_tap::record(&mut self.state, scan_from);
@@ -2165,6 +2170,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         id,
                     );
                 }
+                if let Some(handle) = exile_keywords::handle(synthetic)
+                    && let Some(object) = self.state.object_mut(id)
+                {
+                    object
+                        .riders
+                        .push(crate::object::Rider::KeywordTrigger(handle));
+                }
                 self.state.capture_linked_references(id, synthetic);
                 self.state.journal.record(GameEvent::AbilityTriggered {
                     object: id,
@@ -2469,7 +2481,7 @@ const fn gift_etb_fx(kind: baylee_cards_dsl::GiftKind) -> &'static [baylee_cards
     }
 }
 
-fn synthetic_copy_etb_trigger(
+pub(super) fn synthetic_copy_etb_trigger(
     object: ObjectId,
     entrant: &crate::object::GameObject,
     effects: &'static [baylee_cards_dsl::Effect],

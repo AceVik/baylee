@@ -386,7 +386,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             handle,
             loc: AbilityLoc {
                 card,
-                index: t.ability_index,
+                index: t
+                    .synthetic_effects
+                    .and_then(exile_keywords::handle)
+                    .unwrap_or(t.ability_index),
                 source: t.source,
             },
             list,

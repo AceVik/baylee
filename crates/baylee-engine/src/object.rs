@@ -1520,6 +1520,11 @@ pub enum Rider {
     /// So many counters of a kind are what the event of the triggered ability
     /// on the stack put (`PendingTrigger::event_counters`).
     CounterJustPut(baylee_cards_dsl::CounterKind, u16),
+    /// On a triggered ability that a keyword gives a card in exile, and on a
+    /// copy of it: which one it is, as the reserved index a view names it by
+    /// ([`baylee_core::ids::AbilityRef::SUSPEND_COUNTDOWN`] and the two after
+    /// it).
+    KeywordTrigger(u32),
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1643,6 +1648,7 @@ impl Rider {
             | Self::SpellCopy
             | Self::AbilityCopy
             | Self::MiracleTrigger
+            | Self::KeywordTrigger(_)
             | Self::CounterJustPut(..)
             // How the spell was cast, written before it moves to the stack:
             // a dashed spell cast out of exile (an impulse's permission)

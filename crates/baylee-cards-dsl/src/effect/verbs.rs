@@ -1669,6 +1669,9 @@ impl Effect {
             | Effect::PumpEventObject { .. }
             | Effect::Madness
             | Effect::MiracleTrigger
+            | Effect::SuspendCountdown
+            | Effect::CastSuspended
+            | Effect::CastRebounding
             | Effect::PumpTargetSlot { .. }
             | Effect::TapTargetSlot(_)
             | Effect::UntapTargetSlot(_)

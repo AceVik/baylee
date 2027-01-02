@@ -668,6 +668,26 @@ fn stack(table: &Table<'_>, out: &mut String) {
 /// What a revealed miracle's trigger does as it resolves (CR 702.94a).
 const MIRACLE_TRIGGER: &str = "Miracle. You may cast the revealed card for its miracle cost.";
 
+/// What a keyword's triggered ability says that no line of its card says by
+/// itself: miracle's, and from rules revision 10 suspend's two and rebound's
+/// (CR 702.62a, 702.88a).
+const fn keyword_trigger(ability: baylee_core::ids::AbilityRef) -> Option<&'static str> {
+    use baylee_core::ids::AbilityRef;
+    match ability.index {
+        AbilityRef::MIRACLE => Some(MIRACLE_TRIGGER),
+        AbilityRef::SUSPEND_COUNTDOWN => Some("Suspend. Remove a time counter from the card."),
+        AbilityRef::SUSPEND_CAST => Some(
+            "Suspend. The last time counter is gone: you may cast the card from exile without \
+             paying its mana cost.",
+        ),
+        AbilityRef::REBOUND => Some(
+            "Rebound. You may cast the card from exile without paying its mana cost; this is \
+             the only chance.",
+        ),
+        _ => None,
+    }
+}
+
 /// The printed sentence of an ability on the stack or going there, where a
 /// card prints one, or a token's verified text says it
 /// (`baylee_cards::tokens::ability_text`).
@@ -686,8 +706,8 @@ fn ability_sentence(item: StackItem) -> Option<&'static str> {
     // only games that put one on the stack): the card may print the keyword
     // or have been granted it (Lorehold, the Historian), and neither prints
     // the trigger as a sentence of its own.
-    if ability.is_some_and(|ability| ability.index == baylee_core::ids::AbilityRef::MIRACLE) {
-        return Some(MIRACLE_TRIGGER);
+    if let Some(sentence) = ability.and_then(keyword_trigger) {
+        return Some(sentence);
     }
     let Some(rules) = rules else {
         return token

@@ -44,6 +44,38 @@ pub(super) fn exec_immediate(
                 source,
             })
         }
+        // The card that triggered, as the same object (CR 400.7), while it is
+        // suspended (CR 702.62b).
+        Effect::SuspendCountdown => {
+            let version = source_version(state, res)?;
+            if state
+                .object(res.source)
+                .is_some_and(|card| card.version == version && state.is_suspended(card))
+            {
+                crate::replacement::remove_counters_by(
+                    state,
+                    res.source,
+                    baylee_cards_dsl::CounterKind::Time,
+                    1,
+                    Some(you),
+                );
+            }
+            None
+        }
+        // Asked and cast as this resolution ends, before anybody receives
+        // priority, as a discovered card is.
+        Effect::CastSuspended | Effect::CastRebounding => {
+            let version = source_version(state, res)?;
+            state.delayed.push(crate::state::DelayedTrigger {
+                controller: you,
+                when: crate::state::DelayedWhen::AsResolutionEnds,
+                action: crate::state::DelayedAction::CastFromExileWithoutPaying {
+                    card: res.source,
+                    version,
+                },
+            });
+            None
+        }
         Effect::Madness => {
             let card = res.event_object?;
             let version = source_version(state, res)?;

@@ -19,6 +19,7 @@ Early table and engine reports share some numbers, so use the subject too.
 | 94 · once a turn | Use a graveyard permission, lose it and regain it. `graveyard_allowances_used` tracks the effect ID. A new ID can give the same permanent a second use. |
 | 95 · first life loss | Check the amount when several sources deal damage together. Compare `LifeFirstTimeEachTurn` with `LosesLife` before relying on the amount. |
 | 96 · simultaneous moves | With Yarok's Fenlurker or Mindleech Ghoul, the repeated choice moves each card straight away. All choices should precede the moves. |
+| Delayed triggers without the stack | Archangel Avacyn's transform (`TransformSourceAtNextUpkeep`) and Cosmic Intervention's return (`ReturnAtNextEndStep`) happen as the step begins. Both are delayed triggered abilities (CR 603.7) and should wait on the stack, as suspend does from revision 10. |
 | 99 · shared plane | In Two-Headed Giant, check a plane's triggered “you” for both heads, separately from who controls the trigger and who may roll. |
 
 A behavioural fix needs a [rules

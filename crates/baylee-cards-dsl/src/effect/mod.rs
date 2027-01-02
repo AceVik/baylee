@@ -7774,6 +7774,16 @@ pub enum Effect {
     /// No creature untaps during the target player's next untap step,
     /// including creatures controlled by other players (Blinding Beam).
     CreaturesDontUntapDuringTargetPlayersNextUntap,
+    /// Suspend's second ability: "remove a time counter from it" (CR
+    /// 702.62a). The engine writes it and the next two for a card in exile
+    /// (rules revision 10). No card script names them.
+    SuspendCountdown,
+    /// Suspend's third ability: "you may play it without paying its mana cost
+    /// if able. If you don't, it remains exiled" (CR 702.62a).
+    CastSuspended,
+    /// Rebound's delayed ability: "you may cast this card from exile without
+    /// paying its mana cost" (CR 702.88a).
+    CastRebounding,
 }
 
 /// What [`Effect::Conjure`] brings into the game.
