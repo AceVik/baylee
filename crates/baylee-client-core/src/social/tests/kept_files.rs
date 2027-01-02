@@ -1,6 +1,6 @@
-//! Which chat files an account still names. All others on a device go, so a
-//! message the history has must never be missing here, and one that was
-//! removed never stay.
+//! Which chat files an account still names, and which were removed with their
+//! messages. Only the second go from a device at once, so a message that could
+//! not be read must never be among them.
 
 use std::collections::BTreeSet;
 
@@ -138,22 +138,83 @@ fn a_shorter_history_names_fewer_files() {
     let mut rng = Seeded::new(8);
     let device = DeviceSecrets::generate(&mut rng);
     let now = 100 * DAY;
-    let (old, _) = message(1, now - 20 * DAY);
+    let (old, goes) = message(1, now - 20 * DAY);
     let (new, stays) = message(2, now - DAY);
     let mut disk = kept(&device, DM, &[old, new], &mut rng);
     let social = restored(&device, &mut disk, (30, now), &mut rng);
     assert_eq!(social.files().len(), 2);
+    assert!(social.lost_files().is_empty());
+    // The same from this device's own log and from the account's archive.
+    let archive = disk.clone();
     let social = restored(&device, &mut disk, (7, now), &mut rng);
     assert_eq!(social.files(), BTreeSet::from([stays]));
+    assert_eq!(social.lost_files(), BTreeSet::from([goes]));
+    let (mut other, empty) = start(&device, 7, &mut rng);
+    let merged = other.restore_archive(&device, &archive, &empty, now, &mut rng);
+    assert!(merged.is_ok());
+    assert_eq!(other.files(), BTreeSet::from([stays]));
+    assert_eq!(other.lost_files(), BTreeSet::from([goes]));
+
     let social = restored(&device, &mut disk, (0, now), &mut rng);
     assert!(social.files().is_empty());
+    assert_eq!(social.lost_files(), BTreeSet::from([stays]));
+}
+
+/// The player shortens the history or turns it off: what is listed stays, and
+/// its files with it, until the next start prunes both.
+#[test]
+fn a_shorter_history_takes_nothing_before_its_messages() {
+    let mut rng = Seeded::new(10);
+    let device = DeviceSecrets::generate(&mut rng);
+    let now = 100 * DAY;
+    let (record, file) = message(1, now - 20 * DAY);
+    let mut disk = kept(&device, DM, &[record], &mut rng);
+    let mut social = restored(&device, &mut disk, (30, now), &mut rng);
+    for history_days in [7, 0] {
+        let prefs = crate::social::ChatPrefs {
+            history_days,
+            ..social.prefs().clone()
+        };
+        social.act(Intent::SetPrefs(prefs), now, &mut rng);
+        assert_eq!(social.files(), BTreeSet::from([file]));
+        assert_eq!((social.files_lost(), social.lost_files().len()), (0, 0));
+    }
+}
+
+/// A damaged line, and one whose attachment only a later version knows: their
+/// files are not named, and nobody removed them.
+#[test]
+fn what_cannot_be_read_is_not_called_lost() {
+    let mut rng = Seeded::new(11);
+    let device = DeviceSecrets::generate(&mut rng);
+    let (first, stays) = message(1, NOW - 3);
+    let mut disk = kept(&device, DM, &[first], &mut rng);
+    let key = device.vault_key();
+    let id: Conv = DM.parse().unwrap();
+    let path = history::file_path(key, &id);
+    let (second, _) = message(2, NOW - 2);
+    let mut damaged = history::seal_record(key, &id, &second, &mut rng).unwrap();
+    *damaged.last_mut().unwrap() ^= 1;
+    disk.append(&path, &damaged).unwrap();
+    let (third, _) = message(3, NOW - 1);
+    let mut later = serde_json::to_value(&third).unwrap();
+    later["body"]["attachment"]["kind"] = "hologram".into();
+    let later = serde_json::to_vec(&later).unwrap();
+    let name = history::file_name(key, &id);
+    let later = at_rest_seal(key, RestKind::History, &name, &later, &mut rng).unwrap();
+    disk.append(&path, &disk::frame(&later)).unwrap();
+
+    let social = restored(&device, &mut disk, (30, NOW), &mut rng);
+    assert_eq!(social.conversation(&id).unwrap().lines.len(), 2);
+    assert_eq!(social.files(), BTreeSet::from([stays]));
+    assert!(social.lost_files().is_empty());
 }
 
 #[test]
 fn a_deleted_chat_names_no_files_and_says_that_some_were_lost() {
     let mut rng = Seeded::new(9);
     let device = DeviceSecrets::generate(&mut rng);
-    let (record, _) = message(1, NOW - 1);
+    let (record, file) = message(1, NOW - 1);
     let mut disk = kept(&device, TABLE, &[record], &mut rng);
     let mut social = restored(&device, &mut disk, (30, NOW), &mut rng);
     assert_eq!(social.files().len(), 1);
@@ -161,6 +222,7 @@ fn a_deleted_chat_names_no_files_and_says_that_some_were_lost() {
     social.act(Intent::ForgetTables(None), NOW, &mut rng);
     assert!(social.files().is_empty());
     assert!(social.files_lost() > before);
+    assert_eq!(social.lost_files(), BTreeSet::from([file]));
 }
 
 /// A chat that went on after it was deleted.

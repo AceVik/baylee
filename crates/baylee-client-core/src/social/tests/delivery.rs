@@ -215,10 +215,7 @@ fn a_removed_line_does_not_come_back_from_an_older_copy() {
     alice.say(&mut gw, "/w Bob never mind");
     let folder = archive(&alice);
     let line = alice.message_lines(DM)[0].key.clone();
-    let before = alice.social.files_lost();
     alice.act(&mut gw, Intent::Forget { line });
-    // Its file would go with it.
-    assert!(alice.social.files_lost() > before);
     let account = archive(&alice);
     unlock(&mut gw, &mut alice, &account, &folder);
     assert_eq!(own(&alice, DM), []);

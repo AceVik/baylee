@@ -316,12 +316,15 @@ impl Social {
         if forgotten.is_empty() {
             return;
         }
+        let mut lost = BTreeSet::new();
         for conv in &mut self.convs {
             if let Some(until) = forgotten.until(&conv.id) {
+                let before: BTreeSet<_> = conv.files().collect();
                 conv.drop_until(until);
+                let after: BTreeSet<_> = conv.files().collect();
+                lost.extend(before.difference(&after).copied());
             }
         }
-        self.files_lost += 1;
         self.evidence.retain(|key, _| {
             forgotten.until(&key.conv).is_none()
                 || self
@@ -329,6 +332,7 @@ impl Social {
                     .iter()
                     .any(|c| c.id == key.conv && c.line(&key.id).is_some())
         });
+        self.lose(lost);
     }
 
     /// Takes the conversations `gone` off the list and out of the index.
@@ -338,7 +342,9 @@ impl Social {
         if gone.is_empty() {
             return;
         }
-        self.files_lost += 1;
+        let lost = self.convs.iter().filter(|c| gone.contains(&c.id));
+        let lost: BTreeSet<_> = lost.flat_map(super::super::Conversation::files).collect();
+        self.lose(lost);
         for id in gone {
             unlist(&mut self.state, id);
             self.convs.retain(|c| c.id != *id);

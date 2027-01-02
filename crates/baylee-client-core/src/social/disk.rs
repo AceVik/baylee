@@ -37,6 +37,10 @@ pub const TABLES_FILE: &str = "tables.bin";
 /// sealed for it: like [`TABLES_FILE`] no part of an archive.
 pub const UNOPENED_FILE: &str = "unopened.bin";
 
+/// What the name of a chat folder that could not be read goes on with, once it
+/// is set aside.
+pub const DAMAGED: &str = ".damaged-";
+
 /// The folder history logs live in.
 pub const HISTORY_DIR: &str = "history";
 

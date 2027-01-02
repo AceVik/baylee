@@ -253,8 +253,9 @@ pub struct Social {
     held_paused: bool,
     /// Deliveries that did not open and say so, tried again when keys come.
     unopened: Vec<Unopened>,
-    /// Grows when messages were removed, whose files go with them.
-    files_lost: u64,
+    /// The files of the messages that were removed in this session, and how
+    /// often some were.
+    files_lost: (u64, BTreeSet<super::media::FileId>),
     /// What this device's file of them needs.
     unopened_file: UnopenedFile,
     /// When the keys they lack are asked for again, and how often they were:
@@ -429,7 +430,7 @@ impl Social {
             held: Vec::new(),
             held_paused: false,
             unopened: Vec::new(),
-            files_lost: 0,
+            files_lost: (0, BTreeSet::new()),
             unopened_file: UnopenedFile::default(),
             unopened_ask: BTreeMap::new(),
             clock_moved: false,
@@ -531,15 +532,12 @@ impl Social {
             };
             let loaded = history::read(&vault_key, &history::file_name(&vault_key, &id), &bytes);
             let total = loaded.records.len();
-            let kept: Vec<Record> = if self.prefs.history_days == 0 {
-                Vec::new()
-            } else {
-                loaded
-                    .records
-                    .into_iter()
-                    .filter(|r| r.at >= keep_after && self.state.forgotten.keeps(&id, r.at))
-                    .collect()
-            };
+            let days = self.prefs.history_days;
+            let (kept, over): (Vec<Record>, Vec<Record>) =
+                loaded.records.into_iter().partition(|r| {
+                    days > 0 && r.at >= keep_after && self.state.forgotten.keeps(&id, r.at)
+                });
+            self.lose(over.iter().filter_map(Record::file));
             if kept.len() != total || loaded.skipped > 0 {
                 let mut bytes = Vec::new();
                 for record in &kept {
@@ -1516,17 +1514,36 @@ impl Social {
         &self.convs
     }
 
-    /// The files the messages of this account name. What else of it lies on
-    /// this device belongs to a message that is gone.
+    /// The files the messages of this account name, as far as the history
+    /// could be read. That another is missing here does not say that its
+    /// message was removed ([`Self::lost_files`]).
     #[must_use]
     pub fn files(&self) -> BTreeSet<super::media::FileId> {
         self.convs.iter().flat_map(Conversation::files).collect()
     }
 
-    /// Grows whenever [`Self::files`] may have lost one.
+    /// The files whose messages were removed since the start, by the player or
+    /// by the days of the history, and that no other message names.
+    #[must_use]
+    pub fn lost_files(&self) -> BTreeSet<super::media::FileId> {
+        let named = self.files();
+        self.files_lost.1.difference(&named).copied().collect()
+    }
+
+    /// Grows with [`Self::lost_files`].
     #[must_use]
     pub const fn files_lost(&self) -> u64 {
-        self.files_lost
+        self.files_lost.0
+    }
+
+    /// Notes files whose messages are removed.
+    fn lose(&mut self, files: impl IntoIterator<Item = super::media::FileId>) {
+        let mut any = false;
+        for file in files {
+            any = true;
+            self.files_lost.1.insert(file);
+        }
+        self.files_lost.0 += u64::from(any);
     }
 
     /// What gives this account's files their names on this device.

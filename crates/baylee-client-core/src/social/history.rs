@@ -63,6 +63,11 @@ pub struct Record {
 }
 
 impl Record {
+    /// The file it names.
+    pub(super) fn file(&self) -> Option<super::media::FileId> {
+        self.body.media().map(super::media::Media::file_id)
+    }
+
     /// The line it draws as, in `conv`.
     #[must_use]
     pub fn line(&self, conv: &ConvId, me: &str) -> ChatLine {

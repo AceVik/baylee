@@ -408,8 +408,10 @@ impl Social {
                         .line(&line.id)
                         .is_some_and(|l| l.state == LineState::Failed)
                 {
+                    let file = conv.line(&line.id).and_then(|l| l.file());
+                    let file = file.map(super::super::media::Media::file_id);
                     conv.remove_line(&line.id);
-                    self.files_lost += 1;
+                    self.lose(file);
                     // An older copy of this chat brings it back otherwise.
                     self.state.seen.insert(line.id, now_ms);
                     self.dirty = true;

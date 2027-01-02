@@ -4,7 +4,10 @@ use super::{
     LineState, Record, RestKind, STATE_FILE, STATE_VERSION, Social, StoredConv, Zeroizing,
     at_rest_open, at_rest_seal, history,
 };
-use crate::social::disk::{HISTORY_DIR, MemoryDisk};
+use crate::social::{
+    disk::{HISTORY_DIR, MemoryDisk},
+    media::FileId,
+};
 use serde::Deserialize;
 use std::cmp::Reverse;
 
@@ -182,6 +185,7 @@ impl Social {
         let mut output_remaining = MAX_ARCHIVE_BYTES;
         let mut imported = Vec::new();
         let mut effects = Vec::new();
+        let mut lost = Vec::new();
         for stored in state.convs.into_iter().chain(ours) {
             let id = stored.id.parse::<Conv>().map_err(|_| ArchiveError)?;
             if matches!(id, Conv::Dm { .. }) && id.partner(&self.me.tag).is_none() {
@@ -195,8 +199,9 @@ impl Social {
             if self.prefs.history_days == 0 {
                 continue;
             }
-            let (records, changed) =
+            let (records, changed, over) =
                 self.merge_archive_records(current, &id, &records, &forgotten, now_ms)?;
+            lost.extend(over);
             let mut bytes = Vec::new();
             for record in records.iter().filter(|_| changed) {
                 bytes.extend(
@@ -228,6 +233,7 @@ impl Social {
                 older,
             });
         }
+        self.lose(lost);
         if imported.is_empty()
             && deleted.is_empty()
             && archived_unsent.is_empty()
@@ -294,7 +300,7 @@ impl Social {
         records: &[Record],
         forgotten: &super::tables::Forgotten,
         now_ms: u64,
-    ) -> Result<(Vec<Record>, bool), ArchiveError> {
+    ) -> Result<(Vec<Record>, bool, Vec<FileId>), ArchiveError> {
         let local = read_own_log(&self.device, current, id)?;
         let mut memory = Vec::new();
         if let Some(conv) = self.conversation(id) {
@@ -319,13 +325,13 @@ impl Social {
             merge_record(&mut merged, record, &self.me.tag);
         }
         let keep_after = now_ms.saturating_sub(u64::from(self.prefs.history_days) * 86_400_000);
-        let mut records: Vec<_> = merged
+        let (mut records, over): (Vec<_>, Vec<_>) = merged
             .into_values()
-            .filter(|record| record.at >= keep_after && forgotten.keeps(id, record.at))
-            .collect();
+            .partition(|record| record.at >= keep_after && forgotten.keeps(id, record.at));
+        let over = over.into_iter().filter_map(Record::file).collect();
         records.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
         let changed = !records.iter().copied().eq(local.iter());
-        Ok((records.into_iter().cloned().collect(), changed))
+        Ok((records.into_iter().cloned().collect(), changed, over))
     }
 
     fn install_archive(&mut self, imported: Vec<ImportedConversation>, now_ms: u64) {

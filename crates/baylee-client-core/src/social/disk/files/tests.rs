@@ -343,7 +343,7 @@ fn a_nearly_full_disk_gets_no_fuller() {
 }
 
 #[test]
-fn only_the_files_a_message_names_stay() {
+fn without_a_history_only_the_files_a_message_names_stay() {
     let account = Account::new();
     let shelf = account.open(MIB);
     for n in 1..=3 {
@@ -353,7 +353,7 @@ fn only_the_files_a_message_names_stay() {
     let now = shelf.clock();
     // Came after the list was begun, which so knows nothing of it.
     assert!(shelf.put(name(5), &bytes(5, SMALL)));
-    shelf.keep_only(&BTreeSet::from([name(2), name(9)]), now);
+    shelf.hold_to(&BTreeSet::from([name(2), name(9)]), now, Duration::ZERO);
     let here: Vec<_> = (1..=5).filter(|n| shelf.has(name(*n))).collect();
     assert_eq!(here, [2, 5]);
 
@@ -366,6 +366,142 @@ fn only_the_files_a_message_names_stay() {
     assert_eq!(account.lies(), lie);
     // And the next message with it may have it again.
     assert!(shelf.put(name(4), &bytes(4, SMALL)));
+}
+
+const DAYS: Duration = Duration::from_hours(30 * 24);
+
+/// Holds the folder against the files `named`, as a start does.
+fn hold(shelf: &Shelf, named: &[u8]) {
+    let named = named.iter().map(|n| name(*n)).collect();
+    shelf.hold_to(&named, shelf.clock(), DAYS);
+}
+
+fn stamp(path: PathBuf, at: SystemTime) {
+    let file = File::options().write(true).open(path).unwrap();
+    file.set_modified(at).unwrap();
+}
+
+/// A history that was not read whole names too few files, and Baylee Central
+/// may not have them any more.
+#[test]
+fn a_file_that_is_only_not_named_is_set_aside_and_comes_back() {
+    let account = Account::new();
+    let shelf = account.open(MIB);
+    for n in 1..=2 {
+        assert!(shelf.put(name(n), &bytes(n, SMALL)));
+    }
+    let mut begun = shelf.write(name(3), SMALL).unwrap();
+    begun.take(&bytes(3, 1_000));
+    drop(begun);
+    hold(&shelf, &[1]);
+    let aside = [
+        format!("files-1/{}", name(1)),
+        format!("files-1/{}{LEFT}", name(2)),
+    ];
+    assert_eq!(account.lies(), aside, "a beginning alone is worth nothing");
+    for n in 1..=2 {
+        assert!(shelf.has(name(n)));
+        assert_eq!(shelf.read(name(n), SMALL).unwrap(), bytes(n, SMALL));
+    }
+    assert!(shelf.write(name(2), SMALL).is_none(), "it is here");
+    assert_eq!(shelf.total(), 2 * u64::from(SMALL));
+    drop(shelf);
+
+    // The next start reads the whole history.
+    let shelf = account.open(MIB);
+    assert_eq!(shelf.read(name(2), SMALL).unwrap(), bytes(2, SMALL));
+    hold(&shelf, &[1, 2]);
+    assert_eq!(
+        account.lies(),
+        [1, 2].map(|n| format!("files-1/{}", name(n)))
+    );
+    assert!(shelf.read(name(2), SMALL).is_some());
+
+    // Removed by the player it goes at once, aside or not.
+    hold(&shelf, &[1]);
+    shelf.forget(name(2));
+    shelf.forget(name(1));
+    assert!(account.lies().is_empty());
+    assert_eq!(shelf.total(), 0);
+}
+
+/// The window reads while the start holds the folder against the history.
+#[test]
+fn a_file_that_gets_its_other_name_meanwhile_is_read() {
+    let account = Account::new();
+    let shelf = account.open(MIB);
+    let (whole, left) = (
+        account.path(name(1)),
+        account.path(format!("{}{LEFT}", name(1))),
+    );
+    assert!(shelf.put(name(1), &bytes(1, SMALL)));
+    fs::rename(&whole, &left).unwrap();
+    assert!(shelf.read(name(1), SMALL).is_some());
+    fs::rename(&left, &whole).unwrap();
+    hold(&shelf, &[]);
+    fs::rename(&left, &whole).unwrap();
+    assert!(shelf.read(name(1), SMALL).is_some());
+}
+
+#[test]
+fn a_file_no_message_names_goes_after_its_days() {
+    let account = Account::new();
+    let left = account.path(format!("{}{LEFT}", name(1)));
+    let damaged = account.0.join("central-x.damaged-0194adcc");
+    let start = |days_ago: u64| {
+        let waited = Duration::from_hours(days_ago * 24);
+        stamp(left.clone(), SystemTime::now() - waited);
+        let shelf = account.open(MIB);
+        // Looking at it does not make it a named one.
+        assert!(shelf.read(name(1), SMALL).is_some());
+        hold(&shelf, &[]);
+        shelf.has(name(1))
+    };
+    let shelf = account.open(MIB);
+    assert!(shelf.put(name(1), &bytes(1, SMALL)));
+    // Its time begins when it is missed, not when it was last looked at.
+    stamp(account.path(name(1)), SystemTime::UNIX_EPOCH);
+    hold(&shelf, &[]);
+    drop(shelf);
+    let shelf = account.open(MIB);
+    hold(&shelf, &[]);
+    assert!(shelf.has(name(1)));
+    drop(shelf);
+
+    assert!(start(29));
+    // A history that could not be read lies beside it and may name it.
+    fs::create_dir(&damaged).unwrap();
+    assert!(start(400));
+    fs::remove_dir(&damaged).unwrap();
+    // A clock that was ahead does not keep it for ever.
+    stamp(left.clone(), SystemTime::now() + DAYS * 100);
+    let shelf = account.open(MIB);
+    hold(&shelf, &[]);
+    drop(shelf);
+    let looked = fs::metadata(&left).unwrap().modified().unwrap();
+    assert!(looked <= SystemTime::now());
+    assert!(!start(31));
+    assert!(account.lies().is_empty());
+
+    // Without a history nothing waits, whatever lies beside it.
+    fs::create_dir(&damaged).unwrap();
+    let shelf = account.open(MIB);
+    assert!(shelf.put(name(2), &bytes(2, SMALL)));
+    hold(&shelf, &[]);
+    shelf.hold_to(&BTreeSet::new(), shelf.clock(), Duration::ZERO);
+    assert!(account.lies().is_empty());
+}
+
+#[test]
+fn files_no_message_names_make_room_first() {
+    let account = Account::new();
+    let shelf = account.open(3 * u64::from(SMALL));
+    for n in 1..=3 {
+        assert!(shelf.put(name(n), &bytes(n, SMALL)));
+    }
+    hold(&shelf, &[1, 2]);
+    assert!(shelf.put(name(4), &bytes(4, SMALL)));
+    assert!(shelf.has(name(1)) && !shelf.has(name(3)));
 }
 
 #[test]
@@ -446,12 +582,12 @@ fn what_a_crash_left_goes_at_the_next_start() {
 /// A crash between the whole file and its leftover beginning.
 #[test]
 fn a_leftover_beginning_goes_and_the_whole_file_stays() {
-    for first in [PART, ""] {
+    for (first, end) in [(PART, PART), ("", PART), (LEFT, LEFT), ("", LEFT)] {
         let account = Account::new();
         let shelf = account.open(MIB);
         assert!(shelf.put(name(1), &bytes(1, SMALL)));
         drop(shelf);
-        fs::write(account.path(format!("{}{PART}", name(1))), b"abc").unwrap();
+        fs::write(account.path(format!("{}{end}", name(1))), b"abc").unwrap();
         let old = File::options()
             .write(true)
             .open(account.path(format!("{}{first}", name(1))))

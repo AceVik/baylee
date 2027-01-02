@@ -6,6 +6,7 @@
 //! | --- | --- |
 //! | `files-1/<16 hex>` | a whole file |
 //! | `files-1/<16 hex>.part` | its beginning, as far as it came |
+//! | `files-1/<16 hex>.left` | a whole file no message names just now |
 //! | `files-1.lock` | held by the one client that uses the folder |
 //! | `files-1.<uuid>.gone` | a folder on its way out |
 //!
@@ -19,6 +20,11 @@
 //! message's key has opened it ([`Media::open`]): a changed, cut or exchanged
 //! file is no file.
 //!
+//! A file goes at once when its message is removed ([`Shelf::forget`]). One
+//! that is only not named is another matter ([`Shelf::hold_to`]): a damaged
+//! history, a later version's message or another device's archive that has not
+//! come yet look the same, and Baylee Central may have the file no more.
+//!
 //! Every function here may wait for the disk, except those that only ask
 //! ([`Shelf::has`], [`Shelf::total`], [`Shelf::changes`], [`Shelf::clock`]).
 
@@ -31,10 +37,10 @@ use std::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
-use super::{DirDisk, names::FileName};
+use super::{DAMAGED, DirDisk, names::FileName};
 use crate::social::{
     media::api,
     vault::password::{ACCOUNTS, RETIRED},
@@ -44,6 +50,8 @@ use crate::social::{
 const FOLDER: &str = "files-1";
 /// What the beginning of a file ends in.
 const PART: &str = ".part";
+/// What a whole file ends in that no message names.
+const LEFT: &str = ".left";
 /// What a folder on its way out ends in.
 const GONE: &str = ".gone";
 /// More files than this are never looked at. At the smallest size they take
@@ -61,10 +69,33 @@ pub fn free(dir: &Path) -> Option<u64> {
     Some(fs.f_bavail.saturating_mul(fs.f_frsize))
 }
 
+/// Under which name a file lies there.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum State {
+    Whole,
+    /// Whole, and named by no message since then.
+    Left(SystemTime),
+    Part,
+}
+
+impl State {
+    const fn end(self) -> &'static str {
+        match self {
+            Self::Whole => "",
+            Self::Left(_) => LEFT,
+            Self::Part => PART,
+        }
+    }
+
+    const fn whole(self) -> bool {
+        !matches!(self, Self::Part)
+    }
+}
+
 struct Entry {
     /// What it takes, or will once it is here.
     bytes: u64,
-    whole: bool,
+    state: State,
     /// The later somebody looked at it, the higher.
     seen: u64,
     /// When it came, by [`Book::clock`].
@@ -126,13 +157,17 @@ impl Book {
     }
 
     /// The files nobody looked at for longest, `bytes` of them together, but
-    /// not `but`. `None` if all of them are not enough, and then none goes.
+    /// not `but`. Those that no message names come first. `None` if all of
+    /// them are not enough, and then none goes.
     fn oldest(&mut self, bytes: u64, but: Option<FileName>) -> Option<Vec<FileName>> {
         let mut all: Vec<_> = self
             .files
             .iter()
             .filter(|(name, _)| !self.busy.contains(name) && Some(**name) != but)
-            .map(|(name, entry)| (entry.seen, *name, entry.bytes))
+            .map(|(name, entry)| {
+                let named = !matches!(entry.state, State::Left(_));
+                ((named, entry.seen), *name, entry.bytes)
+            })
             .collect();
         all.sort_unstable();
         let mut freed = 0;
@@ -206,18 +241,18 @@ impl Shelf {
         self.book.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn whole(&self, name: FileName) -> PathBuf {
-        self.dir.join(name.to_string())
+    fn path(&self, name: FileName, state: State) -> PathBuf {
+        self.dir.join(format!("{name}{}", state.end()))
     }
 
-    fn part(&self, name: FileName) -> PathBuf {
-        self.dir.join(format!("{name}{PART}"))
+    fn state(&self, name: FileName) -> Option<State> {
+        Some(self.book().files.get(&name)?.state)
     }
 
     /// Whether the whole file is here.
     #[must_use]
     pub fn has(&self, name: FileName) -> bool {
-        self.book().files.get(&name).is_some_and(|file| file.whole)
+        self.state(name).is_some_and(State::whole)
     }
 
     /// What the files take up.
@@ -232,7 +267,7 @@ impl Shelf {
         self.book().changes
     }
 
-    /// The moment a list for [`Self::keep_only`] is begun.
+    /// The moment a list for [`Self::hold_to`] is begun.
     #[must_use]
     pub fn clock(&self) -> u64 {
         self.book().clock
@@ -242,10 +277,20 @@ impl Shelf {
     /// not as long is removed.
     #[must_use]
     pub fn read(&self, name: FileName, len: u32) -> Option<Vec<u8>> {
-        if !self.has(name) {
-            return None;
+        let state = self.state(name).filter(|state| state.whole())?;
+        let mut read = read_whole(&self.path(name, state), len);
+        if read
+            .as_ref()
+            .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+        {
+            // It got its other name between the two lines above.
+            let other = match state {
+                State::Whole => State::Left(SystemTime::UNIX_EPOCH),
+                _ => State::Whole,
+            };
+            read = read_whole(&self.path(name, other), len);
         }
-        let bytes = match read_whole(&self.whole(name), len) {
+        let bytes = match read {
             Ok(Some(bytes)) => bytes,
             Ok(None) => {
                 self.forget(name);
@@ -262,7 +307,8 @@ impl Shelf {
         Some(bytes)
     }
 
-    /// Somebody looked at it just now.
+    /// Somebody looked at it just now. Of one that no message names, the time
+    /// says since when that is.
     fn looked(&self, name: FileName) {
         {
             let mut book = self.book();
@@ -273,7 +319,7 @@ impl Shelf {
         }
         let _ = options()
             .write(true)
-            .open(self.whole(name))
+            .open(self.path(name, State::Whole))
             .and_then(|file| file.set_modified(SystemTime::now()));
     }
 
@@ -290,7 +336,10 @@ impl Shelf {
         let go = {
             let mut book = self.book();
             let here = book.files.get(&name);
-            if book.closed || book.busy.contains(&name) || here.is_some_and(|file| file.whole) {
+            if book.closed
+                || book.busy.contains(&name)
+                || here.is_some_and(|file| file.state.whole())
+            {
                 return None;
             }
             let need = len.saturating_sub(here.map_or(0, |file| file.bytes));
@@ -306,7 +355,7 @@ impl Shelf {
                 name,
                 Entry {
                     bytes: len,
-                    whole: false,
+                    state: State::Part,
                     seen: now,
                     came: now,
                 },
@@ -329,7 +378,7 @@ impl Shelf {
             .write(true)
             .create(true)
             .truncate(false)
-            .open(self.part(name));
+            .open(self.path(name, State::Part));
         if let Ok(file) = file
             && let Ok(about) = file.metadata()
             && about.is_file()
@@ -360,13 +409,89 @@ impl Shelf {
         self.clear(&go);
     }
 
-    /// Removes every file that is not in `names`. Those that came after
-    /// `since` ([`Self::clock`]) stay: a list begun then knows nothing of them.
-    pub fn keep_only(&self, names: &BTreeSet<FileName>, since: u64) {
-        let go = self
-            .book()
-            .strike(|name, file| file.came <= since && !names.contains(&name));
+    /// Holds the folder against `names`, all files that a message names, as
+    /// far as the history could be read. Another whole file is set aside, can
+    /// still be read, and is back under its own name once `names` has it
+    /// again. It goes when it was not for `patience`, but never while a
+    /// damaged history lies beside the folder, which may name it. With no
+    /// patience at all it goes at once. A file that came after `since`
+    /// ([`Self::clock`]) stays as it is: a list begun then knows nothing of it.
+    pub fn hold_to(&self, names: &BTreeSet<FileName>, since: u64, patience: Duration) {
+        let now = SystemTime::now();
+        let damaged = self.dir.parent().is_some_and(has_damaged_history);
+        let over = |state| match state {
+            // The rest of it may be had as long as the beginning.
+            State::Part => true,
+            _ if patience.is_zero() => true,
+            State::Whole => false,
+            State::Left(at) => {
+                !damaged
+                    && now
+                        .duration_since(at)
+                        .is_ok_and(|waited| waited >= patience)
+            }
+        };
+        let (go, turn) = {
+            let mut book = self.book();
+            let unnamed =
+                |name: FileName, file: &Entry| file.came <= since && !names.contains(&name);
+            let go = book.strike(|name, file| unnamed(name, file) && over(file.state));
+            let turn = book.files.iter().filter_map(|(name, file)| {
+                let to = match file.state {
+                    State::Whole if unnamed(*name, file) => State::Left(now),
+                    // By a clock that was ahead it would wait for ever.
+                    State::Left(at) if unnamed(*name, file) && at > now => State::Left(now),
+                    State::Left(_) if names.contains(name) => State::Whole,
+                    _ => return None,
+                };
+                Some((*name, to))
+            });
+            (go, turn.collect::<Vec<_>>())
+        };
         self.clear(&go);
+        for (name, to) in turn {
+            self.rename(name, to);
+        }
+    }
+
+    /// Gives a whole file the name of another state.
+    fn rename(&self, name: FileName, to: State) {
+        let from = {
+            let mut book = self.book();
+            let Some(from) = book.files.get(&name).map(|file| file.state) else {
+                return;
+            };
+            if book.closed || !book.busy.insert(name) {
+                return;
+            }
+            from
+        };
+        let path = self.path(name, from);
+        // First the time: a crash in between makes it wait longer, not less.
+        let stamped = options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(SystemTime::now()));
+        let done = stamped.and_then(|()| fs::rename(path, self.path(name, to)));
+        let gone = {
+            let mut book = self.book();
+            if done.is_ok()
+                && let Some(file) = book.files.get_mut(&name)
+            {
+                file.state = to;
+            }
+            // Somebody removed it meanwhile.
+            let gone = book.closed || book.lost.remove(&name);
+            if gone {
+                book.take(name);
+            } else {
+                book.busy.remove(&name);
+            }
+            gone
+        };
+        if gone {
+            self.clear(&[name]);
+        }
     }
 
     /// Sets the limit, and lets go of the files nobody looked at for longest
@@ -404,9 +529,14 @@ impl Shelf {
     /// Removes the files [`Book::strike`] took off the list.
     fn clear(&self, names: &[FileName]) {
         for name in names {
-            let _ = fs::remove_file(self.whole(*name));
-            let _ = fs::remove_file(self.part(*name));
+            self.remove(*name);
             self.book().busy.remove(name);
+        }
+    }
+
+    fn remove(&self, name: FileName) {
+        for end in ["", LEFT, PART] {
+            let _ = fs::remove_file(self.dir.join(format!("{name}{end}")));
         }
     }
 }
@@ -476,7 +606,8 @@ impl Writer {
         let synced = file.set_len(self.len).and_then(|()| file.sync_all());
         // Windows renames no file that is open.
         drop(file);
-        let (part, whole) = (self.shelf.part(self.name), self.shelf.whole(self.name));
+        let part = self.shelf.path(self.name, State::Part);
+        let whole = self.shelf.path(self.name, State::Whole);
         self.whole = synced.and_then(|()| fs::rename(part, whole)).is_ok();
         // Dropped here, it is entered in the list.
         let (shelf, name) = (self.shelf.clone(), self.name);
@@ -503,15 +634,16 @@ impl Drop for Writer {
             } else if let Some(file) = book.files.get_mut(&name) {
                 let missing = file.bytes.saturating_sub(self.lies);
                 file.bytes -= missing;
-                file.whole = self.whole;
+                if self.whole {
+                    file.state = State::Whole;
+                }
                 book.total -= missing;
                 book.changes += 1;
             }
             gone
         };
         if gone {
-            let _ = fs::remove_file(self.shelf.part(name));
-            let _ = fs::remove_file(self.shelf.whole(name));
+            self.shelf.remove(name);
         }
         let mut book = self.shelf.book();
         book.busy.remove(&name);
@@ -533,13 +665,12 @@ fn options() -> OpenOptions {
     options
 }
 
-/// A file of exactly `len` bytes. `None` for any other, and for none.
+/// A file of exactly `len` bytes, and `None` for any other.
 fn read_whole(path: &Path, len: u32) -> io::Result<Option<Vec<u8>>> {
     // Asked before it is opened, since a pipe would wait for its writer.
     match fs::symlink_metadata(path) {
         Ok(about) if about.is_file() && about.len() == u64::from(len) => {}
         Ok(_) => return Ok(None),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
     }
     let mut bytes = vec![0; len as usize];
@@ -558,10 +689,9 @@ fn look_through(dir: &Path) -> io::Result<Book> {
         let entry = entry?;
         let name = entry.file_name();
         let Some(text) = name.to_str() else { continue };
-        let begun = text.strip_suffix(PART);
-        let whole = begun.is_none();
+        let (stem, end) = text.split_at(text.find('.').unwrap_or(text.len()));
         // What is not a chat file's name was put there by somebody else.
-        let Some(name) = FileName::parse(begun.unwrap_or(text)) else {
+        let Some(name) = FileName::parse(stem).filter(|_| ["", LEFT, PART].contains(&end)) else {
             continue;
         };
         let Ok(about) = entry.metadata() else {
@@ -573,29 +703,45 @@ fn look_through(dir: &Path) -> io::Result<Book> {
             continue;
         }
         let looked = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-        found.push((looked, whole, name, about.len()));
+        let state = match end {
+            "" => State::Whole,
+            LEFT => State::Left(looked),
+            _ => State::Part,
+        };
+        found.push((looked, state, name, about.len()));
     }
     found.sort_unstable();
     let mut book = Book::default();
-    for (_, whole, name, bytes) in found {
+    for (_, state, name, bytes) in found {
         let seen = book.tick();
-        if book.files.contains_key(&name) {
-            // Both the beginning and the whole: one of them is left over.
-            let _ = fs::remove_file(dir.join(format!("{name}{PART}")));
-            if !whole {
+        if let Some(other) = book.files.get(&name) {
+            // Under two names: the one that is less is left over.
+            let less = other.state.max(state);
+            let _ = fs::remove_file(dir.join(format!("{name}{}", less.end())));
+            if less == state {
                 continue;
             }
         }
         let came = 0;
         let entry = Entry {
             bytes,
-            whole,
+            state,
             seen,
             came,
         };
         book.put(name, entry);
     }
     Ok(book)
+}
+
+/// Whether `account` has a history beside its own that could not be read. It
+/// was set aside and another device's copy took its place.
+fn has_damaged_history(account: &Path) -> bool {
+    let mut lies = fs::read_dir(account).into_iter().flatten().flatten();
+    lies.any(|entry| {
+        let name = entry.file_name();
+        name.to_str().is_some_and(|name| name.contains(DAMAGED))
+    })
 }
 
 /// Takes a folder of files off the disk.
