@@ -527,6 +527,7 @@ VoiceRefused
 VoiceWithout
 VoiceWith
 VoicePermission
+CameraPermission
 VoiceEvidenceFailed
 MediaPick
 VideoMessage

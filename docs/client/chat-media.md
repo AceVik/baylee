@@ -131,11 +131,12 @@ On a desktop or Android, hold the microphone in an empty composer and
 release it to stop. A short tap starts a recording that continues until
 you tap **Stop**. Slide away while holding or press **Escape** to
 discard it. A bar stands in the place of the field while you record, listen and send. Its red dot, timer and moving line show the recording in progress. Losing focus, leaving the sheet or suspending the app ends
-capture. There is no camera access. The browser and iOS omit the microphone.
+capture. A recording opens no camera. The browser and iOS omit the microphone.
 
 The first press is the first time the client asks for access. Android
 requests `RECORD_AUDIO` on the activity thread. The macOS package has
-the audio input entitlement and localised microphone usage descriptions.
+the audio input entitlement and localised microphone usage descriptions,
+and the same for the camera, which video calls will use.
 If access is denied, the bar points to the device's privacy settings.
 No automatic retry opens an input device.
 

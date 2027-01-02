@@ -44,14 +44,7 @@ pub(crate) fn list() -> Vec<Camera> {
                     // It gives no pictures, or none anybody can look at.
                     continue;
                 }
-                modes.sort_by(|a, b| {
-                    let key = |mode: &crate::Mode| (mode.wide * mode.high, mode.pace);
-                    key(b)
-                        .partial_cmp(&key(a))
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                        .then(a.packed.cmp(&b.packed))
-                });
-                modes.dedup();
+                crate::modes::sort(&mut modes);
                 Camera {
                     id: node::id(&file, Some(&node)),
                     name: node.name(),

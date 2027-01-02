@@ -1,6 +1,6 @@
 //! One picture of a camera, as an encoder takes it.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::shelf::Buffer;
 
@@ -73,6 +73,9 @@ pub enum Turned {
 ///
 /// It is as others see the person in front of the camera. Whoever shows
 /// people themselves mirrors it there.
+///
+/// Its memory goes back to the camera with it, which has little, so it is
+/// dropped as soon as it was coded or shown.
 pub struct Picture {
     /// Pixels in a line, an even number.
     pub wide: u32,
@@ -87,10 +90,22 @@ pub struct Picture {
     pub(crate) memory: Memory,
 }
 
+/// So many microseconds ago. Some drivers count wrongly, and a picture that
+/// is just here was not taken in the future or a second ago.
+pub(crate) fn taken(now: Instant, ago: i64) -> Instant {
+    match u64::try_from(ago) {
+        Ok(ago @ 0..=1_000_000) => now.checked_sub(Duration::from_micros(ago)).unwrap_or(now),
+        _ => now,
+    }
+}
+
 /// Who holds the pixels.
 pub(crate) enum Memory {
     /// We, without a gap between lines or planes.
     Ours(Buffer),
+    /// The system, in the memory its encoder reads too.
+    #[cfg(target_os = "macos")]
+    Apple(crate::apple::Surface),
 }
 
 impl Picture {
@@ -121,6 +136,17 @@ impl Picture {
                     },
                 )
             }
+            #[cfg(target_os = "macos")]
+            Memory::Apple(surface) => surface.planes(),
+        }
+    }
+
+    /// The picture as the system holds it, which its encoder takes as it is.
+    #[cfg(target_os = "macos")]
+    pub fn pixels(&self) -> Option<&objc2_core_video::CVPixelBuffer> {
+        match &self.memory {
+            Memory::Ours(_) => None,
+            Memory::Apple(surface) => Some(surface.pixels()),
         }
     }
 }
@@ -173,6 +199,16 @@ pub(crate) mod tests {
         assert_eq!(picture.bright().bytes, [1; 8]);
         assert_eq!(picture.colour().bytes, [2; 4]);
         assert_eq!(picture.colour().stride, 4);
+    }
+
+    #[test]
+    fn a_time_that_cannot_be_is_now() {
+        let now = Instant::now();
+        assert_eq!(now - taken(now, 20_000), Duration::from_millis(20));
+        assert_eq!(taken(now, 0), now);
+        for wrong in [-1, 1_000_001, i64::MAX, i64::MIN] {
+            assert_eq!(taken(now, wrong), now);
+        }
     }
 
     #[test]
