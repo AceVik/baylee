@@ -17,7 +17,7 @@ use std::{
 };
 
 use super::{
-    Answer, CAME, Came, Order, Picture, Word,
+    Answer, CAME, Came, Order, PICTURE, PLACED, Picture, Takes, Word,
     memory::Memory,
     number, send,
     serve::{Out, Way, tell},
@@ -50,6 +50,9 @@ const MOST_SHELF: usize = 9;
 const PATIENCE: Duration = Duration::from_secs(10);
 /// So long after the trip there and back a request was not heard.
 const ASK_AGAIN: Duration = Duration::from_millis(100);
+/// Of so many in a row that came and nothing here could read, the next one
+/// would be no better.
+const MOST_VAIN: u32 = 10;
 
 /// The kind of word a coded picture follows, with its codec.
 const CODED: u8 = 16;
@@ -184,14 +187,21 @@ struct Shelf {
     /// The time of the one that was looked at last, if it follows.
     at: Option<u64>,
     next: u32,
-    /// The time of the one that was taken last, and of the first one.
+    /// The time of the one that was taken last.
     shown: Option<u64>,
+    /// The time that `ms` counts from.
     first: Option<u64>,
     seen: u16,
     /// Nothing can be read until something is sent that does not need what is
     /// missing.
     lost: bool,
     asked: Option<Instant>,
+    /// What the last ones are coded in, and how many of them in a row could
+    /// not be read though nothing was missing.
+    codec: Option<Codec>,
+    vain: u32,
+    /// The largest picture that was ever asked for.
+    most: (u32, u32),
     /// How long the last ones took, in seconds.
     took: f64,
     over: bool,
@@ -213,14 +223,26 @@ impl Shelf {
         match came.fate {
             Fate::Read => {
                 self.lost = false;
+                self.vain = 0;
                 self.at = Some(sent.at);
                 let took = f64::from(came.took) / 1_000_000.;
                 self.took += (took - self.took) * 0.1;
             }
-            Fate::Broken | Fate::Unread => self.lost = true,
+            Fate::Broken => self.lost = true,
+            Fate::Unread => {
+                self.lost = true;
+                self.vain += 1;
+            }
             Fate::Late => {}
         }
         Some(())
+    }
+
+    /// Pictures have to fit into this from now on, and may be larger by what
+    /// makes their sides even.
+    fn room(&mut self, (wide, high): (u32, u32)) {
+        let side = |most: u32, side: u32| most.max(side.saturating_add(1)).max(2);
+        self.most = (side(self.most.0, wide), side(self.most.1, high));
     }
 
     /// Puts one to the others, which is there from `now` on.
@@ -237,6 +259,22 @@ impl Shelf {
         self.pictures.push_back((at, picture));
         Some(())
     }
+
+    /// The newest one whose time has come.
+    fn take(&mut self, now: Instant) -> Option<Picture> {
+        let mut due = None;
+        while let Some((at, _)) = self.pictures.front()
+            && self.clock.due(now, *at) <= now
+        {
+            let next = self.pictures.pop_front();
+            if let Some((_, Picture { nv12, .. })) = std::mem::replace(&mut due, next) {
+                self.keep(nv12);
+            }
+        }
+        let (at, picture) = due?;
+        self.shown = Some(at);
+        Some(picture)
+    }
 }
 
 /// What the other side of a call shows. Dropping it ends the process behind
@@ -249,6 +287,8 @@ pub struct Scene {
     shelf: Arc<Mutex<Shelf>>,
     watch: Arc<Watch>,
     say: mpsc::Sender<Said>,
+    /// What can be read there.
+    reads: Vec<Codec>,
 }
 
 impl Drop for Scene {
@@ -276,10 +316,13 @@ impl Scene {
             .collect()
     }
 
-    /// Gets ready. Pictures have to fit into `room`, in pixels.
+    /// Gets ready. Pictures have to fit into `room`, in pixels. None where
+    /// nothing could be read.
     #[must_use]
     pub fn start(room: (u32, u32), place: Place) -> Option<Self> {
+        let reads = Some(Self::reads(place)).filter(|reads| !reads.is_empty())?;
         let shelf = Arc::<Mutex<Shelf>>::default();
+        lock(&shelf).room(room);
         let mine = shelf.clone();
         let hangs = move || {
             let shelf = lock(&mine);
@@ -314,16 +357,29 @@ impl Scene {
                 waits.end();
             })
             .ok()?;
-        Some(Self { shelf, watch, say })
+        Some(Self {
+            shelf,
+            watch,
+            say,
+            reads,
+        })
     }
 
     fn shelf(&self) -> MutexGuard<'_, Shelf> {
         lock(&self.shelf)
     }
 
-    /// A coded picture came, which was taken at `at` (1/90 000 s).
+    /// A coded picture came, which was taken at `at` (1/90 000 s). One of a
+    /// kind that cannot be read here is left out, and no other is asked for.
     pub fn push(&self, codec: Codec, at: u64, coded: &[u8]) {
         let mut shelf = self.shelf();
+        if shelf.codec.replace(codec) != Some(codec) {
+            shelf.vain = 0;
+        }
+        if !self.reads.contains(&codec) {
+            shelf.lost = false;
+            return;
+        }
         let full = shelf.way.len() >= MOST_WAY || shelf.bytes + coded.len() > MOST_BYTES;
         if full || coded.is_empty() || coded.len() > MOST_CODED {
             // Those that need it are found to be broken.
@@ -351,22 +407,12 @@ impl Scene {
         if let Some(old) = old {
             shelf.keep(old);
         }
-        let mut due = None;
-        while let Some((at, _)) = shelf.pictures.front()
-            && shelf.clock.due(now, *at) <= now
-        {
-            let next = shelf.pictures.pop_front();
-            if let Some((_, Picture { nv12, .. })) = std::mem::replace(&mut due, next) {
-                shelf.keep(nv12);
-            }
-        }
-        let (at, picture) = due?;
-        shelf.shown = Some(at);
-        Some(picture)
+        shelf.take(now)
     }
 
     /// Pictures have to fit into this from now on.
     pub fn room(&self, (wide, high): (u32, u32)) {
+        self.shelf().room((wide, high));
         let _ = self.say.send(Said::Word(Word::Room(wide, high)));
     }
 
@@ -385,15 +431,16 @@ impl Scene {
 
     /// Whether to ask the other side for a picture now. What is missing is
     /// asked for once, and again when nothing came of it after a `trip` there
-    /// and back.
+    /// and back. What came and could not be read is asked for ever later, and
+    /// in the end no more.
     #[must_use]
     pub fn asks(&self, now: Instant, trip: Duration) -> bool {
         let mut shelf = self.shelf();
-        if !shelf.lost {
+        if !shelf.lost || shelf.vain >= MOST_VAIN {
             shelf.asked = None;
             return false;
         }
-        let again = trip + trip / 2 + ASK_AGAIN;
+        let again = (trip + trip / 2 + ASK_AGAIN) * 2_u32.pow(shelf.vain.saturating_sub(1));
         let asked = shelf.asked;
         if asked.is_some_and(|asked| now.saturating_duration_since(asked) < again) {
             return false;
@@ -436,8 +483,15 @@ fn read(
     memory: Option<&(Memory, mpsc::Sender<Said>)>,
 ) -> Option<()> {
     let spare = || lock(shared).spare.pop().unwrap_or_default();
+    let takes = Takes {
+        kinds: &[CAME, PICTURE, PLACED],
+        size: &|(wide, high)| {
+            let most = lock(shared).most;
+            wide <= most.0 && high <= most.1
+        },
+    };
     loop {
-        let answer = Answer::read(&mut from, &mut { spare })?;
+        let answer = Answer::read(&mut from, &takes, &mut { spare })?;
         let picture = match answer {
             Answer::Came(came) => {
                 lock(shared).hear(came)?;

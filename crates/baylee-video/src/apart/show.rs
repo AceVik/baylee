@@ -13,7 +13,8 @@ use std::{
 };
 
 use super::{
-    Answer, Facts, Heard, Made, Order, Tile, Word,
+    Answer, END, FACTS, Facts, HEARD, Heard, MADE, Made, Order, PICTURE, PLACED, SHARE, TILE,
+    Takes, Tile, Word,
     memory::Memory,
     send,
     side::{Place, Side, Watch, Watched},
@@ -297,8 +298,12 @@ impl Places {
 
 fn read(shared: &Shared, watch: &Watch, mut from: Box<dyn Read + Send>, places: Option<&Places>) {
     let spare = || shared.shelf().spare.pop().unwrap_or_default();
+    let takes = Takes {
+        kinds: &[FACTS, HEARD, PICTURE, PLACED, END],
+        size: &|_| true,
+    };
     loop {
-        let Some(mut answer) = Answer::read(&mut from, &mut { spare }) else {
+        let Some(mut answer) = Answer::read(&mut from, &takes, &mut { spare }) else {
             return;
         };
         if let Answer::Placed {
@@ -373,12 +378,13 @@ fn read(shared: &Shared, watch: &Watch, mut from: Box<dyn Read + Send>, places: 
 }
 
 /// An errand with more than one answer, each given to `told` until it has
-/// heard enough.
+/// heard enough. Only what it `takes` is an answer.
 fn errand<F: AsRef<[u8]>>(
     order: Order,
     file: impl FnOnce() -> Option<F> + Send + 'static,
     stop: impl Fn() -> bool + Send + 'static,
     place: Place,
+    takes: &Takes<'_>,
     mut told: impl FnMut(Answer) -> bool,
 ) -> Option<()> {
     let Watched {
@@ -391,7 +397,7 @@ fn errand<F: AsRef<[u8]>>(
     let (_words, said) = mpsc::channel();
     watch.waits(true);
     feed(order, file, to, said, Arc::default())?;
-    while let Some(answer) = Answer::read(&mut from, &mut Vec::new) {
+    while let Some(answer) = Answer::read(&mut from, takes, &mut Vec::new) {
         watch.waits(true);
         if watch.ended() || !told(answer) {
             break;
@@ -415,20 +421,23 @@ pub fn look(
     // First what it is, then each picture once, in their order.
     let mut known = false;
     let mut next = 0;
+    let takes = Takes {
+        kinds: &[FACTS, TILE],
+        size: &|size| size.1 <= high.max(2),
+    };
     errand(
         order,
         || Some([]),
         stop,
         place,
+        &takes,
         |answer| {
             match answer {
                 Answer::Facts(about) if !known => {
                     known = true;
                     facts(about);
                 }
-                Answer::Tile(one)
-                    if known && (next..count).contains(&one.at) && one.size.1 <= high.max(2) =>
-                {
+                Answer::Tile(one) if known && (next..count).contains(&one.at) => {
                     next = one.at + 1;
                     tile(one);
                 }
@@ -449,10 +458,12 @@ pub fn stills<F: AsRef<[u8]>>(
 ) -> Vec<Tile> {
     let mut found = Vec::new();
     let order = Order::Stills { count, side };
-    errand(order, file, stop, place, |answer| match answer {
-        Answer::Tile(tile)
-            if tile.at as usize == found.len() && tile.size.0.max(tile.size.1) <= side =>
-        {
+    let takes = Takes {
+        kinds: &[TILE],
+        size: &|size| size.0.max(size.1) <= side,
+    };
+    errand(order, file, stop, place, &takes, |answer| match answer {
+        Answer::Tile(tile) if tile.at as usize == found.len() => {
             found.push(tile);
             found.len() < count as usize
         }
@@ -478,11 +489,16 @@ pub fn made(
         limit,
     };
     let mut finished = None;
+    let takes = Takes {
+        kinds: &[SHARE, MADE],
+        size: &|_| false,
+    };
     errand(
         order,
         || Some([]),
         stop,
         place,
+        &takes,
         |answer| match answer {
             Answer::Share(share) => {
                 told(share);

@@ -192,3 +192,108 @@ fn what_the_other_process_says_has_to_fit() {
         assert!(Said::read(&mut &bytes[..]).is_none());
     }
 }
+
+/// The other process says what became of pictures, and shows those that were
+/// asked for. What is anything else is not even read.
+#[test]
+fn only_what_was_asked_for_is_read() {
+    /// Zeros without an end behind something, and how many bytes were taken.
+    struct Much(Vec<u8>, Arc<Mutex<usize>>);
+
+    impl Read for Much {
+        fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
+            to.fill(0);
+            let said = self.0.len().min(to.len());
+            to[..said].copy_from_slice(&self.0[..said]);
+            self.0.drain(..said);
+            *self.1.lock().unwrap() += to.len();
+            Ok(to.len())
+        }
+    }
+
+    let about = |size: (u32, u32)| [0, 0, size.0, size.1].map(u32::to_be_bytes).concat();
+    let taken = |shelf: &Mutex<Shelf>, kind: u8, len: usize, body: Vec<u8>| {
+        let count = Arc::new(Mutex::new(0));
+        let mut said = vec![kind];
+        said.extend((len as u32).to_be_bytes());
+        said.extend(body);
+        let came = Box::new(Much(said, count.clone()));
+        assert!(super::read(shelf, came, None).is_none());
+        *count.lock().unwrap()
+    };
+    let shelf = Mutex::new(Shelf::default());
+    lock(&shelf).room((640, 360));
+    for (kind, len) in [
+        (super::super::FACTS, 17),
+        (super::super::HEARD, 50 << 20),
+        (super::super::MADE, 60 << 20),
+        (super::super::SHARE, 1),
+    ] {
+        assert!(taken(&shelf, kind, len, Vec::new()) <= 5, "{kind}");
+    }
+    let tile = [1, 64, 64].map(u32::to_be_bytes).concat();
+    assert!(taken(&shelf, super::super::TILE, 12 + 64 * 64 * 4, tile) <= 5);
+    for size in [(3840, 2160), (642, 360), (640, 362)] {
+        let len = 16 + view::bytes(size);
+        assert!(taken(&shelf, PICTURE, len, about(size)) <= 21, "{size:?}");
+    }
+    // One that may still be on its way is read after the room got smaller.
+    lock(&shelf).room((64, 64));
+    let len = 16 + view::bytes((640, 360));
+    assert_eq!(taken(&shelf, PICTURE, len, about((640, 360))), 5 + len);
+}
+
+/// What was asked for is as large as what may come of it.
+#[test]
+fn a_picture_that_fits_is_never_larger_than_it_may_be() {
+    for room in [(1, 1), (7, 5), (63, 48), (641, 361), (1000, 999)] {
+        let mut shelf = Shelf::default();
+        shelf.room(room);
+        for size in [(2, 2), (640, 384), (333, 999), (3840, 2160)] {
+            let to = within(size, room);
+            assert!(to.0 <= shelf.most.0 && to.1 <= shelf.most.1, "{to:?}");
+        }
+    }
+}
+
+/// Whoever cannot read what comes does not ask the other side for more of it
+/// as long as the call lasts.
+#[test]
+fn what_nobody_can_read_is_not_asked_for_for_ever() {
+    if crate::alone("apart::live::tests::what_nobody_can_read_is_not_asked_for_for_ever") {
+        return;
+    }
+    let mut scene = scene();
+    let all = pictures();
+    // It asks, and gets what it cannot read, for an hour.
+    let whole = marked(&[1, 2, 3, 4], 9, 0);
+    let (mut now, mut asked) = (Instant::now(), Vec::new());
+    let end = now + Duration::from_secs(3600);
+    let begun = now;
+    scene.push(Codec::Av1, 90, &whole);
+    settled(&scene);
+    while now < end {
+        if scene.asks(now, TRIP) {
+            asked.push(now - begun);
+            scene.push(Codec::Av1, 90, &whole);
+            settled(&scene);
+        }
+        now += TRIP;
+    }
+    assert!((5..=10).contains(&asked.len()), "{asked:?}");
+    // At first as often as for what was lost.
+    assert!(asked[1] < TRIP * 8, "{asked:?}");
+    // Something that it can read begins all over.
+    for at in 0..2 {
+        scene.push(Codec::Av1, 9000 * at, &marked(&all[0].0, 50 + at as u16, 0));
+        settled(&scene);
+    }
+    assert!(!scene.shelf().lost && !scene.asks(now, TRIP));
+    scene.push(Codec::Av1, 90, &whole);
+    settled(&scene);
+    assert!(scene.asks(now, TRIP));
+    // And what is known not to be readable is not even tried.
+    scene.reads = vec![Codec::Av1];
+    scene.push(Codec::H264, 90, &whole);
+    assert!(scene.shelf().way.is_empty() && !scene.asks(now + LATER, TRIP));
+}
