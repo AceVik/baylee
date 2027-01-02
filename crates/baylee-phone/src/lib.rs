@@ -7,9 +7,10 @@
 
 // PLATFORM(browser): a browser brings a line and devices of its own.
 #![cfg(not(target_arch = "wasm32"))]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 mod desk;
+mod first;
 mod net;
 pub mod sound;
 pub mod tape;

@@ -180,6 +180,7 @@ impl Relay {
         std::thread::Builder::new()
             .name("call tunnel".into())
             .spawn(move || {
+                crate::first::go();
                 if let Ok(tunnel) = dig(&path) {
                     run(tunnel, &take, own, &to, &waiting);
                 }

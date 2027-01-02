@@ -44,6 +44,8 @@ impl Sound for Made {
             self.pitch,
         );
         std::thread::spawn(move || {
+            // As the system lets a real device's.
+            crate::first::go();
             let mut at = 0u32;
             while !over.load(Ordering::Relaxed) {
                 let due = began + Duration::from_millis(u64::from(at) * 10);
@@ -204,7 +206,8 @@ fn talk(sides: &mut [Side; 2], relay: Option<&relay::Made>) {
         let look = sides[own].phone.look();
         assert_eq!(look.with, Some(sides[1 - own].me.tag));
         assert!(look.level.own > 0.2 && look.level.theirs > 0.2, "{look:?}");
-        assert!(look.level.waits < 60, "{look:?}");
+        // A block, and the most that is ever kept for a device that ran dry.
+        assert!(look.level.waits <= 80, "{look:?}");
         assert_eq!(look.relayed, relay.is_some(), "{look:?}");
     }
     sides[0].phone.order(Order::Leave);

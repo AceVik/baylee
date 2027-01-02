@@ -215,7 +215,12 @@ impl Net {
         let _ = with.set_send_buffer_size(ROOM);
         let _ = match address {
             IpAddr::V4(_) => with.set_tos_v4(VOICE),
+            // Windows has no such mark for IPv6; its
+            // packets go as any other.
+            #[cfg(not(windows))]
             IpAddr::V6(_) => with.set_tclass_v6(VOICE),
+            #[cfg(windows)]
+            IpAddr::V6(_) => Ok(()),
         };
         let address = socket.local_addr().ok()?;
         let own = Own {
@@ -227,7 +232,10 @@ impl Net {
         let (to, waiting) = (self.to.clone(), self.waiting.clone());
         std::thread::Builder::new()
             .name("call net".into())
-            .spawn(move || read(&socket, address, &over, &to, &waiting))
+            .spawn(move || {
+                crate::first::go();
+                read(&socket, address, &over, &to, &waiting);
+            })
             .ok()?;
         Some(own)
     }

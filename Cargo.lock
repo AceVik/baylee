@@ -3129,8 +3129,10 @@ dependencies = [
  "central-api",
  "cpal",
  "if-addrs",
+ "rustix 1.1.7",
  "socket2",
  "uuid",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

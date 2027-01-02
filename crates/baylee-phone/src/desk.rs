@@ -18,6 +18,7 @@ use baylee_call::wire::Coding;
 use central_api::call::relay::Place;
 use uuid::Uuid;
 
+use crate::first::Punctual;
 use crate::net::{self, Came, Dig, Net};
 use crate::sound::{Booth, Devices, Level, Sound, Wish};
 
@@ -178,6 +179,7 @@ impl Phone {
             .name("call".into())
             .stack_size(STACK)
             .spawn(move || {
+                crate::first::go();
                 let now = Instant::now();
                 Desk {
                     talk: Talk::new(tag, &codings),
@@ -187,6 +189,7 @@ impl Phone {
                     booth: Booth::default(),
                     wish: Wish::default(),
                     on: false,
+                    punctual: None,
                     wait: now,
                     sound: now,
                     shows: now,
@@ -252,6 +255,7 @@ struct Desk {
     wish: Wish,
     /// The devices are on, or on their way.
     on: bool,
+    punctual: Option<Punctual>,
     /// When the call has to be looked at, the sound, and the game.
     wait: Instant,
     sound: Instant,
@@ -415,6 +419,7 @@ impl Desk {
                 self.net.close();
                 if self.on {
                     self.on = false;
+                    self.punctual = None;
                     self.booth.clear();
                     let _ = self.errands.send(Errand::Close);
                 }
@@ -423,6 +428,7 @@ impl Desk {
             // Nobody listens before the call is taken.
             Some(Stage::Joining | Stage::Talking | Stage::Mending) if !self.on => {
                 self.on = true;
+                self.punctual = Some(Punctual::new());
                 self.sound = now;
                 self.shows = now;
                 let _ = self.errands.send(Errand::Open(self.wish.clone()));
