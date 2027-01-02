@@ -171,7 +171,8 @@ pub use effect::{
 // League cards, 23.12.2026.
 pub use effect::{HiddenCards, HiddenSight};
 pub use filter::{
-    DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+    DefenderIs, Filter, NamedAbility, OriginalExpansion, SpentManaSource, ZoneRef,
+    ZoneRef as ZoneKind,
 };
 // Lane "effects".
 pub use ability::ModesInstead;

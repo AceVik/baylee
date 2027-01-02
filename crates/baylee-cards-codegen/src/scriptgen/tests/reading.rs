@@ -2942,8 +2942,8 @@ fn spell_cast_granted_valid_sa_and_trigger_refusals() {
         "Name:BadOpponentSelfCast\nManaCost:1 U\nTypes:Instant\n\
          T:Mode$ SpellCast | ValidCard$ Card.Self+wasCastFromYourHandByYou | ValidActivatingPlayer$ Opponent | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1\n\
          A:SP$ Draw | NumCards$ 1",
-        "Name:BadManaSpentTrigger\nManaCost:2 W\nTypes:Creature\nPT:3/3\n\
-         T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Opponent | TriggerZones$ Battlefield | ValidSA$ Spell.ManaSpent EQ0 | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
+        "Name:BadSpentTrigger\nManaCost:2 W\nTypes:Creature\nPT:3/3\n\
+         T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Opponent | TriggerZones$ Battlefield | ValidSA$ Spell.MayPlaySource | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadBecomesTargetUnsupportedSource\nManaCost:2 R\nTypes:Creature\nPT:4/3\n\
          T:Mode$ BecomesTarget | ValidTarget$ Card.Self | ValidSource$ Spell.withMaxTargets 1 | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadGrantedSelfSpellCast\nManaCost:1 W\nTypes:Enchantment\n\

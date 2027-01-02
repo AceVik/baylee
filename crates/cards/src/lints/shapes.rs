@@ -256,8 +256,8 @@ pub(super) const fn objects_only(spec: TargetSpec) -> bool {
 /// Why a modal spell could not be cast the way its card prints it, or
 /// [`None`] when it can, or when the ability is no modal spell.
 ///
-/// Choosing one mode may replace the card's cost (overload), and has no cost
-/// of its own to add. Choosing several (`CR 700.2d`) is `CastModeKind::Modes`
+/// Choosing one mode may replace the card's cost (overload) or add one of its
+/// own to it (tiered, `CR 702.183a`), not both. Choosing several (`CR 700.2d`) is `CastModeKind::Modes`
 /// (or `CastModeKind::RepeatedModes` when `can_repeat_modes` is `true`), where
 /// each chosen mode's additional cost is added to the spell's (`CR 700.2h`) and
 /// each target clause across the chosen modes (`targets` and `second_targets`)
@@ -292,12 +292,10 @@ pub(super) fn modes_fault(ability: &AbilityDef) -> Option<&'static str> {
         return Some("counts pawprints and cannot choose by them");
     }
     if choose.is_one() && !can_repeat {
-        if modes.iter().any(|m| m.additional_cost.is_some()) {
-            return Some(
-                "gives a mode of a choose-one spell a cost of its own, which nothing adds",
-            );
-        }
-        return None;
+        return modes
+            .iter()
+            .any(|m| m.additional_cost.is_some() && m.cost_override.is_some())
+            .then_some("replaces the card's cost in a mode that also adds one of its own");
     }
     if modes.len() > 8 {
         return Some("prints more modes than a set of them can hold");

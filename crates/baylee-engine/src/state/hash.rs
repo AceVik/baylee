@@ -4676,6 +4676,31 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(1701);
             filter_hash(h, inner);
         }
+        F::WithAbility(named) => {
+            h.u8(255);
+            h.u16(1704);
+            named.hash(h);
+        }
+        F::PowerAgainstToughness(cmp) => {
+            h.u8(255);
+            h.u16(1705);
+            cmp.hash(h);
+        }
+        F::PowerPlusToughnessAtMost(n) => {
+            h.u8(255);
+            h.u16(1706);
+            n.hash(h);
+        }
+        F::ManaSpentToCast(cmp, amt) => {
+            h.u8(255);
+            h.u16(1707);
+            cmp.hash(h);
+            hash_filter_amount(h, amt);
+        }
+        F::ManaSpentBelowItsManaValue => {
+            h.u8(255);
+            h.u16(1708);
+        }
         F::ManaValueParity { odd } => {
             h.u8(255);
             h.u16(780);
@@ -4739,6 +4764,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
     }
     match filter {
         F::CmcAtMostAmount(amt)
+        | F::ManaSpentToCast(_, amt)
         | F::CmcEqualsAmount(amt)
         | F::PowerAtMostAmount(amt)
         | F::PowerAtLeastAmount(amt)

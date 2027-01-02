@@ -250,13 +250,7 @@ impl Tx<'_> {
         // and Esika): what paid for the spell, read as the spell becomes
         // cast, which is when the intervening "if" is first asked and the
         // payment can no longer change (CR 603.4, 601.2h).
-        let spent = match p.peek("ValidSA").map(Self::mana_from_spent) {
-            Some(Some(filter)) => {
-                p.take("ValidSA");
-                Some(filter)
-            }
-            _ => None,
-        };
+        let spent = self.what_paid_for_the_spell(p);
         let valid = Self::cast_by(&valid, whose);
         // CR 110.4b: spells on the stack are not permanents, so `"Permanent"`
         // must keep its permanent-card type union (`card_zone = true`) rather
@@ -293,6 +287,50 @@ impl Tx<'_> {
             &format!("Filter::And(&[{expr}, Filter::FirstMatchingSpellThisTurn(&{earlier})])"),
         );
         Some(format!("Trigger::SpellCast(&{filter})"))
+    }
+
+    /// What the trigger says of the mana that paid for the spell, if it says
+    /// that and nothing else.
+    fn what_paid_for_the_spell(&self, p: &mut Params) -> Option<String> {
+        let (key, filter) = ["ValidSA", "ValidSAonCard"].into_iter().find_map(|key| {
+            let said = p.peek(key)?;
+            let filter = Self::mana_from_spent(said)
+                .or_else(|| self.mana_spent_to_cast(said, key == "ValidSAonCard"))?;
+            Some((key, filter))
+        })?;
+        p.take(key);
+        Some(filter)
+    }
+
+    /// `Spell.ManaSpent GE4`: "if at least four mana was spent to cast it". A
+    /// named number is measured by this permanent, or by the spell itself
+    /// where the script asks the spell for it.
+    fn mana_spent_to_cast(&self, sa: &str, of_the_spell: bool) -> Option<String> {
+        let (cmp, number) = sa
+            .trim()
+            .strip_prefix("Spell.ManaSpent ")?
+            .split_at_checked(2)?;
+        let named = || self.svars.get(number).map(String::as_str);
+        let than = match number.parse::<u32>() {
+            Ok(n) => format!("Amount::Fixed({n})"),
+            Err(_) if of_the_spell => {
+                return (cmp == "LT" && named() == Some("Count$CardManaCost"))
+                    .then(|| "Filter::ManaSpentBelowItsManaValue".to_string());
+            }
+            Err(_) if named() == Some("Count$CardPower") => "Amount::SourcePower".to_string(),
+            Err(_) => return None,
+        };
+        let cmp = match cmp {
+            "EQ" => "Equal",
+            "GE" => "AtLeast",
+            "GT" => "GreaterThan",
+            "LE" => "AtMost",
+            "LT" => "LessThan",
+            _ => return None,
+        };
+        Some(format!(
+            "Filter::ManaSpentToCast(AmountCmp::{cmp}, &{than})"
+        ))
     }
 
     /// `ValidSA$ Spell.ManaFrom<kind>[_<n>]`: a spell at least `n` (one when

@@ -420,6 +420,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::IsToken
         | Filter::HasManaAbility
         | Filter::HasNonManaActivatedAbility
+        | Filter::WithAbility(_)
         | Filter::ControlledByYou
         | Filter::ControlledByYourTeam
         | Filter::ControlledByOpponent
@@ -456,6 +457,8 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::BasePower(..)
         | Filter::BaseToughness(..)
         | Filter::PowerAgainstBase(_)
+        | Filter::PowerAgainstToughness(_)
+        | Filter::PowerPlusToughnessAtMost(_)
         | Filter::PowerAtMost(_)
         | Filter::FaceDown
         | Filter::Monstrous

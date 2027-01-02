@@ -631,6 +631,26 @@ pub(crate) fn event_number_for_targets(state: &GameState, number: Option<u32>) -
     number.filter(|_| state.rules_revision >= 10)
 }
 
+/// The mana value of the object a trigger is about, for a target measured by
+/// it: "return up to one target creature with lesser mana value". A death and
+/// a cast froze it; what merely entered is asked as it is.
+// COMPAT(rules_revision 10): below it such a target was measured by 0.
+pub(crate) fn event_value_for_targets(
+    state: &GameState,
+    frozen: Option<u32>,
+    about: Option<ObjectId>,
+) -> Option<u32> {
+    frozen.or_else(|| {
+        let about = about.filter(|_| state.rules_revision >= 10)?;
+        Some(
+            state
+                .object_or_departed(about)?
+                .characteristics()
+                .mana_value(),
+        )
+    })
+}
+
 fn stack_target_options_impl(
     state: &GameState,
     obj: &GameObject,
@@ -658,7 +678,7 @@ fn stack_target_options_impl(
         reference: reference
             .map(|reference| reference.object)
             .or(obj.event_object),
-        event_mana_value,
+        event_mana_value: event_value_for_targets(state, event_mana_value, obj.event_object),
         event_amount: event_number_for_targets(
             state,
             obj.riders.iter().find_map(|rider| match rider {

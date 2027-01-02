@@ -703,6 +703,15 @@ pub fn mode_set_cost(
     with_mode_costs(base, chosen_modes(modes, set))
 }
 
+/// `base` and what the one mode chosen adds: "choose one; as an additional
+/// cost to cast this spell, pay the cost associated with that mode"
+/// (CR 702.183a).
+#[must_use]
+pub fn one_mode_cost(base: ManaCost, mode: &baylee_cards_dsl::SpellMode) -> ManaCost {
+    mode.additional_cost
+        .map_or(base, |extra| base.combine(&extra))
+}
+
 /// `base` and what each of `chosen` adds: escalate's cost only from the second
 /// mode on (CR 702.120a).
 fn with_mode_costs(
@@ -2241,7 +2250,7 @@ pub(crate) fn can_cast_form_paying(
                 } else {
                     modes.iter().enumerate().any(|(i, m)| {
                         m.cost_override.is_none()
-                            && probe_plot(&ManaCost::ZERO)
+                            && probe_plot(&one_mode_cost(ManaCost::ZERO, m).with_x(0))
                             && mode_has_a_legal_target(state, lookup, player, card, i)
                     })
                 }
@@ -2385,11 +2394,11 @@ pub(crate) fn can_cast_form_paying(
                             && mode_set_has_legal_targets(state, lookup, player, card, set)
                     })
                 } else {
-                    probe(&free_base)
-                        && modes.iter().enumerate().any(|(i, mode)| {
-                            mode.cost_override.is_none()
-                                && mode_has_a_legal_target(state, lookup, player, card, i)
-                        })
+                    modes.iter().enumerate().any(|(i, mode)| {
+                        mode.cost_override.is_none()
+                            && probe(&one_mode_cost(free_base, mode))
+                            && mode_has_a_legal_target(state, lookup, player, card, i)
+                    })
                 }
             })
         } else {
@@ -3104,7 +3113,7 @@ pub(crate) fn can_cast_form_paying(
                             && (if m.cost_override.is_some() {
                                 probe(&m.cost_override.unwrap_or(face.mana_cost).with_x(0))
                             } else {
-                                probe_normal(&face.mana_cost.with_x(0))
+                                probe_normal(&one_mode_cost(face.mana_cost, m).with_x(0))
                             })
                             && mode_has_a_legal_target(state, lookup, player, card, i)
                     })
@@ -3373,7 +3382,7 @@ pub(crate) fn can_cast_form_paying(
                             if m.cost_override.is_some() {
                                 probe(&m.cost_override.unwrap_or(face.mana_cost).with_x(0))
                             } else {
-                                probe_normal(&face.mana_cost.with_x(0))
+                                probe_normal(&one_mode_cost(face.mana_cost, m).with_x(0))
                             }
                         })
                     }

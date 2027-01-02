@@ -93,3 +93,50 @@ fn the_mana_alone_and_a_named_sources_mana() {
         "a named source's mana is another sentence"
     );
 }
+
+/// How much was spent, whatever made it: a number, this permanent's power, or
+/// the spell's own mana value.
+#[test]
+fn how_much_mana_was_spent_joins_the_cast_triggers_filter() {
+    let script = |said: &str, x: &str| {
+        format!(
+            "Name:Probe Meter\nManaCost:2\nTypes:Artifact Creature Thopter\nPT:1/1\n\
+             T:Mode$ SpellCast | ValidCard$ Card.nonCreature | {said} | ValidActivatingPlayer$ You | Execute$ TrigDraw | TriggerZones$ Battlefield\n\
+             SVar:TrigDraw:DB$ Draw\nSVar:X:{x}"
+        )
+    };
+    for (said, x, filter) in [
+        (
+            "ValidSA$ Spell.ManaSpent GE4",
+            "Number$0",
+            "Filter::ManaSpentToCast(AmountCmp::AtLeast, &Amount::Fixed(4))",
+        ),
+        (
+            "ValidSAonCard$ Spell.ManaSpent EQ0",
+            "Number$0",
+            "Filter::ManaSpentToCast(AmountCmp::Equal, &Amount::Fixed(0))",
+        ),
+        (
+            "ValidSA$ Spell.ManaSpent GTX",
+            "Count$CardPower",
+            "Filter::ManaSpentToCast(AmountCmp::GreaterThan, &Amount::SourcePower)",
+        ),
+        (
+            "ValidSAonCard$ Spell.ManaSpent LTX",
+            "Count$CardManaCost",
+            "Filter::ManaSpentBelowItsManaValue",
+        ),
+    ] {
+        let body = read(&script(said, x));
+        assert!(body.statics.contains(filter), "{said}: {}", body.statics);
+    }
+    // This permanent's own mana value is not the spell's.
+    assert!(refused(&script(
+        "ValidSA$ Spell.ManaSpent LTX",
+        "Count$CardManaCost"
+    )));
+    assert!(refused(&script(
+        "ValidSAonCard$ Spell.YouDontOwn",
+        "Number$0"
+    )));
+}

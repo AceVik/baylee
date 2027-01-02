@@ -908,6 +908,41 @@ pub enum Filter {
     /// or planeswalker with the greatest mana value among creatures and
     /// planeswalkers they control" (*Soul Shatter*), ties included.
     GreatestManaValueOfItsController(&'static Filter),
+    /// Has the ability a keyword names, printed or given: "a card with
+    /// cycling" (*Zenith Flare*), "if it has mutate" (*Pollywog Symbiote*).
+    /// The keywords a [`crate::KeywordSet`] holds are [`Self::HasKeyword`].
+    WithAbility(NamedAbility),
+    /// Its power compared with its own toughness: "toughness greater than its
+    /// power" is `LessThan` (*Plagon, Lord of the Beach*). What has neither is
+    /// not compared.
+    PowerAgainstToughness(crate::AmountCmp),
+    /// "With total power and toughness 5 or less" (*Cut Down*).
+    PowerPlusToughnessAtMost(i16),
+    /// A spell for which that much mana was spent to cast it: "if at least
+    /// four mana was spent to cast it" (*Sahagin*), "if no mana was spent to
+    /// cast it" (*Roiling Vortex*). Mana that paid for additional costs
+    /// counts, and a spell nobody paid for had none.
+    ManaSpentToCast(crate::AmountCmp, &'static crate::Amount),
+    /// "If the amount of mana spent to cast it was less than its mana value"
+    /// (*Ancient Cellarspawn*), X included (CR 202.3e).
+    ManaSpentBelowItsManaValue,
+}
+
+/// A keyword ability [`Filter::WithAbility`] asks for.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum NamedAbility {
+    /// Cycling, typecycling included (CR 702.29f).
+    Cycling,
+    /// Flashback (CR 702.34).
+    Flashback,
+    /// Disturb (CR 702.146).
+    Disturb,
+    /// Convoke (CR 702.51).
+    Convoke,
+    /// Cascade (CR 702.85).
+    Cascade,
+    /// Mutate (CR 702.140).
+    Mutate,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

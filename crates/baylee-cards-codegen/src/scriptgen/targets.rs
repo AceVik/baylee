@@ -738,7 +738,7 @@ impl Tx<'_> {
     /// refusal pins remain intact while unlocking real Paper tutors/reanimators/free-casts
     /// (*Beseech the Queen*, *Mausoleum Secrets*, *Alesha, Who Laughs at Fate*, *Keldon
     /// Flamesage*, *Buster Sword*, *Bortuk Bonerattle*, *Powerbalance*).
-    fn dynamic_amount_filter_atom(&self, atom: &str, card_zone: bool) -> Option<String> {
+    pub(super) fn dynamic_amount_filter_atom(&self, atom: &str, card_zone: bool) -> Option<String> {
         if let Some(expr) = self.wave29c_dynamic_cmc_filter_atom(atom, card_zone) {
             return Some(expr);
         }
@@ -1833,6 +1833,8 @@ impl Tx<'_> {
                     expr
                 } else if let Some(expr) = self.lane_mixed2_atom(other) {
                     expr
+                } else if let Some(expr) = self.filter_word(other, card_zone) {
+                    expr
                 } else {
                     let (negated, name) = other
                         .strip_prefix("non")
@@ -1903,8 +1905,11 @@ impl Tx<'_> {
             let said = valid.replace(EXILED_WITH_THIS, "sharesNameWith ExiledWith");
             return self.filter_expr_in_zone_inner(&said, card_zone);
         }
+        if let Some(said) = super::filter_words::aura_words(valid) {
+            return self.filter_expr_in_zone_inner(&said, card_zone);
+        }
         let raw_alts: Vec<&str> = valid.split(',').collect();
-        let mut alternatives = Vec::new();
+        let mut alternatives: Vec<String> = Vec::new();
         for &alt in &raw_alts {
             if !card_zone
                 && raw_alts.len() > 1
@@ -2059,7 +2064,10 @@ impl Tx<'_> {
             if lowest_cmc {
                 expr = format!("Filter::LowestManaValueOnBattlefield(&{expr})");
             }
-            alternatives.push(expr);
+            // "With cycling or typecycling" is one filter said twice.
+            if !alternatives.contains(&expr) {
+                alternatives.push(expr);
+            }
         }
         let expr = match alternatives.len() {
             0 => return None,

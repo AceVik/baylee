@@ -1417,7 +1417,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 if plot_only && mode.cost_override.is_some() {
                     continue;
                 }
-                let cost = mode.cost_override.unwrap_or(modal_base);
+                let cost = mode
+                    .cost_override
+                    .unwrap_or_else(|| casting::one_mode_cost(modal_base, mode));
                 // Affordable *and* pointable. Every other option in this
                 // function is paired with the probe `can_cast` makes, and a
                 // mode was the one that was not: Cyclonic Rift on an empty

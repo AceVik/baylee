@@ -1002,6 +1002,9 @@ fn matches_at(
         | Filter::UnCard
         | Filter::HasManaAbility
         | Filter::HasNonManaActivatedAbility
+        | Filter::WithAbility(_)
+        | Filter::PowerAgainstToughness(_)
+        | Filter::PowerPlusToughnessAtMost(_)
         // This preflight has no resolving source or its chosen name.
         | Filter::NamedBySource
         | Filter::MatchesChosenTypeOfSource
@@ -1076,6 +1079,8 @@ fn matches_at(
         | Filter::CastForFlashback
         | Filter::CastForDash
         | Filter::ManaFromSpentAtLeast(..)
+        | Filter::ManaSpentToCast(..)
+        | Filter::ManaSpentBelowItsManaValue
         | Filter::HauntedBySource
         | Filter::LastResolved
         // Relative to a resolution's reference object, this turn's blocks

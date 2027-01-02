@@ -24,4 +24,8 @@ damage": the trigger's targets are chosen, and looked at again as it resolves,
 by the number its event had (CR 603.3d, 608.2b). Below revision 10 that number
 was 0 there, so Venerable Warsinger found only cards with mana value 0.
 
+The same holds for "with lesser mana value" when something enters: the death
+of a creature and the casting of a spell kept the mana value for the trigger,
+an arrival did not, and its target was measured by 0.
+
 No question is new.

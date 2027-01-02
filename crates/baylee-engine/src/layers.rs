@@ -946,6 +946,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::BasePower(..)
         | Filter::BaseToughness(..)
         | Filter::PowerAgainstBase(_)
+        | Filter::PowerAgainstToughness(_)
+        | Filter::PowerPlusToughnessAtMost(_)
         | Filter::PowerAtMost(_)
         | Filter::PowerAtMostSourcePower
         | Filter::PowerLessThanSourcePower
@@ -1030,7 +1032,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::HasToxic
         | Filter::HasCumulativeUpkeep
         | Filter::HasManaAbility
-        | Filter::HasNonManaActivatedAbility => {
+        | Filter::HasNonManaActivatedAbility
+        | Filter::WithAbility(_) => {
             matches!(layer, Layer::Ability | Layer::Type)
         }
         Filter::ActivatedAbilityFrom(filter)
@@ -1163,6 +1166,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::CastForFlashback
         | Filter::CastForDash
         | Filter::ManaFromSpentAtLeast(..)
+        | Filter::ManaSpentToCast(..)
+        | Filter::ManaSpentBelowItsManaValue
         | Filter::HauntedBySource
         | Filter::LastResolved
         | Filter::UnCard => false,

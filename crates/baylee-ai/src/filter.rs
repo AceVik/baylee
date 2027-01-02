@@ -650,9 +650,14 @@ impl HeuristicAgent {
             | Filter::CastForFlashback
             | Filter::CastForDash
             | Filter::ManaFromSpentAtLeast(..)
+            | Filter::ManaSpentToCast(..)
+            | Filter::ManaSpentBelowItsManaValue
             | Filter::HauntedBySource
             | Filter::LastResolved
             | Filter::HasManaAbility
+            | Filter::WithAbility(_)
+            | Filter::PowerAgainstToughness(_)
+            | Filter::PowerPlusToughnessAtMost(_)
             | Filter::HasNonManaActivatedAbility
             | Filter::AttachedToBySource
             | Filter::AttachedToSource

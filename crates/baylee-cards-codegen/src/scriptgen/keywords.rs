@@ -3,6 +3,9 @@
 use super::lane_static::LaneRead;
 use super::{Bound, Chain, Params, Tx, keyword_const, keyword_enter_modifier, keyword_static};
 
+/// The note a tiered spell carries from its keyword line to its modes.
+const TIERED: &str = "tiered";
+
 impl Tx<'_> {
     #[allow(clippy::too_many_lines)]
     pub(super) fn keyword(&mut self, line: &str) -> Option<()> {
@@ -378,6 +381,9 @@ impl Tx<'_> {
         }
         if line.trim() == "Spree" {
             return self.spree_keyword();
+        }
+        if line.trim() == "Tiered" {
+            return self.tiered_keyword();
         }
         if let Some(rest) = line.strip_prefix("Strive:") {
             return self.strive_keyword(rest);
@@ -2955,6 +2961,21 @@ impl Tx<'_> {
         self.body.keywords.push("KeywordSet::SPREE".to_string());
         self.body.notes.push("spree".to_string());
         Some(())
+    }
+
+    /// `K:Tiered` (`CR 702.183a`): "choose one" with a cost at every mode. The
+    /// word itself is nothing a rule asks for, so the modes say it all.
+    fn tiered_keyword(&mut self) -> Option<()> {
+        if !self.is_spell_card_type() || self.is_tiered() {
+            return self.deny("`Tiered` on no spell, or twice".to_string());
+        }
+        self.body.notes.push(TIERED.to_string());
+        Some(())
+    }
+
+    /// Whether the card says "tiered".
+    pub(super) fn is_tiered(&self) -> bool {
+        self.body.notes.iter().any(|note| note == TIERED)
     }
 
     /// `K:Fabricate:<N>` (`CR 702.114a–b`): creature ETB choice of counters or Servos.

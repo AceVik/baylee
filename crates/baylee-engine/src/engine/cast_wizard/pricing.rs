@@ -518,10 +518,11 @@ fn modal_single_cost(
             let mode = modes.get(index)?;
             // A cost-overriding mode is another alternative cost, which
             // the library-top reader does not combine with this route.
+            let printed = casting::one_mode_cost(normal, mode);
             Some(if library_top {
-                normal
+                printed
             } else {
-                mode.cost_override.unwrap_or(normal)
+                mode.cost_override.unwrap_or(printed)
             })
         })
         .expect("modal spell")

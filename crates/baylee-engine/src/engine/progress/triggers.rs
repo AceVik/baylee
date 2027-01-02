@@ -456,7 +456,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_name: None,
             resolved_subtype: None,
             reference: trigger.event_object,
-            event_mana_value: trigger.event_mana_value,
+            event_mana_value: eval::event_value_for_targets(
+                &self.state,
+                trigger.event_mana_value,
+                trigger.event_object,
+            ),
             event_amount: eval::event_number_for_targets(&self.state, trigger.event_amount),
         };
         (

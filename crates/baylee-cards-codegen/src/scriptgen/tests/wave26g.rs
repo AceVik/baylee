@@ -238,17 +238,12 @@ fn mana_wave14a_dynamic_power_filter_atoms_and_refusals() {
         rendered(&lena_shape)
     );
 
-    // Refusals: `cmcLTX` (zero-floor hazard), recursive dynamic SVar filter.
-    for bad in [
-        "Name:BadCmcLt\nManaCost:W\nTypes:Sorcery\n\
-         A:SP$ Destroy | ValidTgts$ Creature.cmcLTX\n\
-         SVar:X:Count$Valid Plains.YouCtrl\n",
+    // A filter measured by itself has no measure.
+    assert!(refused26(
         "Name:BadRecursive\nManaCost:W\nTypes:Sorcery\n\
          A:SP$ Destroy | ValidTgts$ Creature.cmcLEX\n\
-         SVar:X:Count$Valid Creature.cmcLEX\n",
-    ] {
-        assert!(refused26(bad), "expected refusal:\n{bad}");
-    }
+         SVar:X:Count$Valid Creature.cmcLEX\n"
+    ));
 }
 
 #[test]

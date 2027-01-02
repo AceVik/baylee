@@ -2033,6 +2033,10 @@ impl Tx<'_> {
         if has_spree && (max == 1 || min == 0 || can_repeat_modes) {
             return self.deny("a `Spree` charm with unsupported mode selection".to_string());
         }
+        let has_tiered = self.is_tiered();
+        if has_tiered && ((min, max) != (1, 1) || can_repeat_modes || optional_cost_entwine) {
+            return self.deny("a `Tiered` charm with unsupported mode selection".to_string());
+        }
         if let Some(raw) = raw_cost.as_deref() {
             self.spell_mana_cost(raw)?;
         }
@@ -2042,7 +2046,7 @@ impl Tx<'_> {
         let allow_divided_counters = min == 1 && max == 1 && !can_repeat_modes;
         let parsed = self.read_charm_modes_with(
             &choices,
-            has_spree && max > 1,
+            has_spree && max > 1 || has_tiered,
             allow_divided_counters,
             if can_repeat_modes && max > 1 {
                 ModalMultiplicity::Repeated

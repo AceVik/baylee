@@ -187,14 +187,21 @@ fn graveyard_below_event_and_owner_targets_transcode_and_guard_etb() {
         mid_ctrl.abilities
     );
 
-    // ETB trigger does NOT populate `state.ltb_mana_values` — must refuse!
-    assert!(refused(
-        "Name:BadEtbBelow\nManaCost:3\nTypes:Creature\nPT:2/2\n\
+    // What entered is there to be asked, so its mana value is read as it is.
+    let entered = read(
+        "Name:Etb Below\nManaCost:3\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigReturn\n\
          SVar:TrigReturn:DB$ ChangeZone | ValidTgts$ Creature.cmcLTX+YouOwn | Origin$ Graveyard | Destination$ Hand\n\
          SVar:X:TriggeredCard$CardManaCost\n\
-         Oracle:When BadEtbBelow enters, return target creature card with lesser mana value from your graveyard to your hand.\n"
-    ));
+         Oracle:When Etb Below enters, return target creature card with lesser mana value from your graveyard to your hand.\n",
+    );
+    assert!(
+        entered
+            .statics
+            .contains("Filter::Not(&Filter::CmcEqualsAmount(&Amount::EventManaValue))"),
+        "{}",
+        entered.statics
+    );
 
     // Mixed `cmcLTX` across comma-separated alternatives must refuse.
     assert!(refused(

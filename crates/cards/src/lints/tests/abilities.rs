@@ -516,6 +516,10 @@ fn a_modes_fault_fires_on_each_bad_shape() {
     let leak = |modes: Vec<SpellMode>| -> &'static [SpellMode] { Vec::leak(modes) };
     for valid in [
         spell(
+            ModeCount::ONE,
+            leak(vec![mode(PLAYER, None, one), mode(CREATURE, None, one)]),
+        ),
+        spell(
             ModeCount::ONE_OR_MORE,
             leak(vec![
                 mode(PLAYER, None, one),
@@ -557,8 +561,8 @@ fn a_modes_fault_fires_on_each_bad_shape() {
             spell(ModeCount::TWO, leak(vec![mode(None, None, None)])),
         ),
         (
-            "a mode cost on a choose-one",
-            spell(ModeCount::ONE, leak(vec![mode(None, None, one)])),
+            "a mode that replaces the cost and adds to it",
+            spell(ModeCount::ONE, leak(vec![mode(None, one, one)])),
         ),
         (
             "an overload among several",

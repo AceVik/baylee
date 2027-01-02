@@ -1393,14 +1393,15 @@ pub mod prelude {
     };
     // Lane "zones", 22.12.2026.
     pub use crate::effect::{
-        AskNeeds, CardPick, LibraryPlace, PickFrom, SearchCount, SearchDistinct, SearchShuffle,
-        SpellDetour,
+        AskNeeds, CardPick, ExiledSpell, ExiledSpellThen, LibraryPlace, PickFrom, SearchCount,
+        SearchDistinct, SearchShuffle, SpellDetour, UntapHold,
     };
     // League cards, 23.12.2026.
     pub use crate::effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
     pub use crate::effect::{HiddenCards, HiddenSight};
     pub use crate::filter::{
-        DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+        DefenderIs, Filter, NamedAbility, OriginalExpansion, SpentManaSource, ZoneRef,
+        ZoneRef as ZoneKind,
     };
     pub use crate::static_ability::{
         AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,

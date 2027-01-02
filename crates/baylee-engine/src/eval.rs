@@ -10,6 +10,7 @@ mod defender_is;
 #[cfg(test)]
 mod ice_condition_tests;
 mod last_known;
+mod named_ability;
 mod names;
 mod protection;
 pub(crate) mod related;
@@ -78,7 +79,9 @@ pub(crate) use targets::{
     DistinctGroupPool, can_complete_target_groups, defenders_target_filter,
     retain_distinct_group_options,
 };
-pub(crate) use targets::{asks_for_one_player, event_number_for_targets, names_only_players};
+pub(crate) use targets::{
+    asks_for_one_player, event_number_for_targets, event_value_for_targets, names_only_players,
+};
 pub use targets::{
     asks_player_by_player, choice_options, choice_options_with_context,
     eligible_same_controller_groups, first_target_players, living_players_in_turn_order,
@@ -836,6 +839,19 @@ pub(crate) fn matches_projected_with_choices(
                     .filter(|other| matches_with_context(inner, state, other, you, context))
                     .all(|other| other.characteristics().mana_value() <= chars.mana_value())
         }
+        Filter::WithAbility(named) => named_ability::has(state, obj, *named),
+        Filter::PowerAgainstToughness(cmp) => chars
+            .power
+            .zip(chars.toughness)
+            .is_some_and(|(power, toughness)| cmp.holds_ordering(power.cmp(&toughness))),
+        Filter::PowerPlusToughnessAtMost(n) => {
+            chars
+                .power
+                .zip(chars.toughness)
+                .is_some_and(|(power, toughness)| {
+                    i32::from(power) + i32::from(toughness) <= i32::from(*n)
+                })
+        }
         Filter::SameNameAsLinkedExile => {
             let version = exiling_version(state, context.source);
             linked_exile_cards(state, you, context, version, &Filter::Any)
@@ -1408,6 +1424,16 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ManaFromSpentAtLeast(kind, n) => obj.paid.as_ref().is_some_and(|paid| {
             crate::mana_provenance::paid_mana_from_count(state, paid, *kind) >= u32::from(*n)
         }),
+        Filter::ManaSpentToCast(cmp, amt) => {
+            let Some(_guard) = DynamicFilterDepthGuard::enter() else {
+                return false;
+            };
+            let was = last_known::departed_source_version(state, this);
+            let x = Some(announced_x(state, this));
+            let than = amounts::amount_with_version(amt, state, you, context, x, was);
+            cmp.holds_ordering(mana_spent_to_cast(obj).cmp(&than))
+        }
+        Filter::ManaSpentBelowItsManaValue => mana_spent_to_cast(obj) < chars.mana_value(),
         // The bound is the announced X on the ability's own source, which is
         // where `cast_wizard` writes it and what `res.x` is read from one
         // layer up. A source that is gone, or that announced nothing, bounds
@@ -1762,6 +1788,11 @@ pub(crate) fn damage_this_turn(
         })
         .map(|e| e.amount)
         .fold(0, u32::saturating_add)
+}
+
+/// How much mana paid for the spell; a spell put there unpaid had none.
+fn mana_spent_to_cast(obj: &GameObject) -> u32 {
+    obj.paid.as_ref().map_or(0, |paid| paid.mana_spent)
 }
 
 /// The X announced for `this`, where `cast_wizard` and an activation write
