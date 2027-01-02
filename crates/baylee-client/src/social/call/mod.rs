@@ -9,6 +9,7 @@
 //! into what stands, and nothing is written while nothing changes.
 
 pub(crate) mod ask;
+mod awake;
 mod draw;
 pub(crate) mod entry;
 mod hold;
@@ -221,6 +222,7 @@ fn forget(
 
 pub(super) fn install(app: &mut App) {
     keys::install(app);
+    awake::install(app);
     app.init_resource::<Calls>()
         .init_resource::<state::Devices>()
         .init_resource::<Placed>()

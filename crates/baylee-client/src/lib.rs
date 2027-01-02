@@ -62,6 +62,9 @@ mod activity {
     pub(crate) fn microphone(stopped: impl Fn() -> bool) -> Option<()> {
         (!stopped()).then_some(())
     }
+    // Nothing else without a window to draw in knows how.
+    #[allow(dead_code)]
+    pub(crate) fn stay_on(_: bool) {}
 }
 pub(crate) mod adventure_marks;
 /// The dev-control harness. Native dev builds only; see the module docs for

@@ -97,6 +97,12 @@ not with the last note. The ring has its own switch and loudness and is heard
 behind other windows; a device asked for quiet shows the card only. The sounds
 are in [Audio](sound.md).
 
+As long as a call goes on the machine does not go to sleep, and with a picture
+its screen does not go dark either. The game may be minimized or lie behind
+other windows meanwhile: the call goes on as before (`social/call/awake.rs`). On
+Linux this needs a desktop that listens for it, as the large ones do. A phone
+keeps its screen on in every call, for a call does not go on there without it.
+
 ## Settings, Calls
 
 Microphone with a level meter, loudspeaker, camera, noise suppression, "I use
