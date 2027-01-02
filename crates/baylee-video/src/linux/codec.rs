@@ -22,6 +22,8 @@ pub(crate) struct Places {
     pub rate: usize,
     /// `AVCodecContext.hw_frames_ctx`.
     pub pool: usize,
+    /// `AVCodecContext.hw_device_ctx`, right before `hwaccel_flags`.
+    pub device: usize,
     /// `AVCodecContext.sample_rate`, with `sample_fmt` behind it.
     pub sound: usize,
     /// `AVCodecContext.ch_layout`.
@@ -45,6 +47,7 @@ const fn places(major: u32) -> Places {
         Places {
             rate: 704,
             pool: 840,
+            device: 864,
             sound: 352,
             layout: 912,
             kind: 124,
@@ -59,6 +62,7 @@ const fn places(major: u32) -> Places {
         Places {
             rate: 100,
             pool: 552,
+            device: 560,
             sound: 344,
             layout: 352,
             kind: if old { 124 } else { 120 },
@@ -75,6 +79,10 @@ api! { Api {
     avcodec_version() -> u32;
     avutil_version() -> u32;
     avcodec_find_encoder_by_name(*const c_char) -> Ptr;
+    avcodec_find_decoder_by_name(*const c_char) -> Ptr;
+    avcodec_send_packet(Ptr, *const Output) -> c_int;
+    avcodec_receive_frame(Ptr, *mut Frame) -> c_int;
+    avcodec_flush_buffers(Ptr);
     avcodec_alloc_context3(Ptr) -> Ptr;
     avcodec_open2(Ptr, Ptr, *mut Ptr) -> c_int;
     avcodec_free_context(*mut Ptr);
@@ -85,7 +93,9 @@ api! { Api {
     av_frame_unref(*mut Frame);
     av_frame_get_buffer(*mut Frame, c_int) -> c_int;
     av_frame_make_writable(*mut Frame) -> c_int;
+    av_frame_get_plane_buffer(*mut Frame, c_int) -> Ptr;
     av_packet_alloc() -> *mut Output;
+    av_new_packet(*mut Output, c_int) -> c_int;
     av_packet_free(*mut *mut Output);
     av_packet_unref(*mut Output);
     av_opt_find(Ptr, *const c_char, *const c_char, c_int, c_int) -> *const Field;

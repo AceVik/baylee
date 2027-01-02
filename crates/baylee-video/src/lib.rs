@@ -6,6 +6,8 @@
 //! | The pictures in memory, and the encoders | [`frame`], [`encode`], [`sound`] | no |
 //! | The video somebody chose, read by the system's own players in the helper process | [`source`] | yes |
 //! | From the one to the other, within a size | [`make`] | no |
+//! | A received video, decoded in the helper process | [`decode`] | yes |
+//! | A picture as small as the window that shows it | [`view`] | no |
 //! | What an encoder puts out, and what of it goes into a file | [`stream`] | yes, safe Rust only |
 //!
 //! Nothing but pictures, sound and their times is written. A file that came
@@ -15,6 +17,9 @@
 #![deny(unsafe_code)]
 
 mod bits;
+// Numbers of a picture, far below where a number of this kind rounds.
+#[allow(clippy::cast_precision_loss)]
+pub mod decode;
 pub mod encode;
 pub mod file;
 pub mod frame;
@@ -31,6 +36,9 @@ pub mod stream;
 // Numbers of a picture, far below where a number of this kind rounds.
 #[allow(clippy::cast_precision_loss)]
 mod tone;
+// The same.
+#[allow(clippy::cast_precision_loss)]
+pub mod view;
 
 pub use file::{Movie, Sound, Video};
 pub use frame::{Planes, Size};
@@ -48,4 +56,22 @@ pub enum Error {
     /// It holds something no video of ours does.
     #[error("the video is not one of ours: {0}")]
     Foreign(&'static str),
+}
+
+/// Runs a test again in a process without the folders Cargo names for
+/// libraries, with which the system's are not loaded. Whether it did.
+#[cfg(test)]
+fn alone(test: &str) -> bool {
+    const ALONE: &str = "BAYLEE_VIDEO_ALONE";
+    let named = std::env::var_os("LD_LIBRARY_PATH").is_some();
+    if !named || std::env::var_os(ALONE).is_some() {
+        return false;
+    }
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([test, "--exact", "--nocapture"])
+        .env_remove("LD_LIBRARY_PATH")
+        .env(ALONE, "1")
+        .status();
+    assert!(status.unwrap().success());
+    true
 }

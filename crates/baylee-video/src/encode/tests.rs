@@ -1,5 +1,12 @@
 use super::*;
-use crate::{Movie, Setup, Video, file::Picture};
+use crate::{
+    Movie, Setup, Video,
+    decode::{
+        Maker, Reader,
+        tests::{apart, everywhere},
+    },
+    file::Picture,
+};
 
 /// A light that wanders over a slope, a little further in every picture.
 fn picture(size: Size, at: u32) -> Planes {
@@ -18,19 +25,11 @@ fn picture(size: Size, at: u32) -> Planes {
 /// What a machine's encoder makes becomes a file of ours and comes back.
 ///
 /// A machine without one proves nothing. `BAYLEE_VIDEO_HARDWARE=av1,h265`
-/// says which it has to have.
+/// says which it has to have, and `BAYLEE_VIDEO_DECODERS=nvidia,vaapi` who has
+/// to read what came out.
 #[test]
 fn what_the_hardware_makes_is_a_file_of_ours() {
-    // Cargo names folders for libraries, and then the system's is not loaded.
-    const ALONE: &str = "BAYLEE_VIDEO_ALONE";
-    if std::env::var_os("LD_LIBRARY_PATH").is_some() && std::env::var_os(ALONE).is_none() {
-        let name = "encode::tests::what_the_hardware_makes_is_a_file_of_ours";
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([name, "--exact", "--nocapture"])
-            .env_remove("LD_LIBRARY_PATH")
-            .env(ALONE, "1")
-            .status();
-        assert!(status.unwrap().success());
+    if crate::alone("encode::tests::what_the_hardware_makes_is_a_file_of_ours") {
         return;
     }
     let needed = std::env::var("BAYLEE_VIDEO_HARDWARE").unwrap_or_default();
@@ -104,4 +103,53 @@ fn made(codec: Codec, size: Size, aim: Aim) {
     let read = Movie::read(&file, file.len()).unwrap();
     assert!(read == movie, "{codec:?} {size:?}");
     assert_eq!(read.size(), Ok((size.wide, size.high)));
+    for maker in Maker::ALL {
+        seen(&read, *maker, codec, size);
+    }
+}
+
+/// Whoever reads the file sees what went in, each picture when it was shown.
+fn seen(movie: &Movie<'_>, maker: Maker, codec: Codec, size: Size) {
+    let name = format!("{codec:?} {size:?} {maker:?}");
+    let mut reader = match Reader::open_by(movie, std::slice::from_ref(&maker)) {
+        Ok(reader) => reader,
+        Err(refused) => {
+            let demanded = std::env::var("BAYLEE_VIDEO_DECODERS").unwrap_or_default();
+            let maker_name = format!("{maker:?}").to_lowercase();
+            let due = everywhere(maker, codec) || demanded.split(',').any(|n| n == maker_name);
+            assert!(!due, "{name}: {refused}");
+            return;
+        }
+    };
+    let bright = size.area() as usize;
+    let source = |at: u32| -> Vec<u8> {
+        let mut planes = picture(size, at);
+        let samples = planes.samples_mut()[..bright].iter();
+        samples.map(|sample| (sample >> 8) as u8).collect()
+    };
+    let to = (size.wide, size.high);
+    let mut out = Vec::new();
+    for at in 0..40 {
+        let told = reader.next(to, &mut out).unwrap();
+        assert_eq!(told, Some(at * 1000 / 30), "{name}");
+        // The light alone is 1,600 of them, and where it was is no light.
+        if at % 13 == 0 {
+            let (off, other) = (
+                apart(&out[..bright], &source(at)),
+                apart(&out[..bright], &source(at + 1)),
+            );
+            assert!(off < 2. && off < other, "{name} {at}: {off} {other}");
+            let grey = out[bright..].iter().filter(|c| c.abs_diff(128) > 2).count();
+            assert!(grey < bright / 100, "{name} {at}: {grey} not grey");
+        }
+    }
+    assert_eq!(reader.next(to, &mut out).unwrap(), None, "{name}");
+    // The second start, and what comes right before it.
+    for at in [25, 24, 39] {
+        reader.seek(at * 1000 / 30).unwrap();
+        let told = reader.next(to, &mut out).unwrap();
+        assert_eq!(told, Some(at * 1000 / 30), "{name}");
+        let off = apart(&out[..bright], &source(at));
+        assert!(off < 2., "{name} {at}: {off}");
+    }
 }

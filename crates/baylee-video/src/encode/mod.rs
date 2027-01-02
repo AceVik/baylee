@@ -42,9 +42,9 @@ pub struct Packet {
     pub coded: Vec<u8>,
 }
 
-/// Why an encoder could not be opened or went on no longer.
+/// Why an encoder or a decoder could not be opened or went on no longer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("the encoder refused {what} ({code})")]
+#[error("the system refused {what} ({code})")]
 pub struct Refused {
     /// What it was asked for.
     pub what: &'static str,

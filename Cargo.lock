@@ -3492,6 +3492,8 @@ dependencies = [
  "objc2-video-toolbox",
  "opurs",
  "opus-decoder",
+ "rav1d-safe",
+ "re_rav1d",
  "thiserror 2.0.27",
 ]
 

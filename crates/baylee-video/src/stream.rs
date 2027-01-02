@@ -195,6 +195,23 @@ impl Setup {
         key.ok_or(Error::Foreign("no picture"))
     }
 
+    /// Whether reading can start with `kept`, a picture that [`Self::check`]
+    /// has found to be one.
+    pub(crate) fn starts(&self, kept: &[u8]) -> bool {
+        if let Self::Av1(_) = self {
+            let mut rest = kept;
+            // show_existing_frame, frame_type, show_frame
+            return obu(&mut rest)
+                .ok()
+                .flatten()
+                .and_then(|(_, body)| body.first())
+                .is_some_and(|head| head >> 4 == 1);
+        }
+        kept.get(4..)
+            .and_then(|unit| sort(self.codec(), unit))
+            .is_some_and(|kind| kind == Kind::Picture(true))
+    }
+
     fn holds(&self, unit: &[u8]) -> bool {
         match self {
             Self::Av1(_) => false,

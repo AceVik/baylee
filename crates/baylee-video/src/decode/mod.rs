@@ -1,0 +1,340 @@
+//! Received videos, picture after picture.
+//!
+//! The hardware is asked first, then what the system brings, and AV1 is read
+//! by a decoder of our own where neither knows it. Whichever it is, it gets
+//! nothing but the pictures of a [`Movie`] that [`Movie::read`] has found to be
+//! one of ours, and it runs in the helper process.
+
+#[cfg(target_vendor = "apple")]
+mod apple;
+#[cfg(not(target_arch = "wasm32"))]
+mod av1;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(test)]
+pub(crate) mod tests;
+
+use crate::{
+    Codec, Movie, Setup,
+    encode::Refused,
+    stream::Shape,
+    view::{Surface, bytes, show},
+};
+
+/// What a decoder holds back at most before a picture comes out.
+const MOST_HELD: usize = 32;
+
+/// A decoder of the system's or our own.
+trait Decoder: Send {
+    /// Takes a coded picture that is shown at `ms`.
+    fn push(&mut self, coded: &[u8], ms: u32) -> Result<(), Refused>;
+
+    /// Nothing more comes: what was held back may come out.
+    fn end(&mut self) -> Result<(), Refused>;
+
+    /// Hands the picture for `ms` to `look` and forgets it, or says that it is
+    /// not there yet.
+    fn take(&mut self, ms: u32, look: &mut dyn FnMut(&Surface<'_>)) -> Result<bool, Refused>;
+
+    /// Forgets everything. The next picture is one to start with.
+    fn reset(&mut self) -> Result<(), Refused>;
+}
+
+/// Who may decode, the best first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Maker {
+    /// Apple's `VideoToolbox`, which takes the media engine if it can.
+    #[cfg(target_vendor = "apple")]
+    Apple,
+    /// NVIDIA's decoder.
+    #[cfg(target_os = "linux")]
+    Nvidia,
+    /// AMD's and Intel's.
+    #[cfg(target_os = "linux")]
+    Vaapi,
+    /// The distribution's `libavcodec` on the processor.
+    #[cfg(target_os = "linux")]
+    System,
+    /// AV1 on the processor, with what is in this crate.
+    #[cfg(not(target_arch = "wasm32"))]
+    Own,
+}
+
+impl Maker {
+    /// Those of this system, the best first.
+    pub const ALL: &[Self] = &[
+        #[cfg(target_vendor = "apple")]
+        Self::Apple,
+        #[cfg(target_os = "linux")]
+        Self::Nvidia,
+        #[cfg(target_os = "linux")]
+        Self::Vaapi,
+        #[cfg(target_os = "linux")]
+        Self::System,
+        #[cfg(not(target_arch = "wasm32"))]
+        Self::Own,
+    ];
+
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+    fn open(self, setup: &Setup, shape: Shape) -> Result<Box<dyn Decoder>, Refused> {
+        match self {
+            #[cfg(target_vendor = "apple")]
+            Self::Apple => Ok(Box::new(apple::Session::open(setup, shape)?)),
+            #[cfg(target_os = "linux")]
+            Self::Nvidia | Self::Vaapi | Self::System => {
+                Ok(Box::new(linux::Session::open(self, setup, shape)?))
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Own => match setup.codec() {
+                Codec::Av1 => Ok(Box::new(av1::Session::open(shape)?)),
+                _ => Err(Refused {
+                    what: "this codec",
+                    code: 0,
+                }),
+            },
+        }
+    }
+}
+
+/// The pictures of a movie, in the order they are shown.
+pub struct Reader<'a> {
+    movie: &'a Movie<'a>,
+    shape: Shape,
+    size: (u32, u32),
+    /// When each picture is shown, in that order.
+    due: Vec<u32>,
+    /// Where reading can start, in the order of the file.
+    starts: Vec<usize>,
+    decoder: Box<dyn Decoder>,
+    maker: Maker,
+    /// The decoders not tried yet.
+    left: &'a [Maker],
+    /// The next one to go in, in the order of the file.
+    next: usize,
+    /// The next one to come out, in the order they are shown.
+    at: usize,
+    /// What comes out before that is not shown.
+    from: usize,
+    /// What is earlier than this cannot be read from where reading started.
+    begin: u32,
+    ended: bool,
+}
+
+impl<'a> Reader<'a> {
+    /// Opens the first decoder that gives the first picture.
+    ///
+    /// # Errors
+    /// Nobody here can read it, or its headers are damaged.
+    pub fn open(movie: &'a Movie<'a>) -> Result<Self, Refused> {
+        Self::open_by(movie, Maker::ALL)
+    }
+
+    /// The same with only these decoders, the best first.
+    ///
+    /// # Errors
+    /// As for [`Self::open`].
+    pub fn open_by(movie: &'a Movie<'a>, makers: &'a [Maker]) -> Result<Self, Refused> {
+        let broken = Refused {
+            what: "the headers",
+            code: 0,
+        };
+        let setup = &movie.video.setup;
+        let shape = setup.shape().map_err(|_| broken)?;
+        let size = movie.size().map_err(|_| broken)?;
+        let mut due: Vec<u32> = movie.video.pictures.iter().map(|p| p.ms).collect();
+        due.sort_unstable();
+        let starts = movie
+            .video
+            .pictures
+            .iter()
+            .enumerate()
+            .filter(|(_, picture)| setup.starts(picture.coded))
+            .map(|(at, _)| at)
+            .collect();
+        let (decoder, maker, left) = find(movie, shape, makers)?;
+        Ok(Self {
+            movie,
+            shape,
+            size,
+            due,
+            starts,
+            decoder,
+            maker,
+            left,
+            next: 0,
+            at: 0,
+            from: 0,
+            begin: 0,
+            ended: false,
+        })
+    }
+
+    /// Who decodes.
+    pub fn maker(&self) -> Maker {
+        self.maker
+    }
+
+    /// The size of every picture as it is shown.
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    /// Goes on with the picture that is on the glass at `ms`.
+    ///
+    /// # Errors
+    /// The decoder did not survive it, and there is no other.
+    pub fn seek(&mut self, ms: u32) -> Result<(), Refused> {
+        let to = self.due.partition_point(|due| *due <= ms).max(1) - 1;
+        let pictures = &self.movie.video.pictures;
+        let start = self
+            .starts
+            .iter()
+            .rfind(|at| pictures[**at].ms <= self.due[to])
+            .copied()
+            .unwrap_or_default();
+        // Reading on is quicker than starting over, if that lies ahead.
+        if to < self.at || start >= self.next {
+            if self.decoder.reset().is_err() {
+                self.replace()?;
+            }
+            self.next = start;
+            self.begin = pictures[start].ms;
+            self.at = self.due.partition_point(|due| *due < self.begin);
+            self.ended = false;
+        }
+        self.from = to;
+        Ok(())
+    }
+
+    /// Leaves out what would be shown before `ms`, for somebody who is late.
+    pub fn skip(&mut self, ms: u32) {
+        let to = self.due.partition_point(|due| *due <= ms).max(1) - 1;
+        self.from = self.from.max(to);
+    }
+
+    /// Puts the next picture into `out`, in `to` pixels, and says when it is
+    /// shown. None after the last. `to` is even and not larger than the
+    /// picture, as [`crate::view::within`] gives it.
+    ///
+    /// # Errors
+    /// No decoder here can go on.
+    pub fn next(&mut self, to: (u32, u32), out: &mut Vec<u8>) -> Result<Option<u32>, Refused> {
+        out.resize(bytes(to), 0);
+        loop {
+            let Some(&ms) = self.due.get(self.at) else {
+                return Ok(None);
+            };
+            let shown = self.at >= self.from;
+            let size = self.size;
+            let mut look = |surface: &Surface<'_>| {
+                if shown {
+                    let size = (size.0 as usize, size.1 as usize);
+                    // What a chip filled its blocks with is not looked at.
+                    show(&Surface { size, ..*surface }, to, out);
+                }
+            };
+            match self.feed(ms, &mut look) {
+                Ok(()) => {
+                    self.at += 1;
+                    if shown {
+                        return Ok(Some(ms));
+                    }
+                }
+                Err(refused) => {
+                    if self.left.is_empty() {
+                        return Err(refused);
+                    }
+                    self.replace()?;
+                    let (at, from) = (self.at, self.from);
+                    self.next = usize::MAX;
+                    self.at = usize::MAX;
+                    self.seek(self.due[at])?;
+                    self.from = from.max(at);
+                }
+            }
+        }
+    }
+
+    /// Feeds the decoder until it gives the picture for `ms`.
+    fn feed(&mut self, ms: u32, look: &mut dyn FnMut(&Surface<'_>)) -> Result<(), Refused> {
+        let pictures = &self.movie.video.pictures;
+        let mut held = 0;
+        while !self.decoder.take(ms, look)? {
+            if let Some(picture) = pictures.get(self.next) {
+                self.next += 1;
+                // It refers to pictures from before the start.
+                if picture.ms < self.begin {
+                    continue;
+                }
+                self.decoder.push(picture.coded, picture.ms)?;
+                held += 1;
+            } else if !self.ended {
+                self.decoder.end()?;
+                self.ended = true;
+            } else {
+                return Err(Refused {
+                    what: "a picture that is missing",
+                    code: 0,
+                });
+            }
+            if held > MOST_HELD {
+                return Err(Refused {
+                    what: "a picture in time",
+                    code: 0,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes the next decoder there is.
+    fn replace(&mut self) -> Result<(), Refused> {
+        (self.decoder, self.maker, self.left) = find(self.movie, self.shape, self.left)?;
+        Ok(())
+    }
+}
+
+type Found<'a> = (Box<dyn Decoder>, Maker, &'a [Maker]);
+
+/// The first decoder that gives the first picture. That one opens says
+/// nothing: many a driver refuses a size or a depth only when it sees it.
+fn find<'a>(movie: &Movie<'_>, shape: Shape, makers: &'a [Maker]) -> Result<Found<'a>, Refused> {
+    let mut last = Refused {
+        what: "a decoder",
+        code: 0,
+    };
+    let pictures = &movie.video.pictures;
+    for (at, maker) in makers.iter().enumerate() {
+        let tried = maker
+            .open(&movie.video.setup, shape)
+            .and_then(|mut decoder| {
+                let first = pictures.first().map_or(0, |picture| picture.ms);
+                let mut given = false;
+                for picture in pictures.iter().take(MOST_HELD) {
+                    decoder.push(picture.coded, picture.ms)?;
+                    if decoder.take(first, &mut |_| ())? {
+                        given = true;
+                        break;
+                    }
+                }
+                if !given {
+                    decoder.end()?;
+                    given = decoder.take(first, &mut |_| ())?;
+                }
+                decoder.reset()?;
+                if given {
+                    Ok(decoder)
+                } else {
+                    Err(Refused {
+                        what: "a first picture",
+                        code: 0,
+                    })
+                }
+            });
+        match tried {
+            Ok(decoder) => return Ok((decoder, *maker, &makers[at + 1..])),
+            Err(refused) => last = refused,
+        }
+    }
+    Err(last)
+}

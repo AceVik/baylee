@@ -61,6 +61,7 @@ pub(crate) struct Output {
 pub(crate) struct Buffer {
     owner: Ptr,
     pub data: *mut u8,
+    pub len: usize,
 }
 
 /// What the library says about one of an object's own settings.

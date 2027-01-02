@@ -57,7 +57,7 @@ fn times(codec: Codec) -> Vec<u32> {
     let order: Vec<u32> = match codec {
         Codec::Av1 => (0..24).collect(),
         Codec::H265 => vec![
-            0, 3, 2, 1, 7, 5, 4, 6, 11, 9, 8, 10, 12, 16, 14, 13, 15, 19, 18, 17, 23, 21, 20, 22,
+            0, 3, 2, 1, 7, 5, 4, 6, 11, 9, 8, 10, 12, 16, 14, 13, 15, 20, 18, 17, 19, 23, 22, 21,
         ],
         Codec::H264 => vec![
             0, 4, 2, 1, 3, 5, 9, 7, 6, 8, 11, 10, 12, 16, 14, 13, 15, 20, 18, 17, 19, 23, 21, 22,
@@ -66,7 +66,7 @@ fn times(codec: Codec) -> Vec<u32> {
     order.iter().map(|at| at * 1000 / 30).collect()
 }
 
-fn with_movie<T>(codec: Codec, sound: bool, then: impl FnOnce(Movie<'_>) -> T) -> T {
+pub(crate) fn with_movie<T>(codec: Codec, sound: bool, then: impl FnOnce(Movie<'_>) -> T) -> T {
     let (setup, pictures) = kept(codec);
     let packet: Vec<u8> = std::iter::once(0xF8)
         .chain((0..60).map(|i| i * 3))
