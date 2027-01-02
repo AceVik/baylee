@@ -298,6 +298,46 @@ fn a_bad_line_is_hardly_heard() {
 }
 
 #[test]
+fn what_goes_missing_is_counted_and_told() {
+    let net = good().loss(LossModel::Random(RandomLoss::new(
+        str0m_netem::Probability::new(0.15),
+    )));
+    let (mut rig, _) = Rig::connected(net);
+    rig.pass(Duration::from_secs(3));
+    let mut all = 0.;
+    for _ in 0..30 {
+        rig.pass(Duration::from_secs(1));
+        all += f32::from(rig.sides[0].talk.state().unwrap().theirs.lost) / 255. / 30.;
+    }
+    assert!((0.11..0.19).contains(&all), "{all}");
+    let (mut rig, _) = Rig::connected(good());
+    rig.pass(Duration::from_secs(5));
+    let state = rig.sides[0].talk.state().unwrap();
+    assert_eq!((state.theirs.lost, state.theirs.run), (0, 0));
+    assert_eq!(state.health.loss, Some(0.));
+}
+
+#[test]
+fn a_line_that_drops_out_again_and_again_is_still_talked_over() {
+    // A sixth of everything goes missing, six in a row and more.
+    let net = good()
+        .jitter(Duration::from_millis(15))
+        .loss(LossModel::GilbertElliot(
+            str0m_netem::GilbertElliot::new()
+                .good_duration(40.)
+                .bad_duration(6.)
+                .loss_in_bad(str0m_netem::Probability::new(0.8)),
+        ));
+    let (mut rig, _) = Rig::connected(net);
+    rig.pass(Duration::from_secs(8));
+    let before = [0, 1].map(|own| rig.sides[own].talk.state().unwrap().voice);
+    rig.pass(Duration::from_secs(60));
+    let after = [0, 1].map(|own| rig.sides[own].talk.state().unwrap().voice);
+    let gaps: u64 = (0..2).map(|own| after[own].gaps - before[own].gaps).sum();
+    assert!(gaps <= 20, "{gaps} gaps in two minutes of voice");
+}
+
+#[test]
 fn a_packet_lost_now_and_then_is_never_heard() {
     // A good wireless line: nothing for a while, and then one.
     let net = good()

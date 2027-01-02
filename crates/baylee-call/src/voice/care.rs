@@ -3,10 +3,12 @@
 //! Measured with real voices over simulated lines (PESQ, 4.64 at most): with
 //! every tenth packet lost a voice of 32 kbit/s keeps 2.7 without any help,
 //! 3.7 when each packet roughly says the one before it again, and 4.3 when
-//! each takes the two before it along whole. That triples the voice, which
-//! next to a picture is nothing and on a narrow line too much. Sketches help
-//! only where several packets in a row go missing, and have the other side
-//! wait longer for them.
+//! each takes the two before it along whole. Where losses come in bursts a
+//! third one halves what is still heard of them. That makes four voices of
+//! one, which next to a picture is nothing and on a narrow line too much.
+//! Sketches save half of what the copies leave where several packets in a row
+//! go missing, and have the other side wait longer for them; where packets go
+//! missing one by one they only cost the voice some of its sound.
 //!
 //! Where there is room the copies always go along, also while nothing is lost.
 //! Waiting for the first loss means to hear it, and a good wireless line loses
@@ -16,9 +18,11 @@ use super::Plan;
 
 /// What the headers of fifty packets a second take, in bits.
 const HEADERS: u64 = 25_000;
+/// How often the voice is said where the copies go along.
+const TOLD: u64 = 4;
 /// A line that carries this much has the copies in any case: a little more
 /// than they take. What a line could carry beyond what is sent nobody knows.
-const AMPLE: u64 = 180_000;
+const AMPLE: u64 = 190_000;
 /// And this much more when a picture goes along, which needs it first.
 const PICTURE: u64 = 500_000;
 /// From here on a narrower line counts as one that loses something.
@@ -30,7 +34,7 @@ impl Plan {
     /// What a voice takes this way in bits a second, headers and all.
     #[must_use]
     pub const fn takes(&self) -> u64 {
-        let told = if self.copies { 3 } else { 1 };
+        let told = if self.copies { TOLD } else { 1 };
         self.bits as u64 * told + HEADERS
     }
 }
@@ -41,6 +45,7 @@ pub struct Care {
     loss: f32,
     run: f32,
     losing: bool,
+    bursts: bool,
 }
 
 impl Care {
@@ -62,6 +67,7 @@ impl Care {
         self.loss = loss.max(self.loss * KEEP);
         self.run = run.max(self.run * KEEP);
         self.losing = self.loss >= if self.losing { SOME / 2. } else { SOME };
+        self.bursts = self.run >= if self.bursts { 1.5 } else { 3. };
         let ample = room >= AMPLE + if film { PICTURE } else { 0 };
         let room = room.saturating_sub(HEADERS);
         let bits = |room: u64, least: u32, most: u32| {
@@ -82,7 +88,7 @@ impl Care {
         }
         // Below a tenth the encoder does not bother to say anything again.
         let loss = self.loss.max(0.1);
-        if room < 3 * 24_000 {
+        if room < TOLD * 20_000 {
             return Plan {
                 bits: bits(room, 16_000, 32_000),
                 loss,
@@ -91,10 +97,10 @@ impl Care {
             };
         }
         Plan {
-            bits: bits(room / 3, 24_000, 40_000),
+            bits: bits(room / TOLD, 20_000, 40_000),
             loss,
             copies: true,
-            sketch: if self.run >= 3. && self.loss >= 0.08 {
+            sketch: if self.bursts && self.loss >= 0.08 {
                 20
             } else {
                 0
@@ -156,6 +162,12 @@ mod tests {
         assert_eq!(Care::default().look(WIDE, false, 0.2, 1.2).sketch, 0);
         assert_eq!(Care::default().look(WIDE, false, 0.2, 6.).sketch, 20);
         assert_eq!(Care::default().look(WIDE, false, 0.02, 6.).sketch, 0);
+        // And then for a while, also where the next ones are shorter.
+        let mut care = Care::default();
+        care.look(WIDE, false, 0.3, 4.);
+        assert_eq!(care.look(WIDE, false, 0.3, 2.).sketch, 20);
+        let more = (0..100).take_while(|_| care.look(WIDE, false, 0.3, 1.).sketch > 0);
+        assert!((5..20).contains(&more.count()));
     }
 
     #[test]

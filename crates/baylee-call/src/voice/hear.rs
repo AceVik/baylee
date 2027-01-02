@@ -80,11 +80,17 @@ impl Default for Ear {
     }
 }
 
+/// How long a packet waits at least, in ms. Two clocks that run apart move the
+/// packets past the moment they are wanted, every few minutes, and on a line
+/// without any delay of its own there was nothing between that and a gap.
+const LEAST: i32 = 40;
+
 impl Ear {
     /// For one call, from its first packet.
     pub fn new() -> Self {
         let config = Config {
             enable_fast_accelerate: true,
+            min_delay_ms: LEAST,
             ..Config::default()
         };
         let looks = Arc::new(AtomicU8::new(LOOKS));

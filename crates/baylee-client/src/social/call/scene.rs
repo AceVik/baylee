@@ -17,6 +17,11 @@ struct Scene {
     sheet: Option<String>,
 }
 
+/// A picture was asked for: from then on [`answer`] stands in for the glue.
+/// Until then a driven client calls like any other.
+#[derive(Resource)]
+pub(in crate::social) struct Staged;
+
 /// Stands in for the glue, so that the pictures answer their buttons. The
 /// microphone's level is made up too.
 fn answer(
@@ -69,11 +74,19 @@ fn answer(
 }
 
 pub(super) fn install(app: &mut App) {
+    app.add_systems(
+        Update,
+        answer.after(super::press).run_if(resource_exists::<Staged>),
+    );
+}
+
+/// The devices of a desk that nobody sits at.
+fn devices() -> Devices {
     let device = |id: &str, name: &str| Device {
         id: id.into(),
         name: name.into(),
     };
-    app.insert_resource(Devices {
+    Devices {
         microphones: vec![
             device("m1", "MacBook Pro Microphone"),
             device("m2", "Shure MV7+"),
@@ -85,9 +98,7 @@ pub(super) fn install(app: &mut App) {
         ],
         cameras: vec![device("c1", "FaceTime HD Camera")],
         ..default()
-    })
-    .add_systems(Update, answer.after(super::press));
-    app.world_mut().resource_mut::<Calls>().ready = true;
+    }
 }
 
 fn made_up(handle: String, film: bool) -> Call {
@@ -231,6 +242,11 @@ fn lines(world: &mut World) {
 }
 
 fn set(world: &mut World, scene: &Scene) {
+    if !world.contains_resource::<Staged>() {
+        world.insert_resource(Staged);
+        world.insert_resource(devices());
+        world.resource_mut::<Calls>().ready = true;
+    }
     let handle = world
         .get_resource::<SocialHost>()
         .and_then(SocialHost::machine)
