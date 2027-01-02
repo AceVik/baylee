@@ -347,6 +347,10 @@ fn the_publishing_step_makes_one_whole_release_and_changes_none() {
         "gh",
         r#"#!/bin/sh
 set -e
+if [ "$2 $3" = "view $GITHUB_REF_NAME" ]; then
+  [ -e ../version ] && echo false
+  exit
+fi
 echo "$*" >> ../calls
 [ "$3" = "android/$GITHUB_REF_NAME" ] || exit 9
 case "$2" in
@@ -392,6 +396,9 @@ esac
     assert!(!run("unsigned"), "a missing signature stops it");
     assert_eq!((there(), calls()), (0, String::new()));
     fs::write(signature, b"signature").unwrap();
+    assert!(!run("early"), "the version's release is not out");
+    assert_eq!((there(), calls()), (0, String::new()));
+    fs::write(path("version"), "").unwrap();
     assert!(run("first"));
     assert_eq!(there(), 3);
     assert_eq!(calls().matches("release create").count(), 1);

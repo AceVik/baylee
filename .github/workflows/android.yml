@@ -272,6 +272,7 @@ jobs:
           for file in "${files[@]}"; do
             [ -s "out/$file" ] || { echo "::error::$file is missing"; exit 1; }
           done
+          [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = false ] || { echo "::error::the release $GITHUB_REF_NAME is not out yet"; exit 1; }
           release="android/$GITHUB_REF_NAME"
           draft=$(gh release view "$release" --json isDraft --jq .isDraft 2>/dev/null || true)
           if [ "$draft" = true ]; then gh release delete "$release" --yes; fi
