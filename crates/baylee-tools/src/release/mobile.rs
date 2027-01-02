@@ -1,11 +1,12 @@
-//! The Android test build's way into a published release.
+//! The Android test build's way to a release of its own.
 //!
 //! A tag ships without it: the APK is built on the owner's Mac and may come
 //! hours after the desktop packages are out. It goes unsigned to the private
 //! draft `client-profiles` ([`handoff::send`]); the workflow `android.yml`,
 //! started at the tag, takes it from there, signs it with the Android key,
 //! checks the result against the build's record and the tag's commit here
-//! ([`stage`]), signs it like an archive and adds it to that release
+//! ([`stage`]), signs it like an archive and publishes it as
+//! [`release::android_tag`]
 //! (`docs/mobile/package.md` §"The Android package of a release"). A package
 //! signed by the owner's hand goes the same way ([`handoff::upload`]) and is
 //! not signed again. iOS has no part in it.
@@ -250,13 +251,15 @@ pub(super) fn stage(
     receipt.persist_noclobber(out.join(&sum))?;
     says.persist_noclobber(out.join(&manifest))?;
 
-    let url = format!("https://github.com/AceVik/baylee/releases/download/v{version}");
+    let releases = "https://github.com/AceVik/baylee/releases";
+    let tag = release::android_tag(&version);
     Ok(format!(
-        "## Android test version\n\n\
-         {NOTICE}\n\n\
-         [{name}]({url}/{name}) for phones and tablets with 64-bit ARM and Android 8 or \
-         later. Allow your browser to install apps when Android asks. A newer version \
-         installs over this one.\n\n\
+        "{NOTICE}\n\n\
+         [{name}]({releases}/download/{tag}/{name}) for phones and tablets with 64-bit ARM and \
+         Android 8 or later. Allow your browser to install apps when Android asks. A newer \
+         version installs over this one.\n\n\
+         [Baylee {version}]({releases}/tag/v{version}) says what is new and has the packages for \
+         Windows, macOS and Linux.\n\n\
          SHA-256 `{sha}`\\\n\
          Signing certificate, SHA-256 `{certificate}`\n"
     ))

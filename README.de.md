@@ -70,7 +70,7 @@ dich deshalb beim ersten Start. Die
 **[Installationsanleitung](docs/guide/install.de.md)** führt dich an der Warnung
 vorbei und erklärt, wie Baylee sich selbst aktualisiert und wie du einen
 Download prüfst. Die Android-Testversion erscheint etwas später als die anderen,
-deshalb hat nicht jedes Release eine. Eine kleine Version für den Browser, nur
+in einem eigenen Release (`android/v…`). Eine kleine Version für den Browser, nur
 mit freien Tischen, gibt es unter
 [gateway.baylee.app/play](https://gateway.baylee.app/play/).
 

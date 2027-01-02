@@ -213,8 +213,7 @@ impl Deploy {
             return Err(Fetched::NotYet);
         };
         // The release is published whole (`gh release create` uploads to a
-        // draft), and the archive and the signature go up before the manifest
-        // when they are added to one: a manifest alone is no longer "not yet".
+        // draft) and not changed after it: a manifest alone is not "not yet".
         let signature = present(&names.signature, package::MOST_SIGNATURE_BYTES)?;
         let archive = present(&names.archive, package::MOST_ARCHIVE_BYTES)?;
         let read = |path: &Path, most: u64| -> Result<Vec<u8>, Fetched> {

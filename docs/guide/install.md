@@ -88,7 +88,9 @@ Linux or Mac.
 2. The app is called **Baylee Test**. A newer version installs over it and
    keeps your data; Baylee tells you when there is one.
 
-The Android package joins a release a little after the desktop ones.
+The Android package comes out a little after the desktop ones.
+[baylee.app/download](https://baylee.app/download) always has the newest; on
+GitHub it is a release of its own, `android/v<version>`.
 
 ## Linux
 

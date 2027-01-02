@@ -67,8 +67,8 @@ The files are not code-signed, because signing costs money. Windows and macOS
 therefore warn you at the first start. The
 **[installation guide](docs/guide/install.md)** takes you past the warning,
 and explains how Baylee updates itself and how to check a download. The
-Android test version comes out a little later than the others, so not every
-release has one. A small version for the browser, with casual tables only, is at
+Android test version comes out a little later than the others, in a release of
+its own (`android/v…`). A small version for the browser, with casual tables only, is at
 [gateway.baylee.app/play](https://gateway.baylee.app/play/).
 
 ## What you can do

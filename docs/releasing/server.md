@@ -127,9 +127,11 @@ wiring.
 **Publishing.** `publish-server` runs as soon as `server-sign` has and the live
 Central is new enough ([Central first](cut.md#central-first)), whatever
 the client rows are doing, and creates `server/<tag>` with the three files
-(`gh release create` uploads to a draft and then publishes it whole); a
-re-run takes the manifest away first and puts it back last, so a
-deploy that finds the manifest finds the others. The client release does not
+(`gh release create` uploads to a draft and then publishes it whole), so a
+deploy that finds the manifest finds the others. A re-run clears away a draft
+that broke off, and only compares a release that is out: other files there
+stop it, and the next version follows
+([why](cut.md#a-published-release-stays-as-it-is)). The client release does not
 wait for it, and a server package that failed holds no client back: the
 server then waits for it, or builds the tag itself by hand.
 

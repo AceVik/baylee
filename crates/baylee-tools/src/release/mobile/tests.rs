@@ -65,7 +65,8 @@ fn publishes_only_the_verified_apk_and_its_checksum() -> Result<()> {
     );
     assert_eq!(APK, format!("Baylee-{VERSION}-android-arm64-test.apk"));
     assert!(notes.contains(NOTICE) && notes.contains(&sha) && notes.contains(&"d".repeat(64)));
-    assert!(notes.contains(&format!("releases/download/v{VERSION}/{APK})")));
+    assert!(notes.contains(&format!("releases/download/android/v{VERSION}/{APK})")));
+    assert!(notes.contains(&format!("releases/tag/v{VERSION})")));
     assert!(!notes.contains(COMMIT) && !notes.contains(&"c".repeat(64)));
     assert!(stage(&input, &out, COMMIT, VERSION).is_err(), "never twice");
     // A tag never publishes it, nor anything of the private handoff.
@@ -204,13 +205,13 @@ fn the_notes_and_the_client_say_the_same_about_the_test_version() {
 }
 
 /// A tag never waits for the Android package and never carries it; the
-/// workflow that adds it later runs at the tag alone, reads the draft in a
-/// job that compiles nothing, compiles where no token or secret is, signs
-/// and uploads where nothing is compiled, replaces no file of the release
+/// workflow that publishes it later runs at the tag alone, reads the draft in
+/// a job that compiles nothing, compiles where no token or secret is, signs
+/// and publishes where nothing is compiled, changes no release that is out
 /// and checks what it uploaded. The Android key has a job of its own, which
 /// a package signed by hand skips without taking the later jobs with it.
 #[test]
-fn the_android_package_joins_a_published_release_and_holds_no_tag_up() {
+fn the_android_package_has_a_release_of_its_own_and_holds_no_tag_up() {
     let workflows = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
     let release = fs::read_to_string(workflows.join("release.yml")).unwrap();
     for word in [
@@ -294,7 +295,13 @@ fn the_android_package_joins_a_published_release_and_holds_no_tag_up() {
     }
     assert!(!package.contains("secrets.") && !package.contains("contents: write"));
     assert!(!sign.contains("contents: write"));
-    assert!(!publish.contains("secrets.") && !publish.contains("--clobber"));
+    assert!(!publish.contains("secrets."));
+    for changes in ["release upload", "release edit", "delete-asset"] {
+        assert!(!code.contains(changes), "{changes} changes a release");
+    }
+    let own = baylee_update::release::android_tag(&Version::parse("1.2.3").unwrap());
+    assert_eq!(own, "android/v1.2.3");
+    assert!(publish.contains("release=\"android/$GITHUB_REF_NAME\""));
     assert!(publish.contains("sha256sum --check") && publish.contains("cmp \"out/$file\""));
     for ios in ["ios", "IOS", ".ipa"] {
         assert!(!code.contains(ios), "{ios}");
@@ -316,18 +323,19 @@ fn ci_checks_that_the_client_compiles_for_android() {
     assert!(!crate::release::policy::REQUIRED_JOBS.contains(&"android"));
 }
 
-/// The publishing step itself, run against a release that is a directory:
-/// it adds the three files, may be repeated, and refuses a release that has
-/// another file under one of the names, replacing nothing.
+/// The publishing step itself, run against a release that is a directory: it
+/// makes one with the three files and its notes, may be repeated, clears away
+/// what a run left that broke off, and refuses a release that is out with
+/// another file, changing nothing.
 #[cfg(unix)]
 #[test]
-fn the_publishing_step_adds_three_files_once_and_replaces_none() {
+fn the_publishing_step_makes_one_whole_release_and_changes_none() {
     use std::os::unix::fs::PermissionsExt as _;
-    let script = by_workflow::script("Add the package to the release and check what arrived");
+    let script = by_workflow::script("Publish the package and check what arrived");
 
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name);
-    for sub in ["bin", "release", "out"] {
+    for sub in ["bin", "out"] {
         fs::create_dir(path(sub)).unwrap();
     }
     let program = |name: &str, text: &str| {
@@ -337,7 +345,19 @@ fn the_publishing_step_adds_three_files_once_and_replaces_none() {
     };
     program(
         "gh",
-        "#!/bin/sh\nset -e\ncase \"$2\" in\n  view) ls ../release ;;\n  upload) [ ! -e \"../release/${4##*/}\" ]; cp \"$4\" ../release/ ;;\n  download) mkdir -p \"$7\"; cp \"../release/$5\" \"$7/\" ;;\n  *) exit 9 ;;\nesac\n",
+        r#"#!/bin/sh
+set -e
+echo "$*" >> ../calls
+[ "$3" = "android/$GITHUB_REF_NAME" ] || exit 9
+case "$2" in
+  view) [ -d ../release ] || exit 1; if [ -e ../draft ]; then echo true; else echo false; fi ;;
+  delete) rm ../draft; rm -r ../release ;;
+  create) mkdir ../release; shift 3
+    while [ "$1" != --target ]; do cp "$1" ../release/; shift; done ;;
+  download) mkdir -p "$7"; cp "../release/$5" "$7/" ;;
+  *) exit 9 ;;
+esac
+"#,
     );
     program(
         "sha256sum",
@@ -356,24 +376,42 @@ fn the_publishing_step_adds_three_files_once_and_replaces_none() {
             path("bin").display(),
             std::env::var("PATH").unwrap()
         );
+        let _ = fs::remove_file(path("calls"));
         std::process::Command::new("bash")
-            .args(["-e", "-o", "pipefail", "-c", &script])
+            .args(["-e", "-c", &script])
             .current_dir(work)
             .env("PATH", search)
             .env("GITHUB_REF_NAME", format!("v{VERSION}"))
+            .env("GITHUB_SHA", COMMIT)
             .status()
             .unwrap()
             .success()
     };
-    let there = || fs::read_dir(path("release")).unwrap().count();
+    let there = || fs::read_dir(path("release")).map_or(0, Iterator::count);
+    let calls = || fs::read_to_string(path("calls")).unwrap_or_default();
     assert!(!run("unsigned"), "a missing signature stops it");
-    assert_eq!(there(), 0);
+    assert_eq!((there(), calls()), (0, String::new()));
     fs::write(signature, b"signature").unwrap();
     assert!(run("first"));
     assert_eq!(there(), 3);
+    assert_eq!(calls().matches("release create").count(), 1);
+    assert!(calls().contains(&format!(
+        "--target {COMMIT} --prerelease --latest=false --title Baylee {VERSION} for Android \
+         (test version) --notes-file android-notes.md\n"
+    )));
     assert!(run("again"), "the same three files");
+    assert!(!calls().contains("create") && !calls().contains("delete"));
+
+    // Nobody has seen a draft: it goes, and a whole release comes.
+    fs::write(path("draft"), "").unwrap();
+    fs::remove_file(path("release").join(APK)).unwrap();
+    assert!(run("after one that broke off"));
+    assert_eq!(there(), 3);
+    assert!(!path("draft").exists());
+
     fs::write(path("release").join(APK), b"another build").unwrap();
-    assert!(!run("other"), "another package is there");
+    assert!(!run("other"), "another package is out");
+    assert!(!calls().contains("create") && !calls().contains("delete"));
     assert_eq!(
         fs::read(path("release").join(APK)).unwrap(),
         b"another build"

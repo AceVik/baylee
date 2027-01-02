@@ -422,8 +422,8 @@ fn bring(source: &Source, store: &Store, found: Found, old: &Now) -> Result<News
 }
 
 /// The newest release `current` is offered: a published one, by the client's
-/// own rule for versions and channels. A server package's own release and a
-/// revision of the media have no version for a tag, and are passed over.
+/// own rule for versions and channels. The releases of its server package and
+/// its Android package have no version for a tag, and are passed over.
 fn newest(releases: &[Release], current: &Version) -> Option<Version> {
     releases
         .iter()

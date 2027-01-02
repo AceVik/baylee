@@ -21,6 +21,10 @@ Changing the embedded offline images requires a client release.
 
 [Choose a version the updater will offer](releasing/cut.md#version-numbers).
 
+### A published release stays as it is
+
+[What may not change, and what follows a fault](releasing/cut.md#a-published-release-stays-as-it-is).
+
 ### The fallback build
 
 [Keep older x86 clients able to update](releasing/cut.md#the-fallback-build).
@@ -42,7 +46,8 @@ The owner reviews and merges everything that reaches `main`
 - `main` and `staging/**` are updated by the owner alone, and a pull request
   of somebody else needs the owner's approval of its last push;
 - a collaborator pushes branches under their own name, `<login>/<topic>`;
-- tags are the owner's, apart from the `server/**` ones a release makes;
+- tags are the owner's, apart from the `server/**` and `android/**` ones the
+  release workflows make;
 - here only the owner starts a workflow, in Central anything but the checks;
 - our own build machines take only `main`, `v*` tags and the owner's
   dispatches ([runners](releasing/runners.md#release-trust)).

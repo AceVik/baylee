@@ -4,8 +4,8 @@
 //! the glibc floor the manifest promises, taken by the tag
 //! (`.github/workflows/release.yml`) only from that run and checked against
 //! the tag, the server's own key only in a job that compiles nothing and
-//! only a tag may run, the manifest uploaded last, and a switch quoted so
-//! YAML cannot read it as a boolean.
+//! only a tag may run, one release made whole and never changed after it,
+//! and a switch quoted so YAML cannot read it as a boolean.
 
 use baylee_ops::package;
 use std::path::Path;
@@ -206,24 +206,126 @@ fn the_package_is_published_under_its_own_release_without_waiting_for_the_client
         publish.contains("--target \"$GITHUB_SHA\" --prerelease --latest=false"),
         "{publish}"
     );
-    let archive = publish.find("$stem.tar.gz\"").unwrap();
-    let signature = publish.find("$stem.manifest.json.sig\"").unwrap();
-    let manifest = publish.find("$stem.manifest.json\")").unwrap();
-    assert!(archive < signature && signature < manifest, "{publish}");
-    // A re-run takes the manifest away before it replaces anything.
-    let gone = publish
-        .find("gh release delete-asset \"$release\" \"$stem.manifest.json\"")
-        .unwrap();
-    let replaced = publish
-        .find("gh release upload \"$release\" \"$file\" --clobber")
-        .unwrap();
-    assert!(gone < replaced, "{publish}");
+    for file in [
+        "$stem.tar.gz",
+        "$stem.manifest.json.sig",
+        "$stem.manifest.json",
+    ] {
+        assert!(publish.contains(&format!("\"server/{file}\"")), "{file}");
+    }
     // The client release neither waits for nor carries the server package.
     let client = job(&workflow, "publish");
     assert!(!client.contains("server"), "{client}");
     for compiles in ["cargo ", "rust-toolchain", "actions/checkout"] {
         assert!(!publish.contains(compiles), "{compiles} in publish-server");
     }
+}
+
+/// Once a release is out, no workflow adds, replaces or removes a file of it:
+/// GitHub refuses that for an immutable release, and a re-run fails instead.
+#[test]
+fn no_workflow_changes_a_release_that_is_out() {
+    let workflows = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    for entry in std::fs::read_dir(workflows).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for changes in [
+            "release upload",
+            "release edit",
+            "delete-asset",
+            "--clobber",
+        ] {
+            assert!(!text.contains(changes), "{changes} in {}", path.display());
+        }
+        // Only a draft is ever deleted.
+        for line in text.lines().filter(|line| line.contains("release delete")) {
+            assert!(line.contains("if [ \"$draft\" = true ]"), "{line}");
+        }
+    }
+}
+
+/// The step that publishes the server package, run against a release that is a
+/// directory: it makes one whole, may be repeated, clears away what a run left
+/// that broke off, and fails on a release that is out with another file,
+/// changing nothing.
+#[cfg(unix)]
+#[test]
+fn the_server_release_is_made_once_and_never_changed() {
+    use std::os::unix::fs::PermissionsExt as _;
+    const STEM: &str = "baylee-server-1.2.3-x86_64-unknown-linux-gnu";
+    let publish = job(&workflow(), "publish-server");
+    let (_, script) = publish.split_once("        run: |\n").unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    for sub in ["bin", "server"] {
+        std::fs::create_dir(path(sub)).unwrap();
+    }
+    let gh = path("bin").join("gh");
+    std::fs::write(
+        &gh,
+        r#"#!/bin/sh
+set -e
+echo "$*" >> calls
+[ "$3" = server/v1.2.3 ] || exit 9
+case "$2" in
+  view) [ -d release ] || exit 1; if [ -e draft ]; then echo true; else echo false; fi ;;
+  delete) rm draft; rm -r release ;;
+  create) mkdir release; shift 3
+    while [ "$1" != --target ]; do cp "$1" release/; shift; done ;;
+  download) mkdir -p "$7"; cp "release/$5" "$7/" ;;
+  *) exit 9 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = || {
+        let _ = std::fs::remove_file(path("calls"));
+        let _ = std::fs::remove_dir_all(path("arrived"));
+        let search = format!(
+            "{}:{}",
+            path("bin").display(),
+            std::env::var("PATH").unwrap()
+        );
+        std::process::Command::new("bash")
+            .args(["-e", "-o", "pipefail", "-c", script])
+            .current_dir(dir.path())
+            .env("PATH", search)
+            .env("GITHUB_REF_NAME", "v1.2.3")
+            .env("GITHUB_SHA", "a".repeat(40))
+            .env("VERSION", "1.2.3")
+            .status()
+            .unwrap()
+            .success()
+    };
+    let there = || std::fs::read_dir(path("release")).map_or(0, Iterator::count);
+    let calls = || std::fs::read_to_string(path("calls")).unwrap_or_default();
+
+    let archive = format!("{STEM}.tar.gz");
+    for file in [&archive, &format!("{STEM}.manifest.json")] {
+        std::fs::write(path("server").join(file), file).unwrap();
+    }
+    assert!(!run(), "a missing signature stops it");
+    assert_eq!((there(), calls()), (0, String::new()));
+    let signature = format!("{STEM}.manifest.json.sig");
+    std::fs::write(path("server").join(signature), "signature").unwrap();
+    assert!(run());
+    assert_eq!(there(), 3);
+    assert!(run(), "the same files");
+    assert!(!calls().contains("create") && !calls().contains("delete"));
+
+    std::fs::write(path("draft"), "").unwrap();
+    std::fs::remove_file(path("release").join(&archive)).unwrap();
+    assert!(run(), "what broke off is made anew");
+    assert_eq!(there(), 3);
+    assert!(!path("draft").exists());
+
+    std::fs::write(path("release").join(&archive), "another build").unwrap();
+    assert!(!run(), "another package is out");
+    assert!(!calls().contains("create") && !calls().contains("delete"));
+    let kept = std::fs::read_to_string(path("release").join(&archive)).unwrap();
+    assert_eq!(kept, "another build");
 }
 
 /// Central installs its own releases: neither the server package nor the

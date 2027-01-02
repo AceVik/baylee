@@ -600,10 +600,11 @@ fn reuse(root: &Path, component: &Component<'_>, bin: &Path) -> Result<()> {
         "-R",
         &repository,
         "--exclude-drafts",
-        // Twice the twelve client releases searched before 0.4.2: each tag now
-        // also has its server package's release (`server/v…`), skipped below.
+        // Twelve versions: each has a release of its own for the client, the
+        // server package (`server/v…`) and the Android package
+        // (`android/v…`); only the first is searched below.
         "--limit",
-        "24",
+        "36",
         "--json",
         "tagName",
     ]))?)?;

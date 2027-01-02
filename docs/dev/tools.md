@@ -196,8 +196,8 @@ Requests outside `/play/` go to the gateway, which has to be on this machine.
 `--scale 2` is a display of two pixels to each logical one.
 
 Current landing runs the full gate, the desktop/server feature gate and
-`cargo dev gate wasm`. Android is a test version that joins a release after its
-tag (`docs/mobile.md`); iOS support is coming soon. The mobile commands stay
+`cargo dev gate wasm`. Android is a test version with a release of its own after
+the tag (`docs/mobile.md`); iOS support is coming soon. The mobile commands stay
 outside CI and release requirements
 (`docs/releasing.md`). Development features run only locally;
 CI's `cargo dev gate shipped-features` only checks that test hooks cannot
