@@ -95,17 +95,18 @@ mod tests {
 
     #[test]
     fn staging_has_its_own_name_and_no_scheme() {
-        let plist = super::super::info_plist("baylee-client", "0.0.0-staging.2", "", true);
+        let words = Default::default();
+        let plist = super::super::info_plist("baylee-client", "0.0.0-staging.2", &words, true);
         assert!(plist.contains("local.baylee.staging") && plist.contains("Baylee Staging"));
         assert!(!plist.contains("CFBundleURL"));
         let film =
-            super::super::info_plist("baylee-client", "0.0.0-staging.2.dev-control", "", true);
+            super::super::info_plist("baylee-client", "0.0.0-staging.2.dev-control", &words, true);
         assert!(
             film.contains("local.baylee.staging.harness")
                 && film.contains("Baylee Staging Harness")
         );
         assert!(
-            super::super::info_plist("baylee-client", "1.0.0", "", false)
+            super::super::info_plist("baylee-client", "1.0.0", &words, false)
                 .contains("CFBundleURLTypes")
         );
     }

@@ -28,6 +28,7 @@
 //! | System | By | What it delivers |
 //! | --- | --- | --- |
 //! | Linux | V4L2 | NV12, YU12, YUYV, UYVY, MJPEG |
+//! | macOS | `AVFoundation` | NV12, which it makes of everything itself |
 //!
 //! [`list`] and [`open`] ask the system and may take a while, [`open`] as
 //! long as somebody thinks about the system's question. Neither belongs on
@@ -43,6 +44,8 @@
 // driver to a picture is only tested. macOS lays NV12 down itself.
 #![cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
 
+#[cfg(target_os = "macos")]
+mod apple;
 mod desk;
 mod jpeg;
 #[cfg(target_os = "linux")]
@@ -51,7 +54,7 @@ mod modes;
 // PLATFORM-TODO(android): Camera2, by the NDK or by the activity, which also
 // has to ask for the permission.
 // PLATFORM-TODO(ios): AVFoundation as on macOS, and which way the phone is held.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod none;
 mod picture;
 mod pixels;
@@ -64,18 +67,20 @@ use std::{sync::Arc, time::Duration};
 
 pub use picture::{Colours, Matrix, Picture, Plane, Turned};
 
+#[cfg(target_os = "macos")]
+use apple as system;
 #[cfg(target_os = "linux")]
 use linux as system;
-use shelf::Shelf;
 // PLATFORM-TODO(mobile): as above.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 use none as system;
+use shelf::Shelf;
 
 /// A camera of this machine.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Camera {
-    /// Its name for [`open`]: the same after a restart, and for most cameras
-    /// at another socket too.
+    /// Its name for [`open`]: the same after a restart, as long as it stays at
+    /// its socket, and for some cameras at another one too.
     pub id: String,
     /// What the system calls it.
     pub name: String,

@@ -13,7 +13,7 @@
 //! updater never downloads them (#326, `docs/releasing.md` §"Installers").
 //! Tools are found on PATH or named by `ISCC`, `APPIMAGETOOL` and
 //! `APPIMAGE_RUNTIME` (`installers tools` fetches them pinned).
-mod microphone;
+mod devices;
 use anyhow::{Context, Result, bail, ensure};
 use baylee_update::staging::{BUNDLE, LINUX, MAC, Package, build};
 mod staging;
@@ -248,10 +248,10 @@ fn mac_bundle(
         )?;
     }
     symlink("../Resources/assets", &app.join("MacOS/assets"))?;
-    let prompt = microphone::prompts(root, &app.join("Resources"))?;
+    let prompts = devices::prompts(root, &app.join("Resources"))?;
     fs::write(
         app.join("Info.plist"),
-        info_plist(&p.client, version, &prompt, staging),
+        info_plist(&p.client, version, &prompts, staging),
     )?;
     // Ad hoc, which costs nothing and is not an identity: without a seal a
     // downloaded app reads as "damaged" rather than "unidentified developer",
@@ -267,7 +267,7 @@ fn mac_bundle(
         sign.args(["--force", "--sign", "-"]);
         if path == app.join("MacOS").join(&p.runtime) || path == stage.join("Baylee.app") {
             sign.arg("--entitlements")
-                .arg(root.join("crates/baylee-tools/src/package/microphone.plist"));
+                .arg(root.join("crates/baylee-tools/src/package/devices.plist"));
         }
         exec(sign.arg(path))?;
     }
@@ -290,7 +290,13 @@ fn mac_bundle(
 /// macOS asks before a program speaks to the own network, and shows the sentence
 /// of `NSLocalNetworkUsageDescription` with it. Its answer holds for an identity
 /// from Apple; ours is ad hoc, so an update may be asked about again.
-fn info_plist(executable: &str, version: &str, microphone: &str, staging: bool) -> String {
+fn info_plist(
+    executable: &str,
+    version: &str,
+    prompts: &devices::Prompts,
+    staging: bool,
+) -> String {
+    let prompts = devices::plist(prompts);
     let (name, id, links) = if staging && build(version).is_some_and(|(_, harness)| harness) {
         ("Baylee Staging Harness", "local.baylee.staging.harness", "")
     } else if staging {
@@ -313,8 +319,7 @@ fn info_plist(executable: &str, version: &str, microphone: &str, staging: bool) 
     <key>CFBundleVersion</key><string>{version}</string>
     <key>LSMinimumSystemVersion</key><string>11.0</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSMicrophoneUsageDescription</key><string>{microphone}</string>
-    <key>NSLocalNetworkUsageDescription</key>
+{prompts}    <key>NSLocalNetworkUsageDescription</key>
     <string>Baylee uses your network to find and join LAN parties, and to let others join yours.</string>
 {links}</dict>
 </plist>
