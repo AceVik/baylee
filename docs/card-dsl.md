@@ -4445,8 +4445,8 @@ colorless is not a color. The engine and host resolve the same dynamic menu.
 
 `KeywordSet::RANGELING` and `ALL_NONBASIC_LAND_TYPES` carry the two copiable,
 unconditional land-type CDAs, in every zone. Which types are meant is asked of
-`baylee_engine::every_type`: the lists of CR 205.3, without the names that only
-cards outside the rules print. The latter excludes the five basic land types, not the Basic supertype.
+`baylee_engine::every_type`: the lists of CR 205.3, without the names in
+`SubtypeSet::OUTSIDE_THE_RULES`. The latter excludes the five basic land types, not the Basic supertype.
 `KeywordSet::PHASING` is read with the current characteristics before untapping;
 the entering and leaving sets are captured before either changes.
 

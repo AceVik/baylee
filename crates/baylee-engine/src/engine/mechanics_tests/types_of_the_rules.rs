@@ -1,6 +1,6 @@
 //! "Every creature type", "every land type" and the menus to choose one from
 //! are the lists of CR 205.3m and 205.3i from rules revision 10 on. Chicken
-//! and Cloud, which only cards outside the rules print, are on neither.
+//! and Cloud, which no card the rules are about has, are on neither.
 
 use super::*;
 use crate::zone::ZoneLocation;

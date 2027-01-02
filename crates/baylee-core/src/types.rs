@@ -600,16 +600,16 @@ impl SubtypeSet {
     ]);
 
     /// What the subtype catalog names and the rules do not (CR 205.3i,
-    /// 205.3m), because only cards no tournament allows print it. Each keeps
-    /// its id and its kind, but "every creature type" is none of them, and
-    /// nobody chooses one.
+    /// 205.3m), because no card the rules are about has it. Each keeps its id
+    /// and its kind, but "every creature type" is none of them, and nobody
+    /// chooses one. Mindless One is not among them: a set after the rules of
+    /// November 2026 prints it, so the next ones will name it.
     pub const OUTSIDE_THE_RULES: Self = Self::from_slice(&[
         crate::generated::subtypes::land::CLOUD,
         crate::generated::subtypes::creature::AUTOMATON,
         crate::generated::subtypes::creature::BRAINIAC,
         crate::generated::subtypes::creature::CHICKEN,
         crate::generated::subtypes::creature::HEAD,
-        crate::generated::subtypes::creature::MINDLESS_ONE,
         crate::generated::subtypes::creature::NAGA,
         crate::generated::subtypes::creature::REVELER,
         crate::generated::subtypes::creature::RUKH,
@@ -710,7 +710,9 @@ mod tests {
         use crate::generated::subtypes;
         assert_eq!(SubtypeSet::EVERY_LAND_TYPE.len(), 17, "CR 205.3i");
         assert_eq!(SubtypeSet::NONBASIC_LANDS.len(), 12, "CR 205.3i");
-        assert_eq!(SubtypeSet::EVERY_CREATURE_TYPE.len(), 367, "CR 205.3m");
+        // 367 in the rules of November 2026, and Mindless One.
+        assert_eq!(SubtypeSet::EVERY_CREATURE_TYPE.len(), 368, "CR 205.3m");
+        assert!(SubtypeSet::EVERY_CREATURE_TYPE.contains(subtypes::creature::MINDLESS_ONE));
         assert!(!SubtypeSet::EVERY_LAND_TYPE.contains(subtypes::land::CLOUD));
         assert!(!SubtypeSet::EVERY_CREATURE_TYPE.contains(subtypes::creature::CHICKEN));
         assert_eq!(

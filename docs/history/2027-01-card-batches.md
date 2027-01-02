@@ -9,7 +9,8 @@ GPT-6.3 Astra reviewed the two batches below.
 
 - **A list in our catalog is no list in the rules.** "Every land type" was
   taken from the subtype catalog and had Cloud in it, and "every creature type"
-  had Chicken. Count such a list against CR 205.3.
+  had Chicken. Count such a list against CR 205.3, and look whether a pool card
+  names what is too many: Mindless One is newer than the rules.
 - **"For each player, you may cast" leaves the order to you** (CR 608.2g). The
   Ur-Sphinx went from player to player, and its test demanded that. A Counterspell
   milled by the first player has no target until the second player's card is on

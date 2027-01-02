@@ -59,8 +59,8 @@ was exiled, and its owner was asked to cast it again
 
 ## Every type is a type of the rules
 
-The subtype catalog also names types that only cards outside the rules print,
-such as Chicken and Cloud (`SubtypeSet::OUTSIDE_THE_RULES`). From revision 10
+The subtype catalog also names types no card the rules are about has, such as
+Chicken and Cloud (`SubtypeSet::OUTSIDE_THE_RULES`). From revision 10
 "every creature type" and "every land type" leave them out, and nobody is
 offered one to choose (CR 205.3i, 205.3m). That changes the types of a
 changeling, a count of them and the menus. The ids stay, and below revision 10
