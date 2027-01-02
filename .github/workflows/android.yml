@@ -16,7 +16,8 @@
 # repository names (`CERTIFICATE`, crates/baylee-tools/src/release/mobile.rs),
 # and publishes `Baylee-<version>-android-arm64-test.apk` with its `.sha256`
 # and `.sig` (the Ed25519 signature every archive has) and the notes, all at
-# once. A package the owner signed by hand (`--sign`) and put in the draft is
+# once, on the tag the owner pushed with the version's (docs/releasing/cut.md).
+# A package the owner signed by hand (`--sign`) and put in the draft is
 # taken as it is, and the Android key is not touched. It can be started again
 # after a failure: what is published already must be the same files, which
 # signing the same package again makes, and a published release is never
@@ -274,10 +275,13 @@ jobs:
           done
           [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = false ] || { echo "::error::the release $GITHUB_REF_NAME is not out yet"; exit 1; }
           release="android/$GITHUB_REF_NAME"
+          commit=$(gh api "repos/$GH_REPO/commits/refs/tags/$release" --jq .sha) || commit=
+          [ -n "$commit" ] || { echo "::error::there is no tag $release: push it at the commit of $GITHUB_REF_NAME (docs/releasing/cut.md), then run this job again"; exit 1; }
+          [ "$commit" = "$GITHUB_SHA" ] || { echo "::error::the tag $release names $commit, and $GITHUB_REF_NAME names $GITHUB_SHA: put it on the same commit (docs/releasing/cut.md), then run this job again"; exit 1; }
           draft=$(gh release view "$release" --json isDraft --jq .isDraft 2>/dev/null || true)
           if [ "$draft" = true ]; then gh release delete "$release" --yes; fi
           if [ "$draft" != false ]; then
-            gh release create "$release" "${files[@]/#/out/}" --target "$GITHUB_SHA" --prerelease --latest=false \
+            gh release create "$release" "${files[@]/#/out/}" --verify-tag --prerelease --latest=false \
               --title "Baylee ${GITHUB_REF_NAME#v} for Android (test version)" --notes-file android-notes.md
           fi
           for file in "${files[@]}"; do

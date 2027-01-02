@@ -347,6 +347,11 @@ fn the_publishing_step_makes_one_whole_release_and_changes_none() {
         "gh",
         r#"#!/bin/sh
 set -e
+if [ "$1" = api ]; then
+  [ "$2" = "repos/$GH_REPO/commits/refs/tags/android/$GITHUB_REF_NAME" ] || exit 9
+  cat ../tag 2>/dev/null || { echo '{"message":"No commit found"}'; exit 1; }
+  exit
+fi
 if [ "$2 $3" = "view $GITHUB_REF_NAME" ]; then
   [ -e ../version ] && echo false
   exit
@@ -357,7 +362,7 @@ case "$2" in
   view) [ -d ../release ] || exit 1; if [ -e ../draft ]; then echo true; else echo false; fi ;;
   delete) rm ../draft; rm -r ../release ;;
   create) mkdir ../release; shift 3
-    while [ "$1" != --target ]; do cp "$1" ../release/; shift; done ;;
+    while [ "$1" != --verify-tag ]; do cp "$1" ../release/; shift; done ;;
   download) mkdir -p "$7"; cp "../release/$5" "$7/" ;;
   *) exit 9 ;;
 esac
@@ -387,6 +392,7 @@ esac
             .env("PATH", search)
             .env("GITHUB_REF_NAME", format!("v{VERSION}"))
             .env("GITHUB_SHA", COMMIT)
+            .env("GH_REPO", "AceVik/baylee")
             .status()
             .unwrap()
             .success()
@@ -399,11 +405,16 @@ esac
     assert!(!run("early"), "the version's release is not out");
     assert_eq!((there(), calls()), (0, String::new()));
     fs::write(path("version"), "").unwrap();
+    assert!(!run("no tag"), "the owner has not pushed its tag");
+    fs::write(path("tag"), "b".repeat(40)).unwrap();
+    assert!(!run("other tag"), "its tag names another commit");
+    assert_eq!((there(), calls()), (0, String::new()));
+    fs::write(path("tag"), COMMIT).unwrap();
     assert!(run("first"));
     assert_eq!(there(), 3);
     assert_eq!(calls().matches("release create").count(), 1);
     assert!(calls().contains(&format!(
-        "--target {COMMIT} --prerelease --latest=false --title Baylee {VERSION} for Android \
+        "--verify-tag --prerelease --latest=false --title Baylee {VERSION} for Android \
          (test version) --notes-file android-notes.md\n"
     )));
     assert!(run("again"), "the same three files");

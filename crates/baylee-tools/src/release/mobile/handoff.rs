@@ -197,7 +197,8 @@ pub(in crate::release) fn preflight() -> Result<()> {
     }
     println!(
         "Verified the version commit's release run {run} for {sha} ({VERSION}). The Android \
-         package is added after the tag (android.yml) and holds nothing up."
+         package comes after the tag (android.yml) and holds nothing up. Push the version's \
+         three tags together (docs/releasing/cut.md)."
     );
     Ok(())
 }

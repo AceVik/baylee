@@ -203,7 +203,7 @@ fn the_package_is_published_under_its_own_release_without_waiting_for_the_client
         "the deploy downloads from the release this job makes"
     );
     assert!(
-        publish.contains("--target \"$GITHUB_SHA\" --prerelease --latest=false"),
+        publish.contains("--verify-tag --prerelease --latest=false"),
         "{publish}"
     );
     for file in [
@@ -244,6 +244,50 @@ fn no_workflow_changes_a_release_that_is_out() {
     }
 }
 
+/// The owner pushes the three tags of a version at once. Only `v<version>`
+/// starts a workflow, because `*` stands for no `/`, and no workflow makes a
+/// tag: each publishes on one that is there.
+#[test]
+fn only_the_versions_tag_starts_a_workflow_and_none_makes_a_tag() {
+    let workflows = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let mut published = 0;
+    for entry in std::fs::read_dir(workflows).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let on = text.split_once("\non:\n").unwrap().1;
+        let on: Vec<&str> = on
+            .lines()
+            .take_while(|line| line.is_empty() || line.starts_with([' ', '#']))
+            .collect();
+        for (at, line) in on.iter().enumerate() {
+            assert!(
+                !["  create:", "  release:", "  delete:"].contains(line),
+                "{line} in {}",
+                path.display()
+            );
+            if *line == "  push:" {
+                let only = on[at + 1].trim();
+                let release = path.ends_with("release.yml");
+                let wanted = ["branches: [main]", "tags: ['v*']"][usize::from(release)];
+                assert_eq!(only, wanted, "{}", path.display());
+            }
+        }
+        for line in text.lines().filter(|line| {
+            !line.trim_start().starts_with('#') && line.contains("gh release create ")
+        }) {
+            assert!(
+                line.contains("--verify-tag") && !line.contains("--target"),
+                "{line}"
+            );
+            published += 1;
+        }
+    }
+    assert_eq!(
+        published, 3,
+        "the client, the server package, the Android package"
+    );
+}
+
 /// The step that publishes the server package, run against a release that is a
 /// directory: it makes one whole, may be repeated, clears away what a run left
 /// that broke off, and fails on a release that is out with another file,
@@ -266,13 +310,18 @@ fn the_server_release_is_made_once_and_never_changed() {
         &gh,
         r#"#!/bin/sh
 set -e
+if [ "$1" = api ]; then
+  [ "$2" = repos/AceVik/baylee/commits/refs/tags/server/v1.2.3 ] || exit 9
+  cat tag 2>/dev/null || { echo '{"message":"No commit found"}'; exit 1; }
+  exit
+fi
 echo "$*" >> calls
 [ "$3" = server/v1.2.3 ] || exit 9
 case "$2" in
   view) [ -d release ] || exit 1; if [ -e draft ]; then echo true; else echo false; fi ;;
   delete) rm draft; rm -r release ;;
   create) mkdir release; shift 3
-    while [ "$1" != --target ]; do cp "$1" release/; shift; done ;;
+    while [ "$1" != --verify-tag ]; do cp "$1" release/; shift; done ;;
   download) mkdir -p "$7"; cp "release/$5" "$7/" ;;
   *) exit 9 ;;
 esac
@@ -288,16 +337,18 @@ esac
             path("bin").display(),
             std::env::var("PATH").unwrap()
         );
-        std::process::Command::new("bash")
+        let ended = std::process::Command::new("bash")
             .args(["-e", "-o", "pipefail", "-c", script])
             .current_dir(dir.path())
             .env("PATH", search)
             .env("GITHUB_REF_NAME", "v1.2.3")
             .env("GITHUB_SHA", "a".repeat(40))
             .env("VERSION", "1.2.3")
-            .status()
-            .unwrap()
-            .success()
+            .env("GH_REPO", "AceVik/baylee")
+            .output()
+            .unwrap();
+        let said = String::from_utf8(ended.stdout).unwrap();
+        ended.status.success().then_some(()).ok_or(said)
     };
     let there = || std::fs::read_dir(path("release")).map_or(0, Iterator::count);
     let calls = || std::fs::read_to_string(path("calls")).unwrap_or_default();
@@ -306,23 +357,33 @@ esac
     for file in [&archive, &format!("{STEM}.manifest.json")] {
         std::fs::write(path("server").join(file), file).unwrap();
     }
-    assert!(!run(), "a missing signature stops it");
+    run().expect_err("a missing signature stops it");
     assert_eq!((there(), calls()), (0, String::new()));
     let signature = format!("{STEM}.manifest.json.sig");
     std::fs::write(path("server").join(signature), "signature").unwrap();
-    assert!(run());
+    let said = run().expect_err("the owner has not pushed its tag");
+    assert!(
+        said.contains("::error::there is no tag server/v1.2.3"),
+        "{said}"
+    );
+    std::fs::write(path("tag"), "b".repeat(40)).unwrap();
+    let said = run().expect_err("its tag names another commit");
+    assert!(said.contains("the tag server/v1.2.3 names bbbb"), "{said}");
+    assert_eq!((there(), calls()), (0, String::new()));
+    std::fs::write(path("tag"), "a".repeat(40)).unwrap();
+    run().unwrap();
     assert_eq!(there(), 3);
-    assert!(run(), "the same files");
+    run().expect("the same files");
     assert!(!calls().contains("create") && !calls().contains("delete"));
 
     std::fs::write(path("draft"), "").unwrap();
     std::fs::remove_file(path("release").join(&archive)).unwrap();
-    assert!(run(), "what broke off is made anew");
+    run().expect("what broke off is made anew");
     assert_eq!(there(), 3);
     assert!(!path("draft").exists());
 
     std::fs::write(path("release").join(&archive), "another build").unwrap();
-    assert!(!run(), "another package is out");
+    run().expect_err("another package is out");
     assert!(!calls().contains("create") && !calls().contains("delete"));
     let kept = std::fs::read_to_string(path("release").join(&archive)).unwrap();
     assert_eq!(kept, "another build");

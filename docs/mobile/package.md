@@ -15,8 +15,8 @@ test version for 64-bit ARM and Android 8 or later:
 `docs/releasing.md` §"Signing"). iOS is not released and nothing here asks
 for it.
 
-**It has a release of its own**, `android/v<version>`, made from the same
-commit: a pre-release that GitHub never calls the latest. Up to 0.6.0 the
+**It has a release of its own**, `android/v<version>`, on the tag that is
+[pushed with the version's](../releasing/cut.md#cutting-one): a pre-release that GitHub never calls the latest. Up to 0.6.0 the
 package is in the version's release itself, and everything that looks for one
 (`baylee_update::release::newest`, the website, the agent) finds it in
 either place.
@@ -87,8 +87,8 @@ release commit in a clean checkout, on the Mac:
    signature, and that it is signed with the one certificate Baylee's
    packages have. Then it signs the APK with the update key, once the
    signer has checked its version and commit
-   ([releasing](../releasing.md#signing)), makes the release
-   `android/v<version>` with the three files and the notes at once, downloads
+   ([releasing](../releasing.md#signing)), makes the release on the tag
+   `android/v<version>`, which has to name the same commit, with the three files and the notes at once, downloads
    them again and compares them. It can be started again after a failure: a
    draft that a broken-off run left is made anew, and a release that is out is
    only compared. (Signing
