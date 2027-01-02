@@ -103,7 +103,7 @@ fn run_player() {
     // its own check below
     // (`docs/client/update.md` §"Updating").
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    let updater = crate::update::native::begin();
+    let updater = crate::update::native::begin(seated.is_some());
     // A `baylee:` link among the arguments (`crate::links`): a client
     // started without a launcher hands it to the one already running here
     // and ends before it opens a window; otherwise it is this client's, and
@@ -336,10 +336,17 @@ fn primary_window() -> Window {
         // "Baylee 0.1.0-beta.6" on every system's title bar and task
         // switcher (owner, 09.10.2026); the build number stays in the
         // front door's version line.
-        title: format!("Baylee {}", env!("CARGO_PKG_VERSION")),
+        title: format!("Baylee {}", crate::staging::VERSION),
         // Wayland's `app_id` and X11's `WM_CLASS`: the desktop
         // entry a Linux dock takes the icon from.
-        name: Some(crate::window_icon::APP_ID.to_string()),
+        name: Some(
+            if option_env!("BAYLEE_STAGING_VERSION").is_some() {
+                "baylee-staging"
+            } else {
+                crate::window_icon::APP_ID
+            }
+            .to_string(),
+        ),
         // A regular decorated window: the system close /
         // minimize buttons stay available.
         fit_canvas_to_parent: true,

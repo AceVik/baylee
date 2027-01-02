@@ -51,6 +51,8 @@ pub enum Stage {
     Verifying,
     /// Verified; it is being unpacked beside the installation.
     Unpacking,
+    /// Whether the signed staging index is over 30 days old or undated.
+    OldStagingIndex(bool),
 }
 
 impl Stage {
@@ -59,7 +61,7 @@ impl Stage {
     #[must_use]
     pub fn phase(&self) -> Phase {
         match self {
-            Self::Offered(_) => Phase::Checking,
+            Self::Offered(_) | Self::OldStagingIndex(_) => Phase::Checking,
             Self::Found { .. } | Self::Downloading(_) | Self::Retrying(_) => Phase::Downloading,
             Self::Verifying => Phase::Verifying,
             Self::Unpacking => Phase::Extracting,

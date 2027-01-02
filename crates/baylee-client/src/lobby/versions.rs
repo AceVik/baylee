@@ -64,7 +64,11 @@ pub(super) fn pass_the_word(
         None => without_an_updater(state.one_gateway(), named.version.as_deref()),
     };
     if *said != named {
-        if let Some(mut requests) = requests {
+        use baylee_client_core::deployment::{self, Deployment};
+        if let Some(mut requests) = requests
+            && (deployment::current() == Deployment::Live
+                || state.gateway.trim_end_matches('/') == Deployment::Staging.gateway())
+        {
             for version in [&named.version, &named.release].into_iter().flatten() {
                 requests.write(UpdateRequest::Hint(version.clone()));
             }

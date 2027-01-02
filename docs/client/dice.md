@@ -57,9 +57,37 @@ it. Teams of one size roll once each. It is thrown once, when the
 loading cover has gone and the opening hands are looked at, and the hand can
 be kept meanwhile. Nobody rolls where
 the first player was given: an Advent puzzle, a Tower duel, a Daily or Weekly
-challenge (`outside::Behind::starter_given`), and a game played back from a
-record that says so. Somebody who only watches such a duel over the network
+challenge (`outside::Behind::starter_given`), a game played back from a
+record that says so, and an Archenemy game, whose rules give the first turn
+away (CR 904.6). Somebody who only watches such a duel over the network
 is not told, and sees a roll that ends with the player who began.
+
+**Nothing says who begins before the dice do.** Every view names the active
+player, from the first one on, and the dial, the name plates, the step light
+and the turn's sound all follow it. So the name is taken out where the client
+takes a view in (`Duel::hide_who_begins`), and `dice::opening::NOBODY` stands
+there instead: whatever reads the view, now or later, has nothing to tell.
+`dice::opening` (table) brings it back in this order:
+
+1. The table is looked at for 0.7 seconds. The turn hand goes slowly round
+   the dial and points at nobody, and the hub carries no turn number.
+2. The dice fly and the hand goes round fast. A tie is thrown again.
+3. The last die lies. For half a second the numbers stand alone, so that
+   everybody can find the highest.
+4. The hand runs out on the winner, as a wheel does, for 0.8 to 1.6 seconds
+   (`dial::Search`). Twelve pegs round the dial click as it passes them, more
+   slowly and a little fuller towards the end (`Dial::peg`, `bank::peg`).
+5. Once it stands there, the winner's die is held up with larger words in gold,
+   their plate and their step light come on, the turn's number lands on the
+   hub and the turn's sound is heard. The other dice go.
+
+The opening hands do not wait for any of this. A game whose last hand is kept
+while the dice are still in the air does: what came with the first turn is
+held (`Duel::keep_back`), and the dice fly faster and are read for a shorter
+time. To the rest of the client that is a slow line. A replay is not held, its
+first turn says at once whose it is. A table without a dial
+(`TableFrame::Phone`) says it as soon as the numbers have been read. Dice that cannot be drawn within three seconds
+are not waited for.
 
 These dice stand on one ring round the turn dial (`dice::ring`), each on the
 line from its middle to the thrower's board: your own below it, the others
@@ -68,7 +96,9 @@ dial's rim is, and it is the closest one outside that rim on which every die
 and every caption keeps clear of name plates, cards and answers. The dice may
 lie over the phase tracks before they are drawn much smaller. The captions
 are of one size, a long name is shortened, and one slides sideways under its
-die where a neighbour needs the room. The room for the longest caption is
+die where a neighbour needs the room. All of it lies on the table, never
+over the sky beside it. Among the rings that fit, the closer one with slightly
+smaller dice is taken before a wide one (`ring::TRIAL`). The room for the longest caption is
 kept at every seat, so the ring does not tell who will begin. Where no such
 ring exists, in a small window with more than four seats or on a phone with
 more than two, everybody's die lies on their own board like any other throw.

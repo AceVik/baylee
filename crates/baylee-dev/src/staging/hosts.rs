@@ -17,9 +17,28 @@ pub struct Hosts {
     pub machine: Host,
     /// The builder's own folder ([`BUILD_DIR`]).
     pub build_dir: String,
+    pub client_target: String,
+    client_key: Option<String>,
+}
+
+/// A tester needs the public line alone. No SSH accounts are required.
+pub fn client_pin() -> Result<baylee_update::staging::Pin> {
+    let path = path()?;
+    let text = std::fs::read_to_string(&path).with_context(|| path.display().to_string())?;
+    pin(Settings::parse(&text)?.client_key)
+}
+
+fn pin(text: Option<&str>) -> Result<baylee_update::staging::Pin> {
+    let text = text
+        .context("set client_key in staging.toml to the public line from cargo dev staging key")?;
+    Ok(baylee_update::staging::Pin::parse(text)?)
 }
 
 impl Hosts {
+    pub fn pin(&self) -> Result<baylee_update::staging::Pin> {
+        pin(self.client_key.as_deref())
+    }
+
     pub fn read() -> Result<Self> {
         let path = path()?;
         let text = std::fs::read_to_string(&path).with_context(|| {
@@ -31,10 +50,25 @@ impl Hosts {
         Self::parse(&text).with_context(|| path.display().to_string())
     }
 
+    fn parse(text: &str) -> Result<Self> {
+        Settings::parse(text)?.hosts()
+    }
+}
+
+struct Settings<'a> {
+    builder: Option<&'a str>,
+    machine: Option<&'a str>,
+    build_dir: Option<&'a str>,
+    client_target: Option<&'a str>,
+    client_key: Option<&'a str>,
+}
+
+impl<'a> Settings<'a> {
     /// `key = "value"` lines and `#` comments. Anything else is an error: a
     /// key misspelt is a machine not meant.
-    fn parse(text: &str) -> Result<Self> {
+    fn parse(text: &'a str) -> Result<Self> {
         let (mut builder, mut machine, mut build_dir) = (None, None, None);
+        let (mut client_target, mut client_key) = (None, None);
         for (at, line) in text.lines().enumerate() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -48,12 +82,33 @@ impl Hosts {
                 "builder" => &mut builder,
                 "machine" => &mut machine,
                 "build_dir" => &mut build_dir,
-                _ => bail!("line {at}: {key:?} is not builder, machine or build_dir"),
+                "client_target" => &mut client_target,
+                "client_key" => &mut client_key,
+                _ => bail!(
+                    "line {at}: {key:?} is not builder, machine, build_dir, client_target or client_key"
+                ),
             };
             if slot.replace(value).is_some() {
                 bail!("line {at}: {key} is named twice");
             }
         }
+        Ok(Self {
+            builder,
+            machine,
+            build_dir,
+            client_target,
+            client_key,
+        })
+    }
+
+    fn hosts(self) -> Result<Hosts> {
+        let Self {
+            builder,
+            machine,
+            build_dir,
+            client_target,
+            client_key,
+        } = self;
         let host = |role, value: Option<&str>| {
             let value = value.with_context(|| format!("{role} is missing"))?;
             Host::new(role, value).with_context(|| format!("{role} is not user@host: {value:?}"))
@@ -62,10 +117,31 @@ impl Hosts {
         if !folder(build_dir) {
             bail!("build_dir is no folder of its own, as an absolute path: {build_dir:?}");
         }
-        Ok(Self {
+        let target = client_target.unwrap_or("client-target");
+        if target.contains('/')
+            || !folder(&format!("/cache/{target}"))
+            || matches!(
+                target,
+                "src"
+                    | "out"
+                    | "keys"
+                    | "desktop"
+                    | "target"
+                    | "desktop-number"
+                    | "queue.lock"
+                    | "last-push"
+                    | "wanted"
+                    | "work.lock"
+            )
+        {
+            bail!("client_target must name a separate folder");
+        }
+        Ok(Hosts {
             builder: host("builder", builder)?,
             machine: host("machine", machine)?,
             build_dir: build_dir.to_owned(),
+            client_target: target.to_owned(),
+            client_key: client_key.map(str::to_owned),
         })
     }
 }
@@ -103,6 +179,17 @@ fn folder(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_install_needs_only_one_public_line() {
+        let key = baylee_update::sign::SigningKey::from_bytes(&[11; 32]);
+        let line = baylee_update::sign::public_text(&key.verifying_key());
+        let config = format!("client_key = \"{line}\"\n");
+        let settings = Settings::parse(&config).unwrap();
+        assert_eq!(pin(settings.client_key).unwrap().text(), line);
+        assert!(settings.hosts().is_err());
+        assert!(Settings::parse(&config.repeat(2)).is_err());
+    }
 
     #[test]
     fn two_machines_are_enough_and_a_folder_may_be_named() {

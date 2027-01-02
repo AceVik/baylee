@@ -111,7 +111,10 @@ pub(crate) fn quick(out: &Path, commit: &str, key: &Path) -> Run {
 
 /// The staging key in `path`: this user's alone, and not one of the
 /// repository's release keys.
-fn read_key(path: &Path) -> Run<SigningKey> {
+///
+/// # Errors
+/// Refuses a missing, shared or malformed key and any server release key.
+pub fn read_key(path: &Path) -> Run<SigningKey> {
     let of = |what: &str| fail(&format!("{} {what}", path.display()));
     let meta = fs::symlink_metadata(path)
         .map_err(|_| of("is not there: `cargo dev staging key` makes the staging key"))?;

@@ -77,10 +77,15 @@ impl Floor {
     /// Whether all the dice stand on the table. What is written under them
     /// may reach past its edge, and a die's upper half may be seen over it.
     fn carries(&self, need: &Need, at: Vec2, radius: f32) -> bool {
+        let half = Vec2::new(need.foot, need.below) * radius;
+        self.on_table(Rect::from_center_half_size(at, half))
+    }
+
+    /// Whether all of `it` is seen on the table, or nobody knows where it is.
+    pub(super) fn on_table(&self, it: Rect) -> bool {
         let Some(table) = self.table else {
             return true;
         };
-        let half = Vec2::new(need.foot, need.below) * radius;
         let turns = |point: Vec2| {
             let mut sides = (0..4).map(|n| {
                 let (from, to) = (table[n], table[(n + 1) % 4]);
@@ -90,13 +95,13 @@ impl Floor {
             sides.all(|side| side * first > 0.0)
         };
         [
-            Vec2::NEG_ONE,
-            Vec2::new(1.0, -1.0),
-            Vec2::ONE,
-            Vec2::new(-1.0, 1.0),
+            it.min,
+            Vec2::new(it.max.x, it.min.y),
+            it.max,
+            Vec2::new(it.min.x, it.max.y),
         ]
         .into_iter()
-        .all(|corner| turns(at + half * corner))
+        .all(turns)
     }
 }
 

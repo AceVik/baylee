@@ -109,5 +109,7 @@ DeleteGatewayDataHint = 이 Gateway의 Deck, 설정 및 친구가 영구 삭제�
 ClockMinutes = { $count }분
 RunningMinutes = { $count }분
 StagingMark = STAGING
+StagingHarness = STAGING · dev-control
+StagingIndexOld = 스테이징 업데이트 목록이 30일 넘게 지났거나 날짜가 없습니다. 새 버전이 표시되지 않을 수 있습니다.
 StagingUpdatesOff = 스테이징 클라이언트입니다. 업데이트를 받지 않으므로 더 새로운 패키지를 설치하세요.
 GatewayOtherDeployment = 이 주소는 Baylee의 다른 시스템에 속합니다. 스테이징용으로 시작한 클라이언트는 그곳에서만, 다른 클라이언트는 일반 시스템에서만 플레이합니다.

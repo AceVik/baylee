@@ -360,6 +360,10 @@ RunningMinutes = { $count } min
 # The mark of a staging client, on the sign-in page and in the lobby's header. The word
 # is the system's name and is not translated.
 StagingMark = STAGING
+StagingHarness = STAGING · dev-control
+
+# The signed staging index can be replayed even when no newer build is offered.
+StagingIndexOld = The staging update list is over 30 days old or undated. Newer builds may be missing.
 
 # The settings' Updates section in a staging client, in the place of its switches.
 StagingUpdatesOff = This is a staging client. It takes no updates: install a newer package instead.

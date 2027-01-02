@@ -24,6 +24,28 @@
 //! (`baylee-update`) does the same for `baylee-launch.exe`.
 
 fn main() {
+    println!("cargo::rerun-if-env-changed=BAYLEE_RELEASE_BUILD");
+    println!("cargo::rerun-if-env-changed=BAYLEE_STAGING_VERSION");
+    println!("cargo::rerun-if-env-changed=BAYLEE_STAGING_PUBLIC");
+    let staging = std::env::var("BAYLEE_STAGING_VERSION").ok();
+    assert_eq!(
+        staging.is_some(),
+        std::env::var_os("BAYLEE_STAGING_PUBLIC").is_some(),
+        "a staging build needs its public key and version together"
+    );
+    let harness = std::env::var_os("CARGO_FEATURE_DEV_CONTROL").is_some();
+    assert!(
+        std::env::var("BAYLEE_RELEASE_BUILD").as_deref() != Ok("1")
+            || (!harness && staging.is_none()),
+        "a release cannot carry staging or dev-control"
+    );
+    if let Some(version) = staging {
+        assert_eq!(
+            version.ends_with(".dev-control"),
+            harness,
+            "wrong staging harness stamp"
+        );
+    }
     println!("cargo::rustc-check-cfg=cfg(baylee_mobile_pgo)");
     let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if target == "android" || target == "ios" {

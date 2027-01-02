@@ -27,6 +27,9 @@ const TRAIL_LAG: f32 = 0.11;
 pub struct DialReport {
     /// The turn hand's vector, table space.
     pub turn_hand: Option<Vec2>,
+    /// The seat the turn hand has come to rest on; none while it moves, or
+    /// goes round before the first turn.
+    pub stands_on: Option<PlayerId>,
     /// The priority hand's vector, `None` while retracted or not drawn.
     pub priority_hand: Option<Vec2>,
     /// Seats choosing their opening hands (the arcs).
@@ -155,6 +158,7 @@ fn report_of(
     });
     DialReport {
         turn_hand: (hands.turn.length > 0.01).then_some(turn),
+        stands_on: hands.stands_on,
         priority_hand: (prio_len > 0.01).then_some(prio * prio_len),
         deciding: Vec::new(),
         hub_pulse: pulse,
@@ -174,6 +178,7 @@ impl DialReport {
     /// write, so a settled dial leaves the resource untouched.
     fn differs(&self, next: &Self, deciding: &[PlayerId]) -> bool {
         self.turn_hand != next.turn_hand
+            || self.stands_on != next.stands_on
             || self.priority_hand != next.priority_hand
             || self.deciding != deciding
             || (self.hub_pulse - next.hub_pulse).abs() > 1e-4
@@ -232,6 +237,8 @@ pub fn turn_the_dial(
     mut materials: ResMut<Assets<crate::feltmat::FeltMaterial>>,
     mut report: ResMut<DialReport>,
     wait: Option<Res<crate::hud::WaitPace>>,
+    dice: Option<Res<crate::dice::Show>>,
+    mut sounds: crate::sound::Effects,
 ) {
     let (Some(view), Some(layout)) = (duel.view.as_ref(), duel.layout.as_ref()) else {
         return;
@@ -259,7 +266,12 @@ pub fn turn_the_dial(
             .is_some_and(|i| matches!(i.pending(), baylee_engine::choice::Pending::GameOver(_)));
         *facts = DialFacts {
             jewels: dial::bearings(&seats),
-            active: Some(baylee_client_core::decision::turn_focus(view)),
+            active: if duel.opening.keeps() {
+                duel.opening.falls_on(view.seat)
+            } else {
+                Some(baylee_client_core::decision::turn_focus(view))
+            },
+            search: None,
             // The settled seat and not the view's: a hand that followed
             // every pass swung to the house and back at every step.
             awaiting,
@@ -269,10 +281,20 @@ pub fn turn_the_dial(
             scale: settled_scale(&duel),
         };
     }
+    facts.search = (duel.opening.keeps() && facts.active.is_none()).then(|| {
+        if dice.is_some_and(|dice| dice.rolls_for_the_first_turn()) {
+            dial::Search::Rolls
+        } else {
+            dial::Search::Waits
+        }
+    });
     let still = prefs.all().reduce_motion;
     let effects = !crate::quality::ambient_still(still, quality.as_deref());
     let now = time.elapsed_secs_wrapped();
     hands.advance(facts, now, time.delta_secs(), still);
+    if let Some(speed) = hands.peg.filter(|_| stands(&duel)) {
+        sounds.peg(speed);
+    }
 
     let (jewels, tints, teams) = jewel_uniforms(facts, view, layout, &team);
     let (hand_vectors, dial_times, mut pulse, trail) =

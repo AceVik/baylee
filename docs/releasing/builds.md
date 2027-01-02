@@ -33,7 +33,7 @@ change bytes, so verification there also uses the compiled-in key.
 Keep a separate third-party cache per test group and profile. Cargo
 features differ between groups, so one shared writer would displace
 another group's dependencies. Keep checks such as Clippy as readers.
-Main pushes populate caches. Avoid granting pull requests write access
+The nightly run and the pushes that get the full set populate the test caches. Avoid granting pull requests write access
 to a release build's cache.
 
 The workspace cache keeps Cargo's own build units and fingerprints.

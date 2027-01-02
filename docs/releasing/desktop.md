@@ -242,9 +242,11 @@ image file (`$APPIMAGE`, believed only with `$APPDIR` around the launcher;
 writable. The image file itself is never rewritten: updates are generations
 in the state directory, as for every package, because only the archive is
 signed.
-A start with `--staging` keeps its state under `baylee-staging` instead, runs the
-package's own client and never a downloaded generation: a release is tried on staging as
-it was installed ([a staging client](../client/start.md#a-staging-client)).
+A start with `--staging` keeps its state and generations under `baylee-staging`.
+It selects generations by [staging build number](../client/update.md#staging-updates).
+The [separate staging package](../staging.md#desktop-packages) supplies this
+switch and has its own icon, application name and identifier. The Mac bundle
+uses the same ad hoc signing and first-open procedure as a release.
 Moving or renaming the original package starts a separate state directory.
 The original client always remains in the package; downloaded complete
 release trees live in `versions/<UUIDv7>` in the state directory.

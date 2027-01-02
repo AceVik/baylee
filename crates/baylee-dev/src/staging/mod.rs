@@ -2,7 +2,8 @@
 //! (`docs/staging.md`).
 //!
 //! ```text
-//! cargo dev staging push [--force]   the committed HEAD, built, sent, deployed
+//! cargo dev staging push [--force] [--client | --client-only] [--harness]
+//! cargo dev staging client [--harness]   install and open the newest staging client
 //! cargo dev staging key              the staging key's public half
 //! cargo dev staging status           what runs there, and the last push
 //! ```
@@ -19,6 +20,7 @@
 //! stderr: `key`'s output is lines of a key file, which takes no others.
 mod commits;
 mod hosts;
+mod install;
 mod push;
 mod queue;
 mod remote;
@@ -30,10 +32,12 @@ use clap::Subcommand;
 #[derive(Subcommand)]
 pub enum Staging {
     /// Builds the committed HEAD and deploys it to the staging machine.
-    Push {
-        /// End open games there instead of waiting for them.
+    Push(Push),
+    /// Fetch, verify and open the newest desktop build for this machine.
+    Client {
+        /// Install the filming build beside Baylee Staging.
         #[arg(long)]
-        force: bool,
+        harness: bool,
     },
     /// Prints the staging key's public half, as `server-release-keys` lists
     /// it; makes the key on the builder where there is none.
@@ -42,11 +46,52 @@ pub enum Staging {
     Status,
 }
 
+#[derive(clap::Args)]
+#[allow(clippy::struct_excessive_bools)] // independent command-line switches
+pub struct Push {
+    /// End open games there instead of waiting for them.
+    #[arg(long, conflicts_with = "client_only")]
+    force: bool,
+    /// Publish desktop packages as well as the servers.
+    #[arg(long, group = "desktop")]
+    client: bool,
+    /// Publish only the desktop packages.
+    #[arg(long, group = "desktop")]
+    client_only: bool,
+    /// Include dev-control in this staging client.
+    #[arg(long, requires = "desktop")]
+    harness: bool,
+    /// Skip the local Apple Silicon package.
+    #[arg(long, requires = "desktop")]
+    no_mac: bool,
+    /// Skip the builder's Linux x86-64 package.
+    #[arg(long, requires = "desktop")]
+    no_linux: bool,
+}
+
 pub fn run(which: &Staging) -> Result<i32> {
-    let hosts = hosts::Hosts::read()?;
     match which {
-        Staging::Push { force } => push::push(&hosts, *force),
-        Staging::Key => push::key(&hosts),
-        Staging::Status => status::status(&hosts),
+        Staging::Push(options) => push::push(&hosts::Hosts::read()?, options),
+        Staging::Client { harness } => install::open(hosts::client_pin()?, *harness),
+        Staging::Key => push::key(&hosts::Hosts::read()?),
+        Staging::Status => status::status(&hosts::Hosts::read()?),
     }
+}
+
+#[test]
+fn filming_needs_a_client_and_client_only_cannot_force_a_deploy() {
+    use clap::Parser as _;
+    let push = |flags: &[&str]| {
+        crate::Cli::try_parse_from(
+            ["dev", "staging", "push"]
+                .into_iter()
+                .chain(flags.iter().copied()),
+        )
+    };
+    assert!(push(&["--client", "--harness"]).is_ok());
+    assert!(crate::Cli::try_parse_from(["dev", "staging", "client", "--harness"]).is_ok());
+    assert!(push(&["--client-only", "--no-linux"]).is_ok());
+    assert!(push(&["--harness"]).is_err());
+    assert!(push(&["--client", "--client-only"]).is_err());
+    assert!(push(&["--client-only", "--force"]).is_err());
 }

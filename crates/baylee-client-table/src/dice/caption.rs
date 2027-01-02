@@ -33,6 +33,8 @@ pub(super) struct Words {
     pub gilt: bool,
     /// It stands beside others it is compared with.
     pub even: bool,
+    /// It says who begins the game: all of it in gold, and larger.
+    pub crown: bool,
 }
 
 impl Words {
@@ -40,7 +42,7 @@ impl Words {
     pub(super) fn wide(&self) -> f32 {
         let letters = |text: &str, size: f32| crate::hud::text_width(text, size, true);
         letters(&self.who, WHO)
-            + letters(&self.what, WHAT)
+            + letters(&self.what, self.what_size())
             + letters(&self.note, self.note_size())
             + 48.0
     }
@@ -57,7 +59,15 @@ impl Words {
 
     /// Beside others all that is said about a player is of one size.
     const fn note_size(&self) -> f32 {
-        if self.even { WHO } else { 13.0 }
+        match (self.crown, self.even) {
+            (true, _) => 16.0,
+            (false, true) => WHO,
+            (false, false) => 13.0,
+        }
+    }
+
+    const fn what_size(&self) -> f32 {
+        if self.crown { 21.0 } else { WHAT }
     }
 }
 
@@ -90,7 +100,12 @@ pub(super) struct Caption {
 pub(super) type Captions<'w, 's> = Query<
     'w,
     's,
-    (Entity, &'static Caption, &'static mut Node),
+    (
+        Entity,
+        &'static Caption,
+        &'static mut Node,
+        &'static mut UiTransform,
+    ),
     Without<crate::hud::seatbar::attached::Panel>,
 >;
 
@@ -100,6 +115,8 @@ pub(super) struct Under {
     /// The middle of its upper edge, in the HUD's own units.
     pub at: Vec2,
     pub words: Words,
+    /// How large they are drawn, of their full size.
+    pub swell: f32,
 }
 
 /// Brings the captions in line with the throws on the table: at most twice in
@@ -113,11 +130,11 @@ pub(super) fn write(
     let same =
         |it: &Under, caption: &Caption| it.flight == caption.flight && it.words == caption.words;
     for it in under {
-        if !held.iter().any(|(_, caption, _)| same(it, caption)) {
+        if !held.iter().any(|(_, caption, ..)| same(it, caption)) {
             spawn(commands, fonts, it);
         }
     }
-    for (entity, caption, mut node) in held {
+    for (entity, caption, mut node, mut form) in held {
         let Some(it) = under.iter().find(|it| same(it, caption)) else {
             commands.entity(entity).despawn();
             continue;
@@ -126,6 +143,14 @@ pub(super) fn write(
         if node.left != left || node.top != top {
             (node.left, node.top) = (left, top);
         }
+        form.set_if_neq(swollen(it.swell));
+    }
+}
+
+fn swollen(by: f32) -> UiTransform {
+    UiTransform {
+        scale: Vec2::splat(by.max(0.0)),
+        ..default()
     }
 }
 
@@ -140,6 +165,7 @@ fn spawn(commands: &mut Commands, fonts: &UiFonts, it: &Under) {
     } else {
         (palette::INK, palette::ACTIVE.with_alpha(0.35))
     };
+    let crown = it.words.crown;
     let (left, top) = corner(it.at);
     commands
         .spawn((
@@ -155,6 +181,7 @@ fn spawn(commands: &mut Commands, fonts: &UiFonts, it: &Under) {
                 justify_content: JustifyContent::Center,
                 ..default()
             },
+            swollen(it.swell),
             // Over the felt and the plates, under everything summoned over
             // the table: a question, a sheet, the hand.
             GlobalZIndex(-1),
@@ -164,10 +191,10 @@ fn spawn(commands: &mut Commands, fonts: &UiFonts, it: &Under) {
         .with_children(|row| {
             row.spawn((
                 Node {
-                    height: px(HIGH),
+                    height: px(if crown { HIGH + 4.0 } else { HIGH }),
                     column_gap: px(8),
                     padding: UiRect::horizontal(px(13)),
-                    border: UiRect::all(px(1)),
+                    border: UiRect::all(px(if crown { 1.5 } else { 1.0 })),
                     border_radius: BorderRadius::all(px(HIGH * 0.5)),
                     align_items: AlignItems::Center,
                     ..default()
@@ -191,12 +218,13 @@ fn spawn(commands: &mut Commands, fonts: &UiFonts, it: &Under) {
                 };
                 let quiet = if it.words.gilt { ink } else { palette::MUTED };
                 say(&it.words.who, tf_bold(fonts, WHO), quiet);
-                say(&it.words.what, tf_bold(fonts, WHAT), ink);
-                say(
-                    &it.words.note,
-                    tf(fonts, it.words.note_size()),
-                    palette::MUTED,
-                );
+                say(&it.words.what, tf_bold(fonts, it.words.what_size()), ink);
+                let note = it.words.note_size();
+                if crown {
+                    say(&it.words.note, tf_bold(fonts, note), ink);
+                } else {
+                    say(&it.words.note, tf(fonts, note), palette::MUTED);
+                }
             });
         });
 }

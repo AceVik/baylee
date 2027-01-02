@@ -50,6 +50,12 @@ pub use semver::Version;
 /// The public key type the signature checks take.
 pub use ed25519_dalek::VerifyingKey;
 
+#[cfg(test)]
+extern crate self as baylee_update;
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;
+
 pub mod apply;
 pub mod archive;
 mod aside;

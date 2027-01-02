@@ -54,6 +54,7 @@ pub(super) fn offers_move(shown: &Shown, place: &UpdatePlace) -> bool {
 /// What a card is drawn from.
 pub(super) struct Card<'a> {
     pub(super) shown: Option<&'a Shown>,
+    pub(super) old_staging_index: bool,
     pub(super) place: &'a UpdatePlace,
     pub(super) retrying: Option<Asked>,
     pub(super) progress: Option<&'a Progress>,
@@ -181,9 +182,13 @@ impl Look {
             return look;
         }
         let Some(shown) = card.shown else {
-            return Self::bare(INFO, String::new());
+            let mut look = Self::bare(WARNING, Phrase::SectionUpdates.text(lang).to_owned());
+            look.accent = tokens::GOLD;
+            look.lines
+                .push(Phrase::StagingIndexOld.text(lang).to_owned());
+            return look;
         };
-        match shown {
+        let mut look = match shown {
             Shown::Fetching { version, stage, .. } => {
                 let mark = match stage {
                     Fetch::Downloading => DOWNLOAD,
@@ -364,7 +369,12 @@ impl Look {
                 }
                 look
             }
+        };
+        if card.old_staging_index {
+            look.lines
+                .insert(0, Phrase::StagingIndexOld.text(lang).to_owned());
         }
+        look
     }
 }
 

@@ -520,7 +520,7 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
         let look = HeaderLook {
             brand: Phrase::AppName.text(lang),
             // The short form (§2.1); the full one is in the gateway popover.
-            build: baylee_build::VERSION,
+            build: crate::staging::VERSION,
             nav: &nav_labels,
             active: active(state),
             reach,

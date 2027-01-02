@@ -43,6 +43,10 @@ cargo tools web keep <dist>               # that build over three visits, everyt
 cargo tools web type <dist>               # that build on a phone's 844 × 390 with a finger: fields raise the keyboard on the tap and stand above it, and take composed text, accents, emoji, corrections, a paste, Enter and Escape
 cargo tools web play <dist> --gateway 127.0.0.1:PORT   # that build plays the first turns against the house on a test gateway of this machine (guests on)
 cargo dev staging push                    # the committed HEAD, built on the builder, signed and deployed on the staging machine (--force ends open games there; `status`, `key`; docs/staging.md)
+cargo dev staging push --client           # include desktop packages, add --harness for filming
+cargo dev staging push --client-only      # desktop packages alone, --no-mac or --no-linux to skip one
+cargo dev staging client                  # install or update Baylee Staging for this user and open it
+cargo dev staging client --harness        # install or update the separate filming build and open it
 cargo dev android --run --device <serial>  # build the client as an APK, install and start it (--id for a second one, --env NAME=VALUE; docs/mobile.md)
 adb forward tcp:28773 tcp:28770           # Android dev-control
 cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATABASE_URL

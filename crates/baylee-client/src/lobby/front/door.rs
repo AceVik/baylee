@@ -1424,7 +1424,7 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
         .id();
     let ver = commands
         .spawn((
-            Text::new(baylee_build::VERSION),
+            Text::new(crate::staging::VERSION),
             crate::hud::tf_bold(kit.fonts, kit.m.small),
             TextColor(kit.look().ink),
             TextLayout::no_wrap(),

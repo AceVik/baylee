@@ -4,11 +4,13 @@
 //! The result of a die is the engine's and comes in the game's log, to every
 //! seat, watcher and replay alike. [`Throws`] reads the lines as they arrive
 //! and keeps what has not been shown yet; [`first`] works out a roll for who
-//! goes first that ends as the engine has decided. Neither holds anything
-//! up: the table shows a throw while the game goes on, and one that comes too
-//! late for that is only in the log.
+//! goes first that ends as the engine has decided, and [`opening`] keeps back
+//! who that is until the dice lie. A throw holds nothing up: the table shows
+//! it while the game goes on, and one that comes too late for that is only in
+//! the log.
 
 pub mod first;
+pub mod opening;
 
 use std::collections::VecDeque;
 

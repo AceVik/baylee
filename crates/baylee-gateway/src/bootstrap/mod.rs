@@ -326,6 +326,7 @@ pub(super) async fn run() {
         replay_jobs: replays::Jobs::new(replay_jobs, replay_timeout),
         social,
         supervised,
+        staging_client: Mutex::default(),
         hold,
     });
     crate::engine::execution::follow_release(&state);
@@ -431,6 +432,7 @@ pub(super) async fn run() {
     state.central.bound(port);
     announce(address);
     crate::supervised::start(&state, port);
+    crate::routes::watch_staging_client(&state);
     crate::parts::start(state.clone());
     axum::serve(
         crate::connection::Accepting(listener),

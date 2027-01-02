@@ -201,6 +201,10 @@ fn runtime_helper() {
     if std::env::var_os("BAYLEE_TEST_REFUSES").is_some() {
         std::process::exit(i32::from(baylee_update::question::REFUSED));
     }
+    if std::env::var_os("BAYLEE_TEST_HELPER").is_some() {
+        assert!(started().0);
+        return;
+    }
     if let Some(record) = std::env::var_os("BAYLEE_TEST_RECORD") {
         fs::write(record, std::env::var("BAYLEE_LAUNCH_PACKAGE").unwrap()).unwrap();
         return;
@@ -238,7 +242,10 @@ fn runtime_helper() {
         "handed_on": handed_on, "told": told,
         "args": std::env::args().skip(1).collect::<Vec<_>>(),
     });
-    fs::write(result, value.to_string()).unwrap();
+    // Whole at once: whoever waits for it reads it as soon as it is there.
+    let part = Path::new(&result).with_extension("part");
+    fs::write(&part, value.to_string()).unwrap();
+    fs::rename(part, result).unwrap();
     if let Some(stop) = std::env::var_os("BAYLEE_TEST_STOP") {
         wait_file(Path::new(&stop));
     }
@@ -888,4 +895,124 @@ fn a_second_start_costs_the_generation_no_attempt() {
     }
     fs::write(stop, "exit").unwrap();
     assert!(first.wait().unwrap().success());
+}
+
+fn staging_fixture(name: &str) -> Fixture {
+    let mut fixture = Fixture::new(name);
+    fixture.install = baylee_update::staging::beside(fixture.install.clone()).unwrap();
+    fixture
+}
+
+fn staging_name(fixture: &Fixture) {
+    if os() == Os::MacOs {
+        let new = fixture.install.stage().join(NEW);
+        fs::rename(
+            new.join(os().program()),
+            new.join(baylee_update::staging::BUNDLE),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn a_staging_start_waits_for_the_whole_publication() {
+    use baylee_update::staging::{FIRST, FLAG};
+    let fixture = staging_fixture("staging-start");
+    let version = "0.0.0-staging.13";
+    fixture.stage_whole(version);
+    staging_name(&fixture);
+    let update = Activation::begin(&fixture.install, FIRST).unwrap();
+    update.place().unwrap();
+    let mut child = fixture.command().args(["--", FLAG]).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(child.try_wait().unwrap().is_none());
+    assert!(!fixture.result.exists());
+    update.commit().unwrap();
+    assert!(child.wait().unwrap().success());
+    assert_eq!(fixture.result()["version"], version);
+    assert!(
+        fixture
+            .command()
+            .args(["--", FLAG])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(fixture.result()["version"], version);
+}
+
+#[test]
+fn successful_helpers_that_never_join_cost_only_release_launchers_an_attempt() {
+    use baylee_update::staging::{FIRST, FLAG};
+    let staging = staging_fixture("staging-helper");
+    staging.stage_whole("0.0.0-staging.2");
+    staging_name(&staging);
+    launch::activate(&staging.install, FIRST).unwrap();
+    for _ in 0..3 {
+        let status = staging
+            .command()
+            .args(["--", FLAG, "--mcp-seat", "fixture"])
+            .env("BAYLEE_TEST_HELPER", "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(staging.attempts(), None);
+    }
+    assert!(apply::failed(&staging.install).is_none());
+    let live = Fixture::new("live-helper");
+    live.stage_whole("9.0.0");
+    launch::activate(&live.install, "original").unwrap();
+    assert!(
+        live.command()
+            .env("BAYLEE_TEST_HELPER", "1")
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(live.attempts(), Some(1));
+}
+
+#[test]
+fn two_failed_staging_launches_restore_the_previous_generation() {
+    use baylee_update::staging::{FIRST, FLAG};
+    let fixture = staging_fixture("staging-rollback");
+    let good = "0.0.0-staging.2";
+    let broken = "0.0.0-staging.3";
+    fixture.stage_whole(good);
+    staging_name(&fixture);
+    launch::activate(&fixture.install, FIRST).unwrap();
+    fixture.stage_with_a_dying_launcher(broken);
+    staging_name(&fixture);
+    launch::activate(&fixture.install, good).unwrap();
+    let start = || {
+        fixture
+            .command()
+            .args(["--", FLAG])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+    };
+    assert!(!start().success());
+    assert!(!start().success());
+    assert!(start().success());
+    assert_eq!(fixture.result()["version"], good);
+    assert_eq!(apply::failed(&fixture.install).unwrap().version, broken);
+}
+
+#[test]
+fn a_misplaced_package_cannot_switch_the_activation_channel() {
+    use baylee_update::staging::FIRST;
+    let live = Fixture::new("live-with-staging");
+    live.stage_whole("0.0.0-staging.19");
+    assert!(launch::activate(&live.install, "1.0.0").is_err());
+    let test = staging_fixture("staging-with-live");
+    test.stage_whole("1.0.1");
+    staging_name(&test);
+    assert!(launch::activate(&test.install, FIRST).is_err());
+    let film = staging_fixture("staging-with-harness");
+    film.stage_whole("0.0.0-staging.3.dev-control");
+    staging_name(&film);
+    assert!(launch::activate(&film.install, FIRST).is_err());
+    assert_eq!(launch::selected_version(&test.install).unwrap(), None);
+    assert_eq!(launch::selected_version(&live.install).unwrap(), None);
 }

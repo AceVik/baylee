@@ -177,6 +177,12 @@ impl Effects<'_, '_> {
         );
     }
 
+    /// The turn hand passes a peg of the dial, running out on who begins:
+    /// `speed` from 1 as fast as it searched to 0 at rest.
+    pub(crate) fn peg(&mut self, speed: f32) {
+        self.play(bank::peg(speed), Channel::Battlefield, Pan::default());
+    }
+
     /// Play a single chat notification for this batch of confirmed events.
     pub fn chat(&mut self, cues: &[ChatCue]) {
         if let Some(voice) = bank::chat(cues) {
