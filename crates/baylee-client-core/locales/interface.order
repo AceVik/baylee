@@ -7919,3 +7919,6 @@ DeskPool
 DeskPushNow
 StagingHarness
 StagingIndexOld
+SuspendCountdownStackAbility
+SuspendCastStackAbility
+ReboundStackAbility

@@ -638,8 +638,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     pub(crate) fn queue_upkeep_delayed(&mut self) {
-        for head in self.active_heads() {
-            self.advance_suspend(head);
+        // COMPAT(rules_revision 10): from it on the countdown is a triggered
+        // ability (`exile_keywords`).
+        if self.suspend_skips_the_stack() {
+            for head in self.active_heads() {
+                self.advance_suspend(head);
+            }
         }
         // Delayed triggers registered for this upkeep.
         let mut i = 0;

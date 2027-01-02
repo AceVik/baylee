@@ -173,6 +173,16 @@ RemoveCountersInsteadOfUntapping = Remove { $count } { $counters } instead of un
 # A revealed miracle card's trigger on the stack, whether the card prints the keyword or was granted it.
 MiracleStackAbility = Miracle. You may cast the revealed card for its miracle cost.
 
+# A suspended card loses a time counter: its ability on the stack as its
+# owner's upkeep begins (CR 702.62a).
+SuspendCountdownStackAbility = Suspend. Remove a time counter from the card.
+
+# The ability that triggers as its last time counter goes (CR 702.62a).
+SuspendCastStackAbility = Suspend. You may cast the card from exile without paying its mana cost.
+
+# Rebound's ability at the next upkeep (CR 702.88a).
+ReboundStackAbility = Rebound. You may cast the card from exile without paying its mana cost.
+
 # The first card drawn this turn may be revealed as it is drawn; the cast is a later, separate question.
 RevealForMiracle = Reveal the drawn card for miracle? You choose whether to cast it later.
 

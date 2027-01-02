@@ -434,3 +434,33 @@ fn ability_without_third_targets_keeps_frozen_child_count() {
     assert_eq!(children(&f, plain), 4);
     assert_eq!(children(&f, with_third), 5);
 }
+
+/// Suspend's and rebound's own stack handles (rules revision 10) are read as
+/// a trigger no card prints, which every exported catalog holds. Their bare
+/// numbers mean other actions there.
+#[test]
+fn keyword_triggers_in_exile_read_as_a_trigger_no_card_prints() {
+    use baylee_core::ids::{AbilityRef, CardIndex, ObjectId};
+    let card = CardIndex::new(0);
+    let on_the_stack = |index| {
+        refs::stack_ability_ref(
+            &baylee_view::StackItem::Ability {
+                source: ObjectId::new(1, 0),
+                ability: Some(AbilityRef::new(card, index)),
+                rules: Some(baylee_view::RulesFace { card, face: 0 }),
+                token: None,
+                text: None,
+            },
+            0,
+        )
+    };
+    let known = on_the_stack(AbilityRef::SYNTHETIC);
+    assert!(known.is_some());
+    for index in [
+        AbilityRef::SUSPEND_COUNTDOWN,
+        AbilityRef::SUSPEND_CAST,
+        AbilityRef::REBOUND,
+    ] {
+        assert_eq!(on_the_stack(index), known);
+    }
+}

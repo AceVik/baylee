@@ -16,7 +16,7 @@ link tells the gateway what it can ask an engine to do.
 | Can this client join? | [The handshake](connecting.md#which-side-checks-the-protocol) and [protocol changes](../../crates/baylee-protocol/src/lib.rs) through 70, which adds excluded supertypes to `ChooseCardName`. |
 | Can it read this frame? | [The view changes](../../crates/baylee-view/src/lib.rs) through 122, including Archenemy and team combat. See [patches and positional fields](views.md). |
 | Can this engine host it? | [The engine link](connecting.md#engine-link-revisions) and [the compatibility tests](../../crates/baylee-protocol/tests/engine_link.rs). |
-| Can it replay the game? | The [record](records.md) and the [revision in the preset](rules-revision.md), including [revisions 7–9](revisions-7-9.md). |
+| Can it replay the game? | The [record](records.md) and the [revision in the preset](rules-revision.md), including [revisions 7–9](revisions-7-9.md) and [revision 10](revision-10.md). |
 
 [Adventure](adventure.md), [Tower](tower.md) and the [social socket](social.md)
 have their own versions. Agreeing on a game protocol alone does not open them.

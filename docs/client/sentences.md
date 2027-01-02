@@ -35,6 +35,7 @@ PublicObject.stack_item: Option<StackItem>
 the position in that card's `CardDef::abilities`, so a client that knows the
 card pool can map it to text; the reserved indices (`SPELL`, `ENTERS`,
 `ADDITIONAL_COST`, `MIRACLE`, `SYNTHETIC`, `COMMANDER_ZONE`,
+`SUSPEND_COUNTDOWN`, `SUSPEND_CAST`, `REBOUND`,
 all counting down from `u32::MAX`) name the questions that are not listed on
 the card, and `AbilityRef::is_listed_ability` separates the two.
 
@@ -46,6 +47,13 @@ for its miracle cost"), and the language-model seat reads the same sentence.
 Its two questions are `YesNoPrompt::RevealForMiracle`, asked of the drawing
 player as the card is drawn and headed with the card's name where the client
 knows it, and `YesNoPrompt::Miracle`, the cast, asked as the trigger resolves.
+
+Suspend's two triggered abilities and rebound's are named the same way (rules
+revision 10, CR 702.62a and 702.88a): one printed line holds both of suspend's,
+and a card that was given the keyword prints none. The rows draw
+`Phrase::SuspendCountdownStackAbility`, `SuspendCastStackAbility` and
+`ReboundStackAbility`. A client from before them shows the card without a
+sentence.
 
 The same handle addresses a seat's standing answers
 (`PlayerAction::SetAbilityPolicy`), which is why it deliberately says nothing

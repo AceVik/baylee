@@ -2,6 +2,7 @@
 //! contains public rules, but a hidden card's identity never selects a row.
 use crate::carddsl::UNKNOWN_CARD;
 use crate::features4::{Candidate4, EncodedState4};
+use baylee_core::ids::AbilityRef;
 use baylee_view::{PublicObject, StackItem};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
@@ -101,7 +102,16 @@ pub(crate) fn stack_ability_ref(item: &StackItem, role: u8) -> Option<RuleRef> {
         if ab.is_listed_ability() {
             format!("a/{}/{}/{}", rules.card.get(), rules.face, ab.index)
         } else {
-            format!("q/{}", ab.index)
+            // No exported model knows suspend's and rebound's own handles
+            // (rules revision 10). They are what it knows as a trigger no
+            // card prints.
+            let index = match ab.index {
+                AbilityRef::SUSPEND_COUNTDOWN | AbilityRef::SUSPEND_CAST | AbilityRef::REBOUND => {
+                    AbilityRef::SYNTHETIC
+                }
+                index => index,
+            };
+            format!("q/{index}")
         }
     } else {
         let token = token.as_ref()?;

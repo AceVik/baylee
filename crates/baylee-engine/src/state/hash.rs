@@ -2594,6 +2594,11 @@ fn hash_acquired_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(255);
             h.u16(606);
         }
+        crate::object::Rider::KeywordTrigger(index) => {
+            h.u8(255);
+            h.u16(1601);
+            h.u32(*index);
+        }
         crate::object::Rider::CounterJustPut(kind, n) => {
             h.u8(255);
             h.u16(1028);
@@ -3645,6 +3650,11 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             Rider::MiracleTrigger => {
                 h.u8(255);
                 h.u16(606);
+            }
+            Rider::KeywordTrigger(index) => {
+                h.u8(255);
+                h.u16(1601);
+                h.u32(*index);
             }
             Rider::CounterJustPut(kind, n) => {
                 h.u8(255);

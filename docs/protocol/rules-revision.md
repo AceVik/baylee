@@ -6,7 +6,8 @@
 revisions 1–6. **For** engine and card authors.
 
 **In short.** Read the revision from the preset before choosing a rule or
-card definition. Continue with [revisions 7–9](revisions-7-9.md).
+card definition. Continue with [revisions 7–9](revisions-7-9.md)
+and [revision 10](revision-10.md).
 
 ## Rules revision
 

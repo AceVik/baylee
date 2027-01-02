@@ -2937,6 +2937,8 @@ mod event_object_damage_tests;
 #[cfg(test)]
 mod event_player_tests;
 #[cfg(test)]
+mod exile_keyword_tests;
+#[cfg(test)]
 mod extra_turn_tests;
 #[cfg(test)]
 mod foretell_tests;

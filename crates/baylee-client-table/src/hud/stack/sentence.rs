@@ -220,6 +220,18 @@ fn printed_sentence(
     ability_sentence(text, rules, ability, token, faces)
 }
 
+/// The words for a keyword's triggered ability that no line of the card says.
+const fn keyword_trigger(ability: baylee_core::ids::AbilityRef) -> Option<Phrase> {
+    use baylee_core::ids::AbilityRef;
+    match ability.index {
+        AbilityRef::MIRACLE => Some(Phrase::MiracleStackAbility),
+        AbilityRef::SUSPEND_COUNTDOWN => Some(Phrase::SuspendCountdownStackAbility),
+        AbilityRef::SUSPEND_CAST => Some(Phrase::SuspendCastStackAbility),
+        AbilityRef::REBOUND => Some(Phrase::ReboundStackAbility),
+        _ => None,
+    }
+}
+
 /// What [`printed_sentence`] reads, for an ability that is not on the stack
 /// yet: a trigger waiting to be put there (`hud::tray::triggers`).
 pub(in crate::hud) fn ability_sentence(
@@ -241,11 +253,11 @@ pub(in crate::hud) fn ability_sentence(
     // print the keyword or have been granted it (Lorehold, the Historian),
     // and neither line is the trigger: the keyword is the permission to
     // reveal, the trigger is what lets the card be cast.
-    if ability.is_some_and(|ability| ability.index == baylee_core::ids::AbilityRef::MIRACLE) {
+    // Suspend and rebound are the same: one line, several abilities, or none
+    // where the card was given the keyword.
+    if let Some(phrase) = ability.and_then(keyword_trigger) {
         let lang = Lang::of(&faces.settings.lang);
-        return Some(vec![TextBlock::Rules(
-            Phrase::MiracleStackAbility.text(lang).to_owned(),
-        )]);
+        return Some(vec![TextBlock::Rules(phrase.text(lang).to_owned())]);
     }
     let rules = rules.or_else(|| {
         ability.map(|ability| baylee_view::RulesFace {
@@ -643,6 +655,50 @@ mod tests {
                     if sentence == Phrase::MiracleStackAbility.text(Lang::of(&settings.lang))),
                 "{blocks:?}"
             );
+        }
+    }
+
+    /// Suspend's two abilities stand on one printed line, and a card that was
+    /// given suspend prints none: the row says which of them is waiting.
+    #[test]
+    fn suspend_and_rebound_say_which_ability_is_on_the_stack() {
+        use baylee_core::generated::index::{LOTUS_BLOOM, STIFLE};
+        use baylee_core::ids::AbilityRef;
+
+        let texts = crate::cardtext::CardTexts::default();
+        let mode = crate::face::FaceMode::default();
+        let settings = crate::settings::ClientSettings::default();
+        let faces = FaceCtx {
+            texts: &texts,
+            mode: &mode,
+            settings: &settings,
+            view: None,
+            widths: crate::face::Widths::of(None),
+        };
+        let lang = Lang::of(&settings.lang);
+        for (handle, phrase) in [
+            (
+                AbilityRef::SUSPEND_COUNTDOWN,
+                Phrase::SuspendCountdownStackAbility,
+            ),
+            (AbilityRef::SUSPEND_CAST, Phrase::SuspendCastStackAbility),
+            (AbilityRef::REBOUND, Phrase::ReboundStackAbility),
+        ] {
+            for card in [LOTUS_BLOOM, STIFLE] {
+                let blocks = ability_sentence(
+                    None,
+                    None,
+                    Some(AbilityRef::new(card, handle)),
+                    None,
+                    &faces,
+                )
+                .expect("the ability has a sentence");
+                assert!(
+                    matches!(blocks.as_slice(), [TextBlock::Rules(sentence)]
+                        if sentence == phrase.text(lang)),
+                    "{blocks:?}"
+                );
+            }
         }
     }
 

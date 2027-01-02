@@ -686,6 +686,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::SpellCopy
         | Rider::AbilityCopy
         | Rider::MiracleTrigger
+        | Rider::KeywordTrigger(_)
         | Rider::Dashed
         | Rider::EventPlayer(_)
         | Rider::EventAmount(_)

@@ -14,16 +14,21 @@ use baylee_view::RulesFace;
 /// `AbilityRef::MIRACLE` handle, which is what tells it apart from the
 /// card's other synthetic triggers; whether the card prints miracle or was
 /// granted it, the keyword line is not the trigger's sentence (CR 702.94a).
+/// Suspend's abilities and rebound's (rules revision 10,
+/// `Rider::KeywordTrigger`) are named the same way.
 pub(crate) fn stack_item(obj: &GameObject) -> Option<baylee_view::StackItem> {
     use baylee_view::StackItem;
     match obj.kind {
         ObjectKind::Spell => Some(StackItem::Spell),
         ObjectKind::AbilityOnStack => obj.ability.map(|mut loc| {
-            if obj
-                .riders
-                .contains(&baylee_engine::object::Rider::MiracleTrigger)
-            {
-                loc.index = baylee_core::ids::AbilityRef::MIRACLE;
+            for rider in &obj.riders {
+                match rider {
+                    baylee_engine::object::Rider::MiracleTrigger => {
+                        loc.index = baylee_core::ids::AbilityRef::MIRACLE;
+                    }
+                    baylee_engine::object::Rider::KeywordTrigger(index) => loc.index = *index,
+                    _ => {}
+                }
             }
             ability_item(
                 &obj.printed_ability_list(&crate::session::RegistryLookup),
