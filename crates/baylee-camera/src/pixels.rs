@@ -18,6 +18,35 @@ pub(crate) enum Layout<'a> {
     Uyvy(Plane<'a>),
 }
 
+impl<'a> Layout<'a> {
+    /// The planes of a picture that is one piece of memory, by the four
+    /// letters of its kind. Each begins right behind the one before, and those
+    /// of colour have half its lines.
+    pub(crate) fn of(kind: [u8; 4], bytes: &'a [u8], stride: usize, high: usize) -> Option<Self> {
+        let plane = |bytes: &'a [u8], stride: usize| Plane { bytes, stride };
+        let behind = || bytes.get(stride.checked_mul(high)?..);
+        Some(match &kind {
+            b"NV12" => Self::Nv12([plane(bytes, stride), plane(behind()?, stride)]),
+            b"YU12" => {
+                let (half, blue) = (stride / 2, behind()?);
+                let red = blue.get(half * high.div_ceil(2)..)?;
+                Self::Yu12([plane(bytes, stride), plane(blue, half), plane(red, half)])
+            }
+            b"YUYV" => Self::Yuyv(plane(bytes, stride)),
+            b"UYVY" => Self::Uyvy(plane(bytes, stride)),
+            _ => return None,
+        })
+    }
+
+    /// The bytes a line of this kind has at least.
+    pub(crate) const fn line(kind: [u8; 4], wide: usize) -> usize {
+        match &kind {
+            b"YUYV" | b"UYVY" => wide * 2,
+            _ => wide,
+        }
+    }
+}
+
 /// Bytes of an NV12 picture of this size without gaps.
 pub(crate) const fn bytes((wide, high): (usize, usize)) -> usize {
     wide * high + wide * high / 2
@@ -212,6 +241,25 @@ pub(crate) mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn planes_are_found_behind_one_another_and_never_beyond_the_end() {
+        let bytes: Vec<u8> = (0..48).collect();
+        let Some(Layout::Yu12([y, u, v])) = Layout::of(*b"YU12", &bytes, 8, 4) else {
+            panic!("no planes")
+        };
+        assert_eq!((y.bytes[0], u.bytes[0], v.bytes[0]), (0, 32, 40));
+        assert_eq!((y.stride, u.stride, v.stride), (8, 4, 4));
+        let Some(Layout::Nv12([_, colour])) = Layout::of(*b"NV12", &bytes, 8, 4) else {
+            panic!("no planes")
+        };
+        assert_eq!((colour.bytes[0], colour.stride), (32, 8));
+        for cut in [*b"YU12", *b"NV12"] {
+            assert!(Layout::of(cut, &bytes[..31], 8, 4).is_none());
+            assert!(Layout::of(cut, &bytes, usize::MAX, 4).is_none());
+        }
+        assert!(Layout::of(*b"GREY", &bytes, 8, 4).is_none());
     }
 
     #[test]

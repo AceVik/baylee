@@ -17,7 +17,7 @@ use super::{
     v4l2::{
         Buffer, CLOCK, DQBUF, Format, MAPPED, MONOTONIC, MORE_PLANES, Pace, PlaneBuffer, QBUF,
         QUERYBUF, REQBUFS, Request, S_FMT, S_PARM, SLOW_IN_THE_DARK, SPOILT, STREAMOFF, STREAMON,
-        TAKES_PACE, Zeroed, call, code, set, setting,
+        TAKES_PACE, Zeroed, call, set, setting,
     },
 };
 use crate::{
@@ -507,12 +507,7 @@ impl Shape {
             let of = unsafe { &format.of.single };
             ([of.stride as usize, 0, 0], 1, of.space, of.matrix, of.range)
         };
-        let wide = size.0 as usize;
-        let least = if found == code(*b"YUYV") || found == code(*b"UYVY") {
-            wide * 2
-        } else {
-            wide
-        };
+        let least = Layout::line(found.to_le_bytes(), size.0 as usize);
         Self {
             size,
             strides: [strides[0].max(least), strides[1], strides[2]],
@@ -525,23 +520,10 @@ impl Shape {
     fn layout<'a>(&self, found: u32, [one, two, three]: [&'a [u8]; 3]) -> Option<Layout<'a>> {
         let [stride, second, third] = self.strides;
         let plane = |bytes: &'a [u8], stride: usize| Plane { bytes, stride };
-        let high = self.size.1 as usize;
-        // Where planes share a buffer, each begins right behind the one
-        // before, and those of colour have half its lines.
-        let behind = |lines: usize| one.get(stride.checked_mul(lines)?..);
-        let found = found.to_le_bytes();
-        Some(match &found {
-            b"NV12" => Layout::Nv12([plane(one, stride), plane(behind(high)?, stride)]),
+        Some(match &found.to_le_bytes() {
             b"NM12" => Layout::Nv12([plane(one, stride), plane(two, second)]),
-            b"YU12" => {
-                let (half, blue) = (stride / 2, behind(high)?);
-                let red = blue.get(half * high.div_ceil(2)..)?;
-                Layout::Yu12([plane(one, stride), plane(blue, half), plane(red, half)])
-            }
             b"YM12" => Layout::Yu12([plane(one, stride), plane(two, second), plane(three, third)]),
-            b"YUYV" => Layout::Yuyv(plane(one, stride)),
-            b"UYVY" => Layout::Uyvy(plane(one, stride)),
-            _ => return None,
+            kind => return Layout::of(*kind, one, stride, self.size.1 as usize),
         })
     }
 }
@@ -569,6 +551,7 @@ mod vivid;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::linux::v4l2::code;
 
     #[test]
     fn what_a_driver_leaves_open_is_filled_in_as_the_kernel_says() {
@@ -592,27 +575,23 @@ mod tests {
     }
 
     #[test]
-    fn planes_are_found_behind_one_another_and_never_beyond_the_end() {
+    fn a_plane_in_a_buffer_of_its_own_is_found_there() {
         let shape = Shape {
             size: (4, 4),
-            strides: [8, 0, 0],
-            planes: 1,
+            strides: [8, 4, 6],
+            planes: 3,
             colours: colours(0, 0, 0),
         };
-        let bytes: Vec<u8> = (0..48).collect();
-        let Some(Layout::Yu12([y, u, v])) = shape.layout(code(*b"YU12"), [&bytes, &[], &[]]) else {
+        let (one, two, three) = ([1; 32], [2; 16], [3; 16]);
+        let parts = [&one[..], &two[..], &three[..]];
+        let Some(Layout::Yu12([y, u, v])) = shape.layout(code(*b"YM12"), parts) else {
             panic!("no planes")
         };
-        assert_eq!((y.bytes[0], u.bytes[0], v.bytes[0]), (0, 32, 40));
-        assert_eq!((y.stride, u.stride, v.stride), (8, 4, 4));
-        let Some(Layout::Nv12([_, colour])) = shape.layout(code(*b"NV12"), [&bytes, &[], &[]])
-        else {
+        assert_eq!((y.bytes[0], u.bytes[0], v.bytes[0]), (1, 2, 3));
+        assert_eq!((y.stride, u.stride, v.stride), (8, 4, 6));
+        let Some(Layout::Nv12([y, colour])) = shape.layout(code(*b"NM12"), parts) else {
             panic!("no planes")
         };
-        assert_eq!((colour.bytes[0], colour.stride), (32, 8));
-        for cut in [b"YU12", b"NV12"] {
-            assert!(shape.layout(code(*cut), [&bytes[..31], &[], &[]]).is_none());
-        }
-        assert!(shape.layout(code(*b"GREY"), [&bytes, &[], &[]]).is_none());
+        assert_eq!((y.bytes[0], colour.bytes[0], colour.stride), (1, 2, 4));
     }
 }
