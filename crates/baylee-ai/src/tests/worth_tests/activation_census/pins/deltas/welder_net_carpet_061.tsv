@@ -1,0 +1,6 @@
+# Goblin Welder's exchange, which has a reader of its own beside this table, and
+# Braided Net's lock, craft and the Quipu's draw. "Can't activate" has a value
+# now, so that Deadlock Trap, Edifice of Authority and Dovin Baan are read too.
+note	cards-061-c
+read	+6
+of	+4

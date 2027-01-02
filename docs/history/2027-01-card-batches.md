@@ -3,6 +3,34 @@
 Dated entries, newest first. What to ask of a card is in
 [How to review a card](../cards/learnings.md).
 
+## 2027-01-02 — Goblin Welder, Braided Net and Carpet of Flowers
+
+Three cards of the house decks Breya and Kenrith, by hand. The words they needed
+are in [the card language](../card-dsl.md).
+
+- **"Simultaneously" has to wait for the questions.** Goblin Welder's artifact is
+  sacrificed as the other one enters, after everything its entry asks. A
+  returned Clone effect may copy the artifact that is about to go, Orb of Dreams
+  still taps what it is traded for, and a devouring creature can't eat it. So
+  the sacrifice waits in the entry (`Entries::leaving`).
+- **A card that comes back sees no sacrifice that happened with its return.**
+  The test with Scrap Trawler showed the opposite, and Living Death with Blood
+  Artist had the same fault. Right from
+  [rules revision 10](../protocol/revision-10.md) on.
+- **Two targets, one player.** The second target is a card in the graveyard of
+  whoever controls the first. If the first has changed controller as the
+  ability resolves, the second is no longer legal and nothing happens. Steal
+  the artifact in response to see it.
+- **"Remains tapped" is about the target, not about the Net.** The Net may
+  untap or leave, the lock stays. `Duration::WhileSourceTapped` asks the other
+  permanent, `Duration::WhileAffectedTapped` is the new one.
+- **No Islands, no question.** Carpet of Flowers against no Islands adds nothing
+  and keeps its go for the second main phase. The Islands are counted as the
+  ability resolves.
+- **The house has to know when, not only how.** It taps with the Net in the
+  other player's turn, and trades with the Welder only where the returned card
+  is worth more than the one given up, or less on the other side.
+
 ## 2027-01-02 — The precon Tricky Terrain
 
 Omo, Queen of Vesuva, Desert Warfare, March from Velis Vel, Wonderscape Sage,

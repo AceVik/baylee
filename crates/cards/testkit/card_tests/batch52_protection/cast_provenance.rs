@@ -1,5 +1,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as kit;
 
 fn bolt_can_hit_you(e: &mut Engine<RegistryLookup>) {
     cast(e, P0, index::LIGHTNING_BOLT);
@@ -177,25 +178,22 @@ fn ring_cast_by_another_player_does_not_protect_its_new_controller() {
     assert_eq!(e.state.players[1].life, life - 3);
 }
 
+/// "When this artifact enters, if you cast it": Goblin Welder returns it
+/// without casting it.
 #[test]
 fn noncast_graveyard_return_does_not_grant_ring_protection() {
-    let mut e = prepared(&[index::LIGHTNING_BOLT], &[index::THE_ONE_RING], &[]);
-    let ring = obj(&e, P0, index::THE_ONE_RING);
-    // Explicit noncast-return fixture: Goblin Welder is an unimplemented stub,
-    // and this pool has no verified implemented artifact reanimation helper.
-    for zone in [ZoneLocation::Graveyard(P0), ZoneLocation::Battlefield] {
-        e.state
-            .move_object(
-                ring,
-                zone,
-                baylee_engine::zone::ZonePosition::Top,
-                baylee_engine::event::Cause::Effect,
-            )
-            .unwrap();
-    }
-    e.sync_static_effects_for_tests();
-    e.refresh_offer();
+    let mut e = prepared(
+        &[index::LIGHTNING_BOLT, index::THE_ONE_RING],
+        &[index::GOBLIN_WELDER, index::SOL_RING],
+        &[],
+    );
+    let ring = kit::into_graveyard(&mut e, P0, index::THE_ONE_RING);
+    let given_up = obj(&e, P0, index::SOL_RING);
+    activate(&mut e, index::GOBLIN_WELDER, 0);
+    targets(&mut e, vec![given_up], vec![]);
+    targets(&mut e, vec![ring], vec![]);
     pass_until(&mut e, stack_is_empty);
+    assert_eq!(e.state.object(ring).unwrap().zone, Zone::Battlefield);
     bolt_can_hit_you(&mut e);
 }
 

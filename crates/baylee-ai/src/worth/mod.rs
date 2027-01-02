@@ -39,6 +39,7 @@ use crate::tactics::material;
 
 pub(crate) mod ask_players;
 mod faced_choice;
+mod joint_return;
 mod landwalk;
 mod lane_effects;
 mod lane_effects2;
@@ -486,6 +487,20 @@ impl HeuristicAgent {
                 mana_ability: false,
                 ..
             } => {
+                if let [Effect::SacrificeAndReturnTogether] = effects {
+                    if pick == Pick::Worst {
+                        return None;
+                    }
+                    let gain = self.joint_return_worth(
+                        view,
+                        origin,
+                        targets.as_ref(),
+                        second_targets.as_ref(),
+                    )?;
+                    return Some(
+                        gain - self.effective_cost_worth(view, origin, def, cost, mana_override)?,
+                    );
+                }
                 if second_targets.is_some() || third_targets.is_some() {
                     return None;
                 }
@@ -4349,6 +4364,10 @@ impl HeuristicAgent {
                 let players = self.seats(*who, view)?;
                 self.player_modifier_worth(view, &players, modifier)?
             }
+            Modifier::CantActivate => objects
+                .iter()
+                .map(|o| self.lock_worth(view, o, duration))
+                .sum(),
             Modifier::PreventDamageToIt => {
                 objects.iter().map(|o| self.prevent(view, o, false)).sum()
             }
@@ -4403,6 +4422,31 @@ impl HeuristicAgent {
             | Modifier::SetColorToChosen => 0,
             _ => return None,
         })
+    }
+
+    /// What it is worth that none of `o`'s activated abilities can be
+    /// activated. A lock that lasts while it stays tapped counts on its
+    /// controller's own turn alone: put on it before, it is gone with their
+    /// untap step.
+    fn lock_worth(&self, view: &PlayerView, o: &PublicObject, duration: Duration) -> i64 {
+        let uses = makes_mana(o)
+            || printed_list(o).iter().any(|ability| {
+                matches!(
+                    ability,
+                    AbilityDef::Activated { .. }
+                        | AbilityDef::ActivatedConditional { .. }
+                        | AbilityDef::Loyalty { .. }
+                )
+            });
+        if !uses || (duration == Duration::WhileAffectedTapped && !view.is_active(o.controller)) {
+            return 0;
+        }
+        let worth = 40 + Self::permanent_worth(view, o) / 2;
+        if self.hostile(o.controller, view.seat) {
+            worth
+        } else {
+            -worth
+        }
     }
 
     fn player_modifier_worth(

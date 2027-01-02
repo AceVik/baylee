@@ -1,0 +1,5 @@
+# Carpet of Flowers plays: its mana comes from a trigger, not from a tap.
+note	Carpet of Flowers
+playable_eligible	+1
+other_eligible	-1
+playable_readable	+1

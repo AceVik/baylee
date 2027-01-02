@@ -98,6 +98,7 @@ fn life(e: &Engine<RegistryLookup>, seat: PlayerId) -> i32 {
 mod ajani_s_welcome;
 mod barrage_of_expendables;
 mod burgeoning;
+mod carpet_of_flowers;
 mod concordant_crossroads;
 mod crop_sigil;
 mod darkest_hour;

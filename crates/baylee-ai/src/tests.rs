@@ -24,6 +24,7 @@ mod choices_tests;
 mod combat_tests;
 mod counters_tests;
 mod ice_consumers_tests;
+mod joint_return_tests;
 mod land_tests;
 mod lane_effects_tests;
 mod library_top_tests;

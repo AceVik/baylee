@@ -99,6 +99,7 @@ mod goblin_spy;
 mod goblin_swine_rider;
 mod goblin_taskmaster;
 mod goblin_vandal;
+mod goblin_welder;
 mod gorilla_shaman;
 mod granger_guildmage;
 mod greenseeker;

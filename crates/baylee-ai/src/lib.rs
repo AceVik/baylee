@@ -20,6 +20,7 @@ pub mod combat;
 mod constrained;
 mod controlled;
 mod copying;
+mod counted;
 mod damage;
 mod endings;
 mod exchange;

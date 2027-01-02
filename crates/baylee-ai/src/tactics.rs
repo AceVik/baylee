@@ -848,6 +848,14 @@ impl HeuristicAgent {
         if let Some(action) = self.divided_prevention_targets(view, offer, context) {
             return Some(action);
         }
+        // So is a permanent given up for a card of the same player's graveyard.
+        if let Some(action) = self.joint_return_targets(view, offer, context) {
+            return Some(action);
+        }
+        // Mana counted on a target player is taken from who has the most.
+        if let Some(action) = self.counted_mana_target(view, offer, context) {
+            return Some(action);
+        }
         // Two permanents that change controllers are one choice as well.
         if let Some(action) = self.control_exchange_target(view, offer, context) {
             return Some(action);
