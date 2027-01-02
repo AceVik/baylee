@@ -189,6 +189,7 @@ pub fn open(codec: Codec, aim: Aim) -> Result<Box<dyn Coder>, Refused> {
     };
     #[cfg(target_vendor = "apple")]
     return Ok(Box::new(apple::Session::open(codec, aim)?));
+    // PLATFORM-TODO(android): its encoders are reached through MediaCodec, which is not built yet. Until then a phone sees the others and sends no picture.
     #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
     {
         let _ = (codec, aim);
