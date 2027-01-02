@@ -148,8 +148,7 @@ fn stifle_it(engine: &mut Game, ability: ObjectId) {
                     .state()
                     .zones
                     .list(ZoneLocation::Stack)
-                    .iter()
-                    .any(|id| *id == ability)
+                    .contains(&ability)
                     || legal.mana_abilities.is_empty()
                     || player == P0;
                 let action = if paying {
