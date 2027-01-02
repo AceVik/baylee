@@ -576,8 +576,6 @@ CallMissed
 CallMissedVideo
 CallUnanswered
 CallUnansweredVideo
-CallTried
-CallTriedVideo
 CallBack
 CallAgain
 CallElsewhere
@@ -598,7 +596,8 @@ CallSpeaker
 CallCamera
 CallDeviceSystem
 CallDeviceGone
-CallShow
+CallClose
 CallAddress
 CallAddressDirect
 CallAddressServer
+CallJoining

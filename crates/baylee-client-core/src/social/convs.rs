@@ -182,6 +182,7 @@ impl Body {
         // Such a line keeps no evidence for a report, so it says nothing of its own.
         let attachment = self.attachment.filter(|attachment| match attachment {
             super::Attachment::Table(to) => to.valid() && to.words() == text,
+            super::Attachment::MissedCall { film } => super::missed::words(*film) == text,
             super::Attachment::Card { .. } | super::Attachment::Media(_) => attachment.valid(),
             super::Attachment::Sticker { .. } => {
                 attachment.valid()

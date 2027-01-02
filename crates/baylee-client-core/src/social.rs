@@ -27,6 +27,7 @@ pub mod invitation;
 pub mod invites;
 pub mod keys;
 pub mod media;
+pub mod missed;
 pub mod notify;
 pub mod sealing;
 pub mod select;
@@ -104,6 +105,11 @@ pub struct ChatPrefs {
     pub pictures: media::Pictures,
     /// Voice message volume, in percent.
     pub voice_volume: u8,
+    /// Who may ring here.
+    pub callers: crate::calls::Callers,
+    /// Calls always go through the server, so that the other side never learns
+    /// this player's network address.
+    pub calls_relayed: bool,
     /// How loud each kind of notice is. Read from the older per-kind sound
     /// switches (`sounds`) where a blob has only those.
     pub notices: crate::notices::Levels,
@@ -125,6 +131,8 @@ impl Default for ChatPrefs {
             smileys: true,
             pictures: media::Pictures::default(),
             voice_volume: 75,
+            callers: crate::calls::Callers::default(),
+            calls_relayed: false,
             notices: crate::notices::Levels::default(),
             toast_text: true,
             notice_seen: false,
@@ -511,6 +519,14 @@ pub enum Intent {
     DeleteGroup {
         /// Which.
         id: String,
+    },
+    /// Leave a friend the line of a call that nobody took. The caller's client
+    /// says so once its ring is over.
+    MissedCall {
+        /// The friend who was rung.
+        tag: String,
+        /// It was a video call.
+        film: bool,
     },
     /// Invite a friend to this player's table or waiting draft.
     InviteToTable {

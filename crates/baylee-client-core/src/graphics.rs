@@ -45,6 +45,15 @@ where
     Ok(T::deserialize(value).unwrap_or_default())
 }
 
+/// A switch that is on unless it was turned off: what cannot be read is on.
+///
+/// # Errors
+///
+/// Only where the file itself cannot be read on.
+pub fn lenient_or_on<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    lenient(deserializer).map(|kept: Option<bool>| kept.unwrap_or(true))
+}
+
 /// A named set of every knob below, or `Custom` once one was moved by hand.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

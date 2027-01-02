@@ -32,8 +32,6 @@ CallMissed = Missed call
 CallMissedVideo = Missed video call
 CallUnanswered = Call not answered
 CallUnansweredVideo = Video call not answered
-CallTried = I tried to call you.
-CallTriedVideo = I tried to call you with video.
 CallBack = Call back
 CallAgain = Call again
 CallElsewhere = Answered on another device
@@ -53,10 +51,10 @@ CallMicrophone = Microphone
 CallSpeaker = Loudspeaker
 CallCamera = Camera
 CallDeviceSystem = System default
-# Arguments: name
-CallDeviceGone = { $name } (not connected)
-CallShow = Go to the call
+CallClose = Close
 # Arguments: name
 CallAddress = A direct call shows { $name } your network address. Calls can also go through the server.
 CallAddressDirect = Call directly
 CallAddressServer = Always through the server
+CallJoining = Connecting …
+CallDeviceGone = Not connected (system default)

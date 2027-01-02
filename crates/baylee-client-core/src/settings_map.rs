@@ -25,6 +25,8 @@ pub enum Section {
     Audio,
     /// What may come up by itself, and how loud.
     Notifications,
+    /// Calls with friends: the devices, the voice, the ring tone.
+    Calls,
     /// Language, text size, the preview.
     Display,
     /// Keys: the shell's and the table's.
@@ -45,11 +47,12 @@ pub enum Section {
 
 impl Section {
     /// Every section, in the sidebar's order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Display,
         Self::Graphics,
         Self::Audio,
         Self::Notifications,
+        Self::Calls,
         Self::Controls,
         Self::Gameplay,
         Self::Account,
@@ -80,6 +83,7 @@ impl Section {
             Self::Graphics => Phrase::SectionGraphics,
             Self::Audio => Phrase::SectionAudio,
             Self::Notifications => Phrase::SectionNotifications,
+            Self::Calls => Phrase::SectionCalls,
             Self::Display => Phrase::SectionDisplay,
             Self::Controls => Phrase::SectionControls,
             Self::Gameplay => Phrase::SectionGameplay,
@@ -100,6 +104,7 @@ impl Section {
             // the account's: a phone and a desktop keep their own.
             Self::Graphics
             | Self::Audio
+            | Self::Calls
             | Self::Display
             | Self::Network
             | Self::Updates
@@ -121,6 +126,7 @@ impl Section {
             Self::Graphics
             | Self::Audio
             | Self::Notifications
+            | Self::Calls
             | Self::Display
             | Self::Controls
             | Self::Gameplay
@@ -135,6 +141,7 @@ impl Section {
     pub const fn offered(self, builds: Builds) -> bool {
         match self {
             Self::Updates => builds.desktop,
+            Self::Calls => builds.calls,
             _ => true,
         }
     }
@@ -189,6 +196,8 @@ pub struct Builds {
     pub phone: bool,
     /// A system that asks before others may join a LAN party here: Windows.
     pub guests_ask: bool,
+    /// It can talk with a friend: every build but a browser's.
+    pub calls: bool,
 }
 
 impl Builds {
@@ -198,6 +207,7 @@ impl Builds {
         web: false,
         phone: false,
         guests_ask: false,
+        calls: true,
     };
     /// A desktop build on Windows.
     pub const WINDOWS: Self = Self {
@@ -210,6 +220,7 @@ impl Builds {
         web: true,
         phone: false,
         guests_ask: false,
+        calls: false,
     };
     /// A phone build.
     pub const PHONE: Self = Self {
@@ -217,6 +228,7 @@ impl Builds {
         web: false,
         phone: true,
         guests_ask: false,
+        calls: true,
     };
 }
 
@@ -305,6 +317,27 @@ pub enum Row {
     Notice(Kind),
     /// Whether a notification quotes the message.
     NoticeText,
+    // Calls
+    /// Which microphone.
+    Microphone,
+    /// How loud one is in it.
+    MicTest,
+    /// Which loudspeaker.
+    Speaker,
+    /// Which camera.
+    Camera,
+    /// Noise taken out of one's own voice.
+    QuietNoise,
+    /// Headphones are on: no echo to cancel.
+    Headphones,
+    /// Whether a call rings.
+    Ring,
+    /// How loud it rings.
+    RingVolume,
+    /// Who may call (account).
+    Callers,
+    /// Calls never straight to the other side (account).
+    CallsRelayed,
     // Display & Interface
     /// The interface's language (and the card text's).
     Language,
@@ -709,6 +742,46 @@ pub const ROWS: &[RowDef] = &[
         A,
         P::NoticeText,
         P::HelpNoticeText,
+    ),
+    def(
+        Row::Microphone,
+        S::Calls,
+        D,
+        P::RowMicrophone,
+        P::HelpMicrophone,
+    ),
+    def(Row::MicTest, S::Calls, D, P::RowMicTest, P::HelpMicTest),
+    def(Row::Speaker, S::Calls, D, P::RowSpeaker, P::HelpSpeaker),
+    def(Row::Camera, S::Calls, D, P::RowCamera, P::HelpCamera),
+    def(
+        Row::QuietNoise,
+        S::Calls,
+        D,
+        P::RowQuietNoise,
+        P::HelpQuietNoise,
+    ),
+    def(
+        Row::Headphones,
+        S::Calls,
+        D,
+        P::RowHeadphones,
+        P::HelpHeadphones,
+    ),
+    def(Row::Ring, S::Calls, D, P::RowRing, P::HelpRing),
+    def(
+        Row::RingVolume,
+        S::Calls,
+        D,
+        P::RowRingVolume,
+        P::HelpRingVolume,
+    ),
+    def(Row::Callers, S::Calls, A, P::RowCallers, P::HelpCallers),
+    def(
+        Row::CallsRelayed,
+        S::Calls,
+        A,
+        P::RowCallsRelayed,
+        P::HelpCallsRelayed,
     ),
     def(Row::Language, S::Display, D, P::Language, P::HelpLanguage),
     def(
@@ -1153,6 +1226,8 @@ mod tests {
         assert!(!Section::Updates.offered(Builds::WEB));
         assert!(!Section::Updates.offered(Builds::PHONE));
         assert!(Section::Updates.offered(Builds::DESKTOP));
+        assert!(!Section::Calls.offered(Builds::WEB));
+        assert!(Section::Calls.offered(Builds::PHONE));
         for row in [
             Row::VSync,
             Row::FrameLimit,

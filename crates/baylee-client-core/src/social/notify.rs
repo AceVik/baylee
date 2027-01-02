@@ -148,6 +148,10 @@ pub(super) struct StoredPrefs {
     smileys: bool,
     pictures: super::media::Pictures,
     voice_volume: u8,
+    #[serde(deserialize_with = "crate::graphics::lenient")]
+    callers: crate::calls::Callers,
+    #[serde(deserialize_with = "crate::graphics::lenient")]
+    calls_relayed: bool,
     notices: Option<serde_json::Value>,
     sounds: Option<serde_json::Value>,
     toast_text: bool,
@@ -165,6 +169,8 @@ impl Default for StoredPrefs {
             smileys: standard.smileys,
             pictures: standard.pictures,
             voice_volume: standard.voice_volume,
+            callers: standard.callers,
+            calls_relayed: standard.calls_relayed,
             notices: None,
             sounds: None,
             toast_text: standard.toast_text,
@@ -184,6 +190,8 @@ impl From<StoredPrefs> for super::ChatPrefs {
             smileys: stored.smileys,
             pictures: stored.pictures,
             voice_volume: stored.voice_volume.min(100),
+            callers: stored.callers,
+            calls_relayed: stored.calls_relayed,
             notices: stored
                 .notices
                 .and_then(read)
