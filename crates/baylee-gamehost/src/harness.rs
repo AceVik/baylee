@@ -12,6 +12,7 @@ use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_engine::engine::Engine;
 use baylee_engine::state::CardLookup;
 use baylee_engine::win::GameResult;
+use std::fmt::Write as _;
 
 /// Loop-detection key: the state hash alone misses engine-side fields
 /// (pass counters, priority holder), so turn/phase/step join the key.
@@ -415,8 +416,24 @@ pub fn play_report<L: CardLookup>(
             //
             // If the agent really is stuck, the state repeats exactly and the
             // loop detector above ends the game on the next pass.
+            if let Some(line) = trail.last_mut() {
+                let _ = write!(line, " (refused: {err})");
+                if trace {
+                    eprintln!("refused: {err}");
+                }
+            }
             if format!("{err}").contains("cannot pay") {
                 tally[player.get() as usize].refused_cost += 1;
+                // A declaration whose tax is out of reach is asked again
+                // unchanged. A table then declares nobody
+                // (`Session::refusal_fallback`), and so does this.
+                if let Pending::ChooseAttackers { .. } | Pending::ChooseBlockers { .. } = &pending
+                    && let Some(nobody) = baylee_engine::choice::timeout_answer(&pending)
+                {
+                    // Required attackers can make the empty answer illegal
+                    // too. Then the loop detector ends the game.
+                    let _ = engine.apply(player, nobody);
+                }
                 continue;
             }
             tally[player.get() as usize].refused_other += 1;

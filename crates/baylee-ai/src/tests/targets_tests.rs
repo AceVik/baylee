@@ -1336,3 +1336,55 @@ fn a_divided_prevention_goes_where_it_saves() {
         );
     }
 }
+
+/// An everything counter gives its permanent types and takes none away, so
+/// both of its targets are our own.
+#[test]
+fn an_everything_counter_is_put_on_our_own_land_and_creature() {
+    use baylee_cards_dsl::{Amount, Effect, counters};
+    use baylee_engine::choice::TargetPrompt;
+    use baylee_engine::engine::DecisionContext;
+    static EFFECTS: &[Effect] = &[Effect::WithAllTargets(&[Effect::AddCounter {
+        kind: counters::EVERYTHING,
+        amount: Amount::Fixed(1),
+    }])];
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let land = |id, seat| carded(permanent(obj(id), seat, 0), "Forest", TypeSet::LAND);
+    let v = view(
+        0,
+        &[20, 20],
+        vec![
+            land(1, them),
+            land(2, me),
+            permanent(obj(3), them, 3),
+            permanent(obj(4), me, 2),
+        ],
+    );
+    for (second_instance, options, ours) in [
+        (false, vec![obj(1), obj(2)], obj(2)),
+        (true, vec![obj(3), obj(4)], obj(4)),
+    ] {
+        let pending = Pending::ChooseTargets {
+            player: me,
+            options,
+            player_options: vec![],
+            min: 0,
+            max: 1,
+            reason: TargetPrompt::Targets,
+        };
+        let first = [obj(2)];
+        let context = DecisionContext {
+            effects: EFFECTS,
+            first_targets: if second_instance { &first } else { &[] },
+            second_instance,
+            ..Default::default()
+        };
+        assert_eq!(
+            agent().act_with_context(&v, &pending, &context),
+            PlayerAction::ChooseTargets {
+                objects: vec![ours],
+                players: vec![],
+            },
+        );
+    }
+}

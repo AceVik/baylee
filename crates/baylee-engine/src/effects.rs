@@ -3126,7 +3126,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            372,
+            373,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );

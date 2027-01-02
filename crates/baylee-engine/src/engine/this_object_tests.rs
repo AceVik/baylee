@@ -534,6 +534,7 @@ fn every_this_object_in_the_pool_is_one_the_resolver_reads() {
 const EVENT_OBJECT_READ: &[&str] = &[
     "spec: EventObject",
     "TapEventObject",
+    "subject: EventObjectWhereItWent",
     "PumpEventObject",
     "RemoveEventObjectFromCombat",
     "SuppressUntap { target: EventObject",

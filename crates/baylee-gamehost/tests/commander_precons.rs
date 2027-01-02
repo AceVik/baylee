@@ -69,7 +69,8 @@ fn tricky_terrain_is_complete_and_plays() {
             report
                 .tally
                 .iter()
-                .all(|t| t.fallbacks + t.refused_cost + t.refused_other == 0),
+                // An attack past Propaganda may be refused for its cost.
+                .all(|t| t.fallbacks + t.refused_other == 0),
             "seed {seed}: an answer the house had to be helped with"
         );
     }

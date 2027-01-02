@@ -107,6 +107,7 @@ fn counts_without_sizes(amount: &Amount) -> bool {
         Amount::CountOf { filter, .. }
         | Amount::TotalManaValueInZone { filter, .. }
         | Amount::DistinctCardTypesInZone { filter, .. } => !asks_for_a_size(filter),
+        Amount::Times { base, .. } => counts_without_sizes(base),
         _ => false,
     }
 }
