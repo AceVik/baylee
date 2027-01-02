@@ -73,6 +73,8 @@ impl<T: Send> Drop for Turn<T> {
         let mut state = self.turns.state();
         state.open -= 1;
         if state.first == Some(self.number) && state.open > 0 {
+            // It keeps its memory and its place among the driver's sessions
+            // until then. There is never more than this one.
             state.waits = self.session.take().map(|one| Box::new(one) as _);
             return;
         }

@@ -170,6 +170,7 @@ impl Sender {
             next: None,
             size: None,
             refused: None,
+            unheard: None,
             missed: 0,
             purse: Purse::default(),
             out,
@@ -418,8 +419,21 @@ impl Purse {
 /// After so many pictures that no encoder takes there is no hope.
 const MISSED: u32 = 30;
 
-/// An open encoder and what it was told.
+/// An open encoder and what it was told last, and took.
 type Coding = (Box<dyn Coder>, Aim);
+
+/// Closing takes some encoders several pictures' time, so it happens beside.
+fn close(coding: Coding) {
+    let thread = std::thread::Builder::new().name("call-encoder".into());
+    let _ = thread.spawn(move || drop(coding));
+}
+
+/// Whether an encoder with one aim spends no more on a picture than another
+/// one allows.
+fn spares(had: Aim, aim: Aim) -> bool {
+    let each = |bits: u32, rate: u32| u64::from(bits) * u64::from(rate);
+    had.size == aim.size && each(had.bits, aim.rate) <= each(aim.bits, had.rate)
+}
 
 /// What the thread has.
 struct Work<F> {
@@ -434,6 +448,8 @@ struct Work<F> {
     size: Option<Size>,
     /// This size is not to be had.
     refused: Option<Size>,
+    /// Nor is this aim, and the one before it does as well.
+    unheard: Option<Aim>,
     /// So many pictures in a row were of such a size.
     missed: u32,
     purse: Purse,
@@ -496,10 +512,16 @@ impl<F: FnMut(Packet)> Work<F> {
             self.begin(coding);
         }
         let before = self.now.as_ref().map(|(_, aim)| aim.size);
+        let unheard = self.unheard == Some(aim);
         let follows = |(coder, now): &mut Coding| {
+            if *now == aim || unheard && spares(*now, aim) {
+                return true;
+            }
             let able = now.size == size || coder.swift(size);
-            let fine = *now == aim || able && coder.aim(aim).is_ok();
-            *now = aim;
+            let fine = able && coder.aim(aim).is_ok();
+            if fine {
+                *now = aim;
+            }
             fine
         };
         match self.now.take().map(|mut now| (follows(&mut now), now)) {
@@ -509,18 +531,26 @@ impl<F: FnMut(Packet)> Work<F> {
                 // Nothing else could be done meanwhile.
                 Ok(coder) => self.begin((coder, aim)),
                 Err(refused) => {
-                    // What ran until now still does, for the sizes it takes.
-                    let (_, (coder, _)) = last.ok_or(refused)?;
-                    let size = before.ok_or(refused)?;
-                    self.now = Some((coder, to(size)));
-                    self.refused = Some(picture.size);
-                    self.missed += 1;
-                    self.shared.state().now = Some(size);
-                    return if self.missed < MISSED {
-                        Ok(false)
+                    // What ran until now still does, as it did.
+                    let (_, last) = last.ok_or(refused)?;
+                    let had = last.1;
+                    self.now = Some(last);
+                    if spares(had, aim) {
+                        self.unheard = Some(aim);
                     } else {
-                        Err(refused)
-                    };
+                        // One of its pictures would be of another size, or be
+                        // more than there is room for.
+                        if had.size != size {
+                            self.refused = Some(picture.size);
+                        }
+                        self.missed += 1;
+                        self.shared.state().now = Some(had.size);
+                        return if self.missed < MISSED {
+                            Ok(false)
+                        } else {
+                            Err(refused)
+                        };
+                    }
                 }
             },
         }
@@ -541,8 +571,10 @@ impl<F: FnMut(Packet)> Work<F> {
             }
         }
         // Meanwhile somebody may have thought better of it.
-        self.next
-            .take_if(|next| matches!(next, Next::Open(_)) && !next.takes(goal));
+        let other = |next: &mut Next| matches!(next, Next::Open((_, aim)) if aim.size != goal);
+        if let Some(Next::Open(coding)) = self.next.take_if(other) {
+            close(coding);
+        }
         let swift = |(coder, _): &Coding| coder.swift(goal);
         self.size = match &self.next {
             Some(Next::Open(_)) => Some(goal),
@@ -567,11 +599,9 @@ impl<F: FnMut(Packet)> Work<F> {
     fn begin(&mut self, coding: Coding) {
         self.sent.anew(coding.0.keeps());
         if let Some(last) = self.now.replace(coding) {
-            // Closing takes some encoders several pictures' time.
-            let thread = std::thread::Builder::new().name("call-encoder".into());
-            let _ = thread.spawn(move || drop(last));
+            close(last);
         }
-        self.refused = None;
+        (self.refused, self.unheard) = (None, None);
     }
 
     /// Codes a picture and gives its memory back.
@@ -594,7 +624,9 @@ impl<F: FnMut(Packet)> Work<F> {
             made
         } else {
             // A driver may have been replaced, or the card was asleep.
-            self.now = None;
+            if let Some(last) = self.now.take() {
+                close(last);
+            }
             coded.clear();
             let _ = self.turn(&picture)?;
             how = self.sent.next();

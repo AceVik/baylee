@@ -572,7 +572,10 @@ impl Coder for Session {
 
     fn aim(&mut self, aim: Aim) -> Result<(), Refused> {
         if aim.size == self.aim.size {
-            spend(&self.gear.encoder, aim)?;
+            spend(&self.gear.encoder, aim).inspect_err(|_| {
+                // Half of it may be said by now.
+                let _ = spend(&self.gear.encoder, self.aim);
+            })?;
         } else {
             self.gear = Gear::new(self.codec, aim, self.deep, self.halves)?;
             self.kept = [None; KEPT];

@@ -29,6 +29,36 @@ struct Fake {
     gate: Option<Arc<Mutex<Receiver<()>>>>,
     seen: Gate<Was>,
     bytes: usize,
+    /// What it cannot be told.
+    deaf: fn(Aim) -> bool,
+    _end: End,
+}
+
+/// Says on which thread an encoder is closed, to whoever wants to know.
+#[derive(Default)]
+struct End(Option<Gate<Option<String>>>);
+
+impl Drop for End {
+    fn drop(&mut self) {
+        if let Some(to) = &self.0 {
+            let _ = to.send(std::thread::current().name().map(str::to_owned));
+        }
+    }
+}
+
+impl Fake {
+    fn new(aim: Aim, seen: &Gate<Was>) -> Self {
+        Self {
+            aim,
+            most: aim.size,
+            swift: false,
+            gate: None,
+            seen: seen.clone(),
+            bytes: 2500,
+            deaf: |_| false,
+            _end: End::default(),
+        }
+    }
 }
 
 impl Coder for Fake {
@@ -62,6 +92,9 @@ impl Coder for Fake {
     }
 
     fn aim(&mut self, aim: Aim) -> Result<(), Refused> {
+        if (self.deaf)(aim) {
+            return Err(NOT_NOW);
+        }
         self.aim = aim;
         Ok(())
     }
@@ -140,12 +173,8 @@ fn a_late_sender_takes_the_newest_picture() {
     let gate = Arc::new(Mutex::new(gate));
     let (sender, packets) = sender(move |aim| {
         Ok(Fake {
-            aim,
-            most: aim.size,
-            swift: false,
             gate: Some(gate.clone()),
-            seen: seen.clone(),
-            bytes: 2500,
+            ..Fake::new(aim, &seen)
         })
     });
     assert!(push(&sender, CAMERA, 1, 0));
@@ -199,14 +228,7 @@ fn another_size_costs_no_picture() {
         if aim.size.wide == 1280 {
             gate.lock().unwrap().recv().unwrap();
         }
-        Ok(Fake {
-            aim,
-            most: aim.size,
-            swift: false,
-            gate: None,
-            seen: seen.clone(),
-            bytes: 2500,
-        })
+        Ok(Fake::new(aim, &seen))
     });
     let (_, first) = until(&sender, &packets, (0, size(640, 368)), || ());
     assert!(first.key);
@@ -230,12 +252,8 @@ fn a_swift_encoder_turns_at_once() {
     let (sender, packets) = sender(move |aim| {
         list.lock().unwrap().push(aim.size);
         Ok(Fake {
-            aim,
-            most: aim.size,
             swift: true,
-            gate: None,
-            seen: seen.clone(),
-            bytes: 2500,
+            ..Fake::new(aim, &seen)
         })
     });
     until(&sender, &packets, (0, size(640, 368)), || ());
@@ -260,14 +278,7 @@ fn a_size_that_is_refused_changes_nothing() {
             *count.lock().unwrap() += 1;
             return Err(NOT_NOW);
         }
-        Ok(Fake {
-            aim,
-            most: aim.size,
-            swift: false,
-            gate: None,
-            seen: seen.clone(),
-            bytes: 2500,
-        })
+        Ok(Fake::new(aim, &seen))
     });
     push(&sender, CAMERA, 1, 0);
     packets.recv_timeout(LONG).unwrap();
@@ -290,14 +301,7 @@ fn a_call_outlives_a_size_that_is_not_to_be_had() {
         if aim.size.wide == 320 {
             return Err(NOT_NOW);
         }
-        Ok(Fake {
-            aim,
-            most: aim.size,
-            swift: false,
-            gate: None,
-            seen: seen.clone(),
-            bytes: 2500,
-        })
+        Ok(Fake::new(aim, &seen))
     });
     push(&sender, CAMERA, 1, 0);
     assert!(packets.recv_timeout(LONG).unwrap().key);
@@ -321,19 +325,161 @@ fn a_call_outlives_a_size_that_is_not_to_be_had() {
     assert_eq!(sender.broken(), Some(NOT_NOW));
 }
 
+/// Pushes a picture and waits until it was coded or left out.
+fn pass(sender: &Sender, number: u64) {
+    assert!(push(sender, CAMERA, 9, number));
+    while sender.shared.state().next.is_some() && sender.broken().is_none() {
+        std::thread::yield_now();
+    }
+}
+
+/// Fewer bits that nobody can be told: nothing goes out that is more than the
+/// line has room for, and the encoder goes on when it has room again.
+#[test]
+fn bits_that_are_refused_are_not_taken_for_set() {
+    let (seen, pictures) = channel();
+    let few = |aim: Aim| aim.bits < 100_000;
+    let (sender, packets) = sender(move |aim| {
+        if few(aim) {
+            return Err(NOT_NOW);
+        }
+        Ok(Fake {
+            deaf: few,
+            ..Fake::new(aim, &seen)
+        })
+    });
+    push(&sender, CAMERA, 1, 0);
+    assert!(packets.recv_timeout(LONG).unwrap().key);
+    sender.wish(Some(Wish {
+        bits: 60_000,
+        ..WISH
+    }));
+    for number in 1..20 {
+        pass(&sender, number);
+    }
+    sender.wish(Some(WISH));
+    push(&sender, CAMERA, 1, 20);
+    let packet = packets.recv_timeout(LONG).unwrap();
+    assert_eq!((packet.at, packet.key), (at(20), false));
+    assert_eq!(pictures.try_iter().count(), 2);
+    // For good, there is no point in going on.
+    sender.wish(Some(Wish {
+        bits: 60_000,
+        ..WISH
+    }));
+    for number in 21.. {
+        if !push(&sender, CAMERA, 1, number) {
+            break;
+        }
+        while sender.shared.state().next.is_some() && sender.broken().is_none() {
+            std::thread::yield_now();
+        }
+    }
+    while sender.broken().is_none() {
+        std::thread::yield_now();
+    }
+    assert_eq!(sender.broken(), Some(NOT_NOW));
+    assert_eq!(pictures.try_iter().count(), 0);
+}
+
+/// More bits that nobody can be told: what is there goes on with fewer, and
+/// nobody asks again at each picture.
+#[test]
+fn more_bits_than_an_encoder_takes_change_nothing() {
+    let (seen, pictures) = channel();
+    let asked = Arc::new(Mutex::new(0));
+    let count = asked.clone();
+    let many = |aim: Aim| aim.bits > 1_000_000;
+    let (sender, packets) = sender(move |aim| {
+        *count.lock().unwrap() += 1;
+        if many(aim) {
+            return Err(NOT_NOW);
+        }
+        Ok(Fake {
+            deaf: many,
+            ..Fake::new(aim, &seen)
+        })
+    });
+    push(&sender, CAMERA, 1, 0);
+    assert!(packets.recv_timeout(LONG).unwrap().key);
+    sender.wish(Some(Wish {
+        bits: 2_000_000,
+        ..WISH
+    }));
+    for number in 1..100 {
+        push(&sender, CAMERA, 1, number);
+        assert!(!packets.recv_timeout(LONG).unwrap().key);
+    }
+    assert!(pictures.try_iter().all(|was| was.bits == WISH.bits));
+    // Once, and when the purse asks for a little more.
+    assert!(*asked.lock().unwrap() <= 5);
+    // Fewer pictures a second, each of which may be larger.
+    sender.wish(Some(Wish {
+        bits: 300_000,
+        rate: 15,
+        ..WISH
+    }));
+    push(&sender, CAMERA, 1, 104);
+    packets.recv_timeout(LONG).unwrap();
+    let was = pictures.try_iter().last().unwrap();
+    assert!(was.rate == 15 && was.bits < 400_000, "{was:?}");
+}
+
+/// Closing takes a while, and the next picture does not wait for it.
+#[test]
+fn encoders_are_closed_beside_the_pictures() {
+    let (seen, _pictures) = channel();
+    let (ends, ended) = channel();
+    let (sender, packets) = sender(move |aim| {
+        Ok(Fake {
+            _end: End(Some(ends.clone())),
+            ..Fake::new(aim, &seen)
+        })
+    });
+    let end = || ended.recv_timeout(LONG).unwrap();
+    let beside = || Some("call-encoder".to_owned());
+    until(&sender, &packets, (0, size(640, 368)), || ());
+    // For another size.
+    sender.wish(Some(Wish { side: 1280, ..WISH }));
+    until(&sender, &packets, (1, size(1280, 720)), || ());
+    assert_eq!(end(), beside());
+    // One that broke. The next one does too, and with it ends the thread.
+    push(&sender, CAMERA, 66, 20_000);
+    assert!([end(), end()].contains(&beside()));
+    drop(packets);
+}
+
+/// One that was opened for a size that nobody wants any more.
+#[test]
+fn an_encoder_that_nobody_wants_any_more_is_closed_beside_the_pictures() {
+    let (seen, _pictures) = channel();
+    let (ends, ended) = channel();
+    let (sender, packets) = sender(move |aim| {
+        Ok(Fake {
+            _end: End(Some(ends.clone())),
+            ..Fake::new(aim, &seen)
+        })
+    });
+    until(&sender, &packets, (0, size(640, 368)), || ());
+    sender.wish(Some(Wish { side: 1280, ..WISH }));
+    push(&sender, CAMERA, 1, 1);
+    packets.recv_timeout(LONG).unwrap();
+    // It is opening now, and one of the next pictures finds it.
+    sender.wish(Some(WISH));
+    for number in 2.. {
+        push(&sender, CAMERA, 1, number);
+        assert_eq!(packets.recv_timeout(LONG).unwrap().size, size(640, 368));
+        if let Ok(on) = ended.try_recv() {
+            assert_eq!(on.as_deref(), Some("call-encoder"));
+            break;
+        }
+    }
+}
+
 #[test]
 fn what_breaks_is_opened_once_more_and_then_given_up() {
     let (seen, _pictures) = channel();
-    let (sender, packets) = sender(move |aim| {
-        Ok(Fake {
-            aim,
-            most: aim.size,
-            swift: false,
-            gate: None,
-            seen: seen.clone(),
-            bytes: 2500,
-        })
-    });
+    let (sender, packets) = sender(move |aim| Ok(Fake::new(aim, &seen)));
     push(&sender, CAMERA, 1, 0);
     packets.recv_timeout(LONG).unwrap();
     assert_eq!(sender.broken(), None);

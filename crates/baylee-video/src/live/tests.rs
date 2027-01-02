@@ -235,8 +235,8 @@ fn whatever_the_bits_are_it_can_be_read() {
 
 fn readable(open: impl Fn(Codec, Aim) -> Result<Box<dyn Coder>, Refused>) {
     for codec in [Codec::Av1, Codec::H265, Codec::H264] {
-        for (wide, high) in [(320, 192), (1280, 720)] {
-            for bits in [150_000, 8_000_000] {
+        for (wide, high, few) in [(320, 192, 150_000), (1280, 720, 900_000)] {
+            for bits in [few, 8_000_000] {
                 let size = Size::new(wide, high).unwrap();
                 let rate = 30;
                 let Ok(mut coder) = open(codec, Aim { size, rate, bits }) else {
@@ -254,6 +254,7 @@ fn readable(open: impl Fn(Codec, Aim) -> Result<Box<dyn Coder>, Refused>) {
                         })
                     })
                     .collect();
+                assert!(all.len() > 5, "{codec:?} {size:?} {bits}: {}", all.len());
                 for maker in Maker::ALL {
                     let setup = Setup::find(codec, &all[0].1).unwrap();
                     let shape = setup.shape().unwrap();
