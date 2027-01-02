@@ -134,6 +134,7 @@ mod tests {
             "grid",
             "only",
             "card",
+            "card-never",
             "replace",
             "board",
             "import",

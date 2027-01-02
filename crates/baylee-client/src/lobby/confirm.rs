@@ -372,6 +372,13 @@ pub(super) fn draw(
         Press::Shared(SharedPress::CancelDestructive),
         kind,
     );
+    if unready.is_some() {
+        // It names cards, and a phone on its side has more room across.
+        commands
+            .entity(panel)
+            .entry::<Node>()
+            .and_modify(|mut node| node.max_width = px(620));
+    }
     let subtitle = match action {
         Destructive::ForgetGateway(url) if chosen != *url => Some(url.as_str()),
         Destructive::SignOutGuest {

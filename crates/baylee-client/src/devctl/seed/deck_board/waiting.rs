@@ -69,6 +69,10 @@ pub(super) fn open(state: &mut LobbyState, scene: &str) -> Option<serde_json::Va
         }
         "only" => deck.show_only_waiting(true),
         "card" => {
+            let first = *deck.waiting_slots().first()?;
+            deck.inspect(first);
+        }
+        "card-never" => {
             let orb = slot(deck, "Chaos Orb")?;
             deck.inspect(orb);
         }
