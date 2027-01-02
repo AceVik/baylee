@@ -37,6 +37,7 @@ CallAgain = Erneut anrufen
 CallElsewhere = Auf einem anderen Gerät angenommen
 CallDuring = Du telefonierst gerade.
 CallNoCamera = Baylee kann keine Kamera verwenden. Erlaube es in den Datenschutzeinstellungen deines Geräts und prüfe, ob eine angeschlossen ist.
+CallNoPicture = Dieses Gerät kann kein eigenes Bild senden.
 CallHeld = Bild pausiert, bis die Verbindung besser ist
 CallDetails = Details der Verbindung
 CallTrip = Laufzeit hin und zurück

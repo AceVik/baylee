@@ -22,7 +22,7 @@ use super::{
 };
 use bevy::prelude::*;
 pub(super) use screen::Surface;
-use screen::{Film, Glass, Screen};
+pub(in crate::social) use screen::{Film, Glass, Screen};
 use sound::Dial;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use web_time::Instant;

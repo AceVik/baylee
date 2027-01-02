@@ -3,6 +3,7 @@
 use super::{
     Act, Call, Lang, Line, P, Press, Sheet, Show, Stage, clock, hint_bundle, keys,
     sheet::Open,
+    state::Blind,
     status, talked,
     zoom::{fpx, z, zpx},
 };
@@ -50,6 +51,8 @@ pub(super) enum Tone {
     Off,
     /// It cannot be used, and its tooltip says why.
     Dead,
+    /// The same, but it can be tried again.
+    Faint,
     Take,
     End,
 }
@@ -95,6 +98,11 @@ impl Pen<'_> {
             Tone::Dead => (
                 ink.with_alpha(0.06),
                 ink.with_alpha(0.06),
+                self.look.disabled,
+            ),
+            Tone::Faint => (
+                ink.with_alpha(0.06),
+                ink.with_alpha(0.2),
                 self.look.disabled,
             ),
             Tone::Take => (TAKE, TAKE.lighter(0.08), Color::WHITE),
@@ -347,12 +355,18 @@ impl Pen<'_> {
         let camera = Round {
             mark: if on { glyph::VIDEO } else { glyph::VIDEO_OFF },
             tip: match (call.blind, on) {
-                (true, _) => P::CallNoCamera,
-                (false, true) => P::CallCameraOff,
-                (false, false) => P::CallCameraOn,
+                (_, true) => P::CallCameraOff,
+                (Some(Blind::Camera), _) => P::CallNoCamera,
+                (Some(Blind::Coder), _) => P::CallNoPicture,
+                (None, false) => P::CallCameraOn,
             },
-            act: (!call.blind).then_some(Act::Camera),
-            tone: if call.blind { Tone::Dead } else { Tone::Plain },
+            act: Some(Act::Camera),
+            // Looks as if it was no use, and may be tried again.
+            tone: if call.blind.is_some() && !on {
+                Tone::Faint
+            } else {
+                Tone::Plain
+            },
             side,
         };
         let camera = self.round(c, Press::Camera(!on), &camera);

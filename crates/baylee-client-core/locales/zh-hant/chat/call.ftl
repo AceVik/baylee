@@ -37,6 +37,7 @@ CallAgain = 重新撥打
 CallElsewhere = 已在其他裝置上接聽
 CallDuring = 你正在通話中。
 CallNoCamera = Baylee 無法使用鏡頭。請在裝置的隱私設定中允許存取，並確認已連接鏡頭。
+CallNoPicture = 此裝置無法傳送自己的畫面。
 CallHeld = 畫面已暫停，待連線好轉後恢復
 CallDetails = 連線詳細資料
 CallTrip = 往返時間

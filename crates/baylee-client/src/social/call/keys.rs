@@ -82,7 +82,7 @@ fn asked(act: Act, calls: &Calls) -> Option<Press> {
         Act::End if call.stage == Stage::Incoming => Some(Press::Decline),
         Act::End if talks || matches!(call.stage, Stage::Outgoing { .. }) => Some(Press::HangUp),
         Act::Microphone if talks && !call.deaf => Some(Press::Mute(!call.own.muted)),
-        Act::Camera if talks && !call.blind => Some(Press::Camera(!call.own.camera)),
+        Act::Camera if talks => Some(Press::Camera(!call.own.camera)),
         _ => None,
     }
 }

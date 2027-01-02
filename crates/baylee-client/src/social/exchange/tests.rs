@@ -43,7 +43,7 @@ struct Scene {
 
 impl Scene {
     fn new() -> Self {
-        let bob = Phone::new(number(BOB).unwrap(), &[], || Mute, || {}).unwrap();
+        let bob = Phone::new(number(BOB).unwrap(), None, || Mute, || {}).unwrap();
         Self {
             host: super::super::central::tests::host(),
             calls: Calls {
@@ -243,4 +243,51 @@ fn a_line_is_as_good_as_it_sounds() {
     assert_eq!(line(ms(400), None), Line::Weak);
     assert_eq!(line(ms(40), Some(0.2)), Line::VeryWeak);
     assert_eq!(line(ms(900), Some(0.0)), Line::VeryWeak);
+}
+
+/// The camera goes on when it is asked for, and off with the call.
+#[test]
+fn a_camera_goes_on_and_off_as_asked() {
+    let mut scene = Scene::new();
+    scene.bob_rings();
+    scene.until(Some(Shown::Incoming));
+    scene.frame(vec![Press::Take { film: true }]);
+    let camera = |scene: &Scene| scene.calls.call.as_ref().map(|call| call.own.camera);
+    let until = |scene: &mut Scene, on: bool| {
+        wait(|| {
+            scene.frame(Vec::new());
+            (camera(scene) == Some(on)).then_some(())
+        });
+    };
+    until(&mut scene, true);
+    scene.frame(vec![Press::Camera(false)]);
+    until(&mut scene, false);
+    scene.frame(vec![Press::Camera(true)]);
+    until(&mut scene, true);
+    assert_eq!(scene.calls.call.as_ref().unwrap().blind, None);
+
+    // Its picture is there until the call is over.
+    let (mut images, mut films) = (Assets::default(), Assets::default());
+    let seen = UVec2::new(800, 450);
+    let mut draw = |scene: &mut Scene| {
+        let glass = &mut Glass {
+            images: &mut images,
+            films: &mut films,
+        };
+        let Scene {
+            exchange, calls, ..
+        } = scene;
+        exchange.draw(calls, seen, glass, Instant::now());
+        let call = scene.calls.call.as_ref().unwrap();
+        (call.own.picture.clone(), call.theirs.picture.is_some())
+    };
+    let film = wait(|| {
+        scene.frame(Vec::new());
+        draw(&mut scene).0
+    });
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(draw(&mut scene), (Some(film), false), "one film for all");
+    scene.frame(vec![Press::HangUp]);
+    scene.until(Some(Shown::Over(End::HungUp)));
+    assert_eq!(draw(&mut scene), (None, false));
 }

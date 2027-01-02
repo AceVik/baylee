@@ -1,11 +1,13 @@
 //! Development pictures of a call, without a microphone, a camera or a line.
-use super::state::{Call, Calls, Device, Devices, End, Film, Line, Press, Side, Size, Stage};
-use crate::social::{SocialHost, window};
-use bevy::{
-    asset::RenderAssetUsages,
-    prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+use super::state::{
+    Blind, Call, Calls, Device, Devices, End, Flow, Line, Press, Side, Size, Stage,
 };
+use crate::social::{
+    SocialHost,
+    media::{Film, Glass, Picture, Screen},
+    window,
+};
+use bevy::prelude::*;
 use std::time::Duration;
 
 #[derive(serde::Deserialize)]
@@ -29,7 +31,7 @@ fn answer(
     mut calls: ResMut<Calls>,
     mut devices: ResMut<Devices>,
     time: Res<Time<Real>>,
-    mut pictures: Local<Option<Handle<Image>>>,
+    mut pictures: Local<Option<Handle<Film>>>,
 ) {
     if devices.level.is_some() {
         let t = time.elapsed_secs();
@@ -114,13 +116,13 @@ fn made_up(handle: String, film: bool) -> Call {
             line: Line::Good,
             trip: Some(Duration::from_millis(38)),
             loss: Some(0.002),
-            comes: film.then_some(Film {
+            comes: film.then_some(Flow {
                 width: 1280,
                 height: 720,
                 rate: 30.,
                 kbit: 1450,
             }),
-            goes: film.then_some(Film {
+            goes: film.then_some(Flow {
                 width: 960,
                 height: 540,
                 rate: 30.,
@@ -134,15 +136,35 @@ fn made_up(handle: String, film: bool) -> Call {
         },
         own: Side::default(),
         deaf: false,
-        blind: false,
+        blind: None,
     }
 }
 
+/// Two who see each other. None without anything that draws.
+fn pictures(world: &mut World) -> Option<(Handle<Film>, Handle<Film>)> {
+    if !world.contains_resource::<Assets<Film>>() {
+        return None;
+    }
+    world.resource_scope(|world, mut films: Mut<Assets<Film>>| {
+        let mut images = world.get_resource_mut::<Assets<Image>>()?;
+        let glass = &mut Glass {
+            images: &mut images,
+            films: &mut films,
+        };
+        let (mut theirs, mut own) = (None, None);
+        let sits = sitter([0.42, 0.50, 0.58], [0.30, 0.24, 0.50], 0.9);
+        Screen::put(&mut theirs, sits, glass);
+        let sits = sitter([0.55, 0.44, 0.33], [0.20, 0.36, 0.30], 0.86);
+        Screen::mirror(&mut own, sits, glass);
+        Some((theirs?.film().clone(), own?.film().clone()))
+    })
+}
+
 /// A person before a wall, as a camera would see them.
-fn sitter(wall: [f32; 3], shirt: [f32; 3], side: f32) -> Image {
+fn sitter(wall: [f32; 3], shirt: [f32; 3], side: f32) -> Picture {
     const W: u32 = 640;
     const H: u32 = 360;
-    let mut data = Vec::with_capacity((W * H * 4) as usize);
+    let mut rgb = Vec::with_capacity((W * H) as usize);
     #[allow(clippy::cast_precision_loss)] // a picture's pixels
     for y in 0..H {
         for x in 0..W {
@@ -151,7 +173,7 @@ fn sitter(wall: [f32; 3], shirt: [f32; 3], side: f32) -> Image {
                 ((u - cx) / rx).powi(2) + ((v - cy) / ry).powi(2) < 1.
             };
             let light = 1.15 - 0.5 * v - 0.25 * (u - 0.3).abs();
-            let rgb = if inside(0., 0.33, 0.135, 0.17) && !inside(0., 0.48, 0.118, 0.22) {
+            let here = if inside(0., 0.33, 0.135, 0.17) && !inside(0., 0.48, 0.118, 0.22) {
                 [0.20, 0.13, 0.09]
             } else if inside(0., 0.43, 0.115, 0.155) {
                 [0.86, 0.66, 0.52]
@@ -162,26 +184,26 @@ fn sitter(wall: [f32; 3], shirt: [f32; 3], side: f32) -> Image {
             } else {
                 wall.map(|c| c * light)
             };
-            data.extend(rgb.map(|c| {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                {
-                    (c.clamp(0., 1.) * 255.) as u8
-                }
-            }));
-            data.push(255);
+            rgb.push(Vec3::from(here).clamp(Vec3::ZERO, Vec3::ONE));
         }
     }
-    Image::new(
-        Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    )
+    let light = |rgb: Vec3| rgb.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let byte = |value: f32| value.round() as u8;
+    let mut nv12: Vec<u8> = rgb.iter().map(|c| byte(16. + 219. * light(*c))).collect();
+    for y in (0..H).step_by(2) {
+        for x in (0..W).step_by(2) {
+            let here = rgb[(y * W + x) as usize];
+            let light = light(here);
+            let (blue, red) = ((here.z - light) / 1.8556, (here.x - light) / 1.5748);
+            nv12.extend([blue, red].map(|part| byte(128. + 224. * part)));
+        }
+    }
+    Picture {
+        ms: 0,
+        size: (W, H),
+        nv12,
+    }
 }
 
 pub(crate) fn stage(body: &str, commands: &mut Commands) {
@@ -257,11 +279,9 @@ fn set(world: &mut World, scene: &Scene) {
         lines(world);
         return;
     }
-    let Some(mut images) = world.get_resource_mut::<Assets<Image>>() else {
+    let Some((theirs, own)) = pictures(world) else {
         return;
     };
-    let theirs = images.add(sitter([0.42, 0.50, 0.58], [0.30, 0.24, 0.50], 0.9));
-    let own = images.add(sitter([0.55, 0.44, 0.33], [0.20, 0.36, 0.30], 0.86));
     let name = scene.call.as_str();
     let film = name.contains("video");
     let mut call = made_up(handle, film);
@@ -295,7 +315,7 @@ fn set(world: &mut World, scene: &Scene) {
         }
         "deaf" => {
             call.deaf = true;
-            call.blind = true;
+            call.blind = Some(Blind::Camera);
         }
         "mending" | "video-mending" => {
             call.stage = Stage::Mending;

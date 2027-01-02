@@ -11,7 +11,7 @@ use super::{
 use crate::{
     hud::{glyph, tf},
     shellkit::tokens,
-    social::{fade, pull},
+    social::{fade, media::Film, pull},
 };
 use bevy::{math::Rect, prelude::*, ui::RelativeCursorPosition};
 
@@ -173,7 +173,7 @@ fn middle(c: &mut Commands, kid: Entity) -> Entity {
 /// The other side's picture, or their portrait, and one's own in the corner.
 fn images(c: &mut Commands, pen: &Pen, call: &Call, full: bool) -> Vec<Entity> {
     let mut kids = Vec::new();
-    if let Some(image) = &call.theirs.picture {
+    if let Some(film) = &call.theirs.picture {
         kids.push(
             c.spawn((
                 Theirs,
@@ -181,15 +181,7 @@ fn images(c: &mut Commands, pen: &Pen, call: &Call, full: bool) -> Vec<Entity> {
                     position_type: PositionType::Absolute,
                     ..default()
                 },
-                ImageNode {
-                    // A picture that stands still must not pass for a live one.
-                    color: if call.theirs.held {
-                        Color::srgb(0.5, 0.5, 0.5)
-                    } else {
-                        Color::WHITE
-                    },
-                    ..ImageNode::new(image.clone()).with_mode(NodeImageMode::Stretch)
-                },
+                MaterialNode(film.clone()),
                 Pickable::IGNORE,
             ))
             .id(),
@@ -202,7 +194,7 @@ fn images(c: &mut Commands, pen: &Pen, call: &Call, full: bool) -> Vec<Entity> {
         c.entity(face).insert((Portrait, UiTransform::default()));
         kids.push(middle(c, face));
     }
-    if let Some(image) = &call.own.picture {
+    if let Some(film) = &call.own.picture {
         kids.push(
             c.spawn((
                 Own,
@@ -220,13 +212,7 @@ fn images(c: &mut Commands, pen: &Pen, call: &Call, full: bool) -> Vec<Entity> {
                     Val::ZERO,
                     zpx(10.),
                 ),
-                // As in a mirror.
-                ImageNode {
-                    image: image.clone(),
-                    flip_x: true,
-                    image_mode: NodeImageMode::Stretch,
-                    ..default()
-                },
+                MaterialNode(film.clone()),
                 Pickable::IGNORE,
             ))
             .id(),
@@ -342,41 +328,50 @@ type Inside<'w, 's> = (
     Query<'w, 's, &'static mut UiTransform, With<Portrait>>,
 );
 
-type Picture<'a> = (&'a mut ImageNode, &'a mut Node, &'a ComputedNode);
+type Picture<'a> = (&'a MaterialNode<Film>, &'a mut Node, &'a ComputedNode);
 
-/// Lays both pictures into the surface, and says how large theirs is.
+/// How bright a picture is that stands still: it must not pass for a live one.
+const HELD: f32 = 0.5;
+
+/// Lays both pictures into the surface, and says how large theirs is, or would
+/// be if it was there.
 #[allow(clippy::too_many_arguments)] // a Bevy system: both pictures and what lies over them
 pub(super) fn fill(
     zoom: Res<zoom::Zoom>,
     placed: Res<Placed>,
-    faces: Query<&Face, With<Surface>>,
-    images: Option<Res<Assets<Image>>>,
+    faces: Query<(&Face, &ComputedNode), With<Surface>>,
+    films: Option<ResMut<Assets<Film>>>,
     mut theirs: Query<Picture, (With<Theirs>, Without<Own>)>,
     mut own: Query<Picture, With<Own>>,
     (mut middles, mut portraits): Inside,
     mut calls: ResMut<Calls>,
 ) {
-    let Some(images) = images else { return };
+    let Some(mut films) = films else { return };
     let _scope = zoom::Scope::new(*zoom);
-    let face = faces.iter().next().copied();
+    let (face, pixels) = match faces.iter().next() {
+        Some((face, drawn)) => (Some(*face), drawn.inverse_scale_factor().recip()),
+        None => (None, 1.),
+    };
     let full = face == Some(Face::Full);
+    let held = calls.call.as_ref().is_some_and(|call| call.theirs.held);
     // The window's rim lies round its picture.
     let room = placed.drawn.size() - Vec2::splat(if full { 0. } else { 2. });
-    let size_of = |image: &ImageNode| {
-        images
-            .get(&image.image)
-            .map(Image::size_f32)
-            .filter(|size| size.min_element() > 0.)
+    let size_of = |films: &Assets<Film>, film: &MaterialNode<Film>| {
+        let size = films.get(&film.0).map(Film::size);
+        size.filter(|size| size.min_element() > 0.)
     };
     let mut seen = UVec2::ZERO;
     if room.min_element() > 0. && matches!(face, Some(Face::Window | Face::Full)) {
-        for (mut image, mut node, drawn) in &mut theirs {
-            let Some(size) = size_of(&image) else {
+        seen = (room * pixels).as_uvec2();
+        for (film, mut node, drawn) in &mut theirs {
+            let Some(size) = size_of(&films, film) else {
                 continue;
             };
             let (at, crop) = lay(size, room);
-            if image.rect != crop {
-                image.rect = crop;
+            let light = if held { HELD } else { 1. };
+            // Writing it costs the graphics card a little, so only if need be.
+            if let Some(next) = films.get(&film.0).and_then(|film| film.shows(crop, light)) {
+                let _ = films.insert(film.0.id(), next);
             }
             let round = if full || crop.is_none() {
                 BorderRadius::ZERO
@@ -389,11 +384,13 @@ pub(super) fn fill(
                 round,
                 false,
             );
-            seen = drawn.size().as_uvec2();
+            // The whole of it, with what the window cuts off.
+            let part = crop.map_or(Vec2::ONE, |crop| size / crop.size());
+            seen = (drawn.size() * part).as_uvec2();
         }
         let mut mine = None;
-        for (image, mut node, _) in &mut own {
-            let Some(size) = size_of(&image) else {
+        for (film, mut node, _) in &mut own {
+            let Some(size) = size_of(&films, film) else {
                 continue;
             };
             let (size, from) = corner(size, room, full);

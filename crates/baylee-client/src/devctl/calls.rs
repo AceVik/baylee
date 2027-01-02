@@ -47,6 +47,11 @@ fn answer(
             .and_then(|call| call.since)
             .map(|since| since.elapsed().as_secs_f32()),
         "muted": call.map(|call| call.own.muted),
+        "pictures": call.map(|call| {
+            [&call.own, &call.theirs].map(|side| side.picture.is_some())
+        }),
+        "still": call.map(|call| call.theirs.held),
+        "seen": calls.map(|calls| calls.seen.to_array()),
         "phone": figures,
     })
     .to_string();
@@ -55,8 +60,19 @@ fn answer(
     }
 }
 
+fn flow(flow: Option<baylee_phone::film::Flow>) -> Value {
+    flow.map_or(Value::Null, |flow| {
+        json!({
+            "size": [flow.size.0, flow.size.1],
+            "rate": flow.rate,
+            "kbit": flow.bits / 1000,
+        })
+    })
+}
+
 fn figures(look: &baylee_phone::Look) -> Value {
     let level = &look.level;
+    let film = &look.film;
     let line = look.state.as_ref().map(|state| {
         json!({
             "trip_ms": state.health.trip.map(|trip| trip.as_secs_f32() * 1000.0),
@@ -68,6 +84,9 @@ fn figures(look: &baylee_phone::Look) -> Value {
             "gaps": state.voice.gaps,
             "waits_ms": state.voice.waiting,
             "theirs_muted": state.theirs.mute,
+            "theirs_camera": state.theirs.film,
+            "theirs_wants": [u32::from(state.theirs.side) * 16, u32::from(state.theirs.pace)],
+            "theirs_late_ms": u32::from(state.theirs.late) * 4,
         })
     });
     json!({
@@ -77,6 +96,11 @@ fn figures(look: &baylee_phone::Look) -> Value {
         "no_microphone": level.no_heard,
         "no_loudspeaker": level.no_played,
         "dry": level.dry,
+        "camera": film.on,
+        "without": film.without.map(|why| format!("{why:?}")),
+        "rests": film.rests,
+        "goes": flow(film.goes),
+        "comes": flow(film.comes),
         "line": line,
     })
 }

@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 
 use baylee_client_core::calls::Callers;
 use baylee_client_core::social::{CallLetter, CannotCall, Intent, Social};
+use baylee_phone::film::{self, Cinema, Without};
 use baylee_phone::sound::{self, Sound, Wish, device};
 use baylee_phone::{Device, Look, News, Order, Phone, Strength, Treatment};
 use baylee_protocol::social::Status;
@@ -31,8 +32,9 @@ use bevy::winit::{EventLoopProxyWrapper, WinitUserEvent};
 use uuid::Uuid;
 
 use super::call::state::{
-    self, Call, Calls, Devices, End, Line, Press, Quality, Side, Stage as Shown,
+    self, Blind, Call, Calls, Devices, End, Flow, Line, Press, Quality, Side, Stage as Shown,
 };
+use super::media::{Film, Glass, Screen};
 use super::{OsEntropy, SocialHost, driver, now_ms};
 use crate::settings::ClientSettings;
 use post::Post;
@@ -53,6 +55,9 @@ const AGAIN: [Duration; 3] = [
 ];
 /// Friends call each other here.
 pub(crate) const CALLS: bool = true;
+/// Their picture counts as one that stands still after so long without a new
+/// one.
+const STILL: Duration = Duration::from_millis(1500);
 /// How often the devices are listed while somebody looks at the list.
 const LISTS: Duration = Duration::from_secs(2);
 
@@ -67,6 +72,8 @@ struct Wants {
     /// Nobody may ring here.
     nobody: bool,
     wish: Wish,
+    /// The camera, by its name; none is the one that looks at the player.
+    camera: Option<String>,
     /// There are headphones, so the loudspeaker does not reach the microphone.
     headphones: bool,
     /// Fans and keys are taken out of the own voice.
@@ -106,9 +113,15 @@ pub(super) struct Exchange {
     listed: Option<Instant>,
     /// The post asks often.
     waits: bool,
+    /// What both sides' pictures are drawn from.
+    theirs: Option<Screen>,
+    own: Option<Screen>,
+    /// The time of their last picture, or since when somebody looks.
+    moved: Option<Instant>,
 }
 
-type Lists = (Vec<device::Named>, Vec<device::Named>);
+/// Microphones, loudspeakers and cameras.
+type Lists = (Vec<device::Named>, Vec<device::Named>, Vec<film::Named>);
 
 /// The machine's devices, once the player allows the microphone.
 #[cfg(not(test))]
@@ -153,7 +166,7 @@ fn begun(machine: &Social, tag: &str, film: bool, stage: Shown) -> Call {
         theirs: Side::default(),
         own: Side::default(),
         deaf: false,
-        blind: false,
+        blind: None,
     }
 }
 
@@ -184,14 +197,33 @@ fn line(trip: Option<Duration>, loss: Option<f32>) -> Line {
     }
 }
 
+/// The pictures of a call on the line, as the sheet tells of them.
+fn flow(flow: film::Flow) -> Flow {
+    Flow {
+        width: flow.size.0,
+        height: flow.size.1,
+        rate: flow.rate,
+        kbit: flow.bits / 1000,
+    }
+}
+
 /// Writes what the phone measures into the call.
 fn show(call: &mut Call, look: &Look) {
+    call.own.camera = look.film.on;
+    call.own.held = look.film.rests;
+    call.blind = look.film.without.map(|without| match without {
+        Without::Camera(_) => Blind::Camera,
+        Without::Coder => Blind::Coder,
+    });
+    call.quality.goes = look.film.goes.map(flow);
+    call.quality.comes = look.film.comes.map(flow);
     call.own.level = look.level.own;
     call.theirs.level = look.level.theirs;
     call.deaf = look.level.no_heard || look.level.dead;
     call.quality.relayed = look.relayed;
     if let Some(state) = look.state {
         call.theirs.muted = state.theirs.mute;
+        call.theirs.camera = state.theirs.film;
         call.quality.trip = state.health.trip;
         call.quality.loss = state.health.loss;
         call.quality.line = line(state.health.trip, state.health.loss);
@@ -256,7 +288,7 @@ impl Exchange {
             #[cfg(test)]
             let sound = || tests::Mute;
             let own = number(&machine.me().tag)?;
-            let phone = Phone::new(own, &[], sound, move || wake()).ok()?;
+            let phone = Phone::new(own, Some(cinema(own)), sound, move || wake()).ok()?;
             self.phone = Some(SyncCell::new(phone));
             self.told = None;
         }
@@ -279,6 +311,7 @@ impl Exchange {
         if was.as_ref().is_none_or(|was| was.wish != wants.wish) {
             self.order(Order::Use(wants.wish.clone()));
         }
+        self.order(Order::Through(wants.camera.clone()));
         self.order(Order::Hide(wants.hidden));
         self.order(Order::Direct(wants.direct));
         self.treat(wants);
@@ -406,10 +439,12 @@ impl Exchange {
                 self.anew = false;
                 self.begin(host, calls, tag, film);
             }
-            Press::Take { .. } => {
+            Press::Take { film } => {
                 self.rang = false;
+                self.order(Order::Film(film));
                 self.order(Order::Take);
             }
+            Press::Camera(on) => self.order(Order::Film(on)),
             Press::Decline => {
                 calls.call = None;
                 self.order(Order::Leave);
@@ -438,7 +473,7 @@ impl Exchange {
             }
             // One call at a time; and a setting is written already, and `heed`
             // passes it on.
-            Press::Ring { .. } | Press::Device(..) | Press::Camera(_) => {}
+            Press::Ring { .. } | Press::Device(..) => {}
         }
     }
 
@@ -452,10 +487,11 @@ impl Exchange {
         let rung = match (devices, number(&tag)) {
             (Ok(devices), Some(number)) => self.phone(machine).map(|phone| {
                 let devices = devices.into_iter().map(|id| Device { tag: number, id });
+                phone.order(Order::Film(film));
                 phone.order(Order::Ring {
                     id: Uuid::now_v7(),
                     devices: devices.collect(),
-                    film: false,
+                    film,
                 });
                 true
             }),
@@ -570,7 +606,7 @@ impl Exchange {
             let lists = lists.lock().unwrap_or_else(PoisonError::into_inner);
             lists.try_recv().ok()
         });
-        if let Some((heard, played)) = found {
+        if let Some((heard, played, seen)) = found {
             let named = |all: Vec<device::Named>| -> Vec<state::Device> {
                 let all = all.into_iter();
                 all.map(|one| state::Device {
@@ -579,10 +615,18 @@ impl Exchange {
                 })
                 .collect()
             };
-            let (microphones, speakers) = (named(heard), named(played));
-            if devices.microphones != microphones || devices.speakers != speakers {
-                devices.microphones = microphones;
-                devices.speakers = speakers;
+            let cameras = seen.into_iter().map(|one| state::Device {
+                id: one.id,
+                name: one.name,
+            });
+            let found = Devices {
+                microphones: named(heard),
+                speakers: named(played),
+                cameras: cameras.collect(),
+                ..**devices
+            };
+            if **devices != found {
+                **devices = found;
             }
             self.lists = None;
         }
@@ -592,7 +636,10 @@ impl Exchange {
             self.listed = Some(now);
             let (tell, lists) = mpsc::channel();
             let listing = std::thread::Builder::new().name("call list".into());
-            let begun = listing.spawn(move || drop(tell.send(device::all())));
+            let begun = listing.spawn(move || {
+                let (heard, played) = device::all();
+                drop(tell.send((heard, played, film::cameras())));
+            });
             self.lists = begun.is_ok().then(|| Mutex::new(lists));
         }
         let level = self
@@ -651,6 +698,68 @@ impl Exchange {
             post.waits(waits);
         }
     }
+
+    /// Takes the newest pictures for the window. `seen` is how large theirs is
+    /// there, and nothing while nobody can look.
+    fn draw(&mut self, calls: &mut Calls, seen: UVec2, glass: &mut Glass<'_>, now: Instant) {
+        let goes_on = calls.call.as_mut();
+        let goes_on = goes_on.filter(|call| !matches!(call.stage, Shown::Over(_)));
+        let (Some(call), Some(phone)) = (goes_on, &mut self.phone) else {
+            (self.theirs, self.own, self.moved) = (None, None, None);
+            if let Some(call) = &mut calls.call {
+                (call.theirs.picture, call.own.picture) = (None, None);
+            }
+            return;
+        };
+        let phone = phone.get();
+        phone.room((seen.x, seen.y));
+        if let Some(picture) = phone.own(None).filter(|_| call.own.camera) {
+            Screen::mirror(&mut self.own, picture, glass);
+        }
+        if let Some(picture) = phone.theirs(None).filter(|_| call.theirs.camera) {
+            Screen::put(&mut self.theirs, picture, glass);
+            self.moved = Some(now);
+        }
+        // What a camera saw that is off now would pass for the present.
+        self.own.take_if(|_| !call.own.camera);
+        self.theirs.take_if(|_| !call.theirs.camera);
+        let film = |screen: &Option<Screen>| screen.as_ref().map(|screen| screen.film().clone());
+        call.own.picture = film(&self.own);
+        call.theirs.picture = film(&self.theirs);
+        // Nothing moves that nobody looks at.
+        self.moved = self.moved.filter(|_| seen != UVec2::ZERO).or_else(|| {
+            let looks = seen != UVec2::ZERO && self.theirs.is_some();
+            looks.then_some(now)
+        });
+        let still = self.moved.is_some_and(|moved| now - moved > STILL);
+        call.theirs.held = still && call.stage == Shown::Talking;
+    }
+}
+
+/// The cameras of this machine, or one that is made up.
+#[cfg(not(test))]
+fn cinema(own: u32) -> Cinema {
+    let place = super::media::PLACE;
+    #[cfg(feature = "dev-control")]
+    if crate::devctl::silent() {
+        let open = film::eye::Made::open((own * 53 % 256) as u8);
+        return Cinema { open, place };
+    }
+    #[cfg(not(feature = "dev-control"))]
+    let _ = own;
+    Cinema {
+        open: Arc::new(film::eye::camera),
+        place,
+    }
+}
+
+/// No test opens the machine's camera.
+#[cfg(test)]
+fn cinema(own: u32) -> Cinema {
+    Cinema {
+        open: film::eye::Made::open((own % 256) as u8),
+        place: super::media::PLACE,
+    }
 }
 
 /// The signed-in Central, once it has taken this device.
@@ -696,10 +805,17 @@ fn wants(machine: Option<&Social>, settings: Option<&ClientSettings>) -> Wants {
             heard: own.and_then(|own| own.microphone.clone()),
             played: own.and_then(|own| own.speaker.clone()),
         },
+        camera: own.and_then(|own| own.camera.clone()),
         headphones: own.is_some_and(|own| own.headphones),
         quiet: own.is_none_or(|own| own.quiet_noise),
     }
 }
+
+/// Where the pictures are kept. A client that draws nothing has none.
+type Stock<'w> = (
+    Option<ResMut<'w, Assets<Image>>>,
+    Option<ResMut<'w, Assets<Film>>>,
+);
 
 #[allow(clippy::too_many_arguments)] // a Bevy system: what it reads and writes
 fn connect(
@@ -710,6 +826,7 @@ fn connect(
     settings: Option<Res<ClientSettings>>,
     door: Option<Res<EventLoopProxyWrapper>>,
     watch: Option<ResMut<crate::quality::Watch>>,
+    (images, films): Stock,
 ) {
     let host = &mut *host;
     let mut exchange = std::mem::take(&mut host.calls);
@@ -731,6 +848,15 @@ fn connect(
         exchange.end(None);
         standing.ready = false;
         standing.call = None;
+    }
+    if let (Some(mut images), Some(mut films)) = (images, films) {
+        let hidden = watch.as_ref().is_some_and(|watch| watch.hidden());
+        let seen = if hidden { UVec2::ZERO } else { standing.seen };
+        let glass = &mut Glass {
+            images: &mut images,
+            films: &mut films,
+        };
+        exchange.draw(standing, seen, glass, Instant::now());
     }
     exchange.list(&mut devices, Instant::now());
     if let Some(mut watch) = watch {

@@ -14,7 +14,7 @@ pub(super) fn call(stage: Stage) -> Call {
         theirs: Side::default(),
         own: Side::default(),
         deaf: false,
-        blind: false,
+        blind: None,
     }
 }
 

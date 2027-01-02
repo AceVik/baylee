@@ -37,6 +37,7 @@ CallAgain = 다시 걸기
 CallElsewhere = 다른 기기에서 받았습니다
 CallDuring = 이미 통화 중입니다.
 CallNoCamera = 카메라를 사용할 수 없습니다. 기기의 개인정보 설정에서 허용하고 카메라가 연결되어 있는지 확인하세요.
+CallNoPicture = 이 기기에서는 영상을 보낼 수 없습니다.
 CallHeld = 연결이 좋아질 때까지 화면을 멈춥니다
 CallDetails = 연결 세부 정보
 CallTrip = 왕복 시간

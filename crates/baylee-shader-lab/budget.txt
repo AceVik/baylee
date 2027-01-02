@@ -15,7 +15,7 @@ baylee_client/lobby/season/tree                        5130   11
 baylee_client/lobby/season/wish                         320    6
 baylee_client/reward/insignia                          1210    0
 baylee_client/shaders/loading                          2230    0
-baylee_client/social/media/video/film                    80    2
+baylee_client/social/media/video/film                   130    2
 baylee_client_table/itemart/ui                         1010    0
 baylee_client_table/itemart/world                      1010    0
 baylee_client_table/rank_art/corona                    1590    2

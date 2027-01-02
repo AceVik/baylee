@@ -19,7 +19,9 @@ switched off, and say why. There is one call at a time.
 
 Whoever is called answers with their microphone alone or with their camera
 too. To a video call the card offers all three: with a picture, without, and
-decline. Nobody's camera starts because somebody else rang.
+decline. Nobody's camera starts because somebody else rang, and one that was
+lost or that somebody else took is not switched on again by itself when it is
+back: its button goes pale, says why, and takes another press.
 
 Before the first call the client says once that a direct call shows the other
 side a network address, and asks: directly, or always through the server. Until
@@ -65,7 +67,8 @@ would hide much of it. One's own stands small beside it, mirrored, and never
 over a button. In the window and over the whole glass the controls go three
 seconds after the last movement and come back with the next. They stay while
 there is no picture, while something hangs from the call and while the keyboard
-walks it.
+walks it. Their picture turns darker and says so when it has stood still for a
+second and a half.
 
 **The line.** Three bars with a colour each say good, weak or very weak, and the
 tooltip says so in words. Pressed, they open the figures: there and back, loss,
@@ -116,13 +119,27 @@ Three crates carry a call, each testable without the one above it:
 | Crate | What it knows |
 | --- | --- |
 | `baylee-call` | What a call is: its letters, its encrypted line, and how much of each voice and picture the line gets. No socket, no device, no clock of its own |
-| `baylee-phone` | This machine: sockets, microphone, loudspeaker and the thread that runs the call ahead of the game's |
+| `baylee-phone` | This machine: sockets, microphone, loudspeaker, camera, and the threads that run the call ahead of the game's |
 | `baylee-client`, `social/exchange/` | The account: it seals a call's letters for the friend's devices, sends and fetches them through Central on a thread of its own, and passes on what the player chose |
 
 The letters of a call are sealed like chat messages. Central keeps one for at
 most 45 seconds and cannot read it. Who stands in the way of a direct line gets
 the call through Central's relay, which sees sealed packets only. Neither side's
 address leaves its device before the call is taken.
+
+**How a picture goes.** `baylee-camera` gives the newest picture of a camera.
+`baylee-video` codes it with the machine's own chip, AV1 before H.265 before
+H.264, in what both sides can read, and reads what arrives in a locked process
+of its own. `baylee-call` says how large, how often and how finely
+(`film/ladder.rs`): first fewer bits, then a smaller picture, and fewer pictures
+a second only at the very end. Each side tells how large it shows the other, so
+a small window or a hidden one costs nobody a line (`Calls::seen`). A machine
+without such a chip sends no picture and still shows the other side's.
+
+`baylee_phone::film` joins these. Both pictures reach the client as plain light
+and colours, and the shader of the chat's videos draws them
+(`social/media/video/screen.rs`), so a new size on the line changes textures and
+not the interface.
 
 The loudspeaker's reserve (`sound/booth.rs`) learns from how near it came to
 running dry and shrinks only after two calm minutes, so a machine that is late
@@ -134,8 +151,9 @@ between two phones on one machine and counts every gap. Under Linux
 bad line.
 
 A client that is driven through the harness without sound opens no device. It
-hums, and `GET /call` says how the line, the voice and the devices do, so two
-such clients can hold a real call (`devctl/calls.rs`).
+hums and shows a made-up person who sways, and `GET /call` says how the line,
+the voice, both pictures and the devices do, so two such clients can hold a real
+call (`devctl/calls.rs`).
 
 `POST /seed {"call":"video"}` stages a call without a line, a microphone or a
 camera: `incoming`, `incoming-video`, `outgoing`, `outgoing-video`, `joining`,

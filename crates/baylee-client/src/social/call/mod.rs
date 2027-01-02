@@ -96,8 +96,8 @@ struct Shape {
     stage: Stage,
     line: Option<Line>,
     /// What is on and off in the call, and how large the client is drawn.
-    switches: [bool; 11],
-    pictures: [Option<AssetId<Image>>; 2],
+    switches: [bool; 12],
+    pictures: [Option<AssetId<super::media::Film>>; 2],
     face: draw::Face,
     sheet: Option<Sheet>,
     lang: Lang,

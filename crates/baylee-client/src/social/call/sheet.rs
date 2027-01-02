@@ -7,7 +7,7 @@ use super::{
     hint_bundle,
     hold::{MARGIN, within},
     parts::{Pen, line_words},
-    state::{Call, Device, Devices, Film, Kind, Press},
+    state::{Call, Device, Devices, Flow, Kind, Press},
     zoom::{self, fpx, z, zpx},
 };
 use crate::{
@@ -164,7 +164,7 @@ pub(super) enum Drawn {
 fn figures(call: &Call, lang: Lang) -> Vec<(P, String)> {
     let q = &call.quality;
     let none = || "\u{2013}".to_owned();
-    let film = |film: Option<Film>| {
+    let film = |film: Option<Flow>| {
         film.map_or_else(none, |f| {
             format!("{} × {} · {:.0} fps", f.width, f.height, f.rate)
         })

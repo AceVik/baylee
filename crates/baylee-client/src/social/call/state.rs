@@ -4,6 +4,7 @@
 //!
 //! Plain values only. No network, sound or codec type belongs here.
 
+use crate::social::media::Film;
 use bevy::prelude::*;
 use std::time::Duration;
 use web_time::Instant;
@@ -44,8 +45,17 @@ pub(crate) struct Call {
     pub own: Side,
     /// The microphone may not be used here, or there is none.
     pub deaf: bool,
-    /// The camera may not be used here, or there is none.
-    pub blind: bool,
+    /// Why no picture of one's own goes out, after one was wanted.
+    pub blind: Option<Blind>,
+}
+
+/// Why the camera went off by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Blind {
+    /// It may not be used here, somebody else has it, or there is none.
+    Camera,
+    /// This device makes no picture that the other side can read.
+    Coder,
 }
 
 /// How a call stands.
@@ -93,8 +103,8 @@ pub(crate) struct Side {
     /// The picture stands still because the line carries only the voices.
     pub held: bool,
     /// The newest picture. The glue keeps one handle and writes new pixels
-    /// into it. Another handle draws the surface anew.
-    pub picture: Option<Handle<Image>>,
+    /// into it, whatever their size. Another handle draws the surface anew.
+    pub picture: Option<Handle<Film>>,
     /// How loud the voice is, 0 to 1.
     pub level: f32,
 }
@@ -117,15 +127,15 @@ pub(crate) struct Quality {
     /// The share of packets that did not arrive, 0 to 1.
     pub loss: Option<f32>,
     /// The picture that comes, and the one that goes out.
-    pub comes: Option<Film>,
-    pub goes: Option<Film>,
+    pub comes: Option<Flow>,
+    pub goes: Option<Flow>,
     /// It runs through the server and not straight to the other side.
     pub relayed: bool,
 }
 
 /// A picture on the line.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Film {
+pub(crate) struct Flow {
     pub width: u32,
     pub height: u32,
     /// Pictures a second.

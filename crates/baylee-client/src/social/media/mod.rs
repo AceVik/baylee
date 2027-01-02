@@ -42,7 +42,9 @@ use worker::{Done, Flight, Reel, Work};
 pub(super) use away::place as place_away;
 pub(super) use draw::{caption, place};
 pub(super) use input::{Press, paste, question};
+pub(super) use video::{Film, Glass, Screen};
 pub(super) use viewer::build as view;
+pub(super) use worker::reader::{PLACE, Picture};
 pub use worker::{FLAG, VIDEO_FLAG, helper_if_asked, video_helper_if_asked};
 
 /// At most two workers, including preparation. Only visible lines start a download.
