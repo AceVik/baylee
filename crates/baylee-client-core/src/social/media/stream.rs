@@ -1,5 +1,5 @@
 //! STREAM-BE32 with a 19-byte prefix. The final flag is derived from the exact length.
-use super::{Description, Kind, Media, api};
+use super::{Description, FileId, Kind, Media, api};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit, Payload},
@@ -40,6 +40,18 @@ fn nonce(prefix: &[u8; PREFIX], index: u32, last: bool) -> XNonce {
 }
 
 impl Media {
+    /// What this message calls the file.
+    #[must_use]
+    pub fn file_id(&self) -> FileId {
+        let digest = Sha256::new()
+            .chain_update(self.id)
+            .chain_update(self.key)
+            .chain_update(self.secret)
+            .chain_update(self.aad())
+            .chain_update(self.sha256);
+        FileId(digest.finalize().into())
+    }
+
     fn aad(&self) -> [u8; 6] {
         let mut bytes = [1, self.description.what.byte(), 0, 0, 0, 0];
         bytes[2..].copy_from_slice(&self.len.to_be_bytes());

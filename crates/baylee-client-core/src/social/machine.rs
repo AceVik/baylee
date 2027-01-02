@@ -253,6 +253,8 @@ pub struct Social {
     held_paused: bool,
     /// Deliveries that did not open and say so, tried again when keys come.
     unopened: Vec<Unopened>,
+    /// Grows when messages were removed, whose files go with them.
+    files_lost: u64,
     /// What this device's file of them needs.
     unopened_file: UnopenedFile,
     /// When the keys they lack are asked for again, and how often they were:
@@ -427,6 +429,7 @@ impl Social {
             held: Vec::new(),
             held_paused: false,
             unopened: Vec::new(),
+            files_lost: 0,
             unopened_file: UnopenedFile::default(),
             unopened_ask: BTreeMap::new(),
             clock_moved: false,
@@ -1511,6 +1514,25 @@ impl Social {
     #[must_use]
     pub fn conversations(&self) -> &[Conversation] {
         &self.convs
+    }
+
+    /// The files the messages of this account name. What else of it lies on
+    /// this device belongs to a message that is gone.
+    #[must_use]
+    pub fn files(&self) -> BTreeSet<super::media::FileId> {
+        self.convs.iter().flat_map(Conversation::files).collect()
+    }
+
+    /// Grows whenever [`Self::files`] may have lost one.
+    #[must_use]
+    pub const fn files_lost(&self) -> u64 {
+        self.files_lost
+    }
+
+    /// What gives this account's files their names on this device.
+    #[must_use]
+    pub fn file_names(&self) -> super::disk::names::Namer {
+        super::disk::names::Namer::new(self.device.vault_key())
     }
 
     /// One conversation.

@@ -11,6 +11,7 @@ mod delivery;
 mod flows;
 mod history_disk;
 mod invitations;
+mod kept_files;
 mod media;
 mod status;
 

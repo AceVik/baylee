@@ -19,7 +19,12 @@ mod file;
 #[cfg(windows)]
 mod windows;
 #[cfg(not(target_arch = "wasm32"))]
+pub(in crate::social) use file::RETIRED;
+#[cfg(not(target_arch = "wasm32"))]
 pub use file::{ContextGuard, PasswordStore};
+
+/// The folder with one for each account of this device.
+pub(in crate::social) const ACCOUNTS: &str = "vault";
 
 const MAGIC: &[u8; 8] = b"BAYVAU01";
 const HEADER: usize = 24;
@@ -125,7 +130,7 @@ impl Scope {
     #[must_use]
     pub fn folder(&self) -> String {
         let hex = crate::social::sealing::hex(&self.0);
-        format!("vault/{hex}")
+        format!("{ACCOUNTS}/{hex}")
     }
 }
 

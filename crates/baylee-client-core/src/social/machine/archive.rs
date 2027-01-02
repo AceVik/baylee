@@ -48,6 +48,8 @@ struct ImportedConversation {
     stored: StoredConv,
     id: Conv,
     visible: Vec<Record>,
+    /// Those too old to be listed.
+    older: Vec<Record>,
 }
 
 impl Social {
@@ -216,15 +218,14 @@ impl Social {
                 deleted.push(id);
                 continue;
             }
-            let visible = records
-                .into_iter()
-                .rev()
-                .take(super::super::convs::LINES_KEPT)
-                .collect();
+            let mut older = records;
+            let listed = older.len().saturating_sub(super::super::convs::LINES_KEPT);
+            let visible = older.split_off(listed);
             imported.push(ImportedConversation {
                 stored,
                 id,
                 visible,
+                older,
             });
         }
         if imported.is_empty()
@@ -352,6 +353,11 @@ impl Social {
             let conv = self.conv_entry(&item.id, now_ms);
             for line in lines {
                 conv.insert(line);
+            }
+            for record in &item.older {
+                if let Some(file) = record.body.media() {
+                    conv.note_older_file(record.at, file);
+                }
             }
             if !existed {
                 conv.open = matches!(item.id, Conv::Dm { .. } | Conv::Group { .. })

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use baylee_protocol::social::{Conv, MAX_TEXT_CHARS, Person};
 
+use super::media::{FileId, Media};
 use super::text;
 use super::words::ChatPhrase;
 
@@ -338,6 +339,12 @@ impl ChatLine {
             _ => None,
         }
     }
+
+    /// The file it names.
+    #[must_use]
+    pub fn file(&self) -> Option<&Media> {
+        self.body()?.media()
+    }
 }
 
 /// Which kind of conversation, for notifications and the tab's ink.
@@ -384,6 +391,9 @@ pub struct Conversation {
     // Messages can arrive out of order or be interleaved with our own
     // echoes and notices. A count alone cannot identify the divider.
     unread_ids: std::collections::BTreeSet<String>,
+    // The log has more lines than are listed, and their files are kept as
+    // long as they are.
+    older_files: std::collections::BTreeSet<(u64, FileId)>,
     /// Muted: no badge, sound or toast; a dim count only.
     pub muted: bool,
     /// The members, for a table, team or group (the gateway's list).
@@ -406,6 +416,7 @@ impl Conversation {
             lines: Vec::new(),
             unread: 0,
             unread_ids: std::collections::BTreeSet::new(),
+            older_files: std::collections::BTreeSet::new(),
             muted: false,
             members: Vec::new(),
             open: true,
@@ -434,6 +445,8 @@ impl Conversation {
             let extra = self.lines.len() - LINES_KEPT;
             for dropped in self.lines.drain(..extra) {
                 self.unread_ids.remove(&dropped.key.id);
+                self.older_files
+                    .extend(dropped.file().map(|file| (dropped.at, file.file_id())));
             }
             self.unread = self.unread_ids.len() as u32;
         }
@@ -453,6 +466,26 @@ impl Conversation {
         }
     }
 
+    /// Takes the lines off the list. They are back at the next start.
+    pub(super) fn clear_lines(&mut self) {
+        let files = self.lines.iter();
+        let files = files.filter_map(|line| Some((line.at, line.file()?.file_id())));
+        self.older_files.extend(files);
+        self.lines.clear();
+        self.mark_read();
+    }
+
+    /// The files its messages name, also those of messages too old to list.
+    pub(super) fn files(&self) -> impl Iterator<Item = FileId> {
+        let listed = self.lines.iter().filter_map(|line| line.file());
+        let older = self.older_files.iter().map(|(_, file)| *file);
+        listed.map(Media::file_id).chain(older)
+    }
+
+    pub(super) fn note_older_file(&mut self, at: u64, file: &Media) {
+        self.older_files.insert((at, file.file_id()));
+    }
+
     pub(super) fn mark_read(&mut self) {
         self.unread_ids.clear();
         self.unread = 0;
@@ -461,6 +494,7 @@ impl Conversation {
     /// Drops the lines written up to `until`.
     pub(super) fn drop_until(&mut self, until: u64) {
         self.lines.retain(|line| line.at > until);
+        self.older_files.retain(|(at, _)| *at > until);
         let lines = &self.lines;
         self.unread_ids
             .retain(|id| lines.iter().any(|line| line.key.id == *id));

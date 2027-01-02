@@ -409,6 +409,7 @@ impl Social {
                         .is_some_and(|l| l.state == LineState::Failed)
                 {
                     conv.remove_line(&line.id);
+                    self.files_lost += 1;
                     // An older copy of this chat brings it back otherwise.
                     self.state.seen.insert(line.id, now_ms);
                     self.dirty = true;
@@ -642,8 +643,7 @@ impl Social {
                 if let Some(id) = self.active.clone()
                     && let Some(conv) = self.convs.iter_mut().find(|c| c.id == id)
                 {
-                    conv.lines.clear();
-                    conv.mark_read();
+                    conv.clear_lines();
                     self.notice(&id, ChatPhrase::Cleared, Vec::new(), now_ms);
                 }
                 Ran::Done

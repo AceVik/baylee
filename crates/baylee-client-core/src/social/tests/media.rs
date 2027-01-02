@@ -27,3 +27,18 @@ fn chat_media_needs_an_account_and_the_current_friendship() {
         }
     }
 }
+
+#[test]
+fn a_device_keeps_to_what_was_chosen_or_to_its_own_measure() {
+    use crate::social::media::{ROOMS, next_room, room};
+    assert_eq!((room(None, false), room(None, true)), (2_000, 500));
+    assert_eq!(room(Some(250), false), 250);
+    // A settings file somebody wrote into.
+    assert_eq!(room(Some(0), false), 2_000);
+    assert_eq!(room(Some(u32::MAX), true), 500);
+    let mut at = ROOMS[0];
+    for next in ROOMS.into_iter().skip(1).chain([ROOMS[0]]) {
+        at = next_room(at);
+        assert_eq!(at, next);
+    }
+}

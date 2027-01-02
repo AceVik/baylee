@@ -6,7 +6,7 @@ use baylee_protocol::social::{Conv, Person};
 use baylee_seal::{DeviceSecrets, RestKind, at_rest_open, at_rest_seal, testkit::Seeded};
 
 const CONV: &str = "dm:0012:af03";
-const NOW: u64 = 1_000_000;
+pub(super) const NOW: u64 = 1_000_000;
 
 fn record(index: u32) -> history::Record {
     history::Record {
@@ -54,7 +54,7 @@ fn archive(device: &DeviceSecrets, range: std::ops::Range<u32>, rng: &mut Seeded
     disk
 }
 
-fn start(device: &DeviceSecrets, days: u16, rng: &mut Seeded) -> (Social, MemoryDisk) {
+pub(super) fn start(device: &DeviceSecrets, days: u16, rng: &mut Seeded) -> (Social, MemoryDisk) {
     let (social, effects) = Social::start(
         Me {
             tag: "af03".into(),
@@ -76,7 +76,7 @@ fn start(device: &DeviceSecrets, days: u16, rng: &mut Seeded) -> (Social, Memory
     (social, disk)
 }
 
-fn persist(effects: &[Effect], disk: &mut MemoryDisk) {
+pub(super) fn persist(effects: &[Effect], disk: &mut MemoryDisk) {
     for effect in effects {
         if let Some(result) = disk::apply(effect, disk) {
             result.unwrap();

@@ -32,7 +32,7 @@ impl DirDisk {
             .fold(self.root.clone(), |p, part| p.join(part)))
     }
 
-    fn make_dir(dir: &Path) -> Result<(), String> {
+    pub(super) fn make_dir(dir: &Path) -> Result<(), String> {
         let mut builder = std::fs::DirBuilder::new();
         builder.recursive(true);
         #[cfg(unix)]

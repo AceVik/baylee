@@ -43,6 +43,31 @@ impl Pictures {
     }
 }
 
+/// What the files on a device may take up at most, in megabytes. The player
+/// chooses one of these.
+pub const ROOMS: [u32; 6] = [250, 500, 1_000, 2_000, 5_000, 10_000];
+
+/// The player's choice, or what a desktop or a `phone` starts with.
+#[must_use]
+pub fn room(chosen: Option<u32>, phone: bool) -> u32 {
+    chosen
+        .filter(|room| ROOMS.contains(room))
+        .unwrap_or(if phone { 500 } else { 2_000 })
+}
+
+/// The choice after `now`.
+#[must_use]
+pub fn next_room(now: u32) -> u32 {
+    let larger = ROOMS.into_iter().find(|room| *room > now);
+    larger.unwrap_or(ROOMS[0])
+}
+
+/// How many days Baylee Central keeps a file.
+#[must_use]
+pub fn days_kept() -> u32 {
+    api::Limits::default().days
+}
+
 /// The longest side of a still picture: a 4K frame, or a photograph of twelve
 /// megapixels.
 pub const MAX_SIDE: u32 = 4096;
@@ -134,6 +159,18 @@ pub struct Media {
     /// Local history only. Replaced on receipt from the authenticated inbox.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) seq: Option<u64>,
+}
+
+/// A file as a message names it: everything the message says about the sealed
+/// bytes, and not Central's id alone. Whoever knows an id can send another
+/// message with it, and what comes of that one must not touch the true file.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct FileId(pub(in crate::social) [u8; 32]);
+
+impl std::fmt::Debug for FileId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FileId(..)")
+    }
 }
 
 impl Drop for Media {

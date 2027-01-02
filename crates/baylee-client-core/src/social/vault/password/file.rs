@@ -10,6 +10,9 @@ use std::sync::Mutex;
 use super::{Error, FILE_NAME, RECORD_LEN, Scope, Vault};
 use crate::social::vault::{KeyHome, SecretSlot, SecretStore, decode_secrets, encode_secrets};
 
+/// What marks an account that was taken off this device.
+pub(in crate::social) const RETIRED: &str = "central-retired";
+
 /// An unlocked account vault, with exclusive process ownership until dropped.
 /// All entry points may do disk I/O: the client runs them on its vault worker.
 pub struct PasswordStore {
@@ -42,7 +45,7 @@ impl ContextGuard {
     /// # Errors
     /// Damaged existing identifiers are never replaced with a new identity.
     pub fn installation(&self) -> Result<String, Error> {
-        if check_file(&self.dir.join("central-retired"))? {
+        if check_file(&self.dir.join(RETIRED))? {
             return Err(Error::Authentication);
         }
         let path = self.dir.join("central-installation.id");
@@ -109,7 +112,7 @@ impl ContextGuard {
     /// # Errors
     /// Failure to durably write the tombstone; callers must keep the device stopped.
     pub fn retire(&self) -> Result<(), Error> {
-        write_record(&self.dir.join("central-retired"), b"retired\n")
+        write_record(&self.dir.join(RETIRED), b"retired\n")
     }
 }
 

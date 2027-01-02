@@ -321,6 +321,7 @@ impl Social {
                 conv.drop_until(until);
             }
         }
+        self.files_lost += 1;
         self.evidence.retain(|key, _| {
             forgotten.until(&key.conv).is_none()
                 || self
@@ -337,6 +338,7 @@ impl Social {
         if gone.is_empty() {
             return;
         }
+        self.files_lost += 1;
         for id in gone {
             unlist(&mut self.state, id);
             self.convs.retain(|c| c.id != *id);
