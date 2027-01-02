@@ -392,8 +392,8 @@ spend a person on a card a lane could write.**
 It is not thrift. A reader is the only producer whose output is testable
 *as a rule*: a card the transcoder wrote is a rule's output, so a wrong
 transcoding is fixed once and hundreds of files follow, and the two
-ownership markers are what make that safe — `codegen` rewrites every file
-carrying either, on every run. A card a lane wrote is one card, and fixing
+ownership markers are what make that safe — `codegen` reads every card
+carrying either on every run and names the ones it would write differently. A card a lane wrote is one card, and fixing
 it fixes one card. `xtask adopt` is the one door out of that, and taking
 it costs a card its rule.
 

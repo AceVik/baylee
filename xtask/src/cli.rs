@@ -40,6 +40,19 @@ pub(crate) enum Cmd {
         /// Review finding recorded in every restored stub.
         #[arg(long, requires = "hold_back_selection")]
         hold_back_reason: Option<String>,
+        /// Write this finished card as the readers read it today. A full run
+        /// keeps every finished definition and names those it would write
+        /// differently; repeat for several. A card recorded games have played
+        /// needs its old copy (`legacy-copy`) as well.
+        #[arg(long, conflicts_with_all = ["tables", "subtypes", "registry"])]
+        reread: Vec<String>,
+        /// Further names for `--reread`, one per line; blanks and # comments skipped.
+        #[arg(long, conflicts_with_all = ["tables", "subtypes", "registry"])]
+        reread_file: Option<PathBuf>,
+        /// Let this playable card become a stub. Without it a full run that
+        /// would lose one writes nothing and names it.
+        #[arg(long, conflicts_with_all = ["tables", "subtypes", "registry"])]
+        give_up: Vec<String>,
         /// Transfer an unfinished generated card to hand ownership, without
         /// claiming it is implemented. No other files are regenerated.
         #[arg(long, conflicts_with_all = ["check", "tables", "subtypes"])]
@@ -52,10 +65,9 @@ pub(crate) enum Cmd {
         /// `generated_lines.rs` and `generated_names.rs` are the two-phase
         /// halves: they read the pool as it is compiled right now, against
         /// the cached printings, and need no card-script reference at all.
-        /// Everything before them does — and a full run on a machine with
-        /// no corpus checked out rewrites every machine-owned card as an
-        /// honest `// GENERATED STUB`, which is a correct answer to the
-        /// question it was asked and a destroyed working tree.
+        /// Everything before them does, and a full run on a machine with
+        /// no corpus checked out refuses: it would make a stub of every
+        /// card it read before.
         ///
         /// So: use this after editing a card by hand, or after changing
         /// what `baylee_cards_codegen::lines` reads, to bring the two
@@ -586,12 +598,11 @@ pub(crate) enum Cmd {
     Validate,
     /// Take a generated card off the machine, so a person owns it from now on.
     ///
-    /// A card one of the readers wrote in full is **machine-owned**: codegen
-    /// rewrites it on every run, which is what makes "fix the reader, not the
-    /// card" enforceable rather than a convention — a rule corrected in
-    /// `landgen` or `scriptgen` reaches every card that rule wrote, at once.
-    /// The cost is that a hand edit to such a file is reverted on the next
-    /// run, silently as far as the editor is concerned.
+    /// A card one of the readers wrote in full is **machine-owned**: a full
+    /// run reads it again and names it when the reading moved, and `codegen
+    /// --reread` writes it anew from the reader. A hand edit to such a file
+    /// shows up in that list for good and is lost with the next `--reread`,
+    /// so "fix the reader, not the card" stays the rule.
     ///
     /// This is the way out, and it is deliberately a decision someone makes
     /// on purpose: it strips the ownership marker, and from then on the file

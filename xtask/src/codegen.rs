@@ -12,6 +12,10 @@ use anyhow::Context;
 
 #[cfg(test)]
 mod batch_tests;
+mod settle;
+
+pub(crate) use settle::Named;
+use settle::{Outcome, Report, settle};
 
 /// What this pool is and how a card in it is read: the names, the subtype
 /// catalogs every printing is decoded against, and the reference scripts when
@@ -34,6 +38,27 @@ enum CardPass<'a> {
     Batch(&'a [String]),
 }
 
+/// One card file as the pass will leave it.
+struct CardFile {
+    path: PathBuf,
+    /// Its source before the pass, wherever it lay.
+    existing: Option<String>,
+    content: String,
+}
+
+/// What a card pass will write, worked out before the first file is touched.
+struct CardPlan {
+    ledger: ledger::IndexLedger,
+    /// Files at a path that is no longer theirs: from, to, and the new path
+    /// under `crates/cards/sets`.
+    moves: Vec<(PathBuf, PathBuf, String)>,
+    files: Vec<CardFile>,
+    stubs: Vec<stubgen::StubInfo>,
+    /// Card files no card of the pool claimed.
+    strays: Vec<PathBuf>,
+    report: Report,
+}
+
 /// Every card the registry should hold: the acceptance decks (the architecture
 /// proof, which says exactly what it says) plus `data/card-pool.txt` (a card
 /// implemented for its own sake). Writes the stubs, the module list, the
@@ -47,6 +72,21 @@ fn cards(
     pool: &Pool,
     changed: &mut Vec<PathBuf>,
 ) -> anyhow::Result<()> {
+    let plan = plan_cards(root, check, pass, agent, cache, pool, &Named::default())?;
+    write_cards(root, check, pass, pool, plan, changed)
+}
+
+/// Reads every card of the pass and decides what becomes of its file,
+/// without writing one.
+fn plan_cards(
+    root: &Path,
+    check: bool,
+    pass: CardPass<'_>,
+    agent: &ureq::Agent,
+    cache: &Path,
+    pool: &Pool,
+    named: &Named,
+) -> anyhow::Result<CardPlan> {
     // Indices come from the ledger, never from a card's position in this list:
     // the list is alphabetical, so one new card would otherwise renumber every
     // card after it (see baylee-cards-codegen/src/ledger.rs).
@@ -77,6 +117,7 @@ fn cards(
         .transpose()?;
     let registered = batch.map_or_else(BTreeMap::new, |_| registered_card_rows(&ledger));
 
+    let mut moves = Vec::new();
     let mut stubs = Vec::with_capacity(pool.names.len());
     let mut machine_owned = Vec::with_capacity(pool.names.len());
     for name in pool.names {
@@ -114,18 +155,18 @@ fn cards(
             && current != stub_path
         {
             anyhow::ensure!(batch.is_none(), "{name}: a batch cannot move a card");
-            relocate_card(current, &stub_path, &cards_dir, &info.path, check, changed)?;
+            moves.push((current, stub_path.clone(), info.path.clone()));
         }
         // Ownership decides, and the file says which it is. A stub and a card
-        // a reader wrote in full are both **machine-owned**: codegen rewrites
-        // them, so a card the transcoder got wrong is fixed in the reader and
-        // every card the fix reaches is corrected at once, rather than one
-        // file being patched while the rule that wrote it stays wrong. A card
-        // a person finished — or one `xtask adopt` took off the machine —
+        // a reader wrote in full are both **machine-owned**: codegen writes
+        // them, a stub as soon as a reader reads it and a finished card as
+        // `settle` decides. A card a person finished — or one `xtask adopt`
+        // took off the machine —
         // carries neither marker and is never written here. Moving a file is
         // not writing it: where a card sits is codegen's to say either way.
-        let hand_owned = fs::read_to_string(&stub_path)
-            .is_ok_and(|existing| !stubgen::is_machine_owned(&existing));
+        let hand_owned = existing
+            .as_deref()
+            .is_some_and(|existing| !stubgen::is_machine_owned(existing));
         if matches!(pass, CardPass::Registry) || (batch.is_none() && hand_owned) {
             if check {
                 println!("skip (existing card): {}", info.slug);
@@ -133,19 +174,73 @@ fn cards(
             stubs.push(info);
             continue;
         }
-        machine_owned.push(((stub_path, existing), content));
+        machine_owned.push(((name, info.slug.clone(), stub_path, existing), content));
         stubs.push(info);
     }
     // Formatted together, in parallel, and written in the order they came:
     // one rustfmt per card was nearly the whole run (`format_rust_many`).
-    let (paths, sources): (Vec<_>, Vec<_>) = machine_owned.into_iter().unzip();
+    let (cards, sources): (Vec<_>, Vec<_>) = machine_owned.into_iter().unzip();
     let formatted = format_rust_many(&root.join("target"), &sources)?;
+    let mut report = Report::default();
+    let files = cards
+        .into_iter()
+        .zip(formatted)
+        .map(|((name, slug, path, existing), read)| {
+            // A batch writes the cards it was given and refuses to rewrite
+            // one (`verify_batch_sources`); only a full run meets old ones.
+            let content = if batch.is_some() {
+                read
+            } else {
+                let (outcome, content) = settle(&slug, existing.as_deref(), &read, named);
+                if outcome != Outcome::Plain {
+                    report.note(outcome, name);
+                }
+                if outcome == Outcome::Kept {
+                    report.keep(slug, read);
+                }
+                content
+            };
+            CardFile {
+                path,
+                existing,
+                content,
+            }
+        })
+        .collect();
+    Ok(CardPlan {
+        ledger,
+        moves,
+        files,
+        stubs,
+        strays: found.into_values().collect(),
+        report,
+    })
+}
+
+/// Writes what [`plan_cards`] decided, and the tables that name the cards.
+fn write_cards(
+    root: &Path,
+    check: bool,
+    pass: CardPass<'_>,
+    pool: &Pool,
+    plan: CardPlan,
+    changed: &mut Vec<PathBuf>,
+) -> anyhow::Result<()> {
+    let cards_dir = root.join(layout::SETS_DIR);
+    let batch = match pass {
+        CardPass::Batch(selection) => Some(selection),
+        CardPass::Full | CardPass::Registry => None,
+    };
+    let ledger = &plan.ledger;
+    for (current, destination, path) in plan.moves {
+        relocate_card(current, &destination, &cards_dir, &path, check, changed)?;
+    }
     if let Some(selection) = batch {
-        refuse_orphans(found.values(), &cards_dir)?;
+        refuse_orphans(plan.strays.iter(), &cards_dir)?;
         let mut stale_index = Vec::new();
-        write_index_tree(root, true, &ledger, &mut stale_index)?;
+        write_index_tree(root, true, ledger, &mut stale_index)?;
         anyhow::ensure!(stale_index.is_empty(), "the compiled card index is stale");
-        verify_batch_sources(check, &paths, &formatted)?;
+        verify_batch_sources(check, &plan.files)?;
         token_ledger(
             root,
             check,
@@ -156,16 +251,16 @@ fn cards(
             changed,
         )?;
     }
-    for ((path, _), content) in paths.iter().zip(&formatted) {
-        write_verbatim(check, path, content, changed)?;
+    for file in &plan.files {
+        write_verbatim(check, &file.path, &file.content, changed)?;
     }
 
     // Reconcile against the slugs the reader produced, rather than the
     // earlier prediction. Batch already checked before applying any writes.
     if batch.is_none() {
-        refuse_orphans(found.values(), &cards_dir)?;
+        refuse_orphans(plan.strays.iter(), &cards_dir)?;
     }
-    write_groups(root, check, batch.is_none(), &stubs, changed)?;
+    write_groups(root, check, batch.is_none(), &plan.stubs, changed)?;
     // The ledger is an input here, not an output: it is written by
     // `cargo xtask ledger` alone. Rendering it back would be a no-op on a
     // good tree and a silent repair on a hand-edited one.
@@ -173,12 +268,13 @@ fn cards(
     write_or_check(
         check,
         &root.join("crates/cards/pool/src/generated.rs"),
-        &stubgen::render_registry(&stubs, slots),
+        &stubgen::render_registry(&plan.stubs, slots),
         changed,
     )?;
     if batch.is_none() {
-        write_index_tree(root, check, &ledger, changed)?;
+        write_index_tree(root, check, ledger, changed)?;
     }
+    plan.report.print(root)?;
     Ok(())
 }
 
@@ -399,12 +495,13 @@ impl<'a> CardRenderer<'a> {
     }
 }
 
-fn verify_batch_sources(
-    check: bool,
-    paths: &[(PathBuf, Option<String>)],
-    formatted: &[String],
-) -> anyhow::Result<()> {
-    for ((path, original), content) in paths.iter().zip(formatted) {
+fn verify_batch_sources(check: bool, files: &[CardFile]) -> anyhow::Result<()> {
+    for file in files {
+        let CardFile {
+            path,
+            existing: original,
+            content,
+        } = file;
         syn::parse_file(content)
             .with_context(|| format!("{}: generated card is not valid Rust", path.display()))?;
         if let Some(original) = original {
@@ -761,29 +858,30 @@ fn check_paper_admissions(
     Ok(())
 }
 
+/// What a full run reads beside the tree and the payload cache.
+struct FullRun<'a> {
+    scripts_dir: &'a Path,
+    names: &'a [String],
+    named: &'a Named,
+}
+
 fn write_full_card_sources(
     root: &Path,
     check: bool,
-    scripts_dir: &Path,
+    run: &FullRun<'_>,
     cache: &Path,
     agent: &ureq::Agent,
-    names: &[String],
     changed: &mut Vec<PathBuf>,
 ) -> anyhow::Result<()> {
-    // Keep every compiled subtype assignment. New names take the next free
-    // number, so existing SubtypeSets keep the same meaning on the wire.
+    let FullRun {
+        scripts_dir,
+        names,
+        named,
+    } = *run;
     let cats = scryfall::fetch_subtype_catalogs(agent, cache)?;
-    write_or_check(
-        check,
-        &root.join("crates/baylee-core/src/generated/subtypes.rs"),
-        &catalog::render_subtypes_rs(&cats, &catalog::PriorSubtypes::from_compiled_table()),
-        changed,
-    )?;
-
     let scripts_dir = scripts_root(root, scripts_dir);
-    let lookup = if scripts_dir.exists() {
-        let index = write_script_index(root, &scripts_dir, check, changed)?;
-        Some(scriptgen::ScriptLookup::new(scripts_dir.clone(), index))
+    let index = if scripts_dir.exists() {
+        Some(scripts::build_index(&scripts_dir)?)
     } else {
         println!(
             "note: card-script reference not found at {}, skipping index",
@@ -791,8 +889,9 @@ fn write_full_card_sources(
         );
         None
     };
-
-    // Read token scripts and write their ledger before cards may name them.
+    let lookup = index
+        .as_ref()
+        .map(|index| scriptgen::ScriptLookup::new(scripts_dir.clone(), index.clone()));
     let tokens = tokengen::TokenLookup::beside(&scripts_dir)?;
     let pool = Pool {
         names,
@@ -800,8 +899,27 @@ fn write_full_card_sources(
         scripts: lookup.as_ref(),
         tokens: tokens.as_ref(),
     };
+    named.refuse_strangers(names)?;
+    // Every card is read before anything is written, so a run that would
+    // take a playable card away leaves the tree as it found it.
+    let plan = plan_cards(root, check, CardPass::Full, agent, cache, &pool, named)?;
+    plan.report.refuse_losses(named)?;
+
+    crate::tower_relics::prepare(root, check, changed)?;
+    // Keep every compiled subtype assignment. New names take the next free
+    // number, so existing SubtypeSets keep the same meaning on the wire.
+    write_or_check(
+        check,
+        &root.join("crates/baylee-core/src/generated/subtypes.rs"),
+        &catalog::render_subtypes_rs(&cats, &catalog::PriorSubtypes::from_compiled_table()),
+        changed,
+    )?;
+    if let Some(index) = &index {
+        write_script_index(root, index, check, changed)?;
+    }
+    // Read token scripts and write their ledger before cards may name them.
     token_ledger(root, check, &pool, changed)?;
-    cards(root, check, CardPass::Full, agent, cache, &pool, changed)
+    write_cards(root, check, CardPass::Full, &pool, plan, changed)
 }
 
 pub(crate) fn codegen(
@@ -811,6 +929,7 @@ pub(crate) fn codegen(
     registry_only: bool,
     scripts_dir: &Path,
     cache: &Path,
+    named: &Named,
 ) -> anyhow::Result<()> {
     let cache = root.join(cache);
     let agent = ureq::Agent::new_with_defaults();
@@ -837,13 +956,13 @@ pub(crate) fn codegen(
     );
 
     // Everything from here to stage 5 reads the card-script reference, and
-    // on a machine with none checked out it rewrites every machine-owned
-    // card as an honest stub. `--tables` is the way past it: the two tables
+    // on a machine with none checked out the run refuses to make stubs of
+    // the cards it read. `--tables` is the way past it: the two tables
     // below are built from the compiled pool alone.
-    crate::tower_relics::prepare(root, check, registry_only, &mut changed)?;
     if registry_only {
         registry_cards(root, check, &agent, &cache, &names, &mut changed)?;
     } else if tables_only {
+        crate::tower_relics::prepare(root, check, &mut changed)?;
         // 3, the hand-written half. A token written into `tokens.rs` for a
         // card finished by hand needs its id before a card may name it, and
         // that half reads nothing from the corpus: the ledger keeps every
@@ -860,10 +979,13 @@ pub(crate) fn codegen(
         write_full_card_sources(
             root,
             check,
-            scripts_dir,
+            &FullRun {
+                scripts_dir,
+                names: &names,
+                named,
+            },
             &cache,
             &agent,
-            &names,
             &mut changed,
         )?;
     }
@@ -939,23 +1061,21 @@ pub(crate) fn codegen(
     Ok(())
 }
 
-/// Walks `scripts_dir`, writes `data/script-index.json`, and returns the built
-/// map so `codegen` and `xtask script-index` never duplicate serialization.
+/// Writes `data/script-index.json`, for `codegen` and `xtask script-index` alike.
 fn write_script_index(
     root: &Path,
-    scripts_dir: &Path,
+    index: &BTreeMap<String, String>,
     check: bool,
     changed: &mut Vec<PathBuf>,
-) -> anyhow::Result<BTreeMap<String, String>> {
-    let index = scripts::build_index(scripts_dir)?;
+) -> anyhow::Result<()> {
     write_or_check(
         check,
         &root.join("data/script-index.json"),
-        &serde_json::to_string_pretty(&index)?,
+        &serde_json::to_string_pretty(index)?,
         changed,
     )?;
     println!("script index: {} scripts", index.len());
-    Ok(index)
+    Ok(())
 }
 
 /// Refreshes `data/script-index.json` without running full `codegen`.
@@ -971,7 +1091,7 @@ pub(crate) fn refresh_script_index(
         resolved.display()
     );
     let mut changed = Vec::new();
-    let _ = write_script_index(root, &resolved, check, &mut changed)?;
+    write_script_index(root, &scripts::build_index(&resolved)?, check, &mut changed)?;
     if check {
         anyhow::ensure!(
             changed.is_empty(),

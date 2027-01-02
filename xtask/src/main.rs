@@ -151,6 +151,9 @@ fn main() -> anyhow::Result<()> {
             tables,
             registry,
             subtypes,
+            reread,
+            reread_file,
+            give_up,
             scripts,
             cache,
             ..
@@ -167,7 +170,10 @@ fn main() -> anyhow::Result<()> {
                 check,
             ),
             None if subtypes => codegen::subtypes(&root, check, &cache),
-            None => codegen(&root, check, tables, registry, &scripts, &cache),
+            None => {
+                let named = codegen::Named::read(&root, reread, reread_file.as_deref(), &give_up)?;
+                codegen(&root, check, tables, registry, &scripts, &cache, &named)
+            }
         },
         Cmd::Sets { check, cache } => sets::run(&root, &cache, check),
         Cmd::ScriptIndex { scripts, check } => refresh_script_index(&root, &scripts, check),

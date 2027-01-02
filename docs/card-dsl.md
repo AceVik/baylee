@@ -366,13 +366,14 @@ Two markers, and the file itself says which it is:
   full. **Machine-owned.**
 - neither — a person wrote it, or adopted it. **Hand-owned.**
 
-`codegen` rewrites every machine-owned file on every run and never touches a
+`codegen` reads every machine-owned card again on every run and never touches a
 hand-owned one. So **a generated card that is wrong is fixed in the reader,
 never in the file**: `landgen` and `scriptgen` each wrote hundreds of cards, so
 a rule that got one wrong got every card that rule reached wrong, and patching
-the one file in front of you leaves the other ninety-nine broken *and* the
-patch is reverted on the next run. Fixing the reader corrects them all at once
-and is the only edit that survives.
+the one file in front of you leaves the other ninety-nine broken. After the
+fix the next run names every card it now reads differently, and
+`codegen --reread "<card>"` writes those the fix is for; a finished definition
+never changes unasked (`docs/cards/cards.md` §"What a full run may change").
 
 The way out is `cargo run -p xtask -- adopt --name "<card>"`. It strips the
 ownership marker and the file is yours from then on, like any card written

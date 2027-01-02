@@ -4,15 +4,7 @@ use baylee_tower_relics::{Recipe, Sigil, Vessel};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
-pub(crate) fn prepare(
-    root: &Path,
-    check: bool,
-    registry_only: bool,
-    changed: &mut Vec<PathBuf>,
-) -> anyhow::Result<()> {
-    if registry_only {
-        return Ok(());
-    }
+pub(crate) fn prepare(root: &Path, check: bool, changed: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     crate::files::write_or_check(
         check,
         &root.join("crates/cards/src/tokens/tower/run/runic/generated.rs"),

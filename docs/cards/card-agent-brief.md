@@ -47,11 +47,12 @@ this brief through before editing.
   that prints it comes out right. Wrong generated output is fixed in the
   reader, never in the card. Hand-write only what the reader cannot reach,
   through `xtask adopt --name "<card>"`.
-- **Never run plain `codegen` without the card-script corpus.** It
-  rewrites every machine-owned card as a stub. Point `BAYLEE_CARD_SCRIPTS`
+- **A plain `codegen` needs the card-script corpus** and refuses without it,
+  since every card it read would become a stub. Point `BAYLEE_CARD_SCRIPTS`
   at a clean upstream Card-Forge checkout, never at a fork. After a
   hand-edited card, `codegen --tables` is enough. Codegen is two-phase: a
-  full run is run twice.
+  full run is run twice. It leaves finished definitions alone: a card whose
+  reader you fixed is written anew with `--reread "<card>"`.
 - **Never copy the corpus** into the repository, not even a line in a
   comment (`docs/legal.md` §"Guardrails for every change").
 

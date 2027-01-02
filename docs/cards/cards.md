@@ -91,7 +91,7 @@ without becoming the face-up plane (CR 311.7).
 - Refusal causes come from `scriptgen::refusal_reason` (xtask `refusal_cause`). Name a refused value by its `SVar` definition, not letter. Only a rule reading a key claims it; never pad `PROSE_KEYS` or keep a per-rule key table.
 - DSL facts: `Effect::AddMana` takes `Amount`/`combination` (`mana_dynamic`, `mana_choice_dynamic`, `mana_combination`). `.restricted(filter, rider)` is "Spend this mana only…"; a rider without "only" is `.when_spent(filter, rider)`: ordinary mana (CR 106.6) whose rider fires once per unit spent on a matching spell (106.6a). `DB$ Sacrifice` is `SacrificeSelf`; with `UnlessCost$`, `Effect::PlayerMayPayCostOr` (one `CostPart`; naming none declines). `cost_expr` (scriptgen) turns cost spellings (`Sac`, `tapXType`, …) into `CostPart`s; check it before blaming `cost_wizard`. `ChangeTypeDesc$` is claimed via `Params::claim_label` beside `ChangeType$`. Library search: `Optional$` = up to, `Mandatory$ True` = must, neither = refused.
 - In a trigger `Amount::X` is `x.unwrap_or(0)`; `Tx::has_x` is per rules line. `S: Mode$ Continuous` becomes one `static_ability!` per layer.
-- `stubgen::STUB_MARKER`/`OWNED_MARKER` files are rewritten every run; files with neither are hand-written, untouched. Fix wrong output in the reader, never the card. Only `stubgen::is_machine_owned` asks; never retype the markers. `validate` prints the hand-owned/machine-owned/stub split; watch it.
+- `stubgen::STUB_MARKER`/`OWNED_MARKER` files are read again every run (§"What a full run may change"); files with neither are hand-written, untouched. Fix wrong output in the reader, never the card, and write the card anew with `codegen --reread "<card>"`. Only `stubgen::is_machine_owned` asks; never retype the markers. `validate` prints the hand-owned/machine-owned/stub split; watch it.
 - After a reader gains an adopted card's complete rules,
   `cargo run -p xtask -- codegen --reclaim "<name>" --scripts <upstream-cardsfolder> --check`
   previews returning that named card to generator ownership. Repeat `--reclaim`
@@ -152,6 +152,28 @@ without becoming the face-up plane (CR 311.7).
   both faces of double-faced cards. A star needs its defining ability
   checked separately. A missing printing fails the check without fetching.
 - `cross-read` is a report (disagreement ≠ defect), blind to costs.
+
+## What a full run may change
+
+Scripts and readers both move, so a full `codegen` reads every machine-owned
+card again and decides card by card, before it writes the first file
+(`xtask/src/codegen/settle.rs`):
+
+- **A playable card never becomes a stub.** If one would, the run stops with
+  the names and writes nothing. Nearly always the script was respelled and the
+  reader has to learn the new words (`explain --name "<card>" --blockers`,
+  tests in `scriptgen/tests/respellings.rs`). A card that has to go is named
+  with `--give-up "<card>"`.
+- **A finished definition stays as it is.** It is part of the hash of recorded
+  games (§"A fix that changes how a card plays"), so a tidier reading is no
+  reason to change it. The run counts the cards it reads differently now and
+  leaves the new readings in `target/codegen-kept`; compare one with
+  `git diff --no-index <card file> target/codegen-kept/<slug>.rs`.
+- `--reread "<card>"` (or `--reread-file`) writes the new reading. Use it for
+  the cards a reader fix was made for, together with `legacy-copy` and a rules
+  revision if a released build has played them.
+- Stubs are completed, tests promote `Generated` to `Implemented`, and printed
+  text in the header follows Scryfall without being asked.
 
 ## Writing a card
 

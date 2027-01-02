@@ -92,8 +92,10 @@ unofficial, non-commercial fan project.
   extended with it: the client's UI/UX shows and answers it (not merely
   compiles against it), and every seat reads and answers it. A change that
   leaves one of them guessing is not done.
-- **Never run full `codegen` without the corpus**: it rewrites every
-  machine-owned card as a stub (`docs/cards/cards.md`).
+- **A full `codegen` takes no card away and rewrites no finished one**: it
+  refuses when a playable card would become a stub (the corpus is missing or
+  its wording moved), and names the finished cards it reads differently
+  (`docs/cards/cards.md` §"What a full run may change").
 - **Card work** goes in release order, fixes the reader before a card, plays
   every card in its own test, and marks a batch `Card-Author:` /
   `Review: pending` for a review by another model (`docs/cards/card-agent-brief.md`,
