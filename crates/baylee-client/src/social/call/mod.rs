@@ -199,7 +199,14 @@ fn press(mut clicks: crate::ui_button::Clicks<Press>, mut calls: ResMut<Calls>) 
 pub(super) fn install(app: &mut App) {
     app.init_resource::<Calls>().add_systems(
         Update,
-        (press, hold::carry, draw::stand, draw::live, draw::rest)
+        (
+            press,
+            hold::carry,
+            draw::stand,
+            draw::fill,
+            draw::live,
+            draw::rest,
+        )
             .chain()
             .run_if(resource_exists::<crate::hud::UiFonts>),
     );

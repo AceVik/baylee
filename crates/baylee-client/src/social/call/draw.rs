@@ -33,6 +33,10 @@ pub(super) struct Ring {
 #[derive(Component)]
 pub(super) struct Bars;
 
+/// The other side's picture, which fills the glass where that hides little.
+#[derive(Component)]
+pub(super) struct Theirs;
+
 /// What goes when the pointer rests, over a picture.
 #[derive(Component)]
 pub(super) struct Over;
@@ -188,7 +192,7 @@ fn words(c: &mut Commands, fonts: &UiFonts, call: &Call, lang: Lang, sizes: (f32
 }
 
 /// Three bars, lit by how good the line is.
-fn bars(c: &mut Commands, lang: Lang, line: Line) -> Entity {
+fn bars(c: &mut Commands, lang: Lang, line: Line, scale: f32) -> Entity {
     let lit = match line {
         Line::Good => 3,
         Line::Fair => 2,
@@ -198,8 +202,8 @@ fn bars(c: &mut Commands, lang: Lang, line: Line) -> Entity {
         .map(|n| {
             c.spawn((
                 Node {
-                    width: zpx(3.),
-                    height: zpx(5. + 4. * f32::from(n)),
+                    width: zpx(3. * scale),
+                    height: zpx((5. + 4. * f32::from(n)) * scale),
                     border_radius: BorderRadius::all(zpx(1.5)),
                     ..default()
                 },
@@ -366,7 +370,7 @@ fn card(c: &mut Commands, fonts: &UiFonts, root: Entity, call: &Call, lang: Lang
 fn bar(c: &mut Commands, fonts: &UiFonts, root: Entity, call: &Call, lang: Lang) {
     let face = face(c, fonts, &call.handle, 36.);
     let words = words(c, fonts, call, lang, (13.5, 12.));
-    let line = bars(c, lang, call.line);
+    let line = bars(c, lang, call.line, 1.);
     let mut kids = vec![face, words, line];
     let mut tools = controls(c, fonts, call, lang, 34.);
     if call.seen() {
@@ -438,14 +442,13 @@ fn images(c: &mut Commands, fonts: &UiFonts, call: &Call, big: bool) -> Vec<Enti
     if let Some(image) = &call.theirs.picture {
         kids.push(
             c.spawn((
+                Theirs,
                 Node {
                     position_type: PositionType::Absolute,
-                    width: percent(100),
-                    height: percent(100),
                     border_radius: BorderRadius::all(zpx(if big { 0. } else { 13. })),
                     ..default()
                 },
-                ImageNode::new(image.clone()),
+                ImageNode::new(image.clone()).with_mode(NodeImageMode::Stretch),
                 Pickable::IGNORE,
             ))
             .id(),
@@ -525,14 +528,14 @@ fn picture(c: &mut Commands, fonts: &UiFonts, root: Entity, call: &Call, lang: L
         head.push(
             c.spawn((
                 Text::new(glyph::MICROPHONE_OFF.to_string()),
-                icon_tf(fonts, z(13.)),
-                TextColor(tokens::MUTED),
+                icon_tf(fonts, z(if big { 18. } else { 15. })),
+                TextColor(tokens::INK),
                 hint_bundle(P::CallTheirMute.text(lang)),
             ))
             .id(),
         );
     }
-    head.push(bars(c, lang, call.line));
+    head.push(bars(c, lang, call.line, if big { 1.5 } else { 1.2 }));
     let side = if big { 38. } else { 30. };
     for (mark, word, to) in [
         (glyph::WINDOW_MIN, P::CallSmaller, Size::Bar),
@@ -634,6 +637,8 @@ pub(super) fn stand(
     let _scope = zoom::Scope::new(*zoom);
     let px = |v: Val| if let Val::Px(v) = v { v } else { 0. };
     let wide = match face {
+        // Nothing to press any more, so it is as wide as its words.
+        Face::Card if matches!(call.stage, Stage::Over(_)) => None,
         Face::Card if at_table => Some(px(zpx(300.))),
         Face::Card => Some(px(zpx(if call.video { 440. } else { 400. }))),
         Face::Bar => None,
@@ -650,7 +655,7 @@ pub(super) fn stand(
         if let Some(old) = stood.root.take() {
             c.entity(old).despawn();
         }
-        let root = base(&mut c, face, at_table);
+        let root = base(&mut c, face, at_table, call.theirs.picture.is_some());
         match face {
             Face::Card => card(&mut c, &fonts, root, call, lang, at_table),
             Face::Bar => bar(&mut c, &fonts, root, call, lang),
@@ -699,7 +704,7 @@ pub(super) fn stand(
     set(|n| &mut n.height, high.map_or(Val::Auto, Val::Px));
 }
 
-fn base(c: &mut Commands, face: Face, at_table: bool) -> Entity {
+fn base(c: &mut Commands, face: Face, at_table: bool, filmed: bool) -> Entity {
     let radius = match face {
         Face::Card | Face::Window => BorderRadius::all(zpx(tokens::RADIUS_PANEL)),
         Face::Bar => BorderRadius::MAX,
@@ -732,7 +737,7 @@ fn base(c: &mut Commands, face: Face, at_table: bool) -> Entity {
                 },
                 ..default()
             },
-            BackgroundColor(if pictured {
+            BackgroundColor(if pictured && filmed {
                 Color::srgb(0.03, 0.022, 0.016)
             } else {
                 tokens::PANEL
@@ -745,6 +750,42 @@ fn base(c: &mut Commands, face: Face, at_table: bool) -> Entity {
         c.entity(id).insert(surfaces::elevation_floating());
     }
     id
+}
+
+/// The size at which a picture covers `room`, or stands in it whole where
+/// covering would hide more than a fifth of its height or its width.
+fn covering(picture: Vec2, room: Vec2) -> Vec2 {
+    let (fit, cover) = (
+        (room / picture).min_element(),
+        (room / picture).max_element(),
+    );
+    picture * if fit / cover >= 0.8 { cover } else { fit }
+}
+
+/// Lays the other side's picture into its surface.
+pub(super) fn fill(
+    surface: Query<&ComputedNode, With<Surface>>,
+    images: Option<Res<Assets<Image>>>,
+    mut pictures: Query<(&ImageNode, &ChildOf, &mut Node), With<Theirs>>,
+) {
+    let Some(images) = images else { return };
+    for (image, parent, mut node) in &mut pictures {
+        let (Ok(room), Some(image)) = (surface.get(parent.parent()), images.get(&image.image))
+        else {
+            continue;
+        };
+        let room = room.size() * room.inverse_scale_factor();
+        let size = image.size_f32();
+        if room.min_element() <= 0. || size.min_element() <= 0. {
+            continue;
+        }
+        let to = covering(size, room);
+        let at = (room - to) / 2.;
+        let place = [at.x, at.y, to.x, to.y].map(Val::Px);
+        if [node.left, node.top, node.width, node.height] != place {
+            [node.left, node.top, node.width, node.height] = place;
+        }
+    }
 }
 
 /// What moves all the time: the clock and the rings.
@@ -824,5 +865,24 @@ pub(super) fn rest(
         if shown != show && !fading {
             fade::reveal(&mut c, strip, show);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_covers_the_glass_unless_that_hides_much_of_it() {
+        let wide = Vec2::new(1280., 720.);
+        // A phone across, and a desktop a little higher than the picture.
+        for room in [Vec2::new(844., 390.), Vec2::new(1440., 900.)] {
+            let to = covering(wide, room);
+            assert!(to.cmpge(room - 0.01).all(), "{to}");
+            assert!((to.x / to.y - 16. / 9.).abs() < 0.001);
+        }
+        // A phone that is held upright stands in the middle, whole.
+        let to = covering(Vec2::new(720., 1280.), Vec2::new(844., 390.));
+        assert!((to.y - 390.).abs() < 0.01 && to.x < 220.);
     }
 }
