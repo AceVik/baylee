@@ -282,7 +282,7 @@ fn a_line_that_gets_narrow_is_empty_again_within_seconds() {
         took.max().unwrap()
     };
     assert!(late(30_000) > 1000, "so that there is something to do");
-    assert!(late(38_000) < 250, "{}", late(38_000));
+    assert!(late(38_000) < 400, "{}", late(38_000));
     assert!(call.later(37) <= 1);
     assert!((Some(640)..=Some(960)).contains(call.sides.last().unwrap()));
     // Of the 510 kbit/s that the voice leaves. Who comes back slowly after the

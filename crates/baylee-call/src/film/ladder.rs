@@ -170,6 +170,70 @@ impl Patience {
     }
 }
 
+/// The largest size that makes sense: what the camera gives and the other side
+/// shows. A window that is dragged, or one that is asked for large and small
+/// in turn, is followed a few times and then ever more rarely.
+#[derive(Clone, Copy, Debug)]
+struct Window {
+    top: usize,
+    /// Since when less is wanted, and the most of that; and the least of what
+    /// is wanted beyond it.
+    less: Option<(Instant, usize)>,
+    more: Option<(Instant, usize)>,
+    /// So long something larger has to be wanted.
+    wait: Duration,
+    rose: Option<Instant>,
+}
+
+impl Window {
+    const fn new() -> Self {
+        Self {
+            top: SIZES.len() - 1,
+            less: None,
+            more: None,
+            wait: SHORT,
+            rose: None,
+        }
+    }
+
+    /// This is wanted now.
+    fn see(&mut self, now: Instant, wanted: usize) {
+        let lasts = |since: Instant, long| now.saturating_duration_since(since) >= long;
+        if wanted < self.top {
+            self.more = None;
+            let (since, most) = self.less.get_or_insert((now, wanted));
+            *most = wanted.max(*most);
+            if !lasts(*since, SLOW) {
+                return;
+            }
+            self.top = *most;
+            self.less = None;
+            // Soon after it had become larger, that was for nothing.
+            let recent = (self.wait * 6).max(PENANCE);
+            if let Some(rose) = self.rose.take() {
+                self.wait = if lasts(rose, recent) {
+                    SHORT
+                } else {
+                    (self.wait * 2).min(LONGEST)
+                };
+            }
+        } else {
+            self.less = None;
+            if wanted == self.top {
+                self.more = None;
+                return;
+            }
+            let (since, least) = self.more.get_or_insert((now, wanted));
+            *least = wanted.min(*least);
+            if lasts(*since, self.wait) {
+                self.top = *least;
+                self.more = None;
+                self.rose = Some(now);
+            }
+        }
+    }
+}
+
 /// Where the line filled up the last time.
 #[derive(Clone, Copy, Debug)]
 struct Edge {
@@ -253,9 +317,7 @@ pub struct Ladder {
     machine: Patience,
     /// The size a slow machine has to do with, until then.
     held: Option<(usize, Instant)>,
-    /// The largest size that makes sense, and since when it is smaller.
-    top: usize,
-    shrinks: Since,
+    window: Window,
     wake: Patience,
     wakes: Since,
     dark: Since,
@@ -304,8 +366,7 @@ impl Ladder {
             lags: Since::default(),
             machine: Patience::new(CALM),
             held: None,
-            top: SIZES.len() - 1,
-            shrinks: Since::default(),
+            window: Window::new(),
             wake: Patience::new(Duration::from_secs(5)),
             wakes: Since::default(),
             dark: Since::default(),
@@ -371,6 +432,7 @@ impl Ladder {
         // What goes in now would only push out something else.
         if overflows && now >= self.emptied + LASTS {
             self.emptied = now;
+            self.flow(now);
             self.queue = self.queue.max(waits.as_secs_f64() * self.drain);
         }
         self.find_edge(now, guess, waits);
@@ -387,7 +449,7 @@ impl Ladder {
         if !self.began {
             self.began = true;
             // The first guess of a line is a careful one.
-            self.at = self.fitting(room, signs).min(3).min(self.top);
+            self.at = self.fitting(room, signs).min(3).min(self.window.top);
             self.turned = (now, None);
             self.bits = room;
         }
@@ -437,12 +499,12 @@ impl Ladder {
             found.unwrap_or(SIZES.len() - 1)
         };
         let top = holds(side.min(camera));
-        // Somebody who moves a window is not followed all the way.
-        if top >= self.top || self.shrinks.lasts(now, true, SLOW) || !self.began {
-            self.top = top;
-            self.shrinks = Since::default();
+        if self.began {
+            self.window.see(now, top);
+        } else {
+            self.window.top = top;
         }
-        self.turns(now, self.at.min(self.top));
+        self.turns(now, self.at.min(self.window.top));
     }
 
     /// Whether the line has no room for pictures at all.
@@ -641,7 +703,7 @@ impl Ladder {
     fn climbs(&mut self, now: Instant) {
         let held = self.held.filter(|(_, until)| now < *until);
         self.held = held;
-        let most = held.map_or(self.top, |(at, _)| at.min(self.top));
+        let most = held.map_or(self.window.top, |(at, _)| at.min(self.window.top));
         // Pictures before pixels.
         if self.rate > 0 && held.is_none() {
             let more = f64::from(RATES[self.rate - 1]) / f64::from(RATES[self.rate]);
@@ -679,7 +741,7 @@ impl Ladder {
         if self.rests {
             return (AGAIN * 1.5) as u64;
         }
-        let next = (self.at + 1).min(self.top);
+        let next = (self.at + 1).min(self.window.top);
         let most = self.needs(next, signs) * ENTER * 1.2 / SHARE;
         let most = if next == self.at {
             self.needs(next, signs) * ENOUGH
