@@ -463,6 +463,7 @@
     "at": "2026-12-24T03:15:20Z", "ok": true, "good_at": "2026-12-24T03:15:20Z", "bytes": 734003200,
     "secs": 96, "tested_at": "2026-12-20T04:10:00Z", "drill_ok": true
   },
+  "calls": {"now": 2, "most": 8, "bytes": 3271557120},
   "card_table": {"cards": 31204, "age_secs": 25200, "kept": true, "trouble": null, "retry_secs": null},
   "parts": [
     {"part": "agent", "state": "running", "source": "release 0.5.2", "say": null, "set": null},

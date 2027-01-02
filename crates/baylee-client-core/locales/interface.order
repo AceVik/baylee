@@ -6440,6 +6440,8 @@ ManageWinsPeople
 ManageWinsAis
 ManageAiNames
 ManageReceived
+ManageCallsPassedOn
+ManageCallsPassedOnNote
 ManageCarried
 ManageSlowest
 ManageEngines
@@ -6885,6 +6887,7 @@ ManageLimitGuests
 ManageLimitReports
 ManageLimitReconnect
 ManageLimitRoomGrace
+ManageLimitRelayedCalls
 ManageValue
 ManageUsual
 ManageNoBound
@@ -6900,8 +6903,10 @@ ManageSwitches
 ManageSwitchChat
 ManageSwitchCardTable
 ManageSwitchBanLists
+ManageSwitchCallRelay
 ManageChatOffBody
 ManageReadingOffBody
+ManageCallRelayOffBody
 ManageSwitchOnBody
 ManageTurnOnTitle
 ManageTurnOffTitle

@@ -238,6 +238,7 @@ pub fn limit(lang: Lang, key: &str) -> String {
         "reports_an_hour" => Phrase::ManageLimitReports,
         "reconnect_secs" => Phrase::ManageLimitReconnect,
         "room_grace_secs" => Phrase::ManageLimitRoomGrace,
+        "relayed_calls" => Phrase::ManageLimitRelayedCalls,
         other => return other.to_owned(),
     };
     phrase.text(lang).to_owned()
@@ -260,6 +261,7 @@ pub fn switch(lang: Lang, key: &str) -> String {
         "chat" => Phrase::ManageSwitchChat,
         "card_table" => Phrase::ManageSwitchCardTable,
         "ban_lists" => Phrase::ManageSwitchBanLists,
+        "call_relay" => Phrase::ManageSwitchCallRelay,
         "updates" => Phrase::ManageUpdates,
         other => return other.to_owned(),
     };
@@ -462,6 +464,7 @@ impl Own {
                 match (on, &**key) {
                     (true, _) => Phrase::ManageSwitchOnBody,
                     (false, "chat") => Phrase::ManageChatOffBody,
+                    (false, "call_relay") => Phrase::ManageCallRelayOffBody,
                     (false, _) => Phrase::ManageReadingOffBody,
                 },
             ),
@@ -838,11 +841,18 @@ mod tests {
             "reports_an_hour",
             "reconnect_secs",
             "room_grace_secs",
+            "relayed_calls",
             "of_tomorrow",
         ] {
             all.push(limit(key));
         }
-        for key in ["chat", "card_table", "ban_lists", "of_tomorrow"] {
+        for key in [
+            "chat",
+            "card_table",
+            "ban_lists",
+            "call_relay",
+            "of_tomorrow",
+        ] {
             for on in [false, true] {
                 all.push(Own::Switch {
                     key: key.into(),

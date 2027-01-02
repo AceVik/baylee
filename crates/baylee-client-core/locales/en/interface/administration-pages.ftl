@@ -523,6 +523,9 @@ ManageAiNames = A language model’s name is what it calls itself.
 # The server.
 # Arguments: rate
 ManageReceived = { $rate } received
+ManageCallsPassedOn = Calls passed on
+# Arguments: most, bytes
+ManageCallsPassedOnNote = At most { $most }. Since the start: { $bytes }
 ManageCarried = Connections and games
 ManageSlowest = Slowest
 ManageEngines = Running engines
@@ -950,6 +953,7 @@ ManageLimitGuests = Guests at once
 ManageLimitReports = Bug reports per player and hour
 ManageLimitReconnect = Wait for a lost player
 ManageLimitRoomGrace = Keep a lost player’s chair in a room
+ManageLimitRelayedCalls = Calls passed on at once
 ManageValue = Value
 ManageUsual = Usual
 ManageNoBound = No limit
@@ -968,8 +972,10 @@ ManageSwitches = Switches
 ManageSwitchChat = Friends and chat
 ManageSwitchCardTable = Renew the card table
 ManageSwitchBanLists = Renew the Highlander list
+ManageSwitchCallRelay = Pass on friends’ calls
 ManageChatOffBody = Everyone loses the connection to friends and chat until it is switched on again. Nothing is deleted.
 ManageReadingOffBody = The gateway keeps what it has and no longer looks for a newer one.
+ManageCallRelayOffBody = Calls over this gateway break off or go on over another one. Whoever reaches a friend directly notices nothing.
 ManageSwitchOnBody = It works again at once.
 # Arguments: name
 ManageTurnOnTitle = Switch “{ $name }” on?

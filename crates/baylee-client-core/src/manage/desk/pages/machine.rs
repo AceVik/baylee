@@ -16,7 +16,7 @@ use super::{
 use crate::manage::answers::{Agent, Metrics};
 use crate::manage::machine::PlaceName;
 use crate::manage::say;
-use crate::manage::server::Server;
+use crate::manage::server::{PassedOn, Server};
 
 mod charts;
 mod database;
@@ -115,6 +115,7 @@ pub(super) fn server(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
             tiles.extend(answers(cx, metrics));
         }
         tiles.extend(carried(cx, metrics));
+        tiles.extend(server.calls.map(|of| calls(cx, of)));
         tiles.extend(kept(cx, server, machine.is_none()));
         tiles.push(engines_busy(cx, agents));
         page.push(Block::Tiles(tiles));
@@ -202,6 +203,13 @@ fn carried(cx: &Cx<'_>, metrics: &Metrics) -> Vec<Tile> {
         );
     }
     tiles
+}
+
+/// The friends' calls that run over this gateway.
+fn calls(cx: &Cx<'_>, calls: PassedOn) -> Tile {
+    let note = [cx.count(calls.most), say::bytes(cx.lang, calls.bytes)];
+    Tile::new(cx.text(Phrase::ManageCallsPassedOn), cx.count(calls.now))
+        .noted(Phrase::ManageCallsPassedOnNote.fill(cx.lang, &[&note[0], &note[1]]))
 }
 
 /// What went wrong, and since when the gateway runs; the backup too where no

@@ -34,6 +34,9 @@ pub struct Server {
     pub errors: Errors,
     /// The last backup.
     pub backup: Option<Backup>,
+    /// The calls it passes on between friends; none from a gateway that does
+    /// not.
+    pub calls: Option<PassedOn>,
     /// The card table; none from a gateway older than this figure.
     pub card_table: Option<CardTable>,
     /// The parts of the gateway; none from one older than this list.
@@ -43,6 +46,18 @@ pub struct Server {
     /// What can be ordered of whoever starts its programs; none from a gateway
     /// older than these orders.
     pub hands: Option<Hands>,
+}
+
+/// The calls a gateway passes on between friends who do not reach each other.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct PassedOn {
+    /// Those now.
+    pub now: u64,
+    /// The most there may be at once.
+    pub most: u64,
+    /// The bytes passed on since the gateway started.
+    pub bytes: u64,
 }
 
 /// What can be ordered of whoever starts a gateway's programs, and what a

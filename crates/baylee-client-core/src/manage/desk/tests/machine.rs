@@ -4,7 +4,8 @@
 use super::*;
 use crate::manage::database::{Backup, Database};
 use crate::manage::machine::{Machine, Verdict};
-use crate::manage::server::Server;
+use crate::manage::say;
+use crate::manage::server::{PassedOn, Server};
 
 const MACHINE: Wanted = Wanted::Gateway(Question::Machine);
 const DATABASE: Wanted = Wanted::Gateway(Question::Database);
@@ -297,4 +298,35 @@ fn a_chart_has_the_days_before_behind_it() {
         before("people"),
         ["Here now · Yesterday", "Games running · Yesterday"]
     );
+}
+
+/// How many calls run over this gateway and how much they took, and nothing of
+/// it where it passes none on.
+#[test]
+fn the_calls_passed_on_are_told_as_sums() {
+    let tile = |calls: Option<PassedOn>| {
+        let mut desk = turned(Section::Server, MadeUp::default());
+        let wanted = Wanted::Gateway(Question::Server { hours: 24 });
+        let mut server = server(&desk, 24);
+        server.calls = calls;
+        desk.take(&wanted, Ok(Answered::Server(Box::new(server))), 0.0);
+        let blocks = flat(desk.sheet(Lang::En, CLOCK, 0.0).blocks);
+        blocks.into_iter().find_map(|block| match block {
+            Block::Tiles(tiles) => tiles.into_iter().find(|of| of.label == "Calls passed on"),
+            _ => None,
+        })
+    };
+    let some = PassedOn {
+        now: 3,
+        most: 8,
+        bytes: 3 << 30,
+    };
+    let told = tile(Some(some)).expect("a tile");
+    assert_eq!(told.value, "3");
+    let size = say::bytes(Lang::En, some.bytes);
+    assert_eq!(
+        told.note.as_deref(),
+        Some(format!("At most 8. Since the start: {size}").as_str())
+    );
+    assert!(tile(None).is_none());
 }

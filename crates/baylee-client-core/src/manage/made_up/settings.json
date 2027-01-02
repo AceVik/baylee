@@ -89,6 +89,17 @@
       "since": null,
       "by": null,
       "now": null
+    },
+    {
+      "key": "relayed_calls",
+      "value": 8,
+      "usual": 8,
+      "least": 1,
+      "most": 100,
+      "locked": false,
+      "since": null,
+      "by": null,
+      "now": 2
     }
   ],
   "switches": [
@@ -112,6 +123,13 @@
       "locked": false,
       "since": "2026-12-23T10:05:00Z",
       "by": "Edda#1040"
+    },
+    {
+      "key": "call_relay",
+      "on": true,
+      "locked": false,
+      "since": null,
+      "by": null
     }
   ],
   "upkeep": {
