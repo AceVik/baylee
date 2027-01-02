@@ -25,6 +25,7 @@ Block = 阻挡
 TargetingFor = { $source } 的目标
 TargetingSecond = 第二个目标条件
 TargetingTotal = 逐个选择目标。只会列出总和仍容得下的目标；不选即结束。
+TargetingDecideLater = 先选择目标。是否执行，在结算时决定。
 TargetingExactly =
     已选：{ $selected }/{ $min } • { $count } 个{ $count ->
        *[other] 可用目标

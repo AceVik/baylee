@@ -92,6 +92,10 @@ TargetingSecond = Second target clause
 # The rule of a target choice whose total is limited, under its question.
 TargetingTotal = Name one target at a time. Only what still fits the total is offered; name none to finish.
 
+# Under the question for the targets of an ability that says "you may" (CR
+# 603.5): nothing of it is done without a yes as it resolves.
+TargetingDecideLater = Targets are chosen first. Whether to do it, you decide as it resolves.
+
 # Target selection explanation or explicit shortcut.
 # Exact target count, available choices and current selection.
 # Arguments: min, max, count, selected

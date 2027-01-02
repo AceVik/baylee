@@ -2179,6 +2179,14 @@ impl Builder<'_, '_> {
                     }
                     None => line.push('.'),
                 }
+                if min > 0
+                    && source.is_some_and(baylee_client_core::targeting::decided_as_it_resolves)
+                {
+                    line.push_str(
+                        " Targets are named now whether you want it or not; the \"may\" is \
+                         asked as it resolves, and you can say no then.",
+                    );
+                }
                 self.line(line);
                 if let Some(player) = asked {
                     self.line(format!(

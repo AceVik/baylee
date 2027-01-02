@@ -25,6 +25,7 @@ Block = 방어
 TargetingFor = { $source }의 목표
 TargetingSecond = 두 번째 목표 조건
 TargetingTotal = 목표를 하나씩 고르세요. 합계에 아직 들어가는 것만 표시되며, 아무것도 고르지 않으면 끝납니다.
+TargetingDecideLater = 목표를 먼저 고릅니다. 실제로 할지는 해결될 때 정합니다.
 TargetingExactly =
     선택: { $selected }/{ $min } • { $count ->
        *[other] 선택 가능한 목표 { $count }개

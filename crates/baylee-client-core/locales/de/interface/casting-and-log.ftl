@@ -47,6 +47,7 @@ Block = Blocken
 TargetingFor = Ziele für { $source }
 TargetingSecond = Zweites Ziel des Effekts
 TargetingTotal = Wähle ein Ziel nach dem anderen. Angeboten wird nur, was noch in die Summe passt; ohne weiteres Ziel ist die Wahl fertig.
+TargetingDecideLater = Ziele wählst du zuerst. Ob du es tust, entscheidest du erst beim Verrechnen.
 TargetingExactly =
     Ausgewählt: { $selected }/{ $min } • { $count } { $count ->
         [one] mögliches Ziel
