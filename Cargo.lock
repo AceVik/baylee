@@ -3475,6 +3475,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-video"
+version = "0.6.0-beta.o1"
+dependencies = [
+ "thiserror 2.0.27",
+]
+
+[[package]]
 name = "baylee-view"
 version = "0.6.0-beta.o1"
 dependencies = [

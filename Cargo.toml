@@ -115,6 +115,7 @@ baylee-package = { path = "crates/baylee-package" }
 baylee-db = { path = "crates/baylee-db" }
 baylee-feedback = { path = "crates/baylee-feedback" }
 baylee-avif = { path = "crates/baylee-avif", default-features = false }
+baylee-video = { path = "crates/baylee-video" }
 baylee-media = { path = "crates/baylee-media" }
 baylee-update = { path = "crates/baylee-update" }
 baylee-seat = { path = "crates/baylee-seat" }
