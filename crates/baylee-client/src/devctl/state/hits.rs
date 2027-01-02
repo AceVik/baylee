@@ -141,4 +141,30 @@ mod tests {
             );
         }
     }
+
+    /// Two lands change places, as they do when one is tapped for mana. The
+    /// point read for the first while it glides lies on the second once both
+    /// have arrived, so a driver has to name the card or wait.
+    #[test]
+    fn a_point_read_in_mid_glide_belongs_to_the_neighbour_afterwards() {
+        let canvas = Canvas::hud(Vec2::new(1920.0, 1080.0));
+        let seats = [PlayerId::new(0), PlayerId::new(1)];
+        let layout = TableLayout::new(&seats, canvas.aspect(), None);
+        let rig = CameraRig::home(&layout, canvas);
+        let lens = Lens::new(rig, canvas.window);
+        let center = layout.local().unwrap().lane_center(LaneKind::Lands);
+        let left = Transform::from_translation(to_world(center, CARD_LIFT))
+            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
+        let mut right = left;
+        right.translation.x += 1.2 * CARD_WIDTH;
+        let quad = |pose| Quad::new(&lens, rig.eye().translation, pose).unwrap();
+        let mut gliding = left;
+        gliding.translation.x += 0.2 * CARD_WIDTH;
+        gliding.translation.y += 0.01;
+        let read = quad(gliding).aim(&lens, &[], &[]).unwrap();
+        let arrived = [quad(right), quad(left)];
+        let under = lens.on_plane(read, left.translation.y).unwrap();
+        assert!(!arrived[0].covers(under), "the land that was meant is gone");
+        assert!(arrived[1].covers(under), "its neighbour lies there");
+    }
 }

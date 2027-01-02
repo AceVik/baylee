@@ -201,6 +201,7 @@ POST /window       {"width":1280,"height":800}
 POST /key          {"name":"Space","shift":false,"hold":false,"release":false}
 POST /text         {"text":"a search"}
 POST /pointer      {"x":100,"y":200,"button":"left","press":true}
+POST /pointer      {"object":30,"press":true}   the card with that number in /state.cards
 POST /pointer      {"x":100,"y":200,"hold":true}
 POST /pointer      {"release":true}
 POST /pointer/native {}         return to physical mouse input after release
@@ -241,7 +242,7 @@ claude mcp add --transport stdio baylee-dev -- /tmp/baylee-qa/run1/bin/baylee-cl
 | --- | --- | --- |
 | `dev_state` | Reads the whole `/state` | `GET /state` |
 | `dev_key` `{"name","shift"}` | Presses and releases one key | `POST /key` |
-| `dev_click` `{"x","y"}` | One left click at logical coordinates | `POST /pointer` with `press` |
+| `dev_click` `{"object"}` or `{"x","y"}` | One left click on a card of `cards`, or at logical coordinates | `POST /pointer` with `press` |
 | `dev_text` `{"text"}` | Types into the focused field (≤ 4096 bytes) | `POST /text` |
 | `dev_screenshot` | Returns the window as an inline PNG (≤ 8 MiB) | `POST /screenshot` |
 
@@ -304,6 +305,11 @@ all requests settle and held buttons are released to return to physical mouse
 movement (move the real mouse once). Passive mode still passes physical input
 through the window; returning to native input does not disable passive mode.
 Do not substitute OS mouse automation: it moves the owner's cursor.
+
+Click a card by its `object`, not by the `at_x`/`at_y` of an earlier
+`/state`: lands glide when one is tapped or a lane repacks, and the point then
+lies on the neighbour. A named card is found in the frame of the click, and
+refused while the table's cards move (`/state.arrangement.board_moving`).
 
 Keys are physical names (`KeyK`, `Digit1`, `ArrowLeft`, `Space`, `Enter`);
 letters/digits also have aliases. Read the result rather than assuming a key

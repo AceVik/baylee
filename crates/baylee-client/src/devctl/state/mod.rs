@@ -1426,6 +1426,29 @@ fn loading_json(believed: &Believed) -> serde_json::Value {
         })
 }
 
+/// Where the card `object` is to be clicked in this frame.
+///
+/// The point a caller reads out of `/state` is true for that frame alone: the
+/// cards glide when one is tapped or a lane repacks, and a moment later the
+/// neighbour lies there. A click that names its card cannot take another one.
+pub(super) fn card_point(
+    believed: &Believed,
+    window: Vec2,
+    object: u32,
+) -> Result<Vec2, &'static str> {
+    let duel = believed.duel.as_deref().ok_or("no table is open")?;
+    let (_, glide, ..) = &believed.arrangement;
+    let orbiting = believed
+        .rig
+        .as_deref()
+        .copied()
+        .is_some_and(crate::table::ShownRig::moving);
+    let moving = glide.as_deref().is_some_and(|glide| glide.grounded > 0)
+        || orbiting
+        || duel.regroup.is_some();
+    cards::point_of(&cards_json(believed, duel, window), moving, object)
+}
+
 #[allow(clippy::too_many_lines)] // one diagnostic snapshot, including presentation bounds
 pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
     let Some(duel) = believed.duel.as_deref() else {

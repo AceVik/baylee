@@ -42,6 +42,7 @@ BAYLEE_DEV_CONTROL=28770 cargo run -p baylee-client --features dev-control
 curl -s localhost:28770/health        # {"ok":true,"frame":1183,"width":1728,"height":1052,"scale":2}
 curl -s localhost:28770/state         # the view, the pending choice, the interaction
 curl -s -XPOST localhost:28770/pointer   -d '{"x":864,"y":655,"press":true}'
+curl -s -XPOST localhost:28770/pointer   -d '{"object":30,"press":true}'   # a card of /state.cards, where it lies now
 curl -s -XPOST localhost:28770/pointer   -d '{"x":509,"y":966,"press":true,"hold":true}'
 curl -s -XPOST localhost:28770/pointer   -d '{"release":true}'
 curl -s -XPOST localhost:28770/key       -d '{"name":"Space","shift":false}'
