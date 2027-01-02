@@ -24,6 +24,7 @@ mod install;
 mod push;
 mod queue;
 mod remote;
+mod review;
 mod status;
 
 use anyhow::Result;
