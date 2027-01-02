@@ -448,10 +448,14 @@ impl Session {
             gear,
         };
         // The first picture takes it ten times as long as any other, so that
-        // is none of the camera's.
+        // is none of the camera's. And it has bits of its own, or the camera's
+        // first one is left out to make up for it.
         let crate::Size { wide, high } = aim.size;
         let grey = vec![128; crate::view::bytes((wide, high))];
+        let bits = aim.bits.saturating_mul(16);
+        spend(&session.gear.encoder, Aim { bits, ..aim })?;
         session.code(&grey, How::default(), &mut Vec::new())?;
+        spend(&session.gear.encoder, aim)?;
         Ok(session)
     }
 }

@@ -126,12 +126,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let setup = Setup::find(codec, &packets.first().ok_or("no pictures")?.1)?;
+    // A file begins at its beginning, even if the encoder left that out.
+    let begin = packets[0].0;
     let mut kept = Vec::new();
     for (at, coded, good) in &packets {
         if *good || has("whole") {
             let mut coded = coded.as_slice();
             Mark::read(codec, &mut coded).ok_or("a mark")?;
-            kept.push((at * 1000 / rate, setup.picture(coded)?.0));
+            kept.push(((at - begin) * 1000 / rate, setup.picture(coded)?.0));
         }
     }
     let count = u32::try_from(frames.len())?;

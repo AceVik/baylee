@@ -18,7 +18,7 @@ use rav1d::{
     },
 };
 
-use super::{AHEAD, Refused, refused, threads};
+use super::{Refused, Use, ahead, refused, threads};
 use crate::{
     stream::Shape,
     view::{Colour, LOWER, Plane, Samples, Surface},
@@ -61,7 +61,7 @@ impl Drop for Packet {
 }
 
 impl Session {
-    pub(in crate::decode) fn open(shape: Shape) -> Result<Self, Refused> {
+    pub(in crate::decode) fn open(shape: Shape, of: Use) -> Result<Self, Refused> {
         let mut settings = std::mem::MaybeUninit::<Dav1dSettings>::uninit();
         // SAFETY: writes a whole value to a place of ours, and reads nothing.
         let mut settings = unsafe {
@@ -69,7 +69,7 @@ impl Session {
             settings.assume_init()
         };
         settings.n_threads = threads().cast_signed();
-        settings.max_frame_delay = AHEAD.cast_signed();
+        settings.max_frame_delay = ahead(of).cast_signed();
         settings.frame_size_limit = shape.size.0 * shape.size.1;
         settings.all_layers = 0;
         // SAFETY: without a function there is nothing to call.

@@ -1,9 +1,10 @@
-//! Pictures that leave as they come: what a call sends.
+//! The pictures of a call, sent and received.
 //!
 //! One picture goes in and its packet comes out before the next one is there.
 //! Nothing is looked at ahead, nothing is put in another order, and every
 //! picture gets about the same share of the line, so that none of them takes
-//! longer on it than two pictures last.
+//! longer on it than two pictures last. Whoever receives them reads each at
+//! once, in the locked process, and shows it when its time has come.
 //!
 //! | What | Where |
 //! | --- | --- |
@@ -13,15 +14,63 @@
 //! | The hardware of NVIDIA | `nvidia` |
 //! | That of AMD and Intel | `vulkan` |
 //! | That of Apple | `apple` |
+//! | What came is read, or asked for again | `read` |
+//! | When each picture is to be seen | [`clock`] |
+//! | All of that from the client, which reads nothing itself | [`Scene`](crate::apart::Scene) |
+//!
+//! # How long it takes
+//!
+//! Milliseconds for half of the pictures, and for all but one in a hundred,
+//! at 30 a second. An RTX 40, a Radeon 700M and an M1 Max.
+//!
+//! | To code one | NVIDIA | AMD | Apple |
+//! | --- | --- | --- | --- |
+//! | 720p AV1 | 1.2, 1.3 | 2.7, 2.8 | – |
+//! | 720p H.265 | 1.5, 1.7 | 1.5, 1.5 | 9.8, 21 |
+//! | 720p H.264 | 1.3, 2.2 | 1.7, 1.8 | 9.0, 11 |
+//! | 1080p AV1 | 2.4, 3.3 | 5.4, 5.6 | – |
+//! | 1080p H.265 | 3.1, 4.4 | 2.6, 3.2 | 7.1, 8.4 |
+//! | 1080p H.264 | 2.7, 3.1 | 3.3, 3.6 | 6.5, 7.0 |
+//! | 2160p AV1 | 6.0, 6.8 | 20, 24 | – |
+//! | 2160p H.265 | 7.5, 8.0 | 10, 12 | 22, 32 |
+//! | 2160p H.264 | 9.9, 10 | 12, 12 | 20, 26 |
+//!
+//! | From a packet to its pixels | NVIDIA | AMD | Apple |
+//! | --- | --- | --- | --- |
+//! | 720p AV1 | 1.7, 4.1 | 3.6, 4.5 | – |
+//! | 720p H.265 | 1.8, 4.6 | 5.8, 7.5 | 2.8, 11 |
+//! | 720p H.264 | 1.2, 1.3 | 3.0, 3.9 | 1.5, 20 |
+//! | 1080p AV1 | 3.0, 8.4 | 6.5, 7.9 | – |
+//! | 1080p H.265 | 2.9, 6.0 | 5.8, 7.7 | 3.9, 20 |
+//! | 1080p H.264 | 2.2, 3.6 | 4.7, 5.5 | 1.9, 7.9 |
+//! | 2160p AV1 | 9.7, 14 | 19, 22 | – |
+//! | 2160p H.265 | 8.1, 22 | 18, 24 | 9.1, 18 |
+//! | 2160p H.264 | 7.4, 15 | 13, 15 | 4.3, 19 |
+//!
+//! # What the hardware does not say
+//!
+//! - NVIDIA's library has one thread for all sessions of a process, and it
+//!   belongs to the first of them. If that one closes before the others, the
+//!   process ends: see `crate::turn`.
+//! - VA-API reads H.264 wrong after a gap that a later picture steps over, and
+//!   says nothing. Such a call gets a whole picture instead.
+//! - VideoToolbox leaves pictures out to make up for one that was too large,
+//!   even for the first one that is only there to warm it up.
+//! - `libavcodec` does not follow an AV1 stream on a card into another size. A
+//!   new decoder on the same card does, in the time of one picture.
 
 #[cfg(target_vendor = "apple")]
 mod apple;
+// Seconds of a call, far below where a number of this kind rounds.
+#[allow(clippy::cast_precision_loss)]
+pub mod clock;
 pub mod colours;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod library;
 pub mod mark;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod nvidia;
+pub(crate) mod read;
 pub mod send;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod vulkan;

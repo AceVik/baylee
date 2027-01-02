@@ -13,10 +13,15 @@ pub(super) use fast::Session;
 #[cfg(not(target_arch = "aarch64"))]
 pub(super) use safe::Session;
 
-use super::Refused;
+use super::{Refused, Use};
 
 /// Pictures in the making at the same time.
-const AHEAD: u32 = 3;
+const fn ahead(of: Use) -> u32 {
+    match of {
+        Use::File => 3,
+        Use::Live => 1,
+    }
+}
 
 fn threads() -> u32 {
     crate::threads().min(8) as u32

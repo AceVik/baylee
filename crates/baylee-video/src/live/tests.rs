@@ -9,6 +9,7 @@ use crate::{
     decode::{Maker, Reader, tests::apart},
     encode::{self, tests::picture},
     file::Picture,
+    view,
 };
 
 /// The same picture as a camera gives it.
@@ -228,5 +229,105 @@ fn whoever_came_first_may_leave_first() {
     for at in 1..30 {
         message(&mut *file, at);
         wait();
+    }
+}
+
+/// A call changes its size, and every decoder here goes on at once.
+#[test]
+fn whoever_reads_follows_another_size() {
+    if crate::alone("live::tests::whoever_reads_follows_another_size") {
+        return;
+    }
+    let sizes = [(640, 384), (1280, 720), (448, 256), (640, 384)];
+    let sizes = sizes.map(|(wide, high)| Size::new(wide, high).unwrap());
+    for codec in [Codec::Av1, Codec::H265, Codec::H264] {
+        let aim = |size| Aim {
+            size,
+            rate: 30,
+            bits: 1_500_000,
+        };
+        let Ok(mut coder) = open(codec, aim(sizes[1])) else {
+            continue;
+        };
+        let mut sent = Sent::new(coder.keeps());
+        let mut all = Vec::new();
+        for size in sizes {
+            coder.aim(aim(size)).unwrap();
+            for at in 0..10 {
+                let mut coded = Vec::new();
+                let how = sent.next();
+                let made = coder.code(&nv12(size, at), how, &mut coded).unwrap();
+                if !coded.is_empty() {
+                    sent.made(how, made).write(codec, &mut coded);
+                    all.push((size, at, coded));
+                }
+            }
+        }
+        for maker in Maker::ALL {
+            let mut live = read::Live::new(std::slice::from_ref(maker));
+            let mut count = 0;
+            for (name, (size, at, coded)) in (0..).zip(&all) {
+                let to = (size.wide, size.high);
+                let mut seen = vec![0; view::bytes(to)];
+                let fate = live.take(codec, coded, name, &mut |surface| {
+                    assert_eq!(surface.size, (to.0 as usize, to.1 as usize));
+                    view::show(surface, to, &mut seen);
+                });
+                // Not every machine has every one of them.
+                if name == 0 && fate != read::Fate::Read {
+                    break;
+                }
+                assert_eq!(fate, read::Fate::Read, "{codec:?} {maker:?} {name}");
+                let off = apart(&seen, &nv12(*size, *at));
+                assert!(off < 3., "{codec:?} {maker:?} {name}: {off}");
+                count += 1;
+            }
+            println!("{codec:?} {maker:?}: {count} of {}", all.len());
+        }
+    }
+}
+
+/// To find a card takes longer than all else when a size changes, so the next
+/// decoder is made on the one that is there.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_card_goes_on_with_another_size() {
+    use crate::decode::{Decoder, Use};
+
+    if crate::alone("live::tests::a_card_goes_on_with_another_size") {
+        return;
+    }
+    for codec in [Codec::Av1, Codec::H265, Codec::H264] {
+        for maker in [Maker::Nvidia, Maker::Vaapi] {
+            let mut decoder: Option<Box<dyn Decoder>> = None;
+            for (wide, high) in [(640, 384), (1280, 720), (448, 256)] {
+                let size = Size::new(wide, high).unwrap();
+                let (rate, bits) = (30, 1_500_000);
+                let Ok(mut coder) = open(codec, Aim { size, rate, bits }) else {
+                    break;
+                };
+                let mut coded = Vec::new();
+                let shown = nv12(size, 3);
+                coder.code(&shown, How::default(), &mut coded).unwrap();
+                let setup = Setup::find(codec, &coded).unwrap();
+                let shape = setup.shape().unwrap();
+                if let Some(decoder) = &mut decoder {
+                    assert!(decoder.turn(&setup, shape).unwrap());
+                } else if let Ok(first) = maker.open(&setup, shape, Use::Live) {
+                    decoder = Some(first);
+                } else {
+                    break;
+                }
+                let decoder = decoder.as_mut().unwrap();
+                let mut seen = vec![0; view::bytes((wide, high))];
+                decoder.push(&setup.picture(&coded).unwrap().0, 7).unwrap();
+                let came = decoder.take(7, &mut |surface| {
+                    view::show(surface, (wide, high), &mut seen);
+                });
+                assert!(came.unwrap(), "{codec:?} {maker:?} {wide}");
+                let off = apart(&seen, &shown);
+                assert!(off < 3., "{codec:?} {maker:?} {wide}: {off}");
+            }
+        }
     }
 }

@@ -15,8 +15,11 @@
 //! Answers are a kind, a length and that many bytes. After the order the other
 //! way carries words of nine bytes: a kind and two numbers. Pictures that play
 //! lie in memory both sides see, where there is such a thing: see `memory`.
+//! The pictures of a call come that way as well, each behind a word of its
+//! own: see [`Scene`].
 
 mod cage;
+mod live;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod memory;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -39,9 +42,11 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Movie,
     file::{MOST_MS, MOST_SIDE},
+    live::read::Fate,
     view,
 };
 
+pub use live::Scene;
 pub use serve::helper_if_asked;
 pub use show::{Picture, Show, look, made, stills};
 pub use side::Place;
@@ -107,6 +112,11 @@ pub enum Order {
         /// Their longer side at most.
         side: u32,
     },
+    /// The pictures of a call, which come one by one.
+    Live {
+        /// What they have to fit into.
+        room: (u32, u32),
+    },
 }
 
 impl Order {
@@ -116,7 +126,7 @@ impl Order {
             Self::Look { path, .. } | Self::Watch { path, .. } | Self::Make { path, .. } => {
                 Some(path)
             }
-            Self::Play { .. } | Self::Stills { .. } => None,
+            Self::Play { .. } | Self::Stills { .. } | Self::Live { .. } => None,
         }
     }
 
@@ -193,6 +203,20 @@ enum Answer {
     /// Hundredths of the work that are done.
     Share(u8),
     Made(Made),
+    /// One of a call was looked at. If it can be shown, it follows.
+    Came(Came),
+}
+
+/// What became of a picture of a call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Came {
+    /// Which one.
+    name: u32,
+    fate: Fate,
+    /// The last one that was read, as the other side counts them.
+    seen: u8,
+    /// How long it took, in microseconds.
+    took: u32,
 }
 
 /// What is said while a video plays.
@@ -295,6 +319,7 @@ const TILE: u8 = 5;
 const SHARE: u8 = 6;
 const MADE: u8 = 7;
 const PLACED: u8 = 8;
+const CAME: u8 = 9;
 
 /// A size a picture may have here.
 fn fits(size: (u32, u32)) -> bool {
@@ -372,6 +397,17 @@ impl Answer {
                 }
                 let rgba = exactly(from, len - 12, usize::MAX, Vec::new())?;
                 Some(Self::Tile(Tile { at, size, rgba }))
+            }
+            CAME if len == 10 => {
+                let name = number(from)?;
+                let mut two = [0; 2];
+                from.read_exact(&mut two).ok()?;
+                Some(Self::Came(Came {
+                    name,
+                    fate: Fate::of(two[0])?,
+                    seen: two[1],
+                    took: number(from)?,
+                }))
             }
             SHARE if len == 1 => {
                 let mut share = [0];

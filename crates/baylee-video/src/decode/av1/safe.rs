@@ -5,7 +5,7 @@ use rav1d_safe::{
     Decoder, Frame, Packet, PixelLayout, Planes, ReceiveStatus, SendStatus, Settings,
 };
 
-use super::{AHEAD, Refused, refused, threads};
+use super::{Refused, Use, ahead, refused, threads};
 use crate::{
     stream::Shape,
     view::{Colour, LOWER, Plane, Samples, Surface},
@@ -19,10 +19,10 @@ pub(in crate::decode) struct Session {
 }
 
 impl Session {
-    pub(in crate::decode) fn open(shape: Shape) -> Result<Self, Refused> {
+    pub(in crate::decode) fn open(shape: Shape, of: Use) -> Result<Self, Refused> {
         let mut settings = Settings::default();
         settings.threads = threads();
-        settings.max_frame_delay = AHEAD;
+        settings.max_frame_delay = ahead(of);
         settings.all_layers = false;
         settings.frame_size_limit = shape.size.0 * shape.size.1;
         // Eight to refer to, those in the making and those that wait, each

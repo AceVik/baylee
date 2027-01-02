@@ -372,6 +372,77 @@ fn a_picture_of_many_packets_arrives_whole() {
     assert!(films[0].bytes.windows(body.len()).any(|part| part == body));
 }
 
+/// What a picture says about itself lies behind it, where nobody may leave it
+/// out or put anything between.
+#[test]
+fn a_picture_arrives_as_it_was_sent_with_what_lies_behind_it() {
+    fn obu(out: &mut Vec<u8>, kind: u8, body: &[u8]) {
+        out.push(kind << 3 | 2);
+        let mut size = body.len();
+        while size > 127 {
+            out.push(size as u8 | 0x80);
+            size >>= 7;
+        }
+        out.push(size as u8);
+        out.extend(body);
+    }
+    let body = |len: u32| -> Vec<u8> { (0..len).map(|i| (i * 31 % 251) as u8 | 4).collect() };
+    let behind = [0x81, 0x92, 0x80, 0x82];
+    for coding in ALL {
+        // One of a single packet, and one of many.
+        for len in [300, 40_000] {
+            let mut line = Line::new(net(20));
+            line.up();
+            let mut picture = Vec::new();
+            match coding {
+                Coding::Av1 => {
+                    let header = [0, 0, 0, 0x24, 0xcf, 0x7f, 0x0d, 0xbf, 0xff, 0x30, 0x08];
+                    obu(&mut picture, 1, &header);
+                    obu(&mut picture, 6, &body(len));
+                    let aside = [[31].as_slice(), &behind].concat();
+                    obu(&mut picture, 5, &aside);
+                }
+                Coding::H265 => {
+                    for kind in [32_u8, 33, 34, 19] {
+                        picture.extend([0, 0, 0, 1, kind << 1, 1]);
+                        picture.extend(body(if kind == 19 { len } else { 20 }));
+                    }
+                    picture.extend(behind);
+                }
+                Coding::H264 => {
+                    for kind in [0x67, 0x68, 0x65] {
+                        picture.extend([0, 0, 0, 1, kind]);
+                        picture.extend(body(if kind == 0x65 { len } else { 20 }));
+                    }
+                    picture.extend(behind);
+                }
+            }
+            let now = line.now;
+            line.ends[0]
+                .wire
+                .show(now, 1_000, coding, &picture)
+                .unwrap();
+            line.drain();
+            line.pass(Duration::from_secs(3));
+            let films = line.ends[1].got.iter().filter_map(|(_, it)| match it {
+                Happens::Film(film) => Some(film),
+                _ => None,
+            });
+            let films: Vec<_> = films.collect();
+            assert_eq!(films.len(), 1, "{coding:?} {len}");
+            let came = &films[0].bytes;
+            assert!(
+                came[..] == picture[..],
+                "{coding:?} {len}: {} of {}, {:x?} … {:x?}",
+                came.len(),
+                picture.len(),
+                &came[..40.min(came.len())],
+                &came[came.len() - 12..],
+            );
+        }
+    }
+}
+
 #[test]
 fn the_room_found_is_about_what_the_line_carries() {
     for kbit in [500, 2_000, 6_000] {

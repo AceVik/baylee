@@ -10,7 +10,9 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-use objc2_core_foundation::{CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, Type};
+use objc2_core_foundation::{
+    CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, Type,
+};
 use objc2_core_media::{
     CMBlockBuffer, CMFormatDescription, CMSampleBuffer, CMTime, CMVideoFormatDescriptionCreate,
     CMVideoFormatDescriptionCreateFromH264ParameterSets,
@@ -32,10 +34,10 @@ use objc2_core_video::{
 };
 use objc2_video_toolbox::{
     VTDecodeFrameFlags, VTDecodeInfoFlags, VTDecompressionOutputCallbackRecord,
-    VTDecompressionSession,
+    VTDecompressionSession, VTSessionSetProperty, kVTDecompressionPropertyKey_RealTime,
 };
 
-use super::Refused;
+use super::{Refused, Use};
 use crate::{
     Setup,
     stream::Shape,
@@ -217,7 +219,7 @@ fn describe(setup: &Setup, shape: Shape) -> Result<CFRetained<CMFormatDescriptio
 }
 
 impl Session {
-    pub(super) fn open(setup: &Setup, shape: Shape) -> Result<Self, Refused> {
+    pub(super) fn open(setup: &Setup, shape: Shape, of: Use) -> Result<Self, Refused> {
         let format = describe(setup, shape)?;
         let pixels = if shape.deep {
             kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
@@ -251,6 +253,19 @@ impl Session {
         let session = NonNull::new(session).ok_or(missing("a session"))?;
         // SAFETY: a session that was just created, with its one reference ours.
         let decoder = unsafe { CFRetained::from_raw(session) };
+        if of == Use::Live {
+            // A wish: a session that does not know it decodes as well.
+            // SAFETY: a live session, a constant of the framework and a value
+            // of the type that it asks for.
+            unsafe {
+                let yes = CFBoolean::new(true);
+                let _ = VTSessionSetProperty(
+                    &decoder,
+                    kVTDecompressionPropertyKey_RealTime,
+                    Some(yes.as_ref()),
+                );
+            }
+        }
         Ok(Self {
             decoder,
             format,

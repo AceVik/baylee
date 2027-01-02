@@ -9,7 +9,7 @@ use std::{
     ptr::{null, null_mut},
 };
 
-use super::{Maker, Refused};
+use super::{Maker, Refused, Use};
 use crate::{
     Codec, Setup,
     linux::{
@@ -45,6 +45,7 @@ pub(super) struct Session {
     /// The same in memory.
     host: *mut Frame,
     packet: *mut Output,
+    maker: Maker,
     setup: Setup,
     shape: Shape,
     /// The format of what the card gives, and those it may have in memory.
@@ -88,7 +89,18 @@ impl Drop for Session {
 }
 
 impl Session {
-    pub(super) fn open(maker: Maker, setup: &Setup, shape: Shape) -> Result<Self, Refused> {
+    pub(super) fn open(
+        maker: Maker,
+        setup: &Setup,
+        shape: Shape,
+        of: Use,
+    ) -> Result<Self, Refused> {
+        Self::on(maker, setup, shape, of, null_mut())
+    }
+
+    /// Opens one on the card that `held` is the library's reference to, or on
+    /// the first one if that is null.
+    fn on(maker: Maker, setup: &Setup, shape: Shape, of: Use, held: Ptr) -> Result<Self, Refused> {
         let api = system().ok_or(missing("the system's libavcodec"))?;
         let name = match (maker, setup.codec()) {
             // The library's own one for AV1 only leads the hardware.
@@ -128,6 +140,7 @@ impl Session {
                 empty: Vec::new(),
                 host: (api.av_frame_alloc)(),
                 packet: (api.av_packet_alloc)(),
+                maker,
                 setup: setup.clone(),
                 shape,
                 card: device.map(format),
@@ -151,6 +164,11 @@ impl Session {
             * u64::from(shape.size.1.next_multiple_of(128));
         session.set(c"max_pixels", &most.to_string())?;
         session.set(c"threads", &threads(maker).to_string())?;
+        if of == Use::Live {
+            // Several threads for one picture, and none of them for the next.
+            session.set(c"thread_type", "slice")?;
+            session.set(c"flags", "+low_delay")?;
+        }
         if let Some(device) = device {
             session.set(c"extra_hw_frames", &AHEAD.to_string())?;
             // SAFETY: `places` has compared what lies around the pointer to the
@@ -162,11 +180,18 @@ impl Session {
                 if !(*place).is_null() {
                     return Err(missing("a layout we know"));
                 }
-                let kind = (api.av_hwdevice_find_type_by_name)(device.as_ptr());
-                check(
-                    "the card",
-                    (api.av_hwdevice_ctx_create)(place, kind, node, null_mut(), 0),
-                )?;
+                if held.is_null() {
+                    let kind = (api.av_hwdevice_find_type_by_name)(device.as_ptr());
+                    check(
+                        "the card",
+                        (api.av_hwdevice_ctx_create)(place, kind, node, null_mut(), 0),
+                    )?;
+                } else {
+                    *place = (api.av_buffer_ref)(held);
+                    if (*place).is_null() {
+                        return Err(missing("memory"));
+                    }
+                }
             }
         }
         // SAFETY: a context with everything set that the decoder asks for.
@@ -452,6 +477,22 @@ impl super::Decoder for Session {
         };
         self.forget(frame);
         seen.map(|()| true)
+    }
+
+    fn turn(&mut self, setup: &Setup, shape: Shape) -> Result<bool, Refused> {
+        if self.card.is_none() {
+            return Ok(false);
+        }
+        // To find the card takes longest, so that is kept. The library does
+        // not follow every stream into another size itself.
+        // SAFETY: an open context on a card holds a reference to it here, and
+        // lives until the new one has its own.
+        let held = unsafe {
+            let place = self.context.byte_add(self.places.device);
+            place.cast::<Ptr>().read()
+        };
+        *self = Self::on(self.maker, setup, shape, Use::Live, held)?;
+        Ok(true)
     }
 
     fn reset(&mut self) -> Result<(), Refused> {
