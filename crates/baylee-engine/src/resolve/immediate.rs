@@ -3760,25 +3760,16 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::CreateEmblem { abilities } => {
-            let name = match state.object(res.source) {
-                Some(o) => o.base.name,
-                None => state.names.intern("emblem"),
-            };
-            let id = state.create_bare(you, ObjectKind::Emblem, name, ZoneLocation::Command(you));
-            // COMPAT(rules_revision 9): older emblems lost the type chosen
-            // by the ability creating them. The emblem owns the choice.
-            let chosen = (state.rules_revision >= 9)
-                .then_some(res.subject.chosen_subtype)
-                .flatten();
-            if let Some(obj) = state.object_mut(id) {
-                obj.chosen_subtype = chosen;
-                // No card prints an emblem's list.
-                obj.take_abilities(crate::object::AbilityList {
-                    acquisition: 0,
-                    token: None,
-                    abilities: abilities.into(),
-                    printed: None,
-                });
+            super::emblem::create_emblem(state, res, you, abilities);
+            None
+        }
+        Effect::CreateEmblemFor { who, abilities } => {
+            // Nothing is made for a player who has left (CR 800.4d).
+            for owner in players_of(who, state, you, res) {
+                if state.has_left(owner) {
+                    continue;
+                }
+                super::emblem::create_emblem(state, res, owner, abilities);
             }
             None
         }

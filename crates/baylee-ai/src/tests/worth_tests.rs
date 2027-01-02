@@ -2411,3 +2411,50 @@ fn aura_enchanting_values_granted_activated_and_triggered_abilities() {
             > 0
     );
 }
+
+/// "Target opponent gets an emblem with …": what it costs its owner is good for
+/// the seat, and one that helps its owner is the seat's to take.
+#[test]
+fn an_emblem_for_somebody_else_is_judged_from_its_owner() {
+    use baylee_core::types::TargetSide;
+    let v = view(0, &[20, 20], vec![permanent(obj(1), ME, 2)]);
+    let origin = Origin {
+        id: obj(1),
+        object: None,
+    };
+    let effects = |name: &str, index: usize| {
+        let card = baylee_cards::decks::by_name(name).expect(name);
+        let def = baylee_cards::by_index(card).expect(name);
+        let AbilityDef::Loyalty { effects, .. } = def.abilities[index] else {
+            panic!("{name} ability {index} is no loyalty ability");
+        };
+        effects
+    };
+    let worth = |name: &str, index: usize, aim| {
+        let effects = effects(name, index);
+        agent()
+            .effects_worth(&v, origin, effects, aim, 0)
+            .expect("read")
+    };
+    for (name, index, aim) in [
+        ("Garruk, Apex Predator", 3, Aim::Player(THEM)),
+        ("Ob Nixilis Reignited", 2, Aim::Player(THEM)),
+        ("Chandra, Awakened Inferno", 0, Aim::Source),
+        ("Will Kenrith", 3, Aim::Player(ME)),
+    ] {
+        assert!(worth(name, index, aim) > 0, "{name}");
+    }
+    assert!(worth("Will Kenrith", 3, Aim::Player(THEM)) < 0);
+    // The side the target question is answered on agrees.
+    for (name, index, side) in [
+        ("Garruk, Apex Predator", 3, TargetSide::Harmful),
+        ("Ob Nixilis Reignited", 2, TargetSide::Harmful),
+        ("Will Kenrith", 3, TargetSide::Helpful),
+    ] {
+        assert_eq!(
+            agent().read_side(effects(name, index), 0),
+            Some(side),
+            "{name}"
+        );
+    }
+}

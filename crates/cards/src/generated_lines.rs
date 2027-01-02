@@ -99308,7 +99308,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     }],
     &[],
     &[],
-    &[],
+    // Garruk, Apex Predator
+    &[FaceLines {
+        sentences: 4,
+        stackable: 4,
+        lines: &[Some(0), Some(1), Some(2), Some(3)],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Jace, the Living Guildpact
     &[FaceLines {
         sentences: 3,
@@ -107275,7 +107282,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Ob Nixilis Reignited
+    &[FaceLines {
+        sentences: 3,
+        stackable: 3,
+        lines: &[Some(0), Some(1), Some(2)],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Omnath, Locus of Rage
     &[FaceLines {
         sentences: 2,
@@ -126366,7 +126380,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         alternatives: &[],
     }],
     &[],
-    &[],
+    // Will Kenrith
+    &[FaceLines {
+        sentences: 5,
+        stackable: 4,
+        lines: &[None, Some(0), Some(1), Some(2)],
+        modes: &[],
+        alternatives: &[],
+    }],
     &[],
     // Zndrsplt, Eye of Wisdom
     &[FaceLines {
@@ -135399,7 +135420,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         alternatives: &[],
     }],
     &[],
-    &[],
+    // Chandra, Awakened Inferno
+    &[FaceLines {
+        sentences: 4,
+        stackable: 3,
+        lines: &[Some(1), Some(2), Some(3)],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Chandra, Flame's Fury
     &[FaceLines {
         sentences: 3,

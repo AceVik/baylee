@@ -531,6 +531,8 @@ pub mod freyalise_llanowar_s_fury;
 pub mod frontier_bivouac;
 #[path = "m15/frost_lynx.rs"]
 pub mod frost_lynx;
+#[path = "ps14/garruk_apex_predator.rs"]
+pub mod garruk_apex_predator;
 #[path = "m15/geist_of_the_moors.rs"]
 pub mod geist_of_the_moors;
 #[path = "m15/generator_servant.rs"]

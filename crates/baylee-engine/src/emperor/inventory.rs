@@ -171,6 +171,7 @@ inventory! { effect: Effect
         CreateCopyOfEachRemembered,
         CreateDelayedObserver,
         CreateEmblem,
+        CreateEmblemFor,
         CreateToken,
         CreateTokenAttached,
         CreateTokenAttacking,

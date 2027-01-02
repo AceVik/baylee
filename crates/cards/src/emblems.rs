@@ -81,6 +81,13 @@ pub static PRINTINGS: &[EmblemPrinting] = &[
         number: "11",
     },
     EmblemPrinting {
+        card: CardIndex::new(14097),
+        name: "Garruk, Apex Predator",
+        scryfall_id: "5a6fa6ba-045a-43f8-8b04-579ffe24f927",
+        set: "tm15",
+        number: "14",
+    },
+    EmblemPrinting {
         card: CardIndex::new(14399),
         name: "Sarkhan, the Dragonspeaker",
         scryfall_id: "9d0430bc-5b7e-431e-a8d0-168f679fe79c",
@@ -128,6 +135,13 @@ pub static PRINTINGS: &[EmblemPrinting] = &[
         scryfall_id: "cd8be597-f402-4fb0-9135-897c4a0946f6",
         set: "tbfz",
         number: "12",
+    },
+    EmblemPrinting {
+        card: CardIndex::new(15235),
+        name: "Ob Nixilis Reignited",
+        scryfall_id: "18a77885-c0de-4487-a920-6fb9ea9bc408",
+        set: "tbfz",
+        number: "13",
     },
     EmblemPrinting {
         card: CardIndex::new(15586),
@@ -186,6 +200,13 @@ pub static PRINTINGS: &[EmblemPrinting] = &[
         number: "5",
     },
     EmblemPrinting {
+        card: CardIndex::new(17846),
+        name: "Will Kenrith",
+        scryfall_id: "606d6a38-e564-45d8-9be1-c83c15647711",
+        set: "tbbd",
+        number: "7",
+    },
+    EmblemPrinting {
         card: CardIndex::new(17889),
         name: "Ajani, Adversary of Tyrants",
         scryfall_id: "1c97e5b2-a024-4aa7-a9b8-45f441aad138",
@@ -233,6 +254,13 @@ pub static PRINTINGS: &[EmblemPrinting] = &[
         scryfall_id: "35578c3f-e818-4887-83c4-dc3a89e28ed4",
         set: "t2x2",
         number: "24",
+    },
+    EmblemPrinting {
+        card: CardIndex::new(19108),
+        name: "Chandra, Awakened Inferno",
+        scryfall_id: "775f2b3e-4e3b-4037-b7bb-117ababf8e51",
+        set: "tm20",
+        number: "11",
     },
     EmblemPrinting {
         card: CardIndex::new(19395),

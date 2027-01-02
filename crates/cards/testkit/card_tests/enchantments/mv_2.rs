@@ -12,6 +12,7 @@ mod angelic_shield;
 mod arguel_s_blood_fast;
 mod bad_moon;
 mod battle_strain;
+mod beorn_s_hospitality;
 mod blizzard;
 mod call_of_the_ring;
 mod call_to_arms;

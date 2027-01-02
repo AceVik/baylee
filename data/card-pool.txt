@@ -30052,3 +30052,7 @@ Yuna, Grand Summoner
 Shadow Urchin
 The Ooze
 Orysa, Tide Choreographer
+Garruk, Apex Predator
+Ob Nixilis Reignited
+Chandra, Awakened Inferno
+Will Kenrith

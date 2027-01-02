@@ -3279,6 +3279,13 @@ impl HeuristicAgent {
                 }
             }
             Effect::CreateEmblem { .. } | Effect::Paradigm => 1_000,
+            // An emblem that hurts its owner is for the others.
+            Effect::CreateEmblemFor { who, abilities } => {
+                let worth = if baylee_engine::target_side::emblem_hurts_its_owner(abilities) { -1_000 } else { 1_000 };
+                self.players(view, *who, aim)?.into_iter()
+                    .map(|player| if self.hostile(player, view.seat) { -worth } else { worth })
+                    .sum()
+            }
             Effect::DestroyLandsWithoutCreatureRegeneration => view.battlefield.iter()
                 .filter(|o| o.types.contains(TypeSet::LAND) && !has(o, KeywordSet::INDESTRUCTIBLE))
                 .map(|o|self.removal(view,o)).sum(),

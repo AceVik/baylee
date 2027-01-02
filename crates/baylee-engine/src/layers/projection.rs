@@ -136,6 +136,19 @@ pub(super) fn recompute_observing<'a>(
     // CR 208.4b: what layers 7a and 7b made of power and toughness.
     let mut set_pt: Option<BasePt> = None;
     for layer in LAYERS {
+        // CR 208.5: a creature nothing gave a power or toughness has 0, and
+        // what modifies them adds to that.
+        // COMPAT(rules_revision 10): below it counters were added to nothing.
+        if layer == Layer::PtModify
+            && state.rules_revision >= 10
+            && obj.zone == crate::zone::Zone::Battlefield
+            && c.types.contains(TypeSet::CREATURE)
+            && (c.power.is_none() || c.toughness.is_none())
+        {
+            let c = c.to_mut();
+            c.power.get_or_insert(0);
+            c.toughness.get_or_insert(0);
+        }
         if layer == Layer::PtModify && state.per_turn.track_base_pt.0 {
             if c.base_pt.is_some() {
                 c.to_mut().base_pt = None;

@@ -313,6 +313,7 @@ fn in_effects(effects: &'static [Effect], onto: Onto, asked: &mut Vec<Options>) 
             }
         }
         Effect::CreateEmblem { abilities, .. }
+        | Effect::CreateEmblemFor { abilities, .. }
         | Effect::Backup {
             grant_abilities: abilities,
             ..

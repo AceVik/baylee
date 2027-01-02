@@ -3,6 +3,21 @@
 Dated entries, newest first. What to ask of a card is in
 [How to review a card](../cards/learnings.md).
 
+## 2027-01-02 — The reader: emblems for another player
+
+Four planeswalkers: Garruk, Apex Predator, Ob Nixilis Reignited, Chandra,
+Awakened Inferno and Will Kenrith. "Target opponent gets an emblem with …" and
+"each opponent gets …" are `Effect::CreateEmblemFor`
+([the card language](../card-dsl.md)).
+
+- **"You" in an emblem is its owner** (CR 114.2), not the player whose card made
+  it. A language-model seat read such an emblem as the planeswalker's card in the
+  command zone; it is told now whose it is, who "you" is and what it says. The
+  house AI asks whether the emblem hurts its owner.
+- **An emblem belongs to its owner when players leave.** It stays when the
+  planeswalker's player leaves, goes with its own, and nobody who has left gets
+  one (CR 800.4). Play such a card with three players.
+
 ## 2027-01-02 — Sixty playable cards read again
 
 A full run keeps a playable card's definition and lists the cards it reads

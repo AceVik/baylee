@@ -15556,6 +15556,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2025_q4::overwhelming_victory::CARD,
     ),
     (
+        "20dbfc9a-172e-4065-bfde-d40de3131787",
+        &baylee_cards_2018::will_kenrith::CARD,
+    ),
+    (
         "20e65887-c68c-4dc0-b74b-9ce093f40b06",
         &baylee_cards_2017::raptor_companion::CARD,
     ),
@@ -47312,6 +47316,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2013::zhur_taa_ancient::CARD,
     ),
     (
+        "65481ae1-54b2-44d2-91e1-20cd486386da",
+        &baylee_cards_2015::ob_nixilis_reignited::CARD,
+    ),
+    (
         "654bcf7f-9325-4a4b-8a50-41fdd2b7e514",
         &baylee_cards_2001::devoted_caretaker::CARD,
     ),
@@ -57802,6 +57810,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "7b2a32ca-ef5b-40a5-acf7-aefac1d09e5b",
         &baylee_cards_2002::seton_s_scout::CARD,
+    ),
+    (
+        "7b2a600b-d6c8-45ff-a7fc-06105d27111f",
+        &baylee_cards_2019::chandra_awakened_inferno::CARD,
     ),
     (
         "7b2bbd87-f288-44bd-a15c-1432a3e90cb3",
@@ -112844,6 +112856,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2023_q2::meneldor_swift_savior::CARD,
     ),
     (
+        "ef9a8bdc-3361-440d-89f6-0bf5ff7a09e8",
+        &baylee_cards_2014::garruk_apex_predator::CARD,
+    ),
+    (
         "ef9b7588-9bf0-4632-ae5d-1dfebc4d88eb",
         &baylee_cards_2011::shared_trauma::CARD,
     ),
@@ -134689,7 +134705,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2014::woodvine_elemental::CARD),
     None,
     None,
-    None,
+    Some(&baylee_cards_2014::garruk_apex_predator::CARD),
     Some(&baylee_cards_2014::jace_the_living_guildpact::CARD),
     Some(&baylee_cards_2014::nissa_worldwaker::CARD),
     Some(&baylee_cards_2014::soul_of_ravnica::CARD),
@@ -135827,7 +135843,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2015::nirkana_assassin::CARD),
     Some(&baylee_cards_2015::nissa_s_renewal::CARD),
     Some(&baylee_cards_2015::noyan_dar_roil_shaper::CARD),
-    None,
+    Some(&baylee_cards_2015::ob_nixilis_reignited::CARD),
     Some(&baylee_cards_2015::omnath_locus_of_rage::CARD),
     Some(&baylee_cards_2015::ondu_champion::CARD),
     Some(&baylee_cards_2015::ondu_greathorn::CARD),
@@ -138438,7 +138454,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2018::victory_chimes::CARD),
     Some(&baylee_cards_2018::virtus_the_veiled::CARD),
     None,
-    None,
+    Some(&baylee_cards_2018::will_kenrith::CARD),
     None,
     Some(&baylee_cards_2018::zndrsplt_eye_of_wisdom::CARD),
     Some(&baylee_cards_2018::aggressive_instinct::CARD),
@@ -139700,7 +139716,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2019::chandra_s_flame_wave::CARD),
     Some(&baylee_cards_2019::chandra_s_regulator::CARD),
     None,
-    None,
+    Some(&baylee_cards_2019::chandra_awakened_inferno::CARD),
     Some(&baylee_cards_2019::chandra_flame_s_fury::CARD),
     Some(&baylee_cards_2019::chandra_novice_pyromancer::CARD),
     Some(&baylee_cards_2019::cloudkin_seer::CARD),
@@ -154835,7 +154851,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x7ae767ed0a5cf130;
+pub const POOL_HASH: u64 = 0x63b476872f1c2946;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

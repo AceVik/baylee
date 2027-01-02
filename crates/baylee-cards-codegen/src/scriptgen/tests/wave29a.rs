@@ -498,7 +498,7 @@ fn pass2_capture_exile_play_and_remembered_followups() {
 }
 
 #[test]
-fn honest_refusals_preserved_for_sideboard_wish_opponent_emblem_and_dynamic_up_to() {
+fn honest_refusals_preserved_for_sideboard_wish_and_dynamic_up_to() {
     // Pure `Origin$ Sideboard` (without face-up exile clause) must NOT emit `WishToHand`.
     assert!(refused_w29a(
         "Name:Burning Wish\n\
@@ -507,18 +507,6 @@ fn honest_refusals_preserved_for_sideboard_wish_opponent_emblem_and_dynamic_up_t
          A:SP$ ChangeZone | Origin$ Sideboard | Destination$ Hand | ChangeType$ Sorcery.YouOwn | ChangeNum$ 1 | SubAbility$ DBExileSelf\n\
          SVar:DBExileSelf:DB$ ChangeZone | Origin$ Stack | Destination$ Exile | Defined$ Self\n\
          Oracle:You may reveal a sorcery card you own from outside the game and put it into your hand. Exile Burning Wish.",
-    ));
-
-    // Opponent-owned emblem must NOT emit `Effect::CreateEmblem` under `You`.
-    assert!(refused_w29a(
-        "Name:Chandra, Awakened Inferno\n\
-         ManaCost:4 R R\n\
-         Types:Legendary Planeswalker Chandra\n\
-         Loyalty:6\n\
-         A:AB$ Effect | Cost$ AddCounter<2/LOYALTY> | Planeswalker$ True | EffectOwner$ Player.Opponent | Name$ Emblem — Chandra | Triggers$ BOTTrig | Duration$ Permanent\n\
-         SVar:BOTTrig:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Command | Execute$ ChandraDmg\n\
-         SVar:ChandraDmg:DB$ DealDamage | Defined$ TriggeredPlayer | NumDmg$ 1\n\
-         Oracle:[+2]: Each opponent gets an emblem with \"At the beginning of your upkeep, this emblem deals 1 damage to you.\"",
     ));
 
     // Dynamic `TargetMin$ 0 | TargetMax$ X` (`Count$xPaid`) emits `TargetReq::up_to_x(...)`.
@@ -674,4 +662,47 @@ SVar:STCantBlockByFrog:Mode$ CantBlockBy | ValidAttacker$ Creature.IsRemembered 
         "{}",
         t_body.abilities[0]
     );
+}
+
+/// An emblem is its owner's (CR 114.2): "each opponent gets" and "target
+/// opponent gets" are theirs, and "you" inside is that player.
+#[test]
+fn an_emblem_goes_to_the_player_who_gets_it() {
+    let each = read_w29a(
+        "Name:Test Pyromancer\n\
+         ManaCost:4 R R\n\
+         Types:Legendary Planeswalker Chandra\n\
+         Loyalty:6\n\
+         A:AB$ Effect | Cost$ AddCounter<2/LOYALTY> | Planeswalker$ True | EffectOwner$ Player.Opponent | Name$ Emblem — Test | Triggers$ Burn | Duration$ Permanent\n\
+         SVar:Burn:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Command | Execute$ Dmg\n\
+         SVar:Dmg:DB$ DealDamage | Defined$ TriggeredPlayer | NumDmg$ 1\n\
+         Oracle:[+2]: Each opponent gets an emblem with \"At the beginning of your upkeep, this emblem deals 1 damage to you.\"",
+    );
+    assert!(
+        each.abilities[0].contains("Effect::CreateEmblemFor { who: PlayerRel::Opponent, "),
+        "{}",
+        each.abilities[0]
+    );
+
+    let target = |owner: &str| {
+        format!(
+            "Name:Test Oath\n\
+             ManaCost:3 B B\n\
+             Types:Legendary Planeswalker Nixilis\n\
+             Loyalty:5\n\
+             A:AB$ Effect | Cost$ SubCounter<8/LOYALTY> | ValidTgts$ Opponent | {owner}Planeswalker$ True | Ultimate$ True | Name$ Emblem — Test | Triggers$ Drawn | Duration$ Permanent\n\
+             SVar:Drawn:Mode$ Drawn | ValidCard$ Card | TriggerZones$ Command | Execute$ Lose\n\
+             SVar:Lose:DB$ LoseLife | LifeAmount$ 2\n\
+             Oracle:[-8]: Target opponent gets an emblem with \"Whenever a player draws a card, you lose 2 life.\""
+        )
+    };
+    let theirs = read_w29a(&target("EffectOwner$ Targeted | "));
+    assert!(
+        theirs.abilities[0].contains("Effect::CreateEmblemFor { who: PlayerRel::Chosen, "),
+        "{}",
+        theirs.abilities[0]
+    );
+    // A target nobody says anything about, and an owner nobody can name.
+    assert!(refused_w29a(&target("")));
+    assert!(refused_w29a(&target("EffectOwner$ Remembered | ")));
 }

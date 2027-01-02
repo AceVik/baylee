@@ -74,3 +74,50 @@ fn hired_giant_did_nothing_below_revision_6() {
     assert!(on_battlefield(&e, P2, forest()).is_none());
     assert_eq!(e.state().players[0].life, 20);
 }
+
+/// Everybody decides before anybody searches (CR 101.4), and who declines
+/// neither searches nor shuffles. Below rules revision 10 the first player
+/// searched before the next one was asked.
+#[test]
+fn hired_giant_asks_everybody_before_the_first_search() {
+    for (revision, asked_first) in [(9, false), (RULES_REVISION, true)] {
+        let mut e = giant_cast(revision);
+        let order = |e: &Engine<RegistryLookup>, seat| {
+            e.state().zones.list(ZoneLocation::Library(seat)).clone()
+        };
+        let before = [lk::P1, P2].map(|seat| order(&e, seat));
+        assert_eq!(lk::until_asked(&mut e), lk::P1);
+        lk::yes_no(&mut e, true);
+        let next = matches!(e.pending(), Pending::YesNo { player: P2, .. });
+        assert_eq!(next, asked_first, "revision {revision}");
+        if next {
+            lk::yes_no(&mut e, false);
+        }
+        let Pending::ChooseCards {
+            player: lk::P1,
+            options,
+            ..
+        } = e.pending().clone()
+        else {
+            panic!("player 1 searches, got {:?}", e.pending());
+        };
+        let land = options[0];
+        let objects = vec![land];
+        e.apply(lk::P1, PlayerAction::ChooseObjects { objects })
+            .unwrap();
+        if !asked_first {
+            assert_eq!(lk::until_asked(&mut e), P2);
+            lk::yes_no(&mut e, false);
+        }
+        lk::settle(&mut e);
+
+        assert_eq!(all_on_battlefield(&e, lk::P1, forest()), [land]);
+        let mut unshuffled = before[0].clone();
+        unshuffled.retain(|id| *id != land);
+        let now = order(&e, lk::P1);
+        assert_eq!(now.len(), unshuffled.len());
+        assert_ne!(now, unshuffled, "searched, so shuffled");
+        assert_eq!(order(&e, P2), before[1], "declined, so not shuffled");
+        assert!(on_battlefield(&e, P2, forest()).is_none());
+    }
+}

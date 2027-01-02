@@ -1871,6 +1871,8 @@ pub mod whispering_snitch;
 pub mod wild_ceratok;
 #[path = "dom/wild_onslaught.rs"]
 pub mod wild_onslaught;
+#[path = "bbd/will_kenrith.rs"]
+pub mod will_kenrith;
 #[path = "dom/windgrace_acolyte.rs"]
 pub mod windgrace_acolyte;
 #[path = "c18/windgrace_s_judgment.rs"]

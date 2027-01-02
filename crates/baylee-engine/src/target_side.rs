@@ -17,7 +17,8 @@
 use baylee_core::types::TargetSide;
 
 use baylee_cards_dsl::{
-    AbilityDef, Amount, CounterKind, Effect, Filter, KeywordSet, Modifier, PlayerRel,
+    AbilityDef, Amount, CounterKind, Effect, Filter, KeywordSet, Modifier, PlayerRel, TargetSpec,
+    Trigger,
 };
 
 /// A deliberately partial evaluator: an amount this side of the wire cannot
@@ -304,8 +305,52 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
             ..
         }
         | Effect::PreventDamageDivided { .. } => Some(1),
+        Effect::CreateEmblemFor {
+            who: PlayerRel::Chosen,
+            abilities,
+        } => Some(if emblem_hurts_its_owner(abilities) {
+            -1
+        } else {
+            1
+        }),
         _ => None,
     }
+}
+
+const fn is_emblem_owner(who: PlayerRel) -> bool {
+    matches!(who, PlayerRel::You | PlayerRel::ActivePlayer)
+}
+
+fn attacks_emblem_owner(attacker: &Filter) -> bool {
+    match attacker {
+        Filter::AttackingYou => true,
+        Filter::And(all) => all.iter().any(attacks_emblem_owner),
+        _ => false,
+    }
+}
+
+/// Whether an emblem with `abilities` hurts the player who has it: it costs
+/// them life, or it answers an attack on them, which only the attacker's side
+/// would print on somebody else's emblem.
+#[must_use]
+pub fn emblem_hurts_its_owner(abilities: &[AbilityDef]) -> bool {
+    abilities.iter().any(|ability| {
+        let AbilityDef::Triggered {
+            trigger, effects, ..
+        } = ability
+        else {
+            return false;
+        };
+        matches!(trigger, Trigger::Attacks(attacker) if attacks_emblem_owner(attacker))
+            || effects.iter().any(|effect| match effect {
+                Effect::LoseLife { target, .. } => is_emblem_owner(*target),
+                Effect::DealDamage {
+                    target: TargetSpec::Player(who),
+                    ..
+                } => is_emblem_owner(*who),
+                _ => false,
+            })
+    })
 }
 
 fn put_counter_choice_benefit(choices: &[baylee_cards_dsl::CounterKind]) -> Option<i32> {

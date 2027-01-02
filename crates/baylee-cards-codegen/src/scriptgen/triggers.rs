@@ -7244,15 +7244,18 @@ impl Tx<'_> {
         target: Option<&str>,
         chain: &Chain,
     ) -> Option<Vec<String>> {
-        if p.has("Boon") || p.has("EffectOwner") || p.has("ImprintCards") {
+        let is_emblem_name = p
+            .peek("Name")
+            .is_some_and(|n| n.trim_start().starts_with("Emblem"));
+        if p.has("Boon")
+            || p.has("ImprintCards")
+            || p.has("EffectOwner") && !(is_emblem_name && p.peek("Duration") == Some("Permanent"))
+        {
             return None;
         }
         if let Some(effects) = self.watched_attackers(p) {
             return Some(effects);
         }
-        let is_emblem_name = p
-            .peek("Name")
-            .is_some_and(|n| n.trim_start().starts_with("Emblem"));
         if p.peek("Duration") == Some("Permanent") && is_emblem_name {
             return self.emblem_effect_api(p, target);
         }
@@ -7446,7 +7449,13 @@ impl Tx<'_> {
     }
 
     fn emblem_effect_api(&mut self, p: &mut Params, target: Option<&str>) -> Option<Vec<String>> {
-        if target.is_some()
+        // Whose emblem it is: the player's who gets it (CR 114.2). A target
+        // that isn't that player belongs to another sentence.
+        let owner = match p.take("EffectOwner") {
+            Some(who) => Some(self.player_of_line(Some(&who), target, false)?),
+            None => None,
+        };
+        if target.is_some() && owner != Some("PlayerRel::Chosen")
             || p.has("RememberObjects")
             || p.has("Planeswalker")
             || p.take("Duration").as_deref() != Some("Permanent")
@@ -7530,10 +7539,13 @@ impl Tx<'_> {
         if emblem_abilities.is_empty() {
             return None;
         }
-        Some(vec![format!(
-            "Effect::CreateEmblem {{ abilities: &[{}] }}",
-            emblem_abilities.join(", ")
-        )])
+        let abilities = emblem_abilities.join(", ");
+        Some(vec![match owner {
+            Some(who) if who != "PlayerRel::You" => {
+                format!("Effect::CreateEmblemFor {{ who: {who}, abilities: &[{abilities}] }}")
+            }
+            _ => format!("Effect::CreateEmblem {{ abilities: &[{abilities}] }}"),
+        }])
     }
 
     #[allow(clippy::too_many_lines)]

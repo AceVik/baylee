@@ -7806,6 +7806,16 @@ pub enum Effect {
         /// Which ones are meant, and in whose untap step.
         hold: UntapHold,
     },
+    /// Other players get the emblem: "target opponent gets an emblem with …",
+    /// "each opponent gets an emblem with …" (CR 114.2). Each of them owns and
+    /// controls their own, and "you" in its abilities is that player.
+    /// [`Self::CreateEmblem`] is the older spelling for the controller's own.
+    CreateEmblemFor {
+        /// Who gets one.
+        who: PlayerRel,
+        /// The emblem's abilities.
+        abilities: &'static [crate::ability::AbilityDef],
+    },
 }
 
 /// What [`Effect::Conjure`] brings into the game.

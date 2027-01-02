@@ -3000,6 +3000,10 @@ hashes, layers and does nothing. This paragraph said THREE until
 - **Emblem statics** register from the command zone (CR 114.4), once, with
   `Duration::Indefinitely` (`progress::emblem_statics`). Before this, an
   emblem's static ability compiled and did nothing.
+- **An emblem for somebody else** ("target opponent gets an emblem with …",
+  "each opponent gets …") is `Effect::CreateEmblemFor { who, abilities }`: that
+  player owns and controls it, and "you" in it is them (CR 114.2).
+  `Effect::CreateEmblem` is the controller's own.
 - **`ActivationZone::Graveyard`** is an ability activated from its owner's
   graveyard (eternalize, embalm). The offer walks the graveyard beside the
   hand, with the same arms, and `ExileSelf` pays "exile this card from your

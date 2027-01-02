@@ -679,6 +679,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::ReorderTopLibraryOf { who, .. }
         | Effect::TapAllOf { who, .. }
         | Effect::DontUntapNextUntapStep { who, .. }
+        | Effect::CreateEmblemFor { who, .. }
         | Effect::LoseUnspentMana { who, .. }
         | Effect::ExileTopToPlay { who, .. }
         | Effect::ExileAllButBottom { who, .. }

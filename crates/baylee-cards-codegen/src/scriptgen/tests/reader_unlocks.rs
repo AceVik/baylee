@@ -5122,7 +5122,7 @@ fn wave15c_effect_delayed_triggers_emblems_and_gift_clauses() {
     ));
     assert!(refused(
         "Name:OppEmblem\nManaCost:3 R\nTypes:Legendary Planeswalker\nLoyalty:4\n\
-         A:AB$ Effect | Cost$ SubCounter<6/LOYALTY> | Planeswalker$ True | EffectOwner$ Player.Opponent | Name$ Emblem — OppEmblem | Triggers$ T | Duration$ Permanent\n\
+         A:AB$ Effect | Cost$ SubCounter<6/LOYALTY> | Planeswalker$ True | EffectOwner$ Remembered | Name$ Emblem — OppEmblem | Triggers$ T | Duration$ Permanent\n\
          SVar:T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Command | Execute$ L\n\
          SVar:L:DB$ LoseLife | Defined$ You | LifeAmount$ 1"
     ));

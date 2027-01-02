@@ -2529,10 +2529,10 @@ fn wave22c_emblem_and_non_paper_command_zone_refusals() {
          Name$ Emblem — BadSelf | Triggers$ EmbTrig | Duration$ Permanent\n\
          SVar:EmbTrig:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Command | Execute$ TrigPump\n\
          SVar:TrigPump:DB$ Pump | Defined$ Self | NumAtt$ 1 | NumDef$ 1",
-        // Opponent emblem (EffectOwner$).
+        // An emblem for a player nothing names.
         "Name:OppEmblem\nManaCost:4 B\nTypes:Legendary Planeswalker\nLoyalty:4\n\
          A:AB$ Effect | Cost$ SubCounter<4/LOYALTY> | Planeswalker$ True | \
-         Name$ Emblem — Opp | EffectOwner$ Opponent | Triggers$ EmbTrig | Duration$ Permanent\n\
+         Name$ Emblem — Opp | EffectOwner$ Remembered | Triggers$ EmbTrig | Duration$ Permanent\n\
          SVar:EmbTrig:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Command | Execute$ TrigLose\n\
          SVar:TrigLose:DB$ LoseLife | Defined$ You | LifeAmount$ 1",
         // Alchemy Boon.

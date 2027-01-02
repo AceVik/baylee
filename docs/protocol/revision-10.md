@@ -38,6 +38,13 @@ take their number from what died, from a target or from a payment like every
 other instruction (CR 608.2h). Below revision 10 such a number was 0 there, so
 Dead Man's Chest exiled nothing.
 
+## A creature without a power
+
+A permanent that became a creature and lost the ability that gave it a power
+and toughness is a 0/0 that counters and other effects add to (CR 208.5). Below
+revision 10 they added to nothing. Beorn's Hospitality, read as it is printed
+(next section), needs it: with a +1/+1 counter it survives Dress Down.
+
 ## Sixty cards read as they are printed
 
 Their old definitions are in `crates/cards/src/legacy/r9_*.rs`.
@@ -57,7 +64,8 @@ Their old definitions are in `crates/cards/src/legacy/r9_*.rs`.
   Jeskai, Arc of Fortune.
 - Myth Realized and Beorn's Hospitality gain the ability that sets their power
   and toughness, and can lose it.
-- Floodpits Drowner and its target are shuffled in as one event, and the players
-  of Hired Giant choose before anybody searches (CR 101.4).
+- Floodpits Drowner and its target are shuffled in as one event, which is one
+  shuffle where both have the same owner, and the players of Hired Giant choose
+  before anybody searches (CR 101.4).
 
 No question is new.

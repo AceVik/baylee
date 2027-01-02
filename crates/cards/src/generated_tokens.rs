@@ -9294,6 +9294,18 @@ pub static ELEMENTAL_4_4_WHITE_BLUE: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 3/3 black Beast with deathtouch.
+pub static BEAST_3_3_BLACK_DEATHTOUCH: TokenDef = TokenDef {
+    name: "Beast",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::BEAST],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::DEATHTOUCH,
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -10787,6 +10799,7 @@ pub static ALL: &[&TokenDef] = &[
     &KRAKEN_8_8_BLUE_HEXPROOF,
     &THE_HOLLOW_SENTINEL_LEGENDARY_ARTIFACT_3_3,
     &ELEMENTAL_4_4_WHITE_BLUE,
+    &BEAST_3_3_BLACK_DEATHTOUCH,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -11487,6 +11500,7 @@ pub static GENERATED: &[&TokenDef] = &[
     &KRAKEN_8_8_BLUE_HEXPROOF,
     &THE_HOLLOW_SENTINEL_LEGENDARY_ARTIFACT_3_3,
     &ELEMENTAL_4_4_WHITE_BLUE,
+    &BEAST_3_3_BLACK_DEATHTOUCH,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

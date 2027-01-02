@@ -511,6 +511,16 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::SeparateIntoTwoPiles { .. } => {
             ch.draw += 0.5;
         }
+        // What another player's emblem will do to them. Only this spelling: what
+        // the controller's own emblem does was never counted, and the trained
+        // networks know those cards as they are.
+        Effect::CreateEmblemFor { abilities, .. } => {
+            for ability in *abilities {
+                if let AbilityDef::Triggered { effects, .. } = ability {
+                    walk_effects(effects, ch);
+                }
+            }
+        }
         _ => {}
     }
 }

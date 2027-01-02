@@ -341,6 +341,8 @@ pub mod chainer_nightmare_adept;
 pub mod chainwhip_cyclops;
 #[path = "war/challenger_troll.rs"]
 pub mod challenger_troll;
+#[path = "m20/chandra_awakened_inferno.rs"]
+pub mod chandra_awakened_inferno;
 #[path = "m20/chandra_flame_s_fury.rs"]
 pub mod chandra_flame_s_fury;
 #[path = "m20/chandra_novice_pyromancer.rs"]

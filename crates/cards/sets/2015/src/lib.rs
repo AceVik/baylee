@@ -975,6 +975,8 @@ pub mod nivix_barrier;
 pub mod noxious_dragon;
 #[path = "bfz/noyan_dar_roil_shaper.rs"]
 pub mod noyan_dar_roil_shaper;
+#[path = "bfz/ob_nixilis_reignited.rs"]
+pub mod ob_nixilis_reignited;
 #[path = "dtk/obscuring_aether.rs"]
 pub mod obscuring_aether;
 #[path = "dtk/ojutai_exemplars.rs"]

@@ -58,6 +58,27 @@ fn a_player_who_has_left_gets_no_emblem() {
     assert!(state.zones.list(ZoneLocation::Command(them())).is_empty());
 }
 
+/// Nor one that somebody else's ability gives them, while those who are still
+/// there get theirs.
+#[test]
+fn nobody_gives_an_emblem_to_a_player_who_has_left() {
+    for (who, mine) in [(PlayerRel::Chosen, 0), (PlayerRel::EachPlayer, 1)] {
+        let (mut state, spell) = state();
+        let mut res = theirs(
+            Effect::CreateEmblemFor {
+                who,
+                abilities: &[],
+            },
+            spell,
+        );
+        res.controller = me();
+        res.chosen_player = Some(them());
+        assert!(matches!(run(&mut state, &mut res), Flow::Complete));
+        assert!(state.zones.list(ZoneLocation::Command(them())).is_empty());
+        assert_eq!(state.zones.list(ZoneLocation::Command(me())).len(), mine);
+    }
+}
+
 /// A copy of a spell is owned by the player under whose control it was
 /// put on the stack (CR 707.10).
 #[test]

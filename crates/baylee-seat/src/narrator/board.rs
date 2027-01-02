@@ -877,7 +877,12 @@ pub(super) fn stack_line(table: &Table<'_>, object: &PublicObject) -> String {
         if let Some(grantor) = grantor_name(item) {
             let _ = write!(line, ", granted by {grantor}");
         }
-        if let Some(sentence) = ability_sentence(item) {
+        // No card prints an emblem's ability, so the host names no sentence.
+        let emblem = || {
+            let mut all = table.view.command.iter().flatten();
+            all.find(|o| o.id == source).and_then(emblem_words)
+        };
+        if let Some(sentence) = ability_sentence(item).or_else(emblem) {
             let _ = write!(line, ": \"{sentence}\"");
         }
         if let Some(x) = object.chosen_x {
@@ -1106,6 +1111,40 @@ pub(super) fn hand_line(table: &Table<'_>, card: &HandObject, owner: PlayerId) -
     line
 }
 
+/// What an emblem says, in the words its source prints. An emblem has the name
+/// of its source and no card (CR 114.3), and a card that makes two of them
+/// doesn't tell which one this is.
+fn emblem_words(object: &PublicObject) -> Option<&'static str> {
+    if !baylee_client_core::board::is_emblem(object) {
+        return None;
+    }
+    let source = baylee_cards::decks::by_name(&object.name)?;
+    let mut said = baylee_cards::oracle::face(source, 0)?
+        .split("emblem with \"")
+        .skip(1)
+        .filter_map(|rest| rest.split_once('"'));
+    let (words, _) = said.next()?;
+    said.next().is_none().then_some(words)
+}
+
+/// Whose emblem it is and what it says. "You" in it is that player, who need
+/// not be the one whose card made it (CR 114.2).
+fn emblem_note(table: &Table<'_>, object: &PublicObject) -> Option<String> {
+    if !baylee_client_core::board::is_emblem(object) {
+        return None;
+    }
+    let whose = table.whose(object.owner);
+    let Some(words) = emblem_words(object) else {
+        return Some(format!("{whose} emblem"));
+    };
+    Some(if object.owner == table.me() {
+        format!("{whose} emblem: \"{words}\"")
+    } else {
+        let player = table.player(object.owner);
+        format!("{whose} emblem, \"you\" in it is {player}: \"{words}\"")
+    })
+}
+
 /// Graveyards, exile, the command zone, and cards being looked at.
 fn zones(table: &Table<'_>, priority: bool, out: &mut String) {
     let view = table.view;
@@ -1192,6 +1231,7 @@ fn zone_line(
             if object.commander {
                 notes.push(format!("{} commander", table.whose(object.owner)));
             }
+            notes.extend(emblem_note(table, object));
             if !notes.is_empty() {
                 let _ = write!(name, " ({})", notes.join(", "));
             }

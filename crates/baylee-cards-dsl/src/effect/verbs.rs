@@ -1651,6 +1651,7 @@ impl Effect {
             | Effect::AtNextUpkeepPrinted { .. }
             | Effect::PayManaOrLose { .. }
             | Effect::CreateEmblem { .. }
+            | Effect::CreateEmblemFor { .. }
             | Effect::Paradigm
             | Effect::BecomeMonarch(_)
             | Effect::TakeInitiative(_)

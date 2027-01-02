@@ -1178,6 +1178,23 @@ fn emblem_strip_spawns_with_nameplate_size_and_hover_preview() {
     );
 }
 
+/// "Target opponent gets an emblem": it stands at the player who got it
+/// (CR 114.2), not at the one whose planeswalker made it.
+#[test]
+fn an_emblem_stands_at_the_player_who_got_it() {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    view.command[1] = vec![venser_emblem(303, 1)];
+
+    let mut app = plates_over(&view);
+    let world = app.world_mut();
+    let strips: Vec<PlayerId> = world
+        .query_filtered::<&SeatBar, With<EmblemStrip>>()
+        .iter(world)
+        .map(|seat| seat.player)
+        .collect();
+    assert_eq!(strips, [PlayerId::new(1)]);
+}
+
 /// Report 01a23115: the emblem strip sits centered horizontally above the
 /// player's battlefield at the exact same distance (`BAND_AIR`), height, and
 /// row as the nameplate, and never overlaps the nameplate or phase bar.

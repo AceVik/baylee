@@ -175,6 +175,7 @@ fn reads_effects(effects: &'static [Effect], archenemy: bool) -> bool {
                 new_controller: who,
             }
             | Effect::CreateTokensFor { player: who, .. }
+            | Effect::CreateEmblemFor { who, .. }
             | Effect::CantAttackYouNextTurn { players: who }
             | Effect::CantAttackPlayer { who, .. }
             | Effect::MayDoFor { player: who, .. }

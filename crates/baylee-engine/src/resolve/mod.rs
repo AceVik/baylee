@@ -82,6 +82,7 @@ mod delayed_returns;
 pub(crate) mod departed;
 mod destruction_receipts;
 mod draw_debts;
+mod emblem;
 mod equalize;
 pub(crate) mod exile_counters;
 mod explore;

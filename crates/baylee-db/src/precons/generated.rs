@@ -119,6 +119,7 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "DDQ/blessed", text: include_str!("../../../../data/decks/precon/DDQ/blessed.txt") },
     Precon { key: "DDQ/cursed", text: include_str!("../../../../data/decks/precon/DDQ/cursed.txt") },
     Precon { key: "DDR/nissa", text: include_str!("../../../../data/decks/precon/DDR/nissa.txt") },
+    Precon { key: "DDR/ob-nixilis", text: include_str!("../../../../data/decks/precon/DDR/ob-nixilis.txt") },
     Precon { key: "DDS/might", text: include_str!("../../../../data/decks/precon/DDS/might.txt") },
     Precon { key: "DDT/goblins", text: include_str!("../../../../data/decks/precon/DDT/goblins.txt") },
     Precon { key: "DDU/woodland-warriors", text: include_str!("../../../../data/decks/precon/DDU/woodland-warriors.txt") },

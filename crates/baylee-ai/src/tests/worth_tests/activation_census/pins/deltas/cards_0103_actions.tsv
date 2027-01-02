@@ -1,4 +1,4 @@
-# What a player or a permanent does, and filter words.
+# What a player or a permanent does, filter words, and emblems for another player.
 note	Batch of 60, 02.01.2027
-read	+11
-of	+12
+read	+19
+of	+25

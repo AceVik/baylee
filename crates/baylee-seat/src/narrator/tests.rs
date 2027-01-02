@@ -3289,3 +3289,55 @@ fn archenemy_prompt_names_the_lead_and_individual_payments() {
     assert!(text.contains("declares all attacks") && text.contains("declares all blocks"));
     assert!(text.contains("Each controller pays their own costs"));
 }
+
+/// An emblem has its source's name and no card (CR 114.3). Without a word it
+/// read as that planeswalker in the command zone; and one that another player
+/// was given says "you" about them (CR 114.2).
+#[test]
+fn an_emblem_says_whose_it_is_and_what_it_does() {
+    let (mut view, log) = board();
+    let emblem = |id, owner: PlayerId, source| {
+        let mut emblem = card(id, source);
+        emblem.card = None;
+        emblem.rules = None;
+        emblem.types = baylee_core::types::TypeSet::EMPTY;
+        (emblem.owner, emblem.controller) = (owner, owner);
+        emblem
+    };
+    view.command[usize::from(ME.get())].push(emblem(70, ME, "Venser, the Sojourner"));
+    view.command[usize::from(THEM.get())].push(emblem(71, THEM, "Ob Nixilis Reignited"));
+    let mut trigger = card(72, "Ob Nixilis Reignited");
+    trigger.card = None;
+    trigger.rules = None;
+    trigger.types = baylee_core::types::TypeSet::EMPTY;
+    (trigger.owner, trigger.controller) = (THEM, THEM);
+    trigger.stack_item = Some(baylee_view::StackItem::Ability {
+        source: ObjectId::new(71, 0),
+        ability: None,
+        text: None,
+        rules: None,
+        token: None,
+    });
+    view.stack.push(trigger);
+    let request = request(
+        view,
+        Pending::Priority {
+            player: ME,
+            legal: Box::new(baylee_engine::choice::LegalActions {
+                can_pass: true,
+                ..Default::default()
+            }),
+        },
+        log,
+    );
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    for said in [
+        "(your emblem: \"Whenever you cast a spell, exile target permanent.\")",
+        "(P2's emblem, \"you\" in it is P2: \"Whenever a player draws a card, you lose 2 life.\")",
+        "P2's ability of Ob Nixilis Reignited #71: \"Whenever a player draws a card, you lose 2 life.\"",
+    ] {
+        assert!(text.contains(said), "{said} is missing in\n{text}");
+    }
+}
