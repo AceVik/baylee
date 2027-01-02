@@ -34,6 +34,23 @@ use std::{
 /// which it knows by itself and which says nothing about memory.
 const UI_HIDDEN: jint = 20;
 
+/// Keeps the screen on while `on`, or leaves it to the system again.
+pub(crate) fn stay_on(on: bool) {
+    use bevy::android::{ANDROID_APP, android_activity::WindowManagerFlags};
+    let (stays, nothing) = (
+        WindowManagerFlags::KEEP_SCREEN_ON,
+        WindowManagerFlags::empty(),
+    );
+    if let Some(app) = ANDROID_APP.get() {
+        let (add, remove) = if on {
+            (stays, nothing)
+        } else {
+            (nothing, stays)
+        };
+        app.set_window_flags(add, remove);
+    }
+}
+
 /// The activity begins. The link comes first: what follows starts the game.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_baylee_client_BayleeActivity_onCreate<'local>(
