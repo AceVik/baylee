@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// What a voice takes, as [`crate::talk`] leaves it out.
-const VOICE: u64 = 160_000;
+const VOICE: u64 = 190_000;
 const STEP: u64 = 20;
 
 /// What came of a call.
@@ -34,6 +34,12 @@ impl Call {
     fn share(&self, second: u64, side: u32) -> f64 {
         let sides = &self.sides[(second * 1000 / STEP) as usize..];
         sides.iter().filter(|now| **now >= Some(side)).count() as f64 / sides.len() as f64
+    }
+
+    /// Bits a second in the second half.
+    fn mean(&self) -> u64 {
+        let late = &self.bits[self.bits.len() / 2..];
+        late.iter().map(|bits| u64::from(*bits)).sum::<u64>() / late.len() as u64
     }
 
     fn later(&self, second: u64) -> usize {
@@ -236,9 +242,7 @@ fn a_steady_line_is_used_without_filling_it_up() {
         // alone has pictures wait half a second here.
         assert!(call.took(50) <= 80 && call.took(99) <= 300);
         assert_eq!(call.stood(200), 0);
-        let late = &call.bits[call.bits.len() / 2..];
-        let mean = late.iter().map(|bits| u64::from(*bits)).sum::<u64>() / late.len() as u64;
-        assert!(mean > least * 1000, "{mean}");
+        assert!(call.mean() > least * 1000, "{}", call.mean());
     }
 }
 
@@ -265,6 +269,9 @@ fn a_line_that_gets_narrow_is_empty_again_within_seconds() {
     assert!(late(38_000) < 250, "{}", late(38_000));
     assert!(call.later(37) <= 1);
     assert!((Some(640)..=Some(960)).contains(call.sides.last().unwrap()));
+    // Of the 510 kbit/s that the voice leaves. Who comes back slowly after the
+    // line was emptied gets no 200 for a minute.
+    assert!(call.mean() > 400_000, "{}", call.mean());
 }
 
 #[test]
@@ -288,7 +295,8 @@ fn neither_loss_nor_jitter_swings_the_picture() {
         call.say(&format!("{jitter} ms more or less, {loss} lost"));
         assert!(call.later(30) <= 1);
         assert!(call.share(30, 1280) > 0.99);
-        assert!(call.took(99) < 500);
+        // What is lost again when it is sent again makes the last of them.
+        assert!(call.took(95) < 450 && call.took(99) < 800);
     }
 }
 

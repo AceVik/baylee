@@ -54,7 +54,7 @@
 //!   process ends: see `crate::turn`.
 //! - VA-API reads H.264 wrong after a gap that a later picture steps over, and
 //!   says nothing. Such a call gets a whole picture instead.
-//! - VideoToolbox leaves pictures out to make up for one that was too large,
+//! - `VideoToolbox` leaves pictures out to make up for one that was too large,
 //!   even for the first one that is only there to warm it up.
 //! - `libavcodec` does not follow an AV1 stream on a card into another size. A
 //!   new decoder on the same card does, in the time of one picture.

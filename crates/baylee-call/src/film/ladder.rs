@@ -7,7 +7,7 @@
 //! with the smallest size. Everything gives way at once and comes back late:
 //!
 //! - Bits follow the line down with the next picture, and up by a fifth a
-//!   second.
+//!   second, or faster to what it is known to carry.
 //! - A guess of a line's room climbs until pictures wait in front of it, for
 //!   half a second at times, and the voice waits behind them. So where the
 //!   trip began to grow is remembered as the line's edge: bits go down until
@@ -398,7 +398,12 @@ impl Ladder {
 
         let most = self.needs(self.at, signs) * ENOUGH;
         let goal = now_room.min(most).max(LEAST * 0.6);
-        self.bits = goal.min(self.bits.max(LEAST * 0.6) * (1. + 0.2 * passed.min(1.)));
+        // Up to where the line filled up it is known to carry them. And from
+        // what arrives now the next guess is made: one that comes back slowly
+        // finds itself on a line that seems to have no room.
+        let known = self.edge.is_some_and(|edge| self.bits < 0.8 * edge.bits);
+        let more = if known { 1. } else { 0.2 };
+        self.bits = goal.min(self.bits.max(LEAST * 0.6) * (1. + more * passed.min(1.)));
         let (wide, high) = signs.camera;
         Ok(Goal {
             side: SIZES[self.at].0.min(wide.max(high)),
