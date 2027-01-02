@@ -248,6 +248,12 @@ impl Talk {
         self.calls.hide(hidden);
     }
 
+    /// The call's name, the same at both ends.
+    #[must_use]
+    pub fn id(&self) -> Option<Uuid> {
+        self.calls.id()
+    }
+
     /// Who the call is with.
     #[must_use]
     pub fn with(&self) -> Option<u32> {

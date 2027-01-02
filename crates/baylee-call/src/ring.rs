@@ -264,6 +264,12 @@ impl Calls {
         self.call.as_ref().map(|call| call.stage)
     }
 
+    /// Its name.
+    #[must_use]
+    pub fn id(&self) -> Option<Uuid> {
+        Some(self.call.as_ref()?.id)
+    }
+
     /// Who it is with.
     #[must_use]
     pub fn with(&self) -> Option<u32> {

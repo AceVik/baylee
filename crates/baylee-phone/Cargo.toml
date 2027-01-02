@@ -1,0 +1,24 @@
+[package]
+name = "baylee-phone"
+description = "Runs a call on this machine: its sockets, its microphone and its loudspeaker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# PLATFORM(browser): a browser brings a line and devices of its own.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+baylee-audio = { workspace = true }
+baylee-call = { workspace = true }
+# The frames in which a call passes through the server.
+central-api = { workspace = true }
+# The one the client's other sounds already run through.
+cpal = { version = "0.17", default-features = false }
+if-addrs = "0.15"
+socket2 = { version = "0.6", features = ["all"] }
+uuid = { workspace = true }

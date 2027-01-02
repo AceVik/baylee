@@ -24,6 +24,8 @@ opurs = { version = "0.1", default-features = false, features = ["std", "builtin
 neteq = { version = "1.0", default-features = false }
 # The library's own certificates need AWS-LC in any case, so it does all of it.
 str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
+# Only for its feature: Windows has no assembler of the kind it wants.
+aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nasm"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 str0m-netem = "0.5"

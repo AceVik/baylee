@@ -1,0 +1,20 @@
+//! Runs calls on this machine.
+//!
+//! `baylee-call` knows what a call is and nothing of the world. Here are the
+//! world's parts: the sockets, the devices, the threads and the clock. The
+//! game holds a [`Phone`], tells it what the player wants, and is told what
+//! happens.
+
+// PLATFORM(browser): a browser brings a line and devices of its own.
+#![cfg(not(target_arch = "wasm32"))]
+#![forbid(unsafe_code)]
+
+mod desk;
+mod net;
+pub mod sound;
+pub mod tape;
+#[cfg(test)]
+mod tests;
+
+pub use desk::{Look, News, Order, Phone};
+pub use net::{Closed, Dig, Tunnel};
