@@ -664,6 +664,24 @@ opt-level = 3
 debug-assertions = false
 overflow-checks = false
 
+# A call has 10 ms for each step of the sound. Without these the noise
+# suppression alone takes longer than that, and no development build could hold
+# one.
+[profile.dev.package.baylee-audio]
+opt-level = 3
+
+[profile.dev.package.rustfft]
+opt-level = 3
+
+[profile.dev.package.realfft]
+opt-level = 3
+
+[profile.dev.package.opurs]
+opt-level = 3
+
+[profile.dev.package.neteq]
+opt-level = 3
+
 # The recorded soundtrack decodes three Opus voices in real time on its worker
 # (`client-core::music::recorded`); unoptimised, a dev client and the music
 # tests would spend most of their time in the decoder's inner loops.

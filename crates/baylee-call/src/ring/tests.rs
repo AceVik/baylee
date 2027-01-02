@@ -257,13 +257,66 @@ fn no_address_leaves_before_the_call_is_taken() {
     world.ones[1].calls.here(&["at home".into()]);
     world.collect();
     assert!(world.post.is_empty());
-    // The caller's may come early, and wait for the line.
+    // Nor does whoever only rings show where they are.
     world.ones[0].calls.here(&["caller".into()]);
+    world.collect();
+    assert!(world.post.is_empty());
     world.did(1);
-    world.deliver();
-    assert!(world.did(1).is_empty());
     world.take(1);
     assert_eq!(world.did(1), [Order::Places(vec!["caller".into()])]);
+}
+
+#[test]
+fn who_is_away_gives_no_sign_until_they_take_it() {
+    let mut world = World::of(&[1, 2, 3]);
+    world.ones[1].calls.hide(true);
+    world.ring(0, 2);
+    world.deliver();
+    assert!(world.did(0).is_empty());
+    assert_eq!(world.did(1), [RINGING]);
+    let now = world.now;
+    world.ones[1].calls.leave(now);
+    world.deliver();
+    assert_eq!(world.ones[0].calls.stage(), Some(Stage::Calling));
+    world.ones[0].calls.leave(now);
+    world.deliver();
+    world.did(0);
+    world.ring(0, 2);
+    world.deliver();
+    world.take(1);
+    assert_eq!(world.ones[0].calls.stage(), Some(Stage::Joining));
+    world.ring(2, 2);
+    world.deliver();
+    assert!(world.did(2).is_empty());
+    assert_eq!(world.ones[2].calls.stage(), Some(Stage::Calling));
+}
+
+#[test]
+fn nobody_asks_all_the_time_that_the_line_is_mended() {
+    let mut world = World::of(&[1, 2]);
+    let id = world.ring(0, 2);
+    world.deliver();
+    world.take(1);
+    world.ones.iter_mut().for_each(|one| one.calls.up());
+    world.did(0);
+    world.did(1);
+    let from = world.ones[0].device.clone();
+    let mut asked = 0;
+    for turn in 1..=90 {
+        let letter = postcard::to_allocvec(&Letter {
+            version: VERSION,
+            call: id,
+            say: Say::Mend {
+                turn,
+                offer: "again".into(),
+            },
+        });
+        let now = world.now + Duration::from_millis(400) * u32::from(turn);
+        world.ones[1].calls.hear(now, &from, &letter.unwrap());
+        world.collect();
+        asked += world.did(1).len();
+    }
+    assert_eq!(asked, 2 * MOST_MENDS);
 }
 
 #[test]

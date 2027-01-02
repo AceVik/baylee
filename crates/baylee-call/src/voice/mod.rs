@@ -2,10 +2,12 @@
 
 mod care;
 mod hear;
+mod mouth;
 mod speak;
 
 pub use care::Care;
 pub use hear::{Account, Ear, Packet};
+pub use mouth::{Mouth, Treatment};
 pub use speak::{Plan, Speaker};
 
 /// Samples a second.

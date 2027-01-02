@@ -11,7 +11,8 @@
 //! ends can stand in for one of them.
 
 use std::{
-    net::SocketAddr,
+    collections::VecDeque,
+    net::{IpAddr, SocketAddr},
     time::{Duration, Instant},
 };
 
@@ -37,6 +38,16 @@ pub const MOST_LETTER: usize = 3 * 1024;
 const MOST_PLACE: usize = 256;
 /// The most addresses taken from the other side.
 const MOST_PLACES: usize = 24;
+/// The most bytes of the names the two ends know each other by while they look
+/// for a way. Ours have 16 and 22; the library stops at longer ones than it
+/// has room for.
+const MOST_NAME: usize = 64;
+/// The most streams the other side may name; a call has three.
+const MOST_STREAMS: usize = 8;
+/// From how many places the other side may look for a way at once.
+const MOST_KNOCKED: usize = 32;
+/// The most packets that are kept until their way is known to work.
+const MOST_EARLY: usize = 4;
 /// How many packets back the copies of a voice lie when copies are on.
 const COPIES: [u32; 2] = [1, 2];
 /// Bits a second the line is taken to carry before anything is measured.
@@ -177,6 +188,17 @@ pub struct Wire {
     sound: Option<Mid>,
     film: Option<Mid>,
     places: usize,
+    /// Where requests came from since the two ends last looked for each other.
+    knocked: Vec<SocketAddr>,
+    /// Packets from one of those places that came before the way to it was
+    /// known to work, and the time.
+    early: VecDeque<(SocketAddr, SocketAddr, Vec<u8>)>,
+    now: Instant,
+    /// The streams the other side named in its first letter.
+    streams: Vec<String>,
+    /// The own addresses given since [`Wire::again`]. The library forgets
+    /// them when the answer comes.
+    anew: Option<Vec<Candidate>>,
     note: Note,
     /// Packets of the voice until the note goes along again.
     until_note: u8,
@@ -186,13 +208,18 @@ pub struct Wire {
 }
 
 impl Wire {
-    fn new(rtc: Rtc) -> Self {
+    fn new(now: Instant, rtc: Rtc) -> Self {
         Self {
             rtc,
             pending: None,
             sound: None,
             film: None,
             places: 0,
+            knocked: Vec::new(),
+            early: VecDeque::new(),
+            now,
+            streams: Vec::new(),
+            anew: None,
             note: Note::default(),
             until_note: 0,
             often: 0,
@@ -243,7 +270,7 @@ impl Wire {
             pending: Some(pending),
             sound: Some(sound),
             film,
-            ..Self::new(rtc)
+            ..Self::new(now, rtc)
         };
         Ok((wire, offer.to_sdp_string()))
     }
@@ -253,10 +280,12 @@ impl Wire {
     /// # Errors
     /// `letter` is none, or the library gives up.
     pub fn answer(now: Instant, codings: &[Coding], letter: &str) -> Result<(Self, String), Error> {
-        let offer = offer(letter)?;
-        let mut rtc = Self::rtc(now, codings);
-        let answer = rtc.sdp_api().accept_offer(offer)?;
-        Ok((Self::new(rtc), answer.to_sdp_string()))
+        let mut wire = Self::new(now, Self::rtc(now, codings));
+        let (offer, places) = wire.read(letter)?;
+        let offer = SdpOffer::from_sdp_string(&offer).map_err(|_| Error::Letter)?;
+        let answer = wire.rtc.sdp_api().accept_offer(offer)?;
+        wire.look_at(&places);
+        Ok((wire, answer.to_sdp_string()))
     }
 
     /// Looks for another way between the two ends, because the one they had
@@ -272,6 +301,7 @@ impl Wire {
         let (offer, pending) = change.apply().ok_or(Error::Letter)?;
         self.pending = Some(pending);
         self.places = 0;
+        self.anew = Some(Vec::new());
         Ok(offer.to_sdp_string())
     }
 
@@ -280,11 +310,14 @@ impl Wire {
     /// # Errors
     /// `letter` is none, or the library gives up.
     pub fn again_too(&mut self, letter: &str) -> Result<String, Error> {
-        let offer = offer(letter)?;
+        let (offer, places) = self.read(letter)?;
+        let offer = SdpOffer::from_sdp_string(&offer).map_err(|_| Error::Letter)?;
         // The other side's offer stands, whatever this end had asked.
         self.pending = None;
+        self.anew = None;
         let answer = self.rtc.sdp_api().accept_offer(offer)?;
         self.places = 0;
+        self.look_at(&places);
         Ok(answer.to_sdp_string())
     }
 
@@ -293,10 +326,72 @@ impl Wire {
     /// # Errors
     /// `letter` is none, or answers nothing that was asked.
     pub fn settle(&mut self, letter: &str) -> Result<(), Error> {
-        may_read(letter)?;
-        let answer = SdpAnswer::from_sdp_string(letter).map_err(|_| Error::Letter)?;
+        let (answer, places) = self.read(letter)?;
+        let answer = SdpAnswer::from_sdp_string(&answer).map_err(|_| Error::Letter)?;
         let pending = self.pending.take().ok_or(Error::Letter)?;
-        Ok(self.rtc.sdp_api().accept_answer(pending, answer)?)
+        self.rtc.sdp_api().accept_answer(pending, answer)?;
+        for found in self.anew.take().into_iter().flatten() {
+            self.rtc.add_local_candidate(found);
+        }
+        self.look_at(&places);
+        Ok(())
+    }
+
+    /// Takes a letter apart before the library sees it: the library would use
+    /// every address in it, and keep every stream that it names.
+    fn read(&mut self, letter: &str) -> Result<(String, Vec<String>), Error> {
+        let first = self.streams.is_empty();
+        let (mut rest, mut places) = (String::with_capacity(letter.len()), Vec::new());
+        if letter.len() > MOST_LETTER {
+            return Err(Error::Letter);
+        }
+        for line in letter.lines() {
+            // A way for other things than sound and pictures would only be
+            // one more thing that reads what a stranger sends.
+            if line.starts_with("m=application") || line.contains('\r') {
+                return Err(Error::Letter);
+            }
+            let named = ["a=ice-ufrag:", "a=ice-pwd:"];
+            let name = named.iter().find_map(|kind| line.strip_prefix(kind));
+            if name.is_some_and(|name| name.len() > MOST_NAME) {
+                return Err(Error::Letter);
+            }
+            if let Some(place) = line.strip_prefix("a=")
+                && place.starts_with("candidate:")
+            {
+                places.push(place.to_owned());
+                continue;
+            }
+            if let Some(stream) = line.strip_prefix("a=ssrc:") {
+                let stream = stream.split(' ').next().unwrap_or_default();
+                if !self.streams.iter().any(|known| known == stream) {
+                    if !first {
+                        continue;
+                    }
+                    if self.streams.len() >= MOST_STREAMS {
+                        return Err(Error::Letter);
+                    }
+                    self.streams.push(stream.to_owned());
+                }
+            }
+            if let Some(group) = line.strip_prefix("a=ssrc-group:") {
+                let mut named = group.split(' ').skip(1);
+                if !named.all(|one| self.streams.iter().any(|known| known == one)) {
+                    continue;
+                }
+            }
+            rest.push_str(line);
+            rest.push_str("\r\n");
+        }
+        Ok((rest, places))
+    }
+
+    fn look_at(&mut self, places: &[String]) {
+        self.knocked.clear();
+        self.early.clear();
+        for place in places {
+            self.there(place);
+        }
     }
 
     /// This end can be reached at `address`. The line for the other side,
@@ -307,9 +402,18 @@ impl Wire {
             Place::Outside(own) => Candidate::server_reflexive(address, own, "udp"),
             Place::Server(own) => Candidate::relayed(address, own, "udp"),
         };
-        self.rtc
-            .add_local_candidate(found.ok()?)
-            .map(Candidate::to_sdp_string)
+        let found = found.ok()?;
+        let line = found.to_sdp_string();
+        if let Some(anew) = &mut self.anew {
+            if anew.contains(&found) {
+                return None;
+            }
+            anew.push(found.clone());
+            // On the way there was until now it does no harm, and may help.
+            self.rtc.add_local_candidate(found);
+            return Some(line);
+        }
+        self.rtc.add_local_candidate(found).map(|_| line)
     }
 
     /// The other side can be reached there. Takes only so many, and only
@@ -321,9 +425,7 @@ impl Wire {
         let Ok(found) = Candidate::from_sdp_string(place) else {
             return false;
         };
-        // Known services live below, and a letter must not make this machine
-        // knock at them.
-        if found.proto() != Protocol::Udp || found.addr().port() < 1024 {
+        if found.proto() != Protocol::Udp || !may_be_called(found.addr()) {
             return false;
         }
         self.places += 1;
@@ -346,10 +448,27 @@ impl Wire {
             return Ok(());
         };
         let input = Input::Receive(now, receive);
-        if self.rtc.accepts(&input) {
-            self.rtc.handle_input(input)?;
+        self.now = now;
+        if !self.rtc.accepts(&input) {
+            // The other side may know that a way works a moment before this
+            // one does. The first packet of the encryption would be lost then,
+            // and is not sent again for a second.
+            let first = bytes.first().is_some_and(|kind| (20..64).contains(kind));
+            if first && self.knocked.contains(&from) && self.early.len() < MOST_EARLY {
+                self.early.push_back((from, to, bytes.to_vec()));
+            }
+            return Ok(());
         }
-        Ok(())
+        // A request names no sender in what it proves, so that whoever saw
+        // one can send it again from anywhere, and each place would be
+        // answered and looked at from then on.
+        if is_request(bytes) && !self.knocked.contains(&from) {
+            if self.knocked.len() >= MOST_KNOCKED || !may_be_called(from) {
+                return Ok(());
+            }
+            self.knocked.push(from);
+        }
+        Ok(self.rtc.handle_input(input)?)
     }
 
     /// It is `now`.
@@ -357,6 +476,7 @@ impl Wire {
     /// # Errors
     /// The library gives up.
     pub fn tick(&mut self, now: Instant) -> Result<(), Error> {
+        self.now = now;
         Ok(self.rtc.handle_input(Input::Timeout(now))?)
     }
 
@@ -486,7 +606,11 @@ impl Wire {
                 return Ok(Happens::Over);
             }
             match self.rtc.poll_output()? {
-                Output::Timeout(until) => return Ok(Happens::Wait(until)),
+                Output::Timeout(until) => {
+                    if !self.hear_early()? {
+                        return Ok(Happens::Wait(until));
+                    }
+                }
                 Output::Transmit(packet) => {
                     return Ok(Happens::Send {
                         from: packet.source,
@@ -501,6 +625,24 @@ impl Wire {
                 }
             }
         }
+    }
+
+    /// Takes one packet that came too early, if its way works by now.
+    fn hear_early(&mut self) -> Result<bool, Error> {
+        let Some((from, to, bytes)) = self.early.front() else {
+            return Ok(false);
+        };
+        let Ok(receive) = Receive::new(Protocol::Udp, *from, *to, bytes) else {
+            self.early.pop_front();
+            return Ok(true);
+        };
+        let input = Input::Receive(self.now, receive);
+        if !self.rtc.accepts(&input) {
+            return Ok(false);
+        }
+        self.rtc.handle_input(input)?;
+        self.early.pop_front();
+        Ok(true)
     }
 
     fn sort(&mut self, event: Event) -> Option<Happens> {
@@ -541,24 +683,31 @@ impl Wire {
                 loss: stats.egress_loss_fraction,
             }),
             Event::Closed => Happens::Over,
+            // No letter asks for one, and no call needs one.
+            Event::ChannelOpen(..) => {
+                self.rtc.disconnect();
+                Happens::Over
+            }
             _ => return None,
         })
     }
 }
 
-/// A letter that may be read at all. One that wants a channel for other
-/// things than sound and pictures is none of a call: whatever could come
-/// through it would only be one more thing that reads what a stranger sends.
-fn may_read(letter: &str) -> Result<(), Error> {
-    if letter.len() > MOST_LETTER || letter.contains("m=application") {
-        return Err(Error::Letter);
-    }
-    Ok(())
+/// Whether a call could be there at all. Known services live at the lower
+/// ports, and no letter shall make this machine knock at them, at itself, or
+/// at everybody around it.
+fn may_be_called(address: SocketAddr) -> bool {
+    let one = match address.ip().to_canonical() {
+        IpAddr::V4(ip) => !ip.is_link_local() && (1..240).contains(&ip.octets()[0]),
+        IpAddr::V6(ip) => !ip.is_unicast_link_local(),
+    };
+    let ip = address.ip().to_canonical();
+    one && address.port() >= 1024 && !(ip.is_loopback() || ip.is_multicast() || ip.is_unspecified())
 }
 
-fn offer(letter: &str) -> Result<SdpOffer, Error> {
-    may_read(letter)?;
-    SdpOffer::from_sdp_string(letter).map_err(|_| Error::Letter)
+/// Whether this is a request of the kind that finds ways (RFC 8489).
+fn is_request(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0, 1])
 }
 
 #[cfg(test)]

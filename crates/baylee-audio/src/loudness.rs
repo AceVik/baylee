@@ -14,7 +14,7 @@ pub const TARGET: f32 = -18.0;
 /// The most it is lifted, in dB: a whisper yes, an empty room no.
 const MOST: f32 = 30.0;
 /// The highest peak, one decibel under full.
-const PEAK: f32 = 0.891;
+pub(crate) const PEAK: f32 = 0.891;
 
 /// A filter of second order: three weights of the input, two of the output.
 struct Biquad([f64; 5], [f64; 2]);
@@ -29,32 +29,52 @@ impl Biquad {
     }
 }
 
+/// The curve of a head and an ear (BS.1770-5, tables 1 and 2).
+pub(crate) struct Hearing {
+    head: Biquad,
+    ear: Biquad,
+}
+
+impl Default for Hearing {
+    fn default() -> Self {
+        Self {
+            head: Biquad(
+                [
+                    1.535_124_859_586_97,
+                    -2.691_696_189_406_38,
+                    1.198_392_810_852_85,
+                    -1.690_659_293_182_41,
+                    0.732_480_774_215_85,
+                ],
+                [0.0; 2],
+            ),
+            ear: Biquad(
+                [1.0, -2.0, 1.0, -1.990_047_454_833_98, 0.990_072_250_366_21],
+                [0.0; 2],
+            ),
+        }
+    }
+}
+
+impl Hearing {
+    /// The mean power of the next samples as one hears them.
+    pub(crate) fn power(&mut self, sound: &[f32]) -> f64 {
+        let squares = sound.iter().map(|x| {
+            // A broken driver must not break the filter for good.
+            let x = if x.is_finite() { f64::from(*x) } else { 0.0 };
+            self.ear.run(self.head.run(x)).powi(2)
+        });
+        squares.sum::<f64>() / sound.len() as f64
+    }
+}
+
 /// The loudness of a mono sound at 48 kHz in LUFS, or nothing if no part of it
 /// is louder than -70.
 pub fn measure(sound: &[f32]) -> Option<f32> {
-    // BS.1770-5, tables 1 and 2.
-    let mut head = Biquad(
-        [
-            1.535_124_859_586_97,
-            -2.691_696_189_406_38,
-            1.198_392_810_852_85,
-            -1.690_659_293_182_41,
-            0.732_480_774_215_85,
-        ],
-        [0.0; 2],
-    );
-    let mut ear = Biquad(
-        [1.0, -2.0, 1.0, -1.990_047_454_833_98, 0.990_072_250_366_21],
-        [0.0; 2],
-    );
+    let mut hearing = Hearing::default();
     let parts: Vec<f64> = sound
         .chunks(RATE / 10)
-        .map(|part| {
-            let squares = part
-                .iter()
-                .map(|x| ear.run(head.run(f64::from(*x))).powi(2));
-            squares.sum::<f64>() / part.len() as f64
-        })
+        .map(|part| hearing.power(part))
         .collect();
     // Four parts make a block; a shorter sound is one block.
     let blocks: Vec<f64> = parts

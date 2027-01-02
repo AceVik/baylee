@@ -1125,6 +1125,7 @@ version = "0.6.0-beta.o1"
 name = "baylee-call"
 version = "0.6.0-beta.o1"
 dependencies = [
+ "baylee-audio",
  "neteq",
  "opurs",
  "postcard",

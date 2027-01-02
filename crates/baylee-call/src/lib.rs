@@ -9,5 +9,6 @@
 #![forbid(unsafe_code)]
 
 pub mod ring;
+pub mod talk;
 pub mod voice;
 pub mod wire;

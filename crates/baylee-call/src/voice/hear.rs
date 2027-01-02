@@ -5,7 +5,10 @@
 //! packet carries a rough copy of up to a second of what went before it, so
 //! most of what the line loses comes back with the next one that arrives.
 
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU8, Ordering::Relaxed},
+};
 
 use neteq::{
     AudioFrame, Config, NetEq, RtpHeader, RtpPacketInfo, SdpAudioFormat,
@@ -25,6 +28,10 @@ use super::{FRAME, RATE, STEP};
 const KIND: u8 = 96;
 /// Frames of a gap that are looked for in the packet behind it.
 const MOST: u32 = 52;
+/// How many packets are searched for copies at most before the next 10 ms are
+/// given out. It is the one thing a packet asks for that costs much more than
+/// the packet itself.
+const LOOKS: u8 = 2;
 /// Samples of the longest packet there can be.
 const LONGEST: usize = 5760;
 
@@ -63,6 +70,8 @@ pub struct Account {
 pub struct Ear {
     net: NetEq,
     frame: AudioFrame,
+    /// How many packets may still be searched for copies.
+    looks: Arc<AtomicU8>,
 }
 
 impl Default for Ear {
@@ -78,13 +87,15 @@ impl Ear {
             enable_fast_accelerate: true,
             ..Config::default()
         };
+        let looks = Arc::new(AtomicU8::new(LOOKS));
         let mut net = NetEq::builder(config)
-            .decoder_factory(Arc::new(Words))
+            .decoder_factory(Arc::new(Words(Arc::clone(&looks))))
             .build();
         net.register_payload_type(KIND.into(), &SdpAudioFormat::new("opus", RATE as i32, 2));
         Self {
             net,
             frame: AudioFrame::new(),
+            looks,
         }
     }
 
@@ -105,6 +116,7 @@ impl Ear {
     /// The next 10 ms for the loudspeaker.
     pub fn give(&mut self, out: &mut [f32; STEP]) {
         out.fill(0.);
+        self.looks.store(LOOKS, Relaxed);
         if self.net.get_audio(&mut self.frame, None).is_err() || self.frame.muted() {
             return;
         }
@@ -128,7 +140,7 @@ impl Ear {
     }
 }
 
-struct Words;
+struct Words(Arc<AtomicU8>);
 
 impl AudioDecoderFactory for Words {
     fn make_decoder(&self, _: &SdpAudioFormat) -> Option<Box<dyn AudioDecoder>> {
@@ -140,6 +152,7 @@ impl AudioDecoderFactory for Words {
             copy: Box::new(Dred::new()),
             of: None,
             newest: None,
+            looks: Arc::clone(&self.0),
         }))
     }
 }
@@ -153,6 +166,7 @@ struct Mouth {
     of: Option<u32>,
     /// Where the newest packet ends.
     newest: Option<u32>,
+    looks: Arc<AtomicU8>,
 }
 
 /// Which part of a packet is meant.
@@ -235,6 +249,10 @@ impl Mouth {
 
     /// How many samples before this packet its copies reach.
     fn reach(&mut self, bytes: &[u8], at: u32, most: u32) -> u32 {
+        let Some(left) = self.looks.load(Relaxed).checked_sub(1) else {
+            return 0;
+        };
+        self.looks.store(left, Relaxed);
         self.of = None;
         let rate = SampleRate::Hz48000;
         let most = most as usize;

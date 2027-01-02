@@ -5,6 +5,8 @@ use str0m_netem::{
     Probability, RandomLoss,
 };
 
+use std::fmt::Write as _;
+
 use super::*;
 use crate::voice::{Ear, FRAME, Packet, Plan, STEP, Speaker, tests::sing};
 
@@ -138,6 +140,10 @@ impl Line {
                 match self.ends[own].wire.poll().unwrap() {
                     Happens::Wait(until) => {
                         self.ends[own].wait = until;
+                        break;
+                    }
+                    Happens::Over => {
+                        self.ends[own].wait = self.now + Duration::from_secs(3_600);
                         break;
                     }
                     Happens::Send { from, to, bytes } => {
@@ -429,6 +435,170 @@ fn only_so_many_places_and_none_of_a_known_service() {
     assert!(!wire.there(&"x".repeat(MOST_PLACE + 1)));
     let taken = (0..100).filter(|i| wire.there(&place(5_000 + i))).count();
     assert_eq!(taken, MOST_PLACES);
+}
+
+#[test]
+fn a_letter_sends_nobody_where_no_call_could_be() {
+    let (mut wire, _) = Wire::call(Instant::now(), &[]).unwrap();
+    let place = |ip: &str| format!("candidate:1 1 udp 2130706431 {ip} 5000 typ host");
+    for ip in [
+        "127.0.0.1",
+        "0.0.0.0",
+        "0.1.2.3",
+        "169.254.169.254",
+        "224.0.0.251",
+        "239.255.255.250",
+        "255.255.255.255",
+        "::1",
+        "::",
+        "fe80::1",
+        "ff02::1",
+        "::ffff:127.0.0.1",
+        "::ffff:169.254.1.1",
+        "::ffff:224.0.0.1",
+    ] {
+        assert!(!wire.there(&place(ip)), "{ip}");
+    }
+    for ip in ["192.168.1.5", "100.64.0.1", "203.0.113.5", "2001:db8::5"] {
+        assert!(wire.there(&place(ip)), "{ip}");
+    }
+}
+
+/// Everywhere that `wire` sends something within ten seconds.
+fn knocks(wire: &mut Wire, now: Instant) -> std::collections::BTreeSet<SocketAddr> {
+    let mut knocks = std::collections::BTreeSet::new();
+    let mut at = now;
+    while at < now + Duration::from_secs(10) {
+        wire.tick(at).unwrap();
+        loop {
+            match wire.poll().unwrap() {
+                Happens::Send { to, .. } => drop(knocks.insert(to)),
+                Happens::Wait(until) => {
+                    at = until.clamp(
+                        at + Duration::from_millis(1),
+                        at + Duration::from_millis(200),
+                    );
+                    break;
+                }
+                Happens::Over => return knocks,
+                _ => {}
+            }
+        }
+    }
+    knocks
+}
+
+#[test]
+fn addresses_inside_a_letter_count_like_all_others() {
+    let now = Instant::now();
+    let (mut own, letter) = Wire::call(now, &[]).unwrap();
+    let mut more = letter.clone();
+    for port in 1010..1038 {
+        write!(
+            more,
+            "a=candidate:1 1 udp 2130706431 10.0.0.9 {port} typ host\r\n"
+        )
+        .unwrap();
+    }
+    more += "a=candidate:1 1 udp 2130706431 224.0.0.251 5353 typ host\r\n";
+    assert!(more.len() < MOST_LETTER);
+    let here = "192.168.1.3:50000".parse().unwrap();
+    let (mut wire, answer) = Wire::answer(now, &[], &more).unwrap();
+    wire.here(here, Place::Own);
+    let found = knocks(&mut wire, now);
+    assert_eq!(found.len(), 14, "{found:?}");
+    assert!(
+        found
+            .iter()
+            .all(|to| to.port() >= 1024 && !to.ip().is_multicast())
+    );
+    // And the same the other way round.
+    let answer = answer + &more[letter.len()..];
+    own.here(here, Place::Own);
+    own.settle(&answer).unwrap();
+    assert_eq!(knocks(&mut own, now), found);
+}
+
+#[test]
+fn a_name_too_long_for_the_library_is_refused() {
+    let now = Instant::now();
+    let (_, letter) = Wire::call(now, &[]).unwrap();
+    let name = letter
+        .lines()
+        .find_map(|line| line.strip_prefix("a=ice-ufrag:"))
+        .unwrap()
+        .to_owned();
+    for long in [MOST_NAME, MOST_NAME + 1, 112, 200] {
+        let letter = letter.replace(&name, &"x".repeat(long));
+        let Ok((mut wire, _)) = Wire::answer(now, &[], &letter) else {
+            assert!(long > MOST_NAME);
+            continue;
+        };
+        assert!(long <= MOST_NAME);
+        wire.here("192.168.1.3:50000".parse().unwrap(), Place::Own);
+        assert!(wire.there("candidate:1 1 udp 2130706431 10.0.0.9 5000 typ host"));
+        assert!(!knocks(&mut wire, now).is_empty());
+    }
+}
+
+#[test]
+fn later_letters_name_no_further_streams() {
+    let mut line = Line::new(net(20));
+    line.up();
+    let letter = line.ends[0].wire.again().unwrap();
+    let more = letter.clone() + "a=ssrc:77777 cname:x\r\na=ssrc-group:FID 77777 88888\r\n";
+    let taker = &mut line.ends[1].wire;
+    let known = taker.streams.clone();
+    assert!((1..=4).contains(&known.len()), "{known:?}");
+    let (read, _) = taker.read(&more).unwrap();
+    assert_eq!(read, letter);
+    assert_eq!(taker.streams, known);
+}
+
+#[test]
+fn a_request_sent_again_from_everywhere_is_not_answered_everywhere() {
+    let mut line = Line::new(net(20));
+    line.up();
+    // One that the real other side makes.
+    let now = line.now;
+    let request = (0..200)
+        .find_map(|step| {
+            let end = &mut line.ends[0].wire;
+            end.tick(now + Duration::from_millis(100 * step)).unwrap();
+            loop {
+                match end.poll().unwrap() {
+                    Happens::Send { bytes, .. } if is_request(&bytes) => return Some(bytes),
+                    Happens::Wait(_) => return None,
+                    _ => {}
+                }
+            }
+        })
+        .unwrap();
+    let here = line.ends[1].address;
+    let wire = &mut line.ends[1].wire;
+    for port in 2_000..4_000 {
+        let from = SocketAddr::new([203, 0, 113, 7].into(), port);
+        wire.hear(now, from, here, &request).unwrap();
+        while !matches!(wire.poll().unwrap(), Happens::Wait(_)) {}
+    }
+    assert!(wire.knocked.len() <= MOST_KNOCKED);
+    let strangers = knocks(wire, now);
+    assert!(strangers.len() <= MOST_KNOCKED + 1, "{}", strangers.len());
+}
+
+#[test]
+fn whoever_opens_another_channel_ends_the_line() {
+    let mut line = Line::new(net(20));
+    line.up();
+    let config = str0m::channel::ChannelConfig {
+        label: "more".into(),
+        ..Default::default()
+    };
+    let mut direct = line.ends[0].wire.rtc.direct_api();
+    direct.start_sctp(true);
+    direct.create_data_channel(config);
+    line.pass(Duration::from_secs(3));
+    assert!(!line.ends[1].wire.rtc.is_alive());
 }
 
 #[test]

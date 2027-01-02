@@ -9,9 +9,9 @@ unmarked = 0
 raised = "The account runs in a page's worker from 0.6.0 on, where the browser makes the requests and keeps the time: one module, `machine`, for the whole crate."
 
 [baylee-audio]
-places = 4
+places = 5
 unmarked = 0
-raised = "New with voice messages: a page records nothing yet, and the networks and the encoder that recordings need would double its download."
+raised = "New with voice messages: a page records nothing yet, and the networks and the encoder that recordings need would double its download. One more with calls, which a page does not have either."
 
 [baylee-avif]
 places = 21

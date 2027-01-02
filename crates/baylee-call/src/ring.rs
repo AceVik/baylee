@@ -35,6 +35,9 @@ const REMEMBERED: Duration = Duration::from_secs(600);
 const MOST_REMEMBERED: usize = 128;
 /// How often one person may ring within a minute.
 const MOST_RINGS: usize = 4;
+/// How often the other side may ask within [`MENDED`] that the line is mended.
+const MOST_MENDS: usize = 4;
+const MENDED: Duration = Duration::from_secs(20);
 /// The most devices one person has.
 const MOST_DEVICES: usize = 8;
 /// The most addresses in one letter.
@@ -190,11 +193,45 @@ struct Call {
     again: Option<Instant>,
     /// Addresses that came before the line could take them.
     early: Vec<String>,
+    /// The own addresses, as long as nobody has taken the call.
+    places: Vec<String>,
+    /// When the other side asked that the line is mended.
+    asked: VecDeque<Instant>,
+}
+
+impl Call {
+    fn new(id: Uuid, stage: Stage, film: bool, with: Vec<Device>, now: Instant) -> Self {
+        Self {
+            id,
+            stage,
+            own: stage == Stage::Calling,
+            film,
+            with,
+            offer: String::new(),
+            turn: 0,
+            until: Some(now + RINGS),
+            again: None,
+            early: Vec::new(),
+            places: Vec::new(),
+            asked: VecDeque::new(),
+        }
+    }
+
+    /// Whether the other side may ask once more that the line is mended.
+    fn may_ask(&mut self, now: Instant) -> bool {
+        self.asked.retain(|asked| now < *asked + MENDED);
+        let may = self.asked.len() < MOST_MENDS;
+        if may {
+            self.asked.push_back(now);
+        }
+        may
+    }
 }
 
 /// The calls of one account, of which one at a time can go on.
 pub struct Calls {
     tag: u32,
+    hidden: bool,
     call: Option<Call>,
     over: VecDeque<(Uuid, Instant)>,
     rings: VecDeque<(u32, Instant)>,
@@ -207,11 +244,18 @@ impl Calls {
     pub fn new(tag: u32) -> Self {
         Self {
             tag,
+            hidden: false,
             call: None,
             over: VecDeque::new(),
             rings: VecDeque::new(),
             orders: VecDeque::new(),
         }
+    }
+
+    /// Whether the account shows itself as away. Nobody who rings then learns
+    /// from this device that it is there, until the call is taken.
+    pub fn hide(&mut self, hidden: bool) {
+        self.hidden = hidden;
     }
 
     /// Where the call stands, if there is one.
@@ -256,18 +300,7 @@ impl Calls {
         {
             return false;
         }
-        self.call = Some(Call {
-            id,
-            stage: Stage::Calling,
-            own: true,
-            film,
-            with: devices,
-            offer: String::new(),
-            turn: 0,
-            until: Some(now + RINGS),
-            again: None,
-            early: Vec::new(),
-        });
+        self.call = Some(Call::new(id, Stage::Calling, film, devices, now));
         self.tell(Say::Ring { film, offer });
         true
     }
@@ -293,19 +326,24 @@ impl Calls {
             Stage::Calling => (Say::Stop { taken: false }, true),
             _ => (Say::Ends, false),
         };
-        self.tell(say);
+        if !self.hidden || call.stage != Stage::Ringing {
+            self.tell(say);
+        }
         self.finish(now, End::HungUp, missed);
     }
 
-    /// The own addresses, for the other side. They go out once its device is
-    /// known to ring, and one's own not before the call is taken.
+    /// The own addresses, for the other side. Neither side hears of the other
+    /// one's before the call is taken.
     pub fn here(&mut self, places: &[String]) {
-        let ready = self
-            .call
-            .as_ref()
-            .is_some_and(|call| call.stage != Stage::Ringing);
-        if !ready {
-            return;
+        let Some(call) = &mut self.call else { return };
+        match call.stage {
+            Stage::Ringing => return,
+            Stage::Calling => {
+                let free = (3 * MOST_PLACES).saturating_sub(call.places.len());
+                call.places.extend(places.iter().take(free).cloned());
+                return;
+            }
+            _ => {}
         }
         for part in places.chunks(MOST_PLACES) {
             self.tell(Say::Places(part.to_vec()));
@@ -434,7 +472,7 @@ impl Calls {
             self.rings
                 .push_back((from.tag, now + Duration::from_secs(60)));
         }
-        let mut meet = false;
+        let (mut meet, mut film) = (false, film);
         if let Some(call) = &self.call {
             if call.id == id {
                 return;
@@ -443,7 +481,9 @@ impl Calls {
                 && call.with.iter().any(|device| device.tag == from.tag);
             if !both {
                 let to = vec![from.clone()];
-                self.tell_of(id, to, Say::No(No::Busy));
+                if !self.hidden {
+                    self.tell_of(id, to, Say::No(No::Busy));
+                }
                 return;
             }
             // Both called each other at once. One of the two calls stands,
@@ -452,25 +492,20 @@ impl Calls {
                 return;
             }
             let own = call.id;
+            film &= call.film;
             self.forget(now, own);
             meet = true;
         }
         self.call = Some(Call {
-            id,
-            stage: Stage::Ringing,
-            own: false,
-            film,
-            with: vec![from.clone()],
             offer: offer.clone(),
-            turn: 0,
-            until: Some(now + RINGS),
-            again: None,
-            early: Vec::new(),
+            ..Call::new(id, Stage::Ringing, film, vec![from.clone()], now)
         });
         if meet {
             self.orders.push_back(Order::Meet(offer));
         } else {
-            self.tell(Say::Rings);
+            if !self.hidden {
+                self.tell(Say::Rings);
+            }
             self.orders.push_back(Order::Ringing {
                 tag: from.tag,
                 film,
@@ -489,9 +524,11 @@ impl Calls {
                 let mut others = std::mem::replace(&mut call.with, vec![from.clone()]);
                 others.retain(|device| device != from);
                 let early = std::mem::take(&mut call.early);
+                let places = std::mem::take(&mut call.places);
                 if !others.is_empty() {
                     self.tell_of(id, others, Say::Stop { taken: true });
                 }
+                self.here(&places);
                 self.orders.push_back(Order::Settle(answer));
                 self.places_for_the_line(early);
             }
@@ -527,12 +564,16 @@ impl Calls {
             (Say::Places(places), _) => self.places_for_the_line(places),
             (Say::Mend { turn, offer }, Stage::Talking | Stage::Mending) if !call.own => {
                 // Only the newest counts.
-                if turn.wrapping_sub(call.turn).wrapping_sub(1) < 100 {
+                if turn.wrapping_sub(call.turn).wrapping_sub(1) < 100 && call.may_ask(now) {
                     call.turn = turn;
                     self.orders.push_back(Order::Mend(offer));
                 }
             }
-            (Say::Deaf, Stage::Talking) if call.own => self.down(now),
+            (Say::Deaf, Stage::Talking) if call.own => {
+                if call.may_ask(now) {
+                    self.down(now);
+                }
+            }
             (Say::Mended { turn, answer }, Stage::Mending | Stage::Talking)
                 if call.own && turn == call.turn =>
             {

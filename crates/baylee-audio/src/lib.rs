@@ -15,6 +15,9 @@ pub mod denoise;
 // PLATFORM(browser): as above.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod echo;
+// PLATFORM(browser): as above.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod level;
 pub mod loudness;
 pub mod ogg;
 pub mod recording;
