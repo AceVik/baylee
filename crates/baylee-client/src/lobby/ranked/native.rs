@@ -11,7 +11,9 @@ use crate::{
 use baylee_account::{
     Error, RankedConsent, RankedHost, RankedPlay, SeatRefusal,
     clerk::Clerk,
-    ranked::{Format, Id, QueueState, Request, Response, ai::AiOpponents, bar::Bar},
+    ranked::{
+        Format, Id, QueueState, Request, Response, ai::AiOpponents, bar::Bar, replica::SeatStatus,
+    },
 };
 use baylee_client_core::lobby::Screen;
 use baylee_core::ids::PlayerId;
@@ -534,6 +536,35 @@ impl Worker {
         }
         self.next = Some(Instant::now() + self.delay);
         self.delay = (self.delay * 2).min(MAX_DELAY);
+    }
+
+    /// The seat to ask the host for now: the one of a match that is found, or
+    /// at a running duel (`playing`) the one whose socket is gone.
+    ///
+    /// A refusal at the desk waits for the player (`play_paused`). At a table
+    /// nobody is there to ask again, and the match goes on without this seat
+    /// while its clock runs, so there it is asked for until Central says the
+    /// match is over.
+    fn seat_to_take(&self, can_play: bool, playing: bool) -> Option<(Id, SeatStatus)> {
+        let again = playing && self.table.needs_ticket();
+        if !(again || can_play && !self.play_paused)
+            || self.intent.is_some()
+            || self.needs_deck
+            || self.consent.is_some()
+            || self.documents.is_some()
+            || self.recheck
+        {
+            return None;
+        }
+        let QueueState::Assigned { key, assignment } = &self.queue else {
+            return None;
+        };
+        if self.refused_match == Some(assignment.match_id)
+            || self.played == Some(assignment.match_id) && !again
+        {
+            return None;
+        }
+        Some((*key, self.table.expected(assignment)?))
     }
 
     /// Whether the match at hand has no game yet. A game that exists is
@@ -1327,20 +1358,7 @@ fn dispatch(
         }
         return;
     }
-    let reticket = playing && worker.table.needs_ticket();
-    if (can_play || reticket)
-        && worker.intent.is_none()
-        && !worker.needs_deck
-        && !worker.play_paused
-        && worker.consent.is_none()
-        && worker.documents.is_none()
-        && !worker.recheck
-        && let QueueState::Assigned { key, assignment } = &worker.queue
-        && worker.refused_match != Some(assignment.match_id)
-        && (worker.played != Some(assignment.match_id) || reticket)
-        && let Some(authority) = worker.table.expected(assignment)
-    {
-        let key = *key;
+    if let Some((key, authority)) = worker.seat_to_take(can_play, playing) {
         let frozen = worker.frozen.clone();
         let host = worker.host.take();
         worker.submit(async move |account| {

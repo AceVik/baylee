@@ -511,3 +511,91 @@ fn a_ranked_tables_line_is_measured_by_the_sockets_own_ping() {
     drop(host);
     server.join().unwrap();
 }
+
+/// A host with an open socket that has brought a view, for the seat `table`
+/// stands at.
+fn seated(table: &Table, current: &SeatStatus) -> NetworkHost {
+    table.observe(current.clone());
+    let mut binding = table.attach(current).unwrap();
+    binding.has_view = true;
+    table.lock().shown = Some(current.head);
+    let mut host = NetworkHost::new(
+        SeatTicket {
+            gateway: current.origin.clone(),
+            game_id: "ranked-test".into(),
+            seat: PlayerId::new(1),
+            seat_token: String::new(),
+            watch: false,
+        },
+        None,
+    );
+    host.protected = Some(binding);
+    host.connection.open = true;
+    host.clock_open = false;
+    host.heartbeat.view(0);
+    host.outbox.clear();
+    host
+}
+
+/// A change of network leaves a socket open that brings nothing any more.
+/// At a table of two hosts Central's status, which comes another way, shows
+/// that the match went on: the seat is dialled again instead of waiting with
+/// its clock running.
+#[test]
+fn a_socket_that_stops_bringing_certified_moves_is_dialled_again() {
+    let table = Table::default();
+    let mut current = status(1);
+    let mut host = seated(&table, &current);
+    let start = Instant::now();
+    let overdue = |host: &NetworkHost, at| host.protected.as_ref().unwrap().overdue(at);
+
+    let long = start + 100 * OVERDUE;
+    assert!(!overdue(&host, long), "a player may think for long");
+    current.head.position = 1;
+    table.observe(current.clone());
+    assert!(!overdue(&host, start), "the move is on its way");
+    assert!(!overdue(&host, start + OVERDUE - Duration::from_millis(1)));
+    assert!(overdue(&host, start + OVERDUE));
+
+    // It came, late: nothing is overdue, and the next one has its own time.
+    table.lock().shown = Some(current.head);
+    assert!(!overdue(&host, start + OVERDUE));
+    current.head.position = 2;
+    table.observe(current.clone());
+    assert!(!overdue(&host, start + OVERDUE));
+
+    table.lock().behind = Some((1, start.checked_sub(OVERDUE).unwrap()));
+    host.check_transport();
+    assert!(table.needs_ticket(), "the seat asks for a socket again");
+}
+
+/// A table of one host: its engine echoes a clock probe through the relay,
+/// so the seat asks as any other seat does and gives up as it does.
+#[test]
+fn a_silent_socket_to_a_single_host_is_probed_and_then_dialled_again() {
+    let table = Table::default();
+    let mut current = status(1);
+    current.phase = Phase::Single;
+    let mut host = seated(&table, &current);
+    let long_ago = |secs| {
+        Instant::now()
+            .checked_sub(Duration::from_secs(secs))
+            .unwrap()
+    };
+
+    host.clock_origin = long_ago(5);
+    host.check_transport();
+    assert!(host.outbox.is_empty(), "nothing is asked of a fresh line");
+    host.clock_origin = long_ago(11);
+    host.check_transport();
+    assert!(matches!(
+        host.outbox.as_slice(),
+        [Envelope {
+            msg: Some(Msg::ClockProbe(_))
+        }]
+    ));
+    assert!(!table.needs_ticket(), "the answer has its time");
+    host.clock_origin = long_ago(22);
+    host.check_transport();
+    assert!(table.needs_ticket());
+}

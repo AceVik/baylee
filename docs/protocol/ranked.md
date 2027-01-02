@@ -128,6 +128,17 @@ whole after each loss.
 The clocks are no input of the engine: the record says what was answered and
 who came and went, and replays the same.
 
+**A ranked seat notices a dead connection itself and dials until the match is
+over.** A socket can stay open for minutes after its route is gone. Where one
+host runs the match the client probes it as it does at any table
+(`ClockProbe`, echoed through Central's relay). Two hosts answer no probe:
+there the client compares what it was shown with the position in Central's
+`SeatStatus`, which comes over another connection, and dials again when a
+certified move has not arrived for ten seconds (`Binding::overdue`). A host
+that refuses the seat of a running match, for whatever reason, is asked again
+with the usual backoff; only before the game does a refusal wait for the
+player.
+
 The gateway advertises eligible engine capacity to Central every 20 seconds.
 A single PostgreSQL session lock owns ranked launches and recovery in each
 gateway schema. Only a completed, authenticated engine record with a valid

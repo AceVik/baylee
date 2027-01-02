@@ -28,14 +28,23 @@ impl NetworkHost {
             return;
         }
         let now = self.clock_origin.elapsed().as_millis() as u64;
-        // Ranked presence and attachment have their own deadline at Central.
         // A spectator can wait for an attachment but never sends a probe.
-        let ordinary = self.protected.is_none();
-        let probe = ordinary && !self.read_only();
-        let step = if ordinary {
-            self.heartbeat.step(now, probe)
-        } else {
-            Step::Wait
+        let probe = !self.read_only();
+        let step = match &self.protected {
+            None => self.heartbeat.step(now, probe),
+            // Two hosts answer no probe. What Central has certified and this
+            // socket has not brought says the same.
+            Some(binding) if binding.mirrored => {
+                if binding.overdue(web_time::Instant::now()) {
+                    Step::Lost
+                } else {
+                    Step::Wait
+                }
+            }
+            // One host's engine echoes the probe through the relay. A ranked
+            // seat has its own deadline until it is attached (`Binding::hold`).
+            Some(_) if self.heartbeat.attached() => self.heartbeat.step(now, probe),
+            Some(_) => Step::Wait,
         };
         if step == Step::Lost {
             bevy::log::warn!("the table stopped answering");
