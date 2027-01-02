@@ -325,8 +325,8 @@ pub(crate) fn replace(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled, s
     }
     state.build.menu = None;
     scrolled.set(List::Replace, 0.0);
-    // PLATFORM(mobile): the system keyboard would cover the proposals.
-    if !cfg!(any(target_os = "android", target_os = "ios")) {
+    // A phone's own keyboard would cover the proposals.
+    if !crate::quality::MOBILE {
         state
             .lobby
             .builder_mut()
