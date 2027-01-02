@@ -363,6 +363,7 @@ fn read(shared: &Shared, watch: &Watch, mut from: Box<dyn Read + Send>, places: 
             | Answer::Tile(_)
             | Answer::Share(_)
             | Answer::Made(_)
+            | Answer::Came(_)
             | Answer::Placed { .. } => return,
         }
         if shelf.over {

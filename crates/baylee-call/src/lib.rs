@@ -8,6 +8,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 #![forbid(unsafe_code)]
 
+pub mod film;
 pub mod ring;
 pub mod talk;
 pub mod voice;

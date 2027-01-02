@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// A light that wanders over a slope, a little further in every picture.
-fn picture(size: Size, at: u32) -> Planes {
+pub(crate) fn picture(size: Size, at: u32) -> Planes {
     let mut planes = Planes::new(size);
     let wide = size.wide as usize;
     let bright = size.area() as usize;

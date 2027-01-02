@@ -51,7 +51,7 @@ const MOST_EARLY: usize = 4;
 /// How many packets back the copies of a voice lie when copies are on.
 const COPIES: [u32; 3] = [1, 2, 3];
 /// Bits a second the line is taken to carry before anything is measured.
-const FIRST_ROOM: u64 = 600_000;
+pub(crate) const FIRST_ROOM: u64 = 600_000;
 
 /// Why the line does not work.
 #[derive(Debug)]
@@ -711,4 +711,4 @@ fn is_request(bytes: &[u8]) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

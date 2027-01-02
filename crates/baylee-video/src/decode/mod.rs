@@ -23,8 +23,17 @@ use crate::{
 /// What a decoder holds back at most before a picture comes out.
 const MOST_HELD: usize = 32;
 
+/// What is decoded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Use {
+    /// A file, as quickly as it goes: several pictures at a time.
+    File,
+    /// A call, each picture before the next one comes.
+    Live,
+}
+
 /// A decoder of the system's or our own.
-trait Decoder: Send {
+pub(crate) trait Decoder: Send {
     /// Takes a coded picture that is shown at `ms`.
     fn push(&mut self, coded: &[u8], ms: u32) -> Result<(), Refused>;
 
@@ -42,6 +51,12 @@ trait Decoder: Send {
 
     /// Forgets everything. The next picture is one to start with.
     fn reset(&mut self) -> Result<(), Refused>;
+
+    /// Goes on with another stream of the same codec, if it can: that is
+    /// quicker than to open another one. For a call alone.
+    fn turn(&mut self, _: &Setup, _: Shape) -> Result<bool, Refused> {
+        Ok(false)
+    }
 }
 
 /// Who may decode, the best first.
@@ -84,16 +99,34 @@ impl Maker {
         Self::Own,
     ];
 
-    fn open(self, setup: &Setup, shape: Shape) -> Result<Box<dyn Decoder>, Refused> {
+    /// Whether it can go on from an earlier picture when those in between were
+    /// lost. AMD's decoder of H.264 then takes a wrong one, whoever made the
+    /// stream, and says nothing (Mesa 26.2).
+    #[must_use]
+    pub fn mends(self, codec: Codec) -> bool {
+        #[cfg(target_os = "linux")]
+        if self == Self::Vaapi {
+            return codec != Codec::H264;
+        }
+        let _ = codec;
+        true
+    }
+
+    pub(crate) fn open(
+        self,
+        setup: &Setup,
+        shape: Shape,
+        of: Use,
+    ) -> Result<Box<dyn Decoder>, Refused> {
         match self {
             #[cfg(target_vendor = "apple")]
-            Self::Apple => Ok(Box::new(apple::Session::open(setup, shape)?)),
+            Self::Apple => Ok(Box::new(apple::Session::open(setup, shape, of)?)),
             #[cfg(target_os = "linux")]
             Self::Nvidia | Self::Vaapi | Self::System => {
-                Ok(Box::new(linux::Session::open(self, setup, shape)?))
+                Ok(Box::new(linux::Session::open(self, setup, shape, of)?))
             }
             Self::Own => match setup.codec() {
-                Codec::Av1 => Ok(Box::new(av1::Session::open(shape)?)),
+                Codec::Av1 => Ok(Box::new(av1::Session::open(shape, of)?)),
                 _ => Err(Refused {
                     what: "this codec",
                     code: 0,
@@ -329,7 +362,7 @@ fn find<'a>(movie: &Movie<'_>, shape: Shape, makers: &'a [Maker]) -> Result<Foun
     let pictures = &movie.video.pictures;
     for (at, maker) in makers.iter().enumerate() {
         let tried = maker
-            .open(&movie.video.setup, shape)
+            .open(&movie.video.setup, shape, Use::File)
             .and_then(|mut decoder| {
                 let first = pictures.first().map_or(0, |picture| picture.ms);
                 let mut given = false;

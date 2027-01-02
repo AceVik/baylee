@@ -53,7 +53,7 @@ fn begin(order: &Order, aside: impl FnOnce()) -> Option<&'static [Maker]> {
     if cage::close(order.path()) {
         Some(Maker::ALL)
     } else {
-        order.received().then_some(Maker::SAFE)
+        order.path().is_none().then_some(Maker::SAFE)
     }
 }
 
@@ -75,9 +75,9 @@ fn plain() -> Option<std::fs::File> {
     );
 }
 
-type Out<'a> = Mutex<&'a mut (dyn Write + Send)>;
+pub(super) type Out<'a> = Mutex<&'a mut (dyn Write + Send)>;
 
-fn tell(out: &Out<'_>, kind: u8, parts: &[&[u8]]) -> Option<()> {
+pub(super) fn tell(out: &Out<'_>, kind: u8, parts: &[&[u8]]) -> Option<()> {
     answer(&mut **out.lock().ok()?, kind, parts)
 }
 
@@ -113,6 +113,7 @@ pub(super) fn serve(
             finished(&path, order, &out)
         }
         Order::Stills { count, side } => stills(&file, (count, side), makers, &out),
+        Order::Live { room } => super::live::serve(input, room, makers, &out, way),
         Order::Watch {
             path,
             from,
@@ -193,7 +194,7 @@ fn listen(mut input: impl Read + Send + 'static) -> Option<Receiver<Word>> {
 }
 
 /// How pictures go over.
-enum Way {
+pub(super) enum Way {
     /// All of their bytes, after they were written here.
     Pipe(Vec<u8>),
     /// Through memory both sides see.
@@ -201,8 +202,20 @@ enum Way {
 }
 
 impl Way {
+    /// Whether the other side has every place.
+    pub(super) fn full(&self) -> bool {
+        matches!(self, Self::Memory(places) if places.full())
+    }
+
+    /// The other side has read what lay there.
+    pub(super) fn free(&mut self, place: u32) {
+        if let Self::Memory(places) = self {
+            places.free(place);
+        }
+    }
+
     /// Where the next picture goes.
-    fn room(&mut self, len: usize) -> Option<&mut [u8]> {
+    pub(super) fn room(&mut self, len: usize) -> Option<&mut [u8]> {
         match self {
             Self::Pipe(bytes) => {
                 bytes.resize(len, 0);
@@ -213,7 +226,13 @@ impl Way {
     }
 
     /// Sends what was written there.
-    fn send(&mut self, play: u32, ms: u32, size: (u32, u32), out: &Out<'_>) -> Option<()> {
+    pub(super) fn send(
+        &mut self,
+        play: u32,
+        ms: u32,
+        size: (u32, u32),
+        out: &Out<'_>,
+    ) -> Option<()> {
         let about = [play, ms, size.0, size.1].map(u32::to_be_bytes);
         let about = about.as_flattened();
         match self {
@@ -342,8 +361,7 @@ fn play(
     let mut place = None;
     let mut ended = false;
     loop {
-        let full = matches!(&way, Way::Memory(places) if places.full());
-        let word = if ended || full {
+        let word = if ended || way.full() {
             words.recv().map_err(|_| TryRecvError::Disconnected)
         } else {
             words.try_recv()
@@ -355,11 +373,7 @@ fn play(
             }
             Ok(Word::Skip(ms)) => film.skip(ms),
             Ok(Word::Room(wide, high)) => to = within(film.size(), (wide, high)),
-            Ok(Word::Free(place)) => {
-                if let Way::Memory(places) = &mut way {
-                    places.free(place);
-                }
-            }
+            Ok(Word::Free(place)) => way.free(place),
             Err(TryRecvError::Disconnected) => return Some(()),
             Err(TryRecvError::Empty) => {
                 if let Some((play, ms)) = place.take() {

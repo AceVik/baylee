@@ -1,10 +1,12 @@
 //! Making the stream: by the system's own hardware where there is one.
 
 #[cfg(target_vendor = "apple")]
-mod apple;
+pub(crate) mod apple;
 #[cfg(target_os = "linux")]
 mod linux;
 
+#[cfg(target_os = "linux")]
+use crate::turn::{NVIDIA, Turn};
 use crate::{Codec, Size, frame::Planes};
 
 /// What an encoder is asked for.
@@ -25,11 +27,9 @@ pub enum Aim {
     /// A file that looks the same whichever chip made it, from 0 to 100. At 55
     /// hardly anybody tells it from the source (VMAF 94 to 98 in five clips).
     Quality(u8),
-    /// A file with so many bits in a second on average.
+    /// A file with so many bits in a second on average. What leaves at once
+    /// is made by [`crate::live`].
     Bits(u32),
-    /// Pictures that leave at once, each with its share of so many bits in a
-    /// second.
-    Live(u32),
 }
 
 /// What came out for one picture, in the order it is decoded.
@@ -76,6 +76,23 @@ pub trait Encoder {
     fn finish(&mut self, out: &mut Vec<Packet>) -> Result<(), Refused>;
 }
 
+#[cfg(target_os = "linux")]
+impl<T: Encoder + Send + 'static> Encoder for Turn<T> {
+    fn push(
+        &mut self,
+        planes: &Planes,
+        ms: u32,
+        key: bool,
+        out: &mut Vec<Packet>,
+    ) -> Result<(), Refused> {
+        (**self).push(planes, ms, key, out)
+    }
+
+    fn finish(&mut self, out: &mut Vec<Packet>) -> Result<(), Refused> {
+        (**self).finish(out)
+    }
+}
+
 /// Opens the hardware's encoder for a kind of stream.
 ///
 /// # Errors
@@ -85,10 +102,14 @@ pub fn open(codec: Codec, config: Config) -> Result<Box<dyn Encoder>, Refused> {
     #[cfg(target_vendor = "apple")]
     return Ok(Box::new(apple::Session::open(codec, config)?));
     #[cfg(target_os = "linux")]
-    return Ok(Box::new(
-        linux::Session::open(linux::Maker::Nvidia, codec, config)
-            .or_else(|_| linux::Session::open(linux::Maker::Vaapi, codec, config))?,
-    ));
+    return match NVIDIA.open(|| linux::Session::open(linux::Maker::Nvidia, codec, config)) {
+        Ok(session) => Ok(Box::new(session)),
+        Err(_) => Ok(Box::new(linux::Session::open(
+            linux::Maker::Vaapi,
+            codec,
+            config,
+        )?)),
+    };
     #[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
     {
         let _ = (codec, config);
@@ -100,4 +121,4 @@ pub fn open(codec: Codec, config: Config) -> Result<Box<dyn Encoder>, Refused> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

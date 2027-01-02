@@ -6,7 +6,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use baylee_video::apart::{Place::Process, Show, helper_if_asked, look, made, stills};
+use baylee_video::{
+    Codec, Size,
+    apart::{Place::Process, Scene, Show, helper_if_asked, look, made, stills},
+    file::Movie,
+    live::{Aim, Made, mark::Sent, open},
+};
 
 /// The first is as large as a graphics card asks for.
 const FILES: [(&str, &[u8]); 4] = [
@@ -42,9 +47,69 @@ fn main() {
         assert!(shown.is_some() || !must, "{name} does not play");
         let _ = writeln!(std::io::stdout(), "{name}: {shown:?}");
     }
+    talks();
     let made = makes(FILES[0].1);
     assert!(made.is_some() || !cfg!(target_os = "macos"));
     let _ = writeln!(std::io::stdout(), "made: {made:?}");
+}
+
+/// A call in every codec this machine makes, and in AV1 on all of them: the
+/// size changes on the way, and nothing is left out.
+fn talks() {
+    let movie = Movie::read(FILES[1].1, 1 << 20).unwrap();
+    let scene = Scene::start((640, 360), Process).unwrap();
+    let mut at = 0;
+    let mut sent = Sent::new(0);
+    for picture in &movie.video.pictures {
+        let key = movie.video.setup.check(picture.coded).unwrap();
+        let how = sent.next();
+        let made = Made {
+            key,
+            ..Made::default()
+        };
+        let mut coded = picture.coded.to_vec();
+        sent.made(how, made).write(Codec::Av1, &mut coded);
+        at += 3000;
+        comes(&scene, Codec::Av1, at, &coded);
+    }
+    let _ = writeln!(std::io::stdout(), "call: {} in AV1", at / 3000);
+    for codec in [Codec::Av1, Codec::H265, Codec::H264] {
+        let mut count = 0;
+        for (wide, high) in [(640, 360), (1280, 720)] {
+            let size = Size::new(wide, high).unwrap();
+            let (rate, bits) = (30, 1_500_000);
+            let Ok(mut coder) = open(codec, Aim { size, rate, bits }) else {
+                break;
+            };
+            sent.anew(coder.keeps());
+            for light in 0..10 {
+                let nv12 = vec![100 + light; size.area() as usize * 3 / 2];
+                let how = sent.next();
+                let mut coded = Vec::new();
+                let made = coder.code(&nv12, how, &mut coded).unwrap();
+                if coded.is_empty() {
+                    continue;
+                }
+                sent.made(how, made).write(codec, &mut coded);
+                at += 3000;
+                comes(&scene, codec, at, &coded);
+                count += 1;
+            }
+        }
+        let _ = writeln!(std::io::stdout(), "call: {count} in {codec:?}");
+    }
+}
+
+fn comes(scene: &Scene, codec: Codec, at: u64, coded: &[u8]) {
+    scene.push(codec, at, coded);
+    let start = Instant::now();
+    // Long enough from now that every picture is due.
+    let later = || Instant::now() + Duration::from_secs(5);
+    while scene.picture(later(), None).is_none() {
+        let waits = start.elapsed().as_secs() < 30 && !scene.broken();
+        assert!(waits, "{codec:?} at {at} does not come");
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 /// A file somebody chose is looked at, watched and made into a message, which
