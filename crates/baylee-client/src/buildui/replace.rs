@@ -210,6 +210,7 @@ fn undo(commands: &mut Commands, env: &Env) -> Vec<Entity> {
         Live::Yes,
         Press::Build(BuildPress::ReplaceUndo),
     );
+    commands.entity(undo).insert(sheet_stop("undo"));
     vec![said, undo]
 }
 
@@ -244,7 +245,8 @@ fn missing(commands: &mut Commands, env: &Env, slot: usize, card: &PoolCard) -> 
         let strip: Vec<Entity> = others
             .iter()
             .take(if m.touch() { 4 } else { 8 })
-            .filter_map(|&other| {
+            .enumerate()
+            .filter_map(|(nth, &other)| {
                 let card = deck.card(other)?;
                 let hover = print_hover(deck, card, None, lang);
                 let thumb = crate::lobby::thumbnails::spawn_sized(
@@ -258,6 +260,11 @@ fn missing(commands: &mut Commands, env: &Env, slot: usize, card: &PoolCard) -> 
                     hover,
                     HoverHint(card.name.clone()),
                     Press::Build(BuildPress::Replace(other)),
+                    Stop::item(
+                        BUILDER_SHEET,
+                        "waiting",
+                        u8::try_from(nth).unwrap_or(u8::MAX),
+                    ),
                     Pickable::default(),
                 ));
                 Some(thumb)

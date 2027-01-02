@@ -432,7 +432,7 @@ impl DeckBuilder {
             } else {
                 card.identity.chars().all(|c| colours.contains(c))
             };
-            let fits = in_colours && card.is("Land") == land && self.fits_format(at);
+            let fits = in_colours && card.is("Land") == land && self.may_replace(at);
             if fits {
                 close.push((frame_alike(old, &kin, card), at));
             } else if searching {

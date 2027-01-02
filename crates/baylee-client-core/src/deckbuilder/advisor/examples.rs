@@ -54,7 +54,17 @@ impl DeckBuilder {
     /// Whether a card may be proposed for this deck: one a game takes, not
     /// blocked here, not banned by the deck's list, and legal in its format
     /// as far as that is known.
-    pub(in crate::deckbuilder) fn fits_format(&self, slot: usize) -> bool {
+    fn fits_format(&self, slot: usize) -> bool {
+        self.fits(slot, false)
+    }
+
+    /// The same for a card that replaces another. Offline no legality is known
+    /// at all, and then any card may be one.
+    pub(in crate::deckbuilder) fn may_replace(&self, slot: usize) -> bool {
+        self.fits(slot, self.pool_facts.is_none())
+    }
+
+    fn fits(&self, slot: usize, unknown: bool) -> bool {
         let Some(row) = self.card(slot) else {
             return false;
         };
@@ -73,7 +83,8 @@ impl DeckBuilder {
             return true;
         }
         match formats::card_legality(def.index, format, self.pool_facts.as_deref()) {
-            None | Some(Legality::NotLegal) => false,
+            None => unknown,
+            Some(Legality::NotLegal) => false,
             Some(Legality::Banned) => self.list().is_some(),
             Some(_) => true,
         }

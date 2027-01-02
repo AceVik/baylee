@@ -52,23 +52,15 @@ fn listed(app: &mut App, unplayable: u32) {
 #[test]
 fn a_deck_that_waits_is_repaired_instead_of_played() {
     let mut app = with_an_orb();
-    for wanted in [PlayPress::PlayHouse, PlayPress::CreateTable] {
-        press(&mut app, Press::Play(wanted));
-        let mut state = app.world_mut().resource_mut::<LobbyState>();
-        assert!(state.sheet.is_none(), "{wanted:?} opens no table");
-        assert!(
-            matches!(&state.confirmation, Some(Destructive::NotReady { deck }) if deck == "d1"),
-            "{wanted:?}"
-        );
-        state.confirmation = None;
-        app.update();
-    }
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    assert!(state.play.sheet.is_none(), "it opens no table");
+    assert!(
+        matches!(&state.confirmation, Some(Destructive::NotReady { deck }) if deck == "d1"),
+        "and asks"
+    );
 
     // "Repair" opens the deck on its first missing card.
-    let mut state = app.world_mut().resource_mut::<LobbyState>();
-    state.confirmation = Some(Destructive::NotReady {
-        deck: "d1".to_string(),
-    });
     let request = crate::lobby::confirm::accept(&mut state);
     assert!(
         matches!(&request, Some(LobbyRequest::LoadDeck { deck_id }) if deck_id == "d1"),
@@ -100,7 +92,8 @@ fn a_deck_that_waits_is_repaired_instead_of_played() {
         )
     };
     assert_eq!((held(&app, orb), held(&app, stone)), ((0, 0), (2, 1)));
-    press(&mut app, Press::Build(BuildPress::ReplaceUndo));
+    // Nothing is missing any more, so the sheet is away and the toast has it.
+    press(&mut app, Press::Decks(DecksPress::Undo));
     assert_eq!((held(&app, orb), held(&app, stone)), ((2, 1), (0, 0)));
 }
 

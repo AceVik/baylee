@@ -1947,7 +1947,8 @@ mod tests {
         assert!(listed(&mut offline));
     }
 
-    /// The builder's pool offline is the registry, whole.
+    /// The builder's pool offline is the registry, whole, and every other real
+    /// card after it.
     ///
     /// The number is what matters: a mapping that dropped a card, or one that
     /// only offered the finished ones, would still produce a working screen —
@@ -1961,7 +1962,8 @@ mod tests {
         else {
             panic!("asking for the pool answers a pool")
         };
-        assert_eq!(cards.len(), baylee_cards::count());
+        let compiled = baylee_cards::count();
+        assert_eq!(cards.len(), compiled + baylee_cards::unbuilt::all().len());
         assert!(!has_text, "there is no catalog offline");
     }
 

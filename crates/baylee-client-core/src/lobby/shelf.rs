@@ -487,11 +487,14 @@ mod tests {
             vec![
                 "Commander".to_string(),
                 "next game".to_string(),
-                "2 cards won\u{2019}t play".to_string()
+                "2 cards cannot be played yet".to_string()
             ]
         );
         d.unplayable = 1;
-        assert_eq!(badges(Lang::En, &d, false)[1], "1 card won\u{2019}t play");
+        assert_eq!(
+            badges(Lang::En, &d, false)[1],
+            "1 card cannot be played yet"
+        );
     }
 
     fn blocked(index: u32, name: &str) -> super::super::BlockedCard {
@@ -515,7 +518,7 @@ mod tests {
             vec![
                 "Commander".to_string(),
                 "next game".to_string(),
-                "1 card won\u{2019}t play".to_string()
+                "1 card cannot be played yet".to_string()
             ]
         );
     }
@@ -596,7 +599,7 @@ mod tests {
             vec![
                 "Commander".to_string(),
                 "next game".to_string(),
-                "2 cards won\u{2019}t play".to_string(),
+                "2 cards cannot be played yet".to_string(),
                 "2 cards blocked here".to_string()
             ]
         );

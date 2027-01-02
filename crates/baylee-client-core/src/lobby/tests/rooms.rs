@@ -483,12 +483,14 @@ fn room_drafts_preserve_edits_until_apply_and_follow_the_room_not_search() {
                 name: "Forest".into(),
                 english_name: "Forest".into(),
                 kinds: vec!["Land".into()],
+                coverage: crate::deckbuilder::Coverage::Implemented,
                 ..crate::deckbuilder::PoolCard::default()
             },
             crate::deckbuilder::PoolCard {
                 name: "Island".into(),
                 english_name: "Island".into(),
                 kinds: vec!["Land".into()],
+                coverage: crate::deckbuilder::Coverage::Implemented,
                 ..crate::deckbuilder::PoolCard::default()
             },
         ],
@@ -545,6 +547,7 @@ fn room_printing_and_counter_edits_stay_with_their_copy_without_changing_a_deck(
             english_name: "Forest".into(),
             kinds: vec!["Land".into()],
             scryfall_id: "e04da0ed-d24b-53b8-8f02-7e0d4df382d0".into(),
+            coverage: crate::deckbuilder::Coverage::Implemented,
             ..crate::deckbuilder::PoolCard::default()
         }],
         false,
