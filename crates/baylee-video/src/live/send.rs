@@ -5,6 +5,8 @@
 //! comes is left out and not sent late. A new encoder is opened beside the
 //! running one, so that another size costs no gap.
 
+mod end;
+
 use std::{
     collections::VecDeque,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
@@ -16,7 +18,6 @@ use super::{
     Aim, Coder,
     colours::{Colours, settle},
     mark::Sent,
-    open,
     thin::thin,
 };
 use crate::{
@@ -153,7 +154,7 @@ impl Sender {
     /// `first` on: higher ones than any earlier sender of the same call gave,
     /// or the other side takes them for late.
     pub fn start(codec: Codec, first: u32, out: impl FnMut(Packet) + Send + 'static) -> Self {
-        Self::with(codec, first, Arc::new(open), out)
+        Self::with(codec, first, Arc::new(end::open), out)
     }
 
     fn with(
@@ -163,6 +164,7 @@ impl Sender {
         out: impl FnMut(Packet) + Send + 'static,
     ) -> Self {
         let shared = Arc::<Shared>::default();
+        end::tell(Arc::downgrade(&shared));
         let mut work = Work {
             shared: shared.clone(),
             codec,
