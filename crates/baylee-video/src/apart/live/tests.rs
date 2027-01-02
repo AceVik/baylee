@@ -193,6 +193,59 @@ fn what_the_other_process_says_has_to_fit() {
     }
 }
 
+/// A phone that was locked, or another camera, begins to count anew, often at
+/// less. What is seen goes on as evenly as before, and none is left out.
+#[test]
+fn a_clock_that_jumps_holds_nothing_up() {
+    let every = Duration::from_millis(100);
+    // It is looked at so often.
+    let step = every / 10;
+    let most = every + step;
+    for anew in [0, 90_000 * 3600 * 9, 90_000 * 3700, u64::MAX - 9000 * 60] {
+        let mut shelf = Shelf::default();
+        // Each waits for its time, as long as the voice does.
+        shelf.clock.least(every * 2);
+        let mut now = Instant::now();
+        let (mut last, mut seen) = (now, Vec::new());
+        for number in 0..100_u64 {
+            let begins = if number < 50 { 90_000 * 3600 } else { anew };
+            shelf.at = Some(begins.wrapping_add(number * 9000));
+            let picture = Picture {
+                ms: 0,
+                size: (2, 2),
+                nv12: vec![number as u8; 6],
+            };
+            shelf.put(now, picture).unwrap();
+            // Nothing is late because of it, and it would be if none followed.
+            if let Some(shown) = shelf.shown.filter(|_| number > 20) {
+                let late = |now| shelf.clock.late(now, shown);
+                assert!(late(now) <= every * 2, "{anew} {number}");
+                assert!(late(now + every * 10) > every * 10, "{anew} {number}");
+            }
+            for _ in 0..10 {
+                if let Some(picture) = shelf.take(now) {
+                    assert!(
+                        number < 20 || now - last <= most,
+                        "{anew} {number}: {:?}",
+                        now - last
+                    );
+                    last = now;
+                    seen.push((u32::from(picture.nv12[0]), picture.ms));
+                }
+                now += step;
+            }
+            assert!(
+                number < 20 || now - last <= most,
+                "{anew} {number}: {:?}",
+                now - last
+            );
+        }
+        // The last ones still wait, and the time goes on as well.
+        let all: Vec<_> = (0..seen.len() as u32).map(|at| (at, at * 100)).collect();
+        assert!(seen.len() > 96 && seen == all, "{anew}: {seen:?}");
+    }
+}
+
 /// The other process says what became of pictures, and shows those that were
 /// asked for. What is anything else is not even read.
 #[test]

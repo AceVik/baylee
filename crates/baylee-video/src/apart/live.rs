@@ -248,9 +248,15 @@ impl Shelf {
     /// Puts one to the others, which is there from `now` on.
     fn put(&mut self, now: Instant, mut picture: Picture) -> Option<()> {
         let at = self.at.take()?;
+        if let Some(apart) = self.clock.came(now, at) {
+            // Those that wait do so for a time of the clock there was before.
+            let waiting = self.pictures.iter_mut().map(|(at, _)| at);
+            for at in waiting.chain(&mut self.shown).chain(&mut self.first) {
+                *at = at.wrapping_add(apart);
+            }
+        }
         let first = *self.first.get_or_insert(at);
-        picture.ms = u32::try_from(at.saturating_sub(first) / 90).unwrap_or(u32::MAX);
-        self.clock.came(now, at);
+        picture.ms = u32::try_from(at.wrapping_sub(first) / 90).unwrap_or(u32::MAX);
         if self.pictures.len() >= MOST_SHELF
             && let Some((_, old)) = self.pictures.pop_front()
         {
