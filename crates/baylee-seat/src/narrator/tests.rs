@@ -678,9 +678,9 @@ fn the_prefix_is_byte_stable_and_told_as_the_style_says() {
 /// Rising Deep`, `Verdant Sun's Avatar`, `Elder Deep-Fiend`, `Omnath, Locus of
 /// the Roil`, `Foundation Breaker`, `Belonging`, `Eclipsed Flamekin`,
 /// `Elemental Spectacle`, `Flamebraider`, `Jubilation`, `Lamentation`,
-/// `Mass of Mysteries`, `Shipbreaker Kraken`, and `Spitting Image` from Reap
-/// the Tides / Dance of the Elements entered the pool), held at 97 per cent of
-/// the first; its names alone are held at 800.
+/// `Mass of Mysteries`, `Shipbreaker Kraken`, `Spitting Image` and `Terastodon`
+/// from Reap the Tides / Dance of the Elements entered the pool), held at 97 per
+/// cent of the first; its names alone are held at 800.
 /// The stripping is the conservative rule (`docs/protocol/llm-protocol.md` §"The
 /// deck"): a keyword's reminder after a cost or a number stays.
 #[test]

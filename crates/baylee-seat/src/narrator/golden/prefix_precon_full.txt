@@ -166,6 +166,8 @@ Main deck:
   1× Swiftfoot Boots {2} · Artifact — Equipment
     Equipped creature has hexproof and haste.
     Equip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)
+  1× Terastodon {6}{G}{G} · Creature — Elephant · 9/9
+    When this creature enters, you may destroy up to three target noncreature permanents. For each permanent put into a graveyard this way, its controller creates a 3/3 green Elephant creature token.
   1× Terramorphic Expanse · Land
     {T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.
   1× Thornwood Falls · Land
@@ -246,6 +248,3 @@ Main deck:
     {T}: For each color among permanents you control, add one mana of that color.
   1× Fellwar Stone {2} · Artifact
     {T}: Add one mana of any color that a land an opponent controls could produce.
-  1× Fertile Ground {1}{G} · Enchantment — Aura
-    Enchant land
-    Whenever enchanted land is tapped for mana, its controller adds an additional one mana of any color.

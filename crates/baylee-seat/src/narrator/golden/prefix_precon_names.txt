@@ -65,6 +65,7 @@ Main deck:
   1× Sporemound
   1× Stormtide Leviathan
   1× Swiftfoot Boots
+  1× Terastodon
   1× Terramorphic Expanse
   1× Thornwood Falls
   1× Urban Evolution
@@ -93,4 +94,3 @@ Main deck:
   1× Exotic Orchard
   1× Faeburrow Elder
   1× Fellwar Stone
-  1× Fertile Ground
