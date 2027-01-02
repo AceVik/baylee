@@ -195,8 +195,8 @@ Programms erhalten, weil sie nicht daneben liegen: unter Windows in
 - `records/`: deine letzten 20 Spiele gegen das Haus, für Replays
   (`records/archive/` hält die archivierten);
 - `vault/`: für jeden Account und jedes Gateway deine Chat-Schlüssel,
-  abgeschlossen mit deinem Account-Passwort, und deinen Chatverlauf,
-  verschlüsselt;
+  abgeschlossen mit deinem Account-Passwort, und deinen Chatverlauf mit
+  seinen Bildern, Sprachnachrichten und Videos, verschlüsselt;
 - `llm-seat.json` und `llm-spend.json`, sobald du ein Sprachmodell
   einrichtest.
 

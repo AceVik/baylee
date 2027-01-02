@@ -185,7 +185,8 @@ that variable). There you find
 - `records/`: your last 20 games against the house, for replays
   (`records/archive/` keeps the ones you archived);
 - `vault/`: for each account and gateway, your chat keys, locked with your
-  account password, and your chat history, encrypted;
+  account password, and your chat history with its pictures, voice messages
+  and videos, encrypted;
 - `llm-seat.json` and `llm-spend.json`, once you set up a language model.
 
 Card images are cached separately, in `~/Library/Caches/baylee` (macOS),

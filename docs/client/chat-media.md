@@ -282,7 +282,78 @@ file bytes with its chat lines in memory. Active pictures use transient
 display textures. Together with their CPU copies and decoded voice samples they count towards
 200,000,000 bytes, oldest first. Dropping the history or signing out
 releases them. No automatic export or plaintext file cache is made.
-Central normally keeps a sealed file for 30 days.
+Central normally keeps a sealed file for 30 days. After that it is only where
+a device kept it.
+
+### On the device
+
+An installed client keeps every file it fetched or sent, exactly as Central
+has it: sealed (`baylee-client-core/src/social/disk/files.rs`). The key is in
+the message, in the encrypted history, and never beside the file.
+
+| In the account's folder `vault/<scope>/` | What it is |
+| --- | --- |
+| `files-1/<16 hex>` | A whole file |
+| `files-1/<16 hex>.part` | The beginning of one whose transfer broke off |
+| `files-1/<16 hex>.left` | A whole file that no message names just now |
+| `files-1.lock` | Held by the one client that uses the folder |
+| `files-1.<uuid>.gone` | A folder on its way out |
+
+- *Names.* HKDF under the account's vault key over a digest of everything the
+  message says about the file, so a name tells nobody who, what or when. It
+  stands for the whole reference and not for Central's ID alone: a message
+  with somebody else's ID and another key has a name of its own, and what
+  comes of it does not touch the true file.
+- *Reading.* A file on the disk is trusted no more than one from the network.
+  It must be an ordinary file of exactly the sealed length before anything is
+  allocated, and then passes the checks below. One that does not is removed,
+  counts as not there and is fetched again. It reaches the same separate
+  process as one from the network. There is no list beside the files that could
+  disagree with them: the folder is the list, and the modification time says
+  when somebody last looked.
+- *Order.* A line asks the disk first, also while Central cannot be reached or
+  has nothing any more. A large video (over 8 MiB) that is here opens its
+  first picture by itself. It stays on the disk and is read when it plays.
+- *What broke off.* Transfers that end early are tried again after 4, 20 and
+  120 seconds, whether or not the line is on the screen. One large video
+  comes at a time, so a worker stays free for pictures. Central hands out
+  whole files only. The next attempt therefore streams from the start,
+  compares what is there and writes the rest.
+- *Until when.* A file goes with the last message that names it: after a
+  removed line or chat at once, after the days of the history with the
+  pruning at the next start. The same holds for a history the player shortens
+  or turns off. From then on nothing new is kept without one. A file its
+  sender takes back is removed from the sender's device.
+- *Not named is not removed.* Only a message that was removed takes its file
+  along at once (`Social::lost_files`). Each start also holds the folder
+  against the whole history. What no message names there is renamed to
+  `.left` and can still be read. It is back as soon as a message names it
+  again. Its message may have been in a damaged copy of the history, come from
+  a device that has not synced yet, or be one that only a later version reads.
+  After 30 days it goes, but not while a damaged copy lies beside the folder.
+  That is also how a file goes whose message was removed just before a crash.
+  When the account leaves a device its folder is renamed first and then
+  removed, and the next start finishes what was cut off, also for an account
+  that is not opened again.
+- *How much.* 2 GB on a desktop and 500 MB on a phone, for each account, until
+  the player chooses another limit (`ClientSettings::chat_files`). Files that no
+  message names go first, then those nobody looked at for longest. A smaller limit holds once the sheet
+  is closed. On a disk with less than 2 GB free (500 MB on a phone) a new file
+  only takes the place of older ones, so the disk gets no fuller.
+- *Beside each other.* Each account has a folder of its own. A second client of
+  one account waits for the first as it does for the history, and uses the
+  session's memory until then.
+
+Every write and removal is done on the thread `chat files` or by the worker
+that fetched the file (`baylee-client/src/social/media/kept.rs`). The window
+only asks what is there.
+
+A browser keeps none of this. Whoever serves the page could read it.
+
+A line whose file is neither here nor at Central says why: its 30 days are
+over, or it went before. The second happens when its sender took it back or the
+two accounts are no longer allowed to exchange files. Central does not say
+which.
 
 ## Checks before display
 
@@ -309,9 +380,11 @@ failed line gets an explanation and no automatic second decode.
 
 After **Play offline** in a development client, send
 `{"chat_media":"picture"}` to `POST /seed`. Other values are `blurred`,
-`sending`, `failed`, `gone`, `broken`, `sheet`, `crop`, `full`, `voice`,
+`sending`, `failed`, `gone`, `expired`, `broken`, `sheet`, `crop`, `full`, `voice`,
 `recording`, `listen` and `refused`. The optional `query` supplies the
 caption, and `file` names a picture or GIF of this machine that takes the
 place of the synthetic landscape. Both go through the encoder, the seal and
 the decoder. The audio samples are synthetic. These scenes
-use no account, file service or microphone.
+use no account, file service or microphone. `files` and `files-empty` open the
+chat's settings with files on this device, the second after the first press on
+**Empty**.
