@@ -188,6 +188,30 @@ const REFUSED: &[c_long] = &[
     libc::SYS_rt_sigqueueinfo,
     libc::SYS_rt_tgsigqueueinfo,
     libc::SYS_kcmp,
+    // How others run, and where their memory lies.
+    libc::SYS_setpriority,
+    libc::SYS_ioprio_set,
+    libc::SYS_sched_setscheduler,
+    libc::SYS_sched_setparam,
+    libc::SYS_sched_setattr,
+    libc::SYS_sched_setaffinity,
+    libc::SYS_migrate_pages,
+    libc::SYS_move_pages,
+    libc::SYS_process_mrelease,
+    // What others share by a number that everybody knows.
+    libc::SYS_shmget,
+    libc::SYS_shmat,
+    libc::SYS_shmctl,
+    libc::SYS_semget,
+    libc::SYS_semop,
+    libc::SYS_semtimedop,
+    libc::SYS_semctl,
+    libc::SYS_msgget,
+    libc::SYS_msgsnd,
+    libc::SYS_msgrcv,
+    libc::SYS_msgctl,
+    libc::SYS_mq_open,
+    libc::SYS_mq_unlink,
     // Connections. NVIDIA's driver ends where it cannot listen at its own
     // socket, where nobody is ever let in.
     libc::SYS_connect,
@@ -306,6 +330,9 @@ fn filter() -> Vec<sock_filter> {
         // with `clone` once this one is not there.
         step(EQUAL, libc::SYS_clone3 as u32, 0, 1),
         refuse(libc::ENOSYS),
+        // The same for how a file is opened.
+        step(EQUAL, libc::SYS_openat2 as u32, 0, 1),
+        refuse(libc::ENOSYS),
         // Threads, and no processes.
         step(EQUAL, libc::SYS_clone as u32, 0, 4),
         step(LOAD, argument(0), 0, 0),
@@ -318,8 +345,30 @@ fn filter() -> Vec<sock_filter> {
         step(EQUAL, std::process::id(), 0, 1),
         ALLOW,
         no,
-        // That socket: one of its kind is good for nothing without `connect`
-        // and `accept`.
+        // Limits, which another process would end by, only of this one.
+        step(EQUAL, libc::SYS_prlimit64 as u32, 0, 5),
+        step(LOAD, argument(0), 0, 0),
+        step(EQUAL, 0, 1, 0),
+        step(EQUAL, std::process::id(), 0, 1),
+        ALLOW,
+        no,
+        // Nobody else is sent signals when a pipe has something to say.
+        step(EQUAL, libc::SYS_fcntl as u32, 0, 6),
+        step(LOAD, argument(1), 0, 0),
+        step(EQUAL, libc::F_SETOWN as u32, 2, 0),
+        step(EQUAL, SET_OWNER_EX, 1, 0),
+        step(EQUAL, SET_SIGNAL, 0, 1),
+        no,
+        ALLOW,
+        step(EQUAL, libc::SYS_ioctl as u32, 0, 5),
+        step(LOAD, argument(1), 0, 0),
+        step(EQUAL, FILE_OWNER, 1, 0),
+        step(EQUAL, SOCKET_OWNER, 0, 1),
+        no,
+        ALLOW,
+        // That socket, or a pair of them: one of its kind is good for nothing
+        // without `connect` and `accept`, and takes no address.
+        step(EQUAL, libc::SYS_socketpair as u32, 1, 0),
         step(EQUAL, libc::SYS_socket as u32, 0, 7),
         step(LOAD, argument(0), 0, 0),
         step(EQUAL, libc::AF_UNIX as u32, 0, 4),
@@ -328,10 +377,37 @@ fn filter() -> Vec<sock_filter> {
         step(EQUAL, libc::SOCK_SEQPACKET as u32, 0, 1),
         ALLOW,
         no,
-        ALLOW,
     ]);
+    #[cfg(target_arch = "x86_64")]
+    steps.extend(opened(libc::SYS_open, 1));
+    steps.extend(opened(libc::SYS_openat, 2));
+    steps.push(ALLOW);
     steps
 }
+
+/// Landlock asks whether a file is opened for reading or for writing. The third
+/// way, for neither, is not asked about, and nor is emptying one that is opened
+/// for reading, by kernels before 6.2.
+fn opened(call: c_long, flags: u32) -> [sock_filter; 8] {
+    let ways = libc::O_ACCMODE as u32;
+    let empty = libc::O_TRUNC as u32;
+    [
+        step(EQUAL, call as u32, 0, 7),
+        step(LOAD, argument(flags), 0, 0),
+        step(AND, ways | empty, 0, 0),
+        step(EQUAL, empty, 3, 0),
+        step(AND, ways, 0, 0),
+        step(EQUAL, ways, 1, 0),
+        ALLOW,
+        refuse(libc::EPERM),
+    ]
+}
+
+// include/uapi/asm-generic/fcntl.h and sockios.h
+const SET_SIGNAL: u32 = 10;
+const SET_OWNER_EX: u32 = 15;
+const FILE_OWNER: u32 = 0x8901;
+const SOCKET_OWNER: u32 = 0x8902;
 
 fn calls() -> Option<()> {
     let mut steps = filter();
@@ -350,4 +426,78 @@ fn calls() -> Option<()> {
         )
     })?;
     Some(())
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use std::{ffi::CString, io::Error, os::unix::ffi::OsStrExt, path::Path};
+
+    /// What only the filter holds back, and what it has to let through.
+    pub fn what_the_rules_for_files_leave_open(files: [&Path; 2], outside: u32) {
+        let outside = outside.cast_signed();
+        for file in files {
+            let file = CString::new(file.as_os_str().as_bytes()).unwrap();
+            for way in [
+                libc::O_ACCMODE,
+                libc::O_ACCMODE | libc::O_TRUNC,
+                libc::O_RDONLY | libc::O_TRUNC,
+                libc::O_WRONLY | libc::O_TRUNC,
+            ] {
+                // SAFETY: a path that ends with a zero.
+                assert!(unsafe { libc::open(file.as_ptr(), way) } < 0, "{way:o}");
+                // SAFETY: the same.
+                let found = unsafe { libc::openat(libc::AT_FDCWD, file.as_ptr(), way) };
+                assert!(found < 0, "{way:o}");
+            }
+        }
+        let none = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        let refused = |answer: i32| {
+            assert_eq!(answer, -1);
+            assert_eq!(Error::last_os_error().raw_os_error(), Some(libc::EPERM));
+        };
+        let mut pair = [0; 2];
+        // SAFETY: every pointer is to something above that is large enough, or
+        // null where the call takes that, and the descriptors are the
+        // process's own.
+        unsafe {
+            let nowhere = std::ptr::null_mut();
+            refused(libc::prlimit(
+                outside,
+                libc::RLIMIT_FSIZE,
+                &raw const none,
+                nowhere,
+            ));
+            assert_eq!(
+                libc::prlimit(0, libc::RLIMIT_CORE, &raw const none, nowhere),
+                0
+            );
+            refused(libc::setpriority(
+                libc::PRIO_PROCESS,
+                outside.cast_unsigned(),
+                19,
+            ));
+            assert!(libc::fcntl(0, libc::F_GETFL) >= 0);
+            refused(libc::fcntl(0, libc::F_SETOWN, outside));
+            refused(libc::fcntl(
+                0,
+                super::SET_SIGNAL.cast_signed(),
+                libc::SIGKILL,
+            ));
+            refused(libc::ioctl(0, super::FILE_OWNER.into(), &raw const outside));
+            refused(libc::shmget(
+                libc::IPC_PRIVATE,
+                4096,
+                libc::IPC_CREAT | 0o600,
+            ));
+            let pair = pair.as_mut_ptr();
+            refused(libc::socketpair(libc::AF_UNIX, libc::SOCK_DGRAM, 0, pair));
+            assert_eq!(
+                libc::socketpair(libc::AF_UNIX, libc::SOCK_SEQPACKET, 0, pair),
+                0
+            );
+        }
+    }
 }

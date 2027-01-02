@@ -33,6 +33,7 @@ pub fn helper_if_asked(aside: impl FnOnce()) -> bool {
     if args.next().as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
         return false;
     }
+    cage::leave();
     let ok = args.next().is_none()
         && plain().is_some_and(|mut out| {
             let begin = |order: &Order| begin(order, aside);
@@ -42,15 +43,17 @@ pub fn helper_if_asked(aside: impl FnOnce()) -> bool {
 }
 
 /// What comes before the first byte of a file: it makes way for the game if
-/// there is much to do, and locks itself in. Returns who may decode.
-fn begin(order: &Order, aside: impl FnOnce()) -> &'static [Maker] {
+/// there is much to do, and locks itself in. Returns who may decode a received
+/// one. A chosen one is read by the system alone, so it is not read at all
+/// where the lock does not hold: it may have been a received one before.
+fn begin(order: &Order, aside: impl FnOnce()) -> Option<&'static [Maker]> {
     if matches!(order, Order::Make { .. }) {
         aside();
     }
     if cage::close(order.path()) {
-        Maker::ALL
+        Some(Maker::ALL)
     } else {
-        Maker::SAFE
+        order.received().then_some(Maker::SAFE)
     }
 }
 
@@ -83,10 +86,10 @@ pub(super) fn serve(
     mut input: impl Read + Send + 'static,
     output: &mut (dyn Write + Send),
     places: Option<Places>,
-    begin: impl FnOnce(&Order) -> &'static [Maker],
+    begin: impl FnOnce(&Order) -> Option<&'static [Maker]>,
 ) -> Option<()> {
     let order: Order = serde_json::from_slice(&take(&mut input, MOST_ORDER)?).ok()?;
-    let makers = begin(&order);
+    let makers = begin(&order)?;
     let file = if order.received() {
         take(&mut input, MOST_FILE)?
     } else {

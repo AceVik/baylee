@@ -159,3 +159,25 @@ fn words_and_answers_come_back_as_they_were_written() {
         );
     }
 }
+
+/// What the game would not survive is no answer, whoever sends it.
+#[test]
+fn a_picture_that_plays_has_whole_colours() {
+    let read = |size: (u32, u32), kind: u8| {
+        let len = view::bytes(size);
+        let about = [1, 0, size.0, size.1].map(u32::to_be_bytes);
+        let mut said = Vec::new();
+        if kind == PLACED {
+            answer(&mut said, kind, &[about.as_flattened(), &[0; 4]]).unwrap();
+        } else {
+            answer(&mut said, kind, &[about.as_flattened(), &vec![0; len]]).unwrap();
+        }
+        Answer::read(&mut &said[..], &mut Vec::new).is_some()
+    };
+    for kind in [PICTURE, PLACED] {
+        assert!(read((64, 48), kind) && read((2, 2), kind));
+        for size in [(33, 33), (64, 47), (63, 48), (0, 2), (2, 0), (3842, 2)] {
+            assert!(!read(size, kind), "{size:?}");
+        }
+    }
+}

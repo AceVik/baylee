@@ -105,8 +105,12 @@ impl Screen {
         let (wide, high) = size;
         let pairs = (wide.div_ceil(2), high.div_ceil(2));
         let light = wide as usize * high as usize;
-        // What came was checked to be a picture of this size.
-        let colour = nv12.split_off(light.min(nv12.len()));
+        // What came was checked to be a picture of this size. Anything else
+        // would end the client in the graphics library.
+        if nv12.len() != light + pairs.0 as usize * pairs.1 as usize * 2 {
+            return;
+        }
+        let colour = nv12.split_off(light);
         let bright = plane(wide, high, nv12, TextureFormat::R8Unorm);
         let colour = plane(pairs.0, pairs.1, colour, TextureFormat::Rg8Unorm);
         if let Some(screen) = screen.as_ref().filter(|screen| screen.size == size) {

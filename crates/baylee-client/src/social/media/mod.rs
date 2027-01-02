@@ -45,8 +45,6 @@ pub(super) use input::{Press, paste, question};
 pub(super) use viewer::build as view;
 pub use worker::{FLAG, VIDEO_FLAG, helper_if_asked, video_helper_if_asked};
 
-use film::film_image;
-
 /// At most two workers, including preparation. Only visible lines start a download.
 const WORKERS: usize = 2;
 const BUDGET: usize = 200_000_000;

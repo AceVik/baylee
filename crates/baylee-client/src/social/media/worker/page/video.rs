@@ -1,10 +1,14 @@
 //! A page plays no videos yet.
+// The same answers as elsewhere, which here depend on nothing.
+#![allow(clippy::unused_self, clippy::unnecessary_wraps)]
+
 use baylee_client_core::social::media::Media;
 use std::{path::PathBuf, sync::Arc};
 
 /// No page is started with arguments.
 pub const VIDEO_FLAG: &str = "--chat-video";
 
+/// Nor is it ever asked to.
 #[must_use]
 pub fn video_helper_if_asked() -> bool {
     false

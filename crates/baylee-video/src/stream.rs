@@ -137,6 +137,9 @@ impl Setup {
                 for unit in units(coded) {
                     match sort(self.codec(), unit) {
                         Some(Kind::Picture(starts)) => {
+                            if self.begins(unit) != key.is_none() {
+                                return Err(Error::Foreign("two pictures in one"));
+                            }
                             if key.replace(starts).is_some_and(|was| was != starts) {
                                 return Err(Error::Foreign("mixed picture"));
                             }
@@ -184,6 +187,9 @@ impl Setup {
             let Some(Kind::Picture(starts)) = sort(self.codec(), unit) else {
                 return Err(Error::Foreign("unit"));
             };
+            if self.begins(unit) != key.is_none() {
+                return Err(Error::Foreign("two pictures in one"));
+            }
             if key.replace(starts).is_some_and(|was| was != starts) || pieces > MOST_PIECES {
                 return Err(Error::Foreign("picture"));
             }
@@ -218,6 +224,13 @@ impl Setup {
             Self::H265(sets) => sets.iter().any(|set| set == unit),
             Self::H264(sets) => sets.iter().any(|set| set == unit),
         }
+    }
+
+    /// Whether this piece is the first of its picture: one bit says so, or a
+    /// number that is written as one bit if it is none.
+    fn begins(&self, unit: &[u8]) -> bool {
+        let at = if self.codec() == Codec::H265 { 2 } else { 1 };
+        unit.get(at).is_some_and(|byte| byte & 0x80 != 0)
     }
 }
 
@@ -340,6 +353,7 @@ fn keep(out: &mut Vec<u8>, kind: u8, body: &[u8]) {
 fn temporal_unit(header: &[u8], coded: &[u8], out: &mut Vec<u8>) -> Result<bool, Error> {
     let mut rest = coded;
     let mut key = None;
+    let mut shown = false;
     let mut pieces = 0;
     while let Some((kind, body)) = obu(&mut rest)? {
         pieces += 1;
@@ -354,14 +368,20 @@ fn temporal_unit(header: &[u8], coded: &[u8], out: &mut Vec<u8>) -> Result<bool,
                     return Err(Error::Foreign("changed headers"));
                 }
             }
-            FRAME_HEADER | FRAME | TILES => {
+            FRAME_HEADER | FRAME => {
+                // Others only see what comes before the one that is shown.
+                if shown {
+                    return Err(Error::Foreign("two pictures in one"));
+                }
+                // show_existing_frame, frame_type, show_frame
+                let head = body.first().ok_or(Error::Short)? >> 4;
+                shown = head & 0b1001 != 0;
+                key = key.or(Some(head == 1));
+                keep(out, kind, body);
+            }
+            TILES => {
                 if key.is_none() {
-                    if kind == TILES {
-                        return Err(Error::Foreign("tiles without a picture"));
-                    }
-                    // show_existing_frame, frame_type, show_frame
-                    let head = body.first().ok_or(Error::Short)? >> 4;
-                    key = Some(head == 1);
+                    return Err(Error::Foreign("tiles without a picture"));
                 }
                 keep(out, kind, body);
             }
@@ -369,7 +389,7 @@ fn temporal_unit(header: &[u8], coded: &[u8], out: &mut Vec<u8>) -> Result<bool,
             _ => return Err(Error::Foreign("OBU")),
         }
     }
-    key.ok_or(Error::Foreign("no picture"))
+    key.filter(|_| shown).ok_or(Error::Foreign("no picture"))
 }
 
 /// AV1 §5.5: everything up to the colours.

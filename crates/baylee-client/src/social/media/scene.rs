@@ -5,7 +5,7 @@ use super::{
     ChatUi, ConvId, Failure, Files, LineKey, LobbyState, Media, Opened, P, Page, Sealed, Sheet,
     SocialHost, Transfer, api,
     edit::{Change, Edit},
-    film_image,
+    film::film_image,
     pictures::small,
     sized,
     worker::reader::PLACE,

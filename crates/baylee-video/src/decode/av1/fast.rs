@@ -102,6 +102,10 @@ impl Session {
             0 => {
                 let ms = u32::try_from(picture.0.m.timestamp);
                 let ms = ms.map_err(|_| refused("a picture's time"))?;
+                // Nobody would ever take it away again.
+                if self.held.iter().any(|(held, _)| *held == ms) {
+                    return Err(refused("one picture at a time"));
+                }
                 self.held.push((ms, picture));
                 Ok(true)
             }

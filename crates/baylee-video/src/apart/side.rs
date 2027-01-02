@@ -43,7 +43,7 @@ fn beside() -> Option<Side> {
     let (from, mut output) = io::pipe().ok()?;
     thread::Builder::new()
         .name("video".into())
-        .spawn(move || serve(input, &mut output, None, |_| Maker::ALL))
+        .spawn(move || serve(input, &mut output, None, |_| Some(beside_others())))
         .ok()?;
     // Its pipes close with whoever reads, and that ends it.
     Some(Side {
@@ -52,6 +52,12 @@ fn beside() -> Option<Side> {
         memory: None,
         end: Box::new(|| ()),
     })
+}
+
+/// Who may decode beside everything else that runs here: what no file takes
+/// over. The files of a test are its own.
+const fn beside_others() -> &'static [Maker] {
+    if cfg!(test) { Maker::ALL } else { Maker::SAFE }
 }
 
 fn process(memory: Option<(Memory, Handle)>) -> Option<Side> {

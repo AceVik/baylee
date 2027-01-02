@@ -318,7 +318,7 @@ pub(super) fn badge(c: &mut Commands, fonts: &UiFonts, words: String, up: f32) -
             left: zpx(6.),
             bottom: zpx(up),
             padding: UiRect::axes(zpx(7.), zpx(2.)),
-            border_radius: BorderRadius::MAX,
+            border_radius: BorderRadius::all(zpx(9.)),
             ..default()
         },
         BackgroundColor(Color::srgba(0., 0., 0., 0.6)),
@@ -381,7 +381,14 @@ fn film(
     let words = if here {
         long
     } else {
-        format!("{long}  ·  {}", size(lang, file.len.into()))
+        let (width, height) = (file.description.width, file.description.height);
+        // An upright picture has no room for both beside each other.
+        let gap = if fitted(width, height).x < 120. {
+            "\n"
+        } else {
+            "  ·  "
+        };
+        format!("{long}{gap}{}", size(lang, file.len.into()))
     };
     let badge = badge(c, fonts, words, 6.);
     c.entity(picture).add_child(badge);

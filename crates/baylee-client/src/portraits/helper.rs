@@ -82,6 +82,7 @@ pub fn helper_if_asked() -> bool {
     if args.next().as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
         return false;
     }
+    baylee_video::apart::lock_in();
     let ok = args.next().is_none()
         && serve(
             &mut io::stdin().lock(),

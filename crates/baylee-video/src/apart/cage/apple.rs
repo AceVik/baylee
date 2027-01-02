@@ -9,10 +9,13 @@ use std::{
 };
 
 /// Reading what belongs to the system, its video and sound services, and the
-/// drivers behind them. They decode in processes of their own.
+/// drivers behind them. They decode in processes of their own. The base that is
+/// taken in lets this version of the language look for every service of every
+/// program, which is taken back; the last rule that fits counts.
 const RULES: &str = r#"(version 1)
 (deny default)
 (import "system.sb")
+(deny mach-lookup (xpc-service-name-prefix ""))
 (allow file-read*
   (subpath "/System")
   (subpath "/usr/lib")

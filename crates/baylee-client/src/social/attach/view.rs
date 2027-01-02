@@ -29,8 +29,13 @@ pub(in crate::social) fn lay(
     match attached {
         Attachment::Media(_) => {
             crate::social::media::place(c, row, key);
-            c.entity(row).entry::<Node>().and_modify(|mut n| {
-                n.flex_direction = FlexDirection::ColumnReverse;
+            c.entity(row).entry::<Node>().and_modify(move |mut n| {
+                // A narrow line says who sent it before it shows what.
+                n.flex_direction = if roomy {
+                    FlexDirection::ColumnReverse
+                } else {
+                    FlexDirection::Column
+                };
                 n.align_items = AlignItems::FlexStart;
                 n.row_gap = zpx(4.);
             });

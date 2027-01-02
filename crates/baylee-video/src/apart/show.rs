@@ -4,7 +4,11 @@ use std::{
     collections::VecDeque,
     io::{Read, Write},
     path::PathBuf,
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc},
+    sync::{
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
     thread,
 };
 
@@ -26,6 +30,8 @@ const ENOUGH: usize = 3;
 const LATE: u32 = 120;
 /// How far the pictures then jump past it.
 const LEAP: u32 = 150;
+/// More places than there are cannot wait for being given back.
+const UNSAID: usize = 8;
 
 /// One picture.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -124,11 +130,16 @@ impl Show {
             memory,
         } = Watch::over(side, || false)?;
         let (words, said) = mpsc::channel();
+        let unsaid = Arc::<AtomicUsize>::default();
         // Whoever reads keeps the way to the other side open only if that is
         // a process, which ends without being told.
-        let places = memory.map(|memory| (memory, words.clone()));
+        let places = memory.map(|memory| Places {
+            memory,
+            words: words.clone(),
+            unsaid: unsaid.clone(),
+        });
         watch.waits(true);
-        feed(order, file, to, said)?;
+        feed(order, file, to, said, unsaid)?;
         let shared = Arc::<Shared>::default();
         let (shelf, waits) = (shared.clone(), watch.clone());
         thread::Builder::new()
@@ -245,6 +256,7 @@ fn feed<F: AsRef<[u8]>>(
     file: impl FnOnce() -> Option<F> + Send + 'static,
     mut to: Box<dyn Write + Send>,
     words: mpsc::Receiver<Word>,
+    unsaid: Arc<AtomicUsize>,
 ) -> Option<()> {
     thread::Builder::new()
         .name("video feed".into())
@@ -256,6 +268,9 @@ fn feed<F: AsRef<[u8]>>(
             to.flush().ok()?;
             for word in words {
                 word.write(&mut to).ok()?;
+                if let Word::Free(_) = word {
+                    unsaid.fetch_sub(1, Ordering::Relaxed);
+                }
             }
             Some(())
         })
@@ -263,12 +278,24 @@ fn feed<F: AsRef<[u8]>>(
         .map(|_| ())
 }
 
-fn read(
-    shared: &Shared,
-    watch: &Watch,
-    mut from: Box<dyn Read + Send>,
-    places: Option<&(Memory, mpsc::Sender<Word>)>,
-) {
+/// The places both sides see, and how one is given back.
+struct Places {
+    memory: Memory,
+    words: mpsc::Sender<Word>,
+    /// How often that was not yet written down.
+    unsaid: Arc<AtomicUsize>,
+}
+
+impl Places {
+    /// None if the other side does not listen any more, and still talks.
+    fn free(&self, place: usize) -> Option<()> {
+        let waiting = self.unsaid.fetch_add(1, Ordering::Relaxed);
+        let place = u32::try_from(place).ok()?;
+        (waiting < UNSAID && self.words.send(Word::Free(place)).is_ok()).then_some(())
+    }
+}
+
+fn read(shared: &Shared, watch: &Watch, mut from: Box<dyn Read + Send>, places: Option<&Places>) {
     let spare = || shared.shelf().spare.pop().unwrap_or_default();
     loop {
         let Some(mut answer) = Answer::read(&mut from, &mut { spare }) else {
@@ -281,22 +308,34 @@ fn read(
             place,
         } = answer
         {
-            let Some((memory, words)) = places else {
+            let Some(places) = places else {
                 return;
             };
-            let mut nv12 = spare();
-            if play == shared.shelf().play
-                && memory.read(place, view::bytes(size), &mut nv12).is_none()
-            {
+            // One from before somebody went elsewhere is not read.
+            let wanted = play == shared.shelf().play;
+            let mut nv12 = Vec::new();
+            if wanted {
+                nv12 = spare();
+                let read = places.memory.read(place, view::bytes(size), &mut nv12);
+                if read.is_none() {
+                    return;
+                }
+            }
+            if places.free(place).is_none() {
                 return;
             }
-            let _ = words.send(Word::Free(place as u32));
+            if !wanted {
+                continue;
+            }
             answer = Answer::Picture(play, Picture { ms, size, nv12 });
         }
         let mut shelf = shared.shelf();
         match answer {
-            Answer::Facts(facts) => shelf.facts = Some(facts),
-            Answer::Heard(heard) => shelf.heard = Some(Arc::new(heard)),
+            // Each is said once.
+            Answer::Facts(facts) if shelf.facts.is_none() => shelf.facts = Some(facts),
+            Answer::Heard(heard) if shelf.heard.is_none() => {
+                shelf.heard = Some(Arc::new(heard));
+            }
             Answer::Picture(play, picture) => {
                 // Nobody waits for what a full shelf has no room for.
                 watch.waits(false);
@@ -319,7 +358,12 @@ fn read(
                     watch.waits(false);
                 }
             }
-            Answer::Tile(_) | Answer::Share(_) | Answer::Made(_) | Answer::Placed { .. } => return,
+            Answer::Facts(_)
+            | Answer::Heard(_)
+            | Answer::Tile(_)
+            | Answer::Share(_)
+            | Answer::Made(_)
+            | Answer::Placed { .. } => return,
         }
         if shelf.over {
             return;
@@ -345,7 +389,7 @@ fn errand<F: AsRef<[u8]>>(
     // What is dropped with this closes the pipe the other side listens to.
     let (_words, said) = mpsc::channel();
     watch.waits(true);
-    feed(order, file, to, said)?;
+    feed(order, file, to, said, Arc::default())?;
     while let Some(answer) = Answer::read(&mut from, &mut Vec::new) {
         watch.waits(true);
         if watch.ended() || !told(answer) {
@@ -367,6 +411,9 @@ pub fn look(
     mut tile: impl FnMut(Tile),
 ) -> Option<()> {
     let order = Order::Look { path, count, high };
+    // First what it is, then each picture once, in their order.
+    let mut known = false;
+    let mut next = 0;
     errand(
         order,
         || Some([]),
@@ -374,8 +421,16 @@ pub fn look(
         place,
         |answer| {
             match answer {
-                Answer::Facts(about) => facts(about),
-                Answer::Tile(one) if one.at < count => tile(one),
+                Answer::Facts(about) if !known => {
+                    known = true;
+                    facts(about);
+                }
+                Answer::Tile(one)
+                    if known && (next..count).contains(&one.at) && one.size.1 <= high.max(2) =>
+                {
+                    next = one.at + 1;
+                    tile(one);
+                }
                 _ => return false,
             }
             true

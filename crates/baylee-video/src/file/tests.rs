@@ -181,6 +181,24 @@ fn what_an_encoder_adds_is_left_out() {
     assert!(setup.check(&first).is_err());
 }
 
+/// A decoder would keep the second, which has no time of its own.
+#[test]
+fn what_is_shown_at_one_time_is_one_picture() {
+    for codec in [Codec::Av1, Codec::H265, Codec::H264] {
+        let (setup, pictures) = kept(codec);
+        for picture in &pictures {
+            assert!(setup.check(picture).is_ok());
+        }
+        // Both are pictures that need others, so it is not a key beside one.
+        let two = [&pictures[1][..], &pictures[2]].concat();
+        let refused = Err(Error::Foreign("two pictures in one"));
+        assert_eq!(setup.check(&two), refused, "{codec:?}");
+        if codec == Codec::Av1 {
+            assert_eq!(setup.picture(&two).map(|_| true), refused);
+        }
+    }
+}
+
 #[test]
 fn a_movie_outside_the_limits_is_not_written() {
     let refused = |codec, change: fn(&mut Movie<'_>)| {

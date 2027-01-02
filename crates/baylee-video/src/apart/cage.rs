@@ -12,8 +12,18 @@
 mod apple;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(unix)]
+mod unix;
 
 use std::path::Path;
+
+/// Lets go of what the process was started with by mistake: a file another
+/// thread of the client had open at that moment. What it opened itself closes
+/// with a new program, and says so.
+pub(super) fn leave() {
+    #[cfg(unix)]
+    unix::leave();
+}
 
 /// Gives the rights away for good, all but reading `own`. Called while the
 /// process has one thread, which on Linux is the one that is locked in.
@@ -36,6 +46,7 @@ pub(super) fn close(own: Option<&Path>) -> bool {
 mod tests {
     use std::{
         fs, net,
+        path::Path,
         process::{Command, Stdio},
         thread,
     };
@@ -56,9 +67,17 @@ mod tests {
         #[cfg(unix)]
         let file_door = std::os::unix::net::UnixListener::bind(folder.join("door")).unwrap();
         assert!(net::TcpStream::connect(door).is_ok());
-        // It ends when nobody writes to it any more.
-        let mut sleeper = Command::new("/bin/cat");
-        let mut sleeper = sleeper.stdin(Stdio::piped()).spawn().unwrap();
+        // It ends when nobody writes to it any more, and looks after both files.
+        let mut sleeper = Command::new("/bin/sh");
+        let mut sleeper = sleeper
+            .args([
+                "-c",
+                "read -r _; test \"$(cat \"$1\")$(cat \"$2\")\" = givenkept",
+            ])
+            .args([Path::new("sh"), &own, &other])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
 
         assert!(super::close(Some(&own)));
 
@@ -66,6 +85,8 @@ mod tests {
         assert_eq!(fs::read(&own).unwrap(), b"given");
         assert!(fs::read_dir("/usr/lib").unwrap().next().is_some());
         let inside = move || {
+            #[cfg(target_os = "linux")]
+            super::linux::tests::what_the_rules_for_files_leave_open([&own, &other], sleeper.id());
             assert!(fs::read(&other).is_err() && fs::read_dir(&folder).is_err());
             assert!(fs::write(&own, "changed").is_err() && fs::remove_file(&own).is_err());
             assert!(fs::write(folder.join("new"), "").is_err());

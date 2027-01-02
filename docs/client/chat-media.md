@@ -229,8 +229,10 @@ is called off, when nobody looks any more, or when an answer takes 40
 seconds. A moving picture is never held in memory as a whole: two frames wait
 in front of the one on the glass, and the full pipe makes the process rest.
 
-The codecs are safe Rust on every platform. A phone starts no second process,
-so the same code runs there on a thread of its own.
+The codecs are safe Rust on every platform. The process still locks itself in
+like the one for videos below, and so does the one that reads moving profile
+pictures. A phone starts no second process, so the same code runs there on a
+thread of its own.
 
 What comes back is checked like a stranger's answer: frame sizes against the
 order, and a finished picture by the reader that the other side will use.
@@ -240,9 +242,15 @@ The system's decoders are not safe Rust, so before a received file reaches
 them the process gives up what it does not need: on Linux it locks itself with
 Landlock and a seccomp filter, on macOS in a sandbox that denies by default.
 It then opens none of the player's files, starts nothing and reaches no
-network. Where there is no such lock yet, only decoders in safe Rust read a
-received video. Looking into a file the player chose needs its path, and of the
-player's files that process may read this one alone.
+network. Where there is no such lock, only decoders in safe Rust read a received
+video. On a phone, which has no second process, that leaves its first
+impression. Looking into a file the player chose needs its path, and of the
+player's files that process may read this one alone. The system reads it, so
+without a lock it is not read at all: it may be a received video that was saved.
+
+Before a decoder gets a picture, the reader has checked that it is one picture.
+What comes back is believed once and in its order, and a size only if the
+graphics library can show it.
 
 Pictures that play do not go through the pipe, which would take longer than
 decoding them. On Linux and macOS the client sets aside three places of memory

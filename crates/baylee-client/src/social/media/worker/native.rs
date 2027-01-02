@@ -9,7 +9,9 @@ pub use apart::helper_if_asked;
 pub(in crate::social::media) use reel::{Reel, whole};
 
 use super::super::{
-    Media, RgbaImage, Sealed, film_image, impression,
+    Media, RgbaImage, Sealed,
+    film::film_image,
+    impression,
     pictures::{Cut, small},
     sized,
 };

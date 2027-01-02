@@ -57,7 +57,7 @@ fn vector_and_padding_boundaries() {
     assert_eq!(sealed_len(Kind::Voice, 31 * 65536 + 1), None);
     assert_eq!(sealed_len(Kind::Video, 1023 * 65536), Some(67_059_715));
     assert_eq!(sealed_len(Kind::Video, 1023 * 65536 + 1), None);
-    assert!(67_059_715 <= api::MAX_FILE);
+    const { assert!(67_059_715 <= api::MAX_FILE) };
 }
 
 #[test]

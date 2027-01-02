@@ -237,6 +237,15 @@ impl Word {
     }
 }
 
+/// Gives away what this process does not need to read a file it is given, for
+/// good. For those that read other people's pictures with safe decoders, to
+/// whom it is a second wall: where the system has no such lock they go on.
+/// Called while the process has one thread.
+pub fn lock_in() {
+    cage::leave();
+    let _ = cage::close(None);
+}
+
 /// Locks this process in as the one that reads a received file is.
 #[cfg(test)]
 pub(crate) fn locked() -> bool {
@@ -293,6 +302,11 @@ fn fits(size: (u32, u32)) -> bool {
     fits(size.0) && fits(size.1)
 }
 
+/// A size a picture that plays may have: its colours have half of each side.
+fn halves(size: (u32, u32)) -> bool {
+    fits(size) && size.0.is_multiple_of(2) && size.1.is_multiple_of(2)
+}
+
 impl Answer {
     /// The next one. `spare` is memory that an earlier picture had.
     fn read(from: &mut impl Read, spare: &mut dyn FnMut() -> Vec<u8>) -> Option<Self> {
@@ -332,7 +346,7 @@ impl Answer {
             PICTURE => {
                 let (play, ms) = (number(from)?, number(from)?);
                 let size = (number(from)?, number(from)?);
-                if !fits(size) || len != 16 + view::bytes(size) {
+                if !halves(size) || len != 16 + view::bytes(size) {
                     return None;
                 }
                 let nv12 = exactly(from, len - 16, usize::MAX, spare())?;
@@ -342,7 +356,7 @@ impl Answer {
                 let (play, ms) = (number(from)?, number(from)?);
                 let size = (number(from)?, number(from)?);
                 let place = number(from)? as usize;
-                fits(size).then_some(Self::Placed {
+                halves(size).then_some(Self::Placed {
                     play,
                     ms,
                     size,

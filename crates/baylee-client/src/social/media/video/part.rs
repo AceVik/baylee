@@ -89,7 +89,7 @@ fn pulled(grip: Grip, (from, to): (u32, u32), by: i64, all: u32) -> (u32, u32) {
     let (least, most) = (i64::from(LEAST).min(all), i64::from(MOST));
     let (from, to) = match grip {
         Grip::All => {
-            let by = by.clamp(-from, all - to);
+            let by = by.clamp(-from, (all - to).max(-from));
             (from + by, to + by)
         }
         Grip::From => {
@@ -613,6 +613,8 @@ mod tests {
         // What is shorter than the shortest part stays as it is.
         for grip in [Grip::From, Grip::To, Grip::All] {
             assert_eq!(pulled(grip, (0, 300), 100, 300), (0, 300));
+            // One that turns out shorter than it was while it is pulled.
+            pulled(grip, (100, 60_000), 5_000, 10);
         }
     }
 }
