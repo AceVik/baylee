@@ -120,7 +120,7 @@ New Daily and Weekly evidence directories also contain a private
 `report.json` beside `publication.json`. Both generation and staging bind
 the report to `publication_digest` and record the Mana-AI, executor, deal
 seed and proof checks. Only the publication is sent to Central. Staging
-does not backfill old slots. The [offline G3 check](trained-ai.md#checking-daily-and-weekly-offline)
+does not backfill old slots. The [offline G3 check](../trained-ai.md#checking-daily-and-weekly-offline)
 uses the report and publication without reading the solution records.
 
 A staged task from another executor build is refused. Upgrade planning must

@@ -1631,7 +1631,7 @@ calendar positions. Never fit a policy on the calendar or its witnesses.
 
 Use `puzzle4 --model G3_FP32_DIR --out NEW_DIR --calendar MANIFEST.json`.
 Obtain a saved public Central `Response::Catalogue` and the operator's
-matching private [challenge evidence](challenges.md#producing-and-retaining-stock).
+matching private [challenge evidence](play/challenges.md#producing-and-retaining-stock).
 Paths are relative to the manifest. Supply at least one of the two slots.
 Use UTC Unix seconds for `at` to select the day and the week starting Monday.
 
