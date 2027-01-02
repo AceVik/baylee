@@ -1,6 +1,8 @@
 GuardAnswerFirst = Responde primero a la pregunta: te está esperando.
 GuardPutAside = La pregunta está apartada. Ábrela de nuevo para responder.
 GuardNotOffered = El juego no ofrece eso ahora mismo.
+TargetMustBeTheirs = Solo puedes elegir algo que no controles.
+TargetMustBeYours = Solo puedes elegir algo que controles.
 GuardBack = Volver a la elección
 GuardBy = por { $card }
 GuardAsideTip = Apartar para mirar la mesa. Tu elección se conserva.

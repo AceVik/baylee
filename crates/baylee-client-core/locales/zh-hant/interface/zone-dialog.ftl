@@ -1,6 +1,8 @@
 GuardAnswerFirst = 請先回答問題：它正在等你。
 GuardPutAside = 問題已放到一旁。重新開啟後才能回答。
 GuardNotOffered = 遊戲現在不提供這個操作。
+TargetMustBeTheirs = 只能選擇不由你操控的對象。
+TargetMustBeYours = 只能選擇由你操控的對象。
 GuardBack = 返回選擇
 GuardBy = 來自 { $card }
 GuardAsideTip = 放到一旁，先看看牌桌。你的選擇會保留。

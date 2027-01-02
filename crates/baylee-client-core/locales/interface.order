@@ -7923,3 +7923,5 @@ SuspendCountdownStackAbility
 SuspendCastStackAbility
 ReboundStackAbility
 TargetingDecideLater
+TargetMustBeTheirs
+TargetMustBeYours

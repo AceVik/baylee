@@ -1,8 +1,9 @@
 //! Which ability of a card a target question belongs to, whether that one
-//! asks once for each player, and whether it waits for a yes as it resolves.
+//! asks once for each player, whose permanents it takes, and whether it waits
+//! for a yes as it resolves.
 
 use baylee_cards::lines::{self, AbilityLine};
-use baylee_cards_dsl::{AbilityDef, SpellMode};
+use baylee_cards_dsl::{AbilityDef, Filter, SpellMode, TargetSpec};
 use baylee_view::TargetingContext;
 
 /// Whether the ability asking chooses its targets player by player ("for each
@@ -152,10 +153,46 @@ pub fn decided_as_it_resolves(context: &TargetingContext) -> bool {
         && modes.iter().all(|mode| mode.decided_as_it_resolves(second))
 }
 
+/// Whose permanents a target question takes, where its words say so.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Whose {
+    /// "You control".
+    Yours,
+    /// "You don't control", or "an opponent controls".
+    Theirs,
+}
+
+/// Whose permanents the question takes, as its ability asks for them.
+/// `None` where it takes anybody's or the host names no line.
+#[must_use]
+pub fn whose(context: &TargetingContext) -> Option<Whose> {
+    let (abilities, modes) = asking(context);
+    let second = context.second;
+    let mut asked = abilities
+        .iter()
+        .map(|ability| ability.target_requirement(second))
+        .chain(modes.iter().map(|mode| mode.target_requirement(second)))
+        .map(|req| match req?.spec {
+            TargetSpec::Object(filter) => controller_in(filter),
+            _ => None,
+        });
+    let first = asked.next()??;
+    asked.all(|other| other == Some(first)).then_some(first)
+}
+
+fn controller_in(filter: &Filter) -> Option<Whose> {
+    match filter {
+        Filter::ControlledByYou => Some(Whose::Yours),
+        Filter::ControlledByOpponent | Filter::Not(Filter::ControlledByYou) => Some(Whose::Theirs),
+        Filter::And(parts) => parts.iter().find_map(controller_in),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use baylee_core::generated::index::{ACIDIC_SLIME, TUKTUK_SCRAPPER};
+    use baylee_core::generated::index::{ACIDIC_SLIME, CYCLONIC_RIFT, TUKTUK_SCRAPPER};
     use baylee_core::ids::CardIndex;
 
     /// The question the first ability of `card` asks, as the host sends it.
@@ -196,5 +233,24 @@ mod tests {
             !decided_as_it_resolves(&TargetingContext { text: None, ..may }),
             "the host named no line"
         );
+    }
+
+    /// Cyclonic Rift takes a permanent "you don't control"; Acidic Slime takes
+    /// anybody's.
+    #[test]
+    fn a_question_says_whose_permanents_it_takes() {
+        let line = lines::mode_line(CYCLONIC_RIFT, 0, 0).expect("the mode has a line");
+        let mut rift = asked_by(TUKTUK_SCRAPPER, 0);
+        rift.source.rules = Some(baylee_view::RulesFace {
+            card: CYCLONIC_RIFT,
+            face: 0,
+        });
+        rift.text = Some(baylee_view::StackText {
+            face: 0,
+            line: line.line,
+            of: line.of,
+        });
+        assert_eq!(whose(&rift), Some(Whose::Theirs));
+        assert_eq!(whose(&asked_by(TUKTUK_SCRAPPER, 0)), None);
     }
 }
