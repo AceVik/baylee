@@ -1,5 +1,6 @@
 //! The distribution's own `libavcodec`, for decoding here and encoding in
-//! `baylee-video`, and its `libavfilter`, which reads whole files there.
+//! `baylee-video`, and its `libavfilter`, which reads whole files there, as
+//! well as the libraries a graphics card's driver brings.
 //!
 //! Only a library that root installed is loaded, by its full path: nobody who
 //! can write less than the system can put code into the client this way.
@@ -28,6 +29,11 @@ impl Library {
     /// The same of `libavfilter`.
     pub fn avfilter(majors: &[u32]) -> Option<Self> {
         Self::system("avfilter", majors)
+    }
+
+    /// A library of the graphics card's driver.
+    pub fn driver(name: &str, major: u32) -> Option<Self> {
+        Self::system(name, &[major])
     }
 
     /// None where the surroundings name other places for libraries: who sets

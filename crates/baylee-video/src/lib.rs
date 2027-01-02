@@ -5,6 +5,7 @@
 //! | The file: `WebM` with AV1 and Opus, or MP4 with H.265 or H.264 and AAC | [`file`] | yes, safe Rust only |
 //! | The pictures in memory, and the encoders | [`frame`], [`encode`], [`sound`] | no |
 //! | The video somebody chose, read by the system's own players in the helper process | [`source`] | yes |
+//! | The pictures of a call, each coded before the next one comes | [`live`] | no |
 //! | From the one to the other, within a size | [`make`] | no |
 //! | A received video, decoded in the helper process | [`decode`] | yes |
 //! | The sound of a received video | [`sound::hear`] | yes, safe Rust only |
@@ -32,6 +33,7 @@ pub mod frame;
 #[cfg(target_os = "linux")]
 #[allow(clippy::cast_precision_loss)]
 mod linux;
+pub mod live;
 // Lengths and sizes of a file, far below where an `f64` rounds.
 #[allow(clippy::cast_precision_loss)]
 pub mod make;

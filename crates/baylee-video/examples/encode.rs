@@ -9,7 +9,7 @@
 use std::{
     error::Error,
     io::{Read, Write, stdin, stdout},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use baylee_video::{
@@ -21,7 +21,7 @@ use baylee_video::{
 fn main() -> Result<(), Box<dyn Error>> {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let [codec, size, rate, aim, to] = &words[..] else {
-        return Err("codec WxH rate quality=N|bits=N|live=N file".into());
+        return Err("codec WxH rate quality=N|bits=N file".into());
     };
     let codec = match codec.as_str() {
         "av1" => Codec::Av1,
@@ -35,10 +35,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (aim, number) = aim.split_once('=').ok_or("aim")?;
     let aim = match aim {
         "quality" => Aim::Quality(number.parse()?),
-        "bits" => Aim::Bits(number.parse()?),
-        _ => Aim::Live(number.parse()?),
+        _ => Aim::Bits(number.parse()?),
     };
-    let live = matches!(aim, Aim::Live(_));
 
     let mut bytes = vec![0; planes_len(size)];
     let (mut frames, mut input) = (Vec::new(), stdin().lock());
@@ -58,23 +56,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     let begin = Instant::now();
     let mut encoder = open(codec, Config { size, rate, aim })?;
     let opened = begin.elapsed();
-    let (mut packets, mut slowest) = (Vec::new(), Duration::ZERO);
+    let mut packets = Vec::new();
     let start = Instant::now();
     for (at, frame) in frames.iter().enumerate() {
-        let (one, had) = (Instant::now(), packets.len());
         encoder.push(
             frame,
             u32::try_from(at)? * 1000 / rate,
             at == 0,
             &mut packets,
         )?;
-        if live {
-            while packets.len() == had && one.elapsed() < Duration::from_secs(1) {
-                std::thread::sleep(Duration::from_micros(200));
-                encoder.finish(&mut packets)?;
-            }
-            slowest = slowest.max(one.elapsed());
-        }
     }
     encoder.finish(&mut packets)?;
     let took = start.elapsed();
@@ -103,14 +93,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     std::fs::write(to, &file)?;
     writeln!(
         stdout(),
-        "{} pictures in, {} out, {} bytes, {:.0} kbit/s, {:.1} a second, opened in {:.0} ms, slowest {:.1} ms",
+        "{} pictures in, {} out, {} bytes, {:.0} kbit/s, {:.1} a second, opened in {:.0} ms",
         count,
         packets.len(),
         file.len(),
         f64::from(u32::try_from(file.len())?) * 8.0 / f64::from(ms),
         f64::from(u32::try_from(count)?) / took.as_secs_f64(),
         opened.as_secs_f64() * 1000.0,
-        slowest.as_secs_f64() * 1000.0,
     )?;
     Ok(())
 }

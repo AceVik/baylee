@@ -198,16 +198,6 @@ impl Session {
     fn nvidia(&mut self, codec: Codec) -> Result<(), Refused> {
         self.set(c"forced-idr", "1")?;
         match self.config.aim {
-            Aim::Live(bits) => {
-                self.set(c"preset", "p4")?;
-                self.set(c"tune", "ull")?;
-                self.set(c"rc", "cbr")?;
-                self.set(c"b", &bits.to_string())?;
-                self.set(c"bf", "0")?;
-                self.set(c"delay", "0")?;
-                self.wish(c"zerolatency", "1");
-                return Ok(());
-            }
             Aim::Quality(level) => {
                 self.set(c"rc", "vbr")?;
                 self.set(c"b", "0")?;
@@ -237,12 +227,6 @@ impl Session {
 
     fn vaapi(&mut self, codec: Codec) -> Result<(), Refused> {
         match self.config.aim {
-            Aim::Live(bits) => {
-                self.set(c"async_depth", "1")?;
-                self.set(c"bf", "0")?;
-                self.set(c"rc_mode", "CBR")?;
-                self.set(c"b", &bits.to_string())?;
-            }
             Aim::Quality(level) => {
                 self.careful(codec)?;
                 self.set(c"rc_mode", "CQP")?;

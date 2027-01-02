@@ -31,13 +31,11 @@ use objc2_video_toolbox::{
     VTCompressionSession, VTEncodeInfoFlags, VTSessionSetProperty,
     kVTCompressionPropertyKey_AllowFrameReordering, kVTCompressionPropertyKey_AverageBitRate,
     kVTCompressionPropertyKey_ColorPrimaries, kVTCompressionPropertyKey_ExpectedFrameRate,
-    kVTCompressionPropertyKey_MaxKeyFrameInterval,
     kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, kVTCompressionPropertyKey_ProfileLevel,
     kVTCompressionPropertyKey_Quality, kVTCompressionPropertyKey_RealTime,
     kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_YCbCrMatrix,
     kVTEncodeFrameOptionKey_ForceKeyFrame, kVTProfileLevel_H264_High_AutoLevel,
     kVTProfileLevel_HEVC_Main10_AutoLevel,
-    kVTVideoEncoderSpecification_EnableLowLatencyRateControl,
     kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
 };
 
@@ -49,9 +47,9 @@ const CLOCK: i32 = 1000;
 /// At the latest after so many seconds a file can be entered.
 const KEY_SECONDS: f32 = 5.0;
 
-type Words = CFDictionary<CFString, CFType>;
+pub type Words = CFDictionary<CFString, CFType>;
 
-fn check(what: &'static str, code: i32) -> Result<(), Refused> {
+pub fn check(what: &'static str, code: i32) -> Result<(), Refused> {
     if code == 0 {
         Ok(())
     } else {
@@ -152,7 +150,7 @@ impl Shelf {
 }
 
 /// Puts a start code where each unit's length stands.
-fn mark(mut units: &mut [u8]) -> Result<(), Refused> {
+pub fn mark(mut units: &mut [u8]) -> Result<(), Refused> {
     while !units.is_empty() {
         let wrong = Refused {
             what: "a unit's length",
@@ -167,7 +165,7 @@ fn mark(mut units: &mut [u8]) -> Result<(), Refused> {
 }
 
 /// The stream's parameter sets, each behind a start code.
-fn headers(format: &CMFormatDescription) -> Result<Vec<u8>, Refused> {
+pub fn headers(format: &CMFormatDescription) -> Result<Vec<u8>, Refused> {
     // SAFETY: a plain question to a live description.
     let hevc = unsafe { format.media_sub_type() } == kCMVideoCodecType_HEVC;
     let ask = if hevc {
@@ -207,7 +205,7 @@ fn headers(format: &CMFormatDescription) -> Result<Vec<u8>, Refused> {
     Ok(out)
 }
 
-fn words(pairs: &[(&CFString, &CFType)]) -> CFRetained<Words> {
+pub fn words(pairs: &[(&CFString, &CFType)]) -> CFRetained<Words> {
     let (keys, values): (Vec<&CFString>, Vec<&CFType>) = pairs.iter().copied().unzip();
     Words::from_slices(&keys, &values)
 }
@@ -227,12 +225,10 @@ impl Session {
         // H.264 in ten bits is decoded by next to nothing.
         let deep = codec != Codec::H264;
         let yes = CFBoolean::new(true);
-        let live = matches!(config.aim, Aim::Live(_));
         // SAFETY: constants of the frameworks, alive as long as the program.
-        let (hardware, prompt, source) = unsafe {
+        let (hardware, source) = unsafe {
             (
                 kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
-                kVTVideoEncoderSpecification_EnableLowLatencyRateControl,
                 (
                     kCVPixelBufferPixelFormatTypeKey,
                     kCVPixelBufferWidthKey,
@@ -241,11 +237,7 @@ impl Session {
                 ),
             )
         };
-        let mut wishes: Vec<(&CFString, &CFType)> = vec![(hardware, yes)];
-        if live {
-            wishes.push((prompt, yes));
-        }
-        let wishes = words(&wishes);
+        let wishes = words(&[(hardware, yes)]);
         let (wide, high) = (
             config.size.wide.cast_signed(),
             config.size.high.cast_signed(),
@@ -383,7 +375,6 @@ impl Session {
 
 /// Everything the encoder is told before the first picture.
 fn set_up(session: &VTCompressionSession, codec: Codec, config: Config) -> Result<(), Refused> {
-    let live = matches!(config.aim, Aim::Live(_));
     let set = |what: &'static str, key: &CFString, value: &CFType| {
         // SAFETY: each key below is given a value of the type its header names.
         check(what, unsafe {
@@ -401,12 +392,12 @@ fn set_up(session: &VTCompressionSession, codec: Codec, config: Config) -> Resul
         set(
             "its pace",
             kVTCompressionPropertyKey_RealTime,
-            CFBoolean::new(live),
+            CFBoolean::new(false),
         )?;
         set(
             "its order",
             kVTCompressionPropertyKey_AllowFrameReordering,
-            CFBoolean::new(!live),
+            CFBoolean::new(true),
         )?;
         let rate = CFNumber::new_i32(config.rate.cast_signed());
         set(
@@ -430,28 +421,18 @@ fn set_up(session: &VTCompressionSession, codec: Codec, config: Config) -> Resul
         ] {
             set("its colours", key, value)?;
         }
-        if live {
-            // A call asks for a new start itself.
-            let never = CFNumber::new_i32(i32::MAX);
-            set(
-                "its starts",
-                kVTCompressionPropertyKey_MaxKeyFrameInterval,
-                &never,
-            )?;
-        } else {
-            let seconds = CFNumber::new_f32(KEY_SECONDS);
-            set(
-                "its starts",
-                kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration,
-                &seconds,
-            )?;
-        }
+        let seconds = CFNumber::new_f32(KEY_SECONDS);
+        set(
+            "its starts",
+            kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration,
+            &seconds,
+        )?;
         match config.aim {
             Aim::Quality(level) => {
                 let level = CFNumber::new_f32(f32::from(level.min(100)) / 100.0);
                 set("a quality", kVTCompressionPropertyKey_Quality, &level)
             }
-            Aim::Bits(bits) | Aim::Live(bits) => {
+            Aim::Bits(bits) => {
                 let bits = CFNumber::new_i32(i32::try_from(bits).unwrap_or(i32::MAX));
                 set(
                     "a bit rate",
@@ -464,7 +445,7 @@ fn set_up(session: &VTCompressionSession, codec: Codec, config: Config) -> Resul
 }
 
 /// Ends a session that did not come to anything.
-struct Closing<'a>(&'a VTCompressionSession);
+pub struct Closing<'a>(pub &'a VTCompressionSession);
 
 impl Drop for Closing<'_> {
     fn drop(&mut self) {

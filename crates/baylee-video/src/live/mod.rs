@@ -1,0 +1,122 @@
+//! Pictures that leave as they come: what a call sends.
+//!
+//! One picture goes in and its packet comes out before the next one is there.
+//! Nothing is looked at ahead, nothing is put in another order, and every
+//! picture gets about the same share of the line, so that none of them takes
+//! longer on it than two pictures last.
+//!
+//! | What | Where |
+//! | --- | --- |
+//! | What each picture needs of earlier ones, and what the other side has | [`mark`] |
+//! | The hardware of NVIDIA | `nvidia` |
+//! | That of AMD and Intel | `vulkan` |
+//! | That of Apple | `apple` |
+
+#[cfg(target_vendor = "apple")]
+mod apple;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod library;
+pub mod mark;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod nvidia;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod vulkan;
+
+use crate::{Codec, Size, encode::Refused};
+
+/// What an encoder is asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Aim {
+    /// The pictures' size.
+    pub size: Size,
+    /// Pictures in a second.
+    pub rate: u32,
+    /// Bits in a second.
+    pub bits: u32,
+}
+
+/// How one picture should be made.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct How {
+    /// What it is told apart from.
+    pub from: From,
+    /// Where it is kept, for a later one that is made from it.
+    pub keep: Option<u8>,
+    /// No later one will be made from it.
+    pub loose: bool,
+    /// The newest one that is kept and that the other side is known to have,
+    /// for an encoder that wants to hear of it.
+    pub known: Option<u8>,
+}
+
+/// How it was made in the end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Made {
+    /// It stands for itself, even if something else was asked for.
+    pub key: bool,
+    /// Where it is kept.
+    pub kept: Option<u8>,
+    /// No later one will be made from it.
+    pub loose: bool,
+}
+
+/// What a picture is made from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum From {
+    /// Nothing: it stands for itself.
+    #[default]
+    Nothing,
+    /// The last one that was not loose.
+    Last,
+    /// The one that is kept there.
+    Kept(u8),
+}
+
+/// One running encoder.
+pub trait Coder: Send {
+    /// Codes a picture of the size asked for, its light and then its colours
+    /// in pairs, and waits for what comes out: OBUs, or units behind start
+    /// codes, with the headers before a picture that stands for itself. An
+    /// encoder that leaves a picture out to keep to its aim puts nothing in
+    /// `out`; then the next one is made as this one should have been.
+    ///
+    /// # Errors
+    /// The system's refusal. The encoder is of no use afterwards.
+    fn code(&mut self, nv12: &[u8], how: How, out: &mut Vec<u8>) -> Result<Made, Refused>;
+
+    /// From the next picture on. Another size begins with one that stands for
+    /// itself, whatever is asked for.
+    ///
+    /// # Errors
+    /// The system's refusal, for instance of a size. Another encoder has to
+    /// be opened.
+    fn aim(&mut self, aim: Aim) -> Result<(), Refused>;
+
+    /// How many pictures it can keep.
+    fn keeps(&self) -> u8;
+}
+
+/// Opens the hardware's encoder for a kind of stream.
+///
+/// # Errors
+/// [`Refused`] when this machine has none for it, or none for this size.
+pub fn open(codec: Codec, aim: Aim) -> Result<Box<dyn Coder>, Refused> {
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    return match nvidia::Session::open(codec, aim) {
+        Ok(session) => Ok(Box::new(session)),
+        Err(_) => Ok(Box::new(vulkan::Session::open(codec, aim)?)),
+    };
+    #[cfg(target_vendor = "apple")]
+    return Ok(Box::new(apple::Session::open(codec, aim)?));
+    #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
+    {
+        let _ = (codec, aim);
+        Err(Refused {
+            what: "any codec",
+            code: 0,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

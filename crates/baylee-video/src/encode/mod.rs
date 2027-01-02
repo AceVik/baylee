@@ -1,7 +1,7 @@
 //! Making the stream: by the system's own hardware where there is one.
 
 #[cfg(target_vendor = "apple")]
-mod apple;
+pub(crate) mod apple;
 #[cfg(target_os = "linux")]
 mod linux;
 
@@ -25,11 +25,9 @@ pub enum Aim {
     /// A file that looks the same whichever chip made it, from 0 to 100. At 55
     /// hardly anybody tells it from the source (VMAF 94 to 98 in five clips).
     Quality(u8),
-    /// A file with so many bits in a second on average.
+    /// A file with so many bits in a second on average. What leaves at once
+    /// is made by [`crate::live`].
     Bits(u32),
-    /// Pictures that leave at once, each with its share of so many bits in a
-    /// second.
-    Live(u32),
 }
 
 /// What came out for one picture, in the order it is decoded.
@@ -100,4 +98,4 @@ pub fn open(codec: Codec, config: Config) -> Result<Box<dyn Encoder>, Refused> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

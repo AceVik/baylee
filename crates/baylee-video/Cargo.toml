@@ -55,6 +55,15 @@ objc2-video-toolbox = { version = "0.3.2", default-features = false, features = 
 [target.'cfg(target_os = "linux")'.dependencies]
 baylee-avif = { workspace = true }
 
+# Vulkan's names and structures for coding video, AV1 among them, which `ash`
+# does not have yet. The functions come from the system's own loader.
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+vulkanalia-sys = { version = "0.35.0", default-features = false, features = ["std"] }
+
+# The driver's libraries.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }
+
 # The system's own calls, and the processor's abilities.
 [target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]
 libc = "0.2"

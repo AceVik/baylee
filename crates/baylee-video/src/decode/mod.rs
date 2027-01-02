@@ -84,6 +84,19 @@ impl Maker {
         Self::Own,
     ];
 
+    /// Whether it can go on from an earlier picture when those in between were
+    /// lost. AMD's decoder of H.264 then takes a wrong one, whoever made the
+    /// stream, and says nothing (Mesa 26.2).
+    #[must_use]
+    pub fn mends(self, codec: Codec) -> bool {
+        #[cfg(target_os = "linux")]
+        if self == Self::Vaapi {
+            return codec != Codec::H264;
+        }
+        let _ = codec;
+        true
+    }
+
     fn open(self, setup: &Setup, shape: Shape) -> Result<Box<dyn Decoder>, Refused> {
         match self {
             #[cfg(target_vendor = "apple")]
