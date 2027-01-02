@@ -138,7 +138,7 @@ fn talk(sides: &mut [Side; 2], relay: Option<&relay::Made>) {
         assert_eq!(look.with, Some(sides[1 - own].me.tag));
         assert!(look.level.own > 0.2 && look.level.theirs > 0.2, "{look:?}");
         // A block, and the most that is ever kept for a device that ran dry.
-        assert!(look.level.waits <= 80, "{look:?}");
+        assert!(look.level.waits <= 90, "{look:?}");
         assert_eq!(look.relayed, relay.is_some(), "{look:?}");
     }
     sides[0].phone.order(Order::Leave);

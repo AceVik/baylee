@@ -55,10 +55,10 @@ record the reasoning behind individual crate splits.
 | [`baylee-agent`](../crates/baylee-agent/) | Runs game engines: takes StartEngine from a gateway and spawns one process per game |
 | [`baylee-ai`](../crates/baylee-ai/) | Heuristic AI controllers with difficulty profiles |
 | [`baylee-audio`](../crates/baylee-audio/) | Recorded speech: noise and echo taken out, loudness, Ogg Opus, another pace at the same pitch |
-| [`baylee-call`](../crates/baylee-call/) | Calls between two contacts: who rings and who takes it, the encrypted line, and the voices on it |
 | [`baylee-avif`](../crates/baylee-avif/) | Bounded AVIF sequences, optional HEVC loops and hardware-accelerated playback with a rav1d fallback. |
 | [`baylee-banlists`](../crates/baylee-banlists/) | Reads a format's official ban list from its own web page, as untrusted input: the page's lines, the list in them, and the guards a new list has to pass |
 | [`baylee-build`](../crates/baylee-build/) | What this binary is: version, build number, commit, and where its source lives |
+| [`baylee-call`](../crates/baylee-call/) | Calls between two contacts: who rings and who takes it, the encrypted line, and the voices on it |
 | [`baylee-camera`](../crates/baylee-camera/) | The cameras of this machine: which there are, and the newest picture of one of them as NV12, for a call |
 | [`baylee-card-testkit`](../crates/cards/testkit/) | What every card test crate shares |
 | [`baylee-cards-base`](../crates/cards/base/) | What a card file is written with (tokens, shared filters, the token ledger) and the door to the registry that baylee-cards-pool links in |
@@ -117,6 +117,7 @@ record the reasoning behind individual crate splits.
 | [`baylee-party`](../crates/baylee-party/) | A LAN party's program beside its host: who is in, who sits where, and nothing about the game |
 | [`baylee-perf`](../crates/baylee-perf/) | The engine's fixed workload: what it is measured by, what a profile-guided build trains on, and what holds that build to the generic one |
 | [`baylee-pgo`](../crates/baylee-pgo/) | A profile-guided build as a release makes one: train, build, and prove it plays the games the generic build plays |
+| [`baylee-phone`](../crates/baylee-phone/) | One end of a call on this machine: its sockets, the relay, microphone and loudspeaker, on a thread ahead of the game's |
 | [`baylee-protocol`](../crates/baylee-protocol/) | Binary websocket protocol (protobuf), wasm-safe |
 | [`baylee-quick`](../crates/baylee-quick/) | Device seal and local wrapper for Baylee Central sign-in |
 | [`baylee-realm-store`](../crates/baylee-realm-store/) | Transactional character and encounter state for the trusted Adventure realm |

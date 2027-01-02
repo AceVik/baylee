@@ -575,7 +575,8 @@ impl Exchange {
             self.lists = None;
         }
         let due = self.listed.is_none_or(|listed| now - listed > LISTS);
-        if devices.wanted && due && self.lists.is_none() {
+        // No test asks the machine what it has: the names a test gives stay.
+        if devices.wanted && due && self.lists.is_none() && !cfg!(test) {
             self.listed = Some(now);
             let (tell, lists) = mpsc::channel();
             let listing = std::thread::Builder::new().name("call list".into());
