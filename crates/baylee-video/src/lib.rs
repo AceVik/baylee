@@ -3,8 +3,9 @@
 //! | What | Where | Reads outside input |
 //! | --- | --- | --- |
 //! | The file: `WebM` with AV1 and Opus, or MP4 with H.265 or H.264 and AAC | [`file`] | yes, safe Rust only |
-//! | The pictures in memory, and the encoders | [`frame`], [`encode`] | no |
+//! | The pictures in memory, and the encoders | [`frame`], [`encode`], [`sound`] | no |
 //! | The video somebody chose, read by the system's own players in the helper process | [`source`] | yes |
+//! | From the one to the other, within a size | [`make`] | no |
 //! | What an encoder puts out, and what of it goes into a file | [`stream`] | yes, safe Rust only |
 //!
 //! Nothing but pictures, sound and their times is written. A file that came
@@ -17,6 +18,10 @@ mod bits;
 pub mod encode;
 pub mod file;
 pub mod frame;
+// Lengths and sizes of a file, far below where an `f64` rounds.
+#[allow(clippy::cast_precision_loss)]
+pub mod make;
+pub mod sound;
 pub mod source;
 pub mod stream;
 

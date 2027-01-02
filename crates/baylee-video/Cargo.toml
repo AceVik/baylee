@@ -15,10 +15,18 @@ workspace = true
 thiserror.workspace = true
 
 # What the system itself codes with and reads videos with.
+[dev-dependencies]
+opus-decoder.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+opurs = "0.1"
+
 [target.'cfg(target_vendor = "apple")'.dependencies]
 block2 = "0.6.2"
 objc2 = "0.6.5"
+objc2-audio-toolbox = { version = "0.3.2", default-features = false, features = ["std", "AudioConverter", "AudioCodec", "AudioFormat", "objc2-core-audio", "objc2-core-audio-types"] }
 objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "AVAsset", "AVAssetTrack", "AVAssetReader", "AVAssetReaderOutput", "AVAssetTrackSegment", "AVAsynchronousKeyValueLoading", "AVMediaFormat", "AVVideoCompositing", "AVVideoComposition", "AVVideoSettings", "AVAudioMix", "AVAudioSettings", "AVAudioProcessingSettings", "objc2-core-media", "objc2-core-video", "objc2-core-foundation", "objc2-avf-audio"] }
+objc2-core-audio-types = { version = "0.3.2", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFBase", "CFDictionary", "CFNumber", "CFString", "CFArray", "CFData", "CFCGTypes"] }
 objc2-core-media = { version = "0.3.2", default-features = false, features = ["std", "CMTime", "CMTimeRange", "CMBase", "CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "CMAttachment", "objc2-core-video", "objc2-core-audio-types", "objc2-core-audio"] }
 objc2-core-video = { version = "0.3.2", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVPixelBufferPool", "CVReturn"] }

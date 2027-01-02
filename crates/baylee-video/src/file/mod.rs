@@ -180,7 +180,7 @@ impl Sound<'_> {
     }
 
     /// How many samples a packet holds.
-    fn samples(opus: bool) -> u32 {
+    pub(crate) fn samples(opus: bool) -> u32 {
         if opus { RATE / 50 } else { 1024 }
     }
 

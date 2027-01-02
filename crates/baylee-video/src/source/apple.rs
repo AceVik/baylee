@@ -242,11 +242,11 @@ fn next(
 impl Reader {
     pub(super) fn open(path: &Path, kind: Kind, part: Part) -> Result<Self, Refused> {
         let file = Opened::new(path, kind)?;
-        let pictures = start(&file.asset, Self::scene(&file, part)?, part)?;
+        let pictures = start(&file.asset, Self::scene(&file, part), part)?;
         let sound = match &file.audio {
             None => None,
             Some(track) => {
-                let settings = sound_settings(file.look.channels)?;
+                let settings = sound_settings(file.look.channels);
                 // SAFETY: a track of this asset, and settings of the kinds
                 // that the headers name for each key.
                 let output = unsafe {
@@ -269,7 +269,7 @@ impl Reader {
     }
 
     /// The pictures as they are to be shown.
-    fn scene(file: &Opened, part: Part) -> Result<Retained<AVAssetReaderOutput>, Refused> {
+    fn scene(file: &Opened, part: Part) -> Retained<AVAssetReaderOutput> {
         let (wide, high) = (f64::from(part.size.wide), f64::from(part.size.high));
         let (by_x, by_y) = (
             wide / f64::from(file.look.size.0),
@@ -323,12 +323,12 @@ impl Reader {
                 Some(&settings),
             );
             output.setVideoComposition(Some(&scene));
-            Ok(output.into_super())
+            output.into_super()
         }
     }
 }
 
-fn sound_settings(channels: u8) -> Result<Retained<NSDictionary<NSString, AnyObject>>, Refused> {
+fn sound_settings(channels: u8) -> Retained<NSDictionary<NSString, AnyObject>> {
     let key = NSString::from_str;
     let keys = [
         key("AVFormatIDKey"),
@@ -350,7 +350,7 @@ fn sound_settings(channels: u8) -> Result<Retained<NSDictionary<NSString, AnyObj
     ];
     let keys: Vec<&NSString> = keys.iter().map(|k| &**k).collect();
     let values: Vec<&AnyObject> = values.iter().map(|v| -> &AnyObject { v }).collect();
-    Ok(NSDictionary::from_slices(&keys, &values))
+    NSDictionary::from_slices(&keys, &values)
 }
 
 impl Source for Reader {

@@ -66,7 +66,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         steps.iter().min(),
         steps.iter().max(),
         sound.len(),
-        begin.elapsed() - took,
+        begin.elapsed().saturating_sub(took),
     )?;
     Ok(())
 }
