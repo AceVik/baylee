@@ -271,7 +271,8 @@ fn is_old_key(name: &str) -> bool {
 }
 
 /// How much room the disk under `dir` has left, where the system says.
-fn room(dir: &Path) -> Option<u64> {
+#[must_use]
+pub fn room(dir: &Path) -> Option<u64> {
     let there = dir.ancestors().find(|path| path.exists())?;
     let there = there.canonicalize().ok()?;
     #[cfg(windows)]

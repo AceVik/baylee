@@ -188,6 +188,11 @@ pub struct ClientSettings {
     /// How closely the chat is set.
     #[serde(default)]
     pub chat_layout: ChatLayout,
+    /// What the chat's files may take up on this device, in megabytes
+    /// ([`baylee_client_core::social::media::ROOMS`]); `None` is what a device
+    /// of this kind starts with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_files: Option<u32>,
     /// Where the stack panel was dragged to on this device (the owner,
     /// 16.12.2026); `None` keeps it in its column under the report button,
     /// where it always stood. Here and not in `Preferences` for
@@ -412,6 +417,20 @@ fn yes() -> bool {
     true
 }
 
+impl ClientSettings {
+    /// What the chat's files may take up here, in megabytes.
+    #[must_use]
+    pub fn chat_files_mb(&self) -> u32 {
+        baylee_client_core::social::media::room(self.chat_files, crate::quality::MOBILE)
+    }
+
+    /// The same in bytes, counted as a file manager counts them.
+    #[must_use]
+    pub fn chat_files(&self) -> u64 {
+        u64::from(self.chat_files_mb()) * 1_000_000
+    }
+}
+
 impl Default for ClientSettings {
     fn default() -> Self {
         Self {
@@ -428,6 +447,7 @@ impl Default for ClientSettings {
             chat_table: None,
             chat_table_at: None,
             chat_layout: ChatLayout::default(),
+            chat_files: None,
             stack_panel_at: None,
             last_username: String::new(),
             gateways: Vec::new(),
@@ -1391,6 +1411,7 @@ mod tests {
                 bottom: 260.0,
             }),
             chat_layout: super::ChatLayout::Dense,
+            chat_files: Some(5_000),
             stack_panel_at: Some(super::StackPanelPlace {
                 left: 64.0,
                 top: 300.0,
@@ -1521,6 +1542,7 @@ mod tests {
         assert_eq!(read.chat_table, written.chat_table);
         assert_eq!(read.chat_table_at, written.chat_table_at);
         assert_eq!(read.chat_layout, written.chat_layout);
+        assert_eq!(read.chat_files(), 5_000_000_000);
         assert_eq!(read.stack_panel_at, written.stack_panel_at);
         assert_eq!(read.adventure, written.adventure);
         assert_eq!(read.ranked_opponents, written.ranked_opponents);
