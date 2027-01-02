@@ -3,6 +3,26 @@
 Dated entries, newest first. What to ask of a card is in
 [How to review a card](../cards/learnings.md).
 
+## 2027-01-02 — What the review of these fifteen found
+
+GPT-6.3 Astra reviewed the two batches below.
+
+- **A list in our catalog is no list in the rules.** "Every land type" was
+  taken from the subtype catalog and had Cloud in it, and "every creature type"
+  had Chicken. Count such a list against CR 205.3.
+- **"For each player, you may cast" leaves the order to you** (CR 608.2g). The
+  Ur-Sphinx went from player to player, and its test demanded that. A Counterspell
+  milled by the first player has no target until the second player's card is on
+  the stack.
+- **"That many" counts what was done.** Rampant Frogantua's limit is the cards
+  that were milled, not the damage. No card here makes a player mill more, so no
+  game can tell the two apart yet.
+- **A rule corrected in one place has neighbours.** The tokens of one
+  instruction were grouped for "each permanent put into a graveyard this way"
+  and not for the older wording of March of Souls.
+- **"You" in an ability is its controller.** Rebound asked about any hand, and a
+  copy of its trigger asked the owner of the card.
+
 ## 2027-01-02 — The precon Tricky Terrain
 
 Omo, Queen of Vesuva, Desert Warfare, March from Velis Vel, Wonderscape Sage,

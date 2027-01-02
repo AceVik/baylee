@@ -4444,8 +4444,9 @@ adds one mana of each matching color. An empty color set produces no mana;
 colorless is not a color. The engine and host resolve the same dynamic menu.
 
 `KeywordSet::RANGELING` and `ALL_NONBASIC_LAND_TYPES` carry the two copiable,
-unconditional land-type CDAs. They use the generated land subtype set in every
-zone. The latter excludes the five basic land types, not the Basic supertype.
+unconditional land-type CDAs, in every zone. Which types are meant is asked of
+`baylee_engine::every_type`: the lists of CR 205.3, without the names that only
+cards outside the rules print. The latter excludes the five basic land types, not the Basic supertype.
 `KeywordSet::PHASING` is read with the current characteristics before untapping;
 the entering and leaving sets are captured before either changes.
 
@@ -6794,7 +6795,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - `Effect::SearchAndReveal { library, graveyard, filter, count, distinct, reveal }` (`CR 701.23`) finds cards and leaves them where they are; the instructions after it, inside the same `Effect::CaptureAffected`, say what becomes of them and shuffle (`Effect::ShuffleLibrary`). With `ChooseCardEx { chooser: PlayerRel::Chosen, zone: Remembered, .. }` it is "target opponent chooses one of those cards" (*Intuition*, *Gifts Ungiven*, *Threats Undetected*), with `Effect::Play` of `PlaySource::Remembered` "you may cast that card" before the shuffle (*Sunforger*); with `not_chosen_movement: ChooseMove::Graveyard` it is "put it into your hand or graveyard" (*Dark Tutor*). `SearchCount::{UpTo, Of, Exactly}` tells "up to four", "three cards" and "exactly two or none" apart; `SearchDistinct` asks for different names or powers one card at a time.
   - `Effect::PutAllInLibrary { filter, top }` (`CR 401.4`) sweeps permanents onto one end of their owners' libraries, each owner ordering their own cards (*Terminus*, *Harmonic Convergence*).
   - `Effect::ShuffleSearched` (`CR 701.24`) is "then each player who searched their library this way shuffles" (*Wave of Vitriol*): every search before it in the same resolution leaves the library as it is, `OptionalBasicLandSearchFor` in a loop over the lands included, and whoever did not search does not shuffle.
-  - Nested resolution plays (`CR 608.2g`): `Effect::Play { source, filter, controller, count, cost, cast_only, copy, exile_instead_of_graveyard, optional }` (`PlaySource`, `PlayCount`, `PlayCostMode`) offers matching cards (or copies) to `controller` mid-resolution via `EffectPlay`, recording played cards in `ThisWay` and resuming any trailing `Effect`s after the nested cast(s) complete.
+  - Nested resolution plays (`CR 608.2g`): `Effect::Play { source, filter, controller, count, cost, cast_only, copy, exile_instead_of_graveyard, optional }` (`PlaySource`, `PlayCount`, `PlayCostMode`) offers matching cards (or copies) to `controller` mid-resolution via `EffectPlay`, recording played cards in `ThisWay` and resuming any trailing `Effect`s after the nested cast(s) complete. `PlayCount::OneOfEachOwner` is "for each player, you may cast a card" of theirs: all of them are offered at once, and a cast takes the other cards of that owner off the offer, so the caster picks the order. A `ForEachPlayer` around a `Play` would fix it.
 
 - **Trigger-Time-Only Conditions, Modified Creatures, Composable `RevealUntilThen`, and `RepeatEachObject` (`CR 603.4`, `CR 700.9`, `CR 701.20a`, `CR 101.4`, `CR 608.2h`):**
   - Trigger-time-only conditions (`CR 603.4`, `NoResolvingCheck`): `Condition::TriggerOnly(&inner)` evaluates `inner` when determining whether a triggered ability triggers (e.g. *Battalion*, *Pack Tactics*, `"Whenever ~ attacks while [condition]"`), and skips re-checking `inner` as an intervening `if` clause on resolution — both when `TriggerOnly` is the ability's top-level `condition` and when combined inside `Condition::All(&[Condition::TriggerOnly(&trigger_only), intervening_if])`.

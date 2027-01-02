@@ -456,7 +456,10 @@ pub const RETURN_SECS: u32 = 300;
 ///   card was offered, as the upkeep began, and nobody could respond. "You
 ///   may mill" more cards than the library holds is not offered
 ///   (CR 701.17b). Before, a yes milled what there was. Tokens made "for
-///   each" of several permanents come together for each player.
+///   each" of several permanents come together for each player. A spell
+///   somebody took over does not rebound (CR 702.88a). "Every creature type"
+///   and the types to choose from are those of CR 205.3i and 205.3m; before,
+///   Chicken and Cloud were among them.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
