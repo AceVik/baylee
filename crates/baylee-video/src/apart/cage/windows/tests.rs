@@ -1,7 +1,7 @@
 use std::{
     fs,
     io::{self, BufRead, BufReader, Read, Write},
-    net,
+    net::{self, ToSocketAddrs},
     path::{Path, PathBuf},
     process::Command,
     thread,
@@ -16,7 +16,7 @@ use windows_sys::Win32::{
     },
 };
 
-use super::{Start, close, contained, handed};
+use super::{Start, close, contained, handed, start::MEMORY};
 
 const NAME: &str = "apart::cage::windows::tests::a_closed_process_has_only_what_it_was_given";
 /// Longer than anything on one machine takes.
@@ -132,6 +132,11 @@ fn inside() {
         if let Ok(some) = net::UdpSocket::bind("127.0.0.1:0") {
             let _ = some.send_to(b"out", door);
         }
+        // Nor does the system ask anybody for a name on its behalf. Where no
+        // name is known at all this says nothing.
+        assert!(("example.com", 80).to_socket_addrs().is_err());
+        // More than it may have, and not touched.
+        assert!(Vec::<u8>::new().try_reserve_exact(MEMORY).is_err());
         let mut shell = Command::new(system.join("System32").join("cmd.exe"));
         assert!(shell.spawn().is_err());
         for right in [

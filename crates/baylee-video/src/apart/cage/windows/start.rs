@@ -29,13 +29,14 @@ use windows_sys::{
             JobObjects::{
                 CreateJobObjectW, JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
                 JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-                JOB_OBJECT_UILIMIT, JOB_OBJECT_UILIMIT_DESKTOP, JOB_OBJECT_UILIMIT_DISPLAYSETTINGS,
-                JOB_OBJECT_UILIMIT_EXITWINDOWS, JOB_OBJECT_UILIMIT_GLOBALATOMS,
-                JOB_OBJECT_UILIMIT_HANDLES, JOB_OBJECT_UILIMIT_READCLIPBOARD,
-                JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS, JOB_OBJECT_UILIMIT_WRITECLIPBOARD,
-                JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-                JOBOBJECTINFOCLASS, JobObjectBasicUIRestrictions,
-                JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
+                JOB_OBJECT_LIMIT_PROCESS_MEMORY, JOB_OBJECT_UILIMIT, JOB_OBJECT_UILIMIT_DESKTOP,
+                JOB_OBJECT_UILIMIT_DISPLAYSETTINGS, JOB_OBJECT_UILIMIT_EXITWINDOWS,
+                JOB_OBJECT_UILIMIT_GLOBALATOMS, JOB_OBJECT_UILIMIT_HANDLES,
+                JOB_OBJECT_UILIMIT_READCLIPBOARD, JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS,
+                JOB_OBJECT_UILIMIT_WRITECLIPBOARD, JOBOBJECT_BASIC_UI_RESTRICTIONS,
+                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOBOBJECTINFOCLASS,
+                JobObjectBasicUIRestrictions, JobObjectExtendedLimitInformation,
+                SetInformationJobObject, TerminateJobObject,
             },
             Pipes::CreatePipe,
             Threading::{
@@ -56,10 +57,16 @@ use windows_sys::{
 
 use super::{HANDED, desk};
 
-/// It is alone, ends with whoever started it, and asks nobody when it fails.
+/// It is alone, ends with whoever started it, asks nobody when it fails, and
+/// has an end to its memory ([`MEMORY`]).
 pub(super) const LIMITS: JOB_OBJECT_LIMIT = JOB_OBJECT_LIMIT_ACTIVE_PROCESS
     | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-    | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+    | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
+    | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+/// So many bytes at most. Other systems end whoever takes all there is, and
+/// this one lets everybody else go without. Three times what a picture of
+/// 3840×2160 and a driver take.
+pub(super) const MEMORY: usize = 6 << 30;
 /// Everything that can be forbidden about the screen and what is on it.
 pub(super) const SURFACE: JOB_OBJECT_UILIMIT = JOB_OBJECT_UILIMIT_DESKTOP
     | JOB_OBJECT_UILIMIT_DISPLAYSETTINGS
@@ -294,6 +301,7 @@ fn job() -> io::Result<OwnedHandle> {
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
     limits.BasicLimitInformation.LimitFlags = LIMITS;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
+    limits.ProcessMemoryLimit = MEMORY;
     tell(&job, JobObjectExtendedLimitInformation, &limits)?;
     let surface = JOBOBJECT_BASIC_UI_RESTRICTIONS {
         UIRestrictionsClass: SURFACE,

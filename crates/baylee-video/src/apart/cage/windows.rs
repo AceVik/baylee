@@ -9,7 +9,7 @@
 //! | --- | --- |
 //! | A container without a single permission (`AppContainer`) | files and settings of the player's, every connection, other processes, devices |
 //! | Only the handles in a list | whatever else the client had open |
-//! | A job for one process, which ends with the client | further programs, clipboard, desktop, other programs' windows |
+//! | A job for one process, which ends with the client | further programs, clipboard, desktop, other programs' windows, all the memory there is |
 //! | A desktop that no screen shows | windows somebody could see |
 //! | Rules the system keeps for it | programs as children, foreign code beside its own, libraries from elsewhere |
 //!
@@ -127,9 +127,11 @@ fn held() -> Option<bool> {
     job(JobObjectExtendedLimitInformation, &mut limits)?;
     let mut surface = JOBOBJECT_BASIC_UI_RESTRICTIONS::default();
     job(JobObjectBasicUIRestrictions, &mut surface)?;
+    let memory = limits.ProcessMemoryLimit;
     let limits = limits.BasicLimitInformation;
     Some(
-        limits.LimitFlags & start::LIMITS == start::LIMITS
+        memory <= start::MEMORY
+            && limits.LimitFlags & start::LIMITS == start::LIMITS
             && limits.ActiveProcessLimit == 1
             && surface.UIRestrictionsClass & start::SURFACE == start::SURFACE,
     )

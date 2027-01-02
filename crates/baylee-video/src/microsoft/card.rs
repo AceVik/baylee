@@ -234,7 +234,8 @@ pub(crate) fn lay_out(
 ) -> Option<Surface<'_>> {
     let (wide, high) = (size.0 as usize, size.1 as usize);
     let each = if deep { 2 } else { 1 };
-    if pitch < wide * each || !pitch.is_multiple_of(each) || lines < high {
+    let none = wide == 0 || high < 2;
+    if none || pitch < wide * each || !pitch.is_multiple_of(each) || lines < high {
         return None;
     }
     let plane = |from: usize, high: usize| {

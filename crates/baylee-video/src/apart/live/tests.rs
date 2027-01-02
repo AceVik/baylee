@@ -128,6 +128,10 @@ fn what_is_no_picture_is_left_out_and_the_call_goes_on() {
         (Codec::Av1, &damaged),
     ];
     for (codec, coded) in junk {
+        // Of a codec nobody here reads a call sends nothing.
+        if !crate::decode::reads(codec) {
+            continue;
+        }
         scene.push(codec, 90, coded);
         settled(&scene);
         // A damaged one may be read: nobody can tell then.

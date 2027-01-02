@@ -235,10 +235,14 @@ impl Media {
         // unlocked.
         unsafe {
             buffer.Lock(&raw mut to, None, None)?;
-            if !to.is_null() {
+            let there = !to.is_null();
+            if there {
                 fill(std::slice::from_raw_parts_mut(to, len as usize));
             }
             buffer.Unlock()?;
+            if !there {
+                return Err(Error::empty());
+            }
             buffer.SetCurrentLength(len)?;
             sample.AddBuffer(&buffer)?;
             sample.SetSampleTime(at)?;

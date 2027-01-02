@@ -58,7 +58,8 @@ impl Form {
         };
         let pitch = said(kind, &MF_MT_DEFAULT_STRIDE).unwrap_or(wide);
         Ok(Self {
-            size,
+            // Half a pair of colours is none.
+            size: (size.0 & !1, size.1 & !1),
             lines: (pitch as usize, high as usize),
         })
     }
