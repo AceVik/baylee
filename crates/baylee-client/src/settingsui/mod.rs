@@ -15,6 +15,7 @@
 
 pub(crate) mod account;
 pub(crate) mod bindings;
+pub(crate) mod calls;
 pub(crate) mod gameplay;
 pub(crate) mod keys;
 pub(crate) mod notices;
@@ -47,6 +48,7 @@ pub(crate) const fn builds() -> Builds {
         web: cfg!(target_arch = "wasm32"),
         phone: cfg!(any(target_os = "android", target_os = "ios")),
         guests_ask: baylee_party_client::Permission::HERE,
+        calls: cfg!(not(target_arch = "wasm32")),
     }
 }
 
@@ -120,8 +122,19 @@ pub(crate) fn screen(commands: &mut Commands, root: Entity, view: &View, kit: Ki
         .id();
     commands.entity(root).add_child(body);
     let nav = nav(commands, view, kit, side);
-    let panel = section_panel(commands, view, kit, signed_in, lang);
+    let (panel, menu) = section_panel(commands, view, kit, signed_in, lang);
     commands.entity(body).add_children(&[nav, panel]);
+    if let Some(menu) = menu {
+        let items = menu
+            .items
+            .iter()
+            .map(|(name, press)| crate::lobby::menus::item(name, *press));
+        let top = crate::lobby::Scrolled::default();
+        crate::lobby::menus::draw_select(commands, root, kit, menu.under, items, &top);
+        if let Some(lit) = menu.lit {
+            crate::lobby::menus::selected(commands, lit);
+        }
+    }
     // A language-model profile's sheet, over the list it was opened from.
     if state.settings_view.profile_sheet
         && state.settings_section() == Section::LanguageModels
@@ -445,6 +458,7 @@ const fn section_glyph(section: Section) -> char {
         Section::Graphics => '\u{f108}',
         Section::Audio => '\u{f028}',
         Section::Notifications => '\u{f0f3}',
+        Section::Calls => crate::hud::glyph::PHONE,
         Section::Display => '\u{f031}',
         Section::Controls => '\u{f11c}',
         Section::Gameplay => '\u{f11b}',
@@ -480,6 +494,7 @@ const fn resettable(section: Section) -> bool {
         Section::Graphics
             | Section::Audio
             | Section::Notifications
+            | Section::Calls
             | Section::Display
             | Section::Controls
             | Section::Gameplay
@@ -494,14 +509,15 @@ pub(crate) fn section_has_editable_rows(section: Section, signed_in: bool, build
     settings_map::rows_of(section, builds).any(|def| rows::row_answers(def.row, signed_in))
 }
 
-/// The panel: the section's head and rows, or the search's results.
+/// The panel: the section's head and rows, or the search's results. With it
+/// goes the list of a select that is open in it.
 fn section_panel(
     commands: &mut Commands,
     view: &View,
     kit: Kit,
     signed_in: bool,
     lang: Lang,
-) -> Entity {
+) -> (Entity, Option<rows::Menu>) {
     let state = view.state;
     let panel = commands
         .spawn((
@@ -548,6 +564,7 @@ fn section_panel(
         signed_in,
         asked: false,
         column: rows,
+        menu: None,
     };
     if query.is_empty() {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -558,6 +575,7 @@ fn section_panel(
     } else {
         results(&mut out, view, query);
     }
+    let menu = out.menu;
     // The account page changes nothing before a button says so.
     let saves = section != Section::Account || !query.is_empty();
     let save = saves.then(|| {
@@ -598,7 +616,7 @@ fn section_panel(
         crate::lobby::scrollbars::attach_when_needed(commands, panel, rows, false);
         commands.entity(panel).add_children(save.as_slice());
     }
-    panel
+    (panel, menu)
 }
 
 /// The panel's head: the section's title, its scope and Reset this
@@ -811,6 +829,15 @@ pub(crate) fn reset_section(
             let mut edit = prefs.edit();
             edit.chat.notices = defaults.chat.notices;
             edit.chat.toast_text = defaults.chat.toast_text;
+        }
+        Section::Calls => {
+            if let Some(settings) = settings {
+                settings.calls = baylee_client_core::calls::CallSettings::default();
+                settings.save();
+            }
+            let mut edit = prefs.edit();
+            edit.chat.callers = defaults.chat.callers;
+            edit.chat.calls_relayed = defaults.chat.calls_relayed;
         }
         Section::Display => {
             if let Some(settings) = settings {

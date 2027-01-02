@@ -3,7 +3,6 @@
 //! sliders, the sidebar's arrows and type-ahead, and the display mode's
 //! 15-s trial.
 
-use baylee_client_core::audiomix::Channel;
 use baylee_client_core::graphics::Graphics;
 use baylee_client_core::lobby::Field;
 use baylee_client_core::settings_map::Section;
@@ -60,6 +59,17 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "atmosphere-level",
         "priority-cue",
         "table-sounds",
+        // Calls
+        "call-microphone",
+        "call-test",
+        "call-speaker",
+        "call-camera",
+        "call-noise",
+        "call-headphones",
+        "call-ring",
+        "call-ring-volume",
+        "call-callers",
+        "call-relayed",
         // Display & Interface
         "language",
         "text-size",
@@ -178,6 +188,7 @@ pub(crate) fn apply_sliders(
             Volume::Master => settings.audio.master(),
             Volume::Music => settings.music.volume(),
             Volume::Channel(channel) => settings.audio.channel(*channel),
+            Volume::Ring => f32::from(settings.calls.ring_volume) / 100.,
         };
         if (now - want).abs() < 0.004 {
             continue;
@@ -185,6 +196,7 @@ pub(crate) fn apply_sliders(
         match which {
             Volume::Master => settings.audio.set_master(want),
             Volume::Channel(channel) => settings.audio.set_channel(*channel, want),
+            Volume::Ring => settings.calls.ring_volume = slider.value.min(100),
             Volume::Music => {
                 settings.music.set_volume(want);
                 if want > 0.0 {
@@ -206,9 +218,13 @@ pub(crate) fn preview_channel(
     state: Option<Res<LobbyState>>,
     time: Res<Time<Real>>,
     mut effects: crate::sound::Effects,
-    mut pending: Local<Option<(Channel, f64)>>,
+    tones: Query<Entity, With<crate::sound::CallTone>>,
+    mut commands: Commands,
+    mut pending: Local<Option<(Volume, f64)>>,
 ) {
-    if !state.is_some_and(|s| s.settings_open() && s.settings_section() == Section::Audio) {
+    if !state.is_some_and(|s| {
+        s.settings_open() && matches!(s.settings_section(), Section::Audio | Section::Calls)
+    }) {
         *pending = None;
         return;
     }
@@ -216,17 +232,27 @@ pub(crate) fn preview_channel(
     for (slider, volume) in &changes {
         if slider.is_changed_after(slider.added()) {
             *pending = match volume {
-                Volume::Channel(channel) if slider.value > 0 => Some((*channel, now + 0.18)),
+                Volume::Channel(_) | Volume::Ring if slider.value > 0 => {
+                    Some((*volume, now + 0.18))
+                }
                 _ => None,
             };
         }
     }
-    if let Some((channel, due)) = *pending
+    if let Some((volume, due)) = *pending
         && now >= due
     {
         *pending = None;
         if now - due < 0.5 {
-            effects.preview(channel);
+            if let Volume::Channel(channel) = volume {
+                effects.preview(channel);
+            } else {
+                // It rings once more from the start, never over itself.
+                for tone in &tones {
+                    commands.entity(tone).despawn();
+                }
+                effects.call(crate::sound::CallSound::Ring);
+            }
         }
     }
 }

@@ -596,6 +596,7 @@ type Context<'w> = (
     Option<Res<'w, crate::lobby::ranked::native::RoomRating>>,
     Option<Res<'w, State<crate::DuelPhase>>>,
     Option<Res<'w, crate::prefs::Prefs>>,
+    Option<Res<'w, crate::social::call::state::Calls>>,
 );
 
 fn revisions(book: &Book, context: &Context) -> (u64, u64) {
@@ -605,7 +606,9 @@ fn revisions(book: &Book, context: &Context) -> (u64, u64) {
         .and_then(crate::social::SocialHost::machine);
     (
         book.revision,
-        social.map_or(0, baylee_client_core::social::Social::revision),
+        social.map_or(0, baylee_client_core::social::Social::revision) * 2
+            // A call that begins or ends changes what the card offers.
+            + u64::from(context.5.as_ref().is_some_and(|calls| calls.busy())),
     )
 }
 
@@ -632,6 +635,7 @@ fn prepare(
             context.4.as_deref(),
             context.1.as_deref(),
             context.0.as_deref(),
+            context.5.as_deref(),
             context
                 .3
                 .as_deref()

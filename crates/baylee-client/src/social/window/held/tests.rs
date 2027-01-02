@@ -1,5 +1,7 @@
 use super::*;
+use crate::social::pull::SIDES;
 use bevy::picking::pointer::PointerId;
+use bevy::window::SystemCursorIcon;
 
 const SCREEN: Vec2 = Vec2::new(1280.0, 720.0);
 

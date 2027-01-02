@@ -481,6 +481,8 @@ impl Plugin for LobbyPlugin {
                     crate::settingsui::keys::apply_sliders,
                     crate::settingsui::keys::follow_nav,
                     crate::settingsui::keys::watch_trial,
+                    crate::settingsui::calls::carry_out,
+                    crate::settingsui::calls::level,
                     crate::settingsui::keys::copy_out,
                 )
                     .chain()

@@ -36,7 +36,8 @@ pub(crate) struct Call {
     pub stage: Stage,
     /// It was begun as a video call.
     pub film: bool,
-    /// Since when both are there. The clock runs from here.
+    /// Since when both are there. The clock runs from here. `None` while
+    /// [`Stage::Talking`] says that the call was taken and still connects.
     pub since: Option<Instant>,
     pub quality: Quality,
     pub theirs: Side,
@@ -207,11 +208,6 @@ impl Call {
         self.handle
             .rsplit_once('#')
             .map_or(self.handle.as_str(), |(name, _)| name)
-    }
-
-    /// Somebody's picture is there to be seen.
-    pub(super) fn filmed(&self) -> bool {
-        self.theirs.picture.is_some() || self.own.picture.is_some()
     }
 }
 

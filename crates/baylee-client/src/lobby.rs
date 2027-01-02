@@ -418,6 +418,8 @@ pub(crate) struct SettingsView {
     )>,
     /// Keep (`true`) or revert the display mode on trial.
     pub(crate) display_answer: Option<bool>,
+    /// The page about calls.
+    pub(crate) calls: crate::settingsui::calls::Page,
     /// Text to put on the clipboard.
     pub(crate) copy: Option<String>,
     /// The graphics in force, as last seen (a device that never chose
@@ -1564,7 +1566,7 @@ pub(crate) use field::{FieldLook, FieldStops, FieldTail, Masked, text_field, tex
 pub(crate) use form::{table_controls, table_sheet};
 pub(crate) use front::FrontPress;
 pub(crate) use header::{HeaderMenu, HeaderPress, ShellAsk, handle, tools};
-pub(crate) use hint::HoverHint;
+pub(crate) use hint::{HoverHint, Uncovered};
 pub(crate) use hub::HubPress;
 pub(crate) use library_ui::LibraryPress;
 pub(crate) use press::{Press, SharedPress};
@@ -1585,7 +1587,7 @@ pub(crate) mod button_style;
 mod form;
 mod localization;
 pub(crate) mod memorial;
-mod menus;
+pub(crate) mod menus;
 pub(crate) mod orders;
 pub(crate) mod over;
 mod parts;

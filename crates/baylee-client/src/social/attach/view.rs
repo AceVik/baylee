@@ -3,6 +3,7 @@
 use super::{cards, decks::view as deck, stickers};
 use crate::hud::{UiFonts, glyph, icon_tf};
 use crate::social::{
+    call,
     rows::Inks,
     window::ChatPress,
     zoom::{fpx, z, zpx},
@@ -19,6 +20,7 @@ pub(in crate::social) fn lay(
     sentence: Entity,
     body: &Body,
     key: &LineKey,
+    mine: bool,
     fonts: &UiFonts,
     inks: &Inks,
     roomy: bool,
@@ -108,6 +110,16 @@ pub(in crate::social) fn lay(
             if roomy {
                 beside(c, row, sentence, None);
             }
+        }
+        Attachment::MissedCall { film } => {
+            let size = if roomy { (16., 34.) } else { (12., 24.) };
+            let (sign, back) = call::entry::line(c, fonts, key, (*film, mine), inks.accent, size);
+            c.entity(row).insert_children(0, &[sign]);
+            c.entity(row).add_child(back);
+            c.entity(row).entry::<Node>().and_modify(move |mut n| {
+                n.align_items = AlignItems::Center;
+                n.column_gap = zpx(if roomy { 10. } else { 7. });
+            });
         }
         _ => {}
     }

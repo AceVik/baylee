@@ -43,6 +43,18 @@ pub(crate) struct Out<'a, 'w, 's> {
     pub(crate) asked: bool,
     /// The column the next row goes into.
     pub(crate) column: Entity,
+    /// The list of an open select, for the screen to hang over itself.
+    pub(crate) menu: Option<Menu>,
+}
+
+/// The list of an open select.
+pub(crate) struct Menu {
+    /// The select.
+    pub(crate) under: Entity,
+    /// Its choices, each with its press.
+    pub(crate) items: Vec<(String, Press)>,
+    /// The one that is chosen now.
+    pub(crate) lit: Option<Press>,
 }
 
 /// Font Awesome's `lock`, which the privacy section wears too.
@@ -290,14 +302,22 @@ impl Out<'_, '_, '_> {
     /// window gives it a line of its own.
     pub(crate) fn slider(&mut self, id: &'static str, value: u8, which: Volume) -> Entity {
         let slider = controls::slider(self.commands, self.kit, value, (which, stop(id)));
+        self.beside(slider);
+        slider
+    }
+
+    /// Gives a wide control the room every slider has beside its words.
+    pub(crate) fn beside(&mut self, control: Entity) {
         if !matches!(self.kit.m.frame, Frame::Phone | Frame::Compact) {
             let width = self.kit.m.px(SLIDER);
             self.commands
-                .entity(slider)
+                .entity(control)
                 .entry::<Node>()
-                .and_modify(move |mut node| node.width = width);
+                .and_modify(move |mut node| {
+                    node.width = width;
+                    node.flex_grow = 0.;
+                });
         }
-        slider
     }
 
     /// A line of words, muted or not.
@@ -443,4 +463,6 @@ pub(crate) enum Volume {
     Music,
     /// One of the four groups of sounds.
     Channel(baylee_client_core::audiomix::Channel),
+    /// The ring tone of a call.
+    Ring,
 }

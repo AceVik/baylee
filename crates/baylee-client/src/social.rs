@@ -58,6 +58,7 @@ pub use media::{
     video_helper_if_asked,
 };
 pub(crate) mod menu;
+mod pull;
 pub(crate) mod rows;
 mod share;
 pub(crate) mod sheet;
@@ -412,6 +413,9 @@ pub struct ChatUi {
     /// The keyboard cursor walks the window's own buttons and the older
     /// tables (`window::stops`): asked for from the composer, never by itself.
     pub walking: bool,
+    /// A call has the keys: the keyboard walks its buttons, or it fills the
+    /// glass (`call::keys`).
+    pub(crate) calling: bool,
     /// The lobby panel is minimised to its tab row.
     pub minimised: bool,
     /// One-line messages with colour bars instead of portraits.
@@ -493,6 +497,7 @@ impl Default for ChatUi {
             typing: false,
             swallow: false,
             walking: false,
+            calling: false,
             minimised: false,
             compact: false,
             history_find: None,
@@ -539,10 +544,10 @@ impl ChatUi {
 
     /// Whether the chat holds every key this frame: the composer or one of
     /// the chat's boxes has the caret, or let go of it this frame, or the
-    /// keyboard cursor walks its buttons.
+    /// keyboard cursor walks its buttons, or a call has them.
     #[must_use]
     pub fn holds_keyboard(&self) -> bool {
-        self.has_the_caret() || self.walking
+        self.has_the_caret() || self.walking || self.calling
     }
 
     /// Whether one of its boxes has them: `Enter` is that box's then, never
@@ -957,8 +962,8 @@ pub(crate) fn waiting(
                 detail: Some(
                     recent
                         .filter(|_| machine.prefs().toast_text)
-                        .and_then(|line| line.body())
-                        .map(|body| machine.in_short(body, lang).text.replace(['\n', '\r'], " "))
+                        .and_then(|line| machine.in_short(line, lang))
+                        .map(|said| said.text.replace(['\n', '\r'], " "))
                         .filter(|s| !s.trim().is_empty())
                         .unwrap_or_else(|| {
                             ChatPhrase::NoticeUnread.fill_count(
