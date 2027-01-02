@@ -4,6 +4,7 @@
 //! | --- | --- | --- |
 //! | The file: `WebM` with AV1 and Opus, or MP4 with H.265 or H.264 and AAC | [`file`] | yes, safe Rust only |
 //! | The pictures in memory, and the encoders | [`frame`], [`encode`] | no |
+//! | The video somebody chose, read by the system's own players in the helper process | [`source`] | yes |
 //! | What an encoder puts out, and what of it goes into a file | [`stream`] | yes, safe Rust only |
 //!
 //! Nothing but pictures, sound and their times is written. A file that came
@@ -16,6 +17,7 @@ mod bits;
 pub mod encode;
 pub mod file;
 pub mod frame;
+pub mod source;
 pub mod stream;
 
 pub use file::{Movie, Sound, Video};
