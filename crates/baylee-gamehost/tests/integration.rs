@@ -30,6 +30,7 @@ mod commander_precons;
 mod draft_decks;
 mod fair_house;
 mod generation_pins;
+mod house_decks;
 mod house_table;
 mod miracle_records;
 mod question_note;
