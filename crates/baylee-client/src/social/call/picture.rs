@@ -27,6 +27,15 @@ pub(super) struct Own;
 #[derive(Component)]
 pub(super) struct Over;
 
+/// What stands in the middle of the window: between its head and its buttons,
+/// and beside one's own picture where that lies over the buttons.
+#[derive(Component)]
+pub(super) struct Middle;
+
+/// The other side's portrait, which is smaller in a low window.
+#[derive(Component)]
+pub(super) struct Portrait;
+
 /// How long the controls stay after the last move, in seconds.
 const REST: f32 = 3.;
 
@@ -146,6 +155,7 @@ fn note(c: &mut Commands, pen: &Pen, mark: char, words: P) -> Entity {
 
 fn middle(c: &mut Commands, kid: Entity) -> Entity {
     c.spawn((
+        Middle,
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
@@ -189,6 +199,7 @@ fn images(c: &mut Commands, pen: &Pen, call: &Call, full: bool) -> Vec<Entity> {
         }
     } else {
         let face = pen.face(c, &call.handle, sizes(full).face);
+        c.entity(face).insert((Portrait, UiTransform::default()));
         kids.push(middle(c, face));
     }
     if let Some(image) = &call.own.picture {
@@ -311,6 +322,20 @@ fn corner(picture: Vec2, room: Vec2, full: bool) -> (Vec2, Vec2) {
     (size, Vec2::new(edge, up))
 }
 
+/// What the middle keeps free at the right, the top and the bottom, and how
+/// much of its size the portrait has there. `own` is one's own picture, as
+/// [`corner`] lays it.
+fn inner(room: Vec2, own: Option<(Vec2, Vec2)>, full: bool) -> ([f32; 3], f32) {
+    let s = sizes(full);
+    let (top, buttons) = (z(zoom::finger(s.head) + 12.), z(zoom::finger(s.tool) + 16.));
+    let right = own
+        .filter(|(_, from)| from.y >= buttons)
+        .map_or(0., |(size, from)| size.x + from.x + z(8.));
+    // The ring of the portrait lies four round it.
+    let fits = (room.y - top - buttons) / z(s.face + 8.);
+    ([right, top, buttons], fits.clamp(0.4, 1.))
+}
+
 type Picture<'a> = (&'a mut ImageNode, &'a mut Node, &'a ComputedNode);
 
 /// Lays both pictures into the surface, and says how large theirs is.
@@ -321,6 +346,8 @@ pub(super) fn fill(
     images: Option<Res<Assets<Image>>>,
     mut theirs: Query<Picture, (With<Theirs>, Without<Own>)>,
     mut own: Query<Picture, With<Own>>,
+    mut middles: Query<&mut Node, (With<Middle>, Without<Theirs>, Without<Own>)>,
+    mut portraits: Query<&mut UiTransform, With<Portrait>>,
     mut calls: ResMut<Calls>,
 ) {
     let Some(images) = images else { return };
@@ -358,13 +385,27 @@ pub(super) fn fill(
             );
             seen = drawn.size().as_uvec2();
         }
+        let mut mine = None;
         for (image, mut node, _) in &mut own {
             let Some(size) = size_of(&image) else {
                 continue;
             };
             let (size, from) = corner(size, room, full);
+            mine = Some((size, from));
             let round = BorderRadius::all(zpx(9.));
             place(&mut node, [from.x, from.y, size.x, size.y], round, true);
+        }
+        let ([right, top, bottom], fits) = inner(room, mine, full);
+        let free = UiRect::new(px(0), px(right), px(top), px(bottom));
+        for mut node in &mut middles {
+            if node.padding != free {
+                node.padding = free;
+            }
+        }
+        for mut portrait in &mut portraits {
+            if portrait.scale != Vec2::splat(fits) {
+                portrait.scale = Vec2::splat(fits);
+            }
         }
     }
     if calls.seen != seen {
@@ -465,6 +506,26 @@ mod tests {
         assert!(crop.is_none());
         assert!((at.height() - 390.).abs() < 0.01 && at.width() < 220.);
         assert!((at.center() - room / 2.).abs().max_element() < 0.01);
+    }
+
+    #[test]
+    fn a_low_window_keeps_its_middle_off_the_buttons_and_ones_own_picture() {
+        let wide = Vec2::new(1280., 720.);
+        let low = Vec2::new(290., 181.);
+        let own = corner(wide, low, false);
+        let ([right, top, bottom], fits) = inner(low, Some(own), false);
+        assert!(low.x - right <= low.x - own.1.x - own.0.x, "{right}");
+        let high = (WINDOW.face + 8.) * fits;
+        assert!(high <= low.y - top - bottom + 0.01 && high > 50., "{high}");
+        // Where there is room one's own picture stands beside the buttons, and
+        // the portrait is whole.
+        for (room, full) in [
+            (Vec2::new(640., 360.), false),
+            (Vec2::new(1280., 720.), true),
+        ] {
+            let ([right, ..], fits) = inner(room, Some(corner(wide, room, full)), full);
+            assert!(right.abs() < 0.01 && (fits - 1.).abs() < 0.01, "{room}");
+        }
     }
 
     #[test]
