@@ -1,8 +1,8 @@
 //! The three faces of a call: the card that rings, the bar, and the picture.
 use super::{
-    Call, Calls, Lang, Line, P, Press, Shape, Size, Stage, clock, hint_bundle,
+    Call, Calls, Lang, Line, P, Placed, Press, Shape, Show, Size, Stage, clock, hint_bundle,
     hold::{MARGIN, within},
-    status,
+    status, talked,
     zoom::{self, fpx, z, zpx},
 };
 use crate::{
@@ -60,7 +60,7 @@ fn round(
     fonts: &UiFonts,
     mark: char,
     tip: &str,
-    press: Press,
+    press: impl Bundle,
     look: Look,
     side: f32,
 ) -> Entity {
@@ -160,7 +160,7 @@ fn words(c: &mut Commands, fonts: &UiFonts, call: &Call, lang: Lang, sizes: (f32
             Pickable::IGNORE,
         ))
         .id();
-    let under = status(call, lang).map_or_else(|| clock(call.talked), str::to_owned);
+    let under = status(call, lang).map_or_else(|| clock(talked(call)), str::to_owned);
     let clock = c
         .spawn((
             Clock,
@@ -195,8 +195,8 @@ fn words(c: &mut Commands, fonts: &UiFonts, call: &Call, lang: Lang, sizes: (f32
 fn bars(c: &mut Commands, lang: Lang, line: Line, scale: f32) -> Entity {
     let lit = match line {
         Line::Good => 3,
-        Line::Fair => 2,
-        Line::Weak => 1,
+        Line::Weak => 2,
+        Line::VeryWeak => 1,
     };
     let kids: Vec<Entity> = (0..3_u8)
         .map(|n| {
@@ -225,8 +225,8 @@ fn bars(c: &mut Commands, lang: Lang, line: Line, scale: f32) -> Entity {
             hint_bundle(
                 match line {
                     Line::Good => P::CallLineGood,
-                    Line::Fair => P::CallLineFair,
                     Line::Weak => P::CallLineWeak,
+                    Line::VeryWeak => P::CallLineVeryWeak,
                 }
                 .text(lang),
             ),
@@ -240,8 +240,8 @@ fn ink_of(line: Line, lit: bool) -> Color {
     match (lit, line) {
         (false, _) => tokens::INK.with_alpha(0.25),
         (true, Line::Good) => tokens::GAIN,
-        (true, Line::Fair) => tokens::GOLD,
-        (true, Line::Weak) => tokens::DANGER,
+        (true, Line::Weak) => tokens::GOLD,
+        (true, Line::VeryWeak) => tokens::DANGER,
     }
 }
 
@@ -263,7 +263,7 @@ fn controls(c: &mut Commands, fonts: &UiFonts, call: &Call, lang: Lang, side: f3
             P::CallMute
         }
         .text(lang),
-        Press::Mute,
+        Press::Mute(!call.own.muted),
         if call.own.muted || call.deaf {
             Look::Off
         } else {
@@ -282,7 +282,7 @@ fn controls(c: &mut Commands, fonts: &UiFonts, call: &Call, lang: Lang, side: f3
             P::CallCameraOn
         }
         .text(lang),
-        Press::Camera,
+        Press::Camera(!on),
         Look::Plain,
         side,
     );
@@ -327,24 +327,24 @@ fn card(c: &mut Commands, fonts: &UiFonts, root: Entity, call: &Call, lang: Lang
                 c,
                 fonts,
                 glyph::PHONE,
-                if call.video {
+                if call.film {
                     P::CallAcceptVoice
                 } else {
                     P::CallAccept
                 }
                 .text(lang),
-                Press::Accept { video: false },
-                if call.video { Look::Plain } else { Look::Go },
+                Press::Take { film: false },
+                if call.film { Look::Plain } else { Look::Go },
                 button,
             );
             let mut all = vec![no, voice];
-            if call.video {
+            if call.film {
                 all.push(round(
                     c,
                     fonts,
                     glyph::VIDEO,
                     P::CallAcceptVideo.text(lang),
-                    Press::Accept { video: true },
+                    Press::Take { film: true },
                     Look::Go,
                     button,
                 ));
@@ -370,10 +370,10 @@ fn card(c: &mut Commands, fonts: &UiFonts, root: Entity, call: &Call, lang: Lang
 fn bar(c: &mut Commands, fonts: &UiFonts, root: Entity, call: &Call, lang: Lang) {
     let face = face(c, fonts, &call.handle, 36.);
     let words = words(c, fonts, call, lang, (13.5, 12.));
-    let line = bars(c, lang, call.line, 1.);
+    let line = bars(c, lang, call.quality.line, 1.);
     let mut kids = vec![face, words, line];
     let mut tools = controls(c, fonts, call, lang, 34.);
-    if call.seen() {
+    if call.filmed() {
         tools.insert(
             0,
             round(
@@ -381,7 +381,7 @@ fn bar(c: &mut Commands, fonts: &UiFonts, root: Entity, call: &Call, lang: Lang)
                 fonts,
                 glyph::EXPAND,
                 P::CallLarger.text(lang),
-                Press::Size(Size::Window),
+                Show(Size::Window),
                 Look::Plain,
                 34.,
             ),
@@ -535,7 +535,12 @@ fn picture(c: &mut Commands, fonts: &UiFonts, root: Entity, call: &Call, lang: L
             .id(),
         );
     }
-    head.push(bars(c, lang, call.line, if big { 1.5 } else { 1.2 }));
+    head.push(bars(
+        c,
+        lang,
+        call.quality.line,
+        if big { 1.5 } else { 1.2 },
+    ));
     let side = if big { 38. } else { 30. };
     for (mark, word, to) in [
         (glyph::WINDOW_MIN, P::CallSmaller, Size::Bar),
@@ -550,7 +555,7 @@ fn picture(c: &mut Commands, fonts: &UiFonts, root: Entity, call: &Call, lang: L
             fonts,
             mark,
             word.text(lang),
-            Press::Size(to),
+            Show(to),
             Look::Plain,
             side,
         ));
@@ -574,7 +579,7 @@ enum Face {
 fn face_of(call: &Call, size: Size) -> Face {
     match call.stage {
         Stage::Incoming | Stage::Outgoing { .. } | Stage::Over(_) => Face::Card,
-        _ if !call.seen() || size == Size::Bar => Face::Bar,
+        _ if !call.filmed() || size == Size::Bar => Face::Bar,
         _ if size == Size::Full => Face::Full,
         _ => Face::Window,
     }
@@ -590,7 +595,7 @@ pub(super) struct Stood {
 #[allow(clippy::too_many_arguments)] // one surface and what it stands on
 pub(super) fn stand(
     mut c: Commands,
-    mut calls: ResMut<Calls>,
+    (calls, mut placed): (Res<Calls>, ResMut<Placed>),
     mut stood: Local<Stood>,
     fonts: Res<UiFonts>,
     zoom: Res<zoom::Zoom>,
@@ -600,7 +605,7 @@ pub(super) fn stand(
     scale: Option<Res<UiScale>>,
     mut nodes: Query<(&mut Node, &ComputedNode), With<Surface>>,
 ) {
-    let calls = calls.bypass_change_detection();
+    let placed = placed.bypass_change_detection();
     let Some(call) = &calls.call else {
         if let Some(root) = stood.root.take() {
             fade::leave(&mut c, root, 0.18);
@@ -613,16 +618,16 @@ pub(super) fn stand(
     let glass = windows.iter().next().map_or(Vec2::new(1280., 720.), |w| {
         Vec2::new(w.width(), w.height()) / scale.as_deref().map_or(1., |s| s.0)
     });
-    if calls.wide == 0. {
-        calls.wide = if glass.x > 1000. { 480. } else { 320. };
+    if placed.wide == 0. {
+        placed.wide = if glass.x > 1000. { 480. } else { 320. };
     }
     let face = face_of(call, calls.size);
     let shape = Shape {
         handle: call.handle.clone(),
         stage: call.stage,
-        line: call.line,
+        line: call.quality.line,
         switches: [
-            call.video,
+            call.film,
             call.own.muted,
             call.theirs.muted,
             call.deaf,
@@ -640,9 +645,9 @@ pub(super) fn stand(
         // Nothing to press any more, so it is as wide as its words.
         Face::Card if matches!(call.stage, Stage::Over(_)) => None,
         Face::Card if at_table => Some(px(zpx(300.))),
-        Face::Card => Some(px(zpx(if call.video { 440. } else { 400. }))),
+        Face::Card => Some(px(zpx(if call.film { 440. } else { 400. }))),
         Face::Bar => None,
-        Face::Window => Some(calls.wide.min(glass.x - 2. * MARGIN)),
+        Face::Window => Some(placed.wide.min(glass.x - 2. * MARGIN)),
         Face::Full => Some(glass.x),
     };
     let high = match (face, wide) {
@@ -668,7 +673,7 @@ pub(super) fn stand(
         }
         stood.root = Some(root);
         stood.shape = Some(shape);
-        calls.still = 0.;
+        placed.still = 0.;
     }
     let Some((mut node, size)) = stood.root.and_then(|r| nodes.get_mut(r).ok()) else {
         return;
@@ -688,7 +693,7 @@ pub(super) fn stand(
             Vec2::new((glass.x - size.x) / 2., 74.)
         };
         within(
-            calls.at.filter(|_| face != Face::Card).unwrap_or(home),
+            placed.at.filter(|_| face != Face::Card).unwrap_or(home),
             size,
             glass,
         )
@@ -800,7 +805,7 @@ pub(super) fn live(
         return;
     };
     if matches!(call.stage, Stage::Talking) {
-        let now = clock(call.talked);
+        let now = clock(talked(call));
         for mut text in &mut clocks {
             if text.0 != now {
                 text.0.clone_from(&now);
@@ -841,25 +846,25 @@ pub(super) fn live(
 /// pointer's next move they are there again.
 pub(super) fn rest(
     mut c: Commands,
-    mut calls: ResMut<Calls>,
+    (calls, mut placed): (Res<Calls>, ResMut<Placed>),
     time: Res<Time<Real>>,
     surface: Query<&RelativeCursorPosition, With<Surface>>,
     strips: Query<(Entity, Has<fade::Fade>, &Visibility), With<Over>>,
     mut last: Local<Option<Vec2>>,
 ) {
-    let calls = calls.bypass_change_detection();
+    let placed = placed.bypass_change_detection();
     let (Some(call), Some(pointer)) = (&calls.call, surface.iter().next()) else {
         return;
     };
     if pointer.normalized != *last || !pointer.cursor_over() {
         *last = pointer.normalized;
-        calls.still = 0.;
+        placed.still = 0.;
     }
     if !pointer.cursor_over() {
-        calls.still = 3.;
+        placed.still = 3.;
     }
-    calls.still += time.delta_secs();
-    let show = calls.still < 3. || call.theirs.picture.is_none();
+    placed.still += time.delta_secs();
+    let show = placed.still < 3. || call.theirs.picture.is_none();
     for (strip, fading, seen) in &strips {
         let shown = *seen != Visibility::Hidden;
         if shown != show && !fading {

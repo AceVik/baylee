@@ -1,5 +1,5 @@
 //! Development pictures of a call, without a microphone, a camera or a line.
-use super::{Call, Calls, End, Line, Side, Size, Stage};
+use super::state::{Call, Calls, End, Line, Press, Side, Size, Stage};
 use crate::social::SocialHost;
 use bevy::{
     asset::RenderAssetUsages,
@@ -13,6 +13,35 @@ struct Scene {
     /// `incoming`, `incoming-video`, `outgoing`, `voice`, `muted`, `mending`,
     /// `video`, `video-full`, `video-off`, `busy`, `nobody`, `none`.
     call: String,
+}
+
+/// Stands in for the glue, so that the pictures answer their buttons.
+fn answer(mut pressed: MessageReader<Press>, mut calls: ResMut<Calls>) {
+    for press in pressed.read() {
+        let calls = &mut *calls;
+        let Some(call) = calls.call.as_mut() else {
+            continue;
+        };
+        match press {
+            Press::Take { film } => {
+                call.stage = Stage::Talking;
+                call.film = *film;
+                call.since = Some(web_time::Instant::now());
+                calls.size = if *film { Size::Window } else { Size::Bar };
+            }
+            Press::Decline | Press::HangUp => call.stage = Stage::Over(End::HungUp),
+            Press::Mute(off) => call.own.muted = *off,
+            Press::Camera(on) => {
+                call.own.camera = *on;
+                call.own.picture = None;
+            }
+            Press::Ring { .. } | Press::Device(..) | Press::Listen(_) => (),
+        }
+    }
+}
+
+pub(super) fn install(app: &mut App) {
+    app.add_systems(Update, answer.after(super::press));
 }
 
 /// A person before a wall, as a camera would see them.
@@ -77,41 +106,45 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
         let theirs = images.add(sitter([0.42, 0.50, 0.58], [0.30, 0.24, 0.50], 0.9));
         let own = images.add(sitter([0.55, 0.44, 0.33], [0.20, 0.36, 0.30], 0.86));
         let mut call = Call {
+            tag: handle
+                .rsplit_once('#')
+                .map_or_else(String::new, |(_, tag)| tag.to_owned()),
             handle,
             stage: Stage::Talking,
-            video: false,
-            talked: Duration::from_secs(247),
-            line: Line::Good,
+            film: false,
+            since: web_time::Instant::now().checked_sub(Duration::from_secs(247)),
+            quality: super::state::Quality::default(),
             theirs: Side {
                 level: 0.5,
                 ..default()
             },
             own: Side::default(),
             deaf: false,
+            blind: false,
         };
         let mut size = Size::Window;
         match scene.call.as_str() {
             "incoming" => call.stage = Stage::Incoming,
             "incoming-video" => {
                 call.stage = Stage::Incoming;
-                call.video = true;
+                call.film = true;
             }
             "outgoing" => call.stage = Stage::Outgoing { rings: true },
             "voice" => (),
             "muted" => {
                 call.own.muted = true;
-                call.line = Line::Fair;
+                call.quality.line = Line::Weak;
             }
             "mending" => {
                 call.stage = Stage::Mending;
-                call.line = Line::Weak;
+                call.quality.line = Line::VeryWeak;
             }
             "busy" => call.stage = Stage::Over(End::Busy),
             "declined" => call.stage = Stage::Over(End::Declined),
             "lost" => call.stage = Stage::Over(End::Lost),
             "nobody" => call.stage = Stage::Over(End::Nobody),
             "video" | "video-full" | "video-off" => {
-                call.video = true;
+                call.film = true;
                 call.own.picture = Some(own);
                 if scene.call == "video-off" {
                     call.theirs.muted = true;

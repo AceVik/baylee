@@ -1,5 +1,5 @@
 //! Where a call stands on the glass, and the hand that moves it.
-use super::{Calls, Size, draw::Surface};
+use super::{Calls, Placed, Size, draw::Surface};
 use crate::shellkit::pointer::Grabbable;
 use bevy::{
     math::Vec2,
@@ -24,12 +24,13 @@ pub(super) fn carry(
     drags: Option<MessageReader<PointerDrag>>,
     ends: Option<MessageReader<PointerDragEnd>>,
     mut surfaces: Query<(&ComputedNode, &UiGlobalTransform, &mut Grabbable), With<Surface>>,
-    mut calls: ResMut<Calls>,
+    calls: Res<Calls>,
+    mut placed: ResMut<Placed>,
 ) {
     let (Some(mut drags), Some(mut ends)) = (drags, ends) else {
         return;
     };
-    let calls = calls.bypass_change_detection();
+    let placed = placed.bypass_change_detection();
     for drag in drags.read().filter(|d| d.button == PointerButton::Primary) {
         let Ok((node, place, mut grab)) = surfaces.get_mut(drag.entity) else {
             continue;
@@ -39,15 +40,15 @@ pub(super) fn carry(
         }
         grab.held = true;
         let scale = node.inverse_scale_factor();
-        let from = *calls
+        let from = *placed
             .from
             .get_or_insert_with(|| (place.translation - node.size() / 2.) * scale);
-        calls.at = Some(from + drag.distance);
+        placed.at = Some(from + drag.distance);
     }
     for end in ends.read().filter(|e| e.button == PointerButton::Primary) {
         if let Ok((_, _, mut grab)) = surfaces.get_mut(end.entity) {
             grab.held = false;
-            calls.from = None;
+            placed.from = None;
         }
     }
 }

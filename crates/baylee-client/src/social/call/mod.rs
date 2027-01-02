@@ -1,7 +1,8 @@
 //! A call with a contact as it is seen: somebody rings, a bar while one
 //! talks, and a window with the picture. What the call does is
-//! `baylee-call`'s; this side draws a [`Call`] and hands on each [`Press`].
-//! The rules are in `docs/proposals/calls.md`.
+//! `baylee-call`'s; this side draws a [`Call`] and hands on each [`Press`]
+//! ([`state`] is the whole of what the two say to each other).
+//! The rules are in `docs/client/calls.md`.
 //!
 //! What changes the shape of a surface ([`Shape`]) draws it anew. What moves
 //! all the time (the clock, the voice's ring, the line's sign) is written
@@ -11,100 +12,19 @@ mod draw;
 mod hold;
 #[cfg(feature = "dev-control")]
 pub(crate) mod scene;
+// The glue that runs a call is the other user.
+#[allow(dead_code)]
+pub(crate) mod state;
 
 use super::{hint_bundle, zoom};
 use baylee_client_core::i18n::{ChatPhrase as P, Lang};
 use bevy::prelude::*;
+use state::{Call, Calls, End, Line, Press, Size, Stage};
 use std::time::Duration;
 
-/// How a call stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Stage {
-    /// They ring here.
-    Incoming,
-    /// It rings there, or is about to.
-    Outgoing {
-        /// One of their devices has said that it rings.
-        rings: bool,
-    },
-    Talking,
-    /// The way to the other side is lost and looked for again.
-    Mending,
-    Over(End),
-}
-
-/// Why a call is over. It stands for a moment and then goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum End {
-    HungUp,
-    Declined,
-    Busy,
-    Nobody,
-    Lost,
-}
-
-/// How good the line is, from the loss and the round trip.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Line {
-    #[default]
-    Good,
-    Fair,
-    Weak,
-}
-
-/// How much room the call takes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Size {
-    Bar,
-    #[default]
-    Window,
-    Full,
-}
-
-/// One side's microphone and camera.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Side {
-    pub muted: bool,
-    /// The picture as it stands now, if the camera is on.
-    pub picture: Option<Handle<Image>>,
-    /// How loud the voice is, 0 to 1.
-    pub level: f32,
-}
-
-/// The one call there is.
-#[derive(Clone, Debug)]
-pub(crate) struct Call {
-    /// The contact's whole handle.
-    pub handle: String,
-    pub stage: Stage,
-    /// It was begun as a video call.
-    pub video: bool,
-    pub talked: Duration,
-    pub line: Line,
-    pub theirs: Side,
-    pub own: Side,
-    /// The microphone may not be used here, or there is none.
-    pub deaf: bool,
-}
-
-impl Call {
-    fn name(&self) -> &str {
-        self.handle
-            .rsplit_once('#')
-            .map_or(self.handle.as_str(), |(name, _)| name)
-    }
-
-    /// Somebody's picture is there to be seen.
-    fn seen(&self) -> bool {
-        self.theirs.picture.is_some() || self.own.picture.is_some()
-    }
-}
-
-/// The call, and where the player put it.
+/// Where the player put the call, and how long they have been still over it.
 #[derive(Resource, Default)]
-pub(crate) struct Calls {
-    pub call: Option<Call>,
-    pub size: Size,
+struct Placed {
     /// The upper left corner, in the layout's pixels, once it was moved.
     at: Option<Vec2>,
     /// Where it stood when the hand took it.
@@ -115,17 +35,10 @@ pub(crate) struct Calls {
     still: f32,
 }
 
-/// What a press on a call asks for.
+/// A press that only changes how the call is shown.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[require(crate::ui_button::Reachable)]
-pub(crate) enum Press {
-    Accept { video: bool },
-    Decline,
-    HangUp,
-    Mute,
-    Camera,
-    Size(Size),
-}
+struct Show(Size);
 
 /// What a surface is drawn from, apart from what moves all the time.
 #[derive(Clone, Debug, PartialEq)]
@@ -146,7 +59,7 @@ struct Shape {
 fn status(call: &Call, lang: Lang) -> Option<&'static str> {
     Some(
         match call.stage {
-            Stage::Incoming if call.video => P::CallIncomingVideo,
+            Stage::Incoming if call.film => P::CallIncomingVideo,
             Stage::Incoming => P::CallIncoming,
             Stage::Outgoing { rings: true } => P::CallRings,
             Stage::Outgoing { rings: false } => P::CallReaching,
@@ -158,6 +71,8 @@ fn status(call: &Call, lang: Lang) -> Option<&'static str> {
                 End::Busy => P::CallBusy,
                 End::Nobody => P::CallNobody,
                 End::Lost => P::CallLost,
+                End::Missed => P::CallMissed,
+                End::Elsewhere => P::CallElsewhere,
             },
         }
         .text(lang),
@@ -175,41 +90,44 @@ fn clock(talked: Duration) -> String {
     }
 }
 
-/// Answers a press. Without a call core behind it, the scene is changed.
-fn press(mut clicks: crate::ui_button::Clicks<Press>, mut calls: ResMut<Calls>) {
-    for action in clicks.read() {
-        let calls = &mut *calls;
-        let Some(call) = calls.call.as_mut() else {
-            continue;
-        };
-        match action {
-            Press::Accept { video } => {
-                call.stage = Stage::Talking;
-                call.video = video;
-                calls.size = if video { Size::Window } else { Size::Bar };
-            }
-            Press::Decline | Press::HangUp => call.stage = Stage::Over(End::HungUp),
-            Press::Mute => call.own.muted = !call.own.muted,
-            Press::Camera => call.own.picture = None,
-            Press::Size(size) => calls.size = size,
-        }
+/// How long both have been there.
+fn talked(call: &Call) -> Duration {
+    call.since.map_or(Duration::ZERO, |since| since.elapsed())
+}
+
+/// Hands a press on to the glue, and answers what only changes the look.
+fn press(
+    mut clicks: crate::ui_button::Clicks<Press>,
+    mut shows: crate::ui_button::Clicks<Show>,
+    mut asked: MessageWriter<Press>,
+    mut calls: ResMut<Calls>,
+) {
+    asked.write_batch(clicks.read());
+    for Show(size) in shows.read() {
+        calls.size = size;
     }
 }
 
 pub(super) fn install(app: &mut App) {
-    app.init_resource::<Calls>().add_systems(
-        Update,
-        (
-            press,
-            hold::carry,
-            draw::stand,
-            draw::fill,
-            draw::live,
-            draw::rest,
-        )
-            .chain()
-            .run_if(resource_exists::<crate::hud::UiFonts>),
-    );
+    app.init_resource::<Calls>()
+        .init_resource::<state::Devices>()
+        .init_resource::<Placed>()
+        .add_message::<Press>()
+        .add_systems(
+            Update,
+            (
+                press,
+                hold::carry,
+                draw::stand,
+                draw::fill,
+                draw::live,
+                draw::rest,
+            )
+                .chain()
+                .run_if(resource_exists::<crate::hud::UiFonts>),
+        );
+    #[cfg(feature = "dev-control")]
+    scene::install(app);
 }
 
 #[test]
