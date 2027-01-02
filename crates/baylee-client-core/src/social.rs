@@ -60,8 +60,8 @@ pub use convs::{
 pub use disk::{ChatDisk, MemoryDisk};
 pub use invitation::{Invitation, Key, Offer};
 pub use machine::{
-    ARCHIVE_KEEPS, ArchiveError, Check, CheckStep, Delay, Finding, InView, KeyAsk,
-    MAX_CONVERSATIONS, OlderTable, RecentPlayer, RetainedMessage, Social,
+    ARCHIVE_KEEPS, ArchiveError, CallLetter, CannotCall, Check, CheckStep, Delay, Finding, InView,
+    KeyAsk, MAX_CONVERSATIONS, OlderTable, RecentPlayer, RetainedMessage, Social,
 };
 pub use notify::{ChatCue, Notify, NotifyContext};
 pub use select::{DrawnLine, Pos, Selection, copy_text};

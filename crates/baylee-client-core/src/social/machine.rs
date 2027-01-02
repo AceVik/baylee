@@ -78,6 +78,7 @@ pub enum InView {
 }
 
 mod archive;
+mod calling;
 mod check;
 mod identity;
 mod legacy;
@@ -88,6 +89,7 @@ mod tables;
 mod unopened;
 mod views;
 pub use archive::{ARCHIVE_KEEPS, ArchiveError, MAX_CONVERSATIONS};
+pub use calling::{CallLetter, CannotCall};
 pub use check::{Check, CheckStep, Finding};
 pub use outbox::{Delay, KeyAsk};
 use outbox::{LONGEST_OFFSET_MS, Pending, Unsent, Wait};
@@ -332,6 +334,7 @@ pub struct Social {
     steps: VecDeque<Step>,
     /// The check the player asked for last ([`Intent::Check`]).
     checking: Option<Check>,
+    calling: calling::Calling,
 }
 
 /// What a run of the machine did once and does not do again; never stored.
@@ -475,6 +478,7 @@ impl Social {
             this_run: ThisRun::default(),
             steps: VecDeque::new(),
             checking: None,
+            calling: calling::Calling::default(),
         };
         social.list_kept_convs(now_ms);
         social.prune_seen(now_ms);

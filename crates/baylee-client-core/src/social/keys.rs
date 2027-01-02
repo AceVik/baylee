@@ -357,7 +357,7 @@ impl KeyCache {
 
 /// One fetched device, checked: its keys decode, its id is its key's, and
 /// its statement for `tag` verifies.
-fn check(tag: &str, device: &DeviceKey) -> Option<CachedDevice> {
+pub(super) fn check(tag: &str, device: &DeviceKey) -> Option<CachedDevice> {
     let ik: [u8; 32] = url::decode_array(&device.ik).ok()?;
     let dk: [u8; 32] = url::decode_array(&device.dk).ok()?;
     let dsig: [u8; 64] = url::decode_array(&device.dsig).ok()?;
