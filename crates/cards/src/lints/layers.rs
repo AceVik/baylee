@@ -104,6 +104,7 @@ fn counts_without_sizes(amount: &Amount) -> bool {
         | Amount::CardsDrawnThisTurn(_)
         | Amount::YourSpeed => true,
         Amount::CountOf { filter, .. }
+        | Amount::GreatestManaValueAmong(filter)
         | Amount::TotalManaValueInZone { filter, .. }
         | Amount::DistinctCardTypesInZone { filter, .. } => !asks_for_a_size(filter),
         _ => false,

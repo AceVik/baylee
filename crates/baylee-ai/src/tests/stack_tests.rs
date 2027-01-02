@@ -74,6 +74,7 @@ fn a_counter_names_the_spell_aimed_at_this_seat() {
 }
 
 mod counter_gate;
+mod exile_all;
 
 /// One object named, as a target answer.
 fn named(id: ObjectId) -> PlayerAction {

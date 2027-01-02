@@ -207,6 +207,8 @@ pub mod chief_magistrate_of_mercadia;
 pub mod chief_miles_o_brien;
 #[path = "trc/chief_montgomery_scott.rs"]
 pub mod chief_montgomery_scott;
+#[path = "mbc/chira_all_in.rs"]
+pub mod chira_all_in;
 #[path = "trc/christine_chapel_combat_medic.rs"]
 pub mod christine_chapel_combat_medic;
 #[path = "fra/clash_of_elements.rs"]
@@ -685,6 +687,8 @@ pub mod jake_sisko_war_correspondent;
 pub mod jandor_fortuned_traveler;
 #[path = "trc/janice_rand_essential_aide.rs"]
 pub mod janice_rand_essential_aide;
+#[path = "trc/jean_luc_mon_capitaine.rs"]
+pub mod jean_luc_mon_capitaine;
 #[path = "trc/jean_luc_picard_luminary.rs"]
 pub mod jean_luc_picard_luminary;
 #[path = "trc/jefferies_tube.rs"]
@@ -1225,6 +1229,8 @@ pub mod stingerquill_charm;
 pub mod stingerquill_voxmancer;
 #[path = "fra/stinging_vitriol.rs"]
 pub mod stinging_vitriol;
+#[path = "trk/storied_veteran.rs"]
+pub mod storied_veteran;
 #[path = "trc/stratagem_emulator.rs"]
 pub mod stratagem_emulator;
 #[path = "trk/stray_from_history.rs"]
@@ -1367,6 +1373,8 @@ pub mod the_traveler;
 pub mod the_unicomplex;
 #[path = "mbc/the_unluckiest_planeswalker.rs"]
 pub mod the_unluckiest_planeswalker;
+#[path = "frc/the_ur_sphinx.rs"]
+pub mod the_ur_sphinx;
 #[path = "mbc/the_weaver_king.rs"]
 pub mod the_weaver_king;
 #[path = "trk/the_wrath_of_khan.rs"]

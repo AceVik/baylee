@@ -11408,6 +11408,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2021_q4::anje_maid_of_dishonor::CARD,
     ),
     (
+        "182baad0-ec6e-4e93-9dfc-7c80b37005de",
+        &baylee_cards_2026_q2::glorious_purpose::CARD,
+    ),
+    (
         "182c9af9-d867-4848-ab36-ac7b1914f41a",
         &baylee_cards_2013::heliod_s_emissary::CARD,
     ),
@@ -25992,6 +25996,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2002::glory::CARD,
     ),
     (
+        "3855cb66-2e29-4d4b-a752-214843b647ff",
+        &baylee_cards_2026_q4::jean_luc_mon_capitaine::CARD,
+    ),
+    (
         "38561191-ecd1-4028-a0fd-4bca6a7eab58",
         &baylee_cards_2026_q4::troi_winging_it::CARD,
     ),
@@ -34394,6 +34402,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "4a3fba0c-50b1-4139-834e-c8fc8e1315bb",
         &baylee_cards_2007::broken_ambitions::CARD,
+    ),
+    (
+        "4a3fdb8e-4699-4bd9-84e6-3cc7fea0e1ef",
+        &baylee_cards_2026_q4::the_ur_sphinx::CARD,
     ),
     (
         "4a40cee1-fc09-4f97-aef8-440778d8c0ca",
@@ -82116,6 +82128,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2024_q2::boom_box::CARD,
     ),
     (
+        "b1012ac3-77f8-4384-b947-84c094d6b59e",
+        &baylee_cards_2026_q4::storied_veteran::CARD,
+    ),
+    (
         "b101943b-23f1-450f-a722-13761dc33419",
         &baylee_cards_2014::salt_road_patrol::CARD,
     ),
@@ -89154,6 +89170,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "c03ae426-2536-4c20-a73a-a24e816f76b0",
         &baylee_cards_2020::akiri_fearless_voyager::CARD,
+    ),
+    (
+        "c03ca2e6-fcce-4018-952f-1c451ab92cfd",
+        &baylee_cards_2026_q2::dragon_man_reformed_robot::CARD,
     ),
     (
         "c03d073e-ea59-4873-952a-bcf2730f1115",
@@ -114784,6 +114804,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2025_q2::attuned_hunter::CARD,
     ),
     (
+        "f6552921-f949-4f3c-b75d-718c106d712b",
+        &baylee_cards_2026_q4::chira_all_in::CARD,
+    ),
+    (
         "f6634a84-a9ce-4bbd-bc2c-3f9179b7f16a",
         &baylee_cards_2016::village_messenger::CARD,
     ),
@@ -114902,6 +114926,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "f697c78d-7e4f-4320-bfc6-2a25e6d7dc94",
         &baylee_cards_2011::riku_of_two_reflections::CARD,
+    ),
+    (
+        "f69d65e0-4d8a-4e27-b4dd-dd8c50acb8eb",
+        &baylee_cards_2016::summary_dismissal::CARD,
     ),
     (
         "f69e9629-a7f7-4241-bf0c-c8def7d19d66",
@@ -135447,7 +135475,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2016::stromkirk_occultist::CARD),
     Some(&baylee_cards_2016::subjugator_angel::CARD),
     Some(&baylee_cards_2016::succumb_to_temptation::CARD),
-    None,
+    Some(&baylee_cards_2016::summary_dismissal::CARD),
     Some(&baylee_cards_2016::swift_spinner::CARD),
     Some(&baylee_cards_2016::take_inventory::CARD),
     Some(&baylee_cards_2016::tamiyo_field_researcher::CARD),
@@ -152106,7 +152134,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q2::doombot_harbinger::CARD),
     Some(&baylee_cards_2026_q2::doorman::CARD),
     Some(&baylee_cards_2026_q2::dora_milaje_elite::CARD),
-    None,
+    Some(&baylee_cards_2026_q2::dragon_man_reformed_robot::CARD),
     Some(&baylee_cards_2026_q2::earth_s_mightiest_heroes::CARD),
     Some(&baylee_cards_2026_q2::echo_perceptive_prodigy::CARD),
     Some(&baylee_cards_2026_q2::elektra_daughter_of_the_hand::CARD),
@@ -152152,7 +152180,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q2::giant_sized_flying_ant::CARD),
     Some(&baylee_cards_2026_q2::glamorous_grapplers::CARD),
     Some(&baylee_cards_2026_q2::gleaming_bastion::CARD),
-    None,
+    Some(&baylee_cards_2026_q2::glorious_purpose::CARD),
     Some(&baylee_cards_2026_q2::go_nuts::CARD),
     Some(&baylee_cards_2026_q2::goliath_mass_manipulator::CARD),
     Some(&baylee_cards_2026_q2::graviton_fundamental_force::CARD),
@@ -152978,7 +153006,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q4::blor_the_impervious::CARD),
     Some(&baylee_cards_2026_q4::boss_uramon_shadow_s_reach::CARD),
     Some(&baylee_cards_2026_q4::chief_magistrate_of_mercadia::CARD),
-    None,
+    Some(&baylee_cards_2026_q4::chira_all_in::CARD),
     Some(&baylee_cards_2026_q4::davvol_evincar_of_rath::CARD),
     Some(&baylee_cards_2026_q4::dragon_s_smile::CARD),
     Some(&baylee_cards_2026_q4::dyfed_the_guiding_hand::CARD),
@@ -153242,7 +153270,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q4::tether_technician::CARD),
     Some(&baylee_cards_2026_q4::teyo_diamondblade_mage::CARD),
     Some(&baylee_cards_2026_q4::teyo_lightshield_expert::CARD),
-    None,
+    Some(&baylee_cards_2026_q4::the_ur_sphinx::CARD),
     Some(&baylee_cards_2026_q4::theoretical_necromancer::CARD),
     Some(&baylee_cards_2026_q4::theorix_annex::CARD),
     Some(&baylee_cards_2026_q4::theorix_metamage::CARD),
@@ -153447,7 +153475,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q4::jake_sisko_war_correspondent::CARD),
     Some(&baylee_cards_2026_q4::janice_rand_essential_aide::CARD),
     Some(&baylee_cards_2026_q4::jean_luc_picard_luminary::CARD),
-    None,
+    Some(&baylee_cards_2026_q4::jean_luc_mon_capitaine::CARD),
     Some(&baylee_cards_2026_q4::jefferies_tube::CARD),
     Some(&baylee_cards_2026_q4::jett_reno_problem_solver::CARD),
     Some(&baylee_cards_2026_q4::join_the_collective::CARD),
@@ -153564,7 +153592,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q4::starfleet_security::CARD),
     Some(&baylee_cards_2026_q4::starfleet_spanner_jockey::CARD),
     Some(&baylee_cards_2026_q4::starship_enterprise::CARD),
-    None,
+    Some(&baylee_cards_2026_q4::storied_veteran::CARD),
     Some(&baylee_cards_2026_q4::stratagem_emulator::CARD),
     Some(&baylee_cards_2026_q4::stray_from_history::CARD),
     Some(&baylee_cards_2026_q4::subcommander_t_pol::CARD),
@@ -153687,7 +153715,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x894fc1e2797f3596;
+pub const POOL_HASH: u64 = 0xd1b0e66dad9143cd;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

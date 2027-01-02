@@ -431,6 +431,8 @@ pub mod doombot_harbinger;
 pub mod doorman;
 #[path = "msc/dora_milaje_elite.rs"]
 pub mod dora_milaje_elite;
+#[path = "msc/dragon_man_reformed_robot.rs"]
+pub mod dragon_man_reformed_robot;
 #[path = "sos/duel_tactics.rs"]
 pub mod duel_tactics;
 #[path = "sos/eager_glyphmage.rs"]
@@ -609,6 +611,8 @@ pub mod glamorous_grapplers;
 pub mod gleaming_bastion;
 #[path = "sos/glorious_decay.rs"]
 pub mod glorious_decay;
+#[path = "msc/glorious_purpose.rs"]
+pub mod glorious_purpose;
 #[path = "msh/go_nuts.rs"]
 pub mod go_nuts;
 #[path = "sos/goblin_glasswright.rs"]

@@ -1563,6 +1563,8 @@ pub mod subterranean_tremors;
 pub mod subtle_strike;
 #[path = "emn/succumb_to_temptation.rs"]
 pub mod succumb_to_temptation;
+#[path = "emn/summary_dismissal.rs"]
+pub mod summary_dismissal;
 #[path = "soi/survive_the_night.rs"]
 pub mod survive_the_night;
 #[path = "emn/swift_spinner.rs"]

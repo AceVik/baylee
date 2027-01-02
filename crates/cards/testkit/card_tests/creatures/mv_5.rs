@@ -7,6 +7,7 @@ mod arahbo_roar_of_the_world;
 mod commander_mustard;
 mod deep_forest_hermit;
 mod eowyn_shieldmaiden;
+mod jean_luc_mon_capitaine;
 mod karvanista_loyal_lupari;
 mod lord_of_the_nazgul;
 mod mishra_eminent_one;

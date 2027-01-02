@@ -447,6 +447,8 @@ fn a_size_is_counted_by_nothing_that_asks_for_a_size() {
         filter: &STRONG,
         zone: ZoneSel::Battlefield,
     };
+    static COSTLIEST: Amount = Amount::GreatestManaValueAmong(&Filter::NONCREATURE);
+    static COSTLIEST_STRONG: Amount = Amount::GreatestManaValueAmong(&STRONG);
     static POWERS: Amount = Amount::TotalPowerAmong(&Filter::CREATURE);
     static DEEP: PtCount = PtCount::Twice(&PtCount::Of(&POWERS));
     let sized = |count| {
@@ -462,6 +464,11 @@ fn a_size_is_counted_by_nothing_that_asks_for_a_size() {
     assert_eq!(fault(PtCount::Of(&MANY)), None);
     assert_eq!(fault(PtCount::YouControl(&STRONG)), None, "not an amount");
     assert_eq!(fault(PtCount::Of(&STRONG_ONES)), Some(&STRONG_ONES));
+    assert_eq!(fault(PtCount::Of(&COSTLIEST)), None);
+    assert_eq!(
+        fault(PtCount::Of(&COSTLIEST_STRONG)),
+        Some(&COSTLIEST_STRONG)
+    );
     assert_eq!(
         fault(PtCount::Sum(&PtCount::Fixed(1), &DEEP)),
         Some(&POWERS)

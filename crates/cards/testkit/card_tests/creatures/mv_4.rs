@@ -102,6 +102,7 @@ mod champion_of_rhonas;
 mod chaos_harlequin;
 mod chaotic_goo;
 mod childhood_horror;
+mod chira_all_in;
 mod cho_manno_revolutionary;
 mod cid_timeless_artificer;
 mod cinder_elemental;
