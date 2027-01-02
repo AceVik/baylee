@@ -82,10 +82,13 @@ video decoder. A recording goes as it came. Failure of that second step leaves t
 
 ## Videos
 
-On macOS and Linux **Picture or video** takes a video too, and so does a file
+On a desktop **Picture or video** takes a video too, and so does a file
 dropped on chat. The system's own players read it, so what they know is what
-can be chosen: MP4, MOV and M4V on macOS, and on Linux also WebM, MKV and what
-else the distribution's FFmpeg opens. The file stays where it is and is never
+can be chosen: MP4, MOV and M4V on macOS, on Windows also WebM, MKV and AVI,
+and on Linux what else the distribution's FFmpeg opens. Windows only takes
+the file apart, and its H.265, AV1 and H.264 are decoded as those of a
+received video are, so that a phone's recording needs nothing from the store
+(`baylee_video::source`). The file stays where it is and is never
 read as a whole; twelve of its pictures stand in a strip within moments, also
 for a film of hours (`social/media/video/part.rs`).
 
@@ -102,7 +105,8 @@ end with it. The stage above plays just this part, with its sound.
 | Colour | 8 bits, BT.709; HDR recordings are brought to it |
 
 The sender's device codes the video, by its hardware wherever that can:
-AV1 with Opus in WebM, else H.265, else H.264, both with AAC in MP4. The
+AV1 with Opus in WebM, else H.265, else H.264, both with AAC in MP4. Windows
+makes H.264 on the processor where the graphics card has no encoder. The
 quality is aimed at a level at which nobody tells the result from the source.
 If the file would be too large, the quality gives way a little first and then
 the size. Nothing but pictures, sound and their times is written: no name,

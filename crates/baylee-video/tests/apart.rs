@@ -21,6 +21,9 @@ const FILES: [(&str, &[u8]); 4] = [
     ("H.264", include_bytes!("files/h264.mp4")),
 ];
 
+/// From a camera that was held upright.
+const CHOSEN: &[u8] = include_bytes!("files/chosen.mp4");
+
 const NAME: &str = "what_a_locked_process_plays";
 
 fn main() {
@@ -45,12 +48,10 @@ fn main() {
         // and Windows has H.264 in every edition with media features.
         // `BAYLEE_VIDEO_DECODERS` says what this machine has. A card alone
         // wants larger pictures than the last three.
-        let demanded = std::env::var("BAYLEE_VIDEO_DECODERS").unwrap_or_default();
-        let has = |name| demanded.split(',').any(|one| one == name);
         let must = match name {
             "AV1" => true,
-            "H.264" => cfg!(target_os = "macos") || has("media"),
-            "hardware H.265" => cfg!(target_os = "macos") || has("card"),
+            "H.264" => cfg!(target_os = "macos") || demands("media"),
+            "hardware H.265" => cfg!(target_os = "macos") || demands("card"),
             _ => cfg!(target_os = "macos"),
         };
         let shown = plays(file);
@@ -58,9 +59,16 @@ fn main() {
         let _ = writeln!(std::io::stdout(), "{name}: {shown:?}");
     }
     talks();
-    let made = makes(FILES[0].1);
-    assert!(made.is_some() || !cfg!(target_os = "macos"));
+    let made = makes(CHOSEN);
+    // `BAYLEE_VIDEO_DECODERS` names a machine's decoders. One with those of
+    // Windows has its encoder for H.264 as well.
+    let must = cfg!(target_os = "macos") || cfg!(windows) && demands("media");
+    assert!(made.is_some() || !must);
     let _ = writeln!(std::io::stdout(), "made: {made:?}");
+}
+
+fn demands(maker: &str) -> bool {
+    std::env::var("BAYLEE_VIDEO_DECODERS").is_ok_and(|all| all.split(',').any(|one| one == maker))
 }
 
 /// A call in every codec this machine makes, and in AV1 on all of them: the
@@ -142,7 +150,7 @@ fn makes(file: &[u8]) -> Option<(u32, usize)> {
     let watched = Show::chosen(path.clone(), (200, 600), (640, 360), Process).and_then(all);
     let made = made(path.clone(), (200, 600), 1 << 20, || false, Process, |_| ());
     std::fs::remove_file(path).unwrap();
-    if facts.is_none_or(|facts| facts.size != (1280, 720)) || made.is_none() {
+    if facts.is_none_or(|facts| facts.size != (720, 1280)) || made.is_none() {
         return None;
     }
     let (count, heard) = watched.unwrap();
@@ -151,7 +159,7 @@ fn makes(file: &[u8]) -> Option<(u32, usize)> {
         "{tiles} {count} {heard}"
     );
     let made = made.unwrap().file;
-    Show::received(move || Some(made), (1280, 720), Process).and_then(all)
+    Show::received(move || Some(made), (720, 1280), Process).and_then(all)
 }
 
 /// How many pictures of it come, and how much sound.

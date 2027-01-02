@@ -63,6 +63,8 @@ pub(crate) const fn title() -> ChatPhrase {
 /// PLATFORM-TODO(android): Media3 would read them, and there is no reader.
 pub(crate) const VIDEOS: &[&str] = if cfg!(target_os = "macos") {
     &["mp4", "mov", "m4v", "3gp"]
+} else if cfg!(windows) {
+    &["mp4", "mov", "m4v", "webm", "mkv", "avi", "3gp"]
 } else if cfg!(target_os = "linux") {
     &[
         "mp4", "mov", "m4v", "webm", "mkv", "avi", "3gp", "mpg", "mpeg", "ts", "mts", "m2ts", "wmv",

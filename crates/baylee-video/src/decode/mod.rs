@@ -17,6 +17,9 @@ mod microsoft;
 #[cfg(test)]
 pub(crate) mod tests;
 
+#[cfg(any(target_os = "windows", test))]
+pub(crate) use headers::told;
+
 use crate::{
     Codec, Movie, Setup,
     encode::Refused,
@@ -25,7 +28,7 @@ use crate::{
 };
 
 /// What a decoder holds back at most before a picture comes out.
-const MOST_HELD: usize = 32;
+pub(crate) const MOST_HELD: usize = 32;
 
 /// What is decoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

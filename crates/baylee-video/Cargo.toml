@@ -92,8 +92,13 @@ features = [
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
     "Win32_System_Variant",
 ]
+
+# The file somebody chose, as an object that the system reads from.
+[target.'cfg(target_os = "windows")'.dependencies.windows-core]
+version = "0.62.2"
 
 # The system's own calls, and the processor's abilities.
 [target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]

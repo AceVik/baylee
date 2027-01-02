@@ -308,7 +308,7 @@ fn find_code(bytes: &[u8]) -> Option<usize> {
     bytes.windows(3).position(|w| w == [0, 0, 1])
 }
 
-const SEQUENCE: u8 = 1;
+pub(crate) const SEQUENCE: u8 = 1;
 const DELIMITER: u8 = 2;
 const FRAME_HEADER: u8 = 3;
 const TILES: u8 = 4;
@@ -510,7 +510,10 @@ fn h265(set: &[u8]) -> Result<Shape, Error> {
 /// H.264 §7.3.2.1.1: everything up to the size.
 fn h264(set: &[u8]) -> Result<Shape, Error> {
     let plain = unescaped(set.get(1..).ok_or(Error::Short)?);
-    let bits = &mut Bits::new(&plain);
+    h264_in(&mut Bits::new(&plain))
+}
+
+fn h264_in(bits: &mut Bits<'_>) -> Result<Shape, Error> {
     let mut profile = [0; 12];
     for byte in &mut profile[..3] {
         *byte = u8::try_from(bits.take(8)?).unwrap_or_default();
@@ -548,6 +551,64 @@ fn h264(set: &[u8]) -> Result<Shape, Error> {
         deep: false,
         profile,
     })
+}
+
+/// What the headers say about colours, in numbers that all codecs share.
+#[cfg(any(windows, test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Told {
+    /// How light becomes a number, and how the three numbers of a pixel stand
+    /// for red, green and blue. 2 says nothing.
+    pub light: u32,
+    pub matrix: u32,
+    /// Black is 0 and not 16.
+    pub full: bool,
+}
+
+#[cfg(any(windows, test))]
+impl Setup {
+    /// None where they say nothing.
+    pub(crate) fn told(&self) -> Option<Told> {
+        match self {
+            Self::Av1(_) | Self::H265(_) => crate::decode::told(self),
+            Self::H264(sets) => {
+                let plain = unescaped(sets[0].get(1..)?);
+                let bits = &mut Bits::new(&plain);
+                h264_in(bits).ok()?;
+                told(bits).ok()?
+            }
+        }
+    }
+}
+
+/// The beginning of H.264 §E.1.1 and H.265 §E.2.1, which is the same.
+#[cfg(any(windows, test))]
+pub(crate) fn told(bits: &mut Bits<'_>) -> Result<Option<Told>, Error> {
+    if !bits.flag()? {
+        return Ok(None);
+    }
+    // The shape of a pixel, and whether an edge may be cut off.
+    if bits.flag()? && bits.take(8)? == 255 {
+        bits.skip(32)?;
+    }
+    if bits.flag()? {
+        bits.skip(1)?;
+    }
+    if !bits.flag()? {
+        return Ok(None);
+    }
+    bits.skip(3)?;
+    let full = bits.flag()?;
+    let [_, light, matrix] = if bits.flag()? {
+        [bits.take(8)?, bits.take(8)?, bits.take(8)?]
+    } else {
+        [2; 3]
+    };
+    Ok(Some(Told {
+        light,
+        matrix,
+        full,
+    }))
 }
 
 /// What the codec's blocks hold beyond the picture, in both directions.

@@ -298,6 +298,62 @@ const PATTERN: [[f32; 8]; 8] = {
     out
 };
 
+/// What a picture is made of: samples of eight bits for a screen, or of ten in
+/// the upper part of sixteen for an encoder.
+trait Out: Copy + Default + Send {
+    /// A line that was made larger or smaller, the one at `at`.
+    fn settle(line: &[f32], at: usize, out: &mut [Self]);
+
+    /// Lines from `first` on that only change their bits. `TOGETHER` samples
+    /// stand for one place.
+    fn same<const TOGETHER: usize>(plane: &Plane<'_>, first: usize, wide: usize, out: &mut [Self]);
+}
+
+impl Out for u8 {
+    #[inline(always)]
+    fn settle(line: &[f32], at: usize, out: &mut [Self]) {
+        settle(line, at, out);
+    }
+
+    #[inline(always)]
+    fn same<const TOGETHER: usize>(plane: &Plane<'_>, first: usize, wide: usize, out: &mut [Self]) {
+        plane.same::<TOGETHER>(first, wide, out);
+    }
+}
+
+impl Out for u16 {
+    #[inline(always)]
+    fn settle(line: &[f32], _: usize, out: &mut [Self]) {
+        for (out, sample) in out.iter_mut().zip(line) {
+            // Half a step of ten bits more, as everything below it goes.
+            let sum = sample + 0.125;
+            let sum = if sum > 0. { sum } else { 0. };
+            let sum = if sum < 255.75 { sum } else { 255.75 };
+            // As for eight bits: eight of them lie behind the point.
+            *out = (sum + 32_768.).to_bits() as Self & 0xFFC0;
+        }
+    }
+
+    #[inline(always)]
+    fn same<const TOGETHER: usize>(plane: &Plane<'_>, first: usize, wide: usize, out: &mut [Self]) {
+        for (at, out) in (first..).zip(out.chunks_exact_mut(wide)) {
+            let from = at * plane.pitch;
+            match plane.samples {
+                Samples::Eight(all) => {
+                    for (out, sample) in out.iter_mut().zip(&all[from..]) {
+                        *out = Self::from(*sample) << 8;
+                    }
+                }
+                Samples::Ten(all, up) => {
+                    for (out, sample) in out.iter_mut().zip(&all[from..]) {
+                        *out = sample << up & 0xFFC0;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// A line in eight bits.
 #[inline(always)]
 fn settle(line: &[f32], at: usize, out: &mut [u8]) {
@@ -366,6 +422,16 @@ pub const fn bytes(size: (u32, u32)) -> usize {
 /// Writes the picture in `to`, which is even: brightness, then pairs of blue
 /// and red difference. `out` is as long as [`bytes`] says.
 pub(crate) fn show(surface: &Surface<'_>, to: (u32, u32), out: &mut [u8]) {
+    made(surface, to, out);
+}
+
+/// The same for an encoder, as the samples of [`crate::Planes`] are.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn deep(surface: &Surface<'_>, to: (u32, u32), out: &mut [u16]) {
+    made(surface, to, out);
+}
+
+fn made<T: Out>(surface: &Surface<'_>, to: (u32, u32), out: &mut [T]) {
     let (wide, high) = (to.0 as usize, to.1 as usize);
     let (from_wide, from_high) = surface.size;
     let job = Job::new(surface, (wide, high));
@@ -400,12 +466,12 @@ struct Job<'a> {
 /// Makes lines of `PARTS` times `to` samples of some that have as many times
 /// `from`, and puts each where it goes. The first one is line `first`.
 #[inline(always)]
-fn scale<'a, const PARTS: usize>(
+fn scale<'a, const PARTS: usize, T: Out + 'a>(
     (first, [across, down]): (usize, [Option<&Axis>; 2]),
     (from, to): (usize, usize),
     read: impl Fn(usize, &mut [f32]),
-    mut outs: impl ExactSizeIterator<Item = &'a mut [u8]>,
-    mut put: impl FnMut(&[f32], usize, &mut [u8]),
+    mut outs: impl ExactSizeIterator<Item = &'a mut [T]>,
+    mut put: impl FnMut(&[f32], usize, &mut [T]),
 ) {
     let mut lines = Lines::new(PARTS * from, down.map_or(1, |axis| axis.taps));
     let mut tall = vec![0.; PARTS * from];
@@ -461,7 +527,7 @@ impl<'a> Job<'a> {
 
     /// Lines of colour from `first` on, and the ones of brightness they belong
     /// to.
-    fn part(&self, first: usize, bright: &mut [u8], colour: &mut [u8]) {
+    fn part<T: Out>(&self, first: usize, bright: &mut [T], colour: &mut [T]) {
         #[cfg(target_arch = "x86_64")]
         if std::arch::is_x86_feature_detected!("avx2") {
             // SAFETY: the processor was just asked for the only thing it needs.
@@ -475,44 +541,44 @@ impl<'a> Job<'a> {
     /// They come to the same numbers.
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2")]
-    fn part_by_eight(&self, first: usize, bright: &mut [u8], colour: &mut [u8]) {
+    fn part_by_eight<T: Out>(&self, first: usize, bright: &mut [T], colour: &mut [T]) {
         self.part_by_any(first, bright, colour);
     }
 
     #[inline(always)]
-    fn part_by_any(&self, first: usize, bright: &mut [u8], colour: &mut [u8]) {
+    fn part_by_any<T: Out>(&self, first: usize, bright: &mut [T], colour: &mut [T]) {
         self.bright(2 * first, bright);
         self.colour(first, colour);
     }
 
     /// Lines of brightness from `first` on.
     #[inline(always)]
-    fn bright(&self, first: usize, out: &mut [u8]) {
+    fn bright<T: Out>(&self, first: usize, out: &mut [T]) {
         let plane = &self.surface.bright;
         let wide = self.surface.size.0;
         let [across, down] = [0, 1].map(|at| self.bright[at].as_ref());
         if let (None, None) = (across, down) {
-            return plane.same::<1>(first, wide, out);
+            return T::same::<1>(plane, first, wide, out);
         }
         let read = |at: usize, out: &mut [f32]| plane.line(at, out);
         let out = out.chunks_exact_mut(self.wide);
-        scale::<1>(
+        scale::<1, T>(
             (first, [across, down]),
             (wide, self.wide),
             read,
             out,
-            settle,
+            T::settle,
         );
     }
 
     /// The same for colour.
     #[inline(always)]
-    fn colour(&self, first: usize, out: &mut [u8]) {
+    fn colour<T: Out>(&self, first: usize, out: &mut [T]) {
         // Both differences of a line lie behind one another here.
         let (half, wide) = (self.surface.size.0 / 2, self.wide / 2);
         let [across, down] = [0, 1].map(|at| self.colour[at].as_ref());
         if let (None, None, Colour::Pairs(plane)) = (across, down, self.surface.colour) {
-            return plane.same::<2>(first, self.wide, out);
+            return T::same::<2>(&plane, first, self.wide, out);
         }
         let read = |at: usize, out: &mut [f32]| match &self.surface.colour {
             Colour::Pairs(plane) => plane.pairs(at, out),
@@ -522,12 +588,12 @@ impl<'a> Job<'a> {
                 }
             }
         };
-        let mut settled = vec![0; self.wide];
+        let mut settled = vec![T::default(); self.wide];
         let out = out.chunks_exact_mut(self.wide);
-        let put = |line: &[f32], at, out: &mut [u8]| {
+        let put = |line: &[f32], at, out: &mut [T]| {
             let (blue, red) = settled.split_at_mut(wide);
-            settle(&line[..wide], at, blue);
-            settle(&line[wide..], at, red);
+            T::settle(&line[..wide], at, blue);
+            T::settle(&line[wide..], at, red);
             for (pair, (blue, red)) in out
                 .as_chunks_mut::<2>()
                 .0
@@ -537,7 +603,7 @@ impl<'a> Job<'a> {
                 *pair = [*blue, *red];
             }
         };
-        scale::<2>((first, [across, down]), (half, wide), read, out, put);
+        scale::<2, T>((first, [across, down]), (half, wide), read, out, put);
     }
 }
 
@@ -602,6 +668,42 @@ mod tests {
         }
     }
 
+    /// An encoder gets ten bits, which are the source's own where nothing
+    /// changes its size.
+    #[test]
+    fn what_an_encoder_gets_keeps_ten_bits() {
+        let size = (640, 360);
+        let (bright, colour) = slope(size);
+        let whole = surface(size, &bright, &colour);
+        let mut out = vec![0; bytes((640, 360))];
+        deep(&whole, (640, 360), &mut out);
+        assert!(out[..bright.len()] == bright && out[bright.len()..] == colour);
+        for to in [(480, 270), (214, 120), (1280, 720)] {
+            let mut out = vec![0; bytes(to)];
+            deep(&whole, to, &mut out);
+            let (wide, high) = (to.0 as usize, to.1 as usize);
+            for x in 4..wide - 4 {
+                let should = ((x as f64 + 0.5) / wide as f64) * 800. + 100.;
+                let is = out[high / 2 * wide + x];
+                assert!(is % 64 == 0 && (f64::from(is / 64) - should).abs() < 2.);
+            }
+        }
+        let eight = Plane {
+            samples: Samples::Eight(&[17; 64 * 64]),
+            pitch: 64,
+        };
+        let eight = Surface {
+            size: (64, 64),
+            bright: eight,
+            colour: Colour::Pairs(eight),
+        };
+        for to in [(64, 64), (32, 32)] {
+            let mut out = vec![0; bytes(to)];
+            deep(&eight, to, &mut out);
+            assert!(out.iter().all(|sample| *sample == 17 << 8), "{to:?}");
+        }
+    }
+
     #[test]
     fn what_is_quick_is_right() {
         let size = (320, 180);
@@ -610,13 +712,18 @@ mod tests {
         let colour: Vec<u16> = (0..320 * 90).map(|at| some(at, 6101) << 6).collect();
         let surface = surface(size, &bright, &colour);
         for to in [(320, 180), (212, 120), (118, 66), (38, 22)] {
-            let job = Job::new(&surface, to);
-            let mut outs = [(); 2].map(|()| vec![0; to.0 * to.1 * 3 / 2]);
-            let [quick, plain] = outs.each_mut().map(|out| out.split_at_mut(to.0 * to.1));
-            job.part(0, quick.0, quick.1);
-            job.part_by_any(0, plain.0, plain.1);
-            assert!(outs[0] == outs[1], "{to:?}");
+            alike::<u8>(&surface, to);
+            alike::<u16>(&surface, to);
         }
+    }
+
+    fn alike<T: Out + PartialEq>(surface: &Surface<'_>, to: (usize, usize)) {
+        let job = Job::new(surface, to);
+        let mut outs = [(); 2].map(|()| vec![T::default(); to.0 * to.1 * 3 / 2]);
+        let [quick, plain] = outs.each_mut().map(|out| out.split_at_mut(to.0 * to.1));
+        job.part(0, quick.0, quick.1);
+        job.part_by_any(0, plain.0, plain.1);
+        assert!(outs[0] == outs[1], "{to:?}");
     }
 
     #[test]

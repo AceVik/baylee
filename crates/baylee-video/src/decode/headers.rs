@@ -13,7 +13,7 @@ mod h265;
 
 pub(super) use dxva::{Job, Work};
 
-use crate::{Error, Setup, bits::Bits};
+use crate::{Error, Setup, bits::Bits, stream::Told};
 
 /// Where a card may keep pictures: as many as one can need, and the one that
 /// is made.
@@ -67,6 +67,15 @@ impl Stream {
             Of::Av1(stream) => stream.reset(),
             Of::H265(stream) => stream.reset(),
         }
+    }
+}
+
+/// What the headers of H.265 and AV1 say about colours.
+pub(crate) fn told(setup: &Setup) -> Option<Told> {
+    match setup {
+        Setup::Av1(header) => av1::Stream::new(header).ok()?.sequence.told,
+        Setup::H265(sets) => h265::Stream::new(sets).ok()?.sequence.told,
+        Setup::H264(_) => None,
     }
 }
 

@@ -16,16 +16,17 @@ use std::{ffi::c_void, sync::OnceLock};
 use windows::{
     Win32::{
         Media::MediaFoundation::{
-            IMFActivate, IMFDXGIDeviceManager, IMFMediaBuffer, IMFMediaType, IMFSample,
-            MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE, MF_VERSION, MFMediaType_Video, MFSTARTUP_NOSOCKET,
-            MFT_ENUM_FLAG, MFT_REGISTER_TYPE_INFO,
+            IMFActivate, IMFAttributes, IMFByteStream, IMFDXGIDeviceManager, IMFMediaBuffer,
+            IMFMediaType, IMFSample, IMFSourceReader, MF_BYTESTREAM_CONTENT_TYPE, MF_MT_MAJOR_TYPE,
+            MF_MT_SUBTYPE, MF_VERSION, MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_NOSOCKET,
+            MFT_CATEGORY_AUDIO_ENCODER, MFT_ENUM_FLAG, MFT_REGISTER_TYPE_INFO,
         },
         System::{
-            Com::{CoIncrementMTAUsage, CoTaskMemFree},
+            Com::{CoIncrementMTAUsage, CoTaskMemFree, IStream},
             LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
         },
     },
-    core::{Error, GUID, HRESULT, Result, s, w},
+    core::{Error, GUID, HRESULT, HSTRING, Interface, Result, s, w},
 };
 
 use crate::{Codec, encode::Refused};
@@ -48,6 +49,10 @@ type Manager = unsafe extern "system" fn(*mut u32, *mut Option<IMFDXGIDeviceMana
 type Kind = unsafe extern "system" fn(*mut Option<IMFMediaType>) -> HRESULT;
 type Sample = unsafe extern "system" fn(*mut Option<IMFSample>) -> HRESULT;
 type Buffer = unsafe extern "system" fn(u32, *mut Option<IMFMediaBuffer>) -> HRESULT;
+type Attributes = unsafe extern "system" fn(*mut Option<IMFAttributes>, u32) -> HRESULT;
+type Bytes = unsafe extern "system" fn(*mut c_void, *mut Option<IMFByteStream>) -> HRESULT;
+type Reader =
+    unsafe extern "system" fn(*mut c_void, *mut c_void, *mut Option<IMFSourceReader>) -> HRESULT;
 type Transforms = unsafe extern "system" fn(
     GUID,
     MFT_ENUM_FLAG,
@@ -63,6 +68,9 @@ pub(crate) struct Media {
     kind: Kind,
     sample: Sample,
     buffer: Buffer,
+    attributes: Attributes,
+    bytes: Bytes,
+    reader: Reader,
     transforms: Transforms,
 }
 
@@ -102,12 +110,18 @@ impl Media {
         // writes to.
         let platform =
             unsafe { LoadLibraryExW(w!("mfplat.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }?;
+        // SAFETY: the same.
+        let reading =
+            unsafe { LoadLibraryExW(w!("mfreadwrite.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }?;
         let startup = call!(platform, "MFStartup", Startup);
         let media = Self {
             manager: call!(platform, "MFCreateDXGIDeviceManager", Manager),
             kind: call!(platform, "MFCreateMediaType", Kind),
             sample: call!(platform, "MFCreateSample", Sample),
             buffer: call!(platform, "MFCreateMemoryBuffer", Buffer),
+            attributes: call!(platform, "MFCreateAttributes", Attributes),
+            bytes: call!(platform, "MFCreateMFByteStreamOnStreamEx", Bytes),
+            reader: call!(reading, "MFCreateSourceReaderFromByteStream", Reader),
             transforms: call!(platform, "MFTEnumEx", Transforms),
         };
         // SAFETY: objects may be used from every thread of this process from
@@ -140,18 +154,72 @@ impl Media {
 
     /// One of pictures of this form.
     pub(crate) fn pictures(&self, form: &GUID) -> Result<IMFMediaType> {
+        self.of(&MFMediaType_Video, form)
+    }
+
+    /// One of sound of this form.
+    pub(crate) fn sound(&self, form: &GUID) -> Result<IMFMediaType> {
+        self.of(&MFMediaType_Audio, form)
+    }
+
+    fn of(&self, what: &GUID, form: &GUID) -> Result<IMFMediaType> {
         let kind = self.kind()?;
         // SAFETY: names of the system's for a live object.
         unsafe {
-            kind.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
+            kind.SetGUID(&MF_MT_MAJOR_TYPE, what)?;
             kind.SetGUID(&MF_MT_SUBTYPE, form)?;
         }
         Ok(kind)
     }
 
+    /// What reads a film out of `stream`, whose bytes are of the kind that
+    /// `mime` says. `wishes` are names of the system's for what it is to do
+    /// beside that.
+    pub(crate) fn reader(
+        &self,
+        stream: &IStream,
+        mime: &HSTRING,
+        wishes: &[GUID],
+    ) -> Result<IMFSourceReader> {
+        let (mut about, mut bytes, mut reader) = (None, None, None);
+        // SAFETY: live objects, and places of ours for three that are then
+        // ours. Whoever needs one of them longer holds on to it itself.
+        unsafe {
+            let about = made((self.attributes)(&raw mut about, 4), about)?;
+            for wish in wishes {
+                about.SetUINT32(wish, 1)?;
+            }
+            let bytes = made((self.bytes)(stream.as_raw(), &raw mut bytes), bytes)?;
+            // Without it the system would go by what the file looks like.
+            bytes
+                .cast::<IMFAttributes>()?
+                .SetString(&MF_BYTESTREAM_CONTENT_TYPE, mime)?;
+            made(
+                (self.reader)(bytes.as_raw(), about.as_raw(), &raw mut reader),
+                reader,
+            )
+        }
+    }
+
     /// Something with `parts` one behind the other in it, from `ms` on.
     pub(crate) fn sample(&self, parts: &[&[u8]], ms: u32) -> Result<IMFSample> {
-        let len = parts.iter().map(|part| part.len()).sum::<usize>();
+        let len = parts.iter().map(|part| part.len()).sum();
+        self.filled(len, i64::from(ms) * STEPS, |mut to| {
+            for part in parts {
+                let (here, rest) = to.split_at_mut(part.len());
+                here.copy_from_slice(part);
+                to = rest;
+            }
+        })
+    }
+
+    /// Something with so many bytes that `fill` writes, from `at` on.
+    pub(crate) fn filled(
+        &self,
+        len: usize,
+        at: i64,
+        fill: impl FnOnce(&mut [u8]),
+    ) -> Result<IMFSample> {
         let len = u32::try_from(len).map_err(|_| Error::empty())?;
         let (mut sample, mut buffer) = (None, None);
         // SAFETY: places of ours for two objects that are then ours.
@@ -162,20 +230,18 @@ impl Media {
             )
         };
         let mut to = std::ptr::null_mut();
-        // SAFETY: the memory has room for `len` bytes, is ours until it is
-        // unlocked, and holds all parts behind each other.
+        // SAFETY: the memory has room for `len` bytes, of which each is one
+        // whatever lay there before, and nobody else has it until it is
+        // unlocked.
         unsafe {
             buffer.Lock(&raw mut to, None, None)?;
-            let mut at = 0;
-            for part in parts {
-                to.add(at)
-                    .copy_from_nonoverlapping(part.as_ptr(), part.len());
-                at += part.len();
+            if !to.is_null() {
+                fill(std::slice::from_raw_parts_mut(to, len as usize));
             }
             buffer.Unlock()?;
             buffer.SetCurrentLength(len)?;
             sample.AddBuffer(&buffer)?;
-            sample.SetSampleTime(i64::from(ms) * STEPS)?;
+            sample.SetSampleTime(at)?;
         }
         Ok(sample)
     }
@@ -200,9 +266,14 @@ impl Media {
         from: Option<GUID>,
         to: Option<GUID>,
     ) -> Result<Vec<IMFActivate>> {
+        let major = if what == MFT_CATEGORY_AUDIO_ENCODER {
+            MFMediaType_Audio
+        } else {
+            MFMediaType_Video
+        };
         let info = |form: Option<GUID>| {
             form.map(|form| MFT_REGISTER_TYPE_INFO {
-                guidMajorType: MFMediaType_Video,
+                guidMajorType: major,
                 guidSubtype: form,
             })
         };

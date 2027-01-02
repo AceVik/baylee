@@ -92,7 +92,7 @@ fn a_chosen_file_becomes_a_message() {
     if crate::alone("apart::tests::a_chosen_file_becomes_a_message") {
         return;
     }
-    let system = cfg!(any(target_vendor = "apple", target_os = "linux"));
+    let system = cfg!(any(target_vendor = "apple", target_os = "linux", windows));
     let path = written(Codec::H264);
     let (mut facts, mut tiles) = (None, Vec::new());
     look(

@@ -10,7 +10,11 @@ use std::ops::Range;
 
 use self::parts::{Divided, Edges, Grid, Movement, Parts, Quality, Ringing, restoring};
 use super::{PLACES, foreign};
-use crate::{Error, bits::Bits, stream::obu};
+use crate::{
+    Error,
+    bits::Bits,
+    stream::{Told, obu},
+};
 
 /// Slots for earlier pictures, and how many of them a picture needs.
 const SLOTS: usize = 8;
@@ -53,6 +57,7 @@ pub(in crate::decode) struct Sequence {
     apart: bool,
     /// Pictures may have grain put on them. None that is read has.
     pub grain: bool,
+    pub told: Option<Told>,
 }
 
 /// What a picture hands to one that goes on from it.
@@ -213,12 +218,20 @@ impl Sequence {
         if bits.flag()? {
             return foreign("grey");
         }
-        if bits.flag()? {
-            bits.skip(24)?;
-        }
-        // The range, and where a colour sits.
-        bits.skip(3)?;
+        let [_, light, matrix] = if bits.flag()? {
+            [bits.take(8)?, bits.take(8)?, bits.take(8)?]
+        } else {
+            [2; 3]
+        };
+        let full = bits.flag()?;
+        // Where a colour sits.
+        bits.skip(2)?;
         Ok(Self {
+            told: Some(Told {
+                light,
+                matrix,
+                full,
+            }),
             size,
             sides,
             names,

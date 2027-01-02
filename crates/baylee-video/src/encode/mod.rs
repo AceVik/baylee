@@ -4,6 +4,8 @@
 pub(crate) mod apple;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "windows")]
+mod microsoft;
 
 #[cfg(target_os = "linux")]
 use crate::turn::{NVIDIA, Turn};
@@ -93,7 +95,8 @@ impl<T: Encoder + Send + 'static> Encoder for Turn<T> {
     }
 }
 
-/// Opens the hardware's encoder for a kind of stream.
+/// Opens the hardware's encoder for a kind of stream. Windows has one for
+/// H.264 on the processor as well.
 ///
 /// # Errors
 ///
@@ -110,7 +113,9 @@ pub fn open(codec: Codec, config: Config) -> Result<Box<dyn Encoder>, Refused> {
             config,
         )?)),
     };
-    #[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
+    #[cfg(target_os = "windows")]
+    return Ok(Box::new(microsoft::Session::open(codec, config)?));
+    #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
     {
         let _ = (codec, config);
         Err(Refused {

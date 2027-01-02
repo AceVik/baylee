@@ -12,14 +12,26 @@ use std::{
 
 #[cfg(target_vendor = "apple")]
 mod apple;
+#[cfg(any(target_os = "windows", test))]
+mod edits;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "windows")]
+mod microsoft;
+// Numbers of a picture, far below where a number of this kind rounds.
+#[cfg(any(target_os = "windows", test))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[allow(clippy::cast_precision_loss)]
+mod upright;
 
 #[cfg(target_vendor = "apple")]
 use apple as system;
 #[cfg(target_os = "linux")]
 use linux as system;
-#[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
+#[cfg(target_os = "windows")]
+use microsoft as system;
+
+#[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
 use none as system;
 
 use crate::{
@@ -100,7 +112,7 @@ pub trait Source: Send {
 }
 
 /// Samples of one channel in so many milliseconds.
-#[cfg(any(target_vendor = "apple", target_os = "linux"))]
+#[cfg(any(target_vendor = "apple", target_os = "linux", target_os = "windows"))]
 const fn samples(ms: u32) -> usize {
     ms as usize * (crate::file::RATE as usize / 1000)
 }
@@ -200,7 +212,7 @@ impl Clip {
 }
 
 /// For systems whose own players are not asked yet.
-#[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
+#[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
 #[allow(clippy::unused_self)]
 mod none {
     use super::{Kind, Look, Part, Path, Refused, Source};

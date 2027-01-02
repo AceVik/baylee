@@ -8,6 +8,7 @@ use crate::{
     Error,
     bits::{Bits, unescaped},
     file::MOST_SIDE,
+    stream::{Told, told},
 };
 
 /// Earlier pictures that are kept at most, beside the one that is made.
@@ -47,6 +48,7 @@ pub(in crate::decode) struct Sequence {
     pub has_long: bool,
     pub motion: bool,
     pub smooth: bool,
+    pub told: Option<Told>,
 }
 
 /// Blocks that are written as they are.
@@ -432,6 +434,8 @@ impl Sequence {
             has_long,
             motion: bits.flag()?,
             smooth: bits.flag()?,
+            // No picture needs it to be decoded.
+            told: told(bits).unwrap_or_default(),
         })
     }
 

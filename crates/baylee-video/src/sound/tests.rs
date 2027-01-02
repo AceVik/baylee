@@ -62,3 +62,39 @@ fn opus_is_heard_when_it_was_said() {
     }
     assert!(all / off > 100., "{} dB", 10. * (all / off).log10());
 }
+
+/// The same for the system's AAC, where there is one: what its encoder puts
+/// before the sound is left out again, to the sample.
+#[test]
+#[allow(clippy::cast_precision_loss)] // A second of sound.
+fn aac_is_heard_when_it_was_said() {
+    for channels in [1, 2] {
+        let whole = usize::from(channels);
+        let from = tones(channels, 48_000);
+        let Ok(track) = encode(Codec::H264, channels, &from) else {
+            continue;
+        };
+        let heard = hear::decode(Codec::H264, &track.sound(), 1000).unwrap();
+        let heard: Vec<f32> = heard.iter().map(|s| f32::from(*s) / 32_768.).collect();
+        let off = |by: i32| -> f32 {
+            let places = (22_000..26_000i32).map(|at| {
+                let (at, other) = (at as usize * whole, (at + by) as usize * whole);
+                (from[at] - heard[other]).powi(2)
+            });
+            places.sum::<f32>() / 4000.
+        };
+        let best = (-2200..2200).min_by(|a, b| off(*a).total_cmp(&off(*b)));
+        assert_eq!(
+            best,
+            Some(0),
+            "{channels}: {} {}",
+            off(0),
+            off(best.unwrap())
+        );
+        assert!(off(0) < 1e-4, "{channels}: {}", off(0));
+        // The very first samples are heard as well.
+        let first = from[..1000 * whole].iter().zip(&heard);
+        let first: f32 = first.map(|(from, heard)| (from - heard).powi(2)).sum();
+        assert!(first / 1000. < 1e-2, "{channels}: {first}");
+    }
+}

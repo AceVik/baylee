@@ -6,6 +6,10 @@ mod apple;
 pub mod hear;
 #[cfg(target_os = "linux")]
 mod linux;
+// Lengths of a sound, far below where a number of this kind rounds.
+#[cfg(target_os = "windows")]
+#[allow(clippy::cast_precision_loss)]
+mod microsoft;
 
 use crate::{Codec, Sound, encode::Refused};
 
@@ -56,7 +60,9 @@ pub fn encode(codec: Codec, channels: u8, samples: &[f32]) -> Result<Track, Refu
     return apple::aac(channels, samples);
     #[cfg(target_os = "linux")]
     return linux::aac(channels, samples);
-    #[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
+    #[cfg(target_os = "windows")]
+    return microsoft::aac(channels, samples);
+    #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
     Err(missing("AAC"))
 }
 
