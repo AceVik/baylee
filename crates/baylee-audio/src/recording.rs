@@ -37,10 +37,12 @@ pub fn read(file: &[u8], most: usize) -> Option<Vec<i16>> {
     Some(sound)
 }
 
+// PLATFORM(browser): a page records nothing yet, so it has nothing to clean.
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{Recorder, write};
 
 /// Writes nothing: a page has no recorder.
+// PLATFORM(browser): as above, the other half.
 #[cfg(target_arch = "wasm32")]
 #[must_use]
 pub fn write(_: &[f32], _: u32) -> Option<Vec<u8>> {
