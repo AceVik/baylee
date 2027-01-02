@@ -1239,6 +1239,7 @@ mod tests {
     /// Invasion of Pyrulea and Joshua, Phoenix's Dominant.
     /// The cards added for 0.5.0 bring Magik, Illyana Rasputin (Darkchild's
     /// upkeep trigger and ability).
+    /// Gwen Stacy comes with the cards added for 0.6.1 (Ghost-Spider).
     #[test]
     fn the_back_of_a_card_is_a_rarity() {
         let named: Vec<&str> = crate::generated::BY_INDEX
@@ -1505,6 +1506,7 @@ mod tests {
         "Venat, Heart of Hydaelyn",
         "Vincent Valentine",
         "Eddie Brock",
+        "Gwen Stacy",
         "The Legend of Kuruk",
         "The Legend of Roku",
         "Ashling, Rekindled",
