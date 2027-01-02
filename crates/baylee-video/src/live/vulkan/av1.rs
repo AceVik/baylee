@@ -21,6 +21,7 @@ pub fn headers(
     things: &mut Things,
     video: vk::VideoSessionKHR,
     aim: Aim,
+    care: &vk::VideoEncodeQualityLevelInfoKHR,
     deep: bool,
 ) -> Result<(vk::VideoSessionParametersKHR, Vec<u8>), Refused> {
     // SAFETY: structures of numbers and addresses, for which zeros are fine.
@@ -51,6 +52,7 @@ pub fn headers(
     point.seq_level_idx = level(aim.size, aim.rate);
 
     let own = vk::VideoEncodeAV1SessionParametersCreateInfoKHR {
+        next: (&raw const *care).cast(),
         std_sequence_header: &raw const sequence,
         std_operating_point_count: 1,
         std_operating_points: &raw const point,

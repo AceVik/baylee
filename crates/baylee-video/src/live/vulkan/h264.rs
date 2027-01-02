@@ -37,6 +37,7 @@ pub fn headers(
     things: &mut Things,
     video: vk::VideoSessionKHR,
     aim: Aim,
+    care: &vk::VideoEncodeQualityLevelInfoKHR,
 ) -> Result<(vk::VideoSessionParametersKHR, Vec<u8>), Refused> {
     let (wide, high) = (aim.size.wide, aim.size.high);
     // SAFETY: structures of numbers and addresses, for which zeros are fine.
@@ -90,6 +91,7 @@ pub fn headers(
         ..Default::default()
     };
     let own = vk::VideoEncodeH264SessionParametersCreateInfoKHR {
+        next: (&raw const *care).cast(),
         max_std_sps_count: 1,
         max_std_pps_count: 1,
         parameters_add_info: &raw const add,
