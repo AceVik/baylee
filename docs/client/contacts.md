@@ -66,7 +66,7 @@ doing (Central's `central:docs/website/push-socket.md` §"Status"; types in
   arrived. It carries the gateway origin, game id, table name (at most
   64 visible characters), seats and how many are taken. A game on this
   computer has no spectator socket. A password, a host who closed the
-  table, a private game or a reply outside `presence::Table::valid` leaves
+  table, a private game without a ranked offer or a reply outside `presence::Table::valid` leaves
   only “Playing”. A running game also needs `friend_watch` on. The bridge sends
   it (`central/status.rs`, `shared`) only once the account's `share_table`
   is known and on. On sign-in and reconnect the bridge combines Central's
@@ -106,13 +106,19 @@ doing (Central's `central:docs/website/push-socket.md` §"Status"; types in
   listing can rule out a locked, finished, full or already held table, a
   reserved rematch chair or a game closed to spectators. A filtered page
   may omit a shared table entirely, so the gateway still decides access.
-  Joining uses `ChatJoins`. Watching asks for a [friend ticket](../protocol/watching.md#spectators-protocol-26).
+  Joining uses `ChatJoins`. Watching asks for a [friend ticket](../protocol/watching.md#watching-a-friend).
+  The ranked seat asks its own gateway for an offer even without a lobby
+  row. The friend's row shows **Ranked** and the format. A ranked visit
+  needs a named ticket on every connection. An older version or a duel
+  hosted by two servers gets an explanation.
 - **Watch at another gateway** asks once before switching. The address must
   come from the account's own list or Central's directory. A friend's report
   alone never starts a connection. With a chair held, or a client bound to
   one gateway, there is no switch. After admission the client checks the
   account, origin and game again. If the game ended, it says so.
-- **At the game** an eye marks the friend and the spectator line names them.
+- **At the game** an eye marks a matching public tag and the spectator line
+  names the friend. At a ranked duel the line also says **Ranked**. There is
+  no table chat or next-game action for a ranked visitor.
   Only that friend gets a quiet arrival notice. Leaving restores the previous
   lobby page and open chat or drawer and returns to the previous gateway if
   it is still saved. The result stays on screen. “Watch next game” appears

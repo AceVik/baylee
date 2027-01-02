@@ -738,7 +738,11 @@ pub(crate) fn privacy(out: &mut Out, view: &View) {
                 Press::Header(HeaderPress::FriendWatch),
             );
             let share = out.line(ChatPhrase::ShareTable.text(lang), None, &[share]);
-            let watch = out.line(ChatPhrase::AllowFriendWatch.text(lang), None, &[watch]);
+            let watch = out.line(
+                ChatPhrase::AllowFriendWatch.text(lang),
+                Some(ChatPhrase::FriendWatchHelp.text(lang)),
+                &[watch],
+            );
             out.block(Row::ChatPrivacy, &[share, watch, chat]);
         } else {
             out.row(Row::ChatPrivacy, chat);

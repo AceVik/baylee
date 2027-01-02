@@ -401,14 +401,13 @@ impl Files {
     ) {
         let p = &self.page;
         let word = |p: P| p.text(lang);
-        let mut kids = vec![tool(
-            c,
-            fonts,
-            glyph::TRASH,
-            word(P::VoiceDiscard),
-            Press::Cancel,
-            Tone::Danger,
-        )];
+        // Without a recording there is a note to close and nothing to lose.
+        let (mark, name, tone) = if p.recording.is_some() || p.samples.is_some() {
+            (glyph::TRASH, P::VoiceDiscard, Tone::Danger)
+        } else {
+            (glyph::CLOSE, P::CancelButton, Tone::Plain)
+        };
+        let mut kids = vec![tool(c, fonts, mark, word(name), Press::Cancel, tone)];
         if p.recording.is_some() {
             kids.push(dot(c, 9., tokens::DANGER));
             let clock = time(c, fonts, p.time_ms);

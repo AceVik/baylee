@@ -1,6 +1,8 @@
 use super::{
     ChatUi, Failure, Files, LineKey, LobbyState, P, Page, Policy, Sheet, SocialHost, Transfer,
-    Work, destination,
+    Work,
+    ahead::{Found, What},
+    destination,
     edit::{Change, Edit},
     filepick, line, viewer,
     worker::{Reel, whole},
@@ -336,40 +338,53 @@ impl Files {
         true
     }
 
+    /// What is still to be done before the page's file goes out, if anything is.
+    fn sending(&mut self, m: &super::Social, account: &super::Account) -> Option<Work> {
+        let p = &mut self.page;
+        if !p
+            .target
+            .as_ref()
+            .is_some_and(|target| m.media_allowed(target))
+        {
+            return None;
+        }
+        if let Some(file) = p.sealed.clone() {
+            let reconcile = p.transfer == Transfer::Failed(Failure::Uncertain);
+            self.upload(account, file, reconcile);
+            return None;
+        }
+        self.voice.stop();
+        if serde_json::to_string(p.input.text()).map_or(true, |s| s.len() > 1902)
+            || baylee_client_core::social::text::needs_cleaning(p.input.text())
+        {
+            p.notice = Some(P::LinkTooBig);
+            return None;
+        }
+        let what = What::of(p)?;
+        p.transfer = Transfer::Sealing(0);
+        match p.ahead.take().and_then(|ahead| ahead.take(&what)) {
+            Some(Found::Made(file)) => {
+                p.sealed = Some(file.clone());
+                self.upload(account, file, false);
+                None
+            }
+            Some(Found::Making(flight)) => {
+                self.task = Some(flight);
+                None
+            }
+            None => Some(what.work()),
+        }
+    }
+
     fn action(&mut self, m: &super::Social, account: &super::Account, action: &Press) {
         self.touch();
         let p = &mut self.page;
         p.notice = None;
         let work = match action {
-            Press::Send => {
-                if !p
-                    .target
-                    .as_ref()
-                    .is_some_and(|target| m.media_allowed(target))
-                {
-                    return;
-                }
-                if let Some(file) = p.sealed.clone() {
-                    let reconcile = p.transfer == Transfer::Failed(Failure::Uncertain);
-                    self.upload(account, file, reconcile);
-                    return;
-                }
-                self.voice.stop();
-                if serde_json::to_string(p.input.text()).map_or(true, |s| s.len() > 1902)
-                    || baylee_client_core::social::text::needs_cleaning(p.input.text())
-                {
-                    p.notice = Some(P::LinkTooBig);
-                    return;
-                }
-                p.transfer = Transfer::Sealing(0);
-                if let Some(samples) = &p.samples {
-                    Work::Voice(samples.clone())
-                } else if let Some(file) = &p.file {
-                    Work::Seal(file.clone(), p.edit.cut())
-                } else {
-                    return;
-                }
-            }
+            Press::Send => match self.sending(m, account) {
+                Some(work) => work,
+                None => return,
+            },
             Press::Save | Press::Copy => {
                 let Some(key) = p.line.as_ref() else {
                     return;

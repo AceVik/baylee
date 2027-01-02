@@ -703,7 +703,7 @@ pub(super) async fn ready_and_asked(
     .unwrap()
 }
 
-async fn concede(seat: &mut common::Socket) {
+pub(super) async fn concede(seat: &mut common::Socket) {
     common::send(
         seat,
         &Envelope {

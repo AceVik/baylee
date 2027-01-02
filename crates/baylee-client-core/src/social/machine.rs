@@ -619,8 +619,22 @@ impl Social {
         doing: Option<Doing>,
         shared: Option<central_api::presence::Table>,
     ) {
+        if self.shared.as_ref().map(|t| &t.game) != shared.as_ref().map(|t| &t.game) {
+            self.visitors.clear();
+        }
         self.doing = doing;
         self.shared = shared.filter(|_| doing.is_some());
+    }
+
+    /// A ranked game uses the confirmed offer without joining a table conversation.
+    #[must_use]
+    pub fn playing_game(&self, game: &str) -> bool {
+        self.table()
+            .is_some_and(|t| t.game == game && t.playing && !t.watching)
+            || (self.doing == Some(Doing::Playing)
+                && self.shared.as_ref().is_some_and(|t| {
+                    t.game == game && baylee_protocol::social::ranked_format(&t.name).is_some()
+                }))
     }
 
     /// What Baylee Central is to be told of the client: what it is doing,
@@ -1099,9 +1113,7 @@ impl Social {
             }
             Down::WatchOffer { .. } | Down::WatchAsk { .. } => {}
             Down::Watching { game, tag } => {
-                if self
-                    .table()
-                    .is_some_and(|t| t.game == game && t.playing && !t.watching)
+                if self.playing_game(&game)
                     && self.contacts.is_friend(&tag)
                     && !self.contacts.is_blocked(&tag)
                     && self.contacts.settings.friend_watch

@@ -175,9 +175,15 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     pub fn spectator_envelopes(&mut self) -> Vec<Envelope> {
         let view = self.spectator_view();
         let lines = self.log.len();
-        let from = self.gallery.told.min(lines);
+        // A ranked visit must not seal a log line in the record. Repeat
+        // any line that grew, just as on the other read-only stream.
+        let from = if self.house_rules.ranked_duel {
+            self.gallery.told.min(self.log.take_folded()).min(lines)
+        } else {
+            self.log.seal(lines);
+            self.gallery.told.min(lines)
+        };
         self.gallery.told = lines;
-        self.log.seal(lines);
         let tail = LogTail {
             from: u32::try_from(from).unwrap_or(u32::MAX),
             entries: self.log.told(SPECTATOR, from, lines),

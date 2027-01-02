@@ -270,7 +270,8 @@ is dead there and says so.
 ### Sharing a game
 
 In Settings › Privacy, **Friends may watch me play** sits beside the
-switch for showing a table to friends. Both start on. Central accounts
+switch for showing a table to friends. Its help says that it includes
+ranked duels. Both start on. Central accounts
 keep `share_table` and `friend_watch` in their synced preferences. On the
 first sign-in after upgrading, the client adopts the values at that gateway.
 Local accounts keep the two switches with the gateway's chat settings.

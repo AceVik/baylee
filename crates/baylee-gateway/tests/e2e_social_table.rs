@@ -48,7 +48,10 @@ struct Acct {
 
 /// A registered account (`POST /auth/register`) and what `/me` says of it.
 fn account(port: u16, username: &str, name: &str) -> Acct {
-    let session = login(port, username, name);
+    signed_in(port, login(port, username, name))
+}
+
+fn signed_in(port: u16, session: String) -> Acct {
     let (status, body) = http(port, "GET", "/me", Some(&session), "");
     assert_eq!(status, 200, "/me: {body}");
     Acct {
@@ -997,6 +1000,16 @@ async fn curtain(ws: &mut Socket) {
     })
     .await
     .expect("the table opened");
+}
+
+/// A named visit grants neither table deliveries nor a right to send.
+pub(super) async fn spectator_has_no_table(port: u16, session: &str, game: &str) {
+    let dev = register(&signed_in(port, session.into()));
+    let (mut chat, snapshot) = Chat::open(&dev).await;
+    assert!(snapshot.tables.is_empty());
+    let conv = format!("tbl:{game}");
+    let frame = text(&dev, 1, &conv, "hello", &targets(&[&dev]));
+    assert_eq!(refusal(&chat.send(1, &frame).await).0, Why::NotMember);
 }
 
 /// A watch socket on a running table, for a spectator.

@@ -479,7 +479,7 @@ fn friend_watch_checks_only_the_current_seats_shared_game_and_known_friends() {
         my_team: None,
         format: None,
     }));
-    assert!(following::playing(&mut host, &seat, false, T0).is_none());
+    assert!(following::playing(&mut host, &seat, None, false, T0).is_none());
     let offer = |host: &mut SocialHost, game: &str| {
         let bridge = host.central.as_mut().unwrap();
         bridge
@@ -487,9 +487,9 @@ fn friend_watch_checks_only_the_current_seats_shared_game_and_known_friends() {
             .offer(&bridge.session.gateway, game.into(), "Friday", 2);
     };
     offer(&mut host, "old");
-    assert!(following::playing(&mut host, &seat, false, T0).is_none());
+    assert!(following::playing(&mut host, &seat, None, false, T0).is_none());
     offer(&mut host, "g1");
-    let table = following::playing(&mut host, &seat, false, T0).unwrap();
+    let table = following::playing(&mut host, &seat, None, false, T0).unwrap();
     host.machine
         .as_mut()
         .unwrap()
@@ -503,6 +503,23 @@ fn friend_watch_checks_only_the_current_seats_shared_game_and_known_friends() {
     };
     assert_eq!(ask(&mut host, "0044"), 0);
     assert_eq!(ask(&mut host, "002a"), 1, "a fresh Central read");
+    // A ranked seat has no table chat or lobby handover.
+    let machine = host.machine.as_mut().unwrap();
+    let _ = machine.on_table(None);
+    assert!(!machine.playing_game("g1"));
+    let bridge = host.central.as_mut().unwrap();
+    bridge.following.offer(
+        &bridge.session.gateway,
+        "g1".into(),
+        baylee_protocol::social::ranked_table("standard").unwrap(),
+        2,
+    );
+    let table = following::playing(&mut host, &Screen::Table, Some("g1"), false, T0).unwrap();
+    let machine = host.machine.as_mut().unwrap();
+    machine.set_doing(Some(Activity::Playing), Some(table));
+    assert!(machine.playing_game("g1"));
+    assert!(machine.table().is_none());
+    assert_eq!(ask(&mut host, "002a"), 1);
     host.central.as_mut().unwrap().game.settings.friend_watch = false;
     assert_eq!(ask(&mut host, "002a"), 0);
     host.central.as_mut().unwrap().game.settings.friend_watch = true;
@@ -511,5 +528,5 @@ fn friend_watch_checks_only_the_current_seats_shared_game_and_known_friends() {
         ask(&mut host, "0044");
     }
     assert_eq!(ask(&mut host, "002a"), 0, "no gateway tries every tag");
-    assert!(following::playing(&mut host, &seat, true, T0).is_none());
+    assert!(following::playing(&mut host, &Screen::Table, Some("g1"), true, T0).is_none());
 }

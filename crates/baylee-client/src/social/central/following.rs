@@ -70,21 +70,25 @@ impl Following {
 pub(in crate::social) fn playing(
     host: &mut SocialHost,
     screen: &Screen,
+    ranked: Option<&str>,
     finished: bool,
     now: u64,
 ) -> Option<Table> {
     let bridge = host.central.as_mut()?;
     let following = &mut bridge.following;
-    let game = match screen {
-        Screen::Seated(seat) if !seat.local && !seat.watching() && !finished => &seat.game_id,
+    let game = match (ranked, screen) {
+        (Some(id), _) if !finished => id,
+        (None, Screen::Seated(seat)) if !seat.local && !seat.watching() && !finished => {
+            &seat.game_id
+        }
         _ => {
             *following = Following::default();
             return None;
         }
     };
-    if following.game.as_ref() != Some(game) {
+    if following.game.as_deref() != Some(game) {
         *following = Following {
-            game: Some(game.clone()),
+            game: Some(game.to_owned()),
             ..Following::default()
         };
     }
@@ -98,7 +102,7 @@ pub(in crate::social) fn playing(
     {
         following.retry = now.saturating_add(15_000);
         if let Ok(frame) = serde_json::to_string(&Up::WatchOffer {
-            game: game.clone(),
+            game: game.to_owned(),
             previous: None,
         }) {
             host.socket.send(frame);
@@ -119,8 +123,7 @@ pub(in crate::social) fn older_gateway(host: &SocialHost) -> bool {
 /// account leaves the answer to the one that does.
 fn seated(host: &SocialHost, game: &str) -> bool {
     host.machine()
-        .and_then(baylee_client_core::social::Social::table)
-        .is_some_and(|t| t.playing && !t.watching && t.game == game)
+        .is_some_and(|machine| machine.playing_game(game))
 }
 
 fn answer(host: &SocialHost, request: String, allow: bool) {

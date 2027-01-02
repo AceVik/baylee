@@ -1166,6 +1166,13 @@ pub(crate) fn place_words(shown: Shown, place: Option<&Place>, lang: Lang) -> St
             Some(_) => ChatPhrase::PlaceRoom.fill(lang, &[name]),
             None => ChatPhrase::PlaceAtTable.text(lang).to_string(),
         },
+        Some(Place::Playing { name, .. })
+            if let Some(format) = baylee_protocol::social::ranked_format(name) =>
+        {
+            let ranked = baylee_client_core::Phrase::HomeRanked.text(lang);
+            let format = baylee_client_core::lobby::shelf::format_label(lang, format);
+            format!("{ranked} · {format}")
+        }
         Some(place @ Place::Playing { name, .. }) => match place_name(place) {
             Some(_) => ChatPhrase::PlacePlaying.fill(lang, &[name]),
             None => ChatPhrase::PlaceInGame.text(lang).to_string(),

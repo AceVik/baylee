@@ -5,7 +5,13 @@ For the current review rule see [the advisory scope](../central-login.md#bigint-
 
 ## Bigint advisory scope
 
-On 1.1.2027 Baylee pins Central `13fbf61929b76f92f37cf174a84a20aa529fca0b` (its main
+On 2.1.2027 Baylee pins Central `cba9ab3d438871881a59ed85ba6d2c12e5b90bba` (its main
+branch, #238): the question a host asks before a friend may watch a ranked duel, and
+pictures of up to eight megabytes in private chat. No migration goes with it. The tree
+of `crates/central-crypto` is `e3184df06e06b548383544d270beafd42504d0c1`, the same as at
+the pin before it, so nothing was reviewed again.
+
+The pin before it was `13fbf61929b76f92f37cf174a84a20aa529fca0b` (its main
 branch, #234) for sealed files in private chat, which its service document leaves
 switched off. Migrations 000093 and 000094 go with it. The tree of
 `crates/central-crypto` is `e3184df06e06b548383544d270beafd42504d0c1`, the same as at

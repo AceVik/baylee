@@ -222,10 +222,9 @@ fn known(state: &LobbyState, origin: &str) -> Option<String> {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Follow {
-    pub(crate) tag: String,
+    pub(crate) player: baylee_client_table::WatchingFriend,
     pub(crate) game: String,
     pub(crate) gateway: String,
-    pub(crate) name: String,
     title: String,
     home: crate::lobby::Hub,
     origin: String,
@@ -249,7 +248,7 @@ struct Panels {
 
 impl Follow {
     pub(crate) fn question(&self, lang: Lang) -> String {
-        ChatPhrase::ConfirmWatchAt.fill(lang, &[&self.title, &self.name])
+        ChatPhrase::ConfirmWatchAt.fill(lang, &[&self.title, &self.player.name])
     }
 
     pub(crate) fn still_shared(&self, state: &LobbyState) -> bool {
@@ -258,7 +257,7 @@ impl Follow {
             && !state.one_gateway()
             && !state.lobby.guest()
             && self.same_account(state)
-            && remote(state, &self.tag).is_some_and(|(origin, game)| {
+            && remote(state, &self.player.tag).is_some_and(|(origin, game)| {
                 self.game == game && known(state, &origin).as_deref() == Some(self.gateway.as_str())
             })
     }
@@ -313,12 +312,18 @@ pub(super) fn follow(
         .destination
         .unwrap_or_else(|| (state.gateway.clone(), String::new()));
     let follow = Follow {
-        tag: tag.into(),
+        player: baylee_client_table::WatchingFriend {
+            tag: tag.into(),
+            name: machine.shown_name(&machine.person(tag)),
+            ranked: matches!(
+                machine.contacts().friend(tag).and_then(|f| f.presence.place.as_ref()),
+                Some(Place::Playing { name, .. }) if baylee_protocol::social::ranked_format(name).is_some()
+            ),
+        },
         game: visit.game,
         gateway,
         title,
         travelling,
-        name: machine.shown_name(&machine.person(tag)),
         home: state.hub,
         origin: state.gateway.clone(),
         account: state.central_handle().map(|h| h.library_epoch()),
@@ -381,14 +386,19 @@ pub(super) fn arrive(state: &mut bevy::prelude::ResMut<LobbyState>) {
 
 /// Two games can have the same name. Only the gateway knows their parent.
 pub(super) fn rematch(state: &mut bevy::prelude::ResMut<LobbyState>, host: &SocialHost, now: u64) {
-    let Some(visit) = state.friend_visit.as_ref().filter(|visit| visit.named) else {
+    let Some(visit) = state
+        .friend_visit
+        .as_ref()
+        .filter(|v| v.named && !v.player.ranked)
+    else {
         return;
     };
     let Some(machine) = host.machine() else {
         return;
     };
-    let game = machine.contacts().friend(&visit.tag).and_then(|friend| {
-        if friend.presence.status == Shown::Offline || machine.contacts().is_blocked(&visit.tag) {
+    let tag = &visit.player.tag;
+    let game = machine.contacts().friend(tag).and_then(|friend| {
+        if friend.presence.status == Shown::Offline || machine.contacts().is_blocked(tag) {
             return None;
         }
         match &friend.presence.place {

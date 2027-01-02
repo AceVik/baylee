@@ -534,7 +534,7 @@ async fn serve(
                         if previous.is_none() {
                             state.social.set_answers_visits(account);
                         }
-                        if let Some(frame) = super::follow::offer(state, account, &game, previous)
+                        if let Some(frame) = super::follow::offer(state, live, &game, previous).await
                             && !send(socket, &frame).await
                         {
                             return;

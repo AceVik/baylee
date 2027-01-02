@@ -8,6 +8,7 @@ use super::*;
 use crate::view::SPECTATOR;
 
 mod library_order;
+mod ranked;
 
 const ME: PlayerId = PlayerId::new(0);
 const THEM: PlayerId = PlayerId::new(1);

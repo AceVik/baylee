@@ -8,9 +8,31 @@ pub(crate) fn step_aside() {
     lower();
 }
 
-/// The niceness of the updater's threads: well behind the client's, ahead of
+/// Lowers the calling program's priority for good: for a helper with a
+/// process of its own. To be called before it starts threads, which take
+/// theirs from the calling one. Best effort, as above.
+pub fn program_steps_aside() {
+    lower_program();
+}
+
+#[cfg(not(windows))]
+fn lower_program() {
+    let _ = rustix::process::setpriority_process(None, NICE);
+}
+
+#[cfg(windows)]
+fn lower_program() {
+    use windows_sys::Win32::System::Threading::{
+        BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess, SetPriorityClass,
+    };
+    // SAFETY: `GetCurrentProcess` answers a pseudo handle that is always valid
+    // and is never closed; the class is one of the constants the call names.
+    let _ = unsafe { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS) };
+}
+
+/// The niceness of work that steps aside: well behind the client's, ahead of
 /// what a user runs at 19.
-#[cfg(not(any(target_vendor = "apple", windows)))]
+#[cfg(not(windows))]
 const NICE: i32 = 10;
 
 #[cfg(not(any(target_vendor = "apple", windows)))]

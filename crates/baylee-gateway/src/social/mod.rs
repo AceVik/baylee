@@ -80,6 +80,8 @@ struct Online {
     /// A client of this account asked for its own game to be offered, so it
     /// also answers who may visit it.
     answers_visits: bool,
+    /// The home session that confirmed its ranked seat, until it goes offline.
+    ranked_offer: Option<follow::RankedOffer>,
     /// Its friends, by account id, kept current by every change to them.
     friends: BTreeMap<String, Person>,
     devices: BTreeSet<String>,
@@ -346,6 +348,7 @@ impl Social {
                 activity: presence.activity,
                 sharing,
                 answers_visits: false,
+                ranked_offer: None,
                 friends: BTreeMap::new(),
                 devices: BTreeSet::new(),
             });

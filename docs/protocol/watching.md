@@ -177,18 +177,35 @@ yes. Removing it restores the host's choice. The listing says
 
 The seated account asks its gateway for `watch_offer {game}` on the social
 socket. The gateway checks the seat and table independently of the lobby
-page. Open games against the house and team games qualify. Draft pairings,
-ranked, Tower, Adventure and private challenge presets do not. No current
+page. Open games against the house, team games and eligible ranked duels
+qualify. Draft pairings, lab, Tower, Adventure and private challenge presets do not. No current
 challenge declares that showing its starting position is safe. For a
 rematch a spectator can ask with `previous` as well. The gateway answers
 only for a public playing game whose parent is that exact game.
 
 `POST /ws-ticket` takes `{"socket":"friend_watch","game":"<id>","tag":"<player>"}`.
 The gateway derives the viewer from the session. At purchase and again at
-upgrade it checks the ordinary door, a different seated account, both
+upgrade it checks the kind of game, a different seated account, both
 sharing settings, visibility, blocks in either direction and the current
 friendship. The single-use ticket binds the game, viewer session and target
 account. A game id or a name supplied by the viewer proves no relationship.
+
+**Ranked duels.** Only a named visit at the single host can open one.
+The host leaves the game out of listings and answers an ordinary ticket or
+link just as for a missing game. A named request at either host of a
+two-host duel gets `409` and its own explanation. Neither host offers it.
+For a single host, [Central confirms the seat](ranked.md#friends-at-a-ranked-duel)
+before the gateway returns an offer. The name carries “Ranked” and the
+format. It gives no authority. At both admission checks Central must also
+confirm the friendship and that the viewer sits in neither chair and has
+no block in either direction with either player. AI accounts count too.
+The same six-second refusal covers all these decisions. The host checks
+again once a minute. A missing confirmation ends a ranked visit.
+
+A ranked visitor receives only the public stream, also after a reconnect.
+They have no table conversation, reactions or emotes. Both seats see the
+count. The visitor's presence names no watched game. The final public
+result ends the visit, with no rematch or replay rights.
 
 Local accounts start with the gateway's stored sharing settings. A Central
 account starts with both switches off for publication and admission until
@@ -215,8 +232,8 @@ to a closed game, speak for another player or change the spectator view.
 
 A seated client that never asked for its own `watch_offer` is older than named
 visits and would never answer. The ticket is then refused with `422`, as by an
-older gateway that does not know it, and the viewer's client takes the
-ordinary `watch` door. The player is told nothing of such a visit.
+older gateway that does not know it. Only at a public game does the viewer's
+client try `watch`. At a ranked duel it explains that a newer version is needed.
 
 After admission only the followed account receives `watching {game,tag}`.
 The count and the public stream are unchanged. The gateway looks at the

@@ -82,6 +82,7 @@ pub(super) fn drive(
     mouse: Option<Res<ButtonInput<MouseButton>>>,
     windows: Query<&Window>,
     phase: Option<Res<State<crate::DuelPhase>>>,
+    ranked: Option<Res<crate::lobby::ranked::native::RankedSocket>>,
 ) {
     let host = &mut *host;
     super::friend_table::arrive(&mut lobby);
@@ -267,9 +268,14 @@ pub(super) fn drive(
             .as_deref()
             .is_some_and(|phase| *phase.get() == crate::DuelPhase::Finished);
         let screen = lobby.lobby.screen();
-        let confirmed = central::following::playing(host, screen, finished, now);
-        let shared = if matches!(screen, baylee_client_core::lobby::Screen::Seated(_))
-            && !central::following::older_gateway(host)
+        let duel = ranked
+            .as_deref()
+            .filter(|s| !s.protected)
+            .map(|s| uuid::Uuid::from_bytes(s.game_id).to_string());
+        let confirmed = central::following::playing(host, screen, duel.as_deref(), finished, now);
+        let shared = if ranked.is_some()
+            || (matches!(screen, baylee_client_core::lobby::Screen::Seated(_))
+                && !central::following::older_gateway(host))
         {
             confirmed
         } else {
@@ -278,14 +284,16 @@ pub(super) fn drive(
         if let Some(machine) = host.machine.as_mut() {
             use baylee_client_core::social::doing;
             machine.set_focus(focused);
-            machine.set_doing(
+            let activity = if ranked.is_some() {
+                (!finished).then_some(social::presence::Activity::Playing)
+            } else {
                 doing::doing(
                     screen,
                     finished,
                     baylee_client_core::lobby::strips::my_waiting_table(&lobby.lobby).is_some(),
-                ),
-                shared,
-            );
+                )
+            };
+            machine.set_doing(activity, shared);
             let effects = machine.tick(now, idle_ms);
             host.carry_out(effects);
         }
