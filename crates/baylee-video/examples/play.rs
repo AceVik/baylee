@@ -13,7 +13,7 @@ use baylee_video::{
     Movie,
     apart::{Place, Show, helper_if_asked},
     decode::{Maker, Reader},
-    view::within,
+    view::{bytes as size_of, within},
 };
 
 /// As quickly as the pictures come over.
@@ -76,7 +76,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let open = begin.elapsed();
     let to = within(reader.size(), room);
     let mut file = rest.get(2).map(std::fs::File::create).transpose()?;
-    let (mut out, mut count, mut first, mut worst) = (Vec::new(), 0u32, None, 0.);
+    let (mut count, mut first, mut worst) = (0u32, None, 0.);
+    let mut out = vec![0; size_of(to)];
     let start = Instant::now();
     let mut last = start;
     while reader.next(to, &mut out)?.is_some() {

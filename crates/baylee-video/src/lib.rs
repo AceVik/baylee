@@ -16,12 +16,12 @@
 //! from somebody else is read by writing it once more: whatever is not byte
 //! for byte what this crate makes of the same pictures and sounds is refused.
 
+// PLATFORM(browser): a page starts no processes and neither makes nor reads videos yet.
+#![cfg(not(target_arch = "wasm32"))]
 #![deny(unsafe_code)]
 
-mod bits;
-// PLATFORM(browser): a page starts no processes and reads no videos yet.
-#[cfg(not(target_arch = "wasm32"))]
 pub mod apart;
+mod bits;
 // Numbers of a picture, far below where a number of this kind rounds.
 #[allow(clippy::cast_precision_loss)]
 pub mod decode;
@@ -41,8 +41,9 @@ pub mod stream;
 // Numbers of a picture, far below where a number of this kind rounds.
 #[allow(clippy::cast_precision_loss)]
 mod tone;
-// The same.
-#[allow(clippy::cast_precision_loss)]
+// The same. And what is made twice, once for wider registers, has those only
+// where it is inlined.
+#[allow(clippy::cast_precision_loss, clippy::inline_always)]
 pub mod view;
 
 pub use file::{Movie, Sound, Video};

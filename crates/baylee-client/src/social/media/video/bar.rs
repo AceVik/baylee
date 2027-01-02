@@ -51,20 +51,14 @@ fn share(video: &Video) -> Val {
 }
 
 /// Play or hold, in the sign that says what a press does.
-pub(in crate::social::media) fn toggle(
-    c: &mut Commands,
-    fonts: &UiFonts,
-    lang: Lang,
-    running: bool,
-    tone: Tone,
-) -> Entity {
+fn toggle(c: &mut Commands, fonts: &UiFonts, lang: Lang, running: bool) -> Entity {
     let (mark, word) = if running {
         (glyph::PAUSE, P::VideoPause)
     } else {
         (glyph::PLAY, P::VoicePlay)
     };
     let press = Press::Act(Act::Toggle);
-    tool(c, fonts, mark, word.text(lang), press, tone)
+    tool(c, fonts, mark, word.text(lang), press, Tone::Plain)
 }
 
 pub(in crate::social::media) fn build(
@@ -75,7 +69,7 @@ pub(in crate::social::media) fn build(
     height: f32,
 ) -> Option<Entity> {
     let video = files.page.video.as_ref()?;
-    let play = toggle(c, fonts, lang, video.running, Tone::Plain);
+    let play = toggle(c, fonts, lang, video.running);
     let clock = |c: &mut Commands, ms: u32| {
         c.spawn((
             Text::new(duration(ms)),
@@ -150,7 +144,6 @@ fn track(c: &mut Commands, lang: Lang, video: &Video) -> Entity {
             align_items: AlignItems::Center,
             ..default()
         },
-        Pickable::default(),
         hint_bundle(P::VideoSeek.text(lang)),
         children![
             line(percent(100), tokens::INK.with_alpha(0.24)),

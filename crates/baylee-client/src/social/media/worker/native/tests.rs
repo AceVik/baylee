@@ -116,6 +116,29 @@ fn the_message_and_the_codec_agree_on_what_may_be_sent() {
 }
 
 #[test]
+fn what_the_codec_makes_of_a_video_may_be_sent() {
+    use baylee_client_core::social::media::{MAX_VIDEO, MAX_VIDEO_MS, MIN_VIDEO_SIDE};
+    use baylee_video::file;
+    assert_eq!(
+        (MAX_VIDEO, MIN_VIDEO_SIDE),
+        ((file::MOST_SIDE, file::MOST_SHORT_SIDE), file::LEAST_SIDE)
+    );
+    const { assert!(MAX_VIDEO_MS <= file::MOST_MS) };
+    for ms in [1, 40, 999, 1000, 1001, 31_415, MAX_VIDEO_MS] {
+        let about = |frames: usize| Description {
+            what: Kind::Video,
+            width: MAX_VIDEO.0,
+            height: MAX_VIDEO.1,
+            ms,
+            frames: frames as u32,
+            preview: vec![0; baylee_video::apart::PREVIEW],
+        };
+        let most = file::most_pictures(ms);
+        assert!(about(most).valid() && !about(most + 1).valid(), "{ms}");
+    }
+}
+
+#[test]
 fn a_picture_goes_out_and_comes_back() {
     let image = scene(300, 200, 0);
     let file = png(&image);

@@ -1,6 +1,6 @@
 //! A video's picture on the glass: its light and its colours as they come,
 //! put together where they are drawn.
-use super::native::Picture;
+use super::super::worker::reader::Picture;
 use bevy::{
     asset::{RenderAssetUsages, embedded_asset},
     image::ImageSampler,
@@ -90,6 +90,10 @@ fn plane(width: u32, height: u32, data: Vec<u8>, format: TextureFormat) -> Image
 }
 
 impl Screen {
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
     pub fn film(&self) -> &Handle<Film> {
         &self.film
     }

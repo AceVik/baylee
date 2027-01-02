@@ -11,8 +11,8 @@ use std::{
 };
 
 use super::{
-    END, FACTS, FLAG, HEARD, MADE, MOST_FILE, MOST_ORDER, Order, PICTURE, PREVIEW, SHARE, TILE,
-    Word, answer, cage, take,
+    END, FACTS, FLAG, HEARD, MADE, MOST_FILE, MOST_ORDER, Order, PICTURE, PLACED, PREVIEW, SHARE,
+    TILE, Word, answer, cage, memory::Places, take,
 };
 use crate::{
     Movie, Planes, Size,
@@ -36,7 +36,7 @@ pub fn helper_if_asked(aside: impl FnOnce()) -> bool {
     let ok = args.next().is_none()
         && plain().is_some_and(|mut out| {
             let begin = |order: &Order| begin(order, aside);
-            serve(io::stdin(), &mut out, begin).is_some()
+            serve(io::stdin(), &mut out, Places::given(), begin).is_some()
         });
     std::process::exit(i32::from(!ok));
 }
@@ -82,6 +82,7 @@ fn tell(out: &Out<'_>, kind: u8, parts: &[&[u8]]) -> Option<()> {
 pub(super) fn serve(
     mut input: impl Read + Send + 'static,
     output: &mut (dyn Write + Send),
+    places: Option<Places>,
     begin: impl FnOnce(&Order) -> &'static [Maker],
 ) -> Option<()> {
     let order: Order = serde_json::from_slice(&take(&mut input, MOST_ORDER)?).ok()?;
@@ -92,6 +93,7 @@ pub(super) fn serve(
         Vec::new()
     };
     let out = Mutex::new(output);
+    let way = places.map_or_else(|| Way::Pipe(Vec::new()), Way::Memory);
     match order {
         Order::Look { path, count, high } => look(&path, count, high, &out),
         Order::Make {
@@ -124,7 +126,7 @@ pub(super) fn serve(
                     scope.spawn(|| heard(&clip, from, ms, look.channels, &out));
                 }
                 let film = Chosen::new(&clip, from, ms, room)?;
-                play(film, room, &words, &out)
+                play(film, room, &words, &out, way)
             })
         }
         Order::Play { room } => {
@@ -142,7 +144,8 @@ pub(super) fn serve(
                         tell_sound(out, sound.channels, &samples)
                     });
                 }
-                play(Reader::open_by(&movie, makers).ok()?, room, &words, &out)
+                let film = Reader::open_by(&movie, makers).ok()?;
+                play(film, room, &words, &out, way)
             })
         }
     }
@@ -186,12 +189,43 @@ fn listen(mut input: impl Read + Send + 'static) -> Option<Receiver<Word>> {
     Some(words)
 }
 
+/// How pictures go over.
+enum Way {
+    /// All of their bytes, after they were written here.
+    Pipe(Vec<u8>),
+    /// Through memory both sides see.
+    Memory(Places),
+}
+
+impl Way {
+    /// Where the next picture goes.
+    fn room(&mut self, len: usize) -> Option<&mut [u8]> {
+        match self {
+            Self::Pipe(bytes) => {
+                bytes.resize(len, 0);
+                Some(bytes)
+            }
+            Self::Memory(places) => places.room(len),
+        }
+    }
+
+    /// Sends what was written there.
+    fn send(&mut self, play: u32, ms: u32, size: (u32, u32), out: &Out<'_>) -> Option<()> {
+        let about = [play, ms, size.0, size.1].map(u32::to_be_bytes);
+        let about = about.as_flattened();
+        match self {
+            Self::Pipe(bytes) => tell(out, PICTURE, &[about, bytes]),
+            Self::Memory(places) => tell(out, PLACED, &[about, &places.give()?.to_be_bytes()]),
+        }
+    }
+}
+
 /// What can be played.
 trait Film {
     fn size(&self) -> (u32, u32);
     fn seek(&mut self, ms: u32) -> Result<(), Refused>;
     fn skip(&mut self, ms: u32);
-    fn next(&mut self, to: (u32, u32), out: &mut Vec<u8>) -> Result<Option<u32>, Refused>;
+    fn next(&mut self, to: (u32, u32), out: &mut [u8]) -> Result<Option<u32>, Refused>;
 }
 
 impl Film for Reader<'_> {
@@ -204,7 +238,7 @@ impl Film for Reader<'_> {
     fn skip(&mut self, ms: u32) {
         Self::skip(self, ms);
     }
-    fn next(&mut self, to: (u32, u32), out: &mut Vec<u8>) -> Result<Option<u32>, Refused> {
+    fn next(&mut self, to: (u32, u32), out: &mut [u8]) -> Result<Option<u32>, Refused> {
         Self::next(self, to, out)
     }
 }
@@ -261,7 +295,7 @@ impl Film for Chosen<'_> {
         self.due = self.due.max(ms);
     }
 
-    fn next(&mut self, to: (u32, u32), out: &mut Vec<u8>) -> Result<Option<u32>, Refused> {
+    fn next(&mut self, to: (u32, u32), out: &mut [u8]) -> Result<Option<u32>, Refused> {
         loop {
             let Some(ms) = self.source.picture(&mut self.planes)? else {
                 return Ok(None);
@@ -270,7 +304,6 @@ impl Film for Chosen<'_> {
             if ms < self.due {
                 continue;
             }
-            out.resize(view::bytes(to), 0);
             view::show(&surface(&mut self.planes), to, out);
             return Ok(Some(ms));
         }
@@ -298,14 +331,16 @@ fn play(
     room: (u32, u32),
     words: &Receiver<Word>,
     out: &Out<'_>,
+    mut way: Way,
 ) -> Option<()> {
     let mut to = within(film.size(), room);
-    let (mut number, mut nv12) = (0u32, Vec::new());
+    let mut number = 0u32;
     // Only the last place somebody wanted to go to is gone to.
     let mut place = None;
     let mut ended = false;
     loop {
-        let word = if ended {
+        let full = matches!(&way, Way::Memory(places) if places.full());
+        let word = if ended || full {
             words.recv().map_err(|_| TryRecvError::Disconnected)
         } else {
             words.try_recv()
@@ -317,15 +352,19 @@ fn play(
             }
             Ok(Word::Skip(ms)) => film.skip(ms),
             Ok(Word::Room(wide, high)) => to = within(film.size(), (wide, high)),
+            Ok(Word::Free(place)) => {
+                if let Way::Memory(places) = &mut way {
+                    places.free(place);
+                }
+            }
             Err(TryRecvError::Disconnected) => return Some(()),
             Err(TryRecvError::Empty) => {
                 if let Some((play, ms)) = place.take() {
                     number = play;
                     film.seek(ms).ok()?;
                 }
-                if let Some(ms) = film.next(to, &mut nv12).ok()? {
-                    let about = [number, ms, to.0, to.1].map(u32::to_be_bytes);
-                    tell(out, PICTURE, &[about.as_flattened(), &nv12])?;
+                if let Some(ms) = film.next(to, way.room(view::bytes(to))?).ok()? {
+                    way.send(number, ms, to, out)?;
                 } else {
                     tell(out, END, &[&number.to_be_bytes()])?;
                     ended = true;
@@ -373,7 +412,7 @@ fn stills(file: &[u8], (count, side): (u32, u32), makers: &[Maker], out: &Out<'_
     let movie = Movie::read(file, MOST_FILE).ok()?;
     let mut reader = Reader::open_by(&movie, makers).ok()?;
     let to = within(reader.size(), (side, side));
-    let mut nv12 = Vec::new();
+    let mut nv12 = vec![0; view::bytes(to)];
     for at in 0..count {
         if at > 0 {
             let ms = u64::from(movie.ms) * u64::from(at) / u64::from(count);
@@ -390,7 +429,7 @@ fn stills(file: &[u8], (count, side): (u32, u32), makers: &[Maker], out: &Out<'_
 fn first(movie: &Movie<'_>, side: u32, makers: &[Maker]) -> Option<((u32, u32), Vec<u8>)> {
     let mut reader = Reader::open_by(movie, makers).ok()?;
     let to = within(reader.size(), (side, side));
-    let mut nv12 = Vec::new();
+    let mut nv12 = vec![0; view::bytes(to)];
     reader.next(to, &mut nv12).ok()??;
     Some((to, nv12))
 }

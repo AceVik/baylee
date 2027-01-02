@@ -334,6 +334,35 @@ pub(super) fn badge(c: &mut Commands, fonts: &UiFonts, words: String, up: f32) -
     .id()
 }
 
+/// The round sign that says a press plays it. The press belongs to what it
+/// lies on.
+pub(super) fn sign(c: &mut Commands, fonts: &UiFonts, size: f32) -> Entity {
+    c.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: zpx(size),
+            height: zpx(size),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            // The triangle's weight lies left of its middle.
+            padding: UiRect::left(zpx(size * 0.07)),
+            border: UiRect::all(zpx(1.5)),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0., 0., 0., 0.62)),
+        BorderColor::all(tokens::INK.with_alpha(0.75)),
+        Pickable::IGNORE,
+        children![(
+            Text::new(glyph::PLAY),
+            icon_tf(fonts, z(size * 0.37)),
+            TextColor(tokens::INK),
+            Pickable::IGNORE,
+        )],
+    ))
+    .id()
+}
+
 /// A video comes by itself while it is no larger than this. Any other waits
 /// until somebody wants to see it.
 const LIGHT: u32 = 8 << 20;
@@ -379,28 +408,7 @@ fn film(
             },
         )
     } else {
-        c.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                width: zpx(46.),
-                height: zpx(46.),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                // The triangle's weight lies left of its middle.
-                padding: UiRect::left(zpx(3.)),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0., 0., 0., 0.58)),
-            Pickable::IGNORE,
-            children![(
-                Text::new(glyph::PLAY),
-                icon_tf(fonts, z(17.)),
-                TextColor(tokens::INK),
-                Pickable::IGNORE,
-            )],
-        ))
-        .id()
+        sign(c, fonts, 46.)
     };
     c.entity(picture).add_child(over);
     if !coming {
@@ -921,7 +929,7 @@ impl Files {
             return;
         }
         if page.image.is_some() {
-            kids.push(self.staged(c, fonts, lang, (zpx(380.), zpx(330.))));
+            kids.push(self.staged(c, fonts, lang, (zpx(380.), zpx(336.))));
         }
         kids.append(&mut side);
         kids.push(group(

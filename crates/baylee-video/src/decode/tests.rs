@@ -7,7 +7,7 @@ use crate::file::tests::with_movie;
 const SIZE: (u32, u32) = (128, 96);
 
 fn all(reader: &mut Reader<'_>, to: (u32, u32)) -> Vec<(u32, Vec<u8>)> {
-    let mut out = Vec::new();
+    let mut out = vec![0; bytes(to)];
     std::iter::from_fn(|| {
         let ms = reader.next(to, &mut out).unwrap()?;
         Some((ms, out.clone()))
@@ -85,7 +85,7 @@ fn reading_goes_on_from_anywhere() {
     }
     each(|codec, maker, reader| {
         let pictures = all(reader, SIZE);
-        let mut out = Vec::new();
+        let mut out = vec![0; bytes(SIZE)];
         // Before the second start, on it, behind it, back to the first, and
         // between two pictures.
         for at in [10, 12, 15, 5, 23, 0, 13] {
@@ -126,7 +126,7 @@ fn a_damaged_picture_is_an_error_and_not_the_end() {
         let Ok(mut reader) = Reader::open(&damaged) else {
             return;
         };
-        let mut out = Vec::new();
+        let mut out = vec![0; bytes(SIZE)];
         // However many come out, it ends.
         for _ in 0..25 {
             if !matches!(reader.next(SIZE, &mut out), Ok(Some(_))) {

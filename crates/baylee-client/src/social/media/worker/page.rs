@@ -1,4 +1,7 @@
 //! A page has no files in its chat yet, so nothing is fetched, made or played.
+#[path = "page/video.rs"]
+pub(in crate::social::media) mod video;
+
 use super::{Flight, Handle, Media, Work};
 use std::{sync::Arc, time::Duration};
 

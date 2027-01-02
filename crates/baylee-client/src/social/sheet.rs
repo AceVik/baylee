@@ -619,7 +619,7 @@ fn sync(
         // A picture has the whole window and no card around it.
         commands
             .entity(scrim)
-            .insert(BackgroundColor(Color::srgba(0.01, 0.01, 0.02, 0.97)));
+            .insert(BackgroundColor(Color::srgb(0.01, 0.01, 0.02)));
         super::media::view(&mut commands, &fonts, lang, &host.files, machine, scrim);
         return;
     }

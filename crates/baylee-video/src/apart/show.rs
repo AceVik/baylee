@@ -9,13 +9,19 @@ use std::{
 };
 
 use super::{
-    Answer, Facts, Heard, Made, Order, Tile, Word, send,
-    side::{Place, Side, Watch},
+    Answer, Facts, Heard, Made, Order, Tile, Word,
+    memory::Memory,
+    send,
+    side::{Place, Side, Watch, Watched},
 };
+use crate::view;
 
 /// Pictures that wait for their time. The other side rests while there are
 /// that many.
 const AHEAD: usize = 6;
+/// As many of them let a play begin that then runs on: the first ones after a
+/// new start take longer than those that follow.
+const ENOUGH: usize = 3;
 /// Whoever is further behind than this goes on from where they are.
 const LATE: u32 = 120;
 /// How far the pictures then jump past it.
@@ -110,8 +116,17 @@ impl Show {
         file: impl FnOnce() -> Option<F> + Send + 'static,
         place: Place,
     ) -> Option<Self> {
-        let (watch, to, from) = Watch::over(Side::start(place)?, || false)?;
+        let side = Side::start(place, true)?;
+        let Watched {
+            watch,
+            to,
+            from,
+            memory,
+        } = Watch::over(side, || false)?;
         let (words, said) = mpsc::channel();
+        // Whoever reads keeps the way to the other side open only if that is
+        // a process, which ends without being told.
+        let places = memory.map(|memory| (memory, words.clone()));
         watch.waits(true);
         feed(order, file, to, said)?;
         let shared = Arc::<Shared>::default();
@@ -119,7 +134,7 @@ impl Show {
         thread::Builder::new()
             .name("video reader".into())
             .spawn(move || {
-                read(&shelf, &waits, from);
+                read(&shelf, &waits, from, places.as_ref());
                 shelf.shelf().over = true;
                 waits.end();
             })
@@ -141,10 +156,10 @@ impl Show {
         self.shared.shelf().heard.clone()
     }
 
-    /// Whether the next picture is there, or none follows.
+    /// Whether so many pictures are there that it can play, or all that follow.
     pub fn ready(&self) -> bool {
         let shelf = self.shared.shelf();
-        !shelf.pictures.is_empty() || shelf.ended
+        shelf.pictures.len() >= ENOUGH || shelf.ended || shelf.over
     }
 
     /// Whether it broke off: there is no picture, and none will come.
@@ -248,12 +263,36 @@ fn feed<F: AsRef<[u8]>>(
         .map(|_| ())
 }
 
-fn read(shared: &Shared, watch: &Watch, mut from: Box<dyn Read + Send>) {
+fn read(
+    shared: &Shared,
+    watch: &Watch,
+    mut from: Box<dyn Read + Send>,
+    places: Option<&(Memory, mpsc::Sender<Word>)>,
+) {
+    let spare = || shared.shelf().spare.pop().unwrap_or_default();
     loop {
-        let answer = Answer::read(&mut from, &mut || {
-            shared.shelf().spare.pop().unwrap_or_default()
-        });
-        let Some(answer) = answer else { return };
+        let Some(mut answer) = Answer::read(&mut from, &mut { spare }) else {
+            return;
+        };
+        if let Answer::Placed {
+            play,
+            ms,
+            size,
+            place,
+        } = answer
+        {
+            let Some((memory, words)) = places else {
+                return;
+            };
+            let mut nv12 = spare();
+            if play == shared.shelf().play
+                && memory.read(place, view::bytes(size), &mut nv12).is_none()
+            {
+                return;
+            }
+            let _ = words.send(Word::Free(place as u32));
+            answer = Answer::Picture(play, Picture { ms, size, nv12 });
+        }
         let mut shelf = shared.shelf();
         match answer {
             Answer::Facts(facts) => shelf.facts = Some(facts),
@@ -280,7 +319,7 @@ fn read(shared: &Shared, watch: &Watch, mut from: Box<dyn Read + Send>) {
                     watch.waits(false);
                 }
             }
-            Answer::Tile(_) | Answer::Share(_) | Answer::Made(_) => return,
+            Answer::Tile(_) | Answer::Share(_) | Answer::Made(_) | Answer::Placed { .. } => return,
         }
         if shelf.over {
             return;
@@ -297,7 +336,12 @@ fn errand<F: AsRef<[u8]>>(
     place: Place,
     mut told: impl FnMut(Answer) -> bool,
 ) -> Option<()> {
-    let (watch, to, mut from) = Watch::over(Side::start(place)?, stop)?;
+    let Watched {
+        watch,
+        to,
+        mut from,
+        ..
+    } = Watch::over(Side::start(place, false)?, stop)?;
     // What is dropped with this closes the pipe the other side listens to.
     let (_words, said) = mpsc::channel();
     watch.waits(true);

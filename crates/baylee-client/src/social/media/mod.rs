@@ -42,9 +42,8 @@ use worker::{Done, Flight, Reel, Work};
 pub(super) use away::place as place_away;
 pub(super) use draw::{caption, place};
 pub(super) use input::{Press, paste, question};
-pub use video::{VIDEO_FLAG, video_helper_if_asked};
 pub(super) use viewer::build as view;
-pub use worker::{FLAG, helper_if_asked};
+pub use worker::{FLAG, VIDEO_FLAG, helper_if_asked, video_helper_if_asked};
 
 use film::film_image;
 

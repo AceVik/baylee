@@ -199,6 +199,19 @@ pub(in crate::social) fn build(
         c.entity(picture).add_child(surface);
     }
     c.entity(canvas).add_child(picture);
+    if page.video.as_ref().is_some_and(|video| !video.running) {
+        let sign = draw::sign(c, fonts, 74.);
+        let middle = Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        };
+        let middle = draw::group(c, &[sign], middle);
+        c.entity(canvas).add_child(middle);
+    }
     c.entity(root).add_child(canvas);
 
     let head = head(c, fonts, lang, files, m, key);
@@ -312,10 +325,11 @@ fn head(
         }
     }
     c.entity(head).add_child(who);
-    let mut tools = vec![
-        (glyph::MINUS, P::MediaFarther, Press::Near(false)),
-        (glyph::PLUS, P::MediaNearer, Press::Near(true)),
-    ];
+    let mut tools = Vec::new();
+    if !files.page.film {
+        tools.push((glyph::MINUS, P::MediaFarther, Press::Near(false)));
+        tools.push((glyph::PLUS, P::MediaNearer, Press::Near(true)));
+    }
     if crate::filepick::takes_drops() && files.task.is_none() {
         // All of it has to be there first.
         if files.page.source.is_some() || files.page.moves || files.page.film {

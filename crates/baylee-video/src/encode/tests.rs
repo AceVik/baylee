@@ -148,7 +148,7 @@ fn seen(movie: &Movie<'_>, maker: Maker, codec: Codec, size: Size) {
         samples.map(|sample| (sample >> 8) as u8).collect()
     };
     let to = (size.wide, size.high);
-    let mut out = Vec::new();
+    let mut out = vec![0; crate::view::bytes(to)];
     for at in 0..40 {
         let told = reader.next(to, &mut out).unwrap();
         assert_eq!(told, Some(at * 1000 / 30), "{name}");

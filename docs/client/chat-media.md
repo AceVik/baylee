@@ -1,4 +1,4 @@
-# Pictures and voice messages in private chat
+# Pictures, videos and voice messages in private chat
 
 [Documentation](../README.md) › [Chat](chat.md)
 
@@ -6,7 +6,8 @@
 **Normative.** **For** players and client developers.
 
 **In short.** Choose a contact or a personal group. Press **+** and
-**Picture**. Check the picture, crop or turn it and add a line before
+**Picture** or **Picture or video**. Check the picture, crop or turn it, or choose
+the part of a video that goes out, and add a line before
 sending. With an empty field you can also record a voice message.
 A message appears only when the file has reached Central.
 
@@ -79,6 +80,51 @@ picture goes as a JPEG of at most 2,048 pixels, and a moving one as a sheet of
 up to 16 frames from its first to its last, so the reports' desk needs no
 video decoder. A recording goes as it came. Failure of that second step leaves the report in place.
 
+## Videos
+
+On macOS and Linux **Picture or video** takes a video too, and so does a file
+dropped on chat. The system's own players read it, so what they know is what
+can be chosen: MP4, MOV and M4V on macOS, and on Linux also WebM, MKV and what
+else the distribution's FFmpeg opens. The file stays where it is and is never
+read as a whole; twelve of its pictures stand in a strip within moments, also
+for a film of hours (`social/media/video/part.rs`).
+
+At most 60 seconds go out. Pull the two ends of the frame on the strip, or
+carry it along by its middle. An end pulled past 60 seconds takes the other
+end with it. The stage above plays just this part, with its sound.
+
+| What goes out | Limit |
+| --- | --- |
+| Size | 3,840 × 2,160 pixels, upright the same turned |
+| Pictures | 30 a second on average; what was recorded with 60 loses every other one |
+| Length | 60 seconds |
+| File | 64 MiB for the format, and what the Central installation allows |
+| Colour | 8 bits, BT.709; HDR recordings are brought to it |
+
+The sender's device codes the video, by its hardware wherever that can:
+AV1 with Opus in WebM, else H.265, else H.264, both with AAC in MP4. The
+quality is aimed at a level at which nobody tells the result from the source.
+If the file would be too large, the quality gives way a little first and then
+the size. Nothing but pictures, sound and their times is written: no name,
+camera, place or date. It is made in the background like a picture, once the
+part has stood for 1.2 seconds (`baylee_video::make`).
+
+A received video shows its first picture, its length and a play button. Up to
+8 MiB come by themselves where pictures do. A larger one waits with the
+blurred impression and its size, and opens as soon as it is here. It then has
+the whole window. Click or press Space or K to hold it, the arrow keys for
+five seconds back and forth, M for its sound, and take the line at the foot to
+go anywhere. Bar and buttons go while it plays and nobody moves. Save keeps
+the file as it came. A report adds a sheet of 16 of its pictures.
+
+Sound leads and the pictures follow it (`social/media/video.rs`): a picture
+that comes too late is left out, and the sound is never stretched. The
+volume of voice messages in **Chat & privacy** holds for it too, and the
+game's own sounds are quiet meanwhile.
+
+Windows plays received AV1 videos on the processor and nothing else yet.
+Android shows the blurred impression. The browser shows the message's words.
+
 ## Voice messages
 
 On a desktop or Android, hold the microphone in an empty composer and
@@ -118,6 +164,9 @@ has one frame and no duration. A moving one has 2 to 2,000 frames, at most
 RGB triples in row order (36 bytes). A `voice` has zero width, height and
 frames, its duration rounded up to whole milliseconds and 48 levels. Each is
 the loudness of that part of the recording, from −50 dB (0) to −8 dB (255).
+A `video` has 1 to 60,000 ms, at most 31 frames for each begun second and two
+more, sides of 32 to 3,840 pixels of which the shorter is at most 2,160, and
+the preview of its first picture.
 The preview budget is 64
 bytes. The complete JSON body, including escaping, fits in 4,096 bytes.
 A reader that ignores the attachment still shows the text. A received
@@ -132,7 +181,7 @@ The last segment is padded with zeroes to its full size. An exact multiple
 takes no extra segment. No empty file is valid. The nonce is the prefix,
 the zero-based 32-bit segment index and one byte that is 1 on the final
 segment and 0 elsewhere. The six bytes of associated data are version 1,
-the Central kind byte (1 for pictures, 2 for voice) and the original 32-bit length.
+the Central kind byte (1 for pictures, 2 for voice, 3 for videos) and the original 32-bit length.
 The digest in the message is SHA-256 of the unpadded encoded file.
 
 | Test input | Expected result |
@@ -142,10 +191,12 @@ The digest in the message is SHA-256 of the unpadded encoded file.
 | Plain lengths 65,536 and 65,537 | Sealed lengths 65,571 and 131,123 |
 | Picture of 8,323,072 bytes (127 segments) | Sealed length 8,325,123 |
 | Voice message of 2,031,616 bytes (31 segments) | Sealed length 2,032,131 |
+| Video of 67,043,328 bytes (1,023 segments) | Sealed length 67,059,715 |
 | One more byte | Refused before sealing |
 
 The smallest sealed file exceeds Central's 1,024-byte minimum. The
-largest fits in 8 MiB for a picture and 2 MiB for a recording. The upload prefix is Central's 69-byte
+largest fits in 8 MiB for a picture, 2 MiB for a recording and 64 MiB for a
+video. The upload prefix is Central's 69-byte
 `chat_media::Upload` announcement with the sealed length, SHA-256 of
 the sealed bytes and SHA-256 of the access secret. A download posts the
 16-byte ID and 32-byte secret in its body. Both routes use the native
@@ -158,6 +209,14 @@ The unsealed file is Ogg Opus: one stream, mono, 48 kHz, about 40 kbit/s, and
 encoder's delay and the last page the exact end, so a recording comes back
 with as many samples as went in. The reader takes one such stream of at most
 five minutes, and its length must match the declared duration.
+
+### Video format
+
+The unsealed file is WebM with one AV1 and at most one Opus track, or MP4 with
+one H.265 or H.264 and at most one AAC track, its index in front
+(`baylee_video::file`). The reader writes what it understood once more and
+refuses whatever is not the same byte for byte, so no box, track or header of
+another writer reaches a decoder.
 
 ## The process that reads files
 
@@ -175,6 +234,24 @@ so the same code runs there on a thread of its own.
 
 What comes back is checked like a stranger's answer: frame sizes against the
 order, and a finished picture by the reader that the other side will use.
+
+Videos have a process of their own, `--chat-video` (`baylee_video::apart`).
+The system's decoders are not safe Rust, so before a received file reaches
+them the process gives up what it does not need: on Linux it locks itself with
+Landlock and a seccomp filter, on macOS in a sandbox that denies by default.
+It then opens none of the player's files, starts nothing and reaches no
+network. Where there is no such lock yet, only decoders in safe Rust read a
+received video. Looking into a file the player chose needs its path, and of the
+player's files that process may read this one alone.
+
+Pictures that play do not go through the pipe, which would take longer than
+decoding them. On Linux and macOS the client sets aside three places of memory
+that both processes see (`baylee_video::apart::memory`) and hands them over as
+the process's standard error. The process writes a picture there and names its
+place in the pipe, and the client copies it and names the place as free. The
+client checks every place and size, the memory cannot be made shorter, and
+whatever lies there is only ever read as numbers. Elsewhere pictures come
+through the pipe.
 
 ## Delivery and storage
 

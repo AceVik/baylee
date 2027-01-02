@@ -11,26 +11,21 @@
 //!
 //! Nothing of a video file is read in the client's own process
 //! (`baylee_video::apart`).
-// PLATFORM(browser): a page has no files in its chat yet.
-#[cfg_attr(target_arch = "wasm32", path = "video/page.rs")]
-mod native;
-
 pub(super) mod bar;
 pub(super) mod part;
 mod screen;
 mod sound;
 
-use super::{ChatUi, Files, Media, P, Sheet, SocialHost};
+use super::{
+    ChatUi, Files, Media, P, Sheet, SocialHost,
+    worker::reader::{self, PLACE, Show},
+};
 use bevy::prelude::*;
-use native::Show;
 pub(super) use screen::Surface;
 use screen::{Film, Glass, Screen};
 use sound::Dial;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use web_time::Instant;
-
-pub(super) use native::PLACE;
-pub use native::{VIDEO_FLAG, video_helper_if_asked};
 
 /// How long the pictures wait for their sound before they start without it.
 const PATIENCE: Duration = Duration::from_millis(1500);
@@ -50,8 +45,10 @@ pub(in crate::social) enum Act {
 enum State {
     /// For a picture that was asked for.
     Waiting,
-    /// One is on the glass.
+    /// One is on the glass, and so few are behind it that it would falter.
     Shown,
+    /// It can run.
+    Ready,
 }
 
 /// A video that plays. Dropping it ends its process and its sound.
@@ -71,6 +68,7 @@ pub(super) struct Video {
     /// Its sound has come and is on its way out since then.
     sounding: Option<Instant>,
     screen: Option<Screen>,
+    pace: Pace,
     /// Somebody has hold of its line, and it stands still meanwhile.
     held: bool,
     /// When somebody last moved.
@@ -82,6 +80,53 @@ pub(super) struct Video {
 impl Drop for Video {
     fn drop(&mut self) {
         self.dial.leave();
+        if let (Some(screen), true) = (&self.screen, self.pace.shown > 1) {
+            let (wide, high) = screen.size();
+            let Pace {
+                shown,
+                widest,
+                late,
+                frames,
+                ran,
+                ..
+            } = self.pace;
+            let rate = f64::from(frames) / ran.as_secs_f64().max(0.001);
+            info!(
+                wide,
+                high,
+                shown,
+                late,
+                ?widest,
+                ?ran,
+                rate,
+                "chat: a video is closed"
+            );
+        }
+    }
+}
+
+/// How evenly its pictures came, for the log.
+#[derive(Clone, Copy, Default)]
+struct Pace {
+    shown: u32,
+    /// Pictures that came later than two of them take.
+    late: u32,
+    widest: Duration,
+    last: Option<Instant>,
+    /// Of the game, while it ran.
+    frames: u32,
+    ran: Duration,
+}
+
+impl Pace {
+    fn beat(&mut self) {
+        let now = Instant::now();
+        if let Some(last) = self.last.replace(now) {
+            let gap = now.duration_since(last);
+            self.widest = self.widest.max(gap);
+            self.late += u32::from(gap > Duration::from_millis(67));
+        }
+        self.shown += 1;
     }
 }
 
@@ -98,6 +143,7 @@ impl Video {
             begun: Instant::now(),
             sounding: None,
             screen: None,
+            pace: Pace::default(),
             held: false,
             stirred: Instant::now(),
             room,
@@ -107,7 +153,7 @@ impl Video {
     /// A received one, from its sealed bytes. It plays at once.
     pub fn received(media: Media, cipher: Arc<Vec<u8>>, room: (u32, u32)) -> Option<Self> {
         let ms = media.description.ms;
-        let show = native::received(media, cipher, room)?;
+        let show = reader::received(media, cipher, room)?;
         let mut video = Self::of(show, ms, room);
         video.running = true;
         Some(video)
@@ -175,8 +221,8 @@ impl Video {
     fn rolls(&self) -> bool {
         let silent = self.show.facts().is_some_and(|facts| facts.channels == 0);
         let sound = silent || self.sounding.is_some() || self.begun.elapsed() > PATIENCE;
-        let shown = matches!(self.state, State::Shown);
-        self.running && !self.held && shown && sound && !self.done()
+        let ready = matches!(self.state, State::Ready);
+        self.running && !self.held && ready && sound && !self.done()
     }
 
     /// One frame further. True once it has come to its end.
@@ -196,17 +242,24 @@ impl Video {
                 return false;
             }
         }
+        if matches!(self.state, State::Shown) && self.show.ready() {
+            self.state = State::Ready;
+        }
         let rolls = self.rolls();
         self.dial.run(rolls);
         if !rolls {
+            self.pace.last = None;
             return false;
         }
+        self.pace.frames += 1;
+        self.pace.ran += delta;
         self.at = along(
             self.at,
             delta,
             self.sounding.map(|since| self.dial.heard(since.elapsed())),
         );
         if let Some(picture) = self.show.picture(self.at(), None) {
+            self.pace.beat();
             Screen::put(&mut self.screen, picture, glass);
         }
         let end = self.done();

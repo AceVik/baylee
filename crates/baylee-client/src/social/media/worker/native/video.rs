@@ -21,7 +21,7 @@ pub fn video_helper_if_asked() -> bool {
 }
 
 /// A phone starts no second process, and a test is another program.
-pub(crate) const PLACE: Place = if cfg!(any(test, target_os = "android", target_os = "ios")) {
+pub(crate) const PLACE: Place = if cfg!(test) || !crate::portraits::helper::PLAYS {
     Place::Thread
 } else {
     Place::Process

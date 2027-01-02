@@ -314,6 +314,13 @@ Apache-2.0. They were converted to this project's own layout and partly
 rounded to eight bits (crates/baylee-audio/examples/pack_dfn3.rs). The program
 that runs them was written for this project.
 
+Sound of received videos (2 January 2027): AAC is decoded by symphonia-core,
+symphonia-codec-aac, symphonia-metadata and symphonia-common, Copyright (c)
+2019-2026 The Project Symphonia Developers
+(https://github.com/pdeljanov/Symphonia), licensed under the Mozilla Public
+License 2.0 (https://mozilla.org/MPL/2.0/). They are used unmodified, and that
+address holds their source.
+
 Adventure (13–14 December 2026). Created in collaboration with ElevenLabs
 (https://elevenlabs.io). The spoken lines, ambient effects and instrumental
 music are AI-generated. ElevenLabs provided the speech, effects and the

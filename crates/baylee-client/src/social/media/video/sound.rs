@@ -1,7 +1,7 @@
 //! The sound of a video. It never ends by itself while the video is open, so
 //! holding it and going elsewhere are heard within a hundredth of a second and
 //! without a click.
-use super::{Heard as Time, native::Heard};
+use super::{super::worker::reader::Heard, Heard as Time};
 use crate::social::media::SocialHost;
 use bevy::{
     audio::{

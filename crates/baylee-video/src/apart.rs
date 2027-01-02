@@ -13,9 +13,15 @@
 //! and a finished file by the reader that a friend's client would use.
 //!
 //! Answers are a kind, a length and that many bytes. After the order the other
-//! way carries words of nine bytes: a kind and two numbers.
+//! way carries words of nine bytes: a kind and two numbers. Pictures that play
+//! lie in memory both sides see, where there is such a thing: see `memory`.
 
 mod cage;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod memory;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[path = "apart/no_memory.rs"]
+mod memory;
 mod serve;
 mod show;
 mod side;
@@ -174,6 +180,13 @@ enum Answer {
     Heard(Heard),
     /// One for the time it is shown, of the play that began with this number.
     Picture(u32, Picture),
+    /// The same, which lies in a place both sides see until [`Word::Free`].
+    Placed {
+        play: u32,
+        ms: u32,
+        size: (u32, u32),
+        place: usize,
+    },
     /// None follows in that play.
     End(u32),
     Tile(Tile),
@@ -191,6 +204,8 @@ enum Word {
     Skip(u32),
     /// Pictures have to fit into this from now on.
     Room(u32, u32),
+    /// What lay in this place was read.
+    Free(u32),
 }
 
 impl Word {
@@ -199,6 +214,7 @@ impl Word {
             Self::Seek(play, ms) => (1, play, ms),
             Self::Skip(ms) => (2, ms, 0),
             Self::Room(wide, high) => (3, wide, high),
+            Self::Free(place) => (4, place, 0),
         };
         let mut word = [kind; 9];
         word[1..5].copy_from_slice(&a.to_be_bytes());
@@ -215,6 +231,7 @@ impl Word {
             1 => Self::Seek(a, b),
             2 => Self::Skip(a),
             3 => Self::Room(a, b),
+            4 => Self::Free(a),
             _ => return None,
         })
     }
@@ -268,6 +285,7 @@ const END: u8 = 4;
 const TILE: u8 = 5;
 const SHARE: u8 = 6;
 const MADE: u8 = 7;
+const PLACED: u8 = 8;
 
 /// A size a picture may have here.
 fn fits(size: (u32, u32)) -> bool {
@@ -319,6 +337,17 @@ impl Answer {
                 }
                 let nv12 = exactly(from, len - 16, usize::MAX, spare())?;
                 Some(Self::Picture(play, Picture { ms, size, nv12 }))
+            }
+            PLACED if len == 20 => {
+                let (play, ms) = (number(from)?, number(from)?);
+                let size = (number(from)?, number(from)?);
+                let place = number(from)? as usize;
+                fits(size).then_some(Self::Placed {
+                    play,
+                    ms,
+                    size,
+                    place,
+                })
             }
             END if len == 4 => number(from).map(Self::End),
             TILE => {

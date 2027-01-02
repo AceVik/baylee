@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{FLAG, PATIENCE, serve::serve};
+use super::{FLAG, PATIENCE, memory::Memory, serve::serve};
 use crate::decode::Maker;
 
 /// Where the work is done.
@@ -23,13 +23,16 @@ pub enum Place {
 pub(super) struct Side {
     pub to: Box<dyn Write + Send>,
     pub from: Box<dyn Read + Send>,
+    /// What both see, if it was wanted and there is such a thing.
+    pub memory: Option<Memory>,
     end: Box<dyn FnMut() + Send>,
 }
 
 impl Side {
-    pub(super) fn start(place: Place) -> Option<Self> {
+    /// `plays`: whether pictures will come one after the other.
+    pub(super) fn start(place: Place, plays: bool) -> Option<Self> {
         match place {
-            Place::Process => process(),
+            Place::Process => process(plays.then(Memory::new).flatten()),
             Place::Thread => beside(),
         }
     }
@@ -40,25 +43,27 @@ fn beside() -> Option<Side> {
     let (from, mut output) = io::pipe().ok()?;
     thread::Builder::new()
         .name("video".into())
-        .spawn(move || serve(input, &mut output, |_| Maker::ALL))
+        .spawn(move || serve(input, &mut output, None, |_| Maker::ALL))
         .ok()?;
     // Its pipes close with whoever reads, and that ends it.
     Some(Side {
         to: Box::new(to),
         from: Box::new(from),
+        memory: None,
         end: Box::new(|| ()),
     })
 }
 
-fn process() -> Option<Side> {
+fn process(memory: Option<(Memory, Handle)>) -> Option<Side> {
     use std::process::{Command, Stdio};
+    let (memory, handle) = memory.unzip();
     let mut command = Command::new(std::env::current_exe().ok()?);
     command
         .arg(FLAG)
         .env_clear()
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(handle.map_or_else(Stdio::null, Stdio::from));
     #[cfg(windows)]
     if let Some(root) = std::env::var_os("SystemRoot") {
         command.env("SystemRoot", root);
@@ -76,12 +81,24 @@ fn process() -> Option<Side> {
     Some(Side {
         to: Box::new(to),
         from: Box::new(from),
+        memory,
         end: Box::new(end),
     })
 }
 
-/// Who watches, and both pipes.
-pub(super) type Watched = (Arc<Watch>, Box<dyn Write + Send>, Box<dyn Read + Send>);
+/// How what both see goes over.
+#[cfg(unix)]
+type Handle = std::os::fd::OwnedFd;
+#[cfg(windows)]
+type Handle = std::os::windows::io::OwnedHandle;
+
+/// Who watches, and the ways to the other side.
+pub(super) struct Watched {
+    pub watch: Arc<Watch>,
+    pub to: Box<dyn Write + Send>,
+    pub from: Box<dyn Read + Send>,
+    pub memory: Option<Memory>,
+}
 
 /// Who watches that an answer comes while one is waited for, and ends the
 /// other side when none does or nobody wants one any more.
@@ -100,7 +117,12 @@ struct State {
 impl Watch {
     /// Watches over `side`, and asks `stop` now and then as well.
     pub(super) fn over(side: Side, stop: impl Fn() -> bool + Send + 'static) -> Option<Watched> {
-        let Side { to, from, mut end } = side;
+        let Side {
+            to,
+            from,
+            memory,
+            mut end,
+        } = side;
         let watch = Arc::<Self>::default();
         let mine = watch.clone();
         thread::Builder::new()
@@ -111,7 +133,12 @@ impl Watch {
                 end();
             })
             .ok()?;
-        Some((watch, to, from))
+        Some(Watched {
+            watch,
+            to,
+            from,
+            memory,
+        })
     }
 
     fn wait(&self, stop: &dyn Fn() -> bool) {

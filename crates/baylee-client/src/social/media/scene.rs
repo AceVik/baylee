@@ -8,7 +8,7 @@ use super::{
     film_image,
     pictures::small,
     sized,
-    video::PLACE,
+    worker::reader::PLACE,
     worker::{
         Reel,
         apart::{self, Order},
@@ -148,8 +148,8 @@ fn video(
 fn stand_in() -> Option<Media> {
     let about = Description {
         what: api::Kind::Picture,
-        width: 4,
-        height: 3,
+        width: 1200,
+        height: 900,
         ms: 0,
         frames: 1,
         preview: vec![60; 36],

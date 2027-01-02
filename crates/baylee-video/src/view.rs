@@ -7,7 +7,6 @@
 //! over one another, then the samples in them, so that few numbers are in use
 //! at a time and all of them lie side by side. Ten bits become eight with a
 //! fine pattern instead of steps.
-#![forbid(unsafe_code)]
 
 /// One plane where a decoder left it.
 #[derive(Clone, Copy)]
@@ -21,14 +20,19 @@ pub(crate) struct Plane<'a> {
 #[derive(Clone, Copy)]
 pub(crate) enum Samples<'a> {
     Eight(&'a [u8]),
-    /// Ten bits in sixteen, and what makes one of eight of them.
-    Ten(&'a [u16], f32),
+    /// Ten bits in sixteen, and how far they are from the upper end.
+    Ten(&'a [u16], u32),
 }
 
 /// Ten bits at the upper end of the sixteen.
-pub(crate) const UPPER: f32 = 1. / 256.;
+pub(crate) const UPPER: u32 = 0;
 /// Ten bits at the lower end.
-pub(crate) const LOWER: f32 = 1. / 4.;
+pub(crate) const LOWER: u32 = 6;
+
+/// What makes one of eight bits of such a sample.
+const fn share(up: u32) -> f32 {
+    (1 << up) as f32 / 256.
+}
 
 /// A picture where a decoder left it: brightness, then blue and red
 /// difference in turn or in a plane each. Both sides of `size` are even.
@@ -45,12 +49,20 @@ pub(crate) enum Colour<'a> {
     Apart([Plane<'a>; 2]),
 }
 
-/// Lanes that are added up beside each other.
+/// Lines that are made shorter at the same time.
 const LANES: usize = 8;
+/// A sample of each of them.
+type Column = [f32; LANES];
+/// Columns that are added up at a time.
+const COLUMNS: usize = 32;
+/// Samples that are rounded at a time: so many that the compiler takes the
+/// processor's registers for them and not for what comes after them.
+const WIDE: usize = 64;
 const THREADS: usize = 8;
 
 impl Plane<'_> {
     /// Line `at` from its first sample on.
+    #[inline(always)]
     fn line(&self, at: usize, out: &mut [f32]) {
         let from = at * self.pitch;
         match self.samples {
@@ -59,7 +71,8 @@ impl Plane<'_> {
                     *out = f32::from(*sample);
                 }
             }
-            Samples::Ten(all, share) => {
+            Samples::Ten(all, up) => {
+                let share = share(up);
                 for (out, sample) in out.iter_mut().zip(&all[from..]) {
                     *out = f32::from(*sample) * share;
                 }
@@ -67,7 +80,36 @@ impl Plane<'_> {
         }
     }
 
+    /// Lines of `wide` samples from `first` on, as large as they are. So many
+    /// beside each other belong `TOGETHER`.
+    #[inline(always)]
+    fn same<const TOGETHER: usize>(&self, first: usize, wide: usize, out: &mut [u8]) {
+        for (at, out) in (first..).zip(out.chunks_exact_mut(wide)) {
+            let from = at * self.pitch;
+            match self.samples {
+                Samples::Eight(all) => out.copy_from_slice(&all[from..][..wide]),
+                Samples::Ten(all, up) => {
+                    let over: [u16; WIDE] =
+                        std::array::from_fn(|x| (PATTERN[at % 8][x / TOGETHER % 8] * 256.) as u16);
+                    let one =
+                        |sample: u16, over: u16| ((sample << up).saturating_add(over) >> 8) as u8;
+                    let (lines, rest) = all[from..][..wide].as_chunks::<WIDE>();
+                    let (outs, last) = out.as_chunks_mut::<WIDE>();
+                    for (out, samples) in outs.iter_mut().zip(lines) {
+                        for at in 0..WIDE {
+                            out[at] = one(samples[at], over[at]);
+                        }
+                    }
+                    for ((out, sample), over) in last.iter_mut().zip(rest).zip(over) {
+                        *out = one(*sample, over);
+                    }
+                }
+            }
+        }
+    }
+
     /// Line `at` of pairs: all the first ones, then all the second ones.
+    #[inline(always)]
     fn pairs(&self, at: usize, out: &mut [f32]) {
         let from = at * self.pitch;
         let (first, second) = out.split_at_mut(out.len() / 2);
@@ -78,7 +120,8 @@ impl Plane<'_> {
                     (*a, *b) = (f32::from(pair[0]), f32::from(pair[1]));
                 }
             }
-            Samples::Ten(all, share) => {
+            Samples::Ten(all, up) => {
+                let share = share(up);
                 for ((a, b), pair) in out.zip(all[from..].as_chunks::<2>().0) {
                     (*a, *b) = (f32::from(pair[0]) * share, f32::from(pair[1]) * share);
                 }
@@ -107,9 +150,7 @@ impl Axis {
         let step = from as f64 / to as f64;
         // Never less than a pixel, for a result that is larger.
         let wide = step.max(1.);
-        let taps = ((4. * wide).ceil() as usize + 1)
-            .next_multiple_of(LANES)
-            .min(from);
+        let taps = ((4. * wide).ceil() as usize + 1).min(from);
         let last = (from - taps) as f64;
         let mut axis = Self {
             from: Vec::with_capacity(to),
@@ -146,23 +187,19 @@ impl Axis {
         &self.shares[at * self.taps..][..self.taps]
     }
 
-    /// Lays the samples of a line together.
-    fn gather(&self, line: &[f32], out: &mut [f32]) {
-        for ((out, &from), shares) in out
-            .iter_mut()
-            .zip(&self.from)
-            .zip(self.shares.chunks_exact(self.taps))
-        {
-            let (lines, rest) = line[from..from + self.taps].as_chunks::<LANES>();
-            let (parts, last) = shares.as_chunks::<LANES>();
+    /// Lays the samples of some lines together, which lie column by column:
+    /// each share is for all of them, and nothing is added up inside a column.
+    #[inline(always)]
+    fn gather(&self, columns: &[Column], out: &mut [Column]) {
+        let shares = self.shares.chunks_exact(self.taps);
+        for ((out, &from), shares) in out.iter_mut().zip(&self.from).zip(shares) {
             let mut sums = [0.; LANES];
-            for (line, part) in lines.iter().zip(parts) {
+            for (column, share) in columns[from..][..self.taps].iter().zip(shares) {
                 for at in 0..LANES {
-                    sums[at] += line[at] * part[at];
+                    sums[at] += column[at] * share;
                 }
             }
-            let tail: f32 = rest.iter().zip(last).map(|(a, b)| a * b).sum();
-            *out = sums.iter().sum::<f32>() + tail;
+            *out = sums;
         }
     }
 }
@@ -184,6 +221,8 @@ struct Lines {
     /// The line each place holds.
     held: Vec<usize>,
     samples: Vec<f32>,
+    /// Where the ones start that make up a line, and how much of each.
+    used: Vec<(usize, f32)>,
 }
 
 impl Lines {
@@ -192,10 +231,12 @@ impl Lines {
             wide,
             held: vec![usize::MAX; taps],
             samples: vec![0.; wide * taps],
+            used: Vec::with_capacity(taps),
         }
     }
 
     /// Lays the lines for line `at` of the result together.
+    #[inline(always)]
     fn gather(
         &mut self,
         axis: Option<&Axis>,
@@ -206,20 +247,35 @@ impl Lines {
         let Some(axis) = axis else {
             return read(at, out);
         };
-        out.fill(0.);
+        self.used.clear();
         for (line, &share) in (axis.from[at]..).zip(axis.shares(at)) {
             if share == 0. {
                 continue;
             }
             let place = line % self.held.len();
-            let samples = &mut self.samples[place * self.wide..][..self.wide];
             if self.held[place] != line {
                 self.held[place] = line;
-                read(line, samples);
+                read(line, &mut self.samples[place * self.wide..][..self.wide]);
             }
-            for (out, sample) in out.iter_mut().zip(samples) {
-                *out += *sample * share;
+            self.used.push((place * self.wide, share));
+        }
+        // Some columns at a time through all the lines, so that what is added
+        // up stays in the processor.
+        for (at, out) in out.chunks_mut(COLUMNS).enumerate() {
+            let mut sums = [0.; COLUMNS];
+            for &(line, share) in &self.used {
+                let samples = &self.samples[line + at * COLUMNS..][..out.len()];
+                if let Ok(samples) = <&[f32; COLUMNS]>::try_from(samples) {
+                    for at in 0..COLUMNS {
+                        sums[at] += samples[at] * share;
+                    }
+                } else {
+                    for (sum, sample) in sums.iter_mut().zip(samples) {
+                        *sum += *sample * share;
+                    }
+                }
             }
+            out.copy_from_slice(&sums[..out.len()]);
         }
     }
 }
@@ -243,18 +299,26 @@ const PATTERN: [[f32; 8]; 8] = {
 };
 
 /// A line in eight bits.
+#[inline(always)]
 fn settle(line: &[f32], at: usize, out: &mut [u8]) {
-    let pattern = &PATTERN[at % 8];
-    let one = |sample: f32, over: f32| (sample + over).clamp(0., 255.) as i32 as u8;
-    let (lines, rest) = line.as_chunks::<8>();
-    let (outs, last) = out.as_chunks_mut::<8>();
+    let over: [f32; WIDE] = std::array::from_fn(|x| PATTERN[at % 8][x % 8]);
+    let one = |sample: f32, over: f32| {
+        let sum = sample + over;
+        let sum = if sum > 0. { sum } else { 0. };
+        let sum = if sum < 255. { sum } else { 255. };
+        // A number of this size has eight bits behind the point and the whole
+        // ones right before them. Eight of them at a time go this way.
+        ((sum + 32_768.).to_bits() >> 8) as u8
+    };
+    let (lines, rest) = line.as_chunks::<WIDE>();
+    let (outs, last) = out.as_chunks_mut::<WIDE>();
     for (line, out) in lines.iter().zip(outs) {
-        for at in 0..8 {
-            out[at] = one(line[at], pattern[at]);
+        for at in 0..WIDE {
+            out[at] = one(line[at], over[at]);
         }
     }
-    for ((out, sample), over) in last.iter_mut().zip(rest).zip(pattern) {
-        *out = one(*sample, *over);
+    for ((out, sample), over) in last.iter_mut().zip(rest).zip(over) {
+        *out = one(*sample, over);
     }
 }
 
@@ -295,7 +359,7 @@ pub fn rgba(nv12: &[u8], size: (u32, u32)) -> Vec<u8> {
 }
 
 /// The bytes a picture of this size has.
-pub fn bytes(size: (u32, u32)) -> usize {
+pub const fn bytes(size: (u32, u32)) -> usize {
     size.0 as usize * size.1 as usize * 3 / 2
 }
 
@@ -304,21 +368,7 @@ pub fn bytes(size: (u32, u32)) -> usize {
 pub(crate) fn show(surface: &Surface<'_>, to: (u32, u32), out: &mut [u8]) {
     let (wide, high) = (to.0 as usize, to.1 as usize);
     let (from_wide, from_high) = surface.size;
-    // A sample of colour lies on the left one of its two columns and between
-    // its two lines.
-    let beside = (1. - from_wide as f64 / wide as f64) / 4.;
-    let job = Job {
-        surface,
-        bright: [
-            Axis::new(from_wide, wide, 0.),
-            Axis::new(from_high, high, 0.),
-        ],
-        colour: [
-            Axis::new(from_wide / 2, wide / 2, beside),
-            Axis::new(from_high / 2, high / 2, 0.),
-        ],
-        wide,
-    };
+    let job = Job::new(surface, (wide, high));
     let (bright, colour) = out.split_at_mut(wide * high);
     let pixels = (from_wide * from_high).max(wide * high);
     let most = crate::threads();
@@ -330,10 +380,7 @@ pub(crate) fn show(surface: &Surface<'_>, to: (u32, u32), out: &mut [u8]) {
             .zip(colour.chunks_mut(lines * wide));
         for (at, (bright, colour)) in parts.enumerate() {
             let job = &job;
-            let mut work = move || {
-                job.bright(2 * lines * at, bright);
-                job.colour(lines * at, colour);
-            };
+            let mut work = move || job.part(lines * at, bright, colour);
             if threads == 1 {
                 work();
             } else {
@@ -350,42 +397,123 @@ struct Job<'a> {
     wide: usize,
 }
 
-fn taps(axis: Option<&Axis>) -> usize {
-    axis.map_or(1, |axis| axis.taps)
+/// Makes lines of `PARTS` times `to` samples of some that have as many times
+/// `from`, and puts each where it goes. The first one is line `first`.
+#[inline(always)]
+fn scale<'a, const PARTS: usize>(
+    (first, [across, down]): (usize, [Option<&Axis>; 2]),
+    (from, to): (usize, usize),
+    read: impl Fn(usize, &mut [f32]),
+    mut outs: impl ExactSizeIterator<Item = &'a mut [u8]>,
+    mut put: impl FnMut(&[f32], usize, &mut [u8]),
+) {
+    let mut lines = Lines::new(PARTS * from, down.map_or(1, |axis| axis.taps));
+    let mut tall = vec![0.; PARTS * from];
+    let Some(across) = across else {
+        for (at, out) in (first..).zip(outs) {
+            lines.gather(down, at, &read, &mut tall);
+            put(&tall, at, out);
+        }
+        return;
+    };
+    let mut line = vec![0.; PARTS * to];
+    let mut columns = vec![Column::default(); PARTS * from];
+    let mut shorter = vec![Column::default(); PARTS * to];
+    for first in (first..).step_by(LANES).take(outs.len().div_ceil(LANES)) {
+        let count = outs.len().min(LANES);
+        for lane in 0..count {
+            lines.gather(down, first + lane, &read, &mut tall);
+            for (column, sample) in columns.iter_mut().zip(&tall) {
+                column[lane] = *sample;
+            }
+        }
+        for (from, to) in columns.chunks_exact(from).zip(shorter.chunks_exact_mut(to)) {
+            across.gather(from, to);
+        }
+        for (lane, out) in (0..count).zip(&mut outs) {
+            for (sample, column) in line.iter_mut().zip(&shorter) {
+                *sample = column[lane];
+            }
+            put(&line, first + lane, out);
+        }
+    }
 }
 
-impl Job<'_> {
+impl<'a> Job<'a> {
+    fn new(surface: &'a Surface<'a>, (wide, high): (usize, usize)) -> Self {
+        let (from_wide, from_high) = surface.size;
+        // A sample of colour lies on the left one of its two columns and
+        // between its two lines.
+        let beside = (1. - from_wide as f64 / wide as f64) / 4.;
+        Self {
+            surface,
+            bright: [
+                Axis::new(from_wide, wide, 0.),
+                Axis::new(from_high, high, 0.),
+            ],
+            colour: [
+                Axis::new(from_wide / 2, wide / 2, beside),
+                Axis::new(from_high / 2, high / 2, 0.),
+            ],
+            wide,
+        }
+    }
+
+    /// Lines of colour from `first` on, and the ones of brightness they belong
+    /// to.
+    fn part(&self, first: usize, bright: &mut [u8], colour: &mut [u8]) {
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: the processor was just asked for the only thing it needs.
+            #[allow(unsafe_code)]
+            return unsafe { self.part_by_eight(first, bright, colour) };
+        }
+        self.part_by_any(first, bright, colour);
+    }
+
+    /// The same once more for processors that take eight samples at a time.
+    /// They come to the same numbers.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    fn part_by_eight(&self, first: usize, bright: &mut [u8], colour: &mut [u8]) {
+        self.part_by_any(first, bright, colour);
+    }
+
+    #[inline(always)]
+    fn part_by_any(&self, first: usize, bright: &mut [u8], colour: &mut [u8]) {
+        self.bright(2 * first, bright);
+        self.colour(first, colour);
+    }
+
     /// Lines of brightness from `first` on.
+    #[inline(always)]
     fn bright(&self, first: usize, out: &mut [u8]) {
         let plane = &self.surface.bright;
         let wide = self.surface.size.0;
         let [across, down] = [0, 1].map(|at| self.bright[at].as_ref());
-        if let (None, None, Samples::Eight(all)) = (across, down, plane.samples) {
-            for (line, out) in all[first * plane.pitch..]
-                .chunks(plane.pitch)
-                .zip(out.chunks_exact_mut(self.wide))
-            {
-                out.copy_from_slice(&line[..wide]);
-            }
-            return;
+        if let (None, None) = (across, down) {
+            return plane.same::<1>(first, wide, out);
         }
-        let mut lines = Lines::new(wide, taps(down));
-        let (mut tall, mut line) = (vec![0.; wide], vec![0.; self.wide]);
-        for (at, out) in (first..).zip(out.chunks_exact_mut(self.wide)) {
-            lines.gather(down, at, |at, out| plane.line(at, out), &mut tall);
-            let line = across.map_or(&tall, |axis| {
-                axis.gather(&tall, &mut line);
-                &line
-            });
-            settle(line, at, out);
-        }
+        let read = |at: usize, out: &mut [f32]| plane.line(at, out);
+        let out = out.chunks_exact_mut(self.wide);
+        scale::<1>(
+            (first, [across, down]),
+            (wide, self.wide),
+            read,
+            out,
+            settle,
+        );
     }
 
     /// The same for colour.
+    #[inline(always)]
     fn colour(&self, first: usize, out: &mut [u8]) {
         // Both differences of a line lie behind one another here.
         let (half, wide) = (self.surface.size.0 / 2, self.wide / 2);
         let [across, down] = [0, 1].map(|at| self.colour[at].as_ref());
+        if let (None, None, Colour::Pairs(plane)) = (across, down, self.surface.colour) {
+            return plane.same::<2>(first, self.wide, out);
+        }
         let read = |at: usize, out: &mut [f32]| match &self.surface.colour {
             Colour::Pairs(plane) => plane.pairs(at, out),
             Colour::Apart(planes) => {
@@ -394,17 +522,9 @@ impl Job<'_> {
                 }
             }
         };
-        let mut lines = Lines::new(half * 2, taps(down));
-        let (mut tall, mut line) = (vec![0.; half * 2], vec![0.; self.wide]);
         let mut settled = vec![0; self.wide];
-        for (at, out) in (first..).zip(out.chunks_exact_mut(self.wide)) {
-            lines.gather(down, at, read, &mut tall);
-            let line = across.map_or(&tall, |axis| {
-                for (from, to) in tall.chunks_exact(half).zip(line.chunks_exact_mut(wide)) {
-                    axis.gather(from, to);
-                }
-                &line
-            });
+        let out = out.chunks_exact_mut(self.wide);
+        let put = |line: &[f32], at, out: &mut [u8]| {
             let (blue, red) = settled.split_at_mut(wide);
             settle(&line[..wide], at, blue);
             settle(&line[wide..], at, red);
@@ -416,7 +536,8 @@ impl Job<'_> {
             {
                 *pair = [*blue, *red];
             }
-        }
+        };
+        scale::<2>((first, [across, down]), (half, wide), read, out, put);
     }
 }
 
@@ -478,6 +599,23 @@ mod tests {
                 let should = (place * 800. + 100.) / 4.;
                 assert!((is - should).abs() < 2., "{to:?} {y}: {is} {should}");
             }
+        }
+    }
+
+    #[test]
+    fn what_is_quick_is_right() {
+        let size = (320, 180);
+        let some = |at: usize, seed: usize| (at * seed % 1021) as u16;
+        let bright: Vec<u16> = (0..320 * 180).map(|at| some(at, 7919) << 6).collect();
+        let colour: Vec<u16> = (0..320 * 90).map(|at| some(at, 6101) << 6).collect();
+        let surface = surface(size, &bright, &colour);
+        for to in [(320, 180), (212, 120), (118, 66), (38, 22)] {
+            let job = Job::new(&surface, to);
+            let mut outs = [(); 2].map(|()| vec![0; to.0 * to.1 * 3 / 2]);
+            let [quick, plain] = outs.each_mut().map(|out| out.split_at_mut(to.0 * to.1));
+            job.part(0, quick.0, quick.1);
+            job.part_by_any(0, plain.0, plain.1);
+            assert!(outs[0] == outs[1], "{to:?}");
         }
     }
 

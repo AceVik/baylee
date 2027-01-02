@@ -3,6 +3,7 @@ mod reel;
 mod source;
 #[cfg(test)]
 mod tests;
+pub(in crate::social::media) mod video;
 
 pub use apart::helper_if_asked;
 pub(in crate::social::media) use reel::{Reel, whole};
@@ -11,13 +12,13 @@ use super::super::{
     Media, RgbaImage, Sealed, film_image, impression,
     pictures::{Cut, small},
     sized,
-    video::PLACE,
 };
 use super::{Arc, Done, Failure, Handle, Ordering, Result, State, Work, api, filepick};
 use crate::filepick::clipboard;
 use apart::Order;
 use baylee_account::chat_media::{Control as _, Fault, Link};
 use baylee_client_core::social::media::{Description, most, sealed_len};
+use video::PLACE;
 
 // A cancelled job keeps its place until the worker has actually returned.
 static ACTIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

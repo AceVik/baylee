@@ -54,6 +54,7 @@ record the reasoning behind individual crate splits.
 | [`baylee-advent`](../crates/baylee-advent/) | The 24 Advent Calendar puzzles as data: catalogue and deterministic presets, no rules |
 | [`baylee-agent`](../crates/baylee-agent/) | Runs game engines: takes StartEngine from a gateway and spawns one process per game |
 | [`baylee-ai`](../crates/baylee-ai/) | Heuristic AI controllers with difficulty profiles |
+| [`baylee-audio`](../crates/baylee-audio/) | Recorded speech: noise and echo taken out, loudness, Ogg Opus, another pace at the same pitch |
 | [`baylee-avif`](../crates/baylee-avif/) | Bounded AVIF sequences, optional HEVC loops and hardware-accelerated playback with a rav1d fallback. |
 | [`baylee-banlists`](../crates/baylee-banlists/) | Reads a format's official ban list from its own web page, as untrusted input: the page's lines, the list in them, and the guards a new list has to pass |
 | [`baylee-build`](../crates/baylee-build/) | What this binary is: version, build number, commit, and where its source lives |
@@ -135,6 +136,7 @@ record the reasoning behind individual crate splits.
 | [`baylee-train-ops`](../crates/baylee-train-ops/) | Native, bounded experiment orchestration and dataset administration |
 | [`baylee-train`](../crates/baylee-train/) | Training data for the trained AI: which cards work, recorded self-play, record converters |
 | [`baylee-update`](../crates/baylee-update/) | The desktop client's updater: which release is newer, whether its signature is ours, and replacing the installed files on exit (#326) |
+| [`baylee-video`](../crates/baylee-video/) | Videos in chat: reads, codes and plays them with the hardware first, in a locked process of its own |
 | [`baylee-view`](../crates/baylee-view/) | Per-seat, hidden-information-filtered game view: the wire contract between host and client. |
 | [`baylee-worker`](../crates/baylee-worker/) | Private worker progress and resource budgets outside the deterministic rules kernel |
 | [`baylee-world-client-core`](../crates/baylee-world-client-core/) | Adventure client state shared by the connection, controls and 3D world |

@@ -1,10 +1,6 @@
 //! A chosen video before it goes out: its pictures in a strip, and the frame
 //! on them that says which part of it is sent.
-use super::{
-    Act, Video,
-    bar::toggle,
-    native::{Found, Strip, Tile},
-};
+use super::{Act, Video};
 use crate::{
     hud::{UiFonts, tf},
     shellkit::{
@@ -12,12 +8,14 @@ use crate::{
         tokens,
     },
     social::{
+        hint_bundle,
         media::{
             Failure, Files, Lang, P, Page, Press, SocialHost, Transfer,
-            draw::{Tone, group},
+            draw::{group, sign},
             edit::Edit,
             stage,
             voice::duration,
+            worker::reader::{Found, Strip, Tile},
         },
         sheet,
         zoom::{fpx, z, zpx},
@@ -27,7 +25,7 @@ use crate::{
 use baylee_client_core::social::media::MAX_VIDEO_MS as MOST;
 use bevy::{
     asset::RenderAssetUsages,
-    image::ImageSampler,
+    image::{ImageSampler, TRANSPARENT_IMAGE_HANDLE},
     picking::{
         events::{PointerDrag, PointerDragEnd},
         pointer::PointerButton,
@@ -224,7 +222,11 @@ pub(in crate::social::media) fn build(
     let stage = stage::build(c, page, height);
     let mut kids = vec![stage];
     if let Some(video) = &page.video {
-        let sign = (!video.running).then(|| toggle(c, fonts, lang, false, Tone::Over));
+        let word = if video.running {
+            P::VideoPause
+        } else {
+            P::VoicePlay
+        };
         let whole = c
             .spawn((
                 UiButton,
@@ -237,12 +239,11 @@ pub(in crate::social::media) fn build(
                     justify_content: JustifyContent::Center,
                     ..default()
                 },
+                hint_bundle(word.text(lang)),
             ))
             .id();
-        if let Some(sign) = sign {
-            c.entity(sign).entry::<Node>().and_modify(|mut n| {
-                [n.width, n.height] = [fpx(52.); 2];
-            });
+        if !video.running {
+            let sign = sign(c, fonts, 58.);
             c.entity(whole).add_child(sign);
         }
         c.entity(stage).add_child(whole);
@@ -302,37 +303,7 @@ fn strip(c: &mut Commands, clip: &Clip) -> Entity {
         ..default()
     };
     let places = places(clip, 0);
-    let cells: Vec<_> = (0..TILES as usize)
-        .map(|at| {
-            let handle = clip.tiles.get(at).map(|(tile, _)| tile.clone());
-            c.spawn((
-                Cell(at),
-                ImageNode::new(handle.unwrap_or_default()).with_mode(NodeImageMode::Stretch),
-                Node {
-                    flex_grow: 1.,
-                    flex_basis: px(0),
-                    min_width: px(0),
-                    height: percent(100),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id()
-        })
-        .collect();
-    let round = BorderRadius::all(zpx(tokens::RADIUS_CONTROL));
-    let pictures = c
-        .spawn((
-            Node {
-                overflow: Overflow::clip(),
-                border_radius: round,
-                ..over(px(0), px(0))
-            },
-            BackgroundColor(Color::srgba(0., 0., 0., 0.4)),
-            Pickable::IGNORE,
-        ))
-        .add_children(&cells)
-        .id();
+    let pictures = pictures(c, clip, over(px(0), px(0)));
     let shade = Color::srgba(0.02, 0.02, 0.03, 0.72);
     let before = (
         Edge::Before,
@@ -393,6 +364,44 @@ fn strip(c: &mut Commands, clip: &Clip) -> Entity {
         .add_children(&parts)
         .add_child(frame);
     board
+}
+
+/// The strip itself. What is not read yet leaves its place dark.
+fn pictures(c: &mut Commands, clip: &Clip, place: Node) -> Entity {
+    let cells: Vec<_> = (0..TILES as usize)
+        .map(|at| {
+            let handle = clip.tiles.get(at).map(|(tile, _)| tile.clone());
+            c.spawn((
+                Cell(at),
+                ImageNode {
+                    image: handle.unwrap_or(TRANSPARENT_IMAGE_HANDLE),
+                    image_mode: NodeImageMode::Stretch,
+                    ..default()
+                },
+                Node {
+                    flex_grow: 1.,
+                    flex_basis: px(0),
+                    min_width: px(0),
+                    height: percent(100),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id()
+        })
+        .collect();
+    let round = BorderRadius::all(zpx(tokens::RADIUS_CONTROL));
+    c.spawn((
+        Node {
+            overflow: Overflow::clip(),
+            border_radius: round,
+            ..place
+        },
+        BackgroundColor(Color::srgba(0., 0., 0., 0.4)),
+        Pickable::IGNORE,
+    ))
+    .add_children(&cells)
+    .id()
 }
 
 /// The end of a part: a bar to see, and a finger's room to take it by.

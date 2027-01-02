@@ -7,7 +7,6 @@
 
 #[cfg(target_vendor = "apple")]
 mod apple;
-#[cfg(not(target_arch = "wasm32"))]
 mod av1;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -28,6 +27,11 @@ const MOST_HELD: usize = 32;
 trait Decoder: Send {
     /// Takes a coded picture that is shown at `ms`.
     fn push(&mut self, coded: &[u8], ms: u32) -> Result<(), Refused>;
+
+    /// How many it works on at the same time, if it gets them.
+    fn ahead(&self) -> usize {
+        1
+    }
 
     /// Nothing more comes: what was held back may come out.
     fn end(&mut self) -> Result<(), Refused>;
@@ -56,7 +60,6 @@ pub enum Maker {
     #[cfg(target_os = "linux")]
     System,
     /// AV1 on the processor, with what is in this crate.
-    #[cfg(not(target_arch = "wasm32"))]
     Own,
 }
 
@@ -64,7 +67,7 @@ impl Maker {
     /// Those that no file can take over, since they are safe Rust: on a Mac
     /// and a phone even the one of this crate is not.
     pub const SAFE: &[Self] = &[
-        #[cfg(not(any(target_arch = "wasm32", target_arch = "aarch64")))]
+        #[cfg(not(target_arch = "aarch64"))]
         Self::Own,
     ];
 
@@ -78,11 +81,9 @@ impl Maker {
         Self::Vaapi,
         #[cfg(target_os = "linux")]
         Self::System,
-        #[cfg(not(target_arch = "wasm32"))]
         Self::Own,
     ];
 
-    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     fn open(self, setup: &Setup, shape: Shape) -> Result<Box<dyn Decoder>, Refused> {
         match self {
             #[cfg(target_vendor = "apple")]
@@ -91,7 +92,6 @@ impl Maker {
             Self::Nvidia | Self::Vaapi | Self::System => {
                 Ok(Box::new(linux::Session::open(self, setup, shape)?))
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Self::Own => match setup.codec() {
                 Codec::Av1 => Ok(Box::new(av1::Session::open(shape)?)),
                 _ => Err(Refused {
@@ -118,6 +118,8 @@ pub struct Reader<'a> {
     left: &'a [Maker],
     /// The next one to go in, in the order of the file.
     next: usize,
+    /// How many went in and did not come out.
+    inside: usize,
     /// The next one to come out, in the order they are shown.
     at: usize,
     /// What comes out before that is not shown.
@@ -169,6 +171,7 @@ impl<'a> Reader<'a> {
             maker,
             left,
             next: 0,
+            inside: 0,
             at: 0,
             from: 0,
             begin: 0,
@@ -204,7 +207,7 @@ impl<'a> Reader<'a> {
             if self.decoder.reset().is_err() {
                 self.replace()?;
             }
-            self.next = start;
+            (self.next, self.inside) = (start, 0);
             self.begin = pictures[start].ms;
             self.at = self.due.partition_point(|due| *due < self.begin);
             self.ended = false;
@@ -221,12 +224,18 @@ impl<'a> Reader<'a> {
 
     /// Puts the next picture into `out`, in `to` pixels, and says when it is
     /// shown. None after the last. `to` is even and not larger than the
-    /// picture, as [`crate::view::within`] gives it.
+    /// picture, as [`crate::view::within`] gives it, and `out` as long as
+    /// [`bytes`] says.
     ///
     /// # Errors
     /// No decoder here can go on.
-    pub fn next(&mut self, to: (u32, u32), out: &mut Vec<u8>) -> Result<Option<u32>, Refused> {
-        out.resize(bytes(to), 0);
+    pub fn next(&mut self, to: (u32, u32), out: &mut [u8]) -> Result<Option<u32>, Refused> {
+        if out.len() != bytes(to) {
+            return Err(Refused {
+                what: "room for a picture",
+                code: 0,
+            });
+        }
         loop {
             let Some(&ms) = self.due.get(self.at) else {
                 return Ok(None);
@@ -266,7 +275,14 @@ impl<'a> Reader<'a> {
     fn feed(&mut self, ms: u32, look: &mut dyn FnMut(&Surface<'_>)) -> Result<(), Refused> {
         let pictures = &self.movie.video.pictures;
         let mut held = 0;
-        while !self.decoder.take(ms, look)? {
+        loop {
+            // Two go in for one that comes out until it has enough to do, so
+            // that the first one does not wait for that.
+            let full = self.inside >= self.decoder.ahead() || self.next >= pictures.len();
+            if (full || held > 1) && self.decoder.take(ms, look)? {
+                self.inside = self.inside.saturating_sub(1);
+                return Ok(());
+            }
             if let Some(picture) = pictures.get(self.next) {
                 self.next += 1;
                 // It refers to pictures from before the start.
@@ -274,6 +290,7 @@ impl<'a> Reader<'a> {
                     continue;
                 }
                 self.decoder.push(picture.coded, picture.ms)?;
+                self.inside += 1;
                 held += 1;
             } else if !self.ended {
                 self.decoder.end()?;
@@ -291,7 +308,6 @@ impl<'a> Reader<'a> {
                 });
             }
         }
-        Ok(())
     }
 
     /// Takes the next decoder there is.

@@ -108,6 +108,7 @@ api! { Api {
     av_hwframe_ctx_init(Ptr) -> c_int;
     av_hwframe_get_buffer(Ptr, *mut Frame, c_int) -> c_int;
     av_hwframe_transfer_data(*mut Frame, *const Frame, c_int) -> c_int;
+    av_hwframe_map(*mut Frame, *const Frame, c_int) -> c_int;
     av_buffer_unref(*mut Ptr);
     av_buffer_ref(Ptr) -> Ptr;
     av_channel_layout_default(Ptr, c_int);

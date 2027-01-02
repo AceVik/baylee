@@ -3,8 +3,6 @@
 
 #[cfg(target_vendor = "apple")]
 mod apple;
-// PLATFORM(browser): a page reads no videos yet and stays small without it.
-#[cfg(not(target_arch = "wasm32"))]
 pub mod hear;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -75,14 +73,6 @@ pub(crate) const fn bits(channels: u8) -> u32 {
     }
 }
 
-// PLATFORM(browser): a page makes no videos yet and stays small without it.
-#[cfg(target_arch = "wasm32")]
-fn opus(_: u8, _: &[f32]) -> Option<Track> {
-    None
-}
-
-// PLATFORM(browser): as above, the other half.
-#[cfg(not(target_arch = "wasm32"))]
 fn opus(channels: u8, samples: &[f32]) -> Option<Track> {
     use opurs::{Application, Bitrate, Channels, Complexity, Encoder, RateControl, SampleRate};
 

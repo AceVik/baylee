@@ -169,8 +169,9 @@ impl<'a> Movie<'a> {
     }
 }
 
-/// As many as thirty in each second make, and two that rounding may add.
-fn most_pictures(ms: u32) -> usize {
+/// The most pictures in so many milliseconds: as many as thirty in each second
+/// make, and two that rounding may add.
+pub fn most_pictures(ms: u32) -> usize {
     (ms as usize * 31).div_ceil(1000) + 2
 }
 

@@ -42,36 +42,35 @@ pub enum Found {
 }
 
 /// There is none.
-pub enum Show {}
+pub struct Show(());
 
 impl Show {
     pub fn chosen(_: PathBuf, _: (u32, u32), _: (u32, u32), _: Place) -> Option<Self> {
         None
     }
     pub fn facts(&self) -> Option<Facts> {
-        match *self {}
+        None
     }
     pub fn heard(&self) -> Option<Arc<Heard>> {
-        match *self {}
+        None
+    }
+    pub fn ready(&self) -> bool {
+        false
     }
     pub fn broken(&self) -> bool {
-        match *self {}
+        true
     }
     pub fn ended(&self) -> bool {
-        match *self {}
+        true
     }
     pub fn next(&self) -> Option<Picture> {
-        match *self {}
+        None
     }
     pub fn picture(&self, _: u32, _: Option<Vec<u8>>) -> Option<Picture> {
-        match *self {}
+        None
     }
-    pub fn seek(&self, _: u32) {
-        match *self {}
-    }
-    pub fn room(&self, _: (u32, u32)) {
-        match *self {}
-    }
+    pub fn seek(&self, _: u32) {}
+    pub fn room(&self, _: (u32, u32)) {}
 }
 
 pub fn received(_: Media, _: Arc<Vec<u8>>, _: (u32, u32)) -> Option<Show> {
@@ -79,13 +78,13 @@ pub fn received(_: Media, _: Arc<Vec<u8>>, _: (u32, u32)) -> Option<Show> {
 }
 
 /// There is none.
-pub enum Strip {}
+pub struct Strip(());
 
 impl Strip {
     pub fn of(_: PathBuf, _: (u32, u32)) -> Option<Self> {
         None
     }
     pub fn next(&self) -> Result<Option<Found>, ()> {
-        match *self {}
+        Err(())
     }
 }

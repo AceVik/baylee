@@ -4,6 +4,7 @@
 #![allow(unsafe_code)]
 
 use std::{
+    collections::VecDeque,
     ffi::{CStr, CString, c_int},
     ptr::{null, null_mut},
 };
@@ -24,6 +25,11 @@ use crate::{
 const AGAIN: c_int = -libc::EAGAIN;
 /// Pictures a decoder on the processor works on at the same time.
 const THREADS: usize = 8;
+/// Pictures a card works on at the same time, or has ready. One alone would
+/// have it wait for as long as the last one is copied.
+const AHEAD: usize = 4;
+/// What is read of a mapped picture.
+const READ: c_int = 1;
 /// What the library may read behind a packet's end is set aside by itself.
 const MOST_CODED: usize = 64 << 20;
 
@@ -31,8 +37,11 @@ pub(super) struct Session {
     api: &'static Api,
     places: Places,
     context: Ptr,
-    /// What came out last, on the card if that decodes.
-    frame: *mut Frame,
+    /// What came out, in the order it is shown and with its time. It lies on
+    /// the card if that decodes, and may not be finished yet.
+    ready: VecDeque<(u32, *mut Frame)>,
+    /// Empty ones for what comes next.
+    empty: Vec<*mut Frame>,
     /// The same in memory.
     host: *mut Frame,
     packet: *mut Output,
@@ -41,8 +50,8 @@ pub(super) struct Session {
     /// The format of what the card gives, and those it may have in memory.
     card: Option<c_int>,
     formats: Formats,
-    /// When the picture in `frame` is shown.
-    held: Option<u32>,
+    /// Whether the card's own memory can be read.
+    maps: bool,
     /// A packet that did not fit in yet.
     full: bool,
     data: Vec<u8>,
@@ -70,7 +79,10 @@ impl Drop for Session {
             (self.api.avcodec_free_context)(&raw mut self.context);
             (self.api.av_packet_free)(&raw mut self.packet);
             (self.api.av_frame_free)(&raw mut self.host);
-            (self.api.av_frame_free)(&raw mut self.frame);
+            let ready = self.ready.drain(..).map(|(_, frame)| frame);
+            for mut frame in ready.chain(self.empty.drain(..)) {
+                (self.api.av_frame_free)(&raw mut frame);
+            }
         }
     }
 }
@@ -112,7 +124,8 @@ impl Session {
                 api,
                 places,
                 context,
-                frame: (api.av_frame_alloc)(),
+                ready: VecDeque::new(),
+                empty: Vec::new(),
                 host: (api.av_frame_alloc)(),
                 packet: (api.av_packet_alloc)(),
                 setup: setup.clone(),
@@ -124,12 +137,12 @@ impl Session {
                     deep: format(c"yuv420p10le"),
                     plain: format(c"yuv420p"),
                 },
-                held: None,
+                maps: maker == Maker::Vaapi,
                 full: false,
                 data: Vec::new(),
             }
         };
-        if session.frame.is_null() || session.host.is_null() || session.packet.is_null() {
+        if session.host.is_null() || session.packet.is_null() {
             return Err(missing("memory"));
         }
         // A picture is never larger than its headers say, but for the edge of
@@ -139,6 +152,7 @@ impl Session {
         session.set(c"max_pixels", &most.to_string())?;
         session.set(c"threads", &threads(maker).to_string())?;
         if let Some(device) = device {
+            session.set(c"extra_hw_frames", &AHEAD.to_string())?;
             // SAFETY: `places` has compared what lies around the pointer to the
             // device with the library's own answers. It is null in a context
             // nobody has opened, and the library frees what is put there.
@@ -170,19 +184,59 @@ impl Session {
         check(name.to_str().unwrap_or("a setting"), code)
     }
 
-    /// The next picture that is ready, if there is one.
+    /// Puts the next picture that came out to the others, if there is one.
     fn receive(&mut self) -> Result<bool, Refused> {
-        // SAFETY: live objects of the library's.
-        let code = unsafe { (self.api.avcodec_receive_frame)(self.context, self.frame) };
-        if code == AGAIN || code == END {
-            return Ok(false);
+        let frame = self.empty.pop().unwrap_or_else(|| {
+            // SAFETY: only makes an object.
+            unsafe { (self.api.av_frame_alloc)() }
+        });
+        if frame.is_null() {
+            return Err(missing("memory"));
         }
-        check("a picture", code)?;
+        // SAFETY: live objects of the library's.
+        let code = unsafe { (self.api.avcodec_receive_frame)(self.context, frame) };
+        if code < 0 {
+            self.empty.push(frame);
+            if code == AGAIN || code == END {
+                return Ok(false);
+            }
+            return check("a picture", code).map(|()| false);
+        }
         // SAFETY: a picture was just put there, and `places` knows where its
         // time lies.
-        let at = unsafe { self.frame.byte_add(self.places.pts).cast::<i64>().read() };
-        self.held = Some(u32::try_from(at).map_err(|_| missing("a picture's time"))?);
+        let at = unsafe { frame.byte_add(self.places.pts).cast::<i64>().read() };
+        // No picture of ours has this time, so that it is refused when it is
+        // looked at.
+        let at = u32::try_from(at).unwrap_or(u32::MAX);
+        self.ready.push_back((at, frame));
         Ok(true)
+    }
+
+    /// Forgets a picture that came out.
+    fn forget(&mut self, frame: *mut Frame) {
+        // SAFETY: a live object of the library's, which nobody reads now.
+        unsafe { (self.api.av_frame_unref)(frame) };
+        self.empty.push(frame);
+    }
+
+    /// Has the picture on the card in `host`: where it lies if the card's
+    /// memory can be read, or a copy.
+    fn fetch(&mut self, frame: *mut Frame) -> Result<(), Refused> {
+        // SAFETY: a live picture on the card, and an empty one that the
+        // library lays over it or gives memory of its own. Either waits until
+        // the card is done with it.
+        unsafe {
+            (self.api.av_frame_unref)(self.host);
+            if self.maps {
+                self.maps = (self.api.av_hwframe_map)(self.host, frame, READ) >= 0;
+                if self.maps {
+                    return Ok(());
+                }
+                (self.api.av_frame_unref)(self.host);
+            }
+            let code = (self.api.av_hwframe_transfer_data)(self.host, frame, 0);
+            check("a picture from the card", code)
+        }
     }
 
     /// Sends what lies in the packet.
@@ -199,10 +253,10 @@ impl Session {
         check("a picture", code)
     }
 
-    /// The picture that came out, in memory.
-    fn surface(&mut self) -> Result<Surface<'_>, Refused> {
+    /// A picture that came out, in memory.
+    fn surface(&mut self, frame: *mut Frame) -> Result<Surface<'_>, Refused> {
         // SAFETY: `receive` has put a picture there.
-        let mut picture = unsafe { &*self.frame };
+        let mut picture = unsafe { &*frame };
         let size = (
             self.shape.size.0.cast_signed(),
             self.shape.size.1.cast_signed(),
@@ -210,23 +264,16 @@ impl Session {
         if (picture.wide, picture.high) != size {
             return Err(missing("a picture of this size"));
         }
-        let mut from = self.frame;
+        let mut from = frame;
         if let Some(card) = self.card {
             // A decoder that went on without the card says so here.
             if picture.format != card {
                 return Err(missing("a picture of the card's"));
             }
-            // SAFETY: a live picture on the card, and an empty one that gets
-            // its memory from the library.
-            unsafe {
-                (self.api.av_frame_unref)(self.host);
-                check(
-                    "a picture from the card",
-                    (self.api.av_hwframe_transfer_data)(self.host, self.frame, 0),
-                )?;
-                from = self.host;
-                picture = &*from;
-            }
+            self.fetch(frame)?;
+            from = self.host;
+            // SAFETY: `fetch` has put a picture there.
+            picture = unsafe { &*from };
             if (picture.wide, picture.high) != size {
                 return Err(missing("a picture of this size"));
             }
@@ -238,7 +285,7 @@ impl Session {
             plain,
         } = self.formats;
         let format = picture.format;
-        let share = match format {
+        let up = match format {
             f if f == p010 => Some(UPPER),
             f if f == deep => Some(LOWER),
             f if f == nv12 || f == plain => None,
@@ -247,7 +294,7 @@ impl Session {
         let (wide, high) = (self.shape.size.0 as usize, self.shape.size.1 as usize);
         let plane = |at: usize, wide, high| {
             // SAFETY: a live picture of the library's in memory.
-            unsafe { self.plane(from, at, wide, high, share) }
+            unsafe { self.plane(from, at, wide, high, up) }
         };
         Ok(Surface {
             size: (wide, high),
@@ -272,7 +319,7 @@ impl Session {
         at: usize,
         wide: usize,
         high: usize,
-        share: Option<f32>,
+        up: Option<u32>,
     ) -> Result<Plane<'_>, Refused> {
         let wrong = missing("a picture's memory");
         // SAFETY: as the caller says. The buffer a plane lies in is a
@@ -285,26 +332,33 @@ impl Session {
                 place.cast::<Buffer>().as_ref(),
             )
         };
-        let each = if share.is_some() { 2 } else { 1 };
+        let each = if up.is_some() { 2 } else { 1 };
         let pitch = usize::try_from(pitch).map_err(|_| wrong)?;
-        let buffer = buffer.ok_or(wrong)?;
-        let start = base.addr().checked_sub(buffer.data.addr()).ok_or(wrong)?;
         let len = pitch * (high - 1) + wide * each;
+        // Of a picture that is mapped the library names no buffer: the driver
+        // laid a surface of at least this size there, by these very numbers.
+        let inside = match buffer {
+            Some(buffer) => base
+                .addr()
+                .checked_sub(buffer.data.addr())
+                .and_then(|start| start.checked_add(len))
+                .is_some_and(|end| end <= buffer.len),
+            None => self.maps && picture == self.host,
+        };
         if base.is_null()
             || pitch < wide * each
             || !pitch.is_multiple_of(each)
             || !base.addr().is_multiple_of(each)
-            || start.checked_add(len).is_none_or(|end| end > buffer.len)
+            || !inside
         {
             return Err(wrong);
         }
         // SAFETY: `len` bytes from `base` lie inside the buffer the picture
-        // holds, aligned for what they are read as.
+        // holds or the surface it is laid over, aligned for what they are read
+        // as.
         let samples = unsafe {
-            match share {
-                Some(share) => {
-                    Samples::Ten(std::slice::from_raw_parts(base.cast(), len / each), share)
-                }
+            match up {
+                Some(up) => Samples::Ten(std::slice::from_raw_parts(base.cast(), len / each), up),
                 None => Samples::Eight(std::slice::from_raw_parts(base, len)),
             }
         };
@@ -363,7 +417,10 @@ impl super::Decoder for Session {
             std::ptr::copy_nonoverlapping(self.data.as_ptr(), packet.data.cast_mut(), len);
             packet.pts = ms.into();
         }
-        self.send()
+        self.send()?;
+        // What it works on next begins with this, not when somebody wants it.
+        while self.ready.len() < self.ahead() && self.receive()? {}
+        Ok(())
     }
 
     fn end(&mut self) -> Result<(), Refused> {
@@ -376,17 +433,25 @@ impl super::Decoder for Session {
         })
     }
 
+    fn ahead(&self) -> usize {
+        if self.card.is_some() { AHEAD } else { 1 }
+    }
+
     fn take(&mut self, ms: u32, look: &mut dyn FnMut(&Surface<'_>)) -> Result<bool, Refused> {
-        if self.held.is_none() && !self.receive()? {
+        if self.ready.is_empty() && !self.receive()? {
             return Ok(false);
         }
+        let Some((at, frame)) = self.ready.pop_front() else {
+            return Ok(false);
+        };
         // They come in the order they are shown, so this is the one.
-        if self.held != Some(ms) {
-            return Err(missing("a picture in order"));
-        }
-        self.held = None;
-        look(&self.surface()?);
-        Ok(true)
+        let seen = if at == ms {
+            self.surface(frame).map(|surface| look(&surface))
+        } else {
+            Err(missing("a picture in order"))
+        };
+        self.forget(frame);
+        seen.map(|()| true)
     }
 
     fn reset(&mut self) -> Result<(), Refused> {
@@ -394,9 +459,11 @@ impl super::Decoder for Session {
         unsafe {
             (self.api.avcodec_flush_buffers)(self.context);
             (self.api.av_packet_unref)(self.packet);
-            (self.api.av_frame_unref)(self.frame);
         }
-        (self.held, self.full) = (None, false);
+        while let Some((_, frame)) = self.ready.pop_front() {
+            self.forget(frame);
+        }
+        self.full = false;
         Ok(())
     }
 }

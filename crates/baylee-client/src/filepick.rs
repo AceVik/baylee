@@ -18,7 +18,12 @@
 // PLATFORM-TODO(ios): `UIDocumentPickerViewController`: `rfd` has no back end
 // for it, so `AVAILABLE` is false there.
 
-#![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
+// PLATFORM(browser, mobile): a page has no paths and no session at Central to send a picture
+// with, and only desktop windows receive files and clipboard images.
+#![cfg_attr(
+    any(target_arch = "wasm32", target_os = "android", target_os = "ios"),
+    allow(dead_code)
+)]
 
 use baylee_client_core::social::ChatPhrase;
 use bevy::prelude::*;
@@ -32,8 +37,6 @@ const NOBODY: f64 = 0.4;
 
 /// What a file is chosen for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-// PLATFORM(browser): a page has no session at Central to send a picture with.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) enum Kind {
     /// The player's profile picture.
     Picture,
@@ -99,8 +102,6 @@ pub(crate) enum Answer {
     Chosen(Vec<u8>),
     /// A video for the chat, by its ending. It is far too large to be read
     /// here, and only the process that looks into it opens it.
-    // PLATFORM(browser): a page has no paths.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Video(std::path::PathBuf),
     /// The dialog was closed.
     Nothing,
@@ -186,24 +187,13 @@ pub(crate) const fn takes_drops() -> bool {
 }
 
 // PLATFORM(browser, mobile): only desktop windows receive files and clipboard images.
-#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+#[cfg_attr(
+    not(any(windows, target_os = "macos", target_os = "linux")),
+    path = "filepick/no_clipboard.rs"
+)]
 pub(crate) mod clipboard;
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
-pub(crate) mod clipboard {
-    pub(super) const DESKTOP: bool = false;
-    // PLATFORM(browser): no native worker in a page.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    pub(crate) fn paste() -> super::Answer {
-        super::Answer::Nothing
-    }
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    pub(crate) fn copy(_: &image::RgbaImage) -> bool {
-        false
-    }
-}
 
 /// A chosen, dropped or copied file: its bytes, or where it is.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn chosen(path: &std::path::Path, kind: Kind) -> Answer {
     let ending = path.extension().and_then(|ending| ending.to_str());
     let video = ending.is_some_and(|e| VIDEOS.iter().any(|known| e.eq_ignore_ascii_case(known)));
