@@ -1,0 +1,535 @@
+//! Pictures of a camera in, packets out.
+//!
+//! Scaling happens where the picture comes from and coding on a thread of its
+//! own, which takes the newest picture each time: one that waits while another
+//! comes is left out and not sent late. A new encoder is opened beside the
+//! running one, so that another size costs no gap.
+
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
+
+use super::{Aim, Coder, How, mark::Sent, open};
+use crate::{
+    Codec, Size,
+    encode::Refused,
+    view::{Colour, Plane, Samples, Surface, bytes, show},
+};
+
+/// What the pictures should be from now on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wish {
+    /// Their longer side at most.
+    pub side: u32,
+    /// How many a second at most.
+    pub rate: u32,
+    /// Bits in a second.
+    pub bits: u32,
+}
+
+/// A picture on its way to the other side.
+#[derive(Debug)]
+pub struct Packet {
+    /// What [`super::mark::Mark::read`] takes its mark off.
+    pub coded: Vec<u8>,
+    /// When it was taken, as [`Sender::push`] was told.
+    pub at: u64,
+    pub size: Size,
+    /// It stands for itself.
+    pub key: bool,
+    /// Nobody misses it: the first one to leave out.
+    pub loose: bool,
+    /// How long scaling and coding had to do. Beyond the time between two
+    /// pictures this machine does not keep up.
+    pub busy: Duration,
+    /// From the camera's picture to this, with the time it waited.
+    pub took: Duration,
+}
+
+/// A camera's picture in the size it is coded in.
+struct Picture {
+    nv12: Vec<u8>,
+    size: Size,
+    /// The size it should have.
+    goal: Size,
+    wish: Wish,
+    at: u64,
+    came: Instant,
+    busy: Duration,
+}
+
+#[derive(Default)]
+struct State {
+    wish: Option<Wish>,
+    /// The size the encoder takes until the next one is open.
+    now: Option<Size>,
+    /// The next picture counts from here on, in microseconds.
+    due: Option<u64>,
+    next: Option<Picture>,
+    /// Memory of pictures that are done.
+    free: Vec<Vec<u8>>,
+    said: Option<u8>,
+    mend: bool,
+    anew: bool,
+    end: bool,
+    broken: Option<Refused>,
+}
+
+#[derive(Default)]
+struct Shared {
+    state: Mutex<State>,
+    wake: Condvar,
+}
+
+impl Shared {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// How an encoder is opened.
+type Open = dyn Fn(Codec, Aim) -> Result<Box<dyn Coder>, Refused> + Send + Sync;
+
+/// Codes what a camera sees for as long as it lives.
+pub struct Sender {
+    shared: Arc<Shared>,
+    codec: Codec,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Sender {
+    /// Hands each packet to `out`, on a thread of its own. Nothing is coded
+    /// before the first [`Self::wish`].
+    pub fn start(codec: Codec, out: impl FnMut(Packet) + Send + 'static) -> Self {
+        Self::with(codec, Arc::new(open), out)
+    }
+
+    fn with(codec: Codec, open: Arc<Open>, out: impl FnMut(Packet) + Send + 'static) -> Self {
+        let shared = Arc::<Shared>::default();
+        let mut work = Work {
+            shared: shared.clone(),
+            codec,
+            open,
+            sent: Sent::new(0),
+            now: None,
+            next: None,
+            refused: None,
+            purse: Purse::default(),
+            out,
+        };
+        let run = move || {
+            let broken = work.run().err();
+            let mut state = work.shared.state();
+            (state.broken, state.end) = (broken, true);
+        };
+        let thread = std::thread::Builder::new().name("call-pictures".into());
+        let thread = thread.spawn(run).ok();
+        if thread.is_none() {
+            let (what, code) = ("a thread", 0);
+            let mut state = shared.state();
+            (state.broken, state.end) = (Some(Refused { what, code }), true);
+        }
+        Self {
+            shared,
+            codec,
+            thread,
+        }
+    }
+
+    /// From the next picture on; none at all with `None`.
+    pub fn wish(&self, wish: Option<Wish>) {
+        self.shared.state().wish = wish.filter(|wish| wish.rate > 0 && wish.bits > 0);
+    }
+
+    /// Takes a camera's picture of `size`, which is even: its light and then
+    /// its colours in pairs, line after line without a gap. It was taken `at`
+    /// so many microseconds of any clock. Says whether it is coded, unless a
+    /// newer one comes first.
+    pub fn push(&self, nv12: &[u8], size: (u32, u32), at: u64) -> bool {
+        let came = Instant::now();
+        let (to, goal, wish, mut room) = {
+            let mut state = self.shared.state();
+            let Some(wish) = state.wish.filter(|_| !state.end) else {
+                return false;
+            };
+            let Some(goal) = fits(size, wish.side, self.codec) else {
+                return false;
+            };
+            if nv12.len() != bytes(size) || !state.turn(at, wish.rate) {
+                return false;
+            }
+            let now = state.now.filter(|now| part(size, *now).is_some());
+            (
+                now.unwrap_or(goal),
+                goal,
+                wish,
+                state.free.pop().unwrap_or_default(),
+            )
+        };
+        let Some(part) = part(size, to) else {
+            return false;
+        };
+        let to_ = (to.wide, to.high);
+        room.resize(bytes(to_), 0);
+        show(&part.of(nv12, size), to_, &mut room);
+        let picture = Picture {
+            nv12: room,
+            size: to,
+            goal,
+            wish,
+            at,
+            came,
+            busy: came.elapsed(),
+        };
+        let mut state = self.shared.state();
+        if let Some(late) = state.next.replace(picture) {
+            state.free.push(late.nv12);
+        }
+        drop(state);
+        self.shared.wake.notify_one();
+        true
+    }
+
+    /// What the other side read last, as [`super::mark::Had::last`] says it.
+    pub fn arrived(&self, said: u8) {
+        self.shared.state().said = Some(said);
+    }
+
+    /// The other side misses something: the next picture is made from one that
+    /// it has, or stands for itself.
+    pub fn mend(&self) {
+        self.shared.state().mend = true;
+    }
+
+    /// The other side has nothing: the next picture stands for itself.
+    pub fn anew(&self) {
+        self.shared.state().anew = true;
+    }
+
+    /// Why nothing comes any more.
+    pub fn broken(&self) -> Option<Refused> {
+        self.shared.state().broken
+    }
+}
+
+impl Drop for Sender {
+    fn drop(&mut self) {
+        self.shared.state().end = true;
+        self.shared.wake.notify_one();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl State {
+    /// Whether a picture of this time is one of so many a second.
+    fn turn(&mut self, at: u64, rate: u32) -> bool {
+        let every = 1_000_000 / u64::from(rate);
+        // A camera is not exactly on time, and a clock may be set anew.
+        let due = self.due.filter(|due| at.abs_diff(*due) <= 2 * every);
+        if due.is_some_and(|due| at + every / 4 < due) {
+            return false;
+        }
+        self.due = Some(due.unwrap_or(at) + every);
+        true
+    }
+}
+
+/// The size in which a camera's picture goes out: its shape, as nearly as
+/// whole blocks allow. None if that is no size for a picture.
+#[must_use]
+pub fn fits(size: (u32, u32), side: u32, codec: Codec) -> Option<Size> {
+    // AMD's encoder fills AV1 up to these, and nobody cuts that off again.
+    let grain = match codec {
+        Codec::Av1 => 64,
+        _ => 16,
+    };
+    let (wide, high) = (u64::from(size.0), u64::from(size.1));
+    let long = wide.max(high);
+    if wide == 0 || high == 0 || (wide | high) % 2 != 0 {
+        return None;
+    }
+    let most = u64::from(side).min(long);
+    let to_wide = (wide * most / long / grain * grain).max(grain);
+    let near = (to_wide * high + 8 * wide) / (16 * wide) * 16;
+    let to_high = near.clamp(16, (high.min(most) / 16 * 16).max(16));
+    Size::new(u32::try_from(to_wide).ok()?, u32::try_from(to_high).ok()?).ok()
+}
+
+/// The middle of a picture that has the shape of another size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Part {
+    from: (usize, usize),
+    size: (usize, usize),
+}
+
+/// What of a picture of `size` is shown in `to`. None if it has less than that.
+fn part(size: (u32, u32), to: Size) -> Option<Part> {
+    let (wide, high) = (u64::from(size.0), u64::from(size.1));
+    let (to_wide, to_high) = (u64::from(to.wide), u64::from(to.high));
+    if wide < to_wide || high < to_high {
+        return None;
+    }
+    // All of one side, and as much of the other as belongs to it.
+    let (part_wide, part_high) = if wide * to_high > high * to_wide {
+        ((high * to_wide / to_high).max(to_wide), high)
+    } else {
+        (wide, (wide * to_high / to_wide).max(to_high))
+    };
+    let even = |side: u64| (side & !1) as usize;
+    Some(Part {
+        from: (even((wide - part_wide) / 2), even((high - part_high) / 2)),
+        size: (even(part_wide), even(part_high)),
+    })
+}
+
+impl Part {
+    /// Itself, in a picture of this size.
+    fn of(self, nv12: &[u8], size: (u32, u32)) -> Surface<'_> {
+        let (wide, high) = (size.0 as usize, size.1 as usize);
+        let (bright, colour) = nv12.split_at(wide * high);
+        let (x, y) = self.from;
+        let plane = |samples| Plane {
+            samples: Samples::Eight(samples),
+            pitch: wide,
+        };
+        Surface {
+            size: self.size,
+            bright: plane(&bright[y * wide + x..]),
+            colour: Colour::Pairs(plane(&colour[y / 2 * wide + x..])),
+        }
+    }
+}
+
+/// Keeps to what was asked for where an encoder spends less: NVIDIA's leaves
+/// an eighth of few bits unused.
+#[derive(Default)]
+struct Purse {
+    /// Bits of the last pictures, and how many there should have been.
+    spent: VecDeque<(f64, f64)>,
+    /// What is asked for beyond that, in hundredths.
+    more: u32,
+}
+
+/// So many pictures tell what an encoder spends.
+const LOOK_BACK: usize = 45;
+/// And so much more is asked for at most, in hundredths.
+const MORE: u32 = 25;
+
+impl Purse {
+    /// A picture of so many bytes went out instead of so many bits.
+    fn spend(&mut self, bytes: usize, wish: Wish) {
+        let fair = f64::from(wish.bits) / f64::from(wish.rate);
+        let bits = f64::from(u32::try_from(bytes).unwrap_or(u32::MAX)) * 8.;
+        self.spent.push_back((bits, fair));
+        if self.spent.len() < LOOK_BACK {
+            return;
+        }
+        let (spent, fair) = self
+            .spent
+            .drain(..)
+            .fold((0., 0.), |(spent, fair), (a, b)| (spent + a, fair + b));
+        // In steps, so that the encoder is not told anew all the time.
+        self.more = match spent / fair {
+            share if share < 0.97 => (self.more + 4).min(MORE),
+            share if share > 1.01 => self.more.saturating_sub(4),
+            _ => self.more,
+        };
+    }
+
+    fn bits(&self, wish: Wish) -> u32 {
+        let bits = u64::from(wish.bits) * u64::from(100 + self.more) / 100;
+        u32::try_from(bits).unwrap_or(u32::MAX)
+    }
+}
+
+/// An open encoder and what it was told.
+type Coding = (Box<dyn Coder>, Aim);
+
+/// What the thread has.
+struct Work<F> {
+    shared: Arc<Shared>,
+    codec: Codec,
+    open: Arc<Open>,
+    sent: Sent,
+    now: Option<Coding>,
+    /// The one for another size.
+    next: Option<Next>,
+    /// This size is not to be had.
+    refused: Option<Size>,
+    purse: Purse,
+    out: F,
+}
+
+enum Next {
+    Opening(Size, JoinHandle<Result<Coding, Refused>>),
+    Open(Coding),
+}
+
+impl<F: FnMut(Packet)> Work<F> {
+    fn run(&mut self) -> Result<(), Refused> {
+        while let Some(picture) = self.wait() {
+            let free = self.code(picture)?;
+            let mut state = self.shared.state();
+            state.now = self.takes();
+            // One that waits, one that is made and one that comes.
+            if state.free.len() < 3 {
+                state.free.push(free);
+            }
+        }
+        Ok(())
+    }
+
+    /// The newest picture, and what the other side said until now.
+    fn wait(&mut self) -> Option<Picture> {
+        let mut state = self.shared.state();
+        let picture = loop {
+            if state.end {
+                return None;
+            }
+            if let Some(picture) = state.next.take() {
+                break picture;
+            }
+            let woken = self.shared.wake.wait(state);
+            state = woken.unwrap_or_else(PoisonError::into_inner);
+        };
+        if let Some(said) = state.said.take() {
+            self.sent.arrived(said);
+        }
+        if std::mem::take(&mut state.anew) {
+            self.sent.arrived(0);
+            self.sent.mend();
+        }
+        if std::mem::take(&mut state.mend) {
+            self.sent.mend();
+        }
+        Some(picture)
+    }
+
+    /// The size that the next pictures should come in.
+    fn takes(&mut self) -> Option<Size> {
+        if let Some(Next::Opening(size, opening)) = self.next.take_if(|next| next.done()) {
+            match opening.join() {
+                Ok(Ok(coding)) => self.next = Some(Next::Open(coding)),
+                _ => self.refused = Some(size),
+            }
+        }
+        match (&self.next, &self.now) {
+            (Some(Next::Open((_, aim))), _) | (_, Some((_, aim))) => Some(aim.size),
+            _ => None,
+        }
+    }
+
+    /// Sees to it that the encoder takes this picture, and that another one
+    /// is opened if the next ones should be of another size.
+    fn turn(&mut self, picture: &Picture) -> Result<(), Refused> {
+        let Wish { rate, .. } = picture.wish;
+        let bits = self.purse.bits(picture.wish);
+        let to = |size| Aim { size, rate, bits };
+        self.takes();
+        if let Some(Next::Open((_, aim))) = &self.next
+            && aim.size == picture.size
+            && let Some(Next::Open(coding)) = self.next.take()
+        {
+            self.begin(coding);
+        }
+        let fits = |coding: &mut Coding| {
+            let (coder, aim) = coding;
+            let same = aim.size == picture.size;
+            if *aim == to(picture.size) {
+                return true;
+            }
+            let fine = (same || coder.swift(picture.size)) && coder.aim(to(picture.size)).is_ok();
+            *aim = to(picture.size);
+            fine
+        };
+        let before = self.now.as_ref().map(|(_, aim)| aim.size);
+        if !self.now.as_mut().is_some_and(fits) {
+            // Nothing else can be done meanwhile.
+            self.now = None;
+            let coder = (self.open)(self.codec, to(picture.size))?;
+            self.begin((coder, to(picture.size)));
+        } else if before != Some(picture.size) {
+            self.sent.anew();
+        }
+
+        let goal = picture.goal;
+        if goal == picture.size || self.next.is_some() || self.refused == Some(goal) {
+            return Ok(());
+        }
+        let (open, codec, aim) = (self.open.clone(), self.codec, to(goal));
+        let open = move || {
+            let mut coder = open(codec, aim)?;
+            // The first picture takes some encoders far longer than others.
+            let grey = vec![128; bytes((goal.wide, goal.high))];
+            coder.code(&grey, How::default(), &mut Vec::new())?;
+            Ok((coder, aim))
+        };
+        let thread = std::thread::Builder::new().name("call-encoder".into());
+        match thread.spawn(open) {
+            Ok(opening) => self.next = Some(Next::Opening(goal, opening)),
+            Err(_) => self.refused = Some(goal),
+        }
+        Ok(())
+    }
+
+    fn begin(&mut self, coding: Coding) {
+        if self.now.is_none() && self.sent.next().from == super::From::Nothing {
+            self.sent = self.sent.with(coding.0.keeps());
+        }
+        self.sent.anew();
+        self.now = Some(coding);
+        self.refused = None;
+    }
+
+    /// Codes a picture and gives its memory back.
+    fn code(&mut self, picture: Picture) -> Result<Vec<u8>, Refused> {
+        let mut coded = Vec::new();
+        let begin = Instant::now();
+        self.turn(&picture)?;
+        let mut how = self.sent.next();
+        let code = |now: &mut Option<Coding>, how, coded: &mut Vec<u8>| {
+            let gone = Refused {
+                what: "an encoder",
+                code: 0,
+            };
+            let (coder, _) = now.as_mut().ok_or(gone)?;
+            coder.code(&picture.nv12, how, coded)
+        };
+        let made = match code(&mut self.now, how, &mut coded) {
+            Ok(made) => made,
+            // A driver may have been replaced, or the card was asleep.
+            Err(_) => {
+                self.now = None;
+                coded.clear();
+                self.turn(&picture)?;
+                how = self.sent.next();
+                code(&mut self.now, how, &mut coded)?
+            }
+        };
+        self.purse.spend(coded.len(), picture.wish);
+        if !coded.is_empty() {
+            self.sent.made(how, made).write(self.codec, &mut coded);
+            (self.out)(Packet {
+                coded,
+                at: picture.at,
+                size: picture.size,
+                key: made.key,
+                loose: made.loose,
+                busy: picture.busy + begin.elapsed(),
+                took: picture.came.elapsed(),
+            });
+        }
+        Ok(picture.nv12)
+    }
+}
+
+impl Next {
+    fn done(&self) -> bool {
+        matches!(self, Self::Opening(_, opening) if opening.is_finished())
+    }
+}
