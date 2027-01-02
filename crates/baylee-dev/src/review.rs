@@ -1,5 +1,7 @@
-//! Whose commits a push may take to the staging machines: the owner's, and
+//! Whose commits go to `main` and to the staging machines: the owner's, and
 //! those of others that the owner approved on GitHub, in the state approved.
+//! `cargo dev review` only says so; `cargo dev land` and `cargo dev staging`
+//! stop at the same answer.
 //!
 //! What is on the public `main` is not looked at again, because GitHub's
 //! rules let nothing onto it without the same review. Of the rest, a name
@@ -13,7 +15,10 @@
 //!
 //! All but the last is read from git, and a push of the owner's own commits
 //! asks GitHub's API nothing. No answer is never an approval.
-use super::commits::{ADDRESSES, Local, OTHERS, OWNER, REPO, SLUG};
+use crate::{
+    run,
+    staging::commits::{ADDRESSES, Local, OTHERS, OWNER, REPO, SLUG},
+};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::{
@@ -32,6 +37,20 @@ type Ask<'a> = &'a dyn Fn(&str) -> Result<String>;
 const WEBSITE: &str = "noreply@github.com";
 /// How many refused commits are looked up and listed.
 const LISTED: usize = 20;
+
+/// `cargo dev review`, for this checkout's `HEAD`.
+pub fn here() -> Result<i32> {
+    let local = Local {
+        root: run::enter_root()?,
+    };
+    let head = local.git(&["rev-parse", "HEAD"])?;
+    check(&local, &head)?;
+    println!(
+        "review: {} holds nothing of anybody else that {OWNER} has not approved",
+        &head[..10.min(head.len())]
+    );
+    Ok(0)
+}
 
 /// Ends with an error, before anything is sent, unless the owner wrote or
 /// approved every commit of `head` that is not on the public `main`.
@@ -98,14 +117,14 @@ fn held_against(repo: &str, local: &Local, head: &str, ask: Ask<'_>) -> Result<(
     if count > 0 {
         bail!(
             "commits of others that {OWNER} has not approved as they are here. Nothing was built or sent.\n{refused}\
-             Approve the newest commit of the pull request at https://github.com/{SLUG}/pulls, then push again. \
+             Approve the newest commit of the pull request at https://github.com/{SLUG}/pulls, then try again. \
              A commit without one needs a pull request first. A rebased or cherry-picked commit is another one than \
-             the approved: merge the approved branch as it is, or push once it is on main."
+             the approved: merge the approved branch as it is, or wait until it is on main."
         );
     }
     if !foreign.is_empty() {
         eprintln!(
-            "staging: {} commits of others, approved by {OWNER}",
+            "review: {} commits of others, approved by {OWNER}",
             foreign.len()
         );
     }

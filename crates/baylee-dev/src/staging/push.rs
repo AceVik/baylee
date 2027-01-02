@@ -6,10 +6,9 @@ use super::{
     hosts::Hosts,
     queue::Turn,
     remote::{Host, pipe},
-    review,
     status::{self, Outcome},
 };
-use crate::run;
+use crate::{review, run};
 mod desktop;
 mod publish;
 use anyhow::{Context, Result, bail};

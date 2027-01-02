@@ -198,6 +198,7 @@ cargo dev central integration --ranked-only --next <folder> # the same, with the
 cargo dev central integration --ai-players-only # only the ranked runners: two AI accounts with house minds play each other
 cargo dev central chat                        # the chat between real clients over a real gateway and a real Central (docs/dev/e2e.md §"Chat between real clients")
 cargo dev gate wasm                           # the browser client's crates for wasm32, warnings denied; part of `land`
+cargo dev review                              # does HEAD hold somebody else's commits that the owner has not approved? (docs/staging.md); ask before a push to main by hand
 DATABASE_URL=… cargo dev land [--check]       # full + features + wasm under the cargo lock, then ff-push to main
 cargo dev --help                              # every development task (crates/baylee-dev); `cargo tools --help` the release/asset tools
 cargo dev e2e [filter…] [--jobs N]            # the client's end-to-end tests: a real dev-control client per test (docs/dev/e2e.md); local, not CI

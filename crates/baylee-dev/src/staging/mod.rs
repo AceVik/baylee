@@ -18,13 +18,12 @@
 //!
 //! What a command is asked for goes to stdout, and how it gets there to
 //! stderr: `key`'s output is lines of a key file, which takes no others.
-mod commits;
+pub mod commits;
 mod hosts;
 mod install;
 mod push;
 mod queue;
 mod remote;
-mod review;
 mod status;
 
 use anyhow::Result;

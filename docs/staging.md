@@ -101,6 +101,8 @@ comes meanwhile, the second gives up and the third is built.
 `push` and `key` run what they send, so they send only the owner's commits
 and those of others that the owner approved. They look at every commit of
 `HEAD` that is not on GitHub's `main`. What is on `main` had its review there.
+`cargo dev land` asks the same before its gates and again before it pushes, and
+`cargo dev review` gives the answer and does nothing else.
 
 A commit is somebody else's when one of these holds:
 
@@ -118,7 +120,7 @@ request counts as part of it.
 
 Otherwise the command stops before it builds or sends anything. It lists the
 commits with their author, title and pull request. Approve the newest state
-on GitHub and push again. A commit that was rebased or cherry-picked is not
+on GitHub and try again. A commit that was rebased or cherry-picked is not
 the approved one: merge the approved branch as it is, or wait until it is on
 `main`. No option skips this. If GitHub does not answer, nothing goes.
 

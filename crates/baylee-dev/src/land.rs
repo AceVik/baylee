@@ -5,9 +5,11 @@
 //! release needs that run green.
 //!
 //! What it refuses before spending a gate's minutes: uncommitted changes to
-//! tracked files (the gates would measure something else), and a HEAD that
+//! tracked files (the gates would measure something else), a HEAD that
 //! cannot merge with `origin/main` without a conflict (`git merge-tree`,
-//! nothing written).
+//! nothing written), and commits of somebody else that the owner has not
+//! approved (`review.rs`; asked again right before the push, since the gates
+//! take long enough for an approval to end).
 //!
 //! Landing is serial (09.10.2026). Everything from the merge to the push runs
 //! under the machine's cargo lock (`BAYLEE_CARGO_LOCK`, default
@@ -18,7 +20,7 @@
 //! branch's. The gates run on that commit and it is pushed, still under the
 //! lock, so the next lander gates on top of this push instead of racing it. A push from outside moving main during the
 //! gates makes git refuse ours (never `--force`). `--check` never merges.
-use crate::{features, gate, run, toolchain};
+use crate::{features, gate, review, run, staging::commits::Local, toolchain};
 use anyhow::{Result, bail};
 use std::{path::PathBuf, process::Command, time::Instant};
 
@@ -37,6 +39,7 @@ pub fn run(check: bool, locked: bool) -> Result<i32> {
     }
     if push {
         mergeable()?;
+        reviewed(&rev("HEAD")?)?;
     }
     let untracked = git_out(&[
         "ls-files",
@@ -121,6 +124,7 @@ fn under_lock(push: bool, branch: &str) -> Result<i32> {
         println!("land: --check: {head} passed the gates; not pushed");
         return Ok(0);
     }
+    reviewed(&head)?;
     // Never --force: a push that is no fast-forward is refused by git itself.
     if !run::succeeds(Command::new("git").args([
         "push",
@@ -203,6 +207,12 @@ fn mergeable() -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// Whether everything of `head` that is not on main is the owner's or approved.
+fn reviewed(head: &str) -> Result<()> {
+    let root = std::env::current_dir()?;
+    review::check(&Local { root }, head)
 }
 
 fn rev(name: &str) -> Result<String> {
