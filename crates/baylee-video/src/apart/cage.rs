@@ -14,8 +14,15 @@ mod apple;
 mod linux;
 #[cfg(unix)]
 mod unix;
+#[cfg(target_os = "windows")]
+mod windows;
 
 use std::path::Path;
+
+#[cfg(target_os = "windows")]
+pub(super) use windows::Start;
+#[cfg(target_os = "windows")]
+pub(crate) use windows::handed;
 
 /// Lets go of what the process was started with by mistake: a file another
 /// thread of the client had open at that moment. What it opened itself closes
@@ -35,7 +42,9 @@ pub(super) fn close(own: Option<&Path>) -> bool {
     return linux::close(own).is_some();
     #[cfg(target_os = "macos")]
     return apple::close(own).is_some();
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(target_os = "windows")]
+    return windows::close(own).is_some();
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     {
         let _ = own;
         false

@@ -39,6 +39,9 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(windows)]
+pub(crate) use cage::handed;
+
 use crate::{
     Movie,
     file::{MOST_MS, MOST_SIDE},
@@ -128,6 +131,18 @@ impl Order {
             }
             Self::Play { .. } | Self::Stills { .. } | Self::Live { .. } => None,
         }
+    }
+
+    /// The same with the name its file has on the other side, if there is one.
+    fn called(mut self, own: Option<PathBuf>) -> Self {
+        if let (
+            Self::Look { path, .. } | Self::Watch { path, .. } | Self::Make { path, .. },
+            Some(own),
+        ) = (&mut self, own)
+        {
+            *path = own;
+        }
+        self
     }
 
     /// Whether a file's bytes follow.

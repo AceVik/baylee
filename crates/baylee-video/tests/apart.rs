@@ -115,7 +115,10 @@ fn comes(scene: &Scene, codec: Codec, at: u64, coded: &[u8]) {
 /// A file somebody chose is looked at, watched and made into a message, which
 /// plays again.
 fn makes(file: &[u8]) -> Option<(u32, usize)> {
-    let path = std::env::temp_dir().join(format!("baylee \"a\" {}.mp4", std::process::id()));
+    // Windows has no such names.
+    let quote = if cfg!(windows) { '\'' } else { '"' };
+    let name = format!("baylee {quote}a{quote} {}.mp4", std::process::id());
+    let path = std::env::temp_dir().join(name);
     std::fs::write(&path, file).unwrap();
     let (mut facts, mut tiles) = (None, 0);
     look(

@@ -4,7 +4,11 @@
 //! sound at 48,000 samples a second. Runs in the helper process only: the
 //! file may come from anywhere.
 
-use std::{fs::File, io::Read, path::Path};
+use std::{
+    fs::File,
+    io::{self, Read},
+    path::Path,
+};
 
 #[cfg(target_vendor = "apple")]
 mod apple;
@@ -101,6 +105,15 @@ const fn samples(ms: u32) -> usize {
     ms as usize * (crate::file::RATE as usize / 1000)
 }
 
+/// The file somebody chose, by the name this process knows it by.
+pub(crate) fn open(path: &Path) -> io::Result<File> {
+    #[cfg(windows)]
+    if let Some(file) = crate::apart::handed(path) {
+        return file;
+    }
+    File::open(path)
+}
+
 /// What a file is, as far as its first bytes say. Lists of other files and
 /// addresses, which the systems' players would follow, are none of these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,7 +156,7 @@ impl Kind {
 
     fn of(path: &Path) -> Result<Self, Refused> {
         let mut start = [0; 16];
-        let read = File::open(path).and_then(|mut file| file.read(&mut start));
+        let read = open(path).and_then(|mut file| file.read(&mut start));
         let read = read.map_err(|e| Refused {
             what: "the file",
             code: e.raw_os_error().unwrap_or(0),

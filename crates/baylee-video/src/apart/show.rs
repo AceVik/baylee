@@ -122,7 +122,8 @@ impl Show {
         file: impl FnOnce() -> Option<F> + Send + 'static,
         place: Place,
     ) -> Option<Self> {
-        let side = Side::start(place, true)?;
+        let mut side = Side::reads(place, true, order.path())?;
+        let order = order.called(side.own.take());
         let Watched {
             watch,
             to,
@@ -381,12 +382,14 @@ fn errand<F: AsRef<[u8]>>(
     place: Place,
     mut told: impl FnMut(Answer) -> bool,
 ) -> Option<()> {
+    let mut side = Side::reads(place, false, order.path())?;
+    let order = order.called(side.own.take());
     let Watched {
         watch,
         to,
         mut from,
         ..
-    } = Watch::over(Side::start(place, false)?, stop)?;
+    } = Watch::over(side, stop)?;
     // What is dropped with this closes the pipe the other side listens to.
     let (_words, said) = mpsc::channel();
     watch.waits(true);

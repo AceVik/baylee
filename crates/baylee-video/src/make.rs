@@ -18,7 +18,7 @@ use crate::{
     encode::{self, Aim, Config, Packet, Refused},
     file::{MOST_MS, Picture},
     sound::{self, Track},
-    source::{Clip, Look, Part},
+    source::{self, Clip, Look, Part},
 };
 
 /// The quality a video has if there is room for it.
@@ -83,7 +83,8 @@ pub struct Made {
 pub fn make(path: &Path, order: Order, told: &mut dyn FnMut(f32) -> bool) -> Result<Made, Failed> {
     let clip = Clip::open(path)?;
     let look = clip.look();
-    let bytes = path.metadata().map_or(u64::MAX, |m| m.len());
+    let bytes = source::open(path).and_then(|file| file.metadata());
+    let bytes = bytes.map_or(u64::MAX, |about| about.len());
     let ms = order
         .ms
         .min(MOST_MS)

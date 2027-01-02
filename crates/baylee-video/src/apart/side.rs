@@ -2,6 +2,7 @@
 
 use std::{
     io::{self, Read, Write},
+    path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex},
     thread,
     time::{Duration, Instant},
@@ -25,14 +26,21 @@ pub(super) struct Side {
     pub from: Box<dyn Read + Send>,
     /// What both see, if it was wanted and there is such a thing.
     pub memory: Option<Memory>,
+    /// What the file it reads is called there, if that is another name.
+    pub own: Option<PathBuf>,
     end: Box<dyn FnMut() + Send>,
 }
 
 impl Side {
     /// `plays`: whether pictures will come one after the other.
     pub(super) fn start(place: Place, plays: bool) -> Option<Self> {
+        Self::reads(place, plays, None)
+    }
+
+    /// The same for somebody who reads the file at `own`.
+    pub(super) fn reads(place: Place, plays: bool, own: Option<&Path>) -> Option<Self> {
         match place {
-            Place::Process => process(plays.then(Memory::new).flatten()),
+            Place::Process => process(plays.then(Memory::new).flatten(), own),
             Place::Thread => beside(),
         }
     }
@@ -50,6 +58,7 @@ fn beside() -> Option<Side> {
         to: Box::new(to),
         from: Box::new(from),
         memory: None,
+        own: None,
         end: Box::new(|| ()),
     })
 }
@@ -60,10 +69,19 @@ const fn beside_others() -> &'static [Maker] {
     if cfg!(test) { Maker::ALL } else { Maker::SAFE }
 }
 
-fn process(memory: Option<(Memory, Handle)>) -> Option<Side> {
+fn process(memory: Option<(Memory, Handle)>, own: Option<&Path>) -> Option<Side> {
     use std::process::{Command, Stdio};
     let (memory, handle) = memory.unzip();
-    let mut command = Command::new(std::env::current_exe().ok()?);
+    let program = std::env::current_exe().ok()?;
+    #[cfg(windows)]
+    let memory = match inside(&program, memory, handle.as_ref(), own) {
+        Ok(side) => return Some(side),
+        // Outside it reads what was received with safe decoders, and no file.
+        Err(memory) => memory,
+    };
+    // Elsewhere it is locked in when it has read the name.
+    let _ = own;
+    let mut command = Command::new(program);
     command
         .arg(FLAG)
         .env_clear()
@@ -88,7 +106,36 @@ fn process(memory: Option<(Memory, Handle)>) -> Option<Side> {
         to: Box::new(to),
         from: Box::new(from),
         memory,
+        own: None,
         end: Box::new(end),
+    })
+}
+
+/// The other side in the container that holds it, or what it was to get.
+#[cfg(windows)]
+fn inside(
+    program: &Path,
+    memory: Option<Memory>,
+    handle: Option<&Handle>,
+    own: Option<&Path>,
+) -> Result<Side, Option<Memory>> {
+    let started = super::cage::Start {
+        program,
+        words: &[FLAG],
+        beside: handle,
+        own,
+    }
+    .run();
+    let Ok(started) = started else {
+        return Err(memory);
+    };
+    let held = started.held;
+    Ok(Side {
+        to: Box::new(started.to),
+        from: Box::new(started.from),
+        memory,
+        own: started.own,
+        end: Box::new(move || held.end()),
     })
 }
 
@@ -128,6 +175,7 @@ impl Watch {
             from,
             memory,
             mut end,
+            ..
         } = side;
         let watch = Arc::<Self>::default();
         let mine = watch.clone();
