@@ -321,12 +321,11 @@ fn hangs(from: Rect, size: Vec2, glass: Vec2, full: bool) -> Vec2 {
     } else if from.max.x + AIR + size.x <= glass.x {
         x = from.max.x + AIR;
         from.min.y
-    } else if from.min.x >= size.x + AIR {
+    } else {
+        // Where that is too little it goes over the picture's left edge, and
+        // leaves its buttons free.
         x = from.min.x - AIR - size.x;
         from.min.y
-    } else {
-        // There is no room around it: over the picture's foot.
-        from.max.y - size.y
     };
     let at = Vec2::new(x, y);
     within(Rect::from_corners(at, at + size), Vec2::ZERO, glass).min
@@ -622,8 +621,10 @@ mod tests {
         // A window as high as a phone's glass: on it, and still whole.
         let phone = Vec2::new(844., 390.);
         let window = Rect::new(0., 0., 690., 390.);
-        let at = hangs(window, size, phone, false);
-        assert!(at.cmpge(Vec2::ZERO).all() && (at + size).cmple(phone).all());
+        assert_eq!(hangs(window, size, phone, false), Vec2::ZERO);
+        // A little too narrow on both sides: most of the picture stays free.
+        let window = Rect::new(276., 50., 567., 231.);
+        assert_eq!(hangs(window, size, phone, false), Vec2::new(0., 50.));
         // One in the middle of it: beside it, on the side with room.
         let window = Rect::new(300., 50., 540., 230.);
         assert_eq!(hangs(window, size, phone, false), Vec2::new(548., 50.));
