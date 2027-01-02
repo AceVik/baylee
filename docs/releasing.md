@@ -34,6 +34,19 @@ Changing the embedded offline images requires a client release.
 
 [Check the deployed protocol before tagging](releasing/cut.md#central-first).
 
+## Who may change what
+
+The owner reviews and merges everything that reaches `main`
+(`.github/CODEOWNERS`). On GitHub, in this repository and in Baylee Central:
+
+- `main` and `staging/**` are updated by the owner alone, and a pull request
+  of somebody else needs the owner's approval of its last push;
+- a collaborator pushes branches under their own name, `<login>/<topic>`;
+- tags are the owner's, apart from the `server/**` ones a release makes;
+- here only the owner starts a workflow, in Central anything but the checks;
+- our own build machines take only `main`, `v*` tags and the owner's
+  dispatches ([runners](releasing/runners.md#release-trust)).
+
 ## CI
 
 [Which jobs run](releasing/ci.md#ci) · [Past timings](history/2026-12-30-release-runs.md)

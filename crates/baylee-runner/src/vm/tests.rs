@@ -578,26 +578,42 @@ fn prepare_builds_the_image_without_a_start_runner_file() {
 /// job before its first step. Run here with the real shell.
 #[cfg(unix)]
 #[test]
-fn the_job_guard_admits_only_main_pushes_release_tags_and_dispatches_of_this_repository() {
+fn the_job_guard_admits_only_main_pushes_release_tags_and_the_owners_dispatches() {
     let settings = Settings::default();
     let dir = tempfile::tempdir().unwrap();
     let guard = dir.path().join("job-guard.sh");
     std::fs::write(&guard, job_guard(&settings.repo)).unwrap();
-    let admits = |repository: &str, event: &str, git_ref: &str| {
+    let admits_by = |repository: &str, event: &str, git_ref: &str, by: &str, again_by: &str| {
         std::process::Command::new("/bin/sh")
             .arg(&guard)
             .env_clear()
             .env("GITHUB_REPOSITORY", repository)
             .env("GITHUB_EVENT_NAME", event)
             .env("GITHUB_REF", git_ref)
+            .env("GITHUB_ACTOR", by)
+            .env("GITHUB_TRIGGERING_ACTOR", again_by)
             .output()
             .unwrap()
             .status
             .success()
     };
+    let admits = |repository: &str, event: &str, git_ref: &str| {
+        admits_by(repository, event, git_ref, "AceVik", "AceVik")
+    };
     let repo = settings.repo.as_str();
     assert!(admits(repo, "push", "refs/heads/main"));
     assert!(admits(repo, "workflow_dispatch", "refs/heads/c41/topic"));
+    for (by, again_by) in [
+        ("collaborator", "collaborator"),
+        ("AceVik", "collaborator"),
+        ("collaborator", "AceVik"),
+        ("", ""),
+    ] {
+        assert!(
+            !admits_by(repo, "workflow_dispatch", "refs/heads/main", by, again_by),
+            "{by} {again_by}"
+        );
+    }
     assert!(!admits(repo, "pull_request", "refs/pull/7/merge"));
     assert!(!admits(repo, "push", "refs/heads/c41/topic"));
     assert!(admits(repo, "push", "refs/tags/v0.2.3-beta.o1"));

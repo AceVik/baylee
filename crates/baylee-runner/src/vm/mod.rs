@@ -13,19 +13,21 @@ const RUNNER_DIR: &str = "/Users/admin/actions-runner";
 const GUARD: &str = "/Users/admin/job-guard.sh";
 
 /// The job-started hook: only `repo`'s pushes to main, its `v*` tags and its
-/// dispatches run in a VM. GitHub hands a just-in-time runner whichever queued
-/// job names its label, and a fork's pull request writes its own `runs-on`;
-/// the fork policy asks for approval, and this refuses the job even then
-/// (29.10.2026). A `v*` tag is a release, and only an admin can push one (the
-/// ruleset on `refs/tags/v*`); its macOS rows build here since 27.11.2026. A
-/// hook that fails stops the job before its first step.
+/// owner's dispatches run in a VM. GitHub hands a just-in-time runner whichever
+/// queued job names its label, and a branch or a fork's pull request writes its
+/// own `runs-on`; this refuses the job whoever approved it (29.10.2026). Only
+/// the owner can push to main or a `v*` tag (the rulesets), whose macOS rows
+/// build here since 27.11.2026. A hook that fails stops the job before its
+/// first step.
 fn job_guard(repo: &str) -> String {
+    let owner = crate::owner(repo);
     format!(
         "#!/bin/sh\n\
          case \"$GITHUB_REPOSITORY:$GITHUB_EVENT_NAME:$GITHUB_REF\" in\n\
-         {repo}:push:refs/heads/main | {repo}:push:refs/tags/v* | {repo}:workflow_dispatch:*) exit 0 ;;\n\
+         {repo}:push:refs/heads/main | {repo}:push:refs/tags/v*) exit 0 ;;\n\
+         {repo}:workflow_dispatch:*) [ \"$GITHUB_ACTOR:$GITHUB_TRIGGERING_ACTOR\" = \"{owner}:{owner}\" ] && exit 0 ;;\n\
          esac\n\
-         echo \"baylee-vm runs only main pushes, v* tags and dispatches of {repo}, not $GITHUB_REPOSITORY $GITHUB_EVENT_NAME $GITHUB_REF\" >&2\n\
+         echo \"baylee-vm runs only main pushes, v* tags and dispatches by the owner of {repo}, not $GITHUB_REPOSITORY $GITHUB_EVENT_NAME $GITHUB_REF by $GITHUB_ACTOR/$GITHUB_TRIGGERING_ACTOR\" >&2\n\
          exit 1\n"
     )
 }

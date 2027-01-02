@@ -29,7 +29,8 @@ fn dispatched(ids: &[u64]) -> String {
         .iter()
         .map(|id| {
             json!({"id": id, "event": "workflow_dispatch",
-                   "head_repository": {"full_name": REPO}})
+                   "head_repository": {"full_name": REPO},
+                   "actor": {"login": "AceVik"}, "triggering_actor": {"login": "AceVik"}})
         })
         .collect();
     json!({"workflow_runs": runs}).to_string()
