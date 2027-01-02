@@ -367,6 +367,13 @@ mod tests {
         );
         assert_eq!(hit(&mut rings, true, KeyCode::KeyE, "E"), [Press::Decline]);
         assert_eq!(hit(&mut rings, true, m.0, m.1), [], "nobody is there yet");
+        // Nobody is seen because somebody rang with a picture.
+        let mut calls = rings.world_mut().resource_mut::<Calls>();
+        calls.call.as_mut().unwrap().film = true;
+        assert_eq!(
+            hit(&mut rings, true, KeyCode::KeyA, "A"),
+            [Press::Take { film: false }]
+        );
         let mut none = app(None);
         for code in [KeyCode::KeyA, KeyCode::KeyE, KeyCode::KeyC] {
             assert_eq!(hit(&mut none, true, code, "x"), []);

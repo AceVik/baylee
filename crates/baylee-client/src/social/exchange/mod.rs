@@ -51,6 +51,8 @@ const AGAIN: [Duration; 3] = [
     Duration::from_secs(30),
     Duration::from_mins(10),
 ];
+/// Friends call each other here.
+pub(crate) const CALLS: bool = true;
 /// How often the devices are listed while somebody looks at the list.
 const LISTS: Duration = Duration::from_secs(2);
 
@@ -109,8 +111,10 @@ pub(super) struct Exchange {
 type Lists = (Vec<device::Named>, Vec<device::Named>);
 
 /// The machine's devices, once the player allows the microphone.
+#[cfg(not(test))]
 struct Allowed(device::Machine);
 
+#[cfg(not(test))]
 impl Sound for Allowed {
     fn open(&mut self, wish: &Wish) -> sound::Devices {
         // Only some systems ask, and some of them answer when the device is
@@ -259,11 +263,6 @@ impl Exchange {
         self.phone.as_mut().map(SyncCell::get)
     }
 
-    #[cfg(feature = "dev-control")]
-    pub(super) fn look(&mut self) -> Option<baylee_phone::Look> {
-        self.phone.as_mut().map(|phone| phone.get().look())
-    }
-
     fn order(&mut self, order: Order) {
         if let Some(phone) = &mut self.phone {
             phone.get().order(order);
@@ -301,7 +300,7 @@ impl Exchange {
     /// Keeps the post going and reads what it brought.
     fn collect(&mut self, host: &mut SocialHost, calls: &mut Calls, wants: &Wants, now: Instant) {
         if self.post.is_none() && self.again.is_none_or(|again| again <= now) {
-            let (Some(line), Some(wake)) = (host.central_for_calls(), &self.wake) else {
+            let (Some(line), Some(wake)) = (central(host), &self.wake) else {
                 return;
             };
             let Some(device) = host.machine.as_ref().map(|m| m.device_id().to_owned()) else {
@@ -639,6 +638,19 @@ impl Exchange {
             post.waits(waits);
         }
     }
+}
+
+/// The signed-in Central, once it has taken this device.
+fn central(host: &SocialHost) -> Option<&crate::lobby::central::Handle> {
+    host.central
+        .as_ref()
+        .and_then(super::central::Bridge::settled)
+}
+
+/// How the call that goes on is, for the harness.
+#[cfg(feature = "dev-control")]
+pub(crate) fn figures(host: &mut SocialHost) -> Option<Look> {
+    host.calls.phone.as_mut().map(|phone| phone.get().look())
 }
 
 /// How the call stands now.

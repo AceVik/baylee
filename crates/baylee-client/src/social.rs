@@ -48,7 +48,7 @@ pub(crate) fn person_link(
 mod effects;
 // PLATFORM(browser): a page has neither the sockets nor the devices of a call.
 #[cfg_attr(target_arch = "wasm32", path = "exchange/page.rs")]
-mod exchange;
+pub(crate) mod exchange;
 pub mod friend_table;
 /// The chat's light, which the table's glass panels wear too; the chat cues it
 /// ([`cue_glass`]).
@@ -228,18 +228,6 @@ impl SocialHost {
     #[must_use]
     pub fn active(&self) -> bool {
         self.machine.is_some()
-    }
-
-    /// The signed-in Central, once it has taken this device.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn central_for_calls(&self) -> Option<&crate::lobby::central::Handle> {
-        self.central.as_ref().and_then(central::Bridge::settled)
-    }
-
-    /// How the call that goes on is, for the harness.
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-    pub(crate) fn call_figures(&mut self) -> Option<baylee_phone::Look> {
-        self.calls.look()
     }
 
     /// Hands the machine an intent and carries out what it answers.

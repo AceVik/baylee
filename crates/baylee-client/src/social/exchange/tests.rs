@@ -202,7 +202,7 @@ fn the_post_asks_often_only_while_a_call_waits() {
     scene.until(Some(Shown::Incoming));
     assert_eq!(waits(), Some(true));
     scene.frame(vec![Press::Decline]);
-    assert_eq!(wait(waits), false);
+    assert!(!wait(waits));
 }
 
 #[test]

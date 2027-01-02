@@ -35,7 +35,7 @@ fn answer(
     }
     let figures = host
         .as_deref_mut()
-        .and_then(SocialHost::call_figures)
+        .and_then(crate::social::exchange::figures)
         .map_or(Value::Null, |look| figures(&look));
     let calls = calls.as_deref();
     let call = calls.and_then(|calls| calls.call.as_ref());

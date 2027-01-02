@@ -2,6 +2,9 @@
 //! [`Calls::ready`](super::call::state::Calls) stays `false`.
 use bevy::prelude::*;
 
+/// No call starts or arrives here.
+pub(crate) const CALLS: bool = false;
+
 /// Nothing to connect.
 #[derive(Default)]
 pub(super) struct Exchange;

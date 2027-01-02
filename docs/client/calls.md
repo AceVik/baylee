@@ -79,9 +79,9 @@ system's own in its place and is used again when it is back.
 ## Keyboard, touch and sound
 
 While there is a call, `Ctrl`+`Shift` (`Cmd`+`Shift` on a Mac) with a letter
-reaches it from anywhere, also from a text and from a game: `A` answers with the microphone alone, `E`
-declines or hangs up, `M` and `K` turn the microphone and the camera off and
-on, and `C` lets the keyboard walk its buttons. Each tooltip names its key.
+reaches it from anywhere, also from a text and from a game: `A` answers with the
+microphone alone, `E` declines or hangs up, `M` and `K` turn the microphone and
+the camera off and on, and `C` lets the keyboard walk its buttons. Each tooltip names its key.
 Without a call those keys do nothing here. While the keyboard walks the call, or
 the call fills the glass, every key is the call's and `Esc` leads back one step
 (`social/call/keys.rs`).

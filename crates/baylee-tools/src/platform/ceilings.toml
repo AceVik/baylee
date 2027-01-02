@@ -33,8 +33,9 @@ unmarked = 0
 raised = "New with video calls: a page asks its browser for a camera, and the phones' cameras are still to come."
 
 [baylee-client]
-places = 299
+places = 300
 unmarked = 246
+raised = "One more with calls: a page has neither the sockets nor the devices of one."
 
 [baylee-client-core]
 places = 27

@@ -48,7 +48,7 @@ pub(crate) const fn builds() -> Builds {
         web: cfg!(target_arch = "wasm32"),
         phone: cfg!(any(target_os = "android", target_os = "ios")),
         guests_ask: baylee_party_client::Permission::HERE,
-        calls: cfg!(not(target_arch = "wasm32")),
+        calls: crate::social::exchange::CALLS,
     }
 }
 
