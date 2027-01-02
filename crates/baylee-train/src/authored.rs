@@ -5,11 +5,13 @@ use baylee_cards::decks::{DeckCard, LoadedDeck, by_name, preset_for};
 use baylee_cards_dsl::CardDef;
 use baylee_core::card_metadata::DeckChoices;
 use baylee_core::preset::{
-    AIProfile, GamePreset, HandSharingRule, HouseRules, LoopPolicy, MAX_CARDS_PER_SEAT,
-    RULES_REVISION, ScenarioSetup, ScenarioStartStep, SeatController,
+    AIProfile, BattlefieldSlot, GamePreset, HandSharingRule, HouseRules, LoopPolicy,
+    MAX_CARDS_PER_SEAT, RULES_REVISION, ScenarioSetup, ScenarioStartStep, SeatController,
 };
 use serde::Deserialize;
 use std::path::Path;
+
+pub mod scenario;
 
 const LIBRARY: usize = 20;
 
@@ -90,6 +92,15 @@ impl Position {
     }
 
     fn preset_at(&self, start: ScenarioStartStep) -> Result<GamePreset> {
+        self.preset_with_flags(start, Vec::new(), Vec::new())
+    }
+
+    fn preset_with_flags(
+        &self,
+        start: ScenarioStartStep,
+        starting_tapped: Vec<BattlefieldSlot>,
+        starting_summoning_sick: Vec<BattlefieldSlot>,
+    ) -> Result<GamePreset> {
         ensure!(
             !self.name.trim().is_empty() && !self.name.contains(char::is_control),
             "expected a nonempty single-line name"
@@ -121,6 +132,8 @@ impl Position {
                 ordered_libraries: true,
                 skip_mulligans: true,
                 start_step: Some(start),
+                starting_tapped,
+                starting_summoning_sick,
                 max_turns: Some(self.max_turns),
                 ..ScenarioSetup::default()
             }),

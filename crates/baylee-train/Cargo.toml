@@ -357,6 +357,11 @@ path = "src/bin/audit_unseen4/main.rs"
 required-features = ["play"]
 
 [[bin]]
+name = "puzzle_preset4"
+path = "src/bin/puzzle_preset4.rs"
+required-features = ["play"]
+
+[[bin]]
 name = "puzzle4"
 path = "src/bin/puzzle4/main.rs"
 required-features = ["onnx"]

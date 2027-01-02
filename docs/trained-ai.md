@@ -1617,6 +1617,24 @@ a win in a fresh session. Keep the private notes separate. Follow failures
 with a simpler decision before combining it with other mechanics, then
 check transfer on new cards.
 
+For offline setup checks, run
+`cargo run --locked -p baylee-train --bin puzzle_preset4 -- FILE`.
+Use a JSON object with exactly five required fields. Set `format` to
+`sol_scenario_v1`, `start_step` to `first_main` or `combat_begin`, and
+`position` to the six-field object described above. Supply both
+`starting_tapped` and `starting_summoning_sick` as arrays, empty when
+unused. Each entry is an object such as `{"seat":0,"permanent":1}` for
+the second entry of the first seat's original board. Both indices start
+at zero. Within each list, order entries strictly by seat and then by
+index. A permanent may occur in both lists. No actions precede the setup.
+
+The tool validates the full preset and prints only its identity. Save
+that JSON privately and pass `--expect IDENTITY_FILE` to require the
+same format, step, SHA-256 of the original file bytes and SHA-256 of
+the complete preset serialized with `serde_json::to_vec`. This check
+does not play a game, prove the first choice or admit training data.
+The existing `puzzle4` inputs remain separate.
+
 For Sol's curriculum, keep each block of 100 hand-authored positions in
 ordered learning paths. Record the prerequisite, a replayed win and a
 replayed loss per position outside the repository. Hold back whole paths
