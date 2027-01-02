@@ -10800,7 +10800,7 @@ paths:
         "403":
           description: |-
             - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
-            - The account is banned (`ban`) or must accept the terms first (`terms_required`), the gateway has no chat (`social`), or the friend did not allow a visit at a public table (`friend_watch`)
+            - The account is banned (`ban`) or must accept the terms first (`terms_required`), the gateway has no chat (`social`), or the visit was refused (`friend_watch`)
           content:
             application/json:
               schema:
@@ -10813,10 +10813,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: Two hosts run this ranked duel (`friend_watch`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "422":
-          description: >-
-            The friend's client is older than named visits (`friend_watch`); the ordinary
-            `watch` ticket may still do
+          description: The friend's client predates named visits. Only public games allow fallback
           content:
             application/json:
               schema:
@@ -26459,7 +26463,7 @@ components:
       - socket
       - game
       - tag
-      description: A named visit to a friend's public game.
+      description: A named visit to a friend's public game or ranked duel.
     TicketForLobby:
       type: object
       properties:

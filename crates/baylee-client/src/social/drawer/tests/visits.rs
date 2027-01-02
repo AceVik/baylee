@@ -142,6 +142,28 @@ fn a_friend_opens_the_first_free_chair_through_the_lobby() {
 }
 
 #[test]
+fn ranked_friend_watch_names_the_format_and_uses_a_named_visit_without_a_listing() {
+    let place = Place::Playing {
+        game: Some("g".into()),
+        name: baylee_protocol::social::ranked_table("standard")
+            .unwrap()
+            .into(),
+        seats: 2,
+        running_secs: 0,
+    };
+    let words = place_words(Shown::Online, Some(&place), Lang::En);
+    assert!(words.contains("Ranked") && words.contains("Standard"));
+    let mut app = menu(place);
+    let (id, visit) = button(&mut app).unwrap();
+    assert_eq!(visit.label(), ChatPhrase::WatchFriendGame);
+    click(&mut app, id);
+    let state = app.world().resource::<LobbyState>();
+    let visit = state.friend_visit.as_ref().unwrap();
+    assert!(visit.player.ranked && visit.named);
+    assert!(state.lobby.table().unwrap().watching());
+}
+
+#[test]
 fn an_open_menu_tracks_the_start_and_spectator_permission() {
     let mut app = menu(room("g"));
     list(&mut app, table());

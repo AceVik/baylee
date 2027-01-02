@@ -35,6 +35,73 @@ fn watched(out: &[Envelope]) -> Vec<v1::envelope::Msg> {
         .collect()
 }
 
+#[test]
+fn ranked_visits_leave_the_record_clocks_hashes_and_result_unchanged() {
+    use super::record::{pieces, unpacked};
+    use baylee_core::preset::HouseRules;
+    use v1::envelope::Msg;
+
+    let mut preset = two_humans(0);
+    preset.house_rules = HouseRules::ranked();
+    let mut alone = EngineRunner::new();
+    let mut visited = EngineRunner::new();
+    let start = |runner: &mut EngineRunner| {
+        let mut out = setup_accounts(runner, &preset, vec![true; 2]);
+        out.extend(sit(runner, 0));
+        out.extend(sit(runner, 1));
+        out
+    };
+    let mut a = start(&mut alone);
+    let mut b = start(&mut visited);
+    for step in 0..=32 {
+        match step {
+            0 | 7 | 17 => b.extend(spectators(&mut visited, 1, true)),
+            12 => b.extend(spectators(&mut visited, 0, false)),
+            _ => {}
+        }
+        assert_eq!(alone.clocks(), visited.clocks());
+        let game = alone.session().unwrap();
+        assert_eq!(
+            game.snapshot_hash(),
+            visited.session().unwrap().snapshot_hash()
+        );
+        let seat = game.awaiting_seat().unwrap();
+        let answer = if step == 32 {
+            PlayerAction::Concede
+        } else {
+            game.timeout_action(seat).unwrap()
+        };
+        a.extend(act(&mut alone, u32::from(seat.get()), &answer));
+        b.extend(act(&mut visited, u32::from(seat.get()), &answer));
+    }
+    assert!(alone.finished() && visited.finished());
+    assert_eq!(alone.clocks(), visited.clocks());
+    let stored = pieces(&a);
+    assert!(stored.last().unwrap().last);
+    assert_eq!(stored, pieces(&b));
+    let replay = baylee_gamehost::record::replay(&unpacked(&stored)).unwrap();
+    assert_eq!(replay.checked, baylee_gamehost::record::Checked::Exact);
+    for runner in [&alone, &visited] {
+        assert_eq!(
+            replay.engine.snapshot_hash(),
+            runner.session().unwrap().snapshot_hash()
+        );
+    }
+    let result = |out: &[Envelope]| {
+        out.iter()
+            .filter(|env| matches!(&env.msg, Some(Msg::GameEnded(end)) if end.winners.len() == 1 && end.turn > 0))
+            .map(prost::Message::encode_to_vec)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(result(&a).len(), 1);
+    assert_eq!(result(&a), result(&b));
+    assert!(
+        watched(&b)
+            .iter()
+            .any(|m| matches!(m, Msg::ChoiceRequest(_)))
+    );
+}
+
 /// A spectator who arrives before the curtain is sent the public table and
 /// an open curtain at once, and the curtain still waits for the seats and
 /// only for them.

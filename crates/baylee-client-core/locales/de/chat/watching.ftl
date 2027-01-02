@@ -1,5 +1,11 @@
 AllowFriendWatch = Freunde dürfen mir beim Spielen zusehen
 
+FriendWatchHelp = Das gilt auch für Ranked-Duelle.
+
+FriendWatchTwoHosts = Bei Ranked-Duellen auf zwei Servern kannst du nicht zuschauen.
+
+FriendWatchOlder = Zuschauen bei Ranked-Duellen geht erst mit einer neueren Version.
+
 FriendWatching = { $name } schaut zu
 
 WatchAtGateway = Auf { $gateway } zuschauen

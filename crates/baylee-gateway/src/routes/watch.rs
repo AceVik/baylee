@@ -19,6 +19,25 @@ use crate::{
     spend_ticket, v1, wsticket,
 };
 
+/// Both ticket issue and upgrade check the kind of visit. Only a named
+/// ticket can proceed to the friend's authorization at a ranked table.
+pub(super) fn watch_door(
+    game: &lobby::LobbyGame,
+    pass: Option<crate::world::WatchPass>,
+    named: bool,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    if named && pass.is_none() && follow::ranked_duel(game).is_some() {
+        if crate::moderation::two_hosts(game) {
+            return Err(err(
+                StatusCode::CONFLICT,
+                baylee_protocol::social::TWO_HOSTS,
+            ));
+        }
+        return Ok(());
+    }
+    may_watch(game, pass)
+}
+
 /// Ordinary tables follow the host's public flag. A private world table
 /// always requires its own live authorization, even if the flag changes.
 pub(crate) fn may_watch(
@@ -40,8 +59,11 @@ pub(crate) fn may_watch(
 /// @channel watch /games/{id}/watch
 /// @scope public
 /// @summary A spectator's socket
-/// @description A spectator's socket at a running table whose host allows
-/// spectators. It carries the game's public stream, the same for every
+/// @description A spectator's socket at a running table. A ranked duel
+/// requires a named `friend_watch` ticket. Both admission checks apply
+/// again at upgrade. A refused visit answers `403` and a duel on two
+/// hosts answers `409`. An ordinary `watch` ticket for a ranked duel
+/// answers `404`. The socket carries the public stream, the same for every
 /// spectator, as one protobuf `Envelope` (`baylee.v1`) per binary frame,
 /// which the gateway hands on without decoding; nothing a spectator sends
 /// reaches the engine. Buy a ticket with the session (`POST /ws-ticket`
@@ -71,7 +93,7 @@ pub(crate) fn may_watch(
 /// closes. The socket watches its session: the moment it is signed out, revoked or banned, or it lapses, the
 /// socket closes with a refusal (close code 4000, `docs/protocol/connecting.md`
 /// §"Refusals"), and with a close frame without a code when the game ends.
-/// Baylee Central being away ends nothing.
+/// A ranked visit requires confirmation from Central once a minute.
 ///
 /// With a ticket of `POST /manage/games/{id}/watch` it is an administrator's
 /// socket: they are told to nobody, and with `everything=true` the engine's
@@ -125,7 +147,7 @@ pub(crate) async fn watch_ws(
             .ok_or_else(|| err(StatusCode::NOT_FOUND, baylee_protocol::NO_SUCH_GAME))?;
         // Asked again at the door: the host may have closed the table to
         // spectators since the ticket was bought.
-        may_watch(game, world)?;
+        watch_door(game, world, friend.is_some())?;
     }
     let table = table_protocol(&state, &id);
     if let Some(why) = baylee_protocol::table_refusal("This client", params.protocol, table)
@@ -222,6 +244,15 @@ fn begins_a_table(envelope: &[u8]) -> bool {
     envelope.starts_with(&[0x6a]) || envelope.starts_with(&[0xba, 0x02])
 }
 
+/// Only a world spectator has a separate revocation channel.
+async fn world_revoked(revoked: Option<tokio::sync::oneshot::Receiver<()>>) {
+    if let Some(rx) = revoked {
+        let _ = rx.await;
+    } else {
+        std::future::pending::<()>().await;
+    }
+}
+
 /// One spectator's socket: the game's public stream out, nothing in.
 pub(crate) async fn run_watch_socket(
     state: Shared,
@@ -232,20 +263,18 @@ pub(crate) async fn run_watch_socket(
     mut socket: WebSocket,
     arrival: Option<(String, String)>,
 ) {
-    let revoked = async {
-        if let Some(rx) = revoked {
-            let _ = rx.await;
-        } else {
-            std::future::pending::<()>().await;
-        }
-    };
+    let revoked = world_revoked(revoked);
     tokio::pin!(revoked);
-    let (mut rx, mut ready) = {
+    let (mut rx, mut ready, public) = {
         let mut lobby = state.lobby.lock();
         let Some(game) = lobby.games.get_mut(&game_id) else {
             return;
         };
-        (game.spectator_outbox.subscribe(), game.ready.subscribe())
+        (
+            game.spectator_outbox.subscribe(),
+            game.ready.subscribe(),
+            game.ranked.is_none(),
+        )
     };
     tokio::select! {
         biased;
@@ -259,7 +288,8 @@ pub(crate) async fn run_watch_socket(
     }
     let withdrawn = follow::visit(&state, &game_id, arrival, watcher.as_deref(), &live);
     tokio::pin!(withdrawn);
-    if let Some(account) = &watcher {
+    let presence = watcher.as_deref().filter(|_| public);
+    if let Some(account) = presence {
         state.social.watch_start(account, &game_id);
     }
     tracing::info!(game_id, "spectator socket opened");
@@ -289,11 +319,16 @@ pub(crate) async fn run_watch_socket(
                         if !live.stands(crate::sessions::now()) { break; }
                         begun |= begins_a_table(&bytes);
                         if !begun { continue; }
-                        let Ok(lagged) =
-                            super::seat_socket::send_broadcast_batch(&mut socket, bytes, &mut rx)
-                                .await
-                        else {
-                            break;
+                        let send = super::seat_socket::send_broadcast_batch(&mut socket, bytes, &mut rx);
+                        let lagged = tokio::select! {
+                            biased;
+                            _ = live.ended() => break,
+                            () = &mut revoked => break,
+                            () = &mut withdrawn => break,
+                            result = tokio::time::timeout(std::time::Duration::from_secs(5), send) => {
+                                let Ok(Ok(lagged)) = result else { break };
+                                lagged
+                            },
                         };
                         lagged.is_some()
                     }
@@ -322,7 +357,7 @@ pub(crate) async fn run_watch_socket(
         let last = socket.send(Message::Close(live.close_frame()));
         let _ = tokio::time::timeout(std::time::Duration::from_secs(1), last).await;
     }
-    if let Some(account) = &watcher {
+    if let Some(account) = presence {
         state.social.watch_end(account, &game_id);
     }
     recount(&state, &game_id, false);

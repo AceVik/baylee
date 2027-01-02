@@ -738,14 +738,14 @@ pub(in crate::hud) fn roster(duel: &Duel, lang: Lang) -> Vec<SeatFacts> {
             facts.friend_mark = duel
                 .watching_friend
                 .as_ref()
-                .is_some_and(|(tag, _)| {
+                .is_some_and(|friend| {
                     statics.is_some_and(|s| {
                         s.seats.iter().any(|seat| {
                             seat.player == player
                                 && !seat.guest
                                 && !seat.is_ai
                                 && baylee_client_core::social::tag_of(&seat.display_name)
-                                    == Some(tag.as_str())
+                                    == Some(friend.tag.as_str())
                         })
                     })
                 })

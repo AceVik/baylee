@@ -8,6 +8,8 @@
 
 #![allow(clippy::missing_docs_in_private_items)]
 
+mod ranked;
+
 use crate::common;
 
 use baylee_protocol::social::{

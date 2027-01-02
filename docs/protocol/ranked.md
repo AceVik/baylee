@@ -139,6 +139,23 @@ from its record, as long as the gateway is back within the
 five minutes Central waits for a single host. The game-over view on each connected player's seat socket
 comes directly from the engine. Central publishes the resulting ratings.
 
+### Friends at a ranked duel
+
+A [named visit](watching.md#watching-a-friend) uses the home sessions of
+the player and visitor. The ranked aliases still belong only to the match.
+The single host asks Central over its authenticated `POST /v1/native`
+connection with `operation: "ranked_watch"`, `match_id`, `game` (both
+16-byte ids), `player` (a home `SeatProof`) and `viewer` (another such
+proof, or `null` for the offer). Only `{"result":"ranked_watch","allowed":true}`
+confirms it. Central must match the host, active assignment, game and seated
+player. With a viewer it also checks a current friend outside the seats
+and blocks both ways with both players. It returns no opponent identity
+or reason. A Central without this operation leaves ranked visits closed.
+
+The host keeps the offer in memory. The public stream has no input to the
+match, clocks, journal, settlement or replay. Only seats seal the ranked
+log. Two-host play certifies seat projections alone and offers no visit.
+
 ### An update and the ranked matches that run
 
 A gateway that replaces itself (`docs/guide/gateway.md`) keeps its ranked

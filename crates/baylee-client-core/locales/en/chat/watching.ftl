@@ -1,5 +1,11 @@
 AllowFriendWatch = Friends may watch me play
 
+FriendWatchHelp = This includes ranked duels.
+
+FriendWatchTwoHosts = You can’t watch a ranked duel hosted by two servers.
+
+FriendWatchOlder = Watching ranked duels requires a newer version.
+
 # Arguments: name
 FriendWatching = { $name } is watching
 

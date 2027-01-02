@@ -11588,8 +11588,11 @@ operations:
     - $ref: "#/channels/watch/messages/AdministratorTable"
     summary: A spectator's socket
     description: |-
-      A spectator's socket at a running table whose host allows
-      spectators. It carries the game's public stream, the same for every
+      A spectator's socket at a running table. A ranked duel
+      requires a named `friend_watch` ticket. Both admission checks apply
+      again at upgrade. A refused visit answers `403` and a duel on two
+      hosts answers `409`. An ordinary `watch` ticket for a ranked duel
+      answers `404`. The socket carries the public stream, the same for every
       spectator, as one protobuf `Envelope` (`baylee.v1`) per binary frame,
       which the gateway hands on without decoding; nothing a spectator sends
       reaches the engine. Buy a ticket with the session (`POST /ws-ticket`
@@ -11619,7 +11622,7 @@ operations:
       closes. The socket watches its session: the moment it is signed out, revoked or banned, or it lapses, the
       socket closes with a refusal (close code 4000, `docs/protocol/connecting.md`
       §"Refusals"), and with a close frame without a code when the game ends.
-      Baylee Central being away ends nothing.
+      A ranked visit requires confirmation from Central once a minute.
 
       With a ticket of `POST /manage/games/{id}/watch` it is an administrator's
       socket: they are told to nobody, and with `everything=true` the engine's

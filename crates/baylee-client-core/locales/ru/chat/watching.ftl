@@ -1,5 +1,11 @@
 AllowFriendWatch = Друзья могут смотреть мою игру
 
+FriendWatchHelp = В том числе рейтинговые дуэли.
+
+FriendWatchTwoHosts = Нельзя смотреть рейтинговую дуэль, которая идёт на двух серверах.
+
+FriendWatchOlder = Для просмотра рейтинговых дуэлей нужна более новая версия.
+
 FriendWatching = { $name } смотрит игру
 
 WatchAtGateway = Смотреть на { $gateway }

@@ -96,7 +96,7 @@ pub trait DuelHost: Send + Sync + 'static {
     }
 
     /// Public tag and display name chosen in the contacts drawer.
-    fn watching_friend(&self) -> Option<&(String, String)> {
+    fn watching_friend(&self) -> Option<&crate::WatchingFriend> {
         None
     }
 

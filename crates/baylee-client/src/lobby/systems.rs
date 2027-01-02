@@ -733,12 +733,9 @@ pub(super) fn poll(
                 return;
             };
             match (named, &state.friend_visit) {
-                (Some(first), Some(friend)) => Ok(NetworkHost::friend(
-                    ticket,
-                    friend.tag.clone(),
-                    friend.name.clone(),
-                    first,
-                )),
+                (Some(first), Some(friend)) => {
+                    Ok(NetworkHost::friend(ticket, friend.player.clone(), first))
+                }
                 _ => NetworkHost::connect(ticket),
             }
         }
@@ -778,7 +775,7 @@ fn friend_ticket(state: &mut LobbyState, ticket: &SeatTicket) -> Option<Option<S
             &ticket.seat_token,
             Socket::FriendWatch {
                 game_id: &ticket.game_id,
-                tag: &friend.tag,
+                tag: &friend.player.tag,
             },
         )
     });
@@ -786,6 +783,8 @@ fn friend_ticket(state: &mut LobbyState, ticket: &SeatTicket) -> Option<Option<S
     state.friend_ticket = None;
     let reason = match answer {
         TicketAnswer::Ticket(first) => return Some(Some(first)),
+        TicketAnswer::TwoHosts => ChatPhrase::FriendWatchTwoHosts,
+        TicketAnswer::Unsupported if friend.player.ranked => ChatPhrase::FriendWatchOlder,
         TicketAnswer::Unsupported => {
             if let Some(friend) = &mut state.friend_visit {
                 friend.named = false;

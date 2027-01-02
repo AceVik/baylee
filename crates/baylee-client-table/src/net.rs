@@ -211,7 +211,12 @@ pub fn request_ticket(gateway: &str, bearer: &str, socket: TicketSocket) -> Pend
         .insert("Authorization", format!("Bearer {bearer}"));
     crate::transport::fetch(request, move |result| {
         give(match result {
-            Ok(response) if friend && response.status == 409 => TicketAnswer::Gone,
+            Ok(response) if friend && response.status == 409 => {
+                match TicketAnswer::read(409, &response.bytes) {
+                    TicketAnswer::TwoHosts => TicketAnswer::TwoHosts,
+                    _ => TicketAnswer::Gone,
+                }
+            }
             Ok(response) => TicketAnswer::read(response.status, &response.bytes),
             Err(err) => TicketAnswer::Failed(err),
         });
@@ -327,7 +332,7 @@ pub struct NetworkHost {
     ticket: SeatTicket,
     /// Who buys the socket's tickets, where that is not the ticket's bearer.
     tickets: Option<Tickets>,
-    friend: Option<(String, String)>,
+    friend: Option<crate::WatchingFriend>,
     /// The hidden cards of a game followed unseen; no other table has any.
     follows: Option<administrator::Follows>,
     /// The table's way to a party on this network, which needs no ticket.
@@ -407,7 +412,7 @@ impl NetworkHost {
 
     /// Ask again for the same friend's permission on every reconnect.
     #[must_use]
-    pub fn friend(ticket: SeatTicket, tag: String, name: String, first: String) -> Self {
+    pub fn friend(ticket: SeatTicket, friend: crate::WatchingFriend, first: String) -> Self {
         let (pending, give) = PendingTicket::promised();
         give(TicketAnswer::Ticket(first));
         let mut host = Self::new(
@@ -417,7 +422,7 @@ impl NetworkHost {
             },
             Some(pending),
         );
-        host.friend = Some((tag, name));
+        host.friend = Some(friend);
         host
     }
 
@@ -599,9 +604,9 @@ impl NetworkHost {
                 &self.ticket.seat_token,
                 self.friend.as_ref().map_or_else(
                     || ticket_socket(&self.ticket),
-                    |(tag, _)| TicketSocket::FriendWatch {
+                    |friend| TicketSocket::FriendWatch {
                         game_id: &self.ticket.game_id,
-                        tag,
+                        tag: &friend.tag,
                     },
                 ),
             ),
@@ -623,7 +628,14 @@ impl NetworkHost {
                 self.close(baylee_client_core::Phrase::WorldWatchUnavailable);
                 return;
             }
-            // The friend came back with an older client: the ordinary door.
+            TicketAnswer::TwoHosts => {
+                return self.close(baylee_client_core::Phrase::WorldWatchUnavailable);
+            }
+            TicketAnswer::Unsupported if self.friend.as_ref().is_some_and(|f| f.ranked) => {
+                self.close(baylee_client_core::Phrase::WorldWatchUnavailable);
+                return;
+            }
+            // Only a public table can use the older gateway's ordinary ticket.
             TicketAnswer::Unsupported if self.friend.take().is_some() => {
                 self.fetch_ticket();
                 return;
@@ -1089,7 +1101,7 @@ impl DuelHost for NetworkHost {
         self.seat
     }
 
-    fn watching_friend(&self) -> Option<&(String, String)> {
+    fn watching_friend(&self) -> Option<&crate::WatchingFriend> {
         self.friend.as_ref()
     }
 
@@ -1397,6 +1409,32 @@ mod tests {
             seat: PlayerId::new(1),
             seat_token: "deadbeef".to_string(),
             watch: false,
+        }
+    }
+
+    #[test]
+    fn ranked_friend_watch_never_retries_with_a_public_ticket() {
+        for answer in [
+            TicketAnswer::Unsupported,
+            TicketAnswer::TwoHosts,
+            TicketAnswer::Refused,
+        ] {
+            let mut host = NetworkHost::friend(
+                ticket("https://gateway.example"),
+                crate::WatchingFriend {
+                    tag: "fa01".into(),
+                    name: "Friend".into(),
+                    ranked: true,
+                },
+                String::new(),
+            );
+            let (pending, give) = PendingTicket::promised();
+            host.pending = Some(pending);
+            give(answer);
+            host.collect_ticket();
+            assert!(matches!(host.link(), LinkState::Closed(_)));
+            assert!(host.reconnect().is_err());
+            assert!(host.pending.is_none() && host.outbox.is_empty());
         }
     }
 
