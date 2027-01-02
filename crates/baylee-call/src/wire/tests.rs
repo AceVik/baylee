@@ -13,7 +13,7 @@ use crate::voice::{Ear, FRAME, Packet, Plan, STEP, Speaker, tests::sing};
 const ALL: [Coding; 3] = [Coding::Av1, Coding::H265, Coding::H264];
 
 #[derive(Clone)]
-struct Parcel {
+pub(crate) struct Parcel {
     from: SocketAddr,
     to: SocketAddr,
     bytes: Vec<u8>,
@@ -25,13 +25,13 @@ impl AsRef<[u8]> for Parcel {
     }
 }
 
-struct End {
-    wire: Box<Wire>,
+pub(crate) struct End {
+    pub wire: Box<Wire>,
     address: SocketAddr,
     /// What is on its way to this end.
-    coming: Netem<Parcel>,
+    pub coming: Netem<Parcel>,
     wait: Instant,
-    got: Vec<(Duration, Happens)>,
+    pub got: Vec<(Duration, Happens)>,
     sent: usize,
 }
 
@@ -48,10 +48,12 @@ impl End {
     }
 }
 
-struct Line {
-    ends: [End; 2],
+pub(crate) struct Line {
+    pub ends: [End; 2],
     begun: Instant,
-    now: Instant,
+    pub now: Instant,
+    /// What waits at each end while the air is silent.
+    held: Option<[Vec<Parcel>; 2]>,
 }
 
 impl Line {
@@ -59,7 +61,7 @@ impl Line {
         Self::over(net, net)
     }
 
-    fn over(there: NetemConfig, back: NetemConfig) -> Self {
+    pub(crate) fn over(there: NetemConfig, back: NetemConfig) -> Self {
         Self::of(there, back, &ALL)
     }
 
@@ -76,6 +78,7 @@ impl Line {
             ],
             begun: now,
             now,
+            held: None,
         };
         line.ends[0].wire.settle(&back_letter).unwrap();
         for (own, other) in [(0, 1), (1, 0)] {
@@ -134,7 +137,25 @@ impl Line {
         [count(&self.ends[0]), count(&self.ends[1])]
     }
 
-    fn drain(&mut self) {
+    /// Nothing gets through from now on, as Wi-Fi does now and then, and then
+    /// all of it does.
+    pub(crate) fn hold(&mut self, silent: bool) {
+        if silent {
+            self.held.get_or_insert_default();
+            return;
+        }
+        for (end, parcels) in self
+            .ends
+            .iter_mut()
+            .zip(self.held.take().unwrap_or_default())
+        {
+            for parcel in parcels {
+                end.coming.handle_input(NetIn::Packet(self.now, parcel));
+            }
+        }
+    }
+
+    pub(crate) fn drain(&mut self) {
         for own in 0..2 {
             loop {
                 match self.ends[own].wire.poll().unwrap() {
@@ -153,8 +174,12 @@ impl Line {
                         if to != other.address || from != self.ends[own].address {
                             continue;
                         }
-                        let other = &mut self.ends[1 - own];
                         let parcel = Parcel { from, to, bytes };
+                        if let Some(held) = &mut self.held {
+                            held[1 - own].push(parcel);
+                            continue;
+                        }
+                        let other = &mut self.ends[1 - own];
                         other.coming.handle_input(NetIn::Packet(self.now, parcel));
                     }
                     happens => {
@@ -167,7 +192,7 @@ impl Line {
     }
 
     /// Lets `time` pass.
-    fn pass(&mut self, time: Duration) {
+    pub(crate) fn pass(&mut self, time: Duration) {
         let until = self.now + time;
         loop {
             for own in 0..2 {
@@ -202,7 +227,7 @@ impl Line {
         }
     }
 
-    fn up(&mut self) -> Duration {
+    pub(crate) fn up(&mut self) -> Duration {
         for _ in 0..500 {
             self.pass(Duration::from_millis(10));
             let both = self
