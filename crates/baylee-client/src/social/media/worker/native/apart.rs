@@ -113,7 +113,9 @@ pub fn helper_if_asked() -> bool {
     if args.next().as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
         return false;
     }
-    let ok = args.next().is_none() && serve(&mut io::stdin().lock(), &mut io::stdout()).is_some();
+    let aside = crate::portraits::helper::step_aside;
+    let ok =
+        args.next().is_none() && serve(&mut io::stdin().lock(), &mut io::stdout(), aside).is_some();
     std::process::exit(i32::from(!ok));
 }
 
@@ -140,8 +142,13 @@ fn take(from: &mut (impl Read + ?Sized), most: usize) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// The other side's work: one order, and its answer.
-fn serve(input: &mut impl Read, output: &mut (impl Write + Send)) -> Option<()> {
+/// The other side's work: one order, and its answer. A picture is often made
+/// while its sender is still at the table, so that goes `aside` for the game.
+fn serve(
+    input: &mut impl Read,
+    output: &mut (impl Write + Send),
+    aside: impl FnOnce(),
+) -> Option<()> {
     let order: Order = serde_json::from_slice(&take(input, MOST_ORDER)?).ok()?;
     let bytes = take(input, MOST_FILE)?;
     match order {
@@ -161,6 +168,7 @@ fn serve(input: &mut impl Read, output: &mut (impl Write + Send)) -> Option<()> 
             output.flush().ok()
         }
         Order::Make { cut, limit } => {
+            aside();
             let made = make(&bytes, cut, limit, output)?;
             output.write_all(&[MADE]).ok()?;
             output.write_all(&made.preview).ok()?;
@@ -499,7 +507,7 @@ fn beside() -> Option<Side> {
     let (from, mut output) = io::pipe().ok()?;
     std::thread::Builder::new()
         .name("chat picture".into())
-        .spawn(move || serve(&mut input, &mut output))
+        .spawn(move || serve(&mut input, &mut output, || ()))
         .ok()?;
     // Its pipes close with the reader, and that ends it.
     Some((Box::new(to), Box::new(from), Box::new(|| ())))

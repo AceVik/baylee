@@ -1,6 +1,7 @@
 //! Private chat files. The session owns all work, views and outstanding receipts.
 // PLATFORM(browser): the native file worker is absent on a page.
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+mod ahead;
 mod draw;
 mod edit;
 mod film;
@@ -106,6 +107,8 @@ struct Page {
     /// The image is the page's alone, and frames may go into it.
     own: bool,
     edit: edit::Edit,
+    /// What would go out as the page stands, made already.
+    ahead: Option<ahead::Ahead>,
     crop: bool,
     /// The room the picture was last given, and how large it stands in it.
     room: Vec2,
@@ -193,7 +196,8 @@ impl Files {
     }
 
     fn busy(&self) -> usize {
-        self.reads.len() + usize::from(self.task.is_some())
+        let ahead = self.page.ahead.as_ref().is_some_and(ahead::Ahead::works);
+        self.reads.len() + usize::from(self.task.is_some()) + usize::from(ahead)
     }
 
     fn start(&mut self, account: &Account, work: Work) -> bool {
@@ -527,6 +531,7 @@ fn tick(
         }
         files.touch();
     }
+    files.look_ahead(account);
     if let Some(task) = &files.task {
         files.page.transfer = files.page.transfer.at(task.progress());
         if let Some(result) = task.poll() {

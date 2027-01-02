@@ -38,6 +38,11 @@ pub const FLAG: &str = "--picture-frames";
 /// A desktop plays the pictures that move.
 pub const PLAYS: bool = true;
 
+/// Lets the game go first. For a helper's own process, before its threads.
+pub fn step_aside() {
+    baylee_update::aside::program_steps_aside();
+}
+
 /// The longest film downloaded.
 pub const MAX_FILM_BYTES: usize = Bounds::PICTURE.max_bytes;
 

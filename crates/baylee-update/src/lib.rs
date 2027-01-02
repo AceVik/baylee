@@ -58,7 +58,7 @@ mod support;
 
 pub mod apply;
 pub mod archive;
-mod aside;
+pub mod aside;
 pub mod bootstrap;
 pub mod check;
 pub mod download;

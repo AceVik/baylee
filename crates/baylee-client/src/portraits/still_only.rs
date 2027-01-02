@@ -8,6 +8,9 @@ use std::time::Duration;
 /// A phone plays no moving picture.
 pub const PLAYS: bool = false;
 
+/// There is no helper's process that could step aside.
+pub fn step_aside() {}
+
 /// No film is downloaded, so none may hold a byte.
 pub const MAX_FILM_BYTES: usize = 0;
 

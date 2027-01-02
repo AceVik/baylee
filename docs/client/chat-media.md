@@ -37,6 +37,12 @@ the file is still over 8 MiB, both sides go to three quarters and it starts
 again. Only pixels reach the encoder, never the file's name, camera, date or
 place. What is cut away or fully transparent does not go out either.
 
+It is made while you still write the words: once a picture has stood as it is
+for 0.4 seconds, or a recording has ended, a worker codes and seals it, and
+**Send** has only the upload left. Another cut or turn starts again. The
+helper that codes runs below the game's own priority, so no frame waits for
+it. Nothing leaves the device before **Send**.
+
 **Chat & privacy** defaults to **Ask**. The first impression is a blurred
 grid of twelve colours. **Show** fetches this picture. The line under the
 last picture that waits allows future pictures from this contact; that

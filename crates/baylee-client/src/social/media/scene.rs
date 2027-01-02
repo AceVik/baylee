@@ -158,14 +158,18 @@ pub(crate) fn stage(body: &str, commands: &mut Commands) {
             apart::first(order, Arc::new(bytes.clone()), || false)
         });
         let side = if moves { small(dims) } else { super::TILE };
-        let Some((little, _)) = tile(side).filter(|_| !sound).or(Some(default())) else {
-            return;
-        };
-        let texture = images.add(if moves {
-            film_image(little.dimensions(), little.into_raw())
+        let texture = if sound {
+            Handle::default()
         } else {
-            sized(&little)
-        });
+            let Some((little, _)) = tile(side) else {
+                return;
+            };
+            images.add(if moves {
+                film_image(little.dimensions(), little.into_raw())
+            } else {
+                sized(&little)
+            })
+        };
         let whole = images.add(if moves {
             film_image(dims, pixels.as_raw().clone())
         } else {
