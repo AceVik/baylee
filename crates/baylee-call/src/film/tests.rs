@@ -331,3 +331,52 @@ fn a_phone_on_its_way_and_a_line_that_wobbles_are_not_followed_all_the_time() {
         assert!(call.took(95) < 400);
     }
 }
+
+/// Small pictures are one packet each, so that one is missing as a whole when
+/// it is lost. Those behind it wait for it, but not for long.
+#[test]
+fn what_is_lost_does_not_hold_up_the_rest_for_long() {
+    for (ms, jitter, loss) in [(30, 10, 0.1), (80, 20, 0.05)] {
+        let line = Net {
+            ms,
+            jitter,
+            loss,
+            ..net(5_000)
+        };
+        let back = NetemConfig::new().latency(Duration::from_millis(ms));
+        let mut wires = Line::over(config(line), back);
+        wires.up();
+        let count = 1800;
+        for number in 0..count * 2 {
+            let now = wires.now;
+            for end in &mut wires.ends {
+                let at = number * FRAME as u64;
+                end.wire.say(now, at, &[0x78; 100]).unwrap();
+            }
+            // 25 a second.
+            if number % 2 == 0 {
+                let mut picture = vec![0, 0, 0, 1, 0x41];
+                picture.resize(900, 0x55);
+                // Each says when it was sent.
+                let at = number * STEP * 90;
+                let wire = &mut wires.ends[0].wire;
+                wire.show(now, at, Coding::H264, &picture).unwrap();
+            }
+            wires.drain();
+            wires.pass(Duration::from_millis(STEP));
+        }
+        let took = wires.ends[1].got.iter().filter_map(|(when, it)| match it {
+            Happens::Film(film) => Some(when.saturating_sub(Duration::from_millis(film.at / 90))),
+            _ => None,
+        });
+        let quickest = took.clone().min().unwrap();
+        let mut took: Vec<_> = took
+            .map(|took| took.saturating_sub(quickest).as_millis())
+            .collect();
+        took.sort_unstable();
+        let last = took[took.len() * 99 / 100];
+        println!("{ms} ms: {} of {count}, {last} ms", took.len());
+        assert!(took.len() as u64 > count * 97 / 100, "{}", took.len());
+        assert!(last < 350, "{last}");
+    }
+}
