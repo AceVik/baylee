@@ -1648,8 +1648,11 @@ face and projected abilities. This family is not a generic delayed trigger.
 `StepKind::SecondMain` means the second main phase actually begun during the turn
 (`CR 505.1a`, `Phase.PhaseCount$ 2`, including under extra combat/main phases — a
 third main phase triggers neither). `StepKind::PostcombatMain` covers each
-main phase after the first (Forge `Phase$ Main2`). All three work with
-`Trigger::StepBegin`, `Condition::DuringStep`, and `Condition::BeforeStep`.
+main phase after the first (Forge `Phase$ Main2`), and `StepKind::Main` every
+main phase: "at the beginning of each of your main phases" is one ability, so
+what it remembers of the turn holds for all of them (*Carpet of Flowers*). All
+four work with `Trigger::StepBegin`, `Condition::DuringStep`, and
+`Condition::BeforeStep`.
 `Condition::SacrificedSubtypeThisTurn` counts actual sacrifice events with the
 subtype and controller captured at departure, even if the graveyard destination
 was replaced. `Condition::DescendedThisTurn` instead records a permanent **card**
@@ -3234,7 +3237,10 @@ Effects:
   once each turn." (The Reaper, King No More). Only a yes uses the turn's
   go, and once it is used the ability doesn't trigger again that turn under
   the same controller (CR 603.2h, from rules revision 6). Write it as an
-  instruction of the ability itself, never inside another one.
+  instruction of the ability itself, never inside another one. "If you haven't
+  added mana with this ability this turn, you may add …" (Carpet of Flowers) is
+  the same limit: with `AddMana` as its first effect, an amount of 0 asks
+  nothing and leaves the go.
 - **`Effect::NthResolutionThisTurn { effects }`** runs the nth effect on
   the ability's nth resolution this turn (Omnath, Locus of Creation).
 - **`Effect::IfTargetMatches { filter, then }`** is "… target … if it's
@@ -3389,6 +3395,10 @@ Targets:
 - **`TargetSpec::ObjectOfFirstTargetsPlayer(filter)`** is a second instance
   of "target" limited to the player the first instance named. It is
   written only as `second_targets`, which triggered abilities now have too.
+- **`TargetSpec::CardInFirstTargetsGraveyard(filter)`** is the same for a card
+  in that player's graveyard. The first instance names the player, or a
+  permanent they control (Goblin Welder); a permanent is offered only if its
+  controller has such a card.
 - **`TargetSpec::ObjectOfEventPlayer(filter)`** is "target [filter] that
   player controls", where that player is the one the event dealt damage to
   (Questing Beast).
@@ -3409,6 +3419,10 @@ Filters, conditions, modifiers and durations:
   Artisan) is layer 7c.
 - **`Duration::WhileYouControlSource`** is "for as long as you control this
   creature" (Extraction Specialist, CR 611.2b).
+- **`Duration::WhileAffectedTapped`** is "for as long as it remains tapped" of
+  the permanent the effect names (Braided Net). The source doesn't matter: the
+  effect ends for good as that permanent untaps, phases out or leaves, and
+  doesn't begin if it isn't tapped by then. Use it with `Effect::ModifyTargets`.
 
 ### Pieces added for the friends' decks, last round (29.09.2026)
 
@@ -7320,6 +7334,11 @@ player": Auras and Curses on a player, whoever controls them (CR 303.4b).
   the stack that matches goes to its owner's exile. That is no countering, so a
   spell that can't be countered goes too, and a copy ceases to exist. Abilities
   are left to `Effect::CounterAll { scope: CounterScope::Abilities, .. }`.
+- `Effect::SacrificeAndReturnTogether` is "that player simultaneously sacrifices
+  the artifact and returns the artifact card to the battlefield" (Goblin
+  Welder): the first target goes as the second comes, and neither happens if
+  one of them is illegal by then. What the card decides as it enters is decided
+  while the permanent is still there.
 
 ### Every land type, returned lands and the X of a cast (02.01.2027)
 

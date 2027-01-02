@@ -929,6 +929,7 @@ fn begins_step(
         baylee_cards_dsl::StepKind::PostcombatMain => {
             began == crate::turn::Step::Main && state.per_turn.main_phases_begun > 1
         }
+        baylee_cards_dsl::StepKind::Main => began == crate::turn::Step::Main,
         other => began.kind() == Some(other),
     }
 }
@@ -2155,6 +2156,9 @@ fn collect_for_objects(
                         look_back,
                     )
                 {
+                    continue;
+                }
+                if look_back && events::came_after(state, &moves, entry.seq) {
                     continue;
                 }
                 let source = if source_is_constant {

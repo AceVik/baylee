@@ -809,6 +809,7 @@ pub(super) fn targeting(
 
 pub(super) struct ObjectMove {
     seq: u64,
+    from_battlefield: bool,
     battlefield_departure_version: Option<u32>,
 }
 
@@ -827,6 +828,7 @@ pub(super) fn object_moves(
         {
             moves.push(ObjectMove {
                 seq: entry.seq,
+                from_battlefield: from == crate::zone::Zone::Battlefield,
                 battlefield_departure_version: (from == crate::zone::Zone::Battlefield)
                     .then(|| entry.departure.as_ref().map(|d| d.version))
                     .flatten(),
@@ -834,6 +836,22 @@ pub(super) fn object_moves(
         }
     }
     moves
+}
+
+/// Whether an ability that looks back is asked about an event its source wasn't
+/// on the battlefield for: the source entered only after it (CR 603.10a). One
+/// that left in the same batch before was there.
+pub(super) fn came_after(state: &GameState, moves: &[ObjectMove], event_seq: u64) -> bool {
+    // COMPAT(rules_revision 10): below it a permanent put onto the battlefield
+    // by the resolution that moved the others off it saw them leave.
+    state.rules_revision >= 10
+        && moves
+            .iter()
+            .find(|m| m.seq > event_seq)
+            .is_some_and(|next| !next.from_battlefield)
+        && !moves
+            .iter()
+            .any(|m| m.seq <= event_seq && m.from_battlefield)
 }
 
 /// The source and the event object are different identities. A death's event

@@ -844,7 +844,9 @@ impl EffectTable {
             RuleHints::SOURCE_DURATION,
             matches!(
                 fx.duration,
-                Duration::WhileYouControlSource | Duration::WhileSourceTapped { .. }
+                Duration::WhileYouControlSource
+                    | Duration::WhileSourceTapped { .. }
+                    | Duration::WhileAffectedTapped
             ),
         );
         self.hints.insert_if(

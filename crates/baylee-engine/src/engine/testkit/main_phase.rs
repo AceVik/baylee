@@ -65,20 +65,20 @@ pub fn walk_to_own_main(engine: &mut Engine<RegistryLookup>, seat: PlayerId) -> 
             Pending::ChooseTargets {
                 player,
                 options,
+                player_options,
                 min,
                 ..
-            } => engine
-                .apply(
-                    player,
-                    PlayerAction::ChooseTargets {
-                        objects: options
-                            .into_iter()
-                            .take(usize::try_from(min).unwrap())
-                            .collect(),
-                        players: Vec::new(),
-                    },
-                )
-                .is_err(),
+            } => {
+                let min = usize::try_from(min).unwrap();
+                let objects: Vec<_> = options.into_iter().take(min).collect();
+                let players = player_options
+                    .into_iter()
+                    .take(min - objects.len())
+                    .collect();
+                engine
+                    .apply(player, PlayerAction::ChooseTargets { objects, players })
+                    .is_err()
+            }
             Pending::ChooseCards {
                 player,
                 options,

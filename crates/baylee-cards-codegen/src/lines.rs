@@ -630,6 +630,7 @@ fn step_begin_words(step: StepKind) -> &'static [&'static str] {
         StepKind::FirstMain => &["first main phase"],
         StepKind::SecondMain => &["second main phase"],
         StepKind::PostcombatMain => &["postcombat main phase"],
+        StepKind::Main => &["each of your main phases", "each main phase"],
     }
 }
 

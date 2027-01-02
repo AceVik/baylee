@@ -306,7 +306,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         targets: &[ObjectId],
     ) -> baylee_cards_dsl::TargetReq {
         let players = self.loyalty_first_players();
-        crate::engine::that_player::bind_permanent(&self.state, req, players.iter(), targets)
+        crate::engine::that_player::bind_requirement(&self.state, req, players.iter(), targets)
     }
 
     /// A loyalty ability whose first instance of "target" has its answer:

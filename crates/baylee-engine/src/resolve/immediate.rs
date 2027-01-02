@@ -829,6 +829,10 @@ pub(super) fn exec_immediate(
             super::wave18c::exile_all_spells(state, res, filter);
             None
         }
+        Effect::SacrificeAndReturnTogether => {
+            super::sacrifice_and_return::run(state, res);
+            None
+        }
         Effect::PutSourceOnBottomOfLibrary => {
             super::wave18c::put_source_on_bottom_of_library(state, res)
         }

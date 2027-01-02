@@ -126,6 +126,7 @@ fn during(view: &PlayerView, step: StepKind) -> bool {
         StepKind::SecondMain | StepKind::PostcombatMain => {
             now == Step::Main && view.phase == baylee_view::Phase::SecondMain
         }
+        StepKind::Main => now == Step::Main,
     }
 }
 

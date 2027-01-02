@@ -228,6 +228,7 @@ mod stated_restrictions;
 mod static_rules;
 mod storm;
 mod tapped_mana;
+mod target_remains_tapped;
 mod targets_once_paid;
 mod that_player;
 mod the_second_target_dies;

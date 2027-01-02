@@ -15,6 +15,17 @@ impl GameState {
         controller: PlayerId,
         filter: EffectFilter,
     ) -> bool {
+        if duration == Duration::WhileAffectedTapped {
+            let EffectFilter::ObjectIs(affected, version) = filter else {
+                return false;
+            };
+            return self.object(affected).is_some_and(|affected| {
+                affected.version == version
+                    && affected.zone == Zone::Battlefield
+                    && affected.status.contains(Status::TAPPED)
+                    && !affected.status.contains(Status::PHASED_OUT)
+            });
+        }
         let (control, tapped, power_limited) = match duration {
             Duration::WhileYouControlSource => (true, false, false),
             Duration::WhileSourceTapped {

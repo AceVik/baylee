@@ -1619,6 +1619,13 @@ pub(super) fn exec_choice(
             {
                 return None;
             }
+            // Adding no mana is not adding mana: nothing to ask, and the
+            // turn's go stays (Carpet of Flowers against no Islands).
+            if let [Effect::AddMana { amount, .. }, ..] = effects
+                && amount2(amount, state, you, res) == 0
+            {
+                return None;
+            }
             // The ability on the stack names its source and its index; a
             // spell has neither, and no spell prints the sentence.
             let key = state

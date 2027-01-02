@@ -671,6 +671,7 @@ inventory! { effect: Effect
         SacrificeAmountForPlayers,
         SacrificeAmountOrLose,
         SacrificeAndIf,
+        SacrificeAndReturnTogether,
         SacrificeAnyNumber,
         SacrificeChosenByOpponent,
         SacrificeDelayedObjects,

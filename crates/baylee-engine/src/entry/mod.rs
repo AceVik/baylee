@@ -68,6 +68,9 @@ pub struct Entries {
     chosen_entry: Option<ObjectId>,
     /// The instructions being carried out that give what enters counters.
     scoped_counters: Vec<scoped::EntersWith>,
+    /// Permanents their controller sacrifices in the event the staged cards
+    /// enter in ([`Entries::sacrifice_as_staged_enter`]).
+    leaving: Vec<(PlayerId, baylee_core::ids::DamageSourceRef)>,
 }
 
 #[derive(Clone, Debug, Hash)]
@@ -503,6 +506,9 @@ impl Hash for Entries {
         if !self.scoped_counters.is_empty() {
             (863_u16, &self.scoped_counters).hash(h);
         }
+        if !self.leaving.is_empty() {
+            (864_u16, &self.leaving).hash(h);
+        }
         // Event participants affect replacement choices only while an arrival is pending.
         if !self.pending.is_empty() {
             self.event_objects.hash(h);
@@ -533,6 +539,17 @@ impl Entries {
     pub(crate) fn stage_simultaneous(&mut self, cards: &[ObjectId]) {
         self.simultaneous_members.extend(cards.iter().copied());
         self.event_objects.extend(cards.iter().copied());
+    }
+
+    /// `player` sacrifices `permanent` in the event the staged cards enter in:
+    /// it is still there while they settle how they enter (CR 614.12), and gone
+    /// before the first of them has entered.
+    pub(crate) fn sacrifice_as_staged_enter(
+        &mut self,
+        player: PlayerId,
+        permanent: baylee_core::ids::DamageSourceRef,
+    ) {
+        self.leaving.push((player, permanent));
     }
 
     /// A card of the cohort that turned out not to enter: it waits for
@@ -913,6 +930,8 @@ fn options(state: &GameState, entry: &Attempt, filter: &Filter, hand: bool) -> V
     };
     ids.into_iter()
         .filter(|id| *id != entry.object && !unavailable.contains(id))
+        // What this very event sacrifices can't be given up once more.
+        .filter(|id| !state.entries.leaving.iter().any(|(_, r)| r.object == *id))
         .filter(|id| {
             state.object(*id).is_some_and(|object| {
                 (hand

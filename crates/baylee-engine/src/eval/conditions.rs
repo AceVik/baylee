@@ -829,12 +829,13 @@ pub fn condition_holds_with_context(
             baylee_cards_dsl::StepKind::PostcombatMain => {
                 state.turn.step == crate::turn::Step::Main && state.per_turn.main_phases_begun > 1
             }
+            baylee_cards_dsl::StepKind::Main => state.turn.step == crate::turn::Step::Main,
             other => state.turn.step.kind() == Some(other),
         },
         // CR 506.8: "before" a point of the turn is before that point's
         // place in it, whether or not the step itself happens (506.7e).
         Condition::BeforeStep(kind) => match kind {
-            baylee_cards_dsl::StepKind::FirstMain => {
+            baylee_cards_dsl::StepKind::FirstMain | baylee_cards_dsl::StepKind::Main => {
                 state.per_turn.main_phases_begun == 0
                     && state.turn.position() < crate::turn::position_of(kind)
             }

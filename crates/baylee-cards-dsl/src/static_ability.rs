@@ -3971,6 +3971,12 @@ pub enum Duration {
     /// "Until a player planeswalks" (*Agyrem*, *Eloren Wilds*; CR 901.11):
     /// any player, and at a table without planes for the rest of the game.
     UntilPlaneswalk,
+    /// "For as long as it remains tapped", of the permanent the effect is
+    /// about (*Braided Net*; CR 611.2b): over for good once that permanent
+    /// untaps, phases out (CR 702.26f) or leaves, whatever becomes of the
+    /// source, and never begun if it isn't tapped by then. Only for an effect
+    /// that names its permanents, as [`crate::Effect::ModifyTargets`] does.
+    WhileAffectedTapped,
 }
 
 impl Duration {

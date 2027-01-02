@@ -2383,6 +2383,10 @@ pub enum Effect {
     /// battlefield and came back is a new object with a fresh turn (CR
     /// 400.7), and per player, so a source that changed sides offers the
     /// action to its new controller.
+    ///
+    /// "If you haven't added mana with this ability this turn, you may add …"
+    /// (Carpet of Flowers) is the same limit said as a condition: written with
+    /// [`Self::AddMana`] first, an amount of 0 asks nothing and spends nothing.
     MayDoOnceEachTurn {
         /// What happens on a yes.
         effects: &'static [Effect],
@@ -7800,6 +7804,16 @@ pub enum Effect {
     /// [`Filter::MatchesChosenTypeOfSource`] asks for in the rest of this
     /// resolution, as with [`Self::ChooseBasicLandType`].
     ChooseNonbasicLandType,
+    /// "If both targets are still legal as this ability resolves, that player
+    /// simultaneously sacrifices the artifact and returns the artifact card to
+    /// the battlefield" (*Goblin Welder*). The first target is the permanent,
+    /// the second a card in its controller's graveyard
+    /// ([`TargetSpec::CardInFirstTargetsGraveyard`]). One event: what the card
+    /// asks or is told as it enters still finds the permanent there (CR
+    /// 614.12), and neither sees the other on the battlefield. Nothing happens
+    /// if either target is illegal by then or the permanent is another
+    /// player's; a part that is impossible is left out (CR 101.3).
+    SacrificeAndReturnTogether,
 }
 
 /// What [`Effect::Conjure`] brings into the game.

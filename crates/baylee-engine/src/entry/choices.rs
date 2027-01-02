@@ -1140,6 +1140,7 @@ fn finish_ready(state: &mut GameState) -> Option<Pending> {
         }
         state.entries.ready.insert(index, entry);
     }
+    super::commit::sacrifice_leaving(state);
     while let Some(entry) = state.entries.ready.pop_front() {
         finish(state, entry);
     }

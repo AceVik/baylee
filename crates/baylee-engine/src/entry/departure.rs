@@ -60,6 +60,9 @@ pub(crate) fn refresh_after_departure(state: &mut GameState) {
         .collect();
     state.entries.ready = ready;
     state.entries.pending = pending;
+    let mut leaving = std::mem::take(&mut state.entries.leaving);
+    leaving.retain(|(player, _)| !state.has_left(*player));
+    state.entries.leaving = leaving;
     state.entries.order_prepared = false;
     state.entries.chosen_entry = None;
     state.entries.forget_aura_place(state.rules_revision);

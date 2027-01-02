@@ -1826,12 +1826,12 @@ impl GameState {
             obj.status.remove(crate::object::Status::TAPPED);
         }
         if !tapped && self.effects.may_have_source_duration() {
-            self.effects.remove_where(|effect| {
-                effect.source == Some(id)
-                    && matches!(
-                        effect.duration,
-                        baylee_cards_dsl::Duration::WhileSourceTapped { .. }
-                    )
+            self.effects.remove_where(|effect| match effect.duration {
+                baylee_cards_dsl::Duration::WhileSourceTapped { .. } => effect.source == Some(id),
+                baylee_cards_dsl::Duration::WhileAffectedTapped => {
+                    matches!(effect.filter, crate::effects::EffectFilter::ObjectIs(of, _) if of == id)
+                }
+                _ => false,
             });
         }
         // Untapped and tapped again before the next pass is not "remains".

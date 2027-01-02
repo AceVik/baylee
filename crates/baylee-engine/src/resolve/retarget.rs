@@ -442,7 +442,7 @@ fn others_may_stay(state: &GameState, retarget: &Retarget, candidate: Aim) -> bo
     let mut after = retarget.clone();
     after.now.push(Some(candidate));
     retarget.was[slot + 1..].iter().all(|&(other, original)| {
-        let Some(req) = dependent::requirement(obj, &after, other, None) else {
+        let Some(req) = dependent::requirement(state, obj, &after, other, None) else {
             return false;
         };
         let apart = if other == group {
@@ -488,7 +488,7 @@ fn options(
     let obj = state
         .object(retarget.spell)
         .filter(|o| o.zone == Zone::Stack)?;
-    let req = dependent::requirement(obj, retarget, retarget.was[slot].0, None)?;
+    let req = dependent::requirement(state, obj, retarget, retarget.was[slot].0, None)?;
     let (mut objects, mut players) = eval::stack_retarget_options(state, obj, &req.spec);
     state.restrict_choices(res.controller, &mut objects, &mut players);
     objects.retain(|id| {
@@ -540,11 +540,13 @@ fn write(state: &mut GameState, retarget: &Retarget) {
         .object(retarget.spell)
         .filter(|_| !retarget.copy)
         .map_or_else(Vec::new, targeted_players);
+    let second_req = state
+        .object(retarget.spell)
+        .and_then(|obj| dependent::requirement(state, obj, retarget, 1, None));
     let Some(obj) = state.object_mut(retarget.spell) else {
         return;
     };
     let first_req = obj.target_req();
-    let second_req = dependent::requirement(obj, retarget, 1, None);
     obj.targets.clear();
     obj.target_players = SeatSet::new();
     // Activations also mirror a lone any-target player in `chosen_player`.
@@ -718,7 +720,7 @@ fn can_finish(state: &GameState, retarget: &Retarget, candidate: Aim) -> bool {
     let Some(obj) = state.object(retarget.spell) else {
         return false;
     };
-    let Some(req) = dependent::requirement(obj, retarget, group, Some(candidate)) else {
+    let Some(req) = dependent::requirement(state, obj, retarget, group, Some(candidate)) else {
         return false;
     };
     if !dependent::can_finish(state, obj, retarget, candidate)
@@ -889,7 +891,7 @@ fn can_complete_retarget_distinct(
     }
     let (g, old_aim) = retarget.was[idx];
     let first_choice = chosen.iter().find(|&&(cg, _)| cg == 0).map(|&(_, a)| a);
-    let Some(r) = dependent::requirement(obj, retarget, g, first_choice) else {
+    let Some(r) = dependent::requirement(state, obj, retarget, g, first_choice) else {
         return false;
     };
     let distinct_prior =

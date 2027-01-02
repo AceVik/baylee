@@ -1749,6 +1749,7 @@ impl Effect {
             | Effect::CounterTargetSpellTo(_)
             | Effect::CounterAll { .. }
             | Effect::ExileAllSpells(_)
+            | Effect::SacrificeAndReturnTogether
             | Effect::DelayedManaAnyColorAtNextMain
             | Effect::PutSourceOnBottomOfLibrary
             | Effect::DestroyTargetAndSameName { .. }

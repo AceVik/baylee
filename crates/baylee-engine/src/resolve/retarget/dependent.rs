@@ -1,9 +1,10 @@
-//! Dependent graveyard targets are checked against the final targeted player.
+//! Dependent graveyard targets are checked against the final targeted player,
+//! or the player who controls the permanent the first target names.
 use super::{Aim, Retarget, TargetReq, TargetSpec, eval};
 use crate::{object::GameObject, state::GameState};
 use baylee_core::ids::PlayerId;
 
-fn player(retarget: &Retarget, candidate: Option<Aim>) -> Option<PlayerId> {
+fn player(state: &GameState, retarget: &Retarget, candidate: Option<Aim>) -> Option<PlayerId> {
     retarget
         .was
         .iter()
@@ -19,12 +20,15 @@ fn player(retarget: &Retarget, candidate: Option<Aim>) -> Option<PlayerId> {
             };
             match aim {
                 Aim::Player(player) => Some(player),
-                Aim::Object(_) => None,
+                Aim::Object(permanent) => state
+                    .object_or_departed(permanent.object)
+                    .map(|object| object.controller),
             }
         })
 }
 
 pub(super) fn requirement(
+    state: &GameState,
     obj: &GameObject,
     retarget: &Retarget,
     group: u8,
@@ -34,7 +38,7 @@ pub(super) fn requirement(
     if group == 1
         && let TargetSpec::CardInPlayersGraveyard(filter, _) = req.spec
     {
-        req.spec = TargetSpec::CardInPlayersGraveyard(filter, player(retarget, candidate)?);
+        req.spec = TargetSpec::CardInPlayersGraveyard(filter, player(state, retarget, candidate)?);
     }
     Some(req)
 }
@@ -64,7 +68,7 @@ pub(super) fn may_keep(
     let Some(old) = super::requirement(obj, group) else {
         return false;
     };
-    let Some(new) = requirement(obj, retarget, group, None) else {
+    let Some(new) = requirement(state, obj, retarget, group, None) else {
         return false;
     };
     old.spec == new.spec || !legal(state, obj, &old, original) || legal(state, obj, &new, original)
@@ -90,7 +94,7 @@ pub(super) fn can_finish(
     if !matches!(old.spec, TargetSpec::CardInPlayersGraveyard(..)) {
         return true;
     }
-    let Some(new) = requirement(obj, retarget, 1, Some(candidate)) else {
+    let Some(new) = requirement(state, obj, retarget, 1, Some(candidate)) else {
         return false;
     };
     if old.spec == new.spec {

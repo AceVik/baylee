@@ -459,9 +459,7 @@ fn second_is_reachable(
     let (Some(first), Some(second_req)) = (first, second) else {
         return requirement_is_reachable_for(second, state, player, card, face, wall_only);
     };
-    if second_req.min > 0
-        && let baylee_cards_dsl::TargetSpec::ObjectOfFirstTargetsPlayer(_) = second_req.spec
-    {
+    if crate::engine::that_player::first_needs_second(&first, &second_req) {
         let options = |spec: &_| {
             crate::eval::spell_target_options_for(spec, state, player, card, face, None, wall_only)
         };

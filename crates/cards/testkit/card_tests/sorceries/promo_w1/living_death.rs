@@ -94,3 +94,38 @@ fn living_death_swaps_graveyard_creatures_with_battlefield_creatures() {
     );
     assert!(in_graveyard(&engine, p0, living_death()).is_some());
 }
+
+/// The creatures that come back were not on the battlefield as the others were
+/// sacrificed, so they don't see them die (CR 603.10a). Blood Artist, who was
+/// there and goes with them, sees every one.
+///
+/// `COMPAT(rules_revision 10)`: in an older game the returned one saw them too.
+#[test]
+fn a_returned_blood_artist_sees_none_of_the_sacrificed_die() {
+    use baylee_card_testkit::card_tests::legends_kit as kit;
+    use baylee_core::generated::index;
+    use kit::{P0, P1};
+
+    for (revision, lost) in [(baylee_core::preset::RULES_REVISION, 0), (9, 2)] {
+        let mut e = kit::game_at(
+            revision,
+            SEED,
+            &[index::GRIZZLY_BEARS],
+            &[index::GRIZZLY_BEARS],
+            &[index::LIVING_DEATH, index::BLOOD_ARTIST],
+            &[],
+        );
+        let artist = kit::into_graveyard(&mut e, P0, index::BLOOD_ARTIST);
+        kit::float(&mut e, P0, &[(ManaColor::Black, 5)]);
+        cast_with_floating(&mut e, P0, index::LIVING_DEATH);
+        for _ in 0..8 {
+            match e.pending() {
+                Pending::ChooseTargets { .. } => kit::aim(&mut e, &[], &[P1]),
+                _ if stack_is_empty(&e) => break,
+                _ => kit::pass_once(&mut e),
+            }
+        }
+        assert_eq!(kit::zone_of(&e, artist), Zone::Battlefield);
+        assert_eq!(kit::life(&e, P1), 20 - lost, "revision {revision}");
+    }
+}

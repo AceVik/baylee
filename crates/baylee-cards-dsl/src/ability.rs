@@ -164,6 +164,10 @@ pub enum StepKind {
     SecondMain,
     /// Each main phase after the first actual main phase of the turn (CR 505.1a).
     PostcombatMain,
+    /// Every main phase (CR 505.1a): "at the beginning of each of your main
+    /// phases" is one ability, and what it remembers of the turn holds for all
+    /// of them. Appended to preserve replay identities.
+    Main,
 }
 
 /// Which kind of attacked defender [`Trigger::AttackersDeclaredAtTarget`] listens

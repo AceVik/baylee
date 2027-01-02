@@ -104,7 +104,7 @@ pub const fn position_of(kind: StepKind) -> u8 {
     match kind {
         StepKind::Upkeep => 1,
         StepKind::Draw => 2,
-        StepKind::FirstMain => 3,
+        StepKind::FirstMain | StepKind::Main => 3,
         StepKind::CombatBegin => 4,
         StepKind::DeclareAttackers => 5,
         StepKind::DeclareBlockers => 6,

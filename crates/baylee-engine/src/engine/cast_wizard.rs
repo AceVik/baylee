@@ -2636,7 +2636,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     fn bound_to_first(&self, wizard: &CastWizard, req: TargetReq) -> TargetReq {
         let players = wizard.chosen_player.into_iter();
         let players = players.chain(wizard.target_players.iter());
-        super::that_player::bind_permanent(&self.state, req, players, &wizard.targets)
+        super::that_player::bind_requirement(&self.state, req, players, &wizard.targets)
     }
 
     fn wizard_pitch_parts(&self, wizard: &CastWizard) -> SmallVec<[CostPart; 4]> {

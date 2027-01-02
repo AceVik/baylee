@@ -149,6 +149,7 @@ pub use subjects::{Asked, ModalTargetStep, ModeTargets, SubjectContext};
 mod amass;
 mod card_copies;
 mod empower;
+mod sacrifice_and_return;
 mod sacrifices;
 #[cfg(feature = "test-support")]
 pub mod tokens;

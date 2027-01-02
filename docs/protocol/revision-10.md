@@ -6,8 +6,9 @@
 **For** anyone checking an engine hash or changing a card.
 
 **In short.** Suspend and rebound use the stack, a mill that is too large is not
-offered, and the tokens for several permanents are made together. Each change
-applies from revision 10 onward. None brings a new question or a new view field.
+offered, the tokens for several permanents are made together, and a permanent
+doesn't see what left before it entered. Each change applies from revision 10
+onward. None brings a new question or a new view field.
 Read [the compatibility rule](rules-revision.md#rules-revision) before adding
 one.
 
@@ -51,3 +52,13 @@ every revision.
 the tokens of a player in one creation, from the active player on. "Those tokens
 plus an additional Food token" then adds one Food. Below revision 10 each
 permanent had a creation of its own (`resolve/tokens.rs`).
+
+## A permanent doesn't see what left before it entered
+
+An ability that triggers when something dies, is sacrificed or leaves the
+battlefield looks back to right before that event (CR 603.10a). From revision 10
+a permanent that the same resolution puts onto the battlefield afterwards
+doesn't trigger for it: returned by Living Death, Blood Artist sees none of the
+sacrificed creatures, and Goblin Welder's artifact doesn't see the one it
+replaces. Below it such a permanent did trigger
+(`trigger/events.rs`, `came_after`).

@@ -414,11 +414,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let second_ok = match (first, second) {
             (Some(first_req), Some(second_req))
-                if second_req.min > 0
-                    && matches!(
-                        second_req.spec,
-                        baylee_cards_dsl::TargetSpec::ObjectOfFirstTargetsPlayer(_)
-                    ) =>
+                if crate::engine::that_player::first_needs_second(&first_req, &second_req) =>
             {
                 let mut objects = count(&first_req.spec);
                 let mut players =

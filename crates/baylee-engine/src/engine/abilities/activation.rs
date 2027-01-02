@@ -340,7 +340,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let second = second.map(|req| {
             let players = chosen_players.iter().copied();
-            crate::engine::that_player::bind_permanent(&self.state, req, players, &targets)
+            crate::engine::that_player::bind_requirement(&self.state, req, players, &targets)
         });
         // Classification belongs to the whole ability, including when the chosen
         // mode itself does not add mana.

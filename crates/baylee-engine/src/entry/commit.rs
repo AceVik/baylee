@@ -21,6 +21,22 @@ pub(super) fn sacrifice(state: &mut GameState, chosen: &[ObjectId]) {
     crate::graveyard_order::capture(state, since);
 }
 
+/// Carries out [`Entries::sacrifice_as_staged_enter`], for whoever is still
+/// there and still controls the permanent they were to sacrifice (CR 701.21a).
+pub(super) fn sacrifice_leaving(state: &mut GameState) {
+    let leaving = std::mem::take(&mut state.entries.leaving);
+    let permanents: Vec<ObjectId> = leaving
+        .into_iter()
+        .filter(|&(player, permanent)| {
+            !state.has_left(player) && state.controls_exactly(player, permanent)
+        })
+        .map(|(_, permanent)| permanent.object)
+        .collect();
+    if !permanents.is_empty() {
+        sacrifice(state, &permanents);
+    }
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "commits permanent entry, counters, and triggers atomically"

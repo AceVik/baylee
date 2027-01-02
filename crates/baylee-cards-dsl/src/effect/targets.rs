@@ -293,7 +293,10 @@ pub enum TargetSpec {
     ObjectOrCardInAnyGraveyard(&'static Filter),
     /// A card in a graveyard matching the filter.
     CardInGraveyard(&'static Filter, PlayerRel),
-    /// A second target group, restricted to the first targeted player's graveyard.
+    /// A second target group, restricted to the first targeted player's
+    /// graveyard, or to that of the player who controls the permanent the first
+    /// one names ("target artifact a player controls and target artifact card
+    /// in that player's graveyard", *Goblin Welder*).
     CardInFirstTargetsGraveyard(&'static Filter),
     /// Captured graveyard owner for the preceding dependent target requirement.
     CardInPlayersGraveyard(&'static Filter, baylee_core::ids::PlayerId),
