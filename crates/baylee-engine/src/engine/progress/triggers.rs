@@ -1072,39 +1072,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         }
         let scan_from = self.trigger_scan_seq;
-        // COMPAT(rules_revision 10): below it the cast is asked about at once
-        // (`exile_keywords`).
-        let at_once = self.suspend_skips_the_stack();
-        for entry in &self.state.journal.entries()[scan_from as usize..] {
-            if at_once
-                && let crate::event::GameEvent::CounterChanged {
-                    object,
-                    version,
-                    kind: baylee_cards_dsl::CounterKind::Time,
-                    old,
-                    new: 0,
-                    ..
-                } = entry.event
-                && old > 0
-                && let Some(owner) = self
-                    .state
-                    .object(object)
-                    .filter(|o| {
-                        o.zone == crate::zone::Zone::Exile
-                            && o.version == version
-                            && self.object_has_suspend(o)
-                    })
-                    .map(|o| o.owner)
-            {
-                self.delayed_queue.push_back((
-                    owner,
-                    crate::state::DelayedAction::CastFromExileWithoutPaying {
-                        card: object,
-                        version,
-                    },
-                ));
-            }
-        }
+        self.offer_suspended_at_once(scan_from);
         let mut found = trigger::collect(&self.state, &self.lookup, scan_from);
         self.collect_queued_miracles(&mut found);
         self.collect_squad_and_offspring_triggers(scan_from, &mut found);

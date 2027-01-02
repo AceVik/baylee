@@ -59,6 +59,41 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.state.rules_revision < REVISION
     }
 
+    /// Asks for each card that lost its last time counter since `scan_from`,
+    /// before anything goes on the stack.
+    pub(super) fn offer_suspended_at_once(&mut self, scan_from: u64) {
+        // COMPAT(rules_revision 10): see the module.
+        if !self.suspend_skips_the_stack() {
+            return;
+        }
+        for entry in &self.state.journal.entries()[scan_from as usize..] {
+            if let GameEvent::CounterChanged {
+                object,
+                version,
+                kind: CounterKind::Time,
+                old: 1..,
+                new: 0,
+                ..
+            } = entry.event
+                && let Some(owner) = self
+                    .state
+                    .object(object)
+                    .filter(|o| {
+                        o.zone == Zone::Exile && o.version == version && self.object_has_suspend(o)
+                    })
+                    .map(|o| o.owner)
+            {
+                self.delayed_queue.push_back((
+                    owner,
+                    crate::state::DelayedAction::CastFromExileWithoutPaying {
+                        card: object,
+                        version,
+                    },
+                ));
+            }
+        }
+    }
+
     /// Queues suspend's two triggered abilities for what happened since
     /// `scan_from`: an upkeep that began, and a last time counter that went.
     pub(super) fn collect_suspend_triggers(&self, scan_from: u64, out: &mut Vec<PendingTrigger>) {
