@@ -46,10 +46,16 @@ ManageWantedInPart =
        *[other] 그중 { $count }장은 일부 완료
     }
 ManageWantedMissing = 없음
-ManageWantedHow = 여기 저장된 Deck에서 합계만 셉니다. Baylee Central의 Deck은 포함되지 않습니다. 텍스트로 복사하면 다음에 만들 카드의 순서가 됩니다.
+ManageWantedHow = 합계만 표시하고 이름은 없습니다. Baylee Central의 Deck은 암호화되어 있어 Deck이 아니라 계정으로 셉니다. 텍스트로 복사하면 다음에 만들 카드의 순서가 됩니다.
 ManageWantedNone = 이런 카드를 기다리는 Deck이 없습니다.
 ReplaceWhyFrame = 유형과 비용
 DeckWaitingShort =
     { $count ->
        *[other] { $count }장 아직 사용 불가
     }
+ManageWantedCentral =
+    { $count ->
+       *[other] 그중 { $count }개는 Central의 Deck
+    }
+CardSoon = Deck에 들어 있으면 먼저 만듭니다. 대개 곧 업데이트로 추가됩니다.
+CardsSoon = Deck에 들어 있는 카드부터 만듭니다. 대개 곧 업데이트로 추가됩니다.

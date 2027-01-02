@@ -1111,6 +1111,17 @@ fn the_cards_decks_wait_for_are_counted_and_nobody_is_named() {
         json!({"name": "Bea's", "cards": ["1 Chaos Orb", "1 Shahrazad", "40 Forest"]}),
     );
     save(&other, json!({"name": "Plays", "cards": ["60 Forest"]}));
+    // What they keep at Central only their clients can say: the same card again
+    // from one of them, and a card of somebody with no deck here.
+    let third = house.plays(COLLEAGUE);
+    let (orb, star) = (index("Chaos Orb"), index("Falling Star"));
+    assert_eq!(tell(&house, &one, &json!([orb, star])), 204);
+    assert_eq!(tell(&house, &third, &json!([star])), 204);
+    // It was missing when it was said, and plays by now.
+    house.gw.sql(&format!(
+        "UPDATE wanted_cards SET cards = cards || {} WHERE cards = '{{{star}}}'",
+        index("Forest")
+    ));
     let (status, body) = house.get(Some(&admin), "/manage/cards/wanted");
     assert_eq!(status, 200, "{body}");
     for private in ["Ada", "Bea", "mine", "LEA", "account_id"] {
@@ -1119,17 +1130,97 @@ fn the_cards_decks_wait_for_are_counted_and_nobody_is_named() {
     let told: WantedCards = serde_json::from_str(&body).expect("the page reads it");
     let sum = |decks, accounts| DeckSum { decks, accounts };
     assert_eq!(told.stored, sum(4, 2));
-    assert_eq!(told.waiting, sum(3, 2));
+    assert_eq!((told.waiting, told.central), (sum(3, 3), 2));
     let rows: Vec<_> = told
         .cards
         .iter()
-        .map(|card| (&*card.name, card.sum(None).unwrap()))
+        .map(|card| (&*card.name, card.sum(None).unwrap(), card.central))
         .collect();
-    assert_eq!(rows, [("Chaos Orb", sum(3, 2)), ("Shahrazad", sum(1, 1))]);
+    assert_eq!(
+        rows,
+        [
+            ("Chaos Orb", sum(3, 2), 1),
+            ("Falling Star", sum(0, 2), 2),
+            ("Shahrazad", sum(1, 1), 0)
+        ],
+        "an account counts once for a card, wherever it has it"
+    );
+    assert_eq!(told.cards[1].formats, [], "of those no format is known");
     assert_eq!(told.cards[0].sum(Some("vintage")), Some(sum(1, 1)));
     assert_eq!(told.cards[0].sum(Some("modern")), None);
-    assert_eq!(told.total, 2);
+    assert_eq!(told.total, 3);
     let later = house.get(Some(&admin), "/manage/cards/wanted?offset=1").1;
     let later: WantedCards = serde_json::from_str(&later).expect("a page");
-    assert_eq!((later.cards.len(), later.total), (1, 2));
+    assert_eq!((later.cards.len(), later.total), (2, 3));
+}
+
+fn index(name: &str) -> u32 {
+    baylee_cards::decks::known_by_name(name)
+        .expect("a card")
+        .get()
+}
+
+/// `player`'s client says what its decks at Central wait for.
+fn tell(house: &House, player: &str, cards: &Value) -> u16 {
+    let body = json!({ "cards": cards }).to_string();
+    http(house.port(), "PUT", "/cards/wanted", Some(player), &body).0
+}
+
+#[test]
+fn an_account_says_what_its_sealed_decks_wait_for() {
+    let house = House::new("administration_wanted_told");
+    let gw = &house.gw;
+    let one = linked(gw, &house.stub, PLAYER);
+    let kept =
+        || gw.scalar("SELECT coalesce(sum(cardinality(cards)), 0)::bigint FROM wanted_cards");
+    let (orb, star) = (index("Chaos Orb"), index("Falling Star"));
+
+    // Of a hostile list only what no game takes is kept, each card once.
+    let forest = index("Forest");
+    let hostile = json!([orb, orb, forest, 999_999, u32::MAX, star, orb]);
+    assert_eq!(tell(&house, &one, &hostile), 204);
+    assert_eq!(kept(), 2);
+    for (bad, why) in [
+        (json!(vec![orb; 201]), 400),
+        (json!([-1]), 422),
+        (json!([u64::MAX]), 422),
+        (json!(["Chaos Orb"]), 422),
+        (json!([[orb]]), 422),
+        (json!(null), 422),
+    ] {
+        assert_eq!(tell(&house, &one, &bad), why, "{bad}");
+    }
+    let put =
+        |token: Option<&str>, body: &str| http(house.port(), "PUT", "/cards/wanted", token, body).0;
+    let named = json!({"cards": [orb], "deck": "Ada's secret"}).to_string();
+    assert_eq!(put(Some(&one), &named), 422, "nothing else is taken");
+    let large = format!("{{\"cards\":[{}{orb}]}}", " ".repeat(4096));
+    assert_eq!(put(Some(&one), &large), 413);
+    assert_eq!(kept(), 2, "a refused list changes nothing");
+
+    // Nobody without a deck at Central says anything.
+    let (status, guest) = http(house.port(), "POST", "/auth/guest", None, "{}");
+    assert_eq!(status, 200, "{guest}");
+    assert_eq!(
+        tell(&house, json_field(&guest, "token"), &json!([orb])),
+        403
+    );
+    let local = common::login(house.port(), "local", "Local");
+    assert_eq!(tell(&house, &local, &json!([orb])), 403);
+    assert_eq!(put(None, "{\"cards\":[]}"), 401);
+    assert_eq!(gw.scalar("SELECT count(*) FROM wanted_cards"), 1);
+
+    // An empty list, and the account's end, take the row away.
+    assert_eq!(tell(&house, &one, &json!([])), 204);
+    assert_eq!(gw.scalar("SELECT count(*) FROM wanted_cards"), 0);
+    assert_eq!(tell(&house, &one, &json!([star])), 204);
+
+    // It is bounded for each account by itself.
+    let other = linked(gw, &house.stub, SPECTATOR);
+    assert!((0..30).any(|_| tell(&house, &one, &json!([star])) == 429));
+    assert_eq!(tell(&house, &other, &json!([star])), 204);
+
+    let (status, body) = http(house.port(), "DELETE", "/account", Some(&one), "{}");
+    assert!((200..300).contains(&status), "{status} {body}");
+    assert_eq!(gw.scalar("SELECT count(*) FROM wanted_cards"), 1);
 }

@@ -5753,8 +5753,9 @@ paths:
         Every card that lies in a stored deck and that no game takes
         yet: in how many decks, of how many accounts and in which formats, those most
         accounts wait for first, 500 a page. Sums alone: no account, no deck and no
-        title is in it. Decks an account keeps at Baylee Central are not stored here
-        and not counted. Counted at most once every ten minutes. A read is not logged.
+        title is in it. Decks kept at Baylee Central are encrypted, so they count by
+        account and not by deck: the account's client says which cards they wait
+        for. Counted at most once every ten minutes. A read is not logged.
       operationId: manage_wanted_cards
       tags:
       - Administration
@@ -10921,6 +10922,65 @@ paths:
           description: |-
             - The account store is unavailable
             - The account store is unavailable, or too many sockets are being opened
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /cards/wanted:
+    put:
+      summary: Say which cards the account's decks at Baylee Central wait for
+      description: |-
+        Decks kept at Baylee Central are encrypted, so a gateway cannot
+        see which cards are missing in them. The client says the cards that no game
+        takes yet, all decks together, and nothing else: no deck, no title and no
+        number of copies. The list takes the place of the one before, an empty one
+        deletes it, and one that is not renewed for 90 days is deleted. It is only
+        ever shown as a sum over all accounts.
+      operationId: tell_wanted_cards
+      tags:
+      - Decks
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WantedTold"
+        required: true
+        description: The cards
+      responses:
+        "204":
+          description: Kept
+        "400":
+          description: More than 200 cards
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The session is a guest's or not Baylee Central's
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: The body is over 4 KiB
+        "429":
+          description: More than 30 lists of this account in an hour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
           content:
             application/json:
               schema:
@@ -21912,7 +21972,15 @@ components:
           description: The decks stored on this gateway.
         waiting:
           $ref: "#/components/schemas/DeckSum"
-          description: Those of them with at least one such card.
+          description: >-
+            Those of them with at least one such card, and every account with such a card
+            in a deck here or at Baylee Central, each once.
+        central:
+          type: integer
+          format: int64
+          description: >-
+            The accounts with such a card in a deck at Baylee Central, as their clients
+            said.
         cards:
           type: array
           items:
@@ -21927,6 +21995,7 @@ components:
       - at
       - stored
       - waiting
+      - central
       - cards
       - total
       description: "`GET /manage/cards/wanted`."
@@ -27046,16 +27115,22 @@ components:
         decks:
           type: integer
           format: int64
-          description: The decks it is in.
+          description: The decks stored here that it is in.
         accounts:
           type: integer
           format: int64
-          description: The accounts they belong to.
+          description: The accounts with it in a deck here or at Baylee Central, each once.
+        central:
+          type: integer
+          format: int64
+          description: The accounts with it in a deck at Baylee Central.
         formats:
           type: array
           items:
             $ref: "#/components/schemas/FormatSum"
-          description: The same for each format it is played in, those most accounts play it in first.
+          description: >-
+            The decks stored here and their accounts for each format it is played in, those
+            most accounts play it in first.
       required:
       - card
       - name
@@ -27065,8 +27140,26 @@ components:
       - never
       - decks
       - accounts
+      - central
       - formats
       description: A card that lies in a deck and that no game takes yet.
+    WantedTold:
+      type: object
+      properties:
+        cards:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+          description: >-
+            Their `CardIndex`es, in any order, at most 200. One that is no card, or that
+            games take, is left out without a word.
+      required:
+      - cards
+      additionalProperties: false
+      description: "`PUT /cards/wanted`."
     WatchGrant:
       type: object
       properties:

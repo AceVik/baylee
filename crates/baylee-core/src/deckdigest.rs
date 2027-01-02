@@ -10,7 +10,7 @@
 use crate::preset::Finish;
 use serde::{Deserialize, Serialize};
 
-/// How many of the cards a deck waits for its summary names.
+/// How many of the cards a deck waits for `GET /decks` names.
 pub const MISSING: usize = 8;
 
 /// One deck, as the lobby's list describes it.
@@ -37,9 +37,10 @@ pub struct Digest {
     /// away from every game. Absent on the wire when none (WG-3).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub unplayable: u32,
-    /// The first of those cards by their place in the card ledger, each once,
-    /// at most [`MISSING`]: enough to say which, without the deck. A name no
-    /// card has is not among them. Absent on the wire when none.
+    /// Those cards by their place in the card ledger, each once, in the deck's
+    /// order. A name no card has is not among them. `GET /decks` sends the first
+    /// [`MISSING`]: enough to say which, without the deck. Absent on the wire
+    /// when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing: Vec<u32>,
     /// The picture a deck **without** a commander is shown by: its most

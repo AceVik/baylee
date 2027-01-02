@@ -46,10 +46,16 @@ ManageWantedInPart =
        *[other] うち{ $count }枚は一部対応済み
     }
 ManageWantedMissing = 未対応
-ManageWantedHow = ここに保存されたデッキから、合計だけを数えています。Baylee Centralのデッキは含みません。テキストでコピーすると、次に作るカードの順番になります。
+ManageWantedHow = 合計だけで、名前は含みません。Baylee Centralのデッキは暗号化されているため、デッキ数ではなくアカウント数で数えます。テキストとしてコピーすると、次に作るカードの順番になります。
 ManageWantedNone = このようなカードを待っているデッキはありません。
 ReplaceWhyFrame = タイプとコスト
 DeckWaitingShort =
     { $count ->
        *[other] { $count }枚まだ使用不可
     }
+ManageWantedCentral =
+    { $count ->
+       *[other] うち{ $count }件はCentralのデッキ
+    }
+CardSoon = デッキに入っていれば、先に作ります。たいていは近いうちにアップデートで追加されます。
+CardsSoon = デッキに入っているカードから先に作ります。たいていは近いうちにアップデートで追加されます。

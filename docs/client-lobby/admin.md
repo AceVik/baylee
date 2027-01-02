@@ -156,10 +156,12 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
 
 ## Wanted cards
 
-This section lists the cards that lie in decks stored at the gateway and that
-no game takes yet, the one most accounts wait for first, with its picture. Three
-figures over the list say how many cards are still to come, in how many decks and
-of how many accounts. Choose between what can still be written, what plays in part
+This section lists the cards that lie in decks and that no game takes yet, the
+one most accounts wait for first, with its picture. Three figures over the list
+say how many cards are still to come, in how many decks and of how many accounts.
+Decks at Baylee Central are encrypted, so they count by account and not by deck:
+the accounts of the list include them, the decks and the formats are those
+stored at the gateway. Choose between what can still be written, what plays in part
 and what stays out, pick one format, or search. Nobody is named.
 
 **Copy as text** gives the whole list with each card's Oracle id, tab separated.

@@ -46,10 +46,16 @@ ManageWantedInPart =
        *[other] 其中 { $count } 張部分完成
     }
 ManageWantedMissing = 缺少
-ManageWantedHow = 根據此處儲存的 Deck 統計，僅含總數，不含 Baylee Central 中的 Deck。複製為文字後，可用來安排接下來的牌。
+ManageWantedHow = 只有總數，沒有名字。Baylee Central 上的 Deck 已加密，因此按帳戶而不是按 Deck 計數。複製為文字後，此清單就是我們接下來製作卡牌的順序。
 ManageWantedNone = 此處沒有 Deck 在等待這樣的牌。
 ReplaceWhyFrame = 類別和費用
 DeckWaitingShort =
     { $count ->
        *[other] { $count } 張尚不可用
     }
+ManageWantedCentral =
+    { $count ->
+       *[other] 其中 { $count } 個在 Central 有 Deck
+    }
+CardSoon = 放進 Deck 的牌我們會優先製作，通常很快就會隨更新推出。
+CardsSoon = Deck 裡的牌我們會優先製作，通常很快就會隨更新推出。

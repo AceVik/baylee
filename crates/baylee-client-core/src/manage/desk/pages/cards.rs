@@ -478,7 +478,7 @@ fn wanted_tiles(cx: &Cx<'_>, told: &WantedCards, found: &[&WantedCard]) -> Block
         cx.text(Phrase::ManageWantedAccounts),
         lang.grouped(told.waiting.accounts),
     );
-    accounts.note = Some(of(told.waiting.accounts, told.stored.accounts));
+    accounts.note = Some(Phrase::ManageWantedCentral.fill_count(lang, told.central as usize, &[]));
     let mut cards = Tile::new(cx.text(Phrase::ManageWantedOpen), lang.grouped(open as u64));
     cards.note = Some(Phrase::ManageWantedInPart.fill_count(lang, part, &[]));
     Block::Tiles(vec![cards, decks, accounts])
@@ -532,7 +532,7 @@ fn wanted_row(lang: Lang, card: &WantedCard, sum: DeckSum, most: u64) -> Row {
     )
 }
 
-/// The cards the stored decks wait for. Its table is copied with the columns
+/// The cards decks wait for. Its table is copied with the columns
 /// `cargo run -p xtask -- wanted` reads, in this order.
 pub(super) fn wanted(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     let lang = cx.lang;

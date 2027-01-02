@@ -82,7 +82,11 @@ pub(crate) async fn list_decks(
                 leaders: digest.leaders,
                 signature: digest.signature,
                 unplayable: digest.unplayable,
-                missing: digest.missing,
+                missing: {
+                    let mut missing = digest.missing;
+                    missing.truncate(baylee_core::deckdigest::MISSING);
+                    missing
+                },
                 updated_at: d.updated_at,
                 sleeve: d.sleeve,
                 playmat: d.playmat,

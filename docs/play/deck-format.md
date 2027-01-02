@@ -72,6 +72,13 @@ it is written. Every door to a game asks again
 the next. The names and facts of the cards with no script are in
 [the table of cards with no file](../cards/card-identity.md#cards-with-no-file).
 
+Cards that lie in decks are written first, and the client says so once on a
+screen wherever a player meets such a card: on its hover and large card, in the
+report of an import, on the deck's page and where the deck is turned away. It
+says nothing of the kind of a card that stays out. Which cards those are, the
+gateway counts from the decks it stores and from what the clients say of the
+encrypted ones ([wanted cards](../protocol/orders.md#wanted-cards)).
+
 ## One document, four formats
 
 Every format reads into, and writes from, one `Document`:

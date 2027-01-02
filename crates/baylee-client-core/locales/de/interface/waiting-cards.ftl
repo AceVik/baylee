@@ -48,7 +48,7 @@ ManageWantedInPart =
        *[other] { $count } davon halb fertig
     }
 ManageWantedMissing = Fehlt
-ManageWantedHow = Gezählt aus den hier gespeicherten Decks, nur als Summen. Decks bei Baylee Central sind nicht dabei. Als Text kopiert, ordnet die Liste unsere nächsten Karten.
+ManageWantedHow = Nur Summen, keine Namen. Decks bei Baylee Central sind verschlüsselt, darum zählen sie nach Konten und nicht nach Decks. Als Text kopiert, ordnet die Liste unsere nächsten Karten.
 ManageWantedNone = Hier wartet kein Deck auf so eine Karte.
 ReplaceWhyFrame = Typ und Kosten
 DeckWaitingShort =
@@ -56,3 +56,10 @@ DeckWaitingShort =
         [one] { $count } noch nicht spielbar
        *[other] { $count } noch nicht spielbar
     }
+ManageWantedCentral =
+    { $count ->
+        [one] { $count } mit Decks bei Central
+       *[other] { $count } mit Decks bei Central
+    }
+CardSoon = Liegt sie in einem Deck, bauen wir sie zuerst. Meist kommt sie bald mit einem Update.
+CardsSoon = Karten in Decks bauen wir zuerst. Meist kommen sie bald mit einem Update.

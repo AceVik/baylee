@@ -114,6 +114,7 @@ fn public(state: &Shared) -> Router {
     discovery()
         .merge(account_routes())
         .merge(deck_routes())
+        .merge(routes::wanted::routes())
         .merge(banlists::routes())
         .merge(report::routes())
         .merge(report::direct::routes())

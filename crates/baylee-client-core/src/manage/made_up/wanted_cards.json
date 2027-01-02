@@ -6,8 +6,9 @@
   },
   "waiting": {
     "decks": 121,
-    "accounts": 47
+    "accounts": 83
   },
+  "central": 58,
   "cards": [
     {
       "card": 15235,
@@ -17,7 +18,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 23,
-      "accounts": 18,
+      "accounts": 33,
+      "central": 17,
       "formats": [
         {
           "format": "commander",
@@ -44,7 +46,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 19,
-      "accounts": 15,
+      "accounts": 28,
+      "central": 15,
       "formats": [
         {
           "format": "commander",
@@ -66,7 +69,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 16,
-      "accounts": 13,
+      "accounts": 23,
+      "central": 11,
       "formats": [
         {
           "format": "modern",
@@ -88,7 +92,8 @@
       "coverage": "partial",
       "never": null,
       "decks": 12,
-      "accounts": 11,
+      "accounts": 20,
+      "central": 10,
       "formats": [
         {
           "format": "commander",
@@ -105,7 +110,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 14,
-      "accounts": 10,
+      "accounts": 19,
+      "central": 9,
       "formats": [
         {
           "format": "commander",
@@ -122,7 +128,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 9,
-      "accounts": 9,
+      "accounts": 16,
+      "central": 8,
       "formats": [
         {
           "format": "commander",
@@ -144,7 +151,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 10,
-      "accounts": 8,
+      "accounts": 14,
+      "central": 7,
       "formats": [
         {
           "format": "vintage",
@@ -166,7 +174,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 8,
-      "accounts": 7,
+      "accounts": 14,
+      "central": 7,
       "formats": [
         {
           "format": "modern",
@@ -183,7 +192,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 7,
-      "accounts": 7,
+      "accounts": 12,
+      "central": 6,
       "formats": [
         {
           "format": "modern",
@@ -205,7 +215,8 @@
       "coverage": "unimplemented",
       "never": "dexterity",
       "decks": 8,
-      "accounts": 6,
+      "accounts": 10,
+      "central": 5,
       "formats": [
         {
           "format": "freeform",
@@ -222,7 +233,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 6,
-      "accounts": 5,
+      "accounts": 9,
+      "central": 4,
       "formats": [
         {
           "format": "commander",
@@ -239,7 +251,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 4,
-      "accounts": 4,
+      "accounts": 7,
+      "central": 4,
       "formats": [
         {
           "format": "commander",
@@ -256,7 +269,8 @@
       "coverage": "partial",
       "never": null,
       "decks": 5,
-      "accounts": 3,
+      "accounts": 5,
+      "central": 2,
       "formats": [
         {
           "format": "modern",
@@ -273,7 +287,8 @@
       "coverage": "unimplemented",
       "never": "subgame",
       "decks": 3,
-      "accounts": 3,
+      "accounts": 5,
+      "central": 2,
       "formats": [
         {
           "format": "freeform",
@@ -291,6 +306,7 @@
       "never": null,
       "decks": 2,
       "accounts": 2,
+      "central": 0,
       "formats": [
         {
           "format": "commander",
@@ -307,7 +323,8 @@
       "coverage": "unimplemented",
       "never": null,
       "decks": 1,
-      "accounts": 1,
+      "accounts": 2,
+      "central": 1,
       "formats": [
         {
           "format": "commander",

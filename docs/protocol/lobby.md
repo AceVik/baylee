@@ -28,6 +28,7 @@ is already yours, [reclaim it](seat-socket.md#reclaiming-a-chair).
 | `POST /decks` `{name, cards:["N Card Name"], sideboard, commanders, format?, description?, summary?, sleeve?, playmat?}` | **save a deck.** `{deck_id}`; `403` for a sleeve or mat the caller did not upload |
 | `PUT /decks/{id}` — same body, and `versioned?` (default `true`) | **edit one.** `{archived}`: whether this save kept the state it replaced |
 | `DELETE /decks/{id}` | **throw one away.** `204` |
+| `PUT /cards/wanted` `{cards:[CardIndex]}` ([orders.md](orders.md#wanted-cards)) | **what the decks at Central wait for.** `204`; `403` for a guest |
 | `GET /decks/shared` | **what anybody may play.** `[{id, kind, name, format, description, cards, sideboard, commanders, version, copies, identity, leaders, signature, unplayable}]` |
 | `POST /decks/{id}/copy` | **take a copy.** `{deck_id}` |
 | `GET /decks/{id}/history` | **what it used to be.** `{version, updated_at, delta, card_count, past:[{version, cards, sideboard, commanders, summary, superseded_at, delta, card_count}]}` |

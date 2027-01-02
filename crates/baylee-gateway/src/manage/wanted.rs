@@ -1,10 +1,11 @@
 //! Which cards the decks here wait for: `GET /manage/cards/wanted`
 //! (`docs/protocol/orders.md` §"Wanted cards").
 //!
-//! It is sums over the stored decks. Unlike the cards that are in play
-//! (`card_use`), one deck is enough for a card to be listed: the point is to see
-//! what is missing, the answer names nobody, and a card no game takes says
-//! nothing of how somebody plays.
+//! It is sums over the stored decks, and over the accounts that said what their
+//! decks at Baylee Central wait for (`routes/wanted.rs`). Unlike the cards that
+//! are in play (`card_use`), one deck is enough for a card to be listed: the
+//! point is to see what is missing, the answer names nobody, and a card no game
+//! takes says nothing of how somebody plays.
 
 use std::cmp::Reverse;
 use std::sync::Arc;
@@ -22,6 +23,7 @@ use time::OffsetDateTime;
 use super::players::MAX_OFFSET;
 use crate::admin::db_failed;
 use crate::blocks::iso;
+use crate::routes::wanted::waits;
 use crate::{Shared, err, sets};
 
 /// The cards on a page. A copy of the list is what work is planned by, so one
@@ -53,8 +55,12 @@ pub(crate) struct ManageWanted {
     at: String,
     /// @description The decks stored on this gateway.
     stored: DeckSum,
-    /// @description Those of them with at least one such card.
+    /// @description Those of them with at least one such card, and every account
+    /// with such a card in a deck here or at Baylee Central, each once.
     waiting: DeckSum,
+    /// @description The accounts with such a card in a deck at Baylee Central,
+    /// as their clients said.
+    central: i64,
     /// @description At most 500, those most accounts wait for first.
     cards: Vec<WantedCard>,
     /// @description How many the list has.
@@ -99,12 +105,15 @@ pub(crate) struct WantedCard {
     /// @description Why it stays out; `null` where it can still be written.
     /// @openapi enum: [dexterity, subgame, unset, digital, null]
     never: Option<&'static str>,
-    /// @description The decks it is in.
+    /// @description The decks stored here that it is in.
     decks: i64,
-    /// @description The accounts they belong to.
+    /// @description The accounts with it in a deck here or at Baylee Central,
+    /// each once.
     accounts: i64,
-    /// @description The same for each format it is played in, those most
-    /// accounts play it in first.
+    /// @description The accounts with it in a deck at Baylee Central.
+    central: i64,
+    /// @description The decks stored here and their accounts for each format it
+    /// is played in, those most accounts play it in first.
     formats: Vec<FormatSum>,
 }
 
@@ -125,6 +134,7 @@ pub(crate) struct Table {
     at: String,
     stored: DeckSum,
     waiting: DeckSum,
+    central: i64,
     /// Those most accounts wait for first.
     cards: Vec<WantedCard>,
 }
@@ -169,6 +179,7 @@ fn tabled(at: String, wanted: Wanted) -> Table {
                 never: baylee_cards::pool::row_of(index).and_then(|card| card.never),
                 decks: held.all.decks,
                 accounts: held.all.accounts,
+                central: held.central,
                 formats,
             })
         })
@@ -178,6 +189,7 @@ fn tabled(at: String, wanted: Wanted) -> Table {
         at,
         stored: wanted.stored.into(),
         waiting: wanted.waiting.into(),
+        central: wanted.central,
         cards,
     }
 }
@@ -191,8 +203,9 @@ fn tabled(at: String, wanted: Wanted) -> Table {
 /// @description Every card that lies in a stored deck and that no game takes
 /// yet: in how many decks, of how many accounts and in which formats, those most
 /// accounts wait for first, 500 a page. Sums alone: no account, no deck and no
-/// title is in it. Decks an account keeps at Baylee Central are not stored here
-/// and not counted. Counted at most once every ten minutes. A read is not logged.
+/// title is in it. Decks kept at Baylee Central are encrypted, so they count by
+/// account and not by deck: the account's client says which cards they wait
+/// for. Counted at most once every ten minutes. A read is not logged.
 /// @tag Administration
 /// @security bearer
 /// @query-params `$WantedAsked`
@@ -213,6 +226,9 @@ async fn wanted(
         let failed = |e: sea_orm::DbErr| db_failed(&e);
         let decks = Decks::read(&counting.db, now).await.map_err(failed)?;
         let rows = decks.rows().await.map_err(failed)?;
+        let mut told = decks.told().await.map_err(failed)?;
+        // One may play since its account said it.
+        told.retain(|card| waits(*card));
         // Reading a name out of every row is work, and no connection's.
         let found = tokio::task::spawn_blocking(move || -> Vec<(String, u32)> {
             rows.into_iter()
@@ -225,7 +241,7 @@ async fn wanted(
                 "the decks could not be read",
             )
         })?;
-        let wanted = decks.count(found).await.map_err(failed)?;
+        let wanted = decks.count(found, &told).await.map_err(failed)?;
         Ok(tabled(iso(now), wanted))
     };
     let table = state
@@ -239,6 +255,7 @@ async fn wanted(
         at: table.at.clone(),
         stored: table.stored,
         waiting: table.waiting,
+        central: table.central,
         total: table.cards.len(),
         cards: table
             .cards
@@ -266,6 +283,7 @@ mod tests {
                 formats.iter().map(|f| f.1).sum(),
                 formats.iter().map(|f| f.2).sum(),
             ),
+            central: 0,
             formats: formats
                 .iter()
                 .map(|(name, decks, accounts)| ((*name).to_string(), sum(*decks, *accounts)))

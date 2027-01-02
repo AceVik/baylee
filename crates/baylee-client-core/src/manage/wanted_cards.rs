@@ -5,9 +5,10 @@ use serde::Deserialize;
 use super::cards::Coverage;
 
 /// `GET /manage/cards/wanted`: every card that lies in a deck stored at the
-/// gateway and that no game takes yet.
+/// gateway or kept at Baylee Central, and that no game takes yet.
 ///
-/// Sums alone: no account, no deck and no title is in it.
+/// Sums alone: no account, no deck and no title is in it. The decks at Central
+/// are sealed, so of those only the accounts are known.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct WantedCards {
@@ -15,8 +16,11 @@ pub struct WantedCards {
     pub at: String,
     /// The decks stored there.
     pub stored: DeckSum,
-    /// Those of them with at least one such card.
+    /// Those of them with at least one such card, and every account with one
+    /// in a deck there or at Central.
     pub waiting: DeckSum,
+    /// The accounts with one in a deck at Central.
+    pub central: u64,
     /// The cards, those most accounts wait for first.
     pub cards: Vec<WantedCard>,
     /// How many there are.
@@ -49,11 +53,13 @@ pub struct WantedCard {
     pub coverage: Coverage,
     /// Why it stays out, in the gateway's word; none where it can be written.
     pub never: Option<String>,
-    /// The decks it is in.
+    /// The decks stored there that it is in.
     pub decks: u64,
-    /// The accounts they belong to.
+    /// The accounts with it in a deck there or at Central.
     pub accounts: u64,
-    /// The same for each format.
+    /// The accounts with it in a deck at Central.
+    pub central: u64,
+    /// The stored decks for each format.
     pub formats: Vec<FormatSum>,
 }
 

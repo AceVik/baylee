@@ -41,6 +41,9 @@ pub(super) struct AppState {
     /// Past states of decks written, per account: each is kept, so six
     /// hundred an hour, far past what a builder session comes to.
     pub(super) deck_states: auth::RateLimiter,
+    /// Lists of the cards an encrypted deck waits for, per account: thirty an
+    /// hour (`routes/wanted.rs`).
+    pub(super) wanted: auth::RateLimiter,
     /// Catalog searches, per account, and how many may be at once on the
     /// gateway: one letter takes a fifth of a second of a pool of eight.
     pub(super) search_limiter: auth::RateLimiter,

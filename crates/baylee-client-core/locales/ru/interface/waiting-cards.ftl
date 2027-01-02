@@ -52,7 +52,7 @@ ManageWantedInPart =
        *[other] { $count } из них готовы наполовину
     }
 ManageWantedMissing = Нет
-ManageWantedHow = Подсчитано по сохранённым здесь колодам, только суммы. Колоды в Baylee Central не входят. Скопированный как текст, список задаёт порядок наших следующих карт.
+ManageWantedHow = Только суммы, без имён. Колоды в Baylee Central зашифрованы, поэтому считаются по учётным записям, а не по колодам. Скопированный как текст, список задаёт порядок наших следующих карт.
 ManageWantedNone = Ни одна колода здесь не ждёт такой карты.
 ReplaceWhyFrame = Тип и цена
 DeckWaitingShort =
@@ -62,3 +62,12 @@ DeckWaitingShort =
         [many] { $count } пока не играбельны
        *[other] { $count } пока не играбельны
     }
+ManageWantedCentral =
+    { $count ->
+        [one] { $count } с колодами в Central
+        [few] { $count } с колодами в Central
+        [many] { $count } с колодами в Central
+       *[other] { $count } с колодами в Central
+    }
+CardSoon = Если она лежит в колоде, мы делаем её в первую очередь. Обычно она скоро появляется с обновлением.
+CardsSoon = Карты из колод мы делаем в первую очередь. Обычно они скоро появляются с обновлением.

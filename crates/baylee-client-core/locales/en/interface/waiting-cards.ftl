@@ -140,7 +140,7 @@ ManageWantedInPart =
 ManageWantedMissing = Missing
 
 # Under the title of the list of wanted cards.
-ManageWantedHow = Counted from the decks stored here, as sums only. Decks kept at Baylee Central are not among them. Copied as text, the list orders our next cards.
+ManageWantedHow = Sums only, no names. Decks at Baylee Central are encrypted, so they count by account and not by deck. Copied as text, the list orders our next cards.
 
 # The list of wanted cards is empty.
 ManageWantedNone = No deck here waits for such a card.
@@ -155,3 +155,17 @@ DeckWaitingShort =
         [one] { $count } not playable yet
        *[other] { $count } not playable yet
     }
+
+# Under the figure of the accounts whose decks wait: how many of them have such a deck at Baylee Central.
+# Arguments: count
+ManageWantedCentral =
+    { $count ->
+        [one] { $count } with decks at Central
+       *[other] { $count } with decks at Central
+    }
+
+# With a card no game takes yet: a card somebody has in a deck is written first. No promise and no date.
+CardSoon = If it is in a deck, we build it first. It usually comes soon with an update.
+
+# The same of the cards a deck waits for.
+CardsSoon = We build cards that are in decks first. They usually come soon with an update.

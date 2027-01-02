@@ -10,7 +10,7 @@
 
 use baylee_cards_dsl::CardDef;
 use baylee_core::color::ColorSet;
-use baylee_core::deckdigest::{Digest, Leader, MISSING};
+use baylee_core::deckdigest::{Digest, Leader};
 use baylee_core::deckrow;
 use baylee_core::types::TypeSet;
 
@@ -56,11 +56,12 @@ pub fn digest(cards: &[String], sideboard: &[String], commanders: &[String]) -> 
         .fold(0u32, |n, r| n.saturating_add(r.count));
 
     let mut missing = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
     let leading = commanders.iter().map(String::as_str);
     for name in leading.chain(main.iter().chain(&side).map(|r| r.name.as_str())) {
         if let Some(card) = named(name).filter(|card| !card.is_fully_read()) {
             let index = card.index.get();
-            if missing.len() < MISSING && !missing.contains(&index) {
+            if seen.insert(index) {
                 missing.push(index);
             }
         }

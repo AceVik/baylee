@@ -861,7 +861,7 @@ fn the_wanted_cards_are_copied_as_a_list_of_work() {
             "Ob Nixilis Reignited",
             "BFZ",
             "unimplemented",
-            "18",
+            "33",
             "23",
             "commander:11 modern:5 vintage:3"
         ]

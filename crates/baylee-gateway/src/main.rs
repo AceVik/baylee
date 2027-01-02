@@ -419,6 +419,7 @@ fn spawn_cleanup(state: Shared) {
                 Err(e) => tracing::warn!("{e:#}"),
             }
             social::sweep::sweep(&state).await;
+            routes::wanted::sweep(&state).await;
         }
     });
 }
