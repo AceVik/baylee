@@ -278,7 +278,8 @@ made with AI tools too; [NOTICE](NOTICE) and
 
 Issues and pull requests are welcome, and the
 [Discord](https://discord.gg/4pP3uAwgY) is the place to talk and to find
-opponents. Before you start on code, read [AGENTS.md](AGENTS.md). It is the
+opponents. [CONTRIBUTING.md](CONTRIBUTING.md) says how a change gets in. Before
+you start on code, read [AGENTS.md](AGENTS.md). It is the
 map of the project's working rules, for people and for agents, and names the
 document for each area. In short:
 

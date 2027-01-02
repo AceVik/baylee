@@ -121,14 +121,15 @@ a card or a rule needs a test that fails without it.
 
 The tests of everything that `reach` names, with the lints and a check of all
 cards, are called the *gate*. It needs a database and far more time.
-[Commands](commands.md) says how to start it. On a pull request GitHub runs
-tests as well.
+[Commands](commands.md) says how to start it. On a pull request the owner has
+GitHub run tests as well.
 
 ## 6. Show it
 
 Write a commit message that says what is different for a player or a
-developer, and open a pull request. [Conventions](conventions.md) has the
-rules for code and commits. Questions are welcome in the
+developer, and open a pull request
+([how to contribute](../../CONTRIBUTING.md)). [Conventions](conventions.md) has
+the rules for code and commits. Questions are welcome in the
 [Discord](https://discord.gg/4pP3uAwgY).
 
 ## If something does not work

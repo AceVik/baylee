@@ -45,7 +45,8 @@ The owner reviews and merges everything that reaches `main`
 
 - `main` and `staging/**` are updated by the owner alone, and a pull request
   of somebody else needs the owner's approval of its last push;
-- a collaborator pushes branches under their own name, `<login>/<topic>`;
+- a collaborator pushes branches under their own name, `<login>/<topic>`
+  ([how to contribute](../CONTRIBUTING.md));
 - tags are the owner's, apart from the `server/**` and `android/**` ones the
   release workflows make;
 - here only the owner starts a workflow, in Central anything but the checks;

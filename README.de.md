@@ -288,8 +288,9 @@ viele Geräusche sind mit KI-Werkzeugen entstanden; [NOTICE](NOTICE) und
 ## Mitmachen
 
 Issues und Pull Requests sind willkommen, und auf
-[Discord](https://discord.gg/4pP3uAwgY) kannst du reden und Gegner finden. Bevor
-du mit Code anfängst, lies [AGENTS.md](AGENTS.md). Das ist die Karte der
+[Discord](https://discord.gg/4pP3uAwgY) kannst du reden und Gegner finden.
+[CONTRIBUTING.md](CONTRIBUTING.md) sagt, wie eine Änderung hineinkommt
+(englisch). Bevor du mit Code anfängst, lies [AGENTS.md](AGENTS.md). Das ist die Karte der
 Arbeitsregeln des Projekts, für Menschen und für Agenten, und nennt für jeden
 Bereich sein Dokument. Kurz gesagt:
 
