@@ -10,6 +10,8 @@ mod apple;
 mod av1;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "windows")]
+mod microsoft;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -74,6 +76,9 @@ pub enum Maker {
     /// The distribution's `libavcodec` on the processor.
     #[cfg(target_os = "linux")]
     System,
+    /// What Windows decodes with, on the card if that can.
+    #[cfg(target_os = "windows")]
+    Media,
     /// AV1 on the processor, with what is in this crate.
     Own,
 }
@@ -96,6 +101,8 @@ impl Maker {
         Self::Vaapi,
         #[cfg(target_os = "linux")]
         Self::System,
+        #[cfg(target_os = "windows")]
+        Self::Media,
         Self::Own,
     ];
 
@@ -125,6 +132,8 @@ impl Maker {
             Self::Nvidia | Self::Vaapi | Self::System => {
                 Ok(Box::new(linux::Session::open(self, setup, shape, of)?))
             }
+            #[cfg(target_os = "windows")]
+            Self::Media => Ok(Box::new(microsoft::Session::open(setup, shape, of)?)),
             Self::Own => match setup.codec() {
                 Codec::Av1 => Ok(Box::new(av1::Session::open(shape, of)?)),
                 _ => Err(Refused {
@@ -146,8 +155,10 @@ pub fn reads(codec: Codec) -> bool {
     }
     #[cfg(target_os = "linux")]
     return linux::knows(codec);
+    #[cfg(target_os = "windows")]
+    return microsoft::knows(codec);
     // VideoToolbox has both since macOS 10.13, in the processor if it must.
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     return cfg!(target_vendor = "apple");
 }
 

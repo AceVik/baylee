@@ -3634,6 +3634,7 @@ dependencies = [
  "symphonia-core",
  "thiserror 2.0.27",
  "vulkanalia-sys",
+ "windows",
  "windows-sys 0.101.0",
 ]
 

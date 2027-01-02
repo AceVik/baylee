@@ -122,7 +122,9 @@ that comes too late is left out, and the sound is never stretched. The
 volume of voice messages in **Chat & privacy** holds for it too, and the
 game's own sounds are quiet meanwhile.
 
-Windows plays received AV1 videos on the processor and nothing else yet.
+Windows plays H.264 with its own decoder, and H.265 and AV1 with the ones of
+its store if they are installed: on the graphics card where it can, and H.264
+and H.265 on the processor otherwise. AV1 it plays on the processor always.
 Android shows the blurred impression. The browser shows the message's words.
 
 ## Voice messages

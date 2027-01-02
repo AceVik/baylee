@@ -37,6 +37,8 @@ pub mod live;
 // Lengths and sizes of a file, far below where an `f64` rounds.
 #[allow(clippy::cast_precision_loss)]
 pub mod make;
+#[cfg(target_os = "windows")]
+mod microsoft;
 pub mod sound;
 pub mod source;
 pub mod stream;

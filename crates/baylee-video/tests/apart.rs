@@ -41,8 +41,10 @@ fn main() {
         return;
     }
     for (name, file) in FILES {
-        // Linux has H.264 and H.265 only from the system, which may lack them.
-        let must = cfg!(target_os = "macos") || name == "AV1";
+        // Linux has H.264 and H.265 only from the system, which may lack them,
+        // and Windows has H.264 in every edition with media features.
+        let media = std::env::var_os("BAYLEE_VIDEO_DECODERS").is_some_and(|all| all == "media");
+        let must = cfg!(target_os = "macos") || name == "AV1" || media && name == "H.264";
         let shown = plays(file);
         assert!(shown.is_some() || !must, "{name} does not play");
         let _ = writeln!(std::io::stdout(), "{name}: {shown:?}");

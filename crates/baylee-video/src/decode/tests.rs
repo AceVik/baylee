@@ -30,6 +30,11 @@ pub(crate) fn everywhere(maker: Maker, codec: Codec) -> bool {
     match format!("{maker:?}").as_str() {
         "Apple" => codec != Codec::Av1,
         "System" => true,
+        // Editions of Windows without media features have none.
+        "Media" => {
+            codec == Codec::H264
+                && std::env::var_os("BAYLEE_VIDEO_DECODERS").is_some_and(|all| all == "media")
+        }
         "Own" => codec == Codec::Av1,
         _ => false,
     }
@@ -135,4 +140,63 @@ fn a_damaged_picture_is_an_error_and_not_the_end() {
         }
         panic!("more pictures than there are");
     });
+}
+
+/// The start of a call as a Mac sends it, without what was lost on the way:
+/// three at once, after which it goes on from an older one. Each is a number,
+/// a length and a picture. The pattern is that of the encoders' tests.
+const CALLS: [(Codec, &[u8]); 2] = [
+    (Codec::H265, include_bytes!("../../tests/files/call.h265")),
+    (Codec::H264, include_bytes!("../../tests/files/call.h264")),
+];
+
+#[test]
+fn every_picture_of_a_call_comes_before_the_next_one() {
+    use crate::{Size, encode::tests::picture, view::show};
+
+    if crate::alone("decode::tests::every_picture_of_a_call_comes_before_the_next_one") {
+        return;
+    }
+    let size = Size::new(448, 256).unwrap();
+    let to = (size.wide, size.high);
+    for (codec, mut call) in CALLS {
+        let mut pictures = Vec::new();
+        while let Some((head, rest)) = call.split_first_chunk::<8>() {
+            let [at, len] = [0, 4].map(|from| {
+                u32::from_be_bytes([head[from], head[from + 1], head[from + 2], head[from + 3]])
+            });
+            let (coded, rest) = rest.split_at(len as usize);
+            pictures.push((at, coded));
+            call = rest;
+        }
+        assert!(pictures.len() > 40 && pictures.windows(2).any(|two| two[1].0 > two[0].0 + 2));
+        let setup = Setup::find(codec, pictures[0].1).unwrap();
+        for maker in Maker::ALL.iter().filter(|maker| maker.mends(codec)) {
+            let shape = setup.shape().unwrap();
+            let mut decoder = match maker.open(&setup, shape, Use::Live) {
+                Ok(decoder) => decoder,
+                Err(refused) => {
+                    assert!(!everywhere(*maker, codec), "{codec:?} {maker:?}: {refused}");
+                    continue;
+                }
+            };
+            let mut seen = vec![0; bytes(to)];
+            for (at, coded) in &pictures {
+                let name = format!("{codec:?} {maker:?} {at}");
+                let kept = setup.picture(coded).unwrap().0;
+                decoder.push(&kept, *at).unwrap();
+                let came = decoder.take(*at, &mut |surface| {
+                    let size = (to.0 as usize, to.1 as usize);
+                    show(&Surface { size, ..*surface }, to, &mut seen);
+                });
+                assert_eq!(came, Ok(true), "{name}");
+                let mut source = picture(size, *at);
+                let bright = size.area() as usize;
+                let samples = source.samples_mut()[..bright].iter();
+                let source: Vec<u8> = samples.map(|sample| (sample >> 8) as u8).collect();
+                let off = apart(&seen[..bright], &source);
+                assert!(off < 4., "{name}: {off}");
+            }
+        }
+    }
 }
