@@ -736,9 +736,14 @@ impl Tx<'_> {
         let mut valid_sa = p.take("ValidSA");
         let (who, removed) = super::lane_faults::loyalty_words(&mut valid_sa, who);
         let is_loyalty = valid_sa.as_deref() == Some("Activated.Loyalty");
-        let is_power_up = valid_sa.as_deref() == Some("Activated.PowerUp");
+        // "A power-up ability", "an exhaust ability".
+        let keyword = match valid_sa.as_deref() {
+            Some("Activated.PowerUp") => Some("PowerUp"),
+            Some("Activated.Exhaust") => Some("Exhaust"),
+            _ => None,
+        };
         let (tap_cost, mana_ability) = match valid_sa.as_deref() {
-            _ if is_power_up => ("None", "None"),
+            _ if keyword.is_some() => ("None", "None"),
             None | Some("SpellAbility" | "Activated" | "Activated.Loyalty") => ("None", "None"),
             Some("SpellAbility.!ManaAbility" | "Activated.!ManaAbility") => ("None", "Some(false)"),
             Some("SpellAbility.ManaAbility" | "Activated.ManaAbility") => ("None", "Some(true)"),
@@ -770,11 +775,11 @@ impl Tx<'_> {
                 format!("&{}", self.body.filter_static("TRIGGER", &expr))
             }
         };
-        if is_power_up {
+        if let Some(keyword) = keyword {
             Some(format!(
                 "Trigger::SpellOrAbility {{ who: {who}, spell: None, ability: Some(ActivatedUse {{ \
                  source: {filter}, loyalty: None, mana: None, with_x: false, \
-                 kind: Some(ActivatedAbilityKind::PowerUp) }}) }}"
+                 kind: Some(ActivatedAbilityKind::{keyword}) }}) }}"
             ))
         } else if let Some(removed) = removed {
             Some(format!(
@@ -888,10 +893,8 @@ impl Tx<'_> {
     }
 
     fn ring_tempts_you_trigger(&mut self, p: &mut Params) -> Option<String> {
-        if let Some(valid) = p.peek("ValidCard") {
-            return self.deny(format!(
-                "a `RingTemptsYou` trigger with `ValidCard$ {valid}`"
-            ));
+        if let Some(valid) = p.take("ValidCard") {
+            return self.ring_bearer_trigger(&valid, p);
         }
         let who = match p.take("ValidPlayer").as_deref() {
             None | Some("Player") => "PlayerRel::EachPlayer",
@@ -985,11 +988,18 @@ impl Tx<'_> {
             self.damage_trigger_source_is_attached = false;
             "&Filter::Any".to_string()
         } else {
-            return self
-                .wave29_modal_mana_damage_no_source(p, target, damage)
-                .or_else(|| {
-                    self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string())
-                });
+            if let Some(trigger) = self.wave29_modal_mana_damage_no_source(p, target, damage) {
+                return Some(trigger);
+            }
+            // "Whenever a source deals damage to this creature", and then
+            // something is done to that source's controller.
+            if damage == DamageHeard::Any
+                && !p.has("DamageAmount")
+                && matches!(target, Some("Card.Self" | "Creature.Self"))
+            {
+                return self.damage_at_once(None, target, "None", "Source");
+            }
+            return self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string());
         };
         if damage == DamageHeard::Noncombat {
             return self.noncombat_damage_trigger(&filter, target);
@@ -1298,6 +1308,9 @@ impl Tx<'_> {
                 let Some(valid) = p.take("ValidCard") else {
                     return self.deny("a tap-state trigger with no `ValidCard$`".to_string());
                 };
+                if !untap && let Some(who) = p.take("ValidPlayer") {
+                    return self.player_taps_trigger(&who, &valid);
+                }
                 // "Becomes tapped to pay a teamwork cost."
                 if !untap && p.peek("Teamwork") == Some("True") {
                     p.take("Teamwork");
@@ -1341,7 +1354,9 @@ impl Tx<'_> {
             "CounterAdded" => self
                 .wave29_modal_mana_counter_added_trigger(p)
                 .or_else(|| self.each_counter_trigger(p)),
-            "Explores" | "SpellCopy" | "Shuffled" => self.event_mode(mode, p, zoned),
+            "Explores" | "SpellCopy" | "Shuffled" | "Proliferate" | "DungeonCompleted"
+            | "BecomeMonarch" | "BecomeRenowned" | "Milled" | "Countered" | "TokenCreated"
+            | "TokenCreatedOnce" => self.event_mode(mode, p, zoned),
             "CounterRemoved" => Self::wave29_modal_mana_counter_removed_trigger(p, zoned)
                 .or_else(|| self.deny("trigger mode `CounterRemoved`".to_string())),
             "PhaseIn" => self.phase_trigger(p, false),
@@ -1731,8 +1746,14 @@ impl Tx<'_> {
         };
         let valid_attackers = p.take("ValidAttackers");
         let attacking_player = p.take("AttackingPlayer");
-        let exact_count: Option<u8> = match p.take("ValidAttackersAmount").as_deref() {
+        let number = p.peek("ValidAttackersAmount").map(str::to_string);
+        if !number.as_deref().is_some_and(|n| n.starts_with("GE")) {
+            p.take("ValidAttackersAmount");
+        }
+        let exact_count: Option<u8> = match number.as_deref() {
             None => None,
+            // Asked as a clause of its own, "two or more creatures".
+            Some(n) if n.starts_with("GE") => None,
             Some("EQ1") => {
                 // `exact_count: Some(1)` checks total attackers declared at
                 // that defender (CR 508.3 "attacks a player alone"), which
@@ -1932,6 +1953,9 @@ impl Tx<'_> {
         match p.take("Secondary").as_deref() {
             None | Some("True") => {}
             Some(other) => return self.deny(format!("`Secondary$ {other}`")),
+        }
+        if !p.has("ValidCard") && p.has("ValidPlayer") {
+            return self.player_gets_counters_trigger(p);
         }
         let Some(valid) = p.take("ValidCard") else {
             return self.deny("a `CounterAddedOnce` trigger with no `ValidCard$`".to_string());
@@ -3258,6 +3282,11 @@ impl Tx<'_> {
             // "Deals 5 or more damage": part of the event, like the above.
             if mode == "DamageDone"
                 && let Some(clause) = Self::values_damage_amount_clause(&mut p)
+            {
+                always_trigger_only_clauses.push(clause);
+            }
+            if mode == "AttackersDeclaredOneTarget"
+                && let Some(clause) = Self::attackers_at_one_player_clause(&mut p)
             {
                 always_trigger_only_clauses.push(clause);
             }
@@ -5947,6 +5976,10 @@ impl Tx<'_> {
             | "Clashed"
             | "Firebend"
             | "Firebends"
+            | "Proliferate"
+            | "DungeonCompleted"
+            | "BecomeMonarch"
+            | "Milled"
             | "FacesDilemma"
             | "Connives"
             | "CounterPlayerAddedAll"
@@ -5957,7 +5990,7 @@ impl Tx<'_> {
                 .peek("ValidCard")
                 .is_some_and(|v| v.split([',', '.', '+']).any(|a| a.trim() == "Self")),
             "ChangesZone" | "TapsForMana" | "Taps" | "Untaps" | "Exerted" | "Enlisted"
-            | "Sacrificed" => non_self,
+            | "Sacrificed" | "TurnFaceUp" => non_self,
             "Exploited" => p
                 .peek("ValidSource")
                 .is_some_and(|v| !v.split([',', '.', '+']).any(|a| a.trim() == "Self")),
@@ -7617,6 +7650,19 @@ impl Tx<'_> {
             let body = self.svars.get(svar_name)?.clone();
             let (mode, mut tp) = Params::parse(&body)?;
             tp.drop_prose();
+            // The effect is no card, so a trigger of its own about itself
+            // never happens: the ability is the one another line gives to the
+            // creature.
+            if tp.entries.iter().any(|(key, valid)| {
+                matches!(key.as_str(), "ValidCard" | "ValidSource" | "ValidTarget")
+                    && valid == "Card.Self"
+            }) {
+                if !self.given_by_an_animation(svar_name) {
+                    return None;
+                }
+                trigger_count += 1;
+                continue;
+            }
             if mode == "Phase" {
                 let expr = self.effect_phase_delayed_trigger(
                     &mut tp,
@@ -7807,6 +7853,18 @@ impl Tx<'_> {
             trigger_count += 1;
         }
         (trigger_count > 0).then_some(out)
+    }
+
+    /// Whether a line of this script gives the trigger of this name to a
+    /// permanent.
+    fn given_by_an_animation(&self, trigger: &str) -> bool {
+        self.svars.values().any(|line| {
+            Params::parse(line).is_some_and(|(api, mut p)| {
+                matches!(api.as_str(), "Animate" | "AnimateAll")
+                    && p.take("Triggers")
+                        .is_some_and(|names| names.split(',').any(|name| name.trim() == trigger))
+            })
+        })
     }
 
     fn try_effect_leaves_or_untaps_pair(

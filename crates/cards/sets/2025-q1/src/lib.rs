@@ -19,6 +19,8 @@ pub mod aatchik_emerald_radian;
 pub mod accursed_duneyard;
 #[path = "drc/adaptive_omnitool.rs"]
 pub mod adaptive_omnitool;
+#[path = "dft/adrenaline_jockey.rs"]
+pub mod adrenaline_jockey;
 #[path = "dft/aether_syphon.rs"]
 pub mod aether_syphon;
 #[path = "drc/aetherflux_conduit.rs"]
@@ -27,6 +29,8 @@ pub mod aetherflux_conduit;
 pub mod aetheric_amplifier;
 #[path = "dft/aetherjacket.rs"]
 pub mod aetherjacket;
+#[path = "dft/afterburner_expert.rs"]
+pub mod afterburner_expert;
 #[path = "dft/agonasaur_rex.rs"]
 pub mod agonasaur_rex;
 #[path = "dft/air_response_unit.rs"]
@@ -157,6 +161,8 @@ pub mod endrider_spikespitter;
 pub mod engine_rat;
 #[path = "dft/explosive_getaway.rs"]
 pub mod explosive_getaway;
+#[path = "dft/fang_druid_summoner.rs"]
+pub mod fang_druid_summoner;
 #[path = "dft/fang_guardian.rs"]
 pub mod fang_guardian;
 #[path = "dft/fearless_swashbuckler.rs"]
@@ -341,6 +347,10 @@ pub mod quag_feast;
 pub mod racers_scoreboard;
 #[path = "drc/rampaging_aetherhood.rs"]
 pub mod rampaging_aetherhood;
+#[path = "dft/rangers_aetherhive.rs"]
+pub mod rangers_aetherhive;
+#[path = "dft/rangers_refueler.rs"]
+pub mod rangers_refueler;
 #[path = "dft/redshift_rocketeer_chief.rs"]
 pub mod redshift_rocketeer_chief;
 #[path = "dft/reef_roads.rs"]

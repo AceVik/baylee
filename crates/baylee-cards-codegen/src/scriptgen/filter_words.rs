@@ -41,6 +41,7 @@ impl Tx<'_> {
             "withConvoke" | "hasKeywordConvoke" => ability("Convoke"),
             "withCascade" => ability("Cascade"),
             "withMutate" => ability("Mutate"),
+            "NoAbilities" => format!("Filter::Not(&{})", ability("Any")),
             "powerLTtoughness" => "Filter::PowerAgainstToughness(AmountCmp::LessThan)".to_string(),
             "equalPT" => "Filter::PowerAgainstToughness(AmountCmp::Equal)".to_string(),
             "wearsYourAura" => self.wears_an_aura("Filter::ControlledByYou")?,

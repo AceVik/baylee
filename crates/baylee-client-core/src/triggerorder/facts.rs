@@ -538,7 +538,9 @@ const fn counted(amount: Amount) -> Stuff {
         Amount::CountersOnSource(..)
         | Amount::TotalCountersOnSource
         | Amount::DistinctCounterKindsOnSource => Stuff::OWN_COUNTERS,
-        Amount::CountersOnYou(..) | Amount::EventCounters(..) => Stuff::COUNTERS,
+        Amount::CountersOnYou(..) | Amount::EventCounters(..) | Amount::EventCountersTotal => {
+            Stuff::COUNTERS
+        }
         Amount::TotalCountersAmong { exclude_source, .. } => Stuff(
             Stuff::BOARD.0
                 | Stuff::COUNTERS.0

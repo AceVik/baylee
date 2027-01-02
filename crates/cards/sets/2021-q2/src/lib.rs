@@ -353,6 +353,8 @@ pub mod faithless_salvaging;
 pub mod fast;
 #[path = "mh2/feast_of_sanity.rs"]
 pub mod feast_of_sanity;
+#[path = "c21/felisa_fang_of_silverquill.rs"]
+pub mod felisa_fang_of_silverquill;
 #[path = "stx/field_trip.rs"]
 pub mod field_trip;
 #[path = "c21/fiery_encore.rs"]
@@ -785,6 +787,8 @@ pub mod rousing_refrain;
 pub mod rowan_scholar_of_sparks;
 #[path = "mh2/rustvale_bridge.rs"]
 pub mod rustvale_bridge;
+#[path = "c21/ruxa_patient_professor.rs"]
+pub mod ruxa_patient_professor;
 #[path = "mh2/said.rs"]
 pub mod said;
 #[path = "pmh2/sanctifier_en_vec.rs"]

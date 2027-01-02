@@ -51,6 +51,8 @@ pub mod balduvian_rage;
 pub mod barbarian_riftcutter;
 #[path = "sok/barrel_down_sokenzan.rs"]
 pub mod barrel_down_sokenzan;
+#[path = "psal/belltower_sphinx.rs"]
+pub mod belltower_sphinx;
 #[path = "rav/benevolent_ancestor.rs"]
 pub mod benevolent_ancestor;
 #[path = "bok/bile_urchin.rs"]

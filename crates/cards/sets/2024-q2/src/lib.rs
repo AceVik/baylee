@@ -21,6 +21,8 @@ pub mod accursed_marauder;
 pub mod aerie_auxiliary;
 #[path = "m3c/aether_refinery.rs"]
 pub mod aether_refinery;
+#[path = "mh3/aether_revolt.rs"]
+pub mod aether_revolt;
 #[path = "mh3/aether_spike.rs"]
 pub mod aether_spike;
 #[path = "m3c/aggressive_biomancy.rs"]

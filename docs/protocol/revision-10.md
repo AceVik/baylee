@@ -31,4 +31,11 @@ an arrival did not, and its target was measured by 0.
 The same holds for a card chosen in a graveyard as an ability resolves:
 "return a creature card with lesser mana value than the creature that died".
 
+## A number only the resolution knows
+
+Cards exiled to be played, a surveil and a scry of another player's library
+take their number from what died, from a target or from a payment like every
+other instruction (CR 608.2h). Below revision 10 such a number was 0 there, so
+Dead Man's Chest exiled nothing.
+
 No question is new.

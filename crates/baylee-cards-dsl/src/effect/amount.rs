@@ -852,6 +852,14 @@ pub enum Amount {
     /// whatever they gained beside it; one who has since lost the game is
     /// counted.
     PlayersWhoLostLifeThisTurn(super::PlayerRel),
+    // Lane codegen-061.
+    /// [`Self::TotalPowerAmong`] with the toughness: "the total toughness of
+    /// creatures you control" (*Towering Titan*).
+    TotalToughnessAmong(&'static Filter),
+    /// Counters of every kind on the event's object, as it last was if it has
+    /// left: "a card for each counter on it". [`Self::EventCounters`] is one
+    /// kind.
+    EventCountersTotal,
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).

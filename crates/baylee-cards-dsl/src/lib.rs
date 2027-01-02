@@ -708,7 +708,7 @@ impl Emerge {
 
 /// Escape's cost (CR 702.138a): "Escape—[mana], Exile [N] other cards from
 /// your graveyard." Every printed escape cost is that shape.
-#[derive(Clone, Copy, Debug, crate::Parts)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, crate::Parts)]
 pub struct Escape {
     /// The mana part, paid rather than the mana cost.
     pub cost: ManaCost,
@@ -728,7 +728,7 @@ pub struct BeholdOrPay {
 }
 
 /// One face of a card.
-#[derive(Debug, crate::Parts)]
+#[derive(PartialEq, Eq, Debug, crate::Parts)]
 #[allow(clippy::struct_excessive_bools)] // card faces accumulate boolean rule markers
 pub struct FaceDef {
     /// Only actual mana of this color may pay the X portion. Cost

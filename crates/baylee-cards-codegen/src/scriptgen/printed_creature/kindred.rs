@@ -120,8 +120,16 @@ fn selector(value: &str, words: &str, destroy_all: bool) -> Option<String> {
 
 /// A choice of type does not imply a choice of card type. The noun
 /// belongs to the instruction that uses the choice (CR 205.3m).
-fn explicit_noun(key: &str, value: &str, words: &str) -> Option<String> {
+fn explicit_noun(key: &str, value: &str, words: &str, body: &str) -> Option<String> {
     let (from, to) = match key {
+        // "Enchant creature or Vehicle" goes on with "enchanted permanent".
+        "Affected"
+            if value == "Creature"
+                && body.contains("AffectedDefined$ Enchanted ")
+                && words.contains("enchanted permanent ") =>
+        {
+            ("Creature", "Card")
+        }
         "Affected" if words.contains("enchanted permanent ") => {
             ("Creature.EnchantedBy", "Card.EnchantedBy")
         }
@@ -208,7 +216,7 @@ fn corrected(body: &str, words: &str) -> Option<String> {
             {
                 let prefix = if key == "Defined" { "Valid " } else { "" };
                 if let Some(raw) = value.strip_prefix(prefix)
-                    && let Some(fixed) = explicit_noun(key, raw, words)
+                    && let Some(fixed) = explicit_noun(key, raw, words, body)
                         .or_else(|| selector(raw, words, body.starts_with("DB$ DestroyAll ")))
                 {
                     changed = true;
@@ -223,7 +231,8 @@ fn corrected(body: &str, words: &str) -> Option<String> {
 
 pub(crate) fn as_printed(script: &CardScript, oracle: &str) -> Option<CardScript> {
     let mut out = None;
-    let words = printed(oracle);
+    // "Target [Wolf or Werewolf] creature": cleave's brackets are no words.
+    let words = printed(oracle).replace(['[', ']'], "");
     for (i, (_, body)) in script.rules.iter().enumerate() {
         // "When you do" follows the sacrifice, including that of a
         // kindred permanent. Do not narrow that same event a second time.
@@ -328,6 +337,17 @@ mod tests {
             corrected(dig, "put all cards of the chosen type into your hand").as_deref(),
             Some("DB$ Dig | DigNum$ 3 | ChangeValid$ Card.ChosenType")
         );
+    }
+
+    /// "Enchanted permanent gets +1/+1" on an Aura for a creature or Vehicle.
+    #[test]
+    fn an_enchanted_permanent_need_not_be_a_creature() {
+        let gets = "Mode$ Continuous | AffectedDefined$ Enchanted | Affected$ Creature";
+        assert_eq!(
+            corrected(gets, "enchanted permanent gets +1/+1.").as_deref(),
+            Some("Mode$ Continuous | AffectedDefined$ Enchanted | Affected$ Card")
+        );
+        assert_eq!(corrected(gets, "enchanted creature gets +1/+1."), None);
     }
 
     /// "Each creature you control that's a Food or a Golem" and "a creature

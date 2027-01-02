@@ -1233,6 +1233,36 @@ fn pump(
     }
 }
 
+/// The event's permanent as it was on the battlefield, also once it has left
+/// (CR 608.2h).
+pub(super) fn event_permanent<'a>(
+    state: &'a GameState,
+    res: &Resolution,
+) -> Option<&'a crate::object::GameObject> {
+    let event = res.event_object?;
+    let on_battlefield =
+        |object: &&crate::object::GameObject| object.zone == crate::zone::Zone::Battlefield;
+    super::event_object_identity(state, res)
+        .and_then(|(version, _)| {
+            state
+                .damage_source(event, Some(version))
+                .filter(on_battlefield)
+                .or_else(|| {
+                    state
+                        .damage_source(event, Some(version.checked_sub(1)?))
+                        .filter(on_battlefield)
+                })
+        })
+        .or_else(|| {
+            state
+                .damage_sources
+                .iter()
+                .rev()
+                .map(|object| &**object)
+                .find(|object| object.id == event && on_battlefield(object))
+        })
+}
+
 fn donor_all_counters(
     state: &GameState,
     res: &Resolution,
@@ -1255,32 +1285,7 @@ fn donor_all_counters(
         baylee_cards_dsl::CounterDonor::Source => {
             state.damage_source(res.source, source_version(state, res))
         }
-        baylee_cards_dsl::CounterDonor::Event => {
-            let Some(ev) = res.event_object else {
-                return Vec::new();
-            };
-            let ver = super::event_object_identity(state, res).map(|(v, _)| v);
-            ver.and_then(|v| {
-                state
-                    .damage_source(ev, Some(v))
-                    .filter(|o| o.zone == crate::zone::Zone::Battlefield)
-                    .or_else(|| {
-                        v.checked_sub(1).and_then(|prev| {
-                            state
-                                .damage_source(ev, Some(prev))
-                                .filter(|o| o.zone == crate::zone::Zone::Battlefield)
-                        })
-                    })
-            })
-            .or_else(|| {
-                state
-                    .damage_sources
-                    .iter()
-                    .rev()
-                    .find(|o| o.id == ev && o.zone == crate::zone::Zone::Battlefield)
-                    .map(|o| &**o)
-            })
-        }
+        baylee_cards_dsl::CounterDonor::Event => event_permanent(state, res),
     };
     donor_obj.map_or_else(Vec::new, |src| {
         src.counters

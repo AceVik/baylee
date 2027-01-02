@@ -179,6 +179,11 @@ pub(crate) fn complete(state: &mut GameState, player: PlayerId) {
     state.players[seat].dungeon_room = 0;
     state.players[seat].dungeons_completed =
         state.players[seat].dungeons_completed.saturating_add(1);
+    state.note_performed(
+        baylee_cards_dsl::KeywordAction::CompleteDungeon,
+        player,
+        None,
+    );
     state.zones.remove(object, ZoneLocation::Command(player));
     // Keep an immutable source for abilities already on the stack.
     state.remember_damage_source(object);

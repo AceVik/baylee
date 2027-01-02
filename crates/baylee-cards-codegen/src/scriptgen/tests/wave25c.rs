@@ -329,10 +329,10 @@ fn attackers_declared_at_target_lowers_defender_targets_and_preserves_plain() {
 #[test]
 fn attackers_declared_at_target_refuses_unsound_shapes() {
     for bad in [
-        // `ValidAttackersAmount$ GE2` is not representable by `exact_count: Some(1)`.
-        "Name:TwoOrMore\nTypes:Enchantment\n\
+        // `ValidAttackersAmount$ LE2` is neither a least nor an exact number.
+        "Name:TwoOrFewer\nTypes:Enchantment\n\
          T:Mode$ AttackersDeclaredOneTarget | AttackedTarget$ Player | ValidAttackers$ Creature.YouCtrl | \
-         ValidAttackersAmount$ GE2 | TriggerZones$ Battlefield | Execute$ D\n\
+         ValidAttackersAmount$ LE2 | TriggerZones$ Battlefield | Execute$ D\n\
          SVar:D:DB$ Draw",
         // `ValidAttackersAmount$ EQ1` with a narrowed subtype filter disagrees with CR 508.3 total-attacker `exact_count`.
         "Name:FilteredSole\nTypes:Enchantment\n\

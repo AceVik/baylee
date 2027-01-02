@@ -832,6 +832,12 @@ pub fn resolve_with(e: &mut Engine<RegistryLookup>, pick: &[ObjectId]) {
                 into[0] = cards;
                 (player, PlayerAction::Arrange { piles: into })
             }
+            Pending::ChooseCounterKind { player, choices } => {
+                (player, PlayerAction::ChooseCounterKind(choices[0]))
+            }
+            Pending::ChooseColor { player, options } => {
+                (player, PlayerAction::ChooseColor(options[0]))
+            }
             other => panic!("resolve_with does not know {other:?}"),
         };
         e.apply(player, action).expect("the answer was offered");

@@ -37,6 +37,8 @@ pub mod animist_s_might;
 pub mod arachnoid_adaptation;
 #[path = "ltr/aragorn_and_arwen_wed.rs"]
 pub mod aragorn_and_arwen_wed;
+#[path = "ltr/aragorn_company_leader.rs"]
+pub mod aragorn_company_leader;
 #[path = "ltc/aragorn_hornburg_hero.rs"]
 pub mod aragorn_hornburg_hero;
 #[path = "ltc/aragorn_king_of_gondor.rs"]
@@ -149,6 +151,8 @@ pub mod burning_sun_s_fury;
 pub mod butterbur_bree_innkeeper;
 #[path = "mat/calix_guided_by_fate.rs"]
 pub mod calix_guided_by_fate;
+#[path = "ltr/call_of_the_ring.rs"]
+pub mod call_of_the_ring;
 #[path = "mat/campus_renovation.rs"]
 pub mod campus_renovation;
 #[path = "ltr/captain_of_umbar.rs"]
@@ -349,6 +353,8 @@ pub mod failed_conversion;
 pub mod fall_of_gil_galad;
 #[path = "ltr/fangorn_tree_shepherd.rs"]
 pub mod fangorn_tree_shepherd;
+#[path = "ltr/faramir_field_commander.rs"]
+pub mod faramir_field_commander;
 #[path = "ltc/faramir_steward_of_gondor.rs"]
 pub mod faramir_steward_of_gondor;
 #[path = "ltc/farmer_cotton.rs"]
@@ -419,8 +425,12 @@ pub mod galadriel_elven_queen;
 pub mod galadriel_gift_giver;
 #[path = "ltc/galadriel_light_of_valinor.rs"]
 pub mod galadriel_light_of_valinor;
+#[path = "ltr/galadriel_of_lothlorien.rs"]
+pub mod galadriel_of_lothlorien;
 #[path = "ltc/galadriel_s_dismissal.rs"]
 pub mod galadriel_s_dismissal;
+#[path = "ltr/gandalf_friend_of_the_shire.rs"]
+pub mod gandalf_friend_of_the_shire;
 #[path = "ltc/gandalf_of_the_secret_fire.rs"]
 pub mod gandalf_of_the_secret_fire;
 #[path = "ltr/gandalf_s_sanction.rs"]
@@ -545,6 +555,8 @@ pub mod hoarding_broodlord;
 pub mod hobbit_s_sting;
 #[path = "ltr/horn_of_gondor.rs"]
 pub mod horn_of_gondor;
+#[path = "ltr/horn_of_the_mark.rs"]
+pub mod horn_of_the_mark;
 #[path = "ltr/horses_of_the_bruinen.rs"]
 pub mod horses_of_the_bruinen;
 #[path = "mom/ichor_drinker.rs"]
@@ -665,6 +677,8 @@ pub mod kolaghan_warmonger;
 pub mod kor_halberd;
 #[path = "mom/kroxa_and_kunoros.rs"]
 pub mod kroxa_and_kunoros;
+#[path = "ltr/landroval_horizon_witness.rs"]
+pub mod landroval_horizon_witness;
 #[path = "ltr/lash_of_the_balrog.rs"]
 pub mod lash_of_the_balrog;
 #[path = "ltr/legolas_counter_of_kills.rs"]
@@ -737,6 +751,8 @@ pub mod minas_tirith;
 pub mod minas_tirith_garrison;
 #[path = "ltr/mines_of_moria.rs"]
 pub mod mines_of_moria;
+#[path = "ltr/mirkwood_bats.rs"]
+pub mod mirkwood_bats;
 #[path = "ltr/mirkwood_channeler.rs"]
 pub mod mirkwood_channeler;
 #[path = "ltc/mirkwood_elk.rs"]
@@ -957,6 +973,8 @@ pub mod rivendell;
 pub mod rohirrim_chargers;
 #[path = "ltr/rohirrim_lancer.rs"]
 pub mod rohirrim_lancer;
+#[path = "ltr/rosie_cotton_of_south_lane.rs"]
+pub mod rosie_cotton_of_south_lane;
 #[path = "moc/rowan_s_talent.rs"]
 pub mod rowan_s_talent;
 #[path = "mom/ruins_recluse.rs"]

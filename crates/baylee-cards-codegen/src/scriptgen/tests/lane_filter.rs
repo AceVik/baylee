@@ -695,5 +695,5 @@ fn every_counter_the_dying_card_had() {
         ))
     };
     says(&line("Card.Self"), &["Amount::TotalCountersOnSource"]);
-    refused(&line("Creature.YouCtrl"));
+    says(&line("Creature.YouCtrl"), &["Amount::EventCountersTotal"]);
 }

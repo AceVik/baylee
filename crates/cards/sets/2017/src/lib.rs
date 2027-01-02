@@ -133,6 +133,8 @@ pub mod axis_of_mortality;
 pub mod baleful_ammit;
 #[path = "hou/banewhip_punisher.rs"]
 pub mod banewhip_punisher;
+#[path = "aer/baral_chief_of_compliance.rs"]
+pub mod baral_chief_of_compliance;
 #[path = "aer/baral_s_expertise.rs"]
 pub mod baral_s_expertise;
 #[path = "aer/barricade_breaker.rs"]
@@ -289,6 +291,8 @@ pub mod compulsory_rest;
 pub mod conqueror_s_galleon;
 #[path = "hou/consign.rs"]
 pub mod consign;
+#[path = "aer/consulate_crackdown.rs"]
+pub mod consulate_crackdown;
 #[path = "aer/consulate_dreadnought.rs"]
 pub mod consulate_dreadnought;
 #[path = "aer/consulate_turret.rs"]

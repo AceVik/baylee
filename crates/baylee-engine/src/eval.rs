@@ -840,7 +840,7 @@ pub(crate) fn matches_projected_with_choices(
                     .filter(|other| matches_with_context(inner, state, other, you, context))
                     .all(|other| other.characteristics().mana_value() <= chars.mana_value())
         }
-        Filter::WithAbility(named) => named_ability::has(state, obj, *named),
+        Filter::WithAbility(named) => named_ability::has(state, obj, chars, *named),
         Filter::PowerAgainstToughness(cmp) => chars
             .power
             .zip(chars.toughness)
@@ -1958,6 +1958,7 @@ fn amount_reads_announced_x(amt: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | A::GreatestToughnessAmong(f)
         | A::GreatestManaValueAmong(f)
         | A::TotalPowerAmong(f)
+        | A::TotalToughnessAmong(f)
         | A::EnteredThisTurn { filter: f, .. }
         | A::TokensCreatedThisTurn { filter: f, .. }
         | A::LeftZoneThisTurn { filter: f, .. }

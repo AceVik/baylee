@@ -281,6 +281,8 @@ pub mod duel_for_dominance;
 pub mod duelcraft_trainer;
 #[path = "afr/dueling_rapier.rs"]
 pub mod dueling_rapier;
+#[path = "afr/dungeon_crawler.rs"]
+pub mod dungeon_crawler;
 #[path = "afr/dungeon_descent.rs"]
 pub mod dungeon_descent;
 #[path = "afr/dungeon_map.rs"]
@@ -777,6 +779,8 @@ pub mod search_party_captain;
 pub mod secret_door;
 #[path = "mid/secrets_of_the_key.rs"]
 pub mod secrets_of_the_key;
+#[path = "afc/sefris_of_the_hidden_ways.rs"]
+pub mod sefris_of_the_hidden_ways;
 #[path = "afr/sepulcher_ghoul.rs"]
 pub mod sepulcher_ghoul;
 #[path = "mid/shadowbeast_sighting.rs"]
@@ -949,6 +953,8 @@ pub mod vampire_socialite;
 pub mod vampire_spawn;
 #[path = "mid/vanquish_the_horde.rs"]
 pub mod vanquish_the_horde;
+#[path = "afr/varis_silverymoon_ranger.rs"]
+pub mod varis_silverymoon_ranger;
 #[path = "afc/vengeful_ancestor.rs"]
 pub mod vengeful_ancestor;
 #[path = "afr/veteran_dungeoneer.rs"]

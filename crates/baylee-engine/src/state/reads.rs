@@ -160,6 +160,7 @@ fn amount_reads_reference_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bo
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalToughnessAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
@@ -589,6 +590,7 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalToughnessAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
@@ -908,6 +910,7 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalToughnessAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
@@ -1935,6 +1938,7 @@ fn amt_matches(
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalToughnessAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
@@ -2532,6 +2536,7 @@ fn amt_reads_cast_origin_zone(amount: &baylee_cards_dsl::Amount, depth: u8) -> b
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalToughnessAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
@@ -2606,6 +2611,7 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::SpellCopied(f)
         | Trigger::EntersFrom { filter: f, .. }
         | Trigger::EachCounterPut { filter: f, .. }
+        | Trigger::RingBearerChosen(f)
         | Trigger::NthSpellCast { filter: f, .. }
         | Trigger::ChangesZoneAll { filter: f, .. }
         | Trigger::Performs { filter: f, .. }

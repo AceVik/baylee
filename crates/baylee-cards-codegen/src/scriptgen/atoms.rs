@@ -270,7 +270,13 @@ fn greatest_power_filter(valid: &str) -> Option<&'static str> {
 pub(super) const GREATEST_POWER_ON_BATTLEFIELD: &str =
     "Filter::PowerEqualsAmount(&Amount::GreatestPowerAmong(&Filter::CREATURE))";
 
-pub(super) fn greatest_toughness_among(valid: &str) -> Option<String> {
+/// "The greatest toughness among" and "the total toughness of" those
+/// creatures.
+pub(super) fn toughness_among(valid: &str) -> Option<String> {
+    if let Some(valid) = valid.strip_suffix("$CardToughness") {
+        let filter = total_power_filter(valid)?;
+        return Some(format!("Amount::TotalToughnessAmong(&{filter})"));
+    }
     let valid = valid.strip_suffix("$GreatestCardToughness")?;
     let filter = match valid.trim() {
         "Creature.YouCtrl"
@@ -411,7 +417,7 @@ fn static_wave14_base(head: &str) -> Option<String> {
         return Some(atom.to_string());
     }
     if let Some(rest) = head.strip_prefix("Count$Valid ") {
-        if let Some(expr) = greatest_toughness_among(rest) {
+        if let Some(expr) = toughness_among(rest) {
             return Some(expr);
         }
         if let Some(valid) = rest.strip_suffix("$GreatestCardPower") {

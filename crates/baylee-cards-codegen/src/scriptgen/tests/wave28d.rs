@@ -422,10 +422,9 @@ fn wave28d_change_zone_all_and_refusals() {
         // Face-down exile (Memory Jar / Ghastly Conscription) MUST refuse!
         "Name:FaceDownCza\nManaCost:5\nTypes:Sorcery\n\
          A:SP$ ChangeZoneAll | ChangeType$ Card | Origin$ Hand | Destination$ Exile | ExileFaceDown$ True",
-        // Duration$ UntilHostLeavesPlay (Banishment) MUST refuse!
-        "Name:BanishLike\nManaCost:3 W\nTypes:Enchantment\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ E\n\
-         SVar:E:DB$ ChangeZoneAll | Origin$ Battlefield | Destination$ Exile | ChangeType$ Creature | Duration$ UntilHostLeavesPlay",
+        // "Until this leaves" of a spell, which is never on the battlefield.
+        "Name:BanishLike\nManaCost:3 W\nTypes:Sorcery\n\
+         A:SP$ ChangeZoneAll | Origin$ Battlefield | Destination$ Exile | ChangeType$ Creature | Duration$ UntilHostLeavesPlay",
     ] {
         assert!(refused_w28d(bad), "must refuse:\n{bad}");
     }

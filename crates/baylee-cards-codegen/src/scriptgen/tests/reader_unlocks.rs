@@ -3554,14 +3554,19 @@ fn wave10b_pump_kwchoice_prevent_valid_and_self_lki_counters() {
         self_lki_counters.abilities[0]
     );
 
-    // Another card's counters must stay refused; every counter of this card as
+    // Another card's counters are the event's, every counter of this card as
     // it last was is `TotalCountersOnSource`.
-    assert!(refused(
+    let another = read(
         "Name:OtherTracker\nManaCost:3 B\nTypes:Enchantment\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl | TriggerZones$ Battlefield | Execute$ DrawN\n\
          SVar:DrawN:DB$ Draw | Defined$ You | NumCards$ X\n\
-         SVar:X:TriggeredCard$CardCounters.P1P1"
-    ));
+         SVar:X:TriggeredCard$CardCounters.P1P1",
+    );
+    assert!(
+        another.abilities[0].contains("Amount::EventCounters(CounterKind::P1P1)"),
+        "{}",
+        another.abilities[0]
+    );
     let every_kind = read(
         "Name:AllCounterTracker\nManaCost:3 B\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ DrawN\n\
@@ -6578,8 +6583,8 @@ fn wave18c_triggers_and_conditions() {
         ab_cast_zone.abilities[0]
     );
     for bad in [
-        "Name:BadExhaustAb\nManaCost:2 R\nTypes:Enchantment\n\
-         T:Mode$ AbilityCast | ValidActivatingPlayer$ You | ValidSA$ Activated.Exhaust | TriggerZones$ Battlefield | Execute$ D\n\
+        "Name:BadKeywordAb\nManaCost:2 R\nTypes:Enchantment\n\
+         T:Mode$ AbilityCast | ValidActivatingPlayer$ You | ValidSA$ Activated.Backup | TriggerZones$ Battlefield | Execute$ D\n\
          SVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadZonelessAb\nManaCost:2 U\nTypes:Enchantment\n\
          T:Mode$ AbilityCast | ValidCard$ Card.Self | Execute$ D\n\
@@ -6639,7 +6644,8 @@ fn wave18c_triggers_and_conditions() {
          SVar:D:DB$ Draw | NumCards$ 1"
     ));
 
-    // Mode$ RingTemptsYou (with and without Graveyard zone; refuses ValidCard$).
+    // Mode$ RingTemptsYou (with and without Graveyard zone; ValidCard$ is the
+    // creature chosen).
     let ring = read(
         "Name:RingScholar\nManaCost:2 U\nTypes:Creature Wizard\nPT:2/2\n\
          T:Mode$ RingTemptsYou | ValidPlayer$ You | TriggerZones$ Graveyard | Execute$ D\n\
@@ -6653,7 +6659,7 @@ fn wave18c_triggers_and_conditions() {
     );
     assert!(refused(
         "Name:BadRingCard\nManaCost:2 U\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ RingTemptsYou | ValidCard$ Creature.YouCtrl+Other | TriggerZones$ Battlefield | Execute$ D\n\
+         T:Mode$ RingTemptsYou | ValidPlayer$ You | ValidCard$ Creature.YouCtrl+Other | TriggerZones$ Battlefield | Execute$ D\n\
          SVar:D:DB$ Draw | NumCards$ 1"
     ));
 

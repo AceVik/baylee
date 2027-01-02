@@ -2173,6 +2173,19 @@ pub enum Trigger {
     /// "Whenever a player shuffles their library" (CR 701.24), with no card or
     /// one card in it as well (CR 701.24e). `EventPlayer` is whose it is.
     ShufflesLibrary(crate::PlayerRel),
+    /// "Whenever you choose a creature as your Ring-bearer" and "whenever the
+    /// Ring tempts you, if you chose a creature other than [this]" (CR
+    /// 701.54a): the filter is asked of the creature as it is chosen. Nothing
+    /// is heard of a player who has no creature to choose.
+    RingBearerChosen(&'static Filter),
+    /// "Whenever you get one or more {E}" (CR 107.14, 122.1): once for all
+    /// that come at one time. `EventAmount` is how many.
+    GetsPlayerCounters {
+        /// Who gets them.
+        who: crate::PlayerRel,
+        /// Of which kind.
+        kind: crate::effect::CounterKind,
+    },
 }
 
 /// What [`Trigger::AtOnce`] hears of several objects at one time.
@@ -2256,6 +2269,24 @@ pub enum KeywordAction {
     /// A permanent explores and a card that is no land was revealed; with an
     /// empty library there is neither.
     ExploreNonland,
+    /// A player proliferates (CR 701.34a), whether or not they choose
+    /// anything.
+    Proliferate,
+    /// A player completes a dungeon (CR 309.7).
+    CompleteDungeon,
+    /// A player mills a card (CR 701.17a), which is the object, where it
+    /// went: once for each of them.
+    Mill,
+    /// A player who was not the monarch becomes it (CR 726.3).
+    BecomeMonarch,
+    /// A permanent becomes renowned (CR 702.112b).
+    BecomeRenowned,
+    /// A player's spell or ability taps an untapped permanent (CR 701.26a),
+    /// which is the object.
+    Tap,
+    /// A player's spell or ability counters a spell (CR 701.6a), which is
+    /// the object.
+    CounterSpell,
 }
 
 /// The mana [`Trigger::TappedForManaOf`] asks for.
@@ -3543,7 +3574,7 @@ impl ModeCount {
 /// "Choose one. If [condition] as you cast this spell, you may choose both
 /// instead" (*Akroma's Will*), "choose one or more instead" (*Wail of the
 /// Forgotten*). Lane "effects".
-#[derive(Clone, Copy, PartialEq, Debug, crate::Parts)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, crate::Parts)]
 pub struct ModesInstead {
     /// What has to be true as the modes are chosen (CR 601.2b).
     pub condition: Condition,

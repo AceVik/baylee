@@ -5234,7 +5234,7 @@ fn wave19a_exhaust_boast_game_limit_and_svar_activation_limit() {
          A:AB$ PutCounter | Cost$ 3 | Defined$ Self | CounterType$ P1P1 | CounterNum$ 2 | GameActivationLimit$ 1",
     );
     assert!(
-        game_once.abilities[0].contains("limit = ActivationLimit::Exhaust"),
+        game_once.abilities[0].contains("limit = ActivationLimit::OncePerPermanent"),
         "{:?}",
         game_once.abilities
     );
@@ -5305,7 +5305,7 @@ fn wave19a_charms_with_cost_min_num_limits_and_additional_description() {
     );
     assert!(
         ab_modal.abilities[0].contains("timing = ActivationTiming::SorcerySpeed")
-            && ab_modal.abilities[0].contains("limit = ActivationLimit::Exhaust"),
+            && ab_modal.abilities[0].contains("limit = ActivationLimit::OncePerPermanent"),
         "{:?}",
         ab_modal.abilities
     );

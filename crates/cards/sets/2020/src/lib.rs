@@ -1939,6 +1939,8 @@ pub mod tolarian_kraken;
 pub mod tome_anima;
 #[path = "cmr/tormod_the_desecrator.rs"]
 pub mod tormod_the_desecrator;
+#[path = "jmp/towering_titan.rs"]
+pub mod towering_titan;
 #[path = "thb/towering_wave_mystic.rs"]
 pub mod towering_wave_mystic;
 #[path = "m21/track_down.rs"]

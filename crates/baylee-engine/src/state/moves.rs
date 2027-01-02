@@ -2330,6 +2330,7 @@ impl GameState {
                 Cause::Effect,
             );
         }
+        self.note_milled(player, &top);
         top
     }
 

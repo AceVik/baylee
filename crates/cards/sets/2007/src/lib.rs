@@ -645,6 +645,8 @@ pub mod mournwhelk;
 pub mod mudbutton_torchrunner;
 #[path = "lrw/mulldrifter.rs"]
 pub mod mulldrifter;
+#[path = "fut/muraganda_petroglyphs.rs"]
+pub mod muraganda_petroglyphs;
 #[path = "plc/mycologist.rs"]
 pub mod mycologist;
 #[path = "fut/mystic_speculation.rs"]

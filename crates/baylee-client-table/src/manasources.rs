@@ -3298,10 +3298,11 @@ mod tests {
         // (`mana_a_reveal_counts_is_offered_and_never_planned`).
         //
         // Read on 02.01.2027 at 50: Strixhaven Stadium, whose mana puts a
-        // point counter on it.
+        // point counter on it. At 51 the same day: Yuna, Grand Summoner,
+        // whose mana helps the next creature spell.
         assert_eq!(
             gained.len(),
-            50,
+            51,
             "{} cards gained a source: {gained:?}",
             gained.len()
         );

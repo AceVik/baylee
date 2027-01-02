@@ -5,6 +5,7 @@
 #![allow(clippy::option_option)]
 
 use super::atoms::{Bound, count_bound};
+use super::event_modes::counters_on_what_left;
 use super::{Chain, Params, Tx};
 
 /// The tokens you created this turn, as a count.
@@ -819,6 +820,14 @@ impl Tx<'_> {
         let (base, suffix) = def
             .split_once('/')
             .map_or((def, None), |(b, s)| (b, Some(s)));
+        if suffix.is_none()
+            && self.trigger_mode.as_deref() == Some("ChangesZone")
+            && !self.trigger_is_self
+            && !self.in_delayed
+            && let Some(amount) = counters_on_what_left(base.trim())
+        {
+            return Some(amount);
+        }
         let amount = match base.trim() {
             "PlayerCountOpponents$HasPropertywasDealtCombatDamageThisTurn" => {
                 "Amount::OpponentsDealtCombatDamageThisTurn"

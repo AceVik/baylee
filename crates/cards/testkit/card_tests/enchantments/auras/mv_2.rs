@@ -28,6 +28,7 @@ mod cunning;
 mod custody_battle;
 mod dance_of_the_dead;
 mod daybreak_coronet;
+mod dead_man_s_chest;
 mod decomposition;
 mod despondency;
 mod diplomatic_immunity;

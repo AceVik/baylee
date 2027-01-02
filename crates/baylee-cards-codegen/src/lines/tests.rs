@@ -109,6 +109,29 @@ fn crew_granted_by_a_type_change_keeps_its_printed_line_and_number() {
     assert_eq!(line_shape("Crew 5"), LineShape::Activated);
 }
 
+/// "Create a token" is what one sentence does and what the next one waits for.
+#[test]
+fn a_trigger_on_tokens_maps_to_the_sentence_that_waits_for_one() {
+    use baylee_cards_dsl::{Trigger, triggered};
+    const YOURS: Filter = Filter::And(&[Filter::IsToken, Filter::ControlledByYou]);
+    const DRAW: &[Effect] = &[Effect::draw(1)];
+    const LIFE: &[Effect] = &[Effect::GainLife {
+        amount: Amount::Fixed(1),
+    }];
+    let abilities = [
+        triggered!(Trigger::ETB, LIFE),
+        triggered!(Trigger::EntersBattlefield(&YOURS), DRAW),
+    ];
+    for waits in [
+        "Whenever you create a token, draw a card.",
+        "Whenever a token you control enters, draw a card.",
+    ] {
+        let text =
+            format!("When this creature enters, you gain 1 life and create a token.\n{waits}");
+        assert_eq!(map(&abilities, &text).lines, [Some(0), Some(1)], "{waits}");
+    }
+}
+
 #[test]
 fn damage_history_death_trigger_maps_to_the_death_clause() {
     use baylee_cards_dsl::{CounterKind, Trigger, triggered};

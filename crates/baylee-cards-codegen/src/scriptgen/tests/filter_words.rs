@@ -103,3 +103,76 @@ fn less_than_a_number_leaves_the_number_out() {
         ],
     );
 }
+
+/// Jasmine Boreal's words, where a blocker is asked for an ability and the
+/// attacker for none.
+#[test]
+fn a_creature_with_no_abilities() {
+    let none = "Filter::Not(&Filter::WithAbility(NamedAbility::Any))";
+    says(
+        "Name:Kind Glyph\nManaCost:3 G\nTypes:Enchantment\n\
+         S:Mode$ Continuous | Affected$ Creature.NoAbilities | AddPower$ 2 | AddToughness$ 2",
+        &[none, "Modifier::ModifyPT(2, 2)"],
+    );
+    says(
+        "Name:Kind Druid\nManaCost:1 G W\nTypes:Creature Human Druid\nPT:2/4\n\
+         A:AB$ Mana | Cost$ T | Produced$ G W | RestrictValid$ Spell.Creature+NoAbilities\n\
+         S:Mode$ CantBlockBy | ValidAttacker$ Creature.NoAbilities+YouCtrl | \
+         ValidBlocker$ Creature.!NoAbilities",
+        &[none],
+    );
+}
+
+/// The sum is read where the greatest is.
+#[test]
+fn the_total_toughness_of_your_creatures() {
+    let total = "Amount::TotalToughnessAmong(&Filter::YOUR_CREATURE)";
+    let value = "SVar:X:Count$Valid Creature.YouCtrl$CardToughness";
+    for script in [
+        sorcery(&format!(
+            "A:SP$ SetLife | Defined$ You | LifeAmount$ X\n{value}"
+        )),
+        format!(
+            "Name:Kind Dragon\nManaCost:2 W B G\nTypes:Creature Dragon\nPT:5/7\n\
+             T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | \
+             Execute$ TrigDraw | CheckSVar$ X | SVarCompare$ GE10\n\
+             SVar:TrigDraw:DB$ Draw\n{value}"
+        ),
+        format!(
+            "Name:Kind Bard\nManaCost:4 U\nTypes:Creature Merfolk Bard\nPT:2/2\n\
+             S:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ 3 | \
+             EffectZone$ All | CheckSVar$ X | SVarCompare$ GE10\n{value}"
+        ),
+        format!(
+            "Name:Kind Shell\nManaCost:10 G\nTypes:Creature Turtle\nPT:2/15\n\
+             S:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ X | \
+             EffectZone$ All\n{value}"
+        ),
+    ] {
+        says(&script, &[total]);
+    }
+}
+
+/// "Exile all … until this leaves the battlefield" is the single exile's
+/// "until", for each of them.
+#[test]
+fn all_of_them_until_it_leaves() {
+    let net = |duration: &str| {
+        format!(
+            "Name:Kind Net\nManaCost:4\nTypes:Artifact\n\
+             T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | \
+             Execute$ TrigExile\n\
+             SVar:TrigExile:DB$ ChangeZoneAll | Origin$ Battlefield | Destination$ Exile | \
+             ChangeType$ Creature.powerGE5 | Duration$ {duration}"
+        )
+    };
+    says(
+        &net("UntilHostLeavesPlay"),
+        &[
+            "Effect::RepeatEachObject { zone: ZoneSel::Battlefield",
+            "Effect::ExileLinked { target: TargetSpec::EventObject, \
+             until: Some(ExileUntil::SourceLeavesBattlefield) }",
+        ],
+    );
+    assert!(refused(&net("UntilYourNextTurn")));
+}

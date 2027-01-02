@@ -777,6 +777,8 @@ pub mod sear;
 pub mod selfless_safewright;
 #[path = "tmt/sewer_veillance_cam.rs"]
 pub mod sewer_veillance_cam;
+#[path = "ecl/shadow_urchin.rs"]
+pub mod shadow_urchin;
 #[path = "tmt/shark_shredder_killer_clone.rs"]
 pub mod shark_shredder_killer_clone;
 #[path = "ecl/shimmercreep.rs"]
@@ -891,6 +893,8 @@ pub mod tenderize;
 pub mod the_cloning_of_shredder;
 #[path = "tmt/the_last_ronin.rs"]
 pub mod the_last_ronin;
+#[path = "tmt/the_ooze.rs"]
+pub mod the_ooze;
 #[path = "ecc/the_reaper_king_no_more.rs"]
 pub mod the_reaper_king_no_more;
 #[path = "ecl/thirst_for_identity.rs"]

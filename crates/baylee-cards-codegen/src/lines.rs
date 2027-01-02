@@ -640,6 +640,7 @@ fn step_begin_words(step: StepKind) -> &'static [&'static str] {
 pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static str] {
     use baylee_cards_dsl::Trigger as T;
     match trigger {
+        T::EntersBattlefield(filter) if of_a_token(filter) => &["enter", "create"],
         T::EntersBattlefield(_) | T::EntersBattlefieldFromGraveyardOrCast(_) => &["enter"],
         T::EntersBattlefieldEvoked => &["evoke"],
         T::CycledThis | T::Cycled { .. } => &["cycle"],
@@ -830,6 +831,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::RoomFullyUnlocked { .. } => &["fully unlock"],
         T::BecomesMonstrous => &["monstrous"],
         T::RingTemptsYou { .. } => &["the ring tempts"],
+        T::RingBearerChosen(_) => &["ring-bearer"],
+        T::GetsPlayerCounters { .. } => &["you get", "gets"],
         T::Firebends(_) => &["firebend", "firebends"],
         T::CommittedCrime { .. } => &["crime", "commit"],
         T::Expended { .. } => &["expend"],
@@ -846,6 +849,13 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
             baylee_cards_dsl::KeywordAction::Explore
             | baylee_cards_dsl::KeywordAction::ExploreLand
             | baylee_cards_dsl::KeywordAction::ExploreNonland => &["explores"],
+            baylee_cards_dsl::KeywordAction::Proliferate => &["proliferate"],
+            baylee_cards_dsl::KeywordAction::CompleteDungeon => &["complete a dungeon"],
+            baylee_cards_dsl::KeywordAction::Mill => &["mills", "mill"],
+            baylee_cards_dsl::KeywordAction::BecomeMonarch => &["the monarch"],
+            baylee_cards_dsl::KeywordAction::BecomeRenowned => &["becomes renowned"],
+            baylee_cards_dsl::KeywordAction::Tap => &["you tap"],
+            baylee_cards_dsl::KeywordAction::CounterSpell => &["counters a spell"],
         },
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::CountersPutTogether { .. } => &["counters"],
@@ -856,6 +866,15 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
 
 /// Whether the lowercase sentence `line` is `trigger`'s: any one event of a
 /// trigger with several ("whenever you gain or lose life") says it.
+/// Does this filter ask for a token?
+fn of_a_token(filter: &baylee_cards_dsl::Filter) -> bool {
+    match filter {
+        baylee_cards_dsl::Filter::IsToken => true,
+        baylee_cards_dsl::Filter::And(parts) => parts.iter().any(of_a_token),
+        _ => false,
+    }
+}
+
 fn trigger_fits(trigger: &Trigger, line: &str) -> bool {
     if let Trigger::AnyOf(alternatives) = trigger {
         return alternatives.iter().any(|one| trigger_fits(one, line));
@@ -923,6 +942,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::SearchesLibrary(rel)
         | Trigger::SearchesOwnLibrary(rel)
         | Trigger::ShufflesLibrary(rel)
+        | Trigger::GetsPlayerCounters { who: rel, .. }
         | Trigger::GainsLife(rel)
         | Trigger::LosesLife(rel)
         | Trigger::LosesExactLifeTo { who: rel, .. }
@@ -960,6 +980,9 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
             _ => true,
         },
         Trigger::EnteredThisFrom(_) | Trigger::BecomesMonstrous => !about_someone_else(),
+        // Rosie Cotton makes a token as she enters and watches the tokens you
+        // create: both sentences say both words, and only one event is a token's.
+        Trigger::EntersBattlefield(filter) if of_a_token(filter) => lower.contains("token"),
         Trigger::EntersBattlefield(filter)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(filter)
         | Trigger::LeavesBattlefield(filter)
@@ -1013,6 +1036,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::SpellCopied(filter)
         | Trigger::EntersFrom { filter, .. }
         | Trigger::EachCounterPut { filter, .. }
+        | Trigger::RingBearerChosen(filter)
         | Trigger::Exerted(filter)
         | Trigger::Enlisted(filter)
         | Trigger::TappedForTeamwork(filter)

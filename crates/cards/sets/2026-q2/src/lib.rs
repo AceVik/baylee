@@ -1125,6 +1125,8 @@ pub mod origin_of_the_avengers;
 pub mod origin_of_the_hulk;
 #[path = "msc/origin_of_thor.rs"]
 pub mod origin_of_thor;
+#[path = "sos/orysa_tide_choreographer.rs"]
+pub mod orysa_tide_choreographer;
 #[path = "sos/owlin_historian.rs"]
 pub mod owlin_historian;
 #[path = "soc/owlin_spiralmancer.rs"]

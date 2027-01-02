@@ -204,6 +204,7 @@ pub(super) const fn performed(
         GameEvent::Connived { object, player } => {
             Some((KeywordAction::Connive, player, Some(object)))
         }
+        GameEvent::BecameMonarch { player } => Some((KeywordAction::BecomeMonarch, player, None)),
         _ => None,
     }
 }

@@ -26,15 +26,17 @@ use super::*;
 /// Ashaya.
 #[must_use]
 pub fn intrinsic_mana_colors(state: &GameState, source: ObjectId) -> SmallVec<[ManaColor; 5]> {
-    let Some(obj) = state.object(source) else {
-        return SmallVec::new();
-    };
-    if !obj.characteristics().types.contains(TypeSet::LAND)
-        || obj.characteristics().abilities_lost.is_some()
-    {
+    state.object(source).map_or_else(SmallVec::new, |obj| {
+        basic_land_colors(obj.characteristics())
+    })
+}
+
+/// The same of what an object is at some point within the layers.
+pub(crate) fn basic_land_colors(now: &crate::object::Characteristics) -> SmallVec<[ManaColor; 5]> {
+    if !now.types.contains(TypeSet::LAND) || now.abilities_lost.is_some() {
         return SmallVec::new();
     }
-    let s = &obj.characteristics().subtypes;
+    let s = &now.subtypes;
     [
         (land::PLAINS, ManaColor::White),
         (land::ISLAND, ManaColor::Blue),

@@ -361,6 +361,8 @@ pub mod curio_vendor;
 pub mod curious_homunculus;
 #[path = "c16/curtains_call.rs"]
 pub mod curtains_call;
+#[path = "cn2/custodi_lich.rs"]
+pub mod custodi_lich;
 #[path = "cn2/custodi_soulcaller.rs"]
 pub mod custodi_soulcaller;
 #[path = "ogw/cyclone_sire.rs"]
@@ -567,6 +569,8 @@ pub mod expose_evil;
 pub mod extricator_of_sin;
 #[path = "emn/exultant_cultist.rs"]
 pub mod exultant_cultist;
+#[path = "kld/fabrication_module.rs"]
+pub mod fabrication_module;
 #[path = "c16/faerie_artisans.rs"]
 pub mod faerie_artisans;
 #[path = "kld/failed_inspection.rs"]
@@ -1305,6 +1309,8 @@ pub mod restoration_gearsmith;
 pub mod revoke_privileges;
 #[path = "kld/revolutionary_rebuff.rs"]
 pub mod revolutionary_rebuff;
+#[path = "c16/reyhan_last_of_the_abzan.rs"]
+pub mod reyhan_last_of_the_abzan;
 #[path = "kld/riparian_tiger.rs"]
 pub mod riparian_tiger;
 #[path = "f16/rise_from_the_tides.rs"]
@@ -1607,6 +1613,8 @@ pub mod tears_of_valakut;
 pub mod tenacity;
 #[path = "kld/terrain_elemental.rs"]
 pub mod terrain_elemental;
+#[path = "kld/territorial_gorger.rs"]
+pub mod territorial_gorger;
 #[path = "kld/terror_of_the_fairgrounds.rs"]
 pub mod terror_of_the_fairgrounds;
 #[path = "kld/tezzeret_s_ambition.rs"]

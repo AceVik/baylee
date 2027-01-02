@@ -1178,6 +1178,37 @@ fn matches(
                     .object(*object)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
         }
+        (
+            Trigger::RingBearerChosen(filter),
+            GameEvent::RingTempted {
+                ring_bearer: Some(bearer),
+                player,
+                ..
+            },
+        ) => state.object(*bearer).is_some_and(|o| {
+            // Where nobody was chosen the event names an earlier bearer, which
+            // is no creature of that player on the battlefield now.
+            o.zone == Zone::Battlefield
+                && o.controller == *player
+                && o.characteristics()
+                    .types
+                    .contains(baylee_core::types::TypeSet::CREATURE)
+                && eval::matches_with_context(filter, state, o, you, context)
+        }),
+        (
+            Trigger::GetsPlayerCounters { who, kind },
+            GameEvent::PlayerCountersChanged {
+                player,
+                kind: changed,
+                old,
+                new,
+            },
+        ) => {
+            new > old
+                && kind == changed
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(player))
+        }
         (Trigger::ShufflesLibrary(who), GameEvent::Shuffled { player, zone }) => {
             *zone == Zone::Library
                 && eval::players_for_source(*who, state, you, Some(source))

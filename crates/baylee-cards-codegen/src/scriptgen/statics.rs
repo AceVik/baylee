@@ -7394,7 +7394,7 @@ impl Tx<'_> {
     }
 
     fn wave14_valid_stat_amount(&mut self, rest: &str, allow_power_scan: bool) -> Option<String> {
-        if allow_power_scan && let Some(expr) = super::atoms::greatest_toughness_among(rest) {
+        if allow_power_scan && let Some(expr) = super::atoms::toughness_among(rest) {
             return Some(expr);
         }
         let (valid, variant) = if let Some(valid) = rest.strip_suffix("$CardPower")

@@ -1405,6 +1405,7 @@ mod tests {
         "Restless Bloodseeker",
         "Soulcipher Board",
         "Volatile Arsonist",
+        "Voldaren Bloodcaster",
         "Wolfkin Outcast",
         "Azusa's Many Journeys",
         "Fable of the Mirror-Breaker",

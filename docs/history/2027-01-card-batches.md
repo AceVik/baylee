@@ -3,6 +3,37 @@
 Dated entries, newest first. What to ask of a card is in
 [How to review a card](../cards/learnings.md).
 
+## 2027-01-02 — The reader: what a player or a permanent does
+
+60 cards, all read from the scripts: "whenever you proliferate", "complete a
+dungeon", "become the monarch", "get one or more {E}", "activate an exhaust
+ability", "tap an untapped creature an opponent controls", "a spell you control
+counters a spell", "whenever a source deals damage to this creature", "if you
+chose a creature other than this as your Ring-bearer", "creatures with no
+abilities", "total toughness" and "exile all … until this leaves the
+battlefield". The words are in
+[the card language](../card-dsl.md#things-done-at-once-22122026).
+
+- **A cost and an attack tap too.** "Whenever you tap an untapped creature an
+  opponent controls" can only be told of an effect, so the reader takes it for
+  other players' creatures and refuses it for your own.
+- **The counters of a creature that died are on the permanent, not on the card.**
+  The event's object is the card in the graveyard, which has none. Play such a
+  card with two kinds of counters.
+- **A script may say one sentence twice.** The Pride of Hull Clade's effect
+  carries the trigger that the creature is given on the next line. Read as
+  written it drew twice. An effect is no card, so a trigger of its own about
+  itself never happens.
+- **A number can be right in one instruction and 0 in the next.** What died and
+  how many counters it had is known only while the ability resolves. Exiling
+  cards to play them asked elsewhere, and Shadow Urchin exiled nothing. So did
+  Dead Man's Chest, which was playable: right from
+  [rules revision 10](../protocol/revision-10.md) on. Play a counted number once
+  with each instruction that takes it.
+- **"Activate only once" is no exhaust ability** (CR 702.177a). Both can be used
+  once, but only one of them is heard by "whenever you activate an exhaust
+  ability". Cards already playable keep their reading for now.
+
 ## 2027-01-02 — The reader: triggers on one kind of event
 
 26 cards, all read from the scripts: "whenever a creature you control explores",

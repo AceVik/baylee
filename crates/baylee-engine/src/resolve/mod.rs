@@ -1032,12 +1032,8 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
         )
         .and_then(|host| host.characteristics().power)
         .map_or(0, |power| u32::try_from(power.max(0)).unwrap_or(0)),
-        Amount::EventCounters(kind) => {
-            let version = event_object_identity(state, res).map(|(version, _)| version);
-            res.event_object
-                .and_then(|object| state.damage_source(object, version))
-                .map_or(0, |object| object.counters.count(Some(*kind)))
-        }
+        Amount::EventCounters(kind) => event_counters(state, res, Some(*kind)),
+        Amount::EventCountersTotal => event_counters(state, res, None),
         Amount::EventPower => {
             let Some(source) = res.event_object else {
                 return 0;
@@ -4049,12 +4045,42 @@ fn untap(state: &mut GameState, id: ObjectId) {
     }
 }
 
-/// Record only an actual tap; entering tapped is handled by the entry pipeline.
-fn tap(state: &mut GameState, id: ObjectId) -> bool {
+/// How many cards an instruction takes, also where only the resolution knows
+/// the number: the power of what died, the mana value of a target.
+// COMPAT(rules_revision 10): below it such a number was 0 for cards exiled to be
+// played, for surveil and for a scry of somebody else's library.
+fn counted(amount: &Amount, state: &GameState, you: PlayerId, res: &Resolution) -> u32 {
+    if state.rules_revision >= 10 {
+        amount2(amount, state, you, res)
+    } else {
+        eval::amount_with_context(amount, state, you, res.rule_context(), res.x)
+    }
+}
+
+/// Counters on the event's object, of one kind or of every kind, as it last
+/// was if it has left.
+fn event_counters(
+    state: &GameState,
+    res: &Resolution,
+    kind: Option<baylee_cards_dsl::CounterKind>,
+) -> u32 {
+    let version = event_object_identity(state, res).map(|(version, _)| version);
+    res.event_object
+        .and_then(|object| state.damage_source(object, version))
+        .filter(|object| object.zone == crate::zone::Zone::Battlefield)
+        .or_else(|| counters::event_permanent(state, res))
+        .map_or(0, |object| object.counters.count(kind))
+}
+
+/// Record only an actual tap, and that it is `player`'s; entering tapped is
+/// handled by the entry pipeline.
+fn tap(state: &mut GameState, player: PlayerId, id: ObjectId) -> bool {
     if !state.set_tapped(id, true) {
         return false;
     }
     state.record_tap_event(id, true, Cause::Effect);
+    let tapped = state.source_identity(id);
+    state.note_performed(baylee_cards_dsl::KeywordAction::Tap, player, tapped);
     true
 }
 

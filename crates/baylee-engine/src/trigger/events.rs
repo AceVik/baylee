@@ -56,6 +56,11 @@ pub(super) fn event_damage_of(
             Some(*amount)
         }
         GameEvent::LifeChanged { old, new, .. } => Some(new.abs_diff(*old)),
+        GameEvent::PlayerCountersChanged { old, new, .. }
+            if matches!(trigger, Trigger::GetsPlayerCounters { .. }) =>
+        {
+            Some(u32::from(new.saturating_sub(*old)))
+        }
         GameEvent::DiceRolled { result, .. } => Some(*result),
         GameEvent::DiceBatchRolled {
             total, max_result, ..
@@ -358,6 +363,8 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::SpellWarped { player, .. }
         | GameEvent::CommittedCrime { player }
         | GameEvent::Performed { player, .. }
+        | GameEvent::BecameMonarch { player }
+        | GameEvent::PlayerCountersChanged { player, .. }
         | GameEvent::Connived { player, .. }
         | GameEvent::ManaExpended { player, .. }
         | GameEvent::Clashed { player, .. }

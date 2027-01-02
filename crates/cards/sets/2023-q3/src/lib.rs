@@ -259,8 +259,12 @@ pub mod hopeless_nightmare;
 pub mod horned_loch_whale;
 #[path = "woe/howling_galefang.rs"]
 pub mod howling_galefang;
+#[path = "pwoe/hylda_of_the_icy_crown.rs"]
+pub mod hylda_of_the_icy_crown;
 #[path = "pwoe/hylda_s_crown_of_winter.rs"]
 pub mod hylda_s_crown_of_winter;
+#[path = "woe/icewrought_sentry.rs"]
+pub mod icewrought_sentry;
 #[path = "woe/imodane_s_recruiter.rs"]
 pub mod imodane_s_recruiter;
 #[path = "pwoe/ingenious_prodigy.rs"]
@@ -431,6 +435,8 @@ pub mod scarecrow_guide;
 pub mod scream_puff;
 #[path = "woc/shadow_puppeteers.rs"]
 pub mod shadow_puppeteers;
+#[path = "woe/sharae_of_numbing_depths.rs"]
+pub mod sharae_of_numbing_depths;
 #[path = "woe/shatter_the_oath.rs"]
 pub mod shatter_the_oath;
 #[path = "woe/shrouded_shepherd.rs"]
@@ -447,6 +453,8 @@ pub mod sleep_cursed_faerie;
 pub mod slumbering_keepguard;
 #[path = "woe/snaremaster_sprite.rs"]
 pub mod snaremaster_sprite;
+#[path = "woe/solitary_sanctuary.rs"]
+pub mod solitary_sanctuary;
 #[path = "pwoe/song_of_totentanz.rs"]
 pub mod song_of_totentanz;
 #[path = "woc/songbirds_blessing.rs"]

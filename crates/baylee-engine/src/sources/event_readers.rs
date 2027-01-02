@@ -86,7 +86,8 @@ fn reads_amount(value: Amount) -> bool {
         | Amount::EventManaSpentToCast
         | Amount::EventColors
         | Amount::EventManaSymbols(_)
-        | Amount::EventCounters(_) => true,
+        | Amount::EventCounters(_)
+        | Amount::EventCountersTotal => true,
         Amount::Sum { left, right } | Amount::Difference { left, right } => {
             reads_amount(*left) || reads_amount(*right)
         }

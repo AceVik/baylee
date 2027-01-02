@@ -121,6 +121,8 @@ pub mod bearer_of_glory;
 pub mod beatrix_loyal_general;
 #[path = "tdc/become_the_avalanche.rs"]
 pub mod become_the_avalanche;
+#[path = "ptdm/betor_kin_to_all.rs"]
+pub mod betor_kin_to_all;
 #[path = "tdm/bewildering_blizzard.rs"]
 pub mod bewildering_blizzard;
 #[path = "fin/black_mage_s_rod.rs"]
@@ -1225,6 +1227,8 @@ pub mod yathan_tombguard;
 pub mod you_re_not_alone;
 #[path = "fic/yuffie_materia_hunter.rs"]
 pub mod yuffie_materia_hunter;
+#[path = "fic/yuna_grand_summoner.rs"]
+pub mod yuna_grand_summoner;
 #[path = "fin/yuna_hope_of_spira.rs"]
 pub mod yuna_hope_of_spira;
 #[path = "fic/yuna_s_decision.rs"]

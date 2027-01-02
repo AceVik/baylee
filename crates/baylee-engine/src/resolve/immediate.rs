@@ -3803,7 +3803,7 @@ pub(super) fn exec_immediate(
             if let Some(reference) = subjects::event(state, res)
                 && subjects::on_battlefield(state, reference)
             {
-                tap(state, reference.object);
+                tap(state, res.controller, reference.object);
             }
             None
         }
@@ -3813,7 +3813,7 @@ pub(super) fn exec_immediate(
         }
         Effect::TapTarget => {
             for &target in &res.targets.clone() {
-                tap(state, target);
+                tap(state, res.controller, target);
             }
             None
         }
@@ -3833,7 +3833,7 @@ pub(super) fn exec_immediate(
                 other => res.slot_targets(other).iter().copied().collect(),
             };
             for target in targets {
-                tap(state, target);
+                tap(state, res.controller, target);
             }
             None
         }
@@ -3928,7 +3928,7 @@ pub(super) fn exec_immediate(
                     .object(id)
                     .is_some_and(|o| o.zone == crate::zone::Zone::Battlefield)
             {
-                tap(state, id);
+                tap(state, res.controller, id);
             }
             None
         }
@@ -3940,7 +3940,7 @@ pub(super) fn exec_immediate(
                 if tapped {
                     untap(state, target);
                 } else {
-                    tap(state, target);
+                    tap(state, res.controller, target);
                 }
             }
             None
@@ -4237,7 +4237,7 @@ pub(super) fn exec_immediate(
                 })
                 .collect();
             for id in all {
-                tap(state, id);
+                tap(state, res.controller, id);
             }
             None
         }
@@ -4256,7 +4256,7 @@ pub(super) fn exec_immediate(
                 if was_tapped {
                     untap(state, id);
                 } else {
-                    tap(state, id);
+                    tap(state, res.controller, id);
                 }
             }
             None
@@ -4276,7 +4276,7 @@ pub(super) fn exec_immediate(
                 })
                 .collect();
             for id in all {
-                tap(state, id);
+                tap(state, res.controller, id);
             }
             None
         }

@@ -519,6 +519,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::RoomFullyUnlocked { .. }
         | Trigger::BecomesMonstrous
         | Trigger::RingTemptsYou { .. }
+        | Trigger::RingBearerChosen(_)
+        | Trigger::GetsPlayerCounters { .. }
         | Trigger::Firebends(_)
         | Trigger::DayNightChanges
         | Trigger::CycledThis

@@ -270,6 +270,7 @@ fn few_free_casts_ask_about_the_card() {
             "Dazzling Sphinx",
             "Descendants' Path",
             "Gr\u{ed}ma, Saruman's Footman",
+            "Jacob Frye",
             "Reversal of Fortune",
             "Zethi, Arcane Blademaster",
         ]

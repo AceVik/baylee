@@ -61,6 +61,8 @@ pub mod alesha_s_vanguard;
 pub mod alesha_who_smiles_at_death;
 #[path = "ori/alhammarret_s_archive.rs"]
 pub mod alhammarret_s_archive;
+#[path = "bfz/aligned_hedron_network.rs"]
+pub mod aligned_hedron_network;
 #[path = "bfz/ally_encampment.rs"]
 pub mod ally_encampment;
 #[path = "dtk/ambuscade_shaman.rs"]
@@ -1107,6 +1109,8 @@ pub mod reclusive_artificer;
 pub mod reduce_in_stature;
 #[path = "frf/refocus.rs"]
 pub mod refocus;
+#[path = "ori/relic_seeker.rs"]
+pub mod relic_seeker;
 #[path = "dtk/rending_volley.rs"]
 pub mod rending_volley;
 #[path = "frf/renowned_weaponsmith.rs"]
@@ -1515,6 +1519,8 @@ pub mod updraft_elemental;
 pub mod valakut_invoker;
 #[path = "bfz/valakut_predator.rs"]
 pub mod valakut_predator;
+#[path = "ori/valeron_wardens.rs"]
+pub mod valeron_wardens;
 #[path = "ori/valor_in_akros.rs"]
 pub mod valor_in_akros;
 #[path = "frf/valorous_stance.rs"]

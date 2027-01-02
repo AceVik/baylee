@@ -1209,6 +1209,8 @@ pub mod lost_legion;
 pub mod lotus_field;
 #[path = "eld/lovestruck_beast.rs"]
 pub mod lovestruck_beast;
+#[path = "m20/loxodon_lifechanter.rs"]
+pub mod loxodon_lifechanter;
 #[path = "war/loxodon_sergeant.rs"]
 pub mod loxodon_sergeant;
 #[path = "eld/lucky_clover.rs"]

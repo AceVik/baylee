@@ -101,6 +101,8 @@ pub mod break_down;
 pub mod break_out;
 #[path = "pip/brotherhood_outcast.rs"]
 pub mod brotherhood_outcast;
+#[path = "pip/brotherhood_scribe.rs"]
+pub mod brotherhood_scribe;
 #[path = "pip/brotherhood_vertibird.rs"]
 pub mod brotherhood_vertibird;
 #[path = "mkm/bubble_smuggler.rs"]
@@ -331,6 +333,8 @@ pub mod get_a_leg_up;
 pub mod gleaming_geardrake;
 #[path = "mkm/glint_weaver.rs"]
 pub mod glint_weaver;
+#[path = "pip/glowing_one.rs"]
+pub mod glowing_one;
 #[path = "mkm/goblin_maskmaker.rs"]
 pub mod goblin_maskmaker;
 #[path = "mkm/granite_witness.rs"]
@@ -377,6 +381,8 @@ pub mod idolized;
 pub mod illicit_masquerade;
 #[path = "clu/incriminating_impetus.rs"]
 pub mod incriminating_impetus;
+#[path = "pip/infesting_radroach.rs"]
+pub mod infesting_radroach;
 #[path = "mkm/inside_source.rs"]
 pub mod inside_source;
 #[path = "mkm/insidious_roots.rs"]
@@ -715,6 +721,8 @@ pub mod tesak_judith_s_hellhound;
 pub mod the_chase_is_on;
 #[path = "pip/the_nipton_lottery.rs"]
 pub mod the_nipton_lottery;
+#[path = "mkm/the_pride_of_hull_clade.rs"]
+pub mod the_pride_of_hull_clade;
 #[path = "pip/the_prydwen_steel_flagship.rs"]
 pub mod the_prydwen_steel_flagship;
 #[path = "mkm/they_went_this_way.rs"]

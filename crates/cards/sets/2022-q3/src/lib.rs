@@ -213,6 +213,8 @@ pub mod impede_momentum;
 pub mod inscribed_tablet;
 #[path = "dmc/iridian_maelstrom.rs"]
 pub mod iridian_maelstrom;
+#[path = "dmc/jasmine_boreal_of_the_seven.rs"]
+pub mod jasmine_boreal_of_the_seven;
 #[path = "dmu/jaya_s_firenado.rs"]
 pub mod jaya_s_firenado;
 #[path = "dmc/jedit_ojanen_mercenary.rs"]
@@ -429,6 +431,8 @@ pub mod tatyova_steward_of_tides;
 pub mod tear_asunder;
 #[path = "dmu/temporal_firestorm.rs"]
 pub mod temporal_firestorm;
+#[path = "dmu/temporary_lockdown.rs"]
+pub mod temporary_lockdown;
 #[path = "dmu/territorial_maro.rs"]
 pub mod territorial_maro;
 #[path = "dmc/tetsuo_imperial_champion.rs"]

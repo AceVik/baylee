@@ -92,6 +92,18 @@ impl EffectFilter {
             if *id == obj.id && *version == obj.version)
     }
 
+    /// The DSL filter that says what is affected, unless one object is named.
+    #[must_use]
+    pub const fn filter(&self) -> Option<&'static Filter> {
+        match *self {
+            Self::Dsl(filter)
+            | Self::DslAbout(filter, ..)
+            | Self::DslControlledBy(filter, _)
+            | Self::DslWithSubtype(filter, ..) => Some(filter),
+            Self::ObjectIs(..) => None,
+        }
+    }
+
     /// Frozen controller seat restriction on a dynamic DSL filter, if any.
     #[must_use]
     pub const fn seats(&self) -> Option<SeatSet> {

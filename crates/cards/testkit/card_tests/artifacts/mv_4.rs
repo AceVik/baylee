@@ -12,6 +12,7 @@ fn set_counters(engine: &mut Engine<RegistryLookup>, id: ObjectId, kind: Counter
 }
 mod acidic_dagger;
 mod alchor_s_tomb;
+mod aligned_hedron_network;
 mod amber_prison;
 mod anchovy_banana_pizza;
 mod arcane_spyglass;

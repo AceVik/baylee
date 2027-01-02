@@ -136,7 +136,10 @@ enum ParsedLimit {
     PerTurnRaw(String),
     Exhaust,
     Boast,
-    OncePerPermanent,
+    PowerUp,
+    /// "Activate only once" of an ability without a keyword, which is no
+    /// exhaust ability (CR 702.177a).
+    OnlyOnce,
 }
 
 struct StrippedXMin {
@@ -422,7 +425,7 @@ impl Tx<'_> {
         }
         if let Some(raw) = game_limit_raw {
             return if raw == "1" {
-                Some((ParsedLimit::Exhaust, vec!["GameActivationLimit$"]))
+                Some((ParsedLimit::OnlyOnce, vec!["GameActivationLimit$"]))
             } else {
                 self.deny(format!("`GameActivationLimit$ {raw}`"))
             };
@@ -436,7 +439,7 @@ impl Tx<'_> {
         }
         if let Some(raw) = power_up_raw {
             return if raw == "True" {
-                Some((ParsedLimit::OncePerPermanent, vec!["PowerUp$"]))
+                Some((ParsedLimit::PowerUp, vec!["PowerUp$"]))
             } else {
                 self.deny(format!("`PowerUp$ {raw}`"))
             };
@@ -473,7 +476,7 @@ impl Tx<'_> {
             ParsedLimit::Unlimited => String::new(),
             ParsedLimit::Exhaust => ", limit = ActivationLimit::Exhaust".to_string(),
             ParsedLimit::Boast => ", limit = ActivationLimit::Boast".to_string(),
-            ParsedLimit::OncePerPermanent => {
+            ParsedLimit::PowerUp | ParsedLimit::OnlyOnce => {
                 ", limit = ActivationLimit::OncePerPermanent".to_string()
             }
             ParsedLimit::PerTurnRaw(raw) => {
@@ -862,7 +865,7 @@ impl Tx<'_> {
             &mut probe,
             is_activated,
             activation_zone.as_deref(),
-            limit == ParsedLimit::OncePerPermanent,
+            limit == ParsedLimit::PowerUp,
         )?;
         let (non_battlefield_zone, zone_suffix) = if is_activated {
             self.activation_zone_expr(activation_zone.as_deref(), activator, false)?
@@ -1376,12 +1379,15 @@ impl Tx<'_> {
                 return self.deny("`ActivationLimit$` on a loyalty ability".to_string());
             }
             ParsedLimit::Exhaust => {
-                return self.deny("`Exhaust$`/`GameActivationLimit$` on a loyalty ability".into());
+                return self.deny("`Exhaust$` on a loyalty ability".into());
+            }
+            ParsedLimit::OnlyOnce => {
+                return self.deny("`GameActivationLimit$` on a loyalty ability".into());
             }
             ParsedLimit::Boast => {
                 return self.deny("`Boast$` on a loyalty ability".to_string());
             }
-            ParsedLimit::OncePerPermanent => {
+            ParsedLimit::PowerUp => {
                 return self.deny("`PowerUp$` on a loyalty ability".to_string());
             }
         }
@@ -2171,7 +2177,10 @@ impl Tx<'_> {
             .trim()
             .to_ascii_lowercase();
         let once_each_turn = matches!(limit, ParsedLimit::PerTurnRaw(s) if s == "1");
-        let is_exhaust = matches!(*limit, ParsedLimit::Exhaust | ParsedLimit::OncePerPermanent);
+        let is_exhaust = matches!(
+            *limit,
+            ParsedLimit::Exhaust | ParsedLimit::PowerUp | ParsedLimit::OnlyOnce
+        );
         let pure_restatement = match norm.as_str() {
             "activate only as a sorcery" => sorcery_speed,
             "activate only once each turn" | "activate this ability only once each turn" => {
@@ -2257,7 +2266,7 @@ impl Tx<'_> {
             &mut p,
             true,
             activation_zone.as_deref(),
-            limit == ParsedLimit::OncePerPermanent,
+            limit == ParsedLimit::PowerUp,
         )?;
         let sorcery_speed = match p.take("SorcerySpeed").as_deref() {
             None => false,

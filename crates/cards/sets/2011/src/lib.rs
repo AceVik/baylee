@@ -825,6 +825,8 @@ pub mod phyrexian_hydra;
 pub mod phyrexian_juggernaut;
 #[path = "pnph/phyrexian_metamorph.rs"]
 pub mod phyrexian_metamorph;
+#[path = "nph/phyrexian_obliterator.rs"]
+pub mod phyrexian_obliterator;
 #[path = "mbs/phyrexian_rebirth.rs"]
 pub mod phyrexian_rebirth;
 #[path = "mbs/phyrexian_revoker.rs"]
@@ -869,6 +871,8 @@ pub mod primordial_hydra;
 pub mod pristine_talisman;
 #[path = "nph/psychic_barrier.rs"]
 pub mod psychic_barrier;
+#[path = "nph/psychic_surgery.rs"]
+pub mod psychic_surgery;
 #[path = "mbs/psychosis_crawler.rs"]
 pub mod psychosis_crawler;
 #[path = "nph/puresteel_paladin.rs"]
@@ -895,6 +899,8 @@ pub mod razor_swine;
 pub mod razorfield_rhino;
 #[path = "isd/reaper_from_the_abyss.rs"]
 pub mod reaper_from_the_abyss;
+#[path = "nph/reaper_of_sheoldred.rs"]
+pub mod reaper_of_sheoldred;
 #[path = "isd/rebuke.rs"]
 pub mod rebuke;
 #[path = "isd/reckless_waif.rs"]

@@ -715,6 +715,7 @@ pub(crate) fn amount_with_event_amount(
         | Amount::EventLastToughness
         | Amount::EventPower
         | Amount::EventCounters(_)
+        | Amount::EventCountersTotal
         | Amount::EventManaSpentToCast
         | Amount::EventColors
         | Amount::EventManaSymbols(_)
@@ -961,7 +962,12 @@ pub(crate) fn amount_with_event_amount(
                 })
             })
         }
-        Amount::TotalPowerAmong(filter) => total_power_among(state, you, filter, context),
+        Amount::TotalPowerAmong(filter) => {
+            total_among(state, you, filter, context, |chars| chars.power)
+        }
+        Amount::TotalToughnessAmong(filter) => {
+            total_among(state, you, filter, context, |chars| chars.toughness)
+        }
         Amount::BeheldOrRevealedPower => beheld_or_revealed_power(state, this, source_version),
         Amount::BeheldOrRevealedManaValue => {
             beheld_or_revealed_mana_value(state, this, source_version)
@@ -1213,11 +1219,14 @@ pub fn mana_symbols_of(
     chars.mana_cost.symbols_of(colors)
 }
 
-fn total_power_among(
+/// The sum of a number the permanents that match have; one below nought
+/// counts against the others, and the whole is never below it (CR 107.1b).
+fn total_among(
     state: &GameState,
     you: PlayerId,
     filter: &Filter,
     context: RuleContext,
+    number: impl Fn(&crate::object::Characteristics) -> Option<i16>,
 ) -> u32 {
     let mut sum: i64 = 0;
     for id in state.battlefield_seen() {
@@ -1225,9 +1234,9 @@ fn total_power_among(
             continue;
         };
         if matches_with_context(filter, state, obj, you, context)
-            && let Some(power) = obj.characteristics().power
+            && let Some(number) = number(obj.characteristics())
         {
-            sum = sum.saturating_add(i64::from(power));
+            sum = sum.saturating_add(i64::from(number));
         }
     }
     u32::try_from(sum.max(0)).unwrap_or(u32::MAX)

@@ -97,6 +97,7 @@ fn attack_with(engine: &mut Engine<RegistryLookup>, attacker: ObjectId, defender
 }
 
 mod aether_flash;
+mod aether_revolt;
 mod aether_sting;
 mod aether_storm;
 mod an_zerrin_ruins;
@@ -181,6 +182,7 @@ mod melting;
 mod monsoon;
 mod mortal_combat;
 mod mortuary;
+mod muraganda_petroglyphs;
 mod mystic_decree;
 mod natural_emergence;
 mod nature_s_blessing;

@@ -3306,6 +3306,13 @@ Triggers, reflexive events and amounts:
 - **`ThisWay::GreatestRevealedManaValue`** is the greatest mana value among
   the cards this resolution revealed, whoever revealed them, and zero if none
   was ("X is the greatest mana value among cards revealed this way").
+- **`Amount::EventCountersTotal`** counts all counters on the event's object, as it
+  last was: "draw a card for each counter on it" of a creature that died.
+- **`Amount::TotalToughnessAmong(&filter)`** adds up toughness, as
+  `TotalPowerAmong` does power, and is never below 0 (CR 107.1b).
+- **"Exile all … until this leaves the battlefield"** is no instruction of its own:
+  `RepeatEachObject` over what the filter names, with `ExileLinked` and
+  `ExileUntil::SourceLeavesBattlefield` for each of them.
 - **`Amount::EventCounters(kind)`** counts the counters of one kind on the
   event's object, which inside `Effect::ForEachTarget` is that target: "target
   planeswalker you control deals damage equal to its loyalty to …".
@@ -7056,13 +7063,34 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   from that zone. `EnteredThisFrom` is the same for the source itself.
 - `Trigger::ShufflesLibrary(who)`: a player shuffles their library, once for
   each time (`CR 701.24`). `EventPlayer` is that player.
+- More one-word actions of `Trigger::Performs`: `Proliferate` (`CR 701.34a`, also
+  where nothing is chosen), `CompleteDungeon` (`CR 309.7`), `BecomeMonarch`
+  (`CR 726.3`, not by who is the monarch already), `BecomeRenowned`
+  (`CR 702.112b`), `Mill` (`CR 701.17a`), once for each card, which is the event's
+  object where it went, `CounterSpell` (`CR 701.6a`), by a spell or ability of
+  `who`, and `Tap` (`CR 701.26a`), by an effect of `who`. Costs and attacks tap
+  too and are not told, so the reader takes `Tap` only for other players'
+  permanents.
+- `Trigger::RingBearerChosen(&filter)`: "whenever you choose a creature as your
+  Ring-bearer" (`CR 701.54a`), and "if you chose a creature other than this".
+  `RingTemptsYou` is heard without a creature as well.
+- `Trigger::GetsPlayerCounters { who, kind }`: "whenever you get one or more {E}",
+  once for all that come at one time. `Amount::EventAmount` is their number.
+- `Trigger::DamageAtOnce { source: &Filter::Any, to: DealtTo::Permanent(&Filter::This),
+  once: OncePer::Source, .. }`: "whenever a source deals damage to this creature",
+  with "that source's controller" as `PlayerRel::ControllerOfEvent`.
+- "Two or more creatures you control attack a player" is `AttackersDeclaredAtTarget`
+  with `Condition::AmountAtLeast(Amount::EventAmount, 2)`: the event counts the
+  creatures that attack that player. `AttackersNumber` counts the declaration.
+- "Whenever you create a token" is `EntersBattlefield` of a token you own: who
+  creates it owns it (`CR 111.2`).
 - `Trigger::Performs { action, who, filter }`: a player, or a permanent of theirs, does what a `KeywordAction` names. `FaceDilemma` (`CR 700.17`) is "whenever you face a dilemma": one or more modes are chosen for a spell as it is cast, for an activated ability as it is activated or for a triggered ability as it goes on the stack, once for each however many modes. A copy has its modes already, a choice made while something resolves (`Effect::ChooseOne`) chooses no mode, and overload, which the pool writes as a second mode with its own cost, is none either. `Connive` (`CR 701.50`) is "whenever a creature you control connives", also for one that has left, as it was last on the battlefield (`CR 701.50c`). `PlayerRel::EventPlayer` is the player, `TargetSpec::EventObject` the permanent.
 - `Condition::FacedDilemmaThisTurn(rel)`: "if you faced a dilemma this turn". `PerTurn::dilemmas_faced` is kept, and hashed, only in a game where a card asks.
 - `Trigger::CountersPut { by, filter }`: "whenever you put one or more counters on a Goblin you control", once for each permanent, whatever the kinds and the number (`Amount::EventAmount`). Counters a permanent enters with are put on it (`CR 122.6`). `Trigger::CountersPlaced` is the older form for one kind.
 - `Trigger::DamageAtOnce { source, to, combat, once }`: damage dealt at one time, which is all combat damage of a step (`CR 510.2`) or all that one instruction deals (`CR 120.3`). `to` is `DealtTo::{Anything, Player(rel), Permanent(filter)}`, `combat` is `Some(true)`, `Some(false)` ("noncombat damage") or `None`, and `once` is how often it triggers: `OncePer::Recipient` ("one or more Heroes you control deal damage to a player"), `OncePer::Time` ("one or more opponents are dealt noncombat damage") or `OncePer::Source` ("a source you control deals noncombat damage to one or more opponents"). `Amount::EventAmount` is all of that damage, the found objects are its sources ("tap those creatures": `RepeatEachObject { only_found: true, .. }`), `EventPlayer` is the player and `EventObject` the permanent dealt it, or with `OncePer::Source` the source.
 - `Trigger::AttackersNumber { attackers, min, max }`: "whenever two or more creatures attack you", once for a declaration (`CR 508.3d`), counting the attackers that match; `max: None` has no upper bound. `Amount::EventAmount` is their number and `EventPlayer` the attacking player.
 - `Trigger::SpellCastAt { who, spell, player, permanent, only }`: a player casts a spell that targets such a player or such a permanent, once for the spell however many of its targets match; with `only` it has no other target. `EventObject` is the spell.
-- `Trigger::SpellOrAbility { who, spell, ability }`: "whenever you cast a spell or activate an ability" of what the filters name. `ActivatedUse` says which activated abilities count, also only those with {X} in their cost or of one keyword (`kind`, "a power-up ability"); `None` leaves that half out.
+- `Trigger::SpellOrAbility { who, spell, ability }`: "whenever you cast a spell or activate an ability" of what the filters name. `ActivatedUse` says which activated abilities count, also only those with {X} in their cost or of one keyword (`kind`, "a power-up ability", "an exhaust ability"); `None` leaves that half out.
 - `Condition::NoncombatDamageLastTurn(rel)`: "if an opponent was dealt noncombat damage last turn". `PerTurn` keeps the players only in a game where a card asks.
 - `Effect::WithEventObject(&[..])`: the effects inside act on the event's object as if it were their target, which it is not: neither hexproof nor a missing target stops them, and an object that has changed zones is none.
 - `Effect::PayAnyNumberOfTimes { cost, most, then }`: "you may pay {1}{W} any number of times", asked one payment after another with the ordinary question for a price, until it is declined, cannot be paid or was paid `most` times. Then, if it was paid at all, `then` is done once, with the number of payments as `Amount::ResolutionChosenNumber`: "when you pay this cost one or more times" is a `ReflexiveTrigger` with `ReflexiveWhen::Number(Amount::ResolutionChosenNumber)` in it.
@@ -7136,7 +7164,7 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "Exchange your life total with this creature's toughness" is `Effect::ExchangeLifeWithSource { player, toughness }`. If either half can't happen, neither does (`CR 701.12a`).
 - "Loses all creature types" is `Modifier::LoseAllCreatureTypes`; "becomes the creature type of your choice" is written behind it, never before.
 - "The greatest power among creatures that player controls" is `Filter::GreatestPowerOfItsController(&filter)`. It is asked for each permanent about its own controller, so one filter serves "each opponent sacrifices". `Filter::GreatestManaValueOfItsController(&filter)` is the same for "with the greatest mana value".
-- "A card with cycling", "with flashback", "a spell that has convoke" is `Filter::WithAbility(NamedAbility::Cycling)`: the ability counts whether it is printed or given by something else, and typecycling is cycling (CR 702.29f). The keywords of a `KeywordSet` stay `Filter::HasKeyword`. A creature measured against itself is `Filter::PowerAgainstToughness(AmountCmp::LessThan)` ("toughness greater than its power"); "total power and toughness 5 or less" is `Filter::PowerPlusToughnessAtMost(5)`.
+- "A card with cycling", "with flashback", "a spell that has convoke" is `Filter::WithAbility(NamedAbility::Cycling)`: the ability counts whether it is printed or given by something else, and typecycling is cycling (CR 702.29f). `NamedAbility::Any` is any ability at all, so "a creature with no abilities" is `Filter::Not(&Filter::WithAbility(NamedAbility::Any))`; "can't block" said by an effect is none (CR 113.12). The keywords of a `KeywordSet` stay `Filter::HasKeyword`. A creature measured against itself is `Filter::PowerAgainstToughness(AmountCmp::LessThan)` ("toughness greater than its power"); "total power and toughness 5 or less" is `Filter::PowerPlusToughnessAtMost(5)`.
 - "If at least four mana was spent to cast it" is `Filter::ManaSpentToCast(AmountCmp::AtLeast, &Amount::Fixed(4))` on the spell a cast trigger sees, "if no mana was spent" the same with `Equal` and 0, and "less than its mana value" is `Filter::ManaSpentBelowItsManaValue`.
 - Tiered is `ModeCount::ONE` with an `additional_cost` at every mode (`CR 702.183a`); it is added to what the spell costs however it is cast, and a mode of a choose-one spell never both adds a cost and replaces it.
 - "You may pay {X}. When you do, … X …" is `ChooseNumberEx` with `ReflexiveWhen::Always` and `TriggerRemember::Counting(&Amount::ResolutionChosenNumber)` inside a `MayDo`: X may be nought, and that is not the same as not paying. Where X only says how many counters or how much damage, `ReflexiveWhen::Number(Amount::ResolutionChosenNumber)` needs no `MayDo`. What is paid beside the X, `{R}` of `{X}{R}`, is a `PlayerMayPayManaThen` around it.

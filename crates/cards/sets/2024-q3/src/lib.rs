@@ -201,6 +201,8 @@ pub mod cindering_cutthroat;
 pub mod clammy_prowler;
 #[path = "blb/clement_the_worrywort.rs"]
 pub mod clement_the_worrywort;
+#[path = "acr/cleopatra_exiled_pharaoh.rs"]
+pub mod cleopatra_exiled_pharaoh;
 #[path = "blb/clifftop_lookout.rs"]
 pub mod clifftop_lookout;
 #[path = "dsk/clockwork_percussionist.rs"]

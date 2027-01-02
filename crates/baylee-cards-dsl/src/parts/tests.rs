@@ -318,6 +318,7 @@ fn in_every_amount() {
         Amount::GreatestPowerAmong(&SEEN),
         Amount::GreatestManaValueAmong(&SEEN),
         Amount::TotalPowerAmong(&SEEN),
+        Amount::TotalToughnessAmong(&SEEN),
         Amount::DistinctPowersAmong(&SEEN),
         Amount::GreatestToughnessAmong(&SEEN),
         Amount::CountOf { filter: &SEEN, zone: ZoneSel::Battlefield },

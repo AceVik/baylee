@@ -17,7 +17,7 @@ use crate::cost::{Cost, CostReduction};
 use crate::{BeholdOrPay, Emerge, Escape, FaceDef, ManaCost, ModesInstead, Prototype, TargetReq};
 
 /// What few faces print, each `None` where the face does not.
-#[derive(Clone, Copy, Debug, crate::Parts)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, crate::Parts)]
 pub struct FaceRare {
     /// Secondary copiable cost and size when cast prototyped (CR 719).
     pub prototype: Option<Prototype>,

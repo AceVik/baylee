@@ -209,9 +209,9 @@ fn wave29_modal_mana_counter_added_removed_and_damage_no_source() {
          T:Mode$ CounterRemoved | ValidCard$ Card.Self | TriggerZones$ Exile | \
          CounterType$ TIME | Execute$ TrigDraw\n\
          SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1",
-        // DamageDone with no ValidSource$ reading TriggeredSourceController (event_player is None).
+        // "Deals 2 or more damage" counts what a trigger for each source does not tell.
         "Name:BadDmgSrcCtrl\nManaCost:B B B B\nTypes:Creature Horror\nPT:5/5\n\
-         T:Mode$ DamageDone | ValidTarget$ Card.Self | TriggerZones$ Battlefield | Execute$ TrigSac\n\
+         T:Mode$ DamageDone | ValidTarget$ Card.Self | DamageAmount$ GE2 | TriggerZones$ Battlefield | Execute$ TrigSac\n\
          SVar:TrigSac:DB$ Sacrifice | Amount$ 1 | SacValid$ Permanent | Defined$ TriggeredSourceController",
         // DamageDone with no ValidSource$ and CombatDamage$ True.
         "Name:BadDmgCombat\nManaCost:2 B\nTypes:Creature\nPT:2/2\n\

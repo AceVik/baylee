@@ -2746,13 +2746,23 @@ impl Tx<'_> {
         has_targets: bool,
         compared: bool,
     ) -> Option<String> {
-        if pay_kind == "VariablePayKind::Energy"
+        // A printed number of {E} is paid in full or not at all: "when you do"
+        // waits for no number of them.
+        let fixed = (pay_kind == "VariablePayKind::Energy")
+            .then(|| {
+                max.strip_prefix("Amount::Fixed(")?
+                    .strip_suffix(')')?
+                    .parse::<u32>()
+                    .ok()
+            })
+            .flatten()
+            .filter(|n| *n >= 1);
+        let settled = fixed
+            .is_some()
+            .then(|| effects.replace(super::paid_x::WHEN_X, "ReflexiveWhen::Always"));
+        let effects = settled.as_deref().unwrap_or(effects);
+        if let Some(n) = fixed
             && !effects.contains("Amount::ResolutionChosenNumber")
-            && let Some(n) = max
-                .strip_prefix("Amount::Fixed(")
-                .and_then(|s| s.strip_suffix(')'))
-                .and_then(|s| s.parse::<u32>().ok())
-            && n >= 1
         {
             return Some(if n == 1 {
                 format!(

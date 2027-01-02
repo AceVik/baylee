@@ -631,6 +631,8 @@ pub mod lorescale_coatl;
 pub mod lorthos_the_tidemaker;
 #[path = "zen/lotus_cobra.rs"]
 pub mod lotus_cobra;
+#[path = "zen/lullmage_mentor.rs"]
+pub mod lullmage_mentor;
 #[path = "zen/luminarch_ascension.rs"]
 pub mod luminarch_ascension;
 #[path = "m10/lurking_predators.rs"]

@@ -139,6 +139,8 @@ pub mod experimental_augury;
 pub mod exuberant_fuseling;
 #[path = "one/eye_of_malcator.rs"]
 pub mod eye_of_malcator;
+#[path = "one/ezuri_stalker_of_spheres.rs"]
+pub mod ezuri_stalker_of_spheres;
 #[path = "one/feed_the_infection.rs"]
 pub mod feed_the_infection;
 #[path = "one/flensing_raptor.rs"]
@@ -359,6 +361,8 @@ pub mod rustvine_cultivator;
 pub mod ruthless_predation;
 #[path = "one/sawblade_scamp.rs"]
 pub mod sawblade_scamp;
+#[path = "one/scheming_aspirant.rs"]
+pub mod scheming_aspirant;
 #[path = "one/serum_snare.rs"]
 pub mod serum_snare;
 #[path = "one/serum_sovereign.rs"]
@@ -389,6 +393,8 @@ pub mod solphim_mayhem_dominus;
 pub mod soulless_jailer;
 #[path = "one/staff_of_compleation.rs"]
 pub mod staff_of_compleation;
+#[path = "onc/staff_of_the_storyteller.rs"]
+pub mod staff_of_the_storyteller;
 #[path = "one/stinging_hivemaster.rs"]
 pub mod stinging_hivemaster;
 #[path = "yone/surgical_metamorph.rs"]
@@ -473,6 +479,8 @@ pub mod veil_of_assimilation;
 pub mod venerated_rotpriest;
 #[path = "one/venomous_brutalizer.rs"]
 pub mod venomous_brutalizer;
+#[path = "one/venser_corpse_puppet.rs"]
+pub mod venser_corpse_puppet;
 #[path = "one/vindictive_flamestoker.rs"]
 pub mod vindictive_flamestoker;
 #[path = "one/viral_spawning.rs"]
@@ -483,6 +491,8 @@ pub mod vishgraz_the_doomhive;
 pub mod vivisection_evangelist;
 #[path = "one/vivisurgeon_s_insight.rs"]
 pub mod vivisurgeon_s_insight;
+#[path = "one/voidwing_hybrid.rs"]
+pub mod voidwing_hybrid;
 #[path = "one/vraan_executioner_thane.rs"]
 pub mod vraan_executioner_thane;
 #[path = "one/vraska_betrayal_s_sting.rs"]

@@ -487,6 +487,8 @@ pub mod vilespawn_spider;
 pub mod voice_of_the_blessed;
 #[path = "pvow/volatile_arsonist.rs"]
 pub mod volatile_arsonist;
+#[path = "pvow/voldaren_bloodcaster.rs"]
+pub mod voldaren_bloodcaster;
 #[path = "vow/voldaren_epicure.rs"]
 pub mod voldaren_epicure;
 #[path = "pvow/voldaren_estate.rs"]

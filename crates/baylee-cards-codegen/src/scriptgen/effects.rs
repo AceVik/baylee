@@ -2091,6 +2091,12 @@ impl Tx<'_> {
                     if p.peek("UseAllOriginZones") == Some("True") {
                         p.take("UseAllOriginZones");
                     }
+                    let until_it_leaves = match p.peek("Duration") {
+                        None => false,
+                        Some("UntilHostLeavesPlay") if !self.on_a_spell => true,
+                        Some(_) => return None,
+                    };
+                    p.take("Duration");
                     let valid = p.take("ChangeType")?;
                     let expr = if let Some((ctrl_rel, stripped)) =
                         self.extract_battlefield_ctrl_atom(&valid, targets_a_player)
@@ -2107,6 +2113,14 @@ impl Tx<'_> {
                         self.filter_expr(&valid)?
                     };
                     let name = self.body.filter_static("EXILE_ALL", &expr);
+                    if until_it_leaves {
+                        return Some(vec![format!(
+                            "Effect::RepeatEachObject {{ zone: ZoneSel::Battlefield, filter: &{name}, \
+                             only_found: false, then: &[Effect::ExileLinked {{ target: \
+                             TargetSpec::EventObject, until: \
+                             Some(ExileUntil::SourceLeavesBattlefield) }}] }}"
+                        )]);
+                    }
                     let linked = self.svars.values().any(|s| {
                         s.contains("Defined$ ExiledWith") || s.contains("Card.ExiledWithSource")
                     });

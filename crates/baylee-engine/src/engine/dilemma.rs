@@ -5,7 +5,7 @@ use crate::choice::CastModeKind;
 use crate::event::GameEvent;
 use crate::state::GameState;
 use baylee_cards_dsl::{AbilityDef, KeywordAction, Trigger};
-use baylee_core::ids::{DamageSourceRef, PlayerId};
+use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 impl GameState {
     /// `player` has chosen one or more modes for one spell or ability.
@@ -17,6 +17,15 @@ impl GameState {
         self.note_performed(KeywordAction::FaceDilemma, player, None);
     }
 
+    /// `player`'s spell or ability counters a spell, which is still on the
+    /// stack.
+    pub(crate) fn spell_countered(&mut self, spell: ObjectId, player: PlayerId) {
+        self.journal
+            .record(GameEvent::SpellCountered { object: spell });
+        let countered = self.source_identity(spell);
+        self.note_performed(KeywordAction::CounterSpell, player, countered);
+    }
+
     /// Journals a keyword action somebody watches for
     /// ([`Trigger::Performs`]).
     pub(crate) fn note_performed(
@@ -25,15 +34,34 @@ impl GameState {
         player: PlayerId,
         object: Option<DamageSourceRef>,
     ) {
-        if self.has_trigger_observer(
-            |t| matches!(t, Trigger::Performs { action: watched, .. } if *watched == action),
-        ) {
+        if self.watched_for(action) {
             self.journal.record(GameEvent::Performed {
                 action,
                 player,
                 object,
             });
         }
+    }
+
+    /// `player` has milled these cards, each of them now where it went.
+    pub(crate) fn note_milled(&mut self, player: PlayerId, cards: &[ObjectId]) {
+        if !self.watched_for(KeywordAction::Mill) {
+            return;
+        }
+        for &card in cards {
+            let object = self.source_identity(card);
+            self.journal.record(GameEvent::Performed {
+                action: KeywordAction::Mill,
+                player,
+                object,
+            });
+        }
+    }
+
+    fn watched_for(&self, action: KeywordAction) -> bool {
+        self.has_trigger_observer(
+            |t| matches!(t, Trigger::Performs { action: watched, .. } if *watched == action),
+        )
     }
 }
 

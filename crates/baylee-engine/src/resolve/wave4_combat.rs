@@ -627,6 +627,11 @@ pub(super) fn become_renowned(state: &mut GameState, res: &Resolution, count: u8
     {
         obj.riders.push(Rider::Renowned);
         state.board_state_changed();
+        state.note_performed(
+            baylee_cards_dsl::KeywordAction::BecomeRenowned,
+            res.controller,
+            Some(subject),
+        );
     }
 }
 

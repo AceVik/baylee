@@ -2840,11 +2840,13 @@ pub enum ActivatedAbilityKind {
     /// A Class's level abilities (CR 716.2a).
     ClassLevel,
     // --- end of lane "values" ---
+    /// Exhaust abilities (CR 702.177a).
+    Exhaust,
 }
 
 impl ActivatedAbilityKind {
     /// Every kind there is, in the order they are declared.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Boast,
         Self::Ninjutsu,
         Self::PowerUp,
@@ -2852,6 +2854,7 @@ impl ActivatedAbilityKind {
         Self::Crew,
         Self::Cycling,
         Self::ClassLevel,
+        Self::Exhaust,
     ];
 
     /// Whether `ability` is one of this kind, read off what the keyword stands
@@ -2907,6 +2910,7 @@ impl ActivatedAbilityKind {
             Self::Cycling => ability.is_cycling(),
             Self::PowerUp => reduction == POWER_UP,
             Self::ClassLevel => matches!(effects, [Effect::SetClassLevel(_)]),
+            Self::Exhaust => limit == ActivationLimit::Exhaust,
         }
     }
 }

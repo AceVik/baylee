@@ -2273,7 +2273,7 @@ pub(super) fn resume_inner(
                                 .colors
                                 .contains(baylee_core::color::Color::White)
                     }) {
-                        tap(state, id);
+                        tap(state, asked, id);
                         tapped_count = tapped_count.saturating_add(1);
                     }
                 }

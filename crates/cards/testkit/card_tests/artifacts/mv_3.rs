@@ -50,6 +50,7 @@ mod ensnaring_bridge;
 mod evolution_vat;
 mod extraplanar_lens;
 mod eye_of_ramos;
+mod fabrication_module;
 mod fell_flagship;
 mod fieldmist_borderpost;
 mod firewild_borderpost;

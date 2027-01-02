@@ -943,6 +943,11 @@ pub enum NamedAbility {
     Cascade,
     /// Mutate (CR 702.140).
     Mutate,
+    /// Any ability at all, keyword or not, whatever zone it works in:
+    /// "creatures with no abilities" (*Muraganda Petroglyphs*) is its
+    /// negation. What an effect only says about the object ("can't block")
+    /// is not an ability of it.
+    Any,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

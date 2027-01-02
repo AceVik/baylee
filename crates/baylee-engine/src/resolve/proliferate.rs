@@ -23,6 +23,11 @@ pub(super) fn start(state: &mut GameState, res: &mut Resolution) -> Option<Pendi
         });
         super::deeds_instead::twice(res, effects);
     }
+    state.note_performed(
+        baylee_cards_dsl::KeywordAction::Proliferate,
+        res.controller,
+        None,
+    );
     let selection = Selection {
         objects: state
             .battlefield_seen()

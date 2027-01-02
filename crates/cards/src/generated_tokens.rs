@@ -9272,6 +9272,28 @@ pub static KRAKEN_8_8_BLUE_HEXPROOF: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 3/3 colorless legendary artifact The Hollow Sentinel.
+pub static THE_HOLLOW_SENTINEL_LEGENDARY_ARTIFACT_3_3: TokenDef = TokenDef {
+    name: "The Hollow Sentinel",
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    supertypes: SupertypeSet::LEGENDARY,
+    subtypes: &[creature::PHYREXIAN, creature::GOLEM],
+    power: Some(3),
+    toughness: Some(3),
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 white blue Elemental.
+pub static ELEMENTAL_4_4_WHITE_BLUE: TokenDef = TokenDef {
+    name: "Elemental",
+    colors: ColorSet::from_slice(&[Color::White, Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ELEMENTAL],
+    power: Some(4),
+    toughness: Some(4),
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -10763,6 +10785,8 @@ pub static ALL: &[&TokenDef] = &[
     &ICY_MANALITH_SNOW_ARTIFACT_A20C146E5,
     &MARK_OF_THE_RANI_RED_ENCHANT_CREATURE_A84E37C25,
     &KRAKEN_8_8_BLUE_HEXPROOF,
+    &THE_HOLLOW_SENTINEL_LEGENDARY_ARTIFACT_3_3,
+    &ELEMENTAL_4_4_WHITE_BLUE,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -11461,6 +11485,8 @@ pub static GENERATED: &[&TokenDef] = &[
     &ICY_MANALITH_SNOW_ARTIFACT_A20C146E5,
     &MARK_OF_THE_RANI_RED_ENCHANT_CREATURE_A84E37C25,
     &KRAKEN_8_8_BLUE_HEXPROOF,
+    &THE_HOLLOW_SENTINEL_LEGENDARY_ARTIFACT_3_3,
+    &ELEMENTAL_4_4_WHITE_BLUE,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

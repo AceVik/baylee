@@ -66,6 +66,24 @@ fn a_reflexive_trigger_keeps_x() {
     assert!(!read(&grows).abilities[0].contains("Effect::MayDo"));
 }
 
+/// "You may pay {E}{E}{E}. When you do, …": all of it or nothing, so one
+/// counter buys nothing.
+#[test]
+fn a_printed_number_of_energy_is_paid_in_full() {
+    let all = read(&format!(
+        "{}
+SVar:Once:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1",
+        attacker("PayEnergy<3>", "ImmediateTrigger | Execute$ Once")
+    ));
+    let said = &all.abilities[0];
+    assert!(
+        said.contains("min: Amount::Fixed(3), max: Amount::Fixed(3)"),
+        "{said}"
+    );
+    assert!(said.contains("when: ReflexiveWhen::Always"), "{said}");
+    assert!(!said.contains("ResolutionChosenNumber"), "{said}");
+}
+
 /// A search compares with X as it resolves; a target cannot.
 #[test]
 fn a_target_is_never_chosen_by_an_x_paid_later() {
