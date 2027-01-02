@@ -6,9 +6,10 @@
 //! each takes the two before it along whole. Where losses come in bursts a
 //! third one halves what is still heard of them. That makes four voices of
 //! one, which next to a picture is nothing and on a narrow line too much.
-//! Sketches save half of what the copies leave where several packets in a row
-//! go missing, and have the other side wait longer for them; where packets go
-//! missing one by one they only cost the voice some of its sound.
+//! Sketches of the last second save most of what the copies leave, where
+//! several packets in a row go missing and where the copies come too late, and
+//! cost the voice a little of its sound. So they go along once the words break
+//! off on the other side in spite of the copies.
 //!
 //! Where there is room the copies always go along, also while nothing is lost.
 //! Waiting for the first loss means to hear it, and a good wireless line loses
@@ -39,6 +40,21 @@ impl Plan {
     }
 }
 
+/// How long the sketches go along after the words broke off, in seconds. While
+/// they do nothing breaks off any more, so only trying tells when they can go.
+const SKETCHED: u16 = 240;
+
+/// What the line lost in the last second.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Losses {
+    /// The share of the packets that went missing.
+    pub share: f32,
+    /// How many of them in a row, on average.
+    pub run: f32,
+    /// The other side hears the words break off again and again.
+    pub breaks: bool,
+}
+
 /// Chooses the [`Plan`], once a second.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Care {
@@ -46,15 +62,17 @@ pub struct Care {
     run: f32,
     losing: bool,
     bursts: bool,
+    /// For so many seconds the sketches still go along.
+    sketched: u16,
 }
 
 impl Care {
     /// `room` is what the voice may take in bits a second, headers and all,
-    /// `film` whether pictures go along, `loss` the share of packets that went missing in the last second, and
-    /// `run` how many of them went missing in a row.
-    pub fn look(&mut self, room: u64, film: bool, loss: f32, run: f32) -> Plan {
-        let loss = if loss.is_finite() {
-            loss.clamp(0., 1.)
+    /// `film` whether pictures go along.
+    pub fn look(&mut self, room: u64, film: bool, losses: Losses) -> Plan {
+        let Losses { share, run, breaks } = losses;
+        let loss = if share.is_finite() {
+            share.clamp(0., 1.)
         } else {
             0.
         };
@@ -68,6 +86,10 @@ impl Care {
         self.run = run.max(self.run * KEEP);
         self.losing = self.loss >= if self.losing { SOME / 2. } else { SOME };
         self.bursts = self.run >= if self.bursts { 1.5 } else { 3. };
+        if self.losing && (breaks || self.bursts && self.loss >= 0.08) {
+            self.sketched = SKETCHED;
+        }
+        self.sketched = self.sketched.saturating_sub(1);
         let ample = room >= AMPLE + if film { PICTURE } else { 0 };
         let room = room.saturating_sub(HEADERS);
         let bits = |room: u64, least: u32, most: u32| {
@@ -100,11 +122,7 @@ impl Care {
             bits: bits(room / TOLD, 20_000, 40_000),
             loss,
             copies: true,
-            sketch: if self.bursts && self.loss >= 0.08 {
-                20
-            } else {
-                0
-            },
+            sketch: if self.sketched > 0 { 20 } else { 0 },
             ..plain
         }
     }
@@ -117,6 +135,14 @@ mod tests {
     const WIDE: u64 = 1_000_000;
     const FAIR: u64 = 170_000;
 
+    fn lost(share: f32, run: f32) -> Losses {
+        Losses {
+            share,
+            run,
+            breaks: false,
+        }
+    }
+
     #[test]
     fn a_good_line_carries_the_voice_well_and_twice_over_where_there_is_room() {
         for (room, film, copies) in [
@@ -125,7 +151,7 @@ mod tests {
             (AMPLE, true, false),
             (WIDE, true, true),
         ] {
-            let plan = Care::default().look(room, film, 0., 0.);
+            let plan = Care::default().look(room, film, lost(0., 0.));
             assert_eq!(
                 (plan.bits, plan.near, plan.copies, plan.sketch),
                 (40_000, false, copies, 0)
@@ -138,10 +164,10 @@ mod tests {
     #[test]
     fn a_line_that_loses_gets_copies_at_once_and_keeps_them_a_while() {
         let mut care = Care::default();
-        care.look(FAIR, false, 0., 0.);
-        assert!(care.look(FAIR, false, 0.05, 1.).copies);
+        care.look(FAIR, false, lost(0., 0.));
+        assert!(care.look(FAIR, false, lost(0.05, 1.)).copies);
         let calm = (0..10_000)
-            .take_while(|_| care.look(FAIR, false, 0., 0.).copies)
+            .take_while(|_| care.look(FAIR, false, lost(0., 0.)).copies)
             .count();
         assert!((15..60).contains(&calm), "{calm}");
     }
@@ -150,7 +176,7 @@ mod tests {
     fn a_narrow_line_is_never_given_more_than_it_carries() {
         for room in (0..300_000).step_by(1_000) {
             for loss in [0., 0.02, 0.1, 0.4] {
-                let plan = Care::default().look(room, false, loss, 5.);
+                let plan = Care::default().look(room, false, lost(loss, 5.));
                 let least = if loss > 0. { 41_000 } else { 37_000 };
                 assert!(plan.takes() <= room.max(least), "{room} {loss} {plan:?}");
             }
@@ -158,21 +184,28 @@ mod tests {
     }
 
     #[test]
-    fn only_long_gaps_are_sketched() {
-        assert_eq!(Care::default().look(WIDE, false, 0.2, 1.2).sketch, 0);
-        assert_eq!(Care::default().look(WIDE, false, 0.2, 6.).sketch, 20);
-        assert_eq!(Care::default().look(WIDE, false, 0.02, 6.).sketch, 0);
-        // And then for a while, also where the next ones are shorter.
+    fn only_what_the_copies_leave_is_sketched() {
+        let sketch = |share, run| Care::default().look(WIDE, false, lost(share, run)).sketch;
+        assert_eq!([sketch(0.2, 1.2), sketch(0.02, 6.)], [0, 0]);
+        // Whole words go missing.
+        assert_eq!(sketch(0.2, 6.), 20);
+        let broken = |share| Losses {
+            share,
+            run: 1.,
+            breaks: true,
+        };
+        // Nothing was lost, so a sketch would help nobody.
         let mut care = Care::default();
-        care.look(WIDE, false, 0.3, 4.);
-        assert_eq!(care.look(WIDE, false, 0.3, 2.).sketch, 20);
-        let more = (0..100).take_while(|_| care.look(WIDE, false, 0.3, 1.).sketch > 0);
-        assert!((5..20).contains(&more.count()));
+        assert_eq!(care.look(WIDE, false, broken(0.)).sketch, 0);
+        assert_eq!(care.look(WIDE, false, broken(0.03)).sketch, 20);
+        // And then for some minutes, as long as the line still loses some.
+        let more = (0..1_000).take_while(|_| care.look(WIDE, false, lost(0.03, 1.)).sketch > 0);
+        assert_eq!(more.count(), usize::from(SKETCHED) - 2);
     }
 
     #[test]
     fn nonsense_from_the_other_side_is_nothing() {
-        let plan = Care::default().look(FAIR, false, f32::NAN, f32::INFINITY);
+        let plan = Care::default().look(FAIR, false, lost(f32::NAN, f32::INFINITY));
         assert!(!plan.copies && plan.sketch == 0);
     }
 }

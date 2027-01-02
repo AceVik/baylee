@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::{
     ring::{Calls, Device, End, Order, Stage},
-    voice::{Account, Care, Ear, FRAME, Mouth, Packet, Plan, STEP, Treatment},
+    voice::{Account, Care, Ear, FRAME, Losses, Mouth, Packet, Plan, STEP, Treatment},
     wire::{Coding, Film, Happens, Health, Note, Place, Sound, Wire},
 };
 
@@ -214,11 +214,16 @@ impl Line {
         }
         let share = |lost: u8| f32::from(lost) / 255.;
         (self.note.run, self.note.lost) = self.gaps.tell();
+        self.note.breaks = self.ear.breaks();
         let counted = self.state.health.loss.unwrap_or_default();
         let loss = counted.max(share(self.state.theirs.lost));
         self.state.health.loss = Some(loss.max(share(self.note.lost)));
-        let run = f32::from(self.state.theirs.run);
-        let plan = self.care.look(self.state.room, self.note.film, loss, run);
+        let losses = Losses {
+            share: loss,
+            run: f32::from(self.state.theirs.run),
+            breaks: self.state.theirs.breaks,
+        };
+        let plan = self.care.look(self.state.room, self.note.film, losses);
         // A setting the library refuses leaves it as it was.
         if plan != self.plan && self.mouth.suit(plan).is_ok() {
             self.wire.repeat(plan.copies);

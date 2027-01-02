@@ -17,6 +17,8 @@ pub struct Note {
     pub mute: bool,
     /// Pictures are coming from here.
     pub film: bool,
+    /// The other side's words break off here again and again.
+    pub breaks: bool,
     /// How many packets of the voice go missing in a row, on average.
     pub run: u8,
     /// How many of them go missing, in parts of 255.
@@ -45,7 +47,7 @@ impl ExtensionSerializer for Beside {
         ) else {
             return 0;
         };
-        let flags = u8::from(note.mute) | u8::from(note.film) << 1;
+        let flags = u8::from(note.mute) | u8::from(note.film) << 1 | u8::from(note.breaks) << 2;
         *room = [
             flags, note.run, note.lost, note.side, note.pace, note.late, 0,
         ];
@@ -60,6 +62,7 @@ impl ExtensionSerializer for Beside {
         values.user_values.set(Note {
             mute: flags & 1 != 0,
             film: flags & 2 != 0,
+            breaks: flags & 4 != 0,
             run: *run,
             lost: *lost,
             side: *side,

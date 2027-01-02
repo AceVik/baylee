@@ -674,6 +674,7 @@ fn what_one_end_says_of_itself_arrives_with_its_voice() {
     let note = Note {
         mute: true,
         film: true,
+        breaks: true,
         run: 3,
         lost: 51,
         side: 240,

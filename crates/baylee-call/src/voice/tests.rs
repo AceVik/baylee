@@ -74,6 +74,44 @@ fn numbers_may_begin_anywhere_and_start_anew() {
     assert!(account.invented < account.given / 20, "{account:?}");
 }
 
+#[test]
+fn one_gap_is_no_word_to_the_other_side_but_more_are() {
+    let mut speaker = Speaker::new(PLAN).unwrap();
+    let mut ear = Ear::new();
+    let mut out = [0.; STEP];
+    // What the ear says at the end of each second, of which these have a hole
+    // of a tenth in them.
+    let mut second = {
+        let mut count = 0_u32;
+        move |hole: bool| {
+            for at in 0..50 {
+                let bytes = speaker.say(&sing(count.into())).unwrap();
+                if !(hole && (20..25).contains(&at)) {
+                    ear.take(Packet {
+                        number: count as u16,
+                        at: count * FRAME as u32,
+                        bytes,
+                    });
+                }
+                ear.give(&mut out);
+                ear.give(&mut out);
+                count += 1;
+            }
+            ear.breaks()
+        }
+    };
+    // The beginning may be one.
+    for _ in 0..40 {
+        second(false);
+    }
+    assert!(!second(true));
+    assert!((0..3).all(|_| !second(false)));
+    assert!(second(true));
+    assert!(!(0..30).map(|_| second(false)).last().unwrap());
+    // And not when the next one comes a minute later.
+    assert!(!second(true));
+}
+
 /// The other side can send anything. Nothing of it may stop the client.
 /// `BAYLEE_EAR_TRIES` has it try for longer.
 #[test]

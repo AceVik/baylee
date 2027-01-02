@@ -32,6 +32,14 @@ const MOST: u32 = 52;
 /// given out. It is the one thing a packet asks for that costs much more than
 /// the packet itself.
 const LOOKS: u8 = 2;
+/// How long a packet waits at least, in ms. Two clocks that run apart move the
+/// packets past the moment they are wanted, every few minutes, and on a line
+/// without any delay of its own there was nothing between that and a gap.
+const LEAST: i32 = 40;
+/// The share of a past gap that still counts a second later.
+const KEEP: f32 = 0.93;
+/// So many gaps are more than one that happens.
+const AGAIN: f32 = 1.6;
 /// Samples of the longest packet there can be.
 const LONGEST: usize = 5760;
 
@@ -72,6 +80,9 @@ pub struct Ear {
     frame: AudioFrame,
     /// How many packets may still be searched for copies.
     looks: Arc<AtomicU8>,
+    /// Gaps up to the last second that was asked about, and lately.
+    gaps: u64,
+    lately: f32,
 }
 
 impl Default for Ear {
@@ -79,11 +90,6 @@ impl Default for Ear {
         Self::new()
     }
 }
-
-/// How long a packet waits at least, in ms. Two clocks that run apart move the
-/// packets past the moment they are wanted, every few minutes, and on a line
-/// without any delay of its own there was nothing between that and a gap.
-const LEAST: i32 = 40;
 
 impl Ear {
     /// For one call, from its first packet.
@@ -102,6 +108,8 @@ impl Ear {
             net,
             frame: AudioFrame::new(),
             looks,
+            gaps: 0,
+            lately: 0.,
         }
     }
 
@@ -129,6 +137,16 @@ impl Ear {
         for (out, sample) in out.iter_mut().zip(self.frame.data()) {
             *out = f32::from(*sample) / 32_768.;
         }
+    }
+
+    /// Whether the words break off again and again, two gaps within some ten
+    /// seconds and more. To be asked once a second.
+    pub fn breaks(&mut self) -> bool {
+        let gaps = self.account().gaps;
+        let new = u8::try_from(gaps.saturating_sub(self.gaps)).unwrap_or(u8::MAX);
+        self.gaps = gaps;
+        self.lately = self.lately * KEEP + f32::from(new.min(10));
+        self.lately >= AGAIN
     }
 
     /// How it has gone so far.
