@@ -225,6 +225,8 @@ pub mod demonic_ruckus;
 pub mod depth_defiler;
 #[path = "otj/desert_s_due.rs"]
 pub mod desert_s_due;
+#[path = "m3c/desert_warfare.rs"]
+pub mod desert_warfare;
 #[path = "otj/desperate_bloodseeker.rs"]
 pub mod desperate_bloodseeker;
 #[path = "otj/discerning_peddler.rs"]
@@ -573,6 +575,8 @@ pub mod mandibular_kite;
 pub mod map_the_frontier;
 #[path = "otj/marauding_sphinx.rs"]
 pub mod marauding_sphinx;
+#[path = "m3c/march_from_velis_vel.rs"]
+pub mod march_from_velis_vel;
 #[path = "otj/marchesa_dealer_of_death.rs"]
 pub mod marchesa_dealer_of_death;
 #[path = "mh3/marionette_apprentice.rs"]
@@ -645,6 +649,8 @@ pub mod olivia_opulent_outlaw;
 pub mod omenpath_journey;
 #[path = "otj/omenport_vigilante.rs"]
 pub mod omenport_vigilante;
+#[path = "m3c/omo_queen_of_vesuva.rs"]
+pub mod omo_queen_of_vesuva;
 #[path = "mh3/ondu_knotmaster.rs"]
 pub mod ondu_knotmaster;
 #[path = "otj/one_last_job.rs"]
@@ -733,6 +739,8 @@ pub mod rakdos_joins_up;
 pub mod rakish_crew;
 #[path = "mh3/ral_and_the_implicit_maze.rs"]
 pub mod ral_and_the_implicit_maze;
+#[path = "m3c/rampant_frogantua.rs"]
+pub mod rampant_frogantua;
 #[path = "otj/rattleback_apothecary.rs"]
 pub mod rattleback_apothecary;
 #[path = "otj/raucous_entertainer.rs"]
@@ -1097,6 +1105,8 @@ pub mod winter_moon;
 pub mod witch_enchanter;
 #[path = "mh3/wither_and_bloom.rs"]
 pub mod wither_and_bloom;
+#[path = "m3c/wonderscape_sage.rs"]
+pub mod wonderscape_sage;
 #[path = "big/worldwalker_helm.rs"]
 pub mod worldwalker_helm;
 #[path = "otj/wrangler_of_the_damned.rs"]

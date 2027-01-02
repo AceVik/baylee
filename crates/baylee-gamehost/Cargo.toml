@@ -58,6 +58,8 @@ uuid.workspace = true
 [dev-dependencies]
 # Its tests look cards up, so they hold the pool (`baylee-cards-pool`).
 baylee-cards-pool.workspace = true
+# One test imports the deck it plays as a player does.
+baylee-deckio.workspace = true
 # One test drafts the decks it plays.
 baylee-draft.workspace = true
 # `Session::fork_for` is tested here (`session/tests/simulation.rs`) as the

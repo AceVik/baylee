@@ -131,6 +131,7 @@ mod day_of_destiny;
 mod death_pit_offering;
 mod defense_of_the_heart;
 mod delusions_of_mediocrity;
+mod desert_warfare;
 mod diversionary_tactics;
 mod dogged_pursuit;
 mod dream_tides;
