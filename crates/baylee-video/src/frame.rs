@@ -80,7 +80,7 @@ impl Planes {
 }
 
 /// A line in eight bits, rounded.
-#[cfg(any(target_vendor = "apple", target_os = "linux", target_os = "windows"))]
+#[allow(dead_code)] // Not every system has an encoder that we ask.
 pub(crate) fn shallow(from: &[u16], to: &mut [u8]) {
     for (to, from) in to.iter_mut().zip(from) {
         *to = u8::try_from((u32::from(*from) + 128) >> 8).unwrap_or(u8::MAX);

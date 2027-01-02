@@ -37,6 +37,7 @@ pub(super) fn leave() {
 ///
 /// Whether it is locked in. Where it is not, a received file is only read by
 /// what is written in safe Rust.
+#[allow(unreachable_code)] // The end is for whoever has no such lock.
 pub(super) fn close(own: Option<&Path>) -> bool {
     #[cfg(target_os = "linux")]
     return linux::close(own).is_some();
@@ -44,11 +45,8 @@ pub(super) fn close(own: Option<&Path>) -> bool {
     return apple::close(own).is_some();
     #[cfg(target_os = "windows")]
     return windows::close(own).is_some();
-    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-    {
-        let _ = own;
-        false
-    }
+    let _ = own;
+    false
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]

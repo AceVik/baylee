@@ -48,6 +48,7 @@ impl Track {
 /// # Errors
 ///
 /// [`Refused`] when there is nothing to hear or the system has no encoder.
+#[allow(unreachable_code)] // The end is for whoever has none of these.
 pub fn encode(codec: Codec, channels: u8, samples: &[f32]) -> Result<Track, Refused> {
     let whole = usize::from(channels);
     if !matches!(channels, 1 | 2) || samples.is_empty() || !samples.len().is_multiple_of(whole) {
@@ -62,7 +63,6 @@ pub fn encode(codec: Codec, channels: u8, samples: &[f32]) -> Result<Track, Refu
     return linux::aac(channels, samples);
     #[cfg(target_os = "windows")]
     return microsoft::aac(channels, samples);
-    #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
     Err(missing("AAC"))
 }
 

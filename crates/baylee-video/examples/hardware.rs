@@ -2,6 +2,9 @@
 //! they take:
 //! `cargo run --release -p baylee-video --features measure --example hardware`.
 //!
+//! On Linux build it and start `target/release/examples/hardware` itself: with
+//! the folders that Cargo names for libraries the system's are not loaded.
+//!
 //! It asks nothing, opens no window, camera or sound, and ends by itself after
 //! a few minutes at most. Lines that begin with `-` are about what the machine
 //! does not have, and `WRONG` is what has to be repaired.

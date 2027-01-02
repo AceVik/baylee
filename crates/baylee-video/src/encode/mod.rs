@@ -101,6 +101,7 @@ impl<T: Encoder + Send + 'static> Encoder for Turn<T> {
 /// # Errors
 ///
 /// [`Refused`] when this machine has none for it, or none for this size.
+#[allow(unreachable_code)] // The end is for whoever has none of these.
 pub fn open(codec: Codec, config: Config) -> Result<Box<dyn Encoder>, Refused> {
     #[cfg(target_vendor = "apple")]
     return Ok(Box::new(apple::Session::open(codec, config)?));
@@ -115,14 +116,11 @@ pub fn open(codec: Codec, config: Config) -> Result<Box<dyn Encoder>, Refused> {
     };
     #[cfg(target_os = "windows")]
     return Ok(Box::new(microsoft::Session::open(codec, config)?));
-    #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
-    {
-        let _ = (codec, config);
-        Err(Refused {
-            what: "any codec",
-            code: 0,
-        })
-    }
+    let _ = (codec, config);
+    Err(Refused {
+        what: "any codec",
+        code: 0,
+    })
 }
 
 #[cfg(test)]

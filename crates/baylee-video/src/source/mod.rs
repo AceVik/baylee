@@ -31,8 +31,9 @@ use linux as system;
 #[cfg(target_os = "windows")]
 use microsoft as system;
 
-#[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
-use none as system;
+// One of those above goes before what comes from here.
+#[allow(unused_imports, clippy::wildcard_imports)]
+use others::*;
 
 use crate::{
     Planes, Size,
@@ -112,7 +113,7 @@ pub trait Source: Send {
 }
 
 /// Samples of one channel in so many milliseconds.
-#[cfg(any(target_vendor = "apple", target_os = "linux", target_os = "windows"))]
+#[allow(dead_code)] // Not every system is asked yet.
 const fn samples(ms: u32) -> usize {
     ms as usize * (crate::file::RATE as usize / 1000)
 }
@@ -212,28 +213,29 @@ impl Clip {
 }
 
 /// For systems whose own players are not asked yet.
-#[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "windows")))]
-#[allow(clippy::unused_self)]
-mod none {
-    use super::{Kind, Look, Part, Path, Refused, Source};
+#[allow(dead_code, clippy::unused_self)]
+mod others {
+    pub(super) mod system {
+        use super::super::{Kind, Look, Part, Path, Refused, Source};
 
-    pub(super) struct Opened {
-        pub look: Look,
-    }
-
-    impl Opened {
-        pub(super) fn new(_: &Path, kind: Kind) -> Result<Self, Refused> {
-            Err(Refused {
-                what: "any file",
-                code: kind as i32,
-            })
+        pub(in crate::source) struct Opened {
+            pub look: Look,
         }
 
-        pub(super) fn read(&self, _: Part) -> Result<Box<dyn Source + '_>, Refused> {
-            Err(Refused {
-                what: "any file",
-                code: 0,
-            })
+        impl Opened {
+            pub(in crate::source) fn new(_: &Path, kind: Kind) -> Result<Self, Refused> {
+                Err(Refused {
+                    what: "any file",
+                    code: kind as i32,
+                })
+            }
+
+            pub(in crate::source) fn read(&self, _: Part) -> Result<Box<dyn Source + '_>, Refused> {
+                Err(Refused {
+                    what: "any file",
+                    code: 0,
+                })
+            }
         }
     }
 }
