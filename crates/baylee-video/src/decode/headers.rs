@@ -10,6 +10,8 @@
 mod av1;
 mod dxva;
 mod h265;
+#[cfg(any(test, feature = "measure"))]
+pub(super) mod samples;
 
 pub(super) use dxva::{Job, Work};
 
@@ -105,4 +107,4 @@ fn signed(bits: &mut Bits<'_>, least: i32, most: i32, what: &'static str) -> Res
 }
 
 #[cfg(test)]
-pub(super) mod tests;
+mod tests;

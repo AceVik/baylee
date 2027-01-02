@@ -161,14 +161,6 @@ fn a_damaged_picture_is_an_error_and_not_the_end() {
     });
 }
 
-/// The start of a call as a Mac sends it, without what was lost on the way:
-/// three at once, after which it goes on from an older one. Each is a number,
-/// a length and a picture. The pattern is that of the encoders' tests.
-const CALLS: [(Codec, &[u8]); 2] = [
-    (Codec::H265, include_bytes!("../../tests/files/call.h265")),
-    (Codec::H264, include_bytes!("../../tests/files/call.h264")),
-];
-
 #[test]
 fn every_picture_of_a_call_comes_before_the_next_one() {
     use crate::{Size, encode::tests::picture, view::show};
@@ -228,7 +220,7 @@ fn what_encoders_rarely_use_is_read_alike() {
         return;
     }
     for codec in [Codec::Av1, Codec::H265] {
-        let (setup, pictures) = headers::tests::tools(codec);
+        let (setup, pictures) = tools(codec);
         let ms = 33 * pictures.len() as u32;
         let movie = Movie {
             video: Video {

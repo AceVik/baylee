@@ -274,14 +274,15 @@ Before a decoder gets a picture, the reader has checked that it is one picture.
 What comes back is believed once and in its order, and a size only if the
 graphics library can show it.
 
-Pictures that play do not go through the pipe, which would take longer than
-decoding them. On Linux and macOS the client sets aside three places of memory
+On Linux and macOS pictures that play do not go through the pipe, which would
+take longer than decoding them. The client sets aside three places of memory
 that both processes see (`baylee_video::apart::memory`) and hands them over as
 the process's standard error. The process writes a picture there and names its
 place in the pipe, and the client copies it and names the place as free. The
 client checks every place and size, the memory cannot be made shorter, and
 whatever lies there is only ever read as numbers. Elsewhere pictures come
-through the pipe.
+through the pipe. On Windows that takes a millisecond for one of 3840×2160,
+and copying it alone a third of that.
 
 ## Delivery and storage
 

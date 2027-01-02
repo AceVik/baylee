@@ -14,7 +14,7 @@ impl<'a> Bits<'a> {
     }
 
     /// How many bits were read.
-    #[cfg(any(target_os = "windows", test))]
+    #[cfg(any(target_os = "windows", test, feature = "measure"))]
     pub fn at(&self) -> usize {
         self.at
     }

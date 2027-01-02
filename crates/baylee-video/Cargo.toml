@@ -16,6 +16,15 @@ workspace = true
 name = "apart"
 harness = false
 
+[[example]]
+name = "hardware"
+required-features = ["measure"]
+
+[features]
+# What checks and measures a machine's chips (`examples/hardware.rs`). Players
+# never get it.
+measure = []
+
 [dependencies]
 thiserror.workspace = true
 

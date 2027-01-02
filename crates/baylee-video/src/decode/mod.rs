@@ -8,7 +8,11 @@
 #[cfg(target_vendor = "apple")]
 mod apple;
 mod av1;
-#[cfg(any(target_os = "windows", test))]
+#[cfg(any(target_os = "windows", test, feature = "measure"))]
+#[cfg_attr(
+    not(any(target_os = "windows", test)),
+    allow(dead_code, unused_imports)
+)]
 mod headers;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -17,6 +21,8 @@ mod microsoft;
 #[cfg(test)]
 pub(crate) mod tests;
 
+#[cfg(any(test, feature = "measure"))]
+pub(crate) use headers::samples::{CALLS, digest, qualities, tools};
 #[cfg(any(target_os = "windows", test))]
 pub(crate) use headers::told;
 

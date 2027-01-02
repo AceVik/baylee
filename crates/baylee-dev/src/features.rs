@@ -85,6 +85,9 @@ const CLIENT_PACKAGES: [&str; 6] = [
 ///   `cfg(any(test, feature = …))` as well.
 /// - `baylee-shader-lab`'s `card` draws and times on a graphics card; it is off
 ///   everywhere else so that no shipped build takes its renderer features.
+/// - `baylee-video`'s `measure` is `cfg(any(test, feature = …))` as well, and
+///   the program it is for (`examples/hardware.rs`) needs it, so nothing else
+///   compiles that one.
 /// - `llm-collector` builds the language-model replay collector, a binary
 ///   no default feature reaches; it needs no ONNX Runtime, so it is checked
 ///   whole, tests included, in [`LINUX_CHECKS`].
@@ -158,6 +161,21 @@ const CHECKS: &[(&str, &[&str])] = &[
             "--features",
             "test-support",
             "--lib",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    ),
+    (
+        "video-measure",
+        &[
+            "clippy",
+            "-p",
+            "baylee-video",
+            "--features",
+            "measure",
+            "--lib",
+            "--examples",
             "--",
             "-D",
             "warnings",

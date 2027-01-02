@@ -554,7 +554,7 @@ fn h264_in(bits: &mut Bits<'_>) -> Result<Shape, Error> {
 }
 
 /// What the headers say about colours, in numbers that all codecs share.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, feature = "measure"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Told {
     /// How light becomes a number, and how the three numbers of a pixel stand
@@ -582,7 +582,7 @@ impl Setup {
 }
 
 /// The beginning of H.264 §E.1.1 and H.265 §E.2.1, which is the same.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, feature = "measure"))]
 pub(crate) fn told(bits: &mut Bits<'_>) -> Result<Option<Told>, Error> {
     if !bits.flag()? {
         return Ok(None);

@@ -1,4 +1,7 @@
-//! Here pictures come through the pipe: nothing both sides see is made yet.
+//! Here pictures come through the pipe, and nothing is made that both sides
+//! see. On Windows a pipe with a large buffer takes a millisecond for a
+//! picture of 3840×2160, a third of which copying alone takes, so there is
+//! nothing to win.
 
 pub(super) enum Memory {}
 
