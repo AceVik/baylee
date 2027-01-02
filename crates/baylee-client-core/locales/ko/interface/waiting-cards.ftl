@@ -48,3 +48,4 @@ ManageWantedInPart =
 ManageWantedMissing = 없음
 ManageWantedHow = 여기 저장된 Deck에서 합계만 셉니다. Baylee Central의 Deck은 포함되지 않습니다. 텍스트로 복사하면 다음에 만들 카드의 순서가 됩니다.
 ManageWantedNone = 이런 카드를 기다리는 Deck이 없습니다.
+ReplaceWhyFrame = 유형과 비용

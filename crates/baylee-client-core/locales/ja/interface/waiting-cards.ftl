@@ -48,3 +48,4 @@ ManageWantedInPart =
 ManageWantedMissing = 未対応
 ManageWantedHow = ここに保存されたデッキから、合計だけを数えています。Baylee Centralのデッキは含みません。テキストでコピーすると、次に作るカードの順番になります。
 ManageWantedNone = このようなカードを待っているデッキはありません。
+ReplaceWhyFrame = タイプとコスト

@@ -54,3 +54,4 @@ ManageWantedInPart =
 ManageWantedMissing = Нет
 ManageWantedHow = Подсчитано по сохранённым здесь колодам, только суммы. Колоды в Baylee Central не входят. Скопированный как текст, список задаёт порядок наших следующих карт.
 ManageWantedNone = Ни одна колода здесь не ждёт такой карты.
+ReplaceWhyFrame = Тип и цена

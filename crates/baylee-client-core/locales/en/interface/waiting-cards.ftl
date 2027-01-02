@@ -144,3 +144,6 @@ ManageWantedHow = Counted from the decks stored here, as sums only. Decks kept a
 
 # The list of wanted cards is empty.
 ManageWantedNone = No deck here waits for such a card.
+
+# Under a card offered as a replacement: what it has in common with the missing one. At most 16 letters.
+ReplaceWhyFrame = Type and cost

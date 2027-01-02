@@ -50,3 +50,4 @@ ManageWantedInPart =
 ManageWantedMissing = Falta
 ManageWantedHow = Contado a partir dos decks guardados aqui, apenas como somas. Os decks no Baylee Central não entram. Copiada como texto, a lista ordena os nossos próximos cards.
 ManageWantedNone = Nenhum deck aqui espera um card assim.
+ReplaceWhyFrame = Tipo e custo

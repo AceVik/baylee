@@ -198,7 +198,7 @@ ImportAdded = Added to “{ $deck }”. Rows: { $count } · Cards: { $copies }
 
 # Names the player chose to leave out of an imported deck. `$count` how many.
 # Arguments: count
-ImportLeftOut = Left out, not in this gateway's card pool: { $count }
+ImportLeftOut = Not found and left out: { $count }
 
 # Heading of the import dialog once the deck is in the builder.
 ImportDone = Deck imported

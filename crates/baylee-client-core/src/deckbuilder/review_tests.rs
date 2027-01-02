@@ -391,7 +391,7 @@ fn unknown_names_are_asked_about_then_left_out_by_name() {
         .collect();
     assert!(
         said.iter()
-            .any(|line| line == "Ausgelassen, da nicht im Kartenpool dieses Gateways: 1"),
+            .any(|line| line == "Nicht gefunden und ausgelassen: 1"),
         "{said:?}"
     );
     assert!(said.iter().any(|line| line == "  Nowhere Card"), "{said:?}");

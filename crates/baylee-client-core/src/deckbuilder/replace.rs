@@ -26,7 +26,7 @@ pub const OFFERED: usize = 48;
 const READ: usize = 1500;
 
 /// From this likeness of the words on, the words are a reason of their own.
-const ALIKE: f32 = 0.3;
+const ALIKE: f32 = 0.23;
 
 /// Why a card is offered.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -35,6 +35,8 @@ pub enum Reason {
     Role(Goal),
     /// Its rules text has the same rare words.
     Words,
+    /// It is the same kind of card and costs the same.
+    Frame,
     /// It costs the same.
     Cost,
     /// It is the same kind of card.
@@ -48,6 +50,7 @@ impl Reason {
         match self {
             Self::Role(goal) => goal.label(),
             Self::Words => Phrase::ReplaceWhyWords,
+            Self::Frame => Phrase::ReplaceWhyFrame,
             Self::Cost => Phrase::ReplaceWhyCost,
             Self::Kind => Phrase::ReplaceWhyKind,
         }
@@ -281,11 +284,12 @@ fn likeness(old: &PoolCard, pool: &[PoolCard], close: &[(usize, Words)]) -> Vec<
             if words_alike >= ALIKE {
                 why.push(Reason::Words);
             }
-            if kind >= 30.0 {
-                why.push(Reason::Kind);
-            }
-            if !old.is("Land") && card.cmc == old.cmc {
-                why.push(Reason::Cost);
+            let costs = !old.is("Land") && card.cmc == old.cmc;
+            match (kind >= 30.0, costs) {
+                (true, true) => why.push(Reason::Frame),
+                (true, false) => why.push(Reason::Kind),
+                (false, true) => why.push(Reason::Cost),
+                (false, false) => {}
             }
             (score, Offered { slot: *at, why })
         })
