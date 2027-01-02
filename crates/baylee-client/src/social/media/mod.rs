@@ -1,6 +1,6 @@
 //! Private chat files. The session owns all work, views and outstanding receipts.
 // PLATFORM(browser): the native file worker is absent on a page.
-#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#![cfg_attr(target_arch = "wasm32", allow(dead_code, unused_imports))]
 mod ahead;
 mod away;
 mod draw;

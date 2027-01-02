@@ -766,7 +766,8 @@ fn cinema(own: u32) -> Cinema {
 fn central(host: &SocialHost) -> Option<&crate::lobby::central::Handle> {
     host.central
         .as_ref()
-        .and_then(super::central::Bridge::settled)
+        .filter(|bridge| bridge.ready)
+        .map(|bridge| &bridge.handle)
 }
 
 /// How the call that goes on is, for the harness.

@@ -67,9 +67,9 @@ pub(super) struct Relay {
     asks: Instant,
     /// Since when no hello was answered.
     since: Option<Instant>,
+    /// No hello goes out before this.
+    quiet: Instant,
     joined: bool,
-    /// And it is the one over which the last hello went.
-    settled: bool,
     /// What the relay said of a socket: how the outside sees it.
     outside: Option<(SocketAddr, SocketAddr)>,
     to: Sender<Word>,
@@ -109,8 +109,8 @@ impl Relay {
             tried: 0,
             asks: now,
             since: None,
+            quiet: now,
             joined: false,
-            settled: false,
             outside: None,
             to,
             waiting,
@@ -152,6 +152,7 @@ impl Relay {
                 all = self.tried % 3 != 0;
             }
             self.via = self.way(sockets);
+            self.side.moved();
             self.since = None;
         }
         self.since.get_or_insert(now);
@@ -200,23 +201,12 @@ impl Relay {
         self.via = None;
         self.tried = 0;
         self.since = None;
-        self.settled = false;
-        self.asks = now;
+        (self.asks, self.quiet) = (now, now);
     }
 
     /// The line looks for a way, so that it should not wait for this one.
     pub(super) fn hurry(&mut self, now: Instant) {
-        self.asks = self.asks.min(self.again(now));
-    }
-
-    /// When to answer that the relay wants to hear from here once more.
-    ///
-    /// At once while there is no way yet. Once there is one, somebody on the
-    /// way may have sent a copy of the last hello from elsewhere, and the next
-    /// one would say that it belongs there. The answer to the hello itself
-    /// comes before this, and then it does not.
-    fn again(&self, now: Instant) -> Instant {
-        if self.settled { now + HELLO_RETRY } else { now }
+        self.asks = self.asks.min(now + HELLO_RETRY).max(self.quiet);
     }
 
     /// When the next hello is due.
@@ -247,16 +237,15 @@ impl Relay {
                 return Brought::Packet(frame.len() - datagram.len());
             }
             // What it says of the outside may be meant for such a copy.
-            Some(Heard::Again { .. }) => {
-                self.asks = self.asks.min(self.again(now));
+            Some(Heard::Again { wait }) => {
+                (self.asks, self.quiet) = (now + wait, now + wait);
                 self.since = None;
                 None
             }
             Some(Heard::Joined { outside }) => {
-                self.asks = now + HELLO_EVERY;
+                (self.asks, self.quiet) = (now + HELLO_EVERY, now);
                 self.since = None;
                 self.joined = true;
-                self.settled = true;
                 outside
             }
         };

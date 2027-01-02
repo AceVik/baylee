@@ -16,9 +16,10 @@ struct Look {
 @group(1) @binding(3) var colour: texture_2d<f32>;
 
 // How much of this pixel lies within the node's border and its round corners,
-// which are all the same.
+// which are all the same. A border comes in pixels, whatever Bevy's own words
+// on `border_widths` say.
 fn within(in: UiVertexOutput) -> f32 {
-    let border = in.border_widths.x * in.size.x;
+    let border = in.border_widths.x;
     let half_size = in.size * 0.5 - border;
     let round = clamp(in.border_radius_x.x - border, 0.0, min(half_size.x, half_size.y));
     let q = abs(in.uv - 0.5) * in.size - half_size + round;

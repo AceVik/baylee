@@ -57,7 +57,7 @@ pub(super) struct Bridge {
     /// snapshot said it, or the player set it since. Until then it is the
     /// default, which shares the table, so no table is told to Central.
     settings_heard: bool,
-    ready: bool,
+    pub(super) ready: bool,
     wanted: bool,
     welcomed: bool,
     cursor: u64,
@@ -141,10 +141,6 @@ impl Bridge {
             directory_check_at: Some(0),
             status,
         }
-    }
-    /// The account's line, once Central has taken this device.
-    pub(super) fn settled(&self) -> Option<&Handle> {
-        self.ready.then_some(&self.handle)
     }
     /// The job that has Central take this device.
     fn enrolment(&self) -> Job {

@@ -148,13 +148,6 @@ impl Handle {
     pub(crate) fn ready_seq(&self) -> u64 {
         self.line.ready_seq.load(Ordering::Acquire)
     }
-    /// Has `ring` called, on the account's thread, whenever Central may hold
-    /// something a friend's client said about a call. It must not wait.
-    pub(crate) fn on_call(&self, ring: Option<Box<dyn Fn() + Send>>) {
-        if let Ok(mut caller) = self.line.caller.lock() {
-            *caller = ring;
-        }
-    }
     pub(crate) fn seen(&self) -> Seen {
         self.line.seen.lock().map_or_default(|seen| seen.clone())
     }

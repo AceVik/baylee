@@ -47,7 +47,7 @@ pub(crate) fn person_link(
 }
 mod effects;
 // PLATFORM(browser): a page has neither the sockets nor the devices of a call.
-#[cfg_attr(target_arch = "wasm32", path = "exchange/page.rs")]
+#[cfg_attr(target_arch = "wasm32", path = "social/exchange/page.rs")]
 pub(crate) mod exchange;
 pub mod friend_table;
 /// The chat's light, which the table's glass panels wear too; the chat cues it

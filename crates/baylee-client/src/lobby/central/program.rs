@@ -39,6 +39,16 @@ pub(crate) const fn here() -> bool {
 /// Whether a gateway is administered from here, by those who may.
 pub(crate) const ADMINISTERS: bool = true;
 
+impl Handle {
+    /// Has `ring` called, on the account's thread, whenever Central may hold
+    /// something a friend's client said about a call. It must not wait.
+    pub(crate) fn on_call(&self, ring: Option<Box<dyn Fn() + Send>>) {
+        if let Ok(mut caller) = self.line.caller.lock() {
+            *caller = ring;
+        }
+    }
+}
+
 pub(super) fn door() -> Door {
     endpoint()
 }
